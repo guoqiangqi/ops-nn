@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file block_lstm_tiling.cpp
  * \brief Unified BlockLSTM (V1+V2) forward -- TilingFunc. fp32, Ascend 950PR.
@@ -60,11 +70,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t B = static_cast<uint32_t>(xs->GetStorageShape().GetDim(1));
     const uint32_t I = static_cast<uint32_t>(xs->GetStorageShape().GetDim(2));
     const uint32_t H = static_cast<uint32_t>(cs->GetStorageShape().GetDim(1));
-    /* Zero extents are all legal, matching TF: T/B/H == 0 yield empty outputs
-     * (GE skips the kernel launch); I == 0 yields a non-empty [T,B,H] output
-     * computed from h_prev@w_hh + b alone. The I == 0 case is realised by
-     * padding I to one c0-wide block below (see padI), so no rejection here. */
-    /* SEC-3.1/TOPK-7: validate w's rank before reading its two dims. */
+    /* Zero extents are all legal, matching TF: T/B/H == 0 yield empty outputs. */
     OP_CHECK_IF(ws->GetStorageShape().GetDimNum() != 2,
                 OP_LOGE(context->GetNodeName(),
                         "[BlockLstm] w must be 2-D [I+H, 4H], got rank(%zu)",
@@ -79,23 +85,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                         (long)ws->GetStorageShape().GetDim(1)),
                 return ge::GRAPH_FAILED);
 
-    /* ---- v1.2 input schema validation -------------------------------------
-     * dtype / format / dimension contract, enforced UP FRONT so an illegal call
-     * fails with a named reason instead of a silent kernel misbehaviour:
-     *   seq_len_max : int64 scalar
-     *   x           : [T,B,I]  fp32|fp16, ND
-     *   cs_prev     : [B,H]    same dtype, ND
-     *   h_prev      : [B,H]    same dtype, ND
-     *   w           : [I+H,4H] same dtype, ND
-     *   wci/wcf/wco : [H]      same dtype, ND
-     *   b           : [4H]     same dtype, ND
-     *   7 outputs   : [T,B,H]  same dtype, ND
-     * seq_len_max must satisfy 0 <= seq_len_max <= T (TF parity). */
-    /* Dense-contiguous format family: TF/ATC's format-assign stage labels 3D
-     * tensors NCHW by a rank heuristic even for dense row-major data (and even
-     * when the plugin forced ND -- it runs after parsing). These labels are
-     * axis NAMING only; storage is contiguous, which is all the kernel assumes.
-     * Genuinely non-dense storage (fractal NZ/ZN/C0xx) stays refused. */
+    /* v1.2 input schema validation -------------------------------------. */
     auto denseFmt = [](ge::Format f) {
         return f == ge::FORMAT_ND || f == ge::FORMAT_NCHW || f == ge::FORMAT_NHWC ||
                f == ge::FORMAT_NCDHW || f == ge::FORMAT_NDHWC;
@@ -259,14 +249,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
-    /* TF parity: BlockLSTM accepts ANY I and H, but every on-chip NZ tile and every
-     * strided UB copy in this kernel needs its extent to be a multiple of C0
-     * (32 bytes / dtypeSize) -- see THE TAIL CONTRACT in block_lstm_impl.h. The
-     * host therefore pads the MODEL CONSTANTS once (padI/padH, at most c0-1 columns)
-     * and every on-chip extent below runs in padded units. The Mmad K tail is free
-     * (mp.k honoured exactly, pad lanes do not contribute -- measured), the pad
-     * columns of the weights/bias are zero-filled on the way in, and the seven GM
-     * outputs are sliced back to the real H on the way out. */
+    /* TF parity: BlockLSTM accepts ANY I and H, but every on-chip NZ tile and every. */
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     /* I == 0: pad to one c0-wide column block so the projection GEMM keeps a legal
      * NZ K extent -- PadInputsToWs writes zero x columns and zero x-part weights,
@@ -275,24 +258,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t padI = (I == 0) ? c0 : ((I + c0 - 1) / c0 * c0);
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
-    /* Phase-0 restage staging budget: PadInputsToWs
-     * stages x/w/b rows in a UB region whose peak (odd-I/w-reorder path, three
-     * aligned sub-regions + a w row block) reaches ~16*padH + 48 elements.
-     * Beyond the per-AIV CAP_UB that is a silent over-write, so refuse up front.
-     * fp32 trips near padH > ~3.9K, fp16 near ~7.9K -- far past every realistic
-     * LSTM hidden size. */
+    /* Phase-0 restage staging budget: PadInputsToWs. */
     OP_CHECK_IF((16ULL * static_cast<uint64_t>(padH) + 48ULL) * dtypeSize > ch::CAP_UB,
                 OP_LOGE(context->GetNodeName(),
                         "[BlockLstm] phase-0 staging exceeds the per-AIV UB capacity "
                         "(padH=%u, dtypeSize=%u)", padH, dtypeSize),
                 return ge::GRAPH_FAILED);
 
-    /* NO SetTilingKey, and none is needed: the dtype is COMPILE-TIME in the kernel.
-     * The binary pipeline builds one .o per dtype variant and injects each variant's
-     * input types as DTYPE_<NAME> defines (DTYPE_X = float / half) -- the kernel entry
-     * instantiates block_lstm_impl<DTYPE_X> once, so there is no runtime dtype left to
-     * key on. (The old isFp16 tiling field and this file's "one wrapper py" rationale
-     * are retired -- the pipeline demonstrably emits per-dtype param jsons.) */
+    /* NO SetTilingKey, and none is needed: the dtype is COMPILE-TIME in the kernel. */
 
     /* Cap the batch split by the ACTUAL AIC core count (probed in TilingParse),
      * never a hardcoded 32 -- some NPUs expose fewer than 32 cores. */
@@ -314,11 +287,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const bool residentFits = blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize) &&
                               blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize);
 
-    /* ⚠ RESIDENT 32-BLOCK HANG (measured): the RESIDENT
-     * loop at 32 blocks stalls on real 950 silicon -- B=688/H=32 (blockDim=32,
-     * mBlk=22) never finished; blockDim<=16 is clean. The SLAB/WAVE path at 32 blocks is validated (B=16384, large mBlk,
-     *), so only the resident loop re-splits to <=16. If a resident shape must
-     * keep 32 cores, bump hangSafeCores -- but expect the stall. */
+    /* ⚠ RESIDENT 32-BLOCK HANG (measured): the RESIDENT.
+     * ⚠ RESIDENT 32-BLOCK HANG (measured): the RESIDENT
+     */
     if (residentFits && blockDim > hangSafeCores) {
         uint32_t bd16 = 0;
         uint32_t mBlk16 = 0;
@@ -333,12 +304,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
-    /* v1.1 wave tiling. Preference order:
-     *  1. The v1.0 resident pickers -- keep the PROVEN loops for every shape they
-     *     accept (the whole historical corpus rides them).
-     *  2. Wave pickers -- decoupled M/K/N blocks; they only fail on degenerate input.
-     * tiledA/tiledB record which kernel loops run; the v1.0 fields (tChunk/kChunk,
-     * rowsPerBlock) stay meaningful in both regimes (tChunk=kChunk=0 under waves). */
+    /* v1.1 wave tiling. */
     if (residentFits) {
         td->tiledA = 0;
         td->tiledB = 0;
@@ -360,33 +326,21 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
         td->kTileA = ktA;
         td->nTileA = ntA;
-        /*  (restored): Phase B stays on the PROVEN resident loop whenever it
-         * fits. The slab path serves large H / large B.
+        /* (restored): Phase B stays on the PROVEN resident loop whenever it.
          * ⚠ hSlab CAP AT 128: every drain/split width the corpus ever validated is
-         * <= 176 (fp16 H=176); padH=256 hangs on BOTH the resident loop (force-run,
-         *  and the slab loop at hSlab=256 -- a pre-existing drain/split
-         * boundary at n in (176, 256], NOT a slab-protocol bug (nSlabs=2 at hSlab=64
-         * runs clean on the forced repro). Until that boundary is debugged, slab
-         * widths stay <= 128 and larger H rides more, narrower slabs. */
+         */
         if (blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize)) {
             td->tiledB = 0;
         } else {
             td->tiledB = 1;
             td->rowChunkB = rowChunk;
-            /* v1.2: hSlabB comes straight from the picker (its own budget gates --
-             * L0C's 4*[m,hs] tiles, UB's slab planes, L1's A+B slots). The old 128
-             * clamp and the NS-INTERACTION slab refusal were laws of the
-             * L1-feedback loop, which no longer exists: A streams from the hAll WS
-             * plane (the grad kernel's template) and every slab carries through GM. */
+            /* v1.2: hSlabB comes straight from the picker (its own budget gates --. */
             td->hSlabB = hSlab;
             td->kTileB = ktB;
         }
-        /* ⚠ The v1.1 "NS-INTERACTION / WAVE GUARD" is GONE. It refused r0>=2 wave
-         * splits with ns>=2 or ntA>32 as a "measured AIC trap" (); every
-         * shape it refused was re-validated clean after the real bugs of that era
-         * (the scatter's 48*H-byte UB staging overflow and the u32 workspace
-         * envelope) were fixed -- B=16384 with H=256/512/1024/3584 all PASS
-         * 100%x7 (). */
+        /* ⚠ The v1.1 "NS-INTERACTION / WAVE GUARD" is GONE.
+         * ⚠ The v1.1 "NS-INTERACTION / WAVE GUARD" is GONE. It refused r0>=2 wave
+         */
     }
 
     td->batch = B;
@@ -397,12 +351,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
-    /* ⚠ EXACT block count, not the split's cap: launching the SPLIT's full bd leaves
-     * idle clusters (blockBase >= B) that take the entry's early return -- and an
-     * exited block never arrives at the grid SyncAll / the scatter's grid barrier,
-     * deadlocking every block that does (measured: B=17..47 resident,
-     * re-split bd=16 with ceil(B/mBlk) in [9,15] -- hung on device; B=48/683 with
-     * no idle blocks clean). ceil(B/mBlk) blocks always all own rows. */
+    /* ⚠ EXACT block count, not the split's cap: launching the SPLIT's full bd leaves.
+     * ⚠ EXACT block count, not the split's cap: launching the SPLIT's full bd leaves
+     */
     td->blockDim = ch::CeilDiv(B, mBlk);
     td->tChunk = tChunk;
     td->kChunk = kChunk;
@@ -420,58 +371,29 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
 
-    /* Aligned-operand fast paths (v1.1): padI == I means every x row base is already
-     * 32B-aligned and padI-wide, so the waves can read x from GM directly and the
-     * [T,B,padI] restage copy is skipped outright (at B=16384/T=4/I=2048 that is a
-     * 512 MB copy that buys nothing). Same for w ([I+H,4H] rows and cols both aligned)
-     * and b. Odd shapes keep the padded copies. */
+    /* Aligned-operand fast paths (v1.1): padI == I means every x row base is already. */
     td->xDirect = (padI == I) ? 1 : 0;
     td->wDirect = (padI == I && padH == H) ? 1 : 0;
     td->bDirect = (padH == H) ? 1 : 0;
 
-    /* Workspace offsets in BYTES from the start of the user area, all regions in
-     * PADDED units: the strided UB copies over igates/store state their pitch in
-     * 32-byte blocks, so the workspace adopts padH (4*padH per row). The GM outputs
-     * are NOT affected -- they keep the real H and the scatter tail-blocks them.
-     * Padded operand copies come FIRST: x/w/b are restaged once (zero-filled tails)
-     * so every subsequent Nd2Nz load reads an aligned workspace buffer and never
-     * reads past the end of a user tensor.
-     *   offPadX   [T, B, padI]         x, padded columns zero-filled (A-tile source)
-     *   offPadW   [padI+padH, 4*padH]  w, padded rows AND columns zero-filled (B-tile
-     *                                  source; the real row stride 4H becomes 4*padH)
-     *   offPadB   [4*padH]             b, each gate row padded to padH
+    /* Workspace offsets in BYTES from the start of the user area, all regions in.
      * ⚠ offIgates is ALWAYS fp32 for BOTH operand dtypes: the x-side pre-activations
-     * must not round-trip through fp16 (measured on hardware, B=1 fp16:
-     * near-cancellation cs values carried 6% error from the half round-trip alone,
-     * while fp32 igates carry only output-quantization error). Same convention as
-     * bidirection_lstm, whose fp16 kernel also keeps gate workspaces
-     * GlobalTensor<float>.
      * ⚠ v1.2: `off` is u64 -- a u32 accumulator wrapped at H=16384 (padW alone is
-     *      4.30GB there) and TTK then allocated the wrapped ~24MB while the kernel
-     *      wrote at the real multi-GB offsets (measured NO_OUTPUT at B=2/H=16384).
-     *      The off FIELDS are u64 too, so the only remaining bound is the device
-     *      HBM (reported as an allocation failure, not a silent wrap). */
+     */
     uint64_t off = 0;
     td->offPadX = off;   off += static_cast<uint64_t>(T) * B * padI * dtypeSize;
-    /* ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't
-     * serve the aligned operand. Under wDirect the kernel reads the user w straight
-     * (and never touches padWGM), so reserving the padded copy would waste ~4.30GB
-     * at H=16384 -- and push the u32 offset fields past 2^32 for a shape the
-     * competitor serves trivially. Conditional allocation keeps aligned big-H in
-     * the u32 envelope; odd shapes (which need the pad) are far below the cap. */
+    /* ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't.
+     * ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't
+     */
     td->offPadW = off;
     if (!td->wDirect) { off += (static_cast<uint64_t>(padI) + padH) * fwd::GATES * padH * dtypeSize; }
     td->offPadB = off;
     if (!td->bDirect) { off += static_cast<uint64_t>(fwd::GATES) * padH * dtypeSize; }
     td->offIgates = off; off += static_cast<uint64_t>(T) * B * fwd::GATES * padH * 4;
     td->offHAll   = off; off += (static_cast<uint64_t>(T) + 1) * B * padH * dtypeSize;
-    /* ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is
-     * stored/reloaded once per timestep on the VECTOR side only, and a fp16
-     * round-trip there injects 2x 2^-11 relative error per step that compounds
-     * into cs/co/h (measured: fp16 T=3 h-plane mere 4.01 vs third-party 1.79 --
-     * ratio 2.24 over the 2.0 line; the cube never reads cAll so an fp32 plane
-     * costs only workspace, not a mixed-dtype mmad). The scatter casts once at
-     * the output boundary, identical to today's final quantization. */
+    /* ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is.
+     * ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is
+     */
     td->offCAll   = off; off += (static_cast<uint64_t>(T) + 1) * B * padH * 4;
     td->offStore  = off; off += static_cast<uint64_t>(T) * B * fwd::GATES * padH * dtypeSize;
     td->offCo     = off; off += (static_cast<uint64_t>(T) + 1) * B * padH * dtypeSize;
@@ -493,12 +415,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     wsSizes[0] = sysWs + static_cast<size_t>(off);
 
-    /* v1.2 storage guard: a genuine memory overrun must be reported HERE, not left
-     * to a silent/misleading failure at allocation time. The requested workspace is
-     * checked against the device's HBM capacity; inputs + outputs + the framework's
-     * own buffers share the same memory, so the guard refuses well before a real
-     * allocation would fail. (The platform HBM figure is the per-slice capacity the
-     * tiling thread can see without a device context.) */
+    /* v1.2 storage guard: a genuine memory overrun must be reported HERE, not left. */
     {
         uint64_t hbmBytes = 0;
         if (context->GetPlatformInfo() != nullptr) {
@@ -516,11 +433,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
 
-    /* Precomputed on-chip layouts: the kernel used to re-run these ctors
-     * on every core of every launch. They are pure functions of the fields above, so
-     * they are computed ONCE here and travel in the tiling blob. dtypeSize picks the
-     * dtype-dependent pieces (c0, kTot, tBuf sizing); the kernel reads the results
-     * through tdp.fwdL / projL / slabL / waveL. */
+    /* Precomputed on-chip layouts: the kernel used to re-run these ctors. */
     td->fwdL = fwd::MakeLayout(B, padH, T, mBlk, dtypeSize);
     td->projL = proj::MakeLayout(mBlk, tChunk, kChunk, padI, padH, B, T, dtypeSize);
     td->slabL = fwd::MakeSlabLayout((td->tiledB != 0) ? td->rowChunkB : mBlk, padH, T,

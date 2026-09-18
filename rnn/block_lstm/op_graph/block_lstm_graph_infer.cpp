@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file block_lstm_graph_infer.cpp
  * \brief InferDataType for BlockLstm (graph-side registration).
@@ -17,12 +27,7 @@ static ge::graphStatus InferDataTypeBlockLstm(gert::InferDataTypeContext* contex
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBlockLstm");
 
-    /* Strict dtype uniformity (interface contract decision): all
-     * float operands (x..b, indices 1..8) must share x's dtype. GE would
-     * otherwise silently insert an implicit Cast (measured: w=fp16 + x=fp32
-     * ran through with numerics matching the casted reference) -- the
-     * tiling-side defensive check is unreachable on that path, so the
-     * rejection lives here, before any cast insertion. */
+    /* Strict dtype uniformity (interface contract decision): all. */
     const ge::DataType xdt = context->GetInputDataType(1);
     for (size_t k = 2; k <= 8; ++k) {
         if (context->GetInputDataType(k) != xdt) {

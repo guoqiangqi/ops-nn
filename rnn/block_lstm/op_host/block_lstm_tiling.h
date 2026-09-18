@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file block_lstm_tiling.h
  * \brief TilingData + on-chip budget + forward Layout. Ascend 950PR (dav_3510).
@@ -10,22 +20,7 @@
 #include <cstdint>
 
 /* onchip_budget.h -- the on-chip capacities and the pure-scalar layout arithmetic built on them.
- *
- * WHY THIS IS A SEPARATE HEADER FROM cube_helper.h
- * -----------------------------------------------
- * The host has to compute the SAME buffer layout the kernel does, so it can refuse a shape before
- * launching rather than let the kernel overflow a buffer on chip -- the one failure mode with no
- * error message at all. `CH_BOTH` (below) already lets one definition serve both passes of a
- * bisheng-compiled `.asc`.
- *
  * ⚠ But an operator's `op_host` is compiled by **g++**, not by bisheng, and cube_helper.h includes
- * `kernel_operator.h` unconditionally. So a host that lives outside the `.asc` cannot reach that
- * arithmetic at all, and would have to keep its own copy -- which is precisely the drift this
- * mechanism exists to prevent. Everything in this file is plain C++ with no AscendC dependency, so
- * BOTH kinds of host can include it.
- *
- * Nothing here may acquire an AscendC dependency. If something needs one, it belongs in
- * cube_helper.h instead.
  */
 
 
@@ -34,12 +29,8 @@
 namespace ch {
 
 /* ⚠ HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
- *
- * bisheng compiles each .asc TWICE -- a device pass with __CCE_AICORE__ defined, then a host pass.
- * A plain function is implicitly __host__ and CANNOT be called from a __global__ __aicore__ body
- * ("call to __host__ function from __global__ __aicore__ function"), while an __aicore__ function
- * is harmless to merely define on the host pass. The asymmetry is one-directional, so this macro
- * gives each pass the decoration it needs from a SINGLE definition. */
+ * ⚠ HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
+ */
 #ifdef __CCE_AICORE__
 #define CH_BOTH __aicore__ inline
 #else
@@ -52,9 +43,9 @@ constexpr uint32_t C0_BYTES = 32;       // ⚠ BYTES. AscendC also has a `C0_SIZ
                                         // a 2-byte type. Always annotate the unit.
 constexpr uint32_t BT_ALIGN = 64;       // bias-table burst granularity
 
-/* On-chip capacities for dav_3510, from the toolkit's own header rather than from memory:
- * $ASCEND_HOME_PATH/<arch>/include/pto/common/buffer_limits.hpp, PTO_NPU_ARCH_A5 branch.
- * ⚠ L0C is 256KB on Ascend 950PR but only 128KB on A2/A3 -- one more thing that does not port backwards. */
+/* On-chip capacities for dav_3510, from the toolkit's own header rather than from memory.
+ * ⚠ L0C is 256KB on Ascend 950PR but only 128KB on A2/A3 -- one more thing that does not port backwards.
+ */
 constexpr uint32_t CAP_L1 = 512 * 1024;
 constexpr uint32_t CAP_L0A = 64 * 1024;
 constexpr uint32_t CAP_L0B = 64 * 1024;
@@ -69,34 +60,26 @@ CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 template <typename T>
 CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
 
-/* Elements in a bias-table row of n columns: BT rows are float and burst-aligned to BT_ALIGN
- * bytes regardless of the operand dtype (moved here from cube_helper.h with the layouts --
- * the layouts below are the shared host/kernel truth, and they size BT slots with it). */
+/* Elements in a bias-table row of n columns: BT rows are float and burst-aligned to BT_ALIGN. */
 CH_BOTH uint32_t BtElems(uint32_t n)
 {
     return CeilAlign(n * sizeof(float), BT_ALIGN) / sizeof(float);
 }
 
-/* Rows the drain hands to ONE AIV -- the ALLOCATION bound for that core's UB planes. Distinct
- * from `RowStripe::count`, which is how many of them carry real data: at odd m under splitM the
- * two differ by one for AIV1, and sizing a buffer by `count` would then under-allocate AIV0. */
+/* Rows the drain hands to ONE AIV -- the ALLOCATION bound for that core's UB planes. */
 CH_BOTH uint32_t DrainRowsMax(uint32_t m, bool splitM)
 {
     return splitM ? CeilDiv(m, 2) : m;
 }
 
-/* The NZ (fractal) address arithmetic for one on-chip matrix: rows x cols packed in column
- * blocks of c0, each block CeilAlign(parentRows, CUBE_BLOCK) tall. Used by both the kernel's
- * GM->L1 loads and the L1 feedback writes, so it lives with the layouts in the shared truth. */
+/* The NZ (fractal) address arithmetic for one on-chip matrix: rows x cols packed in column. */
 struct NzLayout {
     uint32_t rows;          // logical rows written by THIS access
     uint32_t cols;          // logical columns
     uint32_t c0;            // elements per fractal column-block = 32 / sizeof(T)
     uint32_t rowsAligned;   // the PARENT tile's aligned rows -- the outer stride
 
-    /* POD on purpose: TilingData embeds NzLayout (fwd::Layout::aLay) and the tiling
-     * blob's convert_from_bytes requires aggregates -- no user-provided ctors anywhere
-     * in the nesting. Build with ch::MakeNzLayout. */
+    /* POD on purpose: TilingData embeds NzLayout (fwd::Layout::aLay) and the tiling. */
 
     // element offset, in elements
     CH_BOTH uint32_t At(uint32_t m, uint32_t k) const
@@ -117,18 +100,9 @@ CH_BOTH NzLayout MakeNzLayout(uint32_t r, uint32_t c, uint32_t c0In, uint32_t pa
     return l;
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Bump -- runtime layout of one on-chip buffer.
- *
- * With compile-time shapes the offsets were a column of `constexpr` expressions, each of which had
- * to be right by inspection. With runtime shapes they must be computed, and an offset that is one
- * plane short ALIASES TWO BUFFERS SILENTLY. A bump allocator makes that unrepresentable, and its
- * high-water mark `cur` is exactly what the capacity check needs -- so the check reads the real
- * layout instead of a re-derivation of it.
- *
+/* Bump -- runtime layout of one on-chip buffer.
  * ⚠ Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
- * in 32-byte blocks, so a tensor that does not start on that boundary shifts by a whole block.
- * ------------------------------------------------------------------------------------------- */
+ */
 struct Bump {
     uint32_t cur;
 
@@ -151,14 +125,7 @@ struct Bump {
 #endif  // CH_NAMESPACE_DEFINED
 
 /* fwd_layout.h -- the persistent FORWARD kernel's on-chip layout, and the row split that feeds it.
- *
- * Split out of fwd_loop_impl.h so a host compiled by **g++** (an operator's `op_host`) can compute
- * the same layout the kernel will use and REFUSE a shape that does not fit, instead of launching a
- * kernel that overflows a buffer on chip. Only onchip_budget.h is needed for that -- no AscendC.
- *
  * ⚠ The `fits` decision must read THIS layout, never a re-derivation of it. Two copies of a
- * capacity formula drifting apart is a silent on-chip overflow, the one failure mode that produces
- * no error message anywhere.
  */
 
 
@@ -170,9 +137,7 @@ namespace fwd {
 
 static constexpr bool SPLIT = (SPLITM != 0);
 static constexpr uint32_t GATES = 4;
-/* C0F / ELEM_SZ (the old KERNEL_USE_FP16 macro pair) are RETIRED: fwd::Layout now takes
- * the element size as a ctor argument, so one definition serves both dtypes and both
- * compilation contexts (host budget + kernel addressing) correctly. */
+/* C0F / ELEM_SZ (the old KERNEL_USE_FP16 macro pair) are RETIRED: fwd::Layout now takes. */
 
 /* Rows per cluster: the largest divisor of B that keeps the cluster count at or below `maxBlocks`
  * and leaves at least 2 rows (one per AIV under SplitM). Exact division on purpose -- see Layout. */
@@ -190,10 +155,7 @@ CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
     return b;
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Layout. Both cores construct this from the same scalars, which is how they agree on every
- * address without exchanging any.
- * ------------------------------------------------------------------------------------------- */
+/* Layout. */
 struct Layout {
     uint32_t b, hid, steps;
     uint32_t mAll;             // FULL batch -- GM row stride. Distinct from `m` on purpose.
@@ -205,35 +167,20 @@ struct Layout {
     uint32_t cub[GATES];
     uint32_t gi, gf, gg, go, cc, hh, co, t1, t2, t3, t4, msk, ubBytes;
     uint32_t tBuf;           // dtype-T staging plane: GM<->fp32 chain boundary.
-                             // A SEPARATE slot: Cast cannot cross element sizes
-                             // in place on the same bytes (fp16 writes clobber
-                             // fp32 data still being read).
+                             /* // A SEPARATE slot: Cast cannot cross element sizes. */
     uint32_t wci, wcf, wco;  // peephole weights [H], loaded once (fp32 chain planes)
     ch::NzLayout aLay;      // the A-tile's NZ address arithmetic (ATileLayout, precomputed:
                             // c0 is dtype-dependent, so it rides with the layout)
 
-    /* ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not
-     * from the batch. blockDim=1 was measured first on the backward and cost 666 us against the
-     * 268 us of per-step launches it replaced, because it used 1 of 36 clusters. Removing launches
-     * does not pay if it also removes the machine.
+    /* ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not.
+     * ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not
      * ⚠ mBlk MUST divide the batch exactly: a ragged tail would make SplitA's srcStride differ
-     * between the full blocks and the last one. The host picks a divisor instead. */
-    /* dtypeSize personalises the L1 (cube-side) footprint to the OPERAND dtype (4 = fp32,
-     * 2 = fp16). The host passes it from the input desc; the kernel passes sizeof(T).
-     * This ctor is where the old two-TU scheme's macro C0F/ELEM_SZ used to live -- a
-     * macro that silently evaluated to the FP32 pair in the HOST compilation unit
-     * regardless of the kernel TU's dtype, mis-sizing every fp16 layout. */
-    /* THE VECTOR CHAIN IS ALWAYS FP32 (repo convention: bidirection_lstm fp16 and
-     * dynamic_rnn LstmFP16 compute gates/state in fp32 and cast only at the GM
-     * boundary). L0C already accumulates fp32; the main-loop drain lands un-quantized
-     * (ch::DrainToF32), so dualDstCtl's M-split applies to BOTH dtypes and rowsMax
-     * is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane: the
-     * Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
+     */
+    /* dtypeSize personalises the L1 (cube-side) footprint to the OPERAND dtype (4 = fp32,. */
+    /* THE VECTOR CHAIN IS ALWAYS FP32 (repo convention: bidirection_lstm fp16 and. */
 };
 
-/* Factory for Layout. Layout itself is a POD (no user-provided ctors): TilingData
- * embeds it and the tiling blob's convert_from_bytes requires aggregates.
- * TilingFunc calls this ONCE per launch; the kernel reads the result. */
+/* Factory for Layout. */
 CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlkIn,
                           uint32_t dtypeSize)
 {
@@ -270,10 +217,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBl
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;   // fractal width IN ELEMENTS
         l.aLay = ch::MakeNzLayout(m, hid, c0f, m);
         const uint32_t esz = dtypeSize;                  // operand dtype: L1 / tBuf only
-        /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual),
-         * giving the feedback matmul fp32-grade precision (the plain single capture
-         * leaves a 2^-11 relative error per step that explodes at near-cancellation
-         * cs points -- measured as mare 479-2159 vs the fp32 golden). */
+        /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual),. */
         aElems = ch::CeilDiv(kTot, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;  // [m, kTot]
         bElems = ch::CeilDiv(n, c0f) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * c0f;   // [H, H] per gate
         cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
@@ -285,9 +229,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBl
         }
         l1Bytes = l1.cur;
 
-        /* Four L0C tiles rather than one [m, 4H]: writing gate g at a column offset inside a single
-         * NZ accumulator would depend on L0C's internal blocking, and four separate tiles have the
-         * SAME shape as the call the backward already verifies. */
+        /* Four L0C tiles rather than one [m, 4H]: writing gate g at a column offset inside a single. */
         ch::Bump l0c;
         for (uint32_t g = 0; g < GATES; ++g) {
             cOff[g] = l0c.TakeT<float>(cElems);          // L0C accumulator is always float
@@ -322,19 +264,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBl
     return l;
 }
 
-/* v1.1 slab layout for the tiled recurrence (H beyond resident capacity, and/or W_hh
- * K-streaming). Same discipline as Layout: host and kernel construct it from the same
- * scalars and RecurrenceSlabFits (proj_budget.h) reads THIS object, never a re-derivation.
- *
- * Split of duties that makes arbitrary H possible:
- *   - hh stays FULL-WIDTH [rowsMax, hid]: the cube's A tile is [m, hid] full-K (the
- *     hidden GEMM's K axis is the whole H for EVERY output slab) and the UB->L1
- *     feedback writes whole rows, so h must live contiguous across all columns.
- *   - cc is SLAB-MAJOR: the cell state is column-separable (c_t[:,j] depends only on
- *     gates[:,j]), so it lives as nSlabs contiguous [rowsMax, hSlab] planes.
- *   - gates/temps/drain are slab-transient, reused per (t, ns) round.
- *   - the B operand streams: L1 holds only the [kTile, hSlab] block in flight; the
- *     W_hh residency of the v1.0 loop is exactly what capped H at 4*H^2*esz <= L1. */
+/* v1.1 slab layout for the tiled recurrence (H beyond resident capacity, and/or W_hh. */
 struct SlabLayout {
     uint32_t m, mAll, hid, steps, hSlab, kTile;
     uint32_t rowsMax;             // per-AIV rows (SPLIT halves the cluster's m)
@@ -394,9 +324,7 @@ CH_BOTH SlabLayout MakeSlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint
         uint32_t& wci = l.wci; uint32_t& wcf = l.wcf; uint32_t& wco = l.wco;
         uint32_t& ubBytes = l.ubBytes;
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;
-        /* A is a K-BLOCK, not the whole K: [m, kTile] NZ, swapped in every (ns, kb) round
-         * right next to the B block. The v1.0 full-K A tile is exactly the wall this
-         * layout exists to remove -- at H=16K fp32 it alone is 1 MB of L1. */
+        /* A is a K-BLOCK, not the whole K: [m, kTile] NZ, swapped in every (ns, kb) round. */
         aElems = ch::CeilDiv(kTile, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;
         bElems = ch::CeilDiv(hSlab, c0f) * ch::CeilAlign(kTile, ch::CUBE_BLOCK) * c0f;
         ch::Bump l1;
@@ -433,17 +361,12 @@ CH_BOTH SlabLayout MakeSlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint
 
 }   // namespace fwd
 
-/* ---------------------------------------------------------------------------------------------
- * proj::Layout / proj::WaveLayout -- the PROJECTION phase's on-chip layouts.
- * Moved here from block_lstm_impl.h.
- * --------------------------------------------------------------------------------------------- */
+/* proj::Layout / proj::WaveLayout -- the PROJECTION phase's on-chip layouts. */
 namespace proj {
 
-/* On-chip layout for one projection chunk. Same discipline as fwd::Layout: both cores build it
- * from the same scalars, which is how they agree on every address without exchanging any.
+/* On-chip layout for one projection chunk.
  * ⚠ inSize/hid here are the PADDED extents (padI/padH): every NZ tile on chip runs in padded
- * units. The REAL extents are carried separately by CubeProject (iReal/hReal) for the GM-side
- * reads of x/w/b, which keep the true strides and zero-fill the pad columns. */
+ */
 struct Layout {
     uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
     uint32_t m;                       // rows in one chunk = tChunk * mBlk
@@ -504,9 +427,7 @@ struct WaveLayout {
     uint32_t b1Off, biasOff, l1Bytes;
     uint32_t btOffArr[4];       // C2: per-gate BT slots
     uint32_t cubOff[fwd::GATES];  // ONE drain plane PER GATE -- four gates drain before
-                                  // the round's single signal, so a shared plane would
-                                  // leave all four reads returning gate 3's data
-                                  // (v1.0's cub[g] rule)
+                                  /* // the round's single signal, so a shared plane would. */
     uint32_t cubBytes, ubBytes;
 
 };
@@ -535,12 +456,7 @@ CH_BOTH WaveLayout MakeWaveLayout(uint32_t mw, uint32_t kt, uint32_t nt, uint32_
         cElems = mAl * nAl;
         b1Off = aElems;
         biasOff = b1Off + bElems;
-        /* FOUR C2 BT slots (fractal-aligned), one per gate. A single shared slot
-         * with a lazy per-gate reload produced hi-half bias bleed between gates
-         * (measured, x=0 isolation: gate g's columns 16-31 carried gate g+2's LOW
-         * half -- deterministic, fences changed nothing). The 4-operand Mmad takes
-         * the table address from the tensor, so per-gate slots need no protocol
-         * change. ch::BtElems is already C0/fractal-aligned; 4x is a few hundred bytes. */
+        /* FOUR C2 BT slots (fractal-aligned), one per gate. */
         uint32_t btOffG = 0;
         for (uint32_t g = 0; g < 4; ++g) {
             btOffArr[g] = btOffG;
@@ -586,18 +502,10 @@ struct BlockLstmTilingData {
     uint32_t usePeephole;  // 0 or 1
     uint32_t gateOrder;    // 0=IFCO (V2), 1=ICFO (V1)
 
-    // Workspace offsets in BYTES from the start of the user area.
-    // ⚠ igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
-    // strided UB copies that read/write these planes express their pitch in
-    // 32-byte blocks, so the workspace adopts the padded extent. The seven GM
-    // outputs keep the REAL H -- the scatter tail-blocks them down on the way out.
-    // ⚠ offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
-    // round-trip of the x-side pre-activations; see TilingFunc).
-    // ⚠ v1.2: u64 -- a u32 field capped any single op's scratch at 4.29GB and made
-    // shapes the competitor serves trivially (B*H large enough that the B- or
-    // H-strided planes pass 2^32 bytes) refuse with a workspace error. Both sides
-    // of the launch compile from this header, so the widening is ABI-consistent;
-    // every consumer adds the field to a byte pointer (no u32 truncation). */
+    /* // Workspace offsets in BYTES from the start of the user area.
+     * // ⚠ igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
+     * // ⚠ offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
+     */
     uint64_t offPadX;      // [T, B, padI]      x restaged with zero-filled pad columns
     uint64_t offPadW;      // [padI+padH, 4*padH] w restaged, rows AND columns padded
     uint64_t offPadB;      // [4*padH]          b restaged, each gate row padded
@@ -608,13 +516,7 @@ struct BlockLstmTilingData {
     uint64_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
                            //                   scatter source; T+1 matches hAll/cAll)
 
-    // ---- v1.1 wave tiling: decouples B/I/H from whole-operand on-chip residency ----
-    // The v1.0 pickers demanded the A tile whole-K resident in L1, all four gate B-tiles
-    // resident, and 15 full-width UB planes -- the source of the B<=256 / I<=2048 /
-    // H<=128|176 ceilings. The wave fields below cap every on-chip tile independently;
-    // the kernel loops that consume them are proj::CubeProjectWaves/VectorProjectWaves
-    // and fwd::CubeLoopSlab/VectorLoopSlab (impl.h). A field set of 0/identity means
-    // "v1.0 resident fast path" and the entry dispatches to the original loops.
+    /* // ---- v1.1 wave tiling: decouples B/I/H from whole-operand on-chip residency ----. */
     uint32_t tiledA;       // 1 = Phase A runs the wave path (M waves x K stream x N slabs)
     uint32_t mWaveA;       // Phase A: batch rows per wave (one timestep per wave)
     uint32_t kTileA;       // Phase A: K block width  (c0-mult; tail block exact-k, free)
@@ -627,9 +529,7 @@ struct BlockLstmTilingData {
     uint32_t hSlabB;       // Phase B: hidden slab width (< padH -> slabbed recurrence)
     uint32_t kTileB;       // Phase B: K block for the W_hh B-tiles (< padH -> streamed)
 
-    // ---- v1.2: PRECOMPUTED on-chip layouts. TilingFunc
-    // computes each one once; the kernel reads it through the tiling blob. The kernel
-    // keeps only the per-core views (blockBase / blockRows / RowStripe). ----
+    /* // ---- v1.2: PRECOMPUTED on-chip layouts. */
     fwd::Layout fwdL;        // phase B resident recurrence (valid when tiledB == 0)
     proj::Layout projL;      // phase A resident projection (valid when tiledA == 0)
     fwd::SlabLayout slabL;   // phase B chunk/slab layout (valid when tiledB != 0;

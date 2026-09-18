@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 /*!
  * \file proj_budget.h
  * \brief Phase A (input projection) on-chip budget: the time chunk and the K block.
@@ -27,15 +37,7 @@ namespace blv2 {
 
 constexpr uint32_t MAX_CLUSTERS = 32;
 
-/* Phase A: does the input projection ([x, h_prev] @ W) fit, and how to tile it?
- *
- * The projection GEMM is [m, I+H] x [I+H, 4H], run tile-by-tile (tile = [m, kChunk] x [kChunk, H]).
- * `m` grows with tChunk: one timestep adds one row per batch-in-cluster. We need the largest tChunk
- * that fits and divides T, and the largest kChunk that fits and divides I.
- *
- * Sets *tChunk and *kChunk and returns true, or returns false -- in which case the caller must
- * REFUSE. Clamping to something that does not fit is the failure this whole file exists to avoid.
- */
+/* Phase A: does the input projection ([x, h_prev] @ W) fit, and how to tile it?. */
 inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_t steps,
                            uint32_t* tChunk, uint32_t* kChunk, uint32_t dtypeSize = 4)
 {
@@ -46,13 +48,9 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     if (mBlk == 0 || inSize == 0 || hid == 0 || steps == 0) {
         return false;
     }
-    /* ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0),
-     * padH = CeilAlign(H, c0)) -- see block_lstm_tiling.cpp. The budget arithmetic below was
-     * already CeilDiv-based and therefore pad-correct; the old `inSize % c0` refusal moved
-     * into the caller, which now pads instead of refusing (TF parity: BlockLSTM accepts any
-     * I/H). `kChunk` must still DIVIDE padI exactly -- a ragged K tail would need a second
-     * addressing path in the innermost loop. The last K block simply runs with a dirty tail:
-     * Mmad honours mp.k exactly and pad lanes do not contribute (measured, cube_helper.h). */
+    /* ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0),.
+     * ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0),.
+     */
 
     // Largest K block whose [kChunk, H] B tile fits L0B, subject to dividing padI exactly.
     uint32_t kb = 0;
@@ -74,10 +72,9 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 
     const uint32_t rows = fwd::SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk;   // rows one AIV drains
 
-    /* ⚠ tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
-     * [r*tChunk, r*tChunk + tc), so a short last chunk leaves GAPS between the batch rows -- the
-     * M extent stops being tc*mBlk and the Fixpipe split stops matching. Restricting to divisors
-     * removes the partial chunk instead of adding a second addressing path for it. */
+    /* ⚠ tChunk must DIVIDE T exactly.
+     * ⚠ tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
+     */
     for (uint32_t tc = steps; tc >= 1; --tc) {
         if (steps % tc != 0) {
             continue;
@@ -108,11 +105,7 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, uint32_t dtypeSize = 4)
 {
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-    /* NOTE: the historical B % mBlk != 0 gate is gone -- the batch split is now
-     * ragged (RaggedSplit, ceil rows per core). The Layout here is always built
-     * from the FULL mBlk (chunked rows per cluster); the last core's ragged
-     * remainder only shrinks the compute extent, never the UB/L1 budget, so the
-     * full-mBlk budget check stays conservative and safe. */
+    /* NOTE: the historical B % mBlk != 0 gate is gone -- the batch split is now. */
     if (H == 0 || mBlk == 0) {
         return false;
     }
@@ -124,23 +117,9 @@ inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, ui
            L.ubBytes <= ch::CAP_UB;
 }
 
-/* ---- v1.1 wave pickers: the B/I/H decoupling ------------------------------------------
- *
- * The v1.0 pickers above demand whole-operand on-chip residency and that is where the
- * tested ceilings came from:
- *   PickProjTiling : the A tile [m, padI] whole-K resident in L1 (m >= B/32) -> B*I <= ~4M
- *   RecurrenceFits : all four gate B-tiles [H, H] resident in L1          -> 4*H^2*esz <= L1
- *                    fifteen full-width UB planes                         -> m*H <= ~8K
- * The wave pickers below cap every on-chip tile independently; the kernel loops that
- * consume them stream the operands in blocks. They only fail on non-padded/zero input. */
+/* v1.1 wave pickers: the B/I/H decoupling ------------------------------------------. */
 
-/* Phase A waves: M (batch rows per wave, ONE timestep per wave) x K (streamed blocks of
- * padI) x N (slabs of padH). Loop shape in the kernel: for t { for wave { for ns {
- * for kb { load A[m,kb]; SplitA once; for g { load B[g,ns,kb]; SplitB; MmadAccum } }
- * drain 4 gate slots } } } -- L0C holds all four gate slots [m, nTile] simultaneously so
- * the A block is loaded once per (ns, kb) and reused across the four gates. All extents
- * are the PADDED padI/padH; every block/slab tail is exact (Mmad honours k exactly,
- * drains take the real n). */
+/* Phase A waves: M (batch rows per wave, ONE timestep per wave) x K (streamed blocks of. */
 inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t dtypeSize,
                          uint32_t* mWave, uint32_t* kTile, uint32_t* nTile)
 {
@@ -150,13 +129,9 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
     if (mBlk == 0 || padI < c0 || padH < c0) {
         return false;
     }
-    /* N slab from padH DOWN: the first (widest) slab that yields a feasible (m, k) wins --
-     * fewest slabs means fewest drain rounds.
+    /* N slab from padH DOWN: the first (widest) slab that yields a feasible (m, k) wins --.
      * ⚠ nt TOP AT 64 (isolation-verified envelope): wave is clean iff
-     * (r0 == 1, any nt <= 64, ns <= 2) or (r0 >= 2, nt <= 32, ns == 1). Traps:
-     * r0>=2 x (ns>=2 or nt>32); m=256 x nt>32; nt=96 at m=128. The NS-INTERACTION
-     * GUARD in block_lstm_tiling.cpp enforces the r0>=2 arm; this cap keeps the
-     * picker inside the r0==1 arm. */
+     */
     uint32_t ntTop = padH;
     if (ntTop > 64) {
         ntTop = 64;
@@ -165,17 +140,13 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
         const uint32_t colBlocks = ch::CeilDiv(nt, c0);
         /* K bound from L0B: [kTile, nTile] NZ tile = colBlocks * CeilAlign(k,16) * c0 * esz.
          * ⚠ HALF the physical L0B: at a full 64 KB tile (H=64/c0=8/kt=256 measures exactly
-         * 64 KB) the wave path corrupts data on device -- the ZN image the SplitB writes
-         * needs headroom the arithmetic does not show. Halving is the measured-safe bound;
-         * v1.0 never hit this because its own gate rejected such kChunk outright. */
+         */
         uint32_t ktCap = (ch::CAP_L0B / 2 / esz) / (colBlocks * c0);
         ktCap = (ktCap / ch::CUBE_BLOCK) * ch::CUBE_BLOCK;   // CeilAlign(k,16) bound
         if (ktCap < c0) {
             continue;
         }
-        /* K block from its cap DOWN by halving, re-floored to the c0 multiple every step
-         * (DataCopy lengths are 32B blocks: a non-c0-mult kNow silently truncates --
-         * invariant #7). The first that lets the A tile fit L0A/L1 wins. */
+        /* K block from its cap DOWN by halving, re-floored to the c0 multiple every step. */
         uint32_t kt = (padI < ktCap ? padI : ktCap);
         kt = kt / c0 * c0;
         for (; kt >= c0; kt = kt / 2 / c0 * c0) {
@@ -187,11 +158,9 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
             uint32_t mCapA = (ch::CAP_L0A / esz) / (ch::CeilDiv(kt, c0) * c0);
             uint32_t m = mBlk < (mCapA < mCapC ? mCapA : mCapC)
                                    ? mBlk : (mCapA < mCapC ? mCapA : mCapC);
-            /* ⚠ mWave CAP AT 128 (restored): mWave=256 traps the AIC at B=8192
-             * across every slab config tested (hs=64/ck=4 and hs=32/ck=2/ns=2 both
-             * NO_OUTPUT with W(256,1,64)), while W(128,1,64)+S(2,1,64) passes
-             * (iso2_B4k_H64). The old cap was right; subBlockId fixed only the
-             * one-gate-shift face of the 256 problem. */
+            /* ⚠ mWave CAP AT 128 (restored): mWave=256 traps the AIC at B=8192.
+             * ⚠ mWave CAP AT 128 (restored): mWave=256 traps the AIC at B=8192.
+             */
             if (m > 128) {
                 m = 128;
             }
@@ -224,21 +193,14 @@ inline bool RecurrenceSlabFits(uint32_t mC, uint32_t padH, uint32_t hSlab, uint3
         return false;
     }
     const fwd::SlabLayout L = fwd::MakeSlabLayout(mC, padH, 0, hSlab, kTile, dtypeSize, 0);
-    /* FOUR L0C slots live simultaneously (one per gate -- the kb loop accumulates into
-     * all four before the single drain round of the (t, ns) step). L0A/L1 read the slab
-     * object's own aElems -- the [m, kTile] A BLOCK -- not a full-K tile: the full-K A
-     * tile of the v1.0 layout is exactly the wall this mode exists to remove. */
+    /* FOUR L0C slots live simultaneously (one per gate -- the kb loop accumulates into. */
     const uint32_t l0cBytes = 4 * ch::CeilAlign(mC, ch::CUBE_BLOCK) *
                               ch::CeilAlign(hSlab, ch::CUBE_BLOCK) * 4;
     return L.aElems * dtypeSize <= ch::CAP_L0A && L.bElems * dtypeSize <= ch::CAP_L0B &&
            l0cBytes <= ch::CAP_L0C && L.l1Bytes <= ch::CAP_L1 && L.ubBytes <= ch::CAP_UB;
 }
 
-/* Phase B tiling: the largest per-chunk row count mC <= mBlk across BOTH loop bodies.
- * Preference order per mC: the v1.0 resident loop (proven, W_hh stays in L1 -- only
- * possible while 4*padH^2*esz fits L1), then the slab loop (B streamed, arbitrary H).
- * mC candidates are mBlk and the powers of two below it: a chunk count of CeilDiv(mBlk,mC)
- * is what matters, not the exact mC, so the sparse ladder keeps the search O(100). */
+/* Phase B tiling: the largest per-chunk row count mC <= mBlk across BOTH loop bodies. */
 inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
                           uint32_t* rowChunk, uint32_t* hSlab, uint32_t* kTile)
 {
@@ -252,22 +214,11 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
      * 4 * [padH, padH] NZ tiles. If that alone overflows L1 no mC will rescue it. */
     const bool residentPossible = 4 * ch::CeilDiv(padH, c0) * ch::CeilAlign(padH, ch::CUBE_BLOCK)
                                       * c0 * esz <= ch::CAP_L1;
-    /* COST-DIRECTED SEARCH (v1.2): the wall clock of the slab loop scales with
-     * nChunks * nSlabs * kBlocks -- every extra handshake round and every extra
-     * K-block pass is pure overhead. The old "first feasible" order returned
-     * (hSlab=512, kTile=16) at H=16k: 1024 kb x 32 slabs = 32k Mmad rounds and a
-     * 20+ minute kernel. Enumerate (hs, mC, kt) over the ladders and keep the
-     * feasible triple with the MINIMUM round cost; ties prefer wider slabs. */
     {
         uint32_t bestCost = 0xFFFFFFFFu;
         bool found = false;
         uint32_t bRc = 0, bHs = 0, bKt = 0;
-        /* v1.2: hs TOP LIFTED from 64, but capped at 128 -- SplitB's VERIFIED N list
-         * is 16/32/48/64/128 and the old isolation runs put a boundary at n in
-         * (176, 256] (padH=256 hung BOTH loops). Larger H rides more 128-wide slabs
-         * (the grad kernel ran 1024 rounds/step cleanly). hs skips 96 only (the old
-         * iso-trap width); 64 is a VERIFIED green width (bbh64) and stays legal.
-         * kt skips the grad K-chunk blacklist {64, 96}. */
+        /* v1.2: hs TOP LIFTED from 64, but capped at 128 -- SplitB's VERIFIED N list. */
         const auto wedgedN = [](uint32_t w) { return w == 96; };
         uint32_t hsTop = (padH > 128) ? 128 : padH;
         for (; hsTop >= c0; hsTop = hsTop / 2 / c0 * c0) {
