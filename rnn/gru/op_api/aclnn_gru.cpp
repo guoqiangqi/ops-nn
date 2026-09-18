@@ -293,8 +293,7 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto batchSize = batchFirst ? input->GetViewShape().GetDim(0) : input->GetViewShape().GetDim(1);
     auto inputSize = input->GetViewShape().GetDim(2);
     //  序列长度（T）必须大于 0：对齐 PyTorch aten::gru 的 seq_len>0 硬校验。
-    //  T=0 空 tensor 历史行为为 IsEmpty 短路成功（与 GPU 三方语义不一致，cross_check 无法对拍，
-    //  20260915 定案改为参数拦截报错）；B=0/I=0 仍走 IsEmpty 短路（GPU 接受空 batch）。
+    //  T=0 返回参数错误；B=0/I=0 仍走 IsEmpty 短路（GPU 接受空 batch）。
     if (timeStep <= 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
@@ -864,8 +863,7 @@ static aclnnStatus GruDataRun(const GruDataParamsIn& inputs, GruDataInfo& info, 
     //  转连续内存
     auto inputCtg = l0op::Contiguous(inputs.input, uniqueExecutor.get());
     auto paramsCtg = ProcessInputContiguous(inputs.params, uniqueExecutor.get());
-    //  packed 路径 hx 判空（对齐定长路径的守卫；缺陷A：hx=null 时 Contiguous 解引用空指针
-    //  段错误，38 例 _pk1_hx0 全触发——PR357 20260907 复现轮定案，修复后 38/38 三方 L2 PASS）
+    //  packed 路径 hx 判空（对齐定长路径的守卫；hx=null 时 Contiguous 解引用空指针导致段错误）
     auto hxCtg = inputs.hx != nullptr ? l0op::Contiguous(inputs.hx, uniqueExecutor.get()) : nullptr;
     auto batchSizeCtg = l0op::Contiguous(inputs.batchSizes, uniqueExecutor.get());
     inputs.input = inputCtg;
