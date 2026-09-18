@@ -303,7 +303,7 @@
        <td>dparamsOut(total_grad_w_ih, total_grad_w_hh)</td>
        <td>输出</td>
        <td>权重和偏置的梯度张量列表。对应公式中的δw和δb。</td>
-        <td><ul><li>列表长度为 D * B * num_layers * 2，与输入params一致。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
+        <td><ul><li>列表长度为 D * B * num_layers * 2。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td>dweight_ih: [3*hidden_size, cur_input_size]<br>dweight_hh: [3*hidden_size, hidden_size]<br>dbias: [3*hidden_size]<br>不支持空tensor</td>
@@ -355,8 +355,8 @@
        <td>如果传入参数为aclTensor或aclTensorList且非batchSizesOptional，是空指针。</td>
      </tr>
      <tr>
-       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-       <td rowspan="6">161002</td>
+       <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+       <td rowspan="12">161002</td>
        <td>如果传入参数为aclTensor或aclTensorList，数据类型不在支持的范围之内。</td>
      </tr>
      <tr>
@@ -369,10 +369,13 @@
        <td>如果传入参数类型为aclTensor或aclTensorList，shape不满足对应的shape要求。</td>
      </tr>
      <tr>
-       <td>如果传入的batchSizesOptional为空指针（定长模式）时input不是3维，或batchSizesOptional非空指针（变长模式）时input不是2维。</td>
+       <td>如果传入的batchSizesOptional为空指针时input不是3维，或batchSizesOptional非空指针时input不是2维。</td>
      </tr>
      <tr>
        <td>time_step、batch_size、input_size、hidden_size任一不大于0。</td>
+     </tr>
+     <tr>
+       <td>numLayers不满足>0。</td>
      </tr>
    </tbody>
    </table>
