@@ -74,9 +74,9 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
                     node.GetAttr("data_format", format) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
 
-    // groups软读：depthwise场景attr可能缺失，由ValidateFilterDesc从filter shape推导的值优先保留
+    // groups软读：depthwise场景attr可能缺失，保留默认值
     if (node.GetAttr("groups", convBpAttr.groups) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get groups attrs from %s failed, keep value set by ValidateFilterDesc",
+        OP_LOGD(GetNodeType().GetString(), "Get groups attrs from %s failed, set default value",
                 name.GetString());
     }
 
