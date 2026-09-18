@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <limits>
+#include <vector>
 #include <torch/extension.h>
 #include "aclnn_common.h"
 
@@ -114,12 +115,19 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
 
     auto yOptions = x.options().dtype(outputScalarType);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
-    at::Tensor y1 = at::empty({rows, cols}, yOptions);
-    at::Tensor mxScale1 = at::empty({rows, (cols + 63) / 64, 2}, scaleOptions);
-    at::Tensor y2 = at::empty({rows, cols}, yOptions);
-    const int64_t scale2Rows = hasGroup ? rows / 64 + groups : (rows + 63) / 64;
-    at::Tensor mxScale2 = at::empty({scale2Rows, cols, 2}, scaleOptions);
-    at::Tensor yOrigin = outputOrigin ? at::empty({rows, cols}, x.options()) : at::empty({0}, x.options());
+    auto yShape = hasGroup ? std::vector<int64_t>{rows, cols} : x.sizes().vec();
+    yShape.back() = cols;
+    auto scale1Shape = yShape;
+    scale1Shape.back() = (cols + 63) / 64;
+    scale1Shape.push_back(2);
+    auto scale2Shape = yShape;
+    scale2Shape[scale2Shape.size() - 2] = hasGroup ? rows / 64 + groups : (x.size(-2) + 63) / 64;
+    scale2Shape.push_back(2);
+    at::Tensor y1 = at::empty(yShape, yOptions);
+    at::Tensor mxScale1 = at::empty(scale1Shape, scaleOptions);
+    at::Tensor y2 = at::empty(yShape, yOptions);
+    at::Tensor mxScale2 = at::empty(scale2Shape, scaleOptions);
+    at::Tensor yOrigin = outputOrigin ? at::empty(yShape, x.options()) : at::empty({0}, x.options());
 
     TensorWrapper y1Wrapper{y1, outputAclType};
     TensorWrapper scale1Wrapper{mxScale1, ACL_FLOAT8_E8M0};
