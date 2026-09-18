@@ -17,7 +17,7 @@
 // 算子特定常量
 constexpr int64_t MAX_INPUT_SLOTS = 5;  // 输入张量数：input_gates / hidden_gates / hx / input_bias(可选) / hidden_bias(可选)
 constexpr int64_t MAX_OUTPUT_SLOTS = 2; // 输出张量数：hy(槽 0) / storage(槽 1)
-constexpr int64_t PHYS_NODES = 5;       // 物理存活节点 P = TBuf 槽位数（perBufBytes = (UB 可用 / PHYS_NODES) & ~31）
+constexpr int64_t PHYS_NODES = 3;       // fp32 计算域工作缓冲数（rgBuf / zgBuf / tmpBuf），双缓冲 gate 数据由 TQue 管理
 constexpr int64_t REQUIRED_INPUT_COUNT = 3; // 必选输入数：input_gates / hidden_gates / hx（bias 为可选）
 constexpr int64_t INPUT_BIAS_FLAG = 0x1;    // biasFlags bit0：input_bias 在位（槽 3），Host 编码 / Kernel 解码共享
 constexpr int64_t HIDDEN_BIAS_FLAG = 0x2;   // biasFlags bit1：hidden_bias 在位（槽 4），Host 编码 / Kernel 解码共享
@@ -41,7 +41,8 @@ struct ThnnFusedGruCellTilingData {
     SplitResult split;         // UB 切分结果
     MultiCoreResult multicore; // 多核切分结果
     int64_t rank;              // 实际有效 rank（本算子恒 ≤ 2，左补 1 至 RANK）
-    int64_t perBufBytes;       // 单 buffer 字节数 = (UB 可用 / PHYS_NODES) & ~31
+    int64_t perBufBytes;       // 单 tile 元素数 × FP32_BYTES（kernel 侧用于 TQue/TBuf 分配）
+    int64_t tileElems;          // 单 tile 最大元素数（aISeg × innerCount），kernel 侧用于 buffer 大小推导
     int64_t paddedHidden;      // 32B 对齐填充后的 H（元素数）：UB 行 stride，保证 T 与 fp32 行均 32B 对齐
     int64_t maxBroShape[RANK]; // 门控计算元素空间 (1,1,B,H)，UB / 多核切分坐标系
     int64_t numInputs;         // 在位输入数 = 3 + popcount(biasFlags)
