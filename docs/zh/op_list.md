@@ -1680,16 +1680,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/add_row_ranges/README.md">add_row_ranges</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对矩阵x的每一行r，将矩阵src中由indices指定行范围的按列求和结果累加到x对应行上。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/apply_top_k_top_p_with_sorted/README.md">apply_top_k_top_p_with_sorted</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1977,16 +1967,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>根据indices指定的第0维位置，将v中的值从x对应切片中减去并输出更新后的张量。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/inplace_update/README.md">inplace_update</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>根据indices将 updates 中的值更新到 x 中，实现原地更新操作。</td>
   </tr>
   <tr>
     <td>index</td>
