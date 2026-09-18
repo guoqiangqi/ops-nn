@@ -16,7 +16,6 @@
 
 #include "arch35/gemm_syrk_compile_info.h"
 #include "arch35/gemm_syrk_tiling.h"
-#include "arch35/gemm_syrk_simplifiedkey.h"
 
 #include "register/op_impl_registry.h"
 #include "error_util.h"
@@ -64,6 +63,8 @@ static ge::graphStatus TilingPrepareForGemmSyrk(gert::TilingParseContext* contex
 
 IMPL_OP_OPTILING(GemmSyrk)
     .Tiling(GemmSyrkTilingFunc)
-    .TilingParse<GemmSyrkCompileInfo>(TilingPrepareForGemmSyrk)
-    .GenSimplifiedKey(gemm_syrk::GenSimplifiedKey);
+    .TilingParse<GemmSyrkCompileInfo>(TilingPrepareForGemmSyrk);
+// No GenSimplifiedKey registration: the runtime falls back to the default
+// simplified-key derivation (input/output dtype+format matrix), which is what
+// the def-config-generated binary json matches against.
 } // namespace optiling

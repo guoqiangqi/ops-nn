@@ -109,7 +109,7 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
     l0BlockMax = (l0BlockMax / BASIC_BLOCK_SIZE_16) * BASIC_BLOCK_SIZE_16;
 
     const uint64_t hardCap = std::min({mAlign, nAlign, l0cBlockMax, l1BlockMax, l0BlockMax});
-    const uint64_t coreBudget = std::min<uint64_t>(compileInfo_.aicNum);
+    const uint64_t coreBudget = std::min<uint64_t>(runInfo_.usedCoreNum, compileInfo_.aicNum);
     const uint64_t kL1Max = runInfo_.baseK * std::min<uint64_t>({runInfo_.stepKa, runInfo_.stepKb, 4UL});
     const uint64_t kIters = ops::CeilDiv(args_.kValue, std::max<uint64_t>(kL1Max, 1UL));
     const uint64_t batchCnt = (args_.batchInfo == nullptr) ? 1UL : std::max<uint64_t>(args_.batchInfo->batchC, 1UL);

@@ -143,7 +143,11 @@ void TestOneParamCase(const GemmSyrkTilingTestParam& param)
     }
 
     ge::char_t simplifiedKey[100] = {0};
-    ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
+    // Without an explicit GenSimplifiedKey registration the runtime uses the
+    // default key derivation; only invoke the hook when it is registered.
+    if (gen_simplifiedkey_func != nullptr) {
+        ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
+    }
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
     cout << "===== " << param.case_name << ": tiling_key " << tiling_key << ", block_dim " << block_dim << std::endl;
