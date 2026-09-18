@@ -3406,5 +3406,15 @@ currently supported.
     .REQUIRED_ATTR(equation, String)
     .REQUIRED_ATTR(N, Int)
     .OP_END_FACTORY_REG(Einsum)
+#ifndef OPS_PROTO_DEF_ADDROWRANGES
+#define OPS_PROTO_DEF_ADDROWRANGES
+        REG_OP(AddRowRanges)
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(src, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(indices, TensorType({DT_INT32}))
+    .OUTPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OP_END_FACTORY_REG(AddRowRanges)
+#endif
+
 } // namespace ge
 #endif
