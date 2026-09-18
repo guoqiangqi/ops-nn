@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -33,7 +33,10 @@ std::array<const aclTensor*, 2> ThnnFusedGruCell(const aclTensor *inputGates, co
     OP_CHECK_NULL(inputGates, return {});
     OP_CHECK_NULL(hiddenGates, return {});
     OP_CHECK_NULL(hx, return {});
-    OP_CHECK_NULL(executor, return {});
+    if (executor == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "The executor is nullptr.");
+        return {};
+    }
 
     // 输出 shape 从 hx 推导：hy = (B, H)、storage = (B, 5H)
     op::Shape hyShape;

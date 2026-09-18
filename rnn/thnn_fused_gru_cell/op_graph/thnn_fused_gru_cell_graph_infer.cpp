@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -15,6 +15,7 @@
 #include <cstddef>
 
 #include "graph/types.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -46,24 +47,28 @@ static ge::graphStatus InferDataTypeForThnnFusedGruCell(gert::InferDataTypeConte
 {
     // 派发锚点：input_gates dtype 必须在 3 个声明组合内
     const ge::DataType anchorDataType = context->GetInputDataType(INPUT_GATES_IDX);
-    if (!IsSupportedGruCellDtype(anchorDataType)) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(!IsSupportedGruCellDtype(anchorDataType),
+                OP_LOGE(context, "ThnnFusedGruCell: input_gates dtype(%d) not in {float32, float16, bfloat16}",
+                        static_cast<int>(anchorDataType)),
+                return ge::GRAPH_FAILED);
 
     // 在位输入必须与锚点同 dtype；可选 bias 为 DT_UNDEFINED 表示缺省（≡ 全零），不要求匹配
     for (const size_t idx : {HIDDEN_GATES_IDX, HX_IDX}) {
-        if (context->GetInputDataType(idx) != anchorDataType) {
-            return ge::GRAPH_FAILED;
-        }
+        const ge::DataType dtype = context->GetInputDataType(idx);
+        OP_CHECK_IF(dtype != anchorDataType,
+                    OP_LOGE(context, "ThnnFusedGruCell: input[%zu] dtype(%d) != input_gates dtype(%d)", idx,
+                            static_cast<int>(dtype), static_cast<int>(anchorDataType)),
+                    return ge::GRAPH_FAILED);
     }
     for (const size_t idx : {INPUT_BIAS_IDX, HIDDEN_BIAS_IDX}) {
         const ge::DataType biasDataType = context->GetInputDataType(idx);
         if (biasDataType == ge::DT_UNDEFINED) {
             continue;
         }
-        if (biasDataType != anchorDataType) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(biasDataType != anchorDataType,
+                    OP_LOGE(context, "ThnnFusedGruCell: bias input[%zu] dtype(%d) != input_gates dtype(%d)", idx,
+                            static_cast<int>(biasDataType), static_cast<int>(anchorDataType)),
+                    return ge::GRAPH_FAILED);
     }
 
     // 全部输出（hy, storage）继承锚点输入 dtype
