@@ -301,8 +301,20 @@ struct UBAxisDesc {
 };
 
 // Loop Mode 字段宽度不足时退回软件循环；UB stride 还须满足 32B 对齐。
+// GM 侧起始地址 32B 对齐：官方 SetLoopModePara.md 约束说明"源操作数和目的操作数的
+// 起始地址需要保证32字节对齐"。Loop Mode 使能期间发出的每条 DataCopyPad 的 GM
+// 起始字节 = gmBase + (baseGmOff + Σ_{kk≥4} ix×gmStride[kk] + rowStart×gmStride[1])
+// ×dtBytes（软件展开轴 kk≥4、axis1 分批 rowStart 才产生额外偏移）：
+//   ① 首条指令：gmBase + baseGmOff×dtBytes 须对齐（gmBase 含 tensor 自身基址，
+//      覆盖带 storage offset 的连续视图）；
+//   ② 软件展开轴 kk≥4 仅在 ubSize>1 时产生非零偏移，该轴 gmStride×dtBytes 须对齐
+//      （各块起始逐块变化，任一非对齐即整体回退）；
+//   ③ axis1 分批（rows 超出单条 blockCount 上限时 rowStart 非零，步长
+//      canBatchAxis1 ? 4095 : 1）时 gmStride[1]×dtBytes 须对齐（4095 与 32 互素，
+//      4095×s≡0(mod32) ⟺ s≡0(mod32)，两种分批步长合并为同一判定）。
+// UB 侧起始/迭代地址由 ubStride[k≥1] 恒 32B 对齐构造性保证（下方既有校验）。
 __aicore__ inline bool CanUseCopyLoopMode(const UBAxisDesc ubAxes[], const int64_t ubStride[], int32_t axisCount,
-                                          int64_t dtBytes)
+                                          int64_t dtBytes, uint64_t gmBase, int64_t baseGmOff, bool canBatchAxis1)
 {
     if (axisCount < 3) {
         return false;
@@ -316,6 +328,20 @@ __aicore__ inline bool CanUseCopyLoopMode(const UBAxisDesc ubAxes[], const int64
             ubStride[i] % static_cast<int64_t>(UB_BLOCK_BYTES) != 0) {
             return false;
         }
+    }
+    // GM 起始地址 32B 对齐（①②③，见函数头注释；不满足则回退 softwareAxisBegin=2
+    // 软件循环路径，与既有回退机制一致）
+    if ((gmBase + static_cast<uint64_t>(baseGmOff) * static_cast<uint64_t>(dtBytes)) % UB_BLOCK_BYTES != 0) {
+        return false;
+    }
+    for (int32_t i = 4; i < axisCount; ++i) {
+        if (ubAxes[i].ubSize > 1 && ubAxes[i].gmStride * dtBytes % static_cast<int64_t>(UB_BLOCK_BYTES) != 0) {
+            return false;
+        }
+    }
+    const int64_t maxRowsPerCopy = canBatchAxis1 ? static_cast<int64_t>(BRC_BLOCKCNT_LIMIT) : 1;
+    if (ubAxes[1].ubSize > maxRowsPerCopy && ubAxes[1].gmStride * dtBytes % static_cast<int64_t>(UB_BLOCK_BYTES) != 0) {
+        return false;
     }
     return true;
 }
@@ -887,7 +913,9 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::EmitTileCopyIn(int64_t base
     for (int32_t i = 1; i < K; ++i) {
         ubStride[i] = ubStride[i - 1] * ubAxes[i - 1].paddedSize;
     }
-    const bool useLoopMode = CanUseCopyLoopMode(ubAxes, ubStride, K, dtBytes);
+    // GM 起始地址对齐校验含 xGm_ 基址（CopyIn 源侧；官方 SetLoopModePara.md 32B 约束）
+    const bool useLoopMode = CanUseCopyLoopMode(
+        ubAxes, ubStride, K, dtBytes, reinterpret_cast<uintptr_t>(xGm_.GetPhyAddr()), baseGmOff, canBatchAxis1);
     if (useLoopMode) {
         loopParams.loop1Size = static_cast<uint32_t>(ubAxes[2].ubSize);
         loopParams.loop1SrcStride = static_cast<uint64_t>(ubAxes[2].gmStride) * static_cast<uint64_t>(dtBytes);
@@ -1008,7 +1036,9 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::EmitTileCopyOut(int64_t bas
     for (int32_t i = 1; i < K; ++i) {
         ubStride[i] = ubStride[i - 1] * ubAxes[i - 1].paddedSize; // ubStride[k≥1] 恒 32B 对齐
     }
-    const bool useLoopMode = CanUseCopyLoopMode(ubAxes, ubStride, K, dtBytes);
+    // GM 起始地址对齐校验含 yGm_ 基址（CopyOut 目的侧；官方 SetLoopModePara.md 32B 约束）
+    const bool useLoopMode = CanUseCopyLoopMode(
+        ubAxes, ubStride, K, dtBytes, reinterpret_cast<uintptr_t>(yGm_.GetPhyAddr()), baseGmOff, canBatchAxis1);
     if (useLoopMode) {
         loopParams.loop1Size = static_cast<uint32_t>(ubAxes[2].ubSize);
         loopParams.loop1SrcStride = static_cast<uint64_t>(ubStride[2]); // UB 侧（byte，advance 语义）
