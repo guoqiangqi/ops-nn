@@ -59,6 +59,16 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/cla_gate_backward/README.md">cla_gate_backward</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>对应ClaGateQuant反向算子，不做梯度量化。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/clipped_swiglu/README.md">clipped_swiglu</a></td>
     <td>✓</td>
     <td>✓</td>
