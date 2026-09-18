@@ -211,7 +211,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_logical_defaults_use_phys
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_preserves_odd_logical_extents)
 {
     auto para = MakePara(3, 5, 40, 24, "UNIDIRECTIONAL", "ifjo", -1, false,
-                         ge::DT_BF16, ge::DT_FLOAT, 33, 17);
+                         ge::DT_BF16, ge::DT_BF16, 33, 17);
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
@@ -225,7 +225,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_preserves_odd_logical_ext
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_zero_logical_input)
 {
     auto para = MakePara(T, B, 8, H, "UNIDIRECTIONAL", "ifjo", -1, false,
-                         ge::DT_FLOAT16, ge::DT_FLOAT, 0, H);
+                         ge::DT_FLOAT16, ge::DT_FLOAT16, 0, H);
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
