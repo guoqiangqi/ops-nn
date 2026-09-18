@@ -2276,6 +2276,25 @@ currently supported.
     .REQUIRED_ATTR(is_constant, Bool)
     .OP_END_FACTORY_REG(Enter)
 
+#ifndef OPS_PROTO_DEF_SPARSEAPPLYRMSPROP
+#define OPS_PROTO_DEF_SPARSEAPPLYRMSPROP
+        REG_OP(SparseApplyRMSProp)
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(ms, TensorType::NumberType())
+    .INPUT(mom, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(rho, TensorType::NumberType())
+    .INPUT(momentum, TensorType::NumberType())
+    .INPUT(epsilon, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .INPUT(indices, TensorType::IndexNumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .OUTPUT(ms, TensorType::NumberType())
+    .OUTPUT(mom, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(SparseApplyRMSProp)
+#endif
+
     /**
      *@brief Makes the input available to the next iteration .
 
