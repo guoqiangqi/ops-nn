@@ -19,7 +19,7 @@ def test_one_torch_schema_exposes_optional_v2_arguments():
     schema = str(packet.default._schema)
     assert packet.overloads() == ["default"]
     assert "int? quant_mode=None" in schema and "bool? round_scale=None" in schema
-    assert "float? alpha=None" in schema and "float? bias=None" in schema
+    assert "float alpha=1." in schema and "float bias=0." in schema
     assert "dim" not in schema and "interleaved" not in schema
 
 
@@ -35,7 +35,9 @@ def test_one_torch_schema_exposes_optional_v2_arguments():
 def test_v2_route_meta_supports_all_v1_mx_output_types(dst_type, expected_dtype, expected_last):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.bfloat16, device="meta")
-    y, scale, origin = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, dst_type=dst_type, alpha=1.702)
+    y, scale, origin = torch.ops.cann_ops_nn.swiglu_group_quant.default(
+        x, dst_type=dst_type, quant_mode=1, alpha=1.702
+    )
     assert y.dtype == expected_dtype and tuple(y.shape) == (3, expected_last)
     assert scale.dtype == torch.float8_e8m0fnu and tuple(scale.shape) == (3, 2, 2)
     assert origin.dtype == torch.bfloat16 and tuple(origin.shape) == (0,)
@@ -46,16 +48,16 @@ def test_v2_route_meta_accepts_all_weight_types(weight_dtype):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
-    outputs = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, alpha=1.702)
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, quant_mode=1, alpha=1.702)
     assert tuple(outputs[0].shape) == (3, 128)
 
 
 @pytest.mark.parametrize("weight_dtype", [torch.float16, torch.bfloat16])
-def test_low_precision_weight_selects_v2_defaults(weight_dtype):
+def test_low_precision_weight_selects_v2_when_mx_mode_is_explicit(weight_dtype):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
-    _, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight)
+    _, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, quant_mode=1)
     assert scale.dtype == torch.float8_e8m0fnu
     assert tuple(scale.shape) == (3, 2, 2)
 
@@ -69,12 +71,21 @@ def test_fp32_weight_without_new_args_keeps_legacy_defaults():
     assert tuple(scale.shape) == (3, 1)
 
 
+@pytest.mark.parametrize("kwargs", [{"alpha": 1.0}, {"bias": 0.0}])
+def test_identity_attrs_keep_torch_legacy_defaults(kwargs):
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
+    _, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, **kwargs)
+    assert scale.dtype == torch.float32
+    assert tuple(scale.shape) == (3, 1)
+
+
 @pytest.mark.parametrize("output_origin", [False, True])
 def test_v2_route_aot_eager_fullgraph_uses_meta_contract(output_origin):
     _load_package()
     compiled = torch.compile(
         lambda x: torch.ops.cann_ops_nn.swiglu_group_quant.default(
-            x, dst_type=292, output_origin=output_origin, alpha=1.702
+            x, dst_type=292, quant_mode=1, output_origin=output_origin, alpha=1.702
         ),
         backend="aot_eager",
         fullgraph=True,

@@ -96,48 +96,13 @@ private:
     int64_t gFactor_ = 0;
     int64_t tailGFactor_ = 0;
     bool hasGroupIndex_ = false;
-    platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
-};
-
-enum SwigluGroupQuantWithAttrsFlag : uint32_t {
-    WITH_ATTRS_HAS_WEIGHT = 1U << 0,
-    WITH_ATTRS_HAS_CLAMP = 1U << 2,
-    WITH_ATTRS_OUTPUT_ORIGIN = 1U << 3,
-};
-
-class SwigluGroupQuantWithAttrsTiling {
-public:
-    explicit SwigluGroupQuantWithAttrsTiling(gert::TilingContext* context) : context_(context) {}
-    ge::graphStatus DoOpTiling();
-
-private:
-    ge::graphStatus ReadPlatform();
-    ge::graphStatus ReadContract();
-    ge::graphStatus ValidateOutputs() const;
-    ge::graphStatus BuildPlan();
-    ge::graphStatus Commit();
-    void FillTilingData();
-
-    gert::TilingContext* context_ = nullptr;
-    SwigluGroupQuantWithAttrsTilingData data_;
-    uint64_t coreCount_ = 0;
-    uint64_t ubSize_ = 0;
-    uint64_t workspaceSize_ = 0;
-    ge::DataType inputType_ = ge::DT_UNDEFINED;
+    // V2 extended capabilities. attrFlags_ bit0 marks "run the attrs kernel path",
+    // i.e. a non-default alpha/bias or a low-precision weight.
     ge::DataType weightType_ = ge::DT_FLOAT;
-    ge::DataType dstType_ = ge::DT_UNDEFINED;
-    int64_t t_ = 0;
-    int64_t h_ = 0;
     float alpha_ = 1.0f;
     float bias_ = 0.0f;
-    float clampLimit_ = -1.0f;
-    uint32_t flags_ = 0;
-    int64_t rowOfFormerBlock_ = 0;
-    int64_t rowOfTailBlock_ = 0;
-    int64_t rowFactor_ = 1;
-    int64_t dFactor_ = 0;
-    int64_t plannedBytes_ = 0;
-    int64_t usedCoreCount_ = 0;
+    uint32_t attrFlags_ = 0;
+    platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
 };
 
 } // namespace optiling
