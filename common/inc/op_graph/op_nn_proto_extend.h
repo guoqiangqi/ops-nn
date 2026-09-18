@@ -2064,6 +2064,22 @@ currently supported.
     .OUTPUT(value_index, TensorType({DT_INT32}))
     .OP_END_FACTORY_REG(RefMerge)
 
+#ifndef OPS_PROTO_DEF_SPARSEAPPLYPROXIMALADAGRAD
+#define OPS_PROTO_DEF_SPARSEAPPLYPROXIMALADAGRAD
+        REG_OP(SparseApplyProximalAdagrad)
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(accum, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(l1, TensorType::NumberType())
+    .INPUT(l2, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .INPUT(indices, TensorType::IndexNumberType())
+    .OUTPUT(var, TensorType::NumberType())
+    .OUTPUT(accum, TensorType::NumberType())
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(SparseApplyProximalAdagrad)
+#endif
+
     /**
      *@brief Forwards "data" to the output port determined by "pred".
      *       If "pred" is "true", the data input is forwarded to "output_true".
