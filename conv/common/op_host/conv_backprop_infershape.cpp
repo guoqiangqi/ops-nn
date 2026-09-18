@@ -39,6 +39,13 @@ constexpr size_t kConv2dDimSizeLimit = 4;
 constexpr size_t kConv3dDimSizeLimit = 5;
 constexpr int32_t extendDimSizeLimit = 5;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
+constexpr size_t kXIndex = 0;
+constexpr size_t kOutBackpropIndex = 2;
+constexpr size_t kGroupsAttrIndex = 3;
+constexpr size_t kNDimIndexOfNFirst = 0;
+constexpr size_t kCDimIndexOfNSecond = 1;
+constexpr size_t kCDimIndexOfHWCN = 2;
+constexpr size_t kNDimIndexOfHWCN = 3;
 
 ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size_t const_tensor_idx,
                                           const char* const_tensor_name, size_t dim_num)
@@ -101,27 +108,27 @@ static bool GetFilterCnDimIndex(const ge::Format& format, size_t dimNum, size_t&
 {
     if (dimNum == kConv2dDimSizeLimit) {
         if (format == ge::FORMAT_NCHW) {
-            cIdx = 1;
-            nIdx = 0;
+            cIdx = kCDimIndexOfNSecond;
+            nIdx = kNDimIndexOfNFirst;
         } else if (format == ge::FORMAT_NHWC) {
-            cIdx = 3;
-            nIdx = 0;
+            cIdx = dimNum - 1;
+            nIdx = kNDimIndexOfNFirst;
         } else if (format == ge::FORMAT_HWCN) {
-            cIdx = 2;
-            nIdx = 3;
+            cIdx = dimNum - 2;
+            nIdx = dimNum - 1;
         } else {
             return false;
         }
     } else if (dimNum == kConv3dDimSizeLimit) {
         if (format == ge::FORMAT_NCDHW) {
-            cIdx = 1;
-            nIdx = 0;
+            cIdx = kCDimIndexOfNSecond;
+            nIdx = kNDimIndexOfNFirst;
         } else if (format == ge::FORMAT_NDHWC) {
-            cIdx = 4;
-            nIdx = 0;
+            cIdx = dimNum - 1;
+            nIdx = kNDimIndexOfNFirst;
         } else if (format == ge::FORMAT_DHWCN) {
-            cIdx = 3;
-            nIdx = 4;
+            cIdx = dimNum - 2;
+            nIdx = dimNum - 1;
         } else {
             return false;
         }
@@ -135,10 +142,10 @@ static bool GetFilterCnDimIndex(const ge::Format& format, size_t dimNum, size_t&
 static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context)
 {
     const auto runtime_attrs = context->GetAttrs();
-    if (runtime_attrs == nullptr || runtime_attrs->GetAttrNum() <= 3) {
+    if (runtime_attrs == nullptr || runtime_attrs->GetAttrNum() <= kGroupsAttrIndex) {
         return nullptr;
     }
-    return runtime_attrs->GetAttrPointer<int64_t>(3);
+    return runtime_attrs->GetAttrPointer<int64_t>(kGroupsAttrIndex);
 }
 
 // filter_size的const数据在编译期不可见(动态图)时，把结构上可确定的维度填回：
@@ -178,8 +185,8 @@ ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContex
     }
 
     // y的C维 = x的C维/groups
-    const auto x_desc = context->GetInputDesc(0);
-    const auto x_shape = context->GetInputShape(0);
+    const auto x_desc = context->GetInputDesc(kXIndex);
+    const auto x_shape = context->GetInputShape(kXIndex);
     if (x_desc != nullptr && x_shape != nullptr) {
         size_t xCIdx = 0;
         size_t xNIdx = 0;
@@ -197,8 +204,8 @@ ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContex
     }
 
     // y的N维 = out_backprop的C维
-    const auto dedy_desc = context->GetInputDesc(2);
-    const auto dedy_shape = context->GetInputShape(2);
+    const auto dedy_desc = context->GetInputDesc(kOutBackpropIndex);
+    const auto dedy_shape = context->GetInputShape(kOutBackpropIndex);
     if (dedy_desc != nullptr && dedy_shape != nullptr) {
         size_t dedyCIdx = 0;
         size_t dedyNIdx = 0;
@@ -240,11 +247,12 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
                 return ge::GRAPH_FAILED);
     const auto y_format = y_desc->GetOriginFormat();
     if (y_format == ge::FORMAT_NCHW) {
-        y_shape->SetDim(0, y_shape->GetDim(0) * y_shape->GetDim(1));
-        y_shape->SetDim(1, 1);
+        // dw折叠：N维=C维*N维，C维置1
+        y_shape->SetDim(kNDimIndexOfNFirst, y_shape->GetDim(kNDimIndexOfNFirst) * y_shape->GetDim(kCDimIndexOfNSecond));
+        y_shape->SetDim(kCDimIndexOfNSecond, 1);
     } else if (y_format == ge::FORMAT_HWCN) {
-        y_shape->SetDim(3, y_shape->GetDim(2) * y_shape->GetDim(3)); // 2: C dim, 3: N dim
-        y_shape->SetDim(2, 1);
+        y_shape->SetDim(kNDimIndexOfHWCN, y_shape->GetDim(kCDimIndexOfHWCN) * y_shape->GetDim(kNDimIndexOfHWCN));
+        y_shape->SetDim(kCDimIndexOfHWCN, 1);
     }
 
     OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());

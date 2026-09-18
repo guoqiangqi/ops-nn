@@ -23,6 +23,7 @@ namespace NN {
 namespace Conv {
 
 static constexpr size_t kConv2dDimSizeLimit = 4;
+constexpr size_t kInputSizeIndex = 0;
 constexpr size_t kFilterIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
 
@@ -49,7 +50,7 @@ static ge::graphStatus CheckShapeForDepthwiseConv2DBackpropInput(gert::InferShap
     }
 
     // out_backprop：input_size为const时不支持[-2]（支持-1）；input_size为非const时支持-1/-2
-    const auto inputSizeTensor = context->GetInputTensor(0);
+    const auto inputSizeTensor = context->GetInputTensor(kInputSizeIndex);
     OP_CHECK_IF(inputSizeTensor == nullptr,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get input_size tensor."),
                 return ge::GRAPH_FAILED);

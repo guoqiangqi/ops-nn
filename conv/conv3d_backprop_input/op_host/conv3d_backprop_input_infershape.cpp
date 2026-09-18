@@ -23,10 +23,11 @@ namespace Conv {
 
 static constexpr size_t kConv2dDimSizeLimit = 4;
 static constexpr size_t kConv3dDimSizeLimit = 5;
+static constexpr size_t kInputSizeIndex = 0;
 
 static ge::graphStatus InferShape4Conv3DBackpropInput(gert::InferShapeContext* context)
 {
-    auto const_tensor = context->GetInputTensor(0);
+    auto const_tensor = context->GetInputTensor(kInputSizeIndex);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);
     size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());

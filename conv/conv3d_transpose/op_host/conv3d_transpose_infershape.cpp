@@ -45,6 +45,7 @@ constexpr size_t kDilationsIdx = 2;
 constexpr size_t kGroupsIdx = 3;
 constexpr size_t kOutputPaddingIdx = 5;
 constexpr size_t kPaddingIdx = 7;
+constexpr size_t kInputSizeIndex = 0;
 constexpr size_t kXIndex = 1;
 constexpr size_t kFilterIndex = 2;
 
@@ -278,7 +279,7 @@ static ge::graphStatus FixZeroPlaceholderShape(gert::InferShapeContext* context,
 
 static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* context)
 {
-    auto const_tensor = context->GetInputTensor(0);
+    auto const_tensor = context->GetInputTensor(kInputSizeIndex);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);
     size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());

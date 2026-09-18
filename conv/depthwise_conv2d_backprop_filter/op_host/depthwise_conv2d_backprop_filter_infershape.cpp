@@ -74,7 +74,7 @@ static ge::graphStatus CheckOutBackpropShapeForDepthwiseConv2DBackpropFilter(ger
 
 static ge::graphStatus InferShape4DepthwiseConv2DBackpropFilter(gert::InferShapeContext* context)
 {
-    const auto filter_size_tensor = context->GetInputTensor(1);
+    const auto filter_size_tensor = context->GetInputTensor(kFilterSizeIndex);
     OP_CHECK_IF(filter_size_tensor == nullptr,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null filter_size tensor"), return ge::GRAPH_FAILED);
     auto y_shape = context->GetOutputShape(0);

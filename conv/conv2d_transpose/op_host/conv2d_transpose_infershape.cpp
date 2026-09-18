@@ -24,6 +24,7 @@ namespace NN {
 namespace Conv {
 
 static constexpr size_t kConv2dDimSizeLimit = 4;
+constexpr size_t kInputSizeIndex = 0;
 constexpr size_t kXIndex = 1;
 constexpr size_t kFilterIndex = 2;
 
@@ -63,7 +64,7 @@ static bool GetConv2DFormatPos(const ge::Format& format, Conv2DFormatPos& pos)
 // input_size为const且x为静态shape时，filter的H/W维度不支持-1/-2
 static ge::graphStatus CheckFilterShapeForConv2DTranspose(gert::InferShapeContext* context)
 {
-    const auto inputSizeTensor = context->GetInputTensor(0);
+    const auto inputSizeTensor = context->GetInputTensor(kInputSizeIndex);
     OP_CHECK_IF(inputSizeTensor == nullptr,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get input_size tensor."),
                 return ge::GRAPH_FAILED);
