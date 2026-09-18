@@ -800,6 +800,24 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .OP_END_FACTORY_REG(MovingSumWithSigmoid)
 #endif
 
+#ifndef OPS_PROTO_DEF_SPARSEAPPLYADADELTA
+#define OPS_PROTO_DEF_SPARSEAPPLYADADELTA
+        REG_OP(SparseApplyAdadelta)
+    .INPUT(var, TensorType({DT_FLOAT}))
+    .INPUT(accum, TensorType({DT_FLOAT}))
+    .INPUT(accum_update, TensorType({DT_FLOAT}))
+    .INPUT(lr, TensorType({DT_FLOAT}))
+    .INPUT(rho, TensorType({DT_FLOAT}))
+    .INPUT(epsilon, TensorType({DT_FLOAT}))
+    .INPUT(grad, TensorType({DT_FLOAT}))
+    .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
+    .OUTPUT(var, TensorType({DT_FLOAT}))
+    .OUTPUT(accum, TensorType({DT_FLOAT}))
+    .OUTPUT(accum_update, TensorType({DT_FLOAT}))
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(SparseApplyAdadelta)
+#endif
+
 /**
 *@brief Returns the size of a tensor, that is, an integer of the number of elements of the tensor. \n
 *@par Inputs:
