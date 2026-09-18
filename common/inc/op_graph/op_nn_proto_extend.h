@@ -609,6 +609,17 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(norm_region, String, "ACROSS_CHANNELS")
     .OP_END_FACTORY_REG(LRN)
 
+#ifndef OPS_PROTO_DEF_SPARSESEGMENTSUMGRAD
+#define OPS_PROTO_DEF_SPARSESEGMENTSUMGRAD
+        REG_OP(SparseSegmentSumGrad)
+    .INPUT(grad, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
+    .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(segment_ids, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(output_dim0, TensorType({DT_INT32}))
+    .OUTPUT(output, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
+    .OP_END_FACTORY_REG(SparseSegmentSumGrad)
+#endif
+
 /**
  * @brief:LSTMP calculation
  * @par Inputs:
