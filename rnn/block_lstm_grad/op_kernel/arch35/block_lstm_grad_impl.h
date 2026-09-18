@@ -638,15 +638,10 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
                     AscendC::LocalTensor<float> scr = buf[segCap / 2];
                     AscendC::LocalTensor<IT> dd = ibuf[sn];
                     AscendC::Maxs(scr, buf, -65504.0f, sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Mins(scr, scr, 65504.0f, sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Sub(scr, buf, scr, sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Cast(ibuf, buf, AscendC::RoundMode::CAST_RINT, sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Cast(dd, scr, AscendC::RoundMode::CAST_RINT, sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Add(ibuf, ibuf, dd, sn);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
@@ -810,37 +805,6 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<T> oBGM,
     pb.srcStride = 0;
     pb.dstStride = 0;
     AscendC::DataCopyPad(oBGM, all, pb);
-    AscendC::PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T>
-__aicore__ inline void ReducePeepGrad(__gm__ T* wciOut, __gm__ T* wcfOut,
-                                      __gm__ T* wcoOut,
-                                      AscendC::GlobalTensor<T> wsGM,
-                                      const BlockLstmGradTilingData& tdp, const blg::Layout& L)
-{
-    AscendC::LocalTensor<T> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
-    AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
-
-    __gm__ T* peepOut[3] = {wciOut, wcfOut, wcoOut};
-
-    for (uint32_t p = 0; p < 3; ++p) {
-        AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
-        for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
-            AscendC::DataCopy(tmp, wsGM[tdp.offPeepPar + (size_t)c * 3 * L.hid + p * L.hid], L.hid);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::Add(acc, acc, tmp, L.hid);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-        AscendC::GlobalTensor<T> outGT;
-        outGT.SetGlobalBuffer(peepOut[p]);
-        AscendC::DataCopyExtParams pp;
-        pp.blockCount = 1;
-        pp.blockLen = tdp.hiddenSize * sizeof(T);
-        pp.srcStride = 0;
-        pp.dstStride = 0;
-        AscendC::DataCopyPad(outGT, acc, pp);
-    }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
@@ -1452,7 +1416,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
 
                 AscendC::Add(dh, dh, t1, w);                          // dh   = carry + h_grad[t]
                 AscendC::Add(dc, dc, t2, w);                          // dcs  = carry + cs_grad[t]
-                AscendC::PipeBarrier<PIPE_ALL>();
 
                 /* (B2) dcs += (1 - co^2) * dh * o, BEFORE `go` is overwritten by (B1). */
                 AscendC::Adds(t1, gco, -1.0f, w);
@@ -1462,7 +1425,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                 AscendC::Mul(t1, t1, go, w);
                 AscendC::Mul(t1, t1, dh, w);
                 AscendC::Add(dc, dc, t1, w);
-                AscendC::PipeBarrier<PIPE_ALL>();
 
                 /* (B1) dO -> `go`. */
                 AscendC::Mul(t1, dh, gco, w);
@@ -1479,7 +1441,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                     AscendC::PipeBarrier<PIPE_ALL>();
                     AscendC::Mul(gco, t1, go, w);
                     AscendC::Add(dc, dc, gco, w);
-                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
 
                 /* (B4) dci -> t1  and  (B6) di -> t2 (both read i AND ci). */
@@ -1494,7 +1455,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                 AscendC::Mul(t2, t2, gi, w);
                 AscendC::Mul(t2, t2, gg, w);
                 AscendC::Mul(t2, t2, dc, w);
-                AscendC::PipeBarrier<PIPE_ALL>();
 
                 /* (B5) df -> t3, then (B8) dcs_carry = dcs * f. */
                 AscendC::Muls(t3, gf, -1.0f, w);
@@ -1698,7 +1658,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
 
         AscendC::Add(dh, dh, t1, work);                          // dh   = carry + h_grad[t]
         AscendC::Add(dc, dc, t2, work);                          // dcs  = carry + cs_grad[t]
-        AscendC::PipeBarrier<PIPE_ALL>();
 
         /* (B2) dcs += (1 - co^2) * dh * o.  ⚠ BEFORE `go` is overwritten by (B1).
          * (1-co^2) = (1-co)*(1+co) — avoids catastrophic cancellation when co≈±1
@@ -1710,7 +1669,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
         AscendC::Mul(t1, t1, go, work);
         AscendC::Mul(t1, t1, dh, work);
         AscendC::Add(dc, dc, t1, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
 
         /* (B1) dO = dh * co * o * (1-o) -> `go`, whose o is dead afterwards. */
         AscendC::Mul(t1, dh, gco, work);
@@ -1731,7 +1689,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Mul(gco, t1, go, work);
             AscendC::Add(dc, dc, gco, work);
-            AscendC::PipeBarrier<PIPE_ALL>();
         }
 
         /* (B4) dci -> t1  and  (B6) di -> t2. ⚠ Both read i AND ci, so neither may be written in
@@ -1748,7 +1705,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
         AscendC::Mul(t2, t2, gi, work);
         AscendC::Mul(t2, t2, gg, work);
         AscendC::Mul(t2, t2, dc, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
 
         /* (B5) df -> t3, then (B8) dcs_carry = dcs * f. Order matters: `gf` must still hold f. */
         AscendC::Muls(t3, gf, -1.0f, work);
@@ -2279,10 +2235,11 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
     AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.dwB2);
     AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, 0, L.dwC);
     AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dwCub,
-                                    ch::CeilDiv(L.jChunk, 2) * (L.dwSlab ? L.dwNS : L.hid));
+                                    ch::CeilDiv(L.jChunk, 2) * (L.dwSlab ? L.dwNS * 2 : L.hid));
 
     if (L.dwSlab) {
         /* v1.4 N-slabbed dW: the per-gate B tile [kW, H] and the L0C tile [jChunk, H]. */
+        const uint32_t tBank = ch::CeilDiv(L.jChunk, 2) * L.dwNS;   // T elements per cub bank
         for (uint32_t half = 0; half < 2; ++half) {
             const uint32_t jTot = (half == 0) ? L.in : L.hid;
             const uint32_t jBase = (half == 0) ? 0 : L.in;
@@ -2290,10 +2247,14 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
                 const uint32_t jSz = (jTot - j0 < L.jChunk) ? (jTot - j0) : L.jChunk;
                 const uint32_t clusRelS = blockBase % L.mClus;
                 for (uint32_t g = 0; g < GATES; ++g) {
+                    /* v1.6: ONE V2C round per gate (double-buffered cub), matching the
+                     * phase-A recurrence's proven protocol -- the per-slab V2C here lost
+                     * flag Sets at blockDim >= 25 (deadlock, Heisenbug). */
+                    sh::CubeWaitVec();
+                    uint32_t bank = 0;
                     for (uint32_t ns0 = 0; ns0 < L.hid; ns0 += L.dwNS) {
                         const uint32_t ns = (L.hid - ns0 < L.dwNS) ? (L.hid - ns0) : L.dwNS;
                         bool first = true;
-                        sh::CubeWaitVec();
                         for (uint32_t t0 = 0; t0 < L.seqMax; t0 += L.tcW) {
                             const uint32_t tc = (L.seqMax - t0 < L.tcW) ? (L.seqMax - t0) : L.tcW;
                             for (uint32_t t = 0; t < tc; ++t) {
@@ -2334,17 +2295,19 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
                         if constexpr (sizeof(T) == 2) {
                             AscendC::LocalTensor<float> cubF(
                                 cub.template ReinterpretCast<float>());
-                            ch::DrainToF32(cubF, c, jSz, ns, SPLIT);
+                            ch::DrainToF32(cubF[(size_t)bank * (tBank / 2)], c, jSz, ns, SPLIT);
                             AscendC::PipeBarrier<PIPE_ALL>();
                             const uint32_t halfR = ch::CeilDiv(jSz, 2);
-                            AscendC::Cast(cub[0], cubF[0], AscendC::RoundMode::CAST_RINT,
-                                          halfR * ns);
+                            AscendC::Cast(cub[(size_t)bank * tBank],
+                                          cubF[(size_t)bank * (tBank / 2)],
+                                          AscendC::RoundMode::CAST_RINT, halfR * ns);
                         } else {
-                            ch::DrainToUB(cub, c, jSz, ns, SPLIT);
+                            ch::DrainToUB(cub[(size_t)bank * tBank], c, jSz, ns, SPLIT);
                         }
                         AscendC::PipeBarrier<PIPE_ALL>();
                         sh::WaitFixToM();
                         sh::CubeSignalVec();
+                        bank ^= 1;
                     }
                 }
             }
@@ -2440,12 +2403,15 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM,
     if (gateOrder == 1) { gCol[0] = 0; gCol[1] = 2; gCol[2] = 1; gCol[3] = 3; }
 
     AscendC::LocalTensor<T> cub(AscendC::TPosition::VECOUT, L.dwCub,
-                                    ch::CeilDiv(L.jChunk, 2) * (L.dwSlab ? L.dwNS : L.hid));
+                                    ch::CeilDiv(L.jChunk, 2) * (L.dwSlab ? L.dwNS * 2 : L.hid));
     /* v1.2 row chunks: with several chunks per cluster, every chunk after the first
      * ACCUMULATES into the cluster's wPar partial (read-modify-add) instead of
      * overwriting it -- otherwise only the last chunk's dW survives. L.t1 is free
      * here (ReduceWGrad uses it only after the SyncAll). */
     AscendC::LocalTensor<T> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
+
+    /* v1.6: cub is double-buffered in dwSlab mode -- one T-element bank per slab. */
+    const uint32_t tBank = L.dwSlab ? (ch::CeilDiv(L.jChunk, 2) * L.dwNS) : 0;
 
     for (uint32_t half = 0; half < 2; ++half) {
         const uint32_t jTot = (half == 0) ? L.in : L.hid;
@@ -2458,9 +2424,10 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM,
              * store below addresses the [ns0, ns0+ns) window of the gate's segment. */
             const uint32_t nW = L.dwSlab ? L.dwNS : L.hid;
             for (uint32_t g = 0; g < GATES; ++g) {
+                sh::VecSignalCube();   /* v1.6: one V2C per gate, matching DwCube's protocol */
+                uint32_t bank = 0;
                 for (uint32_t ns0 = 0; ns0 < L.hid; ns0 += nW) {
                     const uint32_t ns = (L.hid - ns0 < nW) ? (L.hid - ns0) : nW;
-                sh::VecSignalCube();
                 sh::VecWaitCube();
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if (L.seqMax == 0) {
@@ -2514,11 +2481,11 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM,
                                 AscendC::TPosition::VECCALC, L.t1, ns);
                             AscendC::DataCopy(accF, wParFGM[dstF], ns);
                             AscendC::PipeBarrier<PIPE_ALL>();
-                            AscendC::Add(accF, accF, cubF2[r * ns], ns);
+                            AscendC::Add(accF, accF, cubF2[(size_t)bank * (tBank / 2) + r * ns], ns);
                             AscendC::PipeBarrier<PIPE_ALL>();
                             AscendC::DataCopy(wParFGM[dstF], accF, ns);
                         } else {
-                            AscendC::DataCopyPad(wParFGM[dstF], cubF2[r * ns], pf);
+                            AscendC::DataCopyPad(wParFGM[dstF], cubF2[(size_t)bank * (tBank / 2) + r * ns], pf);
                         }
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -2529,14 +2496,15 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM,
                         if (accum) {
                             AscendC::DataCopy(acc, wParGM[dst], ns);
                             AscendC::PipeBarrier<PIPE_ALL>();
-                            AscendC::Add(acc, acc, cub[r * ns], ns);
+                            AscendC::Add(acc, acc, cub[(size_t)bank * tBank + r * ns], ns);
                             AscendC::PipeBarrier<PIPE_ALL>();
                             AscendC::DataCopy(wParGM[dst], acc, ns);
                         } else {
-                            AscendC::DataCopy(wParGM[dst], cub[r * ns], ns);
+                            AscendC::DataCopy(wParGM[dst], cub[(size_t)bank * tBank + r * ns], ns);
                         }
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
+                    bank ^= 1;
                 }
                 }
             }

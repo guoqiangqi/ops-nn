@@ -735,7 +735,9 @@ __aicore__ inline void block_lstm_grad_impl(
         if (tdp.usePeephole) {
             /* Peep partials are FP32 in WS (both dtypes): region base in the fp32 view is
              * offPeepPar*sizeof(CT)/4 float elements; one packed [3H] row per
-             * (s, worker) -- v1.5.1 s-major disjoint rows, same discipline as bPar. */
+             * (s, chunk, worker) -- v1.5.1.1 row set, same discipline as bPar. The
+             * writers fully overwrite their own rows, so this zero pass is a defensive
+             * net only (it must still stride the FULL row set, not a subset). */
             const uint32_t workers = tdp.blockDim * 2;
             const size_t peepOff = (size_t)(cluster * 2 + sub) * 3 * L.hid;
             __gm__ float* wsF = (__gm__ float*)ws;
@@ -752,10 +754,16 @@ __aicore__ inline void block_lstm_grad_impl(
             AscendC::DataCopy(oWciGF, zeroF, L.hid);
             AscendC::DataCopy(oWcfGF, zeroF, L.hid);
             AscendC::DataCopy(oWcoGF, zeroF, L.hid);
-            for (uint32_t sz = 1; sz < L.steps; ++sz) {
-                AscendC::DataCopy(oWciGF[(size_t)sz * workers * 3 * L.hid], zeroF, L.hid);
-                AscendC::DataCopy(oWcfGF[(size_t)sz * workers * 3 * L.hid], zeroF, L.hid);
-                AscendC::DataCopy(oWcoGF[(size_t)sz * workers * 3 * L.hid], zeroF, L.hid);
+            for (uint32_t sz = 0; sz < L.steps; ++sz) {
+                for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
+                    if (sz == 0 && ck == 0) {
+                        continue;   /* row 0 written above */
+                    }
+                    const size_t row = ((size_t)sz * L.rowChunks + ck) * workers;
+                    AscendC::DataCopy(oWciGF[row * 3 * L.hid], zeroF, L.hid);
+                    AscendC::DataCopy(oWcfGF[row * 3 * L.hid], zeroF, L.hid);
+                    AscendC::DataCopy(oWcoGF[row * 3 * L.hid], zeroF, L.hid);
+                }
             }
             AscendC::PipeBarrier<PIPE_ALL>();
         }

@@ -665,7 +665,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
             }
         }
         ch::Bump ubc(ubBase);
-        dwCub = ubc.TakeT<float>(ch::CeilDiv(jChunk, 2) * (dwSlab ? dwNS : hid));
+        dwCub = ubc.TakeT<float>(ch::CeilDiv(jChunk, 2) * (dwSlab ? dwNS * 2 : hid));
 
         ubBytes = Max2(ubA, Max2(ubb.cur, ubc.cur));
         l1Bytes = Max2(recL1, Max2(dxL1, dwL1));
@@ -754,10 +754,9 @@ struct BlockLstmGradTilingData {
      * 3 = T==0 (x_grad empty, the seven param grads are zeros);
      * 4 = I==0 (rides the padded normal path: padI=c0, the x blocks zero-filled). */
     uint32_t zeroMode;
-    /* RUNTIME phase ablation (chunked-corruption bisection): 0 = all phases (default),
-     * 1 = Rec only, 2 = Dx only, 3 = Dw only, 7 = Rec+Dx, 8 = Rec+Dw. Set via env
-     * BLG_DBG_PHASE on the host; the kernel loops dispatch on this instead of the
-     * compile-time macro so one build serves every ablation. */
+    /* Phase ablation field (kept for struct-layout compatibility with earlier
+     * builds): 0 = all phases. The host always writes 0; ablation is only
+     * reachable through the compile-time BLG_DBG_PHASE macro. */
     uint32_t dbgPhase;
 };
 

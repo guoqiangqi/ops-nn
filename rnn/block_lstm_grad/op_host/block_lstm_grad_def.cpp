@@ -21,10 +21,6 @@
  */
 #include "register/op_def_registry.h"
 
-namespace ge {
-
-}   // namespace ge
-
 namespace ops {
 
 class BlockLstmGrad : public OpDef {
