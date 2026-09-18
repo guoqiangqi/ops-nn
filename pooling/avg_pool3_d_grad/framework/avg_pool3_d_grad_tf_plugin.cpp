@@ -48,7 +48,7 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
     auto tensor_grads = op.GetInputDesc(1);
     tensor_grads.SetOriginFormat(data_format);
     tensor_grads.SetFormat(data_format);
-    if (op.UpdateInputDesc(static_cast<uint32_t>(0), tensor_grads) != ge::GRAPH_SUCCESS) {
+    if (op.UpdateInputDesc(static_cast<uint32_t>(1), tensor_grads) != ge::GRAPH_SUCCESS) {
         OP_LOGE(GetOpName(op).c_str(), "update input:grads desc failed.");
         return FAILED;
     }
