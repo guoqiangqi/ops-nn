@@ -2937,6 +2937,39 @@ currently supported.
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(BNTrainingUpdate)
 
+#ifndef OPS_PROTO_DEF_INPLACEUPDATE
+#define OPS_PROTO_DEF_INPLACEUPDATE
+    /**
+     * @brief Updates specified rows with values in v.
+     * Computes y = x; y[indices[i], ...] = v[i, ...]; return y.
+     *
+     * @par Inputs:
+     * Three inputs, including:
+     * @li x: A Tensor, Format is ND, Support 1D ~ 8D.
+     *     Type must be one of the following types:
+     *     float16, float32, int8, int16, uint16, uint8, int32, int64, uint32,
+     *     uint64, double, bfloat16, complex32, complex64, complex128.
+     * @li indices: A vector of type int32, Format is ND.
+     *     Indices into the left-most dimension of "x".
+     * @li v: A Tensor of the same type as "x", Format is ND.
+     *     Same dimension sizes as x except the first dimension,
+     *     which must be the same as the size of "indices".
+     *
+     * @par Outputs:
+     * y: A Tensor of the same type as "x", Format is ND.
+     *    An alias of "x". The content of "y" is undefined if there are duplicates in indices.
+     *
+     * @par Third-party framework compatibility
+     * Compatible with the TensorFlow operator InplaceUpdate.
+     */
+    REG_OP(InplaceUpdate)
+    .INPUT(x, TensorType::BasicType())
+    .INPUT(indices, TensorType({DT_INT32}))
+    .INPUT(v, TensorType::BasicType())
+    .OUTPUT(y, TensorType::BasicType())
+    .OP_END_FACTORY_REG(InplaceUpdate)
+#endif
+
     /**
     * @brief Performs the backpropagation of BatchNorm .
 
@@ -3406,5 +3439,15 @@ currently supported.
     .REQUIRED_ATTR(equation, String)
     .REQUIRED_ATTR(N, Int)
     .OP_END_FACTORY_REG(Einsum)
+#ifndef OPS_PROTO_DEF_ADDROWRANGES
+#define OPS_PROTO_DEF_ADDROWRANGES
+        REG_OP(AddRowRanges)
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(src, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(indices, TensorType({DT_INT32}))
+    .OUTPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OP_END_FACTORY_REG(AddRowRanges)
+#endif
+
 } // namespace ge
 #endif
