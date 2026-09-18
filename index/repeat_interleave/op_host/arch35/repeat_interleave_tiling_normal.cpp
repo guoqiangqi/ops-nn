@@ -32,6 +32,10 @@ static constexpr int64_t INT32_MAX_LIM = 2147483647;
 // (SIMT 分支逻辑实现见 repeat_interleave_tiling_simt.cpp)
 bool RepeatInterleaveTilingKernelNorm::IsCapable()
 {
+    // 临时调试开关: REPEAT_INTERLEAVE_FORCE_SIMT=1 时全量用例(含连续输入/rank>4)强制路由 SIMT
+    if (TryForceSimt()) {
+        return true;
+    }
     isSimt_ = isView_ && rank_ >= 1 && rank_ <= REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM && !IsStrideContiguous();
     OP_LOGD(context_->GetNodeName(), "IsCapable: isView %d, rank %ld, strideContiguous %d, isSimt %d.",
             static_cast<int>(isView_), rank_, static_cast<int>(IsStrideContiguous()), static_cast<int>(isSimt_));

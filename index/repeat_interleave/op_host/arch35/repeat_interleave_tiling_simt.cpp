@@ -19,6 +19,8 @@
 #include "log/log.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 
 namespace optiling {
 namespace {
@@ -33,7 +35,82 @@ constexpr int64_t SIMT_WARP_SIZE = 32;
 // UB 中为参数区等预留的字节数(≥ kernel 参数区 32B/64B)
 constexpr int64_t SIMT_UB_RESERVED = 256;
 constexpr uint64_t SIMT_DCACHE_SIZE = 128UL * 1024UL; // SIMT占用UB作DCache
+// 临时调试开关: 置 1 时全量用例(含连续输入/rank>4 稠密输入)强制路由 SIMT 路径, 默认关闭保持原调度语义
+constexpr const char* SIMT_FORCE_ENV = "REPEAT_INTERLEAVE_FORCE_SIMT";
+
+bool IsForceSimtEnvEnabled()
+{
+    const char* forceFlag = std::getenv(SIMT_FORCE_ENV);
+    return (forceFlag != nullptr) && (strcmp(forceFlag, "1") == 0);
+}
 } // namespace
+
+// 临时调试入口(IsCapable 槽位调用): 强制全量用例路由 SIMT。
+// - rank≤4 非视图输入: xStrides_ 仅在视图分支被解析(默认全 0), 按稠密行主序补齐;
+// - rank>4 稠密输入: 绕 axis 合并降维为 (N, M, C), 超出 kernel rank≤4 门控;
+// - rank>4 视图输入: stride 仅捕获前 4 维无法安全合并, 维持原路径
+bool RepeatInterleaveTilingKernelNorm::TryForceSimt()
+{
+    if (!IsForceSimtEnvEnabled()) {
+        return false;
+    }
+    if (rank_ < 1) {
+        return false;
+    }
+    if (rank_ > REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM) {
+        if (isView_) {
+            OP_LOGI(context_->GetNodeName(), "TryForceSimt: rank %ld view input not collapsible, keep norm path.",
+                    rank_);
+            return false;
+        }
+        CollapseSimtDimsAroundAxis();
+    } else if (!isView_) {
+        FillSimtDenseStrides();
+    }
+    isSimt_ = true;
+    OP_LOGI(context_->GetNodeName(), "TryForceSimt: force simt, rank %ld, axis %ld, isView %d.", rank_, axis_,
+            static_cast<int>(isView_));
+    return true;
+}
+
+// 非视图输入为稠密行主序存储, 从 storage shape 补齐 xStrides_
+void RepeatInterleaveTilingKernelNorm::FillSimtDenseStrides()
+{
+    xStrides_[rank_ - 1] = 1;
+    for (int64_t k = rank_ - 2; k >= 0; k--) {
+        xStrides_[k] = xStrides_[k + 1] * inputShape_.GetDim(k + 1);
+    }
+}
+
+// rank>4 稠密输入降维: 输入折叠为 (N, M, C)/输出折叠为 (N, R, C), strides (M*C, C, 1)。
+// 稠密行主序存储下与原 shape 的线性下标映射逐元素等价, axis 重定位到 1
+void RepeatInterleaveTilingKernelNorm::CollapseSimtDimsAroundAxis()
+{
+    int64_t outer = 1;
+    for (int64_t k = 0; k < axis_; k++) {
+        outer *= inputShape_.GetDim(k);
+    }
+    int64_t repeatDim = inputShape_.GetDim(axis_);
+    int64_t inner = 1;
+    for (int64_t k = axis_ + 1; k < rank_; k++) {
+        inner *= inputShape_.GetDim(k);
+    }
+    int64_t outRepeatDim = yShape_.GetDim(axis_);
+    inputShape_.SetDimNum(3);
+    inputShape_.SetDim(0, outer);
+    inputShape_.SetDim(1, repeatDim);
+    inputShape_.SetDim(2, inner);
+    yShape_.SetDimNum(3);
+    yShape_.SetDim(0, outer);
+    yShape_.SetDim(1, outRepeatDim);
+    yShape_.SetDim(2, inner);
+    xStrides_[0] = repeatDim * inner;
+    xStrides_[1] = inner;
+    xStrides_[2] = 1;
+    xStrides_[3] = 0;
+    rank_ = 3;
+    axis_ = 1;
+}
 
 bool RepeatInterleaveTilingKernelNorm::IsStrideContiguous()
 {
