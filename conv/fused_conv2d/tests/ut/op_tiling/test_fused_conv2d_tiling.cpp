@@ -493,6 +493,56 @@ TEST_F(FusedConv2dTiling, int8_with_dequant_scale_gives_fp16_out)
         << "带表和不带表的 L1 末尾应该差出一段（96 个通道 x 8 字节）";
 }
 
+// 上报的两个 A16W8 形状：ci=192 的 36x14。走**完整的 TilingFunc**，不是只走 PickHb ——
+// 之前我只验了几何层，没验入口的逐维校验，这条就是补那一刀。
+TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
+{
+    // 用例一：cout1=192 (s1) -> cout2=256 (s2)
+    {
+        Invocation iv;
+        iv.x = {1, 192, 36, 14};
+        iv.f1 = {54, 12, 16, 32};
+        iv.f2 = {54, 16, 16, 32};
+        iv.y = {1, 256, 18, 7};
+        iv.bias1Len = 192; iv.bias2Len = 256; iv.q1Len = 192; iv.deqLen = 256;
+        iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
+        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+        iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
+        iv.kernelSize = {3, 3}; iv.strides = {1, 2}; iv.pads = {1, 1};
+        const TilingResult r = RunTiling(iv);
+        EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "用例一";
+        if (r.status == ge::GRAPH_SUCCESS) {
+            printf("[用例一] hb=%u nwseg=%u chunkTotal=%u blockDim=%u tileK=%u/%u "
+                   "l0bChunks=%u/%u w1Stage=%u w2Stage=%u l1Used? cout1=%u cout2=%u\n",
+                   r.data.hb, r.data.nwseg, r.data.chunkTotal, r.data.blockDim,
+                   r.data.tileK1, r.data.tileK2, r.data.l0bChunks1, r.data.l0bChunks2,
+                   r.data.w1Stage, r.data.w2Stage, r.data.cout1, r.data.cout2);
+        }
+    }
+    // 用例二：cout1=256 (s2) -> cout2=256 (s1)
+    {
+        Invocation iv;
+        iv.x = {1, 192, 36, 14};
+        iv.f1 = {54, 16, 16, 32};
+        iv.f2 = {72, 16, 16, 32};
+        iv.y = {1, 256, 18, 7};
+        iv.bias1Len = 256; iv.bias2Len = 256; iv.q1Len = 256; iv.deqLen = 256;
+        iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
+        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+        iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
+        iv.kernelSize = {3, 3}; iv.strides = {2, 1}; iv.pads = {1, 1};
+        const TilingResult r = RunTiling(iv);
+        EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "用例二";
+        if (r.status == ge::GRAPH_SUCCESS) {
+            printf("[用例二] hb=%u nwseg=%u chunkTotal=%u blockDim=%u tileK=%u/%u "
+                   "l0bChunks=%u/%u w1Stage=%u w2Stage=%u cout1=%u cout2=%u\n",
+                   r.data.hb, r.data.nwseg, r.data.chunkTotal, r.data.blockDim,
+                   r.data.tileK1, r.data.tileK2, r.data.l0bChunks1, r.data.l0bChunks2,
+                   r.data.w1Stage, r.data.w2Stage, r.data.cout1, r.data.cout2);
+        }
+    }
+}
+
 TEST_F(FusedConv2dTiling, a16w8_target_shape_uses_mixed_precision_geometry)
 {
     const Invocation iv = MixedTarget();

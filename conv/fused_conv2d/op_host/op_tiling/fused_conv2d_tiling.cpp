@@ -313,11 +313,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const int rc = S::PickHb(p, static_cast<int>(aicNum), l1Budget, g);
     if (rc != S::RJ_OK) {
         OP_LOGE(context->GetNodeName(),
-            "fused_conv2d: 这个形状服务不了 —— %s。"
+            "fused_conv2d[%s]: 这个形状服务不了 —— %s。"
             "x=[%d,%d,%d,%d] cout1=%d cout2=%d k=%dx%d stride=%d/%d pad=%d,%d/%d,%d elemBytes=%d，"
             "L1 预算 %d 字节。"
             "这个算子要求 conv1 的一个 band 连同两套权重全部装进 L1（中间结果不落 GM）。",
-            S::RejectText(rc), p.n, p.ci, p.hi, p.wi, p.cout1, p.cout2, p.kh, p.kw, p.stride1, p.stride2,
+            FC2D_GEOM_REV, S::RejectText(rc), p.n, p.ci, p.hi, p.wi, p.cout1, p.cout2, p.kh, p.kw,
+            p.stride1, p.stride2,
             p.padH1, p.padW1, p.padH2, p.padW2, p.elemBytes, l1Budget);
         return ge::GRAPH_FAILED;
     }
@@ -387,12 +388,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     tilingData.set_relu1(relu1 ? 1U : 0U);
     tilingData.set_relu2(relu2 ? 1U : 0U);
     OP_LOGI(context->GetNodeName(),
-        "fused_conv2d tiling: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u | "
+        "fused_conv2d tiling[%s]: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u | "
         "mid %d 行 x %d 列, staging %d 行 x %d 列 | tileK %d/%d, M 子块上限 %d/%d 个位置, "
-        "L0B 折 %d/%d 段 | L1 %d/%d 字节",
-        g.hb, g.nchunk, g.wseg, g.nwseg, total, blockDim, aicNum, g.midRows, g.wSubMax, g.xRows,
-        g.wInMax, g.tileK1, g.tileK2, g.mMax1, g.mMax2, g.l0bChunks1, g.l0bChunks2, g.l1Used,
-        l1Budget);
+        "L0B 折 %d/%d 段, 权重摆法 %d/%d | L0C 槽跨距 %d | L1 %d/%d 字节",
+        FC2D_GEOM_REV, g.hb, g.nchunk, g.wseg, g.nwseg, total, blockDim, aicNum, g.midRows, g.wSubMax,
+        g.xRows, g.wInMax, g.tileK1, g.tileK2, g.mMax1, g.mMax2, g.l0bChunks1, g.l0bChunks2,
+        g.w1Stage, g.w2Stage, g.l0cStride, g.l1Used, l1Budget);
 
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);
