@@ -122,14 +122,18 @@ public:
     __aicore__ inline static void Normalize(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                             const LocalTensor<float>& meanTensor, const LocalTensor<float>& rstdTensor,
                                             const int64_t rowSize, const int64_t colSize);
-    __aicore__ inline static void ComputeSum2MultiVector(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& dyGammaTensor, const LocalTensor<float>& meanTensor,
-        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize);
-    __aicore__ inline static void ComputeSum2Common(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& xTensor,
-        const LocalTensor<float>& dyGammaTensor, const LocalTensor<float>& meanTensor,
-        const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize);
+    __aicore__ inline static void ComputeSum2MultiVector(const LocalTensor<float>& dstTensor,
+                                                         const LocalTensor<float>& xTensor,
+                                                         const LocalTensor<float>& dyGammaTensor,
+                                                         const LocalTensor<float>& meanTensor,
+                                                         const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+                                                         const int64_t colSize);
+    __aicore__ inline static void ComputeSum2Common(const LocalTensor<float>& dstTensor,
+                                                    const LocalTensor<float>& xTensor,
+                                                    const LocalTensor<float>& dyGammaTensor,
+                                                    const LocalTensor<float>& meanTensor,
+                                                    const LocalTensor<float>& rstdTensor, const int64_t rowSize,
+                                                    const int64_t colSize);
     __aicore__ inline static void ComputeGammaCommon(const LocalTensor<float>& dstTensor,
                                                      const LocalTensor<float>& dyTensor,
                                                      const LocalTensor<float>& xTensor,
@@ -909,10 +913,12 @@ __aicore__ inline void LayerNormGradV3Base::Normalize(const LocalTensor<float>& 
     }
 }
 
-__aicore__ inline void LayerNormGradV3Base::ComputeSum2MultiVector(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-    const LocalTensor<float>& dyGammaTensor, const LocalTensor<float>& meanTensor,
-    const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize)
+__aicore__ inline void LayerNormGradV3Base::ComputeSum2MultiVector(const LocalTensor<float>& dstTensor,
+                                                                   const LocalTensor<float>& srcTensor,
+                                                                   const LocalTensor<float>& dyGammaTensor,
+                                                                   const LocalTensor<float>& meanTensor,
+                                                                   const LocalTensor<float>& rstdTensor,
+                                                                   const int64_t rowSize, const int64_t colSize)
 {
     // Sum2 term: ((dy * gamma) * (x - mean)) * rstd.
     uint16_t outerLoopTimes = rowSize;
@@ -948,13 +954,15 @@ __aicore__ inline void LayerNormGradV3Base::ComputeSum2MultiVector(
     }
 }
 
-__aicore__ inline void LayerNormGradV3Base::ComputeSum2Common(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-    const LocalTensor<float>& dyGammaTensor, const LocalTensor<float>& meanTensor,
-    const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize)
+__aicore__ inline void LayerNormGradV3Base::ComputeSum2Common(const LocalTensor<float>& dstTensor,
+                                                              const LocalTensor<float>& srcTensor,
+                                                              const LocalTensor<float>& dyGammaTensor,
+                                                              const LocalTensor<float>& meanTensor,
+                                                              const LocalTensor<float>& rstdTensor,
+                                                              const int64_t rowSize, const int64_t colSize)
 {
     uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(colSize * sizeof(float)),
-                                    static_cast<int64_t>(GetVRegSize()));
+                                      static_cast<int64_t>(GetVRegSize()));
     if (innerLoopTimes != 1) {
         ComputeSum2MultiVector(dstTensor, srcTensor, dyGammaTensor, meanTensor, rstdTensor, rowSize, colSize);
         return;

@@ -41,9 +41,10 @@ private:
                                                   const LocalTensor<float>& meanTensor,
                                                   const LocalTensor<float>& rstdTensor, const int64_t rowSize,
                                                   const int64_t colSize, const int64_t stride);
-    __aicore__ inline static void ComputeSum1Terms(
-        const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor,
-        const LocalTensor<float>& gammaTensor, const int64_t rowSize, const int64_t colSize, const int64_t stride);
+    __aicore__ inline static void ComputeSum1Terms(const LocalTensor<float>& dstTensor,
+                                                   const LocalTensor<float>& dyTensor,
+                                                   const LocalTensor<float>& gammaTensor, const int64_t rowSize,
+                                                   const int64_t colSize, const int64_t stride);
     __aicore__ inline static void ComputeDx(const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor,
                                             const LocalTensor<float>& gammaTensor,
                                             const LocalTensor<float>& xNormTensor, const LocalTensor<float>& sum1Tensor,
@@ -253,8 +254,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::Compute(co
     inQueueX.FreeTensor(xMain);
 
     // 步骤2: VF计算dx, 结果按dtype T写入xNorm_(仍为转置布局)
-    ComputeDx(xNorm_.template ReinterpretCast<T>(), dyMain, gammaMain_, xNorm_, sum1, sum2, rstd,
-              N, mfactor, MfactorAlign, N);
+    ComputeDx(xNorm_.template ReinterpretCast<T>(), dyMain, gammaMain_, xNorm_, sum1, sum2, rstd, N, mfactor,
+              MfactorAlign, N);
 
     inQueueDy.FreeTensor(dyMain);
     inQueueRstd.FreeTensor(rstd);
@@ -350,8 +351,8 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDyM
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeSum1Terms(
-    const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor,
-    const LocalTensor<float>& gammaTensor, const int64_t rowSize, const int64_t colSize, const int64_t stride)
+    const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& gammaTensor,
+    const int64_t rowSize, const int64_t colSize, const int64_t stride)
 {
     const uint16_t rowCount = static_cast<uint16_t>(rowSize);
     const uint16_t vectorCount = static_cast<uint16_t>(CeilDiv(colSize, static_cast<int64_t>(VL_FP32)));
@@ -380,10 +381,10 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeSum
 
 template <typename T, typename U>
 __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U>::ComputeDx(
-    const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor,
-    const LocalTensor<float>& gammaTensor, const LocalTensor<float>& xNormTensor,
-    const LocalTensor<float>& sum1Tensor, const LocalTensor<float>& sum2Tensor, const LocalTensor<float>& rstdTensor,
-    const int64_t rowSize, const int64_t colSize, const int64_t stride, const int64_t fullColSize)
+    const LocalTensor<T>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& gammaTensor,
+    const LocalTensor<float>& xNormTensor, const LocalTensor<float>& sum1Tensor, const LocalTensor<float>& sum2Tensor,
+    const LocalTensor<float>& rstdTensor, const int64_t rowSize, const int64_t colSize, const int64_t stride,
+    const int64_t fullColSize)
 {
     constexpr static uint32_t VL = GetVRegSize() / sizeof(float);
     uint16_t outerLoopTimes = static_cast<uint16_t>(rowSize);
