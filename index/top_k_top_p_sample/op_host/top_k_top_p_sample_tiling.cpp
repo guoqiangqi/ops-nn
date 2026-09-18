@@ -289,6 +289,10 @@ void TopKTopPSampleTiling::SetOpTilingKey(gert::TilingContext* context)
 
 void TopKTopPSampleTiling::SetOpTilingData(gert::TilingContext* context)
 {
+    if (rowNum == 0) {
+        OP_LOGE(context->GetNodeName(), "rowNum must be greater than 0.");
+        return;
+    }
     if (rowNum <= vectorCoreNum) {
         numCore = rowNum;
     }
