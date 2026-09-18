@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -14,6 +14,7 @@
 #include "arch35/thnn_fused_gru_cell_kernel.h"
 #include "arch35/thnn_fused_gru_cell_struct.h"
 #include "arch35/thnn_fused_gru_cell_tiling_struct.h"
+#include "arch35/thnn_fused_gru_cell_kernel_hmajor.h"
 
 // 交叉编译器不能在宏里处理 <>（模板尖括号被误解析为比较运算符），
 // TilingData 按 RANK 模板化，经 using 别名传入宏。本算子仅实例化 RANK=4 档
@@ -49,6 +50,16 @@ __global__ __aicore__ void thnn_fused_gru_cell(GM_ADDR input_gates, GM_ADDR hidd
         // fp32 实例直算
         ThnnFusedGruCellKernel<DTYPE_INPUT_GATES, THNN_FUSED_GRU_CELL_RANK_4> kernel;
         kernel.Init(ins, outs, &td);
+        kernel.Process();
+    } else if constexpr (RANK == THNN_FUSED_GRU_CELL_RANK_HMAJOR) {
+        // RANK_HMAJOR 档（tilingKey=1）：h-major 小 H 大 B 转置路径。
+        // 复用 TilingData4 结构（hmajor 字段承载于同一 TilingData，见 tiling_struct.h 尾段）
+        using TilingDataHmajor = ThnnFusedGruCellTilingData<THNN_FUSED_GRU_CELL_RANK_4>;
+        GET_TILING_DATA_WITH_STRUCT(TilingDataHmajor, tdHm, tiling);
+
+        // dtype 锚点同上：bf16/fp16 面板 Cast fp32 计算域，fp32 直算
+        ThnnFusedGruCellHmajorOp::ThnnFusedGruCellHmajorKernel<DTYPE_INPUT_GATES, THNN_FUSED_GRU_CELL_RANK_4> kernel;
+        kernel.Init(ins, outs, &tdHm);
         kernel.Process();
     }
 }
