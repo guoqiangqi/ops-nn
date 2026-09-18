@@ -18,18 +18,11 @@
 
 namespace domi {
 // TF AvgPool3DGrad: auto mapping plus data_format on input/output and default pads/ceil_mode attrs.
-static Status ParseParamsAvgPool3DGrad(const ge::Operator& op_src, ge::Operator& op)
+static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, ge::Operator& op)
 {
-    if (AutoMappingByOpFn(op_src, op) != SUCCESS) {
+    if (AutoMappingFn(op_src, op) != SUCCESS) {
         OP_LOGE(GetOpName(op).c_str(), "auto mapping failed.");
         return FAILED;
-    }
-
-    ge::AscendString tf_padding;
-    if (op_src.GetAttr("padding", tf_padding) == ge::GRAPH_SUCCESS && tf_padding.GetString() != nullptr) {
-        OP_LOGI(GetOpName(op).c_str(), "AvgPool3DGrad plugin: TF raw padding attr = '%s'.", tf_padding.GetString());
-    } else {
-        OP_LOGI(GetOpName(op).c_str(), "AvgPool3DGrad plugin: TF raw padding attr NOT present.");
     }
 
     std::string padding_probe;
@@ -82,6 +75,6 @@ static Status ParseParamsAvgPool3DGrad(const ge::Operator& op_src, ge::Operator&
 REGISTER_CUSTOM_OP("AvgPool3DGrad")
     .FrameworkType(TENSORFLOW)
     .OriginOpType("AvgPool3DGrad")
-    .ParseParamsByOperatorFn(ParseParamsAvgPool3DGrad)
+    .ParseParamsFn(ParseParamsAvgPool3DGrad)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
