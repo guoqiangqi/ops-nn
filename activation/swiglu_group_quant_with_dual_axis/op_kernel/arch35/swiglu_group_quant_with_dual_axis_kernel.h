@@ -783,7 +783,7 @@ private:
         uint32_t cols)
     {
         if constexpr (target == PrepareTarget::kFp32U) {
-            PrepareUAndScale1<T0, T1, TW, hasClamp, hasWeight, true, false, true>(
+            PrepareUAndScale1<T0, T1, TW, hasClamp, hasWeight, true, false>(
                 dst, scale, invScale, a, b, weight.template ReinterpretCast<TW>(), tiling_->clampLimit,
                 tiling_->alpha, tiling_->bias, rows, activeCols_, cols);
         } else {

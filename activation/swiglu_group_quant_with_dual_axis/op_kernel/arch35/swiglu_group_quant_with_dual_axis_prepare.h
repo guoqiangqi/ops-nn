@@ -43,15 +43,10 @@ __simd_vf__ inline void PrepareActivationAndScale1Vf(
     RegTensor<float> y1Layout;
     RegTensor<float> y0;
     RegTensor<float> y1;
-    RegTensor<float> max0;
-    RegTensor<float> max1;
-    RegTensor<float> maxLayout0;
-    RegTensor<float> maxLayout1;
     RegTensor<float> scale;
     RegTensor<float> invScale;
     RegTensor<float> invScale0;
     RegTensor<float> invScale1;
-    RegTensor<float> one;
     RegTensor<float> tmp;
     RegTensor<uint32_t> coeff;
     RegTensor<uint32_t> encoded;
@@ -65,7 +60,6 @@ __simd_vf__ inline void PrepareActivationAndScale1Vf(
     MaskReg invMask = UpdateMask<float>(invMaskLength);
     UnalignRegForStore unaligned;
     __ubuf__ float* maxAddr = reinterpret_cast<__ubuf__ float*>(scaleAddr);
-    Duplicate(one, 1.0f, allF32);
     if constexpr (IsSameType<T1, fp8_e5m2_t>::value) {
         Duplicate(coeff, SwigluGroupQuant::INV_FP8_E5M2_MAX_VALUE, allF32);
     } else {
@@ -74,48 +68,32 @@ __simd_vf__ inline void PrepareActivationAndScale1Vf(
 
     for (uint16_t row = 0; row < rows; ++row) {
         if constexpr (hasWeight) {
-            if constexpr (IsSameType<TW, float>::value) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(weight, weightAddr + row);
-            } else {
-                LoadAlign<TW, LoadDist::DIST_BRC_B16>(weightPacked, weightAddr + row);
-                Cast<float, TW, SwigluGroupQuant::traitB16ToB32Layout0>(weight, weightPacked, allF32);
-            }
+            LoadWeight<TW>(weight, weightPacked, weightAddr + row, allF32);
         }
         for (uint16_t loop = 0; loop < loopCount; ++loop) {
-            LoadAlign(aPacked, aAddr + row * colAlignT + loop * vlLen);
-            LoadAlign(bPacked, bAddr + row * colAlignT + loop * vlLen);
-            Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout0>(a0, aPacked, allB16);
-            Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout1>(a1, aPacked, allB16);
-            Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout0>(b0, bPacked, allB16);
-            Cast<float, T0, SwigluGroupQuant::traitB16ToB32Layout1>(b1, bPacked, allB16);
-            ActivationWithAttrs<T0, hasClamp>(y0Layout, a0, b0, tmp, one, allF32, clampLimit, alpha, bias);
-            ActivationWithAttrs<T0, hasClamp>(y1Layout, a1, b1, tmp, one, allF32, clampLimit, alpha, bias);
+            LoadInput<T0>(aPacked, a0, a1, aAddr + row * colAlignT + loop * vlLen, allB16);
+            LoadInput<T0>(bPacked, b0, b1, bAddr + row * colAlignT + loop * vlLen, allB16);
+            ActivationWithAttrs<T0, hasClamp>(y0Layout, a0, b0, tmp, allF32, clampLimit, alpha, bias);
+            ActivationWithAttrs<T0, hasClamp>(y1Layout, a1, b1, tmp, allF32, clampLimit, alpha, bias);
             if constexpr (!storeQuantInput) {
                 Interleave(y0, y1, y0Layout, y1Layout);
-                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y0, allF32,
-                    row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
-                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y1, allF32,
-                    row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
+                StoreInput<T0>(activationAddr, y0, allF32,
+                               row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
+                StoreInput<T0>(activationAddr, y1, allF32,
+                               row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
             }
             if constexpr (hasWeight) {
-                Mul(y0Layout, y0Layout, weight, allF32);
-                Mul(y1Layout, y1Layout, weight, allF32);
-                RoundToInput<T0>(y0Layout, allF32);
-                RoundToInput<T0>(y1Layout, allF32);
+                ApplyWeight<T0, true>(y0Layout, weight, allF32);
+                ApplyWeight<T0, true>(y1Layout, weight, allF32);
             }
             if constexpr (storeQuantInput) {
                 Interleave(y0, y1, y0Layout, y1Layout);
-                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y0, allF32,
-                    row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
-                SwigluGroupQuant::StoreOutputData<T0>(activationAddr, y1, allF32,
-                    row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
+                StoreInput<T0>(activationAddr, y0, allF32,
+                               row * colAlignT + 2 * loop * SwigluGroupQuant::VL_FP32);
+                StoreInput<T0>(activationAddr, y1, allF32,
+                               row * colAlignT + (2 * loop + 1) * SwigluGroupQuant::VL_FP32);
             }
-            Abs(y0Layout, y0Layout, allF32);
-            Abs(y1Layout, y1Layout, allF32);
-            Max(max0, y0Layout, y1Layout, allF32);
-            ReduceDataBlock<ReduceType::MAX>(max1, max0, allF32);
-            DeInterleave(maxLayout0, maxLayout1, max1, max1);
-            Max(scale, maxLayout0, maxLayout1, scaleMask);
+            ReduceMxAmax(scale, y0Layout, y1Layout, allF32, scaleMask);
             if constexpr (batchScale) {
                 StoreUnAlign<float, PostLiteral::POST_MODE_UPDATE>(maxAddr, scale, unaligned, 4);
             } else {
