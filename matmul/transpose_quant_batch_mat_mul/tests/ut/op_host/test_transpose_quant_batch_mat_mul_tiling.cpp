@@ -558,6 +558,83 @@ static TilingTestParam ascend950_cases_params[] = {
 INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend950, TransposeQuantBatchMatMulTilingRuntime,
                         testing::ValuesIn(ascend950_cases_params));
 
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, MxdrvBatch8M72K4096N1024Analyze)
+{
+    // qbmm equivalent: A(8,72,4096) B(8,4096,1024) x1Scale(8,72,64,2) x2Scale(8,64,1024,2)
+    // tqbmm storage: x1=(m,b,k), x2=(b,k,n), x1Scale=(m,b,k/64,2), x2Scale=(b,k/64,n,2), y=(m,b,n)
+    const string opType = "TransposeQuantBatchMatMul";
+    gert::StorageShape x1Shape = {{72, 8, 4096}, {72, 8, 4096}};
+    gert::StorageShape x2Shape = {{8, 4096, 1024}, {8, 4096, 1024}};
+    gert::StorageShape x1ScaleShape = {{72, 8, 64, 2}, {72, 8, 64, 2}};
+    gert::StorageShape x2ScaleShape = {{8, 64, 1024, 2}, {8, 64, 1024, 2}};
+    std::vector<gert::StorageShape> outputShapes(1, {{72, 8, 1024}, {72, 8, 1024}});
+    std::vector<void*> outputShapesRef(1, &outputShapes[0]);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    optiling::MatmulV3CompileInfo compileInfoObj;
+    auto parseKernelHolder = gert::KernelRunContextFaker()
+                                 .KernelIONum(2, 1)
+                                 .Inputs({const_cast<char*>(kTqbmmCompileInfo.c_str()),
+                                          reinterpret_cast<void*>(&platformInfo)})
+                                 .Outputs({&compileInfoObj})
+                                 .Build();
+
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion;
+    GetPlatFormInfos(kTqbmmCompileInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+    aicoreSpec["cube_freq"] = "1800";
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_TRUE(parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+    parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec",
+                                                                                                aicoreSpec);
+    parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    parseKernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    ASSERT_EQ(opImpl->tiling_parse(parseKernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (get_map_string(socVersion, "NpuArch") == "3510") {
+        compileInfoObj.aivNum = socInfos["vector_core_cnt"] == "" ? 0 : std::stoi(socInfos["vector_core_cnt"]);
+    }
+
+    auto tilingData = gert::TilingData::CreateCap(2048);
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType.c_str())
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&x1Shape, &x2Shape, nullptr, &x1ScaleShape, &x2ScaleShape})
+                      .OutputShapes(outputShapesRef)
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(32)},
+                                  {"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeInputTd(0, DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compileInfoObj)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .TilingData(tilingData.get())
+                      .Workspace(wsSize)
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_SUCCESS);
+    uint64_t tilingKey = tiling_context->GetTilingKey();
+    printf("=== tilingKey: %lu\n", tilingKey);
+    printf("=== blockDim: %u\n", tiling_context->GetBlockDim());
+    printf("=== raw tilingData: %s\n", TilingData2Str(tiling_context->GetRawTilingData()).c_str());
+}
+
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
 {
     const string compileInfo =

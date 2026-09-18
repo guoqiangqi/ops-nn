@@ -1146,6 +1146,127 @@ TEST(QuantBatchMatmulV3StreamKCapability, RejectsBatchBeforeBenefitEvaluation)
     EXPECT_FALSE(tiling.IsCapable());
 }
 
+TEST(QuantBatchMatmulV3Tiling, MxdrvBatch8M72K4096N1024Analyze)
+{
+    // A: (8,72,4096) B: (8,4096,1024) x1Scale: (8,72,64,2) x2Scale: (8,64,1024,2), mxfp8(E4M3) + E8M0 scale
+    gert::StorageShape x1Shape;
+    gert::StorageShape x2Shape;
+    gert::StorageShape scaleShape;
+    gert::StorageShape pertokenShape;
+    gert::StorageShape outputShape;
+    x1Shape.MutableOriginShape() = gert::Shape({8, 72, 4096});
+    x2Shape.MutableOriginShape() = gert::Shape({8, 4096, 1024});
+    scaleShape.MutableOriginShape() = gert::Shape({8, 64, 1024, 2});
+    pertokenShape.MutableOriginShape() = gert::Shape({8, 72, 64, 2});
+    outputShape.MutableOriginShape() = gert::Shape({8, 72, 1024});
+    x1Shape.MutableStorageShape() = x1Shape.MutableOriginShape();
+    x2Shape.MutableStorageShape() = x2Shape.MutableOriginShape();
+    scaleShape.MutableStorageShape() = scaleShape.MutableOriginShape();
+    pertokenShape.MutableStorageShape() = pertokenShape.MutableOriginShape();
+    outputShape.MutableStorageShape() = outputShape.MutableOriginShape();
+
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    std::string opType("QuantBatchMatmulV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto rawTilingData = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(rawTilingData, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    int64_t groupSize = 4295032864;
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(6, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&x1Shape, &x2Shape, &scaleShape, nullptr, nullptr, &pertokenShape})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_BF16)},
+                                  {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .TilingData(rawTilingData.get())
+                      .Workspace(workspace)
+                      .SetOpType(opType)
+                      .Build();
+
+    string compileInfoStr;
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    InitPlatformInfo("Ascend950", tilingContext, compileInfoStr, -1, -1);
+
+    auto kernelHold = gert::KernelRunContextFaker()
+                          .KernelIONum(2, 1)
+                          .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                          .Outputs({&compileInfo})
+                          .Build();
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+
+    uint64_t tilingKey = tilingContext->GetTilingKey();
+    printf("=== TensorApiCapable: %d\n", static_cast<int>(IsTensorapiCapable()));
+    printf("=== tilingKey: %lu (ATRANS=%lu BTRANS=%lu BATCHMODE=%lu KERNELTYPE=%lu APILEVEL=%lu)\n", tilingKey,
+           tilingKey & 0x3UL, (tilingKey >> 2) & 0x3UL, (tilingKey >> 4) & 0xFUL, (tilingKey >> 8) & 0xFFUL,
+           (tilingKey >> 16) & 0x3UL);
+    printf("=== blockDim(usedCoreNum): %u\n", tilingContext->GetBlockDim());
+    size_t dataSize = tilingContext->GetRawTilingData()->GetDataSize();
+    printf("=== tilingDataSize: %zu (BasicAPI=%zu WithoutBatch=%zu StreamK=%zu Full=%zu)\n", dataSize,
+           sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData),
+           sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData),
+           sizeof(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData), sizeof(QuantBatchMatmulV3TilingData));
+    printf("=== workspaceSize: %lu\n", workspace[0]);
+    if (dataSize == sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData)) {
+        auto& td = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(
+            tilingContext->GetRawTilingData()->GetData());
+        printf("=== [BasicAPI tiling data]\n");
+        printf("params.batchA=%u batchB=%u batchC=%u batchA1=%u batchB1=%u batchC1=%u\n", td.params.batchA,
+               td.params.batchB, td.params.batchC, td.params.batchA1, td.params.batchB1, td.params.batchC1);
+        printf("params.x1QuantMode=%u x2QuantMode=%u biasThreeDim=%u biasDtype=%u\n", td.params.x1QuantMode,
+               td.params.x2QuantMode, td.params.biasThreeDim, td.params.biasDtype);
+        printf("params.groupSizeM=%u groupSizeN=%u groupSizeK=%u\n", td.params.groupSizeM, td.params.groupSizeN,
+               td.params.groupSizeK);
+        printf("matmulTiling.m=%u n=%u k=%u\n", td.matmulTiling.m, td.matmulTiling.n, td.matmulTiling.k);
+        printf("matmulTiling.baseM=%u baseN=%u baseK=%u\n", td.matmulTiling.baseM, td.matmulTiling.baseN,
+               td.matmulTiling.baseK);
+        printf("matmulTiling.kAL1=%u kBL1=%u scaleKL1=%u\n", td.matmulTiling.kAL1, td.matmulTiling.kBL1,
+               td.matmulTiling.scaleKL1);
+        printf("matmulTiling.nBufferNum=%u isBias=%u dbL0C=%u weightMustHitL2=%u\n", td.matmulTiling.nBufferNum,
+               td.matmulTiling.isBias, td.matmulTiling.dbL0C, td.matmulTiling.weightMustHitL2);
+        printf("adaptiveSlidingWin.mTailTile=%u nTailTile=%u mBaseTailSplitCnt=%u nBaseTailSplitCnt=%u mTailMain=%u "
+               "nTailMain=%u\n",
+               td.adaptiveSlidingWin.mTailTile, td.adaptiveSlidingWin.nTailTile,
+               td.adaptiveSlidingWin.mBaseTailSplitCnt, td.adaptiveSlidingWin.nBaseTailSplitCnt,
+               td.adaptiveSlidingWin.mTailMain, td.adaptiveSlidingWin.nTailMain);
+    } else if (dataSize == sizeof(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData)) {
+        auto& td = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(
+            tilingContext->GetRawTilingData()->GetData());
+        printf("=== [StreamK tiling data] m=%u n=%u k=%u baseM=%u baseN=%u baseK=%u kAL1=%u kBL1=%u scaleKL1=%u "
+               "nBufferNum=%u isBias=%u dbL0C=%u singleCoreK=%u kL1=%u\n",
+               td.matmulTiling.m, td.matmulTiling.n, td.matmulTiling.k, td.matmulTiling.baseM, td.matmulTiling.baseN,
+               td.matmulTiling.baseK, td.matmulTiling.kAL1, td.matmulTiling.kBL1, td.matmulTiling.scaleKL1,
+               td.matmulTiling.nBufferNum, td.matmulTiling.isBias, td.matmulTiling.dbL0C, td.streamKTiling.singleCoreK,
+               td.streamKTiling.kL1);
+    } else if (dataSize == sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData)) {
+        auto& td = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(
+            tilingContext->GetRawTilingData()->GetData());
+        printf("=== [WithoutBatch tiling data] m=%u n=%u k=%u baseM=%u baseN=%u baseK=%u kAL1=%u kBL1=%u scaleKL1=%u "
+               "nBufferNum=%u\n",
+               td.m, td.n, td.k, td.baseM, td.baseN, td.baseK, td.kAL1, td.kBL1, td.scaleKL1, td.nBufferNum);
+    }
+}
+
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }
 
 static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsMC62CM12AA = GetParams("MC62CM12AA");
