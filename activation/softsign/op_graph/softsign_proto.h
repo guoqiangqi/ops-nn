@@ -31,7 +31,7 @@ namespace ge {
 
 *@par Inputs:
 * One input:
-*x: A Tensor. Support 0D ~ 8D. Must be one of the following types: bfloat16, float16 or float32.
+*x: A Tensor. Support 0D ~ 8D. Must be one of the following types: bfloat16, float16, float32 or double.
 
 *@par Outputs:
 *y: The activations tensor. Has the same type and format as "x"
@@ -42,8 +42,8 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_SOFTSIGN
 #define OPS_PROTO_DEF_SOFTSIGN
 REG_OP(Softsign)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(x, TensorType({FloatingDataType, DT_BF16}))
+    .OUTPUT(y, TensorType({FloatingDataType, DT_BF16}))
     .OP_END_FACTORY_REG(Softsign)
 #endif
 
