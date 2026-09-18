@@ -50,6 +50,8 @@ cann_ops_nn.swiglu_group_quant(
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
+    alpha=1.0,
+    bias=0.0,
 ) -> (Tensor, Tensor, Tensor)
 ```
 
@@ -68,6 +70,8 @@ cann_ops_nn.swiglu_group_quant(
 | `clamp_limit` | float | 可选 | SwiGLU计算前的截断阈值，默认`-1.0`表示不启用截断。 | - | - |
 | `dst_type_max` | float | 可选 | HiFloat8动态量化计算 scale时使用的最大有限值。 | - | - |
 | `output_origin` | bool | 可选 | 是否返回weight加权前的SwiGLU结果。 | - | - |
+| `alpha` | float | 可选 | Sigmoid输入的缩放系数，默认值为`1.0`。非默认值仅支持`quant_mode=1`。 | - | - |
+| `bias` | float | 可选 | SwiGLU第二分支的加法偏置，默认值为`0.0`。非默认值仅支持`quant_mode=1`。 | - | - |
 
 ### quant_mode 与 dst_type
 

@@ -8,9 +8,9 @@ namespace ops {
 namespace {
 constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
 constexpr float DEFAULT_DST_TYPE_MAX = 15.0f;
+constexpr float DEFAULT_ALPHA = 1.0f;
+constexpr float DEFAULT_BIAS = 0.0f;
 constexpr uint32_t SWIGLU_GROUP_QUANT_VERSION_TWO = 2;
-constexpr float DEFAULT_V2_ALPHA = 1.0f;
-constexpr float DEFAULT_V2_BIAS = 0.0f;
 } // namespace
 
 class SwigluGroupQuant : public OpDef {
@@ -165,8 +165,8 @@ public:
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(DEFAULT_CLAMP_LIMIT);
         this->Attr("dst_type_max").AttrType(OPTIONAL).Float(DEFAULT_DST_TYPE_MAX);
         this->Attr("output_origin").AttrType(OPTIONAL).Bool(false);
-        this->Attr("alpha").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_V2_ALPHA);
-        this->Attr("bias").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_V2_BIAS);
+        this->Attr("alpha").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_ALPHA);
+        this->Attr("bias").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_BIAS);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

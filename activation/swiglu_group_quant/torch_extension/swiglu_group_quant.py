@@ -99,7 +99,7 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             "swiglu_group_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
             "int dst_type=291, int? quant_mode=None, int? block_size=None, bool? round_scale=None, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, "
-            "float? alpha=None, float? bias=None) -> (Tensor, Tensor, Tensor)",
+            "float alpha=1.0, float bias=0.0) -> (Tensor, Tensor, Tensor)",
         ]
 
     def register_meta(self):
@@ -117,22 +117,28 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             clamp_limit=-1.0,
             dst_type_max=15.0,
             output_origin=False,
-            alpha=None,
-            bias=None,
+            alpha=1.0,
+            bias=0.0,
         ):
-            use_v2 = any(value is not None for value in (alpha, bias)) or (
+            use_v2 = alpha != 1.0 or bias != 0.0 or (
                 weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
             )
-            quant_mode = (MX_QUANT_MODE if use_v2 else BLOCK_FP8_QUANT_MODE) if quant_mode is None else quant_mode
+            # Defaults stay the legacy defaults; V2 never rewrites the caller's value.
+            quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
+            if use_v2 and quant_mode_resolved != MX_QUANT_MODE:
+                raise RuntimeError(
+                    "alpha/bias/low-precision weight require quant_mode=1, got "
+                    + str(quant_mode_resolved)
+                )
             y = x.new_empty(
-                _quant_output_shape(x, dst_type, quant_mode),
-                dtype=_quant_output_dtype(dst_type, quant_mode),
+                _quant_output_shape(x, dst_type, quant_mode_resolved),
+                dtype=_quant_output_dtype(dst_type, quant_mode_resolved),
             )
             y_scale_dtype = (
-                torch.float8_e8m0fnu if quant_mode == MX_QUANT_MODE else torch.float32
+                torch.float8_e8m0fnu if quant_mode_resolved == MX_QUANT_MODE else torch.float32
             )
             y_scale = x.new_empty(
-                _scale_shape(x, group_index, quant_mode), dtype=y_scale_dtype
+                _scale_shape(x, group_index, quant_mode_resolved), dtype=y_scale_dtype
             )
             y_origin = x.new_empty(_swiglu_shape(x) if output_origin else [0])
             return y, y_scale, y_origin
@@ -156,10 +162,11 @@ def _swiglu_group_quant_npu(
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
-    alpha=None,
-    bias=None,
+    alpha=1.0,
+    bias=0.0,
 ):
-    use_v2 = any(value is not None for value in (alpha, bias)) or (
+    # Torch has already materialized defaults; mirror the C++ value-based routing.
+    use_v2 = alpha != 1.0 or bias != 0.0 or (
         weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
     )
     if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
@@ -198,8 +205,8 @@ def swiglu_group_quant(
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
-    alpha=None,
-    bias=None,
+    alpha=1.0,
+    bias=0.0,
 ):
     return torch.ops.cann_ops_nn.swiglu_group_quant.default(
         x, weight, group_index, scale, dst_type=dst_type, quant_mode=quant_mode,
