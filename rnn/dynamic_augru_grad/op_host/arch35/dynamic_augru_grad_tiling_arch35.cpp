@@ -106,7 +106,6 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
     // 片上地址越界的分块参数（EZ9999 aicore 263，缺陷单已提交mmlib），限L1后
     // 真机验证安全，mmlib修复后可恢复auto
     constexpr int32_t MM_L1_SIZE = 128 * 1024;
-
     auto setCommon = [&](matmul_tiling::MultiCoreMatmulTiling& mm, int64_t m, int64_t n, int64_t k) {
         OP_CHECK_IF(mm.SetDim(aicCoreNum) == -1, OP_LOGE(context, "matmul SetDim fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetOrgShape(m, n, k) == -1, OP_LOGE(context, "matmul SetOrgShape fail."),
@@ -116,6 +115,43 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "matmul SetBufferSpace fail."), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     };
+
+    // K轴分块累加（精度修复）：大K单次cube累加误差随K系统性增长（K=8192实测为
+    // fp32-BLAS底线~4.6倍），按块长切K多次调用、部分和向量累加恢复底线精度。
+    // 【无K尾块设计】SetTail的K维语义按"最后一个K迭代长度"解释，实测会造成
+    // 末块越界累计（prime_h：MM3尾块227被解释为128+227=355行）——因此块长
+    // 按tb整除对齐：P=Ceil(tb,256)，chunkLen=Align16(Ceil(tb,P))，各块均为
+    // 16对齐全长，余量进tbPad清零行（贡献恒0），SetTail仅保留M/N维。
+    // 分块引入partial的GM往返流量（块数×C规模×12B），设32GB护栏：超限的
+    // 大C用例（如H≥6144的dw_hidden）本身处于抵消零点精度下界，分块无意义。
+    // 【仅MM2/MM3可分块】mmlib对ND操作数按"调用的K"推导K维行距：MM2/MM3的
+    // A(x/hPrev)转置侧行距=M、B(dGi/dGh)行距=N=3HPad，均与K无关，分块安全；
+    // MM1/MM4的K=3HPad恰是A(dGh/dGi)与转置B(w_hidden/w_input)的物理行距，
+    // 按块K调用会以块长为行距错读——除非物理重排workspace布局，代价不成比例，
+    // 暂不使能。MM2分块时x需padded副本（fp32也不再别名输入，尾块读到pad行）。
+    constexpr int64_t MM_K_CHUNK = 256;
+    constexpr int64_t MM_K_CHUNK_THRESHOLD = 512;
+    constexpr int64_t MM_CHUNK_TRAFFIC_LIMIT = 32LL * 1024 * 1024 * 1024; // 32GB
+    tiling->mmChunkK = 0;
+    tiling->mmChunkMask = 0;
+    int64_t dwInputK = tb;
+    int64_t dwHiddenK = tb;
+    if (tb > MM_K_CHUNK_THRESHOLD) {
+        int64_t chunkP = CeilDiv(tb, MM_K_CHUNK);
+        int64_t chunkLen = CeilDiv(CeilDiv(tb, chunkP), MM_DIM_ALIGN) * MM_DIM_ALIGN;
+        int64_t chunks = CeilDiv(tb, chunkLen);
+        if (chunks * iSize * threeHPad * 12 <= MM_CHUNK_TRAFFIC_LIMIT) {
+            tiling->mmChunkMask |= MM_CHUNK_DW_INPUT;
+            dwInputK = chunkLen;
+        }
+        if (chunks * hPad * threeHPad * 12 <= MM_CHUNK_TRAFFIC_LIMIT) {
+            tiling->mmChunkMask |= MM_CHUNK_DW_HIDDEN;
+            dwHiddenK = chunkLen;
+        }
+        if (tiling->mmChunkMask != 0) {
+            tiling->mmChunkK = chunkLen;
+        }
+    }
 
     // MM1: dh = dgate_h[t] @ w_hidden^T, M=B, N=HPad, K=3*HPad（B转置，N维尾列为pad列恒0）
     {
@@ -141,12 +177,13 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dwInputMM SetBType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType) == -1,
                     OP_LOGE(context, "dwInputMM SetCType fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(setCommon(mm, iSize, threeHPad, tb) != ge::GRAPH_SUCCESS,
+        OP_CHECK_IF(setCommon(mm, iSize, threeHPad, dwInputK) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "dwInputMM common tiling fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dwInputMMParam) == -1, OP_LOGE(context, "dwInputMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
     // MM3: dw_hidden = h_prev^T @ dgate_h, M=HPad, N=3*HPad, K=tb（A转置，M维尾行为pad行恒0）
+    // 分块使能时tiling按K=块长生成，kernel按块循环并累加部分和
     {
         matmul_tiling::MultiCoreMatmulTiling mm;
         OP_CHECK_IF(mm.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true) == -1,
@@ -155,7 +192,7 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dwHiddenMM SetBType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType) == -1,
                     OP_LOGE(context, "dwHiddenMM SetCType fail."), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(setCommon(mm, hPad, threeHPad, tb) != ge::GRAPH_SUCCESS,
+        OP_CHECK_IF(setCommon(mm, hPad, threeHPad, dwHiddenK) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "dwHiddenMM common tiling fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dwHiddenMMParam) == -1, OP_LOGE(context, "dwHiddenMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
@@ -418,10 +455,15 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     // + (fp16/padH)权重padded副本 + (fp16)xFp32 + 输出padded中转区
     // （fp32对齐模式wInput/x/dwInput/dx直接别名原始张量不占workspace；
     //   padded分区行距/行数必须按HPad计，按紧凑3H/H计会导致workspace不足）
+    // K分块时tbPad按块长整除对齐（无K尾块，余量行为清零0贡献），x需padded副本
     int64_t tb = tSize * bSize;
     bool needPad = (hPad != hSize);
     bool needCast = (dataType == ge::DT_FLOAT16);
+    bool mmChunkOn = (tiling->mmChunkMask & (MM_CHUNK_DW_INPUT | MM_CHUNK_DW_HIDDEN)) != 0;
     int64_t tbPad = CeilDiv(tb, MM_DIM_ALIGN) * MM_DIM_ALIGN;
+    if (mmChunkOn) {
+        tbPad = CeilDiv(tb, tiling->mmChunkK) * tiling->mmChunkK;
+    }
     int64_t threeHPad = GATE_NUM * hPad;
     int64_t userWsFloats = GRAD_SIDE_NUM * tbPad * threeHPad + tbPad * hPad + bSize * hPad + bSize * hSize;
     // 权重副本[wHidden: HPad行,3HPad]/[wInput: I行,3HPad]：fp16（cast）或
@@ -430,15 +472,28 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
         userWsFloats += hPad * threeHPad + iSize * threeHPad;
     }
     if (needCast) {
-        // fp16：x/dw_input/dw_hidden/dx的fp32中转
-        userWsFloats += tb * iSize + iSize * threeHPad + hPad * threeHPad + tb * iSize;
-    } else if (needPad) {
-        // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H需中转（dx行距=I可直写）
-        userWsFloats += hPad * threeHPad + iSize * threeHPad;
+        // fp16：x/dw_input/dw_hidden/dx的fp32中转（x按tbPad行分配含清零pad行）
+        userWsFloats += tbPad * iSize + iSize * threeHPad + hPad * threeHPad + tb * iSize;
+    } else {
+        if (needPad) {
+            // fp32+H非对齐：dw_hidden/dw_input的C行距3HPad>3H需中转（dx行距=I可直写）
+            userWsFloats += hPad * threeHPad + iSize * threeHPad;
+        }
+        if (tiling->mmChunkMask & MM_CHUNK_DW_INPUT) {
+            // fp32+MM2分块：x的padded副本（不再别名输入，尾块K读到清零pad行）
+            userWsFloats += tbPad * iSize;
+        }
     }
     if (tiling->enableDbInline == 1) {
         // db内联partial表：dbPartialGi/Gh[blockDim,3H]
         userWsFloats += GRAD_SIDE_NUM * aicCoreNum * threeH;
+    }
+    // K分块部分和缓冲（与kernel侧Init分配严格同序）：dwInput[I,3HPad]/dwHidden[HPad,3HPad]
+    if (tiling->mmChunkMask & MM_CHUNK_DW_INPUT) {
+        userWsFloats += iSize * threeHPad;
+    }
+    if (tiling->mmChunkMask & MM_CHUNK_DW_HIDDEN) {
+        userWsFloats += hPad * threeHPad;
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());

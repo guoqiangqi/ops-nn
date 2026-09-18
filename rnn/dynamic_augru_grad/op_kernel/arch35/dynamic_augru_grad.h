@@ -106,7 +106,13 @@ public:
         threeHPad_ = GATE_NUM * hPad_;
         tb_ = T_ * B_;
         padH_ = (hPad_ != H_);
-        tbPad_ = Ceil(tb_, MM_DIM_ALIGN) * MM_DIM_ALIGN; // K维防越界pad行数
+        mmChunkK_ = tilingData->mmChunkK;
+        mmChunkMask_ = tilingData->mmChunkMask;
+        // K维防越界pad行数：分块时按块长整除对齐（无K尾块——SetTail的K维语义
+        // 为"最后一个K迭代长度"，尾块会造成越界累计；余量行为清零0贡献）
+        tbPad_ = ((mmChunkMask_ & (MM_CHUNK_DW_INPUT | MM_CHUNK_DW_HIDDEN)) != 0) ?
+                     Ceil(tb_, mmChunkK_) * mmChunkK_ :
+                     Ceil(tb_, MM_DIM_ALIGN) * MM_DIM_ALIGN;
         // 门梯度写出槽位=门序取值本身：zrh时z在ZRH槽(0)/r在RZH槽(1)，rzh时互换
         zSlot_ = (tilingData->gateOrder == DYNAMIC_AUGRU_GRAD_GATE_ZRH) ? DYNAMIC_AUGRU_GRAD_GATE_ZRH :
                                                                           DYNAMIC_AUGRU_GRAD_GATE_RZH;
@@ -173,10 +179,14 @@ public:
             wHiddenFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(weightHidden), H_ * threeH_);
             wInputFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(weightInput), I_ * threeH_);
         }
-        // x副本[TS,I]：仅fp16
+        // x副本[tbPad,I]：fp16（cast）或fp32+MM2分块（尾块K读到清零pad行，
+        // 不能再别名输入张量）；pad行由CastInputToFp32统一清零
         if constexpr (isHalfType) {
-            xFp32Gm_.SetGlobalBuffer(ws + off, tb_ * I_);
-            off += tb_ * I_;
+            xFp32Gm_.SetGlobalBuffer(ws + off, tbPad_ * I_);
+            off += tbPad_ * I_;
+        } else if ((mmChunkMask_ & MM_CHUNK_DW_INPUT) != 0) {
+            xFp32Gm_.SetGlobalBuffer(ws + off, tbPad_ * I_);
+            off += tbPad_ * I_;
         } else {
             xFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x), tb_ * I_);
         }
@@ -193,6 +203,7 @@ public:
                 dwInputFp32Gm_.SetGlobalBuffer(ws + off, I_ * threeHPad_);
                 off += I_ * threeHPad_;
                 dwHiddenFp32Gm_.SetGlobalBuffer(ws + off, hPad_ * threeHPad_);
+                off += hPad_ * threeHPad_;
             } else {
                 dwInputFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dwInput), I_ * threeH_);
                 dwHiddenFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dwHidden), H_ * threeH_);
@@ -206,6 +217,15 @@ public:
             dbPartialGiGm_.SetGlobalBuffer(ws + off, dbRows * threeH_);
             off += dbRows * threeH_;
             dbPartialGhGm_.SetGlobalBuffer(ws + off, dbRows * threeH_);
+        }
+        // K分块部分和缓冲（与host侧workspace预算严格同序）：
+        // dwInput[I,3HPad] / dwHidden[HPad,3HPad]（仅MM2/MM3可分块，见host侧注释）
+        if (mmChunkMask_ & MM_CHUNK_DW_INPUT) {
+            dwInputPartialGm_.SetGlobalBuffer(ws + off, I_ * threeHPad_);
+            off += I_ * threeHPad_;
+        }
+        if (mmChunkMask_ & MM_CHUNK_DW_HIDDEN) {
+            dwHiddenPartialGm_.SetGlobalBuffer(ws + off, hPad_ * threeHPad_);
         }
 
         CalcMMOffsets();
@@ -322,8 +342,9 @@ public:
             Duplicate(ubDbGh_, 0.0f, static_cast<int32_t>(GATE_NUM * hPad_));
             PipeBarrier<PIPE_V>();
         }
-        if (needWsCopy_) {
-            // fp16或H非对齐：先做权重/输入副本的fp32化+pad（cube路径统一fp32/padded）
+        if (needWsCopy_ || ((mmChunkMask_ & MM_CHUNK_DW_INPUT) != 0)) {
+            // fp16或H非对齐：先做权重/输入副本的fp32化+pad（cube路径统一fp32/padded）；
+            // fp32+MM2分块：x的padded副本（含pad行清零）
             CastInputToFp32();
             SyncAll();
         }
@@ -810,14 +831,21 @@ private:
         }
     }
 
-    // fp16/padH模式：x/w_input/w_hidden -> fp32 padded副本
+    // fp16/padH模式：x/w_input/w_hidden -> fp32 padded副本；fp32+MM2分块时x亦需
+    // padded副本（尾块K读到[tb,tbPad)清零行，不能别名输入张量）
     __aicore__ inline void CastInputToFp32()
     {
+        int64_t total = tb_ * I_;
+        int64_t chunk = bTile_ * hTile_;
+        int64_t rows = Ceil(total, chunk);
+        int64_t blockNum = GetBlockNum();
+        bool copyX = false;
         if constexpr (sizeof(DTYPE) == 2) {
-            int64_t total = tb_ * I_;
-            int64_t chunk = bTile_ * hTile_;
-            int64_t rows = Ceil(total, chunk);
-            int64_t blockNum = GetBlockNum();
+            copyX = true;
+        } else {
+            copyX = ((mmChunkMask_ & MM_CHUNK_DW_INPUT) != 0); // fp32仅分块时需副本
+        }
+        if (copyX) {
             for (int64_t blk = GetBlockIdx(); blk < rows; blk += blockNum) {
                 int64_t start = blk * chunk;
                 int64_t cnt = Min(chunk, total - start);
@@ -825,7 +853,21 @@ private:
                     continue;
                 }
                 int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
-                CopyInTile(xGm_, ubTmp_, start, 1, cnt, cnt, cntAligned);
+                if constexpr (sizeof(DTYPE) == 2) {
+                    CopyInTile(xGm_, ubTmp_, start, 1, cnt, cnt, cntAligned);
+                } else {
+                    CopyInTileF(xGm_, ubTmp_, start, 1, cnt, cnt, cntAligned);
+                }
+                CopyOutTileF(xFp32Gm_, ubTmp_, start, 1, cnt, cnt, cntAligned);
+            }
+            // x副本pad行清零：[tb*I, tbPad*I)（分块尾块读到，恒0贡献）
+            int64_t padTotal = tbPad_ * I_ - total;
+            for (int64_t blk = GetBlockIdx(); blk < Ceil(padTotal, ubLength_); blk += blockNum) {
+                int64_t start = total + blk * ubLength_;
+                int64_t cnt = Min(ubLength_, padTotal - blk * ubLength_);
+                int64_t cntAligned = Ceil(cnt, FP32_ALIGN) * FP32_ALIGN;
+                Duplicate(ubTmp_, 0.0f, static_cast<int32_t>(cntAligned));
+                PipeBarrier<PIPE_V>();
                 CopyOutTileF(xFp32Gm_, ubTmp_, start, 1, cnt, cnt, cntAligned);
             }
         }
@@ -1273,7 +1315,8 @@ private:
         }
     }
 
-    // dhPrevWs = dGh[t] @ w_hidden^T
+    // dhPrevWs = dGh[t] @ w_hidden^T（K=3HPad不可分块：其恰为A/转置B的物理行距，
+    // 按块K调用会被mmlib以块长为行距错读——详见host侧tiling注释）
     __aicore__ inline void ProcessDgateMM(int64_t t)
     {
         if (GetBlockIdx() >= dgateMMTiling_.usedCoreNum) {
@@ -1364,6 +1407,11 @@ private:
     // dw_input = x^T @ dGi（SetTensor在BPTT写出dGi之后）
     __aicore__ inline void ProcessDwInputMM()
     {
+        if ((mmChunkMask_ & MM_CHUNK_DW_INPUT) != 0) {
+            RunChunkedMM(dwInputMM, dwInputMMTiling_, dwInputTail_, xFp32Gm_, dwInputOff_.aOffset, I_, true, dGiGm_,
+                         dwInputOff_.bOffset, threeHPad_, false, dwInputFp32Gm_, dwInputPartialGm_, threeHPad_, tbPad_);
+            return;
+        }
         if (GetBlockIdx() >= dwInputMMTiling_.usedCoreNum) {
             return;
         }
@@ -1376,6 +1424,12 @@ private:
     // dw_hidden = hPrev^T @ dGh（SetTensor在BPTT写出dGh/hPrev之后）
     __aicore__ inline void ProcessDwHiddenMM()
     {
+        if ((mmChunkMask_ & MM_CHUNK_DW_HIDDEN) != 0) {
+            RunChunkedMM(dwHiddenMM, dwHiddenMMTiling_, dwHiddenTail_, hPrevGm_, dwHiddenOff_.aOffset, hPad_, true,
+                         dGhGm_, dwHiddenOff_.bOffset, threeHPad_, false, dwHiddenFp32Gm_, dwHiddenPartialGm_,
+                         threeHPad_, tbPad_);
+            return;
+        }
         if (GetBlockIdx() >= dwHiddenMMTiling_.usedCoreNum) {
             return;
         }
@@ -1385,7 +1439,72 @@ private:
         dwHiddenMM.IterateAll(dwHiddenFp32Gm_[dwHiddenOff_.cOffset], false);
     }
 
-    // dx = dGi @ wInput^T（SetTensor在BPTT写出dGi之后）
+    // GM fp32同布局tile累加：acc[mLo..mLo+mRows, nLo..nLo+nCols] += part同区域
+    // （两侧行距相同均为stride；按ubLength列块×行块经UB搬运累加）
+    __aicore__ inline void AccumulateTileFp32(GlobalTensor<float>& accGm, GlobalTensor<float>& partGm, int64_t mLo,
+                                              int64_t mRows, int64_t nLo, int64_t nCols, int64_t stride)
+    {
+        for (int64_t c0 = 0; c0 < nCols; c0 += ubLength_) {
+            int64_t cCnt = Min(ubLength_, nCols - c0);
+            int64_t cAligned = Ceil(cCnt, FP32_ALIGN) * FP32_ALIGN;
+            int64_t maxRows = ubLength_ / cAligned;
+            for (int64_t r0 = 0; r0 < mRows; r0 += maxRows) {
+                int64_t rCnt = Min(maxRows, mRows - r0);
+                int64_t off = (mLo + r0) * stride + nLo + c0;
+                CopyInTileF(accGm, ubTmp_, off, rCnt, cCnt, stride, cAligned);
+                CopyInTileF(partGm, ubTmp2_, off, rCnt, cCnt, stride, cAligned);
+                for (int64_t rr = 0; rr < rCnt; rr++) {
+                    Add(ubTmp_[rr * cAligned], ubTmp_[rr * cAligned], ubTmp2_[rr * cAligned],
+                        static_cast<int32_t>(cAligned));
+                }
+                PipeBarrier<PIPE_V>();
+                CopyOutTileF(accGm, ubTmp_, off, rCnt, cCnt, stride, cAligned);
+            }
+        }
+    }
+
+    // 通用K分块matmul：大K单次cube累加误差随K系统性增长（T=1隔离实测：K=96≈
+    // fp32-BLAS底线，K=1024约1.5倍，K=8192约4.6倍），按mmChunkK_分块多次cube
+    // 调用、首块直写C、其余各块落partial后向量fp32累加，恢复底线精度。
+    // kTotal为分块对齐后的K（=Ceil(K,mmChunkK_)*mmChunkK_）：所有块均为16对齐
+    // 全长、无K尾块（SetTail的K维语义为"最后一个K迭代长度"，会致越界累计），
+    // [K,kTotal)的pad行恒0贡献。aBaseOff/bBaseOff为该MM M/N分块的基偏移
+    // （CalcMMOffsets语义），块间K向平移为k0*aKStride/k0*bKStride。
+    // SyncAll为全核路障：非参与核也须到达，故active仅掩护cube/向量段。
+    template <typename MMT>
+    __aicore__ inline void RunChunkedMM(MMT& mm, TCubeTiling& param, MMTail& t, GlobalTensor<float>& aGm,
+                                        int64_t aBaseOff, int64_t aKStride, bool aTrans, GlobalTensor<float>& bGm,
+                                        int64_t bBaseOff, int64_t bKStride, bool bTrans, GlobalTensor<float>& cGm,
+                                        GlobalTensor<float>& partialGm, int64_t cStride, int64_t kTotal)
+    {
+        bool active = GetBlockIdx() < param.usedCoreNum;
+        int64_t mRows = (t.mIdx == t.mLoop - 1) ? t.tailM : param.singleCoreM;
+        int64_t nCols = (t.nIdx == t.nLoop - 1) ? t.tailN : param.singleCoreN;
+        int64_t mLo = t.mIdx * param.singleCoreM;
+        int64_t nLo = t.nIdx * param.singleCoreN;
+        int64_t cOff = mLo * cStride + nLo;
+        for (int64_t k0 = 0; k0 < kTotal; k0 += mmChunkK_) {
+            if (active) {
+                mm.SetTensorA(aGm[aBaseOff + k0 * aKStride], aTrans);
+                mm.SetTensorB(bGm[bBaseOff + k0 * bKStride], bTrans);
+                ApplyMMTail(mm, param, t);
+                if (k0 == 0) {
+                    mm.IterateAll(cGm[cOff], false);
+                } else {
+                    mm.IterateAll(partialGm[cOff], false);
+                }
+            }
+            if (k0 > 0) {
+                SyncAll();
+                if (active) {
+                    AccumulateTileFp32(cGm, partialGm, mLo, mRows, nLo, nCols, cStride);
+                }
+                SyncAll();
+            }
+        }
+    }
+
+    // dx = dGi @ wInput^T（SetTensor在BPTT写出dGi之后；K=3HPad不可分块，同dgateMM）
     __aicore__ inline void ProcessDxMM()
     {
         if (GetBlockIdx() >= dxMMTiling_.usedCoreNum) {
@@ -1514,6 +1633,8 @@ private:
     GlobalTensor<float> dxFp32Gm_;
     GlobalTensor<float> dbPartialGiGm_;
     GlobalTensor<float> dbPartialGhGm_;
+    GlobalTensor<float> dwInputPartialGm_;
+    GlobalTensor<float> dwHiddenPartialGm_;
 
     TBuf<TPosition::VECCALC> vbGradH_;
     TBuf<TPosition::VECCALC> vbHPrev_;
@@ -1585,6 +1706,8 @@ private:
     bool dbInline_ = false;
     bool fromHInUb_ = false;
     bool useUbSeq_ = false;
+    int64_t mmChunkK_ = 0;
+    int64_t mmChunkMask_ = 0;
     TBuf<TPosition::VECCALC> vbSeq_;
     LocalTensor<int32_t> ubSeq_;
 

@@ -26,6 +26,14 @@ constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_RZH = 1;
 // matmul M/N/K维最小对齐粒度：HPad/tbPad按此对齐（host与kernel两侧共用）
 constexpr int64_t MM_DIM_ALIGN = 16;
 
+// matmul K轴分块累加掩码：大K单次cube累加误差随K系统性增长（T=1隔离实测：
+// K=96≈fp32-BLAS底线，K=1024约1.5倍，K=8192约4.6倍），按mmChunkK分块多次
+// cube调用、部分和向量fp32累加可恢复底线精度。K≤256的单块为干净区间。
+constexpr int64_t MM_CHUNK_DGATE = 1;     // bit0: dgateMM(K=3*HPad)
+constexpr int64_t MM_CHUNK_DW_INPUT = 2;  // bit1: dwInputMM(K=TB)
+constexpr int64_t MM_CHUNK_DW_HIDDEN = 4; // bit2: dwHiddenMM(K=TB)
+constexpr int64_t MM_CHUNK_DX = 8;        // bit3: dxMM(K=3*HPad)
+
 struct DynamicAUGRUGradTilingData {
     // H按MM_DIM_ALIGN对齐后的值（HPad = Ceil(H,MM_DIM_ALIGN)*MM_DIM_ALIGN），workspace中
     // dGi/dGh/hPrev的行距分别为3*HPad/3*HPad/HPad，pad区恒0对matmul无贡献
@@ -38,6 +46,11 @@ struct DynamicAUGRUGradTilingData {
     TCubeTiling dwHiddenMMParam;
     // dx = dgate_x @ w_input^T：M=TB, N=I, K=3H（B转置）
     TCubeTiling dxMMParam;
+
+    // K轴分块累加：mmChunkK为分块长度（0=全部关闭，启用时对应MM的
+    // TCubeTiling按K=mmChunkK生成，kernel按块循环并累加部分和）；mmChunkMask按MM使能
+    int64_t mmChunkK = 0;
+    int64_t mmChunkMask = 0;
 
     int64_t timeStep = 0;    // T
     int64_t batchSize = 0;   // B
