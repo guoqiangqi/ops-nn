@@ -25,6 +25,62 @@ using namespace AscendC;
 using namespace SwigluGroupQuantWithAttrs;
 constexpr int64_t kDualAxisRows = 64;
 
+__simd_vf__ inline void SaveScaleHalfVf(__ubuf__ uint8_t* dst, __ubuf__ uint8_t* src)
+{
+    AscendC::Reg::RegTensor<uint8_t> value;
+    auto mask = AscendC::Reg::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t i = 0; i < 2; ++i) {
+        AscendC::Reg::LoadAlign(value, src + i * 256);
+        AscendC::Reg::StoreAlign(dst + i * 256, value, mask);
+    }
+}
+__simd_vf__ inline void MergeScaleHalvesVf(__ubuf__ uint32_t* saved, __ubuf__ uint32_t* current,
+                                          __ubuf__ uint32_t* out, uint16_t rows)
+{
+    using namespace AscendC::Reg;
+    RegTensor<uint32_t> a, b, ae, ao, be, bo, even, odd, discard, lo, hi;
+    auto mask = CreateMask<uint32_t, MaskPattern::ALL>();
+    // Each 256-byte input holds 32 rows of 8-byte scales. Zip pairs of words
+    // into 32 contiguous 16-byte output rows. Only rows*16 bytes leave UB.
+    for (uint16_t chunk = 0; chunk < 2; ++chunk) {
+        LoadAlign(a, saved + chunk * 64);
+        LoadAlign(b, current + chunk * 64);
+        DeInterleave(ae, ao, a, a);
+        DeInterleave(be, bo, b, b);
+        Interleave(even, discard, ae, be);
+        Interleave(odd, discard, ao, bo);
+        Interleave(lo, hi, even, odd);
+        StoreAlign(out + chunk * 128, lo, mask);
+        StoreAlign(out + chunk * 128 + 64, hi, mask);
+    }
+}
+
+
+template<uint16_t C>
+__simd_vf__ inline void MergeWideScalesVf(__ubuf__ uint32_t* src, __ubuf__ uint32_t* out)
+{
+    using namespace AscendC::Reg;
+    RegTensor<uint32_t> lane, tile, row, half, index, shifted, value, maskTile, maskHalf;
+    auto mask = CreateMask<uint32_t, MaskPattern::ALL>();
+    RegTensor<int32_t> signedLane;
+    Arange(signedLane, 0);
+    lane = (RegTensor<uint32_t>&)signedLane;
+    Duplicate(maskTile, uint32_t(2 * C - 2), mask);
+    Duplicate(maskHalf, uint32_t(1), mask);
+    And(tile, lane, maskTile, mask);
+    ShiftLefts(tile, tile, int16_t(6), mask);
+    ShiftRights(row, lane, int16_t(C == 4 ? 3 : 4), mask);
+    ShiftLefts(row, row, int16_t(1), mask);
+    And(half, lane, maskHalf, mask);
+    Add(index, tile, row, mask);
+    Add(index, index, half, mask);
+    for (uint16_t i = 0; i < 2 * C; ++i) {
+        Adds(shifted, index, uint32_t(i * (64 / C)), mask);
+        Gather(value, src, shifted, mask);
+        StoreAlign(out + i * 64, value, mask);
+    }
+}
+
 template <typename T0, typename T1, bool outputOrigin>
 class SwigluGroupQuantWithDualAxis {
 public:
@@ -46,6 +102,12 @@ public:
         hasWeight_ = (tiling_->flags & (1U << 0)) != 0;
         hasGroup_ = (tiling_->flags & (1U << 1)) != 0;
         hasClamp_ = (tiling_->flags & (1U << 2)) != 0;
+        mergeScale1_ = !hasGroup_ && !hasWeight_ && tiling_->h == 512 &&
+                       tiling_->t >= 10240 && tiling_->batchRows == tiling_->t;
+        mergeWideScale1_ = outputOrigin && !hasGroup_ && !hasWeight_ && (tiling_->h == 1024 || tiling_->h == 2048) &&
+                           tiling_->t >= 40960 && tiling_->batchRows == tiling_->t;
+        if (mergeScale1_) pipe_->InitBuffer(scaleMergeQue_, 1, 1536);
+        if (mergeWideScale1_) pipe_->InitBuffer(scaleMergeQue_, 1, tiling_->h * 4);
         if (hasWeight_) {
             weightGm_.SetGlobalBuffer((__gm__ uint8_t*)weight);
         }
@@ -97,41 +159,37 @@ public:
             }
             return;
         }
+        if (mergeWideScale1_) {
+            ProcessWideScaleTasks(core, cores);
+            return;
+        }
+        if (mergeScale1_) {
+            ProcessMergedScaleTasks(core, cores);
+            return;
+        }
         const int64_t colTiles = SwigluGroupQuant::CeilDiv(tiling_->h, tiling_->tileCols);
-        int64_t groupStart = 0;
-        int64_t rotate = 0;
-        const int64_t groups = 1;
-        for (int64_t group = 0; group < groups; ++group) {
-            const int64_t groupEnd = tiling_->t;
-            const int64_t count = groupEnd - groupStart;
-            const int64_t rowPairs = SwigluGroupQuant::CeilDiv(count, kDualAxisRows);
-            const int64_t work = rowPairs * colTiles;
-            // Preserve task ownership and order without scanning other cores' tasks.
-            const int64_t firstTask = colTiles < cores ? (core + cores - rotate) % cores : core;
-            if (firstTask < work) {
-                PrefetchTask(firstTask, colTiles, groupStart, count);
+        const int64_t rowPairs = SwigluGroupQuant::CeilDiv(tiling_->batchRows, kDualAxisRows);
+        const int64_t tasksPerBatch = rowPairs * colTiles;
+        const int64_t work = (tiling_->t / tiling_->batchRows) * tasksPerBatch;
+        // Uniform batch boundaries permit direct global task assignment. Each
+        // core visits only its own tiles, including prefetch across batches.
+        if (core < work) {
+            PrefetchBatchTask(core, colTiles, tasksPerBatch);
+        }
+        for (int64_t task = core; task < work; task += cores) {
+            if (task + cores < work) {
+                PrefetchBatchTask(task + cores, colTiles, tasksPerBatch);
             }
-            for (int64_t task = firstTask; task < work; task += cores) {
-                const int64_t nextTask = task + cores;
-                const bool hasNextTask = nextTask < work;
-                if (hasNextTask) {
-                    PrefetchTask(nextTask, colTiles, groupStart, count);
-                }
-                const int64_t rowPair = task / colTiles;
-                const int64_t colTile = task % colTiles;
-                const int64_t rowStart = groupStart + rowPair * kDualAxisRows;
-                const int64_t colStart = colTile * tiling_->tileCols;
-                const int64_t remainingRows = count - rowPair * kDualAxisRows;
-                const int64_t remainingCols = tiling_->h - colStart;
-                const int64_t realRows = remainingRows < kDualAxisRows ? remainingRows : kDualAxisRows;
-                const int64_t realCols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
-                const int64_t scale2Pair = groupStart / kDualAxisRows + group + rowPair;
-                ProcessTile(rowStart, colStart, realRows, realCols, scale2Pair);
-            }
-            if (colTiles < cores) {
-                rotate = (rotate + work) % cores;
-            }
-            groupStart = groupEnd;
+            const int64_t batch = task / tasksPerBatch;
+            const int64_t batchTask = task % tasksPerBatch;
+            const int64_t rowPair = batchTask / colTiles;
+            const int64_t colStart = (batchTask % colTiles) * tiling_->tileCols;
+            const int64_t rowStart = batch * tiling_->batchRows + rowPair * kDualAxisRows;
+            const int64_t remainingRows = tiling_->batchRows - rowPair * kDualAxisRows;
+            const int64_t remainingCols = tiling_->h - colStart;
+            const int64_t rows = remainingRows < kDualAxisRows ? remainingRows : kDualAxisRows;
+            const int64_t cols = remainingCols < tiling_->tileCols ? remainingCols : tiling_->tileCols;
+            ProcessTile(rowStart, colStart, rows, cols, batch * rowPairs + rowPair);
         }
         if constexpr (outputOrigin) {
             DrainPendingRoute2();
@@ -139,6 +197,94 @@ public:
     }
 
 private:
+    __aicore__ inline void ProcessWideScaleTasks(int64_t core, int64_t cores)
+    {
+        const int64_t cols = tiling_->h / 256;
+        const int64_t pairs = SwigluGroupQuant::CeilDiv(tiling_->t, kDualAxisRows);
+        if (core < pairs) PrefetchBatchTask(core * cols, cols, pairs * cols);
+        for (int64_t pair = core; pair < pairs; pair += cores) {
+            const int64_t rowStart = pair * kDualAxisRows;
+            const int64_t rows = tiling_->t - rowStart < kDualAxisRows ? tiling_->t - rowStart : kDualAxisRows;
+            for (int64_t col = 0; col < cols; ++col) {
+                if (col + 1 < cols) PrefetchBatchTask(pair * cols + col + 1, cols, pairs * cols);
+                else if (pair + cores < pairs) PrefetchBatchTask((pair + cores) * cols, cols, pairs * cols);
+                ProcessTile(rowStart, col * 256, rows, 256, pair);
+            }
+        }
+        if constexpr (outputOrigin) DrainPendingRoute2();
+    }
+
+    __aicore__ inline void ProcessMergedScaleTask(int64_t task, int64_t rowPairs)
+    {
+        const int64_t batch = task / (rowPairs * 2);
+        const int64_t rowPair = (task % (rowPairs * 2)) / 2;
+        const int64_t rowOffset = rowPair * kDualAxisRows;
+        const int64_t rows = tiling_->batchRows - rowOffset < kDualAxisRows ?
+                             tiling_->batchRows - rowOffset : kDualAxisRows;
+        ProcessTile(batch * tiling_->batchRows + rowOffset, (task % 2) * 256, rows, 256,
+                    batch * rowPairs + rowPair);
+    }
+    __aicore__ inline void ProcessMergedScaleTasks(int64_t core, int64_t cores)
+    {
+        const int64_t rowPairs = SwigluGroupQuant::CeilDiv(tiling_->batchRows, kDualAxisRows);
+        const int64_t pairs = (tiling_->t / tiling_->batchRows) * rowPairs;
+        if (core < pairs) PrefetchBatchTask(core * 2, 2, rowPairs * 2);
+        for (int64_t pair = core; pair < pairs; pair += cores) {
+            PrefetchBatchTask(pair * 2 + 1, 2, rowPairs * 2);
+            ProcessMergedScaleTask(pair * 2, rowPairs);
+            if (pair + cores < pairs) PrefetchBatchTask((pair + cores) * 2, 2, rowPairs * 2);
+            ProcessMergedScaleTask(pair * 2 + 1, rowPairs);
+        }
+        if constexpr (outputOrigin) DrainPendingRoute2();
+    }
+    __aicore__ inline void WriteScale1(const LocalTensor<uint8_t>& scale, int64_t rowStart,
+                                      int64_t colStart, int64_t rows, int64_t scaleCols)
+    {
+        if (mergeWideScale1_) {
+            const int64_t planeBytes = tiling_->h * 2;
+            if (colStart == 0) mergedScale_ = scaleMergeQue_.template AllocTensor<uint8_t>();
+            AscendC::VF_CALL<SaveScaleHalfVf>((__ubuf__ uint8_t*)mergedScale_[colStart * 2].GetPhyAddr(),
+                                           (__ubuf__ uint8_t*)scale.GetPhyAddr());
+            if (colStart + 256 == tiling_->h) {
+                if (tiling_->h == 1024) {
+                    AscendC::VF_CALL<MergeWideScalesVf<4>>((__ubuf__ uint32_t*)mergedScale_.GetPhyAddr(),
+                        (__ubuf__ uint32_t*)mergedScale_[planeBytes].GetPhyAddr());
+                } else {
+                    AscendC::VF_CALL<MergeWideScalesVf<8>>((__ubuf__ uint32_t*)mergedScale_.GetPhyAddr(),
+                        (__ubuf__ uint32_t*)mergedScale_[planeBytes].GetPhyAddr());
+                }
+                scaleMergeQue_.EnQue(mergedScale_);
+                auto merged = scaleMergeQue_.template DeQue<uint8_t>();
+                SwigluGroupQuant::CopyOut(merged[planeBytes], scale1Gm_[rowStart * tiling_->scale1RowBytes],
+                                        1, rows * tiling_->scale1RowBytes);
+                scaleMergeQue_.FreeTensor(merged);
+            }
+            return;
+        }
+        if (!mergeScale1_) {
+            SwigluGroupQuant::CopyOut<uint8_t, PaddingMode::Compact>(
+                scale, scale1Gm_[rowStart * tiling_->scale1RowBytes + colStart / 32], rows, scaleCols,
+                tiling_->scale1RowBytes - scaleCols);
+            return;
+        }
+        if (colStart == 0) {
+            mergedScale_ = scaleMergeQue_.template AllocTensor<uint8_t>();
+            AscendC::VF_CALL<SaveScaleHalfVf>((__ubuf__ uint8_t*)mergedScale_.GetPhyAddr(),
+                                           (__ubuf__ uint8_t*)scale.GetPhyAddr());
+        } else {
+            AscendC::VF_CALL<MergeScaleHalvesVf>((__ubuf__ uint32_t*)mergedScale_.GetPhyAddr(),
+                (__ubuf__ uint32_t*)scale.GetPhyAddr(),
+                (__ubuf__ uint32_t*)(mergedScale_[512].GetPhyAddr()), rows);
+            scaleMergeQue_.EnQue(mergedScale_);
+            auto merged = scaleMergeQue_.template DeQue<uint8_t>();
+            SwigluGroupQuant::CopyOut(merged[512], scale1Gm_[rowStart * 16], 1, rows * 16);
+            scaleMergeQue_.FreeTensor(merged);
+        }
+    }
+    bool mergeScale1_ = false;
+    bool mergeWideScale1_ = false;
+    TQue<QuePosition::VECOUT, 1> scaleMergeQue_;
+    LocalTensor<uint8_t> mergedScale_;
     // The documented contract requires group_index to be non-decreasing with
     // group_index[G-1] == T. The standalone grouped quant kernel does not check
     // the values, it only skips non-positive groups, so malformed input degrades
@@ -229,9 +375,9 @@ private:
         auto b = bQue_.template AllocTensor<T0>();
         const int64_t inputRowStride = 2 * tiling_->h;
         CopyInPaddedRows(xGm_[rowStart * inputRowStride + colStart], a, inputRowStride, rows, cols,
-                         tiling_->tileCols);
+                         SwigluGroupQuant::CeilDiv(cols, 128L) * 128);
         CopyInPaddedRows(xGm_[rowStart * inputRowStride + tiling_->h + colStart], b, inputRowStride, rows, cols,
-                         tiling_->tileCols);
+                         SwigluGroupQuant::CeilDiv(cols, 128L) * 128);
         aQue_.EnQue(a);
         bQue_.EnQue(b);
     }
@@ -372,6 +518,12 @@ private:
         }
     }
 
+    __aicore__ inline void PrefetchBatchTask(int64_t task, int64_t colTiles, int64_t tasksPerBatch)
+    {
+        const int64_t batch = task / tasksPerBatch;
+        PrefetchTask(task % tasksPerBatch, colTiles, batch * tiling_->batchRows, tiling_->batchRows);
+    }
+
     __aicore__ inline void PrefetchTask(int64_t task, int64_t colTiles, int64_t groupStart, int64_t count)
     {
         const int64_t rowOffset = (task / colTiles) * kDualAxisRows;
@@ -386,13 +538,17 @@ private:
                                        int64_t scale2Pair, int64_t firstRoute2Rows = -1,
                                        bool firstSecondSlot = false, int64_t secondScale2Pair = -1)
     {
+        // Drain the previous tile before changing its local row stride.
+        if constexpr (outputOrigin) {
+            DrainPendingRoute2();
+        }
+        // Keep task ownership unchanged, but pack a 128-column tail in UB.
+        // This makes its scale preparation use the full-tile batch path.
+        activeCols_ = SwigluGroupQuant::CeilDiv(cols, 128L) * 128;
         if constexpr (!outputOrigin) {
             ProcessTileFromU(rowStart, colStart, rows, cols, scale2Pair, firstRoute2Rows,
                              firstSecondSlot, secondScale2Pair);
             return;
-        }
-        if constexpr (outputOrigin) {
-            DrainPendingRoute2();
         }
         LocalTensor<T0> a = aQue_.template DeQue<T0>();
         LocalTensor<T0> b = bQue_.template DeQue<T0>();
@@ -418,7 +574,7 @@ private:
         activation = activationQue_.template DeQue<T0>();
         if constexpr (outputOrigin) {
             CopyOutStridedRows(activation, yOriginGm_[rowStart * tiling_->h + colStart], rows, cols,
-                               tiling_->tileCols, tiling_->h);
+                               activeCols_, tiling_->h);
         }
         LocalTensor<T1> y1 = y1Que_.template AllocTensor<T1>();
         const uint16_t route2SplitRows = secondScale2Pair >= 0 ? firstRoute2Rows : (rows < 32 ? rows : 32);
@@ -428,16 +584,14 @@ private:
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
         y1 = y1Que_.template DeQue<T1>();
-        CopyOutStridedRows(y1, y1Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
+        CopyOutStridedRows(y1, y1Gm_[rowStart * tiling_->h + colStart], rows, cols, activeCols_, tiling_->h);
         y1Que_.FreeTensor(y1);
         scale1 = scale1Que_.template DeQue<uint8_t>();
         int64_t scaleCols = SwigluGroupQuant::CeilDiv(cols, 32);
         if (colStart + cols == tiling_->h && (SwigluGroupQuant::CeilDiv(tiling_->h, 32) & 1) != 0) {
             ++scaleCols;
         }
-        SwigluGroupQuant::CopyOut<uint8_t, PaddingMode::Compact>(
-            scale1, scale1Gm_[rowStart * tiling_->scale1RowBytes + colStart / 32], rows, scaleCols,
-            tiling_->scale1RowBytes - scaleCols);
+        WriteScale1(scale1, rowStart, colStart, rows, scaleCols);
         scale1Que_.FreeTensor(scale1);
 
         LocalTensor<T1> y2 = y2Que_.template AllocTensor<T1>();
@@ -450,8 +604,8 @@ private:
             CopyOutScale2(scale2, scale2Pair, colStart, cols, selectiveScaleWrite, firstSecondSlot);
             scale2Que_.FreeTensor(scale2);
             scale2 = scale2Que_.template AllocTensor<uint8_t>();
-            const int64_t activationStride = SwigluGroupQuant::RoundUp<T0>(tiling_->tileCols);
-            const int64_t yStride = SwigluGroupQuant::RoundUp<T1>(tiling_->tileCols);
+            const int64_t activationStride = SwigluGroupQuant::RoundUp<T0>(activeCols_);
+            const int64_t yStride = SwigluGroupQuant::RoundUp<T1>(activeCols_);
             const uint32_t weightBytes = tiling_->weightType == 2 ? sizeof(float) : sizeof(uint16_t);
             LocalTensor<uint8_t> secondWeight = hasWeight_ ? weight[route2Rows * weightBytes] : weight;
             QuantizeRoute2Dispatch(activation[route2Rows * activationStride], y2[route2Rows * yStride], scale2,
@@ -474,7 +628,7 @@ private:
             pendingScale2SecondSlot_ = secondScale2Pair >= 0 ? false : firstSecondSlot;
         } else {
             y2 = y2Que_.template DeQue<T1>();
-            CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols,
+            CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, activeCols_,
                                tiling_->h);
             y2Que_.FreeTensor(y2);
             scale2 = scale2Que_.template DeQue<uint8_t>();
@@ -511,26 +665,24 @@ private:
         aQue_.FreeTensor(a);
         bQue_.FreeTensor(b);
         QuantizeRoute1AndCollectAxis2Max<float, T1, float, false>(
-            y1, quantInput, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols,
+            y1, quantInput, invScale1, axis2Max, weight.template ReinterpretCast<float>(), rows, activeCols_,
             secondScale2Pair >= 0 ? firstRoute2Rows : (rows < 32 ? rows : 32));
         y1Que_.EnQue(y1);
         scale1Que_.EnQue(scale1);
         y1 = y1Que_.template DeQue<T1>();
-        CopyOutStridedRows(y1, y1Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
+        CopyOutStridedRows(y1, y1Gm_[rowStart * tiling_->h + colStart], rows, cols, activeCols_, tiling_->h);
         y1Que_.FreeTensor(y1);
         scale1 = scale1Que_.template DeQue<uint8_t>();
         int64_t scaleCols = SwigluGroupQuant::CeilDiv(cols, 32);
         if (colStart + cols == tiling_->h && (SwigluGroupQuant::CeilDiv(tiling_->h, 32) & 1) != 0) {
             ++scaleCols;
         }
-        SwigluGroupQuant::CopyOut<uint8_t, PaddingMode::Compact>(
-            scale1, scale1Gm_[rowStart * tiling_->scale1RowBytes + colStart / 32], rows, scaleCols,
-            tiling_->scale1RowBytes - scaleCols);
+        WriteScale1(scale1, rowStart, colStart, rows, scaleCols);
         scale1Que_.FreeTensor(scale1);
 
         PrepareScale2FromMaxAndQuantize<float, T1, float, false>(
             quantInput, y2, scale2, axis2Max, weight.template ReinterpretCast<float>(),
-            firstRoute2Rows < 0 ? rows : firstRoute2Rows, tiling_->tileCols, firstSecondSlot);
+            firstRoute2Rows < 0 ? rows : firstRoute2Rows, activeCols_, firstSecondSlot);
         const int64_t route2Rows = firstRoute2Rows < 0 ? rows : firstRoute2Rows;
         const bool selectiveScaleWrite = firstRoute2Rows >= 0 && route2Rows <= 32;
         if (secondScale2Pair >= 0) {
@@ -539,12 +691,12 @@ private:
             CopyOutScale2(scale2, scale2Pair, colStart, cols, selectiveScaleWrite, firstSecondSlot);
             scale2Que_.FreeTensor(scale2);
             scale2 = scale2Que_.template AllocTensor<uint8_t>();
-            const int64_t activationStride = SwigluGroupQuant::RoundUp<float>(tiling_->tileCols);
-            const int64_t yStride = SwigluGroupQuant::RoundUp<T1>(tiling_->tileCols);
+            const int64_t activationStride = SwigluGroupQuant::RoundUp<float>(activeCols_);
+            const int64_t yStride = SwigluGroupQuant::RoundUp<T1>(activeCols_);
             PrepareScale2FromMaxAndQuantize<float, T1, float, false>(
                 quantInput[route2Rows * activationStride], y2[route2Rows * yStride], scale2,
                 axis2Max[activationStride], weight.template ReinterpretCast<float>(), rows - route2Rows,
-                tiling_->tileCols, false);
+                activeCols_, false);
         }
         if (hasWeight_) {
             weightQue_.FreeTensor(weight);
@@ -552,7 +704,7 @@ private:
         y2Que_.EnQue(y2);
         scale2Que_.EnQue(scale2);
         y2 = y2Que_.template DeQue<T1>();
-        CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, tiling_->tileCols, tiling_->h);
+        CopyOutStridedRows(y2, y2Gm_[rowStart * tiling_->h + colStart], rows, cols, activeCols_, tiling_->h);
         y2Que_.FreeTensor(y2);
         scale2 = scale2Que_.template DeQue<uint8_t>();
         const int64_t outputScale2Pair = secondScale2Pair >= 0 ? secondScale2Pair : scale2Pair;
@@ -569,7 +721,7 @@ private:
         }
         LocalTensor<T1> y2 = y2Que_.template DeQue<T1>();
         CopyOutStridedRows(y2, y2Gm_[pendingRowStart_ * tiling_->h + pendingColStart_], pendingRows_, pendingCols_,
-                           tiling_->tileCols, tiling_->h);
+                           activeCols_, tiling_->h);
         y2Que_.FreeTensor(y2);
         LocalTensor<uint8_t> scale2 = scale2Que_.template DeQue<uint8_t>();
         CopyOutScale2(scale2, pendingScale2Pair_, pendingColStart_, pendingCols_,
@@ -633,11 +785,11 @@ private:
         if constexpr (target == PrepareTarget::kFp32U) {
             PrepareUAndScale1<T0, T1, TW, hasClamp, hasWeight, true, false, true>(
                 dst, scale, invScale, a, b, weight.template ReinterpretCast<TW>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+                tiling_->alpha, tiling_->bias, rows, activeCols_, cols);
         } else {
             PrepareActivationAndScale1<T0, T1, TW, hasClamp, hasWeight>(
                 dst, scale, invScale, a, b, weight.template ReinterpretCast<TW>(), tiling_->clampLimit,
-                tiling_->alpha, tiling_->bias, rows, tiling_->tileCols, cols);
+                tiling_->alpha, tiling_->bias, rows, activeCols_, cols);
         }
     }
 
@@ -649,19 +801,19 @@ private:
         if (!hasWeight_) {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, float, false>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<float>(), rows,
-                tiling_->tileCols, firstRoute2Rows);
+                activeCols_, firstRoute2Rows);
         } else if (tiling_->weightType == 0) {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, half, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<half>(), rows,
-                tiling_->tileCols, firstRoute2Rows);
+                activeCols_, firstRoute2Rows);
         } else if (tiling_->weightType == 1) {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, bfloat16_t, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<bfloat16_t>(), rows,
-                tiling_->tileCols, firstRoute2Rows);
+                activeCols_, firstRoute2Rows);
         } else {
             QuantizeRoute1AndCollectAxis2Max<T0, T1, float, true>(
                 y, activation, invScale, axis2Max, weight.template ReinterpretCast<float>(), rows,
-                tiling_->tileCols, firstRoute2Rows);
+                activeCols_, firstRoute2Rows);
         }
     }
 
@@ -672,19 +824,19 @@ private:
     {
         if (!hasWeight_) {
             PrepareScale2FromMaxAndQuantize<T0, T1, float, false>(
-                activation, y, scale, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols,
+                activation, y, scale, axis2Max, weight.template ReinterpretCast<float>(), rows, activeCols_,
                 secondSlot);
         } else if (tiling_->weightType == 0) {
             PrepareScale2FromMaxAndQuantize<T0, T1, half, true>(
-                activation, y, scale, axis2Max, weight.template ReinterpretCast<half>(), rows, tiling_->tileCols,
+                activation, y, scale, axis2Max, weight.template ReinterpretCast<half>(), rows, activeCols_,
                 secondSlot);
         } else if (tiling_->weightType == 1) {
             PrepareScale2FromMaxAndQuantize<T0, T1, bfloat16_t, true>(
                 activation, y, scale, axis2Max, weight.template ReinterpretCast<bfloat16_t>(), rows,
-                tiling_->tileCols, secondSlot);
+                activeCols_, secondSlot);
         } else {
             PrepareScale2FromMaxAndQuantize<T0, T1, float, true>(
-                activation, y, scale, axis2Max, weight.template ReinterpretCast<float>(), rows, tiling_->tileCols,
+                activation, y, scale, axis2Max, weight.template ReinterpretCast<float>(), rows, activeCols_,
                 secondSlot);
         }
     }
@@ -712,6 +864,7 @@ private:
     bool hasGroup_ = false;
     bool hasClamp_ = false;
     bool groupsAligned32_ = false;
+    int64_t activeCols_ = 0;
     bool pendingRoute2_ = false;
     int64_t pendingRowStart_ = 0;
     int64_t pendingColStart_ = 0;

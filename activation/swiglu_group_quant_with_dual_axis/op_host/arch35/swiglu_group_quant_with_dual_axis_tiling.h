@@ -46,6 +46,7 @@ TILING_DATA_FIELD_DEF(int64_t, t);
 TILING_DATA_FIELD_DEF(int64_t, h);
 TILING_DATA_FIELD_DEF(int64_t, keep);
 TILING_DATA_FIELD_DEF(int64_t, groupCount);
+TILING_DATA_FIELD_DEF(int64_t, batchRows);
 TILING_DATA_FIELD_DEF(float, alpha);
 TILING_DATA_FIELD_DEF(float, bias);
 TILING_DATA_FIELD_DEF(float, clampLimit);
@@ -115,6 +116,7 @@ private:
     ge::DataType weightDtype_ = ge::DT_FLOAT;
     int64_t quantMode_ = 0;
     int64_t bs_ = 0;
+    int64_t batchRows_ = 0;
     int64_t d_ = 0;
     int64_t splitD_ = 0;
     int64_t g_ = 0;

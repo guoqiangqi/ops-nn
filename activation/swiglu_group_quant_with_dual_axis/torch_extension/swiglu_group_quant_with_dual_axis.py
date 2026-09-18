@@ -62,7 +62,12 @@ def _validate_static(x, weight, group_index, dst_type, quant_mode, clamp_limit, 
     return rows, cols, _output_dtype(dst_type)
 
 
-def _output_shapes(rows, cols, groups, has_group, output_origin):
+def _output_shapes(rows, cols, groups, has_group, output_origin, x_shape=None):
+    if not has_group and x_shape is not None:
+        y = list(x_shape[:-1]) + [cols]
+        scale1 = y[:-1] + [(cols + 63) // 64, 2]
+        scale2 = y[:-2] + [(y[-2] + 63) // 64, cols, 2]
+        return y, scale1, y, scale2, y if output_origin else [0]
     y = [rows, cols]
     scale1 = [rows, (cols + 63) // 64, 2]
     # The non-group route follows SwigluMxQuantWithDualAxis: pair the
@@ -103,7 +108,7 @@ class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
             _check_forward_only(x, weight)
             shapes = _output_shapes(
                 rows, cols, group_index.numel() if group_index is not None else 1,
-                group_index is not None, output_origin
+                group_index is not None, output_origin, x.shape
             )
             return (
                 x.new_empty(shapes[0], dtype=output_dtype),
