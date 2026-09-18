@@ -28,15 +28,13 @@ def test_one_torch_schema_exposes_optional_v2_arguments():
     [
         (292, torch.float8_e4m3fn, 128),
         (291, torch.float8_e5m2, 128),
-        (296, torch.uint8, 64),
-        (297, torch.uint8, 64),
     ],
 )
-def test_v2_route_meta_supports_all_v1_mx_output_types(dst_type, expected_dtype, expected_last):
+def test_quant_mode_five_meta_supports_fp8_output_types(dst_type, expected_dtype, expected_last):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.bfloat16, device="meta")
     y, scale, origin = torch.ops.cann_ops_nn.swiglu_group_quant.default(
-        x, dst_type=dst_type, quant_mode=1, alpha=1.702
+        x, dst_type=dst_type, quant_mode=5, round_scale=True, alpha=1.702
     )
     assert y.dtype == expected_dtype and tuple(y.shape) == (3, expected_last)
     assert scale.dtype == torch.float8_e8m0fnu and tuple(scale.shape) == (3, 2, 2)
@@ -44,20 +42,24 @@ def test_v2_route_meta_supports_all_v1_mx_output_types(dst_type, expected_dtype,
 
 
 @pytest.mark.parametrize("weight_dtype", [torch.float16, torch.bfloat16, torch.float32])
-def test_v2_route_meta_accepts_all_weight_types(weight_dtype):
+def test_quant_mode_five_meta_accepts_all_weight_types(weight_dtype):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
-    outputs = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, quant_mode=1, alpha=1.702)
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant.default(
+        x, weight, quant_mode=5, round_scale=True, alpha=1.702
+    )
     assert tuple(outputs[0].shape) == (3, 128)
 
 
 @pytest.mark.parametrize("weight_dtype", [torch.float16, torch.bfloat16])
-def test_low_precision_weight_selects_v2_when_mx_mode_is_explicit(weight_dtype):
+def test_quant_mode_five_meta_accepts_low_precision_weight(weight_dtype):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
-    _, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, quant_mode=1)
+    _, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(
+        x, weight, quant_mode=5, round_scale=True
+    )
     assert scale.dtype == torch.float8_e8m0fnu
     assert tuple(scale.shape) == (3, 2, 2)
 
@@ -80,12 +82,39 @@ def test_identity_attrs_keep_torch_legacy_defaults(kwargs):
     assert tuple(scale.shape) == (3, 1)
 
 
+@pytest.mark.parametrize("dst_type", [296, 297])
+def test_quant_mode_one_meta_keeps_fp4_output_contract(dst_type):
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.bfloat16, device="meta")
+    y, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(
+        x, dst_type=dst_type, quant_mode=1
+    )
+    assert y.dtype == torch.uint8 and tuple(y.shape) == (3, 64)
+    assert scale.dtype == torch.float8_e8m0fnu and tuple(scale.shape) == (3, 2, 2)
+
+
+def test_quant_mode_one_rejects_nondefault_alpha():
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
+    with pytest.raises(RuntimeError, match="quant_mode=5"):
+        torch.ops.cann_ops_nn.swiglu_group_quant.default(x, quant_mode=1, alpha=1.702)
+
+
+def test_quant_mode_one_rejects_low_precision_weight():
+    _load_package()
+    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
+    weight = torch.empty((3,), dtype=torch.float16, device="meta")
+    with pytest.raises(RuntimeError, match="quant_mode=5"):
+        torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, quant_mode=1)
+
+
 @pytest.mark.parametrize("output_origin", [False, True])
-def test_v2_route_aot_eager_fullgraph_uses_meta_contract(output_origin):
+def test_quant_mode_five_aot_eager_fullgraph_uses_meta_contract(output_origin):
     _load_package()
     compiled = torch.compile(
         lambda x: torch.ops.cann_ops_nn.swiglu_group_quant.default(
-            x, dst_type=292, quant_mode=1, output_origin=output_origin, alpha=1.702
+            x, dst_type=292, quant_mode=5, round_scale=True,
+            output_origin=output_origin, alpha=1.702
         ),
         backend="aot_eager",
         fullgraph=True,

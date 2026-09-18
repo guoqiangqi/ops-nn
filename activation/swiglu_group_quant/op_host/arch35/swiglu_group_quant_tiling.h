@@ -50,6 +50,8 @@ private:
     ge::graphStatus CheckWeightInfo();
     ge::graphStatus CheckGroupIndexInfo();
     ge::graphStatus CheckOutputInfo(ge::DataType xDtype, const gert::Shape& xStorageShape);
+    template <typename TilingDataType>
+    void SetCommonTilingData(TilingDataType& tilingData);
     void InitCoreTiling();
     void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize);
     void SetFullDTiling();
@@ -64,6 +66,7 @@ private:
     gert::TilingContext* context_ = nullptr;
     uint64_t tilingKey_ = 0;
     SwigluGroupQuantTilingData tilingData_;
+    SwigluGroupQuantV2TilingData v2TilingData_;
     uint64_t coreNum_ = 0;
     uint64_t workspaceSize_ = 0;
     uint64_t usedCoreNums_ = 0;
@@ -96,12 +99,9 @@ private:
     int64_t gFactor_ = 0;
     int64_t tailGFactor_ = 0;
     bool hasGroupIndex_ = false;
-    // V2 extended capabilities. attrFlags_ bit0 marks "run the attrs kernel path",
-    // i.e. a non-default alpha/bias or a low-precision weight.
     ge::DataType weightType_ = ge::DT_FLOAT;
     float alpha_ = 1.0f;
     float bias_ = 0.0f;
-    uint32_t attrFlags_ = 0;
     platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
 };
 

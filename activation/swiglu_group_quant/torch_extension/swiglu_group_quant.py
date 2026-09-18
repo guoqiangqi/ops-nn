@@ -17,6 +17,7 @@ BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
 STATIC_HIFP8_QUANT_MODE = 2
 DYNAMIC_HIFP8_QUANT_MODE = 3
+MX_QUANT_V2_MODE = 5
 BLOCK_FP8_BLOCK_SIZE = 128
 MX_BLOCK_SIZE = 32
 MX_SCALE_ALIGN = 2
@@ -78,7 +79,7 @@ def _scale_shape(x, group_index, quant_mode):
         return [1]
 
     shape = list(x.shape[:-1])
-    if quant_mode == MX_QUANT_MODE:
+    if quant_mode in (MX_QUANT_MODE, MX_QUANT_V2_MODE):
         tail_dim = _ceil_div(swiglu_last_dim, MX_BLOCK_SIZE)
         tail_dim = _ceil_div(tail_dim, MX_SCALE_ALIGN)
         shape.extend([tail_dim, MX_SCALE_ALIGN])
@@ -120,14 +121,16 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             alpha=1.0,
             bias=0.0,
         ):
-            use_v2 = alpha != 1.0 or bias != 0.0 or (
-                weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
-            )
-            # Defaults stay the legacy defaults; V2 never rewrites the caller's value.
             quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
-            if use_v2 and quant_mode_resolved != MX_QUANT_MODE:
+            use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
+            if not use_v2 and (alpha != 1.0 or bias != 0.0):
                 raise RuntimeError(
-                    "alpha/bias/low-precision weight require quant_mode=1, got "
+                    "alpha/bias only support quant_mode=5, got "
+                    + str(quant_mode_resolved)
+                )
+            if not use_v2 and weight is not None and weight.dtype in (torch.float16, torch.bfloat16):
+                raise RuntimeError(
+                    "float16/bfloat16 weight only supports quant_mode=5, got "
                     + str(quant_mode_resolved)
                 )
             y = x.new_empty(
@@ -135,7 +138,9 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
                 dtype=_quant_output_dtype(dst_type, quant_mode_resolved),
             )
             y_scale_dtype = (
-                torch.float8_e8m0fnu if quant_mode_resolved == MX_QUANT_MODE else torch.float32
+                torch.float8_e8m0fnu
+                if quant_mode_resolved in (MX_QUANT_MODE, MX_QUANT_V2_MODE)
+                else torch.float32
             )
             y_scale = x.new_empty(
                 _scale_shape(x, group_index, quant_mode_resolved), dtype=y_scale_dtype
@@ -165,10 +170,8 @@ def _swiglu_group_quant_npu(
     alpha=1.0,
     bias=0.0,
 ):
-    # Torch has already materialized defaults; mirror the C++ value-based routing.
-    use_v2 = alpha != 1.0 or bias != 0.0 or (
-        weight is not None and weight.dtype in (torch.float16, torch.bfloat16)
-    )
+    quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
+    use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
     if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
         raise RuntimeError("SwigluGroupQuant ACLNN V2 is forward-only and does not support autograd")
     outputs = builder.load().swiglu_group_quant(

@@ -36,13 +36,20 @@ BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
 STATIC_HIFP8_QUANT_MODE = 2
 DYNAMIC_HIFP8_QUANT_MODE = 3
+MX_QUANT_V2_MODE = 5
 FLOAT8_E5M2 = 291
 GE_DTYPE_FLOAT8_E4M3FN = 36
 
 
 def _resolve_dst_type(dst_type, quant_mode):
-    if quant_mode < BLOCK_FP8_QUANT_MODE or quant_mode > DYNAMIC_HIFP8_QUANT_MODE:
-        raise RuntimeError(f"quant_mode should be 0, 1, 2 or 3, but got {quant_mode}")
+    if quant_mode not in (
+        BLOCK_FP8_QUANT_MODE,
+        MX_QUANT_MODE,
+        STATIC_HIFP8_QUANT_MODE,
+        DYNAMIC_HIFP8_QUANT_MODE,
+        MX_QUANT_V2_MODE,
+    ):
+        raise RuntimeError(f"quant_mode should be 0, 1, 2, 3 or 5, but got {quant_mode}")
     if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE):
         return DataType.DT_HIFLOAT8
 
@@ -114,17 +121,17 @@ if _TORCHAIR_AVAILABLE:
         bias: float = 0.0,
         meta_outputs: TensorSpec = None,
     ):
-        # Torch materializes scalar defaults, so graph conversion mirrors the
-        # eager value-based V1/V2 split.
         has_low_precision_weight = weight is not None and weight.dtype in (DataType.DT_FLOAT16, DataType.DT_BF16)
-        use_v2 = alpha != 1.0 or bias != 0.0 or has_low_precision_weight
         quant_mode = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
+        use_v2 = quant_mode == MX_QUANT_V2_MODE
         block_size = 0 if block_size is None else block_size
         round_scale = False if round_scale is None else round_scale
-        if use_v2 and quant_mode != MX_QUANT_MODE:
+        if not use_v2 and (alpha != 1.0 or bias != 0.0):
             raise RuntimeError(
-                "alpha/bias/low-precision weight require quant_mode=1, got " + str(quant_mode)
+                "alpha/bias only support quant_mode=5, got " + str(quant_mode)
             )
+        if not use_v2 and has_low_precision_weight:
+            raise RuntimeError("float16/bfloat16 weight only supports quant_mode=5, got " + str(quant_mode))
         y_dtype = _resolve_dst_type(dst_type, quant_mode)
 
         inputs = {"x": x}
@@ -175,7 +182,7 @@ if _TORCHAIR_AVAILABLE:
         y.desc.dtype = _resolve_output_proto_dtype(dst_type, y_dtype)
         y_scale_dtype = (
             DataType.DT_FLOAT8_E8M0
-            if quant_mode == MX_QUANT_MODE
+            if quant_mode in (MX_QUANT_MODE, MX_QUANT_V2_MODE)
             else DataType.DT_FLOAT
         )
         y_scale.desc.dtype = _ge_dtype_to_ge_proto_dtype(y_scale_dtype)
