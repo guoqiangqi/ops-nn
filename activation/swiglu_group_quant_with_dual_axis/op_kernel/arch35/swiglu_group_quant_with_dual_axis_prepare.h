@@ -136,8 +136,9 @@ __aicore__ inline void PrepareActivationAndScale1(
             invScaleAlign, vlLen, scaleStoreCount);
         constexpr uint32_t coefficient = IsSameType<T1, fp8_e5m2_t>::value ?
             SwigluGroupQuant::INV_FP8_E5M2_MAX_VALUE : SwigluGroupQuant::INV_FP8_E4M3_MAX_VALUE;
-        AscendC::VF_CALL<BatchScaleVf>((__ubuf__ float*)scale.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
-                                      (__ubuf__ float*)invScale.GetPhyAddr(), rows * storageCols / 32, coefficient);
+        AscendC::VF_CALL<SwigluGroupQuantAxis1::BatchScaleVf>(
+            (__ubuf__ float*)scale.GetPhyAddr(), (__ubuf__ uint8_t*)scale.GetPhyAddr(),
+            (__ubuf__ float*)invScale.GetPhyAddr(), rows * storageCols / 32, coefficient);
         return;
     }
     AscendC::VF_CALL<PrepareActivationAndScale1Vf<T0, T1, TW, hasClamp, hasWeight, false, storeQuantInput>>(
