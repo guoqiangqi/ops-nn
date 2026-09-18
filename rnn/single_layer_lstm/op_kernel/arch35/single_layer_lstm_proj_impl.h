@@ -10,46 +10,7 @@
 
 /*!
  * \file single_layer_lstm_proj_impl.h
- * \brief Phase A of the SingleLayerLstm kernel: the input projection.
- *
- *     igates[t, r, :] = x[t, r, :] @ w[0:I, :] + b            for the rows THIS cluster owns
- *
- * The input projection does not depend on h, so it is ONE batched GEMM over all timesteps and is
- * lifted out of the recurrence entirely -- that is invariant 3 of the RNN paradigm ("input
- * projection can be precomputed, hidden projection must stay serial").
- *
- * PARTITIONED ON BATCH ROWS, LIKE THE RECURRENCE, AND FOR THE SAME REASON. Each cluster projects
- * exactly the rows it will then recur over, so phase B never reads another cluster's bytes and the
- * single-launch design needs no grid barrier. Partitioning the projection over T*B instead -- the
- * obvious choice, since the projection has no time dependence at all -- would put phase B's input
- * under another cluster's pen.
- *
- * THE A TILE IS ORDERED (r, t), NOT (t, r): row index = r*tChunk + t. That makes each row's
- * destination in `igates` a constant stride apart, and it lines the Fixpipe M-split up with the
- * recurrence's row split whenever mBlk is even.
- *
- * BIAS RIDES THE BIAS TABLE, NOT A VECTOR ADD. The BT broadcasts one row over all M rows in
- * hardware, so there is no "replicate b across m rows in UB" block at all -- and no broadcast-add
- * primitive is needed, which is just as well because AscendC has none at this shape.
- *
- * K IS BLOCKED. B is [I, H] and I is an input dimension: at I=256 H=128 that tile is 128 KB against
- * L0B's 64 KB. `kChunk` divides I exactly -- see op_host/arch35/single_layer_lstm_budget.h.
- *
- * THIS IS THE ONLY PHASE THE OPERATOR'S DTYPE REACHES: x and w[0:I] enter the cube at the caller's
- * width, and L0C, the bias table and everything downstream are fp32 regardless. Why it is arranged
- * that way is in single_layer_lstm_layout.h.
- *
- * WHAT THE NARROW WIDTHS MOVE. C0 is 32 BYTES, so the fractal is 16x8 at fp32 and 16x16 at fp16 and
- * bf16. `input_size` therefore has to be a multiple of 16 rather than 8, and both the L0A ceiling
- * on `tChunk` and the L0B ceiling on `kChunk` double. `hidden_size` keeps its multiple-of-8 rule:
- * it is the N axis here, where a partial fractal's pad columns are computed and then not drained --
- * the same arrangement as the bias-table pad below and the M pad row MmadM's floor of 2 produces.
- *
- * THE N AXIS IS TILED, AND THAT IS WHY hidden_size DOES NOT BOUND THIS PHASE. One gate is computed
- * `nChunk` columns at a time, one cross-core round each, so the B tile is [kChunk, nChunk], the L0C
- * accumulator [m, nChunk] and the drained UB plane [rowsMax, nChunk]. All three were hidden_size
- * wide until then, which capped H at 1024 in fp32 and, at batch 1024, at 512 in fp16. There is one
- * round per (time chunk, gate, column chunk) and both halves derive the count the same way.
+ * \brief Input projection into FP32 gates; tiling selects cube or compensated vector accumulation.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_PROJ_IMPL_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_PROJ_IMPL_H
@@ -60,11 +21,7 @@
 #include "single_layer_lstm_layout.h"
 #include "compensated_sum.h"
 
-/* 命名空间用算子全名。它们原先叫 ch / vh / sh (cube / vector / sync helper)、fwd、proj --
- * 按范式取的短名, 读起来顺, 但摆在顶层是抢地盘: 同名的 fwd::Layout 在另一份 RNN 实现里也
- * 存在过, 两者一旦被同一次编译收进来就是 struct 重定义, 而报错只会说 "redefinition of
- * struct fwd::Layout", 不会告诉你是哪两个算子撞了。仓内的同类都用全名 (LstmGradRegbase、
- * ThnnFusedLstmCellNS), 这里照办。 */
+/* Operator-specific namespaces avoid collisions when headers are included together. */
 namespace SingleLayerLstmProj {
 
 /* Largest finite fp32. Spelled out rather than pulled from <cfloat>, which the kernel translation

@@ -143,10 +143,7 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     if (wDesc == nullptr || xShapePtr == nullptr || initHShapePtr == nullptr) {
         return ge::GRAPH_SUCCESS; // legacy path reports the error
     }
-    /* THE OPERATOR WIDTH IS w's, NOT x's. In all three dtype rows of the OpDef x, dy, dx, the
-     * initial state and the seven saved planes are DT_FLOAT -- everything the operator keeps to
-     * itself is fp32 -- so x no longer tells an fp16 call from an fp32 one. w, dw, db, dh, dc,
-     * dh_prev and dc_prev are the tensors the caller names, and they carry the declared width. */
+    /* Use w to select the declared dtype; the 950 internal inputs and caches are FP32. */
     const ge::DataType dtype = wDesc->GetDataType();
     if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) {
         return ge::GRAPH_SUCCESS;

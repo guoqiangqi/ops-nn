@@ -40,7 +40,7 @@ const std::array<const aclTensor*, 5> SingleLayerLstmGrad(
     auto dhPrevShape = initC->GetViewShape();
 
     /* THE OPERATOR'S WIDTH IS w's, NOT x's -- see the note on the DataType lists in
-     * single_layer_lstm_grad_def.cpp. x, dy and dx are DT_FLOAT in every combination because they
+     * single_layer_lstm_grad_def.cpp. On Ascend950, x, dy and dx are DT_FLOAT because they
      * are internal to a stacked LSTM; dw, db, dh_prev and dc_prev are the caller's gradients and
      * follow the weights. */
     const auto opDtype = w->GetDataType();

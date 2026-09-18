@@ -20,7 +20,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
-#include "opdev/op_executor_test.h"
+#include "lstm_backward_plan_spy.h"
 
 using namespace op;
 using namespace std;
@@ -33,7 +33,7 @@ protected:
 };
 
 // Public API planning only: device arithmetic is covered by the real-device ST.
-// I=0 must still schedule recurrent/state/bias gradients, not return an empty executor.
+// I=0 must still call the real Grad l0 planner, not return an empty executor.
 class LstmBackward950Plan : public testing::TestWithParam<std::tuple<aclDataType, bool, int64_t>> {};
 
 TEST_P(LstmBackward950Plan, fp32_caches_and_nonempty_recurrence)
@@ -55,14 +55,15 @@ TEST_P(LstmBackward950Plan, fp32_caches_and_nonempty_recurrence)
     auto gates = TensorListDesc({gate});
     auto mask = BoolArrayDesc({true, true, true, true});
     auto dparams = TensorListDesc({wIh, wHh, bias, bias});
-    auto ut = OP_API_UT(aclnnLstmBackward,
+    auto ut = OP_API_UT(LstmBackwardPlan,
         INPUT(x, hx, params, dy, state, state, gates, gates, gates, gates, gates, gates, gates,
               nullptr, true, 1, 0.0, true, false, batchFirst, mask),
         OUTPUT(x, state, state, dparams));
     uint64_t workspaceSize = 0;
-    const auto launchesBefore = op::ut::GetAiCoreLaunchCount("SingleLayerLstmGrad");
+    lstm_test::GradPlanSpy spy;
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
-    EXPECT_EQ(op::ut::GetAiCoreLaunchCount("SingleLayerLstmGrad"), launchesBefore + 1);
+    EXPECT_EQ(spy.calls, 1U);
+    EXPECT_TRUE(spy.fp32InternalInputs);
 }
 
 INSTANTIATE_TEST_SUITE_P(PublicContract, LstmBackward950Plan,
@@ -95,14 +96,14 @@ TEST_P(LstmBackward950ZeroHidden, returns_zero_dx_without_grad_kernel)
     auto gates = TensorListDesc({gate});
     auto mask = BoolArrayDesc({true, true, true, true});
     auto dparams = TensorListDesc({wIh, wHh, bias, bias});
-    auto ut = OP_API_UT(aclnnLstmBackward,
+    auto ut = OP_API_UT(LstmBackwardPlan,
         INPUT(x, hx, params, dy, state, state, gates, gates, gates, gates, gates, gates, gates,
               nullptr, true, 1, 0.0, true, false, batchFirst, mask),
         OUTPUT(x, state, state, dparams));
     uint64_t workspaceSize = 0;
-    const auto launchesBefore = op::ut::GetAiCoreLaunchCount("SingleLayerLstmGrad");
+    lstm_test::GradPlanSpy spy;
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
-    EXPECT_EQ(op::ut::GetAiCoreLaunchCount("SingleLayerLstmGrad"), launchesBefore);
+    EXPECT_EQ(spy.calls, 0U);
 }
 
 INSTANTIATE_TEST_SUITE_P(PublicContract, LstmBackward950ZeroHidden,

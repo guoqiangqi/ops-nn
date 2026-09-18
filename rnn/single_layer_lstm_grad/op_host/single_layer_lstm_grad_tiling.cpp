@@ -97,13 +97,7 @@ public:
     ge::graphStatus GetMMTilingDataSplit();
     ge::graphStatus GetMMDgateTiling();
     ge::graphStatus GetMMDwTiling();
-    /* EVERYTHING THIS TILING DOES THAT DOES NOT TOUCH THE CONTEXT.
-     *
-     * Assumes rnnParams_ (shape, attrs, platform numbers), inputDSize_, alignedPara_ and
-     * isRegbase_ are already set, and leaves tilingData_, tilingKey_ and workspaceSize_ filled.
-     * Init() calls it after reading the context; PlanSingleLayerLstmGrad() calls it after a caller
-     * that already has the shapes fills the same fields directly. Both therefore produce the same
-     * bytes by construction rather than by two implementations agreeing. */
+    /* Shared context-free planning for the framework and standalone tiling tests. */
     ge::graphStatus ComputePlan();
     void FillTilingData();
     void SetTilingData();
@@ -836,15 +830,7 @@ static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* conte
         if (handled || ret != ge::GRAPH_SUCCESS) {
             return ret;
         }
-        /* THE LEGACY PATH IS fp32-ONLY UNDER THIS OpDef, so a narrow call that the regbase path
-         * declined is refused here rather than computed wrongly.
-         *
-         * x, dy, dx, init_h, init_c and the seven saved planes are DT_FLOAT in all three dtype
-         * rows -- everything the operator keeps to itself is fp32 -- while w, dw, db, dh, dc,
-         * dh_prev and dc_prev carry the caller's width. The legacy implementation takes ONE
-         * element type for every tensor (RNNGrad<DTYPE_X>, and Init() reads inputDSize_ from x
-         * alone), so it is consistent only where the two widths coincide, which is fp32. Letting
-         * a half call through would produce a shape-correct result read at the wrong width. */
+        /* The 950 mixed-width contract is compatible with the shared matmul path only for FP32 weights. */
         auto wDescCheck = context->GetInputDesc(1); // IDX_W
         if (wDescCheck != nullptr && wDescCheck->GetDataType() != ge::DT_FLOAT) {
             OP_LOGE(context->GetNodeName(),

@@ -10,76 +10,7 @@
 
 /*!
  * \file single_layer_lstm_loop_impl.h
- * \brief Phase B of the SingleLayerLstm kernel: the persistent T-step forward recurrence, in ONE launch.
- *
- * WHY PERSISTENCE
- * ---------------
- * Measured device-time attribution of a whole forward+backward (T=32 B=64 I=128 H=128): a
- * persistent BACKWARD does more arithmetic than the forward and costs 176.7 us in ONE launch, while
- * a per-timestep forward costs ~248 us in 64 launches (a projection plus a cell kernel per step).
- * The only structural difference between the two halves of that profile is persistence.
- *
- * So: W_hh^T resident in L1 for the whole sequence, and h_t drained L0C->UB then fed back UB->L1
- * without ever reaching GM. 2T launches become 1. BOTH of those are what happens WHEN THEY FIT --
- * see "nothing here grows with hidden_size" below; the schedule degrades rather than refusing.
- *
- * It is only LEGAL to do this because the recurrence is per-row independent: h_t[b] depends only on
- * h_{t-1}[b], and W_hh is read-only and shared. No PER-TIMESTEP barrier is ever needed, and that is
- * the claim -- not that grid barriers do not work. AscendC's SyncAll() is a real one at about
- * 0.30 us, and this kernel uses exactly one per LAUNCH, on the narrow-dtype streaming path where the
- * whole grid shares one widened copy of W_hh^T. What no partitioning here may cost is a barrier per
- * timestep, whose price would scale with T. Batch rows are therefore the ONLY partitioning axis.
- *
- * THE HISTORY BUFFERS ARE [T+1, B, H], AND THAT IS THE POINT OF THE SHAPE
- * Slot 0 holds h_0 / c_0 and slot t+1 holds h_t / c_t. The backward wants h_prev and c_prev as well
- * as h and c, and all four are then contiguous SLICES of these two:
- *     output_h = hAll[1:]      h_prev = hAll[:-1]
- *     output_c = cAll[1:]      c_prev = cAll[:-1]
- * No concatenation and no copy.
- *
- * SHAPE, AND WHY EVERY AXIS IS TILED
- * The GEMM is h[B, H] @ W_hh^T[H, 4H]: M=B, K=H, N=4H. The first tile is ONE GATE (N=H): four
- * independent [m,H] products, one per gate, each into its own L0C tile and drained to its own UB
- * plane -- A is the SAME for all four, and it hands the vector half four separate gate planes,
- * which is exactly the layout the elementwise epilogue wants.
- *
- * One gate is still too much on its own, so BOTH of its axes are tiled as well: L0A holds
- * [m, kChunk], L0B [kChunk, nChunk], and the four L0C accumulators [m, nChunk]. THE K TILING DOES
- * NOT CHANGE THE NUMBERS -- each (gate, n-chunk) partial sum stays in its fp32 L0C accumulator for
- * the whole K axis, seeded by MmadPlain on k-chunk 0 and added into by MmadAccum after that, and
- * drained once at the end. Rounding a partial sum to UB or to a narrower type between chunks would
- * be a different, and worse, operator.
- *
- * NOTHING HERE GROWS WITH hidden_size, which is the point of the arrangement. Each of the three
- * residencies degrades into a stream rather than into a refusal: the four gates leave L1 for GM
- * near H=176, the [m, H] A tile leaves L1 for hAll when it fills it, and the vector half consumes
- * one nChunk-wide column chunk per cross-core round instead of a whole gate. single_layer_lstm_layout.h
- * carries the sizing.
- *
- * THE OPERAND IS W_hh TRANSPOSED, AND IT COSTS NOTHING HERE. Gate g of `hgates = h @ W_hh^T` needs
- * B[k][n] = W_hh[g*H+n][k], i.e. a COLUMN range of [H, 4H]. The fused weight `w [I+H, 4H]` this
- * operator takes has rows [I, I+H) equal to exactly that matrix, so it is a pointer offset -- no
- * transpose, no copy, no workspace. (A caller holding a PyTorch-style `weight_hh [4H, H]` must
- * transpose once per layer per forward, which is 4H^2 elements, about 1.5% of the work of ONE of the
- * T steps it feeds.)
- *
- * SYNC (the AIV leads), ONE ROUND PER COLUMN CHUNK
- *   AIV   VecSignalCube -> VecWaitCube -> read 4 gate planes from UB -> epilogue -> feed h_t to L1
- *   AIC   CubeWaitVec -> [SplitA] -> per k-chunk: SplitB/Mmad x4 -> drain L0C->UB x4 -> CubeSignalVec
- * Both AIVs must set the V2C flag (it is a barrier, not a counter) and the cube consumes it once. A
- * subcore owning no rows still rides every round, and the round count is steps * nChunks -- the two
- * halves derive it from the same Layout, which is what keeps them in step.
- * At hidden_size up to 128 there is one column chunk and this is the single round per timestep the
- * kernel always had.
- *
- * THIS PHASE IS FP32 WHATEVER THE OPERATOR'S DTYPE IS -- a deliberate choice, argued in
- * single_layer_lstm_layout.h. WHO LOADS W_hh^T THEREFORE DEPENDS ON THE DTYPE. At fp32 the cube reads it straight from GM into
- * L1, exactly as before. At fp16 and bf16 it has to be widened first, and only the AIVs can convert
- * -- so AIV0 stages it through UB and lays the fp32 image into L1 itself, before the first
- * VecSignalCube of the sweep. The cube's existing CubeWaitVec at the top of the loop is what makes
- * that safe; no new handshake is added. AIV0 is chosen rather than "both, split by gate" because
- * DrainStripe gives subcore 0 at least one row for every m >= 1, so it is the one subcore
- * guaranteed not to be on the count == 0 path.
+ * \brief Persistent FP32 recurrence. Batch rows are independent; h/c history uses [T+1,B,H].
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_LOOP_IMPL_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_LOOP_IMPL_H

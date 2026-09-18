@@ -1,0 +1,35 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Licensed under CANN Open Software License Agreement Version 2.0.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include "../../../op_api/aclnn_lstm_backward.h"
+#include "../../../op_api/single_layer_lstm_grad.h"
+
+namespace lstm_test {
+// Scoped to one planning assertion, never shared with unrelated operator tests.
+// This observes the public API -> l0 boundary, not actual device execution.
+struct GradPlanSpy {
+    GradPlanSpy();
+    ~GradPlanSpy();
+    GradPlanSpy(const GradPlanSpy&) = delete;
+    GradPlanSpy& operator=(const GradPlanSpy&) = delete;
+
+    size_t calls = 0;
+    bool fp32InternalInputs = true;
+};
+} // namespace lstm_test
+
+// Test-only link symbols; the API body retains its function names for DFX.
+// No ELF interposition or public stub hooks.
+extern "C" {
+decltype(aclnnLstmBackwardGetWorkspaceSize) LstmBackwardPlanGetWorkspaceSize;
+decltype(aclnnLstmBackward) LstmBackwardPlan;
+}
+namespace l0op {
+decltype(SingleLayerLstmGrad) LstmBackwardPlanGrad;
+} // namespace l0op
