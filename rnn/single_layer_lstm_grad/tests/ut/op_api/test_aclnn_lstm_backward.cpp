@@ -36,7 +36,7 @@ protected:
 // I=0 must still call the real Grad l0 planner, not return an empty executor.
 class LstmBackward950Plan : public testing::TestWithParam<std::tuple<aclDataType, bool, int64_t>> {};
 
-TEST_P(LstmBackward950Plan, fp32_caches_and_nonempty_recurrence)
+TEST_P(LstmBackward950Plan, same_dtype_caches_and_nonempty_recurrence)
 {
     SocVersionManager soc(SocVersion::ASCEND950);
     const auto [dtype, batchFirst, inputSize] = GetParam();
@@ -51,7 +51,7 @@ TEST_P(LstmBackward950Plan, fp32_caches_and_nonempty_recurrence)
     auto bias = TensorDesc({32}, dtype, ACL_FORMAT_ND);
     auto params = TensorListDesc({wIh, wHh, bias, bias});
     auto dy = TensorDesc(yShape, dtype, ACL_FORMAT_NCL);
-    auto gate = TensorDesc({3, 2, 8}, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto gate = TensorDesc({3, 2, 8}, dtype, ACL_FORMAT_NCL);
     auto gates = TensorListDesc({gate});
     auto mask = BoolArrayDesc({true, true, true, true});
     auto dparams = TensorListDesc({wIh, wHh, bias, bias});
@@ -63,7 +63,17 @@ TEST_P(LstmBackward950Plan, fp32_caches_and_nonempty_recurrence)
     lstm_test::GradPlanSpy spy;
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
     EXPECT_EQ(spy.calls, 1U);
-    EXPECT_TRUE(spy.fp32InternalInputs);
+    EXPECT_TRUE(spy.homogeneousInputs);
+    if (dtype != ACL_FLOAT) {
+        auto wideGate = TensorDesc({3, 2, 8}, ACL_FLOAT, ACL_FORMAT_NCL);
+        auto wideGates = TensorListDesc({wideGate});
+        auto rejected = OP_API_UT(LstmBackwardPlan,
+            INPUT(x, hx, params, dy, state, state, wideGates, wideGates, wideGates, wideGates,
+                  wideGates, wideGates, wideGates, nullptr, true, 1, 0.0, true, false, batchFirst, mask),
+            OUTPUT(x, state, state, dparams));
+        EXPECT_NE(rejected.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+        EXPECT_EQ(spy.calls, 1U); // Rejected before reaching the Grad planner.
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(PublicContract, LstmBackward950Plan,
@@ -92,7 +102,7 @@ TEST_P(LstmBackward950ZeroHidden, returns_zero_dx_without_grad_kernel)
     auto bias = TensorDesc({4 * hiddenSize}, dtype, ACL_FORMAT_ND);
     auto params = TensorListDesc({wIh, wHh, bias, bias});
     auto dy = TensorDesc(yShape, dtype, ACL_FORMAT_NCL);
-    auto gate = TensorDesc({time, batch, hiddenSize}, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto gate = TensorDesc({time, batch, hiddenSize}, dtype, ACL_FORMAT_NCL);
     auto gates = TensorListDesc({gate});
     auto mask = BoolArrayDesc({true, true, true, true});
     auto dparams = TensorListDesc({wIh, wHh, bias, bias});

@@ -142,15 +142,18 @@ inline const aclTensor* Bias(const DenseInputs& in, int64_t offset, int64_t h, i
                             aclOpExecutor* executor)
 {
     if (!in.hasBias) {
-        return Zeros({4 * hp}, op::DataType::DT_FLOAT, executor);
+        return Zeros({4 * hp}, in.input->GetDataType(), executor);
     }
-    // Convert EACH addend first. A narrow sum followed by Cast loses precision
-    // and can overflow before reaching the FP32 bias table.
+    // Sum in FP32, then materialize the fused bias at the operator's declared dtype.
     auto* a = Wide(l0op::Contiguous((*in.params)[offset + 2], executor), executor);
     auto* b = Wide(l0op::Contiguous((*in.params)[offset + 3], executor), executor);
     CHECK_RET(a != nullptr && b != nullptr, nullptr);
     const aclTensor* result = l0op::Add(a, b, executor);
     CHECK_RET(result != nullptr, nullptr);
+    if (result->GetDataType() != in.input->GetDataType()) {
+        result = l0op::Cast(result, in.input->GetDataType(), executor);
+        CHECK_RET(result != nullptr, nullptr);
+    }
     if (h != hp) {
         result = l0op::Reshape(result, op::Shape{4, h}, executor);
         result = PadAxis(result, 1, hp, executor);
@@ -222,13 +225,12 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
 
     const aclTensor* layerInput = nullptr;
     if (inputSize == 0) {
-        layerInput = Zeros({t, batch, ip0}, op::DataType::DT_FLOAT, executor);
+        layerInput = Zeros({t, batch, ip0}, dtype, executor);
     } else {
         layerInput = l0op::Contiguous(in.input, executor);
         if (in.batchFirst) {
             layerInput = Transpose(layerInput, {1, 0, 2}, executor);
         }
-        layerInput = Wide(layerInput, executor);
         layerInput = PadAxis(layerInput, 2, ip0, executor);
     }
     CHECK_RET(layerInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -252,28 +254,23 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM physical layer refused: %s",
                          refusal != nullptr ? refusal : "unknown reason"), return ACLNN_ERR_PARAM_INVALID);
 
-        // Native operator order: y,h,c,i,j,f,o,tanhc. y is narrow; ALL seven
-        // saved planes are FP32, regardless of the caller's public dtype.
+        // Native operator order: y,h,c,i,j,f,o,tanhc. All outputs follow the input dtype.
         std::array<aclTensor*, 8> planes{};
         for (size_t i = 0; i < planes.size(); ++i) {
             planes[i] = executor->AllocTensor(op::Shape{t, batch, hp},
-                i == 0 ? dtype : op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
+                dtype, op::Format::FORMAT_ND);
             CHECK_RET(planes[i] != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
         const auto result = l0op::SingleLayerLstm(layerInput, weight, bias, h0, c0, nullptr,
             "UNIDIRECTIONAL", "ifjo", planes[0], planes[1], planes[2], planes[3], planes[4],
             planes[5], planes[6], planes[7], executor, logicalI, h);
         CHECK_RET(std::get<0>(result) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // No narrow inter-layer edge: the next layer consumes h, not y.
+        // The next layer consumes the declared-dtype hidden output.
         layerInput = planes[1];
         lastY = planes[0];
         const aclTensor* layerH = Slice(planes[0], {t - 1, 0, 0}, {1, batch, h}, executor);
         const aclTensor* layerC = Slice(planes[2], {t - 1, 0, 0}, {1, batch, h}, executor);
         CHECK_RET(layerH != nullptr && layerC != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        if (dtype != op::DataType::DT_FLOAT) {
-            layerC = l0op::Cast(layerC, dtype, executor);
-            CHECK_RET(layerC != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
         hy = hy == nullptr ? layerH : Concat(hy, layerH, 0, executor);
         cy = cy == nullptr ? layerC : Concat(cy, layerC, 0, executor);
         CHECK_RET(hy != nullptr && cy != nullptr, ACLNN_ERR_INNER_NULLPTR);

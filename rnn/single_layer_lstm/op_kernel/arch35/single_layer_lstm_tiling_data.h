@@ -77,6 +77,7 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
      * either phase starts. One copy for the whole grid, not one per cluster. */
     uint32_t offXF32 = 0;
     uint32_t offWF32 = 0;
+    uint32_t offBF32 = 0;
 
     /* PHASE A ON THE VECTOR UNITS INSTEAD OF THE CUBE. 1 selects it; 0 leaves phase A on the cube.
      *

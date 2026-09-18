@@ -153,9 +153,7 @@ struct LstmGradRegbaseSmallUbLayout {
         hAlignF = AlignUpI64(hidden * FP32_BYTES, UB_ACCESS_ALIGN) / FP32_BYTES;
         const int64_t resT = AlignUpI64(rows * hAlignT * dtypeSize, REGION_ALIGN);
         const int64_t resB = AlignUpI64(batch * hAlignT * dtypeSize, REGION_ALIGN);
-        /* THE SAVED STATE IS fp32 AT EVERY OPERATOR WIDTH -- see the note on the GlobalTensor
-         * members in LstmGradRegbaseSmall. Its regions are therefore sized by hAlignF, not by
-         * hAlignT, and only dy, dh, dc and the outputs follow the operator's own width. */
+        /* Saved inputs are widened in UB, so these compute regions use hAlignF. */
         const int64_t resS = AlignUpI64(rows * hAlignF * FP32_BYTES, REGION_ALIGN);
         const int64_t resBS = AlignUpI64(batch * hAlignF * FP32_BYTES, REGION_ALIGN);
 

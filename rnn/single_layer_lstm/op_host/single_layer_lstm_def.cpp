@@ -10,7 +10,7 @@
 
 /*!
  * \file single_layer_lstm_def.cpp
- * \brief Single-layer forward. w is [I+H,4H]; x, bias and saved states are FP32.
+ * \brief Single-layer forward with homogeneous floating-point inputs and outputs.
  */
 
 #include "register/op_def_registry.h"
@@ -37,20 +37,10 @@ public:
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
-        /* Keep inter-layer activations in FP32. */
-        this->Input("x")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}); // [T, B, I]
+        input("x"); // [T, B, I]
         input("w"); // [I+H, 4H]  fused, input rows first, hidden rows already transposed
 
-        /* b [4H] = b_ih + b_hh, stored as FP32 in input slot 2. */
-        this->Input("b")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        input("b"); // [4H] = b_ih + b_hh, rounded to the declared dtype
 
         input("init_h"); // [B, H]
         input("init_c"); // [B, H]
@@ -64,22 +54,15 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .ValueDepend(OPTIONAL);
 
-        /* y follows the weight dtype; the seven saved outputs are FP32. */
-        auto saved = [this](const char* n) -> OpParamDef& {
-            return this->Output(n)
-                .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-                .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-                .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        };
+        /* Saved states have the same dtype as the inputs and y. */
         output("y");       // [T, B, H]   the layer's result, at x's width
-        saved("output_h"); // [T, B, H]   the same quantity as y, kept fp32 for the backward
-        saved("output_c"); // [T, B, H]
-        saved("i");        // [T, B, H]   sigmoid(input gate)
-        saved("j");        // [T, B, H]   tanh(cell input gate)
-        saved("f");        // [T, B, H]   sigmoid(forget gate)
-        saved("o");        // [T, B, H]   sigmoid(output gate)
-        saved("tanhc");    // [T, B, H]   tanh(c_t)
+        output("output_h"); // [T, B, H], same quantity and dtype as y
+        output("output_c"); // [T, B, H]
+        output("i");        // [T, B, H], sigmoid(input gate)
+        output("j");        // [T, B, H], tanh(cell input gate)
+        output("f");        // [T, B, H], sigmoid(forget gate)
+        output("o");        // [T, B, H], sigmoid(output gate)
+        output("tanhc");    // [T, B, H], tanh(c_t)
 
         /* Tiling validates direction and gate_order; unsupported values are rejected. */
         this->Attr("direction").AttrType(OPTIONAL).String("UNIDIRECTIONAL");

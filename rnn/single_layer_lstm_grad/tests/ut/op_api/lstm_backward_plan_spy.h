@@ -20,7 +20,7 @@ struct GradPlanSpy {
     GradPlanSpy& operator=(const GradPlanSpy&) = delete;
 
     size_t calls = 0;
-    bool fp32InternalInputs = true;
+    bool homogeneousInputs = true;
 };
 } // namespace lstm_test
 

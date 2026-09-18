@@ -52,7 +52,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
         SetSysWorkspace(workspace);
         GM_ADDR userWorkspace = GetUserWorkspace(workspace);
         TPipe pipeSmall;
-        // x and saved states are FP32; w selects the declared output width.
+        // Floating IO share DTYPE_W; accumulation and UB staging use FP32.
         LstmGradRegbase::LstmGradRegbaseSmall<DTYPE_W> op;
         op.Init(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db, dx, dh_prev, dc_prev,
                 userWorkspace, &tilingDataSmall, &pipeSmall);
@@ -66,37 +66,37 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
     const TCubeTiling* __restrict dgateMMTiling = &(tilingData->dgateMMParam);
     TPipe pipe;
     if (TILING_KEY_IS(0)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, false, false);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_CFG, false, false);
     } else if (TILING_KEY_IS(1)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, false, false);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_CFG, false, false);
     } else if (TILING_KEY_IS(10)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, false, false);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_HUGE_CFG, false, false);
     } else if (TILING_KEY_IS(11)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, false, false);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_HUGE_CFG, false, false);
     } else if (TILING_KEY_IS(100)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(101)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(110)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_HUGE_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(111)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_HUGE_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1000)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1001)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1010)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_HUGE_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1011)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_HUGE_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1100)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, true, true);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_CFG, true, true);
     } else if (TILING_KEY_IS(1101)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, true, true);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_CFG, true, true);
     } else if (TILING_KEY_IS(1110)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, true, true);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_HUGE_CFG, true, true);
     } else if (TILING_KEY_IS(1111)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, true, true);
+        GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_HUGE_CFG, true, true);
     }
 
 #ifdef __CCE_KT_TEST__

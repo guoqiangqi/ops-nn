@@ -19,14 +19,16 @@ h = o * tanh(c)
 
 | 张量 | 内部形状 | dtype |
 | --- | --- | --- |
-| x | [T,B,I] | FP32 |
+| x | [T,B,I] | 与 w 相同 |
 | w | [I+H,4H]，输入权重在前、循环权重在后 | FP32 / FP16 / BF16 |
-| b | [4H]，两份公共 bias 的和 | FP32 |
+| b | [4H]，两份公共 bias 的和 | 与 w 相同 |
 | init_h、init_c | [B,H] | 与 w 相同 |
 | y | [T,B,H] | 与 w 相同 |
-| output_h、output_c、i、j、f、o、tanhc | 各为 [T,B,H] | FP32 |
+| output_h、output_c、i、j、f、o、tanhc | 各为 [T,B,H] | 与 w 相同 |
 
-`DTYPE_W` 选择声明类型；`DTYPE_X` 在三个组合里都是 FP32。输入投影和递推使用 FP32 操作数及中间状态，只有公开的窄类型结果需要收窄。多层间直接传递 FP32 保存状态。
+所有浮点 IO 使用同一声明类型，整数 `seq_length` 除外。kernel 在私有 workspace 中拓宽 x、w、b，以 FP32 进行输入投影和递推，写出八个输出时收窄。跨层和跨正反向传递的状态不保留 FP32 副本。
+
+公共 API 将两份 bias 在 FP32 中相加后收窄为内部算子的 b。该融合步骤可能引入舍入或溢出；它与保存状态量化是不同的误差来源。内部拓宽不能恢复已损失的信息。
 
 内部 I/H 按 8 元素补齐。公共 API 保留逻辑尺寸，按门分别补齐权重，最终切片回公开形状。I=0 仍有非空递推；B=0/H=0 的公开结果为空。不能用输入 `IsEmpty()` 把 I=0 当成无需计算。
 
@@ -43,7 +45,7 @@ kernel 依次完成输入投影、全时间轴递推、输出散布。片上布�
 
 内部只接受 `direction=UNIDIRECTIONAL`、`gate_order=ifjo`。可选的标量 `seq_length` 表示最大有效步数，尾部输出置零，不等同于 packed sequence。
 
-反向由公共 `aclnnLstmBackward → l0op::SingleLayerLstmGrad` 完成，消费 FP32 保存状态；其 950 kernel、类型配置与旧架构入口分开维护。
+反向由公共 `aclnnLstmBackward → l0op::SingleLayerLstmGrad` 完成，消费相同声明类型的保存状态；其 950 kernel、类型配置与旧架构入口分开维护。
 
 ## 测试
 
