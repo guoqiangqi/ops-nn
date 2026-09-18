@@ -37,6 +37,13 @@ constexpr int64_t OFFSET_J = 2;
 constexpr int64_t OFFSET_O = 3;
 constexpr int64_t MAX_COPY_LINES = 4095;
 
+// 高精度 tanh：ADV API 分段补偿算法（|x|<0.55 九次奇多项式 + exp 式，Reg 寄存器
+// 实现）。默认 Tanh 公式 (e^{2x}-1)/(e^{2x}+1) 在 x→0 邻域因 e^{2x}-1 相消存在
+// ~2e-8 绝对误差地板，经 dgo=(dhy·tanh·o·(1-o)) 与 grad_c=(dhy·o·(1-tanh²)+dc)
+// 两条路径进入小值带输出；多项式分支近零相对误差有界（~1e-9），消除该地板。
+// 编译期 if constexpr 分派（tanh_c310_impl.h），无需临时 buffer。
+constexpr TanhConfig TANH_HIGHPREC_CONFIG = { TanhAlgo::SUBSECTION_COMPENSATION };
+
 struct blockParams {
     int64_t mShape{0};
     int64_t nShape{0};
@@ -508,8 +515,10 @@ private:
 
     __aicore__ inline void ComputeDgatesDC(int64_t calcSizeAlign)
     {
-        // tanh
-        Tanh(tanhTensor, cTensor, calcSizeAlign);
+        // tanh —— SUBSECTION_COMPENSATION 高精度分段（Reg 寄存器实现，
+        // 近零相对误差 ~1e-9，消除 exp 式 e^{2x}-1 相消的 ~2e-8 绝对误差地板）
+        Tanh<float, false, TANH_HIGHPREC_CONFIG>(tanhTensor, cTensor,
+            static_cast<uint32_t>(calcSizeAlign));
         PipeBarrier<PIPE_V>();
         Mul(dcTensor, tanhTensor, tanhTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
