@@ -3572,6 +3572,15 @@ currently supported.
     .REQUIRED_ATTR(output_dim, Int)
     .REQUIRED_ATTR(group_size, Int)
     .OP_END_FACTORY_REG(PSROIPoolingV2)
+#ifndef OPS_PROTO_DEF_ADDROWRANGES
+#define OPS_PROTO_DEF_ADDROWRANGES
+        REG_OP(AddRowRanges)
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(src, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .INPUT(indices, TensorType({DT_INT32}))
+    .OUTPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
+    .OP_END_FACTORY_REG(AddRowRanges)
+#endif
 
 } // namespace ge
 #endif
