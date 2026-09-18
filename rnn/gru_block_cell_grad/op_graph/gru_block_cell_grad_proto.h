@@ -28,7 +28,7 @@
 //   compilation. This is used by GE for:
 //   - Type checking at graph construction time
 //   - Shape inference (calls the InferShape registered in
-//     gru_block_cell_grad_graph_infer.cpp)
+//     gru_block_cell_grad_infershape.cpp)
 //   - Graph optimization passes
 //
 // NAME REPLACEMENT RULES (to create FooBar operator):
@@ -83,30 +83,3 @@ REG_OP(GRUBlockCellGrad)
 } // namespace ge
 
 #endif
-
-// [REF_SAMPLE] BEGIN: original sample graph registration (disabled)
-// The scaffold sample registered the broadcast-scale interface
-// (x / scale / OPTIONAL bias / y with axis, num_axes, scale_from_blob attrs).
-// Superseded by the proto.md GRU cell backward prototype; kept for reference.
-#if 0
-#ifndef OPS_OP_PROTO_INC_GRU_BLOCK_CELL_GRAD_H_
-#define OPS_OP_PROTO_INC_GRU_BLOCK_CELL_GRAD_H_
-
-#include "graph/operator_reg.h" // REG_OP, OP_END_FACTORY_REG, TensorType macros
-
-namespace ge {
-
-REG_OP(GRUBlockCellGrad)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(scale, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(axis, Int, 1L)
-    .ATTR(num_axes, Int, 1L)
-    .ATTR(scale_from_blob, Bool, true)
-    .OP_END_FACTORY_REG(GRUBlockCellGrad)
-}
-
-#endif
-#endif
-// [REF_SAMPLE] END: original sample graph registration

@@ -39,7 +39,7 @@
 //     - declared output shapes match the derived shapes.
 //   Unknown dims (negative, e.g. -1 in dynamic-shape graphs) are treated as
 //   "cannot judge" and skipped for value comparisons; rank still applies.
-//   Legal degenerate shapes (batch==0 / input_size==0 / cell_size==0) pass.
+//   Legal batch==0 / input_size==0 shapes pass; cell_size must remain positive.
 //
 //   The verifier is NOT an InferShape 1.0 callback — shape/type derivation
 //   and routing stay on the V2 callbacks (IMPL_OP_INFERSHAPE / IMPL_OP).
@@ -103,7 +103,7 @@ inline bool DimCompatible(const int64_t declared, const int64_t derived)
 inline ge::Shape DescShapeOf(const ge::TensorDesc& desc)
 {
     const ge::Shape originShape = desc.GetOriginShape();
-    if (originShape.GetDimNum() != 0) {
+    if (!originShape.GetDims().empty()) {
         return originShape;
     }
     return desc.GetShape();
@@ -156,6 +156,9 @@ IMPLEMT_VERIFIER(GRUBlockCellGrad, VerifyGruBlockCellGrad)
     Shape inShapes[kNumInputs];
     for (size_t i = 0; i < kNumInputs; ++i) {
         inShapes[i] = DescShapeOf(op.GetInputDesc(i));
+        if (inShapes[i].GetDims() == std::vector<int64_t>{-2}) {
+            inShapes[i] = Shape(std::vector<int64_t>(kInputRank[i], -1));
+        }
         if (inShapes[i].GetDimNum() != kInputRank[i]) {
             OP_LOGE(node, "input %s rank must be %zu, got rank %zu", kInputNames[i], kInputRank[i],
                     inShapes[i].GetDimNum());
@@ -165,6 +168,10 @@ IMPLEMT_VERIFIER(GRUBlockCellGrad, VerifyGruBlockCellGrad)
     const int64_t batch = inShapes[kInX].GetDim(0);
     const int64_t inputSize = inShapes[kInX].GetDim(1);
     const int64_t cellSize = inShapes[kInHPrev].GetDim(1);
+    if (cellSize == 0) {
+        OP_LOGE(node, "cell_size must be greater than zero (C=0 is not supported)");
+        return GRAPH_FAILED;
+    }
     const auto match2 = [&](size_t idx, int64_t d0, int64_t d1) {
         return DimCompatible(inShapes[idx].GetDim(0), d0) && DimCompatible(inShapes[idx].GetDim(1), d1);
     };
@@ -198,6 +205,10 @@ IMPLEMT_VERIFIER(GRUBlockCellGrad, VerifyGruBlockCellGrad)
     expectedOut[kOutDRub] = Shape({inShapes[kInHPrev].GetDim(0), inShapes[kInWRu].GetDim(1)});
     for (size_t i = 0; i < kNumOutputs; ++i) {
         const Shape declared = DescShapeOf(op.GetOutputDesc(i));
+        // No output shape has been inferred yet, or the rank is explicitly unknown.
+        if (declared.GetDimNum() == 0 || (declared.GetDims() == std::vector<int64_t>{-2})) {
+            continue;
+        }
         if (declared.GetDimNum() != kOutputRank) {
             OP_LOGE(node, "output %s rank must be %zu, got rank %zu", kOutputNames[i], kOutputRank,
                     declared.GetDimNum());

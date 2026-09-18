@@ -26,7 +26,7 @@
 //   - 4 REQUIRED outputs, all float32 / ND:
 //       d_x, d_h_prev, d_c_bar, d_r_bar_u_bar
 //   - No attributes (TF-side type attr T:{float} is frozen into fp32)
-//   - AICore config: no dynamic rank / no dynamic format / dynamic shape on,
+//   - AICore config: unknown compile-time rank / fixed runtime rank / dynamic shape on,
 //     precision reduce off (protect fp32 GEMM numerics), kernel file
 //     gru_block_cell_grad
 //
@@ -156,7 +156,7 @@ public:
         aiCoreConfig
             .DynamicCompileStaticFlag(true) // 静态 shape 统一 kernel，避免 per-shape JIT
             .DynamicFormatFlag(false)       // 不支持动态格式转换（固定 ND）
-            .DynamicRankSupportFlag(false)  // rank 固定（8 输入 rank=2、b_ru/b_c rank=1）
+            .DynamicRankSupportFlag(true)   // 编译期允许未知rank；运行时仍固定8个rank2、2个rank1
             .DynamicShapeSupportFlag(true)  // batch/input_size/cell_size 任意合法组合（含 0）
             .NeedCheckSupportFlag(false)    // 跳过框架 support check（10 输入校验由 host 侧自检完成）
             .PrecisionReduceFlag(false)     // 仅 fp32，禁止编译器降精度（保护 fp32 GEMM 数值口径）
