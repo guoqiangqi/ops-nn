@@ -218,7 +218,6 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDNchwFp16Success)
     EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
 }
 
-// 对齐1.0信息库拦截(aic-ascend950-ops-info.ini input1.valueDepend=required)：
 // 动态算子filter_size输入非Const节点时，不融合
 TEST_F(DepthwiseDwMulFusionPassTest, dynamicNonConstFilterSizeFail)
 {
@@ -238,7 +237,7 @@ TEST_F(DepthwiseDwMulFusionPassTest, dynamicNonConstFilterSizeFail)
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropFilter"));
 }
 
-// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+// 对齐1.0信息库校验(input1.valueDepend=required)：filter_size非Const输入不融合
 TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp16NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicNchwFp16Success");
@@ -276,7 +275,7 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDHwcnFp16Success)
     EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
 }
 
-// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+// 对齐1.0信息库校验(input1.valueDepend=required)：filter_size非Const输入不融合
 TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnFp16NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicHwcnFp16Success");
@@ -331,7 +330,7 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDNchwFp32Success)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropFilterD"));
 }
 
-// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+// 对齐1.0信息库校验(input1.valueDepend=required)：filter_size非Const输入不融合
 TEST_F(DepthwiseDwMulFusionPassTest, dynamicHwcnBf16NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicHwcnBf16Success");
@@ -541,7 +540,7 @@ TEST_F(DepthwiseDwMulFusionPassTest, staticDFilterSizeAttrSet)
     EXPECT_TRUE(found);
 }
 
-// 对齐1.0信息库拦截(input1.valueDepend=required)：filter_size非Const输入不融合
+// 对齐1.0信息库校验(input1.valueDepend=required)：filter_size非Const输入不融合
 TEST_F(DepthwiseDwMulFusionPassTest, dynamicNchwFp32NonConstSkip)
 {
     auto builder = EsGraphBuilder("dynamicNchwFp32Success");

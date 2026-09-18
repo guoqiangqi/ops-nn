@@ -10,8 +10,8 @@
 
 /*!
  * \file test_conv2d_backprop_filter_infershape.cpp
- * \brief 覆盖迁移自1.0(nn_calculation_ops.cc Conv2DBackpropFilterInfer)的显式拦截：
- *        filter_size为const且x为静态shape时，out_backprop的H/W维度不支持-1（[-2]与1.0保持一致不拦截）
+ * \brief 覆盖迁移自1.0(nn_calculation_ops.cc Conv2DBackpropFilterInfer)的显式校验：
+ *        filter_size为const且x为静态shape时，out_backprop的H/W维度不支持-1
  */
 
 #include "exe_graph/runtime/storage_format.h"
@@ -204,7 +204,7 @@ TEST_F(Conv2DBackpropFilterRuntimeInferShape, dynamicFilterSizePartialInferWithD
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[8, 2, -1, -1]");
 }
 
-// 部分推导守卫(与1.0一致)：x的C维无法整除groups时拦截
+// 部分推导守卫(与1.0一致)：x的C维无法整除groups时报错
 TEST_F(Conv2DBackpropFilterRuntimeInferShape, dynamicFilterSizeXChannelNotDivisibleByGroupsFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;

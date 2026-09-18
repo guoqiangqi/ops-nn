@@ -27,7 +27,7 @@ constexpr size_t kXIndex = 0;
 constexpr size_t kFilterSizeIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
 
-// filter_size为const且x为静态shape时，out_backprop的H/W维度不支持-1（[-2]与1.0保持一致不拦截）
+// filter_size为const且x为静态shape时，out_backprop的H/W维度不支持-1
 static ge::graphStatus CheckOutBackpropShapeForConv2DBackpropFilter(gert::InferShapeContext* context)
 {
     const auto filterSizeTensor = context->GetInputTensor(kFilterSizeIndex);

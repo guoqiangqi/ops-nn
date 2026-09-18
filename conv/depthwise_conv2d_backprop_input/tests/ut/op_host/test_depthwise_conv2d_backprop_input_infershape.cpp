@@ -10,7 +10,7 @@
 
 /*!
  * \file test_depthwise_conv2d_backprop_input_infershape.cpp
- * \brief 覆盖depthwisedx拦截规格：
+ * \brief 覆盖depthwisedx校验规格：
  *        input_size为非const时，filter_shape不支持-1/-2，out_backprop shape支持-1/-2；
  *        input_size为const时，filter_shape不支持-1/-2，out_backprop shape支持-1，不支持-2
  */
@@ -112,7 +112,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFi
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 32, 32, 32]");
 }
 
-// 拦截规格：input_size为const时，filter_shape不支持-1/-2（out_backprop含-1也不放行）
+// 校验规格：input_size为const时，filter_shape不支持-1/-2（out_backprop含-1也不放行）
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyFilterNegativeFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -123,7 +123,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyF
               ge::GRAPH_FAILED);
 }
 
-// 拦截规格：input_size为const时，filter_shape不支持-1/-2（filter含-1即拦截，无论out_backprop状态）
+// 校验规格：input_size为const时，filter_shape不支持-1/-2（filter含-1即报错，无论out_backprop状态）
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankDedyFilterNegativeFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -134,7 +134,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankD
               ge::GRAPH_FAILED);
 }
 
-// 拦截规格：input_size为非const时，filter_shape仍不支持-1/-2
+// 校验规格：input_size为非const时，filter_shape仍不支持-1/-2
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedyFilterNegativeFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -145,7 +145,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedy
               ge::GRAPH_FAILED);
 }
 
-// 拦截规格：input_size为非const时，filter_shape不支持[-2]
+// 校验规格：input_size为非const时，filter_shape不支持[-2]
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedyFilterUnknownRankFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -156,7 +156,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedy
               ge::GRAPH_FAILED);
 }
 
-// 拦截规格：filter_shape任一维度不支持-1（含C/N维度，非仅H/W）
+// 校验规格：filter_shape任一维度不支持-1（含C/N维度，非仅H/W）
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterNegativeCinFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -167,7 +167,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFi
               ge::GRAPH_FAILED);
 }
 
-// 拦截规格：input_size为非const时，out_backprop shape支持-1
+// 校验规格：input_size为非const时，out_backprop shape支持-1
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeDynamicDedyStaticFilterSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -181,7 +181,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeDynamicDed
               "[-1, -1, -1, -1]");
 }
 
-// 拦截规格：input_size为非const时，out_backprop shape支持-2
+// 校验规格：input_size为非const时，out_backprop shape支持-2
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeUnknownRankDedyStaticFilterSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -195,7 +195,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, dynamicInputSizeUnknownRan
               "[-1, -1, -1, -1]");
 }
 
-// 拦截规格：input_size为const时，out_backprop shape不支持-2（支持-1）
+// 校验规格：input_size为const时，out_backprop shape不支持-2（支持-1）
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankDedyStaticFilterFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
@@ -206,7 +206,7 @@ TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeUnknownRankD
               ge::GRAPH_FAILED);
 }
 
-// 拦截规格：input_size为const时，out_backprop shape支持-1
+// 校验规格：input_size为const时，out_backprop shape支持-1
 TEST_F(DepthwiseConv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyStaticFilterSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;

@@ -433,7 +433,7 @@ TEST_F(DepthwiseDfFusionPassTest, formatMismatchFail)
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropInputD"));
 }
 
-// 拦截规格：input_size为非const时，out_backprop支持-1/-2，[-2]场景正常融合
+// 校验规格：input_size为非const时，out_backprop支持-1/-2，[-2]场景正常融合
 TEST_F(DepthwiseDfFusionPassTest, unknownRankDedyNonConstInputSizeSuccess)
 {
     auto builder = EsGraphBuilder("unknownRankDedyNonConstInputSizeSuccess");
@@ -452,7 +452,7 @@ TEST_F(DepthwiseDfFusionPassTest, unknownRankDedyNonConstInputSizeSuccess)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv2DBackpropInput"));
 }
 
-// 拦截规格：input_size为const时，out_backprop不支持[-2]，不融合
+// 校验规格：input_size为const时，out_backprop不支持[-2]，不融合
 TEST_F(DepthwiseDfFusionPassTest, unknownRankDedyConstInputSizeFail)
 {
     auto builder = EsGraphBuilder("unknownRankDedyConstInputSizeFail");
@@ -472,7 +472,7 @@ TEST_F(DepthwiseDfFusionPassTest, unknownRankDedyConstInputSizeFail)
     EXPECT_FALSE(CheckNodeExists(graph, "Conv2DBackpropInput"));
 }
 
-// 拦截规格：D算子input_size为属性（视为const），out_backprop不支持[-2]，不融合
+// 校验规格：D算子input_size为属性（视为const），out_backprop不支持[-2]，不融合
 TEST_F(DepthwiseDfFusionPassTest, staticDUnknownRankDedyFail)
 {
     auto builder = EsGraphBuilder("staticDUnknownRankDedyFail");

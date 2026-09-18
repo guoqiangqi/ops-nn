@@ -377,7 +377,6 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankFilterFail)
 }
 
 // Test: x为unknown rank shape [-2]、input_size为const、bias为静态shape时融合成功。
-// 原1.0对齐拦截(静态链check_conv3dbp_input_params不支持x含负值)已移除：2.0未发布legacy动态impl
 // (impl.ops_nn.dynamic.conv3_d_transpose不存在)，跳过融合后legacy节点无kernel可编；
 // 融合后V2节点x输入归一为-1*5(与1.0动态链通用化行为一致)，复现GEIR动态图现场用例
 TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXConstInputSizeStaticBiasNormalizeSuccess)

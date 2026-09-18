@@ -160,7 +160,7 @@ TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderGroupsFormulaSuccess)
               "[1, 26, 1, 9, 60]");
 }
 
-// 占位符修正：pads过大导致推导D非正时拦截 outD = 1*(2-1) + 5 - (3+3) = 0
+// 占位符修正：pads过大导致推导D非正时报错 outD = 1*(2-1) + 5 - (3+3) = 0
 TEST_F(Conv3DTransposeRuntimeInferShape, zeroPlaceholderNonPositiveOutputFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;

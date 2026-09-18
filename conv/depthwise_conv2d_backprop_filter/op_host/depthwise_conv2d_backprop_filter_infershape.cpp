@@ -27,8 +27,7 @@ constexpr size_t kInputIndex = 0;
 constexpr size_t kFilterSizeIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
 
-// 迁移1.0显式拦截(nn_calculation_ops.cc DepthwiseConv2DBackpropFilterInferShape的!is_dynamic分支)：
-// filter_size为const且input为静态shape时，out_backprop的H/W维度不支持-1（[-2]与1.0保持一致不拦截）
+// filter_size为const且input为静态shape时，out_backprop的H/W维度不支持-1
 static ge::graphStatus CheckOutBackpropShapeForDepthwiseConv2DBackpropFilter(gert::InferShapeContext* context)
 {
     const auto filterSizeTensor = context->GetInputTensor(kFilterSizeIndex);

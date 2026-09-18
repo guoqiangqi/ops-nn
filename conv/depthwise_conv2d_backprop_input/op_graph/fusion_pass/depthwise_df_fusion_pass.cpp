@@ -70,7 +70,7 @@ bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& 
     return true;
 }
 
-// 动态算子的input_size由Const节点输入时视为const（其余场景由infershape层拦截）
+// 动态算子的input_size由Const节点输入时视为const
 bool DepthwiseDfFusionPass::IsInputSizeConst(const GNode& matchedNode) const
 {
     if (!isDynamic) {
@@ -97,7 +97,7 @@ bool DepthwiseDfFusionPass::ValidateArch35Descs(const bool isInputSizeConst)
     auto dedyOriShape = dedyDesc.GetOriginShape();
     size_t dedyDims = dedyOriShape.GetDims().size();
     const bool isUnknownRankDedy = dedyDims == UNKNOWN_RANK_DIM && dedyOriShape.GetDim(0) == UNKNOWN_RANK_DIM_VALUE;
-    // depthwisedx拦截规格：input_size为const时out_backprop不支持[-2]（支持-1），
+    // depthwisedx校验规格：input_size为const时out_backprop不支持[-2]（支持-1），
     // input_size为非const时out_backprop支持-1/-2
     OP_CHECK_IF((dedyDims != static_cast<size_t>(GRAD_OUTPUT_DIM) && !isUnknownRankDedy) ||
                     (isUnknownRankDedy && isInputSizeConst),
@@ -121,12 +121,12 @@ bool DepthwiseDfFusionPass::ValidateFilterDesc(const GNode& matchedNode)
         // input_size是否const仅在动态场景有意义(D算子input_size为属性恒为const)；
         // TensorDesc不含const信息，需经节点查producer是否Const，故在调用侧求值后传入
         const bool isInputSizeConst = !isDynamic || IsInputSizeConst(matchedNode);
-        OP_CHECK_IF(!ValidateArch35Descs(isInputSizeConst), OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"),
-                    return false);
+        OP_CHECK_IF(!ValidateArch35Descs(isInputSizeConst),
+                    OP_LOGE(GetNodeType().GetString(), "ValidateArch35Descs failed"), return false);
     }
     int64_t groups = 0;
-    // 仅groups属性缺失时从filter shape推导；显式设置的非法值(<=0)直接走下方拦截，不静默纠正；
-    // 格式不在映射表内时不抛异常，groups保持0由下方范围校验拦截
+    // 仅groups属性缺失时从filter shape推导；显式设置的非法值(<=0)直接走下方校验，不静默纠正；
+    // 格式不在映射表内时不抛异常，groups保持0由下方范围校验拒绝
     if (matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS) {
         const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
         const auto& filterShape = filterDesc.GetShape().GetDims();

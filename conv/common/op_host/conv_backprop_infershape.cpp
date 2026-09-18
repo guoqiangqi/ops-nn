@@ -261,7 +261,6 @@ ge::graphStatus InferDataTypeForConv2DBackpropFilter(gert::InferDataTypeContext*
     if (y_desc != nullptr) {
         const auto declared = y_desc->GetDataType();
         if (declared == ge::DT_FLOAT || declared == ge::DT_FLOAT16 || declared == ge::DT_BF16) {
-            OP_LOGD(context->GetNodeName(), "[dtype_debug] bpf keep declared dtype=%d", static_cast<int>(declared));
             ge::graphStatus ret = context->SetOutputDataType(0, declared);
             OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
@@ -270,7 +269,6 @@ ge::graphStatus InferDataTypeForConv2DBackpropFilter(gert::InferDataTypeContext*
         }
     }
     // 无有效声明(如L0直调，输出恒为fp32)时维持fp32
-    OP_LOGD(context->GetNodeName(), "[dtype_debug] bpf fallback fp32");
     ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
                 return ge::GRAPH_FAILED);

@@ -26,11 +26,9 @@ static constexpr size_t kConv2dDimSizeLimit = 4;
 constexpr size_t kFilterIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
 
-// depthwisedx拦截规格：
+// depthwisedx校验规格：
 // input_size为非const时：filter_shape不支持-1/-2，out_backprop shape支持-1/-2
 // input_size为const时：filter_shape不支持-1/-2，out_backprop shape支持-1，不支持-2
-// （1.0 nn_calculation_ops.cc仅在input_size为const且out_backprop为静态shape时拦截filter H/W维的-1/[-2]，
-//   此处按规格将filter拦截扩展为无条件全维度，并新增input_size为const时out_backprop [-2]的拦截）
 static ge::graphStatus CheckShapeForDepthwiseConv2DBackpropInput(gert::InferShapeContext* context)
 {
     // filter不支持-1/-2，与input_size是否const、out_backprop是否动态均无关

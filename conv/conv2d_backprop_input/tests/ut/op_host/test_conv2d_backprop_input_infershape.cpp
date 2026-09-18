@@ -10,7 +10,7 @@
 
 /*!
  * \file test_conv2d_backprop_input_infershape.cpp
- * \brief 覆盖迁移自1.0(nn_calculation_ops.cc Conv2DBackpropInputInfer)的显式拦截：
+ * \brief 覆盖迁移自1.0(nn_calculation_ops.cc Conv2DBackpropInputInfer)的显式校验：
  *        input_size为const且out_backprop为静态shape时，filter的H/W维度不支持-1/-2
  */
 

@@ -10,8 +10,8 @@
 
 /*!
  * \file test_depthwise_conv2d_backprop_filter_infershape.cpp
- * \brief 覆盖迁移自1.0(nn_calculation_ops.cc DepthwiseConv2DBackpropFilterInferShape)的显式拦截：
- *        filter_size为const且input为静态shape时，out_backprop的H/W维度不支持-1（[-2]与1.0保持一致不拦截）
+ * \brief 覆盖迁移自1.0(nn_calculation_ops.cc DepthwiseConv2DBackpropFilterInferShape)的显式校验：
+ *        filter_size为const且input为静态shape时，out_backprop的H/W维度不支持-1
  */
 
 #include "exe_graph/runtime/storage_format.h"

@@ -428,7 +428,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, unknownRankShapeSuccess)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTranspose"));
 }
 
-// Test 13: 对齐1.0 TBE通用化层拦截：filter支持-1，不支持unknown rank shape [-2]，不融合
+// Test 13: filter支持-1，不支持unknown rank shape [-2]，不融合
 TEST_F(Conv2DTransposeToV2FusionPassTest, unknownRankFilterFail)
 {
     auto builder = EsGraphBuilder("unknownRankFilterFail");

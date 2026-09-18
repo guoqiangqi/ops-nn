@@ -10,7 +10,7 @@
 
 /*!
  * \file test_conv2d_transpose_infershape.cpp
- * \brief 覆盖迁移自1.0(nn_calculation_ops.cc Conv2DTransposeInfer)的显式拦截：
+ * \brief 覆盖迁移自1.0(nn_calculation_ops.cc Conv2DTransposeInfer)的显式校验：
  *        input_size为const且x为静态shape时，filter的H/W维度不支持-1/-2；
  *        以及1.0占位符修正(SetDeDxAttrForConv2DBackpropInput的CheckShapeAllZero分支)：
  *        onnx插件合成的input_size为{0,0,0,0}全0占位符时，按ONNX语义重算输出shape
@@ -244,7 +244,7 @@ TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderHwcnFilterFormulaSuccess
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 64, 31, 31]");
 }
 
-// 占位符修正：pads过大导致推导H/W非正时拦截 outH = 0 + 5 - 8 = -3
+// 占位符修正：pads过大导致推导H/W非正时报错 outH = 0 + 5 - 8 = -3
 TEST_F(Conv2DTransposeRuntimeInferShape, zeroPlaceholderNegativeOutputFail)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;
