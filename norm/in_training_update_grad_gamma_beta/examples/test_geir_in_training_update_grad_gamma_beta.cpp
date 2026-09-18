@@ -40,11 +40,6 @@ using std::map;
 using std::string;
 using std::vector;
 
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
 string GetTime()
 {
     time_t timep;
@@ -126,8 +121,8 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     std::vector<int64_t> partialShape = {4, 64, 1, 1};
     std::vector<int64_t> reducedShape = {1, 64, 1, 1};
 
-    ADD_INPUT(1, res_gamma, inDtype, partialShape);
-    ADD_INPUT(2, res_beta, inDtype, partialShape);
+    ADD_INPUT(0, res_gamma, inDtype, partialShape);
+    ADD_INPUT(1, res_beta, inDtype, partialShape);
 
     ADD_OUTPUT(pd_gamma, ge::DT_FLOAT, reducedShape);
     ADD_OUTPUT(pd_beta, ge::DT_FLOAT, reducedShape);
