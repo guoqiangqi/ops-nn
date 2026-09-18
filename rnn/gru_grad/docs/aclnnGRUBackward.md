@@ -113,7 +113,8 @@
        <td>ND</td>
        <td><ul>
        <li>若传入有效batchSizesOptional，为[totalSteps, input_size]，其中totalSteps等于batchSizesOptional各元素之和；</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li></ul></td>
+       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
+       <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
      <tr>
@@ -124,7 +125,7 @@
        <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>weight_ih: [3*hidden_size, cur_input_size]<br>weight_hh: [3*hidden_size, hidden_size]<br>bias_ih: [3*hidden_size]<br>bias_hh: [3*hidden_size]</td>
+       <td>weight_ih: [3*hidden_size, cur_input_size]<br>weight_hh: [3*hidden_size, hidden_size]<br>bias_ih: [3*hidden_size]<br>bias_hh: [3*hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -134,7 +135,7 @@
        <td><ul><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>每个tensor shape为[numLayers * D, batch_size, hidden_size]</td>
+       <td>每个tensor shape为[numLayers * D, batch_size, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -144,7 +145,7 @@
        <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>定长模式：[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]；变长模式：[totalSteps, hidden_size * D]</td>
+        <td>定长模式：[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]；变长模式：[totalSteps, hidden_size * D]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -154,7 +155,7 @@
        <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>[numLayers * D, batch_size, hidden_size]</td>
+       <td>[numLayers * D, batch_size, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -164,7 +165,7 @@
        <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]</td>
+        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -174,7 +175,7 @@
        <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]</td>
+        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -184,7 +185,7 @@
        <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]</td>
+        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -194,7 +195,7 @@
        <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]</td>
+        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -204,7 +205,7 @@
        <td><ul><li>列表长度为 D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]</td>
+        <td>列表中每个shape：定长模式为三维[time_step, batch_size, hidden_size]；变长模式为二维[totalSteps, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -264,7 +265,7 @@
        <td><ul><li>shape与input一致。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-        <td>定长模式：[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]；变长模式：[totalSteps, input_size]</td>
+        <td>定长模式：[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]；变长模式：[totalSteps, input_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -274,7 +275,7 @@
        <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>[D * num_layers, batch_size, hidden_size]</td>
+       <td>[D * num_layers, batch_size, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -284,7 +285,7 @@
         <td><ul><li>列表长度为 D * B * num_layers * 2，与输入params一致。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>dweight_ih: [3*hidden_size, cur_input_size]<br>dweight_hh: [3*hidden_size, hidden_size]<br>dbias: [3*hidden_size]</td>
+       <td>dweight_ih: [3*hidden_size, cur_input_size]<br>dweight_hh: [3*hidden_size, hidden_size]<br>dbias: [3*hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
