@@ -441,6 +441,13 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
     OP_CHECK_DTYPE_NOT_MATCH(cy, data_type, return false);
 
     if (train) {
+        // Dense Ascend950 optionally exposes the real FP32 training cache.
+        // All seven lists must use the same cache dtype. Public y/hy/cy and
+        // parameters still use input dtype; legacy narrow caches remain valid.
+        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+            iOut->Size() != 0 && (*iOut)[0]->GetDataType() == DataType::DT_FLOAT) {
+            data_type = DataType::DT_FLOAT;
+        }
         for (uint64_t i = 0; i < iOut->Size(); i++) {
             OP_CHECK_DTYPE_NOT_MATCH((*iOut)[i], data_type, return false);
         }

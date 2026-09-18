@@ -198,14 +198,13 @@ inline aclnnStatus BuildAscend950Lstm(const DenseInputs& in, const DenseOutputs&
     const int64_t h = (*in.params)[0]->GetViewShape().GetDim(0) / 4;
     const auto dtype = in.input->GetDataType();
     constexpr int64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
-    OP_CHECK(t > 0 && batch >= 0 && inputSize >= 0 && h > 0 && in.layers > 0 &&
+    OP_CHECK(t > 0 && batch >= 0 && inputSize >= 0 && h >= 0 && in.layers > 0 &&
                  t <= MAX_DIM && batch <= MAX_DIM && inputSize <= MAX_DIM - 7 && h <= MAX_DIM / 4 - 7,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM requires positive T/H and nonnegative B/I; H=0 is unsupported, "
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM requires positive T and nonnegative B/I/H "
                      "with storage extents representable by the kernel tiling."), return ACLNN_ERR_PARAM_INVALID);
-    // B=0 has empty public results. H=0 is rejected above, matching the selected
-    // CUDA VF contract rather than silently returning an empty success. I=0 has
-    // nonempty and must run, so this branch deliberately does not use IsEmpty().
-    if (batch == 0) {
+    // B=0 or H=0 has empty public results. I=0 still has a nonempty recurrence,
+    // so this branch deliberately does not use IsEmpty().
+    if (batch == 0 || h == 0) {
         return ACLNN_SUCCESS;
     }
     const int64_t hp = ((h + 7) / 8) * 8;

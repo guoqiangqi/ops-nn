@@ -53,17 +53,20 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     KERNEL_TASK_TYPE(20000, KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(20000)) {
-        // Path S: small-shape AIV-only regbase kernel, zero sync, zero workspace
+        // Path S owns an accumulator workspace for narrow weights. The public
+        // framework pointer includes a reserved prefix; never use it as data.
         if (g_coreType == AscendC::AIC) {
             return;
         }
         GET_TILING_DATA_WITH_STRUCT(LstmGradRegbaseSmallTilingData, tilingDataSmall, rnnGradTiling);
+        SetSysWorkspace(workspace);
+        GM_ADDR userWorkspace = GetUserWorkspace(workspace);
         TPipe pipeSmall;
         /* DTYPE_W, NOT DTYPE_X. x is DT_FLOAT in all three dtype rows of the OpDef -- see the note
          * in the arch35 tiling -- and T here is the width of w, dw, db and the state tensors. */
         LstmGradRegbase::LstmGradRegbaseSmall<DTYPE_W> op;
         op.Init(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db, dx, dh_prev, dc_prev,
-                workspace, &tilingDataSmall, &pipeSmall);
+                userWorkspace, &tilingDataSmall, &pipeSmall);
         op.Process();
         return;
     }

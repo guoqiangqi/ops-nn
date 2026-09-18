@@ -1,5 +1,14 @@
 # aclnnLSTM
 
+## Ascend950 稠密训练缓存约定
+
+本实现的非 packed、单方向、dropout=0 路径中，input、params、hx、y/hy/cy 保持调用者
+声明的 FLOAT/FLOAT16/BFLOAT16。训练的七个保存输出列表 i/j/f/o/h/c/tanhc 可以统一使用
+FLOAT，也可以统一使用 input 的类型；不允许七项混用两种缓存类型。选择 FLOAT 时直接
+保存内部 FP32 状态，无中间降精度；选择输入类型时会发生输出量化。
+
+此缓存约定不修改其他产品或 packed 接口。仅调用 `train=True` 不代表已执行反向。
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
