@@ -182,20 +182,9 @@ public:
         dyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dy));
         dhGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dh));
         dcGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dc));
-        /* THE SAVED STATE IS fp32 AT EVERY OPERATOR WIDTH, AND THAT IS A PRECISION REQUIREMENT.
-         *
-         * init_h, init_c and the seven histories the forward saves are read by the gate math and by
-         * both weight gradients; storing them at the operator's narrow width costs far more than
-         * the width of the result. Measured against a float64 golden with the fp32 reference as the
-         * denominator (the project's L2 cross-check): with fp32 state the worst mare over dx, dw,
-         * db, dh_prev and dc_prev is 0.82 - 0.99 against a limit of 2.0, and with the state
-         * narrowed to the operator's own width it is 13 - 105 -- a perfect implementation of the
-         * narrow-state pipeline fails the standard by one to two orders of magnitude, on every
-         * output, at both half and bfloat16. Every one of the seven planes contributes: rounding
-         * any single one of them alone already puts at least one output over the limit.
-         *
-         * This is the rule the forward already follows for its own inputs, which it widens into
-         * fp32 workspace once per launch and never narrows again until the output. */
+        // These pointers implement the OpDef's FP32 internal-cache contract.
+        // Public narrow caches must be explicitly widened by the production API;
+        // that conversion cannot recover information already lost in the cache.
         initHGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(initH));
         initCGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(initC));
         hGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(h));
@@ -216,7 +205,7 @@ public:
          * rounds every one of them: measured at T=64 B=2 I=128 H=128 bfloat16, mare reached 11.4 on
          * dw and 14.9 on db against a limit of 2.0, while the same shape at float32 passed. At
          * float the accumulator IS the output and this aliases it, so nothing is copied and nothing
-         * is narrowed; at half and bfloat16 it is the caller's workspace, zeroed, and each core
+         * is narrowed; at half and bfloat16 it is the caller's workspace, and each core
          * narrows the columns it owns into dw once, after its last block. */
         if constexpr (std::is_same<T, float>::value) {
             dwAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dw));
@@ -252,7 +241,8 @@ public:
          * BlockActBase() is the one place that knows it.
          *
          * dw and db are reductions over BOTH axes and accumulate into the fp32 accumulator with
-         * SetAtomicAdd, which is why the caller must hand it zeroed -- and why the narrowing that
+         * SetAtomicAdd after the first block. The first block overwrites its owned columns, so
+         * neither outputs nor workspace require caller-side initialization. The narrowing that
          * follows sits outside both loops. dx is written once per row and needs no accumulation. */
         for (int32_t b0 = 0; b0 < batch_; b0 += bBlock_) {
             b0_ = b0;
@@ -986,9 +976,8 @@ private:
      *
      * ATOMIC ADD, BECAUSE THE SUM IS A REDUCTION SPLIT ACROSS TIME AND BATCH BLOCKS. Column chunks
      * belong to one core each and db is written by the last core alone, so the only accumulation
-     * here is across blocks, never across cores. The caller hands the accumulator zeroed: at float
-     * that is dw itself (the plugin and aclnn_lstm_backward both zero it), at half and bfloat16 it
-     * is the workspace.
+     * here is across blocks, never across cores. The first block overwrites: AllocTensor and the
+     * public ACLNN workspace do NOT guarantee zero initialization. Later blocks atomic-add.
      *
      * The source pitch is chunkCols_ floats, which is what dwAcc's rows are; srcStride carries
      * whatever that is beyond the burst's own 32-byte rounding. */
@@ -1001,7 +990,9 @@ private:
         p.blockLen = static_cast<uint32_t>(w * FP32_SIZE);
         p.srcStride = static_cast<uint32_t>((static_cast<int64_t>(chunkCols_) * FP32_SIZE - burst) / 32);
         p.dstStride = static_cast<uint32_t>((cols_ - w) * FP32_SIZE);
-        AscendC::SetAtomicAdd<float>();
+        if (b0_ != 0 || blkLt0_ != ((timeStep_ - 1) / tBlock_) * tBlock_) {
+            AscendC::SetAtomicAdd<float>();
+        }
         AscendC::DataCopyPad(dwAccGm_[static_cast<int64_t>(gRow0) * cols_ + col0],
                              UbTensor<float>(layout_.dwAccOff), p);
         AscendC::SetAtomicNone();
@@ -1189,7 +1180,9 @@ private:
              * burst's own 32-byte rounding -- so the rows already follow one another. */
             AscendC::DataCopyExtParams p{static_cast<uint16_t>(LSTM_GATE_NUM),
                                          static_cast<uint32_t>(hidden_ * FP32_SIZE), 0, 0, 0};
-            AscendC::SetAtomicAdd<float>(); // fp32 accumulator -- see StoreDwAcc
+            if (b0_ != 0 || blkLt0_ != ((timeStep_ - 1) / tBlock_) * tBlock_) {
+                AscendC::SetAtomicAdd<float>(); // fp32 accumulator -- see StoreDwAcc
+            }
             AscendC::DataCopyPad(dbAccGm_[0], UbTensor<float>(layout_.dbStageOff), p);
             AscendC::SetAtomicNone();
         }
