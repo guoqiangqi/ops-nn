@@ -1,5 +1,18 @@
 # aclnnLstmBackward
 
+## Ascend950 稠密路径约定
+
+本实现支持非 packed、单方向、`train=True`、`dropout=0`，公共输入与梯度保持
+FLOAT/FLOAT16/BFLOAT16。七个保存输入列表 i/j/f/o/h/c/tanhc 须统一为 FLOAT，或统一为
+input 类型；必须来自对应正向。生产 ACLNN 在调用 SingleLayerLstmGrad 前拓宽内部
+x/dy/初始状态/保存状态，多层间 dx 保持 FP32，最底层 dx 才转换到公共输出类型。
+低精度保存状态被拓宽后不会恢复已损失的信息。
+
+T 必须为正，I/H 可以为零。I=0 仍执行递归、状态、偏置和隐藏权重梯度计算。
+H=0 的状态和参数梯度为空，非空 dx 写零，不启动 SingleLayerLstmGrad。
+B=0 的输入/状态梯度为空，但参数梯度必须写零，不能返回未初始化缓冲区。
+其他不支持的属性同样报错，不切换到其他计算路径。计算覆盖范围应以对应测试回执为准。
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->

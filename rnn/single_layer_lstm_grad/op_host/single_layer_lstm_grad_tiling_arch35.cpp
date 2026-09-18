@@ -14,7 +14,8 @@
  *
  * Path S = AIV-only zero-sync kernel, chosen when the whole recurrence working set fits in one
  * AIV's UB (exact same layout formula the kernel uses) and there is no seq_length. Workspace
- * is 0 for this path. Anything else falls back to the legacy pipeline untouched.
+ * includes the framework-reserved prefix and, for narrow weights, FP32 dw/db accumulators.
+ * Narrow calls that this planner declines are rejected rather than entering the FP32 legacy path.
  */
 
 #include <cstring>
@@ -48,6 +49,9 @@ constexpr size_t IDX_DY = 8;
 constexpr size_t IDX_DH = 9;
 constexpr size_t IDX_DC = 10;
 constexpr size_t IDX_I = 11;
+constexpr size_t IDX_J = 12;
+constexpr size_t IDX_F = 13;
+constexpr size_t IDX_O = 14;
 constexpr size_t IDX_TANHC = 15;
 constexpr size_t IDX_SEQ = 16;
 constexpr size_t ATTR_DIRECTION = 0;
@@ -105,9 +109,23 @@ bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeSte
         }
     }
     auto wDesc = context->GetInputDesc(IDX_W);
-    auto xDesc = context->GetInputDesc(IDX_X);
-    if (wDesc == nullptr || xDesc == nullptr || wDesc->GetDataType() != xDesc->GetDataType()) {
+    if (wDesc == nullptr) {
         return false;
+    }
+    // Match the positional OpDef contract, not a homogeneous x/w assumption.
+    // The kernel reads these pointers as float even for FP16/BF16 weights.
+    for (size_t idx : {IDX_X, IDX_INIT_H, IDX_INIT_C, IDX_H, IDX_C, IDX_DY,
+                       IDX_I, IDX_J, IDX_F, IDX_O, IDX_TANHC}) {
+        auto desc = context->GetInputDesc(idx);
+        if (desc == nullptr || desc->GetDataType() != ge::DT_FLOAT) {
+            return false;
+        }
+    }
+    for (size_t idx : {IDX_DH, IDX_DC}) {
+        auto desc = context->GetInputDesc(idx);
+        if (desc == nullptr || desc->GetDataType() != wDesc->GetDataType()) {
+            return false;
+        }
     }
     return true;
 }
@@ -144,7 +162,9 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     const int64_t batch = xShape.GetDim(1);
     const int64_t inputSize = xShape.GetDim(DIM_2);
     const int64_t hidden = initHShape.GetDim(DIM_2);
-    if (timeStep <= 0 || batch <= 0 || inputSize <= 0 || hidden <= 0) {
+    // I=0 still has recurrent/state/bias gradients. With zero input chunks,
+    // the single tail core runs the recurrence without reading x or writing dx.
+    if (timeStep <= 0 || batch <= 0 || inputSize < 0 || hidden <= 0) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -306,7 +326,7 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
         (dtypeSize == static_cast<int64_t>(sizeof(float)))
             ? 0
             : LstmGradRegbase::LstmGradRegbaseSmallUbLayout::GATE_NUM * hidden * (inputSize + hidden + 1);
-    workspaces[0] = static_cast<size_t>(accFloats) * sizeof(float);
+    workspaces[0] = static_cast<size_t>(accFloats) * sizeof(float) + ascendcPlatform.GetLibApiWorkSpaceSize();
 
     OP_LOGI(context->GetNodeName(),
             "SingleLayerLstmGrad regbase small path: T=%ld B=%ld I=%ld H=%ld bias=%ld dir=%ld order=%ld cores=%ld "

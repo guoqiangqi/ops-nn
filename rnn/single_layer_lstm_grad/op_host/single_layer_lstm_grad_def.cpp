@@ -17,24 +17,13 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 
 namespace ops {
-/* THE SAVED STATE, x, dy AND dx ARE DT_FLOAT IN EVERY COMBINATION, LIKE `b` IS.
- *
- * x, dy and dx are internal to a stacked LSTM rather than tensors the caller names: layer l+1's x
- * is layer l's h, layer l's dy is layer l+1's dx, and only the bottom layer's dx reaches the
- * caller. Measured at T=3 B=5 I=33 H=17 float16 with two layers, narrowing between layers puts mare
- * at 26.7 on the upper layer's dw_ih against a limit of 2.0; keeping them wide puts it at 0.97.
- *
- * init_h, init_c and the seven planes SingleLayerLstm saves (h, c, i, j, f, o, tanhct) are read by
- * the gate math and by both weight gradients. The forward computes them in fp32 and now hands them
- * over at that width; narrowing them to x's width costs precision this operator cannot recover.
- * Measured with the project's L2 cross-check -- our error over the third party's, against a float64
- * golden -- the worst mare over dx, dw, db, dh_prev and dc_prev is 0.82 - 0.99 against a limit of
- * 2.0 with fp32 state, and 13 - 105 with the state narrowed, at both float16 and bfloat16. Every
- * one of the planes contributes: narrowing any single one of them alone already exceeds the limit
- * on at least one output.
- *
- * x, w, b, y, dy, dh, dc and all five outputs still follow the operator's own width; the lists stay
- * three long because they are positional. */
+/* Internal mixed-width contract, not a requirement imposed by PyTorch:
+ * x, dy, dx, init_h/init_c and all seven saved planes are FP32. In a stack the next layer reads
+ * h as x, and the preceding layer reads dx as dy; the public API narrows only the bottom dx.
+ * w, b, y, dh, dc, dw, db, dh_prev and dc_prev follow the declared weight width.
+ * Each DataType list has three positional combinations, not three independently selectable types.
+ * Keeping the cache wide is the current precision policy. It does not establish that every plane
+ * must always be FP32; narrower-cache proposals require separate same-dtype CUDA/FP64 evaluation. */
 class SingleLayerLstmGrad : public OpDef {
 public:
     explicit SingleLayerLstmGrad(const char* name) : OpDef(name)
