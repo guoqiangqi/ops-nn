@@ -138,7 +138,6 @@ bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool 
     td->hiddenSize = H;
     td->padI = padI;
     td->padH = padH;
-    td->isFp16 = isFp16 ? 1 : 0;
     td->timeStep = T;
     td->seqLenMax = T;
     td->rowsPerBlock = mBlk;
@@ -158,6 +157,16 @@ bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool 
     td->offCAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
     td->offStore = off;  off += static_cast<size_t>(T * B * K_GATES * padH * dtypeSize);
     td->offCo = off;     off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
+    /* Precomputed layouts (mirror TilingFunc; the resident path is the only one the
+     * UT replica accepts). */
+    td->tiledA = 0;
+    td->tiledB = 0;
+    td->xDirect = (padI == I) ? 1 : 0;
+    td->wDirect = (padI == I && padH == H) ? 1 : 0;
+    td->bDirect = (padH == H) ? 1 : 0;
+    td->fwdL = fwd::MakeLayout(B, padH, T, mBlk, dtypeSize);
+    td->projL = proj::MakeLayout(mBlk, tChunk, kChunk, padI, padH, B, T, dtypeSize);
+    td->slabL = fwd::MakeSlabLayout(mBlk, padH, T, padH, padH, dtypeSize, B);
     return true;
 }
 

@@ -69,6 +69,54 @@ CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 template <typename T>
 CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
 
+/* Elements in a bias-table row of n columns: BT rows are float and burst-aligned to BT_ALIGN
+ * bytes regardless of the operand dtype (moved here from cube_helper.h with the layouts --
+ * the layouts below are the shared host/kernel truth, and they size BT slots with it). */
+CH_BOTH uint32_t BtElems(uint32_t n)
+{
+    return CeilAlign(n * sizeof(float), BT_ALIGN) / sizeof(float);
+}
+
+/* Rows the drain hands to ONE AIV -- the ALLOCATION bound for that core's UB planes. Distinct
+ * from `RowStripe::count`, which is how many of them carry real data: at odd m under splitM the
+ * two differ by one for AIV1, and sizing a buffer by `count` would then under-allocate AIV0. */
+CH_BOTH uint32_t DrainRowsMax(uint32_t m, bool splitM)
+{
+    return splitM ? CeilDiv(m, 2) : m;
+}
+
+/* The NZ (fractal) address arithmetic for one on-chip matrix: rows x cols packed in column
+ * blocks of c0, each block CeilAlign(parentRows, CUBE_BLOCK) tall. Used by both the kernel's
+ * GM->L1 loads and the L1 feedback writes, so it lives with the layouts in the shared truth. */
+struct NzLayout {
+    uint32_t rows;          // logical rows written by THIS access
+    uint32_t cols;          // logical columns
+    uint32_t c0;            // elements per fractal column-block = 32 / sizeof(T)
+    uint32_t rowsAligned;   // the PARENT tile's aligned rows -- the outer stride
+
+    /* POD on purpose: TilingData embeds NzLayout (fwd::Layout::aLay) and the tiling
+     * blob's convert_from_bytes requires aggregates -- no user-provided ctors anywhere
+     * in the nesting. Build with ch::MakeNzLayout. */
+
+    // element offset, in elements
+    CH_BOTH uint32_t At(uint32_t m, uint32_t k) const
+    {
+        return (k / c0) * rowsAligned * c0 + m * c0 + (k % c0);
+    }
+    // start of column-block kb, in elements
+    CH_BOTH uint32_t ColBlock(uint32_t kb) const { return kb * rowsAligned * c0; }
+};
+
+CH_BOTH NzLayout MakeNzLayout(uint32_t r, uint32_t c, uint32_t c0In, uint32_t parentRows)
+{
+    NzLayout l;
+    l.rows = r;
+    l.cols = c;
+    l.c0 = c0In;
+    l.rowsAligned = CeilAlign(parentRows, CUBE_BLOCK);
+    return l;
+}
+
 /* ---------------------------------------------------------------------------------------------
  * Bump -- runtime layout of one on-chip buffer.
  *
@@ -161,6 +209,8 @@ struct Layout {
                              // in place on the same bytes (fp16 writes clobber
                              // fp32 data still being read).
     uint32_t wci, wcf, wco;  // peephole weights [H], loaded once (fp32 chain planes)
+    ch::NzLayout aLay;      // the A-tile's NZ address arithmetic (ATileLayout, precomputed:
+                            // c0 is dtype-dependent, so it rides with the layout)
 
     /* ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not
      * from the batch. blockDim=1 was measured first on the backward and cost 666 us against the
@@ -179,14 +229,46 @@ struct Layout {
      * (ch::DrainToF32), so dualDstCtl's M-split applies to BOTH dtypes and rowsMax
      * is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane: the
      * Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
-    CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
-                   uint32_t dtypeSize = sizeof(float))
-        : b(bIn), hid(hIn), steps(tIn), mAll(bIn), m(mBlk), k(hIn), n(hIn),
-          kTot((dtypeSize == 2) ? 2 * hIn : hIn),
-          rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
-          plane((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn)
+};
+
+/* Factory for Layout. Layout itself is a POD (no user-provided ctors): TilingData
+ * embeds it and the tiling blob's convert_from_bytes requires aggregates.
+ * TilingFunc calls this ONCE per launch; the kernel reads the result. */
+CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlkIn,
+                          uint32_t dtypeSize)
+{
+    Layout l{};
+    l.b = bIn;
+    l.hid = hIn;
+    l.steps = tIn;
+    l.mAll = bIn;
+    l.m = mBlkIn;
+    l.k = hIn;
+    l.n = hIn;
+    l.kTot = (dtypeSize == 2) ? 2 * hIn : hIn;
+    l.rowsMax = SPLIT ? ch::CeilDiv(mBlkIn, 2) : mBlkIn;
+    l.plane = l.rowsMax * hIn;
     {
+        const uint32_t m = l.m;          // the ctor body's original local names, kept
+        const uint32_t hid = l.hid;
+        const uint32_t n = l.n;
+        const uint32_t kTot = l.kTot;
+        const uint32_t plane = l.plane;
+        uint32_t& aElems = l.aElems;
+        uint32_t& bElems = l.bElems;
+        uint32_t& cElems = l.cElems;
+        uint32_t* bOff = l.bOff;
+        uint32_t& l1Bytes = l.l1Bytes;
+        uint32_t* cOff = l.cOff;
+        uint32_t* cub = l.cub;
+        uint32_t& gi = l.gi; uint32_t& gf = l.gf; uint32_t& gg = l.gg; uint32_t& go = l.go;
+        uint32_t& cc = l.cc; uint32_t& hh = l.hh; uint32_t& co = l.co;
+        uint32_t& t1 = l.t1; uint32_t& t2 = l.t2; uint32_t& t3 = l.t3; uint32_t& t4 = l.t4;
+        uint32_t& msk = l.msk; uint32_t& tBuf = l.tBuf;
+        uint32_t& wci = l.wci; uint32_t& wcf = l.wcf; uint32_t& wco = l.wco;
+        uint32_t& ubBytes = l.ubBytes;
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;   // fractal width IN ELEMENTS
+        l.aLay = ch::MakeNzLayout(m, hid, c0f, m);
         const uint32_t esz = dtypeSize;                  // operand dtype: L1 / tBuf only
         /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual),
          * giving the feedback matmul fp32-grade precision (the plain single capture
@@ -237,7 +319,8 @@ struct Layout {
         wco = ub.Take(hid * 4);
         ubBytes = ub.cur;
     }
-};
+    return l;
+}
 
 /* v1.1 slab layout for the tiled recurrence (H beyond resident capacity, and/or W_hh
  * K-streaming). Same discipline as Layout: host and kernel construct it from the same
@@ -276,14 +359,40 @@ struct SlabLayout {
     uint32_t wci, wcf, wco;       // peephole slab staging [hSlab] fp32 each
     uint32_t ubBytes;
 
-    CH_BOTH SlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint32_t hsIn, uint32_t ktIn,
-                       uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0)
-        : m(mIn), mAll(mAllIn ? mAllIn : mIn), hid(hIn), steps(tIn), hSlab(hsIn), kTile(ktIn),
-          rowsMax(SPLIT ? ch::CeilDiv(mIn, 2) : mIn),
-          nSlabs(ch::CeilDiv(hIn, hsIn)),
-          slab((SPLIT ? ch::CeilDiv(mIn, 2) : mIn) * hsIn),
-          kTot((dtypeSize == 2) ? 2 * hIn : hIn)
+};
+
+/* Factory (POD rule: see fwd::MakeLayout). */
+CH_BOTH SlabLayout MakeSlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint32_t hsIn,
+                                  uint32_t ktIn, uint32_t dtypeSize, uint32_t mAllIn)
+{
+    SlabLayout l{};
+    l.m = mIn;
+    l.mAll = mAllIn ? mAllIn : mIn;
+    l.hid = hIn;
+    l.steps = tIn;
+    l.hSlab = hsIn;
+    l.kTile = ktIn;
+    l.rowsMax = SPLIT ? ch::CeilDiv(mIn, 2) : mIn;
+    l.nSlabs = ch::CeilDiv(hIn, hsIn);
+    l.slab = l.rowsMax * hsIn;
+    l.kTot = (dtypeSize == 2) ? 2 * hIn : hIn;
     {
+        const uint32_t m = l.m;
+        const uint32_t hSlab = l.hSlab;
+        const uint32_t kTile = l.kTile;
+        const uint32_t slab = l.slab;
+        const uint32_t rowsMax = l.rowsMax;
+        uint32_t& aElems = l.aElems;
+        uint32_t& bElems = l.bElems;
+        uint32_t* bOffG = l.bOffG;
+        uint32_t& l1Bytes = l.l1Bytes;
+        uint32_t& gi = l.gi; uint32_t& gf = l.gf; uint32_t& gg = l.gg; uint32_t& go = l.go;
+        uint32_t& cc = l.cc; uint32_t& hh = l.hh; uint32_t& co = l.co;
+        uint32_t* cub = l.cub;
+        uint32_t& t1 = l.t1; uint32_t& t2 = l.t2; uint32_t& t3 = l.t3; uint32_t& t4 = l.t4;
+        uint32_t& msk = l.msk; uint32_t& tBuf = l.tBuf;
+        uint32_t& wci = l.wci; uint32_t& wcf = l.wcf; uint32_t& wco = l.wco;
+        uint32_t& ubBytes = l.ubBytes;
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;
         /* A is a K-BLOCK, not the whole K: [m, kTile] NZ, swapped in every (ns, kb) round
          * right next to the B block. The v1.0 full-K A tile is exactly the wall this
@@ -319,9 +428,137 @@ struct SlabLayout {
         wco = ub.Take(hSlab * 4);
         ubBytes = ub.cur;
     }
-};
+    return l;
+}
 
 }   // namespace fwd
+
+/* ---------------------------------------------------------------------------------------------
+ * proj::Layout / proj::WaveLayout -- the PROJECTION phase's on-chip layouts.
+ * Moved here from block_lstm_impl.h.
+ * --------------------------------------------------------------------------------------------- */
+namespace proj {
+
+/* On-chip layout for one projection chunk. Same discipline as fwd::Layout: both cores build it
+ * from the same scalars, which is how they agree on every address without exchanging any.
+ * ⚠ inSize/hid here are the PADDED extents (padI/padH): every NZ tile on chip runs in padded
+ * units. The REAL extents are carried separately by CubeProject (iReal/hReal) for the GM-side
+ * reads of x/w/b, which keep the true strides and zero-fill the pad columns. */
+struct Layout {
+    uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
+    uint32_t m;                       // rows in one chunk = tChunk * mBlk
+    uint32_t a1Elems, bElems, cElems;
+    uint32_t rowsMax, plane;
+    uint32_t bOff, biasL1Off, btOff;  // L1 / BT offsets
+    uint32_t cubOff;                  // UB
+    uint32_t l1Bytes, ubBytes;
+
+};
+
+/* Factory (POD rule: see fwd::MakeLayout). */
+CH_BOTH Layout MakeLayout(uint32_t mBlkIn, uint32_t tcIn, uint32_t kcIn, uint32_t iIn,
+                          uint32_t hIn, uint32_t bIn, uint32_t tIn, uint32_t dtypeSize)
+{
+    Layout l{};
+    l.mBlk = mBlkIn; l.tChunk = tcIn; l.kChunk = kcIn; l.inSize = iIn;
+    l.hid = hIn; l.batch = bIn; l.steps = tIn; l.m = tcIn * mBlkIn;
+    {
+        const uint32_t m = l.m;
+        const uint32_t inSize = l.inSize;
+        const uint32_t hid = l.hid;
+        const uint32_t kChunk = l.kChunk;
+        uint32_t& a1Elems = l.a1Elems; uint32_t& bElems = l.bElems; uint32_t& cElems = l.cElems;
+        uint32_t& rowsMax = l.rowsMax; uint32_t& plane = l.plane;
+        uint32_t& bOff = l.bOff; uint32_t& biasL1Off = l.biasL1Off; uint32_t& btOff = l.btOff;
+        uint32_t& cubOff = l.cubOff;
+        uint32_t& l1Bytes = l.l1Bytes; uint32_t& ubBytes = l.ubBytes;
+        const uint32_t c0 = ch::C0_BYTES / dtypeSize;
+        a1Elems = ch::CeilDiv(inSize, c0) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0;   // [m, I]
+        bElems = ch::CeilDiv(hid, c0) * ch::CeilAlign(kChunk, ch::CUBE_BLOCK) * c0;  // [kChunk, H]
+        cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(hid, ch::CUBE_BLOCK);
+        rowsMax = ch::DrainRowsMax(m, fwd::SPLIT);
+        plane = rowsMax * hid;
+
+        ch::Bump l1;
+        l1.Take(a1Elems * dtypeSize);                    // A tile at offset 0
+        bOff = l1.Take(bElems * dtypeSize);
+        biasL1Off = l1.Take(ch::BtElems(hid) * dtypeSize);
+        l1Bytes = l1.cur;
+
+        ch::Bump bt;
+        btOff = bt.TakeT<float>(ch::BtElems(hid));
+
+        ch::Bump ub;
+        cubOff = ub.Take(plane * 4);   // drain destination is ALWAYS fp32 (DrainToF32):
+                                       // igates live in an fp32 workspace region
+        ubBytes = ub.cur;
+    }
+    return l;
+}
+
+struct WaveLayout {
+    uint32_t mWave, kTile, nTile, inSize, hid;
+    uint32_t mAl;          // ch::CeilAlign(mWave, 16): the A/B/L0C tile row pitch
+    uint32_t nAl;          // ch::CeilAlign(nTile, 16)
+    uint32_t aElems, bElems, cElems;
+    uint32_t b1Off, biasOff, l1Bytes;
+    uint32_t btOffArr[4];       // C2: per-gate BT slots
+    uint32_t cubOff[fwd::GATES];  // ONE drain plane PER GATE -- four gates drain before
+                                  // the round's single signal, so a shared plane would
+                                  // leave all four reads returning gate 3's data
+                                  // (v1.0's cub[g] rule)
+    uint32_t cubBytes, ubBytes;
+
+};
+
+/* Factory (POD rule: see fwd::MakeLayout). */
+CH_BOTH WaveLayout MakeWaveLayout(uint32_t mw, uint32_t kt, uint32_t nt, uint32_t iIn,
+                                  uint32_t hIn, uint32_t dtypeSize)
+{
+    WaveLayout l{};
+    l.mWave = mw; l.kTile = kt; l.nTile = nt; l.inSize = iIn; l.hid = hIn;
+    l.mAl = ch::CeilAlign(mw, ch::CUBE_BLOCK);
+    l.nAl = ch::CeilAlign(nt, ch::CUBE_BLOCK);
+    {
+        const uint32_t kt_ = kt;
+        const uint32_t nt_ = nt;
+        const uint32_t mAl = l.mAl;
+        const uint32_t nAl = l.nAl;
+        uint32_t& aElems = l.aElems; uint32_t& bElems = l.bElems; uint32_t& cElems = l.cElems;
+        uint32_t& b1Off = l.b1Off; uint32_t& biasOff = l.biasOff; uint32_t& l1Bytes = l.l1Bytes;
+        uint32_t* btOffArr = l.btOffArr;
+        uint32_t* cubOff = l.cubOff;
+        uint32_t& cubBytes = l.cubBytes; uint32_t& ubBytes = l.ubBytes;
+        const uint32_t c0 = ch::C0_BYTES / dtypeSize;
+        aElems = ch::CeilDiv(kt, c0) * mAl * c0;
+        bElems = ch::CeilDiv(nt, c0) * ch::CeilAlign(kt, ch::CUBE_BLOCK) * c0;
+        cElems = mAl * nAl;
+        b1Off = aElems;
+        biasOff = b1Off + bElems;
+        /* FOUR C2 BT slots (fractal-aligned), one per gate. A single shared slot
+         * with a lazy per-gate reload produced hi-half bias bleed between gates
+         * (measured, x=0 isolation: gate g's columns 16-31 carried gate g+2's LOW
+         * half -- deterministic, fences changed nothing). The 4-operand Mmad takes
+         * the table address from the tensor, so per-gate slots need no protocol
+         * change. ch::BtElems is already C0/fractal-aligned; 4x is a few hundred bytes. */
+        uint32_t btOffG = 0;
+        for (uint32_t g = 0; g < 4; ++g) {
+            btOffArr[g] = btOffG;
+            btOffG += ch::CeilAlign(ch::BtElems(nt) * 4, ch::C0_BYTES);
+        }
+        l1Bytes = (aElems + bElems) * dtypeSize + ch::CeilAlign(4 * nt * dtypeSize, ch::C0_BYTES);
+        /* UB: FOUR drain planes (one per gate), rowsMax * nTile fp32 each. */
+        const uint32_t rowsMax = ch::DrainRowsMax(mw, fwd::SPLIT);
+        cubBytes = ch::CeilAlign(rowsMax * nt_ * 4, ch::C0_BYTES);
+        for (uint32_t g = 0; g < fwd::GATES; ++g) {
+            cubOff[g] = g * cubBytes;
+        }
+        ubBytes = 4 * cubBytes;
+    }
+    return l;
+}
+
+}   // namespace proj
 
 /*!
  * \file block_lstm_tiling.h
@@ -334,7 +571,6 @@ struct BlockLstmTilingData {
     uint32_t hiddenSize;   // H (REAL)
     uint32_t padI;         // I rounded up to C0F -- the extent every on-chip NZ tile uses
     uint32_t padH;         // H rounded up to C0F -- ditto
-    uint32_t isFp16;       // 1 = fp16 operands, 0 = fp32: the kernel entry's template selector
     uint32_t timeStep;     // T
     uint32_t seqLenMax;    // <= T
 
@@ -390,6 +626,16 @@ struct BlockLstmTilingData {
     uint32_t rowChunkB;    // Phase B: batch rows per chunk (chunks tile the cluster stripe)
     uint32_t hSlabB;       // Phase B: hidden slab width (< padH -> slabbed recurrence)
     uint32_t kTileB;       // Phase B: K block for the W_hh B-tiles (< padH -> streamed)
+
+    // ---- v1.2: PRECOMPUTED on-chip layouts. TilingFunc
+    // computes each one once; the kernel reads it through the tiling blob. The kernel
+    // keeps only the per-core views (blockBase / blockRows / RowStripe). ----
+    fwd::Layout fwdL;        // phase B resident recurrence (valid when tiledB == 0)
+    proj::Layout projL;      // phase A resident projection (valid when tiledA == 0)
+    fwd::SlabLayout slabL;   // phase B chunk/slab layout (valid when tiledB != 0;
+                             // identity extents otherwise, never read)
+    proj::WaveLayout waveL;  // phase A wave layout (valid when tiledA != 0; all-zero
+                             // fields otherwise, never read)
 };
 
 #endif  // BLOCK_LSTM_TILING_H

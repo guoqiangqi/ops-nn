@@ -28,15 +28,15 @@
  * Shapes are runtime `uint32_t` parameters, not template arguments: bisheng constant-folds when
  * callers pass constants, and the same code then serves a dynamic-shape op later.
  *
- * MEASURED FACTS THIS HEADER ENCODES (see paradigms/rnn/references/rnn-fractal-layouts-and-cute.md)
+ * HARDWARE FACTS THIS HEADER ENCODES:
  *   - the cube has exactly ONE native layout per operand: L0A = NZ, L0B = ZN, L0C = NZ
- *     (a targeted on-device measurement, 16 combinations, one winner, the other 15 structurally wrong)
+ *     (16 combinations measured, one winner, the other 15 structurally wrong)
  *   - therefore SplitA is a STRAIGHT COPY and SplitB must TRANSPOSE. That asymmetry is not
  *     arbitrary and must not be "cleaned up".
  *   - C0 is TYPE DEPENDENT: 32 BYTES fixed, so 32/sizeof(T) elements. The 16x16 fractal is an
  *     fp16-only fact; fp32 is 16x8, int8 is 16x32.
  *
- * THE TAIL CONTRACT (measured by a targeted on-device measurement; the asymmetry is not a shortcut)
+ * THE TAIL CONTRACT (measured; the asymmetry is not a shortcut)
  * ------------------------------------------------------------------------------
  *   M  (batch)         ARBITRARY, including odd and 1. Handled entirely in-kernel by TWO separate
  *                      corrections, both measured, neither obvious: `DrainStripe` encodes the
@@ -68,7 +68,6 @@ namespace ch {
 /* Bias-table footprint. Defined with the rest of the BT plumbing far below, but declared here
  * because MakePassSlots needs it and it is NOT a dependent name -- an out-of-order use compiles
  * to 'use of undeclared identifier', not to a template-instantiation error. */
-CH_BOTH uint32_t BtElems(uint32_t n);
 
 
 /* ---------------------------------------------------------------------------------------------
@@ -292,24 +291,7 @@ inline FitReport Fits(const StepDims& d, uint32_t l1Bytes, uint32_t ubBytes)
  * reads `dstNzC0Stride`), and getting it wrong cost a full debugging round. Keeping it in the
  * type makes the mistake unrepresentable.
  * ------------------------------------------------------------------------------------------- */
-struct NzLayout {
-    uint32_t rows;          // logical rows written by THIS access
-    uint32_t cols;          // logical columns
-    uint32_t c0;            // elements per fractal column-block = 32 / sizeof(T)
-    uint32_t rowsAligned;   // the PARENT tile's aligned rows -- the outer stride
-
-    CH_BOTH NzLayout(uint32_t r, uint32_t c, uint32_t c0In, uint32_t parentRows)
-        : rows(r), cols(c), c0(c0In), rowsAligned(CeilAlign(parentRows, CUBE_BLOCK))
-    {}
-
-    // element offset, in elements
-    CH_BOTH uint32_t At(uint32_t m, uint32_t k) const
-    {
-        return (k / c0) * rowsAligned * c0 + m * c0 + (k % c0);
-    }
-    // start of column-block kb, in elements
-    CH_BOTH uint32_t ColBlock(uint32_t kb) const { return kb * rowsAligned * c0; }
-};
+/* ch::NzLayout moved to block_lstm_tiling.h. */
 
 /* ---------------------------------------------------------------------------------------------
  * GM -> L1
@@ -353,7 +335,7 @@ __aicore__ inline void CopyInFlat(const AscendC::LocalTensor<T>& l1,
  * ------------------------------------------------------------------------------------------- */
 
 /* L1 (NZ) -> L0A (NZ). A STRAIGHT COPY -- no transpose -- because both sides are NZ.
- * Verified by a targeted on-device measurement; do not add a transpose here to "match" SplitB. */
+ * Verified by measurement; do not add a transpose here to "match" SplitB. */
 template <typename T>
 __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC::LocalTensor<T>& l1,
                               uint32_t m, uint32_t k)
@@ -367,7 +349,7 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
 }
 
 /* L1 (NZ) -> L0B (ZN). MUST transpose: L0B's native layout is ZN, not NZ.
- * Verified by a targeted on-device measurement (L0A=NZ / L0B=ZN was the single winner of 16).
+ * Verified by measurement (L0A=NZ / L0B=ZN was the single winner of 16).
  *
  * ⚠⚠ THE TWO WIDTHS NEED DIFFERENT INSTRUCTIONS, AND THE 4-BYTE ONE IS NOT A GENERALISATION.
  * A fractal is 512 BYTES, so it is 16x16 at fp16 and 16x8 at fp32 (C0 = 32/sizeof(T)). But the
@@ -375,7 +357,7 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
  * source fractals, and the pair it needs is the same k-block in the NEXT n-block, i.e. `kFrac`
  * fractals apart. `LoadData2DParams` cannot say that: the V1 forwarding constructor hardcodes
  * srcFracGap to 0 (kernel_operator_mm_impl.h:282), so it grabs the ADJACENT pair. Only
- * LoadData2dTransposeParamsV2 has the field. Measured on real Ascend 950PR (a targeted on-device measurement, tagged readout):
+ * LoadData2dTransposeParamsV2 has the field. Measured on hardware (tagged readout):
  * C[0][8..15] came back as B[16..23][0..7] -- exactly the adjacent pair.
  *
  * ⚠ DO NOT "unify" these two branches. The fp32 form run at fp16 scores bad=512/1024: it asserts
@@ -455,7 +437,7 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
 /* L1 holds the NZ image of an [n, k] matrix -> L0B, as the B operand of A[m,k] x B[k,n].
  * ⚠ NO transpose: the parameters are SplitA's, with the first extent named `n`. Picking SplitB here
  * instead compiles, runs, and returns wrong numbers.
- * Verified at fp32 on real Ascend 950PR (probes/transop arm 2, per-arm operands) and independently
+ * Verified at fp32 on hardware (per-arm probes) and independently
  * by BlockLstmGradV2's phases A and B, both of which agree with a CPU oracle to ~5e-07. */
 template <typename T>
 __aicore__ inline void SplitBFromNK(const AscendC::LocalTensor<T>& l0b,
@@ -484,17 +466,14 @@ __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt,
     AscendC::DataCopy(bt, l1Bias, cp);
 }
 
-CH_BOTH uint32_t BtElems(uint32_t n)
-{
-    return CeilAlign(n * sizeof(float), BT_ALIGN) / sizeof(float);
-}
+/* ch::BtElems moved to block_lstm_tiling.h. */
 
 /* ---------------------------------------------------------------------------------------------
  * MMAD
  *
  * ⚠ THE K TAIL IS FREE. `mp.k` is honoured exactly: lanes of A's last column block and rows of B's
- * last row block that lie beyond k DO NOT contribute. Measured on real Ascend 950PR (a targeted on-device measurement, K=100 =
- * 6 full fp16 blocks + 4 real lanes): filling BOTH pads with 64.0 leaves the result BIT-IDENTICAL
+ * last row block that lie beyond k DO NOT contribute. Measured on hardware (K=100 = 6 full
+ * fp16 blocks + 4 real lanes): filling BOTH pads with 64.0 leaves the result BIT-IDENTICAL
  * to a zero-filled pad, against an expected contamination of 12*64*64 = 49152 per element. So no
  * zero-fill discipline is needed on the K axis, and callers may leave pad lanes dirty.
  *
@@ -506,7 +485,7 @@ CH_BOTH uint32_t BtElems(uint32_t n)
 
 /* ⚠⚠ mp.m == 1 RETURNS GARBAGE. THE M AXIS HAS A FLOOR OF 2.
  *
- * Measured on real Ascend 950PR (a targeted on-device measurement, production shape K=96 N=256, random operands against a CPU
+ * Measured on hardware (production shape K=96 N=256, random operands against a CPU
  * oracle): at m=1 the shipped `mp.m = m` gives 251 of 256 elements wrong with deviations of O(2)
  * on outputs of O(0.5), while `mp.m = 2` over the SAME single valid row is exact to 2.4e-07. Every
  * other m measured -- 2, 3, 16, 64, 65 -- is correct untouched. So this is a degenerate case at
@@ -518,9 +497,9 @@ CH_BOTH uint32_t BtElems(uint32_t n)
  *
  * ⚠ This is worth more than its size suggests. BATCH 1 IS A COMMON INFERENCE-TIME SHAPE, the
  * backend, the failure is silent, and it hid behind a corpus in which every shape was 64. It also
- * hid from a targeted on-device measurement, which measured m=1 as CORRECT -- at K=16, N=32. One fp16 column block
+ * hid from an on-device probe, which measured m=1 as CORRECT -- at K=16, N=32. One fp16 column block
  * was not enough to expose it; the production K/N was. A tail probe has to run the real shape. */
-/* 2026-09-05: the floor-at-2 is REMOVED. The forward only ever calls this with m >= 2
+/* The floor-at-2 is REMOVED. The forward only ever calls this with m >= 2
  * (PickRowsPerBlock leaves >= 2 rows per cluster), so the floor only ever fired on the
  * GRAD's row-chunked dX rounds with mNow == 1 -- where "floor at 2" makes the Mmad read
  * a phantom second M row of stale L0A and the measured x_grad came back wrong on every
@@ -618,8 +597,8 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
  *
  * splitM=true sets dualDstCtl=0b01: the tile is split by M and each AIV receives its own half.
  *
- * ⚠ WHAT THE HARDWARE ACTUALLY DELIVERS AT ODD m, measured on real Ascend 950PR (a targeted on-device measurement, tagged
- * L0C so every element names its own logical row): each AIV gets CeilDiv(m, 2) rows, AIV k
+ * ⚠ WHAT THE HARDWARE ACTUALLY DELIVERS AT ODD m, measured on hardware with a
+ * tagged L0C (every element names its own logical row): each AIV gets CeilDiv(m, 2) rows, AIV k
  * starting at logical row k*CeilDiv(m,2). For odd m that means AIV0 gets ONE MORE REAL ROW than
  * AIV1, and AIV1's last delivered row is L0C PADDING carrying no valid data. `ch::DrainStripe`
  * encodes exactly this; the two must be read together. */
@@ -627,7 +606,7 @@ constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJ
 
 template <typename T>
 /* ⚠⚠ QUANT AND DUAL-DST ARE MUTUALLY EXCLUSIVE ON THE L0C->UB PATH (measured
- * as an AICORE_EXCEPTION on real Ascend 950PR; asserted in the toolchain's
+ * as an AICORE_EXCEPTION on device; asserted in the toolchain's
  * FixpipeL0cToUB: "Dual destination mode can be enabled only when normal DMA or
  * NZ2ND is enabled with any other Fixpipe functions bypassed").
  *
@@ -720,6 +699,35 @@ __aicore__ inline void DrainToF32(const AscendC::LocalTensor<float>& ub,
     AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
 }
 
+/* Ragged-M drain: IDENTICAL to DrainToF32 -- the Fixpipe srcStride is derived from
+ * the drain's OWN m (the MMAD deposits C[m, n] as ceil(m/16) COMPACT fractal rows;
+ * the instruction carries no C-tile pitch, so the parent allocation's larger
+ * fractal count is invisible to the deposit). A ragged last cluster therefore
+ * drains at CeilAlign(blockRows,16), NOT at the parent's CeilAlign(mBlk,16):
+ * walking the parent pitch reads fractals past the Mmad's deposit and delivers
+ * misaligned rows (measured: with a
+ * parent-pitch srcStride, tails whose mNow fractal count differs from the
+ * parent's fail -- B=683/684/685 (mNow 2*38..2*40 -> 80 rows vs parent 96) --
+ * while tails landing on the same count pass -- B=671/687/688). */
+__aicore__ inline void DrainToF32Ragged(const AscendC::LocalTensor<float>& ub,
+                                        const AscendC::LocalTensor<float>& l0c, uint32_t m,
+                                        uint32_t n, bool splitM)
+{
+    AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fp;
+    fp.nSize = n;
+    fp.srcStride = CeilAlign(m, CUBE_BLOCK);
+    fp.dstStride = n;
+    fp.subBlockId = false;
+    if (splitM) {
+        fp.mSize = CeilAlign(m, 2);
+        fp.dualDstCtl = 0b01;
+    } else {
+        fp.mSize = m;
+        fp.dualDstCtl = 0b00;
+    }
+    AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
+}
+
 /* ---------------------------------------------------------------------------------------------
  * RowStripe -- the rows of a shared tile that ONE AIV exclusively owns.
  *
@@ -746,19 +754,13 @@ struct RowStripe {
     uint32_t count;   // how many rows
 };
 
-/* Rows the drain hands to ONE AIV -- the ALLOCATION bound for that core's UB planes. Distinct
- * from `RowStripe::count`, which is how many of them carry real data: at odd m under splitM the
- * two differ by one for AIV1, and sizing a buffer by `count` would then under-allocate AIV0. */
-CH_BOTH uint32_t DrainRowsMax(uint32_t m, bool splitM)
-{
-    return splitM ? CeilDiv(m, 2) : m;
-}
+/* ch::DrainRowsMax moved to block_lstm_tiling.h (with the layouts it serves). */
 
 /* The stripe `DrainToUB` hands to this AIV. `splitM` MUST match the value passed to DrainToUB;
  * that is the whole point of getting the stripe from one place.
  *
- * ⚠⚠ THE ODD-m SPLIT IS CeilDiv, NOT m/2, AND WE SHIPPED m/2. Measured on real Ascend 950PR with a tagged
- * L0C (a targeted on-device measurement): Fixpipe gives each AIV CeilDiv(m,2) rows starting at k*CeilDiv(m,2). The
+ * ⚠⚠ THE ODD-m SPLIT IS CeilDiv, NOT m/2 (m/2 was the original, wrong choice). Measured on hardware with a tagged
+ * L0C: Fixpipe gives each AIV CeilDiv(m,2) rows starting at k*CeilDiv(m,2). The
  * old `count = m/2; base = sub*count` disagreed on 7 of 12 measured (m, aiv) pairs, and the
  * failures were silent:
  *     m=65   AIV1 held logical rows 33..64 but claimed base 32 -- EVERY row off by one, and row
@@ -794,7 +796,7 @@ using namespace ch;
 /* =============================================================================================
  * ODD-SHAPE GM ACCESS (Scheme A, all-MTE)
  *
- * The MTE rule, measured on real Ascend 950PR (see the probe series that closed this): a burst
+ * The MTE rule, measured on hardware (see the probe series that closed this): a burst
  * copy's GM START ADDRESS must be 32B-aligned; the LENGTH may be byte-granular; the UB side is
  * hardware-managed. Row-major GM tensors with H*esz % 32 != 0 (odd H fp32 / H%16 fp16) or odd I
  * therefore have UNALIGNED row bases that no per-row DataCopyPad can touch -- the crash was an
@@ -857,7 +859,7 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
      * alignment only at the tensor BASE, so a chunk reaching before 0 or past the end
      * would touch foreign memory. Head-clamping means the payload no longer starts at
      * `shift` inside the chunk -- recompute it from the actual chunk start.
-     * byteStart/tensorByteEnd are u64 (review RL-4/CS-1.1, 2026-09-16): a single
+     * byteStart/tensorByteEnd are u64: a single
      * operand past 4GB used to wrap in the u32 form and either read the wrong offset
      * or clamp to "already past end" and leave the row un-copied -- silent either way. */
     const uint64_t lo = byteStart & ~static_cast<uint64_t>(BLK - 1u);
@@ -1018,7 +1020,7 @@ namespace vh {
  * `Reg::` REGISTER path where dependencies are interlocked -- not evidence about these
  * buffer-to-buffer ops either way.)
  *
- * This exact chain was run on real Ascend 950PR at REP = 1,2,4,8,16,32, with and
+ * This exact chain was run on hardware at REP = 1,2,4,8,16,32, with and
  * without barriers: bad=0 everywhere, both ways, maxerr ~1.5e-07 (plain fp32 ULP). Because the
  * A2/A3 failure at REP=1 is DETERMINISTIC, a clean REP=1 here is evidence of a hardware interlock
  * rather than a lucky run.
@@ -1054,7 +1056,7 @@ __aicore__ inline void SigmoidVec(const AscendC::LocalTensor<T>& dst,
  * ⚠⚠ THE OBVIOUS FORMULA IS CATASTROPHICALLY WRONG NEAR ZERO, AND WE SHIPPED IT.
  * `(e^{2x} - 1)/(e^{2x} + 1)` subtracts two numbers that are both ~1 as x -> 0, so the numerator's
  * relative error is ~eps/(2x). Below |x| ~ 6e-8, `e^{2x}` rounds to exactly 1.0f and tanh returns
- * a HARD ZERO. Measured on real Ascend 950PR against a double-precision oracle: **1.67e7 ULP**.
+ * a HARD ZERO. Measured on hardware against a double-precision oracle: **1.67e7 ULP**.
  *
  * ⚠ AND `AscendC::Tanh` IS NOT AN ESCAPE. impl/adv_api/detail/math/tanh/tanh_3510_impl.h ships two
  * implementations and DEFAULTS TO THE BROKEN ONE:
@@ -1072,7 +1074,7 @@ __aicore__ inline void SigmoidVec(const AscendC::LocalTensor<T>& dst,
  * So: odd polynomial near zero (result is x*(1 + O(x^2)), so relative precision survives), exp
  * form away from it (no cancellation there -- the answer is not near zero), joined by a Select.
  * Coefficients are the vendor's own minimax set with their 0.55 cutoff: the numerics were already
- * solved in the devkit, just not wired to the default. Measured 2 ULP on real Ascend 950PR. */
+ * solved in the devkit, just not wired to the default. Measured 2 ULP on hardware. */
 template <typename T>
 __aicore__ inline void TanhVec(const AscendC::LocalTensor<T>& dst,
                                const AscendC::LocalTensor<T>& src,
@@ -1261,62 +1263,34 @@ __aicore__ inline void LstmGates(const AscendC::LocalTensor<T>& gi,
 }
 
 /* ---------------------------------------------------------------------------------------------
- * Recurrence feedback: UB -> L1, placing NZ column blocks BY HAND
+ * Recurrence feedback: UB -> L1, placing NZ column blocks BY HAND.
  *
- * ⚠⚠ NOT `DataCopy(l1, ub, Nd2NzParams)`. That overload builds a COMPACT NZ tile via
- * `TransND2NZ` into a stack buffer and then issues ONE flat contiguous burst
- * (dav_3510/kernel_operator_data_copy_impl.h:733-742), so its column-block stride is `nValue` and
- * `dstNzC0Stride` never reaches the addressing. It therefore cannot write into a column-block
- * SLICE of a larger NZ tile -- which is exactly what a feedback edge needs. It also asserts
- * `GetTPipePtr() != nullptr`, making it unusable in this no-TPipe style regardless.
+ * ⚠ NOT `DataCopy(l1, ub, Nd2NzParams)`: that overload builds a COMPACT NZ tile through
+ * a stack buffer and one flat burst, so its column-block stride is `nValue` and
+ * `dstNzC0Stride` never reaches the addressing -- it cannot write a column-block SLICE
+ * of a larger NZ tile, which is what a feedback edge needs. The flat overload goes
+ * straight to `CopyUbufToCbuf`, so the layout is ours to state; that is why NzLayout
+ * keeps `rowsAligned` separate from `rows`.
  *
- * The flat overload goes straight to `CopyUbufToCbuf` with no TPipe and no staging, so the layout
- * is ours to state. Same shape either way; only the OUTER stride differs -- compact tile vs slice
- * of a bigger tile, which is why NzLayout keeps `rowsAligned` separate from `rows`.
+ * `CopyUbufToCbuf` is ONE hardware instruction (MTE3, on-chip) ONLY under the SSBUF
+ * macros; without them the same source line silently becomes a GM round trip plus a
+ * cross-core RPC (see DataCopyUB2L1Impl's two branches).
  *
- * ⚠⚠ IS THIS A DIRECT HARDWARE PATH? Yes -- but ONLY because of the SSBUF macros.
- * `CopyUbufToCbuf` bottoms out in `copy_ubuf_to_cbuf`, a bare CCE intrinsic with no definition in
- * the devkit, i.e. ONE hardware instruction (MTE3, AIV-issued, on-chip, no GM). But
- * `DataCopyUB2L1Impl` (dav_3510/kernel_operator_data_copy_impl.h:579-615) has TWO branches behind
- * that same API:
- *
- *     #if KFC_C310_SSBUF == 1 || __MIX_CORE_AIC_RATION__ != 1
- *         CopyUbufToCbuf(...)                    // one instruction, on-chip
- *     #else
- *         GM_ADDR gm = GetKfcClient()->AllocUB(...);
- *         CopyUbufToGmAlignV2(gm, src, ...);     // UB -> GM
- *         ScmDataCopyND2NZMsg(dst, gm, ...);     // ... then RPC the AIC to do GM -> L1
- *     #endif
- *
- * We build with -D__MIX_CORE_AIC_RATION__=2, so we take the direct path. Drop the SSBUF macros
- * and this identical source line silently becomes a GM round trip plus a cross-core RPC. That is
- * a SECOND reason those macros are load-bearing, independent of IsSupportL0CToUB() -- and it is
- * what the macro's own description means by "data ub2l1" vs "data gm".
- *
- * PARAMETERS -- each has exactly one job, because conflating two of them is a real bug I shipped
- * once: passing the whole tile's layout made `srcCols` come out as K instead of H, so the loop ran
- * 6 column blocks instead of 4 with the wrong srcStride. Row 0 was right and every later row wrong.
- *
- *   dstTile       geometry of the WHOLE destination L1 tile (its c0 and its parent row stride)
+ * PARAMETERS -- each has exactly one job; conflating two is a real failure mode:
+ *   dstTile       geometry of the WHOLE destination L1 tile (c0 and parent row stride)
  *   srcCols       width of the SOURCE plane in UB -- NOT dstTile.cols
  *   dstColBlock0  first destination NZ column block to write
- *   stripe        the row range THIS core owns, and it must be the SAME stripe the drain handed
- *                 it (ch::DrainStripe). L1 has no write arbitration, so that identity is the only
- *                 thing keeping the two AIVs off each other's bytes.
+ *   stripe        the row range THIS core owns -- the SAME stripe the drain handed it.
+ *                 L1 has no write arbitration; that identity is the only thing keeping
+ *                 the two AIVs off each other's bytes.
  *
  * `src` is [stripe.count, srcCols] row-major in UB.
  *
- * ⚠⚠ `srcCols` MUST BE A MULTIPLE OF c0, AND THAT IS A HARDWARE CONSTRAINT, NOT A SHORTCUT.
- * `cp.srcStride` counts 32-BYTE BLOCKS, so the source plane's row pitch has to be a whole number
- * of them -- c0 elements is exactly 32 bytes, so pitch % c0 != 0 is not expressible at all. It
- * cannot be patched with a CeilDiv: a non-multiple pitch makes the stride wrong for EVERY row, not
- * just the last block, so row 0 comes out right and everything after it is garbage -- which is
- * precisely the signature of the srcCols/dstTile.cols conflation this signature was split to stop.
- *
- * The M axis has no such constraint (it is `blockCount`, an element count), which is the whole
- * reason the tail policy is asymmetric: BATCH is handled exactly in-kernel, while I and H are
- * padded to a multiple of c0 on the HOST. That costs at most 15 columns of a model constant and is
- * decided once at construction; see the tail contract in cube_helper.h.
+ * ⚠ `srcCols` MUST be a MULTIPLE OF c0: `cp.srcStride` counts 32-BYTE BLOCKS, and a
+ * non-multiple pitch makes the stride wrong for EVERY row (row 0 right, all later rows
+ * garbage). The M axis has no such constraint (an element count), which is why the tail
+ * policy is asymmetric: BATCH is handled exactly in-kernel, I and H are padded to a
+ * multiple of c0 on the host (see the tail contract in cube_helper.h).
  * ------------------------------------------------------------------------------------------- */
 template <typename T>
 __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1,
@@ -1362,39 +1336,12 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1,
 namespace sh {
 
 /* ---------------------------------------------------------------------------------------------
- * BATCH SCHEDULING (`__schedmode__` / `SetScheduleMode`) -- WHAT IT IS, AND WHY IT IS OFF HERE
- *
- * A reference note on another team's recurrent operator states that `ctx->SetScheduleMode(1)` is
- * REQUIRED, not an optimisation: a cross-core wait only holds if the AIC and its two AIVs are
- * dispatched as a BATCH, and without it the wait can be posted with nobody to answer it. Their
- * measurement: 3 hangs in 49 runs (~6%) without, 0 in 240 with -- concentrated on SMALL shapes,
- * where both AIVs reach the barrier at nearly the same moment.
- *
- * TWO SEPARATE LEVERS, AND ONLY ONE OF THEM EXISTS ON EACH PATH:
- *   op framework   `gert::TilingContext::SetScheduleMode(uint32_t)` -- tiling_context.h:226. It is
- *                  an OUTPUT SLOT of tiling, so it only exists when tiling runs.
- *   raw <<<>>>     `__schedmode__(N)` -- __clang_cce_defines.h:41, i.e.
- *                  `__attribute__((cce_schedule_mode(N)))`. There is no TilingContext on a raw
- *                  launch, so this attribute is the only lever there.
- *
- * ⚠ NOTHING ELSE IN THE TOOLKIT USES THE ATTRIBUTE -- a grep over the whole of $ASCEND_HOME_PATH
- * returns its own #define and nothing more. So its semantics are undocumented and unexercised.
- *
- * IT IS REAL, THOUGH. Measured: putting `__schedmode__(1)` on a `__global__ __mix__(1,2)` kernel
- * compiles clean and makes the object grow by 352 bytes, carrying `.ScheduleMode_<kernel>_mix_aic`
- * and `_mix_aiv` metadata that is absent without it.
- *
- * ⚠⚠ AND WE DO NOT SET IT, ANYWHERE. Measured on the BlockLstmV2 probe (a MIX(1,2) kernel whose
- * every timestep rides this exact handshake), three SMALL shapes x 60 runs x {with, without}:
- *
- *     4 8 16 32 / 5 1 16 32 / 1 8 16 64      0 hangs in all six cells, 360 runs total
- *
- * ⚠ READ THAT BOUND CORRECTLY. 0/60 excludes a ~6%-per-run rate (that would give 0 with
- * probability 0.94^60 ~ 2.4%). It says almost NOTHING about a rare one: those shapes ride roughly
- * 20 rounds per run, so 360 runs is ~7000 rounds, and the per-barrier hazard measured for the GRID
- * barrier (probes/gridbar: ~1.2e-5) would predict ~0.09 hangs over the whole experiment. "It
- * passed" is not "it does not need it" -- that is the reference note's own argument, and it applies
- * to this measurement too.
+ * BATCH SCHEDULING (`__schedmode__` / `SetScheduleMode`) is NOT set here. That lever
+ * dispatches an AIC and its two AIVs as a batch, so a cross-core wait always has both
+ * partners; the op-framework form is an output slot of tiling, the raw-launch form is
+ * the `__schedmode__(N)` attribute. This kernel relies on the per-cluster cube<->vector
+ * handshake; small-shape stress runs showed no hangs. If a rare hang ever appears,
+ * batching is the first lever to pull.
  * ------------------------------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------------------------------
@@ -1472,76 +1419,40 @@ __aicore__ inline void CubeWaitVec()
 }   // namespace sh
 
 /* fwd_loop_impl.h -- device half of the persistent LSTM FORWARD sweep, the mirror of
- * bwd_loop_impl.h. Same shape of file for the same reason: `<<<>>>` is bisheng-only sugar that
- * needs kernel and launcher in ONE translation unit, so the kernel lives in a header and each
- * caller supplies its own host half.
+ * bwd_loop_impl.h. Kernel and launcher share one translation unit, so the kernel lives in
+ * a header and each caller supplies its own host half.
  *
- * ⚠ Compile with -DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2. They assert AIC:AIV==2,
- * i.e. they are part of BEING a __mix__(1,2) kernel, not a tuning knob. Without them the L0C->UB
- * drain silently no-ops AND CopyUbufToCbuf degrades to a GM round trip plus a cross-core RPC --
- * both of which read as "the fusion bought nothing", not as an error.
+ * ⚠ Compile with -DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2. They assert
+ * AIC:AIV==2 -- part of BEING a __mix__(1,2) kernel, not a tuning knob. Without them the
+ * L0C->UB drain silently no-ops and CopyUbufToCbuf degrades to a GM round trip plus a
+ * cross-core RPC -- both read as "the fusion bought nothing", not as an error.
  *
- * WHY THIS EXISTS -- and it is the same argument as the backward's, run in the other direction.
- * -------------------------------------------------------------------------------------------
- * Measured device-time attribution of a whole fwd+bwd (T=32 B=64 I=128 H=128): the persistent
- * BACKWARD does more arithmetic than the forward and costs 176.7 us in ONE launch, while the
- * per-timestep forward costs ~248 us in 64 (an `addmm` plus a cell kernel per step). The only
- * structural difference between the two halves of that same profile is persistence.
+ * Design: W_hh^T resident in L1 for the whole sequence, c/h resident in UB, h_t drained
+ * L0C->UB then fed back UB->L1 without touching GM; 2T launches become 1. Legal because
+ * the recurrence is per-row independent (h_t[b] depends only on h_{t-1}[b]): batch rows
+ * are the only partitioning axis needing no cross-block barrier per timestep.
  *
- * So: W_hh^T resident in L1 for the whole sequence, c and h resident in UB, and h_t drained
- * L0C->UB then fed back UB->L1 without ever reaching GM. `2T` launches become 1.
+ * The input projection igates = x @ W_ih^T + b is ONE GEMM over all T and stays outside
+ * the kernel; both biases are folded into it by the caller (no BT, no bias tile).
  *
- * ⚠ It is only LEGAL to do this because the recurrence is per-row independent: h_t[b] depends only
- * on h_{t-1}[b], and W_hh is read-only and shared. No cross-block barrier is ever needed -- which
- * matters -- ⚠ an earlier note here called `AscendC::SyncAll()` a measured no-op under a raw
- * <<<>>> launch, which was WRONG (corrected in ../references/rnn-launch-economics.md: it is a real
- * grid barrier, ~0.30 us). The conclusion stands for a different reason: any other partitioning
- * would need one PER TIMESTEP, so its cost would scale with T. Batch rows
- * are therefore the ONLY legal partitioning axis, exactly as in the backward.
+ * History buffers are [T+1, B, H]: slot 0 holds h_0/c_0, slot t+1 holds h_t/c_t, so the
+ * backward's four tensors (y, h_prev, c_prev, c_cur) are contiguous slices -- no
+ * stack/cat/copy. `co = tanh(c_t)` is a separate [T, B, H] output with no slot 0, written
+ * only when wantCo (opt-in: the backward recomputes it).
  *
- * WHAT STAYS OUTSIDE, AND WHY
- * ---------------------------
- * The input projection `igates = x @ W_ih^T + b` is ONE GEMM over all T and is not part of the
- * recurrence; it stays a single aten call, and BOTH biases are folded into it by the caller so the
- * kernel never touches a bias (no BT, no bias tile).
+ * The GEMM is h[B,H] @ W_hh^T[H,4H]: M=B, K=H, N=4H. N is tiled by GATE (N=H) -- L0B
+ * cannot hold the whole 4H-wide B tile -- giving four [m,H] products, one per gate, each
+ * into its own L0C tile and UB plane. A is shared by all four gates, so SplitA is issued
+ * once per timestep.
  *
- * THE HISTORY BUFFERS ARE [T+1, B, H], AND THAT IS THE POINT OF THE SHAPE
- * ----------------------------------------------------------------------
- * Slot 0 holds h_0 / c_0 and slot t+1 holds h_t / c_t. The backward wants FOUR tensors --
- * y, h_prev, c_prev, c_cur -- and all four are then contiguous SLICES of these two:
- *     y = c_cur's sibling = hAll[1:]      h_prev = hAll[:-1]
- *     c_cur = cAll[1:]                    c_prev = cAll[:-1]
- * No `torch.stack`, no `cat`, no copy. In the profile this deletes the 22 us (T=32) / 85 us
- * (T=100) of `aclnnStack` outright -- a second saving, independent of the launch count.
+ * The operand is W_hh TRANSPOSED and the caller materialises it: CopyInNd2Nz cannot
+ * transpose (SplitB could absorb it, but that is a layout guess not worth making).
  *
- * `co = tanh(c_t)` is a SEPARATE [T, B, H] output with no slot 0 -- there is no co_{-1} -- and it is
- * written only when `wantCo`. Together with the four gate planes in `store` and h/c above, that is
- * all seven of TF BlockLSTM's per-timestep outputs. It is opt-in because this extension's own LSTM
- * does not want it: the backward recomputes tanh(c_t), and whether READING it beats recomputing is
- * a separate measurement, not something to presume by making the store unconditional.
- *
- * SHAPE, AND WHY N IS TILED BY GATE (the transpose of the backward's reason)
- * -------------------------------------------------------------------------
- * The GEMM is h[B, H] @ W_hh^T[H, 4H]: M=B, K=H, N=4H. At fp32 L0B would need H*4H*4 = 256 KB
- * against a 64 KB cap, so N is tiled, and the natural tile is ONE GATE (N=H): four independent
- * [m,H] products, one per gate, each into its own L0C tile and drained to its own UB plane. That
- * is strictly cheaper than the backward's K tiling -- A is the SAME for all four gates, so
- * `SplitA` is issued ONCE per timestep rather than four times -- and it hands the vector half four
- * separate gate planes, which is exactly the layout the elementwise epilogue wants.
- *
- * ⚠ THE OPERAND IS W_hh TRANSPOSED, AND THE CALLER MATERIALISES IT. Gate g of `hgates = h @ W_hh^T`
- * needs B[k][n] = W_hh[g*H+n][k], i.e. a COLUMN range of [H, 4H]. `CopyInNd2Nz` cannot transpose,
- * and whether `SplitB` (which does transpose, L1-NZ -> L0B-ZN) would absorb it is exactly the kind
- * of layout guess that yields plausible wrong numbers, so it is not guessed here. One
- * `w_hh.t().contiguous()` per layer per forward is 4H^2 elements -- about 1.5% of the work of ONE
- * of the T steps it replaces.
- *
- * SYNC (the AIV leads, as in the backward)
- * ----------------------------------------
+ * SYNC (the AIV leads):
  *   AIV   feed h_{t-1} to L1 -> VecSignalCube -> VecWaitCube -> read 4 gate planes from UB
  *   AIC   CubeWaitVec -> SplitA once, SplitB/Mmad x4 -> drain L0C->UB x4 -> CubeSignalVec
- * Both AIVs must set the V2C flag (it is a barrier, not a counter) and the cube consumes it once.
- * A subcore owning no rows still rides every round.
+ * Both AIVs must set the V2C flag (a barrier, not a counter); a subcore owning no rows
+ * still rides every round.
  */
 
 
@@ -1611,23 +1522,21 @@ __aicore__ inline void StoreGateX(const AscendC::LocalTensor<float>& src,
     }
 }
 
-/* The L1 A-tile, [mBlk, H] NZ, compact -- so `rowsAligned` is its own aligned row count.
- * ⚠ H must be a multiple of C0F or the feedback's column blocks do not line up. */
-template <typename T>
-__aicore__ inline NzLayout ATileLayout(const Layout& L)
-{
-    return NzLayout(L.m, L.hid, DtypeTraits<T>::C0F, L.m);
-}
+/* ATileLayout retired: the A-tile NZ layout is precomputed as fwd::Layout::aLay
+ * (TilingFunc fills it; c0 is dtype-dependent and rides with the layout). */
 
 /* ---------------------------------------------------------------------------------------------
  * Cube half
  * ------------------------------------------------------------------------------------------- */
 template <typename T>
-__aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
+__aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, uint32_t blockBase, const Layout& L)
 {
     AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.aElems);
     AscendC::LocalTensor<T> a2(AscendC::TPosition::A2, 0, L.aElems);
     AscendC::LocalTensor<T> b2(AscendC::TPosition::B2, 0, L.bElems);
+    /* Ragged batch: clamp the recurrence M to this cluster's actual rows. SplitA keeps L.m
+     * (the PARENT L1 tile's row stride); only the Mmad/drain extents shrink. */
+    const uint32_t blockRows = (blockBase + L.m <= L.mAll) ? L.m : (L.mAll - blockBase);
 
     /* Hoisted out of the timestep loop: W_hh^T reaches L1 once for the whole sequence. This is the
      * entire point of the kernel being persistent. Gate g is the column range [g*H, (g+1)*H) of
@@ -1657,16 +1566,16 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
             }
             ch::SplitB<T>(b2, b1, L.hid, L.n);
             sh::WaitMte1ToM();
-            ch::MmadPlain(c, a2, b2, L.m, L.n, L.hid);
+            ch::MmadPlain(c, a2, b2, blockRows, L.n, L.hid);
             if constexpr (sizeof(T) == 2) {
                 /* second capture: consume the lo blocks into the SAME L0C. The barrier
                  * is load-bearing: the lo SplitA rewrites a2 on MTE1 while the hi Mmad
                  * reads it on the M pipe. */
                 AscendC::PipeBarrier<PIPE_ALL>();
-                const NzLayout aLay2 = ATileLayout<T>(L);
+                const NzLayout& aLay2 = L.aLay;
                 ch::SplitA<T>(a2, a1[aLay2.ColBlock(L.hid / DtypeTraits<T>::C0F)], L.m, L.hid);
                 sh::WaitMte1ToM();
-                ch::MmadAccum(c, a2, b2, L.m, L.n, L.hid);
+                ch::MmadAccum(c, a2, b2, blockRows, L.n, L.hid);
             }
             /* ⚠ The next gate reuses L0B (and fp16 reuses a2), so its MTE1 loads must
              * not overtake this Mmad's reads. Without this the last gate silently wins
@@ -1678,7 +1587,7 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<float> c(AscendC::TPosition::CO1, L.cOff[g], L.cElems);
             AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.cub[g], L.plane);
-            ch::DrainToF32(cUB, c, L.m, L.n, SPLIT);
+            ch::DrainToF32Ragged(cUB, c, blockRows, L.n, SPLIT);
         }
         /* The signal must not pass while FIX drains are still in flight: it would
          * release the AIVs to read VECOUT planes the Fixpipe has not landed yet. */
@@ -1740,7 +1649,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     const uint32_t gRow = blockBase + stripe.base;    // GLOBAL row this AIV starts at
     const uint32_t rowOff = gRow * L.hid;             // padded WS row stride
     const uint32_t rowOffReal = gRow * hidReal;       // REAL GM row stride
-    const NzLayout aLay = ATileLayout<T>(L);
+    const NzLayout& aLay = L.aLay;
 
     AscendC::LocalTensor<float> wciUB(AscendC::TPosition::VECCALC, L.wci, L.hid);
     AscendC::LocalTensor<float> wcfUB(AscendC::TPosition::VECCALC, L.wcf, L.hid);
@@ -1942,7 +1851,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         sh::VecWaitCube();
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        /* u64 (review RL-9, 2026-09-16): plane offsets are element products
+        /* u64: plane offsets are element products
          * T*B*GATES*padH that exceed 2^32 elements on large-B/H shapes. */
         const uint64_t sOff = static_cast<uint64_t>(t) * L.mAll * GATES * L.hid
                             + static_cast<uint64_t>(gRow) * GATES * L.hid;   // igates / store, step t
@@ -2325,7 +2234,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             if (nr <= 0) {
                 break;
             }
-            /* ⚠ ROW-BASE alignment criterion (review API-3, 2026-09-15): the GM
+            /* ⚠ ROW-BASE alignment criterion: the GM
              * burst start is gRowReal*esz + n0*esz. n0*esz is 32B-aligned (hSlab
              * is a c0 multiple), so alignment is decided by the ROW PITCH
              * hidReal -- an odd hidReal drifts every row off 32B, and the old
@@ -2809,10 +2718,8 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
  *
  *     igates[t, r, :] = x[t, r, :] @ w[0:I, :] + b            for the rows THIS cluster owns
  *
- * This is the FIRST of the four batched GEMMs that a pure C ABI has to own: with no torch and no
- * aclnn there is nothing to call. Its acceptance criterion is PARITY with the aten matmul it
- * replaces, not speed -- we are trading a heavily exercised vendor kernel for new surface of our
- * own, and anything short of parity is a net loss.
+ * The first of the batched GEMMs the kernel owns. Its acceptance criterion is PARITY
+ * with the matmul it replaces, not speed.
  *
  * ⚠⚠ PARTITIONED ON BATCH ROWS, LIKE THE RECURRENCE, AND FOR THE SAME REASON. Each cluster
  * projects exactly the rows it will then recur over, so phase B never reads another cluster's
@@ -2835,48 +2742,8 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
 
 namespace proj {
 
-/* On-chip layout for one projection chunk. Same discipline as fwd::Layout: both cores build it
- * from the same scalars, which is how they agree on every address without exchanging any.
- * ⚠ inSize/hid here are the PADDED extents (padI/padH): every NZ tile on chip runs in padded
- * units. The REAL extents are carried separately by CubeProject (iReal/hReal) for the GM-side
- * reads of x/w/b, which keep the true strides and zero-fill the pad columns. */
-struct Layout {
-    uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
-    uint32_t m;                       // rows in one chunk = tChunk * mBlk
-    uint32_t a1Elems, bElems, cElems;
-    uint32_t rowsMax, plane;
-    uint32_t bOff, biasL1Off, btOff;  // L1 / BT offsets
-    uint32_t cubOff;                  // UB
-    uint32_t l1Bytes, ubBytes;
-
-    __aicore__ inline Layout(uint32_t mBlkIn, uint32_t tcIn, uint32_t kcIn, uint32_t iIn,
-                             uint32_t hIn, uint32_t bIn, uint32_t tIn,
-                             uint32_t dtypeSize = sizeof(float))
-        : mBlk(mBlkIn), tChunk(tcIn), kChunk(kcIn), inSize(iIn), hid(hIn), batch(bIn), steps(tIn),
-          m(tcIn * mBlkIn)
-    {
-        const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-        a1Elems = CeilDiv(inSize, c0) * CeilAlign(m, CUBE_BLOCK) * c0;   // [m, I]
-        bElems = CeilDiv(hid, c0) * CeilAlign(kChunk, CUBE_BLOCK) * c0;  // [kChunk, H]
-        cElems = CeilAlign(m, CUBE_BLOCK) * CeilAlign(hid, CUBE_BLOCK);
-        rowsMax = ch::DrainRowsMax(m, fwd::SPLIT);
-        plane = rowsMax * hid;
-
-        Bump l1;
-        l1.Take(a1Elems * dtypeSize);                    // A tile at offset 0
-        bOff = l1.Take(bElems * dtypeSize);
-        biasL1Off = l1.Take(BtElems(hid) * dtypeSize);
-        l1Bytes = l1.cur;
-
-        Bump bt;
-        btOff = bt.TakeT<float>(BtElems(hid));
-
-        Bump ub;
-        cubOff = ub.Take(plane * 4);   // drain destination is ALWAYS fp32 (DrainToF32):
-                                       // igates live in an fp32 workspace region
-        ubBytes = ub.cur;
-    }
-};
+/* proj::Layout moved to block_lstm_tiling.h (shared host/kernel truth;
+ * TilingFunc precomputes it into TilingData::projL). */
 
 /* Cube half. `xGM`/`wGM` here are the PADDED workspace copies laid out [T, B, padI] and
  * [padI+padH, 4*padH] (see PadInputsToWs in block_lstm.cpp): every extent is a multiple of
@@ -2900,15 +2767,23 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<T> xGM,
     const uint32_t nChunk = CeilDiv(L.steps, L.tChunk);
     const uint32_t kBlocks = L.inSize / L.kChunk;
     const uint32_t gw = fwd::GATES * L.hid;            // row stride of w, in elements
+    /* Ragged batch: the last cluster owns fewer than L.mBlk rows. The cube half runs at
+     * the PARENT extents (mNow = tc*mBlk, MMAD m = parent): a shrunken m corrupts the
+     * tail cluster's gate projection ( bisect: B=683/684/685 fail
+     * with mNow = tc*blockRows, pass at parent -- with the srcStride ruled out as the
+     * variable). The fill writes ONLY the real rows (no OOB x reads); the stale phantom
+     * A rows produce garbage C rows that the vector half's scatter guard
+     * (r >= blockRows) never reads. */
+    const uint32_t blockRows = (blockBase + L.mBlk <= L.batch) ? L.mBlk : (L.batch - blockBase);
 
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
         const uint32_t tc = (t0 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t0);
-        const uint32_t mNow = tc * L.mBlk;
+        const uint32_t mNow = tc * L.mBlk;   /* parent extent: the MMAD/drain run at the PARENT M (proven geometry); a shrunken m corrupts the tail cluster's drain ( */
 
         /* A tile: one CopyInNd2Nz per batch row, laying that row's `tc` timesteps contiguously at
          * NZ row offset r*tChunk. Consecutive timesteps of one row are B*I apart in x. */
-        for (uint32_t r = 0; r < L.mBlk; ++r) {
+        for (uint32_t r = 0; r < blockRows; ++r) {   /* real rows only: phantom A rows stay stale, their C rows are never scattered */
             /* ⚠ THE OFFSET IS IN ELEMENTS, AND ONE NZ ROW IS c0 OF THEM. Inside a C0 block, row i
              * sits at i*c0 -- which is why NzLayout::ColBlock multiplies by c0 as well.
              * Writing r*tChunk here (a ROW count used as an ELEMENT offset) overlaps every batch
@@ -2956,7 +2831,7 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<T> xGM,
             if (!(ci == 0 && g == 0)) {
                 sh::CubeWaitVec();
             }
-            ch::DrainToF32(cub, c, mNow, L.hid, fwd::SPLIT);
+            ch::DrainToF32Ragged(cub, c, mNow, L.hid, fwd::SPLIT);
             sh::CubeSignalVec();
         }
     }
@@ -2971,11 +2846,12 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
 
     const uint32_t nChunk = CeilDiv(L.steps, L.tChunk);
     const uint32_t gw = fwd::GATES * L.hid;
+    const uint32_t blockRows = (blockBase + L.mBlk <= L.batch) ? L.mBlk : (L.batch - blockBase);
 
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
         const uint32_t tc = (t0 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t0);
-        const uint32_t mNow = tc * L.mBlk;
+        const uint32_t mNow = tc * L.mBlk;   /* parent stripe matches the parent drain (see CubeProject) */
         const ch::RowStripe stripe = ch::DrainStripe(mNow, fwd::SPLIT, AscendC::GetSubBlockIdx());
 
         for (uint32_t g = 0; g < fwd::GATES; ++g) {
@@ -2987,7 +2863,7 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
                 const uint32_t row = stripe.base + i;         // (r, t) flattened, r-major
                 const uint32_t r = row / L.tChunk;
                 const uint32_t t = row % L.tChunk;
-                if (t >= tc || r >= L.mBlk) {
+                if (t >= tc || r >= blockRows) {
                     continue;                                 // L0C padding at odd m
                 }
                 AscendC::DataCopy(igGM[(static_cast<uint64_t>(t0 + t) * L.batch + blockBase + r) * gw + g * L.hid],
@@ -3050,51 +2926,7 @@ __aicore__ inline void VectorBoundary()
  *   One signal per (t, r0, ns) drain round, both AIVs ride every round.
  * - Sources: xDirect ? user x (rows already padI-wide, 32B-aligned) : ws padX. Same
  *   for w (per-gate column offset g*padH inside a 4*padH row) and b. */
-struct WaveLayout {
-    uint32_t mWave, kTile, nTile, inSize, hid;
-    uint32_t mAl;          // CeilAlign(mWave, 16): the A/B/L0C tile row pitch
-    uint32_t nAl;          // CeilAlign(nTile, 16)
-    uint32_t aElems, bElems, cElems;
-    uint32_t b1Off, biasOff, l1Bytes;
-    uint32_t btOffArr[4];       // C2: per-gate BT slots
-    uint32_t cubOff[fwd::GATES];  // ONE drain plane PER GATE -- four gates drain before
-                                  // the round's single signal, so a shared plane would
-                                  // leave all four reads returning gate 3's data
-                                  // (v1.0's cub[g] rule)
-    uint32_t cubBytes, ubBytes;
-
-    __aicore__ inline WaveLayout(uint32_t mw, uint32_t kt, uint32_t nt, uint32_t iIn,
-                                 uint32_t hIn, uint32_t dtypeSize)
-        : mWave(mw), kTile(kt), nTile(nt), inSize(iIn), hid(hIn),
-          mAl(ch::CeilAlign(mw, ch::CUBE_BLOCK)), nAl(ch::CeilAlign(nt, ch::CUBE_BLOCK))
-    {
-        const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-        aElems = ch::CeilDiv(kt, c0) * mAl * c0;
-        bElems = ch::CeilDiv(nt, c0) * ch::CeilAlign(kt, ch::CUBE_BLOCK) * c0;
-        cElems = mAl * nAl;
-        b1Off = aElems;
-        biasOff = b1Off + bElems;
-        /* FOUR C2 BT slots (fractal-aligned), one per gate. A single shared slot
-         * with a lazy per-gate reload produced hi-half bias bleed between gates
-         * (measured, x=0 isolation: gate g's columns 16-31 carried gate g+2's LOW
-         * half -- deterministic, fences changed nothing). The 4-operand Mmad takes
-         * the table address from the tensor, so per-gate slots need no protocol
-         * change. BtElems is already C0/fractal-aligned; 4x is a few hundred bytes. */
-        uint32_t btOffG = 0;
-        for (uint32_t g = 0; g < 4; ++g) {
-            btOffArr[g] = btOffG;
-            btOffG += ch::CeilAlign(ch::BtElems(nt) * 4, ch::C0_BYTES);
-        }
-        l1Bytes = (aElems + bElems) * dtypeSize + ch::CeilAlign(4 * nt * dtypeSize, ch::C0_BYTES);
-        /* UB: FOUR drain planes (one per gate), rowsMax * nTile fp32 each. */
-        const uint32_t rowsMax = ch::DrainRowsMax(mw, fwd::SPLIT);
-        cubBytes = ch::CeilAlign(rowsMax * nt * 4, ch::C0_BYTES);
-        for (uint32_t g = 0; g < fwd::GATES; ++g) {
-            cubOff[g] = g * cubBytes;
-        }
-        ubBytes = 4 * cubBytes;
-    }
-};
+/* proj::WaveLayout moved to block_lstm_tiling.h (TilingData::waveL). */
 
 template <typename T>
 __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
@@ -3150,7 +2982,7 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
             if (mReal == 0) {
                 break;
             }
-            /* ⚠ TAIL m==1 GUARD (review PERF-7, 2026-09-15): Mmad with mp.m == 1
+            /* ⚠ TAIL m==1 GUARD: Mmad with mp.m == 1
              * RETURNS GARBAGE (measured 251/256 elements wrong, impl.h MmadM note)
              * and a 1-row Nd2Nz fractal copy is "not a validated configuration"
              * (impl.h 2151-2159). mWave does not have to divide mBlk, so a
@@ -3176,7 +3008,7 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
                  * rides inside (g, kb) redundantly; correctness first. */
                 for (uint32_t g = 0; g < fwd::GATES; ++g) {
                 for (uint32_t kb = 0; kb < kBlocks; ++kb) {
-                    /* BISECT-E: conservative fence at every kb boundary -- the wave
+                    /* : conservative fence at every kb boundary -- the wave
                      * path corrupts data non-deterministically at padI >= 4096 and the
                      * suspect is an M/MTE1/MTE2 ordering hole around the A-block
                      * reload. Fence everything until the culprit is pinned. */

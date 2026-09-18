@@ -10,11 +10,10 @@
  * V1+V2 unified via gate_order attribute: "icfo" (V1) / "ifco" (V2).
  * Supports peephole, forget_bias, cell_clip.
  *
- * ⚠ SINGLE TU, TWO DTYPES, RUNTIME DISPATCH -- the layer_norm_v3 / dynamic_rnn style.
- * The dtype rides in TilingData::isFp16 (NOT the tiling key: the binary pipeline
- * compiles both dtype variants through one wrapper, so a dtype-dependent key would
- * stamp the wrong symbols); this entry decodes it and instantiates
- * block_lstm_impl<T> exactly once per dtype.
+ * ⚠ ONE DTYPE PER BINARY, COMPILE-TIME -- the scatter_max_with_argmax style. The
+ * binary pipeline builds one .o per dtype variant and injects each variant's input
+ * types as DTYPE_<NAME> defines (DTYPE_X = float / half); this entry instantiates
+ * block_lstm_impl<DTYPE_X> exactly once. No runtime dtype in TilingData.
  *
  * ⚠ WORKSPACE OFFSETS ARE BYTES, and the igates region is ALWAYS fp32 (no fp16
  * round-trip of the x-side pre-activations). See TilingFunc.
@@ -95,21 +94,23 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
     const uint32_t stageDst = rgnDst;
     for (uint32_t t = sub; t < Tsteps; t += 2) {
         for (uint32_t r = r0; r < r1; ++r) {
-            if (oddI) {
-                odda::ReadRowUnaligned<T>(xGM, static_cast<uint64_t>(t) * B * r * 0 + static_cast<uint64_t>(t * B + r) * I * sizeof(T),
-                                          I, xTensEnd, stage[stageDst],
-                                          stage[rgnChunk],
-                                          stage[stageZero]);
-            } else {
-                AscendC::DataCopyExtParams pe;
-                pe.blockCount = 1;
-                pe.blockLen = I * sizeof(T);      // REAL row length, bytes
-                pe.srcStride = 0;
-                pe.dstStride = 0;
-                AscendC::DataCopyPad(stage, xGM[(size_t)(t * B + r) * I], pe,
-                                     AscendC::DataCopyPadExtParams<T>(true, 0, 0,
-                                                                     static_cast<T>(0)));
-                AscendC::PipeBarrier<PIPE_ALL>();
+            if (I > 0) {   /* I == 0: skip the empty read; the tail-zero below fills padI */
+                if (oddI) {
+                    odda::ReadRowUnaligned<T>(xGM, static_cast<uint64_t>(t) * B * r * 0 + static_cast<uint64_t>(t * B + r) * I * sizeof(T),
+                                              I, xTensEnd, stage[stageDst],
+                                              stage[rgnChunk],
+                                              stage[stageZero]);
+                } else {
+                    AscendC::DataCopyExtParams pe;
+                    pe.blockCount = 1;
+                    pe.blockLen = I * sizeof(T);      // REAL row length, bytes
+                    pe.srcStride = 0;
+                    pe.dstStride = 0;
+                    AscendC::DataCopyPad(stage, xGM[(size_t)(t * B + r) * I], pe,
+                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0,
+                                                                         static_cast<T>(0)));
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
             }
             const uint32_t rowBase = oddI ? stageDst : 0;
             if (padI > I) {
@@ -226,7 +227,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
              * end of UB -- the old scheme buffered the whole [4H] tensor and repacked
              * into rows at rgnZero+g*padH, whose write END (12*padH+32 elements) went
              * 2KB past the 256KB physical UB at padH=5464 (measured NO_OUTPUT at
-             * H=5457 odd, 2026-09-05). Per-gate staging peaks at ~2*padH elements. */
+             * H=5457 odd). Per-gate staging peaks at ~2*padH elements. */
             AscendC::GlobalTensor<T> padBGM;
             padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
             const uint32_t bDst = ch::CeilAlign(H + 16, al);      // dst row, past the chunk
@@ -287,7 +288,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
      * UB (the 248KB CAP_UB is the design cap) at H > 5461 -- H=5456 ends at 261,888
      * and PASSES, H=5504 ends at 264,192 and TRAPS, with everything else (tiles,
      * rounds, data paths, phases, tensor sources) held identical -- the measured
-     * 2026-09-04 boundary. Offset 0 is dead after SyncAll (every phase's buffers
+     * boundary. Offset 0 is dead after SyncAll (every phase's buffers
      * are done), so the staging sits at the UB base where 4*H fits to H=65536. */
     AscendC::LocalTensor<T> buf(AscendC::TPosition::VECCALC, 0, L.plane);
 
@@ -318,7 +319,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             /* ⚠ v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old
              * [rowsMax, hid] image grew with BOTH mBlk and H (256*H fp32 at B=16384,
              * 3.7MB at H=3584) and overflowed the 256KB physical UB long before any
-             * recurrence tile did (measured 2026-09-04, H=5504: 48*H bytes of
+             * recurrence tile did (measured, H=5504: 48*H bytes of
              * address went 2KB past the wall). Chunk rows so the stage stays under
              * ~160KB whatever the shape. */
             const uint32_t rowsMax2 = (L.plane / L.hid > 0) ? (L.plane / L.hid) : 1;
@@ -419,7 +420,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             if (live) {
                 /* cAll is fp32: fp16 outputs widen through a float row staging
                  * placed just past buf's ACTUAL live range. Review CS-3.2
-                 * (2026-09-15): this slow path only uses buf[0, hid) as a row
+                 * (): this slow path only uses buf[0, hid) as a row
                  * buffer, and the old offset L.plane*sizeof(T) (full mBlk
                  * plane) had no upper bound -- B=4096/H=2048/fp16 already put
                  * bufF past the 256KB physical UB. VectorLoop is done (past
@@ -463,8 +464,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
         return;
     }
 
-    /* ODD-H: global segment scatter. u64 byte math (review RL-9/CS-1.1,
-     * 2026-09-16): an output plane past 4GB wrapped in u32 and silently
+    /* ODD-H: global segment scatter. u64 byte math: an output plane past 4GB wrapped in u32 and silently
      * dropped its tail segments. */
     const uint64_t rowB = static_cast<uint64_t>(hidReal) * esz;
     const uint64_t totalB = static_cast<uint64_t>(rowsAll) * rowB;
@@ -560,6 +560,8 @@ __aicore__ inline void block_lstm_impl(
     if (blockBase >= B) {
         return;
     }
+    /* Ragged batch: this cluster owns the smaller of mBlk and B - blockBase rows. */
+    const uint32_t blockRows = (blockBase + mBlk <= B) ? mBlk : (B - blockBase);
 
     /* Workspace offsets are BYTES (see TilingFunc); igates is ALWAYS fp32. */
     __gm__ uint8_t* ws = (__gm__ uint8_t*)workspace;
@@ -590,16 +592,14 @@ __aicore__ inline void block_lstm_impl(
     oCo.SetGlobalBuffer((__gm__ T*)out_co);
     oH.SetGlobalBuffer((__gm__ T*)out_h);
 
-    const proj::Layout PL(mBlk, tdp.tChunk, tdp.kChunk, padI, padH, B, Tsteps, sizeof(T));
-    const fwd::Layout L(B, padH, Tsteps, mBlk, sizeof(T));
-    /* SlabLayout ctor takes the CHUNK row count (rowChunkB) -- under tiledB the
-     * recurrence runs in row chunks of rowChunkB and the loop body iterates chunks
-     * around a per-chunk layout. Under !tiledB the field is 0 and SL is unused. */
-    /* ⚠ mAll = B: the slab loop's GM addressing strides by the FULL batch per
-     * timestep (see VectorLoopSlab's sOff/oOff note). */
-    const fwd::SlabLayout SL(tdp.tiledB ? tdp.rowChunkB : mBlk, padH, Tsteps,
-                             tdp.tiledB ? tdp.hSlabB : padH,
-                             tdp.tiledB ? tdp.kTileB : padH, sizeof(T), B);
+    /* On-chip layouts are PRECOMPUTED by TilingFunc into the tiling blob. The kernel reads the
+     * same structs both sides filled once; only the per-core views (blockBase,
+     * blockRows, RowStripe) are still derived here. */
+    const proj::Layout& PL = tdp.projL;
+    const fwd::Layout& L = tdp.fwdL;
+    /* ⚠ SL's mAll = B: the slab loop's GM addressing strides by the FULL batch per
+     * timestep (see VectorLoopSlab's sOff/oOff note); valid when tiledB, else unread. */
+    const fwd::SlabLayout& SL = tdp.slabL;
 
     if ASCEND_IS_AIV {
         /* Phase 0: restage x/w/b into padded workspace copies -- ONLY where padding is
@@ -642,7 +642,7 @@ __aicore__ inline void block_lstm_impl(
             proj::CubeProject(xSrc, wSrc, bSrc, blockBase, PL);
             proj::CubeBoundary();
         } else {
-            proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
+            const proj::WaveLayout& WL = tdp.waveL;
             proj::CubeProjectWaves(xSrc, wSrc, bSrc, blockBase, B, Tsteps, mBlk, WL);
             proj::CubeBoundary();
         }
@@ -656,7 +656,7 @@ __aicore__ inline void block_lstm_impl(
                                    (size_t)padI * fwd::GATES * padH * sizeof(T)));
         }
         if (!tdp.tiledB) {
-            fwd::CubeLoop(wHhT, L);
+            fwd::CubeLoop(wHhT, blockBase, L);
         } else {
             /* v1.2: the slab loop's A side reads h_{t-1} from the hAll WS plane (slot
              * t) -- no L1 feedback tile. hAllGM is the [T+1, B, padH] view the vector
@@ -699,7 +699,7 @@ __aicore__ inline void block_lstm_impl(
             proj::VectorProject(igGM, blockBase, PL);
             proj::VectorBoundary();
         } else {
-            proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
+            const proj::WaveLayout& WL = tdp.waveL;
             proj::VectorProjectWaves(igGM, blockBase, B, Tsteps, mBlk, WL);
             proj::VectorBoundary();
         }
@@ -708,8 +708,17 @@ __aicore__ inline void block_lstm_impl(
         /* ⚠ slab mode needs the CHUNK-relative stripe (SL.m = rowChunkB), not the
          * cluster's full mBlk: the slab planes are [rowChunkB, ...] and a full-mBlk
          * stripe would read past every plane (timeout/trap on device). */
+        /* ⚠ RESIDENT mode needs the RAGGED stripe (blockRows), not the parent L.m:
+         * CubeLoop's drain hands out DrainStripe(blockRows) halves (mSize follows the
+         * real row count), so the vector stripe MUST be derived from the same value.
+         * A parent-L.m stripe reads past each drain half -- AIV1's rows land on the
+         * wrong drain rows (a CeilDiv skew, 3 rows at B=683's 38-row tail) and AIV0
+         * consumes stale rows, and the trailing phantom rows store PAST the batch
+         * extent into neighbouring tensors (measured: B=683/684/685 rows
+         * 664-682 corrupted + workspace overruns leaking cell-state values into the
+         * gate outputs at batch 0-4). */
         const ch::RowStripe stripe = ch::DrainStripe(
-            tdp.tiledB ? SL.m : L.m, fwd::SPLIT,
+            tdp.tiledB ? SL.m : blockRows, fwd::SPLIT,
             AscendC::GetSubBlockIdx());
         if (!tdp.tiledB) {
             fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM,
@@ -720,7 +729,19 @@ __aicore__ inline void block_lstm_impl(
                                 storeGM, oCo, 1, SL, mBlk, wciGM, wcfGM, wcoGM,
                                 tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
         }
+        /* Flush the phase-B output WS planes so the cross-cluster ScatterPlanes can read
+         * OTHER clusters' rows from GM (a bare SyncAll is a barrier, not a cache flush). */
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
         AscendC::PipeBarrier<PIPE_ALL>();
+        if (cluster == 0 && AscendC::GetSubBlockIdx() == 0) {
+            AscendC::GlobalTensor<T> smHead = storeGM;
+            AscendC::GlobalTensor<float> igHead = igGM;
+            AscendC::DumpTensor<T>(smHead, 0, 4 * L.hid * 3);
+            AscendC::DumpTensor<float>(igHead, 0, 4 * L.hid * 3);
+        }
         AscendC::SyncAll<true>();
         const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
         const uint32_t workers = tdp.blockDim * 2;
@@ -740,15 +761,9 @@ extern "C" __global__ __aicore__ void block_lstm(
     GET_TILING_DATA_WITH_STRUCT(BlockLstmTilingData, tdp, tiling);
     AscendC::InitSocState();
 
-    /* The dtype rides in TilingData::isFp16 (NOT the tiling key). This dispatch is the
-     * ONLY dtype decision point; both template instantiations live in this single TU. */
-    if (tdp.isFp16 != 0) {
-        block_lstm_impl<half>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
-                              out_i, out_cs, out_f, out_o, out_ci, out_co, out_h,
-                              workspace, tiling);
-    } else {
-        block_lstm_impl<float>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
-                               out_i, out_cs, out_f, out_o, out_ci, out_co, out_h,
-                               workspace, tiling);
-    }
+    /* Compile-time dtype: the binary pipeline injects DTYPE_X per variant
+     *. */
+    block_lstm_impl<DTYPE_X>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+                             out_i, out_cs, out_f, out_o, out_ci, out_co, out_h,
+                             workspace, tiling);
 }

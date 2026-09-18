@@ -17,7 +17,7 @@ static ge::graphStatus InferDataTypeBlockLstm(gert::InferDataTypeContext* contex
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBlockLstm");
 
-    /* Strict dtype uniformity (interface contract, 2026-09-15 decision): all
+    /* Strict dtype uniformity (interface contract decision): all
      * float operands (x..b, indices 1..8) must share x's dtype. GE would
      * otherwise silently insert an implicit Cast (measured: w=fp16 + x=fp32
      * ran through with numerics matching the casted reference) -- the

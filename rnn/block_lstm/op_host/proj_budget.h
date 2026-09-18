@@ -108,12 +108,17 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, uint32_t dtypeSize = 4)
 {
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-    if (H == 0 || mBlk == 0 || B % mBlk != 0) {
+    /* NOTE: the historical B % mBlk != 0 gate is gone -- the batch split is now
+     * ragged (RaggedSplit, ceil rows per core). The Layout here is always built
+     * from the FULL mBlk (chunked rows per cluster); the last core's ragged
+     * remainder only shrinks the compute extent, never the UB/L1 budget, so the
+     * full-mBlk budget check stays conservative and safe. */
+    if (H == 0 || mBlk == 0) {
         return false;
     }
     /* H is the PADDED extent here (caller passes padH). The Layout math itself is
      * CeilDiv-based and needs no gate. */
-    const fwd::Layout L(B, H, T, mBlk, dtypeSize);
+    const fwd::Layout L = fwd::MakeLayout(B, H, T, mBlk, dtypeSize);
     return L.aElems * dtypeSize <= ch::CAP_L0A && L.bElems * dtypeSize <= ch::CAP_L0B &&
            L.cElems * dtypeSize <= ch::CAP_L0C && L.l1Bytes <= ch::CAP_L1 &&
            L.ubBytes <= ch::CAP_UB;
@@ -147,7 +152,7 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
     }
     /* N slab from padH DOWN: the first (widest) slab that yields a feasible (m, k) wins --
      * fewest slabs means fewest drain rounds.
-     * ⚠ nt TOP AT 64 (isolation-verified envelope, 2026-09-03): wave is clean iff
+     * ⚠ nt TOP AT 64 (isolation-verified envelope): wave is clean iff
      * (r0 == 1, any nt <= 64, ns <= 2) or (r0 >= 2, nt <= 32, ns == 1). Traps:
      * r0>=2 x (ns>=2 or nt>32); m=256 x nt>32; nt=96 at m=128. The NS-INTERACTION
      * GUARD in block_lstm_tiling.cpp enforces the r0>=2 arm; this cap keeps the
@@ -218,7 +223,7 @@ inline bool RecurrenceSlabFits(uint32_t mC, uint32_t padH, uint32_t hSlab, uint3
     if (mC == 0 || hSlab < c0 || kTile < c0 || padH < c0) {
         return false;
     }
-    const fwd::SlabLayout L(mC, padH, 0, hSlab, kTile, dtypeSize);
+    const fwd::SlabLayout L = fwd::MakeSlabLayout(mC, padH, 0, hSlab, kTile, dtypeSize, 0);
     /* FOUR L0C slots live simultaneously (one per gate -- the kb loop accumulates into
      * all four before the single drain round of the (t, ns) step). L0A/L1 read the slab
      * object's own aElems -- the [m, kTile] A BLOCK -- not a full-K tile: the full-K A

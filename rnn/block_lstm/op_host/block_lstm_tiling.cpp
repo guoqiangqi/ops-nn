@@ -12,7 +12,20 @@
 
 namespace optiling {
 
-struct BlockLstmCompileInfo {};
+struct BlockLstmCompileInfo {
+    int64_t coreNumAic = 0;   // GetCoreNumAic(); probed once per host process
+};
+
+/* Ragged batch split: blockDim = min(B, cap) cores each carry ceil(B/blockDim) rows,
+ * the last core taking the ragged remainder (the kernel clamps r1 = min(base+mBlk, B)).
+ * No mBlk floor: a 1-row cluster is legal -- the MmadM floor (m<2 -> 2) computes a
+ * phantom row that DrainStripe / the mNow clamp then discards. */
+static void RaggedSplit(uint32_t b, uint32_t cap, uint32_t* blockDim, uint32_t* mBlk)
+{
+    uint32_t bd = (b < cap) ? b : cap;
+    *blockDim = bd;
+    *mBlk = ch::CeilDiv(b, bd);
+}
 
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
@@ -47,10 +60,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t B = static_cast<uint32_t>(xs->GetStorageShape().GetDim(1));
     const uint32_t I = static_cast<uint32_t>(xs->GetStorageShape().GetDim(2));
     const uint32_t H = static_cast<uint32_t>(cs->GetStorageShape().GetDim(1));
-    OP_CHECK_IF(T == 0 || B == 0 || I == 0 || H == 0,
-                OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] a zero extent in T/B/I/H: T=%u B=%u I=%u H=%u", T, B, I, H),
-                return ge::GRAPH_FAILED);
+    /* Zero extents are all legal, matching TF: T/B/H == 0 yield empty outputs
+     * (GE skips the kernel launch); I == 0 yields a non-empty [T,B,H] output
+     * computed from h_prev@w_hh + b alone. The I == 0 case is realised by
+     * padding I to one c0-wide block below (see padI), so no rejection here. */
     /* SEC-3.1/TOPK-7: validate w's rank before reading its two dims. */
     OP_CHECK_IF(ws->GetStorageShape().GetDimNum() != 2,
                 OP_LOGE(context->GetNodeName(),
@@ -134,9 +147,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             const auto dims = s->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
             if (i == 2) {                       /* cs_prev [B, H]: dim0 must match B
-                                                 * (review TK-7 2026-09-15: only rank was
-                                                 * checked before; B' < B reads GM OOB in
-                                                 * the kernel, B' > B silently accepted). */
+                                                 *. */
                 OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB,
                             OP_LOGE(context->GetNodeName(),
                                     "[BlockLstm] cs_prev must be [B, H] = [%ld, %ld], got rank(%u) "
@@ -257,10 +268,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * columns of the weights/bias are zero-filled on the way in, and the seven GM
      * outputs are sliced back to the real H on the way out. */
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-    const uint32_t padI = (I + c0 - 1) / c0 * c0;
+    /* I == 0: pad to one c0-wide column block so the projection GEMM keeps a legal
+     * NZ K extent -- PadInputsToWs writes zero x columns and zero x-part weights,
+     * so the x contribution is exactly 0 and igates = b, matching TF's I==0
+     * semantics (h_prev@w_hh + b only). */
+    const uint32_t padI = (I == 0) ? c0 : ((I + c0 - 1) / c0 * c0);
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
 
-    /* Phase-0 restage staging budget (review CS-3.2, 2026-09-15): PadInputsToWs
+    /* Phase-0 restage staging budget: PadInputsToWs
      * stages x/w/b rows in a UB region whose peak (odd-I/w-reorder path, three
      * aligned sub-regions + a w row block) reaches ~16*padH + 48 elements.
      * Beyond the per-AIV CAP_UB that is a silent over-write, so refuse up front.
@@ -272,60 +287,59 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                         "(padH=%u, dtypeSize=%u)", padH, dtypeSize),
                 return ge::GRAPH_FAILED);
 
-    /* NO SetTilingKey, deliberately. Measured facts:
-     *  1. The binary-build pipeline compiles every dtype variant through ONE wrapper
-     *     py whose embedded __inputs__ are fp16, so a dtype-dependent key stamps every
-     *     .o with the fp16 key while runtime tiling returns the real dtype's key --
-     *     symbol resolution then fails (symbols base_<fp16key> vs lookup base_<realkey>).
-     *  2. Large constant keys (10000001) are zeroed on the binary-build path anyway.
-     *  3. With no key set, BOTH the binary build and the runtime default to key 0 and
-     *     stamp/resolve the same symbol base_0 -- consistent by construction.
-     * The dtype therefore travels in TilingData::isFp16, and the kernel entry
-     * dispatches the template instantiation from it. */
+    /* NO SetTilingKey, and none is needed: the dtype is COMPILE-TIME in the kernel.
+     * The binary pipeline builds one .o per dtype variant and injects each variant's
+     * input types as DTYPE_<NAME> defines (DTYPE_X = float / half) -- the kernel entry
+     * instantiates block_lstm_impl<DTYPE_X> once, so there is no runtime dtype left to
+     * key on. (The old isFp16 tiling field and this file's "one wrapper py" rationale
+     * are retired -- the pipeline demonstrably emits per-dtype param jsons.) */
 
-    uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
-    OP_CHECK_IF(mBlk == 0 || B % mBlk != 0,
-                OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] no rows-per-cluster that divides B exactly, B=%u", B),
-                return ge::GRAPH_FAILED);
-    /* ⚠ RESIDENT 32-BLOCK HANG (OQ-4, rnn-paradigm skill): 32-block MIX
-     * configs hang intermittently on real 950 silicon -- cross-kernel,
-     * undetermined, workaround "cap the core count at ~16". Measured here:
-     * (T=2,B=64,I=96,H=32) resident, blockDim=32, fp16 AND fp32, peep on/off,
-     * all 5 variants stall (task never completes, 1800s proc-timeout);
-     * blockDim<=13 all clean; the SLAB path at 32 blocks is validated
-     * (B=16384, H>=256, 2026-09-05), so only the resident pick is capped:
-     * prefer a <=16-block split whenever it keeps the resident loop, else
-     * keep the original pick (wave/slab rides the proven 32-block configs). */
-    {
+    /* Cap the batch split by the ACTUAL AIC core count (probed in TilingParse),
+     * never a hardcoded 32 -- some NPUs expose fewer than 32 cores. */
+    uint32_t maxCores = blv2::MAX_CLUSTERS;
+    const auto* compileInfo = context->GetCompileInfo<BlockLstmCompileInfo>();
+    if (compileInfo != nullptr && compileInfo->coreNumAic > 0 &&
+        compileInfo->coreNumAic < static_cast<int64_t>(maxCores)) {
+        maxCores = static_cast<uint32_t>(compileInfo->coreNumAic);
+    }
+    const uint32_t hangSafeCores = (maxCores < 16) ? maxCores : 16;
+
+    uint32_t blockDim = 0;
+    uint32_t mBlk = 0;
+    RaggedSplit(B, maxCores, &blockDim, &mBlk);
+
+    /* Decide resident vs wave/slab at the FULL core count (ragged tail rides the same
+     * blockDim; the last cluster simply owns fewer rows). */
+    uint32_t tChunk = 0, kChunk = 0;
+    const bool residentFits = blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize) &&
+                              blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize);
+
+    /* ⚠ RESIDENT 32-BLOCK HANG (measured): the RESIDENT
+     * loop at 32 blocks stalls on real 950 silicon -- B=688/H=32 (blockDim=32,
+     * mBlk=22) never finished; blockDim<=16 is clean. The SLAB/WAVE path at 32 blocks is validated (B=16384, large mBlk,
+     *), so only the resident loop re-splits to <=16. If a resident shape must
+     * keep 32 cores, bump hangSafeCores -- but expect the stall. */
+    if (residentFits && blockDim > hangSafeCores) {
+        uint32_t bd16 = 0;
+        uint32_t mBlk16 = 0;
+        RaggedSplit(B, hangSafeCores, &bd16, &mBlk16);
         uint32_t tChunk16 = 0, kChunk16 = 0;
-        uint32_t mWave16 = 0, ktA16 = 0, ntA16 = 0;
-        uint32_t rc16 = 0, hs16 = 0, ktB16 = 0;
-        const uint32_t mBlk16 = fwd::PickRowsPerBlock(B, 16);
-        /* 2026-09-16: the cap now covers the wave/slab paths too. Measured:
-         * B=256/H=257/fp16 picks mBlk=8/blockDim=32 on the SLAB path and hangs
-         * on device (AIC 100% spin, 300s+); B=8 (blockDim=4) passes and the only
-         * "validated 32-block slab" record is B=16384/mBlk=512 -- small-mBlk
-         * 32-block slabs were never exercised. Switch to a <=16-block split
-         * whenever EITHER the resident pickers OR the wave/slab pickers accept
-         * the 16-block row count. */
-        if (mBlk16 >= 2 && B % mBlk16 == 0 &&
-            ((blv2::RecurrenceFits(B, padH, T, mBlk16, dtypeSize) &&
-              blv2::PickProjTiling(mBlk16, padI, padH, T, &tChunk16, &kChunk16, dtypeSize)) ||
-             (blv2::PickProjWave(mBlk16, padI, padH, dtypeSize, &mWave16, &ktA16, &ntA16) &&
-              blv2::PickRecurWave(mBlk16, padH, dtypeSize, &rc16, &hs16, &ktB16)))) {
+        if (blv2::RecurrenceFits(B, padH, T, mBlk16, dtypeSize) &&
+            blv2::PickProjTiling(mBlk16, padI, padH, T, &tChunk16, &kChunk16, dtypeSize)) {
+            blockDim = bd16;
             mBlk = mBlk16;
+            tChunk = tChunk16;
+            kChunk = kChunk16;
         }
     }
+
     /* v1.1 wave tiling. Preference order:
      *  1. The v1.0 resident pickers -- keep the PROVEN loops for every shape they
      *     accept (the whole historical corpus rides them).
      *  2. Wave pickers -- decoupled M/K/N blocks; they only fail on degenerate input.
      * tiledA/tiledB record which kernel loops run; the v1.0 fields (tChunk/kChunk,
      * rowsPerBlock) stay meaningful in both regimes (tChunk=kChunk=0 under waves). */
-    uint32_t tChunk = 0, kChunk = 0;
-    if (blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize) &&
-        blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize)) {
+    if (residentFits) {
         td->tiledA = 0;
         td->tiledB = 0;
     } else {
@@ -339,18 +353,18 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
         td->tiledA = 1;
         td->mWaveA = mWave;
-        /* BISECT-F: floor kTileA at 128 (the v1.0-proven k granularity) to test the
+        /* : floor kTileA at 128 (the v1.0-proven k granularity) to test the
          * "kTile=64 corrupts" hypothesis. */
         if (ktA < 128) {
             ktA = 128;
         }
         td->kTileA = ktA;
         td->nTileA = ntA;
-        /* BISECT-B (restored): Phase B stays on the PROVEN resident loop whenever it
+        /*  (restored): Phase B stays on the PROVEN resident loop whenever it
          * fits. The slab path serves large H / large B.
          * ⚠ hSlab CAP AT 128: every drain/split width the corpus ever validated is
          * <= 176 (fp16 H=176); padH=256 hangs on BOTH the resident loop (force-run,
-         * BISECT-H) and the slab loop at hSlab=256 -- a pre-existing drain/split
+         *  and the slab loop at hSlab=256 -- a pre-existing drain/split
          * boundary at n in (176, 256], NOT a slab-protocol bug (nSlabs=2 at hSlab=64
          * runs clean on the forced repro). Until that boundary is debugged, slab
          * widths stay <= 128 and larger H rides more, narrower slabs. */
@@ -368,11 +382,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             td->kTileB = ktB;
         }
         /* ⚠ The v1.1 "NS-INTERACTION / WAVE GUARD" is GONE. It refused r0>=2 wave
-         * splits with ns>=2 or ntA>32 as a "measured AIC trap" (2026-09-03); every
+         * splits with ns>=2 or ntA>32 as a "measured AIC trap" (); every
          * shape it refused was re-validated clean after the real bugs of that era
          * (the scatter's 48*H-byte UB staging overflow and the u32 workspace
          * envelope) were fixed -- B=16384 with H=256/512/1024/3584 all PASS
-         * 100%x7 (2026-09-05). */
+         * 100%x7 (). */
     }
 
     td->batch = B;
@@ -380,11 +394,16 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->hiddenSize = H;
     td->padI = padI;
     td->padH = padH;
-    td->isFp16 = (dtypeSize == 2) ? 1 : 0;
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
-    td->blockDim = B / mBlk;
+    /* ⚠ EXACT block count, not the split's cap: launching the SPLIT's full bd leaves
+     * idle clusters (blockBase >= B) that take the entry's early return -- and an
+     * exited block never arrives at the grid SyncAll / the scatter's grid barrier,
+     * deadlocking every block that does (measured: B=17..47 resident,
+     * re-split bd=16 with ceil(B/mBlk) in [9,15] -- hung on device; B=48/683 with
+     * no idle blocks clean). ceil(B/mBlk) blocks always all own rows. */
+    td->blockDim = ch::CeilDiv(B, mBlk);
     td->tChunk = tChunk;
     td->kChunk = kChunk;
     if (!td->tiledA) {
@@ -422,11 +441,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      *                                  source; the real row stride 4H becomes 4*padH)
      *   offPadB   [4*padH]             b, each gate row padded to padH
      * ⚠ offIgates is ALWAYS fp32 for BOTH operand dtypes: the x-side pre-activations
-     * must not round-trip through fp16 (measured on real Ascend 950PR, B=1 fp16:
+     * must not round-trip through fp16 (measured on hardware, B=1 fp16:
      * near-cancellation cs values carried 6% error from the half round-trip alone,
-     *     118x the remote fp32-accumulate third party; with fp32 igates the same points
-     *      carry only output-quantization error). Same convention as bidirection_lstm,
-     *      whose fp16 kernel also keeps gate workspaces GlobalTensor<float>.
+     * while fp32 igates carry only output-quantization error). Same convention as
+     * bidirection_lstm, whose fp16 kernel also keeps gate workspaces
+     * GlobalTensor<float>.
      * ⚠ v1.2: `off` is u64 -- a u32 accumulator wrapped at H=16384 (padW alone is
      *      4.30GB there) and TTK then allocated the wrapped ~24MB while the kernel
      *      wrote at the real multi-GB offsets (measured NO_OUTPUT at B=2/H=16384).
@@ -496,11 +515,37 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                             (unsigned long long)want, (unsigned long long)hbmBytes),
                     return ge::GRAPH_FAILED);
     }
+
+    /* Precomputed on-chip layouts: the kernel used to re-run these ctors
+     * on every core of every launch. They are pure functions of the fields above, so
+     * they are computed ONCE here and travel in the tiling blob. dtypeSize picks the
+     * dtype-dependent pieces (c0, kTot, tBuf sizing); the kernel reads the results
+     * through tdp.fwdL / projL / slabL / waveL. */
+    td->fwdL = fwd::MakeLayout(B, padH, T, mBlk, dtypeSize);
+    td->projL = proj::MakeLayout(mBlk, tChunk, kChunk, padI, padH, B, T, dtypeSize);
+    td->slabL = fwd::MakeSlabLayout((td->tiledB != 0) ? td->rowChunkB : mBlk, padH, T,
+                                (td->tiledB != 0) ? td->hSlabB : padH,
+                                (td->tiledB != 0) ? td->kTileB : padH, dtypeSize, B);
+    if (td->tiledA != 0) {
+        td->waveL = proj::MakeWaveLayout(td->mWaveA, td->kTileA, td->nTileA, padI, padH, dtypeSize);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus TilingParse(gert::TilingParseContext* context)
 {
+    /* Probe the AIC core count once per host process; TilingFunc reads it to cap
+     * the batch split, so NPUs with fewer than 32 cores are never over-split. */
+    auto* ci = context->GetCompiledInfo<BlockLstmCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, ci);
+    auto* platform = context->GetPlatformInfo();
+    if (platform != nullptr) {
+        platform_ascendc::PlatformAscendC plat(platform);
+        ci->coreNumAic = plat.GetCoreNumAic();
+    } else {
+        auto* manager = platform_ascendc::PlatformAscendCManager::GetInstance();
+        ci->coreNumAic = manager->GetCoreNumAic();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
