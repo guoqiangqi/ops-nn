@@ -10,12 +10,13 @@
 
 /*!
  * \file block_lstm_grad_infershape.cpp
- * \brief InferShape for BlockLstmGrad.
+ * \brief InferShape for BlockLstmGrad (host-side registration).
+ *
+ * InferDataType moved to op_graph/block_lstm_grad_graph_infer.cpp.
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 
 namespace ge {
 
@@ -33,15 +34,6 @@ static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4BlockLstmGrad(gert::InferDataTypeContext* context)
-{
-    const auto dt = context->GetInputDataType(1);
-    for (size_t k = 0; k < 8; ++k) {
-        context->SetOutputDataType(k, dt);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(BlockLstmGrad).InferShape(InferShape4BlockLstmGrad).InferDataType(InferDataType4BlockLstmGrad);
+IMPL_OP_INFERSHAPE(BlockLstmGrad).InferShape(InferShape4BlockLstmGrad);
 
 }   // namespace ge

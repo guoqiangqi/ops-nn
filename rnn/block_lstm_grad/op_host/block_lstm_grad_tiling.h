@@ -94,6 +94,23 @@ struct Bump {
 namespace blg {
 
 constexpr uint32_t GATES = 4;
+
+/* Largest per-cluster row count whose cluster count stays <= maxBlocks and keeps
+ * >= 2 rows per cluster (exact division on purpose -- see the budget's B % mBlk
+ * invariant). Ported from the forward's layout header when the ops were split. */
+CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
+{
+    if (b < 2) {
+        return b;
+    }
+    uint32_t hi = (b / 2 < maxBlocks) ? (b / 2) : maxBlocks;
+    for (uint32_t nb = hi; nb >= 1; --nb) {
+        if (b % nb == 0) {
+            return b / nb;
+        }
+    }
+    return b;
+}
 constexpr uint32_t C0F = ch::C0_BYTES / sizeof(float);
 constexpr bool SPLIT = true;             // the Fixpipe M split; matches ch::DrainStripe everywhere
 constexpr uint32_t MAX_CLUSTERS = 32;
@@ -180,25 +197,123 @@ struct Layout {
 
     uint32_t l1Bytes, l0aBytes, l0bBytes, l0cBytes, ubBytes;
     bool ok;
+};
 
-    CH_BOTH Layout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn, uint32_t smIn,
-                   uint32_t mBlkIn, uint32_t tcXIn, uint32_t iChunkIn, uint32_t tcWIn,
-                   uint32_t jChunkIn, uint32_t mClusIn = 0, uint32_t rowChunksIn = 1,
-                   uint32_t recKCIn = 0)
-        : b(bIn), in(iIn), hid(hIn), steps(tIn), seqMax(smIn), mAll(bIn), mBlk(mBlkIn),
-          mClus(mClusIn ? mClusIn : mBlkIn), rowChunks(rowChunksIn ? rowChunksIn : 1),
-          n4(GATES * hIn), tcX(tcXIn), iChunk(iChunkIn), tcW(tcWIn), jChunk(jChunkIn), ok(false)
+/* Factory for Layout. Layout itself is a POD (no user-provided ctors): TilingData
+ * embeds it and the tiling blob's convert_from_bytes requires aggregates.
+ * TilingFunc calls this ONCE per launch; the kernel reads the result through the
+ * tiling blob, overriding only seqMax with the runtime seq_len_max value. */
+CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn, uint32_t smIn,
+                          uint32_t mBlkIn, uint32_t tcXIn, uint32_t iChunkIn, uint32_t tcWIn,
+                          uint32_t jChunkIn, uint32_t mClusIn, uint32_t rowChunksIn,
+                          uint32_t recKCIn)
+{
+    Layout l{};
+    l.b = bIn;
+    l.in = iIn;
+    l.hid = hIn;
+    l.steps = tIn;
+    l.seqMax = smIn;
+    l.mAll = bIn;
+    l.mBlk = mBlkIn;
+    l.mClus = mClusIn ? mClusIn : mBlkIn;
+    l.rowChunks = rowChunksIn ? rowChunksIn : 1;
+    l.n4 = GATES * hIn;
+    l.tcX = tcXIn;
+    l.iChunk = iChunkIn;
+    l.tcW = tcWIn;
+    l.jChunk = jChunkIn;
+    l.ok = false;
     {
+        /* alias block: the body below is the original ctor body, verbatim */
+        uint32_t& b = l.b;
+        uint32_t& in = l.in;
+        uint32_t& hid = l.hid;
+        uint32_t& steps = l.steps;
+        uint32_t& mBlk = l.mBlk;
+        uint32_t& rowsMax = l.rowsMax;
+        uint32_t& plane = l.plane;
+        uint32_t& mClus = l.mClus;
+        uint32_t& n4 = l.n4;
+        uint32_t& recA1 = l.recA1;
+        uint32_t& recA2 = l.recA2;
+        uint32_t& recB = l.recB;
+        uint32_t& recC = l.recC;
+        uint32_t* recBOff = l.recBOff;
+        uint32_t& recL1 = l.recL1;
+        uint32_t& recKC = l.recKC;
+        bool& recStream = l.recStream;
+        uint32_t& recHS = l.recHS;
+        uint32_t& recKC2 = l.recKC2;
+        bool& recSlab = l.recSlab;
+        uint32_t& tcX = l.tcX;
+        uint32_t& iChunk = l.iChunk;
+        uint32_t& mX = l.mX;
+        uint32_t& rowsMaxX = l.rowsMaxX;
+        uint32_t& dxA1 = l.dxA1;
+        uint32_t& dxA2 = l.dxA2;
+        uint32_t& dxB = l.dxB;
+        uint32_t& dxC = l.dxC;
+        uint32_t* dxBOff = l.dxBOff;
+        uint32_t& dxL1 = l.dxL1;
+        uint32_t& dxKC = l.dxKC;
+        bool& dxStream = l.dxStream;
+        uint32_t& tcW = l.tcW;
+        uint32_t& jChunk = l.jChunk;
+        uint32_t& kW = l.kW;
+        uint32_t& kRow = l.kRow;
+        uint32_t& kTot = l.kTot;
+        uint32_t& dwA1 = l.dwA1;
+        uint32_t& dwA2 = l.dwA2;
+        uint32_t& dwB1 = l.dwB1;
+        uint32_t& dwB2 = l.dwB2;
+        uint32_t& dwC = l.dwC;
+        uint32_t& dwBOff = l.dwBOff;
+        uint32_t& dwL1 = l.dwL1;
+        uint32_t& dwNS = l.dwNS;
+        bool& dwSlab = l.dwSlab;
+        uint32_t& recCub = l.recCub;
+        uint32_t& recSplit = l.recSplit;
+        uint32_t& dxSplit = l.dxSplit;
+        uint32_t& xtmp = l.xtmp;
+        uint32_t& xgat = l.xgat;
+        uint32_t& db = l.db;
+        uint32_t& zbuf = l.zbuf;
+        uint32_t& dh = l.dh;
+        uint32_t& dc = l.dc;
+        uint32_t& cprev = l.cprev;
+        uint32_t& gi = l.gi;
+        uint32_t& gf = l.gf;
+        uint32_t& gg = l.gg;
+        uint32_t& go = l.go;
+        uint32_t& gco = l.gco;
+        uint32_t& t1 = l.t1;
+        uint32_t& t2 = l.t2;
+        uint32_t& t3 = l.t3;
+        uint32_t& dwci = l.dwci;
+        uint32_t& dwcf = l.dwcf;
+        uint32_t& dwco = l.dwco;
+        uint32_t& wciUB = l.wciUB;
+        uint32_t& wcfUB = l.wcfUB;
+        uint32_t& wcoUB = l.wcoUB;
+        uint32_t& dxCub = l.dxCub;
+        uint32_t& dwCub = l.dwCub;
+        uint32_t& l1Bytes = l.l1Bytes;
+        uint32_t& l0aBytes = l.l0aBytes;
+        uint32_t& l0bBytes = l.l0bBytes;
+        uint32_t& l0cBytes = l.l0cBytes;
+        uint32_t& ubBytes = l.ubBytes;
+        bool& ok = l.ok;
         if (b == 0 || in == 0 || hid == 0 || steps == 0 || mBlk == 0 || tcX == 0 || iChunk == 0 ||
             tcW == 0 || jChunk == 0) {
-            return;
+            return l;
         }
         /* ⚠ Both model constants must be C0-aligned. Not a shortcut: every strided UB copy states
          * its row pitch in 32-BYTE BLOCKS, and c0 elements is exactly one block, so a pitch that is
          * not a multiple of c0 is not expressible -- row 0 comes out right and the rest is garbage.
          * The host pads the weights instead; see the tail contract in cube_helper.h. */
         if (in % C0F != 0 || hid % C0F != 0 || b % mBlk != 0 || mClus % mBlk != 0) {
-            return;
+            return l;
         }
         rowsMax = SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk;
         plane = rowsMax * hid;
@@ -255,7 +370,7 @@ struct Layout {
                     }
                     const uint32_t hs = hsCap;
                     if (hs == 0) {
-                        return;
+                        return l;
                     }
                     /* recKC2: L0B pair tile [hs, kc] <= 16K elems; L0A [mBlk, kc] too. */
                     uint32_t kcCap2 = (ch::CAP_L0B / sizeof(float) /
@@ -269,7 +384,7 @@ struct Layout {
                     }
                     const uint32_t kc2 = WedgeSafeWidth(kcCap2, hid);
                     if (kc2 == 0) {
-                        return;
+                        return l;
                     }
                     recStream = true;
                     recSlab = true;
@@ -296,14 +411,14 @@ struct Layout {
                     kcCap = hid;   // hid is C0F-aligned (checked above), so this stays a whole chunk
                 }
                 if (kcCap == 0) {
-                    return;        // H past even the narrowest streamed chunk -- refuse
+                    return l;   // H past even the narrowest streamed chunk -- refuse
                 }
                 /* ⚠⚠ MEASURED SILICON WEDGE (, B=16384 fp32, mBlk=32): a K-chunk of.
                  * ⚠⚠ MEASURED SILICON WEDGE (, B=16384 fp32, mBlk=32): a K-chunk of
                  */
                 uint32_t kc = WedgeSafeWidth(kcCap, hid);
                 if (kc == 0) {
-                    return;            // blacklist leaves no legal width -- refuse
+                    return l;   // blacklist leaves no legal width -- refuse
                 }
                 if (recKCIn != 0 && recKCIn <= kcCap && recKCIn % C0F == 0) {
                     kc = recKCIn;
@@ -364,7 +479,7 @@ struct Layout {
                 }
                 const uint32_t kc = WedgeSafeWidth(kcCap, hid);
                 if (kc == 0) {
-                    return;
+                    return l;
                 }
                 dxStream = true;
                 dxKC = kc;
@@ -430,12 +545,12 @@ struct Layout {
                 }
                 const uint32_t ns = WedgeSafeWidth(nsCap, hid);
                 if (ns == 0) {
-                    return;
+                    return l;
                 }
                 dwSlab = true;
                 dwNS = ns;
                 if (NzElems(jChunk, kRow) * sizeof(float) > ch::CAP_L0A) {
-                    return;   // the A tile's L0A copy has no slab lever (M=jChunk, K=kRow)
+                    return l;   // the A tile's L0A copy has no slab lever (M=jChunk, K=kRow)
                 }
                 dwA1 = NzElems(jChunk, kRow);
                 dwA2 = NzElems(jChunk, kRow);
@@ -555,7 +670,8 @@ struct Layout {
         ok = l1Bytes <= ch::CAP_L1 && l0aBytes <= ch::CAP_L0A && l0bBytes <= ch::CAP_L0B &&
              l0cBytes <= ch::CAP_L0C && ubBytes <= ch::CAP_UB;
     }
-};
+    return l;
+}
 
 }   // namespace blg
 
@@ -616,6 +732,11 @@ struct BlockLstmGradTilingData {
     uint32_t xDirect;      // 1 = padI == I: restage skipped, user x read directly
     uint32_t wDirect;      // 1 = padI == I && padH == H: padW skipped, user w read directly
     uint32_t bDirect;      // reserved (grad has no bias-table seeding)
+
+    /* v1.2: PRECOMPUTED on-chip layout (the kernel used to re-run the ctor's ~370
+     * lines of budget arithmetic per core). TilingFunc fills it via blg::MakeLayout;
+     * the kernel reads it and overrides only seqMax with the runtime seq_len_max. */
+    blg::Layout layout;
     uint32_t tiledB;       // 1 = reverse recurrence runs in row chunks (large B)
     uint32_t rowChunkB;    // recurrence: batch rows per chunk
     uint32_t hSlabB;       // reserved (grad recurrence keeps full-width planes)

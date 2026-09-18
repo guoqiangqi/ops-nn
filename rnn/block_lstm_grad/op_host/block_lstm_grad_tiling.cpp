@@ -19,8 +19,13 @@
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "block_lstm_grad_tiling.h"
-#include "../../block_lstm/op_host/proj_budget.h"
 #include "grad_budget.h"
+
+/* Probed once per host process by TilingParseGrad; TilingFunc reads it to cap
+ * the batch split at the device's real AIC count. */
+struct BlockLstmGradCompileInfo {
+    int64_t coreNumAic = 0;
+};
 
 namespace optiling {
 
@@ -54,7 +59,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         BLSTM_REFUSE("a zero extent in T / B / I / H");
     }
     if (ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) ||
-        ws->GetStorageShape().GetDim(1) != (int64_t)(fwd::GATES * H)) {
+        ws->GetStorageShape().GetDim(1) != (int64_t)(blg::GATES * H)) {
         BLSTM_REFUSE("w is not [I+H, 4H]");
     }
 
@@ -107,7 +112,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                     BLSTM_REFUSE("peephole weight must be [H]");
                 }
             } else if (i == 8) {                         // b [4H]
-                if (r != 1 || dims.GetDim(0) != fwd::GATES * iH) {
+                if (r != 1 || dims.GetDim(0) != blg::GATES * iH) {
                     BLSTM_REFUSE("b must be [4H]");
                 }
             } else if (gateLike) {
@@ -148,7 +153,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                 }
             } else if (o == 3) {                          // w_grad [I+H,4H]
                 if (r != 2 || dims.GetDim(0) != iI + iH ||
-                    dims.GetDim(1) != fwd::GATES * iH) {
+                    dims.GetDim(1) != blg::GATES * iH) {
                     BLSTM_REFUSE("w_grad must be [I+H, 4H]");
                 }
             } else if (o == 4 || o == 5 || o == 6) {      // peephole grads [H]
@@ -156,7 +161,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                     BLSTM_REFUSE("peephole grads must be [H]");
                 }
             } else {                                      // b_grad [4H]
-                if (r != 1 || dims.GetDim(0) != fwd::GATES * iH) {
+                if (r != 1 || dims.GetDim(0) != blg::GATES * iH) {
                     BLSTM_REFUSE("b_grad must be [4H]");
                 }
             }
@@ -208,7 +213,19 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * kernel (the binary pipeline injects DTYPE_X per variant; the compute chain is
      * always fp32), so there is no runtime dtype left to key on. */
 
-    const uint32_t mBlkFull = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
+    /* Cap the grid by the probed AIC core count and the measured hang-safe bound:
+     * blockDim 27+ deadlocks the MIX grid barrier on 950PR (measured: B=81/240/
+     * 512/513/544 with I=1025/H=257 all hang; 11 and 17 clean) -- the same family
+     * as the forward's resident-loop stall. 16 is the shared safe bound (a power
+     * of two with margin inside the empirically clean zone). */
+    uint32_t maxCores = blg::MAX_CLUSTERS;
+    const auto* gradCi = context->GetCompileInfo<BlockLstmGradCompileInfo>();
+    if (gradCi != nullptr && gradCi->coreNumAic > 0 &&
+        gradCi->coreNumAic < static_cast<int64_t>(maxCores)) {
+        maxCores = static_cast<uint32_t>(gradCi->coreNumAic);
+    }
+    const uint32_t hangSafeCores = (maxCores < 16) ? maxCores : 16;
+    const uint32_t mBlkFull = blg::PickRowsPerBlock(B, hangSafeCores);
     uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     if (mBlkFull == 0) {
         BLSTM_REFUSE("no rows-per-cluster for this batch");
@@ -267,6 +284,15 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->iChunk = iChunk;
     td->tChunkW = tcW;
     td->jChunk = jChunk;
+    /* Precomputed on-chip layout: the kernel used to re-run the ctor's budget
+     * arithmetic on every core. Computed ONCE here; the kernel overrides only
+     * seqMax with the runtime seq_len_max value (sizes are T-driven, so any
+     * runtime seqLenMax <= T stays in budget). */
+    td->layout = blg::MakeLayout(B, padI, padH, T, seqLenMax, mBlk, tcX, iChunk, tcW, jChunk,
+                                 mBlkFull, rowChunks, 0);
+    if (!td->layout.ok) {
+        BLSTM_REFUSE("the on-chip layout does not fit (recheck)");
+    }
     td->reduceMode = 1;
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
@@ -301,7 +327,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * kernel kept the real offsets. */
     uint64_t off = 0;
     td->offPadX = off;      off += (size_t)T * B * padI;
-    td->offPadW = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
+    td->offPadW = off;      off += (size_t)(padI + padH) * blg::GATES * padH;
     td->offPadPeep = off;   off += 3 * padH;
     td->offPadGates = off;  off += (size_t)7 * T * B * padH;
     td->offPadCsG = off;    off += (size_t)T * B * padH;
@@ -310,7 +336,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->offPadHp = off;     off += (size_t)B * padH;
 
     td->offDg = off;
-    off += (size_t)T * B * fwd::GATES * padH;
+    off += (size_t)T * B * blg::GATES * padH;
     td->offXhT = off;
     /* per-cluster xh^T staging holds the CLUSTER's full rows (rowsPerBlock = mBlkFull),
      * not just one recurrence chunk -- all the cluster's chunks accumulate into it. */
@@ -318,10 +344,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     off += xhTSize;
     td->offWPar = off;
     /* w_grad partials are FP32 in WS for BOTH dtypes (CT == fp32 since the fp32-chain. */
-    off += (size_t)td->blockDim * (padI + padH) * fwd::GATES * padH;
+    off += (size_t)td->blockDim * (padI + padH) * blg::GATES * padH;
     td->offBPar = off;
     /* b_grad + peep partials: one packed fp32 row per (sweep-step, CHUNK, worker). */
-    off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * fwd::GATES * padH;
+    off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * blg::GATES * padH;
     td->offPeepPar = off;
     off += (size_t)td->blockDim * 2 * td->timeStep * rowChunks * 3 * padH;
 
@@ -332,7 +358,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->offXG = off;        off += (size_t)T * B * padI;
     td->offCspG = off;      off += (size_t)B * padH;
     td->offHpG = off;       off += (size_t)B * padH;
-    td->offWRed = off;      off += (size_t)(padI + padH) * fwd::GATES * padH;
+    td->offWRed = off;      off += (size_t)(padI + padH) * blg::GATES * padH;
 
     /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which
      * the runtime reports as an allocation failure, not a silent wrap. */
@@ -362,11 +388,11 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         }
         const uint64_t want = wsSizes[0] +
                               (uint64_t)((size_t)T * B * I) * dtypeSize +
-                              (uint64_t)((size_t)(I + H) * fwd::GATES * H) * dtypeSize +
-                              (uint64_t)fwd::GATES * H * dtypeSize +           /* b */
+                              (uint64_t)((size_t)(I + H) * blg::GATES * H) * dtypeSize +
+                              (uint64_t)blg::GATES * H * dtypeSize +           /* b */
                               (uint64_t)9 * T * B * H * dtypeSize +             /* gates+grads */
                               (uint64_t)8 * std::max((size_t)T * B * I,
-                                                     std::max((size_t)(I + H) * fwd::GATES * H,
+                                                     std::max((size_t)(I + H) * blg::GATES * H,
                                                               (size_t)T * B * H)) * dtypeSize;
         if (hbmBytes > 0 && want > hbmBytes) {
             BLSTM_REFUSE("workspace + operands exceed the device HBM capacity");
@@ -375,14 +401,26 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseGrad([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseGrad(gert::TilingParseContext* context)
 {
+    /* Probe the AIC core count once per host process; TilingFunc reads it to cap
+     * the batch split, so the grid never exceeds what the device can run. */
+    auto* ci = context->GetCompiledInfo<BlockLstmGradCompileInfo>();
+    if (ci == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto* platform = context->GetPlatformInfo();
+    if (platform != nullptr) {
+        platform_ascendc::PlatformAscendC plat(platform);
+        ci->coreNumAic = plat.GetCoreNumAic();
+    } else {
+        auto* manager = platform_ascendc::PlatformAscendCManager::GetInstance();
+        ci->coreNumAic = manager->GetCoreNumAic();
+    }
     return ge::GRAPH_SUCCESS;
 }
 
 }   // namespace optiling
-
-struct BlockLstmGradCompileInfo {};
 
 IMPL_OP_OPTILING(BlockLstmGrad)
     .Tiling(optiling::TilingFuncGrad)

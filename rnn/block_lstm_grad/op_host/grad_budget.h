@@ -31,8 +31,10 @@
 
 namespace blg {
 
-/* Sets the four chunk parameters and returns true, or returns false -- in which case the caller.
- * ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED to the dtype's c0 (padI/padH,
+/* Sets the four chunk parameters and returns true, or returns false -- in which case
+ * the caller must refuse the shape. Callers pass I/H ALREADY PADDED to the compute
+ * dtype's c0 (padI/padH from the tiling); the c0 gate below is a defensive assert
+ * of that contract, not a user-facing constraint (the op accepts ANY I/H).
  */
 inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax,
                            uint32_t mBlk, uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW,
@@ -44,7 +46,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
         return false;
     }
     if (I % c0Step != 0 || H % c0Step != 0) {
-        return false;
+        return false;   /* defensive: inputs must arrive pre-padded */
     }
 
     /* phase B: (tcX, iChunk), largest first ------------------------------------------------.
@@ -63,7 +65,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             if (tcEff * mBlk < minM) {
                 break;
             }
-            const Layout probe(B, I, H, T, seqMax, mBlk, tc, ic, 1, C0F, mClusIn);
+            const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, tc, ic, 1, C0F, mClusIn, 1, 0);
             if (probe.ok) {
                 *tcX = tc;
                 *iChunk = ic;
@@ -83,7 +85,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             if (tc * mBlk < minK) {
                 break;
             }
-            const Layout probe(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn);
+            const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0);
             if (probe.ok) {
                 *tcW = tc;
                 *jChunk = jc;
@@ -99,7 +101,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
  * ceiling is the narrowest chunk tile, not W_hh residency. */
 inline bool RecurrenceFits(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t mBlk)
 {
-    const Layout probe(B, I, H, T, T, mBlk, 1, (I >= C0F) ? C0F : I, 1, C0F);
+    const Layout probe = MakeLayout(B, I, H, T, T, mBlk, 1, (I >= C0F) ? C0F : I, 1, C0F, 0, 1, 0);
     return probe.ok;
 }
 
@@ -116,7 +118,7 @@ inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uin
             continue;
         }
         /* Row-chunked rounds (m < mBlkFull): the minM=2 gate is lifted ONLY for the. */
-        const Layout slabProbe(B, I, H, T, seqMax, m, T, I, 1, C0F, mBlkFull);
+        const Layout slabProbe = MakeLayout(B, I, H, T, seqMax, m, T, I, 1, C0F, mBlkFull, 1, 0);
         const uint32_t minM = (m == mBlkFull || m == 1 || !slabProbe.recSlab) ? 1 : 2;
         const uint32_t minK = 1;
         if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM,

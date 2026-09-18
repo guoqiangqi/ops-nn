@@ -482,12 +482,12 @@ __aicore__ inline void block_lstm_grad_impl(
     /* v1.2: the phase Layout runs on the UB-feasible CHUNK (rowChunkB); a cluster owns
      * rowsPerBlock = rowChunkB * rowChunks rows and the phases below iterate the chunks.
      * When tiledB == 0 the chunk IS the cluster (rowChunks == 1) -- the v1.0 path. */
-    const uint32_t mChunk = tdp.tiledB ? tdp.rowChunkB : tdp.rowsPerBlock;
-    const uint32_t mClus = tdp.rowsPerBlock;
-    const uint32_t rowChunks = (mClus % mChunk == 0) ? (mClus / mChunk) : 1;
-    const blg::Layout L(B, padI, padH, tdp.timeStep, seqLenEff,
-                        mChunk, tdp.tChunkX, tdp.iChunk, tdp.tChunkW, tdp.jChunk, mClus, rowChunks,
-                        tdp.kTileB);
+    /* The layout is PRECOMPUTED by TilingFunc (the ctor's budget arithmetic must not
+     * run per core). The kernel copies it and overrides ONLY seqMax with the
+     * runtime seq_len_max: every size field is T-driven, so any runtime value
+     * <= T stays inside the computed budget. */
+    blg::Layout L = tdp.layout;
+    L.seqMax = seqLenEff;
 
     uint32_t cluster;
     if ASCEND_IS_AIV {
@@ -497,7 +497,7 @@ __aicore__ inline void block_lstm_grad_impl(
     }
     /* cluster owns rows [cluster*mClus, cluster*mClus + mClus); blockBase is the
      * cluster's FIRST row. The phases loop over `rowChunks` internal chunks. */
-    const uint32_t blockBase = cluster * mClus;
+    const uint32_t blockBase = cluster * L.mClus;
     if (blockBase >= L.b) {
         return;
     }
@@ -587,7 +587,7 @@ __aicore__ inline void block_lstm_grad_impl(
     if ASCEND_IS_AIV {
         /* Phase 0: padded restage. */
         const uint32_t sub = AscendC::GetSubBlockIdx();
-        PadGradInputs(ws, tdp, cluster, sub, blockBase, mClus, B, I, H, padI, padH, tdp.timeStep,
+        PadGradInputs(ws, tdp, cluster, sub, blockBase, L.mClus, B, I, H, padI, padH, tdp.timeStep,
                       xReal, wReal, wciReal, wcfReal, wcoReal, iReal, fReal, oReal, ciReal,
                       coReal, hReal, csReal, csGradReal, hGradReal, csPrevReal, hPrevReal);
         {
@@ -608,8 +608,8 @@ __aicore__ inline void block_lstm_grad_impl(
         sh::CubeWaitVec();
         sh::CubeSignalVec();
 #ifndef BLG_ONLY_C
-        for (uint32_t ck = 0; ck < rowChunks; ++ck) {
-            const uint32_t ckBase = cluster * mClus + ck * mChunk;
+        for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
+            const uint32_t ckBase = cluster * L.mClus + ck * L.mBlk;
             const uint32_t dbg = tdp.dbgPhase;
             if (dbg == 0 || dbg == 1 || dbg >= 4) {
                 blg::RecCube(wGM, dgGM, cUB, ckBase, L, tdp.gateOrder);
@@ -686,8 +686,8 @@ __aicore__ inline void block_lstm_grad_impl(
         }
 
 #ifndef BLG_ONLY_C
-        for (uint32_t ck = 0; ck < rowChunks; ++ck) {
-            const uint32_t ckBase = cluster * mClus + ck * mChunk;
+        for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
+            const uint32_t ckBase = cluster * L.mClus + ck * L.mBlk;
             const uint32_t dbg = tdp.dbgPhase;
             if (dbg == 0 || dbg == 1 || dbg >= 4) {
             blg::RecVector(cUB, ch::DrainStripe(L.mBlk, blg::SPLIT, sub), ckBase, fiGM, fcsGM,

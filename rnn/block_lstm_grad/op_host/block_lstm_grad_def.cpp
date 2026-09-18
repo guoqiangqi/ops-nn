@@ -17,36 +17,11 @@
  *   OUT: x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad, wco_grad, b_grad
  *   ATTR: use_peephole=false, gate_order="ifco"
  *
- * InferShape/InferDataType are in block_lstm_grad_infershape.cpp.
+ * InferShape/InferDataType are in block_lstm_grad_infershape.cpp (single registration).
  */
 #include "register/op_def_registry.h"
-#include "exe_graph/runtime/infer_shape_context.h"
-#include "graph/operator.h"
 
 namespace ge {
-
-static ge::graphStatus InferShape4BlockLstmGradDef(gert::InferShapeContext* context)
-{
-    const int mapIn[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-    for (int k = 0; k < 8; ++k) {
-        const gert::Shape* in = context->GetInputShape(mapIn[k]);
-        gert::Shape* out = context->GetOutputShape(k);
-        if (in == nullptr || out == nullptr) {
-            return GRAPH_FAILED;
-        }
-        *out = *in;
-    }
-    return GRAPH_SUCCESS;
-}
-
-static ge::graphStatus InferDataType4BlockLstmGradDef(gert::InferDataTypeContext* context)
-{
-    const auto dt = context->GetInputDataType(1);
-    for (size_t k = 0; k < 8; ++k) {
-        context->SetOutputDataType(k, dt);
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 }   // namespace ge
 
@@ -79,8 +54,6 @@ public:
 
         this->Attr("use_peephole").AttrType(OPTIONAL).Bool(false);
         this->Attr("gate_order").AttrType(OPTIONAL).String("ifco");
-
-        this->SetInferShape(ge::InferShape4BlockLstmGradDef).SetInferDataType(ge::InferDataType4BlockLstmGradDef);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
