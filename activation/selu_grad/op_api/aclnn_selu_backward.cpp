@@ -77,21 +77,12 @@ static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* resu
 
 static inline bool CheckRank(const aclTensor* gradOutput, const aclTensor* result, const aclTensor* gradInput)
 {
-    const auto gradOutputRank = gradOutput->GetViewShape().GetDimNum();
-    const auto resultRank = result->GetViewShape().GetDimNum();
-    const auto gradInputRank = gradInput->GetViewShape().GetDimNum();
-    OP_CHECK(gradOutputRank >= 1 && gradOutputRank <= MAX_SUPPORT_DIMS_NUMS,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradOutput rank must be in [1, %zu], but got %zu", MAX_SUPPORT_DIMS_NUMS,
-                     gradOutputRank),
-             return false);
-    OP_CHECK(resultRank >= 1 && resultRank <= MAX_SUPPORT_DIMS_NUMS,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "result rank must be in [1, %zu], but got %zu", MAX_SUPPORT_DIMS_NUMS,
-                     resultRank),
-             return false);
-    OP_CHECK(gradInputRank >= 1 && gradInputRank <= MAX_SUPPORT_DIMS_NUMS,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradInput rank must be in [1, %zu], but got %zu", MAX_SUPPORT_DIMS_NUMS,
-                     gradInputRank),
-             return false);
+    OP_CHECK_MIN_DIM(gradOutput, 1, return false);
+    OP_CHECK_MAX_DIM(gradOutput, MAX_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MIN_DIM(result, 1, return false);
+    OP_CHECK_MAX_DIM(result, MAX_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MIN_DIM(gradInput, 1, return false);
+    OP_CHECK_MAX_DIM(gradInput, MAX_SUPPORT_DIMS_NUMS, return false);
     return true;
 }
 
