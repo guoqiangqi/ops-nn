@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -24,6 +24,10 @@
 
 namespace l0op {
 
+// 门控列数：input_gates / hidden_gates = 3H（门序 r, z, n）；storage = 5H（rg/zg/ng/hn/残余 5 段）
+constexpr int64_t GATES_PER_INPUT = 3;
+constexpr int64_t GATES_PER_STORAGE = 5;
+
 // 共享输出 shape 推导：hy.shape = hx.shape = (B, H)、storage.shape = (B, 5H)。
 // L0 分配与 L2 CheckShape 共用同一 helper，返回 false 表示 hx 为空或非 rank-2
 inline bool ThnnFusedGruCellOutShape(const aclTensor *hx, op::Shape &hyShape, op::Shape &storageShape)
@@ -38,7 +42,7 @@ inline bool ThnnFusedGruCellOutShape(const aclTensor *hx, op::Shape &hyShape, op
     hyShape.AppendDim(hidden);
     storageShape.SetDimNum(0);
     storageShape.AppendDim(batch);
-    storageShape.AppendDim(5 * hidden);
+    storageShape.AppendDim(GATES_PER_STORAGE * hidden);
     return true;
 }
 
