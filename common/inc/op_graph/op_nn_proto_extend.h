@@ -2031,6 +2031,26 @@ currently supported.
     .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(SoftShrink)
 
+#ifndef OPS_PROTO_DEF_SPARSEAPPLYFTRLV2
+#define OPS_PROTO_DEF_SPARSEAPPLYFTRLV2
+        REG_OP(SparseApplyFtrlV2)
+    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(linear, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(indices, TensorType::IndexNumberType())
+    .INPUT(lr, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(l1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(l2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(l2_shrinkage, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(lr_power, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(linear, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .ATTR(use_locking, Bool, false)
+    .OP_END_FACTORY_REG(SparseApplyFtrlV2)
+#endif
+
     /**
     * @brief Calculate the reversed outputs of the function "soft_shrink".
 
