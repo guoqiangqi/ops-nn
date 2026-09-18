@@ -29,12 +29,15 @@ static ge::graphStatus InferShapeForTurboQuantCompressLatent(gert::InferShapeCon
     OP_LOGD(context, "Begin to do InferShapeForTurboQuantCompressLatent");
     const gert::Shape* latentShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, latentShape);
-    gert::Shape* slotShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, slotShape);
+    gert::Shape* yShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    gert::Shape* scaleShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
 
     if (Ops::Base::IsUnknownRank(*latentShape)) {
-        OP_LOGD(context, "latent shape is UnknownRank, set slot shape to (-2, )");
-        Ops::Base::SetUnknownRank(*slotShape);
+        OP_LOGD(context, "latent shape is UnknownRank, set y and scale shapes to (-2, )");
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*scaleShape);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -47,12 +50,14 @@ static ge::graphStatus InferShapeForTurboQuantCompressLatent(gert::InferShapeCon
     int64_t numTokens = latentShape->GetDim(TQ_COMPRESS_DIM_TOKEN);
     int64_t headDim = latentShape->GetDim(TQ_COMPRESS_DIM_HEAD);
 
-    slotShape->SetDimNum(TQ_COMPRESS_LATENT_DIM_NUM);
-    slotShape->SetDim(TQ_COMPRESS_DIM_TOKEN, numTokens);
+    yShape->SetDimNum(TQ_COMPRESS_LATENT_DIM_NUM);
+    yShape->SetDim(TQ_COMPRESS_DIM_TOKEN, numTokens);
+    scaleShape->SetDimNum(1);
+    scaleShape->SetDim(0, numTokens);
     if (headDim == TQ_COMPRESS_UNKNOWN_DIM) {
-        slotShape->SetDim(TQ_COMPRESS_DIM_HEAD, TQ_COMPRESS_UNKNOWN_DIM);
+        yShape->SetDim(TQ_COMPRESS_DIM_HEAD, TQ_COMPRESS_UNKNOWN_DIM);
     } else {
-        slotShape->SetDim(TQ_COMPRESS_DIM_HEAD, optiling::TqCompressSlotSize(headDim));
+        yShape->SetDim(TQ_COMPRESS_DIM_HEAD, headDim / optiling::TQ_COMPRESS_ELEMENTS_PER_BYTE);
     }
 
     OP_LOGD(context, "End to do InferShapeForTurboQuantCompressLatent");
@@ -63,6 +68,7 @@ static ge::graphStatus InferDataTypeForTurboQuantCompressLatent(gert::InferDataT
 {
     OP_LOGD(context, "Begin to do InferDataTypeForTurboQuantCompressLatent");
     context->SetOutputDataType(0, ge::DT_UINT8);
+    context->SetOutputDataType(1, ge::DT_FLOAT16);
     OP_LOGD(context, "End to do InferDataTypeForTurboQuantCompressLatent");
     return ge::GRAPH_SUCCESS;
 }

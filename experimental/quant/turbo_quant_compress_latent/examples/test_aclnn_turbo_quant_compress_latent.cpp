@@ -28,7 +28,7 @@
 
 constexpr int64_t NUM_TOKENS = 2;
 constexpr int64_t HEAD_DIM = 512;
-constexpr int64_t SLOT_SIZE = 320; // alignUp(HEAD_DIM / 2 + 2, 64)
+constexpr int64_t PACKED_BYTES = HEAD_DIM / 2;
 constexpr int64_t N_CENT = 16;
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
@@ -47,9 +47,9 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
-    // 只打印首个slot的前8个字节，每个字节承载2个4bit量化值
+    // 只打印首个y的前8个字节，每个字节承载2个4bit量化值
     for (int64_t i = 0; i < 8; i++) {
-        LOG_PRINT("slot[0][%ld] is: %u\n", i, static_cast<uint32_t>(resultData[i]));
+        LOG_PRINT("y[0][%ld] is: %u\n", i, static_cast<uint32_t>(resultData[i]));
     }
 }
 
@@ -101,15 +101,18 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> latentShape = {NUM_TOKENS, HEAD_DIM};
     std::vector<int64_t> centroidsShape = {N_CENT};
-    std::vector<int64_t> slotShape = {NUM_TOKENS, SLOT_SIZE};
+    std::vector<int64_t> yShape = {NUM_TOKENS, PACKED_BYTES};
+    std::vector<int64_t> scaleShape = {NUM_TOKENS};
 
     void* latentDeviceAddr = nullptr;
     void* centroidsDeviceAddr = nullptr;
-    void* slotDeviceAddr = nullptr;
+    void* yDeviceAddr = nullptr;
+    void* scaleDeviceAddr = nullptr;
 
     aclTensor* latent = nullptr;
     aclTensor* centroids = nullptr;
-    aclTensor* slot = nullptr;
+    aclTensor* y = nullptr;
+    aclTensor* scale = nullptr;
 
     // latent已完成signed Hadamard旋转且未归一化，这里用一个确定性的取值填充
     std::vector<float> latentHostData(NUM_TOKENS * HEAD_DIM);
@@ -120,7 +123,8 @@ int main()
     std::vector<float> centroidsHostData = {
         -0.1209128f, -0.0911112f, -0.0711246f, -0.0551360f, -0.0413207f, -0.0287497f, -0.0170049f, -0.0056868f,
         0.0054729f,  0.0168041f,  0.0285761f,  0.0410862f,  0.0549298f,  0.0710182f,  0.0911537f,  0.1203780f};
-    std::vector<uint8_t> slotHostData(NUM_TOKENS * SLOT_SIZE, 0);
+    std::vector<uint8_t> yHostData(NUM_TOKENS * PACKED_BYTES, 0);
+    std::vector<uint16_t> scaleHostData(NUM_TOKENS, 0);
 
     // 创建latent aclTensor
     ret = CreateAclTensor(latentHostData, latentShape, &latentDeviceAddr, aclDataType::ACL_FLOAT, &latent);
@@ -128,8 +132,10 @@ int main()
     // 创建centroids aclTensor
     ret = CreateAclTensor(centroidsHostData, centroidsShape, &centroidsDeviceAddr, aclDataType::ACL_FLOAT, &centroids);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建slot aclTensor
-    ret = CreateAclTensor(slotHostData, slotShape, &slotDeviceAddr, aclDataType::ACL_UINT8, &slot);
+    // 创建y aclTensor
+    ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_UINT8, &y);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(scaleHostData, scaleShape, &scaleDeviceAddr, aclDataType::ACL_FLOAT16, &scale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
@@ -137,7 +143,7 @@ int main()
     aclOpExecutor* executor;
 
     // 调用aclnnTurboQuantCompressLatent第一段接口
-    ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(latent, centroids, slot, &workspaceSize, &executor);
+    ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(latent, centroids, y, scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTurboQuantCompressLatentGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
@@ -157,17 +163,19 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    PrintOutResult(slotShape, &slotDeviceAddr);
+    PrintOutResult(yShape, &yDeviceAddr);
 
     // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(latent);
     aclDestroyTensor(centroids);
-    aclDestroyTensor(slot);
+    aclDestroyTensor(y);
+    aclDestroyTensor(scale);
 
     // 7. 释放device资源
     aclrtFree(latentDeviceAddr);
     aclrtFree(centroidsDeviceAddr);
-    aclrtFree(slotDeviceAddr);
+    aclrtFree(yDeviceAddr);
+    aclrtFree(scaleDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }

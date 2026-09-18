@@ -36,7 +36,7 @@ constexpr size_t TILING_FIELD_NUM = 5;
 constexpr size_t IDX_NUM_TOKENS = 0;
 constexpr size_t IDX_TOKENS_PER_CORE = 1;
 constexpr size_t IDX_HEAD_DIM = 2;
-constexpr size_t IDX_SLOT_SIZE = 3;
+constexpr size_t IDX_PACKED_BYTES = 3;
 constexpr size_t IDX_TOKENS_PER_BATCH = 4;
 } // namespace
 
@@ -96,23 +96,24 @@ static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCo
 
     gert::StorageShape latentShape = {{numTokens, headDim}, {numTokens, headDim}};
     gert::StorageShape centShape = {{centCount}, {centCount}};
-    gert::StorageShape slotShape = {{numTokens, optiling::TqCompressSlotSize(headDim)},
-                                    {numTokens, optiling::TqCompressSlotSize(headDim)}};
+    gert::StorageShape yShape = {{numTokens, headDim / 2}, {numTokens, headDim / 2}};
+    gert::StorageShape scaleShape = {{numTokens}, {numTokens}};
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     EXPECT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
+                      .NodeIoNum(2, 2)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&latentShape, &centShape})
-                      .OutputShapes({&slotShape})
+                      .OutputShapes({&yShape, &scaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -145,7 +146,7 @@ static void ExpectValidSplit(const TilingResult& r, int64_t numTokens)
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.fields[IDX_NUM_TOKENS], static_cast<uint32_t>(numTokens));
     EXPECT_EQ(r.fields[IDX_HEAD_DIM], 512U);
-    EXPECT_EQ(r.fields[IDX_SLOT_SIZE], 320U);
+    EXPECT_EQ(r.fields[IDX_PACKED_BYTES], 256U);
     EXPECT_GE(r.fields[IDX_TOKENS_PER_CORE], 1U);
     EXPECT_GE(r.blockDim, 1U);
     // the last core must not be fully empty, and together the cores must cover every token

@@ -35,11 +35,12 @@ if _TORCHAIR_AVAILABLE:
             op_type="TurboQuantCompressLatent",
             inputs={"latent": latent, "centroids": centroids},
             attrs={},
-            outputs=["slot"],
+            outputs=["y", "scale"],
             ir=IrDef("TurboQuantCompressLatent")
             .input("latent", "DT_FLOAT")
             .input("centroids", "DT_FLOAT")
-            .output("slot", "DT_UINT8"),
+            .output("y", "DT_UINT8")
+            .output("scale", "DT_FLOAT16"),
         )
 
 else:

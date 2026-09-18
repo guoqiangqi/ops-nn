@@ -14,11 +14,12 @@
  *
  * Input  latent    [numTokens, headDim] fp32, already rotated by the signed Hadamard and NOT normalized.
  * Input  centroids [16]                 fp32, the Lloyd-Max codebook, sorted ascending.
- * Output slot      [numTokens, slotSize] uint8, slotSize = alignUp(headDim / 2 + 2, 64).
+ * Output y         [numTokens, headDim / 2] uint8, packed TurboQuant 4-bit indices.
+ * Output scale     [numTokens] float16, the per-token L2 norm.
  *
  * Per token: norm = ||z|| ; u = z / norm ; nibble[d] = #{midpoint boundaries <= u[d]}, i.e. the index of
- * the nearest centroid ; the nibbles are packed two per byte in dim order into slot[0, headDim/2) and the
- * fp16 norm is stored at slot[headDim/2, headDim/2 + 2). The remaining pad bytes are zero.
+ * the nearest centroid ; the nibbles are packed two per byte in dim order into y, and the fp16 norm is
+ * written to scale.
  *
  * The nearest-centroid search is a chain of 15 dependent compare/select/add rounds whose per-instruction
  * issue cost dominates the actual arithmetic, so tokensPerBatch tokens are folded into every vector
@@ -50,12 +51,13 @@ class KernelTurboQuantCompressLatent {
 public:
     __aicore__ inline KernelTurboQuantCompressLatent() {}
 
-    __aicore__ inline void Init(GM_ADDR latent, GM_ADDR centroids, GM_ADDR slotOut, uint32_t numTokens,
-                                uint32_t tokensPerCore, uint32_t headDim, uint32_t slotSize, uint32_t tokensPerBatch)
+    __aicore__ inline void Init(GM_ADDR latent, GM_ADDR centroids, GM_ADDR yOut, GM_ADDR scaleOut,
+                                uint32_t numTokens, uint32_t tokensPerCore, uint32_t headDim, uint32_t packedBytes,
+                                uint32_t tokensPerBatch)
     {
         numTokens_ = numTokens;
         headDim_ = headDim;
-        slotSize_ = slotSize;
+        packedBytes_ = packedBytes;
         packedBytes_ = headDim / 2;
         batch_ = tokensPerBatch < 1 ? 1 : tokensPerBatch;
         if (batch_ > MAX_TOKENS_PER_BATCH) {
@@ -71,18 +73,21 @@ public:
 
         latentGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(latent));
         centGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(centroids));
-        slotGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(slotOut));
+        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(yOut));
+        scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(scaleOut));
 
         uint32_t batchElems = batch_ * headDim_;
         uint32_t fp32Bytes = AlignUpTo(batchElems * sizeof(float), ALIGN_BYTES);
         uint32_t halfBytes = AlignUpTo(batchElems * sizeof(half), ALIGN_BYTES);
         uint32_t maskBytes = AlignUpTo(batchElems / 8, ALIGN_BYTES);
-        uint32_t slotBytes = AlignUpTo(batch_ * slotSize_, ALIGN_BYTES);
+        uint32_t yBytes = AlignUpTo(batch_ * packedBytes_, ALIGN_BYTES);
+        uint32_t scaleBytes = AlignUpTo(batch_ * sizeof(half), ALIGN_BYTES);
         uint32_t workBytes = AlignUpTo(headDim_ * sizeof(float), ALIGN_BYTES);
         uint32_t normBytes = AlignUpTo(batch_ * NORM_SLOT_FLOATS * sizeof(float), ALIGN_BYTES);
 
         pipe_.InitBuffer(inQ_, 1, fp32Bytes);
-        pipe_.InitBuffer(outQ_, 1, slotBytes);
+        pipe_.InitBuffer(yQ_, 1, yBytes);
+        pipe_.InitBuffer(scaleQ_, 1, scaleBytes);
         pipe_.InitBuffer(uBuf_, fp32Bytes);
         pipe_.InitBuffer(nibBuf_, fp32Bytes);
         pipe_.InitBuffer(tmpBuf_, fp32Bytes);
@@ -139,7 +144,8 @@ private:
     {
         const uint32_t elems = count * headDim_;
         LocalTensor<float> in = inQ_.DeQue<float>();
-        LocalTensor<uint8_t> slot = outQ_.AllocTensor<uint8_t>();
+        LocalTensor<uint8_t> y = yQ_.AllocTensor<uint8_t>();
+        LocalTensor<half> scale = scaleQ_.AllocTensor<half>();
         LocalTensor<float> u = uBuf_.Get<float>();
         LocalTensor<float> nib = nibBuf_.Get<float>();
         LocalTensor<float> tmp = tmpBuf_.Get<float>();
@@ -148,12 +154,6 @@ private:
         LocalTensor<float> work = workBuf_.Get<float>();
         LocalTensor<float> norm = normBuf_.Get<float>();
         LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
-
-        // Zero the whole slot region up front: the nibble area is overwritten below, so this leaves the
-        // vecNorm hole and the trailing pad zeroed with a single vector instruction.
-        LocalTensor<half> slotHalf = slot.ReinterpretCast<half>();
-        Duplicate(slotHalf, static_cast<half>(0), count * slotSize_ / sizeof(half));
-        PipeBarrier<PIPE_V>();
 
         Mul(tmp, in, in, elems);
         PipeBarrier<PIPE_V>();
@@ -191,43 +191,46 @@ private:
         PipeBarrier<PIPE_V>();
         Cast(packHalf, tmp, RoundMode::CAST_RINT, elems);
         PipeBarrier<PIPE_V>();
-        // Slots are slotSize apart while the nibbles are only headDim/2 wide, so the pack stays per token.
+        // y is contiguous per token, so the packed nibbles are stored with no row padding.
         for (uint32_t i = 0; i < count; ++i) {
-            LocalTensor<int4b_t> packed = slot[i * slotSize_].ReinterpretCast<int4b_t>();
+            LocalTensor<int4b_t> packed = y[i * packedBytes_].ReinterpretCast<int4b_t>();
             Cast(packed, packHalf[i * headDim_], RoundMode::CAST_RINT, headDim_);
         }
         PipeBarrier<PIPE_V>();
 
         WaitVectorToScalar();
         for (uint32_t i = 0; i < count; ++i) {
-            half normHalf = static_cast<half>(normScalar_[i]);
-            uint16_t normBits = *reinterpret_cast<uint16_t*>(&normHalf);
-            slot.SetValue(i * slotSize_ + packedBytes_, static_cast<uint8_t>(normBits & 0xff));
-            slot.SetValue(i * slotSize_ + packedBytes_ + 1, static_cast<uint8_t>((normBits >> 8) & 0xff));
+            scale.SetValue(i, static_cast<half>(normScalar_[i]));
         }
 
         inQ_.FreeTensor(in);
-        outQ_.EnQue(slot);
+        yQ_.EnQue(y);
+        scaleQ_.EnQue(scale);
     }
 
     __aicore__ inline void CopyOut(uint32_t t, uint32_t count)
     {
-        LocalTensor<uint8_t> slot = outQ_.DeQue<uint8_t>();
-        DataCopy(slotGm_[static_cast<uint64_t>(t) * slotSize_], slot, count * slotSize_);
-        outQ_.FreeTensor(slot);
+        LocalTensor<uint8_t> y = yQ_.DeQue<uint8_t>();
+        LocalTensor<half> scale = scaleQ_.DeQue<half>();
+        DataCopy(yGm_[static_cast<uint64_t>(t) * packedBytes_], y, count * packedBytes_);
+        DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(count * sizeof(half)), 0, 0, 0};
+        DataCopyPad(scaleGm_[t], scale, scaleCopyParams);
+        yQ_.FreeTensor(y);
+        scaleQ_.FreeTensor(scale);
     }
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, 1> inQ_;
-    TQue<QuePosition::VECOUT, 1> outQ_;
+    TQue<QuePosition::VECOUT, 1> yQ_;
+    TQue<QuePosition::VECOUT, 1> scaleQ_;
     TBuf<TPosition::VECCALC> uBuf_, nibBuf_, tmpBuf_, selBuf_, oneBuf_, maskBuf_;
     TBuf<TPosition::VECCALC> packHalfBuf_, workBuf_, normBuf_, centBuf_;
     GlobalTensor<float> latentGm_;
     GlobalTensor<float> centGm_;
-    GlobalTensor<uint8_t> slotGm_;
+    GlobalTensor<uint8_t> yGm_;
+    GlobalTensor<half> scaleGm_;
     uint32_t numTokens_ = 0;
     uint32_t headDim_ = 0;
-    uint32_t slotSize_ = 0;
     uint32_t packedBytes_ = 0;
     uint32_t batch_ = 1;
     uint32_t tokStart_ = 0;

@@ -66,11 +66,11 @@ static ge::graphStatus TilingFuncForTurboQuantCompressLatent(gert::TilingContext
     uint32_t tokensPerCore = (tokens + coreNum - 1) / coreNum;
     uint32_t blockDim = (tokens + tokensPerCore - 1) / tokensPerCore;
 
-    int64_t slotSize = TqCompressSlotSize(headDim);
+    int64_t packedBytes = headDim / TQ_COMPRESS_ELEMENTS_PER_BYTE;
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     int64_t budget = static_cast<int64_t>(ubSize) - TqCompressFixedBytes(headDim) - TQ_COMPRESS_UB_RESERVE;
-    int64_t bytesPerToken = TqCompressBytesPerToken(headDim, slotSize);
+    int64_t bytesPerToken = TqCompressBytesPerToken(headDim, packedBytes);
     int64_t maxByUb = (budget > 0 && bytesPerToken > 0) ? budget / bytesPerToken : 1;
 
     // Batching only pays off up to what a core actually owns; below that it would idle cores instead.
@@ -89,7 +89,7 @@ static ge::graphStatus TilingFuncForTurboQuantCompressLatent(gert::TilingContext
     tilingData.set_numTokens(static_cast<uint32_t>(numTokens));
     tilingData.set_tokensPerCore(tokensPerCore);
     tilingData.set_headDim(static_cast<uint32_t>(headDim));
-    tilingData.set_slotSize(static_cast<uint32_t>(slotSize));
+    tilingData.set_packedBytes(static_cast<uint32_t>(packedBytes));
     tilingData.set_tokensPerBatch(static_cast<uint32_t>(tokensPerBatch));
 
     if (tilingData.GetDataSize() > context->GetRawTilingData()->GetCapacity()) {

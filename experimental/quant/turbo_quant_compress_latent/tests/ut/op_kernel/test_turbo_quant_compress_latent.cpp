@@ -21,12 +21,13 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 
-extern "C" __global__ __aicore__ void turbo_quant_compress_latent(GM_ADDR latent, GM_ADDR centroids, GM_ADDR slot,
-                                                                  GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void turbo_quant_compress_latent(GM_ADDR latent, GM_ADDR centroids, GM_ADDR y,
+                                                                  GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling);
 
 namespace {
 constexpr uint32_t HEAD_DIM = 512;
-constexpr uint32_t SLOT_SIZE = 320;
+constexpr uint32_t PACKED_BYTES = 256;
+constexpr uint32_t SCALE_BYTES = 2;
 constexpr uint32_t N_CENT = 16;
 constexpr size_t WORKSPACE_SIZE = 32;
 constexpr char DATA_DIR[] = "./turbo_quant_compress_latent_data";
@@ -52,12 +53,14 @@ static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensP
 
     size_t latentByteSize = static_cast<size_t>(numTokens) * HEAD_DIM * sizeof(float);
     size_t centByteSize = N_CENT * sizeof(float);
-    size_t slotByteSize = static_cast<size_t>(numTokens) * SLOT_SIZE;
+    size_t yByteSize = static_cast<size_t>(numTokens) * PACKED_BYTES;
+    size_t scaleByteSize = static_cast<size_t>(numTokens) * SCALE_BYTES;
 
     // GmAlloc(0) is not meaningful; the empty-tensor case still needs valid pointers to hand the kernel
     uint8_t* latent = (uint8_t*)AscendC::GmAlloc(latentByteSize == 0 ? 1 : latentByteSize);
     uint8_t* centroids = (uint8_t*)AscendC::GmAlloc(centByteSize);
-    uint8_t* slot = (uint8_t*)AscendC::GmAlloc(slotByteSize == 0 ? 1 : slotByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize == 0 ? 1 : yByteSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleByteSize == 0 ? 1 : scaleByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(WORKSPACE_SIZE);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(TurboQuantCompressLatentTilingData));
 
@@ -70,16 +73,19 @@ static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensP
     tilingData->numTokens = numTokens;
     tilingData->tokensPerCore = tokensPerCore;
     tilingData->headDim = HEAD_DIM;
-    tilingData->slotSize = SLOT_SIZE;
+    tilingData->packedBytes = PACKED_BYTES;
     tilingData->tokensPerBatch = tokensPerBatch;
 
-    ICPU_RUN_KF(turbo_quant_compress_latent, blockDim, latent, centroids, slot, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(turbo_quant_compress_latent, blockDim, latent, centroids, y, scale, workspace,
+                (uint8_t*)(tilingData));
 
-    WriteFile(std::string(DATA_DIR) + "/output_slot.bin", slot, slotByteSize == 0 ? 1 : slotByteSize);
+    WriteFile(std::string(DATA_DIR) + "/output_y.bin", y, yByteSize == 0 ? 1 : yByteSize);
+    WriteFile(std::string(DATA_DIR) + "/output_scale.bin", scale, scaleByteSize == 0 ? 1 : scaleByteSize);
 
     AscendC::GmFree((void*)latent);
     AscendC::GmFree((void*)centroids);
-    AscendC::GmFree((void*)slot);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)scale);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
@@ -120,7 +126,7 @@ TEST_F(turbo_quant_compress_latent_test, gaussian_shifted_wide) { RunCase(33, 8,
 
 // Non-finite inputs. NaN makes every comparison false, so the nibbles collapse to 0; +-INF makes the L2
 // norm infinite, so 1/norm is 0 and every finite lane normalizes to 0 while the infinite lane becomes NaN.
-// The stored fp16 norm carries the NaN/INF through.
+// The fp16 scale carries the NaN/INF through.
 TEST_F(turbo_quant_compress_latent_test, input_nan) { RunCase(9, 4, 4, "nan"); }
 
 TEST_F(turbo_quant_compress_latent_test, input_pos_inf) { RunCase(9, 4, 4, "posinf"); }

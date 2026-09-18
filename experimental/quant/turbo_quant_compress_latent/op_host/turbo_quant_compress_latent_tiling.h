@@ -26,9 +26,8 @@ namespace optiling {
 
 // TurboQuant 4-bit codebook: one nibble per element, so exactly 16 centroids.
 constexpr int64_t TQ_COMPRESS_N_CENT = 16;
-// The fp16 L2 norm ("vecNorm") stored right behind the packed nibbles.
-constexpr int64_t TQ_COMPRESS_SCALE_BYTES = 2;
-// Slots are padded up to this many bytes so that consecutive slots stay 64B aligned.
+constexpr int64_t TQ_COMPRESS_ELEMENTS_PER_BYTE = 2;
+// UB buffers are aligned to this size for efficient vector access.
 constexpr int64_t TQ_COMPRESS_SLOT_ALIGN = 64;
 // Only the MLA kv_lora_rank used in production is enabled for now. The whole implementation is
 // written against headDim, so widening this list is a validation exercise, not a rewrite.
@@ -43,23 +42,16 @@ constexpr int64_t TQ_COMPRESS_MAX_TOKENS_PER_BATCH = 12;
 constexpr int64_t TQ_COMPRESS_NORM_SLOT_FLOATS = 16;
 constexpr int64_t TQ_COMPRESS_UB_RESERVE = 1024;
 
-// slot layout: [0, headDim/2) packed nibbles | [headDim/2, headDim/2+2) vecNorm fp16 | pad
-inline int64_t TqCompressSlotSize(int64_t headDim)
-{
-    int64_t used = headDim / 2 + TQ_COMPRESS_SCALE_BYTES;
-    return (used + TQ_COMPRESS_SLOT_ALIGN - 1) / TQ_COMPRESS_SLOT_ALIGN * TQ_COMPRESS_SLOT_ALIGN;
-}
-
 inline int64_t TqCompressAlign64(int64_t value)
 {
     return (value + TQ_COMPRESS_SLOT_ALIGN - 1) / TQ_COMPRESS_SLOT_ALIGN * TQ_COMPRESS_SLOT_ALIGN;
 }
 
-// UB held per token in a batch: inQ + u + nib + tmp + sel + one, plus the slot, the half staging
+// UB held per token in a batch: inQ + u + nib + tmp + sel + one, plus y, the half staging
 // buffer and the compare mask.
-inline int64_t TqCompressBytesPerToken(int64_t headDim, int64_t slotSize)
+inline int64_t TqCompressBytesPerToken(int64_t headDim, int64_t packedBytes)
 {
-    return TqCompressAlign64(headDim * static_cast<int64_t>(sizeof(float))) * 6 + TqCompressAlign64(slotSize) +
+    return TqCompressAlign64(headDim * static_cast<int64_t>(sizeof(float))) * 6 + TqCompressAlign64(packedBytes) +
            TqCompressAlign64(headDim * 2) + TqCompressAlign64(headDim / 8);
 }
 
@@ -76,7 +68,7 @@ BEGIN_TILING_DATA_DEF(TurboQuantCompressLatentTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, numTokens);
 TILING_DATA_FIELD_DEF(uint32_t, tokensPerCore);
 TILING_DATA_FIELD_DEF(uint32_t, headDim);
-TILING_DATA_FIELD_DEF(uint32_t, slotSize);
+TILING_DATA_FIELD_DEF(uint32_t, packedBytes);
 TILING_DATA_FIELD_DEF(uint32_t, tokensPerBatch);
 END_TILING_DATA_DEF;
 

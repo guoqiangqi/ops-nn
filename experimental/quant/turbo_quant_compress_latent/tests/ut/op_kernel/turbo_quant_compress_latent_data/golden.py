@@ -19,14 +19,7 @@ import numpy as np
 
 HEAD_DIM = 512
 N_CENT = 16
-SCALE_BYTES = 2
-SLOT_ALIGN = 64
 NORM_EPS = np.float32(1e-16)
-
-
-def slot_size(head_dim):
-    used = head_dim // 2 + SCALE_BYTES
-    return (used + SLOT_ALIGN - 1) // SLOT_ALIGN * SLOT_ALIGN
 
 
 def make_centroids(head_dim=HEAD_DIM):
@@ -63,9 +56,7 @@ def golden_compress(latent, centroids):
     packed = head_dim // 2
     nib, norm = golden_nibbles(latent, centroids)
 
-    out = np.zeros((num_tokens, slot_size(head_dim)), dtype=np.uint8)
-    out[:, :packed] = (nib[:, 0::2] | (nib[:, 1::2] << 4)).astype(np.uint8)
-    out[:, packed : packed + SCALE_BYTES] = (
-        norm.astype(np.float16).view(np.uint8).reshape(num_tokens, SCALE_BYTES)
-    )
-    return out
+    y = np.empty((num_tokens, packed), dtype=np.uint8)
+    y[:] = (nib[:, 0::2] | (nib[:, 1::2] << 4)).astype(np.uint8)
+    scale = norm.astype(np.float16)
+    return y, scale

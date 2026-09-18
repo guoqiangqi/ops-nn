@@ -62,7 +62,9 @@ def main():
 
     latent.tofile("input_latent.bin")
     centroids.tofile("input_centroids.bin")
-    golden_compress(latent, centroids).tofile("golden_slot.bin")
+    golden_y, golden_scale = golden_compress(latent, centroids)
+    golden_y.tofile("golden_y.bin")
+    golden_scale.tofile("golden_scale.bin")
 
 
 if __name__ == "__main__":

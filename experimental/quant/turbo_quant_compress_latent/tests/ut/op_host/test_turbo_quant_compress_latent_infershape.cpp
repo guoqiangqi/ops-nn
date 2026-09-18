@@ -28,7 +28,8 @@ protected:
     static void TearDownTestCase() { std::cout << "turbo_quant_compress_latent infershape TearDown" << std::endl; }
 };
 
-static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vector<int64_t>& expectSlotDims)
+static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vector<int64_t>& expectYDims,
+                          const std::vector<int64_t>& expectScaleDims)
 {
     ge::op::TurboQuantCompressLatent op;
 
@@ -48,24 +49,25 @@ static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vec
 
     Runtime2TestParam param;
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expectSlotDims);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expectYDims);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expectScaleDims);
 }
 
-// slotSize = alignUp(headDim / 2 + 2, 64); the production shape is [N, 512] -> [N, 320].
-TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_512) { RunInferShape({128, 512}, {128, 320}); }
+// y stores headDim / 2 packed bytes; scale stores one fp16 norm per token.
+TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_512) { RunInferShape({128, 512}, {128, 256}, {128}); }
 
-TEST_F(TurboQuantCompressLatentInferShapeTest, single_token) { RunInferShape({1, 512}, {1, 320}); }
+TEST_F(TurboQuantCompressLatentInferShapeTest, single_token) { RunInferShape({1, 512}, {1, 256}, {1}); }
 
-// The slot-size derivation itself is head-dim generic even though tiling currently only enables 512.
-TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_128) { RunInferShape({8, 128}, {8, 128}); }
+// The y shape derivation itself is head-dim generic even though tiling currently only enables 512.
+TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_128) { RunInferShape({8, 128}, {8, 64}, {8}); }
 
-TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_256) { RunInferShape({8, 256}, {8, 192}); }
+TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_256) { RunInferShape({8, 256}, {8, 128}, {8}); }
 
-TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_1024) { RunInferShape({8, 1024}, {8, 576}); }
+TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_1024) { RunInferShape({8, 1024}, {8, 512}, {8}); }
 
-TEST_F(TurboQuantCompressLatentInferShapeTest, dynamic_token_dim) { RunInferShape({-1, 512}, {-1, 320}); }
+TEST_F(TurboQuantCompressLatentInferShapeTest, dynamic_token_dim) { RunInferShape({-1, 512}, {-1, 256}, {-1}); }
 
-TEST_F(TurboQuantCompressLatentInferShapeTest, dynamic_head_dim) { RunInferShape({8, -1}, {8, -1}); }
+TEST_F(TurboQuantCompressLatentInferShapeTest, dynamic_head_dim) { RunInferShape({8, -1}, {8, -1}, {8}); }
 
 TEST_F(TurboQuantCompressLatentInferShapeTest, invalid_rank)
 {
