@@ -133,10 +133,7 @@ const char* NameOf(ge::DataType dt)
  * config/ascend950/single_layer_lstm_binary.json -- so a node whose narrow tensors disagree would
  * run a binary compiled for one of them and reinterpret the rest.
  *
- * IT IS w's WIDTH, NOT x's. x, b and the seven saved outputs are DT_FLOAT in all three
- * combinations -- see the notes on Input("x") and on the `saved` lambda in
- * single_layer_lstm_def.cpp -- so x's dtype no longer distinguishes an fp16 node from an fp32 one,
- * and w is the first tensor in IR order that still carries the caller's declared dtype.
+ * All floating inputs and outputs share w's declared dtype. The kernel widens operands internally.
  *
  * The def's dtype lists are POSITIONAL, so the framework has already matched a combination before
  * this runs; this catches the case where it matched one that this build does not implement, and
@@ -155,9 +152,8 @@ ge::graphStatus ResolveDtype(gert::TilingContext* context, uint32_t* inBytes)
         return ge::GRAPH_FAILED;
     }
 
-    /* init_h and init_c are the caller's own state tensors and follow w. */
-    const size_t sameAsW[] = {IDX_IN_INIT_H, IDX_IN_INIT_C};
-    const char* narrowNames[] = {"init_h", "init_c"};
+    const size_t sameAsW[] = {IDX_IN_X, IDX_IN_B, IDX_IN_INIT_H, IDX_IN_INIT_C};
+    const char* narrowNames[] = {"x", "b", "init_h", "init_c"};
     for (size_t k = 0; k < sizeof(sameAsW) / sizeof(sameAsW[0]); ++k) {
         const auto* desc = context->GetInputDesc(sameAsW[k]);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
@@ -166,22 +162,6 @@ ge::graphStatus ResolveDtype(gert::TilingContext* context, uint32_t* inBytes)
                                    "input '%s' is %s but w is %s; they must agree, because the kernel is built "
                                    "once per dtype and reads them all at w's width",
                                    narrowNames[k], NameOf(desc->GetDataType()), NameOf(wDt));
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    /* x and b are DT_FLOAT in every combination: x because a stacked layer's input is the previous
-     * layer's fp32 output_h, b because the bias table takes fp32 and nothing else. */
-    const size_t alwaysFp32[] = {IDX_IN_X, IDX_IN_B};
-    const char* wideNames[] = {"x", "b"};
-    for (size_t k = 0; k < sizeof(alwaysFp32) / sizeof(alwaysFp32[0]); ++k) {
-        const auto* desc = context->GetInputDesc(alwaysFp32[k]);
-        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        if (desc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
-                                   "input '%s' is %s; it must be DT_FLOAT for every w dtype. Widen it before "
-                                   "the call.",
-                                   wideNames[k], NameOf(desc->GetDataType()));
             return ge::GRAPH_FAILED;
         }
     }
@@ -468,15 +448,17 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     offset += hcElems;
     tilingData->offStore = static_cast<uint32_t>(offset);
     offset += igElems;
-    /* The fp32 image of the fused weight, ZERO ELEMENTS LONG AT FP32 where the caller's own tensor
-     * is already fp32 and the kernel aliases it. The offset is still written in that case, so the
-     * kernel never reads an uninitialised field; nothing dereferences it.
-     *
-     * x HAS NO IMAGE ANY MORE: it is fp32 at every operator width -- see the note at xF32 in the
-     * kernel -- so the cube reads the caller's tensor directly whatever the dtype. */
-    tilingData->offXF32 = static_cast<uint32_t>(offset); // retained, always zero-length
+    // FP32 operand images are private workspace, never saved operator outputs.
+    tilingData->offXF32 = static_cast<uint32_t>(offset);
+    if (inBytes != sizeof(float)) {
+        offset += static_cast<uint64_t>(timeStep) * batch * inputSize;
+    }
     tilingData->offWF32 = static_cast<uint32_t>(offset);
     offset += SingleLayerLstmBudget::WeightImageFloats(inputSize, hidden, inBytes);
+    tilingData->offBF32 = static_cast<uint32_t>(offset);
+    if (inBytes != sizeof(float)) {
+        offset += static_cast<uint64_t>(SingleLayerLstmBudget::GATES) * hidden;
+    }
     if (offset > static_cast<uint64_t>(UINT32_MAX)) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "the workspace this shape needs is %lu fp32 elements, past the %u an offset "

@@ -35,8 +35,8 @@ const std::array<const aclTensor*, 5> LstmBackwardPlanGrad(
         throw std::logic_error("LSTM planning entry used without a scoped spy");
     }
     ++activeSpy->calls;
-    for (const auto* tensor : {x, initH, initC, dy, i, j, f, o, h, c, tanhc}) {
-        activeSpy->fp32InternalInputs &= tensor != nullptr && tensor->GetDataType() == op::DataType::DT_FLOAT;
+    for (const auto* tensor : {x, initH, initC, dy, dh, dc, i, j, f, o, h, c, tanhc}) {
+        activeSpy->homogeneousInputs &= tensor != nullptr && tensor->GetDataType() == w->GetDataType();
     }
     return SingleLayerLstmGrad(x, w, b, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhc,
                               seqLength, direction, gateOrder, executor);

@@ -70,11 +70,8 @@ static ge::graphStatus InferShapeSingleLayerLstm(gert::InferShapeContext* contex
 
 static ge::graphStatus InferDataTypeSingleLayerLstm(gert::InferDataTypeContext* context)
 {
-    // x is FP32 in every OpDef combination. Only y follows the weight/kernel width;
-    // the seven saved state/gate outputs remain FP32, including for FP16 and BF16 w.
-    context->SetOutputDataType(0, context->GetInputDataType(IDX_IN_W));
-    for (size_t k = 1; k < OUT_COUNT; ++k) {
-        context->SetOutputDataType(k, ge::DT_FLOAT);
+    for (size_t k = 0; k < OUT_COUNT; ++k) {
+        context->SetOutputDataType(k, context->GetInputDataType(IDX_IN_W));
     }
     return GRAPH_SUCCESS;
 }

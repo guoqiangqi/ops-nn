@@ -34,15 +34,15 @@ gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1,
                                ge::DataType badDtype = ge::DT_FLOAT16,
                                bool withSequence = false, bool wrongWeight = false, int64_t inputSize = I)
 {
-    const TensorDesc sequence{{{T, B, H}, {T, B, H}}, ge::DT_FLOAT, ge::FORMAT_ND};
-    const TensorDesc state{{{1, B, H}, {1, B, H}}, ge::DT_FLOAT, ge::FORMAT_ND};
+    const TensorDesc sequence{{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND};
+    const TensorDesc state{{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND};
     const TensorDesc narrowState{{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND};
     const int64_t cols = inputSize + H + (wrongWeight ? 1 : 0);
     const TensorDesc weight{{{4 * H, cols}, {4 * H, cols}}, dtype, ge::FORMAT_ND};
     const TensorDesc bias{{{4 * H}, {4 * H}}, dtype, ge::FORMAT_ND};
     std::vector<TensorDesc> inputs = {
-        {{{T, B, inputSize}, {T, B, inputSize}}, ge::DT_FLOAT, ge::FORMAT_ND}, weight, bias,
-        {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND}, // unused y input
+        {{{T, B, inputSize}, {T, B, inputSize}}, dtype, ge::FORMAT_ND}, weight, bias,
+        {{{}, {}}, dtype, ge::FORMAT_ND}, // unused y input
         state, state, sequence, sequence, sequence, narrowState, narrowState,
         sequence, sequence, sequence, sequence, sequence,
         {{{}, {}}, ge::DT_INT64, ge::FORMAT_ND},
@@ -81,7 +81,7 @@ TEST(SingleLayerLstmGradRegbase, fp32_workspace_includes_framework_prefix)
 }
 
 class SingleLayerLstmGradRegbaseNarrow : public testing::TestWithParam<ge::DataType> {};
-TEST_P(SingleLayerLstmGradRegbaseNarrow, accepts_mixed_dtype_and_sizes_accumulator)
+TEST_P(SingleLayerLstmGradRegbaseNarrow, accepts_same_dtype_and_sizes_accumulator)
 {
     TilingInfo fp32, narrow;
     ASSERT_TRUE(ExecuteTiling(MakePara(ge::DT_FLOAT), fp32));
@@ -92,12 +92,12 @@ TEST_P(SingleLayerLstmGradRegbaseNarrow, accepts_mixed_dtype_and_sizes_accumulat
     ASSERT_EQ(fp32.workspaceSizes.size(), 1U);
     EXPECT_EQ(narrow.workspaceSizes[0] - fp32.workspaceSizes[0], 4 * H * (I + H + 1) * 4);
 }
-TEST_P(SingleLayerLstmGradRegbaseNarrow, declines_each_narrow_internal_input)
+TEST_P(SingleLayerLstmGradRegbaseNarrow, declines_each_mixed_internal_input)
 {
     for (int index : {0, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15}) {
         SCOPED_TRACE(index);
         TilingInfo info;
-        EXPECT_FALSE(ExecuteTiling(MakePara(GetParam(), index, GetParam()), info));
+        EXPECT_FALSE(ExecuteTiling(MakePara(GetParam(), index, ge::DT_FLOAT), info));
     }
 }
 TEST_P(SingleLayerLstmGradRegbaseNarrow, declines_wrong_seed_width)

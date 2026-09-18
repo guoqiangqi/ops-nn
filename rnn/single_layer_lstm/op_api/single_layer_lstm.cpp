@@ -68,13 +68,13 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         return no("this operator is implemented for ascend950 only");
     }
-    /* initH carries the declared dtype; x is always FP32. */
+    /* All floating inputs and outputs share the declared dtype. */
     const int64_t inBytes = WidthOf(initH->GetDataType());
     if (inBytes == 0) {
         return no("initH must be float32, float16 or bfloat16");
     }
-    if (x->GetDataType() != DataType::DT_FLOAT) {
-        return no("x must be float32 -- it is the inter-layer activation and is never narrowed");
+    if (x->GetDataType() != initH->GetDataType()) {
+        return no("x and initH must have the same dtype");
     }
     if (strcmp(direction, "UNIDIRECTIONAL") != 0) {
         return no("only UNIDIRECTIONAL is implemented");

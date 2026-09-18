@@ -16,7 +16,7 @@
 ### 架构与类型配置
 
 - `ascend910b` / `ascend910_93`：保留原 FP32/FP16 OpDef 组合，使用 `op_kernel/single_layer_lstm_grad.cpp`。
-- `ascend950`：通过独立 `OpAICoreConfig` 注册 FP32/FP16/BF16，使用 `op_kernel/arch35/single_layer_lstm_grad.cpp`。x、dy、dx、初始状态和七个保存张量使用 FP32；w 和权重/状态梯度使用声明类型。
+- `ascend950`：通过独立 `OpAICoreConfig` 注册 FP32/FP16/BF16，使用 `op_kernel/arch35/single_layer_lstm_grad.cpp`。所有浮点输入、保存状态和梯度输出使用同一声明类型。kernel 内部将输入拓宽到 FP32，并以 FP32 累加后收窄输出；不保留跨算子 FP32 缓存。
 - 950 的 regbase 路径使用 `DTYPE_W`。仅 FP32 可进入共用 matmul 路径；不满足 regbase 条件的窄类型调用明确拒绝，不读错类型执行。
 
 TTK 用例和独立参考实现位于 `tests/st`：`golden.py`、500 条正向加反向用例、6 条独立压力用例、39 条接口拒绝用例。拒绝用例单独统计。

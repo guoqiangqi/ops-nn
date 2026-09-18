@@ -237,23 +237,6 @@ static std::array<const aclTensor*, OUT_NUM> ExecLstmBackward(
     const char* direction = flagDirection ? "REDIRECTIONAL" : "UNIDIRECTIONAL";
     const char* gateOrder = "ifjo";
     std::array<const aclTensor*, OUT_NUM> nullptrRes{nullptr, nullptr, nullptr, nullptr, nullptr};
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        // The public tensors retain their declared width. Only this production
-        // boundary adapts to SingleLayerLstmGrad's FP32 internal contract.
-        // In particular, upper-layer dx must remain wide until the bottom dx.
-        for (auto** value : {&input, &initH, &initC, &dy, &i, &j, &f, &o, &h, &c, &tanhc}) {
-            if ((*value)->GetDataType() != DataType::DT_FLOAT) {
-                // Cast's arch35 tiling rejects an empty tensor. For I=0 the input carries no
-                // bytes, so only its FP32 shape/type contract is needed by SingleLayerLstmGrad.
-                // Allocating that descriptor is the exact empty equivalent of Cast; no value is
-                // fabricated and the non-empty path remains the ordinary Cast node.
-                *value = (*value)->IsEmpty()
-                             ? executor->AllocTensor((*value)->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND)
-                             : l0op::Cast(*value, DataType::DT_FLOAT, executor);
-                CHECK_RET(*value != nullptr, nullptrRes);
-            }
-        }
-    }
     auto result = l0op::SingleLayerLstmGrad(input, weight, bias, nullptr, initH, initC, h, c, dy, dh, dc, i, j, f, o,
                                             tanhc, seqLength, direction, gateOrder, executor);
     CHECK_RET(result[RESULT_WEIGHT_GRAD_INDEX] != nullptr && result[RESULT_BIAS_GRAD_INDEX] != nullptr &&
@@ -986,18 +969,10 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensorList* hc, con
             return false;
         }
     }
-    // Ascend950 can preserve the forward's seven FP32 saved planes. The
-    // legacy input-width cache remains accepted, but widening cannot restore
-    // information lost by that explicitly lower-precision cache contract.
-    auto cacheDtype = baseDtype;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-        batchSizes == nullptr && i->Size() != 0 && (*i)[0]->GetDataType() == DataType::DT_FLOAT) {
-        cacheDtype = DataType::DT_FLOAT;
-    }
     const TensorListItem caches[] = {{"i", i}, {"j", j}, {"f", f}, {"o", o},
                                     {"h", h}, {"c", c}, {"tanhc", tanhc}};
     for (const auto& item : caches) {
-        if (!CheckTensorListDtype(item.list, item.name, cacheDtype)) {
+        if (!CheckTensorListDtype(item.list, item.name, baseDtype)) {
             return false;
         }
     }
@@ -1505,10 +1480,7 @@ static aclnnStatus CopyLstmBackwardResults(const aclTensor* dx, const aclTensor*
 {
     const bool is950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     if (!is950 || !dxOut->IsEmpty()) {
-        if (is950 && dx->GetDataType() != dxOut->GetDataType()) {
-            dx = l0op::Cast(dx, dxOut->GetDataType(), executor);
-            CHECK_RET(dx != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
+        OP_CHECK_DTYPE_NOT_MATCH(dx, dxOut->GetDataType(), return ACLNN_ERR_PARAM_INVALID);
         auto dxCopyResult = l0op::ViewCopy(dx, dxOut, executor);
         CHECK_RET(dxCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }

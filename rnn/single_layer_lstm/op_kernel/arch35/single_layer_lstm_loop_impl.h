@@ -93,7 +93,10 @@ __aicore__ inline void WidenSlabToGm(AscendC::GlobalTensor<float> dstGM, AscendC
  * assignment every cluster agrees on. A disagreement leaves chunks of the image unwritten. */
 template <typename TIn>
 __aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> wF32, AscendC::GlobalTensor<TIn> wGM,
-                                   uint32_t wElems, uint32_t cluster, uint32_t blockDim, const Layout& L)
+                                   uint32_t wElems, AscendC::GlobalTensor<float> xF32,
+                                   AscendC::GlobalTensor<TIn> xGM, uint32_t xElems,
+                                   AscendC::GlobalTensor<float> bF32, AscendC::GlobalTensor<TIn> bGM,
+                                   uint32_t bElems, uint32_t cluster, uint32_t blockDim, const Layout& L)
 {
     if constexpr (sizeof(TIn) == sizeof(float)) {
         (void)wF32; (void)wGM; (void)wElems;
@@ -102,12 +105,16 @@ __aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> wF32, AscendC::G
         const uint32_t aivNum = blockDim * (SPLIT ? 2U : 1U);
         const uint32_t aivIdx = SPLIT ? (cluster * 2U + AscendC::GetSubBlockIdx()) : cluster;
         WidenSlabToGm<TIn>(wF32, wGM, wElems, aivIdx, aivNum, L);
+        WidenSlabToGm<TIn>(xF32, xGM, xElems, aivIdx, aivNum, L);
+        WidenSlabToGm<TIn>(bF32, bGM, bElems, aivIdx, aivNum, L);
         AscendC::PipeBarrier<PIPE_ALL>();
         /* FLUSH ON THE PRODUCER, before the barrier that publishes the bands. Every cluster's cube
          * reads bands this core did not write, so the ordering the V2C flag gives inside a cluster
          * is not enough on its own -- the same argument phase A's igates rest on, and the same
          * placement (VectorProject flushes what it wrote, not what it is about to read). */
         AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wF32);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(xF32);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(bF32);
         AscendC::SyncAll<true>();
         AscendC::PipeBarrier<PIPE_ALL>();
     }
@@ -289,7 +296,7 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
                                   AscendC::GlobalTensor<TIn> h0GM,
                                   AscendC::GlobalTensor<TIn> c0GM, AscendC::GlobalTensor<float> hAllGM,
                                   AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
-                                  AscendC::GlobalTensor<float> coGM, uint32_t wantCo, const Layout& L)
+                                  AscendC::GlobalTensor<TIn> coGM, uint32_t wantCo, const Layout& L)
 {
     AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.plane);
     AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.plane);
@@ -450,13 +457,8 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
              * caller uses is a cost that should be asked for. The scalar branch is free next to the
              * store it guards. */
             if (wantCo != 0) {
-                /* No barrier before this. `co` was produced by SingleLayerLstmGates and the
-                 * PipeBarrier after that call already stands between them. Two more were here, one
-                 * on each side of the block; at T=512 they cost 4% of the whole launch, which is
-                 * what a PIPE_ALL barrier on the critical path per timestep is worth.
-                 *
-                 * `tanhc` is saved state, so it goes out fp32 and needs no narrowing stage. */
-                SingleLayerLstmVec::StoreStripe(coGM[cOff + nOff], co, stripe.count, nCur, L.hid);
+                SingleLayerLstmVec::StoreStripeNarrowed<TIn>(
+                    coGM[cOff + nOff], nstage, co, stripe.count, nCur, L.hid);
             }
 
             /* h_t for the NEXT round's cube. On the last round nobody consumes it, which is

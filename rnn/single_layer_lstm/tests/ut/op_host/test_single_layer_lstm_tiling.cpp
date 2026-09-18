@@ -52,20 +52,20 @@ constexpr uint64_t TILING_DATA_CAP = 4096;
 /* One SingleLayerLstm tiling context. `hidden` is separate from `H` so a case can make init_h disagree with w
  * without rebuilding the whole list.
  *
- * `dt` is w/init_h/init_c/y's dtype. x, b and the seven saved outputs remain FP32.
+ * `dt` is the common floating-point input/output dtype.
  * biasDt is overridden only by the case checking its refusal. */
 gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden, const char* direction,
                                  const char* gateOrder, int64_t wRows = -1, bool withSeqLength = false,
-                                 ge::DataType dt = ge::DT_FLOAT, ge::DataType biasDt = ge::DT_FLOAT,
+                                 ge::DataType dt = ge::DT_FLOAT, ge::DataType biasDt = ge::DT_UNDEFINED,
                                  int64_t logicalInput = -1, int64_t logicalHidden = -1,
                                  bool includeLogicalAttrs = false)
 {
     const int64_t gates4H = 4 * hidden;
     const int64_t rows = (wRows < 0) ? (i + hidden) : wRows;
     std::vector<TensorDesc> inputs = {
-        {{{t, b, i}, {t, b, i}}, ge::DT_FLOAT, ge::FORMAT_ND},   // x
+        {{{t, b, i}, {t, b, i}}, dt, ge::FORMAT_ND},   // x
         {{{rows, gates4H}, {rows, gates4H}}, dt, ge::FORMAT_ND}, // w
-        {{{gates4H}, {gates4H}}, biasDt, ge::FORMAT_ND},         // b -- fp32 at every x dtype
+        {{{gates4H}, {gates4H}}, biasDt == ge::DT_UNDEFINED ? dt : biasDt, ge::FORMAT_ND},
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_h
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_c
     };
@@ -75,8 +75,7 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
     if (withSeqLength) {
         inputs.push_back({{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND});
     }
-    std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, ge::DT_FLOAT, ge::FORMAT_ND});
-    outputs[0] = {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND};
+    std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND});
     std::vector<OpAttr> attrs = {
         {"direction", Ops::NN::AnyValue::CreateFrom<std::string>(direction)},
         {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>(gateOrder)},
@@ -335,13 +334,6 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_hidden_size_alignment_doe
     EXPECT_TRUE(ExecuteTiling(fp16, info)) << "H=24 must tile at fp16 too: phase B is fp32";
 }
 
-/* `b` is DT_FLOAT for every x dtype, because it reaches the cube through the bias table and that
- * takes fp32 and nothing else. A bias at x's width has to be REFUSED rather than converted here:
- * tiling cannot convert anything, and letting it through would have the kernel read [4H] floats out
- * of a [4H] half buffer -- the first 2H of them nonsense and the rest past the end of the tensor.
- *
- * aclnn_lstm.cpp converts it before the call. This case is what fails if that conversion is ever
- * dropped. */
 /* THE WORKSPACE OFFSETS ARE uint32 ELEMENT COUNTS, AND A BIG ENOUGH SHAPE OVERFLOWS THEM.
  *
  * This pair is a boundary, not a ceiling. T=8 B=16384 H=4096 passes every on-chip test -- the batch
@@ -374,9 +366,9 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_large_batch_who
     EXPECT_LT(tiling->offCAll, tiling->offStore);
 }
 
-TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_a_narrow_bias)
+TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_a_mixed_bias)
 {
-    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16, ge::DT_FLOAT);
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 

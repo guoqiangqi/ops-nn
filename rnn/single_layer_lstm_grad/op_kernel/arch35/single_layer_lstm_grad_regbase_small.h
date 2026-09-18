@@ -32,12 +32,8 @@
  * The host picks all four against this file's own layout formula, so the two sides cannot
  * disagree about where anything lives.
  *
- * EVERY ACCUMULATOR IS fp32, AT EVERY OPERATOR WIDTH. The saved state the forward hands over is
- * fp32, dw and db accumulate into an fp32 buffer and are narrowed once at the end, and dx's gate
- * reduction accumulates in fp32 too. That is the paradigm's rule for this part -- narrow operands,
- * fp32 accumulation -- and it is what the measured L2 cross-check needs: with fp32 state and fp32
- * accumulation the worst mare over the five gradients is 0.82 - 0.99 against a limit of 2.0, and
- * narrowing either of them puts it at 13 - 105.
+ * All floating IO use T. Saved states are widened in UB; every accumulator remains FP32.
+ * Output conversion happens after each output's reduction, not after each partial sum.
  *
  * Every UB row uses a 32B-aligned pitch (hAlignT / hAlignF elements) so all vector
  * loads/stores are aligned vlds/vsts; masks cover the H tail. dgate keeps one
@@ -167,36 +163,23 @@ public:
         ubBase_ = (__local_mem__ uint8_t*)base.GetPhyAddr();
         baseTensor_ = base;
 
-        /* x, dy AND dx ARE fp32 AT EVERY OPERATOR WIDTH, FOR THE SAME REASON THE SAVED STATE IS.
-          *
-          * All three are internal to a stacked LSTM rather than tensors the caller names: layer
-          * l+1's x is layer l's h, layer l's dy is layer l+1's dx, and only the bottom layer's dx
-          * and the top layer's y ever reach the caller. Materialising them at the operator's own
-          * width is an intermediate rounding that the reference -- which evaluates the whole stack
-          * at one width -- does not do, and the gradients cannot recover it. Measured at
-          * T=3 B=5 I=33 H=17 float16 with two layers: narrowing between layers puts mare at 26.7 on
-          * dw_ih of the upper layer, 3.7 on the lower one and 2.8 on dx, against a limit of 2.0;
-          * keeping them wide puts all three at 0.96 - 0.97. */
-        xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x));
+        xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         wGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(w));
-        dyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dy));
+        dyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dy));
         dhGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dh));
         dcGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dc));
-        // These pointers implement the OpDef's FP32 internal-cache contract.
-        // Public narrow caches must be explicitly widened by the production API;
-        // that conversion cannot recover information already lost in the cache.
-        initHGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(initH));
-        initCGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(initC));
-        hGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(h));
-        cGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(c));
-        iGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(i));
-        jGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(j));
-        fGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(f));
-        oGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(o));
-        tanhGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(tanhct));
+        initHGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(initH));
+        initCGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(initC));
+        hGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(h));
+        cGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(c));
+        iGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(i));
+        jGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(j));
+        fGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(f));
+        oGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(o));
+        tanhGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(tanhct));
         dwGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dw));
         dbGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(db));
-        dxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(dx));
+        dxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dx));
         dhPrevGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dhPrev));
         dcPrevGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dcPrev));
         /* THE TIME AND BATCH SUMS FOR dw AND db ACCUMULATE AT fp32, NEVER AT THE OPERATOR'S WIDTH.
@@ -337,21 +320,59 @@ private:
         AscendC::DataCopyPad(UbTensor<U>(ubOff), gm[gmRow0 * rowElems], params, pad);
     }
 
+    // Reuse outStage for one narrow row. Its allocation covers both a hidden row and a column chunk.
+    // Each row is widened before scratch reuse; no FP32 saved-state tensor crosses the op boundary.
+    __aicore__ inline void CopyInRowsF32(int64_t ubOff, const AscendC::GlobalTensor<T>& gm,
+                                        int64_t rows, int64_t rowElems, int64_t gmElem0,
+                                        int64_t gmPitch)
+    {
+        if constexpr (std::is_same<T, float>::value) {
+            AscendC::DataCopyExtParams p{static_cast<uint16_t>(rows),
+                static_cast<uint32_t>(rowElems * sizeof(T)),
+                static_cast<uint32_t>((gmPitch - rowElems) * sizeof(T)), 0, 0};
+            AscendC::DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+            AscendC::DataCopyPad(UbTensor<float>(ubOff), gm[gmElem0], p, pad);
+        } else {
+            AscendC::PipeBarrier<PIPE_ALL>();
+            const int64_t dstPitch = AlignUpI64(rowElems * FP32_SIZE, UB_BLOCK_BYTES);
+            for (int64_t row = 0; row < rows; ++row) {
+                PipeSync<AscendC::HardEvent::V_MTE2>();
+                AscendC::DataCopyExtParams p{1, static_cast<uint32_t>(rowElems * sizeof(T)), 0, 0, 0};
+                AscendC::DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+                AscendC::DataCopyPad(UbTensor<T>(layout_.outStageOff), gm[gmElem0 + row * gmPitch], p, pad);
+                PipeSync<AscendC::HardEvent::MTE2_V>();
+                __local_mem__ T* src = UbPtr<T>(layout_.outStageOff);
+                __local_mem__ float* dst = UbPtr<float>(ubOff + row * dstPitch);
+                const uint32_t count = static_cast<uint32_t>(rowElems);
+                const uint16_t steps = static_cast<uint16_t>((count + VL_F32 - 1) / VL_F32);
+                __VEC_SCOPE__ {
+                    uint32_t remaining = count;
+                    for (uint16_t k = 0; k < steps; ++k) {
+                        Micro::MaskReg mask = Micro::UpdateMask<float>(remaining);
+                        Micro::RegTensor<float> value;
+                        LoadF32<T>(src, value, mask, k * VL_F32);
+                        StoreF32<float>(dst, value, mask, k * VL_F32);
+                    }
+                }
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+    }
+
     /* One time block's worth of ONE plane: blkSteps_ timesteps by bCur_ batch rows. With the whole
      * batch staged those rows are contiguous and it is one burst; otherwise it is one burst per
      * timestep, which is what DataCopyPad can express with a constant stride. */
-    template <typename U>
-    __aicore__ inline void CopyInBlockPlane(int64_t ubOff, const AscendC::GlobalTensor<U>& gm, int64_t rowElems,
+    __aicore__ inline void CopyInBlockPlane(int64_t ubOff, const AscendC::GlobalTensor<T>& gm, int64_t rowElems,
                                             int32_t actT0)
     {
         if (bCur_ == batch_) {
-            CopyInRows<U>(ubOff, gm, blkRows_, rowElems, static_cast<int64_t>(actT0) * batch_);
+            CopyInRowsF32(ubOff, gm, blkRows_, rowElems, static_cast<int64_t>(actT0) * batch_ * rowElems, rowElems);
             return;
         }
-        const int64_t ubRowBytes = AlignUpI64(rowElems * static_cast<int64_t>(sizeof(U)), 32);
+        const int64_t ubRowBytes = AlignUpI64(rowElems * FP32_SIZE, UB_BLOCK_BYTES);
         for (int32_t lt = 0; lt < blkSteps_; ++lt) {
-            CopyInRows<U>(ubOff + static_cast<int64_t>(lt) * bCur_ * ubRowBytes, gm, bCur_, rowElems,
-                          static_cast<int64_t>(actT0 + lt) * batch_ + b0_);
+            CopyInRowsF32(ubOff + static_cast<int64_t>(lt) * bCur_ * ubRowBytes, gm, bCur_, rowElems,
+                          (static_cast<int64_t>(actT0 + lt) * batch_ + b0_) * rowElems, rowElems);
         }
     }
 
@@ -410,13 +431,13 @@ private:
         /* The step just outside the block, on the side the recurrence came from. At lt0 == 0 that
          * is the caller's initial state; otherwise it is a row of the histories. */
         if (blkLt0_ == 0) {
-            CopyInRows(layout_.initHOff, initHGm_, bCur_, hidden_, b0_);
-            CopyInRows(layout_.initCOff, initCGm_, bCur_, hidden_, b0_);
+            CopyInRowsF32(layout_.initHOff, initHGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
+            CopyInRowsF32(layout_.initCOff, initCGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
         } else {
             const int32_t outsideT = backward_ ? (blkA0_ + blkSteps_) : (blkA0_ - 1);
             const int64_t outRow = static_cast<int64_t>(outsideT) * batch_ + b0_;
-            CopyInRows(layout_.initHOff, hGm_, bCur_, hidden_, outRow);
-            CopyInRows(layout_.initCOff, cGm_, bCur_, hidden_, outRow);
+            CopyInRowsF32(layout_.initHOff, hGm_, bCur_, hidden_, outRow * hidden_, hidden_);
+            CopyInRowsF32(layout_.initCOff, cGm_, bCur_, hidden_, outRow * hidden_, hidden_);
         }
         PipeSync<AscendC::HardEvent::MTE2_V>();
     }
@@ -897,36 +918,54 @@ private:
     // x[:, col0:col0+w] for every row of the block -> xChunk, fp32, pitch xAlign
     __aicore__ inline void StageXChunk(int32_t col0, int32_t w, int32_t xAlign)
     {
-        AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0};
         PipeSync<AscendC::HardEvent::V_MTE2>();
         for (int32_t m0 = 0, run = 0; m0 < blkRows_; m0 += run) {
             run = GmRowRun(m0);
-            AscendC::DataCopyExtParams p;
-            p.blockCount = static_cast<uint16_t>(run);
-            p.blockLen = static_cast<uint32_t>(w * FP32_SIZE);
-            p.srcStride = static_cast<uint32_t>((inputSize_ - w) * FP32_SIZE);
-            p.dstStride = 0; // auto 32B rounding -> xAlign pitch
-            AscendC::DataCopyPad(UbTensor<float>(layout_.xChunkOff + static_cast<int64_t>(m0) * xAlign * FP32_SIZE),
-                                 xGm_[BlockGmRow(m0) * inputSize_ + col0], p, pad);
+            CopyInRowsF32(layout_.xChunkOff + static_cast<int64_t>(m0) * xAlign * FP32_SIZE,
+                          xGm_, run, w, BlockGmRow(m0) * inputSize_ + col0, inputSize_);
         }
         PipeSync<AscendC::HardEvent::MTE2_V>();
     }
 
-    /* dxAcc -> dx[:, col0:col0+w], written per contiguous run of GM rows. No narrowing step: dx is
-     * fp32 because it is the next layer down's dy. */
+    /* Narrow only after the complete gate reduction for this dx chunk. */
     __aicore__ inline void StoreDxChunk(int32_t col0, int32_t w)
     {
-        const int64_t burst = AlignUpI64(static_cast<int64_t>(w) * FP32_SIZE, 32);
+        const int64_t burst = AlignUpI64(static_cast<int64_t>(w) * sizeof(T), UB_BLOCK_BYTES);
+        int64_t sourceOffset = layout_.dxAccOff;
+        int64_t sourcePitch = static_cast<int64_t>(chunkCols_) * FP32_SIZE;
+        if constexpr (!std::is_same<T, float>::value) {
+            PipeSync<AscendC::HardEvent::MTE3_V>();
+            __local_mem__ float* src = UbPtr<float>(layout_.dxAccOff);
+            __local_mem__ T* dst = UbPtr<T>(layout_.outStageOff);
+            const uint32_t srcPitch = static_cast<uint32_t>(chunkCols_);
+            const uint32_t dstPitch = static_cast<uint32_t>(burst / sizeof(T));
+            const uint16_t rows = static_cast<uint16_t>(blkRows_);
+            const uint32_t width = static_cast<uint32_t>(w);
+            const uint16_t steps = static_cast<uint16_t>((width + VL_F32 - 1) / VL_F32);
+            __VEC_SCOPE__ {
+                for (uint16_t row = 0; row < rows; ++row) {
+                    uint32_t remaining = width;
+                    for (uint16_t k = 0; k < steps; ++k) {
+                        Micro::MaskReg mask = Micro::UpdateMask<float>(remaining);
+                        Micro::RegTensor<float> value;
+                        LoadF32<float>(src, value, mask, row * srcPitch + k * VL_F32);
+                        StoreF32<T>(dst, value, mask, row * dstPitch + k * VL_F32);
+                    }
+                }
+            }
+            sourceOffset = layout_.outStageOff;
+            sourcePitch = burst;
+        }
         PipeSync<AscendC::HardEvent::V_MTE3>();
         for (int32_t m0 = 0, run = 0; m0 < blkRows_; m0 += run) {
             run = GmRowRun(m0);
             AscendC::DataCopyExtParams p;
             p.blockCount = static_cast<uint16_t>(run);
-            p.blockLen = static_cast<uint32_t>(w * FP32_SIZE);
-            p.srcStride = static_cast<uint32_t>((static_cast<int64_t>(chunkCols_) * FP32_SIZE - burst) / 32);
-            p.dstStride = static_cast<uint32_t>((inputSize_ - w) * FP32_SIZE);
+            p.blockLen = static_cast<uint32_t>(w * sizeof(T));
+            p.srcStride = static_cast<uint32_t>((sourcePitch - burst) / UB_BLOCK_BYTES);
+            p.dstStride = static_cast<uint32_t>((inputSize_ - w) * sizeof(T));
             AscendC::DataCopyPad(dxGm_[BlockGmRow(m0) * inputSize_ + col0],
-                                 UbTensor<float>(layout_.dxAccOff + static_cast<int64_t>(m0) * chunkCols_ * FP32_SIZE),
+                                 UbTensor<T>(sourceOffset + static_cast<int64_t>(m0) * sourcePitch),
                                  p);
         }
     }
@@ -1413,12 +1452,12 @@ private:
     __local_mem__ uint8_t* ubBase_{nullptr};
 
     AscendC::GlobalTensor<T> wGm_, dhGm_, dcGm_;
-    AscendC::GlobalTensor<float> xGm_, dyGm_; // internal to the stack -- see the note at Init
-    // the saved state, fp32 at every operator width -- see the note where these are bound
-    AscendC::GlobalTensor<float> initHGm_, initCGm_, hGm_, cGm_;
-    AscendC::GlobalTensor<float> iGm_, jGm_, fGm_, oGm_, tanhGm_;
+    AscendC::GlobalTensor<T> xGm_, dyGm_;
+    // Saved states arrive at T and are widened only in UB.
+    AscendC::GlobalTensor<T> initHGm_, initCGm_, hGm_, cGm_;
+    AscendC::GlobalTensor<T> iGm_, jGm_, fGm_, oGm_, tanhGm_;
     AscendC::GlobalTensor<T> dwGm_, dbGm_, dhPrevGm_, dcPrevGm_;
-    AscendC::GlobalTensor<float> dxGm_;
+    AscendC::GlobalTensor<T> dxGm_;
     AscendC::GlobalTensor<float> dwAccGm_, dbAccGm_; // see the note where they are bound
 };
 

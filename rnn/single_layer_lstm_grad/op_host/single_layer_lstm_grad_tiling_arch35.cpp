@@ -112,16 +112,9 @@ bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeSte
     if (wDesc == nullptr) {
         return false;
     }
-    // Match the positional OpDef contract, not a homogeneous x/w assumption.
-    // The kernel reads these pointers as float even for FP16/BF16 weights.
+    // All floating IO follow w; widening occurs only inside the kernel.
     for (size_t idx : {IDX_X, IDX_INIT_H, IDX_INIT_C, IDX_H, IDX_C, IDX_DY,
-                       IDX_I, IDX_J, IDX_F, IDX_O, IDX_TANHC}) {
-        auto desc = context->GetInputDesc(idx);
-        if (desc == nullptr || desc->GetDataType() != ge::DT_FLOAT) {
-            return false;
-        }
-    }
-    for (size_t idx : {IDX_DH, IDX_DC}) {
+                       IDX_I, IDX_J, IDX_F, IDX_O, IDX_TANHC, IDX_DH, IDX_DC}) {
         auto desc = context->GetInputDesc(idx);
         if (desc == nullptr || desc->GetDataType() != wDesc->GetDataType()) {
             return false;
@@ -143,7 +136,7 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     if (wDesc == nullptr || xShapePtr == nullptr || initHShapePtr == nullptr) {
         return ge::GRAPH_SUCCESS; // legacy path reports the error
     }
-    /* Use w to select the declared dtype; the 950 internal inputs and caches are FP32. */
+    /* Use w to select the common floating-point IO dtype. */
     const ge::DataType dtype = wDesc->GetDataType();
     if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) {
         return ge::GRAPH_SUCCESS;

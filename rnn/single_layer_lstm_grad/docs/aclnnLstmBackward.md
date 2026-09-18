@@ -3,9 +3,9 @@
 ## Ascend950 稠密路径约定
 
 本实现支持非 packed、单方向、`train=True`、`dropout=0`，公共输入与梯度保持
-FLOAT/FLOAT16/BFLOAT16。七个保存输入列表 i/j/f/o/h/c/tanhc 须统一为 FLOAT，或统一为
-input 类型；必须来自对应正向。生产 ACLNN 在调用 SingleLayerLstmGrad 前拓宽内部
-x/dy/初始状态/保存状态，多层间 dx 保持 FP32，最底层 dx 才转换到公共输出类型。
+FLOAT/FLOAT16/BFLOAT16。七个保存输入列表 i/j/f/o/h/c/tanhc 须与 input 类型一致，
+必须来自对应正向。内部 SingleLayerLstmGrad 的浮点输入和输出也使用同一类型；
+仅 kernel 内部计算和累加使用 FP32，多层间 dx 按声明类型传递。
 低精度保存状态被拓宽后不会恢复已损失的信息。
 
 T 必须为正，I/H 可以为零。I=0 仍执行递归、状态、偏置和隐藏权重梯度计算。
