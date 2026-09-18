@@ -204,6 +204,8 @@ private:
     __aicore__ inline void AmDrain();
     // y-tile MTE3 读排空（跨 tile 别名区保护）
     __aicore__ inline void Mte3Drain();
+    // 前向 V loads → 反向 grad MTE2 写排空（阶段池别名区保护, P0-46）
+    __aicore__ inline void VDrainToMte2();
     __aicore__ inline void CalcKernelSize(int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx, int64_t& curKD,
                                           int64_t& curKH, int64_t& curKW, int64_t& curInOffset,
                                           int64_t& curOriginIndex);
@@ -292,6 +294,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         ForwardBigKernel();
         AmDrain();
         forwardBufPool_.Reset();
+
+        // P0-46: 前向 V loads 未排空前禁止 grad DMA 写别名区 —— 详见 VDrainToMte2
+        VDrainToMte2();
 
         // === Backward: 四级 Scatter → y tile 直写 ===
         InitBackwardStageBuffers();
@@ -563,6 +568,32 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
     SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
     WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+}
+
+// ==================== VDrainToMte2（P0-46） ====================
+// 阶段池 forward/backward 分时复用同一 UB: forward inputQue×2 与 backward
+// output+grad 重叠（output 在前 [0, outSize), grad 紧随其后）。标量流异步发射
+// 前向 V 指令后径直推进到反向: CopyInGrad 的 MTE2 写 gradQue_（自字节
+// outputBufferSize 起 = inputQue buf0 的尾部行 + buf1 头部）时, V 管可能仍在
+// 执行末窗口的输入 loads —— 末窗口若落在 buf0 且 kW > wOutputInner, 其尾部行
+// （行号 ≥ outputBufferSize/(32B×cAligned)）被 grad 数据覆写 → argmax 停在
+// 覆写边界前一行。mp3g_gr_mag_002 硅上指纹（确定性, 连跑同错）: kW=526 >
+// wOutputInner=446, 末 wIdx=206 偶 → buf0, 末窗 argmax 13714+445=14159
+// （恰为行 445 = 14272B/32B 边界）, 每n错 2 元素 × 2n = 4, max_abs_error
+// = 13715（= grad 末值, grad 全部小于行 445 真值故 max 不再前进）。判别实验
+// 全部吻合: V4（W=14243, 末 wIdx=207 奇 → buf1, 头部覆写为小 grad 值, 行 0
+// 真值更大 → argmax 不受扰）/ V1（末窗 buf1）/ V3（outSize=7136B, 覆写区止于
+// buf0 行 319, 末窗真值行 525 幸存）/ V2（kW=128 < 446, 尾部不入覆写区）皆过。
+// AmDrain 的标量读延迟不足以覆盖大前向的 V 管积压（a3deep 小规模下恰好够用）。
+// 修复: V→MTE2 事件对, 强制 grad DMA 等待 V 管排空全部前向 loads —— P0-40
+// 已覆盖 MTE3 读 → 跨 tile MTE2 方向, 此处补 V loads → 本 tile MTE2 方向。
+// 反向 y-Duplicate 本身在 V 管内按序排队, 天然在前向 loads 之后, 无需另护。
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::VDrainToMte2()
+{
+    event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+    WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
 }
 
 } // namespace MaxPool3DGradNDHWCNameSpace
