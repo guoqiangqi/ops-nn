@@ -1786,6 +1786,14 @@ currently supported.
     .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
     .OP_END_FACTORY_REG(SparseSegmentMeanGrad)
 
+#ifndef OPS_PROTO_DEF_NPUCLEARFLOATSTATUS
+#define OPS_PROTO_DEF_NPUCLEARFLOATSTATUS
+        REG_OP(NPUClearFloatStatus)
+    .INPUT(addr, TensorType({DT_FLOAT}))
+    .OUTPUT(data, TensorType({DT_FLOAT}))
+    .OP_END_FACTORY_REG(NPUClearFloatStatus)
+#endif
+
 /**
 * @brief Gather slices from "params" according to "indices"."indices" must be
     an integer tensor of any dimension(usually 0-D or 1-D).
