@@ -20,6 +20,11 @@ add_all_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
+# The automatic host source collection only includes *_infershape*.cpp.
+target_sources(${OPHOST_NAME}_infer_obj PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/op_host/gru_block_cell_grad_verify.cpp
+)
+
 add_kernel_sources(
     KERNEL_SRC arch35/gru_block_cell_grad.cpp
     COMPUTE_UNITS ascend950
