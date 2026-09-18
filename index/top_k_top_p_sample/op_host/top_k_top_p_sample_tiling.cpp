@@ -141,8 +141,12 @@ ge::graphStatus TopKTopPSampleTiling::CheckOpInputShape(const gert::TilingContex
     }
     int64_t logitsDimFirst = logitsShape->GetStorageShape().GetDim(B_DIM_INDEX);
     int64_t logitsDimSec = logitsShape->GetStorageShape().GetDim(V_DIM_INDEX);
-    if (logitsDimSec > V_NUM_MAX) {
-        OP_LOGE(context->GetNodeName(), "logitsDim-V must less than 1048576!");
+    if (logitsDimFirst <= 0) {
+        OP_LOGE(context->GetNodeName(), "logitsDim-B must be greater than 0!");
+        return ge::GRAPH_FAILED;
+    }
+    if (logitsDimSec <= 0 || logitsDimSec > V_NUM_MAX) {
+        OP_LOGE(context->GetNodeName(), "logitsDim-V must be between 1 and 1048576!");
         return ge::GRAPH_FAILED;
     }
     auto topKsShape = context->GetInputShape(TOP_K_TENSOR_INDEX);
