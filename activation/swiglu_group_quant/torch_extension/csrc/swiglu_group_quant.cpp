@@ -19,6 +19,7 @@ constexpr int64_t kBlockFp8QuantMode = 0;
 constexpr int64_t kMxQuantMode = 1;
 constexpr int64_t kStaticHifp8QuantMode = 2;
 constexpr int64_t kDynamicHifp8QuantMode = 3;
+constexpr int64_t kMxQuantV2Mode = 5;
 constexpr int64_t kBlockFp8BlockSize = 128;
 constexpr int64_t kMxBlockSize = 32;
 constexpr int64_t kMxScaleAlign = 2;
@@ -118,7 +119,7 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetScaleShape(const at::Tensor& x,
     for (int64_t i = 0; i < x.dim() - 1; ++i) {
         scaleShape.emplace_back(x.size(i));
     }
-    if (quantMode == kMxQuantMode) {
+    if (quantMode == kMxQuantMode || quantMode == kMxQuantV2Mode) {
         int64_t tailDim = CeilDiv(swigluLastDim, kMxBlockSize);
         tailDim = CeilDiv(tailDim, kMxScaleAlign);
         scaleShape.emplace_back(tailDim);
@@ -154,30 +155,22 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     CheckOptionalNpuTensor(group_index, "group_index");
     CheckOptionalNpuTensor(scale, "scale");
 
-    const bool hasLowPrecisionWeight = weight.has_value() && weight->defined() &&
-                                       (weight->scalar_type() == at::ScalarType::Half ||
-                                        weight->scalar_type() == at::ScalarType::BFloat16);
-    // Torch schemas materialize default arguments, so explicit identity values are
-    // indistinguishable from omitted ones.  Preserve legacy behavior by value.
     const double resolvedAlpha = alpha;
     const double resolvedBias = bias;
-    const bool useV2 = resolvedAlpha != 1.0 || resolvedBias != 0.0 || hasLowPrecisionWeight;
 
-    // I3: the defaults stay the legacy defaults; V2 never rewrites the caller's value.
     const int64_t resolvedQuantMode = quant_mode.value_or(kBlockFp8QuantMode);
     const int64_t resolvedBlockSize = block_size.value_or(0);
     const bool resolvedRoundScale = round_scale.value_or(false);
+    const bool useV2 = resolvedQuantMode == kMxQuantV2Mode;
 
-    // D1: the extended capabilities only apply to MX quant; reject instead of silently
-    // falling back to block quant.
-    TORCH_CHECK(!useV2 || resolvedQuantMode == kMxQuantMode,
-                "alpha/bias/low-precision weight require quant_mode=1, got ", resolvedQuantMode);
+    TORCH_CHECK(useV2 || (resolvedAlpha == 1.0 && resolvedBias == 0.0),
+                "alpha/bias only support quant_mode=5, got quant_mode ", resolvedQuantMode);
 
     const aclDataType yAclType = GetOutputAclType(dst_type, resolvedQuantMode);
     at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, resolvedQuantMode),
                              x.options().dtype(GetQuantOutputScalarType(yAclType)));
 
-    const bool isMxQuant = resolvedQuantMode == kMxQuantMode;
+    const bool isMxQuant = resolvedQuantMode == kMxQuantMode || resolvedQuantMode == kMxQuantV2Mode;
     const aclDataType yScaleAclType = isMxQuant ? ACL_FLOAT8_E8M0 : ACL_FLOAT;
     const at::ScalarType yScaleScalarType = isMxQuant ? GetFp8ScalarType(ACL_FLOAT8_E8M0) : at::ScalarType::Float;
     at::Tensor yScale = at::empty(GetScaleShape(x, group_index, resolvedQuantMode),

@@ -38,9 +38,8 @@ ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupQuant", "Tiling context is null"), return ge::GRAPH_FAILED);
 
-    // The MX extended capabilities (alpha/bias/low-precision weight) and MX
-    // output_origin now live inside SwigluGroupQuantTiling and are separated per
-    // tiling key in the kernel, so only the HiFP8 modes keep their own class.
+    // Block FP8, legacy MX and MX V2 share the same scheduling class. Their numerical
+    // paths are selected by independent tiling keys; HiFP8 keeps its own tiling class.
     auto* attrs = context->GetAttrs();
     int64_t quantMode = BLOCK_QUANT;
     if (attrs != nullptr) {

@@ -39,6 +39,7 @@ constexpr int64_t BLOCK_QUANT_MODE = 0;
 constexpr int64_t MX_QUANT_MODE = 1;
 constexpr int64_t STATIC_HIFP8_QUANT_MODE = 2;
 constexpr int64_t DYNAMIC_HIFP8_QUANT_MODE = 3;
+constexpr int64_t MX_QUANT_V2_MODE = 5;
 constexpr int64_t MX_SCALE_ALIGN_FACTOR = 2;
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
@@ -91,7 +92,8 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED);
 
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
-    bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
+    bool isMxQuant = quantModeAttr != nullptr &&
+                     (*quantModeAttr == MX_QUANT_MODE || *quantModeAttr == MX_QUANT_V2_MODE);
     bool isDynamicHif8Quant = quantModeAttr != nullptr && *quantModeAttr == DYNAMIC_HIFP8_QUANT_MODE;
     bool isStaticHif8Quant = quantModeAttr != nullptr && *quantModeAttr == STATIC_HIFP8_QUANT_MODE;
 
@@ -134,7 +136,8 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
 
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
-    bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
+    bool isMxQuant = quantModeAttr != nullptr &&
+                     (*quantModeAttr == MX_QUANT_MODE || *quantModeAttr == MX_QUANT_V2_MODE);
     bool isDynamicHif8Quant = quantModeAttr != nullptr && *quantModeAttr == DYNAMIC_HIFP8_QUANT_MODE;
     bool isStaticHif8Quant = quantModeAttr != nullptr && *quantModeAttr == STATIC_HIFP8_QUANT_MODE;
 

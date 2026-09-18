@@ -73,15 +73,43 @@ TILING_DATA_FIELD_DEF(int64_t, gLoop);
 TILING_DATA_FIELD_DEF(int64_t, gFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailGFactor);
 TILING_DATA_FIELD_DEF(int64_t, coreNum);
-// V2 extended capabilities. Appended at the end so every legacy field keeps its
-// offset and the existing tiling keys stay binary compatible.
-TILING_DATA_FIELD_DEF(uint32_t, weightType);
-TILING_DATA_FIELD_DEF(float, alpha);
-TILING_DATA_FIELD_DEF(float, bias);
-TILING_DATA_FIELD_DEF(uint32_t, attrFlags);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuant, SwigluGroupQuantTilingData)
+
+BEGIN_TILING_DATA_DEF(SwigluGroupQuantV2TilingData)
+TILING_DATA_FIELD_DEF(int64_t, bs);
+TILING_DATA_FIELD_DEF(int64_t, d);
+TILING_DATA_FIELD_DEF(int64_t, splitD);
+TILING_DATA_FIELD_DEF(int64_t, scaleCol);
+TILING_DATA_FIELD_DEF(int64_t, rowOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, dLoop);
+TILING_DATA_FIELD_DEF(int64_t, dFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
+TILING_DATA_FIELD_DEF(int64_t, roundScale);
+TILING_DATA_FIELD_DEF(int64_t, outputOrigin);
+TILING_DATA_FIELD_DEF(float, clampLimit);
+TILING_DATA_FIELD_DEF(int64_t, hasClampLimit);
+TILING_DATA_FIELD_DEF(int64_t, g);
+TILING_DATA_FIELD_DEF(int64_t, ubSize);
+TILING_DATA_FIELD_DEF(int64_t, gLoop);
+TILING_DATA_FIELD_DEF(int64_t, gFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailGFactor);
+TILING_DATA_FIELD_DEF(int64_t, coreNum);
+TILING_DATA_FIELD_DEF(uint32_t, weightType);
+TILING_DATA_FIELD_DEF(float, alpha);
+TILING_DATA_FIELD_DEF(float, bias);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5000, SwigluGroupQuantV2TilingData)
+
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5100, SwigluGroupQuantV2TilingData)
 
 BEGIN_TILING_DATA_DEF(SwigluGroupQuantHifp8TilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTokens);
