@@ -33,6 +33,8 @@ using namespace NormCommon::NormCommonRegbase;
 using namespace LayerNormGradV3::Arith;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::Move;
+using AscendC::Reg::MulAddDst;
+using AscendC::Reg::Neg;
 using AscendC::Reg::Reduce;
 using AscendC::Reg::StoreAlign;
 
@@ -168,6 +170,13 @@ public:
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                        AscendC::Reg::MaskReg& preg, uint32_t offset);
+    template <typename T>
+    __aicore__ inline static void CopyInTranspose(const LocalTensor<T>& dstTensor, const GlobalTensor<T>& srcTensor,
+                                                  const int64_t rowSize, const int64_t colSize,
+                                                  const int64_t dstStride);
+    template <typename T>
+    __aicore__ inline static void LoadTensorForDtypeT(const __ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
+                                                      AscendC::Reg::MaskReg& preg, uint32_t offset);
 
 protected:
     TPipe* pipe_;
@@ -1203,7 +1212,7 @@ __aicore__ inline void LayerNormGradV3Base::ComputeDxCommon(
             AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
             AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
             AscendC::Reg::RegTensor<float> gammaReg;
-            AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg4, Reg5;
             AscendC::Reg::MaskReg pMask;
             count = static_cast<uint32_t>(colSize);
             pMask = AscendC::Reg::UpdateMask<float>(count);
@@ -1216,9 +1225,9 @@ __aicore__ inline void LayerNormGradV3Base::ComputeDxCommon(
                 LoadAlign(gammaReg, (__ubuf__ float*)gamma + 0 * innerLoopStride);
                 Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
                 Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
-                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
-                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
-                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, pMask);
+                MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
+                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
                 Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
                 Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
                 StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride);
@@ -1239,7 +1248,7 @@ __aicore__ inline void LayerNormGradV3Base::ComputeDxCommon(
             AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
             AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
             AscendC::Reg::RegTensor<float> gammaReg;
-            AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+            AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg4, Reg5;
             AscendC::Reg::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 count = static_cast<uint32_t>(colSize);
@@ -1253,9 +1262,9 @@ __aicore__ inline void LayerNormGradV3Base::ComputeDxCommon(
                     LoadAlign(gammaReg, (__ubuf__ float*)gamma + j * innerLoopStride);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
                     Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
-                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
-                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+                    Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, pMask);
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
                     Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
                     StoreTensorForDtypeT<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
@@ -1276,6 +1285,38 @@ __aicore__ inline void LayerNormGradV3Base::StoreTensorForDtypeT(__ubuf__ T* dst
         Cast<T, float, castTraitB322B16>(xFp16, src, preg);
         StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
     }
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradV3Base::LoadTensorForDtypeT(const __ubuf__ T* src,
+                                                                AscendC::Reg::RegTensor<float>& dst,
+                                                                AscendC::Reg::MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+    } else {
+        AscendC::Reg::RegTensor<T> tmpReg;
+        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmpReg, (__ubuf__ T*)src + offset);
+        Cast<float, T, castTraitB162B32>(dst, tmpReg, preg);
+    }
+}
+
+template <typename T>
+__aicore__ inline void LayerNormGradV3Base::CopyInTranspose(const LocalTensor<T>& dstTensor,
+                                                            const GlobalTensor<T>& srcTensor, const int64_t rowSize,
+                                                            const int64_t colSize, const int64_t dstStride)
+{
+    static constexpr uint32_t CONST_TWO_DIM = 2;
+    static constexpr NdDmaConfig config = {false};
+    NdDmaLoopInfo<CONST_TWO_DIM> copyLoopInfo;
+    copyLoopInfo.loopSrcStride[0] = 1;
+    copyLoopInfo.loopSrcStride[1] = static_cast<uint32_t>(colSize);
+    copyLoopInfo.loopDstStride[0] = static_cast<uint32_t>(dstStride);
+    copyLoopInfo.loopDstStride[1] = 1;
+    copyLoopInfo.loopSize[0] = static_cast<uint32_t>(colSize);
+    copyLoopInfo.loopSize[1] = static_cast<uint32_t>(rowSize);
+    NdDmaParams<T, CONST_TWO_DIM> params = {copyLoopInfo, 0};
+    DataCopy<T, CONST_TWO_DIM, config>(dstTensor, srcTensor, params);
 }
 } // namespace LayerNormGradV3
 #endif

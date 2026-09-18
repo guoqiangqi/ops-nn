@@ -8,7 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* Internal continuation of bn_training_reduce.h. */
+/* Internal implementation section of bn_training_reduce.h. Include only from bn_training_reduce.h. */
+
 __aicore__ inline void PostGroupPartial(int64_t rCount, int32_t outputIdx)
 {
     const uint32_t lanes = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
@@ -251,13 +252,7 @@ GlobalTensor<float> sumGm_;
 GlobalTensor<float> squareSumGm_;
 GlobalTensor<float> wsGm_;
 TPipe pipe_;
-TQue<QuePosition::VECIN, 2> preInQue_;
+TQue<QuePosition::VECIN, kDoubleBufferDepth> preInQue_;
 TBuf<QuePosition::VECCALC> tmpBuf_;
 TBuf<QuePosition::VECCALC> cacheBuf_;
 TQue<QuePosition::VECOUT, 1> outQue_;
-}
-;
-
-} // namespace NsBNTrainingReduce
-
-#endif // BN_TRAINING_REDUCE_H_

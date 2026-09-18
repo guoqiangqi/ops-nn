@@ -393,9 +393,9 @@ __aicore__ inline uint32_t DeepNormGrad<T>::GetPowerSplit(uint32_t count) const
     return power;
 }
 
-template <typename T>
-__aicore__ inline void DeepNormGrad<T>::ComputeFirstPass(LocalTensor<T>& dy, LocalTensor<T>& x, LocalTensor<T>& gx,
-                                                         LocalTensor<T>& gamma, LocalTensor<float>& mean,
-                                                         LocalTensor<float>& rstd, uint32_t count)
-{
 #include "deep_norm_grad_part1.h"
+#include "deep_norm_grad_part2.h"
+
+} // namespace DeepNormGradArch35
+
+#endif // DEEP_NORM_GRAD_ARCH35_H

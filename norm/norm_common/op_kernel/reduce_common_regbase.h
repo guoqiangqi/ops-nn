@@ -316,86 +316,9 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
  *        If IS_RSTD is true, dstLocal = 1.0 / sqrt(avgFactor * reduceSum((x1+x2)^2) + epsilon)
  *        Use float32 VL_LENGTH
  */
-template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTensor<U>& xOutLocal,
-                                          LocalTensor<float>& xOutFp32Local, LocalTensor<U>& x1Local,
-                                          LocalTensor<U>& x2Local, LocalTensor<float>& workLocal,
-                                          uint32_t rstdOffsetStart, uint32_t count, uint32_t powerSplit,
-                                          uint32_t repeatTimes, float avgFactor = 1.0f, float epsilon = 0.0f)
-{
-    uint32_t rstdOffset = rstdOffsetStart;
-    uint32_t remainTile = count - powerSplit;
-    uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
-
-    uint32_t masterTile = powerSplit - remainTile;
-    uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
-
-    uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
-    uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
-
-    uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
-
-    __local_mem__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
-    __local_mem__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
-    __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U *xOutMainAddr, *xOutTailAddr, *xOutMasterAddr;
-    if constexpr (HAS_XOUT) {
-        xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
-        xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
-        xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
-    }
-    __local_mem__ float *xOutFp32MainAddr, *xOutFp32TailAddr, *xOutFp32MasterAddr;
-    if constexpr (HAS_XOUT_FP32) {
-        xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
-        xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
-        xOutFp32MasterAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(remainTile);
-    }
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-
-        for (uint16_t row = 0; row < (uint16_t)repeatTimes; row++) {
-            uint32_t remainSreg = remainTile;
-            uint32_t masterSreg = masterTile;
-            uint32_t mergeSreg = mergeTile;
-            uint32_t meanSreg = meanTile;
-            RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
-            RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
-            RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg, rstdReg;
-            MaskReg pregLoop;
-
-            for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-                pregLoop = UpdateMask<float>(remainSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                // 1. Copy in reg
-                LoadTwoCloseRegVF(x1MainA, x1MainB, x1MainAddr, offset);
-                LoadTwoCloseRegVF(x1TailA, x1TailB, x1TailAddr, offset);
-                LoadTwoCloseRegVF(x2MainA, x2MainB, x2MainAddr, offset);
-                LoadTwoCloseRegVF(x2TailA, x2TailB, x2TailAddr, offset);
-                // 2. Cast add
-                CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-                CastAddVF(tailA, x1TailA, x2TailA, pregLoop);
-                CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-                CastAddVF(tailB, x1TailB, x2TailB, pregLoop);
-                if constexpr (HAS_XOUT) {
-                    CastStoreTwoCloseRegVF(xOutMainAddr, mainA, mainB, offset, pregLoop);
-                    CastStoreTwoCloseRegVF(xOutTailAddr, tailA, tailB, offset, pregLoop);
-                }
-                if constexpr (HAS_XOUT_FP32) {
-                    CastStoreTwoCloseRegVF(xOutFp32MainAddr, mainA, mainB, offset, pregLoop);
-                    CastStoreTwoCloseRegVF(xOutFp32TailAddr, tailA, tailB, offset, pregLoop);
-                }
-                // 3. Cal x^2
-                Mul(mainA, mainA, mainA, pregLoop);
-                Mul(tailA, tailA, tailA, pregLoop);
-                Mul(mainB, mainB, mainB, pregLoop);
-                Mul(tailB, tailB, tailB, pregLoop);
-                Add(mainA, mainA, tailA, pregLoop);
-                Add(mainB, mainB, tailB, pregLoop);
 #include "reduce_common_regbase_part1.h"
+#include "reduce_common_regbase_part2.h"
+
+} // namespace NormCommon
+
+#endif // REDUCE_COMMON_REGBASE_H_RMS_NORM

@@ -378,24 +378,10 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(
 */
 
 // welford整块大于等于二分累加整块
-template <typename T>
-__aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
-    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
-    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
-    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
-    uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
-{
-    float tailCnt = cnt + float(1.0);
-    float coeff = tailCnt / cnt;
-    float tailCountScale = tailCnt * reduceScale;
-    float countScale = cnt * reduceScale;
-
-    uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
-    uint16_t dichotomyAddReminderRealLoopCount = CeilDiv(dichotomyAddReminder, VL_FP32);
-    uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
-    uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
-    uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
-
-    uint32_t welfordDiff = tailSize - dichotomyAddPower;
-    uint16_t welfordDiffLoopCount = welfordDiff / VL_FP32;
 #include "group_norm_regbase_base_part1.h"
+#include "group_norm_regbase_base_part2.h"
+#include "group_norm_regbase_base_part3.h"
+
+} // namespace GroupNorm
+
+#endif

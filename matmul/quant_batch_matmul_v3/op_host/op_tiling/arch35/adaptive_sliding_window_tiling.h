@@ -13,7 +13,15 @@
  * \brief Adaptive sliding-window tiling base definitions.
  */
 #pragma once
+
+#include <cstdint>
 #include <vector>
+
+#include "exe_graph/runtime/shape.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tiling_context.h"
+#include "graph/types.h"
+#include "platform/soc_spec.h"
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
@@ -66,7 +74,7 @@ public:
     ge::graphStatus PostTiling() override;
 
 protected:
-    void Reset();
+    virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;
     virtual uint64_t GetBatchCoreCnt() const;

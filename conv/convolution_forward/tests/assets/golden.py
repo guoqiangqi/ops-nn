@@ -619,19 +619,33 @@ def aclnn_conv_depthwise2d_golden(
     """
     short_soc_version = kwargs.get("short_soc_version", None)
 
+    def _np_to_torch(t):
+        # hifloat8/bfloat16等扩展numpy dtype无法直接from_numpy, 先astype为float32
+        if isinstance(t, np.ndarray):
+            if t.dtype in (np.float32, np.float16):
+                return torch.from_numpy(t)
+            return torch.from_numpy(t.astype(np.float32))
+        return t
+
+    # 记录原始输入dtype(转torch/float32之前), 供cubeMathType精度模拟分支判断
     if isinstance(self, np.ndarray):
-        self = torch.from_numpy(self)
-    if isinstance(weight, np.ndarray):
-        weight = torch.from_numpy(weight)
-    if bias is not None and isinstance(bias, np.ndarray):
-        bias = torch.from_numpy(bias)
+        input_dtype_str = str(self.dtype)
+    elif isinstance(self, torch.Tensor):
+        input_dtype_str = str(self.dtype)
+    else:
+        input_dtype_str = ""
+    input_dtype_str = input_dtype_str.split(".")[-1]
+
+    self = _np_to_torch(self)
+    weight = _np_to_torch(weight)
+    if bias is not None:
+        bias = _np_to_torch(bias)
 
     self = to_float32(self)
     weight = to_float32(weight)
     if bias is not None:
         bias = to_float32(bias)
 
-    input_dtype_str = str(self.dtype).split(".")[-1]
     if input_dtype_str == "float32":
         if cubeMathType in [1, 3]:
             self_np = simulate_hf32_precision(
@@ -1164,3 +1178,45 @@ def aten_convolution_golden(
         out = out.to(orig_dtype)
 
     return out
+
+
+_FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
+
+
+def _upcast_fp8_for_compare(arr):
+    dtype = getattr(arr, "dtype", None)
+    if dtype is None:
+        return arr
+    dtype_name = getattr(dtype, "name", None)
+    if dtype_name is not None:
+        if dtype_name in _FP8_COMPARE_DTYPES:
+            return arr.astype("float32")
+        return arr
+    dtype_str = str(dtype)
+    if any(t in dtype_str for t in _FP8_COMPARE_DTYPES):
+        return arr.float()
+    return arr
+
+
+class AclnnConvolutionSpec:
+    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+
+    numpy<2 raises DTypePromotionError inside np.isclose on fp8 arrays
+    (fp8 has no promotion with python scalars), which crashes the stock
+    TTK close-compare on fp8 outputs. Upcast output and golden sides
+    before the standard compare; other dtypes pass through unchanged.
+    """
+
+    @staticmethod
+    def pre_compare(*arrays, **kwargs):
+        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
+
+class AclnnQuantConvolutionSpec(AclnnConvolutionSpec):
+    """aclnnQuantConvolution shares the fp8 upcast pre_compare hook."""
+
+
+__spec__ = {
+    "aclnnConvolution": "AclnnConvolutionSpec",
+    "aclnnQuantConvolution": "AclnnQuantConvolutionSpec",
+}

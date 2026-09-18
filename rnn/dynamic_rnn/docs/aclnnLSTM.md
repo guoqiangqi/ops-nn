@@ -42,7 +42,7 @@
   - $f_t ∈ (0, 1)^{h}$：遗忘门激活向量。
   - $i_t ∈ (0, 1)^{h}$：输入门、更新门激活向量。
   - $o_t ∈ (0, 1)^{h}$：输出门激活向量。
-  - $h_i ∈ (-1, 1)^{h}$：隐藏状态向量，也称为LSTM单元的输出向量。
+  - $h_t ∈ (-1, 1)^{h}$：隐藏状态向量，也称为LSTM单元的输出向量。
   - $\tilde{c}_t ∈ (-1, 1)^{h}$：cell输入激活向量。
   - $c_t ∈ R^{h}$：cell状态向量。
   - $W ∈ R^{h×d}，(U ∈ R^{h×h})∩(b ∈ R^{h})$：训练中需要学习的权重矩阵和偏置向量参数。
@@ -417,9 +417,18 @@ aclnnStatus aclnnLSTM(
         <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td>如果传入参数类型为aclTensor且其数据类型不在支持的范围之内。</td>
+        <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="12">161002</td>
+        <td>如果传入参数为aclTensor或aclTensorList，数据类型不在支持的范围之内。</td>
+      </tr>
+      <tr>
+        <td>如果传入参数类型为aclTensor或aclTensorList，数据类型不同。</td>
+      </tr>
+      <tr>
+        <td>如果传入参数类型为aclTensor或aclTensorList，shape不满足对应的shape要求。</td>
+      </tr>
+      <tr>
+        <td>numLayers不满足>0。</td>
       </tr>
     </tbody>
     </table>
@@ -738,7 +747,7 @@ int main()
 
     PrintOutResult(outputShape, &outputDeviceAddr);
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor和aclTensorList，需要根据具体API的接口定义修改
     aclDestroyTensor(input);
     aclDestroyTensorList(params);
     aclDestroyTensor(output);

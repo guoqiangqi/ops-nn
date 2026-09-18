@@ -8,20 +8,39 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* Internal continuation of add_layer_norm_static_quant_normal_kernel.h. */
-outRowQue.template EnQue<T>(resLocal);
-LocalTensor<T> resDeq = outRowQue.template DeQue<T>();
+/* Internal implementation section of add_layer_norm_static_quant_normal_kernel.h. Include only from
+ * add_layer_norm_static_quant_normal_kernel.h. */
+
+__aicore__ inline void CopyOutLayernormRes(int32_t gmOffset, int32_t nums, int32_t elementCount)
+{
+    if (!layernormResExist)
+        return;
+
+    LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
+    LocalTensor<T> resLocal = outRowQue.template AllocTensor<T>();
+    LocalTensor<T> tensor_local = tensor_buf.Get<T>();
+
+    if constexpr (is_same<T, float>::value) {
+        Adds(resLocal, xLocalFp32, ZERO, elementCount);
+    } else if constexpr (is_same<T, half>::value) {
+        Cast(resLocal, xLocalFp32, RoundMode::CAST_NONE, elementCount);
+    } else {
+        Cast(resLocal, xLocalFp32, RoundMode::CAST_RINT, elementCount);
+    }
+    PipeBarrier<PIPE_V>();
+    outRowQue.template EnQue<T>(resLocal);
+    LocalTensor<T> resDeq = outRowQue.template DeQue<T>();
 
 #if __NPU_ARCH__ == 2201
-uint32_t stride_ = (this->numLastDimRoundUp32 - this->numLastDimAligned) * sizeof(T) / 32;
-DataCopyExAlign(this->resGm[gmOffset], resDeq, tensor_local, this->numLastDim, stride_, nums);
+    uint32_t stride_ = (this->numLastDimRoundUp32 - this->numLastDimAligned) * sizeof(T) / 32;
+    DataCopyExAlign(this->resGm[gmOffset], resDeq, tensor_local, this->numLastDim, stride_, nums);
 #else
-for (auto i = 0; i < nums; i++) {
-    DataCopyExV2(this->resGm[gmOffset + i * this->numLastDim], resDeq[i * this->numLastDimRoundUp32], tensor_local,
-                 this->numLastDim, 1);
-}
+    for (auto i = 0; i < nums; i++) {
+        DataCopyExV2(this->resGm[gmOffset + i * this->numLastDim], resDeq[i * this->numLastDimRoundUp32], tensor_local,
+                     this->numLastDim, 1);
+    }
 #endif
-outRowQue.FreeTensor(resDeq);
+    outRowQue.FreeTensor(resDeq);
 }
 
 __aicore__ inline void ComputeStaticQuant(int32_t nums, int32_t elementCount)
@@ -268,7 +287,3 @@ int32_t alignedStride = 0;
 
 float perTensorScale1 = 1.0f;
 float perTensorOffset1 = 0.0f;
-}
-;
-
-#endif // __ADD_LAYER_NORM_STATIC_QUANT_NORMAL_KERNEL_H_
