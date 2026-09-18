@@ -10,41 +10,17 @@
 
 /*!
  * \file single_layer_lstm_layout.h
- * \brief The persistent forward recurrence's on-chip layout, and the row split that feeds it.
- *
- * Split out of single_layer_lstm_loop_impl.h so op_host -- compiled by g++ -- can construct the same layout the
- * kernel will use and REFUSE a shape that does not fit, instead of launching a kernel that
- * overflows a buffer on chip. Only onchip_budget.h is needed for that, and it carries no AscendC
- * dependency.
- *
- * The `fits` decision must read THIS layout, never a re-derivation of it. Two copies of a capacity
- * formula drifting apart is a silent on-chip overflow, the one failure mode that produces no error
- * message anywhere.
+ * \brief Shared host/device on-chip layout and row partitioning.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_LAYOUT_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_LAYOUT_H
 
 #include "onchip_budget.h"
 
-/* 命名空间用算子全名。它们原先叫 ch / vh / sh (cube / vector / sync helper)、fwd、proj --
- * 按范式取的短名, 读起来顺, 但摆在顶层是抢地盘: 同名的 fwd::Layout 在另一份 RNN 实现里也
- * 存在过, 两者一旦被同一次编译收进来就是 struct 重定义, 而报错只会说 "redefinition of
- * struct fwd::Layout", 不会告诉你是哪两个算子撞了。仓内的同类都用全名 (LstmGradRegbase、
- * ThnnFusedLstmCellNS), 这里照办。 */
+/* Operator-specific namespaces avoid collisions when headers are included together. */
 namespace SingleLayerLstmFwd {
 
-/* TWO CONSTANTS THAT SET THE ACCUMULATION SHAPE. Terms are summed by a plain fused multiply-add
- * into PROJ_VEC_NACC interleaved partial sums; every PROJ_VEC_GROUP terms those partials are
- * folded into the compensated accumulator. Compensating EVERY term -- what this path did first --
- * costs six vector instructions where the arithmetic needs one, and that alone is why it used to
- * be affordable only at m <= 8. Per term the count is now 1 + (PROJ_VEC_NACC + 3 + 5)/GROUP.
- *
- * NACC also breaks the read-after-write chain: a single accumulator makes every multiply-add wait
- * for the one before it. Four is the smallest count that covers the vector pipe's latency here.
- *
- * They live here rather than beside the loop because the HOST sizes that loop's UB plan:
- * SingleLayerLstmBudget::PickVecProj must ask for exactly what SingleLayerLstmProj::VecLayout
- * allocates, and one definition is the only way that stays true. */
+/* Fold PROJ_VEC_NACC interleaved FMA sums into a compensated accumulator every PROJ_VEC_GROUP terms. */
 constexpr uint32_t PROJ_VEC_NACC = 4;
 /* At most two FMA terms per lane before compensation. Long four-lane groups
  * lose errors inside each partial that the outer Kahan sum cannot recover;
@@ -58,10 +34,7 @@ constexpr uint32_t PROJ_VEC_GROUP = 8;
 constexpr uint32_t CUBE_SUM_K_CHUNK = 128U;
 CH_BOTH bool CompensateCubeK(uint32_t k) { return k > CUBE_SUM_K_CHUNK; }
 
-/* The Fixpipe M split is always on: the kernel entry declares KERNEL_TYPE_MIX_AIC_1_2 and the
- * kernel CMake asserts AIC:AIV == 2, so both AIVs of a cluster must receive a half. Turning this
- * off would leave the second AIV idle for the whole sweep -- the silent half of the 1_1 / 1_2
- * mismatch, which shows up as "the fusion bought nothing" rather than as an error. */
+/* MIX_AIC_1_2 requires both AIVs to receive their half of each Fixpipe drain. */
 constexpr bool SPLIT = true;
 constexpr uint32_t GATES = 4;
 constexpr uint32_t C0F = SingleLayerLstmCube::C0_BYTES / sizeof(float); // 8 for fp32

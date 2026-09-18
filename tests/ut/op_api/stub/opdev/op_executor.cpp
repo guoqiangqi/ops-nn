@@ -9,24 +9,10 @@
  */
 #include "opdev/op_executor.h"
 #include "opdev/aicpu/aicpu_task.h"
-#include "opdev/op_executor_test.h"
-#include <map>
-#include <string>
 
-namespace {
-thread_local std::map<std::string, size_t> aiCoreLaunchCounts;
-}
-
-size_t op::ut::GetAiCoreLaunchCount(const char* l0Name)
-{
-    const auto it = aiCoreLaunchCounts.find(l0Name);
-    return it == aiCoreLaunchCounts.end() ? 0 : it->second;
-}
-
-aclnnStatus CreatAiCoreKernelLauncher(const char* l0Name, uint32_t opType, aclOpExecutor* executor,
+aclnnStatus CreatAiCoreKernelLauncher([[maybe_unused]] const char* l0Name, uint32_t opType, aclOpExecutor* executor,
                                       op::OpArgContext* args)
 {
-    ++aiCoreLaunchCounts[l0Name];
     return ACLNN_SUCCESS;
 }
 

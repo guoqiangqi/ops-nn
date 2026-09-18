@@ -11,4 +11,7 @@
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
 if(UT_TEST_ALL OR OP_API_UT)
     add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    target_sources(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/lstm_backward_plan_api.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/lstm_backward_plan_spy.cpp)
 endif()

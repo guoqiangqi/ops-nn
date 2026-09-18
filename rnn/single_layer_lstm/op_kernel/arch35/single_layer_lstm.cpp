@@ -10,73 +10,22 @@
 
 /*!
  * \file single_layer_lstm.cpp
- * \brief Kernel entry for the SingleLayerLstm operator -- single layer, ONE launch, ascend950.
- *
- *   phase A   igates = x @ w[0:I] + b            single_layer_lstm_proj_impl.h
- *   ----      AIV <-> AIV barrier, through the cube
- *   phase B   the whole T-step recurrence        single_layer_lstm_loop_impl.h
- *   phase C   scatter into the eight outputs
- *
- * THREE DTYPES, ONE SOURCE, AND THE ARITHMETIC IS FP32 IN ALL THREE. `DTYPE_W` is injected by the
- * ops build, one binary per entry of config/ascend950/single_layer_lstm_binary.json, and it names
- * the width of w, init_h, init_c and y -- the four tensors that carry the caller's declared dtype.
- * x, b and the seven saved outputs are DT_FLOAT in every combination. Phase A takes that width
- * into the cube, phase C narrows y on the way out, and everything between is fp32;
- * single_layer_lstm_layout.h says why, and is the one place that says it.
- *
- * NO REGIST_MATMUL_OBJ. Every matmul here is hand-driven through the `SingleLayerLstmCube::` chain. A kernel that
- * carries the KFC framework deadlocks (RC=124) if it also drives a MatmulImpl by hand -- the cube
- * cannot be parked in a dispatch loop and executing a straight-line program at once -- and the
- * fused L0C->UB drain this whole design rests on requires the hand-driven form.
- *
- * The kernel CMake passes -DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2. They assert
- * AIC:AIV == 2, i.e. they are part of BEING a MIX 1:2 kernel, not a tuning knob. Without them the
- * L0C->UB drain silently no-ops AND the UB->L1 feedback degrades to a GM round trip plus a
- * cross-core message, and both read as "the fusion bought nothing" rather than as an error.
+ * \brief Ascend950 forward: input projection, recurrent loop, then output scatter.
  */
 
-/* SINGLE_LAYER_LSTM_ONLY_PHASE_A IS A BISECTION SWITCH, NOT A FEATURE. It drops phases B and C so that the input
- * projection can be scored on its own -- comparing only the final outputs cannot separate "the
- * projection is wrong" from "the recurrence consumed it wrongly". It gates BOTH the cube and vector
- * halves, which is not optional: the two sides exchange a fixed number of cross-core rounds per
- * phase, and dropping one side's phase alone leaves the other waiting forever.
- * With the switch on, `y` and the archive outputs are NOT written. Never define it in a build that
- * ships. tests/ut/op_kernel/CMakeLists.txt defines it because the CPU simulator faults inside its own
- * predicate-register model on the range-split tanh -- see the note in tests/ut/op_kernel/test_single_layer_lstm.cpp. */
+/* Projection-only UT mode: omit phases B and C on both core types. It does not produce final outputs. */
 
 #include "kernel_operator.h"
 #include "single_layer_lstm_tiling_data.h"
 #include "single_layer_lstm_loop_impl.h"
 #include "single_layer_lstm_proj_impl.h"
 
-/* DTYPE_W IS INJECTED BY THE BUILD, ONE VALUE PER BINARY, and there is deliberately no fallback
- * definition here. A default would let a build that forgot to pass it compile silently as fp32 and
- * then return fp32 bytes through an fp16 tensor -- a shape-correct result whose every element is
- * wrong, which is the failure mode this whole operator's comments keep pointing at. Absent, it is a
- * compile error naming the identifier.
- *
- * IT IS w's DTYPE, NOT x's. x became DT_FLOAT in all three combinations when the inter-layer
- * activation stopped being narrowed (see the note on Input("x") in single_layer_lstm_def.cpp), so
- * DTYPE_X now reads `float` in the fp16 and bf16 binaries too and no longer distinguishes them.
- *
- * The two builds that do not go through the ops packaging pass it themselves:
- * tests/ut/op_kernel/CMakeLists.txt and the direct-launch translation units under
- * tests/st/npu-vf-testkits/csrc/ops/lstm/op_kernel/. */
+/* DTYPE_W is supplied by the build. x is FP32 in every dtype combination. */
 using SingleLayerLstmIn = DTYPE_W;
 
 namespace {
 
-/* Phase C. The archive planes out of the two packed buffers phase B produced.
- *
- * GATE ORDER. The store is laid out i, f, j, o -- ops-nn `gate_order` "ifjo", which is also the
- * column order of `w` and `b`. The OUTPUT tensors are named i, j, f, o, so store slot 1 goes to the
- * `f` output and slot 2 to the `j` output. The two orderings are column-wise identical, which is
- * exactly why getting this wrong stays well conditioned: the model still trains, on the wrong
- * gradient. That is why the mapping is written out as a table rather than as an index arithmetic.
- *
- * Each AIV reads back only rows IT wrote in phase B, so there is no cross-core read here and no
- * handshake is needed. That is a property of the row split, not an accident.
- */
+/* Scatter gate slots i,f,j,o into named outputs i,j,f,o; each AIV reads only its own rows. */
 template <typename TIn>
 __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase,
                                      AscendC::GlobalTensor<float> hAllGM, AscendC::GlobalTensor<float> cAllGM,
@@ -102,12 +51,7 @@ __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& strip
     // store slot -> output tensor. Slot order is i, f, j, o; output order is i, j, f, o.
     AscendC::GlobalTensor<float> gate[SingleLayerLstmFwd::GATES] = {outI, outF, outJ, outO};
 
-    /* THE SAME H CHUNK PHASE B USED. Phase B's UB planes are [rowsMax, nChunk], and this phase
-     * borrows two of them, so it walks the same columns.
-     *
-     * `y` is the only NARROW output written here, and a column range of a narrow output is what
-     * StoreStripeNarrowed is for -- see the note on its two arms. The seven saved planes are fp32,
-     * so they go through StoreStripe, which needs no narrowing stage at all. */
+    /* Reuse the phase-B column chunks; only y is narrowed on output. */
     for (uint32_t t = 0; t < L.steps; ++t) {
         const uint32_t off = (t * L.mAll + gRow) * L.hid;
         const uint32_t sOff = (t * L.mAll + gRow) * gw;
@@ -189,20 +133,7 @@ __aicore__ inline void ClearTanhcTail(const SingleLayerLstmCube::RowStripe& stri
 
 } // namespace
 
-/* `__aicore__` + KERNEL_TASK_TYPE_DEFAULT, NOT `__mix__(1, 2)`, AND THAT IS NOT A STYLE CHOICE.
- * The two spellings are interchangeable on a raw <<<>>> launch, and only there. Under the operator
- * framework the generated wrapper renames the entry and the attribute form is then rejected
- * outright:
- *     error: __attribute__((aic)), __attribute__((aiv)), bisheng::core_ratio attribute needs to
- *            appear with kernel func
- * The macro form states the same thing -- one AIC to two AIVs -- through a channel that survives the
- * rename. arch35 does NOT derive the task type, so it cannot simply be dropped either: leaving it
- * out fails at link time with "the type of kernel function ... auto derivate failed".
- *
- * The ratio must be 1_2, not 1_1. Tiling sizes blockDim as the AIC count and both AIVs of a cluster
- * take a Fixpipe half, so 1_1 leaves the second AIV idle for the whole sweep. It still compiles and
- * still launches -- the failure is silent. Measured on the same source: 1_1 23.8 us against 1_2
- * 16.0 us, a factor of 1.49. */
+/* The entry uses MIX_AIC_1_2; build-time SSBUF and core-ratio options must match. */
 extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
                                            GM_ADDR seq_length, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
                                            GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
@@ -232,24 +163,10 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     } else {
         cluster = AscendC::GetBlockIdx();
     }
-    /* THE BATCH IS WALKED IN BLOCKS OF `mBlk` ROWS, AND A CLUSTER MAY TAKE SEVERAL. `mBlk` is an
-     * ON-CHIP extent -- the rows whose h_{t-1} fits L1 at this hidden_size -- so it does not grow
-     * with the batch, and at B=16384 the grid needs 512 blocks against 16 clusters. Each cluster
-     * starts at its own block and strides by the whole grid, which keeps the blocks disjoint
-     * without any cross-cluster addressing.
-     *
-     * NO EARLY RETURN BEFORE THE WIDENING PROLOGUE. A cluster with no rows used to leave here, and
-     * that is a hang waiting to happen: WidenInputs ends in a grid barrier over every AIV, so a
-     * core that left first would park the rest forever. blockDim is capped so that every launched
-     * cluster has at least one block, and the loop below simply runs zero times if it does not. */
+    /* Walk disjoint mBlk-row blocks. Do not exit before the grid-wide weight-widening barrier. */
     const uint32_t gridStride = tilingData.blockDim * mBlk;
 
-    /* `workspace` IS THE BASE OF THIS OPERATOR'S OWN AREA, and the offsets in TilingData are
-     * relative to it. The framework requests the total from GetWorkspaceSizes, consumes its own
-     * reserve, and hands the kernel a pointer PAST it -- so the kernel adds nothing. Getting that
-     * backwards (reserve at the front, kernel skips it) puts every AIV exactly one reserve past the
-     * end of the allocation: 507015, "The DDR address of the MTE instruction is out of range".
-     * Measured through aclnn, not assumed. */
+    /* workspace is already the user area for this entry; tiling offsets are relative to it. */
     __gm__ float* ws = reinterpret_cast<__gm__ float*>(workspace);
 
     /* THE WORKSPACE IS FP32 WHATEVER THE CALLER'S WIDTH IS. igates, hAll, cAll and store carry the
@@ -258,16 +175,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     using TIn = SingleLayerLstmIn;
     AscendC::GlobalTensor<TIn> wGM, h0GM, c0GM;
     AscendC::GlobalTensor<float> bGM, igGM, hAllGM, cAllGM, storeGM;
-/* THE SAVED STATE GOES OUT AS fp32, WHATEVER THE OPERATOR'S OWN WIDTH IS.
- *
- * `y` is the operator's result and follows TIn. The seven planes below -- output_h, output_c,
- * out_i, out_j, out_f, out_o, out_tanhc -- are not results: they are the state SingleLayerLstmGrad
- * reads back, and they are already fp32 in this kernel's workspace. Narrowing them on the way out
- * only to widen them again in the backward throws away the precision the recurrence was computed
- * at, and the backward's gradients cannot recover it: measured against a float64 golden with the
- * fp32 reference as the denominator, the worst mare over the gradients is 0.82 - 0.99 with fp32
- * state and 13 - 105 with the state narrowed, against a limit of 2.0.
- */
+/* y follows TIn; all seven saved planes retain the FP32 recurrence values. */
     AscendC::GlobalTensor<TIn> oY;
     AscendC::GlobalTensor<float> oH, oC, oI, oJ, oF, oO, oTanhc;
     wGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(w));
@@ -290,23 +198,9 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     oO.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_o));
     oTanhc.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out_tanhc));
 
-    /* THE TWO SLABS THE CUBE READS, ALWAYS AS FP32. Mmad's operands must share a width and the
-     * recurrence is fp32 at every dtype, so neither phase may take the caller's width into the
-     * cube: at fp32 these alias the caller's own tensors, at fp16 and bf16 they are the workspace
-     * images the AIVs widen in the prologue below.
-     *
-     * w[I:] is [H, 4H] -- exactly W_hh TRANSPOSED, which is what the recurrence's cube wants, and
-     * it is a contiguous row range of the fused weight. A caller holding a PyTorch-style weight_hh
-     * has to materialise that transpose once; here it is a pointer offset into the same image. */
+    /* Cube operands are FP32. w[I:] is the recurrent [H,4H] slab of the fused weight. */
     AscendC::GlobalTensor<float> xF32, wF32, wRec;
-    /* x IS fp32 AT EVERY OPERATOR WIDTH, SO THERE IS NOTHING TO WIDEN FOR IT.
-     *
-     * In a stacked LSTM layer l+1's x is layer l's h, which this operator already hands over at
-     * fp32, and layer 0's is an exact widening of the caller's own tensor. Materialising it at the
-     * operator's width in between would be an intermediate rounding the reference does not do:
-     * measured at T=3 B=5 I=33 H=17 float16 with two layers, narrowing between layers puts the
-     * backward's mare at 26.7 on the upper layer's dw_ih against a limit of 2.0, and keeping it
-     * wide puts it at 0.97. w still has to be widened -- it is the caller's weight. */
+    /* Read FP32 activations directly; only narrow weights need widening. */
     xF32.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x));
     if constexpr (sizeof(TIn) == sizeof(float)) {
         wF32.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w));

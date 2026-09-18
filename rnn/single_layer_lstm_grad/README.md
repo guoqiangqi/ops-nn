@@ -13,6 +13,18 @@
 
 ## 功能说明
 
+### 架构与类型配置
+
+- `ascend910b` / `ascend910_93`：保留原 FP32/FP16 OpDef 组合，使用 `op_kernel/single_layer_lstm_grad.cpp`。
+- `ascend950`：通过独立 `OpAICoreConfig` 注册 FP32/FP16/BF16，使用 `op_kernel/arch35/single_layer_lstm_grad.cpp`。x、dy、dx、初始状态和七个保存张量使用 FP32；w 和权重/状态梯度使用声明类型。
+- 950 的 regbase 路径使用 `DTYPE_W`。仅 FP32 可进入共用 matmul 路径；不满足 regbase 条件的窄类型调用明确拒绝，不读错类型执行。
+
+TTK 用例和独立参考实现位于 `tests/st`：`golden.py`、500 条正向加反向用例、6 条独立压力用例、39 条接口拒绝用例。拒绝用例单独统计。
+
+CSV 使用 `npu_vf_testkits.lstm_train` 入口，运行前需安装该 Python 包。NPU 反向调用 `aclnnLstmBackward → l0op::SingleLayerLstmGrad → packaged kernel`。参考使用 CPU FP64 和同声明 dtype 的 CUDA，输出为 `(y, h_n, c_n, dx, dh0, dc0, *dparams)`。
+
+三方上游梯度使用同一个 CPU FP64 cosine ramp，按该行声明 dtype 收窄一次。驱动需传入 `grad_seed_dtype`，或逐行设置 `NPU_VF_TESTKITS_SEED_DTYPE`；golden 也读取 TTK 的 `tensor_dtypes`。缺失元数据时报错，不从已拓宽的 FP64 输入推断。混合 dtype 批次不能共用一个固定环境变量值。
+
 - 算子功能：单层单向LSTM的反向传播，计算正向输入x、权重w、偏置b、初始隐藏状态initH与初始细胞状态initC的梯度。
 
 - 计算公式：

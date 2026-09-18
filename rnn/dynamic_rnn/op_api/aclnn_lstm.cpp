@@ -35,7 +35,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "opdev/framework_op.h"
-#include "lstm_ascend950.h"
+#include "lstm_single_layer_adapter.h"
 
 using namespace op;
 namespace {
@@ -126,6 +126,8 @@ static const int64_t INDEX_4 = 4;
 static const size_t CONCAT_MAX_NUM = 32;
 static const int64_t BIDIRECTIONAL_NUM = 2;
 static const int64_t PARAM_MULTIPLIER_BIAS = 2;
+static const int64_t PARAM_TENSORS_PER_DIRECTION_WITH_BIAS = 4; // W_ih, W_hh, b_ih, b_hh
+static const int64_t MAX_PARAM_TENSORS_PER_LAYER = BIDIRECTIONAL_NUM * PARAM_TENSORS_PER_DIRECTION_WITH_BIAS;
 static const int64_t FEATURE_DIM = 2;
 static const int64_t HX_TENSOR_COUNT = 2;
 
@@ -417,7 +419,7 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
                                    const aclTensorList* oOut, const aclTensorList* hOut, const aclTensorList* cOut,
                                    const aclTensorList* tanhCOut)
 {
-    // Dense A5 alone adds BF16; packed mode and other SoCs keep the shared list.
+    // 仅 Ascend950 的非 packed 输入路径（batchSizes == nullptr）支持 BF16；其他芯片及 packed 路径仅支持 FP32/FP16。
     if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
           input->GetDataType() == DataType::DT_BF16)) {
         OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
@@ -749,7 +751,7 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     }
 
     OP_CHECK(
-        numLayers > 0 && numLayers <= std::numeric_limits<int64_t>::max() / 8,
+        numLayers > 0 && numLayers <= std::numeric_limits<int64_t>::max() / MAX_PARAM_TENSORS_PER_LAYER,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive with representable parameter count, got %lld.",
                 numLayers),
         return ACLNN_ERR_PARAM_INVALID);
@@ -1763,11 +1765,11 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
     // Before IsEmpty(): I=0 still has a nonempty recurrent result. All padding
     // and conversion belongs to this production API, never to the test caller.
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        const lstm_ascend950::DenseInputs inputs = {
+        const lstm_single_layer_adapter::DenseInputs inputs = {
             input, params, hx, numLayers, hasBias, train, bidirectional, batchFirst, dropout};
-        const lstm_ascend950::DenseOutputs outputs = {
+        const lstm_single_layer_adapter::DenseOutputs outputs = {
             output, hy, cy, {iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut}};
-        ret = lstm_ascend950::BuildAscend950Lstm(inputs, outputs, uniqueExecutor.get());
+        ret = lstm_single_layer_adapter::BuildSingleLayerLstm(inputs, outputs, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);

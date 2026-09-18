@@ -1,0 +1,44 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Licensed under CANN Open Software License Agreement Version 2.0.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include "lstm_backward_plan_spy.h"
+#include <stdexcept>
+
+namespace {
+thread_local lstm_test::GradPlanSpy* activeSpy = nullptr;
+}
+
+lstm_test::GradPlanSpy::GradPlanSpy()
+{
+    if (activeSpy != nullptr) {
+        throw std::logic_error("Nested LSTM planning spies are not supported");
+    }
+    activeSpy = this;
+}
+
+lstm_test::GradPlanSpy::~GradPlanSpy()
+{
+    activeSpy = nullptr;
+}
+
+namespace l0op {
+const std::array<const aclTensor*, 5> LstmBackwardPlanGrad(
+    const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* y, const aclTensor* initH,
+    const aclTensor* initC, const aclTensor* h, const aclTensor* c, const aclTensor* dy, const aclTensor* dh,
+    const aclTensor* dc, const aclTensor* i, const aclTensor* j, const aclTensor* f, const aclTensor* o,
+    const aclTensor* tanhc, const aclTensor* seqLength, const char* direction, const char* gateOrder,
+    aclOpExecutor* executor)
+{
+    if (activeSpy == nullptr) {
+        throw std::logic_error("LSTM planning entry used without a scoped spy");
+    }
+    ++activeSpy->calls;
+    for (const auto* tensor : {x, initH, initC, dy, i, j, f, o, h, c, tanhc}) {
+        activeSpy->fp32InternalInputs &= tensor != nullptr && tensor->GetDataType() == op::DataType::DT_FLOAT;
+    }
+    return SingleLayerLstmGrad(x, w, b, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhc,
+                              seqLength, direction, gateOrder, executor);
+}
+} // namespace l0op
