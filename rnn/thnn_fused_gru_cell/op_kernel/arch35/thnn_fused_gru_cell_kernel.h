@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -23,8 +23,7 @@
 
 // 核间偏移：blockIdx → 本核 tile 区间 [start, end)（前 coresTail 个核各多 1 tile）。
 // 空 Tensor 防御：totalTiles=0 → [0,0) 空区间，循环体不执行即返回
-__aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t coresTail, int64_t &start,
-                                    int64_t &end)
+__aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t coresTail, int64_t& start, int64_t& end)
 {
     if (coreId < coresTail) {
         start = coreId * (tilesMain + 1);
@@ -43,8 +42,8 @@ __aicore__ inline int64_t GetUBSplitRange(int64_t aOOff, int64_t aO, int64_t aI,
 
 // flat tile 序号 → 门控元素空间 (1,1,B,H) 坐标（UB 外轴解码 + 切分轴基址）。
 // 输入经 Host 校验链保证合法，无失败路径（原恒真 bool 返回值已移除）
-__aicore__ inline void FlatToEffectiveCoord(int64_t flat, const int64_t *maxBroShape, int64_t rank, int64_t splitAxis,
-                                            int64_t aI, int64_t aO, int64_t *effCoord)
+__aicore__ inline void FlatToEffectiveCoord(int64_t flat, const int64_t* maxBroShape, int64_t rank, int64_t splitAxis,
+                                            int64_t aI, int64_t aO, int64_t* effCoord)
 {
     for (int64_t d = 0; d < rank; d++) {
         effCoord[d] = 0;
@@ -60,7 +59,7 @@ __aicore__ inline void FlatToEffectiveCoord(int64_t flat, const int64_t *maxBroS
 
 // 坐标 → 输入 i 的 GM 偏移（broadcast 轴 stride=0 → 随路广播）。
 // 返回元素个数：GlobalTensor<T>::operator[] 取元素索引，非字节偏移
-__aicore__ inline int64_t CalcInputOffset(const int64_t *effCoord, const int64_t *strides, int64_t rank)
+__aicore__ inline int64_t CalcInputOffset(const int64_t* effCoord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++) {
@@ -70,7 +69,7 @@ __aicore__ inline int64_t CalcInputOffset(const int64_t *effCoord, const int64_t
 }
 
 // 坐标 → 输出 i 的 GM 偏移（hy stride=(H,1)、storage stride=(5H,1)）
-__aicore__ inline int64_t CalcOutputOffset(const int64_t *effCoord, const int64_t *strides, int64_t rank)
+__aicore__ inline int64_t CalcOutputOffset(const int64_t* effCoord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++) {
@@ -79,13 +78,13 @@ __aicore__ inline int64_t CalcOutputOffset(const int64_t *effCoord, const int64_
     return offset; // 元素个数，gmOut_[] 的 index
 }
 
-// [RegBase-native] tanh 分段算法配置：默认 INTRINSIC 近零区误差大且 |x|≲6e-8 硬性归零，禁用；
-// SUBSECTION_COMPENSATION 为寄存器路径分段实现（分段点 0.55，实测 2 ULP）
+// [D4-ablation] tanh 保持原 SUBSECTION_COMPENSATION 分段实现（分段点 0.55，实测 2 ULP），
+// 本轮消融：仅 sigmoid 除法走快速路径
 constexpr AscendC::TanhConfig THNN_TANH_SUBSECTION = {AscendC::TanhAlgo::SUBSECTION_COMPENSATION};
 
-// [RegBase-native] sigmoid 真除法 0-ULP 模式（correctly-rounded 误差补偿除法）
-constexpr AscendC::Reg::DivSpecificMode THNN_DIV_0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, true,
-                                                         AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+// [D4-fix-v2] sigmoid 真除法：INTRINSIC 裸 vdiv（安全性由 SigmoidVF 预缩放保证：2^23/d 永不次正规）
+constexpr AscendC::Reg::DivSpecificMode THNN_DIV_0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                         AscendC::DivAlgo::INTRINSIC};
 
 // 门控分段几何常量（段偏移不进 TilingData，由 Init 从 shapes 确定性推导）
 constexpr int64_t GATE_SEGMENTS = 3; // 门序 [r, z, n]（固定）
@@ -95,22 +94,23 @@ constexpr int64_t ST_SEGMENTS = 5;   // storage 五段 [rg, zg, ng, hx, gh_n+b2_
 //   Muls(−1) → Exp → Adds(+1) → Duplicate(1) → Div(0-ULP)。
 // VF 调用层次约束（[RegBase-native]）：__simd_vf__ 内只调 __simd_callee__ / constexpr aicore 函数
 template <typename T>
-__simd_vf__ inline void SigmoidVF(__ubuf__ T *dstAddr, // dst: gate 值（rg / zg）
-                                  __ubuf__ T *srcAddr, // src: 门预激活和（fp32 计算域）
+__simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, // dst: gate 值（rg / zg）
+                                  __ubuf__ T* srcAddr, // src: 门预激活和（fp32 计算域）
                                   uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
 
 // HyTailVF: hy = zg * (hx − ng) + ng —— Sub + MulAddDst 硬件融合。
 // dst 就地覆写 ng → hy（ng 的 st 段已早存，覆写安全）；
 // 保持增量求值形式 ng + zg·(hx−ng)，不得改写为合并形式
 template <typename T>
-__simd_vf__ inline void HyTailVF(__ubuf__ T *dstAddr,  // dst: ng32 → hy32（就地覆写）
-                                 __ubuf__ T *src0Addr, // src0: zg32
-                                 __ubuf__ T *src1Addr, // src1: hx32
+__simd_vf__ inline void HyTailVF(__ubuf__ T* dstAddr,  // dst: ng32 → hy32（就地覆写）
+                                 __ubuf__ T* src0Addr, // src0: zg32
+                                 __ubuf__ T* src1Addr, // src1: hx32
                                  uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
 
 // ============================================================
 // ThnnFusedGruCellKernel — Broadcast Standard 单模板
 //   ND = min(RANK, 5)：NDDMA 硬件上限 5 维，RANK=4 → ND=4 单次 DataCopy 覆盖全部维
+//   3-buffer pipeline：3 fp32 work TBufs (buf_[0..2]) + 1 T TBuf (tBuf_，bf16/fp16 cast 专用)
 // ============================================================
 template <typename T, int64_t RANK>
 class ThnnFusedGruCellKernel {
@@ -121,11 +121,14 @@ class ThnnFusedGruCellKernel {
     // （T = DTYPE_INPUT_GATES：bf16/fp16→true，fp32→false）
     static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(float); // asc_vf_call repeat 计数按 fp32 计算域口径
 
-    AscendC::TPipe pipe_;                          // TBuf-only（禁 TQue / 裸指针）
-    const ThnnFusedGruCellTilingData<RANK> *td_;
+    using TBufT = AscendC::TBuf<AscendC::TPosition::VECCALC>;
+
+    AscendC::TPipe pipe_; // TBuf-only（禁 TQue / 裸指针）
+    const ThnnFusedGruCellTilingData<RANK>* td_;
     AscendC::GlobalTensor<T> gmIn_[MAX_INPUT_SLOTS];   // 5 槽：gates/hx/b1/b2（缺省 bias 槽不绑定）
     AscendC::GlobalTensor<T> gmOut_[MAX_OUTPUT_SLOTS]; // 2 槽：hy / storage
-    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[PHYS_NODES];   // 5 槽均分 UB（perBufBytes）
+    TBufT buf_[PHYS_NODES];                            // 3 fp32 工作缓冲（tileElems × sizeof(float) each）
+    TBufT tBuf_; // T cast 缓冲（bf16/fp16 载入/转存，tileElems × sizeof(T)；fp32 不分配）
     AscendC::MultiCopyParams<T, ND> nddmaParams_[MAX_INPUT_SLOTS]; // NDDMA 静态参数（Init 预计算）
     int64_t nddmaOuterIters_[MAX_INPUT_SLOTS]; // >5 维逐段搬运迭代数（RANK=4 恒 1，模板形状保留）
     int64_t nddmaDims_;
@@ -138,27 +141,28 @@ class ThnnFusedGruCellKernel {
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[MAX_INPUT_SLOTS], GM_ADDR outputs[MAX_OUTPUT_SLOTS],
-                                const ThnnFusedGruCellTilingData<RANK> *td);
+                                const ThnnFusedGruCellTilingData<RANK>* td);
     __aicore__ inline void Process();
 
 private:
-    // 搬运原语与缺省 bias 辅助
-    __aicore__ inline void CopyInBrc(const int64_t *coord, int inputIdx, int slot, int64_t aISeg,
+    // 搬运原语与缺省 bias 辅助（接受 TBuf 引用而非槽索引）
+    __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, TBufT& dstBuf, int64_t aISeg,
                                      int64_t colOff); // colOff = 分段视图列偏移
-    __aicore__ inline void CopyOutOne(const int64_t *coord, int outputIdx, int slot, int64_t count, int64_t colOff);
-    __aicore__ inline void ZeroFillBias(int slot, int64_t count); // 缺省 bias ≡ 全零段
-    __aicore__ inline uint16_t VFRepeatCount(uint32_t cnt);       // asc_vf_call repeatTimes + uint16 窄化防御
+    __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, TBufT& srcBuf, int64_t count,
+                                      int64_t colOff);
+    __aicore__ inline void ZeroFillBias(TBufT& dstBuf, int64_t count); // 缺省 bias ≡ 全零段
+    __aicore__ inline uint16_t VFRepeatCount(uint32_t cnt);            // asc_vf_call repeatTimes + uint16 窄化防御
 };
 
 // Init — GM 绑定 + biasFlags 解码 + TBuf 分配 + 分段几何推导 + NDDMA 参数预计算
 template <typename T, int64_t RANK>
 __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_INPUT_SLOTS],
                                                              GM_ADDR outputs[MAX_OUTPUT_SLOTS],
-                                                             const ThnnFusedGruCellTilingData<RANK> *td)
+                                                             const ThnnFusedGruCellTilingData<RANK>* td)
 {
     td_ = td;
     // 1) biasFlags 解码（aclnn 空指针 ≡ 全零语义的唯一 kernel 侧表达）
-    hasB1_ = (td->biasFlags & INPUT_BIAS_FLAG) != 0; // bit0 = input_bias（槽 3）
+    hasB1_ = (td->biasFlags & INPUT_BIAS_FLAG) != 0;  // bit0 = input_bias（槽 3）
     hasB2_ = (td->biasFlags & HIDDEN_BIAS_FLAG) != 0; // bit1 = hidden_bias（槽 4）
 
     // 2) GM 绑定：必选槽 + 输出无条件；可选 bias 在位才绑定
@@ -175,9 +179,16 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
         gmOut_[i].SetGlobalBuffer((__gm__ T*)outputs[i]);
     }
 
-    // 3) TBuf 初始化：P=5 槽位均分 UB、统一 perBufBytes（角色运行期动态复用）
+    // 3) TBuf 初始化：3 fp32 工作缓冲（tileElems × sizeof(float) each）
+    //    bf16/fp16 额外分配 1 T cast 缓冲（tileElems × sizeof(T)）
+    //    空 Tensor 防御：tileElems=0 时用 32B 最小占位（Process 循环不执行，无数据访问）
+    int64_t fp32Bytes = td->tileElems > 0 ? td->tileElems * (int64_t)sizeof(float) : 32;
     for (int i = 0; i < PHYS_NODES; i++) {
-        pipe_.InitBuffer(buf_[i], td->perBufBytes);
+        pipe_.InitBuffer(buf_[i], fp32Bytes);
+    }
+    if constexpr (NEED_CAST) {
+        int64_t tBytes = td->tileElems > 0 ? td->tileElems * (int64_t)sizeof(T) : 32;
+        pipe_.InitBuffer(tBuf_, tBytes);
     }
 
     // 4) 分段几何推导（从 shapes 确定性推导）
@@ -192,7 +203,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
     stOff_[4] = 4 * hidden; // st 段：hx / gh_n+b2_n
 
     // 5) NDDMA 参数预计算（[RegBase-native] 五字段全初始化——loopLpSize / loopRpSize 不置 0 则随机值进硬件）
-    const int64_t *dstShape = td->maxBroShape; // 目标 shape = 门控元素空间 (1,1,B,H)
+    const int64_t* dstShape = td->maxBroShape; // 目标 shape = 门控元素空间 (1,1,B,H)
     int64_t k = td->split.axis;                // 切分轴（Host 已随前补 1 右移至 RANK=4 坐标系）
     int64_t kNd = RANK - 1 - k;                // 切分轴的 NDDMA 维号（nd=0 为最内维）
     nddmaDims_ = (RANK - k <= ND) ? (RANK - k) : ND;
@@ -205,7 +216,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
             nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td->inputStrides[inp][d];
             // gates=3H 行距 / hx=H / bias batch 维=0 → 随路广播
             nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
-            nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;        // 五字段全初始化
+            nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0; // 五字段全初始化
             nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
             // H 维度（nd=0）完成后，若存在 batch 维（kNd > 0），UB 行 stride 用 paddedHidden
             if (nd == 0 && kNd > 0) {
@@ -231,6 +242,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Init(GM_ADDR inputs[MAX_
 }
 
 // Process — 多核 tile 循环 + 每 tile 六相位链 R → HN → RHN → N → Z → HY
+// 3-buffer pipeline：rg 跨 HN 在 buf1 存活；ng 跨 Z 在 buf1 存活；就地累加
 // （bf16/fp16 与 fp32 两形态经 NEED_CAST 编译期分派）
 template <typename T, int64_t RANK>
 __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
@@ -261,8 +273,6 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
     constexpr int B0 = 0;
     constexpr int B1 = 1;
     constexpr int B2 = 2;
-    constexpr int B3 = 3;
-    constexpr int B4 = 4;
     constexpr int IN_GI = 0;
     constexpr int IN_GH = 1;
     constexpr int IN_HX = 2;
@@ -270,9 +280,9 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
     constexpr int IN_B2 = 4;
     constexpr int OUT_HY = 0;
     constexpr int OUT_ST = 1;
-    constexpr int64_t R_ = 0; // 门序 [r, z, n]
-    constexpr int64_t Z_ = 1;
-    constexpr int64_t N_ = 2;
+    constexpr int64_t GATE_R = 0; // 门序 [r, z, n]
+    constexpr int64_t GATE_Z = 1;
+    constexpr int64_t GATE_N = 2;
 
     int64_t coord[MAX_RANK] = {};
 
@@ -282,7 +292,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
         uint32_t cnt = (uint32_t)count;
         FlatToEffectiveCoord(flat, td_->maxBroShape, RANK, td_->split.axis, td_->split.aI, td_->split.aO, coord);
 
-        // ===== 跨 tile 边界：上轮全部 CopyOut（MTE3 读 B0–B3）→ 本轮覆写 =====
+        // ===== 跨 tile 边界：上轮全部 CopyOut（MTE3 读 B0–B2 / tBuf_）→ 本轮覆写 =====
         // 首轮跳过 Wait（无上轮）；MTE3_MTE2 护 MTE2 向，MTE3_V 护 V 向
         if (flat != start) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
@@ -291,351 +301,394 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
 
         if constexpr (NEED_CAST) {
             // 形态一：bf16 / fp16（fp32 计算域，Cast 入 CAST_NONE / 出 CAST_RINT）
+            // 载入模式：CopyInBrc(T→tBuf_) → MTE2_V → Cast(fp32Buf←tBuf_) → V_MTE2 [释放 tBuf_]
+            // 转存模式：Cast(tBuf_←fp32Buf, CAST_RINT) → V_MTE3 → CopyOutOne(tBuf_)
 
             // ─── Phase R：rg = sigmoid(((gi_r+gh_r)+b1_r)+b2_r)；早存 st r 段 ───
-            CopyInBrc(coord, IN_GI, B0, aISeg, segOff_[R_]);         // gi_r → B0(T)
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B0)
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Cast(buf_[B1].template Get<float>(), buf_[B0].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt);                                      // gi_r32 → B1
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B0)
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GH, B0, aISeg, segOff_[R_]); // gh_r → B0(T)
+            // Load gi_r → tBuf_, cast → buf0
+            CopyInBrc(coord, IN_GI, tBuf_, aISeg, segOff_[GATE_R]);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Cast(buf_[B2].template Get<float>(), buf_[B0].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt); // gh_r32 → B2
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B0)
+            AscendC::Cast(buf_[B0].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if (hasB1_) { // b1_r 段（缺省 ZeroFillBias(B3)）
-                CopyInBrc(coord, IN_B1, B0, aISeg, segOff_[R_]); // bias batch 维随路广播
+            // Load gh_r → tBuf_, cast → buf1
+            CopyInBrc(coord, IN_GH, tBuf_, aISeg, segOff_[GATE_R]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::Cast(buf_[B1].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            // Load b1_r → tBuf_, cast → buf2 [or ZeroFill buf2]
+            if (hasB1_) {
+                CopyInBrc(coord, IN_B1, tBuf_, aISeg, segOff_[GATE_R]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B3].template Get<float>(), buf_[B0].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                              cnt); // b1_r32 → B3
-                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B0)
+                AscendC::Cast(buf_[B2].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE,
+                              cnt);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
-                ZeroFillBias(B3, count); // V 写 B3（无 MTE3 读历史，免同步）
+                ZeroFillBias(buf_[B2], count);
             }
-            if (hasB2_) { // b2_r 段 ← P=5 峰值（第 4 路 Cast）
-                CopyInBrc(coord, IN_B2, B0, aISeg, segOff_[R_]);
+            // Add gi_r + gh_r → buf0 [buf1 freed]
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
+                         cnt);
+            // Add + b1_r → buf0 [buf2 freed]
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt);
+            // Load b2_r → tBuf_, cast → buf1 [or ZeroFill buf1]
+            if (hasB2_) {
+                CopyInBrc(coord, IN_B2, tBuf_, aISeg, segOff_[GATE_R]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B4].template Get<float>(), buf_[B0].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                              cnt); // b2_r32 → B4
+                AscendC::Cast(buf_[B1].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE,
+                              cnt);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
-                ZeroFillBias(B4, count);
+                ZeroFillBias(buf_[B1], count);
             }
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
-                         cnt); // u1r（in-place，B2 释放）
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B3].template Get<float>(),
-                         cnt); // u2r（B3 释放）
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B4].template Get<float>(),
-                         cnt); // r_sum（B4 释放）
-            {                  // rg32 → B0（SigmoidVF 真除法）
+            // Add + b2_r → buf0 [buf1 freed] (r_sum in buf0)
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
+                         cnt);
+            // SigmoidVF: buf0→buf1 [rg32 in buf1, buf0 freed]
+            {
                 uint16_t repSig = VFRepeatCount(cnt);
-                asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(),
-                                              (__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(), cnt, VL,
+                asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(),
+                                              (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), cnt, VL,
                                               repSig);
             }
-            AscendC::Cast(buf_[B1].template Get<T>(), buf_[B0].template Get<float>(), AscendC::RoundMode::CAST_RINT,
-                          cnt); // rg16 副本（rg32 仍被引用）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B1)
+            // CopyOut rg: cast buf1→tBuf_ (T), CopyOut tBuf_
+            AscendC::Cast(tBuf_.template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B1, count, stOff_[0]); // 早存 st r 段
+            CopyOutOne(coord, OUT_ST, tBuf_, count, stOff_[0]); // 早存 st r 段（rg32 仍被引用）
 
             // ─── Phase HN：hn_inner = gh_n + b2_n；早存 st hn 段（stOff_[4]）───
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2); // WAR(B1)
+            // MTE3_MTE2: tBuf_ rg16 MTE3 读在飞 → MTE2 写 tBuf_ (gh_n load)
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            CopyInBrc(coord, IN_GH, B1, aISeg, segOff_[N_]); // gh_n → B1(T)
+            // Load gh_n → tBuf_, cast → buf0
+            CopyInBrc(coord, IN_GH, tBuf_, aISeg, segOff_[GATE_N]);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Cast(buf_[B2].template Get<float>(), buf_[B1].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt); // gh_n32 → B2
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B1)
+            AscendC::Cast(buf_[B0].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if (hasB2_) { // b2_n 段（缺省 ZeroFillBias(B3)）
-                CopyInBrc(coord, IN_B2, B1, aISeg, segOff_[N_]);
+            // Load b2_n → tBuf_, cast → buf2 [or ZeroFill buf2]
+            if (hasB2_) {
+                CopyInBrc(coord, IN_B2, tBuf_, aISeg, segOff_[GATE_N]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B3].template Get<float>(), buf_[B1].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                              cnt); // b2_n32 → B3
+                AscendC::Cast(buf_[B2].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE,
+                              cnt);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
-                ZeroFillBias(B3, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV); // WAR(B1)
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B2].template Get<float>(), buf_[B3].template Get<float>(),
-                         cnt); // hn_inner32（B2/B3 释放）
-            AscendC::Cast(buf_[B2].template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT,
-                          cnt); // hn16 副本（hn32 仍被引用）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B2)
+            // Add gh_n + b2_n → buf2 [buf0 freed] (hn_inner in buf2)
+            AscendC::Add(buf_[B2].template Get<float>(), buf_[B2].template Get<float>(), buf_[B0].template Get<float>(),
+                         cnt);
+            // CopyOut hn: cast buf2→tBuf_ (T), CopyOut tBuf_
+            AscendC::Cast(tBuf_.template Get<T>(), buf_[B2].template Get<float>(), AscendC::RoundMode::CAST_RINT, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B2, count, stOff_[4]); // 早存 st hn 段
+            CopyOutOne(coord, OUT_ST, tBuf_, count, stOff_[4]); // 早存 st hn 段（hn32 仍被引用）
 
             // ─── Phase RHN：r_hn = rg × hn_inner（V→V 免同步）───
-            AscendC::Mul(buf_[B3].template Get<float>(), buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
-                         cnt); // r_hn32 → B3（B2 的 hn16 早存 MTE3 读在飞，改写空闲 B3）
+            // V reads buf1(rg32) + buf2(hn32) — both no MTE3 read (CopyOut from tBuf_). V writes buf0 (free).
+            AscendC::Mul(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt); // r_hn32 → buf0（buf1/buf2 释放）
 
             // ─── Phase N：ng = tanh((gi_n+b1_n)+r_hn)；早存 st n 段（stOff_[2]）───
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2); // WAR(B2)
+            // MTE3_MTE2: tBuf_ hn16 MTE3 读在飞 → MTE2 写 tBuf_ (gi_n load)
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            CopyInBrc(coord, IN_GI, B2, aISeg, segOff_[N_]); // gi_n → B2(T)
+            // Load gi_n → tBuf_, cast → buf1
+            CopyInBrc(coord, IN_GI, tBuf_, aISeg, segOff_[GATE_N]);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Cast(buf_[B1].template Get<float>(), buf_[B2].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt); // gi_n32 → B1
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B2)
+            AscendC::Cast(buf_[B1].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if (hasB1_) { // b1_n 段（缺省 ZeroFillBias(B4)）
-                CopyInBrc(coord, IN_B1, B2, aISeg, segOff_[N_]);
+            // Load b1_n → tBuf_, cast → buf2 [or ZeroFill buf2]
+            if (hasB1_) {
+                CopyInBrc(coord, IN_B1, tBuf_, aISeg, segOff_[GATE_N]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B4].template Get<float>(), buf_[B2].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                              cnt); // b1_n32 → B4
+                AscendC::Cast(buf_[B2].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE,
+                              cnt);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
-                ZeroFillBias(B4, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B4].template Get<float>(),
-                         cnt); // a1（in-place；b1_n 乘法外）
-            AscendC::Add(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B3].template Get<float>(),
-                         cnt); // n_sum → B0（B3/B1 释放）
-            AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(
-                buf_[B1].template Get<float>(), buf_[B0].template Get<float>(), cnt); // ng32（分段算法）
-            AscendC::Cast(buf_[B3].template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT,
-                          cnt); // ng16 副本（ng32 仍被引用）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B3)
+            // Add gi_n + b1_n → buf1 [buf2 freed]
+            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt);
+            // Add + r_hn → buf0 [buf1 freed] (n_sum in buf0)
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B0].template Get<float>(),
+                         cnt);
+            // Tanh: buf0→buf1 [ng32 in buf1, buf0 freed]
+            AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
+                                                              buf_[B0].template Get<float>(), cnt);
+            // CopyOut ng: cast buf1→tBuf_ (T), CopyOut tBuf_
+            AscendC::Cast(tBuf_.template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B3, count, stOff_[2]); // 早存 st n 段
+            CopyOutOne(coord, OUT_ST, tBuf_, count, stOff_[2]); // 早存 st n 段（ng32 仍被引用）
 
             // ─── Phase Z：zg = sigmoid(((gi_z+gh_z)+b1_z)+b2_z)；早存 st z 段（stOff_[1]）───
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2); // WAR(B3)
+            // MTE3_MTE2: tBuf_ ng16 MTE3 读在飞 → MTE2 写 tBuf_ (gi_z load)
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            CopyInBrc(coord, IN_GI, B3, aISeg, segOff_[Z_]); // gi_z → B3(T)
+            // Load gi_z → tBuf_, cast → buf0
+            CopyInBrc(coord, IN_GI, tBuf_, aISeg, segOff_[GATE_Z]);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV); // WAR(B2)：hn 早存 MTE3 读毕 → Cast 写 B2
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            AscendC::Cast(buf_[B2].template Get<float>(), buf_[B3].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt); // gi_z32 → B2
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B3)
+            AscendC::Cast(buf_[B0].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GH, B3, aISeg, segOff_[Z_]); // gh_z → B3(T)
+            // Load gh_z → tBuf_, cast → buf2
+            CopyInBrc(coord, IN_GH, tBuf_, aISeg, segOff_[GATE_Z]);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Cast(buf_[B4].template Get<float>(), buf_[B3].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt); // gh_z32 → B4
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B3)
+            AscendC::Cast(buf_[B2].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if (hasB1_) { // b1_z 段（缺省 ZeroFill(B0)）← P=5 峰值
-                CopyInBrc(coord, IN_B1, B3, aISeg,
-                          segOff_[Z_]);
+            // Add gi_z + gh_z → buf0 [buf2 freed]
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt);
+            // Load b1_z → tBuf_, cast → buf2 [or ZeroFill buf2]
+            if (hasB1_) {
+                CopyInBrc(coord, IN_B1, tBuf_, aISeg, segOff_[GATE_Z]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B0].template Get<float>(), buf_[B3].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                              cnt); // b1_z32 → B0
+                AscendC::Cast(buf_[B2].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE,
+                              cnt);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
-                ZeroFillBias(B0, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV); // WAR(B3)：ng 早存 MTE3 读毕 → Add 写 B3
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            AscendC::Add(buf_[B2].template Get<float>(), buf_[B2].template Get<float>(), buf_[B4].template Get<float>(),
-                         cnt); // u1z（in-place B2）
-            AscendC::Add(buf_[B3].template Get<float>(), buf_[B2].template Get<float>(), buf_[B0].template Get<float>(),
-                         cnt); // u2z → B3（B2/B0 释放）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B2)
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if (hasB2_) { // b2_z 段（缺省 ZeroFill(B4)）
-                CopyInBrc(coord, IN_B2, B2, aISeg, segOff_[Z_]);
+            // Add + b1_z → buf0 [buf2 freed]
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt);
+            // Load b2_z → tBuf_, cast → buf2 [or ZeroFill buf2]
+            if (hasB2_) {
+                CopyInBrc(coord, IN_B2, tBuf_, aISeg, segOff_[GATE_Z]);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B4].template Get<float>(), buf_[B2].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                              cnt); // b2_z32 → B4
+                AscendC::Cast(buf_[B2].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE,
+                              cnt);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             } else {
-                ZeroFillBias(B4, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            AscendC::Add(buf_[B3].template Get<float>(), buf_[B3].template Get<float>(), buf_[B4].template Get<float>(),
-                         cnt); // z_sum（in-place B3，B4 释放）
-            {                  // zg32（SigmoidVF 真除法；B3 释放）
+            // Add + b2_z → buf0 [buf2 freed] (z_sum)
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt);
+            // SigmoidVF: buf0→buf2 [zg32 in buf2, buf0 freed]
+            {
                 uint16_t repSig = VFRepeatCount(cnt);
                 asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B2].template Get<float>().GetPhyAddr(),
-                                              (__ubuf__ float*)buf_[B3].template Get<float>().GetPhyAddr(), cnt, VL,
+                                              (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), cnt, VL,
                                               repSig);
             }
-            AscendC::Cast(buf_[B3].template Get<T>(), buf_[B2].template Get<float>(), AscendC::RoundMode::CAST_RINT,
-                          cnt); // zg16 副本（zg32 仍被引用）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B3)
+            // CopyOut zg: cast buf2→tBuf_ (T), CopyOut tBuf_
+            AscendC::Cast(tBuf_.template Get<T>(), buf_[B2].template Get<float>(), AscendC::RoundMode::CAST_RINT, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B3, count, stOff_[1]); // 早存 st z 段
+            CopyOutOne(coord, OUT_ST, tBuf_, count, stOff_[1]); // 早存 st z 段（zg32 仍被引用）
 
             // ─── Phase HY：hy = ng + zg·(hx−ng)；早存 st hx 段（T 原样直存）───
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B0)
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_HX, B0, aISeg, 0);                   // hx → B0(T)
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B0)
+            // MTE3_MTE2: tBuf_ zg16 MTE3 读在飞 → MTE2 写 tBuf_ (hx load)
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            // Load hx → tBuf_ (T, MTE2)
+            CopyInBrc(coord, IN_HX, tBuf_, aISeg, 0);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Cast(buf_[B4].template Get<float>(), buf_[B0].template Get<T>(), AscendC::RoundMode::CAST_NONE,
-                          cnt); // hx32 → B4（先于 st 直存——借 V 传递 MTE2→MTE3 序）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // 传递序：MTE2 写 B0 → V 读 B0 → MTE3 读 B0
+            // Cast hx32 → buf0 (for HyTailVF src1)
+            AscendC::Cast(buf_[B0].template Get<float>(), tBuf_.template Get<T>(), AscendC::RoundMode::CAST_NONE, cnt);
+            // CopyOut hx storage: tBuf_ has T data, CopyOut directly
+            // V_MTE3: 传递序 MTE2 写 tBuf_ → V 读 tBuf_(Cast) → MTE3 读 tBuf_(CopyOut)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B0, count, stOff_[3]); // st hx 段 T 原样直存
-            {                                                // asc_vf_call<HyTailVF>（读 B4/B1/B2 均 V 域产出，免前置同步）
+            CopyOutOne(coord, OUT_ST, tBuf_, count, stOff_[3]); // st hx 段 T 原样直存
+            // HyTailVF(buf1, buf2, buf0): hy = ng + zg·(hx−ng) [hy in buf1, ng→hy 就地覆写]
+            // buf1:ng32 / buf2:zg32 / buf0:hx32 — all V→V in-order, no MTE3 read on fp32 bufs
+            {
                 uint16_t repHy = VFRepeatCount(cnt);
                 asc_vf_call<HyTailVF<float>>(
-                    (__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(), // dst: ng32 → hy32 就地覆写
+                    (__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(), // dst: ng32 → hy32
                     (__ubuf__ float*)buf_[B2].template Get<float>().GetPhyAddr(), // src0: zg32
-                    (__ubuf__ float*)buf_[B4].template Get<float>().GetPhyAddr(), // src1: hx32
+                    (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), // src1: hx32
                     cnt, VL, repHy);
             }
-            AscendC::Cast(buf_[B2].template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT,
-                          cnt); // hy16 → B2（B3 的 zg16 早存读在飞，用 B2）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B2)
+            // CopyOut hy: tBuf_ has MTE3 read in flight (hx storage) → MTE3_V before V writes tBuf_
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
+            AscendC::Cast(tBuf_.template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT, cnt);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_HY, B2, count, 0); // 写回 hy
+            CopyOutOne(coord, OUT_HY, tBuf_, count, 0); // 写回 hy
         } else {
             // 形态二：fp32（<float> 直算、无 Cast 步；多路连续 CopyIn 合用一次 MTE2_V）
 
             // ─── Phase R：rg = sigmoid(((gi_r+gh_r)+b1_r)+b2_r)；早存 st r 段 ───
-            CopyInBrc(coord, IN_GI, B0, aISeg, segOff_[R_]); // gi_r → B0
-            CopyInBrc(coord, IN_GH, B1, aISeg, segOff_[R_]); // gh_r → B1
-            if (hasB1_) {                                    // b1_r → B2（缺省 ZeroFill(B2)）
-                CopyInBrc(coord, IN_B1, B2, aISeg, segOff_[R_]);
+            CopyInBrc(coord, IN_GI, buf_[B0], aISeg, segOff_[GATE_R]); // gi_r → buf0
+            CopyInBrc(coord, IN_GH, buf_[B1], aISeg, segOff_[GATE_R]); // gh_r → buf1
+            if (hasB1_) {                                              // b1_r → buf2（缺省 ZeroFill(buf2)）
+                CopyInBrc(coord, IN_B1, buf_[B2], aISeg, segOff_[GATE_R]);
             } else {
-                ZeroFillBias(B2, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            if (hasB2_) { // b2_r → B3（缺省 ZeroFill(B3)）
-                CopyInBrc(coord, IN_B2, B3, aISeg, segOff_[R_]);
-            } else {
-                ZeroFillBias(B3, count);
-            }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B0,B1,B2,B3)
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf0, buf1, buf2)
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
-                         cnt); // u1r（in-place B0，B1 释放）
+                         cnt); // u1r（in-place buf0，buf1 释放）
             AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
-                         cnt); // u2r（B2 释放）
-            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B3].template Get<float>(),
-                         cnt); // r_sum（B3 释放）
-            {                  // rg → B4（SigmoidVF 真除法；B0 释放）
+                         cnt);                                       // u2r（buf2 释放）
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(buf1, buf2) — MTE2 写 buf1 (b2_r)
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            if (hasB2_) { // b2_r → buf1（缺省 ZeroFill(buf1)）
+                CopyInBrc(coord, IN_B2, buf_[B1], aISeg, segOff_[GATE_R]);
+            } else {
+                ZeroFillBias(buf_[B1], count);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf1)
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
+                         cnt); // r_sum（buf1 释放）
+            {                  // rg → buf1（SigmoidVF 真除法；buf0 释放）
                 uint16_t repSig = VFRepeatCount(cnt);
-                asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B4].template Get<float>().GetPhyAddr(),
+                asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(),
                                               (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), cnt, VL,
                                               repSig);
             }
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B4)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(buf1)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B4, count, stOff_[0]); // 早存 st r 段（rg 仍被引用）
+            CopyOutOne(coord, OUT_ST, buf_[B1], count, stOff_[0]); // 早存 st r 段（rg 仍被引用）
 
             // ─── Phase HN：hn_inner = gh_n + b2_n；早存 st hn 段 ───
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B0,B1)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(buf0) — MTE2 写 buf0 (gh_n)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GH, B0, aISeg, segOff_[N_]); // gh_n → B0
-            if (hasB2_) {                                    // b2_n → B1（缺省 ZeroFill(B1)）
-                CopyInBrc(coord, IN_B2, B1, aISeg, segOff_[N_]);
+            CopyInBrc(coord, IN_GH, buf_[B0], aISeg, segOff_[GATE_N]); // gh_n → buf0
+            if (hasB2_) {                                              // b2_n → buf2（缺省 ZeroFill(buf2)）
+                CopyInBrc(coord, IN_B2, buf_[B2], aISeg, segOff_[GATE_N]);
             } else {
-                ZeroFillBias(B1, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B0,B1)
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf0, buf2)
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Add(buf_[B2].template Get<float>(), buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
-                         cnt); // hn_inner（B0/B1 释放）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B2)
+            AscendC::Add(buf_[B2].template Get<float>(), buf_[B2].template Get<float>(), buf_[B0].template Get<float>(),
+                         cnt);                                       // hn_inner（buf0 释放）
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(buf2)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B2, count, stOff_[4]); // 早存 st hn 段（hn 仍被引用）
+            CopyOutOne(coord, OUT_ST, buf_[B2], count, stOff_[4]); // 早存 st hn 段（hn 仍被引用）
 
             // ─── Phase RHN：r_hn = rg × hn_inner（V→V 免同步）───
-            AscendC::Mul(buf_[B0].template Get<float>(), buf_[B4].template Get<float>(), buf_[B2].template Get<float>(),
-                         cnt); // r_hn → B0（B4/B2 释放，st 段已早存）
+            // V reads buf1(rg) + buf2(hn) — both MTE3 read in flight, V read parallel OK. V writes buf0 (free).
+            AscendC::Mul(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt); // r_hn → buf0（buf1/buf2 释放）
 
             // ─── Phase N：ng = tanh((gi_n+b1_n)+r_hn)；早存 st n 段 ───
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B1)
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GI, B1, aISeg, segOff_[N_]); // gi_n → B1
-            if (hasB1_) {                                    // b1_n → B3（缺省 ZeroFill(B3)）
-                CopyInBrc(coord, IN_B1, B3, aISeg, segOff_[N_]);
-            } else {
-                ZeroFillBias(B3, count);
-            }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B1,B3)
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B3].template Get<float>(),
-                         cnt); // a1（in-place B1，B3 释放）
-            AscendC::Add(buf_[B3].template Get<float>(), buf_[B1].template Get<float>(), buf_[B0].template Get<float>(),
-                         cnt); // n_sum → B3（不用 B2——其 st hn 早存 MTE3 读在飞）
-            AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(
-                buf_[B1].template Get<float>(), buf_[B3].template Get<float>(), cnt); // ng（分段算法）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);                  // RAW(B1)
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B1, count, stOff_[2]); // 早存 st n 段（ng 仍被引用）
-
-            // ─── Phase Z：zg = sigmoid(((gi_z+gh_z)+b1_z)+b2_z)；早存 st z 段 ───
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);  // WAR(B2/B4)
+            // MTE3_MTE2: buf1(rg) + buf2(hn) MTE3 读在飞 → MTE2 写 buf1/buf2
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);        // WAR(B2,B3,B4)
+            // V_MTE2: V read buf1/buf2 in Mul → MTE2 写 buf1/buf2
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GI, B2, aISeg, segOff_[Z_]); // gi_z → B2
-            CopyInBrc(coord, IN_GH, B3, aISeg, segOff_[Z_]); // gh_z → B3
-            // WAR(B2/B4)：hn/rg 早存 MTE3 读毕 → 本块对 B2/B4 的一切覆写。
-            // 必须先于 if/else：else 支 ZeroFillBias(B4) 为 V 写，B4 的 rg 早存（Phase R
-            // CopyOutOne）可能仍在飞，缺此屏障存在 MTE3→V WAR 竞态（storage r 段静默清零）
+            CopyInBrc(coord, IN_GI, buf_[B1], aISeg, segOff_[GATE_N]); // gi_n → buf1
+            // MTE3_V: buf2(hn) MTE3 读在飞 → V 写 buf2 (ZeroFill if !hasB1_)
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            if (hasB1_) { // b1_z → B4（缺省 ZeroFill(B4)）
-                CopyInBrc(coord, IN_B1, B4, aISeg, segOff_[Z_]);
+            if (hasB1_) { // b1_n → buf2（缺省 ZeroFill(buf2)）
+                CopyInBrc(coord, IN_B1, buf_[B2], aISeg, segOff_[GATE_N]);
             } else {
-                ZeroFillBias(B4, count);
+                ZeroFillBias(buf_[B2], count);
             }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B2,B3,B4)
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf1, buf2)
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Add(buf_[B2].template Get<float>(), buf_[B2].template Get<float>(), buf_[B3].template Get<float>(),
-                         cnt); // u1z（in-place B2，B3 释放）
-            AscendC::Add(buf_[B0].template Get<float>(), buf_[B2].template Get<float>(), buf_[B4].template Get<float>(),
-                         cnt); // u2z → B0（B2/B4 释放）
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B2)
+            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt); // a1（in-place buf1，buf2 释放）
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B0].template Get<float>(),
+                         cnt); // n_sum → buf0（buf1 释放）
+            AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
+                                                              buf_[B0].template Get<float>(), cnt); // ng
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);                                // RAW(buf1)
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            CopyOutOne(coord, OUT_ST, buf_[B1], count, stOff_[2]); // 早存 st n 段（ng 仍被引用）
+
+            // ─── Phase Z：zg = sigmoid(((gi_z+gh_z)+b1_z)+b2_z)；早存 st z 段 ───
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(buf0, buf2) — MTE2 写
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if (hasB2_) { // b2_z → B2（缺省 ZeroFill(B2)）
-                CopyInBrc(coord, IN_B2, B2, aISeg, segOff_[Z_]);
-            } else {
-                ZeroFillBias(B2, count);
-            }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B2)
+            CopyInBrc(coord, IN_GI, buf_[B0], aISeg, segOff_[GATE_Z]); // gi_z → buf0
+            CopyInBrc(coord, IN_GH, buf_[B2], aISeg, segOff_[GATE_Z]); // gh_z → buf2
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);   // RAW(buf0, buf2)
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
-                         cnt); // z_sum（in-place B0，B2 释放）
-            {                  // zg → B3（SigmoidVF 真除法；B0 释放）
+                         cnt);                                       // u1z（in-place buf0，buf2 释放）
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(buf2)
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            if (hasB1_) { // b1_z → buf2（缺省 ZeroFill(buf2)）
+                CopyInBrc(coord, IN_B1, buf_[B2], aISeg, segOff_[GATE_Z]);
+            } else {
+                ZeroFillBias(buf_[B2], count);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf2)
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt);                                       // u2z（buf2 释放）
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(buf2)
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+            if (hasB2_) { // b2_z → buf2（缺省 ZeroFill(buf2)）
+                CopyInBrc(coord, IN_B2, buf_[B2], aISeg, segOff_[GATE_Z]);
+            } else {
+                ZeroFillBias(buf_[B2], count);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf2)
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B2].template Get<float>(),
+                         cnt); // z_sum（in-place buf0，buf2 释放）
+            {                  // zg → buf2（SigmoidVF 真除法；buf0 释放）
                 uint16_t repSig = VFRepeatCount(cnt);
-                asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B3].template Get<float>().GetPhyAddr(),
+                asc_vf_call<SigmoidVF<float>>((__ubuf__ float*)buf_[B2].template Get<float>().GetPhyAddr(),
                                               (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), cnt, VL,
                                               repSig);
             }
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B3)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(buf2)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B3, count, stOff_[1]); // 早存 st z 段
+            CopyOutOne(coord, OUT_ST, buf_[B2], count, stOff_[1]); // 早存 st z 段（zg 仍被引用）
 
             // ─── Phase HY：hy = ng + zg·(hx−ng)；早存 st hx 段（fp32 原样直存）───
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(B0)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2); // WAR(buf0) — MTE2 写 buf0 (hx)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_HX, B0, aISeg, 0);                   // hx → B0
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(B0)
+            CopyInBrc(coord, IN_HX, buf_[B0], aISeg, 0);             // hx → buf0
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf0)
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV); // WAR(B1)：ng 早存 MTE3 读毕 → VF dst 覆写
+            // MTE3_V: buf1(ng) MTE3 读在飞 → V 写 buf1 (HyTailVF ng→hy)
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            { // asc_vf_call<HyTailVF>（读 B0(hx)/B1(ng)/B3(zg)）
+            { // asc_vf_call<HyTailVF>（读 buf0(hx)/buf1(ng)/buf2(zg)；buf2 MTE3 读在飞 V read OK）
                 uint16_t repHy = VFRepeatCount(cnt);
                 asc_vf_call<HyTailVF<float>>(
                     (__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(), // dst: ng → hy（就地覆写）
-                    (__ubuf__ float*)buf_[B3].template Get<float>().GetPhyAddr(), // src0: zg
+                    (__ubuf__ float*)buf_[B2].template Get<float>().GetPhyAddr(), // src0: zg
                     (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), // src1: hx
                     cnt, VL, repHy);
             }
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(B1 hy, B0 hx 直存传递序)
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(buf1 hy, buf0 hx 直存传递序)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(coord, OUT_ST, B0, count, stOff_[3]); // st hx 段原样直存
-            CopyOutOne(coord, OUT_HY, B1, count, 0);         // 写回 hy（两连 CopyOut 共用一次 V_MTE3）
+            CopyOutOne(coord, OUT_ST, buf_[B0], count, stOff_[3]); // st hx 段原样直存
+            CopyOutOne(coord, OUT_HY, buf_[B1], count, 0);         // 写回 hy（两连 CopyOut 共用一次 V_MTE3）
         }
 
-        // ===== 跨 tile 边界 Set：末轮跳过（上轮 CopyOut 读 B0–B3，本轮 Phase R 覆写）=====
+        // ===== 跨 tile 边界 Set：末轮跳过（上轮 CopyOut 读 buf0–buf2 / tBuf_，本轮 Phase R 覆写）=====
         if (flat != end - 1) {
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
@@ -647,13 +700,13 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
 // CopyInBrc — NDDMA 搬入（GM→UB），分段视图列偏移 colOff；
 // bias 的 batch 维 inputStrides=0 → 随路广播
 template <typename T, int64_t RANK>
-__aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyInBrc(const int64_t *coord, int inputIdx, int slot,
+__aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyInBrc(const int64_t* coord, int inputIdx, TBufT& dstBuf,
                                                                   int64_t aISeg, int64_t colOff)
 {
     AscendC::NdDmaDci(); // [RegBase-native] 搬运前刷新 NDDMA Cache(32KB)：多核必调
     int64_t k = td_->split.axis;
     int64_t off = CalcInputOffset(coord, td_->inputStrides[inputIdx], RANK) + colOff; // 元素个数
-    const int64_t *dstShape = td_->maxBroShape;
+    const int64_t* dstShape = td_->maxBroShape;
 
     auto params = nddmaParams_[inputIdx]; // Init 预计算静态五字段
     int64_t kNd = RANK - 1 - k;           // 切分轴的 NDDMA 维号（nd=0 为最内维）
@@ -675,9 +728,9 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyInBrc(const int64_t 
                                                  false};
 
     if constexpr (RANK <= MAX_NDDMA_DIMS) { // RANK=4 恒真：单次 DataCopy 覆盖全部维
-        AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmIn_[inputIdx][off], params);
+        AscendC::DataCopy<T, ND, cfg>(dstBuf.template Get<T>(), gmIn_[inputIdx][off], params);
     } else { // >5 维：nddmaOuterIters 逐段搬运（本算子静态不可达，模板形状保留）
-        AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
+        AscendC::LocalTensor<T> buf = dstBuf.template Get<T>();
         int64_t elemBase = off;
         for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
             int64_t elemAdj = 0;
@@ -698,12 +751,12 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyInBrc(const int64_t 
 //   blockLen = H·sizeof(T)（实际数据，非 32B 对齐时框架自动补 dummy 并写 GM 时丢弃）
 //   srcStride = 0（UB 行 padding 与框架自动 padding 一致 → 无额外 gap）
 template <typename T, int64_t RANK>
-__aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyOutOne(const int64_t *coord, int outputIdx, int slot,
-                                                                    int64_t count, int64_t colOff)
+__aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyOutOne(const int64_t* coord, int outputIdx, TBufT& srcBuf,
+                                                                   int64_t count, int64_t colOff)
 {
     int64_t off = CalcOutputOffset(coord, td_->outputStrides[outputIdx], RANK) + colOff; // 元素个数
-    const int64_t rowStride = td_->outputStrides[outputIdx][RANK - 2];                  // GM 行 stride（元素）
-    const int64_t hidden = td_->maxBroShape[RANK - 1];                                 // 实际 H
+    const int64_t rowStride = td_->outputStrides[outputIdx][RANK - 2];                   // GM 行 stride（元素）
+    const int64_t hidden = td_->maxBroShape[RANK - 1];                                   // 实际 H
 
     AscendC::DataCopyExtParams extParams;
     extParams.rsv = 0; // 永远显式末尾补 0
@@ -714,7 +767,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyOutOne(const int64_t
         extParams.blockLen = (uint32_t)(count * sizeof(T));
         extParams.srcStride = 0;
         extParams.dstStride = 0;
-        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
+        AscendC::DataCopyPad(gmOut_[outputIdx][off], srcBuf.template Get<T>(), extParams);
     } else {
         // axis < 3：多行 tile，UB 行已 32B 对齐填充（paddedHidden 元素 stride）
         // tileRows = count / paddedHidden（padded count 整除 paddedHidden）
@@ -722,14 +775,13 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyOutOne(const int64_t
         // srcStride = 0（paddedHidden·sizeof(T) = ceil(H·sizeof(T)/32)·32 = 框架自动 pad 宽度 → 无额外 gap）
         // dstStride = (rowStride − H)·sizeof(T)（GM 行间 gap；hy=0 连续 / st=4H·sizeof(T)）
         const int64_t tileRows = count / td_->paddedHidden;
-        ASCENDC_ASSERT(tileRows <= UINT16_MAX, {
-            KERNEL_LOG(KERNEL_ERROR, "tileRows(%ld) exceeds uint16 blockCount limit", (long)tileRows);
-        });
+        ASCENDC_ASSERT(tileRows <= UINT16_MAX,
+                       { KERNEL_LOG(KERNEL_ERROR, "tileRows(%ld) exceeds uint16 blockCount limit", (long)tileRows); });
         extParams.blockCount = (uint16_t)tileRows;
-        extParams.blockLen = (uint32_t)(hidden * sizeof(T));                        // 实际数据字节（非对齐 OK）
-        extParams.srcStride = 0;                                                    // UB 行 32B 填充，框架自动 pad
+        extParams.blockLen = (uint32_t)(hidden * sizeof(T)); // 实际数据字节（非对齐 OK）
+        extParams.srcStride = 0;                             // UB 行 32B 填充，框架自动 pad
         extParams.dstStride = (uint32_t)((rowStride - hidden) * (int64_t)sizeof(T)); // GM 行间 gap
-        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
+        AscendC::DataCopyPad(gmOut_[outputIdx][off], srcBuf.template Get<T>(), extParams);
     }
 }
 
@@ -738,9 +790,9 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::CopyOutOne(const int64_t
 // 调用契约：目标槽必须无在飞 MTE3 读（本 tile 早存或跨 tile 边界已 Wait），
 // 否则调用方需在覆写前自行前置 MTE3_V 屏障
 template <typename T, int64_t RANK>
-__aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::ZeroFillBias(int slot, int64_t count)
+__aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::ZeroFillBias(TBufT& dstBuf, int64_t count)
 {
-    AscendC::Duplicate(buf_[slot].template Get<float>(), (float)0.0, (int32_t)count);
+    AscendC::Duplicate(dstBuf.template Get<float>(), (float)0.0, (int32_t)count);
 }
 
 // VFRepeatCount — asc_vf_call repeatTimes = ceil(cnt / VL)（VL 为 fp32 计算域口径）；
@@ -758,9 +810,9 @@ __aicore__ inline uint16_t ThnnFusedGruCellKernel<T, RANK>::VFRepeatCount(uint32
 
 // HyTailVF 实现（Sub + MulAddDst 硬件融合链）
 template <typename T>
-__simd_vf__ inline void HyTailVF(__ubuf__ T *dstAddr,  // dst: ng → hy（就地覆写）
-                                 __ubuf__ T *src0Addr, // src0: zg
-                                 __ubuf__ T *src1Addr, // src1: hx
+__simd_vf__ inline void HyTailVF(__ubuf__ T* dstAddr,  // dst: ng → hy（就地覆写）
+                                 __ubuf__ T* src0Addr, // src0: zg
+                                 __ubuf__ T* src1Addr, // src1: hx
                                  uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> srcReg0;
@@ -781,10 +833,13 @@ __simd_vf__ inline void HyTailVF(__ubuf__ T *dstAddr,  // dst: ng → hy（就�
     }
 }
 
-// SigmoidVF 实现（Div 步带 THNN_DIV_0ULP 模式 —— correctly-rounded 误差补偿除法）
+// SigmoidVF 实现（预缩放真除法：zg = (2^23/(1+e^{−x}))·2^{−23}）
+// 分子恒为常数 2^23、分母恒 ≥1 → 2^23/d ∈ [3e-31, 8.4e6] 永不次正规，裸 vdiv（INTRINSIC）安全；
+// 末尾 ×2^{−23} 为 2 的幂精确缩放，次正规结果由 vmul 保留（与 DivIEEE754FloatImpl 支架同机理），
+// 修复裸 vdiv 对 zg∈(1.4e-45,1.17e-38) 的 FTZ 清零；精度 1-ULP（与 1ULP_FTZ_FALSE 同级）
 template <typename T>
-__simd_vf__ inline void SigmoidVF(__ubuf__ T *dstAddr, // dst: gate（rg / zg）
-                                  __ubuf__ T *srcAddr, // src: 门预激活和（fp32 计算域）
+__simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, // dst: gate（rg / zg）
+                                  __ubuf__ T* srcAddr, // src: 门预激活和（fp32 计算域）
                                   uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> srcReg;
@@ -798,10 +853,13 @@ __simd_vf__ inline void SigmoidVF(__ubuf__ T *dstAddr, // dst: gate（rg / zg）
         AscendC::Reg::LoadAlign(srcReg, srcAddr, aReg);                     // x（门预激活和）
         AscendC::Reg::Muls(dstReg, srcReg, -1.0f, mask);                    // −x
         AscendC::Reg::Exp(tmpReg, dstReg, mask);                            // e^{−x}
-        AscendC::Reg::Adds(tmpReg, tmpReg, 1.0f, mask);                     // 1 + e^{−x}
-        AscendC::Reg::Duplicate(dstReg, 1.0f, mask);                        // 分子 1
-        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(dstReg, dstReg, tmpReg, mask); // 1/(1+e^{−x})，0-ULP 真除法
-        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);              // gate
+        AscendC::Reg::Adds(tmpReg, tmpReg, 1.0f, mask);                     // d = 1 + e^{−x}（恒 ≥ 1）
+        AscendC::Reg::Duplicate(dstReg, 8388608.0f, mask);                  // 分子预缩放：取 2^23 而非 1
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(dstReg, dstReg, tmpReg, mask); // 2^23/d：d≥1 → 商 ∈ [2.9e-32, 2^23]
+                                                                            // 恒为正规数，裸 vdiv 无次正规 FTZ 清零风险
+        AscendC::Reg::Muls(dstReg, dstReg, 1.1920928955078125e-7f, mask); // 精确乘回 2^-23（2 的幂缩放零舍入）→
+                                                                          // gate = 1/(1+e^-x)；次正规段由本步恢复
+        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask); // gate
     }
 }
 

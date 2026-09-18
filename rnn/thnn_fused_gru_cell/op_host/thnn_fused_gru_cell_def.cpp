@@ -23,7 +23,7 @@ namespace ops {
 
 class ThnnFusedGruCell : public OpDef {
 public:
-    explicit ThnnFusedGruCell(const char *name) : OpDef(name)
+    explicit ThnnFusedGruCell(const char* name) : OpDef(name)
     {
         this->Input("input_gates")
             .ParamType(REQUIRED)
