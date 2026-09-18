@@ -25,19 +25,34 @@
 
   **反向计算过程**
 
-  沿时间步反向递归，计算各门控的预激活梯度 $\delta a_i, \delta a_f, \delta a_g, \delta a_o$，并逐步回传细胞状态梯度与隐藏状态梯度。基于门控梯度进一步计算输入梯度 $\delta x$、权重梯度 $\delta w$ 与偏置梯度 $\delta b$。
+  记 $co_t = \tanh(cs_t)$（即前向缓存 `co`），$W_x$、$W_h$ 分别为 $w$ 的前 $I$ 行与后 $H$ 行。沿时间步从 $t=T-1$ 向 $t=0$ 反向递归，逐步回传细胞状态梯度与隐藏状态梯度：
 
   $$
   \begin{aligned}
-  \delta c_{total} &= \delta h_t \cdot o_t \cdot (1 - \tanh^2(c_t)) + \delta c_t \\
-  \delta a_i &= (\delta c_{total} \cdot g_t) \cdot i_t \cdot (1 - i_t) \\
-  \delta a_f &= (\delta c_{total} \cdot c_{t-1}) \cdot f_t \cdot (1 - f_t) \\
-  \delta a_g &= (\delta c_{total} \cdot i_t) \cdot (1 - g_t^2) \\
-  \delta a_o &= (\delta h_t \cdot \tanh(c_t)) \cdot o_t \cdot (1 - o_t)
+  \delta cs_t^{tot} &= \delta h_t \cdot o_t \cdot (1 - co_t^2) + \delta cs_t + \delta cs_{t+1}^{tot} \cdot f_{t+1} \\
+  \delta a_i &= \delta cs_t^{tot} \cdot ci_t \cdot i_t \cdot (1 - i_t) \\
+  \delta a_f &= \delta cs_t^{tot} \cdot cs_{t-1} \cdot f_t \cdot (1 - f_t) \\
+  \delta a_g &= \delta cs_t^{tot} \cdot i_t \cdot (1 - ci_t^2) \\
+  \delta a_o &= \delta h_t \cdot co_t \cdot o_t \cdot (1 - o_t)
   \end{aligned}
   $$
 
-  $\delta w$ 和 $\delta b$ 通过对时间步和Batch维度求和累加得到，算子先按 cluster 写入 workspace partial，再以固定顺序归约求和（确定性结果）。
+  边界：$t=T-1$ 时无 $\delta cs_{t+1}^{tot}$ 项（视其为 0）；$t=0$ 时 $cs_{-1} = cs_{prev}$。
+
+  各时间步的输出与参数梯度（$\delta a$ 为上述四个预激活梯度）：
+
+  $$
+  \begin{aligned}
+  \delta x_t &= \sum_{gate \in \{i,f,g,o\}} \delta a_{gate} \cdot W_x[gate] \\
+  \delta h_{t-1} &= \sum_{gate \in \{i,f,g,o\}} \delta a_{gate} \cdot W_h[gate] \quad (t=0 时即 \delta h_{prev}) \\
+  \delta cs_{prev} &= \delta cs_0^{tot} \cdot f_0 \\
+  \delta b &= \sum_{t,b} \delta a, \quad \delta w = \sum_{t,b} \begin{bmatrix} x_t \\ h_{t-1} \end{bmatrix} \cdot \delta a
+  \end{aligned}
+  $$
+
+  其中 $\delta h_{t-1}$ 在 $t>0$ 时并入下一时间步（即时间步 $t-1$）的 $\delta h$ 继续回传。use_peephole=true 时，各门预激活额外包含 peephole 项（$wci \odot cs_{t-1}$、$wcf \odot cs_{t-1}$、$wco \odot co_t$），$\delta wci/\delta wcf/\delta wco$ 按相同方式对 $(t,b)$ 累加。
+
+  $\delta w$ 和 $\delta b$ 的实现对时间步和Batch维度先按 cluster 写入 workspace partial，再以固定顺序归约求和（确定性结果）。
 
 ## 参数说明
 
@@ -261,11 +276,11 @@
 - 仅支持Ascend 950PR/Ascend 950DT。
 - w_grad和b_grad由确定性归约直接写入，无需调用方清零初始化。
 - gate_order支持"ifco"（默认）和"icfo"两种门控顺序。
-- 输入维度I和H无对齐要求（与TF一致）：任意I/H均可，算子在内部按C0粒度垫齐，不影响调用方。
 - seq_len_max须满足 0 <= seq_len_max <= T。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| GEIR调用 | [test_geir_block_lstm_grad](examples/test_geir_block_lstm_grad.cpp) | 通过GEIR图模式调用BlockLstmGrad算子。 |
+| GEIR调用 | [test_geir_block_lstm_grad](examples/arch35/test_geir_block_lstm_grad.cpp) | 通过GEIR图模式调用BlockLstmGrad算子（固定shape）。 |
+| GEIR动态shape调用 | [test_geir_block_lstm_grad_dynamic](examples/arch35/test_geir_block_lstm_grad_dynamic.cpp) | 动态shape（-1）与动态rank（-2）场景，同一图多组shape运行并做双精度golden校验。 |

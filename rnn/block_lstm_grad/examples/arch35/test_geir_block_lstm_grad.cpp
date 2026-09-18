@@ -28,7 +28,7 @@
 #include "array_ops.h"
 #include "ge_ir_build.h"
 #include "nn_other.h"
-#include "../op_graph/block_lstm_grad_proto.h"
+#include "../../op_graph/block_lstm_grad_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -175,6 +175,7 @@ int main(int argc, char* argv[])
     vector<int64_t> prev_shape = {B, H};
     vector<int64_t> w_shape = {K, N};
     vector<int64_t> b_shape = {N};
+    vector<int64_t> h_shape = {H};
     vector<int64_t> out_shape = {T, B, H};
 
     ADD_CONST_INPUT(seq_len_max, DT_INT64, slm_shape,
@@ -183,9 +184,9 @@ int main(int argc, char* argv[])
     ADD_DATA_INPUT(cs_prev, DT_FLOAT, prev_shape, 0.1f, 201);
     ADD_DATA_INPUT(h_prev, DT_FLOAT, prev_shape, 0.1f, 202);
     ADD_DATA_INPUT(w, DT_FLOAT, w_shape, 0.3f, 203);
-    ADD_ZERO_INPUT(wci, DT_FLOAT, b_shape);
-    ADD_ZERO_INPUT(wcf, DT_FLOAT, b_shape);
-    ADD_ZERO_INPUT(wco, DT_FLOAT, b_shape);
+    ADD_ZERO_INPUT(wci, DT_FLOAT, h_shape);
+    ADD_ZERO_INPUT(wcf, DT_FLOAT, h_shape);
+    ADD_ZERO_INPUT(wco, DT_FLOAT, h_shape);
     ADD_DATA_INPUT(b, DT_FLOAT, b_shape, 0.1f, 204);
     ADD_DATA_INPUT(i, DT_FLOAT, out_shape, 0.5f, 205);
     ADD_DATA_INPUT(cs, DT_FLOAT, out_shape, 0.3f, 206);
@@ -201,9 +202,9 @@ int main(int argc, char* argv[])
     ADD_OUTPUT(cs_prev_grad, DT_FLOAT, prev_shape);
     ADD_OUTPUT(h_prev_grad, DT_FLOAT, prev_shape);
     ADD_OUTPUT(w_grad, DT_FLOAT, w_shape);
-    ADD_OUTPUT(wci_grad, DT_FLOAT, b_shape);
-    ADD_OUTPUT(wcf_grad, DT_FLOAT, b_shape);
-    ADD_OUTPUT(wco_grad, DT_FLOAT, b_shape);
+    ADD_OUTPUT(wci_grad, DT_FLOAT, h_shape);
+    ADD_OUTPUT(wcf_grad, DT_FLOAT, h_shape);
+    ADD_OUTPUT(wco_grad, DT_FLOAT, h_shape);
     ADD_OUTPUT(b_grad, DT_FLOAT, b_shape);
 
     block_lstm_grad_op.set_attr_use_peephole(false);

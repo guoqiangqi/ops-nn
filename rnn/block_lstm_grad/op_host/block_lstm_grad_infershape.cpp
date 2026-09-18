@@ -46,6 +46,25 @@ static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context
         return GRAPH_FAILED;
     }
 
+    /* Unknown-rank (-2) inputs: the output ranks cannot be determined until the
+     * runtime shape binding supplies concrete dims. Propagate UNKNOWN RANK to
+     * the outputs (not a fabricated concrete shape); GE re-invokes InferShape
+     * after the binding. */
+    const bool xUnknownRank = (xr == 1U && x->GetDim(0) == -2);
+    const bool csUnknownRank = (cr == 1U && csPrev->GetDim(0) == -2);
+    if (xUnknownRank || csUnknownRank) {
+        for (int k = 0; k < 8; ++k) {
+            gert::Shape* out = context->GetOutputShape(k);
+            if (out == nullptr) {
+                OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] output %d shape is missing.", k);
+                return GRAPH_FAILED;
+            }
+            out->SetDimNum(1);
+            out->SetDim(0, -2);
+        }
+        return GRAPH_SUCCESS;
+    }
+
     if (xr != 3U || cr != 2U) {
         OP_LOGE(context->GetNodeName(),
                 "[BlockLstmGrad] x must be 3-D [T,B,I] and cs_prev 2-D [B,H], got x rank(%zu), "
