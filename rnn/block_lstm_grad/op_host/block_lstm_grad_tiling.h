@@ -114,6 +114,12 @@ CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
 constexpr uint32_t C0F = ch::C0_BYTES / sizeof(float);
 constexpr bool SPLIT = true;             // the Fixpipe M split; matches ch::DrainStripe everywhere
 constexpr uint32_t MAX_CLUSTERS = 32;
+/* blockDim ceiling: the cross-core sync (SyncAll<true> ffts grid barrier + the V2C/C2V
+ * producer round) deadlocks at blockDim >= 25 (24 = 48 AIV clean, 25 = 50 AIV hangs, on
+ * 950PR_957x with 28 AIC / 56 AIV). Root cause is a hardware sync limit (CrossCoreSetFlag's
+ * flag counter, documented "same flagId counter may be set at most 15 times"). Binds below
+ * the 28/32-AIC core counts, so the sync primitives are the effective grid limit. */
+constexpr uint32_t GRID_BARRIER_CEIL = 24;
 
 /* NZ tile footprint in ELEMENTS for a [rows, cols] matrix. The single place this formula lives. */
 CH_BOTH uint32_t NzElems(uint32_t rows, uint32_t cols)
@@ -665,7 +671,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
             }
         }
         ch::Bump ubc(ubBase);
-        dwCub = ubc.TakeT<float>(ch::CeilDiv(jChunk, 2) * (dwSlab ? dwNS * 2 : hid));
+        dwCub = ubc.TakeT<float>(ch::CeilDiv(jChunk, 2) * (dwSlab ? dwNS : hid));
 
         ubBytes = Max2(ubA, Max2(ubb.cur, ubc.cur));
         l1Bytes = Max2(recL1, Max2(dxL1, dwL1));

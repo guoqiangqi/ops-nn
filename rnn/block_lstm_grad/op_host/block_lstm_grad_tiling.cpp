@@ -295,17 +295,17 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * kernel (the binary pipeline injects DTYPE_X per variant; the compute chain is
      * always fp32), so there is no runtime dtype left to key on. */
 
-    /* The grid upper bound is the probed AIC (cube) core count -- 950 variants
-     * differ (957x has 28 AIC / 56 AIV, 958x has 32 AIC / 64 AIV), so the split
-     * adapts to the device. blockDim can reach the full AIC count: the phase-C
-     * dwSlab cross-core handshake is double-buffered (one V2C per gate), which
-     * fixed the blockDim >= 25 flag-losing deadlock. */
+    /* The grid upper bound is the probed AIC (cube) core count, clamped under the
+     * cross-core sync ceiling (GRID_BARRIER_CEIL): blockDim 24 is clean, 25 deadlocks
+     * the SyncAll + V2C/C2V cross-core sync on 957x. Binds below the 28/32-AIC core
+     * counts, so the sync primitives are the effective grid limit. */
     uint32_t aicNum = 0;
     const auto* gradCi = context->GetCompileInfo<BlockLstmGradCompileInfo>();
     if (gradCi != nullptr && gradCi->coreNumAic > 0) {
         aicNum = static_cast<uint32_t>(gradCi->coreNumAic);
     }
-    const uint32_t hangSafeCores = (aicNum > 0) ? aicNum : blg::MAX_CLUSTERS;
+    const uint32_t hangSafeCores = (aicNum > 0) ? ((aicNum < blg::GRID_BARRIER_CEIL) ? aicNum : blg::GRID_BARRIER_CEIL)
+                                                : blg::MAX_CLUSTERS;
     const uint32_t mBlkFull = blg::PickRowsPerBlock(B, hangSafeCores);
     uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     OP_CHECK_IF(mBlkFull == 0,
@@ -330,7 +330,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
     td->padI = padI; td->padH = padH;
     td->seqLenMax = seqLenMax;
-    td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (grid <= 16 clusters)
+    td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (grid capped at GRID_BARRIER_CEIL)
     td->blockDim = B / mBlkFull;                 // EXACT division (picker invariant): every cluster owns rows, no idle blocks
     td->zeroMode = zeroMode;
     td->tChunkX = tcX;
