@@ -14,8 +14,8 @@
  */
 #pragma once
 
-#include "blaze/gemm/kernel/kernel_matmul_streamk.h"
-#include "blaze/gemm/block/block_mmad_matmul_streamk_split_k.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
+#include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 namespace MatmulV3Advanced {
@@ -33,13 +33,13 @@ __aicore__ inline void MatMulStreamKSplitKKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
-    using LayoutC = AscendC::Te::NDExtLayoutPtn;
+    using LayoutC = asc::te::nd_ext_layout_ptn;
 
     if (batch > 1) {
         return;
     }
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;

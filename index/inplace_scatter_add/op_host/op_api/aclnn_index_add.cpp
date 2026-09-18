@@ -112,22 +112,22 @@ static bool CheckDtypeValid(const op::DataType selfDtype, const op::DataType ind
                                                                      ASCEND910_DTYPE_SUPPORT_LIST;
 
     if (!CheckType(selfDtype, dtypeSupportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s should be in dtype support list [%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dtype %s should be in dtype support list %s.",
                 op::ToString(selfDtype).GetString(), op::ToString(dtypeSupportList).GetString());
         return false;
     }
     if (!CheckType(indexDtype, INDEX_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "index dtype %s should be in dtype support list [%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "index dtype %s should be in dtype support list %s.",
                 op::ToString(indexDtype).GetString(), op::ToString(INDEX_DTYPE_SUPPORT_LIST).GetString());
         return false;
     }
     if (!CheckType(sourceDtype, dtypeSupportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "source dtype %s should be in dtype support list [%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "source dtype %s should be in dtype support list %s.",
                 op::ToString(sourceDtype).GetString(), op::ToString(dtypeSupportList).GetString());
         return false;
     }
     if (!CheckType(outDtype, dtypeSupportList)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outDtype dtype %s should be in dtype support list [%s].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outDtype dtype %s should be in dtype support list %s.",
                 op::ToString(sourceDtype).GetString(), op::ToString(dtypeSupportList).GetString());
         return false;
     }
@@ -419,12 +419,23 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     auto ret = CheckParams(self, dim, index, source, alpha, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CheckFormat(self, index, source);
-    if (self->IsEmpty() || source->IsEmpty()) {
+    if (self->IsEmpty()) {
         // 根据实际支持情况补充
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
+    if (source->IsEmpty()) {
+        auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = l0op::ViewCopy(selfContiguous, out, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 固定写法，获取计算过程中需要使用的workspace大小
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto sourceContiguous = l0op::Contiguous(source, uniqueExecutor.get());

@@ -14,6 +14,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -36,8 +37,8 @@ static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
 }
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* y)
@@ -53,7 +54,7 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* y)
     OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
 
     if (!CheckSocVersionIsSupportBf16() && (x->GetDataType() == op::DataType::DT_BF16)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dtype of gelu_v2 is not support bfloat16 in current socversion.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dtype of gelu_v2 does not support bfloat16 in current socversion.");
         return false;
     }
 

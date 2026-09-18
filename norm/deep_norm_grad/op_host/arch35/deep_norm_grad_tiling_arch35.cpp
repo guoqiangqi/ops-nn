@@ -52,6 +52,7 @@ constexpr uint32_t MAX_TILE_LENGTH = 4096;
 constexpr uint64_t UB_RESERVED_BYTES = 2048;
 constexpr uint64_t DTYPE_QUEUE_COUNT = 6;
 constexpr uint64_t FP32_BUFFER_COUNT = 4;
+constexpr uint64_t SUM_SQUARE_SUM_COUNT = 2; // two fp32 statistics per element (sum/squareSum)
 constexpr uint64_t MAX_ELEMENT_BYTES = sizeof(float);
 constexpr uint64_t SMALL_D_THRESHOLD = 500;
 constexpr uint64_t SMALL_D_MIN_ROWS = 1024;
@@ -73,7 +74,7 @@ bool SameShape(const gert::Shape& lhs, const gert::Shape& rhs)
     return true;
 }
 
-ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, uint64_t& coreNum,
+ge::graphStatus GetPlatformInfo(const gert::TilingContext* context, uint64_t& ubSize, uint64_t& coreNum,
                                 size_t& sysWorkspaceSize)
 {
     auto platformInfo = context->GetPlatformInfo();
@@ -93,7 +94,7 @@ ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckTensorPointers(gert::TilingContext* context)
+ge::graphStatus CheckTensorPointers(const gert::TilingContext* context)
 {
     for (int32_t i = INPUT_DY; i <= INPUT_RSTD; ++i) {
         OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(i));
@@ -106,7 +107,7 @@ ge::graphStatus CheckTensorPointers(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckDtypes(gert::TilingContext* context)
+ge::graphStatus CheckDtypes(const gert::TilingContext* context)
 {
     ge::DataType dataType = context->GetInputDesc(INPUT_DY)->GetDataType();
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16,
@@ -131,7 +132,7 @@ ge::graphStatus CheckDtypes(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MulShapeDim(gert::TilingContext* context, uint64_t& product, int64_t dim)
+ge::graphStatus MulShapeDim(const gert::TilingContext* context, uint64_t& product, int64_t dim)
 {
     OP_CHECK_IF(dim <= 0,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
@@ -227,7 +228,8 @@ ge::graphStatus CheckShapes(gert::TilingContext* context, uint64_t& numRows, uin
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CalcTileLength(gert::TilingContext* context, uint64_t ubSize, uint32_t dtypeSize, uint32_t& tileLength)
+ge::graphStatus CalcTileLength(const gert::TilingContext* context, uint64_t ubSize, uint32_t dtypeSize,
+                               uint32_t& tileLength)
 {
     uint64_t bytesPerElement = DTYPE_QUEUE_COUNT * dtypeSize + FP32_BUFFER_COUNT * sizeof(float);
     uint64_t maxElements = (ubSize - UB_RESERVED_BYTES) / bytesPerElement;
@@ -283,14 +285,15 @@ ge::graphStatus SetTilingData(gert::TilingContext* context, uint64_t numRows, ui
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
     size_t userWorkspaceSize = 0;
     if (gammaBetaRowSplit) {
-        OP_CHECK_IF(smallColsAlign > std::numeric_limits<size_t>::max() / (2 * sizeof(float)) ||
-                        backwardBlockDim > std::numeric_limits<size_t>::max() /
-                                               (2 * sizeof(float) * static_cast<size_t>(smallColsAlign)),
+        OP_CHECK_IF(smallColsAlign == 0 ||
+                        smallColsAlign > std::numeric_limits<size_t>::max() / (SUM_SQUARE_SUM_COUNT * sizeof(float)) ||
+                        backwardBlockDim > std::numeric_limits<size_t>::max() / (SUM_SQUARE_SUM_COUNT * sizeof(float) *
+                                                                                 static_cast<size_t>(smallColsAlign)),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "workspace", "overflow",
                                                           "small-D workspace size overflows size_t"),
                     return ge::GRAPH_FAILED);
-        userWorkspaceSize = static_cast<size_t>(backwardBlockDim) * 2 * static_cast<size_t>(smallColsAlign) *
-                            sizeof(float);
+        userWorkspaceSize = static_cast<size_t>(backwardBlockDim) * SUM_SQUARE_SUM_COUNT *
+                            static_cast<size_t>(smallColsAlign) * sizeof(float);
         OP_CHECK_IF(sysWorkspaceSize > std::numeric_limits<size_t>::max() - userWorkspaceSize,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "workspace", "overflow",
                                                           "total workspace size overflows size_t"),

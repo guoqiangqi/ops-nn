@@ -15,7 +15,7 @@
 #define GATHER_ELEMENTS_TILING_H
 #include <cstdint>
 #include "register/tilingdata_base.h"
-#include "gather_elements_v2_tiling_defs.h"
+#include "gather_elements_tiling_defs.h"
 
 namespace optiling {
 struct GatherElementsCompileInfo {

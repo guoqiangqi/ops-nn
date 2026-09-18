@@ -162,7 +162,7 @@ static bool CheckDim(const aclTensor* x, const aclTensor* scale, const aclTensor
     int64_t scaleDimNum = static_cast<int64_t>(scaleShape.GetDimNum());
     // check scale scalar
     if (scaleDimNum == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale and offset not support scalar.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale and offset do not support scalar.");
         return false;
     }
 
@@ -199,7 +199,7 @@ static bool CheckInt32OutputShape(const aclTensor* x, const aclTensor* y)
 {
     int64_t dimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
     if (dimNum == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x not support scalar.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x does not support scalar.");
         return false;
     }
     int64_t dimInput = x->GetViewShape().GetDim(dimNum - 1);
@@ -230,7 +230,7 @@ static bool CheckInt4LastDim(const aclTensor* x)
 {
     int64_t dimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
     if (dimNum == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x not support scalar.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x does not support scalar.");
         return false;
     }
     int64_t lastDimInput = x->GetViewShape().GetDim(dimNum - 1);
@@ -350,7 +350,7 @@ static aclnnStatus CheckInputScalar(const aclTensor* x)
 {
     int64_t dimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
     if (dimNum == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x not support scalar.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x does not support scalar.");
         return false;
     }
     return true;
@@ -377,7 +377,7 @@ aclnnStatus aclnnAscendQuantV3GetWorkspaceSize(const aclTensor* x, const aclTens
                                                bool sqrtMode, const char* roundMode, int32_t dstType, int32_t axis,
                                                const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnAscendQuantV3, DFX_IN(x, scale, offset, roundMode, sqrtMode, dstType, axis), DFX_OUT(y));
+    L2_DFX_PHASE_1(aclnnAscendQuantV3, DFX_IN(x, scale, offset, sqrtMode, roundMode, dstType, axis), DFX_OUT(y));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

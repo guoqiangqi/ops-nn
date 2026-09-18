@@ -19,6 +19,11 @@
 #include "log/log.h"
 
 namespace optiling {
+// 排序 key 的低位宽度。取 30 而非 31: 归并树用 INT32_MAX(2^31-1) 作补齐哨兵, 若 lo 取 31 位则 lo 的
+// 最大合法值恰好等于哨兵, 段边界判定会把真实数据当成填充。30 位下哨兵稳稳高于所有 lo。
+constexpr uint64_t INDEX_LO_BITS = 30UL;
+constexpr uint64_t INDEX_LO_SPAN = 1UL << INDEX_LO_BITS;
+
 constexpr size_t VAR_IDX = 0;
 constexpr size_t INDICES_IDX = 1;
 constexpr size_t UPDATES_IDX = 2;
@@ -134,6 +139,39 @@ static ge::graphStatus CheckScatterReduceInputs(gert::TilingContext* context)
     return CheckScatterReduceShapes(context);
 }
 
+// 按 UB 实测容量反解 phase-3 的列切分上限。
+// 每列存活的 UB: accUb + rowAccUb(2 份 ACC) + varUb + updQue 深度 8(共 9 份 PARAMS_T)
+// + tmp(int32) + MUL 浮点路径 Mul 前暂存掩码的 preMask(每列不足 1B, 按 1B 计)。
+// phase-1 的排序缓冲在 pipe_.Reset() 后已释放, phase-3 可用整块 UB; 只需扣掉每个 buffer
+// 各自向上按 block 对齐的损失。列上限由容量反解, 而非先定死再判超限 —— sliceSize 再大
+// 也只是多切几个 chunk, 不存在因某轴过大而不支持。
+static uint64_t ResolveUbChunkMax(const gert::TilingContext* context)
+{
+    constexpr uint64_t BLOCK_BYTES = static_cast<uint64_t>(ScatterReduceCommon::UB_BLOCK_BYTES);
+    constexpr uint64_t ACC_BUF_NUM = 2UL;                   // accUb, rowAccUb
+    constexpr uint64_t PARAM_BUF_NUM = 9UL;                 // varUb + updQue 深度 8
+    constexpr uint64_t TMP_BUF_BYTES = sizeof(int32_t);     // tmp 固定为 int32
+    constexpr uint64_t ACC_WIDEN_BYTES = sizeof(float);     // 见 kernel 侧 AccT: 窄类型提升到 float
+    constexpr uint64_t SUBWORD_BYTES_MAX = sizeof(int16_t); // 2B 及以下视为窄类型
+    constexpr uint64_t BUF_COUNT = 5UL;                     // InitBuffer 次数, 与 kernel 侧一致
+
+    uint64_t ubSize = 0;
+    platform_ascendc::PlatformAscendC(context->GetPlatformInfo())
+        .GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    auto varDesc = context->GetInputDesc(0);
+    // GetSizeByDataType 返回 int, 未知 dtype 时返回 -1; 直接转 uint64 会回绕成 2^64-1,
+    // 后面按列字节数反解容量会整体失真。非正返回按窄类型兜底(与 varDesc 缺失同一处理),
+    // dtype 合法性本身由 CheckScatterReduceInputs 把关。
+    const int32_t dtypeSize = (varDesc == nullptr) ? -1 : ge::GetSizeByDataType(varDesc->GetDataType());
+    const uint64_t dtypeBytes = (dtypeSize <= 0) ? ACC_WIDEN_BYTES : static_cast<uint64_t>(dtypeSize);
+    const uint64_t accBytes = (dtypeBytes <= SUBWORD_BYTES_MAX) ? ACC_WIDEN_BYTES : dtypeBytes;
+    const uint64_t colBytes = ACC_BUF_NUM * accBytes + PARAM_BUF_NUM * dtypeBytes + TMP_BUF_BYTES;
+    const uint64_t alignReserve = BUF_COUNT * BLOCK_BYTES;
+    const uint64_t usable = (ubSize > alignReserve) ? (ubSize - alignReserve) : 0UL;
+    const uint64_t chunkMax = (colBytes == 0UL) ? 0UL : usable / colBytes / BLOCK_BYTES * BLOCK_BYTES;
+    return (chunkMax < BLOCK_BYTES) ? BLOCK_BYTES : chunkMax; // 保底一个对齐粒度
+}
+
 ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
 {
     if (CheckScatterReduceInputs(context) != ge::GRAPH_SUCCESS) {
@@ -147,15 +185,20 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     auto& indicesShape = indicesShapePtr->GetStorageShape();
 
     uint64_t varFirstDim = (varShape.GetDimNum() == 0) ? 1 : varShape.GetDim(0);
-    // Sort-based reduce keys on int32 (hardware Sort uses 32-bit keys); an in-bound index (< varFirstDim)
-    // must fit int32. Reject var.dim0 > INT32_MAX rather than silently truncating the key. A2 (910B) uses
-    // int32 indices only and can never reach here; A5's int64 indices are still bounded by var.dim0, so this
-    // keeps A5's value range aligned with A2.
-    constexpr uint64_t INT32_MAX_BOUND = 2147483647UL; // INT32_MAX
-    if (varFirstDim > INT32_MAX_BOUND) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "var", std::to_string(varFirstDim).c_str(),
-                                                  "var first axis exceeds INT32_MAX; in-bound index values must fit "
-                                                  "the int32 sort key");
+    // 硬件 AscendC::Sort 的排序 key 只能是 32 位(官方 API: T = half/float/bf16/int16/uint16/int32/uint32),
+    // 而 in-bound 的 index 值域是 [0, varFirstDim)。varFirstDim 超过 2^30 时单趟 32 位 key 装不下, 改走
+    // 两趟基数排序: 第 1 趟用现有流水按 lo(低 30 位)排, 第 2 趟按 hi 做稳定分区, 结果即按 (hi, lo) 全序。
+    // 不再拒收大 shape —— A2(910B) 的 TIK 实现对 var 首维没有任何上限, 拒收会让 A5 支持面窄于 A2。
+    const bool wideIndex = (varFirstDim > INDEX_LO_SPAN);
+    const uint64_t bucketNum = wideIndex ? ((varFirstDim + INDEX_LO_SPAN - 1UL) / INDEX_LO_SPAN) : 1UL;
+    // 桶数上限与 kernel 侧 StablePartitionByHi 的 MAX_BUCKETS 必须一致: 该函数用固定长度的局部数组做
+    // 计数/前缀, 桶数超出会越界写栈。64 个桶 = 首维 2^36 行, 即便 int8+sliceSize=1 的最小体积配置也要
+    // 68.7GB var, 超出当前任何硬件的显存, 故这是**不可达分支**; 但仍显式拒收而不是静默踩内存。
+    constexpr uint64_t MAX_BUCKETS_HOST = 64UL;
+    if (bucketNum > MAX_BUCKETS_HOST) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "var", std::to_string(varFirstDim).c_str(),
+            "var first axis exceeds the wide-index sort capacity (64 buckets of 2^30 rows)");
         return ge::GRAPH_FAILED;
     }
     uint64_t varTotal = varShape.GetShapeSize();
@@ -180,6 +223,9 @@ ge::graphStatus ScatterReduceCommonTiling(gert::TilingContext* context)
     td->tailBlockTilingSize = tailCoreIndices * sliceSize;
     td->sliceSize = sliceSize;
     td->varFirstDim = varFirstDim;
+    td->ubChunkMax = ResolveUbChunkMax(context);
+    td->wideIndex = wideIndex ? 1UL : 0UL;
+    td->bucketNum = bucketNum;
 
     context->SetBlockDim(blockNum);
     context->SetTilingKey(0);
