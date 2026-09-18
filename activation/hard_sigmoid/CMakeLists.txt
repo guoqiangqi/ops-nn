@@ -15,7 +15,7 @@ add_modules_sources(
     MODE PRIVATE
     DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE hard_sigmoid
-    ACLNNTYPE aclnn
+    ACLNNTYPE aclnn_exclude
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
     TILING_DIR ${SUPPORT_TILING_DIR}
     DISABLE_IN_OPP TRUE
