@@ -795,9 +795,8 @@ bool Conv3DDXV2InnerProductTiling::IsLocalWWAxisBoundsValid() const
 
 bool Conv3DDXV2InnerProductTiling::IsLocalWDepthwiseAdmitted() const
 {
-    return runInfo_.groups > 1 && runInfo_.real_g == runInfo_.groups && runInfo_.dedx_cin == runInfo_.groups &&
-           runInfo_.dedy_cout == runInfo_.groups && runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 &&
-           !hasBiasFlag_;
+    return runInfo_.groups > 1 && runInfo_.real_g == runInfo_.groups && runInfo_.dedy_cout == runInfo_.groups &&
+           runInfo_.dedy_cout_g == 1 && !hasBiasFlag_;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
