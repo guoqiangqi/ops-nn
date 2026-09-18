@@ -920,6 +920,19 @@ following types: float16.
     .OP_END_FACTORY_REG(DynSeqOuter)
 #endif
 
+#ifndef OPS_PROTO_DEF_AVGPOOL1D
+#define OPS_PROTO_DEF_AVGPOOL1D
+        REG_OP(AvgPool1D)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .REQUIRED_ATTR(ksize, Int)
+    .REQUIRED_ATTR(strides, Int)
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(ceil_mode, Bool, false)
+    .ATTR(count_include_pad, Bool, false)
+    .OP_END_FACTORY_REG(AvgPool1D)
+#endif
+
 /**
 * @brief Computes a 2D convolution given 4D "x", "filter" and "bias" tensors.
 * Like this, output = CONV(x, filter) + bias.
