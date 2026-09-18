@@ -214,7 +214,7 @@ aclnnStatus aclnnGRU(
       <td>batchFirst（bool）</td>
       <td>输入</td>
       <td>表示输入和输出的batch维度是否在第一维。</td>
-      <td>batchFirst为True时，input和output的shape为(B, T, I)和(B, T, D*H)；为False时，shape为(T, B, I)和(T, B, D*H)。batchFirst仅在定长模式（batchSizes为空指针）下生效；不定长模式下该参数被忽略，input/output均为2维，shape为(sum(batch_size), input_size)与(sum(batch_size), D*H)。</td>
+      <td>batchFirst为True时，input和output的shape为(B, T, I)和(B, T, D*H)；为False时，shape为(T, B, I)和(T, B, D*H)。batchFirst仅在定长模式（batchSizes为空指针）下生效；不定长模式下该参数被忽略。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
