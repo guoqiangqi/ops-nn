@@ -26,7 +26,6 @@
 #include "platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "securec.h"
-#include "util/math_util.h"
 #include "../../op_kernel/arch35/expand_into_jagged_permute_tiling_data.h"
 #include "../../op_kernel/arch35/expand_into_jagged_permute_tiling_key.h"
 
@@ -54,6 +53,11 @@ struct PlatformInfo {
     uint64_t systemWorkspaceSize = 0;
 };
 
+static int64_t DivCeil(int64_t value, int64_t divisor)
+{
+    return value / divisor + static_cast<int64_t>(value % divisor != 0);
+}
+
 static ge::graphStatus ValidateTensorDesc(gert::TilingContext* context, const gert::CompileTimeTensorDesc* desc,
                                           const char* tensorName)
 {
@@ -61,12 +65,6 @@ static ge::graphStatus ValidateTensorDesc(gert::TilingContext* context, const ge
     const ge::DataType dataType = desc->GetDataType();
     if (dataType != ge::DT_INT32) {
         OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), tensorName, Ops::Base::ToString(dataType).c_str(), "INT32");
-        return ge::GRAPH_FAILED;
-    }
-    const ge::Format primaryFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(desc->GetStorageFormat()));
-    if (primaryFormat != ge::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), tensorName, Ops::Base::ToString(primaryFormat).c_str(),
-                                   "ND");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -108,7 +106,18 @@ static ge::graphStatus ReadConcreteLength(gert::TilingContext* context, const ge
                                           const char* tensorName, int64_t& length)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, storageShape);
-    const gert::Shape shape = storageShape->GetStorageShape();
+    const gert::Shape& originShape = storageShape->GetOriginShape();
+    if (!Ops::Base::IsUnknownRank(originShape) && originShape.GetDimNum() != 1) {
+        const std::string actual = std::to_string(originShape.GetDimNum()) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), tensorName, actual.c_str(), "1D");
+        return ge::GRAPH_FAILED;
+    }
+    const gert::Shape& shape = storageShape->GetStorageShape();
+    if (Ops::Base::IsUnknownRank(shape)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(
+            context->GetNodeName(), tensorName, "UnknownRank", "1D runtime concrete shape");
+        return ge::GRAPH_FAILED;
+    }
     if (shape.GetDimNum() != 1) {
         const std::string actual = std::to_string(shape.GetDimNum()) + "D";
         OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), tensorName, actual.c_str(), "1D");
@@ -238,6 +247,7 @@ static ge::graphStatus ValidateOutputView(gert::TilingContext* context, int64_t 
     const bool isView = context->OutputIsView(OUTPUT_PERMUTE_INDEX);
     const int64_t outputOffset = context->GetOutputOffset(OUTPUT_PERMUTE_INDEX);
     if (!isView) {
+        OP_LOGD(context, "output metadata: isView=%d, offset=%ld, stride not queried", isView, outputOffset);
         return ge::GRAPH_SUCCESS;
     }
     if (outputOffset < 0) {
@@ -246,6 +256,8 @@ static ge::graphStatus ValidateOutputView(gert::TilingContext* context, int64_t 
         return ge::GRAPH_FAILED;
     }
     const gert::Stride* stride = context->GetOutputStride(OUTPUT_PERMUTE_INDEX);
+    OP_LOGD(context, "output metadata: isView=%d, stridePresent=%d, strideRank=%ld, offset=%ld",
+            isView, stride != nullptr, stride == nullptr ? -1L : static_cast<int64_t>(stride->GetDimNum()), outputOffset);
     if (stride != nullptr) {
         if (stride->GetDimNum() != 1) {
             OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "output view stride",
@@ -274,15 +286,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInf
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
     info.systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
     if (info.coreNum <= 0 || info.coreNum > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE(context->GetNodeName(),
-                "Invalid internal AIV core count, actual=%s, reason=expected an integer in [1, UINT32_MAX]",
-                std::to_string(info.coreNum).c_str());
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "AIV core count", std::to_string(info.coreNum).c_str(),
+                                  "an integer in [1, UINT32_MAX]");
         return ge::GRAPH_FAILED;
     }
     if (info.ubSize < MIN_UB_BYTES) {
-        OP_LOGE(context->GetNodeName(),
-                "Invalid internal UB size, actual=%s, reason=expected at least 40960 bytes for the DCache reserve",
-                std::to_string(info.ubSize).c_str());
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "UB size", std::to_string(info.ubSize).c_str(),
+                                  "at least 40960 bytes for the DCache reserve");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -300,23 +310,19 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, int64_t segme
         tiling->needCoreNum = 1;
         return ge::GRAPH_SUCCESS;
     }
-    const int64_t ideal = Ops::Base::CeilDiv(outputSize, physicalCoreNum);
+    const int64_t ideal = DivCeil(outputSize, physicalCoreNum);
     const int64_t unaligned = std::max(ideal, PER_CORE_MIN);
-    const int64_t warpUnits = Ops::Base::CeilDiv(unaligned, WARP_SIZE);
+    const int64_t warpUnits = DivCeil(unaligned, WARP_SIZE);
     if (warpUnits > std::numeric_limits<int64_t>::max() / WARP_SIZE) {
-        OP_LOGE(context->GetNodeName(),
-                "Invalid internal per-core output size, actual=%s, "
-                "reason=expected a value whose warp alignment fits in int64",
-                std::to_string(unaligned).c_str());
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "per-core output size", std::to_string(unaligned).c_str(),
+                                  "a value whose warp alignment fits in int64");
         return ge::GRAPH_FAILED;
     }
     const int64_t perCore = warpUnits * WARP_SIZE;
-    const int64_t needed = std::min(Ops::Base::CeilDiv(outputSize, perCore), physicalCoreNum);
+    const int64_t needed = std::min(DivCeil(outputSize, perCore), physicalCoreNum);
     if (needed <= 0 || needed > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE(context->GetNodeName(),
-                "Invalid internal required AIV core count, actual=%s, "
-                "reason=expected an integer in [1, UINT32_MAX]",
-                std::to_string(needed).c_str());
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "required AIV core count", std::to_string(needed).c_str(),
+                                  "an integer in [1, UINT32_MAX]");
         return ge::GRAPH_FAILED;
     }
     tiling->perCoreOutput = perCore;
@@ -339,9 +345,8 @@ static ge::graphStatus SetRuntimeConfig(gert::TilingContext* context, const Plat
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
     if (platform.systemWorkspaceSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-        OP_LOGE(context->GetNodeName(),
-                "Invalid internal system workspace size, actual=%s, reason=expected a value representable by size_t",
-                std::to_string(platform.systemWorkspaceSize).c_str());
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "system workspace size",
+                                  std::to_string(platform.systemWorkspaceSize).c_str(), "a value representable by size_t");
         return ge::GRAPH_FAILED;
     }
     workspaceSizes[0] = static_cast<size_t>(platform.systemWorkspaceSize);
