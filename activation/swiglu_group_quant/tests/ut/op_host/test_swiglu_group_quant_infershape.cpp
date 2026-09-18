@@ -136,7 +136,7 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_dtype_error_invalid_dst_type)
     EXPECT_EQ(InferDataTypeTest(op, kRuntimeParam), ge::GRAPH_FAILED);
 }
 
-TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_extended_origin)
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_v2_origin)
 {
     const std::vector<std::vector<int64_t>> shapes = {{8, 128}, {8, -1}, {-2}};
     for (const auto& shape : shapes) {
@@ -144,7 +144,8 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_extended_origin)
             for (bool outputOrigin : {false, true}) {
                 ge::op::SwigluGroupQuant op;
                 UpdateInputX(op, shape, ge::DT_FLOAT16);
-                op.SetAttr("quant_mode", static_cast<int64_t>(1));
+                op.SetAttr("quant_mode", static_cast<int64_t>(5));
+                op.SetAttr("round_scale", true);
                 op.SetAttr("alpha", trigger == 0 ? 1.702f : 1.0f);
                 op.SetAttr("bias", trigger == 1 ? 1.0f : 0.0f);
                 op.SetAttr("output_origin", outputOrigin);

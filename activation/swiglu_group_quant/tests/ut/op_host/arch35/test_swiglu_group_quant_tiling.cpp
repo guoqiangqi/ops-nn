@@ -46,6 +46,9 @@ struct TilingCase {
     float clampLimit = DEFAULT_CLAMP_LIMIT;
     float dstTypeMax = 448.0f;
     bool outputOrigin = false;
+    float alpha = 1.0f;
+    float bias = 0.0f;
+    uint64_t tilingKey = 0;
     bool hasWeight = false;
     bool hasGroupIndex = false;
     bool hasScale = false;
@@ -136,7 +139,9 @@ void ExecuteTilingCase(const TilingCase& tc)
                     {"round_scale", Ops::NN::AnyValue::CreateFrom<bool>(tc.roundScale)},
                     {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(tc.clampLimit)},
                     {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(tc.dstTypeMax)},
-                    {"output_origin", Ops::NN::AnyValue::CreateFrom<bool>(tc.outputOrigin)}})
+                    {"output_origin", Ops::NN::AnyValue::CreateFrom<bool>(tc.outputOrigin)},
+                    {"alpha", Ops::NN::AnyValue::CreateFrom<float>(tc.alpha)},
+                    {"bias", Ops::NN::AnyValue::CreateFrom<float>(tc.bias)}})
         .TilingData(tilingData.get())
         .Workspace(workspaceSizes);
     if (tc.hasWeight) {
@@ -160,7 +165,11 @@ void ExecuteTilingCase(const TilingCase& tc)
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersions);
 
-    EXPECT_EQ(tilingFunc(tilingContext), tc.status);
+    auto status = tilingFunc(tilingContext);
+    EXPECT_EQ(status, tc.status);
+    if (status == ge::GRAPH_SUCCESS && tc.tilingKey != 0) {
+        EXPECT_EQ(tilingContext->GetTilingKey(), tc.tilingKey);
+    }
 }
 
 TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8)
@@ -192,6 +201,83 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
     tc.dstType = ge::DT_FLOAT8_E5M2;
     tc.quantMode = 1;
     tc.roundScale = true;
+    tc.tilingKey = 2000;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.alpha = 1.702f;
+    tc.bias = 1.0f;
+    tc.tilingKey = 5000;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8_low_precision_weight)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.alpha = 1.702f;
+    tc.bias = 1.0f;
+    tc.hasWeight = true;
+    tc.weightDtype = ge::DT_BF16;
+    tc.tilingKey = 5000;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8_y_origin)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.outputOrigin = true;
+    tc.tilingKey = 5100;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_group_index)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.hasGroupIndex = true;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_scale)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.hasScale = true;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_legacy_mx_non_default_alpha)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 1;
+    tc.roundScale = true;
+    tc.alpha = 1.702f;
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 

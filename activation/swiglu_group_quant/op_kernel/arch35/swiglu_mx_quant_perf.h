@@ -22,13 +22,14 @@
 
 namespace SwigluGroupQuant {
 using namespace AscendC;
-template <typename T0, typename T1, typename T2, bool outputOrigin, typename TW = float, bool v2Policy = false>
+template <typename T0, typename T1, typename T2, bool outputOrigin, typename TW = float, bool isMxQuantV2 = false,
+          typename TilingDataType = SwigluGroupQuantTilingData>
 class SwigluMxQuantPerf {
 public:
     __aicore__ inline SwigluMxQuantPerf() {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR scale,
-                                GM_ADDR yOrigin, GM_ADDR workspace, const SwigluGroupQuantTilingData* tilingDataPtr,
+                                GM_ADDR yOrigin, GM_ADDR workspace, const TilingDataType* tilingDataPtr,
                                 TPipe* pipePtr)
     {
         pipe = pipePtr;
@@ -44,8 +45,10 @@ public:
                                 rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock,
                                 tailRowFactorOfTailBlock);
 
-        alpha_ = tilingData->alpha;
-        bias_ = tilingData->bias;
+        if constexpr (isMxQuantV2) {
+            alpha_ = tilingData->alpha;
+            bias_ = tilingData->bias;
+        }
         if (weight != nullptr) {
             hasWeight_ = true;
             weightGm.SetGlobalBuffer((__gm__ TW*)weight);
@@ -192,7 +195,7 @@ private:
                                        const LocalTensor<T2>& scaleLocal, uint16_t curRowFactor, uint32_t curDFactor)
     {
         LocalTensor<uint8_t> scaleU8 = scaleLocal.template ReinterpretCast<uint8_t>();
-        if constexpr (v2Policy) {
+        if constexpr (isMxQuantV2) {
             VFProcessSwigluMxFp8InvScaleV2<T0, T1, TW, hasClampLimit, outputOrigin, hasWeight>(
                 yOriginLocal, yFp32Local, scaleU8, invScaleLocal, x0Local, x1Local, weightLocal, clampLimit_, alpha_,
                 bias_, curRowFactor, curDFactor);
@@ -204,7 +207,7 @@ private:
     }
 
     TPipe* pipe;
-    const SwigluGroupQuantTilingData* tilingData;
+    const TilingDataType* tilingData;
     GlobalTensor<T0> xGm;
     GlobalTensor<T1> yGm;
     GlobalTensor<T2> scaleGm;

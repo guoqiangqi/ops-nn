@@ -47,9 +47,6 @@ constexpr uint32_t FAST_LOG_SHIFT_BITS = 23U;
 constexpr uint32_t FAST_LOG_AND_VALUE1 = 0xFF;
 constexpr uint32_t FAST_LOG_AND_VALUE2 = (((uint32_t)1 << (uint32_t)23) - (uint32_t)1);
 constexpr uint32_t REPEAT_SIZE = 256;
-// Bit0 of SwigluGroupQuantTilingData::attrFlags: the attrs kernel path must run.
-// Kept in sync with the host-side ATTR_FLAG_HAS_ATTRS.
-constexpr uint32_t ATTR_FLAG_HAS_ATTRS = 1U;
 constexpr uint16_t FOUR_UNFOLD = 4;
 constexpr int64_t MX_BLOCK_SIZE_MXFP4 = 32LL;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK_MAXFP4 = 64LL;
@@ -1063,14 +1060,14 @@ __simd_callee__ inline void V2EncodeMxScale(RegTensor<uint32_t>& encoded, RegTen
 template <typename T0, typename T1, typename TW, bool hasClampLimit = false, bool hasOutput = false,
           bool hasWeight = false>
 __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleV2Vf(__ubuf__ T0* yOriginLocalAddr, __ubuf__ float* yLocalAddr,
-                                                       __ubuf__ uint8_t* scaleLocalAddr,
-                                                       __ubuf__ float* invScaleLocalAddr, __ubuf__ T0* x0LocalAddr,
-                                                       __ubuf__ T0* x1LocalAddr, __ubuf__ TW* weightLocalAddr,
-                                                       float clampLimit, float alpha, float bias,
-                                                       const uint16_t curRowNum, uint16_t loopCount,
-                                                       uint32_t curColNumAlignT, uint32_t curColNumAlignFloat,
-                                                       uint32_t invScaleColNumAlign, uint16_t vlLen,
-                                                       uint32_t maxValueInt)
+                                                         __ubuf__ uint8_t* scaleLocalAddr,
+                                                         __ubuf__ float* invScaleLocalAddr,
+                                                         __ubuf__ T0* x0LocalAddr, __ubuf__ T0* x1LocalAddr,
+                                                         __ubuf__ TW* weightLocalAddr, float clampLimit, float alpha,
+                                                         float bias, const uint16_t curRowNum, uint16_t loopCount,
+                                                         uint32_t curColNumAlignT, uint32_t curColNumAlignFloat,
+                                                         uint32_t invScaleColNumAlign, uint16_t vlLen,
+                                                         uint32_t maxValueInt)
 {
     RegTensor<float> weight;
     RegTensor<TW> weightPacked;
@@ -1306,7 +1303,8 @@ __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<
     DataCopyPad(inputTensor, inputGm, dataCoptExtParams, dataCopyPadExtParams);
 }
 
-__aicore__ inline void SetDefaultBlockTiling(const SwigluGroupQuantTilingData* tilingData, int64_t& usedCoreNums,
+template <typename TilingDataType>
+__aicore__ inline void SetDefaultBlockTiling(const TilingDataType* tilingData, int64_t& usedCoreNums,
                                              int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
                                              int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
                                              int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
@@ -1320,7 +1318,8 @@ __aicore__ inline void SetDefaultBlockTiling(const SwigluGroupQuantTilingData* t
     usedCoreNums = GetBlockNum();
 }
 
-__aicore__ inline void SetGroupIndexBlockTiling(const SwigluGroupQuantTilingData* tilingData, int64_t realBs,
+template <typename TilingDataType>
+__aicore__ inline void SetGroupIndexBlockTiling(const TilingDataType* tilingData, int64_t realBs,
                                                 int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
                                                 int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
                                                 int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
@@ -1345,8 +1344,8 @@ __aicore__ inline void SetGroupIndexBlockTiling(const SwigluGroupQuantTilingData
                                                                              rowOfTailBlock % tilingData->rowFactor;
 }
 
-template <typename TBufPoolType>
-__aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SwigluGroupQuantTilingData* tilingData,
+template <typename TBufPoolType, typename TilingDataType>
+__aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const TilingDataType* tilingData,
                                                TBufPoolType& tBufPool, TQue<QuePosition::VECIN, 1>& groupIndexQue,
                                                TBuf<QuePosition::VECCALC>& groupIndexSumBuf,
                                                GlobalTensor<int64_t>& groupIndexGm, LocalTensor<int64_t>& groupSumLocal,

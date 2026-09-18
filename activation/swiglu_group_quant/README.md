@@ -17,12 +17,13 @@
 
 ### 接口功能
 
-SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支持四种量化模式：
+SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支持五种量化模式：
 
 - **quant_mode=0**: Block Quant（FP8块量化，固定128元素分组）
 - **quant_mode=1**: MX Quant（FP8 MX量化，固定32元素分组）
 - **quant_mode=2**: HiFp8 Static Quant（HiFp8静态量化）
 - **quant_mode=3**: HiFp8 Dynamic Quant（HiFp8动态量化）
+- **quant_mode=5**: MX Quant V2（使用新MX量化公式，固定32元素分组）
 
 ### 计算公式
 
@@ -440,7 +441,7 @@ $$
     <tr>
       <td>quant_mode</td>
       <td>属性</td>
-      <td>量化模式。支持取值0、1、2、3。0表示Block FP8模式。1表示MX模式。2表示HIFP8静态量化模式。3表示HIFP8动态量化模式。</td>
+      <td>量化模式。支持取值0、1、2、3、5。0表示Block FP8模式。1表示原MX模式。2表示HIFP8静态量化模式。3表示HIFP8动态量化模式。5表示MX V2模式。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -523,11 +524,11 @@ $$
 ## 调用说明
 
 单轴 `aclnnSwigluGroupQuantV2` 支持 `output_origin=true`：第三个输出为乘 weight 之前的激活
-结果（包含 Clamp、alpha、bias 的效果），dtype 与 x 相同，shape 为 x 最后一维减半。量化仍使用加权后的 FP32 中间值，
-不受该输出转换影响。关闭时 Torch 返回 shape `[0]` 的空张量。
+结果（包含 Clamp、alpha、bias 的效果），dtype 与 x 相同，shape 为 x 最后一维减半。mode 5 在激活后以及可选
+weight 乘法后均按 `x.dtype` 物化，再按新 MX 公式量化。关闭时 Torch 返回 shape `[0]` 的空张量。
 group_index 为 count 模式时，仅前 `keep=sum(group_index)` 行有效，与单轴量化输出一致。
-Torch 通过 V2 可选参数选中 V2 路径，例如
-`swiglu_group_quant(x, quant_mode=1, alpha=1.702, bias=1.0, output_origin=True)`。
+Torch 通过 `quant_mode=5` 选中 V2 路径，例如
+`swiglu_group_quant(x, quant_mode=5, round_scale=True, alpha=1.702, bias=1.0, output_origin=True)`。
 该接口仅支持前向。
 
 |调用方式|调用样例|说明|

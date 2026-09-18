@@ -58,6 +58,7 @@ constexpr size_t MIN_X_DIM_NUM = 2;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t BLOCK_QUANT = 0;
 constexpr int64_t MX_QUANT = 1;
+constexpr int64_t MX_QUANT_V2 = 5;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 constexpr size_t ATTR_INDEX_BLOCK_SIZE = 2;
@@ -69,6 +70,7 @@ constexpr size_t ATTR_INDEX_BIAS = 8;
 constexpr size_t INPUT_INDEX_X = 0;
 constexpr size_t INPUT_INDEX_WEIGHT = 1;
 constexpr size_t INPUT_INDEX_GROUP_INDEX = 2;
+constexpr size_t INPUT_INDEX_SCALE = 3;
 constexpr size_t OUTPUT_INDEX_Y = 0;
 constexpr size_t OUTPUT_INDEX_Y_SCALE = 1;
 constexpr size_t OUTPUT_INDEX_Y_ORIGIN = 2;
@@ -76,13 +78,13 @@ constexpr size_t CACHE_LINE_SIZE = 128;
 constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
 constexpr float DEFAULT_ALPHA = 1.0f;
 constexpr float DEFAULT_BIAS = 0.0f;
-// Bit0 of the tiling attrFlags field: the kernel must run the attrs path.
-constexpr uint32_t ATTR_FLAG_HAS_ATTRS = 1U;
 constexpr int64_t BLOCK_QUANT_TILING_KEY = 1000;
 constexpr int64_t BLOCK_QUANT_YORIGIN_TILING_KEY = 1100;
 constexpr int64_t MX_QUANT_TILING_KEY = 2000;
 constexpr int64_t MX_QUANT_YORIGIN_TILING_KEY = 2100;
 constexpr int64_t MXFP4_QUANT_TILING_KEY = 3000;
+constexpr int64_t MX_QUANT_V2_TILING_KEY = 5000;
+constexpr int64_t MX_QUANT_V2_YORIGIN_TILING_KEY = 5100;
 
 int64_t ShapeElementNum(const gert::Shape& shape)
 {
@@ -164,9 +166,10 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 
     auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     quantMode_ = quantModeAttr == nullptr ? BLOCK_QUANT : *quantModeAttr;
-    OP_CHECK_IF((quantMode_ != BLOCK_QUANT && quantMode_ != MX_QUANT),
+    OP_CHECK_IF((quantMode_ != BLOCK_QUANT && quantMode_ != MX_QUANT && quantMode_ != MX_QUANT_V2),
                 OP_LOGE(context_->GetNodeName(),
-                        "attr quant_mode only supports 0(block_quant) or 1(mx_quant), got %ld.", quantMode_),
+                        "attr quant_mode only supports 0(block_quant), 1(mx_quant) or 5(mx_quant_v2), got %ld.",
+                        quantMode_),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (isMxFp4Quant_ && quantMode_ != MX_QUANT),
@@ -176,7 +179,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 
     auto blockSizeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_BLOCK_SIZE);
     int64_t blockSize = blockSizeAttr == nullptr ? 0 : *blockSizeAttr;
-    int64_t expectedBlockSize = quantMode_ == MX_QUANT ? PER_MX_FP16 : PER_BLOCK_FP16;
+    const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2;
+    int64_t expectedBlockSize = isMxQuant ? PER_MX_FP16 : PER_BLOCK_FP16;
     OP_CHECK_IF((blockSize != 0 && blockSize != expectedBlockSize),
                 OP_LOGE(context_->GetNodeName(), "attr block_size should be 0 or %ld when quant_mode is %ld, got %ld.",
                         expectedBlockSize, quantMode_, blockSize),
@@ -188,17 +192,16 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     if (roundScaleAttr != nullptr) {
         roundScale_ = (*roundScaleAttr) ? 1 : 0;
     }
-    OP_CHECK_IF((quantMode_ == MX_QUANT && roundScale_ != 1),
-                OP_LOGE(context_->GetNodeName(), "attr round_scale should be true when quant_mode is 1."),
+    OP_CHECK_IF((isMxQuant && roundScale_ != 1),
+                OP_LOGE(context_->GetNodeName(), "attr round_scale should be true when quant_mode is %ld.",
+                        quantMode_),
                 return ge::GRAPH_FAILED);
 
     auto outputOriginAttr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OUTPUT_ORIGIN);
     if (outputOriginAttr != nullptr) {
         outputOrigin_ = (*outputOriginAttr) ? 1 : 0;
     }
-    // output_origin is inherited from V1 and only reachable on the MX path with a
-    // non-FP4 destination; every other mode keeps rejecting it.
-    OP_CHECK_IF((outputOrigin_ != 0) && (quantMode_ != MX_QUANT || isMxFp4Quant_),
+    OP_CHECK_IF((outputOrigin_ != 0) && (!isMxQuant || isMxFp4Quant_),
                 OP_LOGE(context_->GetNodeName(),
                         "attr output_origin should be false when quant_mode is %ld or dst_type is FP4, got %ld.",
                         quantMode_, outputOrigin_),
@@ -212,20 +215,19 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     auto biasAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_BIAS);
     alpha_ = alphaAttr == nullptr ? DEFAULT_ALPHA : *alphaAttr;
     bias_ = biasAttr == nullptr ? DEFAULT_BIAS : *biasAttr;
-    const bool useV2Policy = alpha_ != DEFAULT_ALPHA || bias_ != DEFAULT_BIAS;
-    if (useV2Policy) {
+    if (quantMode_ == MX_QUANT_V2) {
         OP_CHECK_IF(!std::isfinite(alpha_) || alpha_ <= 0.0f || !std::isfinite(bias_),
                     OP_LOGE(context_->GetNodeName(),
                             "attr alpha should be finite and greater than 0.0 and bias should be finite, got alpha %f, "
                             "bias %f.",
                             alpha_, bias_),
                     return ge::GRAPH_FAILED);
-        // D1: the extended activation only applies to MX quant.
-        OP_CHECK_IF(quantMode_ != MX_QUANT,
+    } else {
+        OP_CHECK_IF(alpha_ != DEFAULT_ALPHA || bias_ != DEFAULT_BIAS,
                     OP_LOGE(context_->GetNodeName(),
-                            "attr alpha/bias only support quant_mode=1, got %ld.", quantMode_),
+                            "attr alpha/bias only support quant_mode=5, got quant_mode %ld, alpha %f, bias %f.",
+                            quantMode_, alpha_, bias_),
                     return ge::GRAPH_FAILED);
-        attrFlags_ |= ATTR_FLAG_HAS_ATTRS;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -263,20 +265,11 @@ ge::graphStatus SwigluGroupQuantTiling::CheckWeightInfo()
                                 weightElementNum, bs_),
                         return ge::GRAPH_FAILED);
             weightType_ = weightDtype;
-            // A low-precision weight is a new capability: D1 restricts it to MX quant
-            // and D4 keeps it out of the FP4 destinations.
             if (weightDtype != ge::DT_FLOAT) {
-                OP_CHECK_IF(quantMode_ != MX_QUANT,
+                OP_CHECK_IF(quantMode_ != MX_QUANT_V2,
                             OP_LOGE(context_->GetNodeName(),
-                                    "input low-precision weight only supports quant_mode=1, got %ld.", quantMode_),
+                                    "input low-precision weight only supports quant_mode=5, got %ld.", quantMode_),
                             return ge::GRAPH_FAILED);
-                OP_CHECK_IF(isMxFp4Quant_,
-                            OP_LOGE(context_->GetNodeName(),
-                                    "input low-precision weight does not support dst_type FLOAT4_E2M1/FLOAT4_E1M2, got "
-                                    "%s.",
-                                    ge::TypeUtils::DataTypeToSerialString(dstType_).c_str()),
-                            return ge::GRAPH_FAILED);
-                attrFlags_ |= ATTR_FLAG_HAS_ATTRS;
             }
             hasWeight_ = true;
         }
@@ -288,6 +281,9 @@ ge::graphStatus SwigluGroupQuantTiling::CheckGroupIndexInfo()
 {
     auto groupIndexDesc = context_->GetOptionalInputDesc(INPUT_INDEX_GROUP_INDEX);
     if (groupIndexDesc != nullptr) {
+        OP_CHECK_IF(quantMode_ == MX_QUANT_V2,
+                    OP_LOGE(context_->GetNodeName(), "input group_index is not supported when quant_mode is 5."),
+                    return ge::GRAPH_FAILED);
         auto groupIndexDtype = groupIndexDesc->GetDataType();
         OP_CHECK_IF((groupIndexDtype != ge::DT_INT64),
                     OP_LOGE(context_->GetNodeName(), "input group_index dtype should be INT64, got %s.",
@@ -328,7 +324,8 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
     auto yScaleDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y_SCALE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleDesc);
     auto yScaleDtype = yScaleDesc->GetDataType();
-    auto expectedYScaleDtype = quantMode_ == MX_QUANT ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT;
+    const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2;
+    auto expectedYScaleDtype = isMxQuant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT;
     OP_CHECK_IF((yScaleDtype != expectedYScaleDtype),
                 OP_LOGE(context_->GetNodeName(), "output y_scale dtype should be %s when quant_mode is %ld, got %s.",
                         ge::TypeUtils::DataTypeToSerialString(expectedYScaleDtype).c_str(), quantMode_,
@@ -376,13 +373,13 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
     auto yScaleShape = context_->GetOutputShape(OUTPUT_INDEX_Y_SCALE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleShape);
     auto yScaleStorageShape = yScaleShape->GetStorageShape();
-    if (quantMode_ == MX_QUANT) {
+    if (isMxQuant) {
         // [..., ceil(ceil((D/2)/32)/2), 2]
         OP_CHECK_IF((yScaleStorageShape.GetDimNum() != static_cast<size_t>(xDimNum + 1)),
                     OP_LOGE(context_->GetNodeName(),
-                            "output y_scale dim num should be %ld when quant_mode is 1, "
+                            "output y_scale dim num should be %ld when quant_mode is %ld, "
                             "got %zu.",
-                            xDimNum + 1, yScaleStorageShape.GetDimNum()),
+                            xDimNum + 1, quantMode_, yScaleStorageShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
         for (int64_t i = 0; i < xDimNum - 1; ++i) {
             OP_CHECK_IF((yScaleStorageShape.GetDim(i) != xStorageShape.GetDim(i)),
@@ -397,8 +394,9 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
                      yScaleStorageShape.GetDim(xDimNum) != MX_SCALE_ALIGN_FACTOR),
                     OP_LOGE(context_->GetNodeName(),
                             "output y_scale last two dims should be [%ld, %ld] when "
-                            "quant_mode is 1, got [%ld, %ld].",
-                            expectedMxTailDim, MX_SCALE_ALIGN_FACTOR, yScaleStorageShape.GetDim(xDimNum - 1),
+                            "quant_mode is %ld, got [%ld, %ld].",
+                            expectedMxTailDim, MX_SCALE_ALIGN_FACTOR, quantMode_,
+                            yScaleStorageShape.GetDim(xDimNum - 1),
                             yScaleStorageShape.GetDim(xDimNum)),
                     return ge::GRAPH_FAILED);
     } else {
@@ -496,17 +494,22 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
         return ge::GRAPH_FAILED;
     }
 
+    OP_CHECK_IF(quantMode_ == MX_QUANT_V2 && context_->GetOptionalInputDesc(INPUT_INDEX_SCALE) != nullptr,
+                OP_LOGE(context_->GetNodeName(), "input scale is not supported when quant_mode is 5."),
+                return ge::GRAPH_FAILED);
+
     if (CheckWeightInfo() == ge::GRAPH_FAILED || CheckGroupIndexInfo() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
 
     // y_scale has one more dim than x in MX mode and y_scale dim num must be in [1, 8],
     // so x dim num is limited to [2, 7] when quant_mode is 1.
-    if (quantMode_ == MX_QUANT) {
+    if (quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2) {
         OP_CHECK_IF(
             (xDimNum > MAX_DIM_NUM - 1),
-            OP_LOGE(context_->GetNodeName(), "input x dim num should be in [%zu, %zu] when quant_mode is 1, got %zu.",
-                    MIN_X_DIM_NUM, MAX_DIM_NUM - 1, xDimNum),
+            OP_LOGE(context_->GetNodeName(),
+                    "input x dim num should be in [%zu, %zu] when quant_mode is %ld, got %zu.", MIN_X_DIM_NUM,
+                    MAX_DIM_NUM - 1, quantMode_, xDimNum),
             return ge::GRAPH_FAILED);
     }
 
@@ -707,36 +710,45 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxFp4QuantOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+template <typename TilingDataType>
+void SwigluGroupQuantTiling::SetCommonTilingData(TilingDataType& tilingData)
+{
+    tilingData.set_bs(bs_);
+    tilingData.set_d(d_);
+    tilingData.set_splitD(splitD_);
+    tilingData.set_scaleCol(scaleCol_);
+    tilingData.set_rowOfFormerBlock(rowOfFormerBlock_);
+    tilingData.set_rowOfTailBlock(rowOfTailBlock_);
+    tilingData.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);
+    tilingData.set_rowLoopOfTailBlock(rowLoopOfTailBlock_);
+    tilingData.set_rowFactor(rowFactor_);
+    tilingData.set_tailRowFactorOfFormerBlock(tailRowFactorOfFormerBlock_);
+    tilingData.set_tailRowFactorOfTailBlock(tailRowFactorOfTailBlock_);
+    tilingData.set_dLoop(dLoop_);
+    tilingData.set_dFactor(dFactor_);
+    tilingData.set_tailDFactor(tailDFactor_);
+    tilingData.set_roundScale(roundScale_);
+    tilingData.set_outputOrigin(outputOrigin_);
+    tilingData.set_clampLimit(clampLimit_);
+    tilingData.set_hasClampLimit(hasClampLimit_);
+    tilingData.set_g(g_);
+    tilingData.set_ubSize(ubSize_);
+    tilingData.set_gLoop(gLoop_);
+    tilingData.set_gFactor(gFactor_);
+    tilingData.set_tailGFactor(tailGFactor_);
+    tilingData.set_coreNum(coreNum_);
+}
+
 void SwigluGroupQuantTiling::SetTilingData()
 {
-    tilingData_.set_bs(bs_);
-    tilingData_.set_d(d_);
-    tilingData_.set_splitD(splitD_);
-    tilingData_.set_scaleCol(scaleCol_);
-    tilingData_.set_rowOfFormerBlock(rowOfFormerBlock_);
-    tilingData_.set_rowOfTailBlock(rowOfTailBlock_);
-    tilingData_.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);
-    tilingData_.set_rowLoopOfTailBlock(rowLoopOfTailBlock_);
-    tilingData_.set_rowFactor(rowFactor_);
-    tilingData_.set_tailRowFactorOfFormerBlock(tailRowFactorOfFormerBlock_);
-    tilingData_.set_tailRowFactorOfTailBlock(tailRowFactorOfTailBlock_);
-    tilingData_.set_dLoop(dLoop_);
-    tilingData_.set_dFactor(dFactor_);
-    tilingData_.set_tailDFactor(tailDFactor_);
-    tilingData_.set_roundScale(roundScale_);
-    tilingData_.set_outputOrigin(outputOrigin_);
-    tilingData_.set_clampLimit(clampLimit_);
-    tilingData_.set_g(g_);
-    tilingData_.set_ubSize(ubSize_);
-    tilingData_.set_gLoop(gLoop_);
-    tilingData_.set_gFactor(gFactor_);
-    tilingData_.set_tailGFactor(tailGFactor_);
-    tilingData_.set_coreNum(coreNum_);
-    tilingData_.set_hasClampLimit(hasClampLimit_);
-    tilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
-    tilingData_.set_alpha(alpha_);
-    tilingData_.set_bias(bias_);
-    tilingData_.set_attrFlags(attrFlags_);
+    if (quantMode_ == MX_QUANT_V2) {
+        SetCommonTilingData(v2TilingData_);
+        v2TilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
+        v2TilingData_.set_alpha(alpha_);
+        v2TilingData_.set_bias(bias_);
+        return;
+    }
+    SetCommonTilingData(tilingData_);
 }
 
 ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
@@ -748,7 +760,7 @@ ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
     }
     if (quantMode_ == BLOCK_QUANT) {
         status = CalcBlockQuantOpTiling();
-    } else if (quantMode_ == MX_QUANT) {
+    } else if (quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2) {
         if (isMxFp4Quant_) {
             status = CalcMxFp4QuantOpTiling();
         } else {
@@ -773,6 +785,11 @@ void SwigluGroupQuantTiling::SetTilingKey()
         } else {
             tilingKey_ = MX_QUANT_TILING_KEY;
         }
+        context_->SetTilingKey(tilingKey_);
+        return;
+    }
+    if (quantMode_ == MX_QUANT_V2) {
+        tilingKey_ = outputOrigin_ ? MX_QUANT_V2_YORIGIN_TILING_KEY : MX_QUANT_V2_TILING_KEY;
         context_->SetTilingKey(tilingKey_);
         return;
     }
@@ -820,8 +837,14 @@ ge::graphStatus SwigluGroupQuantTiling::PostTiling()
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    if (quantMode_ == MX_QUANT_V2) {
+        v2TilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                   context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(v2TilingData_.GetDataSize());
+    } else {
+        tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+    }
     return ge::GRAPH_SUCCESS;
 }
 
