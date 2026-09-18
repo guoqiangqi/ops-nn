@@ -295,17 +295,17 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * kernel (the binary pipeline injects DTYPE_X per variant; the compute chain is
      * always fp32), so there is no runtime dtype left to key on. */
 
-    /* The grid upper bound is the probed AIC (cube) core count, clamped under the
-     * cross-core sync ceiling (GRID_BARRIER_CEIL): blockDim 24 is clean, 25 deadlocks
-     * the SyncAll + V2C/C2V cross-core sync on 957x. Binds below the 28/32-AIC core
-     * counts, so the sync primitives are the effective grid limit. */
+    /* The grid upper bound is the probed AIC (cube) core count MINUS ONE. The hardware
+     * cross-core grid barrier (SyncAll -> ffts_cross_core_sync) deadlocks when the grid
+     * is FULLY packed (blockDim == coreCount: 28 AIC / 56 AIV on 957x, none spare), so
+     * one AIC is left idle for the barrier. blockDim 27 is clean, 28 hangs, on 957x. */
     uint32_t aicNum = 0;
     const auto* gradCi = context->GetCompileInfo<BlockLstmGradCompileInfo>();
     if (gradCi != nullptr && gradCi->coreNumAic > 0) {
         aicNum = static_cast<uint32_t>(gradCi->coreNumAic);
     }
-    const uint32_t hangSafeCores = (aicNum > 0) ? ((aicNum < blg::GRID_BARRIER_CEIL) ? aicNum : blg::GRID_BARRIER_CEIL)
-                                                : blg::MAX_CLUSTERS;
+    const uint32_t hangSafeCores =
+        (aicNum > 1) ? (aicNum - 1) : ((aicNum == 1) ? 1 : blg::MAX_CLUSTERS);
     const uint32_t mBlkFull = blg::PickRowsPerBlock(B, hangSafeCores);
     uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     OP_CHECK_IF(mBlkFull == 0,
