@@ -34,6 +34,7 @@ constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t UB_RESERVE = 8192;
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t SIZE_OF_FP32 = sizeof(float);
+constexpr int64_t BATCH_MODE = 1;
 
 static int64_t AlignUp(int64_t value, int64_t align) { return (value + align - 1) / align * align; }
 
@@ -108,6 +109,9 @@ ge::graphStatus ClippedSwigluGradTiling::PostTiling()
 {
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(coreNumAll_);
+    uint32_t batchMode = static_cast<uint32_t>(BATCH_MODE);
+    auto scheduleRet = context_->SetScheduleMode(batchMode); // kernel 使用 SyncAll，核间同步算子需设置为 batch mode
+    OP_CHECK_IF(scheduleRet != ge::GRAPH_SUCCESS, OP_LOGE(context_, "SetScheduleMode error"), return ge::GRAPH_FAILED);
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -142,7 +146,7 @@ void ClippedSwigluGradTiling::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-ge::graphStatus ClippedSwigluGradTiling::CheckAndGetXAndAttrs()
+ge::graphStatus ClippedSwigluGradTiling::ParseAndCheckAttrs()
 {
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -159,6 +163,11 @@ ge::graphStatus ClippedSwigluGradTiling::CheckAndGetXAndAttrs()
     isInterleaved_ = interleaved ? 1 : 0;
     OP_CHECK_IF((limit_ <= 0.0f), OP_LOGE(context_->GetNodeName(), "limit must be > 0, but got %f.", limit_),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ClippedSwigluGradTiling::ParseXShapeInfo()
+{
     auto shapeX = context_->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
     const gert::Shape& inputShapeX = shapeX->GetStorageShape();
@@ -190,6 +199,14 @@ ge::graphStatus ClippedSwigluGradTiling::CheckAndGetXAndAttrs()
     OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
                 OP_LOGE(context_->GetNodeName(), "x dtype only support float, half or bfloat16, please check."),
                 return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ClippedSwigluGradTiling::CheckGradYInfo()
+{
+    auto shapeX = context_->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
+    const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     auto shapeGradY = context_->GetInputShape(Y_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeGradY);
     const gert::Shape& inputShapeGradY = shapeGradY->GetStorageShape();
@@ -214,6 +231,17 @@ ge::graphStatus ClippedSwigluGradTiling::CheckAndGetXAndAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, descGradY);
     OP_CHECK_IF((descGradY->GetDataType() != xDtype_),
                 OP_LOGE(context_->GetNodeName(), "grad_y dtype should be the same as x, please check."),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ClippedSwigluGradTiling::CheckAndGetXAndAttrs()
+{
+    OP_CHECK_IF(ParseAndCheckAttrs() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "parse and check attrs failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ParseXShapeInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "parse x shape info failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckGradYInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check grad_y info failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

@@ -381,21 +381,7 @@ private:
         CopyOutLayernormRes(gmOffset, nums, elementCount);
     }
 
-    __aicore__ inline void CopyOutLayernormRes(int32_t gmOffset, int32_t nums, int32_t elementCount)
-    {
-        if (!layernormResExist)
-            return;
-
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
-        LocalTensor<T> resLocal = outRowQue.template AllocTensor<T>();
-        LocalTensor<T> tensor_local = tensor_buf.Get<T>();
-
-        if constexpr (is_same<T, float>::value) {
-            Adds(resLocal, xLocalFp32, ZERO, elementCount);
-        } else if constexpr (is_same<T, half>::value) {
-            Cast(resLocal, xLocalFp32, RoundMode::CAST_NONE, elementCount);
-        } else {
-            Cast(resLocal, xLocalFp32, RoundMode::CAST_RINT, elementCount);
-        }
-        PipeBarrier<PIPE_V>();
 #include "add_layer_norm_static_quant_normal_kernel_part1.h"
+};
+
+#endif // __ADD_LAYER_NORM_STATIC_QUANT_NORMAL_KERNEL_H_

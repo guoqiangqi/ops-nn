@@ -8,28 +8,43 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* Internal continuation of deep_norm_grad.h. */
-RegTensor<float> valueReg;
-RegTensor<float> adjustedReg;
-RegTensor<float> newSumReg;
-RegTensor<float> deltaReg;
-MaskReg mask;
-for (uint16_t i = 0; i < loops; ++i) {
-    uint32_t valid = Min(remaining, VL_FP32);
-    remaining -= valid;
-    mask = UpdateMask<float>(valid);
-    uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
-    DataCopy(sumReg, sumPtr + offset);
-    DataCopy(compensationReg, compensationPtr + offset);
-    DataCopy(valueReg, valuePtr + offset);
-    Sub(adjustedReg, valueReg, compensationReg, mask);
-    Add(newSumReg, sumReg, adjustedReg, mask);
-    Sub(deltaReg, newSumReg, sumReg, mask);
-    Sub(compensationReg, deltaReg, adjustedReg, mask);
-    DataCopy<float, StoreDist::DIST_NORM_B32>(sumPtr + offset, newSumReg, mask);
-    DataCopy<float, StoreDist::DIST_NORM_B32>(compensationPtr + offset, compensationReg, mask);
-}
-}
+/* Internal implementation section of deep_norm_grad.h. Include only from deep_norm_grad.h. */
+
+template <typename T>
+__aicore__ inline void DeepNormGrad<T>::AccumulateKahan(LocalTensor<float>& sum, LocalTensor<float>& compensation,
+                                                        LocalTensor<float>& value, uint32_t count)
+{
+    __local_mem__ float* sumPtr = (__local_mem__ float*)sum.GetPhyAddr();
+    __local_mem__ float* compensationPtr = (__local_mem__ float*)compensation.GetPhyAddr();
+    __local_mem__ float* valuePtr = (__local_mem__ float*)value.GetPhyAddr();
+    uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
+    uint32_t remaining = count;
+    __VEC_SCOPE__
+    {
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        RegTensor<float> sumReg;
+        RegTensor<float> compensationReg;
+        RegTensor<float> valueReg;
+        RegTensor<float> adjustedReg;
+        RegTensor<float> newSumReg;
+        RegTensor<float> deltaReg;
+        MaskReg mask;
+        for (uint16_t i = 0; i < loops; ++i) {
+            uint32_t valid = Min(remaining, VL_FP32);
+            remaining -= valid;
+            mask = UpdateMask<float>(valid);
+            uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
+            DataCopy(sumReg, sumPtr + offset);
+            DataCopy(compensationReg, compensationPtr + offset);
+            DataCopy(valueReg, valuePtr + offset);
+            Sub(adjustedReg, valueReg, compensationReg, mask);
+            Add(newSumReg, sumReg, adjustedReg, mask);
+            Sub(deltaReg, newSumReg, sumReg, mask);
+            Sub(compensationReg, deltaReg, adjustedReg, mask);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(sumPtr + offset, newSumReg, mask);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(compensationPtr + offset, compensationReg, mask);
+        }
+    }
 }
 
 template <typename T>
@@ -274,7 +289,3 @@ __aicore__ inline void DeepNormGrad<T>::Process()
         ProcessGammaBeta();
     }
 }
-
-} // namespace DeepNormGradArch35
-
-#endif // DEEP_NORM_GRAD_ARCH35_H

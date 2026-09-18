@@ -8,55 +8,61 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* Internal continuation of deep_norm_grad.h. */
-__local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
-__local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-__local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-__local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
-__local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-__local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-__local_mem__ float* tmpPtr = (__local_mem__ float*)calc0Buf_.Get<float>().GetPhyAddr();
-__local_mem__ float* tmpNormPtr = (__local_mem__ float*)calc1Buf_.Get<float>().GetPhyAddr();
-uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
-uint32_t remaining = count;
-float alpha = alpha_;
-__VEC_SCOPE__
+/* Internal implementation section of deep_norm_grad.h. Include only from deep_norm_grad.h. */
+
+template <typename T>
+__aicore__ inline void DeepNormGrad<T>::ComputeFirstPass(LocalTensor<T>& dy, LocalTensor<T>& x, LocalTensor<T>& gx,
+                                                         LocalTensor<T>& gamma, LocalTensor<float>& mean,
+                                                         LocalTensor<float>& rstd, uint32_t count)
 {
-    RegTensor<float> dyReg;
-    RegTensor<float> xReg;
-    RegTensor<float> gxReg;
-    RegTensor<float> gammaReg;
-    RegTensor<float> meanReg;
-    RegTensor<float> rstdReg;
-    RegTensor<float> tmpReg;
-    RegTensor<float> normReg;
-    RegTensor<float> productReg;
-    MaskReg mask;
-    DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
-    DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
-    for (uint16_t i = 0; i < loops; ++i) {
-        uint32_t valid = Min(remaining, VL_FP32);
-        remaining -= valid;
-        mask = UpdateMask<float>(valid);
-        uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
-        NormCommon::NormCommonRegbase::LoadRegForDtype<T>(dyPtr, dyReg, mask, offset);
-        NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gammaPtr, gammaReg, mask, offset);
-        NormCommon::NormCommonRegbase::LoadRegForDtype<T>(xPtr, xReg, mask, offset);
-        NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gxPtr, gxReg, mask, offset);
-        Mul(tmpReg, dyReg, gammaReg, mask);
-        Muls(xReg, xReg, alpha, mask);
-        Add(normReg, xReg, gxReg, mask);
-        Sub(normReg, normReg, meanReg, mask);
-        Mul(productReg, rstdReg, rstdReg, mask);
-        Mul(productReg, productReg, rstdReg, mask);
-        Mul(productReg, productReg, normReg, mask);
-        Mul(productReg, productReg, tmpReg, mask);
-        Mul(normReg, tmpReg, rstdReg, mask);
-        DataCopy<float, StoreDist::DIST_NORM_B32>(tmpPtr + offset, productReg, mask);
-        DataCopy<float, StoreDist::DIST_NORM_B32>(tmpNormPtr + offset, normReg, mask);
+    __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
+    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
+    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
+    __local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
+    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
+    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
+    __local_mem__ float* tmpPtr = (__local_mem__ float*)calc0Buf_.Get<float>().GetPhyAddr();
+    __local_mem__ float* tmpNormPtr = (__local_mem__ float*)calc1Buf_.Get<float>().GetPhyAddr();
+    uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
+    uint32_t remaining = count;
+    float alpha = alpha_;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> dyReg;
+        RegTensor<float> xReg;
+        RegTensor<float> gxReg;
+        RegTensor<float> gammaReg;
+        RegTensor<float> meanReg;
+        RegTensor<float> rstdReg;
+        RegTensor<float> tmpReg;
+        RegTensor<float> normReg;
+        RegTensor<float> productReg;
+        MaskReg mask;
+        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+        for (uint16_t i = 0; i < loops; ++i) {
+            uint32_t valid = Min(remaining, VL_FP32);
+            remaining -= valid;
+            mask = UpdateMask<float>(valid);
+            uint32_t offset = static_cast<uint32_t>(i) * VL_FP32;
+            NormCommon::NormCommonRegbase::LoadRegForDtype<T>(dyPtr, dyReg, mask, offset);
+            NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gammaPtr, gammaReg, mask, offset);
+            NormCommon::NormCommonRegbase::LoadRegForDtype<T>(xPtr, xReg, mask, offset);
+            NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gxPtr, gxReg, mask, offset);
+            Mul(tmpReg, dyReg, gammaReg, mask);
+            Muls(xReg, xReg, alpha, mask);
+            Add(normReg, xReg, gxReg, mask);
+            Sub(normReg, normReg, meanReg, mask);
+            Mul(productReg, rstdReg, rstdReg, mask);
+            Mul(productReg, productReg, rstdReg, mask);
+            Mul(productReg, productReg, normReg, mask);
+            Mul(productReg, productReg, tmpReg, mask);
+            Mul(normReg, tmpReg, rstdReg, mask);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(tmpPtr + offset, productReg, mask);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(tmpNormPtr + offset, normReg, mask);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
-    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-}
 }
 
 template <typename T>
@@ -394,19 +400,3 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
         DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr, dbetaCompReg, mask);
     }
 }
-
-template <typename T>
-__aicore__ inline void DeepNormGrad<T>::AccumulateKahan(LocalTensor<float>& sum, LocalTensor<float>& compensation,
-                                                        LocalTensor<float>& value, uint32_t count)
-{
-    __local_mem__ float* sumPtr = (__local_mem__ float*)sum.GetPhyAddr();
-    __local_mem__ float* compensationPtr = (__local_mem__ float*)compensation.GetPhyAddr();
-    __local_mem__ float* valuePtr = (__local_mem__ float*)value.GetPhyAddr();
-    uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
-    uint32_t remaining = count;
-    __VEC_SCOPE__
-    {
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        RegTensor<float> sumReg;
-        RegTensor<float> compensationReg;
-#include "deep_norm_grad_part2.h"
