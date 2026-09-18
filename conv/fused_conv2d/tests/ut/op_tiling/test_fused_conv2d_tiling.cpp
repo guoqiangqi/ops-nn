@@ -543,6 +543,130 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
     }
 }
 
+// ho2 = 44 的两个形状。它们是 geom9 那一笔的由来：geom8 的第一趟在
+// 「chunkTotal >= aicNum」就提前返回，于是选出 hb = 4、chunkTotal = 11 —— 11 个
+// chunk 放 8 个核上是 6 个核各干 2 个、2 个核全程闲着。真机 cube 33.6us / 42.0us；
+// 切成 hb = 11 nwseg = 2（chunkTotal 正好 8、每核 1 个）是 24.7us / 35.6us。
+//
+// **这条钉的是「整除」这个判据，不是某个具体的 hb。** 谁把代价函数改回只看重复
+// 计算量，这里就会红。
+TEST_F(FusedConv2dTiling, ho2_44_shapes_fill_all_cores)
+{
+    struct Case {
+        const char* name;
+        std::vector<int64_t> f2;
+        std::vector<int64_t> y;
+        int64_t cout2;
+    };
+    // 两个都是 x[1,128,44,80]、conv1 = [36,8] stride 1，只有 conv2 的 cout 不同。
+    const Case cases[] = {
+        {"bb_Conv_22.0_Conv_27.0", {36, 8, 16, 32}, {1, 128, 44, 80}, 128},
+        {"bb_Conv_32.0_Conv_37.0", {36, 16, 16, 32}, {1, 256, 44, 80}, 256},
+    };
+    for (const Case& c : cases) {
+        Invocation iv;
+        iv.x = {1, 128, 44, 80};
+        iv.f1 = {36, 8, 16, 32};
+        iv.f2 = c.f2;
+        iv.y = c.y;
+        iv.bias1Len = 128; iv.bias2Len = c.cout2;
+        iv.q1Len = 128; iv.deqLen = c.cout2;
+        iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
+        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+        iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
+        iv.kernelSize = {3, 3}; iv.strides = {1, 1}; iv.pads = {1, 1};
+        const TilingResult r = RunTiling(iv);
+        ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.name;
+        EXPECT_EQ(r.data.ho2, 44U) << c.name;
+        // 判据本身：chunk 数必须正好铺满核，不能留下「有 chunk 没核跑」的余数。
+        EXPECT_EQ(r.data.blockDim, (uint32_t)AIC_NUM_5102) << c.name;
+        EXPECT_EQ(r.data.chunksPerCore, 1U) << c.name;
+        EXPECT_EQ(r.data.chunkTotal % (uint32_t)AIC_NUM_5102, 0U) << c.name;
+        // geom9 实际选的那个（记下来，改了好看见）
+        EXPECT_EQ(r.data.hb, 11U) << c.name;
+        EXPECT_EQ(r.data.nwseg, 2U) << c.name;
+        EXPECT_EQ(r.data.chunkTotal, 8U) << c.name;
+    }
+}
+
+// **反过来的那一半，同样要钉住。** ho2 = 22 的形状也凑不出 8 的倍数，但这里
+// 「凑满核」是亏的：唯一能让 chunkTotal = 8 的候选是 hb = 11 nwseg = 4，它的 cube
+// 确实从 42.0 降到 24.4us，可是 nwseg = 4 让 conv2 的 nRun 变成 hb = 11、权重按
+// L0B 段重灌，MTE1 从 28.4 涨到 54.0us —— 总账更差。所以代价函数**故意**留下
+// blockDim = 6。
+//
+// 谁哪天想「干脆强制 chunkTotal 被 8 整除」，这条就是拦他的：那样做会把这个形状
+// 从 42us 推到 54us。
+TEST_F(FusedConv2dTiling, ho2_22_shape_keeps_six_cores_on_purpose)
+{
+    Invocation iv;
+    iv.x = {1, 256, 22, 40};
+    iv.f1 = {72, 16, 16, 32};
+    iv.f2 = {72, 16, 16, 32};
+    iv.y = {1, 256, 22, 40};
+    iv.bias1Len = 256; iv.bias2Len = 256; iv.q1Len = 256; iv.deqLen = 256;
+    iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
+    iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+    iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
+    iv.kernelSize = {3, 3}; iv.strides = {1, 1}; iv.pads = {1, 1};
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.data.ho2, 22U);
+    EXPECT_EQ(r.data.nwseg, 1U) << "切列在这个形状上是亏的";
+    EXPECT_EQ(r.data.chunkTotal, 11U);
+    EXPECT_EQ(r.data.blockDim, 6U);
+    EXPECT_EQ(r.data.chunksPerCore, 2U);
+}
+
+// 代价函数在**第二趟里**必须真的是最小值 —— 也就是 PickHb 选的那个几何，在同一个
+// 滚动等级里没有别的候选的 BusiestCoreCycles 更小。第一趟的提前返回不受这条约束
+// （它整除时就地返回，根本不比别的候选），所以只查走到第二趟的那些形状。
+TEST_F(FusedConv2dTiling, pass_two_pick_minimises_busiest_core)
+{
+    const int aic = (int)AIC_NUM_5102;
+    int checked = 0;
+    for (const G::Case& c : G::AllCases()) {
+        for (int eb = 1; eb <= 2; ++eb) {
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+                        c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.hasQuantScale1 = eb == 1 ? 1 : 0;
+            p.hasQuantScale2 = eb == 1 ? 1 : 0;
+            S::Geometry got;
+            if (S::PickHb(p, aic, L1_BUDGET_BOARD, got) != S::RJ_OK) {
+                continue;
+            }
+            const int ct1 = p.n * (got.ho2 / (got.hb > 0 ? got.hb : 1));
+            if (got.nwseg == 1 && ct1 >= aic && (ct1 % aic) == 0) {
+                continue;   // 第一趟就地返回的，不在这条约束里
+            }
+            ++checked;
+            const int gotBd = (aic < got.chunkTotal) ? aic : got.chunkTotal;
+            const long long gotCyc =
+                S::BusiestCoreCycles(got, S::CeilDiv(got.chunkTotal, gotBd));
+            const int gotStage = got.w1Stage + got.w2Stage;
+            for (int nw = 1; nw <= aic; ++nw) {
+                for (int hb = 1; hb <= got.ho2; ++hb) {
+                    S::Geometry alt;
+                    if (S::DeriveWith(p, hb, nw, L1_BUDGET_BOARD, alt) != S::RJ_OK) {
+                        continue;
+                    }
+                    if (alt.w1Stage + alt.w2Stage != gotStage) {
+                        continue;   // 滚动等级是第一级键，不同级不比
+                    }
+                    const int bd = (aic < alt.chunkTotal) ? aic : alt.chunkTotal;
+                    const long long cyc =
+                        S::BusiestCoreCycles(alt, S::CeilDiv(alt.chunkTotal, bd));
+                    EXPECT_LE(gotCyc, cyc)
+                        << c.Text() << " eb=" << eb << "：PickHb 选了 hb=" << got.hb
+                        << " nwseg=" << got.nwseg << "（" << gotCyc << " 周期），但 hb="
+                        << hb << " nwseg=" << nw << " 只要 " << cyc << " 周期";
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0) << "一个形状都没走到第二趟 —— 这条测试等于没测";
+}
+
 TEST_F(FusedConv2dTiling, a16w8_target_shape_uses_mixed_precision_geometry)
 {
     const Invocation iv = MixedTarget();
