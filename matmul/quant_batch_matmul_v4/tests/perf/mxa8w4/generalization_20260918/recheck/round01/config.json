@@ -1,0 +1,41 @@
+{
+  "packages": {
+    "cmct": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+    "v4": "/home/s00940320/mxa8w4_search_fix_20260917/packages/r7",
+    "candidate": "/home/s00940320/mxa8w4_m1_opt_20260917/package"
+  },
+  "case_file": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/cases2400.json",
+  "case_file_sha256": "b16061b9705fadfe2bb8b7c60a761b83ae56bdbba2735527a720094bdc17da2f",
+  "runner_sha256": "91e16829a74ec0571b7ab34b32a80545f45f47d423053a2cee853f1931b1acc1",
+  "device": 0,
+  "batch_size": 50,
+  "warmup": 30,
+  "iterations": 20,
+  "repeats": 5,
+  "groups": [
+    "decode_nz_bias"
+  ],
+  "sequence": [
+    [
+      "cmct",
+      0
+    ],
+    [
+      "v4",
+      0
+    ],
+    [
+      "candidate",
+      0
+    ],
+    [
+      "v4",
+      1
+    ],
+    [
+      "cmct",
+      1
+    ]
+  ],
+  "replay_source": "/home/s00940320/mxa8w4_generalization_20260918/final_full"
+}

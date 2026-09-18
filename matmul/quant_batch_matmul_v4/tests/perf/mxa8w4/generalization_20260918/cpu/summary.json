@@ -1,0 +1,396 @@
+{
+  "PR32": {
+    "count": 2400,
+    "invalid": {
+      "v4": [],
+      "candidate": []
+    },
+    "changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ],
+    "score_changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ],
+    "changes": {
+      "decode_nz_nobias_256": {
+        "v4": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            1,
+            4,
+            3584,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 119277.3203125,
+            "bound": 0,
+            "hbmBytesPerCycle": 992,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        },
+        "candidate": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            1,
+            4,
+            5120,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 86919.140625,
+            "bound": 0,
+            "hbmBytesPerCycle": 992,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        }
+      },
+      "decode_nz_nobias_257": {
+        "v4": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            27,
+            4,
+            3584,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 119277.3203125,
+            "bound": 0,
+            "hbmBytesPerCycle": 992,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        },
+        "candidate": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            27,
+            4,
+            5120,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 86919.140625,
+            "bound": 0,
+            "hbmBytesPerCycle": 992,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        }
+      }
+    }
+  },
+  "DT32": {
+    "count": 2400,
+    "invalid": {
+      "v4": [],
+      "candidate": []
+    },
+    "changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ],
+    "score_changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ],
+    "changes": {
+      "decode_nz_nobias_256": {
+        "v4": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            1,
+            4,
+            3072,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 83299.25,
+            "bound": 0,
+            "hbmBytesPerCycle": 2240,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        },
+        "candidate": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            1,
+            4,
+            4352,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 75784.1328125,
+            "bound": 0,
+            "hbmBytesPerCycle": 2240,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        }
+      },
+      "decode_nz_nobias_257": {
+        "v4": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            27,
+            4,
+            3072,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 83299.25,
+            "bound": 0,
+            "hbmBytesPerCycle": 2240,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        },
+        "candidate": {
+          "tiling_words": [
+            1,
+            36864,
+            7168,
+            16,
+            256,
+            128,
+            256,
+            7168,
+            32,
+            1,
+            144,
+            1,
+            1,
+            2,
+            1,
+            1,
+            0,
+            0,
+            256,
+            128,
+            32,
+            0,
+            1,
+            1,
+            1,
+            27,
+            4,
+            4352,
+            4,
+            0
+          ],
+          "score": {
+            "cycles": 75784.1328125,
+            "bound": 0,
+            "hbmBytesPerCycle": 2240,
+            "l2BytesPerCycle": 3200,
+            "vectorElementsPerCycle": 96,
+            "commands": 425,
+            "pipelineCommands": 2031,
+            "inputsFitL2": false
+          }
+        }
+      }
+    }
+  }
+}

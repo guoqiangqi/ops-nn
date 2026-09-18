@@ -1,0 +1,16 @@
+{
+  "completed": true,
+  "cases": 2400,
+  "groups": [
+    "decode_nd_bias",
+    "decode_nd_nobias",
+    "decode_nz_bias",
+    "decode_nz_nobias",
+    "prefill_nd_bias",
+    "prefill_nd_nobias",
+    "prefill_nz_bias",
+    "prefill_nz_nobias"
+  ],
+  "leaf_batches": 48,
+  "runtime_failure_cases": 0
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "round": "round00",
+    "case_version_records": 250,
+    "order_identical": true,
+    "quantized_input_bytes_identical": true,
+    "fp32_output_bytes_identical": true
+  },
+  {
+    "round": "round01",
+    "case_version_records": 250,
+    "order_identical": true,
+    "quantized_input_bytes_identical": true,
+    "fp32_output_bytes_identical": true
+  }
+]
