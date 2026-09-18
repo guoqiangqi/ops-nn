@@ -2440,32 +2440,34 @@ currently supported.
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(MaxPoolGradGrad)
 
+#ifndef OPS_PROTO_DEF_MAXPOOLGRADGRADWITHARGMAX
+#define OPS_PROTO_DEF_MAXPOOLGRADGRADWITHARGMAX
     /**
-    * @brief Computes second-order gradients of the maxpooling function .
+        * @brief Computes second-order gradients of the maxpooling function .
 
-    * @par Inputs:
-    * @li x: Original forward input tensor. Supported type: float16, Support format: NC1HWC0.
-    * @li grad: Gradient tensor. Supported type: float16, Support format: NC1HWC0.
-    * @li argmax: An tensor of type uint16 or int64, Support format: NC1HWC0.
-    * @par Attributes:
-    * @li ksize: A required list, specifying the size of the sliding window.
-    * @li strides: A required list, specifying the stride of the sliding window.
-    * @li padding: A required string, window sliding mode. Either SAME or VALID.
-    * @par Outputs:
-    * y:Result tensor. Supported type: float16, Support format: NC1HWC0.
+        * @par Inputs:
+        * @li x: Original forward input tensor. Supported type: float16, Support format: NC1HWC0.
+        * @li grad: Gradient tensor. Supported type: float16, Support format: NC1HWC0.
+        * @li argmax: An tensor of type uint16 or int64, Support format: NC1HWC0.
+        * @par Attributes:
+        * @li ksize: A required list, specifying the size of the sliding window.
+        * @li strides: A required list, specifying the stride of the sliding window.
+        * @li padding: A required string, window sliding mode. Either SAME or VALID.
+        * @par Outputs:
+        * y:Result tensor. Supported type: float16, Support format: NC1HWC0.
 
-    * @attention Constraints:
-    * @li Only the cloud platform is supported.
-    * @li "x1" and "grads" must have the same shape.
-    * @li length of the shape of x, grads, argmax, y must be 5.
-    * @li shape of argmax must be (fmap_n, fmap_c1, kernel_h * kernel_w,
-    * (shape_max_pool[2] * shape_max_pool[3] + 15) // 16 * 16, 1),
-    * or (fmap_n, fmap_c1, kernel_h * kernel_w,
-    * (shape_max_pool[2] * shape_max_pool[3] + 31) // 16, 16), else failed . \n
+        * @attention Constraints:
+        * @li Only the cloud platform is supported.
+        * @li "x1" and "grads" must have the same shape.
+        * @li length of the shape of x, grads, argmax, y must be 5.
+        * @li shape of argmax must be (fmap_n, fmap_c1, kernel_h * kernel_w,
+        * (shape_max_pool[2] * shape_max_pool[3] + 15) // 16 * 16, 1),
+        * or (fmap_n, fmap_c1, kernel_h * kernel_w,
+        * (shape_max_pool[2] * shape_max_pool[3] + 31) // 16, 16), else failed . \n
 
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator MaxPoolGradGradWithArgmax.
-    */
+        * @par Third-party framework compatibility
+        * Compatible with the TensorFlow operator MaxPoolGradGradWithArgmax.
+        */
     REG_OP(MaxPoolGradGradWithArgmax)
     .INPUT(x, TensorType::RealNumberType())
     .INPUT(grad, TensorType::RealNumberType())
@@ -2475,6 +2477,7 @@ currently supported.
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(padding, String)
     .OP_END_FACTORY_REG(MaxPoolGradGradWithArgmax)
+#endif
 
     /**
     * @brief Performs max pooling on the input and outputs both max values and indices .
