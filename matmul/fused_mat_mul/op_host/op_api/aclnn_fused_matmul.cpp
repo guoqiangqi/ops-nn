@@ -209,16 +209,18 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, 
     return true;
 }
 
-static bool CanReluMergeBatchAndMAxis(const aclTensor* x, const aclTensor* x2, const char* fusedOpType)
+static bool CanReluMergeBatchAndMAxis(const aclTensor* x, const aclTensor* x2, const aclTensor* y,
+                                      const char* fusedOpType)
 {
     if (strcmp(fusedOpType, "relu") != 0 || IsTransposeLastTwoDims(x)) {
         return false;
     }
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
+    const auto& yShape = y->GetViewShape();
     const size_t xDimNum = xShape.GetDimNum();
     const size_t x2DimNum = x2Shape.GetDimNum();
-    if (xDimNum <= DIM_LEN_MIN || x2DimNum < DIM_LEN_MIN) {
+    if (xDimNum <= DIM_LEN_MIN || x2DimNum < DIM_LEN_MIN || yShape.GetDimNum() != xDimNum) {
         return false;
     }
     for (size_t i = 0; i + DIM_LEN_MIN < x2DimNum; ++i) {
@@ -235,7 +237,7 @@ static bool CanReluMergeBatchAndMAxis(const aclTensor* x, const aclTensor* x2, c
     const uint64_t maxMergedM = static_cast<uint64_t>(INT32_MAX);
     for (size_t i = 0; i + DIM_LEN_MIN < xDimNum; ++i) {
         const int64_t batchDim = xShape[i];
-        if (batchDim <= 0 || static_cast<uint64_t>(batchDim) > maxMergedM / mergedM) {
+        if (batchDim <= 0 || batchDim != yShape[i] || static_cast<uint64_t>(batchDim) > maxMergedM / mergedM) {
             return false;
         }
         mergedM *= static_cast<uint64_t>(batchDim);
@@ -339,7 +341,7 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     OP_CHECK_MAX_DIM(x2, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
-    const bool canMergeBatch = CanReluMergeBatchAndMAxis(x, x2, fusedOpType);
+    const bool canMergeBatch = IsNpuArch3510Series() && CanReluMergeBatchAndMAxis(x, x2, y, fusedOpType);
 
     // Relu can use a shared x2 by merging all x1 batch axes into M; other rank mismatches remain unsupported.
     if (x2->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum() && !canMergeBatch) {

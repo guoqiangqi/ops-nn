@@ -9,8 +9,6 @@
  */
 
 #include <iostream>
-#include <algorithm>
-#include <iterator>
 #include <vector>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -3192,33 +3190,145 @@ static TilingTestParam ascend950_cases_params[] = {
      static_cast<size_t>(-1),
      {1, 3, 1},
      {1, 3, 1}},
+    {"FusedMatMul_950_relu_shared_x2_3d_2d",
+     "FusedMatMul",
+     "relu",
+     R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":1},
+      "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz":false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt":64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num":0,
+      "hardware_info":{"BT_SIZE":4096, "load3d_constraints":"unknown", "Intrinsic_fix_pipe_l0c2out":true, "Intrinsic_data_move_l12ub":false, "Intrinsic_data_move_l0c2ub":false, "Intrinsic_data_move_l12bt":true, "Intrinsic_data_move_out2l1_nd2nz":true, "UB_SIZE":253952, "L2_SIZE":134217728, "L1_SIZE":524288, "L0A_SIZE":65536, "L0B_SIZE":65536, "L0C_SIZE":262144, "CORE_NUM":32, "vector_core_cnt":64, "socVersion":"Ascend950"},
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     true,
+     true,
+     {50, 1, 448},
+     {448, 896},
+     {50, 1, 896},
+     {50, 1, 448},
+     {448, 896},
+     {50, 1, 896},
+     false,
+     0,
+     0,
+     32,
+     83887105UL,
+     "",
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT},
+    {"FusedMatMul_950_relu_shared_x2_4d_2d",
+     "FusedMatMul",
+     "relu",
+     R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":1},
+      "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz":false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt":64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num":0,
+      "hardware_info":{"BT_SIZE":4096, "load3d_constraints":"unknown", "Intrinsic_fix_pipe_l0c2out":true, "Intrinsic_data_move_l12ub":false, "Intrinsic_data_move_l0c2ub":false, "Intrinsic_data_move_l12bt":true, "Intrinsic_data_move_out2l1_nd2nz":true, "UB_SIZE":253952, "L2_SIZE":134217728, "L1_SIZE":524288, "L0A_SIZE":65536, "L0B_SIZE":65536, "L0C_SIZE":262144, "CORE_NUM":32, "vector_core_cnt":64, "socVersion":"Ascend950"},
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     true,
+     true,
+     {2, 25, 1, 448},
+     {448, 896},
+     {2, 25, 1, 896},
+     {2, 25, 1, 448},
+     {448, 896},
+     {2, 25, 1, 896},
+     false,
+     0,
+     0,
+     32,
+     83887105UL,
+     "",
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT},
+    {"FusedMatMul_950_relu_shared_x2_y_batch_mismatch_failed",
+     "FusedMatMul",
+     "relu",
+     R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":1},
+      "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz":false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt":64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num":0,
+      "hardware_info":{"BT_SIZE":4096, "load3d_constraints":"unknown", "Intrinsic_fix_pipe_l0c2out":true, "Intrinsic_data_move_l12ub":false, "Intrinsic_data_move_l0c2ub":false, "Intrinsic_data_move_l12bt":true, "Intrinsic_data_move_out2l1_nd2nz":true, "UB_SIZE":253952, "L2_SIZE":134217728, "L1_SIZE":524288, "L0A_SIZE":65536, "L0B_SIZE":65536, "L0C_SIZE":262144, "CORE_NUM":32, "vector_core_cnt":64, "socVersion":"Ascend950"},
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     true,
+     true,
+     {50, 1, 448},
+     {448, 896},
+     {49, 1, 896},
+     {50, 1, 448},
+     {448, 896},
+     {49, 1, 896},
+     false,
+     0,
+     0,
+     0,
+     0UL,
+     "",
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::GRAPH_FAILED},
+    {"FusedMatMul_950_relu_reverse_2d_3d_broadcast_failed",
+     "FusedMatMul",
+     "relu",
+     R"({"_pattern": "BatchMatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":1},
+      "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz":false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt":64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num":0,
+      "hardware_info":{"BT_SIZE":4096, "load3d_constraints":"unknown", "Intrinsic_fix_pipe_l0c2out":true, "Intrinsic_data_move_l12ub":false, "Intrinsic_data_move_l0c2ub":false, "Intrinsic_data_move_l12bt":true, "Intrinsic_data_move_out2l1_nd2nz":true, "UB_SIZE":253952, "L2_SIZE":134217728, "L1_SIZE":524288, "L0A_SIZE":65536, "L0B_SIZE":65536, "L0C_SIZE":262144, "CORE_NUM":32, "vector_core_cnt":64, "socVersion":"Ascend950"},
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     true,
+     true,
+     {1, 448},
+     {50, 448, 896},
+     {50, 1, 896},
+     {1, 448},
+     {50, 448, 896},
+     {50, 1, 896},
+     false,
+     0,
+     0,
+     0,
+     0UL,
+     "",
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::DT_FLOAT,
+     ge::GRAPH_FAILED},
 };
-
-TEST(FusedMatMulA5MergeBatch, Relu3D2D)
-{
-    const auto it = std::find_if(
-        std::begin(ascend950_cases_params), std::end(ascend950_cases_params),
-        [](const TilingTestParam& p) { return p.case_name == "FusedMatMul_950_bmm_aswt_relu"; });
-    ASSERT_NE(it, std::end(ascend950_cases_params));
-
-    auto p = *it;
-    p.trans_a = false;
-    p.enable_hf32 = true;
-    p.has_bias = true;
-    p.x1_shape = p.x1_orishape = {50, 1, 448};
-    p.x2_shape = p.x2_orishape = {448, 896};
-    p.y_shape = p.y_orishape = {50, 1, 896};
-    p.block_dim = 32;
-    p.tiling_key = 83887104UL;
-    p.tiling_data.clear();
-    TestOneParamCase(p);
-
-    // The reverse 2D x 3D broadcast is not mergeable and remains unsupported on A5.
-    p.x1_shape = p.x1_orishape = {1, 448};
-    p.x2_shape = p.x2_orishape = {50, 448, 896};
-    p.expected_status = ge::GRAPH_FAILED;
-    TestOneParamCase(p);
-}
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend950, FusedMatMulTilingRuntime, testing::ValuesIn(ascend950_cases_params));
 } // namespace
