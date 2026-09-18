@@ -37,9 +37,8 @@ static constexpr size_t MAX_INPUT_DIM_NUM = 8;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_DATA = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
-    op::DataType::DT_INT32, op::DataType::DT_INT64,   op::DataType::DT_UINT32,
-    op::DataType::DT_UINT64};
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16,  op::DataType::DT_INT32,
+    op::DataType::DT_INT64, op::DataType::DT_UINT32,  op::DataType::DT_UINT64};
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_IDS = {op::DataType::DT_INT32,
                                                                            op::DataType::DT_INT64};
@@ -75,8 +74,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* segmentIds, int64_t 
 
     // x的维度个数需 >= segmentIds的维度个数
     if (xRank < idsRank) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the rank of x[%zu] should not be less than the rank of segment_ids[%zu].",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the rank of x[%zu] should not be less than the rank of segment_ids[%zu].",
                 static_cast<size_t>(xRank), static_cast<size_t>(idsRank));
         return false;
     }
@@ -86,8 +84,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* segmentIds, int64_t 
         auto xDim = xShape.GetDim(i);
         auto idsDim = idsShape.GetDim(i);
         if (xDim >= 0 && idsDim >= 0 && xDim != idsDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "the dim %zu of segment_ids[%ld] does not match the dim %zu of x[%ld].", i, idsDim, i, xDim);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the dim %zu of segment_ids[%ld] does not match the dim %zu of x[%ld].", i,
+                    idsDim, i, xDim);
             return false;
         }
     }
@@ -104,8 +102,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* segmentIds, int64_t 
     // 定量关系：out的第一维数量 = numSegments
     auto outDim0 = outShape.GetDim(0);
     if (outDim0 >= 0 && outDim0 != numSegments) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the dim 0 of out[%ld] should be equal to numSegments[%ld].", outDim0, numSegments);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the dim 0 of out[%ld] should be equal to numSegments[%ld].", outDim0,
+                numSegments);
         return false;
     }
 
@@ -114,8 +112,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* segmentIds, int64_t 
         auto xDim = xShape.GetDim(i + idsRank - 1);
         auto outDim = outShape.GetDim(i);
         if (xDim >= 0 && outDim >= 0 && xDim != outDim) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "the dim %zu of out[%ld] does not match the dim %zu of x[%ld].", i, outDim, i + idsRank - 1, xDim);
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the dim %zu of out[%ld] does not match the dim %zu of x[%ld].", i, outDim,
+                    i + idsRank - 1, xDim);
             return false;
         }
     }
