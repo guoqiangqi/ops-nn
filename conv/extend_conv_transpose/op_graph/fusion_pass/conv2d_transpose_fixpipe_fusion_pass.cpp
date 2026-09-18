@@ -41,6 +41,21 @@ namespace {
 // SetM1Dequant node attribute names, keep consistent with cube_utils
 constexpr char const* kAttrSingleOp = "_is_single_op";
 constexpr char const* kAttrOutDtype = "dequantouttype";
+constexpr char const* kAttrOffset = "offset";
+
+// read the "offset" attr as float, the attr may also be stored as int64 by some graph sources
+bool GetOffsetAttr(const GNode& node, float& offset)
+{
+    if (node.GetAttr(kAttrOffset, offset) == GRAPH_SUCCESS) {
+        return true;
+    }
+    int64_t intOffset = 0;
+    if (node.GetAttr(kAttrOffset, intOffset) == GRAPH_SUCCESS) {
+        offset = static_cast<float>(intOffset);
+        return true;
+    }
+    return false;
+}
 } // namespace
 
 void Conv2DTransposeFixpipeFusionPass::InitMember()
@@ -56,6 +71,7 @@ void Conv2DTransposeFixpipeFusionPass::InitMember()
     offsetX = 0;
     fusionMode = DEFAULT_FUSION_MODE;
     nodeNameStr = FUSION_NAME;
+    requantOffset = 0.0f;
 }
 
 ge::AscendString Conv2DTransposeFixpipeFusionPass::GetNodeType() const
@@ -222,7 +238,7 @@ void Conv2DTransposeFixpipeFusionPass::SelectPostCubePassByWhiteList(
     matchLists.clear();
     for (auto& postCubePass : tmpLists) {
         std::vector<AscendString> nodeTypeList;
-        for (uint32_t index = 0; index < postCubePass.m_opnodes.size(); ++index) {
+        for (size_t index = 0; index < postCubePass.m_opnodes.size(); ++index) {
             auto curNode = postCubePass.m_opnodes[index].GetNode();
             FUSION_PASS_CHECK(curNode == nullptr,
                               OP_LOGD(GetNodeType().GetString(), "Node is nullptr in postCubePass."), return);
@@ -267,6 +283,31 @@ ge::GNodePtr Conv2DTransposeFixpipeFusionPass::GetScaleSetM1Node() const
     FUSION_PASS_CHECK_NOLOG(setM1Pair.first->GetType(setM1Type) != GRAPH_SUCCESS || setM1Type != SET_M1_DEQUANT_OP,
                             return nullptr);
     return setM1Pair.first;
+}
+
+bool Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
+{
+    requantOffset = 0.0f;
+
+    // the rebuilt SetM1Dequant needs the requant offset only in the requant scenario: postcube
+    // fused with a scale op and the final output is int8
+    if (!hasPostCube || !hasScale || outputDesc.GetDataType() != ge::DT_INT8) {
+        return true;
+    }
+    auto setM1Node = GetScaleSetM1Node();
+    if (setM1Node == nullptr) {
+        // quant_scale_0 is not produced by SetM1Dequant, no SetM1Dequant is rebuilt
+        return true;
+    }
+    if (GetOffsetAttr(*setM1Node, requantOffset)) {
+        return true;
+    }
+    // no requant offset on the original SetM1Dequant: the with-offset M1 packing path would pack
+    // a guessed zero point and silently corrupt the int8 output, skip the conversion of this
+    // node instead and keep the postcube graph unchanged
+    OP_LOGW(GetNodeType().GetString(), "No requant offset found on node[%s], skip converting node[%s].",
+            SET_M1_DEQUANT_OP.GetString(), nodeNameStr.c_str());
+    return false;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::ReadAndCheckPostCubeFusionOps()
@@ -575,15 +616,38 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
                                      .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                                      .Build();
 
-        // copy host op attributes from the original SetM1Dequant node.
-        // the "offset" attr is intentionally not copied: it switches the host kernel
-        // to the with-offset path which returns 0 for dequant float output dtype
+        // copy host op attributes from the original SetM1Dequant node
         bool isSingleOp = true;
-        (void)setM1Node->GetAttr(kAttrSingleOp, isSingleOp);
+        if (setM1Node->GetAttr(kAttrSingleOp, isSingleOp) != GRAPH_SUCCESS) {
+            OP_LOGD(GetNodeType().GetString(), "Get _is_single_op attr failed, use the default value true.");
+            isSingleOp = true;
+        }
         setM1NewNode.SetAttr(kAttrSingleOp, isSingleOp);
         int64_t m1OutDtype = 0;
-        (void)setM1Node->GetAttr(kAttrOutDtype, m1OutDtype);
+        if (setM1Node->GetAttr(kAttrOutDtype, m1OutDtype) != GRAPH_SUCCESS) {
+            OP_LOGD(GetNodeType().GetString(), "Get dequantouttype attr failed, use the default value 0.");
+            m1OutDtype = 0;
+        }
+        if (outputDesc.GetDataType() == ge::DT_INT8) {
+            m1OutDtype = static_cast<int64_t>(ge::DT_INT8);
+        }
         setM1NewNode.SetAttr(kAttrOutDtype, m1OutDtype);
+        // the host kernel selects the M1 packing path by the presence of the "offset" attr:
+        // - requant scenario (int8 output): the attr carries the requant offset and the
+        //   with-offset path packs it into the M1 high word, which the device kernel requires
+        //   for the int8 output, so it must be set; the offset has been resolved by
+        //   ResolveRequantOffset and the node without any offset source is skipped there;
+        // - float output scenario: the attr must NOT be set, the with-offset path returns
+        //   a zero M1 for float output dtypes
+        if (m1OutDtype == static_cast<int64_t>(ge::DT_INT8)) {
+            setM1NewNode.SetAttr(kAttrOffset, requantOffset);
+            OP_LOGD(GetNodeType().GetString(), "SetM1Dequant dequantouttype is %ld, offset is %f for the rebuilt node.",
+                    static_cast<long>(m1OutDtype), requantOffset);
+        } else {
+            OP_LOGD(GetNodeType().GetString(),
+                    "SetM1Dequant dequantouttype is %ld, offset attr is not set for the rebuilt node.",
+                    static_cast<long>(m1OutDtype));
+        }
 
         OP_CHECK_IF(setM1NewNode.UpdateInputDesc(SET_M1_INPUT_INDEX, setM1InDesc) != GRAPH_SUCCESS ||
                         setM1NewNode.UpdateOutputDesc(OUTPUT_INDEX, setM1OutDesc) != GRAPH_SUCCESS,
@@ -687,6 +751,12 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         // the final output desc is decided after the postcube fusion, check it before changing the graph
         if (!CheckOutputDesc()) {
             OP_LOGW(GetNodeType().GetString(), "Output desc of ExtendConvTranspose not supported, skip this node.");
+            continue;
+        }
+
+        // resolve the requant offset for the rebuilt SetM1Dequant before the replacement changes
+        // the graph, the node without any offset source is skipped instead of guessing a zero point
+        if (!ResolveRequantOffset()) {
             continue;
         }
 
