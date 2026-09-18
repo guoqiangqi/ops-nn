@@ -81,7 +81,7 @@ std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*> ClaGateQuant(
     OP_CHECK_NULL(colScale, return {});
 
     // OP_ATTR order must match op_def attr declaration:
-    // dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
+    // dst_type(0), round_mode(1), scale_alg(2), input_attn_layout(3), dual_axis_flag(4)
     const char* normalizedRoundMode = (roundMode != nullptr) ? roundMode : "rint";
     const char* attnLayout = (inputAttnLayout != nullptr) ? inputAttnLayout : "TND";
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ClaGateQuant,

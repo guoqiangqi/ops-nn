@@ -423,7 +423,6 @@ aclnnStatus aclnnClaGateQuant(
   - colScaleOut.shape[2] = 2。
   - 两者均需偶数pad，pad填充值为0。
 - dualAxisFlag=0（单轴模式）时colDataOut / colScaleOut必须传空指针，接口不校验、不访问col输出；rowDataOut / rowScaleOut与双轴模式（dualAxisFlag=1）输出逐比特一致。
-- 默认支持饱和模式。
 
 ## 调用示例
 

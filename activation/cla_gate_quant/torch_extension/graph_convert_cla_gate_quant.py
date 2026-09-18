@@ -83,10 +83,10 @@ if _TORCHAIR_AVAILABLE:
                 "local_gate_logits": local_gate_logits,
             },
             attrs={
+                "dst_type": attr.Int(ge_dst_type),
                 "round_mode": attr.String(round_mode),
                 "scale_alg": attr.Int(scale_alg),
-                "dst_type": attr.Int(ge_dst_type),
-                "inputAttnLayout": attr.String(input_attn_layout),
+                "input_attn_layout": attr.String(input_attn_layout),
                 "dual_axis_flag": attr.Bool(dual_axis_flag),
             },
             outputs=[
@@ -100,10 +100,10 @@ if _TORCHAIR_AVAILABLE:
             .input("local_attn", "DT_FLOAT16, DT_BF16")
             .input("global_gate_logits", "DT_FLOAT16, DT_BF16")
             .input("local_gate_logits", "DT_FLOAT16, DT_BF16")
+            .attr("dst_type", attr.Int(36))
             .attr("round_mode", attr.String("rint"))
             .attr("scale_alg", attr.Int(1))
-            .attr("dst_type", attr.Int(36))
-            .attr("inputAttnLayout", attr.String("TND"))
+            .attr("input_attn_layout", attr.String("TND"))
             .attr("dual_axis_flag", attr.Bool(False))
             .output(
                 "row_data",

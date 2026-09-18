@@ -39,7 +39,7 @@ constexpr int64_t SCALE_BLOCK_H = 64;
 constexpr int64_t SCALE_LAST_DIM = 2;
 
 // The operator takes four TND inputs and five attributes.  The attribute order
-// (dst_type, round_mode, scale_alg, inputAttnLayout, dual_axis_flag) must stay in
+// (dst_type, round_mode, scale_alg, input_attn_layout, dual_axis_flag) must stay in
 // sync with op_host/cla_gate_quant_def.cpp and the tiling implementation.
 //
 // Expected output shapes:
@@ -118,7 +118,7 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType outDtype, int64_t 
                       .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)},
                                   {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(round_mode)},
                                   {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scale_alg)},
-                                  {"inputAttnLayout", Ops::NN::AnyValue::CreateFrom<string>(input_attn_layout)},
+                                  {"input_attn_layout", Ops::NN::AnyValue::CreateFrom<string>(input_attn_layout)},
                                   {"dual_axis_flag", Ops::NN::AnyValue::CreateFrom<bool>(dual_axis_flag)}})
                       .TilingData(param.get())
                       .Workspace(ws_size)

@@ -116,10 +116,10 @@
 | dst_type | 可选属性 | 目标量化类型：底层属性35=FLOAT8_E5M2、36=FLOAT8_E4M3FN、40=FLOAT4_E2M1、41=FLOAT4_E1M2，默认36；PTA接口按ScalarType int枚举注册：23=torch.float8_e5m2、24=torch.float8_e4m3fn、296=torch_npu.float4_e2m1fn_x2、297=torch_npu.float4_e1m2fn_x2，None等价24=torch.float8_e4m3fn | INT64 | - | - |
 | round_mode | 可选属性 | 舍入模式：FP8仅支持`"rint"`；FP4支持`"rint"`/`"floor"`/`"round"`。默认`"rint"` | STRING | - | - |
 | scale_alg | 可选属性 | scale计算方法：1=cuBLAS，0=OCP；FP4仅支持0。默认1 | INT64 | - | - |
-| inputAttnLayout | 可选属性 | 输入global_attn/local_attn的排布格式，当前仅支持`"TND"`。默认`"TND"` | STRING | - | - |
+| input_attn_layout | 可选属性 | 输入global_attn/local_attn的排布格式，当前仅支持`"TND"`。默认`"TND"` | STRING | - | - |
 | dual_axis_flag | 可选属性 | 量化模式：true=双轴量化（同时输出row/col两套结果）；false=单轴量化（仅输出row-wise，col_data/col_scale为空输出）。默认false | BOOL | - | - |
 
-> 说明：算子属性注册顺序为`dst_type`、`round_mode`、`scale_alg`、`inputAttnLayout`、`dual_axis_flag`，与tiling、aclnn实现保持一致；算子与PTA侧`dual_axis_flag`默认均为`False`，`dst_type`为可选ScalarType int枚举，传`None`时按`24=torch.float8_e4m3fn`处理。
+> 说明：算子属性注册顺序为`dst_type`、`round_mode`、`scale_alg`、`input_attn_layout`、`dual_axis_flag`，与tiling、aclnn实现保持一致；算子与PTA侧`dual_axis_flag`默认均为`False`，`dst_type`为可选ScalarType int枚举，传`None`时按`24=torch.float8_e4m3fn`处理。
 
 ## 约束说明
 
@@ -128,7 +128,6 @@
 - 当`dst_type`为FP4（底层40/41，PTA侧为296/297）时，`K = N*D`必须可被4整除，且`scale_alg`必须为0。
 - FP8输出类型仅支持`"rint"`舍入模式。
 - `dual_axis_flag=false`时，`col_data` / `col_scale`为空输出（内部空形状`[0]`），接口不访问该输出。
-- 默认支持饱和模式。
 
 ## 调用说明
 

@@ -112,7 +112,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -234,7 +234,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -356,7 +356,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -478,7 +478,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -600,7 +600,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -722,7 +722,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -844,7 +844,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },
@@ -966,7 +966,7 @@
           "value": 0
         },
         {
-          "name": "inputAttnLayout",
+          "name": "input_attn_layout",
           "dtype": "str",
           "value": ""
         },

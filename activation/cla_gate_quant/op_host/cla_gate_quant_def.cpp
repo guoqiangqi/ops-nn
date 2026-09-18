@@ -73,7 +73,7 @@ public:
         this->Attr("dst_type").AttrType(OPTIONAL).Int(DEFAULT_DST_TYPE);
         this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(DEFAULT_SCALE_ALG);
-        this->Attr("inputAttnLayout").AttrType(OPTIONAL).String("TND");
+        this->Attr("input_attn_layout").AttrType(OPTIONAL).String("TND");
         this->Attr("dual_axis_flag").AttrType(OPTIONAL).Bool(DEFAULT_DUAL_AXIS_FLAG);
         OpAICoreConfig config;
         config.DynamicCompileStaticFlag(true)

@@ -27,7 +27,7 @@ using namespace ClaGateQuantOp;
 namespace optiling {
 namespace {
 // Attr order must match op_def:
-// dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
+// dst_type(0), round_mode(1), scale_alg(2), input_attn_layout(3), dual_axis_flag(4)
 constexpr int64_t INDEX_ATTR_DST_TYPE = 0;
 constexpr int64_t INDEX_ATTR_ROUND_MODE = 1;
 constexpr int64_t INDEX_ATTR_SCALE_ALG = 2;
@@ -289,7 +289,7 @@ ge::graphStatus ClaGateQuantTiling::GetAndCheckAttrs()
     tilingParams_.dualAxisFlag = (dualAxisFlagPtr != nullptr && *dualAxisFlagPtr) ? 1 : 0;
     string inputAttnLayout = (inputAttnLayoutPtr != nullptr) ? string(inputAttnLayoutPtr) : string("TND");
     if (inputAttnLayout != "TND") {
-        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "inputAttnLayout", inputAttnLayout.c_str(), "TND");
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "input_attn_layout", inputAttnLayout.c_str(), "TND");
         return ge::GRAPH_FAILED;
     }
 

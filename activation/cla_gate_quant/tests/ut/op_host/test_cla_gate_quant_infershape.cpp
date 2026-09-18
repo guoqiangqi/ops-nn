@@ -40,7 +40,7 @@ constexpr int64_t SCALE_LAST_DIM = 2;
 const char* OP_TYPE = "ClaGateQuant";
 
 // Attr order must match op_host/cla_gate_quant_def.cpp:
-// dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
+// dst_type(0), round_mode(1), scale_alg(2), input_attn_layout(3), dual_axis_flag(4)
 std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(int64_t dstType, const std::string& roundMode,
                                                                  int64_t scaleAlg, const std::string& layout,
                                                                  bool dualAxisFlag)
@@ -48,7 +48,7 @@ std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeAttrs(int64_t dstType
     return {{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dstType)},
             {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>(roundMode)},
             {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(scaleAlg)},
-            {"inputAttnLayout", Ops::NN::AnyValue::CreateFrom<std::string>(layout)},
+            {"input_attn_layout", Ops::NN::AnyValue::CreateFrom<std::string>(layout)},
             {"dual_axis_flag", Ops::NN::AnyValue::CreateFrom<bool>(dualAxisFlag)}};
 }
 

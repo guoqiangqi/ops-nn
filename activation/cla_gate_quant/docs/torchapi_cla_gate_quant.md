@@ -109,7 +109,6 @@ cann_ops_nn.cla_gate_quant(
   row 输出与双轴模式逐比特一致。
 - `round_mode` 必须是 `"rint"`、`"round"`、`"floor"` 之一；`scale_alg` 必须是 `0` 或 `1`。
 - `input_attn_layout` 仅支持 `"TND"`。
-- 默认支持饱和模式。
 
 ## 确定性计算
 

@@ -18,7 +18,7 @@ constexpr int64_t ROW_BLOCK = 64;
 constexpr int64_t SCALE_LAST_DIM = 2;
 constexpr int64_t UNKNOWN_DIM = -1;
 // Attr order must match op_def:
-// dst_type(0), round_mode(1), scale_alg(2), inputAttnLayout(3), dual_axis_flag(4)
+// dst_type(0), round_mode(1), scale_alg(2), input_attn_layout(3), dual_axis_flag(4)
 constexpr int64_t INDEX_ATTR_DST_TYPE = 0;
 constexpr int64_t INDEX_ATTR_DUAL_AXIS_FLAG = 4;
 

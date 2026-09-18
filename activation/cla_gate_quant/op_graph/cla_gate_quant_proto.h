@@ -21,54 +21,61 @@
 
 namespace ge {
 /**
- * @brief CLA（Cross-Layer Attention）两路 head-wise gate 加权合并与双轴动态块量化的融合算子。
+ * @brief Fused operator of CLA (Cross-Layer Attention) two-branch head-wise gate
+ * weighted merging and dual-axis dynamic block quantization.
  *
- * 先对 Global/CLA 分支与 Local/SWA 分支的 Attention 输出分别施加 Sigmoid 门控并加权合并，
- * 再将合并结果 reshape 为 [T, K]（K = N * D），并在 K 方向（[1,32] block，row-wise）
- * 与 T 方向（[32,1] block，col-wise）做基于块的动态量化，输出低精度 FP8/FP4 张量及
- * 对应的 E8M0 缩放因子。
+ * It first applies Sigmoid gating to the attention outputs of the Global/CLA branch
+ * and the Local/SWA branch respectively and merges them with weighting, then reshapes
+ * the merged result to [T, K] (K = N * D) and performs block-based dynamic quantization
+ * along the K direction ([1,32] block, row-wise) and the T direction ([32,1] block,
+ * col-wise), producing low-precision FP8/FP4 tensors and the corresponding E8M0
+ * scaling factors.
  *
- * 计算公式：
+ * Formulas:
  * @li s_g = sigmoid(global_gate_logits), s_l = sigmoid(local_gate_logits)
  * @li merged[t, n, d] = s_g[t, n] * global_attn[t, n, d] + s_l[t, n] * local_attn[t, n, d]
  * @li shared_exp = floor(log2(max_i |V_i|)) - emax; scale = 2^shared_exp
  * @li data_i = cast(V_i / scale)
- * 其中 emax 为目标数据类型的最大正则数指数位，block 内共享指数。
+ * where emax is the exponent of the largest normal number of the target data type,
+ * and the exponent is shared within a block.
  *
  * @par Inputs:
- * @li global_attn: Global/CLA 分支 Attention 输出，shape [T, N, D]，3 维。
- * @li local_attn: Local/SWA 分支 Attention 输出，shape [T, N, D]，与 global_attn 一致。
- * @li global_gate_logits: Global gate 的 Sigmoid 前值，shape [T, N]，2 维。
- * @li local_gate_logits: Local gate 的 Sigmoid 前值，shape [T, N]，与 global_gate_logits 一致。
+ * @li global_attn: Attention output of the Global/CLA branch, shape [T, N, D], 3-D.
+ * @li local_attn: Attention output of the Local/SWA branch, shape [T, N, D], consistent with global_attn.
+ * @li global_gate_logits: Pre-Sigmoid value of the global gate, shape [T, N], 2-D.
+ * @li local_gate_logits: Pre-Sigmoid value of the local gate, shape [T, N], consistent with global_gate_logits.
  *
  * @par Outputs:
- * @li row_data: Row-wise（K 方向，block [1,32]）量化数据，shape [T, N*D]。
- * @li row_scale: Row-wise 每个 [1,32] 分组的 E8M0 缩放因子，两两一组存最后一维，
- *     偶数 pad 补 0，shape [T, ceil(N*D/64), 2]。
- * @li col_data: Col-wise（T 方向，block [32,1]）量化数据，shape [T, N*D]；
- *     dual_axis_flag=false 时为空输出。
- * @li col_scale: Col-wise 每个 [32,1] 分组的 E8M0 缩放因子，偶数 pad 补 0，
- *     shape [ceil(T/64), N*D, 2]；dual_axis_flag=false 时为空输出。
+ * @li row_data: Row-wise (K direction, block [1,32]) quantized data, shape [T, N*D].
+ * @li row_scale: E8M0 scaling factor of each row-wise [1,32] group, with two factors packed
+ *     into the last dimension and zero padding for even alignment, shape [T, ceil(N*D/64), 2].
+ * @li col_data: Col-wise (T direction, block [32,1]) quantized data, shape [T, N*D];
+ *     empty output when dual_axis_flag=false.
+ * @li col_scale: E8M0 scaling factor of each col-wise [32,1] group, with zero padding for
+ *     even alignment, shape [ceil(T/64), N*D, 2]; empty output when dual_axis_flag=false.
  *
  * @par Attributes:
- * @li dst_type: 可选 int，目标量化类型，取值 FLOAT8_E5M2 / FLOAT8_E4M3FN /
- *     FLOAT4_E2M1 / FLOAT4_E1M2，默认 36（FLOAT8_E4M3FN）。
- * @li round_mode: 可选 string，舍入模式。FP8 仅支持 "rint"；FP4 支持
- *     "rint"/"floor"/"round"。默认 "rint"。
- * @li scale_alg: 可选 int，scale 计算方法。1=cuBLAS，0=OCP；FP4 仅支持 0。默认 1。
- * @li inputAttnLayout: 可选 string，输入 global_attn/local_attn 的排布格式，
- *     当前仅支持 "TND"。默认 "TND"。
- * @li dual_axis_flag: 可选 bool。true=双轴量化（同时输出 row/col 两套结果）；
- *     false=单轴量化（仅输出 row-wise，col_data/col_scale 为空输出）。默认 false。
+ * @li dst_type: Optional int, target quantization type, one of FLOAT8_E5M2 / FLOAT8_E4M3FN /
+ *     FLOAT4_E2M1 / FLOAT4_E1M2. Defaults to 36 (FLOAT8_E4M3FN).
+ * @li round_mode: Optional string, rounding mode. FP8 supports only "rint"; FP4 supports
+ *     "rint"/"floor"/"round". Defaults to "rint".
+ * @li scale_alg: Optional int, scale computation method. 1=cuBLAS, 0=OCP; FP4 supports only 0.
+ *     Defaults to 1.
+ * @li input_attn_layout: Optional string, layout format of the global_attn/local_attn inputs.
+ *     Currently only "TND" is supported. Defaults to "TND".
+ * @li dual_axis_flag: Optional bool. true=dual-axis quantization (output both row/col results);
+ *     false=single-axis quantization (output row-wise only, col_data/col_scale are empty).
+ *     Defaults to false.
  *
  * @par Restrictions:
- * @li global_attn / local_attn 必须为 3 维张量且 shape 一致；N 属于 [1,128]，D 取 128 或 256。
- * @li global_gate_logits / local_gate_logits 必须为 2 维张量 [T, N]，数据类型与 attention 输出一致。
- * @li dst_type 为 FP4 时 N*D 必须可被 4 整除，且 scale_alg 必须为 0。
- * @li 默认支持饱和模式。
+ * @li global_attn / local_attn must be 3-D tensors with the same shape; N is in [1,128] and
+ *     D is 128 or 256.
+ * @li global_gate_logits / local_gate_logits must be 2-D tensors of shape [T, N], with the same
+ *     data type as the attention outputs.
+ * @li When dst_type is FP4, N*D must be divisible by 4 and scale_alg must be 0.
  *
  * @par Third-party framework compatibility
- * 自定义算子，无对应的 Caffe / ONNX / TensorFlow / PyTorch 算子。
+ * Custom operator, with no corresponding Caffe / ONNX / TensorFlow / PyTorch operator.
  */
 #ifndef OPS_PROTO_DEF_CLAGATEQUANT
 #define OPS_PROTO_DEF_CLAGATEQUANT
@@ -84,7 +91,7 @@ REG_OP(ClaGateQuant)
     .ATTR(dst_type, Int, 36)
     .ATTR(round_mode, String, "rint")
     .ATTR(scale_alg, Int, 1)
-    .ATTR(inputAttnLayout, String, "TND")
+    .ATTR(input_attn_layout, String, "TND")
     .ATTR(dual_axis_flag, Bool, false)
     .OP_END_FACTORY_REG(ClaGateQuant)
 #endif
