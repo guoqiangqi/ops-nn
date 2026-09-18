@@ -345,10 +345,15 @@ void GruGradTiling::GetDgateMMTiling(matmul_tiling::DataType mmDataType)
     ret = dgateMM.GetTiling(tilingData_.dgateMMParam);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM GetTiling fail."), return);
 
-    //  dgateMM 为"小 M × 巨大 K"形态，KSteps 为合数时 tiling 库走 K 组驻留调度（stepKa>1），
-    //  A-tile 超 AIC L1 窗口 → MTE2 越界。仅当 depthA1>2 且 K 非 32 整除时
+    //  Ascend950 下 dgateMM 为"小 M × 巨大 K"形态，KSteps 为合数时 tiling 库走 K 组驻留调度
+    //  （stepKa>1），A-tile 超 AIC L1 窗口 → MTE2 越界。仅当 depthA1>2 且 K 非 32 整除时
     //  归一化为流式调度（depthA1/depthB1=2）。正常 K 驻留配置（K 可被 32 整除）不受影响。
-    if (tilingData_.dgateMMParam.depthA1 > 2 && (tilingData_.dgateMMParam.Ka % 32) != 0) {
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM get platform info fail."), return);
+    auto socVersion = platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion();
+    if (socVersion == platform_ascendc::SocVersion::ASCEND950 && tilingData_.dgateMMParam.depthA1 > 2 &&
+        (tilingData_.dgateMMParam.Ka % 32) != 0) {
         tilingData_.dgateMMParam.depthA1 = 2;
         tilingData_.dgateMMParam.depthB1 = 2;
     }
