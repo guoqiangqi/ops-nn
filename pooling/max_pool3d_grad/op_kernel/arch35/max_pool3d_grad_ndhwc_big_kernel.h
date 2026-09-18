@@ -313,7 +313,9 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::ForwardBigKernel()
 {
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
-    Duplicate<INDEX_T>(argmaxLocal, static_cast<INDEX_T>(0),
+    // 初值 -1：未写槽位解码为 0xFFFFFFFF，d/h/w 必越界，反向 FilterMask3D 掩蔽
+    //（大 kernel 恒 isCheckRange=1）；若用 0 会解码为 (0,0,0) 在界内误累加
+    Duplicate<INDEX_T>(argmaxLocal, static_cast<INDEX_T>(-1),
                        static_cast<uint32_t>(argmaxBufferSize_ / sizeof(INDEX_T)));
     PipeBarrier<PIPE_ALL>();
 
@@ -384,7 +386,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     curOriginIndex = curOriginD * tilingData_.base.hOutput * tilingData_.base.wOutput +
                      curOriginH * tilingData_.base.wOutput + curOriginW;
-    const int64_t nOffset = (nAxisIndex_ * nOutputActual_ + nIdx) * tilingData_.base.dOutput *
+    // n 基址须用每块标准大小 highAxisInner（当前大 kernel tiling 恒为 1）：
+    // 用 nOutputActual_ 会在 nInner>1 且尾块时偏少
+    const int64_t nOffset = (nAxisIndex_ * tilingData_.base.highAxisInner + nIdx) * tilingData_.base.dOutput *
                             tilingData_.base.hOutput * tilingData_.base.wOutput;
     curInOffset = nOffset + curOriginIndex;
     curInOffset = curInOffset * cDim_ + cAxisGradOffset_;

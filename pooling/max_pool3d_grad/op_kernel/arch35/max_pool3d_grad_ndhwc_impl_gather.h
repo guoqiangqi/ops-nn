@@ -946,7 +946,15 @@ __simd_callee__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_R
     Reg::MaskReg gtMask, neMask;
 
     PoolUtils::Compute::DuplicateNegInfRegVF<T>(res);
-    Reg::Duplicate(argmaxRes, static_cast<INDEX_T>(-1));
+    // 初值 = 窗口首有效元素（per-axis clamp 起点）：窗口内有效元素全 -inf 时 argmax
+    // 落在首有效位置，与 gather 路径 ComposeAndStoreArgmax 的 clamp 结果及 NCDHW
+    // maxIndexReg=首元素 语义一致；-1 初值在反向解码为 0xFFFFFFFF，isCheckRange=0
+    // 时无 FilterMask3D 掩蔽会 UB 越界写
+    const int32_t firstValidD = curInD < 0 ? 0 : curInD;
+    const int32_t firstValidH = curInH < 0 ? 0 : curInH;
+    const int32_t firstValidW = curInW < 0 ? 0 : curInW;
+    const int32_t initIndex = firstValidD * hInput * wInput + firstValidH * wInput + firstValidW;
+    Reg::Duplicate(argmaxRes, static_cast<INDEX_T>(initIndex));
 
     for (uint16_t dIdx = 0; dIdx < kD; dIdx++) {
         for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {

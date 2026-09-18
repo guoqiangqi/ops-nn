@@ -285,7 +285,10 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, reject_non_overlap_falls_to_simt)
     gert::StorageShape yShape = {{1, 2, 2, 2, 32}, {1, 2, 2, 2, 32}};
     gert::StorageShape dxShape = {{1, 12, 12, 12, 32}, {1, 12, 12, 12, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 6, 6, 6, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
-    RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 6, 6, 6, 1}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), false);
+    // 大 kernel 拒绝无重叠；小 kernel 兜底按整 tile 期望口径预算 input（修复
+    // useBigKernel 残留分支后的正确口径）：最小配置 input 170368B×2 已超 UT 平台
+    // availableUb（196608-5120）→ 正确落到 SIMT（旧单窗口预算放行的是 UB 越界配置）
+    RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 6, 6, 6, 1}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(TPL_INT32, 1, 1, 0, 0), false);
 }
 
 // input 切分下 argmax 预算 = 覆盖窗口数×C×4 ≥ kv×C×4：

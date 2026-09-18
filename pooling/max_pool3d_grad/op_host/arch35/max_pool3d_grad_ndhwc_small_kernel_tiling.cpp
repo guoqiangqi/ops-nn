@@ -19,8 +19,6 @@ static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
-static constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
-static constexpr int64_t MERGE_BUF_ALIGN = 32;
 static constexpr int64_t BATCH_LIMIT = 256;
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
@@ -29,59 +27,40 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData->dKernel - 1, inputData->dStride);
     int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
     int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    
+
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
-    
-    int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    // 大 kernel 条件：kv>=128 且非大C（cX*dataSize <= vRegSize/2，与 kernel 侧 isBigC_ 精确互斥）
-    bool useBigKernel = (inputData->cX * baseData.inputBytes <= baseData.vRegSize / 2 &&
-                         kernelVolume >= BIG_KERNEL_THRESHOLD);
-    
-    if (useBigKernel) {
-        splitData.inputBufferSize = kernelVolume * cAligned * baseData.inputBytes;
-        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
-                                   wInputInner * cAligned * baseData.inputBytes;
-        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
-                                     splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        // argmax dense [n][d'][h'][w'][C]，d'/h'/w' 为重算数（NCDHW PStart/PEnd 区间），上界 dInputInner 等
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
-                                     hInputInner * wInputInner * baseData.indexBytes;
 
-        int64_t mergeBufSize = std::max(MERGE_BUF_ALIGN, cAligned * baseData.inputBytes);
-        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeBufSize;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
-                               splitData.outputBufferSize * DOUBLE_BUFFER;
-        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
-    } else {
-        // inputBufferSize：期望（unclamped）口径，上界 (N + (k-1)*dil*2)，覆盖重算数 N' 的 (N'-1)*s + effK
-        // （镜像 NCDHW max_pool3d_grad_small_kernel_tiling.cpp 同款公式）
-        int64_t dInExpect = splitData.dOutputInner +
-                            (inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation * DOUBLE_BUFFER;
-        int64_t hInExpect = splitData.hOutputInner +
-                            (inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation * DOUBLE_BUFFER;
-        int64_t wInExpect = splitData.wOutputInner +
-                            (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation * DOUBLE_BUFFER;
-        splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect *
-                                    wInExpect * cAligned * baseData.inputBytes;
-        // grad 按重算区间加载：[n][d'][h'][w'][cAligned]
-        splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
-                                   wInputInner * cAligned * baseData.inputBytes;
-        splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
-                                     splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-        // argmax dense [n][d'][h'][w'][C]，重算数口径
-        splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
-                                     hInputInner * wInputInner * baseData.indexBytes;
+    // 本 impl 服务小 kernel 模板（isBigKernel 恒 0，kernel 正向恒为整 tile 加载）：
+    // inputBufferSize 必须按整 tile 期望口径，禁止大 kernel 的单窗口公式，
+    // 否则 kv>=128 且非大C 的形状（大 kernel 模板拒绝后兜底到此）buffer 算小，
+    // kernel 正向加载整 tile 时 UB 越界。
+    // inputBufferSize：期望（unclamped）口径，上界 (N + (k-1)*dil*2)，覆盖重算数 N' 的 (N'-1)*s + effK
+    // （镜像 NCDHW max_pool3d_grad_small_kernel_tiling.cpp 同款公式）
+    int64_t dInExpect = splitData.dOutputInner +
+                        (inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation * DOUBLE_BUFFER;
+    int64_t hInExpect = splitData.hOutputInner +
+                        (inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation * DOUBLE_BUFFER;
+    int64_t wInExpect = splitData.wOutputInner +
+                        (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation * DOUBLE_BUFFER;
+    splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect *
+                                wInExpect * cAligned * baseData.inputBytes;
+    // grad 按重算区间加载：[n][d'][h'][w'][cAligned]
+    splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
+                               wInputInner * cAligned * baseData.inputBytes;
+    splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
+                                 splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
+    // argmax dense [n][d'][h'][w'][C]，重算数口径
+    splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
+                                 hInputInner * wInputInner * baseData.indexBytes;
 
-        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
-                               splitData.outputBufferSize * DOUBLE_BUFFER;
-        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+    int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
+    int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
+                           splitData.outputBufferSize * DOUBLE_BUFFER;
+    int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
+    splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
 
-        if (baseData.isPad) {
-            splitData.totalBufferSize += splitData.inputBufferSize;
-        }
+    if (baseData.isPad) {
+        splitData.totalBufferSize += splitData.inputBufferSize;
     }
 }
 
@@ -151,9 +130,6 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
     tilingData->isBigKernel = splitData.isBigKernel;
-    
-    int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-    // 与 DoBufferCalculate 的 useBigKernel 条件保持一致（非大C 且 kv>=128）
     // 联调合一版: isBigKernel 由各 tiling 模板写入 splitData（大kernel=1/兜底=0）,
     // 此处仅拷贝 —— 不再按 kv/C 重算（C-tile 形状会被误判成 small）
 }

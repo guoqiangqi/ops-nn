@@ -18,8 +18,6 @@
 #include "max_pool3d_grad_tiling.h"
 
 namespace optiling {
-static constexpr int64_t KSIZE_THRESHOLD_BIG = 128;
-static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
@@ -51,30 +49,22 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
                                  (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
     splitInfo.outputBufferSize = splitInfo.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
 
-    if (isBigKernel) {
-        int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-        splitInfo.inputBufferSize = kernelVolume * wInputAligned * baseInfo.inputBytes;
-        
-        int64_t forwardSize = splitInfo.inputBufferSize * DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
-        int64_t backwardSize = splitInfo.gradBufferSize * DOUBLE_BUFFER + splitInfo.outputBufferSize * DOUBLE_BUFFER;
-        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitInfo.totalBufferSize = splitInfo.argmaxBufferSize + sharedSize;
-    } else {
-        splitInfo.inputBufferSize = splitInfo.highAxisInner *
-                                    (splitInfo.dOutputInner +
-                                     ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
-                                    (splitInfo.hOutputInner +
-                                     ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-                                    wInputAligned * baseInfo.inputBytes;
-        
-        int64_t forwardSize = splitInfo.inputBufferSize * DOUBLE_BUFFER;
-        int64_t backwardSize = splitInfo.gradBufferSize * DOUBLE_BUFFER + 
-                               splitInfo.outputBufferSize * DOUBLE_BUFFER;
-        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitInfo.totalBufferSize = splitInfo.argmaxBufferSize + sharedSize;
-        if (baseInfo.isPad == 1) {
-            splitInfo.totalBufferSize += splitInfo.inputBufferSize;
-        }
+    // 恒用小 kernel 整 tile 公式：tilingData->isBigKernel 不会被写入（kernel 恒走
+    // 小 kernel 正向整 tile 加载，NCDHW 大 kernel 正向尚未实现），若按大 kernel
+    // 单窗口公式算 inputBufferSize，kernel 正向加载整 tile 时 UB 越界。
+    splitInfo.inputBufferSize = splitInfo.highAxisInner *
+                                (splitInfo.dOutputInner +
+                                 ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
+                                (splitInfo.hOutputInner +
+                                 ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
+                                wInputAligned * baseInfo.inputBytes;
+
+    int64_t forwardSize = splitInfo.inputBufferSize * DOUBLE_BUFFER;
+    int64_t backwardSize = splitInfo.gradBufferSize * DOUBLE_BUFFER + splitInfo.outputBufferSize * DOUBLE_BUFFER;
+    int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
+    splitInfo.totalBufferSize = splitInfo.argmaxBufferSize + sharedSize;
+    if (baseInfo.isPad == 1) {
+        splitInfo.totalBufferSize += splitInfo.inputBufferSize;
     }
 }
 
@@ -109,19 +99,16 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
         return false;
     }
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    
-    // 判断大小 kernel
-    base->isBigKernel = (kv >= KSIZE_THRESHOLD_BIG) ? 1 : 0;
-    
+
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().dOutputInner = 1;
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    
-    OP_LOGI("IsCapable", "kv=%ld, isBigKernel:%ld, totalBufferSize:%ld, availableUb:%ld", kv,
-            base->isBigKernel, base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
+
+    OP_LOGI("IsCapable", "kv=%ld, totalBufferSize:%ld, availableUb:%ld", kv,
+            base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
     return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 

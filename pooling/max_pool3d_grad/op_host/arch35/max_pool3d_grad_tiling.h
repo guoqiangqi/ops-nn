@@ -66,18 +66,16 @@ protected:
 
 class MaxPool3DGradNCDHWTilingHelper : public Pool3DGradNCDHWSmallKernelCommonTiling {
 public:
-    MaxPool3DGradNCDHWTilingHelper(Pool3DGradNCDHWInputInfo* input) 
+    MaxPool3DGradNCDHWTilingHelper(Pool3DGradNCDHWInputInfo* input)
         : Pool3DGradNCDHWSmallKernelCommonTiling(input), inputData(input) {}
 
     ~MaxPool3DGradNCDHWTilingHelper() override = default;
 
     void DoBufferCalculate();
-    
-    int64_t isBigKernel = 0;
-    
+
 protected:
     bool IsMeetUBSize() override;
-    
+
 private:
     Pool3DGradNCDHWInputInfo* inputData;
 };
@@ -106,7 +104,6 @@ public:
     ~MaxPool3DGradNDHWCTilingImpl() override = default;
     void DoBufferCalculate();
     void SetTilingData(gert::TilingContext* context) override;
-    int64_t isBigKernel = 0;
 protected:
     bool IsMeetUBSize() override;
 private:
