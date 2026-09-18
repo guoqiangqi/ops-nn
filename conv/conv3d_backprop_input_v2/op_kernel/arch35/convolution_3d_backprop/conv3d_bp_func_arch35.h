@@ -415,12 +415,17 @@ __aicore__ inline void InitScaleTque(Intf* self)
 #endif
 }
 
-// UB→L1B 场景（ENLARGE/C04）下 L1A 地址由搬运机制固定分配，指定偏移会与其冲突引发 AIC error，
-// 该场景保持主线原始 TPipe 布局，不做 bank 分离编址
+// UB→L1B 场景（ENLARGE/C04）下 L1 布局有固定地址约定，且 AIV/AIC 两侧须对 B1 分配出一致地址，
+// 必须严格保持主线的 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧 A1/bias/scale 分配），
+// 顺序变化会使 AIV 搬运落点与 AIC 读取地址错位，引发精度问题
 template <class Intf>
 __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
                                           uint32_t bMatrixByteSize)
 {
+    self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
+    }
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
@@ -436,10 +441,6 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
             InitBiasTque(self);
         }
         InitScaleTque(self);
-    }
-    self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
     }
 }
 
