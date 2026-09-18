@@ -185,3 +185,13 @@ TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_rej
     Runtime2TestParam param;
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_reject_null_infer_contexts)
+{
+    auto* op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingUpdateGradGammaBeta");
+    ASSERT_NE(op_impl, nullptr);
+    ASSERT_NE(op_impl->infer_shape, nullptr);
+    ASSERT_NE(op_impl->infer_datatype, nullptr);
+    EXPECT_EQ(op_impl->infer_shape(nullptr), ge::GRAPH_FAILED);
+    EXPECT_EQ(op_impl->infer_datatype(nullptr), ge::GRAPH_FAILED);
+}

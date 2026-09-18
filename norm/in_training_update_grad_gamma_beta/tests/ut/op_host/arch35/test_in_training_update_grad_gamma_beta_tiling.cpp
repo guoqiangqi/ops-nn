@@ -9,11 +9,11 @@
  */
 /*!
  * \file test_in_training_update_grad_gamma_beta_tiling.cpp
- * \brief Tiling UT for INTrainingUpdateGradGammaBeta (arch35)。
- *        TilingKey：base 0，group 1，empty 2（GET_TPL_TILING_KEY(isGroup, isEmptyTensor)）。
+ * \brief Tiling UT for INTrainingUpdateGradGammaBeta on Ascend 950.
  */
 
 #include <iostream>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -141,7 +141,7 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, in_training_update_grad_gamma_beta_t
     ASSERT_NE(op_impl->tiling_parse, nullptr);
 }
 
-// ---------------- 正向：三条模板路径 ----------------
+// ---------------- 正向路径 ----------------
 
 // 常规 4 维 NCHW：A 方向分核，R 单轴全驻 -> base
 TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_base_0)
@@ -183,28 +183,28 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_single_n)
     EXPECT_EQ(key, 0U);
 }
 
-// A 用不满核且 R 有并行度（大 N 小 C）-> group
-TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_group_1)
+// 大 N、小输出仍走确定性的逐输出归约，不使用用户 workspace。
+TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_large_n_reduce_0)
 {
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({100000, 8, 1, 1}, key), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 1U);
+    EXPECT_EQ(key, 0U);
 }
 
 // N=0（R=0 且 A 全 >0）-> empty（空集求和，输出全 0）
-TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_empty_2_reduce_empty)
+TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_zero_reduce_empty)
 {
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({0, 64, 1, 1}, key), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 2U);
+    EXPECT_EQ(key, 0U);
 }
 
 // 非规约维为 0 -> empty（输出空张量）
-TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_empty_2_zero_a)
+TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_zero_output_empty)
 {
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({4, 0, 1, 1}, key), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 2U);
+    EXPECT_EQ(key, 0U);
 }
 
 // ---------------- 反向：非法输入必须被校验拒绝 ----------------
@@ -287,4 +287,18 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, reject_origin_format_rank_pairing)
     EXPECT_EQ(
         RunTiling({2, 3, 4, 5, 6}, key, {}, ge::DT_FLOAT, ge::FORMAT_ND, {}, ge::FORMAT_RESERVED, ge::FORMAT_NCHW),
         ge::GRAPH_FAILED);
+}
+
+// 输入元素总数及字节数必须在 signed int64 GM 偏移范围内。
+TEST_F(INTrainingUpdateGradGammaBetaTiling, reject_input_byte_size_overflow)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling({std::numeric_limits<int64_t>::max(), 2, 1, 1}, key), ge::GRAPH_FAILED);
+}
+
+// 非规约维连乘必须执行 checked arithmetic，不能静默回绕。
+TEST_F(INTrainingUpdateGradGammaBetaTiling, reject_output_element_count_overflow)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling({1, std::numeric_limits<int64_t>::max(), 2, 1}, key), ge::GRAPH_FAILED);
 }
