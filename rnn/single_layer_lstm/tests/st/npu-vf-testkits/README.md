@@ -64,8 +64,10 @@ lstm(Tensor input, Tensor[] hx, Tensor[] params, bool has_biases, int num_layers
 门权重补齐、分别拓宽后相加的 bias、多层组合和输出裁剪，支持 FP32/FP16/BF16。
 `SingleLayerLstmSupports` 检查的是整理后的物理张量：FP32 `x`、正尺寸、I/H 对齐到 8、
 单方向及预算可行。逻辑 I/H 单独传给 L0/tiling；层间使用 FP32 保存态。
-B=0 由公共 API 返回空结果，I=0 仍执行递归计算。H=0 在生产 ACLNN 层明确返回
-参数错误，与本轮选定 CUDA VF 的拒绝行为一致；双向和非零 dropout 也明确拒绝。
+B=0/H=0 的正向公共结果为空，I=0 仍执行递归计算。反向 B=0 将参数梯度写零，
+H=0 将非空 dx 写零；I=0 仍计算隐藏状态及参数梯度。双向和非零 dropout 明确拒绝。
+公共输入/输出保持 case dtype，默认训练桥接直接请求七项 FP32 保存状态，
+由生产 ACLNN 处理内部 dtype 转换。CUDA 参考允许 PyTorch ATen 路径并记录实际选择。
 这些行为不在默认 testkit 胶水中实现，也不等于 stock CANN 已包含本候选修改。
 **raw/l0op 诊断路径的通过率不能写成公共 API 的通过率。**
 
@@ -140,7 +142,17 @@ python -m unittest discover -s tests -p test_source_layout.py -v
 与原始 CPU FP64/同 dtype CUDA 参考完全一致。原拒绝回执保留，不作为数值 FAIL。
 精度结果以对应库哈希的严格三方评分为准；执行成功不等于精度 PASS。
 历史候选的 H=0 行仍保留 NOT_SCORED，不能以旧空张量结果替代三方 PASS。
-新候选的 H=0 应由独立拒绝契约测试验收，不计入数值 PASS，不改写旧回执或固定 CSV。
+本次移植候选的 H=0 改为接受，由独立公共 API 正反向用例验收；旧拒绝回执保持历史身份。
 相关 host UT 为 30/30，CPU harness 契约测试为 44/44；二者不是设备精度或性能测试。
 上述历史 forward500 不包含 backward 或性能。新增公共接线 smoke 使用
 `tests/aclnn_public_smoke.py`；它不是完整三方反向精度集，也不覆盖上游 PyTorch dispatch。
+
+## MR 反向修复移植
+
+本次集成基于 MR 分支 `feat/single-layer-lstm` 的 `6d14734c2`，移植 v2 的 mixed-dtype、
+workspace 初始化与空形状修复。已有 v2 `499/500 + stress6 6/6` 不能算作集成候选结果。
+正向 compensated reduction 保留 MR 实现；BF16 overflow prepass 保持删除。
+
+`lstm_train` 必须通过 `grad_seed_dtype=` 或 `NPU_VF_TESTKITS_SEED_DTYPE` 指定行声明类型；
+CPU FP64、同 dtype CUDA、NPU 都先将 CPU FP64 梯度种子量化到该类型，再转成各腿类型。
+没有 autograd graph 时明确报错。独立三方反向评分入口见 `../ttk-helper/README.md`。

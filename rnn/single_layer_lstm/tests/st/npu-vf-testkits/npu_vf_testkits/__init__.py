@@ -35,9 +35,10 @@ retains real forward saved tensors and calls the explicitly selected aclnnLstmBa
 Unsupported public dtype/shape contracts raise errors; there is no diagnostic fallback.
 """
 
-__version__ = "1.1.0"
+__version__ = "1.3.0"
 
-from typing import List, Sequence, Tuple
+import os
+from typing import List, Optional, Sequence, Tuple
 
 import torch
 
@@ -89,30 +90,37 @@ def lstm(
     return torch._VF.lstm(*args)
 
 
-def _grad_seed(like: torch.Tensor, phase: float) -> torch.Tensor:
-    """A deterministic upstream gradient.
+_SEED_DTYPES = {
+    "float16": torch.float16, "bfloat16": torch.bfloat16,
+    "float32": torch.float32, "float64": torch.float64,
+}
+last_grad_seed_dtype: Optional[str] = None
 
-    It must be bit-reproducible across the three legs and across reruns, so it cannot come from the
-    RNG. It also must not be constant: `ones` makes every column of dW the same sum and would hide a
-    column permutation, which is precisely the kind of bug the fused [I+H, 4H] weight invites. A
-    cosine ramp is cheap, sign-varied, and a pure function of (shape, phase).
 
-    THE RAMP IS BUILT IN float64 AND THEN CAST, WHICH IS WHAT MAKES IT THE SAME RAMP ON EVERY LEG.
-    It used to be built at `like.dtype`, so this leg computed `arange * 0.017` and `cos` at the
-    case dtype while the golden did it at float64 and the third party at float32 -- three different
-    upstream gradients, and so three different problems. Measured at n=2048, float16: this leg's
-    seed was 2.6e-2 from the exact ramp where rounding the exact ramp to float16 is 2.4e-4, a
-    factor of 107; bfloat16 was 0.1996 against 1.95e-3. float16's `arange` is not even exact past
-    2048, and the gap grows with the tensor, which is why the gradient ratios grew with T, B and H.
+def _seed_storage_dtype(explicit: Optional[torch.dtype]) -> torch.dtype:
+    """The CSV's declared width, shared by CPU golden, CUDA and NPU."""
+    if explicit is not None:
+        if explicit not in _SEED_DTYPES.values():
+            raise ValueError(f"Unsupported gradient seed dtype: {explicit}")
+        return explicit
+    name = os.environ.get("NPU_VF_TESTKITS_SEED_DTYPE")
+    if name not in _SEED_DTYPES:
+        raise ValueError(
+            "Specify grad_seed_dtype or NPU_VF_TESTKITS_SEED_DTYPE using the row's "
+            "declared floating dtype; inferring it from each leg changes the problem")
+    return _SEED_DTYPES[name]
 
-    Casting to `like.dtype` rather than leaving it wide: this leg can only hold the case dtype, so
-    the upstream gradient in the problem statement has to be the one that dtype can represent --
-    the same treatment x, w and h0 already get, where the case supplies one value and each leg
-    widens it. No threshold is touched by this.
+
+def _grad_seed(like: torch.Tensor, phase: float, storage: torch.dtype) -> torch.Tensor:
+    """CPU FP64 ramp -> row storage dtype -> this leg's dtype/device.
+
+    dL/dy is an input. Quantizing separately at the golden and tested widths
+    would differentiate different functions. CPU ramp construction also avoids
+    differences between device cosine implementations.
     """
-    n = like.numel()
-    ramp = torch.arange(n, dtype=torch.float64) * 0.017 + phase
-    return torch.cos(ramp).to(dtype=like.dtype, device=like.device).reshape(like.shape)
+    ramp = torch.arange(like.numel(), device="cpu", dtype=torch.float64)
+    ramp.mul_(0.017).add_(phase).cos_()
+    return ramp.to(storage).to(device=like.device, dtype=like.dtype).reshape(like.shape)
 
 
 def lstm_train(
@@ -125,6 +133,8 @@ def lstm_train(
     train: bool,
     bidirectional: bool,
     batch_first: bool,
+    *,
+    grad_seed_dtype: Optional[torch.dtype] = None,
 ) -> Tuple[torch.Tensor, ...]:
     """Forward and backward in one call, flattened into one tuple of tensors.
 
@@ -133,9 +143,13 @@ def lstm_train(
     return values slot for slot and needs to know nothing about autograd. The alternative, teaching
     the harness to read `.grad`, would be a change to the harness for one operator.
 
-    The leaves are detached copies made here rather than the caller's tensors, so the gradients are
+    Pass the row's declared dtype through keyword-only grad_seed_dtype or\n    NPU_VF_TESTKITS_SEED_DTYPE, including for a widened FP64 golden leg.\n\n    The leaves are detached copies made here rather than the caller's tensors, so the gradients are
     a function of this call alone and repeated runs cannot accumulate into each other.
     """
+    global last_grad_seed_dtype
+    last_grad_seed_dtype = None
+    storage = _seed_storage_dtype(grad_seed_dtype)
+    last_grad_seed_dtype = str(storage).rsplit(".", 1)[-1]
     x = input.detach().clone().requires_grad_(True)
     hx_leaves = [t.detach().clone().requires_grad_(True) for t in hx]
     p_leaves = [t.detach().clone().requires_grad_(True) for t in params]
@@ -151,7 +165,7 @@ def lstm_train(
     leaves = [x, *hx_leaves, *p_leaves]
     if not any(o.requires_grad for o in outs):
         raise RuntimeError("lstm_train received no autograd graph; refusing fabricated zero gradients")
-    seeds = tuple(_grad_seed(o, phase) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
+    seeds = tuple(_grad_seed(o, phase, storage) for o, phase in zip(outs, (0.0, 1.3, 2.6)))
     grads = torch.autograd.grad(outs, leaves, grad_outputs=seeds)
 
     return (output.detach(), hy.detach(), cy.detach(), *grads)

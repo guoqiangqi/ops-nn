@@ -82,10 +82,14 @@ def test_python_entry_points_take_the_same_arguments():
     `lstm_train` is a plain Python function -- it has no schema of its own to keep it honest, and it
     is the entry point every backward row goes through.
     """
-    expected = [name for name, _ in _arguments(_ours())]
+    expected = [name for name, _ in _arguments(torch.ops.aten.lstm.input._schema)]
 
     for entry in (npu_vf_testkits.lstm, npu_vf_testkits.lstm_train):
-        got = list(inspect.signature(entry).parameters)
+        signature = inspect.signature(entry)
+        got = [p.name for p in signature.parameters.values()
+               if p.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD]
         assert got == expected, (
             f"npu_vf_testkits.{entry.__name__} takes {got}, the operator takes {expected}"
         )
+    seed = inspect.signature(npu_vf_testkits.lstm_train).parameters['grad_seed_dtype']
+    assert seed.kind == inspect.Parameter.KEYWORD_ONLY
