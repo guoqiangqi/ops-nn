@@ -97,8 +97,8 @@ __aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst, const 
  *
  * So: odd polynomial near zero (the result is x*(1 + O(x^2)), so relative precision survives), exp
  * form away from it (no cancellation there -- the answer is not near zero), joined by a Select.
- * Coefficients are the devkit's own minimax set with its 0.55 cutoff: the numerics were already
- * solved there, just not wired to the default. Measured 2 ULP on dav_3510.
+ * The 0.55 cutoff is the devkit's; THE COEFFICIENTS ARE NOT -- see the block inside TanhVec for the
+ * measurement that replaced them and for what that did and did not buy on silicon.
  *
  * ALL SIX TENSORS MUST BE ALLOCATED TO AT LEAST CeilAlign(n, CMP_REPEAT_ELEMS) ELEMENTS. Only the
  * Compares call needs the rounded length, but it reads `t1` and writes `msk` over it, so the
@@ -108,14 +108,50 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
                                const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk,
                                uint32_t n)
 {
-    // --- near zero: tanh(x) = x + x^3 * P(x^2), minimax P (tanh_3510_impl.h's constants) --------
+    /* --- near zero: tanh(x) = x + x^3 * P(x^2), P degree 4 in x^2, minimax in RELATIVE error -----
+     *
+     * NOT tanh_3510_impl.h's SUBSECTION_COMPENSATION set, AND THE REASON IS MEASURED. That set is a
+     * degree-3 minimax in x^2 whose worst RELATIVE error over [0, 0.55] is 1.21e-07 -- 1.02x fp32
+     * eps, so THE FIT ALONE costs up to 2 ULP before a single rounding happens. (Evaluating it in
+     * infinite precision and rounding once still leaves 0.797 rms: the error is the polynomial, not
+     * the arithmetic.) The set below is a fresh minimax fit of the relative error of the WHOLE
+     * expression -- not of P, and not of the absolute error -- carried to degree 4, then refined by
+     * coordinate descent on the fp32 constants against the emulated instruction sequence.
+     *
+     *      |x| in        devkit ULP (rms/max)    this set (rms/max)
+     *      [0.00,0.05)       0.231 / 1              0.039 / 1
+     *      [0.05,0.30)       0.674 / 1              0.109 / 1
+     *      [0.30,0.45)       0.963 / 2              0.186 / 1
+     *      [0.45,0.55)       0.977 / 3              0.279 / 1
+     *      [0.55,9.00)       unchanged -- that is the exp branch, bit-identical either way
+     *      whole range       0.617 / 3              0.282 / 2
+     *
+     * THE GAIN IS NOT AT x -> 0, which is where one expects it. Both sets are max 1 ULP in
+     * [0, 0.05): there the `Add(t2, t2, src)` below returns `x` exactly once x^3*P underflows
+     * against x, whatever the coefficients are. The gain is in [0.30, 0.55) -- an O(1) interval --
+     * where it is 3 ULP -> 1 ULP.
+     *
+     * Degree 4 costs two vector ops (one Adds, one Mul) over degree 3. Degree 5 was measured and
+     * buys nothing (0.1684 vs 0.1706 rms): past degree 4 the fp32 evaluation, not the fit, is the
+     * floor.
+     *
+     * HISTORICAL DONOR EVIDENCE (9773c1745), NOT VALIDATION OF THIS INTEGRATED MR TREE:
+     * WHAT IT BOUGHT ON SILICON, UNDER THE SHIPPING CRITERION, AS A SINGLE-VARIABLE A/B (these
+     * coefficients the only edit, one binary, two cases): idx416 (T5 B15 I79 H229 fp32) went
+     * 2.3591 FAIL -> 1.8238 PASS, its binding slot moving c_n 2.3591 -> 0.9403 so that y (unchanged
+     * at 1.8238) became the row maximum -- reproducing the other branch's number exactly.
+     * AND WHAT IT DID NOT BUY: idx75 (T1 B2 I8192 H8192 fp32) stayed at 12.5288, unchanged to four
+     * decimals, because its deciding element sits where both polynomials round alike. That row is
+     * the K-axis reduction order, not tanh. Do not come back here for it. */
     AscendC::Mul(t1, src, src, n); // t1 = x^2
-    AscendC::Muls(t2, t1, static_cast<float>(0.0157296831), n);
-    AscendC::Adds(t2, t2, static_cast<float>(-0.0523029624), n);
+    AscendC::Muls(t2, t1, static_cast<float>(-0.006274179), n);
+    AscendC::Adds(t2, t2, static_cast<float>(0.021071639), n);
     AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(0.133152977), n);
+    AscendC::Adds(t2, t2, static_cast<float>(-0.0538523), n);
     AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(-0.333327681), n);
+    AscendC::Adds(t2, t2, static_cast<float>(0.13332586), n);
+    AscendC::Mul(t2, t2, t1, n);
+    AscendC::Adds(t2, t2, static_cast<float>(-0.33333316), n);
     AscendC::Mul(t2, t2, t1, n);  // t2 = x^2 * P
     AscendC::Mul(t2, t2, src, n); // t2 = x^3 * P
     AscendC::Add(t2, t2, src, n); // t2 = x + x^3 * P
