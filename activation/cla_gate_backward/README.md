@@ -13,34 +13,35 @@
 
 ## 功能说明
 
-- 算子功能：CLA（Cross-Layer Attention）+ gated SWA 结构的 gate 融合反向。给定输出投影
-  反传到 gate merge 的高精度梯度 `grad_merged`，以及前向保存的两路 Attention 输出
-  （`global_attn`、`local_attn`）和两路 gate logits（`global_gate_logits`、`local_gate_logits`），
-  一次算子下发同时计算：
-
-  1. 两路 Attention 分支的梯度（逐元素，广播乘）；
-  2. 两路 gate logits 的梯度（head_dim 内归约 + sigmoid 导数）。
+- 算子功能：融合算子，实现CLA（Cross-Layer Attention）gate merge的反向梯度计算。输入上游梯度G = ∂L/∂O、两路原始 Attention输出O_g/O_l与两路 gate logits z_g/z_l，一次性计算并返回四个梯度：两路Attention输出梯度（dO_g、dO_l）与两路 gate logits 梯度（dz_g、dz_l）。本接口不做梯度量化：输出保持输入精度（BF16/FP16），不生成FP8梯度。反向算子不接收前向sigmoid中间结果，s_g/s_l由算子内重新计算。
 
 - 计算公式：
 
-  设 `T` 为本 rank token 数，`N` 为 attention head 数，`D` 为 value head dim，$\sigma$ 为 sigmoid 函数。
+  记本rank上token数为T，attention head数为N，value head dim为D。
+
+  **阶段1：Sigmoid重算（算子内重算，FP32域）**
+
+  - 两路head-wise Sigmoid门控及其导数项（z_g、z_l为两路gate logits）：
+
+    $$
+    s\_g = \sigma(z\_g), \qquad s\_l = \sigma(z\_l), \qquad \sigma(x) = \frac{1}{1 + e^{-x}}
+    $$
+
+  **阶段2：Attention输出梯度（逐元素链式法则，s_g/s_l沿D维广播）**
 
   $$
-  s_g=\sigma(z_g),\qquad s_l=\sigma(z_l)
+  dO\_g = G \odot s\_g, \qquad dO\_l = G \odot s\_l
   $$
 
-  $$
-  \frac{\partial L}{\partial O_g}=G\odot s_g,\qquad \frac{\partial L}{\partial O_l}=G\odot s_l
-  $$
+  **阶段3：gate logits梯度（链式法则 + Sigmoid导数，sum_d仅沿head_dim D归约，不跨token或head）**
 
   $$
-  \frac{\partial L}{\partial z_g}=\Bigl(\sum_d G\odot O_g\Bigr)\odot s_g\odot(1-s_g),\qquad
-  \frac{\partial L}{\partial z_l}=\Bigl(\sum_d G\odot O_l\Bigr)\odot s_l\odot(1-s_l)
+  dz\_g = \left( \sum_{d=0}^{D-1} G \odot O\_g \right) \odot s\_g \odot (1 - s\_g), \qquad
+  dz\_l = \left( \sum_{d=0}^{D-1} G \odot O\_l \right) \odot s\_l \odot (1 - s\_l)
   $$
 
-  其中上游梯度 $G=\partial L/\partial O$ 为 `grad_merged`，$z_g$、$z_l$ 为 gate logits，
-  $O_g$、$O_l$ 为两路 Attention 输出；`sum_d` 只沿 head_dim `D` 归约，不能跨 token 或
-  head 归约。
+  - G⊙O_g/G⊙O_l的乘积与沿D的归约均在 FP32域完成（一次pass内完成，无额外内存往返），以降低归约累积误差。
+  - 无除法/指数溢出路径；NaN/Inf 输入按IEEE语义传播（无特殊保护需求）。
 
 ## 参数说明
 
@@ -63,70 +64,70 @@
     <tr>
       <td>grad_merged</td>
       <td>输入</td>
-      <td>输出投影反传到 gate merge 的梯度，即公式中的 <code>G</code>。shape 为 [T, N, D]，需与 global_attn、local_attn 完全相同。支持非连续 Tensor，不支持空 Tensor。</td>
+      <td>输出投影反传到gate merge的梯度，即公式中的G。shape为[T, N, D]。支持非连续Tensor，不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>global_attn</td>
       <td>输入</td>
-      <td>前向 Global/CLA 分支 Attention 输出，即公式中的 <code>O_g</code>。shape 为 [T, N, D]，与 grad_merged 完全相同。支持非连续 Tensor，不支持空 Tensor。</td>
+      <td>前向Global/CLA分支Attention输出，即公式中的O_g。shape与grad_merged一致，为[T, N, D]。数据类型与grad_merged一致。支持非连续Tensor，不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>local_attn</td>
       <td>输入</td>
-      <td>前向 Local/SWA 分支 Attention 输出，即公式中的 <code>O_l</code>。shape 为 [T, N, D]，与 grad_merged 完全相同。支持非连续 Tensor，不支持空 Tensor。</td>
+      <td>前向Local/SWA分支Attention输出，即公式中的O_l。shape与grad_merged一致，为[T, N, D]。数据类型与grad_merged一致。支持非连续Tensor，不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>global_gate_logits</td>
       <td>输入</td>
-      <td>前向 Global gate 的 logits（Sigmoid 前值），即公式中的 <code>z_g</code>。shape 为 [T, N]，其 T、N 与三路 TND 输入前两维一致。支持非连续 Tensor，不支持空 Tensor。</td>
+      <td>前向Global gate的logits，即公式中的z_g。shape为[T, N]，T、N与grad_merged一致。数据类型与grad_merged一致。支持非连续Tensor，不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>local_gate_logits</td>
       <td>输入</td>
-      <td>前向 Local gate 的 logits（Sigmoid 前值），即公式中的 <code>z_l</code>。shape 为 [T, N]，与 global_gate_logits 完全相同。支持非连续 Tensor，不支持空 Tensor。</td>
+      <td>前向Local gate的logits，即公式中的z_l。shape与global_gate_logits一致，为[T, N]。数据类型与grad_merged一致。支持非连续Tensor，不支持空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_global_attn_out</td>
       <td>输出</td>
-      <td>Global Attention 分支梯度，即公式中的 <code>∂L/∂O_g</code>。shape 为 [T, N, D]，与 global_attn 一致。</td>
-      <td>与 global_attn 保持一致</td>
+      <td>Global Attention分支梯度，即公式中的dO_g。shape为[T, N, D]。数据类型与global_attn一致。</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_local_attn_out</td>
       <td>输出</td>
-      <td>Local Attention 分支梯度，即公式中的 <code>∂L/∂O_l</code>。shape 为 [T, N, D]，与 local_attn 一致。</td>
-      <td>与 local_attn 保持一致</td>
+      <td>Local Attention分支梯度，即公式中的dO_l。shape为[T, N, D]。数据类型与local_attn一致。</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_global_gate_logits_out</td>
       <td>输出</td>
-      <td>Global gate logits 梯度，即公式中的 <code>∂L/∂z_g</code>。shape 为 [T, N]，与 global_gate_logits 一致。</td>
-      <td>与 global_gate_logits 保持一致</td>
+      <td>Global gate logits梯度，即公式中的dz_g。shape为[T, N]。数据类型与global_gate_logits一致。</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad_local_gate_logits_out</td>
       <td>输出</td>
-      <td>Local gate logits 梯度，即公式中的 <code>∂L/∂z_l</code>。shape 为 [T, N]，与 local_gate_logits 一致。</td>
-      <td>与 local_gate_logits 保持一致</td>
+      <td>Local gate logits梯度，即公式中的dz_l。shape为[T, N]。数据类型与local_gate_logits一致。</td>
+      <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>input_attn_layout</td>
       <td>可选属性</td>
-      <td>输入 tensor 的排布格式字符串。当前仅支持 "TND"。默认值为 "TND"。</td>
+      <td>输入tensor的排布格式字符串。当前仅支持"TND"。默认值为"TND"。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -134,7 +135,7 @@
 
 ## 约束说明
 
-- `grad_merged`、`global_attn`、`local_attn` 支持三维 `[T, N, D]`，其中 `D` 取值仅支持 128 或 256。
+- `grad_merged`、`global_attn`、`local_attn`支持三维`[T, N, D]`，其中`D`取值仅支持128或256。
 
 ## 调用说明
 
