@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -30,6 +30,11 @@ using ThnnFusedGruCellTilingDataRank4 = ThnnFusedGruCellTilingData<THNN_FUSED_GR
 
 namespace thnn_fused_gru_cell {
 
+// SplitResult / MultiCoreResult 定义于全局 ThnnFusedGruCellOp 命名空间（tiling_struct.h，
+// 命名避开 kernel 编译期 thnn_fused_gru_cell 宏展开），引入本作用域免写全局限定前缀
+using ::ThnnFusedGruCellOp::SplitResult;
+using ::ThnnFusedGruCellOp::MultiCoreResult;
+
 // dtype / format 白名单
 static const std::set<ge::DataType> SUPPORTED_DTYPES = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
 static const std::set<ge::Format> SUPPORTED_FORMATS = {ge::FORMAT_ND};
@@ -53,6 +58,13 @@ constexpr int64_t UB_ALIGN_MASK = ~(UB_ALIGN_BYTES - 1);  // 32B 对齐掩码
 // 故无法在 tiling 阶段区分 strided/contiguous；以数据量阈值代替，对 ≤ 128B 的非 strided
 // 微量场景亦回退（均为 jitter 无受益，不受影响）
 constexpr int64_t LAUNCH_BOUND_BYTES = 160;
+// 小 batch 多核饥饿修复（axis=3 H 维切分）双门槛：
+//   数据门槛：batch × hidden × elemBytes < 此字节数时不触发（每核已 1 tile 的 launch-bound
+//   场景切分只增 tile 数不降相位链地板，无收益；阈值取实测无受益家族上界 4KB）
+constexpr int64_t MIN_HSPLIT_DATA_BYTES = 4096;
+//   段宽门槛：H 切分单 tile 的门控段 DMA 宽度（ceil(hidden/k) × elemBytes）下限，
+//   防止 k 过切使每 tile 固定成本（19 DMA + ~30 屏障相位链）反噬（run-001 round2 教训）
+constexpr int64_t MIN_HSPLIT_TILE_BYTES = 512;
 
 static std::vector<int64_t> ShapeDims(const gert::StorageShape *shape)
 {
@@ -128,13 +140,23 @@ static int64_t DtypeElemBytes(ge::DataType dtype) { return (dtype == ge::DT_FLOA
 // 非 32B 对齐 H 由 kernel 侧行对齐填充（paddedHidden）处理，不再强制退化到形态 A
 // 形态 B 的 aI 上限 ceil(B/coreNum) 保证 totalTiles ≥ coreNum，充分利用多核并行
 // 产出的 axis 已是 RANK=4 maxBroShape 坐标系内的最终值
-static bool FindSplitAxis(const std::vector<int64_t> &maxBroShape, int64_t elemBytes, int64_t ubPerCore,
-                          int64_t paddedHidden, int64_t coreNum, SplitResult &out)
+// 3-buffer pipeline UB budget:
+//   fp32: 3 fp32 TBufs (work0/work1/work2), each tileElems × 4 bytes → 12 bytes/elem
+//   bf16/fp16: 3 fp32 TBufs + 1 T TBuf (cast input), → 14 bytes/elem
+//   bias loaded into same bufs (reused), no separate overhead
+static int64_t PerTileElemBytes(ge::DataType dtype)
 {
-    const int64_t perBufBytes = (ubPerCore / PHYS_NODES) & UB_ALIGN_MASK; // PHYS_NODES=5
-    const int64_t perBufElems = perBufBytes / FP32_BYTES;
+    return (dtype == ge::DT_FLOAT) ? 12 : 14;
+}
+
+static bool FindSplitAxis(const std::vector<int64_t> &maxBroShape, int64_t elemBytes, int64_t ubPerCore,
+                          int64_t paddedHidden, int64_t coreNum, ge::DataType dtype, SplitResult &out)
+{
+    const int64_t perElemBytes = PerTileElemBytes(dtype);
+    const int64_t perBufElems = ubPerCore / perElemBytes;
     if (perBufElems < 1) {
-        OP_LOGE("FindSplitAxis", "perBufElems(%ld) must be >= 1 (ubSize=%ld)", perBufElems, ubPerCore);
+        OP_LOGE("FindSplitAxis", "perBufElems(%ld) must be >= 1 (ubSize=%ld, perElemBytes=%ld)",
+                perBufElems, ubPerCore, perElemBytes);
         return false;
     }
     const int64_t batch = maxBroShape[2];   // batch 维
@@ -181,6 +203,36 @@ static bool FindSplitAxis(const std::vector<int64_t> &maxBroShape, int64_t elemB
         out.aI = 1;
         out.aO = 1;
         out.aITail = 1;
+    }
+    // 小 batch 多核饥饿 override（axis=3 H 维切分）：默认分支链产出后、返回前裁决。
+    // 触发条件（全部满足才覆写，否则保持默认切分逐字节不变）：
+    //   ① totalTiles = ∏_{j<axis} maxBroShape[j] × aO < coreNum（多核饥饿态）
+    //   ② batch × hidden × elemBytes ≥ MIN_HSPLIT_DATA_BYTES（数据量门槛）
+    //   ③ coreNum / batch ≥ 2（整除口径；保证每核至多 1 tile 的切分余量）
+    int64_t totalTiles = 1;
+    for (int64_t j = 0; j < out.axis; j++) {
+        totalTiles *= maxBroShape[j];
+    }
+    totalTiles *= out.aO;
+    if (totalTiles < coreNum && batch * hidden * elemBytes >= MIN_HSPLIT_DATA_BYTES &&
+        coreNum / batch >= 2) {
+        // k 策略：k = min(coreNum/batch, hidden)，收缩至段宽 ≥ MIN_HSPLIT_TILE_BYTES；
+        // k ≥ 2 才覆写（k=1 表示 H 无法既满足段宽又可切，保持默认）
+        int64_t k = coreNum / batch;
+        if (k > hidden) {
+            k = hidden;
+        }
+        while (k > 1 && ((hidden + k - 1) / k) * elemBytes < MIN_HSPLIT_TILE_BYTES) {
+            k -= 1;
+        }
+        if (k >= 2) {
+            const int64_t aIH = (hidden + k - 1) / k; // ceil(hidden/k)
+            out.axis = 3;                             // 单行 H 段 tile（kernel 既有通路）
+            out.aI = (aIH < perBufElems) ? aIH : perBufElems; // 防御性 min（触发数学下恒不生效）
+            out.aO = (hidden + out.aI - 1) / out.aI;
+            out.aITail = hidden - (out.aO - 1) * out.aI;
+            // MultiCoreSplit 后 totalTiles = batch × aO ≤ coreNum（每核 ≤ 1 tile）
+        }
     }
     return true;
 }
@@ -529,6 +581,7 @@ private:
         tiling->multicore.tilesMain = 0;
         tiling->multicore.coresTail = 0;
         tiling->perBufBytes = (static_cast<int64_t>(ubSize_) / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK;
+        tiling->tileElems = 0;
         tiling->paddedHidden = 0;
         return ge::GRAPH_SUCCESS;
     }
@@ -551,14 +604,15 @@ private:
                                       thnn_fused_gru_cell::UB_ALIGN_BYTES) *
                                      thnn_fused_gru_cell::UB_ALIGN_BYTES / elemBytes;
         if (!thnn_fused_gru_cell::FindSplitAxis(maxBroShape_, elemBytes, ubPerCore, paddedHidden,
-                                                 static_cast<int64_t>(coreNum_), tiling->split)) {
+                                                 static_cast<int64_t>(coreNum_), dtype_, tiling->split)) {
             return ge::GRAPH_FAILED;
         }
         if (!thnn_fused_gru_cell::MultiCoreSplit(maxBroShape_, tiling->split, static_cast<int64_t>(coreNum_),
                                                  tiling->multicore)) {
             return ge::GRAPH_FAILED;
         }
-        tiling->perBufBytes = (ubPerCore / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK; // PHYS_NODES=5
+        tiling->perBufBytes = (ubPerCore / PHYS_NODES) & thnn_fused_gru_cell::UB_ALIGN_MASK; // 3 fp32 work bufs
+        tiling->tileElems = ubPerCore / thnn_fused_gru_cell::PerTileElemBytes(dtype_);
         tiling->paddedHidden = paddedHidden;
 
         // 2) rank / maxBroShape（左补 1 至 R=4：(1,1,B,H)）
@@ -662,8 +716,8 @@ ge::graphStatus TilingPrepareForThnnFusedGruCell(gert::TilingParseContext *conte
     auto compileInfo = context->GetCompiledInfo<ThnnFusedGruCellCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    compileInfo->coreNum = Ops::Base::GetAivCoreNum(context);
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     return ge::GRAPH_SUCCESS; // coreNum / ubSize 由 TilingFunc 侧校验非 0
 }

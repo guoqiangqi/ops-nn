@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -15,6 +15,7 @@
 #include <cstdint>
 
 #include "graph/types.h"
+#include "op_common/op_host/util/shape_util.h"
 
 using namespace ge;
 
@@ -31,22 +32,13 @@ constexpr size_t HIDDEN_BIAS_IDX = 4U;
 constexpr size_t HY_IDX = 0U;
 constexpr size_t STORAGE_IDX = 1U;
 
-bool IsUnknownRank(const gert::Shape *shape)
-{
-    return shape != nullptr && shape->GetDimNum() == 1 && shape->GetDim(0) == ge::UNKNOWN_DIM_NUM;
-}
+// 未知 rank 判定/传播统一使用 Ops::Base::IsUnknownRank / SetUnknownRank（shape_util.h）
 
 // 已知维度值 >= 0，-1 表示未知维
 bool IsKnownDim(int64_t dim) { return dim >= 0; }
 
 // 维度相等或任一侧为未知（-1）即兼容
 bool DimsCompatible(int64_t lhs, int64_t rhs) { return lhs == rhs || !IsKnownDim(lhs) || !IsKnownDim(rhs); }
-
-void SetUnknownRank(gert::Shape *shape)
-{
-    shape->SetDimNum(1);
-    shape->SetDim(0, ge::UNKNOWN_DIM_NUM);
-}
 
 } // namespace
 
@@ -72,9 +64,9 @@ static ge::graphStatus InferShapeForThnnFusedGruCell(gert::InferShapeContext *co
     }
 
     // 未知 rank 的 hx 无法锚定：两输出传播 UNKNOWN_RANK
-    if (IsUnknownRank(hx)) {
-        SetUnknownRank(hy);
-        SetUnknownRank(storage);
+    if (Ops::Base::IsUnknownRank(*hx)) {
+        Ops::Base::SetUnknownRank(*hy);
+        Ops::Base::SetUnknownRank(*storage);
         return GRAPH_SUCCESS;
     }
 
@@ -87,7 +79,7 @@ static ge::graphStatus InferShapeForThnnFusedGruCell(gert::InferShapeContext *co
 
     // gate 输入 rank 已知时必须为 2
     for (const gert::Shape *gates : {inputGates, hiddenGates}) {
-        if (IsUnknownRank(gates)) {
+        if (Ops::Base::IsUnknownRank(*gates)) {
             continue;
         }
         if (gates->GetDimNum() != 2U) {
@@ -96,7 +88,7 @@ static ge::graphStatus InferShapeForThnnFusedGruCell(gert::InferShapeContext *co
     }
 
     // hidden_gates.shape == input_gates.shape，未知维自由消解
-    if (!IsUnknownRank(inputGates) && !IsUnknownRank(hiddenGates)) {
+    if (!Ops::Base::IsUnknownRank(*inputGates) && !Ops::Base::IsUnknownRank(*hiddenGates)) {
         for (size_t i = 0; i < 2U; ++i) {
             if (!DimsCompatible(inputGates->GetDim(i), hiddenGates->GetDim(i))) {
                 return GRAPH_FAILED;
@@ -105,7 +97,7 @@ static ge::graphStatus InferShapeForThnnFusedGruCell(gert::InferShapeContext *co
     }
 
     for (const gert::Shape *gates : {inputGates, hiddenGates}) {
-        if (IsUnknownRank(gates)) {
+        if (Ops::Base::IsUnknownRank(*gates)) {
             continue;
         }
         // batch 维一致
@@ -122,7 +114,7 @@ static ge::graphStatus InferShapeForThnnFusedGruCell(gert::InferShapeContext *co
 
     // 在位 bias 为 rank-1 且 numel == 3H（nullptr = 未连接的可选输入，跳过校验）
     for (const gert::Shape *bias : {inputBias, hiddenBias}) {
-        if (bias == nullptr || IsUnknownRank(bias)) {
+        if (bias == nullptr || Ops::Base::IsUnknownRank(*bias)) {
             continue;
         }
         if (bias->GetDimNum() != 1U) {
