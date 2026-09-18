@@ -133,7 +133,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> Forward(
         for (size_t slot = 0; slot < saved.size(); ++slot) {
             std::vector<at::Tensor> planes;
             for (int64_t i = 0; i < layers * directions; ++i)
-                planes.push_back(at::empty({t, b, h}, input.options()));
+                // Request the public FP32 cache contract directly from ACLNN.
+                planes.push_back(at::empty({t, b, h}, input.options().dtype(at::kFloat)));
             saved[slot] = state->DescribeList(planes);
             if (retained) (*retained)[slot] = planes;
         }

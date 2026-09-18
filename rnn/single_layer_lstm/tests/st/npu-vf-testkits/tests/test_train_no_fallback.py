@@ -17,7 +17,8 @@ class TrainNoFallbackTests(unittest.TestCase):
             outputs=(torch.zeros(3,1,h),*hx)
             with self.subTest(hidden=h),patch.object(kit,'lstm',return_value=outputs):
                 with self.assertRaisesRegex(RuntimeError,'refusing fabricated zero gradients'):
-                    kit.lstm_train(x,hx,params,True,1,0.,True,False,False)
+                    kit.lstm_train(x,hx,params,True,1,0.,True,False,False,
+                                   grad_seed_dtype=torch.float32)
 
 if __name__=='__main__':
     unittest.main()

@@ -20,7 +20,7 @@ from wheel.bdist_wheel import bdist_wheel
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 PACKAGE_NAME = "npu_vf_testkits"
-VERSION = "1.0.0"
+VERSION = "1.3.0"
 DESCRIPTION = "VF-compatible Ascend ST with a default public ACLNN execution path"
 
 

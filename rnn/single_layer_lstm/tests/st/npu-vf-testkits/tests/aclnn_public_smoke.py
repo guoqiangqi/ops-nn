@@ -14,7 +14,7 @@ import torch
 import torch_npu
 
 parser=argparse.ArgumentParser()
-parser.add_argument('--mode',choices=['forward','backward','train_wrapper','h0','narrow_backward_error','double_backward_error'],required=True)
+parser.add_argument('--mode',choices=['forward','backward','train_wrapper','h0','double_backward_error'],required=True)
 parser.add_argument('--dtype',choices=['float32','float16','bfloat16'],default='float32')
 parser.add_argument('--batch-first',action='store_true')
 parser.add_argument('--seed-output',choices=['all','y','hn','cn'],default='all')
@@ -42,10 +42,11 @@ def draw(shape):
 raw=[draw((B,T,I) if args.batch_first else (T,B,I)),draw((L,B,H)),draw((L,B,H))]
 for l in range(L):
     raw.extend([draw((4*H,I if l==0 else H)),draw((4*H,H)),draw((4*H,)),draw((4*H,))])
-needs_grad=args.mode in ['backward','train_wrapper','narrow_backward_error','double_backward_error']
+needs_grad=args.mode in ['backward','train_wrapper','h0','double_backward_error']
 xs=[t.npu().detach().requires_grad_(needs_grad) for t in raw]
 def invoke(fn,values):
-    return fn(values[0],values[1:3],values[3:],True,L,0.,True,False,args.batch_first)
+    kwargs={'grad_seed_dtype':dt} if fn is kit.lstm_train else {}
+    return fn(values[0],values[1:3],values[3:],True,L,0.,True,False,args.batch_first,**kwargs)
 def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 record=dict(mode=args.mode,dtype=args.dtype,batch_first=args.batch_first,layers=L,
     worker_sha256=sha(__file__),
@@ -57,8 +58,6 @@ record=dict(mode=args.mode,dtype=args.dtype,batch_first=args.batch_first,layers=
 try:
     out=invoke(kit.lstm,xs)
     torch.npu.synchronize()
-    if args.mode=='h0':
-        raise AssertionError('H=0 must raise, never return empty success')
     cpu=[t.double().detach().requires_grad_(needs_grad) for t in raw]
     gold=invoke(torch._VF.lstm,cpu)
     targets=list(out); expected=list(gold)
@@ -68,7 +67,7 @@ try:
         selected=list(range(3)) if args.seed_output=='all' else [['y','hn','cn'].index(args.seed_output)]
         if args.mode=='train_wrapper':
             assert args.seed_output=='all'
-            seeds=[kit._grad_seed(out[k],phase).detach().cpu() for k,phase in enumerate((0.,1.3,2.6))]
+            seeds=[kit._grad_seed(out[k],phase,dt).detach().cpu() for k,phase in enumerate((0.,1.3,2.6))]
             combined=invoke(kit.lstm_train,xs)
             targets=list(combined[:3])
             gradients=combined[3:]
@@ -77,7 +76,7 @@ try:
             gradients=torch.autograd.grad([out[k] for k in selected],xs,
                 grad_outputs=[s.npu() for s in seeds],create_graph=args.mode=='double_backward_error')
         torch.npu.synchronize()
-        if args.mode in ['narrow_backward_error','double_backward_error']:
+        if args.mode=='double_backward_error':
             raise AssertionError('Expected explicit unsupported error, but backward returned')
         golden_grad=torch.autograd.grad([gold[k] for k in selected],cpu,
             grad_outputs=[s.double() for s in seeds])
@@ -89,16 +88,12 @@ try:
         assert actual.dtype==dt and actual.shape==want.shape
         value=actual.detach().cpu().double()
         assert torch.isfinite(value).all() and torch.isfinite(want).all()
-        record['max_abs'].append(float((value-want.detach()).abs().max()))
+        record['max_abs'].append(float((value-want.detach()).abs().max()) if value.numel() else 0.0)
         torch.testing.assert_close(value,want.detach(),rtol=rtol,atol=atol)
     record['status']='SMOKE_PASS'
 except RuntimeError as exc:
     message=str(exc)
-    if args.mode=='h0':
-        assert record['stage']=='forward' and 'aclnnLSTMGetWorkspaceSize failed, status=161002' in message,message
-    elif args.mode=='narrow_backward_error':
-        assert record['stage']=='backward' and 'aclnnLstmBackwardGetWorkspaceSize failed' in message,message
-    elif args.mode=='double_backward_error':
+    if args.mode=='double_backward_error':
         assert 'does not implement double backward' in message,message
     else:
         raise
