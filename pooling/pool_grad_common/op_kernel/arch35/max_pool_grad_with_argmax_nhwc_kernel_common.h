@@ -20,225 +20,17 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "max_pool_grad_with_argmax_base_common.h"
+#include "pool_utils/arch35/index/pool_grad_nhwc_scatter_index.h"
 
 namespace MaxPoolGradWithArgmaxNHWCNameSpace {
-// preg输入为T2 输出为T1
-template <typename T, const uint32_t IS_MUL_C = 0>
-__aicore__ inline void IndexConvNhwc(Reg::RegTensor<T>& argmaxReg, Reg::RegTensor<int32_t>& hIndexReg,
-                                     Reg::RegTensor<int32_t>& wIndexReg, Reg::RegTensor<T>& wOutputConstReg,
-                                     int64_t curHIndex, int64_t curWIndex, int32_t wOutputActual,
-                                     int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t cOutputActual)
-{
-    AscendC::Reg::RegTensor<T> hTmpIndexReg;
-    AscendC::Reg::RegTensor<T> wTmpIndexReg;
-    AscendC::Reg::RegTensor<T> tmpReg;
-    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+using PoolUtils::Index::DoMulCNhwc;
+using PoolUtils::Index::DoSingleCNhwc;
+using PoolUtils::Index::Gen3DIndexOneNhwc;
+using PoolUtils::Index::GenInitial3DIndicesNhwc;
+using PoolUtils::Index::IndexConvNhwc;
 
-    AscendC::Reg::Div(hTmpIndexReg, argmaxReg, wOutputConstReg, allMask);
-    if constexpr (std::is_same<T, int64_t>::value) {
-        AscendC::Reg::Adds(tmpReg, hTmpIndexReg, T(-curHIndex), allMask);
-        AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(hIndexReg, tmpReg, allMask);
-        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)hIndexReg, (AscendC::Reg::RegTensor<int64_t>&)hIndexReg);
-    } else {
-        AscendC::Reg::Adds(hIndexReg, hTmpIndexReg, T(-curHIndex), allMask);
-    }
-
-    AscendC::Reg::Mul(wTmpIndexReg, hTmpIndexReg, wOutputConstReg, allMask);
-    AscendC::Reg::Sub(wTmpIndexReg, argmaxReg, wTmpIndexReg, allMask);
-    if constexpr (std::is_same<T, int64_t>::value) {
-        AscendC::Reg::Adds(tmpReg, wTmpIndexReg, T(-curWIndex), allMask);
-        AscendC::Reg::Cast<int32_t, int64_t, castTraitI64I32>(wIndexReg, tmpReg, allMask);
-        AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)wIndexReg, (AscendC::Reg::RegTensor<int64_t>&)wIndexReg);
-    } else {
-        AscendC::Reg::Adds(wIndexReg, wTmpIndexReg, T(-curWIndex), allMask);
-    }
-
-    AscendC::Reg::Muls((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, hIndexReg, wOutputActual, allMaskU32);
-    AscendC::Reg::Add((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                      wIndexReg,
-                      allMaskU32); // H + W
-
-    AscendC::Reg::Muls((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                       cOutputAligned, allMaskU32);
-    AscendC::Reg::RegTensor<int32_t> cIncReg;
-    AscendC::Reg::Arange(cIncReg, (cOffset));
-    if constexpr (IS_MUL_C == 1) {
-        AscendC::Reg::RegTensor<int32_t> constReg;
-        AscendC::Reg::Duplicate(constReg, cOutputActual);
-        AscendC::Reg::RegTensor<int32_t> tmpReg;
-        AscendC::Reg::Div(tmpReg, cIncReg, constReg, allMaskU32);
-        AscendC::Reg::Mul(tmpReg, tmpReg, constReg, allMaskU32);
-        AscendC::Reg::Sub(cIncReg, cIncReg, tmpReg, allMaskU32);
-    }
-
-    AscendC::Reg::Add((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                      cIncReg,
-                      allMaskU32); // H + W + C
-    AscendC::Reg::Adds((AscendC::Reg::RegTensor<int32_t>&)argmaxReg, (AscendC::Reg::RegTensor<int32_t>&)argmaxReg,
-                       nOffset,
-                       allMaskU32); // H + W + C + N
-}
-
-template <typename T>
-__aicore__ inline void TransHWC2HW(Reg::RegTensor<T>& argmaxReg, int32_t cOutputActual)
-{
-    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::RegTensor<T> constReg;
-    AscendC::Reg::Duplicate(constReg, cOutputActual);
-    AscendC::Reg::Div(argmaxReg, argmaxReg, constReg, allMask);
-}
-
-template <typename T1, typename T2, typename T3>
-__aicore__ inline void GetContinuousInput(Reg::RegTensor<T3>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
-                                          __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-                                          uint32_t argmaxOffset)
-{
-    if constexpr (std::negation<std::is_same<T1, float>>::value) { // T1为16位的话
-        AscendC::Reg::RegTensor<T1> gradRegT1;
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-        AscendC::Reg::DataCopy(gradRegT1, gradAddr + argmaxOffset);
-        AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
-                             (AscendC::Reg::RegTensor<uint16_t>&)gradRegT1);
-        AscendC::Reg::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
-    } else {
-        AscendC::Reg::DataCopy(gradReg, gradAddr + argmaxOffset);
-    }
-
-    if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int32_t>::value) {
-        AscendC::Reg::DataCopy(argmaxReg, argmaxAddr + argmaxOffset);
-    } else if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
-        AscendC::Reg::RegTensor<T2, AscendC::Reg::RegTraitNumTwo> argmaxRegTwo;
-        AscendC::Reg::DataCopy(argmaxRegTwo, argmaxAddr + argmaxOffset);
-        argmaxReg = (AscendC::Reg::RegTensor<T3>&)argmaxRegTwo.reg[0];
-    } else if constexpr (std::is_same<T3, int64_t>::value && std::is_same<T2, int64_t>::value) {
-        AscendC::Reg::DataCopy(argmaxReg, argmaxAddr + argmaxOffset);
-    }
-}
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void DoSingleCNhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                     __local_mem__ T2* argmaxAddr, uint32_t argmaxOffset, uint32_t argmaxMaskCount,
-                                     int64_t curHIndex, int64_t curWIndex, int32_t wOutputActual,
-                                     int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t cOutputActual,
-                                     int32_t cOutput, Reg::RegTensor<int32_t>& zeroConstReg,
-                                     Reg::RegTensor<int32_t>& wMaxReg, Reg::RegTensor<int32_t>& hMaxReg,
-                                     Reg::RegTensor<T3>& wOutputConstReg)
-{
-    AscendC::Reg::RegTensor<computeType> gradReg;
-    AscendC::Reg::RegTensor<T3> argmaxReg;
-
-    GetContinuousInput(argmaxReg, gradReg, gradAddr, argmaxAddr, argmaxOffset);
-    if constexpr (VER == VER_NORMAL) {
-        TransHWC2HW<T3>(argmaxReg, cOutput);
-    }
-    AscendC::Reg::RegTensor<int32_t> hIndexReg;
-    AscendC::Reg::RegTensor<int32_t> wIndexReg;
-    IndexConvNhwc<T3, 0>(argmaxReg, hIndexReg, wIndexReg, wOutputConstReg, curHIndex, curWIndex, wOutputActual,
-                         cOutputAligned, cOffset, nOffset, cOutputActual);
-    uint32_t argmaxMask = argmaxMaskCount;
-    AscendC::Reg::MaskReg pregArgmax = AscendC::Reg::UpdateMask<int32_t>(argmaxMask);
-    if constexpr (IS_CHECK_RANGE == 1) {
-        FilterMask(pregArgmax, hIndexReg, wIndexReg, zeroConstReg, wMaxReg, hMaxReg);
-    }
-
-    GradientAcc<T3>(yAddr, gradReg, argmaxReg, pregArgmax);
-}
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void DoMulCNhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                  __local_mem__ T2* argmaxAddr, Reg::RegTensor<uint32_t>& parallelRegIndex,
-                                  uint32_t argmaxMaskCount, int64_t curHIndex, int64_t curWIndex, int32_t wOutputActual,
-                                  int32_t hOutputActual, int32_t cOutputAligned, int32_t cOffset, int32_t nOffset,
-                                  int32_t cOutputActual, Reg::RegTensor<T3>& wOutputConstReg)
-{
-    AscendC::Reg::RegTensor<computeType> gradReg;
-    AscendC::Reg::RegTensor<T3> argmaxReg;
-    // 相对索引
-
-    uint32_t maskT1 = argmaxMaskCount;
-    uint32_t maskT2 = argmaxMaskCount;
-    AscendC::Reg::MaskReg pregT1 = AscendC::Reg::UpdateMask<T1>(maskT1);
-    AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2, T3>(maskT2);
-
-    GetConCurrentInput<T1, T2, T3>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2);
-    if constexpr (VER == VER_NORMAL) {
-        TransHWC2HW<T3>(argmaxReg, cOutputActual);
-    }
-    AscendC::Reg::RegTensor<int32_t> hIndexReg;
-    AscendC::Reg::RegTensor<int32_t> wIndexReg;
-    IndexConvNhwc<T3, 1>(argmaxReg, hIndexReg, wIndexReg, wOutputConstReg, curHIndex, curWIndex, wOutputActual,
-                         cOutputAligned, cOffset, nOffset, cOutputActual);
-    uint32_t argmaxMask = argmaxMaskCount;
-    AscendC::Reg::MaskReg pregArgmax = AscendC::Reg::UpdateMask<int32_t>(argmaxMask);
-    if constexpr (IS_CHECK_RANGE == 1) {
-        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-        AscendC::Reg::RegTensor<int32_t> wMaxReg;
-        AscendC::Reg::RegTensor<int32_t> hMaxReg;
-        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-        FilterMask(pregArgmax, hIndexReg, wIndexReg, zeroConstReg, wMaxReg, hMaxReg);
-    }
-
-    GradientAcc<T3>(yAddr, gradReg, argmaxReg, pregArgmax);
-}
-
-template <typename T>
-__aicore__ inline void GenInitial3DIndices(Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
-                                           int64_t colNum, int64_t fullBatchColNum, int64_t cOutputActual,
-                                           int64_t cOutputAligned)
-{
-    AscendC::Reg::Arange(indexReg, 0);
-    AscendC::Reg::RegTensor<T> segmentScalarReg;
-    AscendC::Reg::RegTensor<T> segmentIncReg;
-    AscendC::Reg::RegTensor<T> segmentScalarReg2;
-    AscendC::Reg::RegTensor<T> segmentIncReg2;
-    AscendC::Reg::RegTensor<T> constReg;
-    AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Duplicate(constReg, T(fullBatchColNum * cOutputActual));
-
-    AscendC::Reg::Div(segmentScalarReg, indexReg, constReg, preg);
-
-    AscendC::Reg::Muls(segmentIncReg, segmentScalarReg, T(fullBatchColNum * cOutputActual), preg);
-    AscendC::Reg::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
-
-    AscendC::Reg::Muls(segmentScalarReg, segmentScalarReg, T(rowGenRate * colNum * cOutputAligned), preg);
-
-    AscendC::Reg::Duplicate(constReg, T(cOutputActual));
-    AscendC::Reg::Div(segmentScalarReg2, segmentIncReg, constReg, preg);
-
-    AscendC::Reg::Muls(segmentIncReg2, segmentScalarReg2, T(cOutputActual), preg);
-    AscendC::Reg::Sub(segmentIncReg2, segmentIncReg, segmentIncReg2, preg);
-
-    AscendC::Reg::Muls(segmentScalarReg2, segmentScalarReg2, T(colGenRate * cOutputAligned), preg);
-
-    AscendC::Reg::Add(indexReg, segmentIncReg2, segmentScalarReg2, preg);
-    AscendC::Reg::Add(indexReg, indexReg, segmentScalarReg, preg);
-}
-
-template <typename T>
-__aicore__ inline void Gen3DIndexOne(Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNum,
-                                     int64_t cOutputActual, int64_t cOutputAligned)
-{
-    AscendC::Reg::Arange(indexReg, 0);
-    AscendC::Reg::RegTensor<T> segmentScalarReg;
-    AscendC::Reg::RegTensor<T> segmentIncReg;
-    AscendC::Reg::RegTensor<T> constReg;
-    AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Duplicate(constReg, T(cOutputActual));
-
-    AscendC::Reg::Div(segmentScalarReg, indexReg, constReg, preg);
-
-    AscendC::Reg::Muls(segmentIncReg, segmentScalarReg, T(cOutputActual), preg);
-    AscendC::Reg::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
-
-    AscendC::Reg::Muls(segmentScalarReg, segmentScalarReg, T(rowGenRate * colNum * cOutputAligned), preg);
-    AscendC::Reg::Add(indexReg, segmentScalarReg, segmentIncReg, preg);
-}
-
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0, int32_t VER = 0>
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0, int32_t VER = 0,
+          typename DerivedT = void>
 class MaxPoolGradWithArgmaxKernelNHWCBase {
 public:
     __aicore__ inline MaxPoolGradWithArgmaxKernelNHWCBase(void){};
@@ -251,6 +43,12 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void CopyOut();
+    // 公共生命周期流程 (CRTP 模板方法): 派生类通过继承获得 Compute/ProcessPerLoop/Process,
+    // 并提供同签名入口 ConCProcVF<IS_OVERLAP>(yAddr, gradAddr, argmaxAddr, helpAddr)。
+    // Compute 内经 static_cast<DerivedT*> 编译期派发到派生类实现, 无虚函数开销。
+    __aicore__ inline void Compute();
+    __aicore__ inline void ProcessPerLoop();
+    __aicore__ inline void Process();
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
@@ -331,6 +129,103 @@ public:
     int64_t wProBatchSize_ = 1;
     int64_t curHProBatchSize_ = 1;
     int64_t curWProBatchSize_ = 1;
+
+    bool isOverlap_ = false;
+
+    /*
+     * 功能：NHWC merge-HWC 系 kernel（int32 / int64 两个 argmax 变体）ConCProcVF 的公共入口参数。
+     * 说明：两个变体的参数推导段原先逐行重复，此处收编为唯一实现；
+     *       字段顺序与原赋值顺序一致，取值、类型与截断行为保持不变。
+     */
+    struct MergeHwcProcParams {
+        uint16_t nOutputActual;
+        int64_t hOutputActual;
+        int64_t wOutputActual;
+
+        int64_t curHIndex;
+        int64_t curWIndex;
+
+        uint16_t hArgmaxActual;
+        uint16_t wArgmaxActual;
+        uint16_t cOutputActual;
+        uint16_t cOutputAligned;
+
+        uint16_t computeSizeT2;
+        uint16_t concurrencyCount;
+
+        uint16_t hProBatchSize;
+        uint16_t wProBatchSize;
+
+        int64_t wOutput;
+
+        uint32_t wFullBatchCount;
+        uint16_t hFullBatchCount;
+        uint16_t wRemainTail;
+
+        uint16_t hConcurrentCount;
+
+        uint16_t blockConcurrentCount;
+        uint16_t hRemain;
+
+        uint16_t hRemainBatchCount;
+        uint16_t hRemainTail;
+
+        uint32_t mask0;
+        uint32_t mask1;
+        uint32_t mask2;
+        uint32_t mask3;
+        uint32_t mask4;
+        uint32_t mask5;
+    };
+
+    /*
+     * 功能：推导 merge-HWC 变体 ConCProcVF 的公共入口参数。
+     * 说明：内容与原两处内联推导逐行等价，仅收编为唯一实现，不改变任何取值与计算顺序。
+     *       argmax 下标类型（int32/int64）差异仍由各变体模板参数 T2 决定。
+     */
+    template <typename ArgmaxT>
+    __aicore__ inline void PrepareMergeHwcProcParams(MergeHwcProcParams& p) const
+    {
+        p.nOutputActual = static_cast<uint16_t>(nOutputActual_);
+        p.hOutputActual = hOutputActual_;
+        p.wOutputActual = wOutputActual_;
+
+        p.curHIndex = hAxisIndex_ * hOutputInner_;
+        p.curWIndex = wAxisIndex_ * wOutputInner_;
+
+        p.hArgmaxActual = hArgmaxActual_;
+        p.wArgmaxActual = wArgmaxActual_;
+        p.cOutputActual = cOutputActual_;
+        p.cOutputAligned = cOutputAligned_;
+
+        p.computeSizeT2 = V_REG_SIZE / sizeof(ArgmaxT);
+        p.concurrencyCount = p.computeSizeT2 / p.cOutputActual;
+
+        p.hProBatchSize = curHProBatchSize_;
+        p.wProBatchSize = curWProBatchSize_;
+
+        p.wOutput = wOutput_;
+
+        p.wFullBatchCount = p.wArgmaxActual / p.wProBatchSize;
+        p.hFullBatchCount = p.hArgmaxActual / p.hProBatchSize;
+        p.wRemainTail = p.wArgmaxActual % p.wProBatchSize;
+
+        p.hConcurrentCount = p.concurrencyCount / p.wFullBatchCount;
+
+        p.blockConcurrentCount = p.hFullBatchCount / p.hConcurrentCount;
+        p.hRemain = p.hArgmaxActual - p.blockConcurrentCount * p.hConcurrentCount * p.hProBatchSize;
+
+        p.hRemainBatchCount = p.hRemain / p.hProBatchSize;
+        p.hRemainTail = p.hRemain - p.hRemainBatchCount * p.hProBatchSize;
+
+        p.mask0 = p.wFullBatchCount * p.hConcurrentCount * p.cOutputActual;
+        p.mask1 = 1 * p.hConcurrentCount * p.cOutputActual;
+        p.mask2 = p.wFullBatchCount * p.hRemainBatchCount * p.cOutputActual;
+        p.mask3 = 1 * p.hRemainBatchCount * p.cOutputActual;
+        p.mask4 = p.wFullBatchCount * p.cOutputActual;
+        p.mask5 = 1 * p.cOutputActual;
+    }
+
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
 
@@ -340,8 +235,8 @@ public:
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
 };
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ParseTilingData(
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ParseTilingData(
     const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData& tilingData)
 {
     hArgmax_ = tilingData.hArgmax;
@@ -388,10 +283,11 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     wProBatchSize_ = tilingData.wProBatchSize;
     curHProBatchSize_ = hProBatchSize_;
     curWProBatchSize_ = wProBatchSize_;
+    isOverlap_ = ((kernelH_ - 1) * dilationH_ + 1 > strideH_) || ((kernelW_ - 1) * dilationW_ + 1 > strideW_);
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::Init(
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::Init(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
     const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData& tilingData)
 {
@@ -416,8 +312,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ScalarCompute(
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ScalarCompute(
     int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
@@ -453,8 +349,9 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     cAxisArgmaxOffset_ = cAxisIndex_ * cOutputInner_;
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ProcessNoArgmaxBlock()
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void
+MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ProcessNoArgmaxBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / sizeof(T1);
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
@@ -464,8 +361,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     return;
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::CopyIn()
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::CopyIn()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
@@ -510,8 +407,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     argmaxQue_.EnQue(argmaxLocal);
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::CopyOut()
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
 
@@ -539,6 +436,64 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::Compute()
+{
+    uint32_t calCount = outputBufferSize_ / sizeof(computeType);
+    LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
+    Duplicate(yLocal, computeType(0), calCount);
+
+    LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
+    LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
+
+    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
+    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+
+    LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
+    __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+
+    if (isOverlap_) {
+        static_cast<DerivedT*>(this)->template ConCProcVF<true>(yAddr, gradAddr, argmaxAddr, helpAddr);
+    } else {
+        static_cast<DerivedT*>(this)->template ConCProcVF<false>(yAddr, gradAddr, argmaxAddr, helpAddr);
+    }
+
+    if constexpr (std::negation<std::is_same<T1, float>>::value) {
+        Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
+    }
+
+    outputQue_.EnQue(yLocal);
+    gradQue_.FreeTensor(gradLocal);
+    argmaxQue_.FreeTensor(argmaxLocal);
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ProcessPerLoop()
+{
+    if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0) {
+        ProcessNoArgmaxBlock(); // ceilMode为false时，最后的尾块可能是这种情况
+        return;
+    }
+
+    CopyIn();
+    Compute();
+    CopyOut();
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::Process()
+{
+    if (blockIdx_ >= usedCoreNum_) {
+        return;
+    }
+
+    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
+        ScalarCompute(loopNum);
+        ProcessPerLoop();
+    }
 }
 } // namespace MaxPoolGradWithArgmaxNHWCNameSpace
 #endif // MAX_POOL_GRAD_WITH_ARGMAX__NHWC_KERNEL_H_

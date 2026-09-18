@@ -55,6 +55,12 @@
     out = (x1@x2 + bias) * x2Scale * x1Scale
     $$
 
+    - 有x1Scale，bias FLOAT32
+
+    $$
+    out = x1@x2 * x2Scale * x1Scale + bias
+    $$
+
     </details>
     <!-- end id7 -->
 
@@ -394,6 +400,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     - 上表数据类型列中的角标“3”代表该系列不支持的数据类型。
     - x2支持最后两根轴转置情况下的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)，其他场景的[非连续的Tensor](../../../docs/zh/context/non_contiguous_tensor.md)不支持。
     - 支持groupSize传非0。
+    - 全量化场景下，当输入x1的m为0或x2的n为0时，输出为空Tensor。
     </details>
     <!-- end id18 -->
 
@@ -429,7 +436,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的shape不满足校验条件。</td>
     </tr>
     <tr>
-      <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor。</td>
+      <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor，且不属于上述支持的空Tensor场景。</td>
     </tr>
     <tr>
         <td>输入的yScale、x1Offset和yOffset不是nullptr并且不是空tensor。</td>
@@ -530,11 +537,11 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
   - 输入和输出支持以下数据类型组合：
 
-    | x1   | x2   | x1Scale | x2Scale      | x2Offset      | bias       | out     |
-    | ---- | ---- | ------- | ------------ | ------------- | ---------- | ------- |
-    | INT8 | INT8 | null    | UINT64/INT64 | null          | null/INT32 | FLOAT16 |
-    | INT8 | INT8 | null    | UINT64/INT64 | null/FLOAT32  | null/INT32 | INT8    |
-    | INT8 | INT8 | FLOAT   | FLOAT        | null          | null/INT32 | FLOAT16 |
+    | x1   | x2   | x1Scale | x2Scale      | x2Offset      | bias               | out     |
+    | ---- | ---- | ------- | ------------ | ------------- | ------------------ | ------- |
+    | INT8 | INT8 | null    | UINT64/INT64 | null          | null/INT32         | FLOAT16 |
+    | INT8 | INT8 | null    | UINT64/INT64 | null/FLOAT32  | null/INT32         | INT8    |
+    | INT8 | INT8 | FLOAT   | FLOAT        | null          | null/INT32/FLOAT32 | FLOAT16 |
 
   - 当x1Scale不为null时，只支持K-C量化。
 

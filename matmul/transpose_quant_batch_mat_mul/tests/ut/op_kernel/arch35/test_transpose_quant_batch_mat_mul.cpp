@@ -8,6 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file test_transpose_quant_batch_mat_mul.cpp
+ * \brief Kernel UT for the Ascend950 FP8 TENSOR_LEVEL mix tensor API path.
+ */
+
+#define DTYPE_X1 fp8_e5m2_t
+#define DTYPE_X2 fp8_e5m2_t
+#define DTYPE_X1_SCALE float
+#define DTYPE_X2_SCALE float
+#define DTYPE_Y half
+
 #include <unistd.h>
 #include <array>
 #include <vector>
@@ -23,9 +34,6 @@
 #include "../transpose_quant_batch_mat_mul_tiling_def.h"
 #include "arch35/transpose_quant_batch_mat_mul.cpp"
 #endif
-
-#include <cstdint>
-#include "kernel_tiling/kernel_tiling.h"
 
 using namespace std;
 

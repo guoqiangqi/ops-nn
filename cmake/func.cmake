@@ -133,15 +133,34 @@ function(add_tiling_modules)
       add_dependencies(${OPHOST_NAME}_tiling_obj json)
     endif()
     target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE})
+    # 始终编译 QueryBank 知识库查询实现相关源文件（file GLOB 不存在的文件会被静默跳过）
+    file(GLOB RUNTIME_KB_SRC ${OPS_NN_DIR}/common/src/op_host/bank_mgr/*.cpp)
+    if(RUNTIME_KB_SRC)
+      target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${RUNTIME_KB_SRC})
+    endif()
+
+    # 子包模式：额外编译需要 LegacyCommonMgr 的源文件
     set(ENABLE_DLOPEN_LEGACY OFF)
     if (BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_STATIC)
       file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/*.cpp ${OPS_NN_DIR}/common/src/op_host/*.cpp)
       if(UT_TEST_ALL OR OP_HOST_UT)  # ut场景下LegacyCommonMgr要打桩，通过环境变量查找legacy so
         file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/op_host/*.cpp)
       endif()
+      list(REMOVE_ITEM COMMON_SRC ${RUNTIME_KB_SRC})
       target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${COMMON_SRC})
       set(ENABLE_DLOPEN_LEGACY ON)
     endif()
+
+    foreach(op_category ${OP_CATEGORY_LIST})
+      if(ENABLE_EXPERIMENTAL)
+        set(op_category_dir ${OPS_NN_DIR}/experimental/${op_category})
+      else()
+        set(op_category_dir ${OPS_NN_DIR}/${op_category})
+      endif()
+      if (IS_DIRECTORY ${op_category_dir})
+        target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${op_category_dir})
+      endif()
+    endforeach()
 
     target_compile_definitions(
       ${OPHOST_NAME}_tiling_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="OP_TILING" OP_SUBMOD_NAME="OPS_NN"
@@ -299,6 +318,7 @@ function(add_aicpu_host_kernel_modules host_target_name)
       ${host_target_name} PRIVATE
                     _FORTIFY_SOURCE=2
                     google=ascend_private
+                    OPS_NN_AICPU_HOST_KERNEL
     )
     target_compile_options(
       ${host_target_name} PRIVATE
@@ -477,7 +497,7 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)
     add_tiling_modules()
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${OPTILING_SRCS} ${SUB_OPTILING_SRC})
-    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${source_dir}/../../ ${source_dir})
+    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${source_dir})
   endif()
 endfunction()
 
@@ -489,7 +509,7 @@ endfunction()
 # 需一一对应
 function(add_modules_sources)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
-  set(oneValueArgs DISABLE_IN_OPP)
+  set(oneValueArgs DISABLE_IN_OPP HOSTCPU)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   if(MODULE_DIR)
@@ -566,6 +586,15 @@ function(add_modules_sources)
   if(AICPU_SRCS)
     add_aicpu_kernel_modules()
     target_sources(${OPHOST_NAME}_aicpu_obj PRIVATE ${AICPU_SRCS})
+  endif()
+
+  if(MODULE_HOSTCPU AND BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_CUSTOM)
+    file(GLOB AICPU_HOST_SRCS ${_OP_ROOT}/op_kernel_aicpu/*_aicpu.cpp)
+    if(AICPU_HOST_SRCS)
+      set(HOST_OBJ_NAME ${OP_NAME}_host_const_obj)
+      add_aicpu_host_kernel_modules(${HOST_OBJ_NAME})
+      target_sources(${HOST_OBJ_NAME} PRIVATE ${AICPU_HOST_SRCS})
+    endif()
   endif()
 
   if(MODULE_OPTYPE)
@@ -1276,7 +1305,7 @@ endmacro()
 # [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
 macro(add_all_modules_sources)
-  set(oneValueArgs DISABLE_IN_OPP)
+  set(oneValueArgs DISABLE_IN_OPP HOSTCPU)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1297,7 +1326,8 @@ macro(add_all_modules_sources)
 
   add_modules_sources(DIR ${_HOST_DIR} OPTYPE ${MODULE_OPTYPE} ACLNNTYPE ${MODULE_ACLNNTYPE}
       DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT}
-      TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP})
+      TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP}
+      HOSTCPU ${MODULE_HOSTCPU})
 
   add_all_ut_sources(OP_NAME ${_OP_NAME})
   unset(_HOST_DIR)
