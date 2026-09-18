@@ -19,28 +19,6 @@
 #include "kernel_tiling/kernel_tiling.h"
 using namespace AscendC;
 
-#ifdef __CCE_KT_TEST__
-#ifndef CHAMFER_DISTANCE_GRAD_TILING_DATA_H_
-struct ChamferDistanceGradTilingData {
-    uint64_t batch_size = 0;
-    uint64_t num = 0;
-    uint64_t ub_size = 0;
-    uint64_t task_per_core = 0;
-    uint64_t core_used = 0;
-    uint64_t task_tail_core = 0;
-};
-#endif
-
-#undef GET_TILING_DATA
-#define GET_TILING_DATA(tilingData, tilingPointer)                                                         \
-    ChamferDistanceGradTilingData tilingData;                                                              \
-    do {                                                                                                   \
-        const ChamferDistanceGradTilingData* ptr = reinterpret_cast<const ChamferDistanceGradTilingData*>( \
-            tilingPointer);                                                                                \
-        tilingData = *ptr;                                                                                 \
-    } while (0)
-#endif
-
 template <typename T>
 class ChamferDistanceGrad {
 private:
