@@ -82,15 +82,6 @@ struct Bump {
     }
 };
 
-}   // namespace ch
-#endif  // CH_NAMESPACE_DEFINED
-
-/* Unguarded ch reopen, on purpose: these moved out of the CH_NAMESPACE_DEFINED
- * block above because block_lstm_grad's tiling header defines its own guarded
- * (duplicate) `ch` and reaches this file afterwards -- a guarded definition here
- * would be skipped in that TU and the layouts below would not compile. An
- * unguarded reopen is additive under every include order. */
-namespace ch {
 /* Elements in a bias-table row of n columns: BT rows are float and burst-aligned to BT_ALIGN. */
 CH_BOTH uint32_t BtElems(uint32_t n)
 {
@@ -131,6 +122,8 @@ CH_BOTH NzLayout MakeNzLayout(uint32_t r, uint32_t c, uint32_t c0In, uint32_t pa
     return l;
 }
 }   // namespace ch
+#endif  // CH_NAMESPACE_DEFINED
+
 
 /* fwd_layout.h -- the persistent FORWARD kernel's on-chip layout, and the row split that feeds it.
  * ⚠ The `fits` decision must read THIS layout, never a re-derivation of it. Two copies of a
