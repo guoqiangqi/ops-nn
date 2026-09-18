@@ -218,13 +218,7 @@ ge::graphStatus ClaGateBackwardTiling::SplitInterCore()
 
 ge::graphStatus ClaGateBackwardTiling::SolveBatch()
 {
-    const int64_t ubBudget = params_.ubSize - UB_RESERVED_BYTES;
-    if (ubBudget <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize", std::to_string(params_.ubSize).c_str(),
-                                              "UB budget is too small");
-        return ge::GRAPH_FAILED;
-    }
-
+    const int64_t ubBudget = params_.ubSize;
     // batch 系数（忽略Reduce临时空间和对齐多余空间）
     const int64_t perBatch = BATCH_INIT_TND_COEF * params_.headDim + BATCH_INIT_SCALAR_COEF;
 
