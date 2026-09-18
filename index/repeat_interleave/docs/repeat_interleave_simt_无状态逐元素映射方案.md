@@ -88,6 +88,11 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 
 > 2026-09-18 起大 M 路径阶段 1-3 已替换为 **SIMD 前缀和相位**（移植自 PR #10057，见 §13）；
 > 下图为替换前旧实现（五阶段），保留作历史与回退参考（git 历史 / simt-rowmap-prefix 分支）。
+>
+> 2026-09-18 新增 **M == 1 广播退化路径**（见 §14）：repeat 轴形状为 1 时 prefix 恒 [0, R]、
+> 全部输出行源行恒 0，跳过前缀和/rowMap 全部机制与全部 SyncAll 直落主拷贝（axis 维 srcIdx
+> 编译期折叠为 0，免 rowMap 读），workspace 用户区归零。三级路由：M==1 广播 / M≤2048 小M
+> 快速路径（§12）/ 大M SIMD 相位（§13）。
 
 ```
 ┌─ 阶段1  分块求和    所有核的线程组并行，把 repeats 按 G 块求段和 → partials[g]    聚合成64个数，每核的repeat核
@@ -433,3 +438,45 @@ Phase B  核 1..N-1: 冗余归约 coreSum[0..coreIdx) → 读回自身切片加�
 
 本移植仅取其前缀和相位; PR 的消费端(源驱动散射/二分搜索/in-UB 变体/9 个 tiling key)
 不引入——我们的 rowMap 输出驱动 gather(负载与 repeats 分布无关) + 双 key 结构保持不变。
+
+## 14. M == 1 广播退化路径 — 已实施（2026-09-18）
+
+### 14.1 原理
+
+repeat 轴形状 M = 1 时：`prefix = [0, R]`（唯一源行 i = 0，区间 [0, R)），
+故所有输出行 j 的源行恒为 0——整个算子退化为 **axis 切片广播**：
+`y[..., j, ...] = x[..., 0, ...]` 对全部 j ∈ [0, R)。前缀和、rowMap 物化、
+gather 内 rowMap 逐元素读全部无意义，可整体跳过。
+
+### 14.2 实现（0 新 tiling 字段 / 0 新 key）
+
+tiling data 已携带 `repeatAxisSize`，kernel 自行判断：
+
+- **Process**（simt.h）: `repeatAxisSize == 1` → 跳过小M/SIMD 两分支与全部 SyncAll，
+  直落主拷贝；核间零依赖（源直读 x，输出按核分区），广播拷贝无任何跨核屏障；
+- **CopyMain** 加模板参数 `bool kAxisOne`: axis 维 `srcIdx = 0` 编译期折叠
+  （`0 × xStrides[axis] = 0` 对任意视图 stride 成立），rowMap load 消失；
+  Process 运行时按 repeatAxisSize 选实例化；坐标分解的除法保留（rem 推进依赖）；
+- **Init**: M==1 跳过 prefixUbBuf/cumSum 缓冲初始化（strides UB 保留，拷贝要用）；
+- **workspace**（tiling_simt.cpp `CalcSimtWorkspaceUserSize`）: M==1 → 用户区归零
+  （prefix 8B + coreSum + rowMap 4R 全免）。安全性：total = 16MB 系统区 + 0 仍非空，
+  runtime 必传非空 workspace；设备侧 `GetUserWorkspace = sysPtr + RESERVED_WORKSPACE`
+  恒非空（apt.cpp 双守卫通过），且与非 SIMT 路径（用户区恒 0）同构。
+
+### 14.3 性能含义
+
+补上性能模型缺口：旧判据"SIMT 赢 ⟺ D·es > 4·avgRep"在 M=1 时 avgRep=R，
+R 大则 SIMT 必输（D=1、R=1M：老路径物化 extra≈2·es，SIMT extra=8MB rowMap 流量）。
+广播化后 SIMT extra = 0（同源 D 元素驻缓存，读侧仅 1 次 DRAM），M=1 场景
+SIMT 严格占优，另省 4R workspace。
+
+### 14.4 验证
+
+- 语义模型（rowmap_sim）: `CopyMainAddr` 加 axisOne 镜像；M==1 不物化 prefix/rowMap
+  （空表 + `.at()` 访问，误读立即抛错），10500 case 全绿；smallm_sim 1720 回归过；
+- 构建 ascend950 SUCCESS；st case 12（base=[5,1] 转置 → view=[1,5], M=1）天然覆盖。
+
+### 14.5 同族未实施想法
+
+标量 repeats（isRepeatScalar=1）时 rowMap[j] = j/r0 闭式，同样免 4R 物化，
+但需往 gather 内层塞整数除法，收益不确定——留待真机数据后再议。

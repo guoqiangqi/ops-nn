@@ -12,7 +12,8 @@
  * \file repeat_interleave_simt.h
  * \brief RepeatInterleave SIMT kernel: 支持 rank≤4/任意 axis/任意非零 strides 的非连续视图输入
  *        方案: 无状态逐元素映射(输出全局下标 -> 输出坐标 -> rowMap查源行 -> stride点积)。
- *        rowMap 构建双路径: M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
+ *        三级路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/rowMap/全部
+ *        SyncAll, 直跳主拷贝); M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
  *        warp-scans 扫描 + 展开单 VF 融合, 仅 1 次 SyncAll); 大 M 走 SIMD 前缀和相位
  *        (repeat_interleave_prefix_simd.h: DMA 批量 + 矩阵双扫描, 移植自 PR #10057)
  *        + rowMap 展开 + gather 拷贝。
@@ -139,8 +140,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
  *        全局编号 out = outBase + local 用于坐标分解(除以 outStrides[k]), repeat 轴查 rowMap 得源行,
  *        输入地址 = Σ_{k≠axis} coord[k]*xStrides[k] + i*xStrides[axis]。
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
+ * \param kAxisOne M==1 广播退化: prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 编译期折叠为 0
+ *        (免 rowMap load, rowMap 形参仅为签名统一, 不会被解引用)
  */
-template <typename T, typename IdxT>
+template <typename T, typename IdxT, bool kAxisOne = false>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
     IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
@@ -153,10 +156,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
             IdxT stride = outStrides[k];
             IdxT coord = rem / stride;
             rem -= coord * stride;
-            IdxT srcIdx = (k == axis) ? static_cast<IdxT>(rowMap[coord]) : coord;
+            IdxT srcIdx = (k == axis) ? (kAxisOne ? 0 : static_cast<IdxT>(rowMap[coord])) : coord;
             srcOffset += srcIdx * xStrides[k];
         }
-        IdxT srcIdx = (rank - 1 == axis) ? static_cast<IdxT>(rowMap[rem]) : rem;
+        IdxT srcIdx = (rank - 1 == axis) ? (kAxisOne ? 0 : static_cast<IdxT>(rowMap[rem])) : rem;
         srcOffset += srcIdx * xStrides[rank - 1];
         yGm[outIdx] = xGm[srcOffset];
     }
@@ -223,6 +226,10 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
     outStridesUb_ = (__ubuf__ IdxT*)(outStrideLocal.GetPhyAddr());
     xStridesUb_ = (__ubuf__ IdxT*)(xStrideLocal.GetPhyAddr());
 
+    if (tilingData_.repeatAxisSize == 1) {
+        // M==1 广播退化: 无前缀和/rowMap 机制, 不初始化任何 prefix 相位缓冲
+        return;
+    }
     // 小M快速路径: prefix 冗余驻留 UB(prefix M+1 项 + groupSums W 项, W = threadNum/32 <= 64)
     if (tilingData_.prefixInUb != 0) {
         uint32_t warpNum = (static_cast<uint32_t>(tilingData_.threadNum) + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
@@ -253,33 +260,43 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
     __gm__ U* repeatsAddr = (__gm__ U*)(repeatsGm_.GetPhyAddr()); // 小M快速路径直读 repeats
     bool active = coreIdx < coreNum;
 
-    if (tilingData_.prefixInUb != 0) {
-        // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + rowMap 展开单 VF 融合(3 次 syncthreads)
-        if (active) {
-            asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(dim3(threadNum), repeatsAddr, rowMapAddr_, prefixUbAddr_,
-                                                               groupSumsAddr_, coreIdx, coreNum, threadNum,
-                                                               repeatAxisSize, totalRepeatSum, isRepeatScalar);
+    if (repeatAxisSize != 1) {
+        if (tilingData_.prefixInUb != 0) {
+            // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + rowMap 展开单 VF 融合(3 次 syncthreads)
+            if (active) {
+                asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(
+                    dim3(threadNum), repeatsAddr, rowMapAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
+                    threadNum, repeatAxisSize, totalRepeatSum, isRepeatScalar);
+            }
+        } else {
+            // 大M路径: SIMD 前缀和相位(VF: DMA 批量读 + 矩阵双扫描 + 两遍式核间合并, 产出 prefix[M+1]),
+            // 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
+            cumSum_.Compute();
+            SyncAll();
+            // 阶段4: 按行粒度展开 rowMap (区间 [prefix[i], prefix[i+1]) 填 i)
+            if (active) {
+                asc_vf_call<RepeatInterleaveExpandRowMap>(dim3(threadNum), prefixAddr_, rowMapAddr_, coreIdx, coreNum,
+                                                          threadNum, repeatAxisSize, totalRepeatSum);
+            }
         }
-    } else {
-        // 大M路径: SIMD 前缀和相位(VF: DMA 批量读 + 矩阵双扫描 + 两遍式核间合并, 产出 prefix[M+1]),
-        // 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
-        cumSum_.Compute();
         SyncAll();
-        // 阶段4: 按行粒度展开 rowMap (区间 [prefix[i], prefix[i+1]) 填 i)
-        if (active) {
-            asc_vf_call<RepeatInterleaveExpandRowMap>(dim3(threadNum), prefixAddr_, rowMapAddr_, coreIdx, coreNum,
-                                                      threadNum, repeatAxisSize, totalRepeatSum);
-        }
     }
-    SyncAll();
-    // 主拷贝(两路径共用)
+    // M==1 广播退化路径: prefix 恒 [0,R]/全部输出行源行恒 0, 跳过前缀和与 rowMap 全部机制直落主拷贝,
+    // 核间零依赖免 SyncAll; axis 维 srcIdx 编译期折叠为 0, rowMap 免读
     if (active) {
         IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
                                                      static_cast<IdxT>(tilingData_.formerCoreOutNum);
         __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
         __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT>>(dim3(threadNum), xAddr, rowMapAddr_, yAddr, outStridesUb_,
-                                                           xStridesUb_, outBase_, coreOutNum, rank_, axis_);
+        if (repeatAxisSize == 1) {
+            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, true>>(dim3(threadNum), xAddr, rowMapAddr_, yAddr,
+                                                                     outStridesUb_, xStridesUb_, outBase_, coreOutNum,
+                                                                     rank_, axis_);
+        } else {
+            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, false>>(dim3(threadNum), xAddr, rowMapAddr_, yAddr,
+                                                                      outStridesUb_, xStridesUb_, outBase_, coreOutNum,
+                                                                      rank_, axis_);
+        }
     }
 }
 } // namespace RepeatInterleave

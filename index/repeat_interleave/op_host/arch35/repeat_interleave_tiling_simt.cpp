@@ -171,6 +171,15 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
 
 int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
 {
+    // M==1 广播退化: prefix 恒 [0,R]/rowMap 恒 0, 前缀和与展开机制全跳过, 免 workspace
+    // (kernel 侧 Init/Process 按 repeatAxisSize==1 旁路, 不解引用任何 workspace 指针)
+    if (inputShape_.GetDim(axis_) == 1) {
+        prefixOffset_ = 0;
+        coreSumOffset_ = 0;
+        rowMapOffset_ = 0;
+        OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: broadcast(M==1), userSize 0.");
+        return 0;
+    }
     int64_t rowMapSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
     if (prefixInUb_ != 0) {
         // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 rowMap
@@ -232,6 +241,7 @@ void RepeatInterleaveTilingKernelNorm::DumpSimtTilingInfo()
     info << ", rank: " << rank_;
     info << ", axis: " << axis_;
     info << ", repeatAxisSize: " << inputShape_.GetDim(axis_);
+    info << ", broadcast: " << (inputShape_.GetDim(axis_) == 1 ? 1 : 0);
     info << ", totalRepeatSum: " << yShape_.GetDim(axis_);
     info << ", totalOutSize: " << totalOutSize_;
     info << ", isRepeatScalar: " << isRepeatScalar_;
