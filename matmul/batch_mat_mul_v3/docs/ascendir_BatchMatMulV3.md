@@ -20,8 +20,6 @@
 <!-- npu="910" id6 -->
 - <term>Atlas 训练系列产品</term>：支持
 <!-- end id6 -->
-- <term>Kirin X90 处理器系列产品</term>：支持
-- <term>Kirin 9030 处理器系列产品</term>：支持
 
 ## 功能说明
 
@@ -79,7 +77,6 @@ REG_OP(BatchMatMulV3)
 <!-- npu="310p" id9 -->
 - <term>Atlas 推理系列产品</term>：仅支持FLOAT16数据类型，且x2仅支持FRACTAL_NZ格式。
 <!-- end id9 -->
-- <term>Kirin X90 处理器系列产品</term>、<term>Kirin 9030 处理器系列产品</term>：不支持BFLOAT16、FLOAT32数据类型。
 
 ## 约束说明
 
