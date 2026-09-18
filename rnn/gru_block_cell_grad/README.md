@@ -179,9 +179,8 @@ $$
 
 ## 调用说明
 
-提供 ACLNN 双段式接口和 GE 图模式调用；TensorFlow 解析插件将 `tf.raw_ops.GRUBlockCellGrad` 映射为同名 GE 算子。
+提供GE图模式调用；TensorFlow解析插件将 `tf.raw_ops.GRUBlockCellGrad` 映射为同名GE算子。
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| aclnn API | [test_aclnn_gru_block_cell_grad.cpp](examples/test_aclnn_gru_block_cell_grad.cpp) | 双段式调用说明见[aclnnGRUBlockCellGrad](docs/aclnnGRUBlockCellGrad.md)。 |
 | GE图模式 | [test_geir_gru_block_cell_grad.cpp](examples/test_geir_gru_block_cell_grad.cpp) | 算子IR定义见[op_graph/gru_block_cell_grad_proto.h](op_graph/gru_block_cell_grad_proto.h)。 |
