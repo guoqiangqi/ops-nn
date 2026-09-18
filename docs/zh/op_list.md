@@ -899,16 +899,6 @@
   </tr>
   <tr>
     <td>control</td>
-    <td><a href="../../control/npu_alloc_float_status/README.md">npu_alloc_float_status</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>分配8个float32零值的Tensor，用于NPU溢出状态检测。</td>
-  </tr>
-  <tr>
-    <td>control</td>
     <td><a href="../../control/npu_clear_float_status/README.md">npu_clear_float_status</a></td>
     <td>√</td>
     <td>×</td>
@@ -4547,16 +4537,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对输入Tensor进行窗口为kH * kW、步长为sH * sW的二维平均池化操作，其中k为kernelSize，表示池化窗口的大小，s为stride，表示池化操作的步长。</td>
-  </tr>
-  <tr>
-    <td>pooling</td>
-    <td><a href="../../pooling/avg_pool1_d/README.md">avg_pool1d</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入Tensor的最后一维做一维平均池化，支持不对称padding、ceil_mode输出长度修正和count_include_pad分母选择。</td>
   </tr>
   <tr>
     <td>pooling</td>
