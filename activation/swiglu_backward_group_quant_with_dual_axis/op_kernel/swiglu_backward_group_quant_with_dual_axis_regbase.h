@@ -591,6 +591,7 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
                 }
                 Reg::Adds(regB, regB, bias_, mask);
 
+                // Match the Ascend950 clipped_swiglu_grad order: gradY * A * sigmoid(A).
                 Reg::Mul(regDb, regGrad, regA, mask);
                 Reg::Mul(regDb, regDb, regSig, mask);
                 if constexpr (hasClampLimit) {
@@ -603,9 +604,11 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
                 Reg::Mul(regTmp, regTmp, regA, mask);
                 Reg::Muls(regTmp, regTmp, alpha_, mask);
                 Reg::Adds(regTmp, regTmp, 1.0f, mask);
-                Reg::Mul(regDa, regGrad, regB, mask);
-                Reg::Mul(regDa, regDa, regSig, mask);
-                Reg::Mul(regDa, regDa, regTmp, mask);
+                // clipped_swiglu_grad computes ((1 - sigmoid) * A * alpha + 1)
+                // * sigmoid * (B + bias) * upstream_grad in this order.
+                Reg::Mul(regTmp, regTmp, regSig, mask);
+                Reg::Mul(regTmp, regTmp, regB, mask);
+                Reg::Mul(regDa, regTmp, regGrad, mask);
                 if constexpr (hasClampLimit) {
                     Reg::Select<float>(regDa, regDa, regZero, maskA);
                 }
