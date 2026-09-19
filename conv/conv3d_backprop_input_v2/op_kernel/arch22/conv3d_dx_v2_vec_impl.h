@@ -260,7 +260,22 @@ private:
         Muls(prod, prod, wv, alignedWi);
         SetFlag<HardEvent::V_S>(evtVToS_); // V->S 屏障：Muls 完成后 Add 才能读 prod
         WaitFlag<HardEvent::V_S>(evtVToS_);
-        Add(rowAcc, rowAcc, prod, alignedWi);
+        if constexpr (std::is_same<T, float>::value) {
+            // FP32 逐 tap 顺序累加会随 tap 数累积 O(sqrt(K)*u) 舍入漂移，在近抵消元素上被
+            // 相对误差判据放大（L2 双标杆 max/small-value 判否）。改用 Kahan/Neumaier 补偿累加：
+            //   t = acc + p;  e = (acc - t) + p;  c += e;  acc = t
+            // 每项只引入 O(2u) 误差，与链长 K 无关（末次行尾再叠加补偿量 c）。
+            LocalTensor<float> tmpT = gradRow; // T=float，gradRow 与 float 同型，可直接复用为临时缓冲
+            LocalTensor<float> tmpE = tmpBufOutH.Get<float>();   // outH 在行末回写前空闲，作第二临时缓冲
+            LocalTensor<float> comp = tmpBufRowComp.Get<float>();
+            Add(tmpT, rowAcc, prod, alignedWi);   // t = acc + p
+            Sub(tmpE, rowAcc, tmpT, alignedWi);   // acc - t
+            Add(tmpE, tmpE, prod, alignedWi);     // e = (acc - t) + p
+            Add(comp, comp, tmpE, alignedWi);     // c += e
+            Adds(rowAcc, tmpT, 0.0f, alignedWi);  // acc = t（fp32 用 Adds+0 等价拷贝）
+        } else {
+            Add(rowAcc, rowAcc, prod, alignedWi);
+        }
     }
 
     // FP32 下 Cast 同型不被支持，用 Adds+0 等价拷贝
@@ -364,11 +379,15 @@ private:
     uint32_t dataPerBlock, alignedWi, classAlignedWi;
     uint32_t vecScalarOnly = 0;
     uint32_t useScalarAcc = 0;
+    // 标量 UB 累加（UseUbAcc=true）在 T=float 时使用的补偿数组（复用 outH，行末折回 rowAcc）
+    LocalTensor<float> scalarComp;
     uint32_t blockDim;
 
     TPipe pipe;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
+    // FP32 长链顺序累加的补偿量（Kahan/Neumaier），仅 T=float 分配与使用
+    TBuf<QuePosition::VECCALC> tmpBufRowComp;
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufGradRow;
     TBuf<QuePosition::VECCALC> tmpBufOutH;

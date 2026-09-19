@@ -66,6 +66,8 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            // FP32 补偿累加缓冲（Kahan/Neumaier），抵消长链顺序累加的舍入漂移
+            pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
         } else {
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
@@ -302,7 +304,17 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateScalarRowT
                 }
                 const float gVal = VecToFloat(gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
                 if constexpr (UseUbAcc) {
-                    rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
+                    if constexpr (std::is_same<T, float>::value) {
+                        // FP32 标量累加同样按 Kahan/Neumaier 补偿，抑制长链顺序累加漂移
+                        const float prod = gVal * wv;
+                        const float acc = rowAcc.GetValue(wi);
+                        const float t = acc + prod;
+                        const float e = (acc - t) + prod;
+                        scalarComp.SetValue(wi, scalarComp.GetValue(wi) + e);
+                        rowAcc.SetValue(wi, t);
+                    } else {
+                        rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
+                    }
                 } else {
                     const float cur = VecToFloat(gradInputGm.GetValue(rowBase + wi));
                     gradInputGm.SetValue(rowBase + wi, VecFromFloat<T>(cur + gVal * wv));
@@ -327,6 +339,10 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
+    if constexpr (std::is_same<T, float>::value) {
+        // 补偿量清零（行末折回 rowAcc）
+        Duplicate(tmpBufRowComp.Get<float>(), 0.0f, alignedWi);
+    }
 
     uint32_t ciLocal, coStart, coEnd;
     GetGroupRange(ci, ciLocal, coStart, coEnd);
@@ -344,6 +360,10 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
         }
     }
 
+    if constexpr (std::is_same<T, float>::value) {
+        // 折回补偿量：acc = acc + c
+        Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
+    }
     CastRowAccToOutH(rowAcc, outH, alignedWi);
     SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
     WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
@@ -418,6 +438,11 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
+    if constexpr (std::is_same<T, float>::value) {
+        // 复用 outH 作为补偿数组（行末回写前空闲），并清零
+        scalarComp = outH;
+        Duplicate(scalarComp, 0.0f, alignedWi);
+    }
     // V->S 同步：清零完成后标量才能读 rowAcc
     SetFlag<HardEvent::V_S>(evtVToS_);
     WaitFlag<HardEvent::V_S>(evtVToS_);
@@ -442,6 +467,10 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     SetFlag<HardEvent::S_V>(evtSToV_);
     WaitFlag<HardEvent::S_V>(evtSToV_);
 
+    if constexpr (std::is_same<T, float>::value) {
+        // 折回补偿量：acc = acc + c（V 内操作，同 pipe 顺序执行）
+        Add(rowAcc, rowAcc, scalarComp, alignedWi);
+    }
     CastRowAccToOutH(rowAcc, outH, alignedWi);
     SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
     WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
