@@ -16,6 +16,7 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
+#include "base/context_builder/op_infer_shape_context_builder.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "infershape_test_util.h"
@@ -32,6 +33,87 @@ protected:
     static void SetUpTestCase() { std::cout << "INTrainingUpdateGradGammaBeta Proto Test SetUp" << std::endl; }
     static void TearDownTestCase() { std::cout << "INTrainingUpdateGradGammaBeta Proto Test TearDown" << std::endl; }
 };
+
+namespace {
+gert::Shape MakeInferShape(const std::vector<int64_t>& dims)
+{
+    gert::Shape shape;
+    for (const auto dim : dims) {
+        shape.AppendDim(dim);
+    }
+    return shape;
+}
+
+void CheckDeclaredOutputs(const std::vector<int64_t>& inputDims, const std::vector<int64_t>& gammaOutputDims,
+                          const std::vector<int64_t>& betaOutputDims, ge::graphStatus expectedStatus)
+{
+    gert::Tensor gamma;
+    gert::Tensor beta;
+    for (auto* tensor : {&gamma, &beta}) {
+        tensor->MutableOriginShape() = tensor->MutableStorageShape() = MakeInferShape(inputDims);
+        tensor->SetDataType(ge::DT_FLOAT);
+        tensor->SetOriginFormat(ge::FORMAT_NCHW);
+        tensor->SetStorageFormat(ge::FORMAT_NCHW);
+    }
+    gert::OpInferShapeContextBuilder builder;
+    auto holder = builder.OpType("INTrainingUpdateGradGammaBeta")
+                      .OpName("declared_outputs")
+                      .IONum(2, 2)
+                      .InputTensors({&gamma, &beta})
+                      .OutputTensorDesc(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .OutputTensorDesc(1, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .Build();
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_NE(context->GetOutputShape(0), nullptr);
+    ASSERT_NE(context->GetOutputShape(1), nullptr);
+    // Set the real context buffers: the compatibility faker ignores OutputShapes().
+    *context->GetOutputShape(0) = MakeInferShape(gammaOutputDims);
+    *context->GetOutputShape(1) = MakeInferShape(betaOutputDims);
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingUpdateGradGammaBeta");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    ASSERT_EQ(impl->infer_shape(context), expectedStatus);
+    if (expectedStatus == ge::GRAPH_SUCCESS) {
+        auto expected = MakeInferShape(inputDims);
+        if (inputDims != std::vector<int64_t>{ge::UNKNOWN_DIM_NUM}) {
+            expected.SetDim(0, 1);
+        }
+        EXPECT_EQ(*context->GetOutputShape(0), expected);
+        EXPECT_EQ(*context->GetOutputShape(1), expected);
+    }
+}
+} // namespace
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, accept_concrete_outputs_with_unknown_input_dimension)
+{
+    CheckDeclaredOutputs({4, -1, 3, 5}, {1, 64, 3, 5}, {1, 64, 3, 5}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, accept_concrete_outputs_with_unknown_input_rank)
+{
+    CheckDeclaredOutputs({-2}, {1, 64, 3, 5}, {1, 64, 3, 5}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, accept_matching_declared_outputs)
+{
+    CheckDeclaredOutputs({4, 64, 3, 5}, {1, 64, 3, 5}, {1, 64, 3, 5}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, reject_declared_gamma_output_mismatch)
+{
+    CheckDeclaredOutputs({4, 64, 3, 5}, {1, 32, 3, 5}, {1, 64, 3, 5}, ge::GRAPH_FAILED);
+}
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, reject_declared_beta_output_mismatch)
+{
+    CheckDeclaredOutputs({4, 64, 3, 5}, {1, 64, 3, 5}, {2, 64, 3, 5}, ge::GRAPH_FAILED);
+}
+
+TEST_F(INTrainingUpdateGradGammaBetaTest, reject_known_output_dimension_mismatch_with_dynamic_input)
+{
+    CheckDeclaredOutputs({4, -1, 3, 5}, {1, 64, 4, 5}, {1, 64, 3, 5}, ge::GRAPH_FAILED);
+}
 
 // 输出 shape 跟随 res_gamma（dim0 置 1，其余维原样）。
 TEST_F(INTrainingUpdateGradGammaBetaTest, in_training_update_grad_gamma_beta_infer_shape_4d)

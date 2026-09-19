@@ -12,6 +12,8 @@
  * \brief Tiling UT for INTrainingUpdateGradGammaBeta on Ascend 950.
  */
 
+#include <cmath>
+#include <cstring>
 #include <iostream>
 #include <limits>
 #include <vector>
@@ -26,6 +28,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "../../../../op_host/arch35/in_training_update_grad_gamma_beta_tiling_arch35.h"
+#include "../../../../op_kernel/arch35/in_training_update_grad_gamma_beta_tiling_data.h"
 
 using namespace std;
 using namespace ge;
@@ -54,7 +57,8 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 ge::graphStatus RunTiling(const std::vector<int64_t>& inDims, uint64_t& tilingKey,
                           const std::vector<int64_t>& outDims = {}, ge::DataType dt = ge::DT_FLOAT,
                           ge::Format fmt = ge::FORMAT_NCHW, const std::vector<int64_t>& betaDims = {},
-                          ge::Format betaFmt = ge::FORMAT_RESERVED, ge::Format originFmt = ge::FORMAT_RESERVED)
+                          ge::Format betaFmt = ge::FORMAT_RESERVED, ge::Format originFmt = ge::FORMAT_RESERVED,
+                          INTrainingUpdateGradGammaBetaTilingData* tilingData = nullptr)
 {
     if (betaFmt == ge::FORMAT_RESERVED) {
         betaFmt = fmt; // 未显式指定 res_beta format 时与 res_gamma 同 format
@@ -128,6 +132,9 @@ ge::graphStatus RunTiling(const std::vector<int64_t>& inDims, uint64_t& tilingKe
     auto ret = tiling_func(tiling_context);
     if (ret == ge::GRAPH_SUCCESS) {
         tilingKey = tiling_context->GetTilingKey();
+        if (tilingData != nullptr) {
+            std::memcpy(tilingData, tiling_context->GetRawTilingData()->GetData(), sizeof(*tilingData));
+        }
     }
     return ret;
 }
@@ -189,6 +196,33 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, tilingkey_large_n_reduce_0)
     uint64_t key = 0;
     EXPECT_EQ(RunTiling({100000, 8, 1, 1}, key), ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0U);
+}
+
+// A power-of-two magnitude envelope leaves one exponent bit of accumulation headroom.
+// Very large N is a host-only check; no tensors are allocated here.
+TEST_F(INTrainingUpdateGradGammaBetaTiling, safe_magnitude_and_scale_boundaries)
+{
+    const std::vector<int64_t> counts{1, 2, 3, 4095, 4096, 4097, 10000, 16777217, 4294967297LL};
+    for (const auto count : counts) {
+        SCOPED_TRACE(count);
+        uint64_t key = 0;
+        INTrainingUpdateGradGammaBetaTilingData data{};
+        ASSERT_EQ(RunTiling({count, 8, 1, 1}, key, {}, ge::DT_FLOAT, ge::FORMAT_NCHW, {}, ge::FORMAT_RESERVED,
+                            ge::FORMAT_RESERVED, &data),
+                  ge::GRAPH_SUCCESS);
+        EXPECT_EQ(data.reduceCount, count);
+        EXPECT_EQ(key, 0U);
+        EXPECT_FLOAT_EQ(data.inputScale * data.outputScale, 1.0F);
+        if (count == 1) {
+            EXPECT_FLOAT_EQ(data.safeMagnitude, std::numeric_limits<float>::max());
+            EXPECT_FLOAT_EQ(data.inputScale, 1.0F);
+            continue;
+        }
+        int exponent = 0;
+        EXPECT_FLOAT_EQ(std::frexp(data.safeMagnitude, &exponent), 0.5F);
+        EXPECT_LE(static_cast<double>(data.safeMagnitude) * static_cast<double>(count), std::ldexp(1.0, 127));
+        EXPECT_FLOAT_EQ(data.safeMagnitude, std::ldexp(data.inputScale, 128));
+    }
 }
 
 // N=0（R=0 且 A 全 >0）-> empty（空集求和，输出全 0）

@@ -11,49 +11,118 @@
 # ----------------------------------------------------------------------------
 """TTK golden and third-party reference for INTrainingUpdateGradGammaBeta."""
 
+import itertools
+import math
+from decimal import Decimal, localcontext
+
 import numpy as np
 import torch
 
 
-def _compute(res_gamma, res_beta):
-    """Compute both axis-zero sums accurately, then apply float32 output semantics."""
-    gamma = res_gamma.to(torch.float64)
-    beta = res_beta.to(torch.float64)
-    return [
-        gamma.sum(dim=0, keepdim=True).to(torch.float32),
-        beta.sum(dim=0, keepdim=True).to(torch.float32),
-    ]
+def _accurate_sum(value):
+    """Use a fast FP64 sum, recovering ill-conditioned finite columns with fsum."""
+    value = np.asarray(value, dtype=np.float32)
+    with np.errstate(invalid="ignore", over="ignore"):
+        total = np.sum(value, axis=0, keepdims=True, dtype=np.float64)
+        if value.size:
+            magnitude = np.sum(np.abs(value), axis=0, keepdims=True, dtype=np.float64)
+            error_bound = (
+                np.finfo(np.float64).eps * max(value.shape[0] - 1, 0) * magnitude
+            )
+            risky = np.isfinite(magnitude) & (
+                error_bound > np.abs(total) * np.finfo(np.float32).eps / 4
+            )
+            rows = value.reshape(value.shape[0], total.size)
+            for column in np.flatnonzero(risky):
+                total.flat[column] = math.fsum(float(x) for x in rows[:, column])
+        return total.astype(np.float32)
 
 
 class _TorchReference:
-    """Independent framework implementation using the public operator formula."""
+    """Torch reduction with independent decimal recovery for cancellation risks."""
 
     def __init__(self, **_):
         pass
 
+    @staticmethod
+    def _sum(value):
+        wide = value.to(torch.float64)
+        total = wide.sum(dim=0, keepdim=True)
+        if value.numel():
+            magnitude = wide.abs().sum(dim=0, keepdim=True)
+            error_bound = (
+                torch.finfo(torch.float64).eps * max(value.shape[0] - 1, 0) * magnitude
+            )
+            risky = torch.isfinite(magnitude) & (
+                error_bound > total.abs() * torch.finfo(torch.float32).eps / 4
+            )
+            columns = torch.nonzero(risky.reshape(-1), as_tuple=False).reshape(-1)
+            if columns.numel():
+                rows = (
+                    value.reshape(value.shape[0], total.numel())[:, columns]
+                    .detach()
+                    .cpu()
+                )
+                # 256 digits cover exact FP32 decimal values and the row-count
+                # carry. This path deliberately does not reuse the fsum golden.
+                with localcontext() as context:
+                    context.prec = 256
+                    for index, column in enumerate(columns.tolist()):
+                        exact = sum(
+                            (Decimal.from_float(float(x)) for x in rows[:, index]),
+                            Decimal(0),
+                        )
+                        total.reshape(-1)[column] = float(exact)
+        return total.to(torch.float32)
+
     def __call__(self, res_gamma, res_beta, **_):
-        # float64 accumulation keeps the reference numerically valid on the
-        # adversarial domains from customize_inputs (exact +/-FLT_MAX
-        # cancellation columns), where a float32 direct sum would produce
-        # Inf/NaN instead of the true 0.0.
-        return [
-            res_gamma.to(torch.float64).sum(dim=0, keepdim=True).to(torch.float32),
-            res_beta.to(torch.float64).sum(dim=0, keepdim=True).to(torch.float32),
-        ]
+        return [self._sum(res_gamma), self._sum(res_beta)]
 
 
 class InTrainingUpdateGradGammaBetaSpec:
     @staticmethod
     def golden(res_gamma, res_beta, **_):
-        outputs = _compute(
-            torch.from_numpy(np.ascontiguousarray(res_gamma)),
-            torch.from_numpy(np.ascontiguousarray(res_beta)),
-        )
-        return [output.numpy() for output in outputs]
+        return [_accurate_sum(res_gamma), _accurate_sum(res_beta)]
 
     @staticmethod
     def customize_inputs(res_gamma, res_beta, **kwargs):
         testcase_name = kwargs.get("testcase_name", "")
+        if testcase_name.endswith("cancellation_orders"):
+            maximum = np.finfo(np.float32).max
+            permutations = np.array(
+                list(itertools.permutations([maximum, 1.0, -maximum, 0.0])),
+                dtype=np.float32,
+            ).T
+            gamma = permutations.reshape(res_gamma.shape).copy()
+            return gamma, -gamma
+        if testcase_name.endswith(
+            ("overflow_boundary_equal", "overflow_boundary_below")
+        ):
+            threshold = np.nextafter(
+                np.float32(float(np.finfo(np.float32).max) / res_gamma.shape[0]),
+                np.float32(0),
+            )
+            if testcase_name.endswith("overflow_boundary_below"):
+                threshold = np.nextafter(threshold, np.float32(0))
+            gamma = np.full_like(res_gamma, threshold)
+            return gamma, -gamma
+        if testcase_name.endswith("scale_boundary_neighbors"):
+            ceiling_log2 = (res_gamma.shape[0] - 1).bit_length()
+            threshold = np.float32(math.ldexp(1.0, 127 - ceiling_log2))
+            values = np.array(
+                [
+                    np.nextafter(threshold, np.float32(0)),
+                    threshold,
+                    np.nextafter(threshold, np.float32(np.inf)),
+                    1.0,
+                    -threshold,
+                ],
+                dtype=np.float32,
+            )
+            gamma = np.empty_like(res_gamma)
+            rows = gamma.reshape(gamma.shape[0], -1)
+            rows[:] = np.resize(values, rows.shape[1])
+            return gamma, -gamma
         if testcase_name.endswith("extreme_cancellation"):
             max_value = np.finfo(np.float32).max
             gamma = np.empty_like(res_gamma)

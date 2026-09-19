@@ -296,10 +296,10 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
     float inputScale = 1.0F;
     float outputScale = 1.0F;
     if (reduceCount > 1U) {
-        const double exactThreshold = static_cast<double>(std::numeric_limits<float>::max()) /
-                                      static_cast<double>(reduceCount);
-        safeMagnitude = std::nextafter(static_cast<float>(exactThreshold), 0.0F);
         const uint32_t scaleExponent = ComputeScaleExponent(reduceCount);
+        // Bound each unscaled addend by a power of two. The absolute sum is
+        // at most 2^127, leaving headroom for FP32 accumulation roundoff.
+        safeMagnitude = std::ldexp(1.0F, std::numeric_limits<float>::max_exponent - static_cast<int>(scaleExponent));
         inputScale = std::ldexp(1.0F, -static_cast<int>(scaleExponent));
         outputScale = std::ldexp(1.0F, static_cast<int>(scaleExponent));
     }

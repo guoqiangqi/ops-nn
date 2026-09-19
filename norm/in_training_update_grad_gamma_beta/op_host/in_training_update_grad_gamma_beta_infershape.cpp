@@ -141,11 +141,11 @@ static ge::graphStatus InferShapeForINTrainingUpdateGradGammaBeta(gert::InferSha
         }
         expectedShape.SetDim(0U, 1);
     }
-    if (IsFullyConcrete(pdGammaShape) && !(*pdGammaShape == expectedShape)) {
+    if (IsFullyConcrete(pdGammaShape) && !ShapesCompatible(pdGammaShape, &expectedShape)) {
         OP_LOGE(context, "declared pd_gamma shape differs from the inferred shape");
         return ge::GRAPH_FAILED;
     }
-    if (IsFullyConcrete(pdBetaShape) && !(*pdBetaShape == expectedShape)) {
+    if (IsFullyConcrete(pdBetaShape) && !ShapesCompatible(pdBetaShape, &expectedShape)) {
         OP_LOGE(context, "declared pd_beta shape differs from the inferred shape");
         return ge::GRAPH_FAILED;
     }
