@@ -384,15 +384,6 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->hSlabB = 0;
     td->kTileB = 0;                              // reserved (not read by the kernel)
     td->dbgPhase = 0;                            // full pipeline; debug phase gating is compile-time only
-    {
-        /* Phase-ablation switch for precision debugging: BLG_DBG=1 phase A only,
-         * 2 = phase C only, 3 = phase B only (kernel-side gates). Runs on the host
-         * tiling side, so a plain env var reaches it through the compile process. */
-        const char* dbgEnv = getenv("BLG_DBG");
-        if (dbgEnv != nullptr) {
-            td->dbgPhase = (uint32_t)atoi(dbgEnv);
-        }
-    }
 
     /* Workspace, all in PADDED element units. The padded input restages come first,
      * then the phase buffers (same order as before, now padded). */
