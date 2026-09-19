@@ -406,14 +406,22 @@ public:
 
     __aicore__ inline void SyncAllVecMTE3()
     {
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+        SyncAll<true>();
+#else
         CrossCoreSetFlag<0, PIPE_MTE3>(VecMTE3FlagId);
         CrossCoreWaitFlag(VecMTE3FlagId);
+#endif
     }
 
     __aicore__ inline void SyncGroupVecMTE2()
     {
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+        SyncAll<true>();
+#else
         CrossCoreSetFlag<1, PIPE_MTE2>(VecMTE2FlagId);
         CrossCoreWaitFlag(VecMTE2FlagId);
+#endif
     }
 
     __aicore__ inline void ProcessCube()
