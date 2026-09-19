@@ -42,7 +42,9 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
                            uint32_t minK = 1, uint32_t mClusIn = 0)
 {
     *tcX = 0; *iChunk = 0; *tcW = 0; *jChunk = 0;
-    if (B == 0 || I == 0 || H == 0 || T == 0 || mBlk == 0 || B % mBlk != 0) {
+    /* RAGGED: B need not divide mBlk -- the last cluster's ragged remainder is clamped
+     * in the kernel, so this budget must only refuse genuinely empty / invalid shapes. */
+    if (B == 0 || I == 0 || H == 0 || T == 0 || mBlk == 0) {
         return false;
     }
     if (I % c0Step != 0 || H % c0Step != 0) {

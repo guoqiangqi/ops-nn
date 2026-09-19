@@ -28,10 +28,24 @@ struct BlockLstmGradCompileInfo {
     int64_t coreNumAic = 0;
 };
 
+/* BUILD-IDENTITY MARKER (deploy verification): the runtime loads several
+ * separately-synced artifacts (tiling .so, kernel .o, compile-info json, the
+ * vendored ascendc source snapshot) and a stale one silently corrupts the run.
+ * Every rebuild recompiles this TU, so __DATE__/__TIME__ uniquely tag the
+ * tiling library that is ACTUALLY loaded; tdSize must equal opParaSize - 8 in
+ * the deployed kernel json. stderr reaches the harness log, OP_LOGI reaches
+ * plog. */
+#define BLG_TAG "PADV2"
+
 namespace optiling {
 
 static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 {
+    fprintf(stderr, "[BLG_BUILD_TAG] tag=%s built=%s %s tdSize=%zu\n",
+            BLG_TAG, __DATE__, __TIME__, sizeof(BlockLstmGradTilingData));
+    OP_LOGI(context->GetNodeName(),
+            "[BLG_BUILD_TAG] tag=%s built=%s %s tdSize=%zu",
+            BLG_TAG, __DATE__, __TIME__, sizeof(BlockLstmGradTilingData));
     auto* td = context->GetTilingData<BlockLstmGradTilingData>();
     const gert::StorageShape* xs = context->GetInputShape(1);
     const gert::StorageShape* cs = context->GetInputShape(2);
@@ -306,19 +320,26 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     }
     const uint32_t hangSafeCores =
         (aicNum > 1) ? (aicNum - 1) : ((aicNum == 1) ? 1 : blg::MAX_CLUSTERS);
-    const uint32_t mBlkFull = blg::PickRowsPerBlock(B, hangSafeCores);
+    /* RAGGED batch split (regbase arch35-rnn-tiling-strategy §1.1 "host 手算"): each core
+     * carries ceil(B/usedCore) rows, blockDim = ceil(B/mBlkFull) exactly covers B (no idle
+     * core, only a ragged LAST core). blockDim = min(B, cap) is WRONG -- it OVER-PROVISIONS
+     * cores when B < cap*mBlkFull, leaving idle cores that trap the device (measured). */
+    const uint32_t mBlkFull = (B + hangSafeCores - 1) / hangSafeCores;   // ceil(B / cap)
+    const uint32_t blockDim = (B + mBlkFull - 1) / mBlkFull;             // ceil(B/mBlkFull), no idle
+    /* PAD-TO-DIVISIBLE (regbase example/README.md tail contract: pad-M-up, never read the
+     * padding; bwd_loop_impl.h: "mBlk MUST divide the batch exactly -- the host picks a
+     * divisor instead"): the batch axis of every batch-strided WS plane is padded up to
+     * blockDim*mBlkFull so EVERY cluster owns exactly mBlkFull rows and the compute chain
+     * runs at the CONSTANT mBlk/mClus (runtime mBlkActual/mClusActual shrinking broke the
+     * parent-vs-child NZ stride). Phase 0 zero-fills the [B, paddedB) tail; GM-output
+     * writes clamp at the real B. */
+    const uint32_t paddedB = blockDim * mBlkFull;
     uint32_t mBlk = 0, tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
     OP_CHECK_IF(mBlkFull == 0,
                     OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] no rows-per-cluster for this batch"),
                     return ge::GRAPH_FAILED);
-    /* v1.1 row chunking: blockDim = B / mBlkFull with the grid capped at hangSafeCores
-     * (<= 16; larger MIX grids deadlock the barrier on 950PR, measured). */
-    OP_CHECK_IF(B % mBlkFull != 0,
-                    OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] batch does not divide into the %u grid clusters evenly (B=%u, rows per cluster=%u)",
-                            hangSafeCores, B, mBlkFull),
-                    return ge::GRAPH_FAILED);
-    /* Find the largest UB-feasible CHUNK mBlk (a divisor of mBlkFull, so the phases
-     * tile the cluster exactly). PickGradRowChunk's ladder already returns it. */
+    /* Find the largest UB-feasible CHUNK mBlk (a divisor of mBlkFull, so a cluster tiles
+     * into exact chunks; the LAST cluster's ragged remainder is clamped in the kernel). */
     OP_CHECK_IF(!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mBlkFull, &mBlk, &tcX, &iChunk, &tcW, &jChunk, c0),
                     OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] no row-chunked tiling fits on chip (even with the K-streamed recurrence)"),
                     return ge::GRAPH_FAILED);
@@ -330,8 +351,8 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
     td->padI = padI; td->padH = padH;
     td->seqLenMax = seqLenMax;
-    td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (grid capped at GRID_BARRIER_CEIL)
-    td->blockDim = B / mBlkFull;                 // EXACT division (picker invariant): every cluster owns rows, no idle blocks
+    td->rowsPerBlock = mBlkFull;                 // per-CLUSTER rows (full); last cluster is clamped in-kernel
+    td->blockDim = blockDim;                     // RAGGED: ceil(B/mBlkFull), no idle core
     td->zeroMode = zeroMode;
     td->tChunkX = tcX;
     td->iChunk = iChunk;
@@ -341,8 +362,8 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * arithmetic on every core. Computed ONCE here; the kernel overrides only
      * seqMax with the runtime seq_len_max value (sizes are T-driven, so any
      * runtime seqLenMax <= T stays in budget). */
-    td->layout = blg::MakeLayout(B, padI, padH, T, seqLenMax, mBlk, tcX, iChunk, tcW, jChunk,
-                                 mBlkFull, rowChunks, 0);
+    td->layout = blg::MakeLayout(paddedB, padI, padH, T, seqLenMax, mBlk, tcX, iChunk, tcW, jChunk,
+                                 mBlkFull, rowChunks, 0, B);
     OP_CHECK_IF(!td->layout.ok,
                     OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] the on-chip layout does not fit (recheck)"),
                     return ge::GRAPH_FAILED);
@@ -370,17 +391,17 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * offWPar note); a u32 accumulator silently wrapped the ALLOCATION while the
      * kernel kept the real offsets. */
     uint64_t off = 0;
-    td->offPadX = off;      off += (size_t)T * B * padI;
+    td->offPadX = off;      off += (size_t)T * paddedB * padI;
     td->offPadW = off;      off += (size_t)(padI + padH) * blg::GATES * padH;
     td->offPadPeep = off;   off += 3 * padH;
-    td->offPadGates = off;  off += (size_t)7 * T * B * padH;
-    td->offPadCsG = off;    off += (size_t)T * B * padH;
-    td->offPadHG = off;     off += (size_t)T * B * padH;
-    td->offPadCsP = off;    off += (size_t)B * padH;
-    td->offPadHp = off;     off += (size_t)B * padH;
+    td->offPadGates = off;  off += (size_t)7 * T * paddedB * padH;
+    td->offPadCsG = off;    off += (size_t)T * paddedB * padH;
+    td->offPadHG = off;     off += (size_t)T * paddedB * padH;
+    td->offPadCsP = off;    off += (size_t)paddedB * padH;
+    td->offPadHp = off;     off += (size_t)paddedB * padH;
 
     td->offDg = off;
-    off += (size_t)T * B * blg::GATES * padH;
+    off += (size_t)T * paddedB * blg::GATES * padH;
     td->offXhT = off;
     /* per-cluster xh^T staging holds the CLUSTER's full rows (rowsPerBlock = mBlkFull),
      * not just one recurrence chunk -- all the cluster's chunks accumulate into it. */
@@ -399,9 +420,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * reads (per-row GM writes are illegal when I*esz / H*esz is not a 32B multiple).
      * x_grad [T,B,padI]; cs_prev_grad / h_prev_grad [B,padH]; the REDUCED w_grad
      * [padI+padH, 4*padH] (padded row space, I->padI gap rows included as zeros). */
-    td->offXG = off;        off += (size_t)T * B * padI;
-    td->offCspG = off;      off += (size_t)B * padH;
-    td->offHpG = off;       off += (size_t)B * padH;
+    td->offXG = off;        off += (size_t)T * paddedB * padI;
+    td->offCspG = off;      off += (size_t)paddedB * padH;
+    td->offHpG = off;       off += (size_t)paddedB * padH;
     td->offWRed = off;      off += (size_t)(padI + padH) * blg::GATES * padH;
 
     /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which

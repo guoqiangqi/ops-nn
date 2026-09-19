@@ -428,6 +428,23 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
 }
 
 /* Global 32B-segment scatter with dtype conversion: real GM tensor [rowsReal, wReal]. */
+/* GM row -> WS row. Compact planes (rowsPerT == 0) map 1:1 with the optional
+ * single gap. Padded planes (rowsPerT > 0) map the [T, rowsPerT] GM grid onto
+ * the [T, srcRowsPerT] WS grid: row t*rowsPerT + r reads t*srcRowsPerT + r --
+ * the pad-to-divisible WS planes carry srcRowsPerT (= paddedB) rows per step
+ * while the GM output carries only the real rowsPerT (= B). */
+__aicore__ inline uint32_t ScatterWsRow(uint32_t row, uint32_t gapAt, uint32_t gapSize,
+                                        uint32_t rowsPerT, uint32_t srcRowsPerT)
+{
+    uint32_t base = row;
+    if (rowsPerT != 0) {
+        const uint32_t t = row / rowsPerT;
+        const uint32_t r = row - t * rowsPerT;
+        base = t * srcRowsPerT + r;
+    }
+    return (base < gapAt) ? base : (base + gapSize);
+}
+
 template <typename CT, typename IT>
 __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
                                      const AscendC::GlobalTensor<CT>& ws,
@@ -435,7 +452,8 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
                                      uint32_t gapAt, uint32_t gapSize,
                                      uint32_t workerId, uint32_t workers,
                                      const AscendC::LocalTensor<CT>& buf,
-                                     uint32_t bufElems = 0)
+                                     uint32_t bufElems = 0,
+                                     uint32_t rowsPerT = 0, uint32_t srcRowsPerT = 0)
 {
     const uint32_t esz = sizeof(IT);
     if (RowsAligned(wReal, esz)) {
@@ -447,7 +465,7 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
         const uint32_t segCap = (bufElems > 0) ? bufElems : wPad;
         const uint32_t segW = (wPad > segCap / 2) ? segCap / 2 : wPad;
         for (uint32_t r = workerId; r < rowsReal; r += workers) {
-            const uint32_t wsRow = (r < gapAt) ? r : (r + gapSize);
+            const uint32_t wsRow = ScatterWsRow(r, gapAt, gapSize, rowsPerT, srcRowsPerT);
             for (uint32_t s0 = 0; s0 < wPad; s0 += segW) {
                 const uint32_t sn = (wPad - s0 < segW) ? (wPad - s0) : segW;
                 const uint32_t realLeft = (wReal > s0) ? (wReal - s0) : 0;
@@ -502,7 +520,7 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
             const uint32_t take = ((coff + (len - done) <= rowB) ? (len - done) : (rowB - coff));
             const uint32_t takeE = take / esz;
             const uint32_t coffE = coff / esz;
-            const uint32_t wsRow = (row < gapAt) ? row : (row + gapSize);
+            const uint32_t wsRow = ScatterWsRow(row, gapAt, gapSize, rowsPerT, srcRowsPerT);
             for (uint32_t i = 0; i < takeE; ++i) {
                 const float v = ws.GetValue((size_t)wsRow * wPad + coffE + i);
                 /* ⚠ (2nd attempt): TF/numpy fp32->fp16 maps out-of-range to
@@ -1317,6 +1335,9 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                     Slab2D<T>(fcsGM[gOff + hs0], L.hid, gg, cnt, ns, true);
                     AscendC::PipeBarrier<PIPE_ALL>();
                     for (uint32_t r = 0; r < cnt; ++r) {
+                        if (gRow + r >= L.bReal) {
+                            continue;   // padded-batch tail: no peep contribution
+                        }
                         AscendC::Mul(gco, t2[r * ns], cprev[r * ns], ns);
                         AscendC::Add(dwciS, dwciS, gco, ns);
                         AscendC::Mul(gco, t3[r * ns], cprev[r * ns], ns);
@@ -1329,6 +1350,9 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
 
                 /* (B14) db += sum over rows, fp32, per-slab accumulators. */
                 for (uint32_t r = 0; r < cnt; ++r) {
+                    if (gRow + r >= L.bReal) {
+                        continue;   // padded-batch tail: no db contribution
+                    }
                     AscendC::Add(dbAccS[0 * hs], dbAccS[0 * hs], t2[r * ns], ns);
                     AscendC::Add(dbAccS[1 * hs], dbAccS[1 * hs], t3[r * ns], ns);
                     AscendC::Add(dbAccS[2 * hs], dbAccS[2 * hs], t1[r * ns], ns);
@@ -1596,6 +1620,9 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
         /* (B14) db += sum over rows -- fp32 accumulation over the whole sweep, ONE cast per
          * gate at the flush. A per-step atomic add would be 4*T*blockDim round trips. */
         for (uint32_t r = 0; r < stripe.count; ++r) {
+            if (gRow + r >= L.bReal) {
+                continue;   // padded-batch tail: no db contribution from beyond real B
+            }
             AscendC::Add(dbAcc[0 * L.hid], dbAcc[0 * L.hid], t2[r * L.hid], L.hid);
             AscendC::Add(dbAcc[1 * L.hid], dbAcc[1 * L.hid], t3[r * L.hid], L.hid);
             AscendC::Add(dbAcc[2 * L.hid], dbAcc[2 * L.hid], t1[r * L.hid], L.hid);
@@ -1668,6 +1695,9 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
      * per-row GM write is illegal when H*esz is not a 32B multiple (odd H). */
     /* ONE cast per output row at the boundary (CAST_RINT); fp32 lands directly. */
     for (uint32_t r = 0; r < stripe.count; ++r) {
+        if (gRow + r >= L.bReal) {
+            continue;   // padded-batch tail: staging rows past real B are never read
+        }
         if constexpr (sizeof(T) == 2) {
             AscendC::Cast(io, dh[r * L.hid], AscendC::RoundMode::CAST_RINT, L.hid);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -1928,6 +1958,9 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBas
                 const uint32_t rr = row % L.mBlk;
                 if (t >= tc) {
                     continue;                                 // L0C padding at odd mNow
+                }
+                if (blockBase + rr >= L.bReal) {
+                    continue;   // padded-batch tail: never staged out to the x_grad plane
                 }
                 /* x_grad lands in the PADDED WS plane (aligned rows/columns; the pad
                  * columns' tile values are never read by the scatter). A per-row REAL-I

@@ -140,10 +140,18 @@ CH_BOTH uint32_t WedgeSafeWidth(uint32_t cap, uint32_t total)
 
 struct Layout {
     uint32_t b, in, hid, steps, seqMax;
+    uint32_t bReal;                      // REAL batch (<= b): GM-output writes clamp at it;
+                                         // b itself is the PADDED batch (blockDim*mClus) the
+                                         // compute chain runs on (pad-to-divisible contract).
     uint32_t mAll;                       // FULL batch -- the GM row stride
     uint32_t mBlk, rowsMax, plane;       // ONE CHUNK's rows (UB-feasible); one AIV's share of them
+    uint32_t mBlkActual;                 // RUNTIME: this chunk's real rows (min(mBlk, mClusActual - ck*mBlk));
+                                         // the last chunk of a ragged cluster is short; kernel overrides it.
     uint32_t mClus, rowChunks;           // v1.2: a cluster's FULL rows (mBlk*rowChunks) and the
                                          // chunk count the phases iterate internally to cover them
+    uint32_t mClusActual;                // RUNTIME: this cluster's real rows (min(mClus, b-blockBase));
+                                         // the kernel overrides it -- the last cluster is ragged, the
+                                         // rest (> b) are idle (0). Filled by the entry, not tiling.
     uint32_t n4;                         // 4H, the gate-minor width
 
     /* ---- phase A: the recurrence ---- */
@@ -206,10 +214,11 @@ struct Layout {
 CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn, uint32_t smIn,
                           uint32_t mBlkIn, uint32_t tcXIn, uint32_t iChunkIn, uint32_t tcWIn,
                           uint32_t jChunkIn, uint32_t mClusIn, uint32_t rowChunksIn,
-                          uint32_t recKCIn)
+                          uint32_t recKCIn, uint32_t bRealIn = 0)
 {
     Layout l{};
     l.b = bIn;
+    l.bReal = bRealIn ? bRealIn : bIn;   // pad-to-divisible: b is padded; clamp GM writes at bReal
     l.in = iIn;
     l.hid = hIn;
     l.steps = tIn;
@@ -312,7 +321,10 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
          * its row pitch in 32-BYTE BLOCKS, and c0 elements is exactly one block, so a pitch that is
          * not a multiple of c0 is not expressible -- row 0 comes out right and the rest is garbage.
          * The host pads the weights instead; see the tail contract in cube_helper.h. */
-        if (in % C0F != 0 || hid % C0F != 0 || b % mBlk != 0 || mClus % mBlk != 0) {
+        /* RAGGED: `b % mBlk != 0` is no longer a refusal -- the LAST cluster may own a
+         * ragged remainder (fewer than mBlk rows in its final chunk), which the kernel
+         * clamps. Only the intra-cluster tile division (mClus % mBlk) must stay exact. */
+        if (in % C0F != 0 || hid % C0F != 0 || mClus % mBlk != 0) {
             return l;
         }
         rowsMax = SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk;
