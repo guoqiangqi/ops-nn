@@ -1052,8 +1052,9 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
             }
             sh::WaitMToFix();
             /* fp32 drain: the recurrence carry NEVER sees a fp16 quantisation -- the only
-             * roundings left anywhere in phase A are the dG store and the output stores. */
-            ch::DrainToF32(cUB, c, L.mBlk, L.hid, SPLIT);
+             * roundings left anywhere in phase A are the dG store and the output stores.
+             * v1.6: round-parity bank (see the split-K path's note). */
+            ch::DrainToF32(cUB[(size_t)(s & 1) * L.rowsMax * L.hid], c, L.mBlk, L.hid, SPLIT);
             sh::CubeSignalVec();
         }
         return;
@@ -1068,6 +1069,13 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
     const uint32_t segWR =
         (L.recSplit > 1) ? ch::CeilAlign(ch::CeilDiv(kTotR, L.recSplit), C0F) : kTotR;
     const uint32_t segStrideR = L.rowsMax * L.hid;
+    /* v1.6 ROUND-PARITY DOUBLE BUFFER: the V2C handshake does not stop the cube from
+     * running one ROUND ahead of a slower AIV (measured: the seq=2 first-round fold
+     * diverged from the bit-identical seq=1 single-round fold), so every round drains
+     * into its own bank -- the AIV folds round s from bank s&1 while the cube may
+     * already be draining round s+1 into bank (s+1)&1. Same discipline as the slab
+     * path's bank ^= 1. */
+    const uint32_t recBank = L.recSplit * L.rowsMax * L.hid;
     for (uint32_t s = 0; s < L.seqMax; ++s) {
         sh::CubeWaitVec();   // dG_t has landed in L1 (and the AIVs are done reading cUB)
         bool first = true;
@@ -1104,7 +1112,8 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
                 sh::WaitMToFix();
                 /* fp32 drain: the recurrence carry NEVER sees a fp16 quantisation -- the only
                  * roundings left anywhere in phase A are the dG store and the output stores. */
-                ch::DrainToF32(cUB[(size_t)drained * segStrideR], c, L.mBlk, L.hid, SPLIT);
+                ch::DrainToF32(cUB[(size_t)(s & 1) * recBank + (size_t)drained * segStrideR],
+                               c, L.mBlk, L.hid, SPLIT);
                 sh::WaitFixToM();
                 first = true;   // the next segment restarts its own L0C chain
             }
@@ -1112,7 +1121,7 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
         }
         if (L.recSplit == 1) {
             sh::WaitMToFix();
-            ch::DrainToF32(cUB, c, L.mBlk, L.hid, SPLIT);
+            ch::DrainToF32(cUB[(size_t)(s & 1) * recBank], c, L.mBlk, L.hid, SPLIT);
         }
         sh::CubeSignalVec();
     }
@@ -1451,6 +1460,7 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
         const uint32_t gOff = (t * L.mAll + gRow) * L.hid;
         const uint32_t sOff = (t * L.mAll + gRow) * GATES * L.hid;
 
+
         /* Every GM(T) input crosses into the fp32 chain exactly once, through the shared
          * staging (CAST_NONE widening is lossless). fp32 copies land directly. */
         if constexpr (sizeof(T) == 2) {
@@ -1676,16 +1686,21 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
             /* v1.5.2 split-K consume: the cube drained recSplit segment partials into
              * cUB[seg]; fold them into dh. Sequential adds over <=16 partials whose
              * magnitude is the (already-cancelled) segment sums -- the deep sequential-K
-             * rounding lived inside the segments, not here. */
+             * rounding lived inside the segments, not here.
+             * v1.6: read this round's PARITY BANK -- the cube may already be draining
+             * the next round into the other bank (see RecCube). */
             const uint32_t segStride = L.rowsMax * L.hid;
-            AscendC::DataCopy(dh, cUB, work);   // dh for the next (earlier) timestep
+            const size_t bank = (size_t)(s & 1) * L.recSplit * segStride;
+            AscendC::DataCopy(dh, cUB[bank], work);   // dh for the next (earlier) timestep
             AscendC::PipeBarrier<PIPE_ALL>();
             for (uint32_t seg = 1; seg < L.recSplit; ++seg) {
-                AscendC::Add(dh, dh, cUB[(size_t)seg * segStride], work);
+                AscendC::Add(dh, dh, cUB[bank + (size_t)seg * segStride], work);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         } else {
-            AscendC::DataCopy(dh, cUB, work);   // dh for the next (earlier) timestep
+            /* v1.6: same round-parity bank for the unsplit drain. */
+            AscendC::DataCopy(dh, cUB[(size_t)(s & 1) * L.rowsMax * L.hid],
+                              work);   // dh for the next (earlier) timestep
         }
         AscendC::PipeBarrier<PIPE_ALL>();
     }

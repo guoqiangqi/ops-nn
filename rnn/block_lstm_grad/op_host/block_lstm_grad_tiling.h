@@ -602,13 +602,16 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
             /* The bump is linear, so growing this region by E shifts every later offset
              * (and ubBase) by E; the S=1 totals stay valid predictors. Constraint: the
              * grown ubA total must stay under CAP_UB -- rest = every TakeT after this
-             * one in the `ub` bump, at S=1: db + zbuf + xtmp + xgat + 11 planes + 6 peep. */
+             * one in the `ub` bump, at S=1: db + zbuf + xtmp + xgat + 11 planes + 6 peep.
+             * v1.6: the region is ROUND-PARITY DOUBLE BUFFERED (two banks of recSplit
+             * segments) -- the cube may drain round s+1 into the other bank while a
+             * slower AIV still folds round s; the growth is 2*S units. */
             const uint32_t rest = (recSlab ? GATES * recHS : n4) + Max2(in, hid) +
                                   rowsMax * Max2(in, paW) + rowsMax + plane * 11 + paW * 6;
             const uint32_t usedBytes = ub.cur + rest * (uint32_t)sizeof(float);  // ubA @ S=1
             uint32_t slackElems =
                 (ch::CAP_UB > usedBytes) ? ((ch::CAP_UB - usedBytes) / (uint32_t)sizeof(float)) : 0;
-            while (cap > 1 && (cap - 1) * unit > slackElems) { cap /= 2; }
+            while (cap > 1 && (2 * cap - 1) * unit > slackElems) { cap /= 2; }
             /* v1.5.2 fix: the segment walk uses segW = CeilAlign(CeilDiv(kTot, cap), C0F),. */
             if (cap > 1) {
                 const uint32_t segW = ch::CeilAlign(ch::CeilDiv(kTot, cap), C0F);
@@ -620,8 +623,12 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                 /* Advance the bump ONLY -- recCub must keep the REGION START. Assigning
                  * the extension TakeT's return shifted the whole tensor one unit late and
                  * the last segment's drain landed past the region into dbAcc (measured
-                 *: f_062 db's i/f/c slots clobbered, o slot exact). */
-                (void)ub.TakeT<float>(unit * (recSplit - 1));
+                 *: f_062 db's i/f/c slots clobbered, o slot exact).
+                 * v1.6: 2*recSplit banks (round parity). */
+                (void)ub.TakeT<float>(unit * (2 * recSplit - 1));
+            } else {
+                /* v1.6: even unsplit (recSplit == 1) needs the second round-parity bank. */
+                (void)ub.TakeT<float>(unit);
             }
         }
         dxSplit = 1;

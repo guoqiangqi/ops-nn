@@ -145,7 +145,7 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
                 AscendC::PipeBarrier<PIPE_ALL>();
                 PadOut(dst[(size_t)(t * dstB + r) * wPad], ctStage, wPad);
             } else {
-                PadOut(dst[(size_t)(t * B + r) * wPad], itStage, wPad);
+                PadOut(dst[(size_t)(t * dstB + r) * wPad], itStage, wPad);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
         }
