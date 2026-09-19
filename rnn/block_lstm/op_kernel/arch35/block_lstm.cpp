@@ -610,10 +610,18 @@ __aicore__ inline void block_lstm_impl(
             PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH,
                           Tsteps);
         }
-        {
+        /* padX producer flush: per-line over THIS cluster's rows only, on sub0 only.
+         * The old ENTIRE form ignored the tensor and nuked the shared cache while
+         * the partner subcore (and other clusters) were still mid-restage. */
+        if (AscendC::GetSubBlockIdx() == 0) {
             AscendC::GlobalTensor<T> padXGM;
             padXGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadX));
-            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(padXGM);
+            const uint64_t xRows =
+                (static_cast<uint64_t>(Tsteps) * B) * padI * sizeof(T);
+            for (uint64_t off = 0; off < xRows; off += 32) {
+                AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::SINGLE_CACHE_LINE>(
+                    padXGM[off / sizeof(T)]);
+            }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
