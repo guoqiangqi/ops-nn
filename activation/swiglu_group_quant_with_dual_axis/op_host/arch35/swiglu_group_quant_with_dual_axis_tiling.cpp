@@ -534,7 +534,9 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingKey()
     // this op's axis-2 semantics only when there is no outer batch boundary to preserve.
     const bool useReferenceNonGroupPath =
         !hasGroupIndex_ && !hasWeight_ && outputOrigin_ == 0 && batchRows_ == bs_;
-    tilingKey_ = useReferenceNonGroupPath ? 3 : (outputOrigin_ != 0 ? 2 : 1);
+    const bool useReferenceGroupPath =
+        hasGroupIndex_ && !hasWeight_ && outputOrigin_ == 0 && splitD_ <= 3072;
+    tilingKey_ = useReferenceNonGroupPath || useReferenceGroupPath ? 3 : (outputOrigin_ != 0 ? 2 : 1);
     context_->SetTilingKey(tilingKey_);
 }
 
