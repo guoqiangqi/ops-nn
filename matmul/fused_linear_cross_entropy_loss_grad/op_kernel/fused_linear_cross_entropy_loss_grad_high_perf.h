@@ -176,14 +176,13 @@ private:
 
     __aicore__ inline void SyncAllVecMTE2()
     {
-        CrossCoreSetFlag<0, PIPE_MTE2>(VecSyncMTE2FlagId);
-        CrossCoreWaitFlag(VecSyncMTE2FlagId);
+        // 950PR: cross-core flag 计数屏障在 24+ 核下死锁, 统一改用硬件 AIV 全核屏障
+        SyncAll<true>();
     }
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-        CrossCoreSetFlag<0, PIPE_MTE3>(VecSyncMTE3FlagId);
-        CrossCoreWaitFlag(VecSyncMTE3FlagId);
+        SyncAll<true>();
     }
 
     __aicore__ inline void ZeroUserWorkspaceVec()

@@ -23,6 +23,12 @@
 
 namespace optiling {
 
+// 950PR driver 已知问题 workaround(全卡复现, 上报CANN待driver修复后可移除):
+// 1) blockDim=28 动态调度系统性不派发第28块(块27);
+// 2) 部分卡存在固定坏核(dev5核12/13, dev6核11/12/13)未被driver屏蔽;
+// 两者都会使等全员的跨核/AIV barrier 永久死锁, 故核数封顶27。
+constexpr uint32_t MAX_AIC_NUM_950PR_WORKAROUND = 27U;
+
 static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 {
     FusedLinearCrossEntropyLossGradHighPerfTilingData tiling;
@@ -80,6 +86,9 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 
     // basic info
     aicNum = ascendcPlatform.GetCoreNumAic();
+    if (aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
+        aicNum = MAX_AIC_NUM_950PR_WORKAROUND;
+    }
     aivNum = aicNum * SIZE_2;
     BT = (uint64_t)softmaxShape[0];
     V = (uint64_t)softmaxShape[1];
@@ -365,6 +374,9 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     uint64_t ubByteSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubByteSize);
     uint32_t aicNum = ascendcPlatform.GetCoreNumAic();
+    if (aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
+        aicNum = MAX_AIC_NUM_950PR_WORKAROUND;
+    }
     if (aicNum == 0U) {
         aicNum = 1U;
     }
