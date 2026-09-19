@@ -109,13 +109,23 @@ ge::graphStatus InputDtypeCheck(gert::TilingContext* context_, ge::DataType dyDt
 ge::graphStatus LayerNormGradV3TilingBase::GetShapeAttrsInfo()
 {
     // check dy and x and pdx shape must be the same
-    CheckShapeSame(context_, INPUT_IDX_ZERO, INPUT_IDX_ONE, true, true);
-    CheckShapeSame(context_, INPUT_IDX_ZERO, OUTPUT_IDX_ZERO, true, false);
+    OP_CHECK_IF(!CheckShapeSame(context_, INPUT_IDX_ZERO, INPUT_IDX_ONE, true, true),
+                OP_LOGE(context_->GetNodeName(), "The shapes of input dy and input x must be the same."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckShapeSame(context_, INPUT_IDX_ZERO, OUTPUT_IDX_ZERO, true, false),
+                OP_LOGE(context_->GetNodeName(), "The shapes of input dy and output pd_x must be the same."),
+                return ge::GRAPH_FAILED);
     // check rstd and mean shape must be the same
-    CheckShapeSame(context_, INPUT_IDX_TWO, INPUT_IDX_THREE, true, true);
+    OP_CHECK_IF(!CheckShapeSame(context_, INPUT_IDX_TWO, INPUT_IDX_THREE, true, true),
+                OP_LOGE(context_->GetNodeName(), "The shapes of input rstd and input mean must be the same."),
+                return ge::GRAPH_FAILED);
     // check gamma and pdbeta and pdgamma shape must be the same
-    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_ONE, true, false);
-    CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_TWO, true, false);
+    OP_CHECK_IF(!CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_ONE, true, false),
+                OP_LOGE(context_->GetNodeName(), "The shapes of input gamma and output pd_gamma must be the same."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckShapeSame(context_, INPUT_IDX_FOUR, OUTPUT_IDX_TWO, true, false),
+                OP_LOGE(context_->GetNodeName(), "The shapes of input gamma and output pd_beta must be the same."),
+                return ge::GRAPH_FAILED);
 
     // get input
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_ZERO);
