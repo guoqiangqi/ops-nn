@@ -15,19 +15,19 @@
 
 - 算子功能：[LayerNormV4](../layer_norm_v4/README.md)的反向传播。用于计算输入张量的梯度，以便在反向传播过程中更新模型参数。
 - 计算公式：
-  
+
   $$
   res\_for\_gamma = (input - mean) \times rstd
   $$
-  
+
   $$
   dy\_g = gradOut \times weight
   $$
-  
+
   $$
   temp_1 = 1/N \times \sum_{reduce\_axis\_1} gradOut \times weight
   $$
-  
+
   $$
   temp_2 = 1/N \times (input - mean) \times rstd \times \sum_{reduce\_axis\_1}(gradOut \times weight \times (input - mean) \times rstd)
   $$
@@ -35,11 +35,11 @@
   $$
   gradInputOut = (gradOut \times weight - (temp_1 + temp_2)) \times rstd
   $$
-  
+
   $$
   gradWeightOut =  \sum_{reduce\_axis\_0}gradOut \times (input - mean) \times rstd
   $$
-  
+
   $$
   gradBiasOut = \sum_{reduce\_axis\_0}gradOut
   $$
@@ -131,7 +131,10 @@
 
 ## 约束说明
 
-无
+- 空Tensor支持：
+
+  - <term>Ascend 950PR/Ascend 950DT</term>：支持空Tensor，当输入元素个数为0时，pd_gamma与pd_beta中的非空输出填0。
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持空Tensor。
 
 ## 调用说明
 

@@ -373,7 +373,7 @@ aclnnStatus aclnnLayerNormBackward(
 
 - 空Tensor支持：
 
-  input支持空Tensor。
+  支持空Tensor，当输入元素个数为0时，gradWeightOut与gradBiasOut中的非空输出填0。
 
 - 确定性计算：
 
