@@ -219,7 +219,13 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckWeightInfo()
                     return ge::GRAPH_FAILED);
         auto weightShape = context_->GetOptionalInputShape(INPUT_INDEX_WEIGHT);
         OP_CHECK_NULL_WITH_CONTEXT(context_, weightShape);
-        const int64_t weightElementNum = ShapeElementNum(weightShape->GetStorageShape());
+        const auto weightStorageShape = weightShape->GetStorageShape();
+        const size_t weightDimNum = weightStorageShape.GetDimNum();
+        OP_CHECK_IF((weightDimNum < 1 || weightDimNum > MAX_DIM_NUM),
+                    OP_LOGE(context_->GetNodeName(), "input weight dim num should be in [1, %zu], got %zu.",
+                            MAX_DIM_NUM, weightDimNum),
+                    return ge::GRAPH_FAILED);
+        const int64_t weightElementNum = ShapeElementNum(weightStorageShape);
         OP_CHECK_IF((weightElementNum != bs_),
                     OP_LOGE(context_->GetNodeName(),
                             "input weight element num should be equal to the product of input x dims except the last "

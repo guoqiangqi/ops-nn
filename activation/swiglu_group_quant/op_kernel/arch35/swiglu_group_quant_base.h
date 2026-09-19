@@ -1208,16 +1208,17 @@ template <typename T>
 __aicore__ inline void VFProcessSwigluMxFp8QuantV2(const LocalTensor<T>& yQuantLocal,
                                                    const LocalTensor<float>& yLocal,
                                                    const LocalTensor<float>& invScaleLocal,
-                                                   const uint16_t curRowNum, const uint32_t curColNum)
+                                                   const uint16_t curRowNum, const uint32_t storageColNum,
+                                                   const uint32_t validColNum)
 {
     __ubuf__ T* yQuantLocalAddr = (__ubuf__ T*)yQuantLocal.GetPhyAddr();
     __ubuf__ float* yLocalAddr = (__ubuf__ float*)yLocal.GetPhyAddr();
     __ubuf__ float* scaleLocalAddr = (__ubuf__ float*)invScaleLocal.GetPhyAddr();
 
-    uint16_t loopCount = CeilDiv(curColNum, VL_FP32);
-    uint32_t curColNumAlign = RoundUp<float>(curColNum);
-    uint32_t dstCurColNumAlign = RoundUp<T>(curColNum);
-    uint32_t invScaleColNumAlign = RoundUp<float>(CeilDiv(curColNum, 8));
+    uint16_t loopCount = CeilDiv(validColNum, VL_FP32);
+    uint32_t curColNumAlign = RoundUp<float>(storageColNum);
+    uint32_t dstCurColNumAlign = RoundUp<T>(storageColNum);
+    uint32_t invScaleColNumAlign = RoundUp<float>(CeilDiv(storageColNum, 8));
     AscendC::VF_CALL<VFProcessSwigluMxFp8QuantV2Vf<T>>(yQuantLocalAddr, yLocalAddr, scaleLocalAddr, curRowNum,
                                                        loopCount, curColNumAlign, dstCurColNumAlign,
                                                        invScaleColNumAlign);
