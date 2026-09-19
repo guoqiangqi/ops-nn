@@ -156,7 +156,8 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool IsSupportedLaunch(
         return biasIsNull && postBias == 0U && isBiasFullLoad == 0U &&
                layoutVersion == kNoBiasLayoutVersion;
     }
-    return !biasIsNull && postBias == kPostBias && isBiasFullLoad == 1U &&
+    return postBias == (biasIsNull ? 0U : kPostBias) &&
+           isBiasFullLoad == (biasIsNull ? 0U : 1U) &&
            layoutVersion == kBankLocalEpilogueLayoutVersion;
 }
 

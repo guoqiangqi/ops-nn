@@ -421,17 +421,15 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_priorities_and_keys_are_exact)
 {
     const auto& templates = Ops::NN::Optiling::TilingRegistry::GetInstance().GetTilingTemplates(
         "Conv3DTransposeV2");
-    ASSERT_EQ(templates.count(94), 1U);
+    ASSERT_EQ(templates.count(94), 0U);
     ASSERT_EQ(templates.count(95), 1U);
-    auto dense = templates.at(94)(nullptr);
-    auto depthwise = templates.at(95)(nullptr);
-    auto* denseClass = dynamic_cast<Ops::NN::Conv::Conv3DTransposeV2DenseBiasPolyphaseTiling*>(dense.get());
-    auto* depthwiseClass =
-        dynamic_cast<Ops::NN::Conv::Conv3DTransposeV2DepthwisePolyphaseTiling*>(depthwise.get());
-    ASSERT_NE(denseClass, nullptr);
-    ASSERT_NE(depthwiseClass, nullptr);
-    EXPECT_EQ(denseClass->GetTilingKey(), 218103812UL);
-    EXPECT_EQ(depthwiseClass->GetTilingKey(), 184549380UL);
+    auto polyphase = templates.at(95)(nullptr);
+    auto* polyphaseClass = dynamic_cast<Ops::NN::Conv::Conv3DTransposeV2PolyphaseTiling*>(polyphase.get());
+    ASSERT_NE(polyphaseClass, nullptr);
+    polyphaseClass->cachedPlan_.branch = Conv3DPolyphaseContract::kBranchS2Preserve;
+    EXPECT_EQ(polyphaseClass->GetTilingKey(), 184549380UL);
+    polyphaseClass->cachedPlan_.branch = Conv3DPolyphaseContract::kBranchDenseNzIngress;
+    EXPECT_EQ(polyphaseClass->GetTilingKey(), 218103812UL);
 }
 
 TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_domains_are_mutually_exclusive_and_neighbors_fallback)
@@ -460,8 +458,28 @@ TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_domains_are_mutually_exclusive
 
     auto denseNoBias = dense;
     denseNoBias.hasBias = false;
-    EXPECT_FALSE(Ops::NN::Conv::IsPolyphaseInputSupported(
+    EXPECT_TRUE(Ops::NN::Conv::IsPolyphaseInputSupported(
         denseNoBias, platform, Ops::NN::Conv::PolyphaseKind::DENSE_BIAS));
+    Ops::NN::Conv::Conv3DTransposeV2PolyphaseTiling transpose(nullptr);
+    transpose.normalizedInput_ = denseNoBias;
+    transpose.platformSnapshot_ = platform;
+    EXPECT_FALSE(transpose.IsCapable());
+    const auto& dxTemplates = Ops::NN::Optiling::TilingRegistry::GetInstance().GetTilingTemplates(
+        "Conv3DBackpropInputV2");
+    ASSERT_EQ(dxTemplates.count(94), 0U);
+    ASSERT_EQ(dxTemplates.count(95), 1U);
+    auto dxTemplate = dxTemplates.at(95)(nullptr);
+    auto* dx = dynamic_cast<Ops::NN::Conv::Conv3DBackpropInputV2PolyphaseTiling*>(dxTemplate.get());
+    ASSERT_NE(dx, nullptr);
+    dx->platformSnapshot_ = platform;
+    dx->normalizedInput_ = denseNoBias;
+    ASSERT_TRUE(dx->IsCapable());
+    EXPECT_EQ(dx->GetTilingKey(), Conv3DPolyphaseContract::kDenseBiasTilingKey);
+    dx->normalizedInput_ = depthwise;
+    ASSERT_TRUE(dx->IsCapable());
+    EXPECT_EQ(dx->GetTilingKey(), Conv3DPolyphaseContract::kDepthwiseTilingKey);
+    dx->normalizedInput_ = strideOne;
+    EXPECT_FALSE(dx->IsCapable());
     EXPECT_EQ(Ops::NN::Optiling::TilingRegistry::GetInstance().GetTilingTemplates(
                   "Conv3DTransposeV2").count(96),
               1U);

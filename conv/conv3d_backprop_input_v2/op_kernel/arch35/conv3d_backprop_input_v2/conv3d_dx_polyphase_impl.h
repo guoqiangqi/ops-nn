@@ -245,6 +245,27 @@ __simd_vf__ inline void PolyphaseAddBiasCast(
     }
 }
 
+__simd_vf__ inline void PolyphaseCastNoBias(
+    __ubuf__ float* source, __ubuf__ bfloat16_t* destination,
+    uint16_t stride, uint16_t nCount, uint16_t nPitch, uint16_t mAlign)
+{
+    Reg::RegTensor<float> sourceReg;
+    Reg::RegTensor<bfloat16_t> outputReg;
+    for (uint16_t phase = 0U; phase < stride; ++phase) {
+        for (uint16_t n = 0U; n < nCount; ++n) {
+            uint32_t remaining = mAlign;
+            const uint32_t row = (static_cast<uint32_t>(phase) * nPitch + n) * mAlign;
+            for (uint32_t offset = 0U; offset < mAlign; offset += POLYPHASE_VECTOR_FP32) {
+                Reg::MaskReg mask = Reg::UpdateMask<float>(remaining);
+                Reg::LoadAlign(sourceReg, source + row + offset);
+                Reg::Cast<bfloat16_t, float, POLYPHASE_CAST_FP32_TO_BF16>(outputReg, sourceReg, mask);
+                Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>(
+                    destination + row + offset, outputReg, mask);
+            }
+        }
+    }
+}
+
 class Conv3dDxOneDimWTilePolyphase {
 public:
     using T = bfloat16_t;
@@ -458,7 +479,7 @@ private:
                                     tiling_->isBiasFullLoad == 0U && stride == 2U &&
                                     tiling_->wk == 12U;
         const bool denseShape = dense && tiling_->group == 1U && tiling_->cout % POLYPHASE_C0 == 0U &&
-                                tiling_->enlarge == 1U && tiling_->isBiasFullLoad == 1U &&
+                                tiling_->enlarge == 1U && tiling_->isBiasFullLoad <= 1U &&
                                 tiling_->cout % 2U == 0U && tiling_->cout / 2U == tiling_->cin &&
                                 q == 2U && stride >= 2U && stride <= 5U;
         if ((!depthwiseShape && !denseShape) || tiling_->enableVecTrans != 0U ||
@@ -932,16 +953,23 @@ private:
             LocalTensor<T> phase(
                 TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.phaseBf16OffsetBytes),
                 GetStride() * slotElements);
-            if (loadBias) {
-                LoadBiasToBank(geometry, outputBank, mAlign);
+            if (tiling_->isBiasFullLoad != 0U) {
+                if (loadBias) {
+                    LoadBiasToBank(geometry, outputBank, mAlign);
+                }
+                PolyphaseAddBiasCast(
+                    reinterpret_cast<__ubuf__ float*>(source.GetPhyAddr()),
+                    reinterpret_cast<__ubuf__ float*>(bias.GetPhyAddr()),
+                    reinterpret_cast<__ubuf__ T*>(phase.GetPhyAddr()),
+                    static_cast<uint16_t>(GetStride()), static_cast<uint16_t>(geometry.curN),
+                    static_cast<uint16_t>(tiling_->baseN), static_cast<uint16_t>(mAlign));
+            } else {
+                PolyphaseCastNoBias(
+                    reinterpret_cast<__ubuf__ float*>(source.GetPhyAddr()),
+                    reinterpret_cast<__ubuf__ T*>(phase.GetPhyAddr()),
+                    static_cast<uint16_t>(GetStride()), static_cast<uint16_t>(geometry.curN),
+                    static_cast<uint16_t>(tiling_->baseN), static_cast<uint16_t>(mAlign));
             }
-            PolyphaseAddBiasCast(
-                reinterpret_cast<__ubuf__ float*>(source.GetPhyAddr()),
-                reinterpret_cast<__ubuf__ float*>(bias.GetPhyAddr()),
-                reinterpret_cast<__ubuf__ T*>(phase.GetPhyAddr()),
-                static_cast<uint16_t>(GetStride()), static_cast<uint16_t>(geometry.curN),
-                static_cast<uint16_t>(tiling_->baseN),
-                static_cast<uint16_t>(mAlign));
         }
         const uint32_t dstOffsetBytes = GetOutputTransformOffsetBytes(mAlign, outputBank);
         LocalTensor<T> dst(TPosition::VECIN, dstOffsetBytes, tiling_->baseN * outputRowAlign);

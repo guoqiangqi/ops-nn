@@ -146,8 +146,9 @@ bool GetPolyphaseCapacityUsage(const PolyphaseNormalizedInput& input,
 
 class Conv3DBackpropInputV2PolyphaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    Conv3DBackpropInputV2PolyphaseTiling(gert::TilingContext* context, optiling::OpTypeV2 opType,
-                                        uint8_t requiredBranch);
+    explicit Conv3DBackpropInputV2PolyphaseTiling(
+        gert::TilingContext* context,
+        optiling::OpTypeV2 opType = optiling::OpTypeV2::kConv3DBackpropInputV2);
     ~Conv3DBackpropInputV2PolyphaseTiling() override = default;
 
     void Reset(gert::TilingContext* context) override;
@@ -166,7 +167,6 @@ private:
     void ResetState();
 
     optiling::OpTypeV2 opType_;
-    uint8_t requiredBranch_ = 0U;
     PolyphaseNormalizedInput normalizedInput_{};
     PolyphasePlatformSnapshot platformSnapshot_{};
     PolyphasePlan cachedPlan_{};

@@ -16,6 +16,7 @@
 
 #include <util/math_util.h>
 #include <utils/extern_math_util.h>
+#include "op_host/tiling_templates_registry.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
@@ -29,6 +30,7 @@ constexpr size_t kOffsetWIndex = 4U;
 constexpr size_t kOutputPaddingIndex = 5U;
 constexpr size_t kOffsetXIndex = 6U;
 constexpr size_t kEnableHf32Index = 7U;
+constexpr size_t kDxEnableHf32Index = 5U;
 constexpr uint32_t kTensorRank = 5U;
 constexpr uint32_t kC0Bits = 4U;
 constexpr uint8_t kIterateOrder = 1U;
@@ -133,7 +135,7 @@ bool BuildSearchDomain(const PolyphaseNormalizedInput& input, const PolyphasePla
     }
     const bool depthwise = !input.hasBias && run.groups == run.dedy_cout && run.groups == run.dedx_cin &&
                            run.stride_w == 2 && run.kernel_w == 12;
-    const bool dense = input.hasBias && run.groups == 1 && run.dedy_cout % Conv3DPolyphaseContract::kBaseN == 0 &&
+    const bool dense = run.groups == 1 && run.dedy_cout % Conv3DPolyphaseContract::kBaseN == 0 &&
                        run.dedy_cout == 2 * run.dedx_cin && run.stride_w >= 2 && run.stride_w <= 5 &&
                        run.kernel_w == 2 * run.stride_w;
     if (!depthwise && !dense) {
@@ -699,15 +701,15 @@ bool HasPolyphaseContract(const PolyphaseNormalizedInput& input, const Polyphase
     }
     const bool depthwiseNoBias = !input.hasBias && run.groups == run.dedy_cout &&
                                  run.groups == run.dedx_cin && run.stride_w == 2 && run.kernel_w == 12;
-    const bool denseBias = input.hasBias && run.groups == 1 &&
+    const bool dense = run.groups == 1 &&
                            run.dedy_cout % Conv3DPolyphaseContract::kBaseN == 0 &&
                            run.dedy_cout == 2 * run.dedx_cin &&
                            run.stride_w >= 2 && run.stride_w <= 5 &&
                            run.kernel_w == 2 * run.stride_w;
-    if (!depthwiseNoBias && !denseBias) {
+    if (!depthwiseNoBias && !dense) {
         return false;
     }
-    if (denseBias &&
+    if (dense && input.hasBias &&
         (input.biasDtype != ge::DT_FLOAT || input.biasStorageFormat != ge::FORMAT_ND ||
          input.biasOriginFormat != ge::FORMAT_ND || input.biasStorageShape.rank != 1U ||
          input.biasOriginShape.rank != 1U || input.biasStorageShape.dims[0] != run.dedx_cin ||
@@ -744,7 +746,7 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
         return false;
     }
     const bool dense = plan.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress;
-    if ((dense && (!input.hasBias || run.groups != 1 ||
+    if ((dense && (run.groups != 1 ||
                    plan.layoutVersion != Conv3DPolyphaseContract::kBankLocalEpilogueLayoutVersion)) ||
         (!dense && (input.hasBias || run.groups != run.dedy_cout || run.groups != run.dedx_cin ||
                     plan.layoutVersion != Conv3DPolyphaseContract::kNoBiasLayoutVersion))) {
@@ -813,7 +815,7 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
     data.set_enlarge(dense ? 1U : Conv3DPolyphaseContract::kBaseN);
     data.set_hf32Flag(0U);
     data.set_initOutputFlag(0U);
-    data.set_isBiasFullLoad(dense ? 1U : 0U);
+    data.set_isBiasFullLoad(dense && input.hasBias ? 1U : 0U);
     data.set_enableVecTrans(0U);
     data.set_enableFullLoad(plan.residencyMode);
     data.set_quantMode0(0U);
@@ -898,7 +900,7 @@ bool Serialize(const PolyphaseNormalizedInput& input, const PolyphasePlan& plan,
         plan.branch;
     reserved[Conv3DPolyphaseContract::kReservedResidencyIndex] = plan.residencyMode;
     reserved[Conv3DPolyphaseContract::kReservedFlagsIndex] =
-        Conv3DPolyphaseContract::PackFlags(dense, plan.layoutVersion,
+        Conv3DPolyphaseContract::PackFlags(dense && input.hasBias, plan.layoutVersion,
                                           plan.coarseFilterMode);
     data.set_reserved(reserved);
     return true;
@@ -1002,8 +1004,8 @@ bool GetPolyphaseCapacityUsage(const PolyphaseNormalizedInput& input,
 }
 
 Conv3DBackpropInputV2PolyphaseTiling::Conv3DBackpropInputV2PolyphaseTiling(
-    gert::TilingContext* context, optiling::OpTypeV2 opType, uint8_t requiredBranch)
-    : Ops::NN::Optiling::TilingBaseClass(context), opType_(opType), requiredBranch_(requiredBranch)
+    gert::TilingContext* context, optiling::OpTypeV2 opType)
+    : Ops::NN::Optiling::TilingBaseClass(context), opType_(opType)
 {
     ResetState();
 }
@@ -1027,11 +1029,21 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetShapeAttrsInfo()
     if (context_ == nullptr || context_->GetAttrs() == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    auto* xShape = context_->GetInputShape(kTransposeXIndex);
-    auto* filterShape = context_->GetInputShape(kTransposeFilterIndex);
+    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    if (compileInfo == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    if (compileInfo->npuArch != NpuArch::DAV_3510) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const bool isDx = opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2;
+    const size_t xIndex = isDx ? kTransposeFilterIndex : kTransposeXIndex;
+    const size_t filterIndex = isDx ? kTransposeXIndex : kTransposeFilterIndex;
+    auto* xShape = context_->GetInputShape(xIndex);
+    auto* filterShape = context_->GetInputShape(filterIndex);
     auto* yShape = context_->GetOutputShape(kYIndex);
-    auto* xDesc = context_->GetInputDesc(kTransposeXIndex);
-    auto* filterDesc = context_->GetInputDesc(kTransposeFilterIndex);
+    auto* xDesc = context_->GetInputDesc(xIndex);
+    auto* filterDesc = context_->GetInputDesc(filterIndex);
     auto* yDesc = context_->GetOutputDesc(kYIndex);
     if (xShape == nullptr || filterShape == nullptr || yShape == nullptr ||
         xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr ||
@@ -1057,7 +1069,7 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    auto* biasShape = context_->GetOptionalInputShape(kBiasIndex);
+    auto* biasShape = isDx ? nullptr : context_->GetOptionalInputShape(kBiasIndex);
     normalizedInput_.hasBias = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     if (normalizedInput_.hasBias) {
         auto* biasDesc = context_->GetOptionalInputDesc(kBiasIndex);
@@ -1071,6 +1083,11 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetShapeAttrsInfo()
         normalizedInput_.biasDtype = biasDesc->GetDataType();
         normalizedInput_.biasStorageFormat = biasDesc->GetStorageFormat();
         normalizedInput_.biasOriginFormat = biasDesc->GetOriginFormat();
+    }
+    if (isDx) {
+        const auto* enableHf32 = context_->GetAttrs()->GetAttrPointer<bool>(kDxEnableHf32Index);
+        normalizedInput_.enableHf32 = enableHf32 != nullptr && *enableHf32;
+        return ge::GRAPH_SUCCESS;
     }
     auto* offsetWShape = context_->GetOptionalInputShape(kOffsetWIndex);
     normalizedInput_.hasOffsetW = offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0;
@@ -1121,10 +1138,13 @@ bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
 {
     planValid_ = false;
     cachedPlan_ = {};
-    if (opType_ != optiling::OpTypeV2::kConv3DTransposeV2 ||
+    const auto& run = normalizedInput_.runInfo;
+    if ((opType_ != optiling::OpTypeV2::kConv3DTransposeV2 &&
+         opType_ != optiling::OpTypeV2::kConv3DBackpropInputV2) ||
         !HasPolyphaseContract(normalizedInput_, platformSnapshot_) ||
+        (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && !normalizedInput_.hasBias &&
+         run.groups == 1 && static_cast<int64_t>(run.dedy_cout) == 2LL * run.dedx_cin) ||
         !TryBuildPolyphasePlan(normalizedInput_, platformSnapshot_, cachedPlan_) ||
-        cachedPlan_.branch != requiredBranch_ ||
         !HasRepresentableGmAccess(normalizedInput_, &cachedPlan_)) {
         return false;
     }
@@ -1145,7 +1165,7 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoLibApiTiling()
 
 uint64_t Conv3DBackpropInputV2PolyphaseTiling::GetTilingKey() const
 {
-    return requiredBranch_ == Conv3DPolyphaseContract::kBranchDenseNzIngress ?
+    return cachedPlan_.branch == Conv3DPolyphaseContract::kBranchDenseNzIngress ?
         Conv3DPolyphaseContract::kDenseBiasTilingKey : Conv3DPolyphaseContract::kDepthwiseTilingKey;
 }
 
@@ -1180,6 +1200,8 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::PostTiling()
     }
     return ge::GRAPH_SUCCESS;
 }
+
+REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2PolyphaseTiling, 95);
 
 } // namespace Conv
 } // namespace NN

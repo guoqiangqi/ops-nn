@@ -28,34 +28,13 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-class Conv3DTransposeV2DepthwisePolyphaseTiling : public Conv3DBackpropInputV2PolyphaseTiling {
+class Conv3DTransposeV2PolyphaseTiling : public Conv3DBackpropInputV2PolyphaseTiling {
 public:
-    explicit Conv3DTransposeV2DepthwisePolyphaseTiling(gert::TilingContext* context)
+    explicit Conv3DTransposeV2PolyphaseTiling(gert::TilingContext* context)
         : Conv3DBackpropInputV2PolyphaseTiling(
-              context, optiling::OpTypeV2::kConv3DTransposeV2,
-              Conv3DPolyphaseContract::kBranchS2Preserve)
+              context, optiling::OpTypeV2::kConv3DTransposeV2)
     {}
-    ~Conv3DTransposeV2DepthwisePolyphaseTiling() override = default;
-
-    uint64_t GetTilingKey() const override
-    {
-        return Conv3DPolyphaseContract::kDepthwiseTilingKey;
-    }
-};
-
-class Conv3DTransposeV2DenseBiasPolyphaseTiling : public Conv3DBackpropInputV2PolyphaseTiling {
-public:
-    explicit Conv3DTransposeV2DenseBiasPolyphaseTiling(gert::TilingContext* context)
-        : Conv3DBackpropInputV2PolyphaseTiling(
-              context, optiling::OpTypeV2::kConv3DTransposeV2,
-              Conv3DPolyphaseContract::kBranchDenseNzIngress)
-    {}
-    ~Conv3DTransposeV2DenseBiasPolyphaseTiling() override = default;
-
-    uint64_t GetTilingKey() const override
-    {
-        return Conv3DPolyphaseContract::kDenseBiasTilingKey;
-    }
+    ~Conv3DTransposeV2PolyphaseTiling() override = default;
 };
 
 class Conv3DTransposeV2TilingArch35 : public Conv3DDXV2InnerProductTiling {
