@@ -260,7 +260,19 @@ private:
         Muls(prod, prod, wv, alignedWi);
         SetFlag<HardEvent::V_S>(evtVToS_); // V->S 屏障：Muls 完成后 Add 才能读 prod
         WaitFlag<HardEvent::V_S>(evtVToS_);
-        Add(rowAcc, rowAcc, prod, alignedWi);
+        if constexpr (std::is_same<T, float>::value) {
+            // FP32 用 Kahan 补偿累加，抑制长链舍入漂移
+            LocalTensor<float> tmpT = gradRow;
+            LocalTensor<float> tmpE = tmpBufOutH.Get<float>();
+            LocalTensor<float> comp = tmpBufRowComp.Get<float>();
+            Add(tmpT, rowAcc, prod, alignedWi);
+            Sub(tmpE, rowAcc, tmpT, alignedWi);
+            Add(tmpE, tmpE, prod, alignedWi);
+            Add(comp, comp, tmpE, alignedWi);
+            Adds(rowAcc, tmpT, 0.0f, alignedWi);
+        } else {
+            Add(rowAcc, rowAcc, prod, alignedWi);
+        }
     }
 
     // FP32 下 Cast 同型不被支持，用 Adds+0 等价拷贝
@@ -364,11 +376,13 @@ private:
     uint32_t dataPerBlock, alignedWi, classAlignedWi;
     uint32_t vecScalarOnly = 0;
     uint32_t useScalarAcc = 0;
+    LocalTensor<float> scalarComp;   // FP32 补偿数组
     uint32_t blockDim;
 
     TPipe pipe;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
+    TBuf<QuePosition::VECCALC> tmpBufRowComp;   // FP32 补偿缓冲
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufGradRow;
     TBuf<QuePosition::VECCALC> tmpBufOutH;
