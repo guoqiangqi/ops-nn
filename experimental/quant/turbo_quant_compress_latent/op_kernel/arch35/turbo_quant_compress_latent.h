@@ -58,8 +58,9 @@ using AscendC::Reg::UpdateMask;
 constexpr uint32_t N_CENT = 16;
 constexpr uint32_t ALIGN_BYTES = 64;
 constexpr uint32_t SCALE_BYTES = 2;
-// Keep in sync with TQ_COMPRESS_MAX_TOKENS_PER_BATCH in the tiling header.
-constexpr uint32_t MAX_TOKENS_PER_BATCH = 12;
+// Keep in sync with TQ_COMPRESS_MAX_TOKENS_PER_BATCH in the tiling header. 24 = measured ascend950
+// saturation knee (~20) plus margin; K24 is 7.5% faster than the old A2 carry-over cap of 12.
+constexpr uint32_t MAX_TOKENS_PER_BATCH = 24;
 // Each token's L2 norm reduces into its own 64B-aligned slot: +0 holds the final (mode-1 corrected)
 // norm, +8 stages the codebook-norm sum during mode-1 correction.
 constexpr uint32_t NORM_SLOT_FLOATS = 16;
