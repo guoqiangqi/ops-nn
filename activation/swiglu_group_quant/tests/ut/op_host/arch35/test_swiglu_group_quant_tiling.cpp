@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <limits>
 #include <map>
 #include <string>
 #include "exe_graph/runtime/storage_format.h"
@@ -214,6 +215,60 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8)
     tc.alpha = 1.702f;
     tc.bias = 1.0f;
     tc.tilingKey = 5000;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_dual_axis_geometry_domain)
+{
+    for (const int64_t d : {64, 128, 192}) {
+        const int64_t h = d / 2;
+        TilingCase tc;
+        tc.xShape = {{3, d}, {3, d}};
+        tc.yShape = {{3, h}, {3, h}};
+        tc.scaleShape = {{3, (h + 63) / 64, 2}, {3, (h + 63) / 64, 2}};
+        tc.yOriginShape = {{3, h}, {3, h}};
+        tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+        tc.quantMode = 5;
+        tc.roundScale = true;
+        tc.tilingKey = 5000;
+        ExecuteTilingCase(tc);
+    }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_rank_8)
+{
+    TilingCase tc;
+    tc.xShape = {{1, 1, 1, 1, 1, 1, 3, 64}, {1, 1, 1, 1, 1, 1, 3, 64}};
+    tc.yShape = {{1, 1, 1, 1, 1, 1, 3, 32}, {1, 1, 1, 1, 1, 1, 3, 32}};
+    tc.scaleShape = {{1, 1, 1, 1, 1, 1, 3, 1, 2}, {1, 1, 1, 1, 1, 1, 3, 1, 2}};
+    tc.yOriginShape = {{1, 1, 1, 1, 1, 1, 3, 32}, {1, 1, 1, 1, 1, 1, 3, 32}};
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.tilingKey = 5000;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_non_finite_clamp_limit)
+{
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
+    tc.quantMode = 5;
+    tc.roundScale = true;
+    tc.clampLimit = std::numeric_limits<float>::infinity();
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_legacy_mode_keeps_256_geometry)
+{
+    TilingCase tc;
+    tc.xShape = {{3, 64}, {3, 64}};
+    tc.yShape = {{3, 32}, {3, 32}};
+    tc.scaleShape = {{3, 1}, {3, 1}};
+    tc.yOriginShape = {{3, 32}, {3, 32}};
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 

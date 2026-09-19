@@ -98,4 +98,13 @@ TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsRankOutsideContract)
     SetInput(op, "x", {128}, ge::DT_FLOAT16);
     EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
 }
+
+TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsScalarWeight)
+{
+    ge::op::SwigluGroupQuantWithDualAxis op;
+    SetInput(op, "x", {1, 128}, ge::DT_FLOAT16);
+    SetInput(op, "weight", {}, ge::DT_FLOAT);
+    SetInput(op, "group_index", {1}, ge::DT_INT64);
+    EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
+}
 } // namespace
