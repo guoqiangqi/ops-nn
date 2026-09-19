@@ -85,6 +85,22 @@ constexpr AscendC::Reg::CastTrait castTraitF16ToU8Rint = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+// float -> int16 -> uint32 Gather-index hop: dav_3510 has no direct float -> uint32 cast tuple,
+// but both hop legs are listed in the vconv matrix. nib in [0, 15] is an exact small integer, so
+// RINT is lossless through the whole chain.
+constexpr AscendC::Reg::CastTrait castTraitF32ToI16Rint = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+constexpr AscendC::Reg::CastTrait castTraitI16ToU32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
 __aicore__ inline uint32_t AlignUpTo(uint32_t value, uint32_t align) { return (value + align - 1) / align * align; }
 
 class KernelTurboQuantCompressLatentRegbase {
@@ -171,10 +187,12 @@ private:
         LocalTensor<uint8_t> slot = outQ_.AllocTensor<uint8_t>();
         LocalTensor<float> nib = nibBuf_.Get<float>();
         LocalTensor<float> norm = normBuf_.Get<float>();
+        LocalTensor<float> cent = centBuf_.Get<float>();
         __ubuf__ float* inAddr = (__ubuf__ float*)in[0].GetPhyAddr();
         __ubuf__ float* nibAddr = (__ubuf__ float*)nib.GetPhyAddr();
         __ubuf__ float* normAddr = (__ubuf__ float*)norm.GetPhyAddr();
         __ubuf__ uint8_t* slotAddr = (__ubuf__ uint8_t*)slot[0].GetPhyAddr();
+        __ubuf__ float* centAddr = (__ubuf__ float*)cent.GetPhyAddr();
 
         const uint32_t chunksPerToken = headDim_ / vlFp32;
         const uint32_t byteChunks = packedBytes_ / vlFp32;
@@ -288,47 +306,27 @@ private:
             __VEC_SCOPE__
             {
                 RegTensor<float> nibIn;
+                RegTensor<int16_t> nibI16;
+                RegTensor<uint32_t> nibIdx;
                 RegTensor<float> val;
-                RegTensor<float> sel;
-                RegTensor<float> idxStep;
                 RegTensor<float> acc;
                 RegTensor<float> normReg;
-                MaskReg cmp;
                 MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
                 MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
                 for (uint16_t i = 0; i < tokenLoop; i++) {
                     Duplicate(acc, 0.0f, pregMain);
                     for (uint16_t c = 0; c < chunkLoop; c++) {
                         LoadAlign(nibIn, nibAddr + i * headDim_ + c * vlFp32);
-                        // Index ladder (910b mirror): nib is an index 0..15, so it is compared against
-                        // the loop index C as float, NOT against the centroid value -- val ends at
-                        // cent[max C <= nib] = cent[nib]. The b15 bug compared index vs value, which
-                        // pinned val at cent[15] for every nib >= 1. idxStep is a register, so this is
-                        // Reg::Compare (reg-vs-reg); Compares is the scalar-operand variant only.
-                        Duplicate(val, centVal_[0], pregMain);
-#define TQ_SELECT_CENTROID(C)                                                  \
-    Duplicate(idxStep, static_cast<float>(C), pregMain);                       \
-    AscendC::Reg::Compare<float, CMPMODE::GE>(cmp, nibIn, idxStep, pregMain);  \
-    Duplicate(sel, centVal_[C], pregMain);                                     \
-    Select(val, sel, val, cmp);
-                        TQ_SELECT_CENTROID(1)
-                        TQ_SELECT_CENTROID(2)
-                        TQ_SELECT_CENTROID(3)
-                        TQ_SELECT_CENTROID(4)
-                        TQ_SELECT_CENTROID(5)
-                        TQ_SELECT_CENTROID(6)
-                        TQ_SELECT_CENTROID(7)
-                        TQ_SELECT_CENTROID(8)
-                        TQ_SELECT_CENTROID(9)
-                        TQ_SELECT_CENTROID(10)
-                        TQ_SELECT_CENTROID(11)
-                        TQ_SELECT_CENTROID(12)
-                        TQ_SELECT_CENTROID(13)
-                        TQ_SELECT_CENTROID(14)
-                        TQ_SELECT_CENTROID(15)
-#undef TQ_SELECT_CENTROID
-                        Mul(sel, val, val, pregMain);
-                        Add(acc, acc, sel, pregMain);
+                        // nib IS the centroid index (the 910b ladder resolved cent[max C <= nib] =
+                        // cent[nib] over 15 Duplicate/Compare/Select rounds), so a single
+                        // data-indexed Gather reads cent[nib] straight out of the resident codebook.
+                        // Index hop float -> int16 -> uint32: no direct float -> uint32 tuple on
+                        // dav_3510; nib in [0, 15] is an exact small integer, RINT is lossless.
+                        Cast<int16_t, float, castTraitF32ToI16Rint>(nibI16, nibIn, pregMain);
+                        Cast<uint32_t, int16_t, castTraitI16ToU32>(nibIdx, nibI16, pregMain);
+                        AscendC::Reg::Gather(val, centAddr, nibIdx, pregMain);
+                        Mul(val, val, val, pregMain);
+                        Add(acc, acc, val, pregMain);
                     }
                     ReduceSum(normReg, acc, pregMain);
                     // slot + 8 stages the codebook sum clear of the norm at slot + 0
