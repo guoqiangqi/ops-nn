@@ -86,7 +86,8 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 
     // basic info
     aicNum = ascendcPlatform.GetCoreNumAic();
-    if (aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 &&
+        aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
         aicNum = MAX_AIC_NUM_950PR_WORKAROUND;
     }
     aivNum = aicNum * SIZE_2;
@@ -374,7 +375,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     uint64_t ubByteSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubByteSize);
     uint32_t aicNum = ascendcPlatform.GetCoreNumAic();
-    if (aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 &&
+        aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
         aicNum = MAX_AIC_NUM_950PR_WORKAROUND;
     }
     if (aicNum == 0U) {
