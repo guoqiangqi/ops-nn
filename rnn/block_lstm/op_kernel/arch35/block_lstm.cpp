@@ -221,7 +221,8 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         } else if (!tdp.bDirect) {
-            /* b: [4H] -> [4*padH], gate by gate. */
+            /* b: [4H] -> [4*padH], gate by gate. (sub0 copies W above; sub1 copies
+             * b here -- a parallel restage, NOT a skipped one.) */
             AscendC::GlobalTensor<T> padBGM;
             padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
             const uint32_t bDst = ch::CeilAlign(H + 16, al);      // dst row, past the chunk
@@ -710,11 +711,17 @@ __aicore__ inline void block_lstm_impl(
                                 tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
         }
         /* Flush the phase-B output WS planes so the cross-cluster ScatterPlanes can read
-         * OTHER clusters' rows from GM (a bare SyncAll is a barrier, not a cache flush). */
-        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
-        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
-        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
-        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
+         * OTHER clusters' rows from GM (a bare SyncAll is a barrier, not a cache flush).
+         * ⚠ SUB0 ONLY: two subcores cleaning the shared cache CONCURRENTLY lets a
+         * clean pass drop the partner's lines that land mid-clean (the state-plane
+         * first-block loss). One cleaner after the grid barrier covers the whole
+         * cluster L2 with no concurrent writer. */
+        if (AscendC::GetSubBlockIdx() == 0) {
+            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
+            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
+            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
+        }
         AscendC::PipeBarrier<PIPE_ALL>();
         /* The cluster-0-sub0 DumpTensor debug leftover is GONE: it read the head of
          * store/igates (ROW 0's data) and measurably corrupted it -- every remaining

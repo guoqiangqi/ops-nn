@@ -1914,6 +1914,12 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                         pc.srcStride = 0;
                         pc.dstStride = (uint16_t)((L.hid - n) * sizeof(T) /
                                                   AscendC::ONE_BLK_SIZE);
+                        /* DEFENSIVE DRAIN before the round's first state MTE3:
+                         * the state planes' first write block measurably raced the
+                         * preceding c-carry MTE2 reload / gate-math vector traffic
+                         * (slot-1 row-0 corruption that shifted with every build).
+                         * One PIPE_ALL here fully orders MTE2/V -> MTE3. */
+                        AscendC::PipeBarrier<PIPE_ALL>();
                         if constexpr (sizeof(T) == 2) {
                             AscendC::Cast(tBufT, t4, AscendC::RoundMode::CAST_RINT, work);
                             AscendC::PipeBarrier<PIPE_ALL>();
@@ -2200,8 +2206,33 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
     }
     /* ⚠ Flush on the PRODUCER, for the buffer this core wrote. Phase B's row split is not this
      * phase's M split, so an AIV can read igates rows a DIFFERENT core produced. Doing this on the
-     * consumer instead has been measured, repeatedly, to be worse than doing nothing. */
-    AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(igGM);
+     * consumer instead has been measured, repeatedly, to be worse than doing nothing.
+     * ⚠⚠ SCOPED per cache line over THIS core's written rows: the ENTIRE_DATA_CACHE form
+     * ignores its tensor argument and invalidates the WHOLE (cluster-shared) cache,
+     * collaterally dropping the partner subcore's in-flight dirty lines -- measured as
+     * the state-plane first-block loss (slot-1 row-0 scattered corruption). */
+    AscendC::PipeBarrier<PIPE_ALL>();
+    for (uint32_t ci2 = 0; ci2 < nChunk; ++ci2) {
+        const uint32_t t02 = ci2 * L.tChunk;
+        const uint32_t tc2 = (t02 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t02);
+        const uint32_t mNow2 = tc2 * L.mBlk;
+        const ch::RowStripe st2 =
+            ch::DrainStripe(mNow2, fwd::SPLIT, AscendC::GetSubBlockIdx());
+        for (uint32_t i = 0; i < st2.count; ++i) {
+            const uint32_t row = st2.base + i;
+            const uint32_t r = row / L.tChunk;
+            const uint32_t t = row % L.tChunk;
+            if (t >= tc2 || r >= blockRows) {
+                continue;
+            }
+            const uint64_t rowBase =
+                (static_cast<uint64_t>(t02 + t) * L.batch + blockBase + r) * gw;
+            for (uint64_t off = 0; off < static_cast<uint64_t>(gw) * 4; off += 32) {
+                AscendC::DataCacheCleanAndInvalid<
+                    float, AscendC::CacheLine::SINGLE_CACHE_LINE>(igGM[rowBase + off / 4]);
+            }
+        }
+    }
 }
 
 /* The phase A -> phase B boundary. One full round, used purely as an AIV <-> AIV barrier: the two
@@ -2420,7 +2451,27 @@ __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
             }
         }
     }
-    AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(igGM);
+    /* Scoped per-line producer flush (see VectorProject: the ENTIRE_DATA_CACHE form
+     * drops the partner subcore's in-flight dirty lines). This core wrote the
+     * block's rows [blockBase, blockBase+mBlk) for every t: flush exactly those. */
+    AscendC::PipeBarrier<PIPE_ALL>();
+    {
+        const uint32_t gwW = fwd::GATES * L.hid;
+        for (uint32_t t = 0; t < steps; ++t) {
+            for (uint32_t r = 0; r < mBlk; ++r) {
+                if (blockBase + r >= batch) {
+                    break;
+                }
+                const uint64_t rowBase =
+                    (static_cast<uint64_t>(t) * batch + blockBase + r) * gwW;
+                for (uint64_t off = 0; off < static_cast<uint64_t>(gwW) * 4; off += 32) {
+                    AscendC::DataCacheCleanAndInvalid<
+                        float, AscendC::CacheLine::SINGLE_CACHE_LINE>(
+                        igGM[rowBase + off / 4]);
+                }
+            }
+        }
+    }
 }
 
 }   // namespace proj
