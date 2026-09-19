@@ -1,0 +1,2454 @@
+{
+  "completed": true,
+  "all_pass": true,
+  "seed": 3858455972,
+  "input_sha256": "c5e301737b4e2a1d0de170d4d1947ff0c57597e1c86e3f5c754c5ea52432a136",
+  "base": {
+    "tag": "HIGHK_auto_0",
+    "dtype": "bf16",
+    "nz": 1,
+    "bias": 0,
+    "shape_mkn": [
+      962,
+      65288,
+      1000
+    ],
+    "valid": true,
+    "resources": {
+      "ub": 147456,
+      "l1_half": 258048,
+      "l0a_db": 65536,
+      "l0b_db": 65536,
+      "l0c": 262144
+    },
+    "tiling_words": [
+      962,
+      1000,
+      65288,
+      256,
+      256,
+      128,
+      384,
+      3840,
+      32,
+      4,
+      4,
+      1,
+      1,
+      2,
+      1,
+      1,
+      0,
+      0,
+      256,
+      192,
+      32,
+      0,
+      1,
+      1,
+      1,
+      27,
+      2,
+      0,
+      2,
+      0
+    ],
+    "mode": "auto",
+    "work": {
+      "usedCores": 32,
+      "lastRoundCores": 32,
+      "maxTileCount": 1,
+      "maxWeightN": 128,
+      "totalWeightN": 4032,
+      "maxActivationM": 256,
+      "totalActivationM": 7696,
+      "maxMNArea": 32768,
+      "totalMNArea": 983808,
+      "maxL0OperandMN": 384
+    },
+    "abi_bytes": 120,
+    "ub_buffer_effective": 2,
+    "score": {
+      "cycles": 290340.8125,
+      "bound": 2,
+      "hbmBytesPerCycle": 992,
+      "l2BytesPerCycle": 3200,
+      "vectorElementsPerCycle": 96,
+      "commands": 2763,
+      "pipelineCommands": 3786,
+      "inputsFitL2": true
+    },
+    "cores": [
+      [
+        [
+          0,
+          0,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          128,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          0,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          128,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          0,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          128,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          0,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          128,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          256,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          384,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          256,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          384,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          256,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          384,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          256,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          384,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          512,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          640,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          512,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          640,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          512,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          640,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          512,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          640,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          768,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          0,
+          896,
+          256,
+          104
+        ]
+      ],
+      [
+        [
+          256,
+          768,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          256,
+          896,
+          256,
+          104
+        ]
+      ],
+      [
+        [
+          512,
+          768,
+          256,
+          128
+        ]
+      ],
+      [
+        [
+          512,
+          896,
+          256,
+          104
+        ]
+      ],
+      [
+        [
+          768,
+          768,
+          194,
+          128
+        ]
+      ],
+      [
+        [
+          768,
+          896,
+          194,
+          104
+        ]
+      ]
+    ],
+    "scheduler_aic_aiv_equal": true,
+    "exact_cover": true
+  },
+  "results": [
+    {
+      "tag": "HIGHK_auto_0",
+      "tiling_words": [
+        962,
+        1000,
+        65288,
+        256,
+        256,
+        128,
+        384,
+        3840,
+        32,
+        4,
+        4,
+        1,
+        1,
+        2,
+        1,
+        1,
+        0,
+        0,
+        256,
+        192,
+        32,
+        0,
+        1,
+        1,
+        1,
+        27,
+        2,
+        0,
+        2,
+        0
+      ],
+      "before_us": 220.41405000000003,
+      "candidate_us": 221.03003,
+      "after_us": 220.69279000000003
+    },
+    {
+      "tag": "HIGHK_manual_128",
+      "tiling_words": [
+        962,
+        1000,
+        65288,
+        128,
+        256,
+        128,
+        512,
+        5120,
+        32,
+        8,
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0,
+        0,
+        256,
+        256,
+        32,
+        0,
+        1,
+        1,
+        1,
+        27,
+        2,
+        0,
+        2,
+        0
+      ],
+      "before_us": 220.70782,
+      "candidate_us": 172.05163999999996,
+      "after_us": 220.61517
+    },
+    {
+      "tag": "HIGHK_manual_256",
+      "tiling_words": [
+        962,
+        1000,
+        65288,
+        256,
+        256,
+        128,
+        384,
+        3840,
+        32,
+        4,
+        4,
+        1,
+        1,
+        2,
+        1,
+        1,
+        0,
+        0,
+        256,
+        192,
+        32,
+        0,
+        1,
+        1,
+        1,
+        27,
+        2,
+        0,
+        2,
+        0
+      ],
+      "before_us": 220.96457999999998,
+      "candidate_us": 220.76639,
+      "after_us": 220.53330000000003
+    }
+  ],
+  "blocks": [
+    {
+      "candidate": "api_auto",
+      "kind": "timing",
+      "side": 2,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.32513,
+        "median_us": 219.9745,
+        "std_us": 2.2704405155045233,
+        "standard_error_us": 0.22704405155045232,
+        "min_us": 215.536,
+        "max_us": 225.491,
+        "p10_us": 217.5608,
+        "p90_us": 223.78799999999998,
+        "p95_us": 224.40565,
+        "p99_us": 225.18905
+      }
+    },
+    {
+      "candidate": "HIGHK_auto_0",
+      "kind": "correctness",
+      "side": 0,
+      "count": 1
+    },
+    {
+      "candidate": "HIGHK_auto_0",
+      "kind": "correctness",
+      "side": 1,
+      "count": 1
+    },
+    {
+      "candidate": "HIGHK_auto_0",
+      "kind": "timing",
+      "side": 0,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.41405000000003,
+        "median_us": 220.228,
+        "std_us": 2.2151571728672104,
+        "standard_error_us": 0.22151571728672104,
+        "min_us": 213.85,
+        "max_us": 226.169,
+        "p10_us": 218.0463,
+        "p90_us": 223.2801,
+        "p95_us": 224.05945,
+        "p99_us": 226.10861
+      }
+    },
+    {
+      "candidate": "HIGHK_auto_0",
+      "kind": "timing",
+      "side": 1,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 221.03003,
+        "median_us": 220.72050000000002,
+        "std_us": 2.7015484951816395,
+        "standard_error_us": 0.27015484951816393,
+        "min_us": 215.627,
+        "max_us": 233.196,
+        "p10_us": 218.1962,
+        "p90_us": 224.17929999999998,
+        "p95_us": 225.0747,
+        "p99_us": 228.50835000000004
+      }
+    },
+    {
+      "candidate": "HIGHK_auto_0",
+      "kind": "timing",
+      "side": 0,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.69279000000003,
+        "median_us": 220.5555,
+        "std_us": 2.381540064048192,
+        "standard_error_us": 0.23815400640481918,
+        "min_us": 215.22,
+        "max_us": 226.241,
+        "p10_us": 217.4024,
+        "p90_us": 223.51559999999998,
+        "p95_us": 224.74705,
+        "p99_us": 225.66284000000002
+      }
+    },
+    {
+      "candidate": "HIGHK_manual_128",
+      "kind": "correctness",
+      "side": 0,
+      "count": 1
+    },
+    {
+      "candidate": "HIGHK_manual_128",
+      "kind": "correctness",
+      "side": 1,
+      "count": 1
+    },
+    {
+      "candidate": "HIGHK_manual_128",
+      "kind": "timing",
+      "side": 0,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.70782,
+        "median_us": 220.773,
+        "std_us": 2.5304695790514953,
+        "standard_error_us": 0.2530469579051495,
+        "min_us": 213.872,
+        "max_us": 227.264,
+        "p10_us": 217.55440000000002,
+        "p90_us": 223.7141,
+        "p95_us": 225.2325,
+        "p99_us": 225.96710000000002
+      }
+    },
+    {
+      "candidate": "HIGHK_manual_128",
+      "kind": "timing",
+      "side": 1,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 172.05163999999996,
+        "median_us": 172.06900000000002,
+        "std_us": 0.6658940753573048,
+        "standard_error_us": 0.06658940753573048,
+        "min_us": 170.639,
+        "max_us": 173.732,
+        "p10_us": 171.2282,
+        "p90_us": 172.8852,
+        "p95_us": 173.1279,
+        "p99_us": 173.45678
+      }
+    },
+    {
+      "candidate": "HIGHK_manual_128",
+      "kind": "timing",
+      "side": 0,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.61517,
+        "median_us": 220.7255,
+        "std_us": 2.4810321656866354,
+        "standard_error_us": 0.24810321656866355,
+        "min_us": 214.476,
+        "max_us": 227.435,
+        "p10_us": 217.4043,
+        "p90_us": 223.7877,
+        "p95_us": 225.12795,
+        "p99_us": 225.69359
+      }
+    },
+    {
+      "candidate": "HIGHK_manual_256",
+      "kind": "correctness",
+      "side": 0,
+      "count": 1
+    },
+    {
+      "candidate": "HIGHK_manual_256",
+      "kind": "correctness",
+      "side": 1,
+      "count": 1
+    },
+    {
+      "candidate": "HIGHK_manual_256",
+      "kind": "timing",
+      "side": 0,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.96457999999998,
+        "median_us": 221.1415,
+        "std_us": 2.4464176744742097,
+        "standard_error_us": 0.24464176744742097,
+        "min_us": 215.878,
+        "max_us": 228.595,
+        "p10_us": 218.0489,
+        "p90_us": 223.6788,
+        "p95_us": 225.0067,
+        "p99_us": 228.25741
+      }
+    },
+    {
+      "candidate": "HIGHK_manual_256",
+      "kind": "timing",
+      "side": 1,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.76639,
+        "median_us": 220.6375,
+        "std_us": 2.1602432097223483,
+        "standard_error_us": 0.21602432097223484,
+        "min_us": 216.557,
+        "max_us": 225.811,
+        "p10_us": 217.6626,
+        "p90_us": 223.8253,
+        "p95_us": 224.12935000000002,
+        "p99_us": 225.01207
+      }
+    },
+    {
+      "candidate": "HIGHK_manual_256",
+      "kind": "timing",
+      "side": 0,
+      "count": 130,
+      "summary": {
+        "samples": 100,
+        "mean_us": 220.53330000000003,
+        "median_us": 220.356,
+        "std_us": 2.6405370264169346,
+        "standard_error_us": 0.2640537026416935,
+        "min_us": 215.46,
+        "max_us": 228.703,
+        "p10_us": 217.5814,
+        "p90_us": 223.6221,
+        "p95_us": 225.7421,
+        "p99_us": 227.29225
+      }
+    }
+  ],
+  "metadata": [
+    {
+      "protocol": "direct hardware RT, two ELF handles, fixed Torch input storage, two-output ring; not end-to-end npu_quant_matmul package timing",
+      "runtime": {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libruntime.so",
+        "sha256": "9585e0634fd31b2f3a4af316d08a25d22df75e78c130bdb2d12acc95c89a4468",
+        "bytes": 1801872
+      },
+      "bridge": {
+        "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/libqbmm_direct_bridge.so",
+        "sha256": "49fa203905391070fe2bdeb4b07b18ec595f4ac02d7837e4d05a16821cd1b7e1",
+        "bytes": 46600
+      },
+      "abi": {
+        "pointer_bytes": 8,
+        "rtDevBinary_bytes": 24,
+        "rtArgsEx_bytes": 40,
+        "argsSize_offset": 16,
+        "tilingAddrOffset_offset": 20,
+        "tilingDataOffset_offset": 24,
+        "hasTiling_offset": 30,
+        "pointer_slots": 13,
+        "supported_inline_tiling_bytes": [
+          112,
+          120
+        ],
+        "args_bytes_by_tiling": {
+          "112": 216,
+          "120": 224
+        },
+        "rt_tilingAddrOffset": 96,
+        "rt_tilingDataOffset": 104,
+        "key": 273
+      },
+      "kernels": [
+        {
+          "elf": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+            "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+            "bytes": 96416
+          },
+          "metadata": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.json",
+            "sha256": "fe5f21b7683c6fad5444c9aff1506614ad826561498e2678f6dd823486bc0b5b",
+            "bytes": 8409
+          },
+          "key273": {
+            "tilingKey": 273,
+            "kernelType": "MIX_AIC",
+            "crossCoreSync": 1,
+            "taskRation": "1:2",
+            "kernelName": "QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance_273"
+          },
+          "tiling_abi_bytes": 120,
+          "actual_args_bytes": 224,
+          "op_para_size": 328
+        },
+        {
+          "elf": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+            "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+            "bytes": 96416
+          },
+          "metadata": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.json",
+            "sha256": "fe5f21b7683c6fad5444c9aff1506614ad826561498e2678f6dd823486bc0b5b",
+            "bytes": 8409
+          },
+          "key273": {
+            "tilingKey": 273,
+            "kernelType": "MIX_AIC",
+            "crossCoreSync": 1,
+            "taskRation": "1:2",
+            "kernelName": "QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance_273"
+          },
+          "tiling_abi_bytes": 120,
+          "actual_args_bytes": 224,
+          "op_para_size": 328
+        }
+      ],
+      "tilings": [
+        {
+          "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_HIGHK_auto_0_base.bin",
+          "sha256": "58de29c48519f98f2971a75a1db8f75d89b08f2d878d1ef91b77efebcf58e091",
+          "bytes": 120
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_HIGHK_auto_0_candidate.bin",
+          "sha256": "58de29c48519f98f2971a75a1db8f75d89b08f2d878d1ef91b77efebcf58e091",
+          "bytes": 120
+        }
+      ],
+      "tiling_fields": [
+        [
+          962,
+          1000,
+          65288,
+          256,
+          256,
+          128,
+          384,
+          3840,
+          32,
+          4,
+          4,
+          1,
+          1,
+          2,
+          1,
+          1,
+          0,
+          0,
+          256,
+          192,
+          32,
+          0,
+          1,
+          1,
+          1,
+          27,
+          2,
+          0,
+          2,
+          0
+        ],
+        [
+          962,
+          1000,
+          65288,
+          256,
+          256,
+          128,
+          384,
+          3840,
+          32,
+          4,
+          4,
+          1,
+          1,
+          2,
+          1,
+          1,
+          0,
+          0,
+          256,
+          192,
+          32,
+          0,
+          1,
+          1,
+          1,
+          27,
+          2,
+          0,
+          2,
+          0
+        ]
+      ],
+      "per_elf_abi_bindings": [
+        {
+          "elf_sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+          "tiling_abi_bytes": 120,
+          "op_para_size": 328
+        },
+        {
+          "elf_sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+          "tiling_abi_bytes": 120,
+          "op_para_size": 328
+        }
+      ],
+      "metadata_opParaSize_scope": "ELF-global capacity from JSON; per-key wire ABI is bound independently to frozen source/header and blob size.",
+      "tensor_storage_validation": [
+        {
+          "weight_format": 50,
+          "requirements": {
+            "x": {
+              "shape": [
+                962,
+                65288
+              ],
+              "stride": [
+                65288,
+                1
+              ],
+              "dtype": "torch.float8_e4m3fn",
+              "minimum_storage_bytes": 62807056
+            },
+            "weight": {
+              "shape": [
+                32644,
+                1000
+              ],
+              "stride": [
+                1,
+                32644
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 32917248
+            },
+            "scale_a": {
+              "shape": [
+                962,
+                1021,
+                2
+              ],
+              "stride": [
+                2042,
+                2,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 1964404
+            },
+            "scale_b": {
+              "shape": [
+                1021,
+                1000,
+                2
+              ],
+              "stride": [
+                2,
+                2042,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 2042000
+            },
+            "y0": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "y1": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "tiling_a": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            },
+            "tiling_b": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            }
+          },
+          "physical_weight_shape_k1_n1_n0_packed_k0": [
+            2041,
+            63,
+            16,
+            16
+          ],
+          "k_tail_64": 8,
+          "n_tail_16": 8,
+          "note": "Physical NZ capacity follows K32/N16 padding; scales use a separate K64 ceiling. No GM tensor is resized or repacked by this validator."
+        },
+        {
+          "weight_format": 50,
+          "requirements": {
+            "x": {
+              "shape": [
+                962,
+                65288
+              ],
+              "stride": [
+                65288,
+                1
+              ],
+              "dtype": "torch.float8_e4m3fn",
+              "minimum_storage_bytes": 62807056
+            },
+            "weight": {
+              "shape": [
+                32644,
+                1000
+              ],
+              "stride": [
+                1,
+                32644
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 32917248
+            },
+            "scale_a": {
+              "shape": [
+                962,
+                1021,
+                2
+              ],
+              "stride": [
+                2042,
+                2,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 1964404
+            },
+            "scale_b": {
+              "shape": [
+                1021,
+                1000,
+                2
+              ],
+              "stride": [
+                2,
+                2042,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 2042000
+            },
+            "y0": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "y1": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "tiling_a": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            },
+            "tiling_b": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            }
+          },
+          "physical_weight_shape_k1_n1_n0_packed_k0": [
+            2041,
+            63,
+            16,
+            16
+          ],
+          "k_tail_64": 8,
+          "n_tail_16": 8,
+          "note": "Physical NZ capacity follows K32/N16 padding; scales use a separate K64 ceiling. No GM tensor is resized or repacked by this validator."
+        }
+      ],
+      "torch_stream_handle": 93994368722504,
+      "tensors": [
+        {
+          "shape": [
+            962,
+            65288
+          ],
+          "stride": [
+            65288,
+            1
+          ],
+          "dtype": "torch.float8_e4m3fn",
+          "device": "npu:0",
+          "data_ptr": 19792499048448,
+          "storage_ptr": 19792499048448,
+          "storage_bytes": 62807056,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            32644,
+            1000
+          ],
+          "stride": [
+            1,
+            32644
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792595517440,
+          "storage_ptr": 19792595517440,
+          "storage_bytes": 32917248,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1021,
+            2
+          ],
+          "stride": [
+            2042,
+            2,
+            1
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792629071872,
+          "storage_ptr": 19792629071872,
+          "storage_bytes": 1964404,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            1021,
+            1000,
+            2
+          ],
+          "stride": [
+            2,
+            2042,
+            1
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792631036416,
+          "storage_ptr": 19792631036416,
+          "storage_bytes": 2042000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1000
+          ],
+          "stride": [
+            1000,
+            1
+          ],
+          "dtype": "torch.bfloat16",
+          "device": "npu:0",
+          "data_ptr": 19792633078784,
+          "storage_ptr": 19792633078784,
+          "storage_bytes": 1924000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1000
+          ],
+          "stride": [
+            1000,
+            1
+          ],
+          "dtype": "torch.bfloat16",
+          "device": "npu:0",
+          "data_ptr": 19792635002880,
+          "storage_ptr": 19792635002880,
+          "storage_bytes": 1924000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            16777280
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792561963008,
+          "storage_ptr": 19792561963008,
+          "storage_bytes": 16777280,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            120
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792647946240,
+          "storage_ptr": 19792647946240,
+          "storage_bytes": 120,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            120
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792647946752,
+          "storage_ptr": 19792647946752,
+          "storage_bytes": 120,
+          "storage_offset": 0
+        }
+      ],
+      "output_ring_bytes": 3848000,
+      "workspace": {
+        "operator_user_bytes": 0,
+        "dav3510_system_reserved_bytes": 16777216,
+        "provided_bytes": 16777280,
+        "initialized": false
+      },
+      "board_launch_verified": false
+    },
+    {
+      "protocol": "direct hardware RT, two ELF handles, fixed Torch input storage, two-output ring; not end-to-end npu_quant_matmul package timing",
+      "runtime": {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libruntime.so",
+        "sha256": "9585e0634fd31b2f3a4af316d08a25d22df75e78c130bdb2d12acc95c89a4468",
+        "bytes": 1801872
+      },
+      "bridge": {
+        "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/libqbmm_direct_bridge.so",
+        "sha256": "49fa203905391070fe2bdeb4b07b18ec595f4ac02d7837e4d05a16821cd1b7e1",
+        "bytes": 46600
+      },
+      "abi": {
+        "pointer_bytes": 8,
+        "rtDevBinary_bytes": 24,
+        "rtArgsEx_bytes": 40,
+        "argsSize_offset": 16,
+        "tilingAddrOffset_offset": 20,
+        "tilingDataOffset_offset": 24,
+        "hasTiling_offset": 30,
+        "pointer_slots": 13,
+        "supported_inline_tiling_bytes": [
+          112,
+          120
+        ],
+        "args_bytes_by_tiling": {
+          "112": 216,
+          "120": 224
+        },
+        "rt_tilingAddrOffset": 96,
+        "rt_tilingDataOffset": 104,
+        "key": 273
+      },
+      "kernels": [
+        {
+          "elf": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+            "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+            "bytes": 96416
+          },
+          "metadata": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.json",
+            "sha256": "fe5f21b7683c6fad5444c9aff1506614ad826561498e2678f6dd823486bc0b5b",
+            "bytes": 8409
+          },
+          "key273": {
+            "tilingKey": 273,
+            "kernelType": "MIX_AIC",
+            "crossCoreSync": 1,
+            "taskRation": "1:2",
+            "kernelName": "QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance_273"
+          },
+          "tiling_abi_bytes": 120,
+          "actual_args_bytes": 224,
+          "op_para_size": 328
+        },
+        {
+          "elf": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+            "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+            "bytes": 96416
+          },
+          "metadata": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.json",
+            "sha256": "fe5f21b7683c6fad5444c9aff1506614ad826561498e2678f6dd823486bc0b5b",
+            "bytes": 8409
+          },
+          "key273": {
+            "tilingKey": 273,
+            "kernelType": "MIX_AIC",
+            "crossCoreSync": 1,
+            "taskRation": "1:2",
+            "kernelName": "QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance_273"
+          },
+          "tiling_abi_bytes": 120,
+          "actual_args_bytes": 224,
+          "op_para_size": 328
+        }
+      ],
+      "tilings": [
+        {
+          "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_HIGHK_manual_128_base.bin",
+          "sha256": "58de29c48519f98f2971a75a1db8f75d89b08f2d878d1ef91b77efebcf58e091",
+          "bytes": 120
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_HIGHK_manual_128_candidate.bin",
+          "sha256": "9c9f27ed206f784c621390b863cd12d538654b389f044e7f47a4349f0c82c6f0",
+          "bytes": 120
+        }
+      ],
+      "tiling_fields": [
+        [
+          962,
+          1000,
+          65288,
+          256,
+          256,
+          128,
+          384,
+          3840,
+          32,
+          4,
+          4,
+          1,
+          1,
+          2,
+          1,
+          1,
+          0,
+          0,
+          256,
+          192,
+          32,
+          0,
+          1,
+          1,
+          1,
+          27,
+          2,
+          0,
+          2,
+          0
+        ],
+        [
+          962,
+          1000,
+          65288,
+          128,
+          256,
+          128,
+          512,
+          5120,
+          32,
+          8,
+          4,
+          1,
+          1,
+          1,
+          1,
+          1,
+          0,
+          0,
+          256,
+          256,
+          32,
+          0,
+          1,
+          1,
+          1,
+          27,
+          2,
+          0,
+          2,
+          0
+        ]
+      ],
+      "per_elf_abi_bindings": [
+        {
+          "elf_sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+          "tiling_abi_bytes": 120,
+          "op_para_size": 328
+        },
+        {
+          "elf_sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+          "tiling_abi_bytes": 120,
+          "op_para_size": 328
+        }
+      ],
+      "metadata_opParaSize_scope": "ELF-global capacity from JSON; per-key wire ABI is bound independently to frozen source/header and blob size.",
+      "tensor_storage_validation": [
+        {
+          "weight_format": 50,
+          "requirements": {
+            "x": {
+              "shape": [
+                962,
+                65288
+              ],
+              "stride": [
+                65288,
+                1
+              ],
+              "dtype": "torch.float8_e4m3fn",
+              "minimum_storage_bytes": 62807056
+            },
+            "weight": {
+              "shape": [
+                32644,
+                1000
+              ],
+              "stride": [
+                1,
+                32644
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 32917248
+            },
+            "scale_a": {
+              "shape": [
+                962,
+                1021,
+                2
+              ],
+              "stride": [
+                2042,
+                2,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 1964404
+            },
+            "scale_b": {
+              "shape": [
+                1021,
+                1000,
+                2
+              ],
+              "stride": [
+                2,
+                2042,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 2042000
+            },
+            "y0": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "y1": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "tiling_a": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            },
+            "tiling_b": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            }
+          },
+          "physical_weight_shape_k1_n1_n0_packed_k0": [
+            2041,
+            63,
+            16,
+            16
+          ],
+          "k_tail_64": 8,
+          "n_tail_16": 8,
+          "note": "Physical NZ capacity follows K32/N16 padding; scales use a separate K64 ceiling. No GM tensor is resized or repacked by this validator."
+        },
+        {
+          "weight_format": 50,
+          "requirements": {
+            "x": {
+              "shape": [
+                962,
+                65288
+              ],
+              "stride": [
+                65288,
+                1
+              ],
+              "dtype": "torch.float8_e4m3fn",
+              "minimum_storage_bytes": 62807056
+            },
+            "weight": {
+              "shape": [
+                32644,
+                1000
+              ],
+              "stride": [
+                1,
+                32644
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 32917248
+            },
+            "scale_a": {
+              "shape": [
+                962,
+                1021,
+                2
+              ],
+              "stride": [
+                2042,
+                2,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 1964404
+            },
+            "scale_b": {
+              "shape": [
+                1021,
+                1000,
+                2
+              ],
+              "stride": [
+                2,
+                2042,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 2042000
+            },
+            "y0": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "y1": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "tiling_a": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            },
+            "tiling_b": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            }
+          },
+          "physical_weight_shape_k1_n1_n0_packed_k0": [
+            2041,
+            63,
+            16,
+            16
+          ],
+          "k_tail_64": 8,
+          "n_tail_16": 8,
+          "note": "Physical NZ capacity follows K32/N16 padding; scales use a separate K64 ceiling. No GM tensor is resized or repacked by this validator."
+        }
+      ],
+      "torch_stream_handle": 93994368722504,
+      "tensors": [
+        {
+          "shape": [
+            962,
+            65288
+          ],
+          "stride": [
+            65288,
+            1
+          ],
+          "dtype": "torch.float8_e4m3fn",
+          "device": "npu:0",
+          "data_ptr": 19792499048448,
+          "storage_ptr": 19792499048448,
+          "storage_bytes": 62807056,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            32644,
+            1000
+          ],
+          "stride": [
+            1,
+            32644
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792595517440,
+          "storage_ptr": 19792595517440,
+          "storage_bytes": 32917248,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1021,
+            2
+          ],
+          "stride": [
+            2042,
+            2,
+            1
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792629071872,
+          "storage_ptr": 19792629071872,
+          "storage_bytes": 1964404,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            1021,
+            1000,
+            2
+          ],
+          "stride": [
+            2,
+            2042,
+            1
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792631036416,
+          "storage_ptr": 19792631036416,
+          "storage_bytes": 2042000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1000
+          ],
+          "stride": [
+            1000,
+            1
+          ],
+          "dtype": "torch.bfloat16",
+          "device": "npu:0",
+          "data_ptr": 19792633078784,
+          "storage_ptr": 19792633078784,
+          "storage_bytes": 1924000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1000
+          ],
+          "stride": [
+            1000,
+            1
+          ],
+          "dtype": "torch.bfloat16",
+          "device": "npu:0",
+          "data_ptr": 19792635002880,
+          "storage_ptr": 19792635002880,
+          "storage_bytes": 1924000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            16777280
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792561963008,
+          "storage_ptr": 19792561963008,
+          "storage_bytes": 16777280,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            120
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792647947264,
+          "storage_ptr": 19792647947264,
+          "storage_bytes": 120,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            120
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792647947776,
+          "storage_ptr": 19792647947776,
+          "storage_bytes": 120,
+          "storage_offset": 0
+        }
+      ],
+      "output_ring_bytes": 3848000,
+      "workspace": {
+        "operator_user_bytes": 0,
+        "dav3510_system_reserved_bytes": 16777216,
+        "provided_bytes": 16777280,
+        "initialized": false
+      },
+      "board_launch_verified": false
+    },
+    {
+      "protocol": "direct hardware RT, two ELF handles, fixed Torch input storage, two-output ring; not end-to-end npu_quant_matmul package timing",
+      "runtime": {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libruntime.so",
+        "sha256": "9585e0634fd31b2f3a4af316d08a25d22df75e78c130bdb2d12acc95c89a4468",
+        "bytes": 1801872
+      },
+      "bridge": {
+        "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/libqbmm_direct_bridge.so",
+        "sha256": "49fa203905391070fe2bdeb4b07b18ec595f4ac02d7837e4d05a16821cd1b7e1",
+        "bytes": 46600
+      },
+      "abi": {
+        "pointer_bytes": 8,
+        "rtDevBinary_bytes": 24,
+        "rtArgsEx_bytes": 40,
+        "argsSize_offset": 16,
+        "tilingAddrOffset_offset": 20,
+        "tilingDataOffset_offset": 24,
+        "hasTiling_offset": 30,
+        "pointer_slots": 13,
+        "supported_inline_tiling_bytes": [
+          112,
+          120
+        ],
+        "args_bytes_by_tiling": {
+          "112": 216,
+          "120": 224
+        },
+        "rt_tilingAddrOffset": 96,
+        "rt_tilingDataOffset": 104,
+        "key": 273
+      },
+      "kernels": [
+        {
+          "elf": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+            "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+            "bytes": 96416
+          },
+          "metadata": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.json",
+            "sha256": "fe5f21b7683c6fad5444c9aff1506614ad826561498e2678f6dd823486bc0b5b",
+            "bytes": 8409
+          },
+          "key273": {
+            "tilingKey": 273,
+            "kernelType": "MIX_AIC",
+            "crossCoreSync": 1,
+            "taskRation": "1:2",
+            "kernelName": "QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance_273"
+          },
+          "tiling_abi_bytes": 120,
+          "actual_args_bytes": 224,
+          "op_para_size": 328
+        },
+        {
+          "elf": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+            "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+            "bytes": 96416
+          },
+          "metadata": {
+            "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.json",
+            "sha256": "fe5f21b7683c6fad5444c9aff1506614ad826561498e2678f6dd823486bc0b5b",
+            "bytes": 8409
+          },
+          "key273": {
+            "tilingKey": 273,
+            "kernelType": "MIX_AIC",
+            "crossCoreSync": 1,
+            "taskRation": "1:2",
+            "kernelName": "QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance_273"
+          },
+          "tiling_abi_bytes": 120,
+          "actual_args_bytes": 224,
+          "op_para_size": 328
+        }
+      ],
+      "tilings": [
+        {
+          "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_HIGHK_manual_256_base.bin",
+          "sha256": "58de29c48519f98f2971a75a1db8f75d89b08f2d878d1ef91b77efebcf58e091",
+          "bytes": 120
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_HIGHK_manual_256_candidate.bin",
+          "sha256": "58de29c48519f98f2971a75a1db8f75d89b08f2d878d1ef91b77efebcf58e091",
+          "bytes": 120
+        }
+      ],
+      "tiling_fields": [
+        [
+          962,
+          1000,
+          65288,
+          256,
+          256,
+          128,
+          384,
+          3840,
+          32,
+          4,
+          4,
+          1,
+          1,
+          2,
+          1,
+          1,
+          0,
+          0,
+          256,
+          192,
+          32,
+          0,
+          1,
+          1,
+          1,
+          27,
+          2,
+          0,
+          2,
+          0
+        ],
+        [
+          962,
+          1000,
+          65288,
+          256,
+          256,
+          128,
+          384,
+          3840,
+          32,
+          4,
+          4,
+          1,
+          1,
+          2,
+          1,
+          1,
+          0,
+          0,
+          256,
+          192,
+          32,
+          0,
+          1,
+          1,
+          1,
+          27,
+          2,
+          0,
+          2,
+          0
+        ]
+      ],
+      "per_elf_abi_bindings": [
+        {
+          "elf_sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+          "tiling_abi_bytes": 120,
+          "op_para_size": 328
+        },
+        {
+          "elf_sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+          "tiling_abi_bytes": 120,
+          "op_para_size": 328
+        }
+      ],
+      "metadata_opParaSize_scope": "ELF-global capacity from JSON; per-key wire ABI is bound independently to frozen source/header and blob size.",
+      "tensor_storage_validation": [
+        {
+          "weight_format": 50,
+          "requirements": {
+            "x": {
+              "shape": [
+                962,
+                65288
+              ],
+              "stride": [
+                65288,
+                1
+              ],
+              "dtype": "torch.float8_e4m3fn",
+              "minimum_storage_bytes": 62807056
+            },
+            "weight": {
+              "shape": [
+                32644,
+                1000
+              ],
+              "stride": [
+                1,
+                32644
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 32917248
+            },
+            "scale_a": {
+              "shape": [
+                962,
+                1021,
+                2
+              ],
+              "stride": [
+                2042,
+                2,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 1964404
+            },
+            "scale_b": {
+              "shape": [
+                1021,
+                1000,
+                2
+              ],
+              "stride": [
+                2,
+                2042,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 2042000
+            },
+            "y0": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "y1": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "tiling_a": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            },
+            "tiling_b": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            }
+          },
+          "physical_weight_shape_k1_n1_n0_packed_k0": [
+            2041,
+            63,
+            16,
+            16
+          ],
+          "k_tail_64": 8,
+          "n_tail_16": 8,
+          "note": "Physical NZ capacity follows K32/N16 padding; scales use a separate K64 ceiling. No GM tensor is resized or repacked by this validator."
+        },
+        {
+          "weight_format": 50,
+          "requirements": {
+            "x": {
+              "shape": [
+                962,
+                65288
+              ],
+              "stride": [
+                65288,
+                1
+              ],
+              "dtype": "torch.float8_e4m3fn",
+              "minimum_storage_bytes": 62807056
+            },
+            "weight": {
+              "shape": [
+                32644,
+                1000
+              ],
+              "stride": [
+                1,
+                32644
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 32917248
+            },
+            "scale_a": {
+              "shape": [
+                962,
+                1021,
+                2
+              ],
+              "stride": [
+                2042,
+                2,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 1964404
+            },
+            "scale_b": {
+              "shape": [
+                1021,
+                1000,
+                2
+              ],
+              "stride": [
+                2,
+                2042,
+                1
+              ],
+              "dtype": "torch.int8",
+              "minimum_storage_bytes": 2042000
+            },
+            "y0": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "y1": {
+              "shape": [
+                962,
+                1000
+              ],
+              "stride": [
+                1000,
+                1
+              ],
+              "dtype": "torch.bfloat16",
+              "minimum_storage_bytes": 1924000
+            },
+            "tiling_a": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            },
+            "tiling_b": {
+              "shape": [
+                120
+              ],
+              "stride": [
+                1
+              ],
+              "dtype": "torch.uint8",
+              "minimum_storage_bytes": 120
+            }
+          },
+          "physical_weight_shape_k1_n1_n0_packed_k0": [
+            2041,
+            63,
+            16,
+            16
+          ],
+          "k_tail_64": 8,
+          "n_tail_16": 8,
+          "note": "Physical NZ capacity follows K32/N16 padding; scales use a separate K64 ceiling. No GM tensor is resized or repacked by this validator."
+        }
+      ],
+      "torch_stream_handle": 93994368722504,
+      "tensors": [
+        {
+          "shape": [
+            962,
+            65288
+          ],
+          "stride": [
+            65288,
+            1
+          ],
+          "dtype": "torch.float8_e4m3fn",
+          "device": "npu:0",
+          "data_ptr": 19792499048448,
+          "storage_ptr": 19792499048448,
+          "storage_bytes": 62807056,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            32644,
+            1000
+          ],
+          "stride": [
+            1,
+            32644
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792595517440,
+          "storage_ptr": 19792595517440,
+          "storage_bytes": 32917248,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1021,
+            2
+          ],
+          "stride": [
+            2042,
+            2,
+            1
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792629071872,
+          "storage_ptr": 19792629071872,
+          "storage_bytes": 1964404,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            1021,
+            1000,
+            2
+          ],
+          "stride": [
+            2,
+            2042,
+            1
+          ],
+          "dtype": "torch.int8",
+          "device": "npu:0",
+          "data_ptr": 19792631036416,
+          "storage_ptr": 19792631036416,
+          "storage_bytes": 2042000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1000
+          ],
+          "stride": [
+            1000,
+            1
+          ],
+          "dtype": "torch.bfloat16",
+          "device": "npu:0",
+          "data_ptr": 19792633078784,
+          "storage_ptr": 19792633078784,
+          "storage_bytes": 1924000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            962,
+            1000
+          ],
+          "stride": [
+            1000,
+            1
+          ],
+          "dtype": "torch.bfloat16",
+          "device": "npu:0",
+          "data_ptr": 19792635002880,
+          "storage_ptr": 19792635002880,
+          "storage_bytes": 1924000,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            16777280
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792561963008,
+          "storage_ptr": 19792561963008,
+          "storage_bytes": 16777280,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            120
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792647946240,
+          "storage_ptr": 19792647946240,
+          "storage_bytes": 120,
+          "storage_offset": 0
+        },
+        {
+          "shape": [
+            120
+          ],
+          "stride": [
+            1
+          ],
+          "dtype": "torch.uint8",
+          "device": "npu:0",
+          "data_ptr": 19792647946752,
+          "storage_ptr": 19792647946752,
+          "storage_bytes": 120,
+          "storage_offset": 0
+        }
+      ],
+      "output_ring_bytes": 3848000,
+      "workspace": {
+        "operator_user_bytes": 0,
+        "dav3510_system_reserved_bytes": 16777216,
+        "provided_bytes": 16777280,
+        "initialized": false
+      },
+      "board_launch_verified": false
+    }
+  ],
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep_highk_profiles/84d20579c8ef_2416112_20260919143955312_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ],
+  "raw_tasks": 1306,
+  "runner": {
+    "path": "/home/s00940320/mxa8w4_pr_recovery_20260919/sweep.py",
+    "sha256": "2095b4911cad51093afa76c2f69b3e9fd09b0ae76b3540756012a8da1dd6d056",
+    "bytes": 5311
+  },
+  "kernel": {
+    "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+    "sha256": "0f21e5e52fffd4682114af14d32a137a5c920e765c9ceb3c85e2cbd94477bb47",
+    "bytes": 96416
+  },
+  "loaded_libraries": {
+    "maps": [
+      "7efb8ca3a000-7efb8ca47000 r--p 00000000 fd:00 63704977                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "7efb8ca47000-7efb8cb7f000 r-xp 0000d000 fd:00 63704977                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "7efb8cb7f000-7efb8cbd4000 r--p 00145000 fd:00 63704977                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "7efb8cbd4000-7efb8cbd7000 r--p 00199000 fd:00 63704977                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "7efb8cbd7000-7efb8cbd8000 rw-p 0019c000 fd:00 63704977                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "7efb905be000-7efb905df000 r--p 00000000 fd:00 63704931                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "7efb905df000-7efb909de000 r-xp 00021000 fd:00 63704931                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "7efb909de000-7efb90ac3000 r--p 00420000 fd:00 63704931                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "7efb90ac3000-7efb90aca000 r--p 00504000 fd:00 63704931                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "7efb90aca000-7efb90acb000 rw-p 0050b000 fd:00 63704931                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "7efb91991000-7efb919a8000 r--p 00000000 fd:00 63703098                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+      "7efb919a8000-7efb91b43000 r-xp 00017000 fd:00 63703098                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+      "7efb91b43000-7efb91b9a000 r--p 001b2000 fd:00 63703098                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+      "7efb91b9a000-7efb91b9f000 r--p 00208000 fd:00 63703098                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+      "7efb91b9f000-7efb91ba0000 rw-p 0020d000 fd:00 63703098                   /home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+      "7efbaf253000-7efbaf31d000 r--p 00000000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+      "7efbaf31d000-7efbafbef000 r-xp 000ca000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+      "7efbafbef000-7efbafda4000 r--p 0099c000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+      "7efbafda4000-7efbafdd7000 r--p 00b50000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+      "7efbafdd7000-7efbafe74000 rw-p 00b83000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+      "7efbcc212000-7efbcc220000 r--p 00000000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+      "7efbcc220000-7efbcc425000 r-xp 0000e000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+      "7efbcc425000-7efbcc470000 r--p 00213000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+      "7efbcc470000-7efbcc472000 r--p 0025e000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+      "7efbcc472000-7efbcc473000 rw-p 00260000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+      "7efbcd716000-7efbcd76b000 r--p 00000000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+      "7efbcd76b000-7efbce21b000 r-xp 00055000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+      "7efbce21b000-7efbce3e6000 r--p 00b05000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+      "7efbce3e6000-7efbce3ee000 r--p 00ccf000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+      "7efbce3ee000-7efbce3f1000 rw-p 00cd7000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+      "7efbce416000-7efbce476000 r--p 00000000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+      "7efbce476000-7efbcf346000 r-xp 00060000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+      "7efbcf346000-7efbcf5e7000 r--p 00f30000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+      "7efbcf5e7000-7efbcf604000 r--p 011d0000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+      "7efbcf604000-7efbcf617000 rw-p 011ed000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+      "7efbd2f53000-7efbd2f68000 r--p 00000000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+      "7efbd2f68000-7efbd2fa0000 r-xp 00015000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+      "7efbd2fa0000-7efbd2fae000 r--p 0004d000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+      "7efbd2fae000-7efbd2fb0000 r--p 0005b000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+      "7efbd2fb0000-7efbd2fb1000 rw-p 0005d000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+      "7efbe867d000-7efbe8688000 r--p 00000000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+      "7efbe8688000-7efbe86e4000 r-xp 0000b000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+      "7efbe86e4000-7efbe86f6000 r--p 00067000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+      "7efbe86f6000-7efbe86f7000 r--p 00079000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+      "7efbe86f7000-7efbe86f8000 rw-p 0007a000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so"
+    ],
+    "files": [
+      {
+        "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+        "size": 1690352,
+        "mtime_ns": 1789783204169605568,
+        "sha256": "585da820c00499c8cb6f24fae9c70788a839bce51a6e70ac6d455c8e9d20ce8e",
+        "resolved_path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_api/lib/libcust_opapi.so"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "size": 5290152,
+        "mtime_ns": 1789783204089604445,
+        "sha256": "3bdee4c7f39214dca0bd8ee95193f5d01775d1031337c2e15eeccd31d8016bbf",
+        "resolved_path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "size": 2152584,
+        "mtime_ns": 1789783203937602312,
+        "sha256": "1013db073d4b08f09ac04648740925cb9ab65dd6bd775a8563a9784f75973a13",
+        "resolved_path": "/home/s00940320/mxa8w4_v5_950pr_20260919/install/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so"
+      },
+      {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "size": 382872,
+        "mtime_ns": 1770566400000000000,
+        "sha256": "b7b9b52f65169e7ac80c04b4ff0a3c73ebe3b12ce15e5b36654cf40ee8aa228f",
+        "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so"
+      },
+      {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "size": 2493488,
+        "mtime_ns": 1770566400000000000,
+        "sha256": "dda28d9149da396dea3f0ab609b26149c0178c237ca0af8584dd06ae78ed42bc",
+        "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so"
+      },
+      {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "size": 13475232,
+        "mtime_ns": 1770566400000000000,
+        "sha256": "165e6a2eaca19939c0d6a530b0c1a2924545e3fc0206c49cd3f5815d72d41fb5",
+        "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so"
+      },
+      {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "size": 18872648,
+        "mtime_ns": 1770566400000000000,
+        "sha256": "7ed26552b3b81db0fa67d36e8776f80d5007f4015c568cbfdc49eab0fdba5997",
+        "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so"
+      },
+      {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "size": 501648,
+        "mtime_ns": 1770566400000000000,
+        "sha256": "6418a213c473a399781b9c979d2a39b7eb6c45019948d929958cfb13b00b671f",
+        "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so"
+      },
+      {
+        "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "size": 12715464,
+        "mtime_ns": 1770566400000000000,
+        "sha256": "8c7a0f7f212173a189e3476e7bbf179028aa609a8f3c4af512b13004bd0396db",
+        "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so"
+      }
+    ]
+  }
+}

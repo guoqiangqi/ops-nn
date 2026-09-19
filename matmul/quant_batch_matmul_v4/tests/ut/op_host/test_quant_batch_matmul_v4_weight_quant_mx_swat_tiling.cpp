@@ -628,6 +628,65 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ActualPlatformRatesKeepCycleNorm
     }
 }
 
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PartialCacheSingleRowUsesMeasuredStreamingGeometry)
+{
+    // Same kernel, different fabric rates. The PR regression came from
+    // charging the cached prefix at HBM speed again in the UB credit bound.
+    // These are measured ranking regressions, not resource-formula tests.
+    for (const double hbmRate : {992.0, 2560.0}) {
+        auto platform = MakePlatform();
+        platform.l2Size = 128UL * 1024UL * KIB;
+        platform.hbmBytesPerCycle = hbmRate;
+        platform.l2BytesPerCycle = 3200.0;
+        Solver solver;
+        TilingData data{};
+        ASSERT_TRUE(Solve(solver, platform, Shape{1UL, 36864UL, 7168UL}, data));
+        EXPECT_EQ(data.baseN, 256U);
+        EXPECT_EQ(data.baseK, 128U);
+        EXPECT_EQ(data.tileShapeKL1, 256U);
+        EXPECT_EQ(data.weightCachePolicy, 5120U);
+        EXPECT_EQ(data.l1BufferNum, 4U);
+        EXPECT_EQ(data.ubBufferNum, 4U);
+        ExpectResourcesWithinCapacity(platform, data);
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PartialCacheCreditRetainsConservativeMultiRowDepth)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    platform.hbmBytesPerCycle = 992.0;
+    platform.l2BytesPerCycle = 3200.0;
+    for (const bool bias : {false, true}) {
+        Solver solver;
+        TilingData data{};
+        ASSERT_TRUE(Solve(solver, platform, Shape{52UL, 8544UL, 32864UL}, data, true, bias));
+        // Averaging cached service on this path selected KL512 and regressed
+        // PR device time. AIC backpressure needs a separate model first.
+        EXPECT_EQ(data.baseM, 64U);
+        EXPECT_EQ(data.baseN, 320U);
+        EXPECT_EQ(data.tileShapeKL1, 256U);
+        ExpectResourcesWithinCapacity(platform, data);
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PartialCacheCreditRetainsBiasConsumerDepth)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    platform.hbmBytesPerCycle = 992.0;
+    platform.l2BytesPerCycle = 3200.0;
+    Solver solver;
+    TilingData data{};
+    ASSERT_TRUE(Solve(solver, platform, Shape{1UL, 24576UL, 11008UL}, data, true, true));
+    // Extending the streaming credit to bias selected N384/KL128 and added
+    // about 7 us on PR. Bias retains its existing consumer/producer bound.
+    EXPECT_EQ(data.baseN, 256U);
+    EXPECT_EQ(data.baseK, 128U);
+    EXPECT_EQ(data.tileShapeKL1, 256U);
+    ExpectResourcesWithinCapacity(platform, data);
+}
+
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, MissingRatesMatchExplicitPrFallback)
 {
     auto missing = MakePlatform();

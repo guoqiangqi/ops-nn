@@ -599,8 +599,25 @@ WeightQuantMxSwatTilingSolver::CandidateScore WeightQuantMxSwatTilingSolver::Get
         // The packed input slot cannot be reused until its VF read completes.
         // Bytes determine initiation throughput; completion latency consumes
         // buffer credits even while other DMA requests remain in flight.
+        // The single-row streaming model carries producer credits across N
+        // tasks. Its cached prefix is already charged to L2 in aggregate
+        // traffic; use the same byte split for UB input-credit service.
+        // Keep the conservative bound on other paths: averaged cache
+        // service does not model their AIC backpressure and buffer stalls.
+        // When both fabrics saturate the local AIV MTE2 pipe, the correction
+        // is exactly zero, preserving the validated high-bandwidth schedule.
+        float cachedServiceCredit = 0.0F;
+        const float perAivL2Bandwidth = std::min(AIV_MTE2_BYTES_PER_CYCLE,
+            model_.l2BytesPerCycle / (DB_SIZE * work.usedCores));
+        if (singleRowStream && cachePolicy > 1U && perAivBandwidth < perAivL2Bandwidth) {
+            const float cachedFraction = std::min(1.0F,
+                static_cast<float>(cachePolicy) / Align(shape_.k, K_ALIGN_SIZE_MX_BLOCK));
+            cachedServiceCredit = aivElements / INT4_PACK_NUM * cachedFraction *
+                (1.0F / perAivBandwidth - 1.0F / perAivL2Bandwidth);
+        }
         const float inputCycle = stageCount * latency +
-            aivElements / INT4_PACK_NUM / perAivBandwidth + aivElements / model_.vectorElementsPerCycle;
+            aivElements / INT4_PACK_NUM / perAivBandwidth + aivElements / model_.vectorElementsPerCycle -
+            cachedServiceCredit;
         const float outputCycle = aivElements / model_.vectorElementsPerCycle + aivElements / AIV_MTE3_BYTES_PER_CYCLE;
         // UB input/output credits cover DMA->VF and VF->MTE3 respectively.
         // L1 is released after MTE1 reads it, not after the final MMAD.
