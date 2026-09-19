@@ -154,7 +154,11 @@ public:
             const int64_t colTiles = SwigluGroupQuant::CeilDiv(tiling_->h, tiling_->tileCols);
             const int64_t groupColLanes = tiling_->groupCount * colTiles;
             if (!hasWeight_ && tiling_->h <= 3072 && groupColLanes >= cores) {
-                ProcessGroupOwnedTasks(core, cores, colTiles);
+                if (tiling_->groupCount >= cores) {
+                    ProcessGroupOwnedAllCols(core, cores, colTiles);
+                } else {
+                    ProcessGroupOwnedTasks(core, cores, colTiles);
+                }
                 return;
             }
             SanitizeGroupsAndClearScale2Padding(core, cores);
@@ -447,6 +451,44 @@ private:
         }
         if constexpr (outputOrigin) {
             DrainPendingRoute2();
+        }
+    }
+
+    __aicore__ inline void ProcessGroupOwnedAllCols(int64_t core, int64_t cores, int64_t colTiles)
+    {
+        for (int64_t group = core; group < tiling_->groupCount; group += cores) {
+            const int64_t groupStart = group == 0 ? 0 : GroupEndpoint(group - 1);
+            const int64_t groupEnd = GroupEndpoint(group);
+            const int64_t groupRows = groupEnd > groupStart ? groupEnd - groupStart : 0;
+            const int64_t pairCount = SwigluGroupQuant::CeilDiv(groupRows, kDualAxisRows);
+            const int64_t pairBase = groupStart / kDualAxisRows + group;
+            for (int64_t colTile = 0; colTile < colTiles; ++colTile) {
+                const int64_t colStart = colTile * tiling_->tileCols;
+                const int64_t cols = tiling_->h - colStart < tiling_->tileCols ?
+                                         tiling_->h - colStart : tiling_->tileCols;
+                if (pairCount > 0) {
+                    const int64_t firstRows = groupRows < kDualAxisRows ? groupRows : kDualAxisRows;
+                    PrefetchTile(groupStart, colStart, firstRows, cols);
+                }
+                for (int64_t pair = 0; pair < pairCount; ++pair) {
+                    const int64_t rowStart = groupStart + pair * kDualAxisRows;
+                    const int64_t rows = groupEnd - rowStart < kDualAxisRows ?
+                                             groupEnd - rowStart : kDualAxisRows;
+                    if (pair + 1 < pairCount) {
+                        const int64_t nextRowStart = rowStart + kDualAxisRows;
+                        const int64_t nextRows = groupEnd - nextRowStart < kDualAxisRows ?
+                                                     groupEnd - nextRowStart : kDualAxisRows;
+                        PrefetchTile(nextRowStart, colStart, nextRows, cols);
+                    }
+                    ProcessTile(rowStart, colStart, rows, cols, pairBase + pair);
+                }
+                if constexpr (outputOrigin) {
+                    DrainPendingRoute2();
+                }
+                const int64_t usedPairEnd = pairBase + pairCount;
+                const int64_t nextPairBase = groupEnd / kDualAxisRows + group + 1;
+                ClearOwnedScale2Padding(usedPairEnd, nextPairBase, colStart, cols);
+            }
         }
     }
 
