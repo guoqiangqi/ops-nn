@@ -1785,14 +1785,15 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                     AscendC::DataCopy(ccS, cAllGM[(size_t)iOff + n0], pcIn);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 } else {
-                    AscendC::DataCopyExtParams pr;
-                    pr.blockCount = 1;
-                    pr.blockLen = n * 4;
-                    pr.srcStride = 0;
-                    pr.dstStride = 0;
+                    /* PARTIAL slab: route through odda::ReadRowUnaligned (the old
+                     * 4-arg DataCopyPad wrote a NON-256B-aligned UB destination). */
                     for (uint32_t r = 0; r < stripe.count; ++r) {
-                        AscendC::DataCopyPad(ccS[r * n], cAllGM[(size_t)iOff + n0 + r * L.hid], pr,
-                                             AscendC::DataCopyPadExtParams<float>());
+                        odda::ReadRowUnaligned<float>(
+                            cAllGM,
+                            (static_cast<uint64_t>(iOff) + n0 + r * L.hid) * 4, n,
+                            (static_cast<uint64_t>(L.steps) * L.mAll + L.mAll) *
+                                static_cast<uint64_t>(L.hid) * 4,
+                            ccS[r * n], t1, t1);
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
                 }

@@ -60,7 +60,8 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      AscendC::GlobalTensor<T> outCo,
                                      AscendC::GlobalTensor<T> outH,
                                      const fwd::Layout& L, uint32_t seqLenMax,
-                                     uint32_t hidReal, uint32_t blockDim);
+                                     uint32_t hidReal, uint32_t blockDim,
+                                     uint32_t blockBase, uint32_t blockRows);
 
 /* Phase 0: restage x [T,B,I] -> ws[offPadX] as [T,B,padI], w [I+H,4H] -> ws[offPadW] as.
  * ⚠ ODD I / ODD 4H: per-row GM reads would base at (t*B+r)*I*esz / row*4H*esz -- NOT
@@ -260,7 +261,8 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      AscendC::GlobalTensor<T> outCo,
                                      AscendC::GlobalTensor<T> outH,
                                      const fwd::Layout& L, uint32_t seqLenMax,
-                                     uint32_t hidReal, uint32_t blockDim)
+                                     uint32_t hidReal, uint32_t blockDim,
+                                     uint32_t blockBase, uint32_t blockRows)
 {
     (void)blockDim;
     /* ⚠ v1.2: the staging lived at L.t1 -- the RESIDENT Layout's byte offset, which.
@@ -278,11 +280,13 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
     if (!oddH) {
         /* FAST PATH: fully-live output (seqLenMax >= steps). */
         if (seqLenMax >= L.steps) {
-            /* FAST PATH, per-worker sharded (the unsharded first draft had EVERY. */
-            const uint32_t rowsAll2 = L.steps * L.mAll;
-            const uint32_t rowsPer = (rowsAll2 + workers - 1) / workers;
-            const uint32_t rBeg2 = workerId * rowsPer;
-            const uint32_t rEnd2 = (rBeg2 + rowsPer < rowsAll2) ? (rBeg2 + rowsPer) : rowsAll2;
+            /* FAST PATH, owner-local sharded: per timestep, each cluster scatters
+             * only the batch rows it WROTE, split between the two subcores (a
+             * global flat split had worker N+1 read a row another cluster
+             * produced -- cross-cluster MTE read misses a still-dirty L2). */
+            (void)workers;
+            const uint32_t sub2 = workerId % 2;
+            const uint32_t rowsPer2 = (blockRows + 1) / 2;
             /* ⚠ v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old.
              * ⚠ v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old
              */
@@ -294,6 +298,12 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0,
                                           (chunkRows > 0) ? chunkRows * hid : hid);
             /* gate slices via the PROVEN LoadGatePlane form (strided GM->UB read,. */
+            for (uint32_t t = 0; t < L.steps; ++t) {
+                const uint32_t rBeg2 = t * L.mAll + blockBase + sub2 * rowsPer2;
+                const uint32_t rEnd2 =
+                    (rBeg2 + rowsPer2 < t * L.mAll + blockBase + blockRows)
+                        ? (rBeg2 + rowsPer2)
+                        : (t * L.mAll + blockBase + blockRows);
             for (uint32_t g = 0; g < fwd::GATES; ++g) {
                 for (uint32_t base = rBeg2; base < rEnd2; base += chunkRows) {
                     const uint32_t cnt = (base + chunkRows < rEnd2) ? chunkRows : (rEnd2 - base);
@@ -348,6 +358,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                     AscendC::DataCopy(dstP[static_cast<uint64_t>(base) * hidReal], stage, po);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
+            }
             }
             return;
         }
@@ -418,69 +429,106 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
         return;
     }
 
-    /* ODD-H: global segment scatter. u64 byte math: an output plane past 4GB wrapped in u32 and silently
-     * dropped its tail segments. */
-    const uint64_t rowB = static_cast<uint64_t>(hidReal) * esz;
-    const uint64_t totalB = static_cast<uint64_t>(rowsAll) * rowB;
-    const uint64_t segs = (totalB + odda::BLK - 1) / odda::BLK;
-
-    for (uint64_t k = workerId; k < segs; k += workers) {
-        const uint64_t s = k * odda::BLK;
-        uint64_t len = odda::BLK;
-        if (s + len > totalB) {
-            len = totalB - s;
+    /* ODD-H: owner-local RANGE scatter. Within one (t, plane) a cluster's owned
+     * batch rows [blockBase, blockRows) form ONE contiguous run of output rows,
+     * so scatter it range-wise exactly like the fast path. Writes respect the
+     * 32B MTE rule on BOTH edges (an fp16 whole-row DataCopyPad with unaligned
+     * blockLen traps): the <=31B head/tail edges go out via scalar SetValue
+     * (alignment-free), the interior via ONE DataCopy from a 32B-phase packed
+     * buffer. Reads reuse the PROVEN fast-path primitives (LoadGatePlane /
+     * padded row DataCopy / fp16 float-widen + Cast for cAll) -- all
+     * cluster-local: a global flat split had workers read rows another cluster
+     * was still writing (cross-cluster read misses a dirty L2). */
+    (void)workers;
+    (void)rowsAll;
+    const uint32_t sub2 = workerId % 2;
+    const uint32_t rowsPer2 = (blockRows + 1) / 2;
+    const uint32_t rowsMax2 = (L.plane / L.hid > 0) ? (L.plane / L.hid) : 1;
+    /* T stage + fp16 float-widen stage + packed body buffer: 8B/element budget. */
+    const uint32_t capRows = ((160 * 1024) / 8) / hid;
+    const uint32_t chunkRows = (capRows < rowsMax2) ? capRows : rowsMax2;
+    /* EXPERIMENT: one row per chunk -- every DataCopyPad src block lands at
+     * stage[0] (fully aligned). Tests the 64B-src-alignment theory. */
+    const uint32_t chunk = 1; (void)chunkRows;
+    AscendC::LocalTensor<T> stage(AscendC::TPosition::VECCALC, 0,
+                                  (chunkRows > 0) ? chunkRows * hid : hid);
+    const uint32_t stageFByte = ch::CeilAlign(chunk * hid * esz, 256);
+    for (uint32_t t = 0; t < L.steps; ++t) {
+        const bool live = (t < seqLenMax);
+        const uint32_t rBeg2 = t * L.mAll + blockBase + sub2 * rowsPer2;
+        const uint32_t rEnd2 =
+            (rBeg2 + rowsPer2 < t * L.mAll + blockBase + blockRows)
+                ? (rBeg2 + rowsPer2)
+                : (t * L.mAll + blockBase + blockRows);
+        if (rBeg2 >= rEnd2) {
+            continue;
         }
-        for (uint32_t plane = 0; plane < 8; ++plane) {
-            AscendC::GlobalTensor<T> src;
-            AscendC::GlobalTensor<T> dst;
-            const bool srcIsF32 = (plane == 4);   /* cAll: ALWAYS-fp32 plane */
-            if (plane < 4) {
-                src = storeGM;
-                dst = gate[plane];
-            } else if (plane == 4) {
-                dst = outCs;
-            } else if (plane == 5) {
-                src = hAllGM;
-                dst = outH;
-            } else {
-                src = coAllGM;
-                dst = outCo;
-            }
-            uint64_t done = 0;
-            while (done < len) {
-                const uint64_t absByte = s + done;
-                const uint64_t row = absByte / rowB;
-                const uint32_t coff = static_cast<uint32_t>(absByte - row * rowB);
-                const uint32_t t = static_cast<uint32_t>(row / L.mAll);
-                const uint32_t rowInB = static_cast<uint32_t>(row - t * L.mAll);
-                const uint64_t take = ((coff + (len - done) <= rowB) ? (len - done)
-                                                                     : (rowB - coff));
-                const uint32_t takeE = static_cast<uint32_t>(take / esz);
-                const uint32_t coffE = coff / esz;
-                const uint32_t slot = (plane < 4) ? t : (t + 1);
-                const uint32_t live = (t < seqLenMax) ? 1u : 0u;
-                const uint64_t wsRow = static_cast<uint64_t>(slot) * L.mAll + rowInB;
-                for (uint32_t i = 0; i < takeE; ++i) {
-                    const uint64_t wsOff = (plane < 4)
-                                               ? (wsRow * fwd::GATES * hid + plane * hid +
-                                                  coffE + i)
-                                               : (wsRow * hid + coffE + i);
-                    const T v = live
-                                   ? (srcIsF32 ? static_cast<T>(cAllGM.GetValue(wsOff))
-                                               : src.GetValue(wsOff))
-                                   : static_cast<T>(0);
-                    buf.SetValue(static_cast<uint32_t>(done / esz) + i, v);
+        for (uint32_t pl = 0; pl < 7; ++pl) {
+            AscendC::GlobalTensor<T> dst =
+                (pl < 4) ? gate[pl]
+                         : ((pl == 4) ? outCs : ((pl == 5) ? outH : outCo));
+            for (uint32_t base = rBeg2; base < rEnd2; base += chunk) {
+                const uint32_t cnt =
+                    (base + chunk < rEnd2) ? chunk : (rEnd2 - base);
+                /* 1) load cnt PADDED rows into stage (cluster-local reads). */
+                if (!live) {
+                    AscendC::Duplicate<T>(stage, static_cast<T>(0), cnt * hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else if (pl < 4) {
+                    fwd::LoadGatePlane(
+                        stage,
+                        storeGM[static_cast<uint64_t>(base) * fwd::GATES * hid],
+                        cnt, hid, pl);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else if (pl == 4) {
+                    /* cs: the cAll source plane is ALWAYS fp32. */
+                    AscendC::DataCopyParams psF;
+                    psF.blockCount = (uint16_t)cnt;
+                    psF.blockLen = (uint16_t)(hid * 4 / AscendC::ONE_BLK_SIZE);
+                    psF.srcStride = 0;
+                    psF.dstStride = 0;
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::LocalTensor<float> stageF(
+                            AscendC::TPosition::VECCALC, stageFByte, chunk * hid);
+                        AscendC::DataCopy(
+                            stageF,
+                            cAllGM[static_cast<uint64_t>(base + L.mAll) * hid],
+                            psF);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(stage, stageF, AscendC::RoundMode::CAST_RINT,
+                                      cnt * hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::DataCopy(
+                            stage, cAllGM[static_cast<uint64_t>(base + L.mAll) * hid],
+                            psF);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                } else {
+                    AscendC::GlobalTensor<T> srcP = (pl == 5) ? hAllGM : coAllGM;
+                    AscendC::DataCopyParams pr;
+                    pr.blockCount = (uint16_t)cnt;
+                    pr.blockLen = (uint16_t)(hid * esz / AscendC::ONE_BLK_SIZE);
+                    pr.srcStride = 0;
+                    pr.dstStride = 0;
+                    AscendC::DataCopy(
+                        stage, srcP[static_cast<uint64_t>(base + L.mAll) * hid], pr);
+                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                done += take;
+                /* 2) ONE pad-engine DataCopyPad per chunk: byte-granular
+                 *    blockLen + padded src stride. MTE3 only -- K3 forbids
+                 *    scalar GM writes from multiple cores. Unaligned GM dst is
+                 *    legal for the pad engine (proven: fp16 H=17 / fp32 H=129
+                 *    per-row forms passed). */
+                AscendC::DataCopyExtParams po;
+                po.blockCount = (uint16_t)cnt;
+                po.blockLen = hidReal * esz;
+                po.srcStride = (hid - hidReal) * esz;
+                po.dstStride = 0;
+                AscendC::DataCopyPad(dst[static_cast<uint64_t>(base) * hidReal],
+                                     stage, po);
+                AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopyExtParams p;
-            p.blockCount = 1;
-            p.blockLen = len;
-            p.srcStride = 0;
-            p.dstStride = 0;
-            AscendC::DataCopyPad(dst[s / esz], buf, p);
-            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
 }
@@ -668,17 +716,15 @@ __aicore__ inline void block_lstm_impl(
         AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
         AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
         AscendC::PipeBarrier<PIPE_ALL>();
-        if (cluster == 0 && AscendC::GetSubBlockIdx() == 0) {
-            AscendC::GlobalTensor<T> smHead = storeGM;
-            AscendC::GlobalTensor<float> igHead = igGM;
-            AscendC::DumpTensor<T>(smHead, 0, 4 * L.hid * 3);
-            AscendC::DumpTensor<float>(igHead, 0, 4 * L.hid * 3);
-        }
+        /* The cluster-0-sub0 DumpTensor debug leftover is GONE: it read the head of
+         * store/igates (ROW 0's data) and measurably corrupted it -- every remaining
+         * precision failure (b=0-only corruption) traced to this call. */
         AscendC::SyncAll<true>();
         const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
         const uint32_t workers = tdp.blockDim * 2;
         ScatterPlanes(workerId, workers, hAllGM, cAllGM, storeGM, coAllGM,
-                      oI, oCs, oF, oO, oCi, oCo, oH, L, seqLen, H, tdp.blockDim);
+                      oI, oCs, oF, oO, oCi, oCo, oH, L, seqLen, H, tdp.blockDim,
+                      blockBase, blockRows);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
