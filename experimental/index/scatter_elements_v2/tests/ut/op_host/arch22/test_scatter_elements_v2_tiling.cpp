@@ -72,6 +72,11 @@ struct Arch22TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
+    uint64_t inputCount = 0;
+    uint64_t inputOneTime = 0;
+    uint64_t indicesLoop = 0;
+    uint64_t modeFlag = 0;
+    uint64_t stableBucket = 0;
 };
 
 static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype, ge::DataType indicesDtype,
@@ -155,7 +160,69 @@ static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype
     result.status = tiling_func(tiling_context);
     result.tilingKey = tiling_context->GetTilingKey();
     result.blockDim = tiling_context->GetBlockDim();
+    if (result.status == ge::GRAPH_SUCCESS) {
+        // The first 29 serialized fields in ScatterElementsV2TilingData are
+        // uint64_t. Inspect the actual device payload, not the host defaults.
+        const auto* fields = static_cast<const uint64_t*>(tiling_context->GetRawTilingData()->GetData());
+        result.inputCount = fields[5];
+        result.inputOneTime = fields[8];
+        result.indicesLoop = fields[16];
+        result.modeFlag = fields[25];
+        result.stableBucket = fields[28];
+    }
     return result;
+}
+
+TEST_F(ScatterElementsV2Tiling, experimental_none_uses_implemented_row_kernel)
+{
+    const std::vector<ge::DataType> valueTypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,
+                                                  ge::DT_INT8,  ge::DT_UINT8,   ge::DT_INT16,
+                                                  ge::DT_INT32, ge::DT_INT64,   ge::DT_DOUBLE};
+    for (auto valueType : valueTypes) {
+        for (auto indexType : {ge::DT_INT32, ge::DT_INT64}) {
+            gert::StorageShape inputShape = {{23, 1691}, {23, 1691}};
+            gert::StorageShape indicesShape = {{23, 845}, {23, 845}};
+            gert::StorageShape updatesShape = indicesShape;
+            auto result = ExecuteArch22DeterministicCase(valueType, indexType, valueType, inputShape, indicesShape,
+                                                         updatesShape, -1, "none", 0);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_GT(result.blockDim, 0U);
+            EXPECT_EQ(result.inputCount, 23U * 1691U);
+            EXPECT_EQ(result.inputOneTime, 1691U);
+            EXPECT_GT(result.indicesLoop, 0U);
+            EXPECT_EQ(result.modeFlag, 1U);
+            EXPECT_EQ(result.stableBucket, 0U);
+        }
+    }
+}
+
+TEST_F(ScatterElementsV2Tiling, experimental_large_row_has_multiple_stable_source_chunks)
+{
+    gert::StorageShape inputShape = {{1, 16438026}, {1, 16438026}};
+    gert::StorageShape indicesShape = {{1, 4210646}, {1, 4210646}};
+    gert::StorageShape updatesShape = indicesShape;
+    auto result = ExecuteArch22DeterministicCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.inputCount, 16438026U);
+    EXPECT_EQ(result.modeFlag, 0U);
+    EXPECT_EQ(result.stableBucket, 1U);
+    EXPECT_GT(result.indicesLoop, 1U);
+}
+
+TEST_F(ScatterElementsV2Tiling, experimental_small_row_budget_uses_update_value_width)
+{
+    // 8000*8 + 14000*(8+4) bytes does not fit in UB. Counting the int64
+    // updates as int32 indices would incorrectly select the small-row path.
+    gert::StorageShape inputShape = {{1, 8000}, {1, 8000}};
+    gert::StorageShape indicesShape = {{1, 14000}, {1, 14000}};
+    gert::StorageShape updatesShape = indicesShape;
+    auto result = ExecuteArch22DeterministicCase(ge::DT_INT64, ge::DT_INT32, ge::DT_INT64, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.inputCount, 8000U);
+    EXPECT_EQ(result.modeFlag, 0U);
+    EXPECT_GT(result.indicesLoop, 0U);
 }
 
 TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_float32)

@@ -258,7 +258,8 @@ public:
                                 0};
             // There is no previous output DMA to wait for on the first tile.
             if (index != 0) {
-                PIPE_MTE3_MTE2();
+                // inputLocal is reused by both vector zero-fill and MTE2.
+                PipeBarrier<PIPE_ALL>();
             }
             CopyInIndex(indicesIndex);
             DataCopyPad(updatesLocal, updatesGm[updatesIndex], updatesExtParams, tPadParams);
@@ -300,7 +301,7 @@ public:
             uint64_t indicesIndex = index * indicesOneTime, updatesIndex = index * updatesOneTime;
 
             for (uint64_t i = 0; i < inputLoop; ++i) {
-                PIPE_MTE3_MTE2();
+                PipeBarrier<PIPE_ALL>();
                 uint64_t currentInput = pieceEach;
                 if (i == inputLoop - 1) {
                     currentInput = pieceLast;
@@ -338,6 +339,9 @@ public:
                         }
                         inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
                     }
+                    // Do not overwrite indices/updates while the scalar loop
+                    // or the index-adjustment vector operation still uses them.
+                    PipeBarrier<PIPE_ALL>();
                 }
                 ScatterElementsV2NS::PIPE_S_MTE3();
                 DataCopyPad(inputGm[inputIndex + i * pieceEach], inputLocal, inputExtParams);
@@ -357,7 +361,7 @@ public:
                 uint64_t currentIndices = j == indicesLoop - 1 ? indicesLast : indicesEach;
                 indicesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(U)), 0, 0, 0};
                 updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(currentIndices * sizeof(T)), 0, 0, 0};
-                PIPE_MTE3_MTE2();
+                PipeBarrier<PIPE_ALL>();
                 CopyInIndex(indicesIndex + j * indicesEach);
                 DataCopyPad(updatesLocal, updatesGm[updatesIndex + j * indicesEach], updatesExtParams, tPadParams);
                 ScatterElementsV2NS::PIPE_MTE2_S();
@@ -367,6 +371,7 @@ public:
                     ScatterElementsV2NS::PIPE_V_S();
                 }
                 Duplicate(bucketOffsetsLocal, 0, inputLoop * 2);
+                ScatterElementsV2NS::PIPE_V_S();
                 for (uint64_t k = 0; k < currentIndices; ++k) {
                     int64_t localIndex = static_cast<int64_t>(indices32Local.GetValue(k)) - pieceBase;
                     if (localIndex >= 0 && localIndex < static_cast<int64_t>(inputOnePiece)) {
@@ -393,12 +398,18 @@ public:
                     }
                 }
                 for (uint64_t tile = 0; tile < inputLoop; ++tile) {
+                    // Every bucket reuses the same inputLocal allocation.
+                    // Complete its previous writeback before loading/zeroing it.
+                    PipeBarrier<PIPE_ALL>();
                     int begin = bucketOffsetsLocal.GetValue(tile);
                     int end = bucketOffsetsLocal.GetValue(inputLoop + tile);
                     uint64_t currentInput = tile == inputLoop - 1 ? pieceLast : pieceEach;
                     inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentInput * sizeof(T)), 0, 0, 0};
-                    if (useZeroBase != 0) {
+                    // Only the first source chunk starts from zero. Later
+                    // chunks must preserve updates already written to GM.
+                    if (useZeroBase != 0 && j == 0) {
                         ZeroFill(inputLocal, inputAlign);
+                        ScatterElementsV2NS::PIPE_V_S();
                     } else {
                         DataCopyPad(inputLocal, inputGm[inputIndex + tile * pieceEach], inputExtParams, tPadParams);
                     }

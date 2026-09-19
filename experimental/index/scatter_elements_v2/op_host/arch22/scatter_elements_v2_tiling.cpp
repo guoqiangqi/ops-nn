@@ -532,7 +532,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     }
 
     uint32_t times = indicesCount / indicesOneTime;
-    uint32_t totalSize = inputSize * inputOneTime + indicesSize * (updatesOneTime + indicesOneTime);
+    uint64_t totalSize = inputSize * (inputOneTime + updatesOneTime) + indicesSize * indicesOneTime;
     // 小包场景，一次性可以搬入一轮尾轴，按ub上限尽可能的搬多轮，特殊处理走small分支
     if (totalSize <= max_ub) {
         modeFlag = SMALL_MODE;
@@ -1208,14 +1208,13 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
         return tilingObject.Init();
     } else {
         ScatterElementsV2Tiling tilingObject(context);
-        if (tilingObject.CacheOpSupport()) {
-            return tilingObject.RunCacheOpTiling();
-        } else {
-            if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-                return ge::GRAPH_FAILED;
-            }
-            return tilingObject.RunKernelTiling();
+        // The experimental entry implements the legacy row/tile kernel only.
+        // Cache tiling populates a different set of fields and must not be sent
+        // to that entry: its legacy loop bounds would be zero.
+        if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
         }
+        return tilingObject.RunKernelTiling();
     }
 }
 
