@@ -1,0 +1,193 @@
+[G01] (1, 4096, 4096, 'bf16'): preparing/checking
+[2026-09-17 20:08:27] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:08:27] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:08:28] [INFO] [263589] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G01/all_repeats/c6521c6f2ecf_263177_20260917200827291_ascend_pt
+|/-\[2026-09-17 20:08:31] [INFO] [263598] profiler.py: CANN profiling data parsed in a total time of 0:00:03.036872
+|[2026-09-17 20:08:32] [INFO] [263589] profiler.py: All profiling data parsed in a total time of 0:00:04.824036
+[G01] PASS profiler_device_task: mean=7.4315 us, median=7.3885 us, p95=8.3752 us
+[G02] (3, 7168, 32768, 'bf16'): preparing/checking
+[2026-09-17 20:08:34] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:08:34] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:08:35] [INFO] [264065] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G02/all_repeats/c6521c6f2ecf_263177_20260917200834789_ascend_pt
+|/-\[2026-09-17 20:08:38] [INFO] [264074] profiler.py: CANN profiling data parsed in a total time of 0:00:03.038274
+|[2026-09-17 20:08:40] [INFO] [264065] profiler.py: All profiling data parsed in a total time of 0:00:04.721779
+[G02] PASS profiler_device_task: mean=42.0398 us, median=42.0270 us, p95=43.0288 us
+[G03] (15, 8192, 16384, 'fp16'): preparing/checking
+[2026-09-17 20:08:41] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:08:41] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:08:42] [INFO] [264279] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G03/all_repeats/c6521c6f2ecf_263177_20260917200841824_ascend_pt
+|/-\[2026-09-17 20:08:45] [INFO] [264288] profiler.py: CANN profiling data parsed in a total time of 0:00:03.040163
+|/[2026-09-17 20:08:47] [INFO] [264279] profiler.py: All profiling data parsed in a total time of 0:00:05.149847
+[G03] PASS profiler_device_task: mean=25.5885 us, median=25.5870 us, p95=26.3549 us
+[G04] (17, 4096, 8192, 'bf16'): preparing/checking
+[2026-09-17 20:08:49] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:08:49] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:08:50] [INFO] [264493] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G04/all_repeats/c6521c6f2ecf_263177_20260917200849472_ascend_pt
+|/-\[2026-09-17 20:08:53] [INFO] [264502] profiler.py: CANN profiling data parsed in a total time of 0:00:03.040971
+|[2026-09-17 20:08:55] [INFO] [264493] profiler.py: All profiling data parsed in a total time of 0:00:04.785349
+[G04] PASS profiler_device_task: mean=11.3543 us, median=11.3505 us, p95=12.1045 us
+[G05] (63, 6144, 8192, 'fp16'): preparing/checking
+[2026-09-17 20:08:56] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:08:56] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:08:57] [INFO] [264708] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G05/all_repeats/c6521c6f2ecf_263177_20260917200856181_ascend_pt
+|/-\[2026-09-17 20:09:00] [INFO] [264717] profiler.py: CANN profiling data parsed in a total time of 0:00:03.041201
+|[2026-09-17 20:09:01] [INFO] [264708] profiler.py: All profiling data parsed in a total time of 0:00:04.785205
+[G05] PASS profiler_device_task: mean=16.5228 us, median=16.5230 us, p95=17.3077 us
+[G06] (65, 7056, 7976, 'bf16'): preparing/checking
+[2026-09-17 20:09:02] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:03] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:03] [INFO] [265183] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G06/all_repeats/c6521c6f2ecf_263177_20260917200902958_ascend_pt
+|/-\[2026-09-17 20:09:06] [INFO] [265192] profiler.py: CANN profiling data parsed in a total time of 0:00:03.039780
+|[2026-09-17 20:09:08] [INFO] [265183] profiler.py: All profiling data parsed in a total time of 0:00:04.911793
+[G06] PASS profiler_device_task: mean=19.2185 us, median=19.2200 us, p95=20.0342 us
+[G07] (127, 8192, 14336, 'bf16'): preparing/checking
+[2026-09-17 20:09:10] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:11] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:12] [INFO] [265656] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G07/all_repeats/c6521c6f2ecf_263177_20260917200910156_ascend_pt
+|/-\[2026-09-17 20:09:15] [INFO] [265665] profiler.py: CANN profiling data parsed in a total time of 0:00:03.034901
+|[2026-09-17 20:09:16] [INFO] [265656] profiler.py: All profiling data parsed in a total time of 0:00:04.706786
+[G07] PASS profiler_device_task: mean=42.3297 us, median=42.2985 us, p95=43.1166 us
+[G08] (129, 4096, 8192, 'fp16'): preparing/checking
+[2026-09-17 20:09:18] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:18] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:19] [INFO] [265870] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G08/all_repeats/c6521c6f2ecf_263177_20260917200918519_ascend_pt
+|/-\[2026-09-17 20:09:22] [INFO] [265879] profiler.py: CANN profiling data parsed in a total time of 0:00:03.034404
+|[2026-09-17 20:09:24] [INFO] [265870] profiler.py: All profiling data parsed in a total time of 0:00:04.747632
+[G08] PASS profiler_device_task: mean=20.9786 us, median=20.9860 us, p95=21.7445 us
+[G09] (255, 8192, 12288, 'bf16'): preparing/checking
+[2026-09-17 20:09:25] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:25] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:26] [INFO] [266084] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G09/all_repeats/c6521c6f2ecf_263177_20260917200925642_ascend_pt
+|/-\[2026-09-17 20:09:29] [INFO] [266093] profiler.py: CANN profiling data parsed in a total time of 0:00:03.034159
+|[2026-09-17 20:09:31] [INFO] [266084] profiler.py: All profiling data parsed in a total time of 0:00:04.857404
+[G09] PASS profiler_device_task: mean=67.0637 us, median=67.0645 us, p95=67.8253 us
+[G10] (257, 8192, 14336, 'fp16'): preparing/checking
+[2026-09-17 20:09:32] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:33] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:33] [INFO] [266299] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G10/all_repeats/c6521c6f2ecf_263177_20260917200932870_ascend_pt
+|/-\[2026-09-17 20:09:37] [INFO] [266308] profiler.py: CANN profiling data parsed in a total time of 0:00:03.037925
+|/[2026-09-17 20:09:39] [INFO] [266299] profiler.py: All profiling data parsed in a total time of 0:00:05.126275
+[G10] PASS profiler_device_task: mean=81.7951 us, median=81.7835 us, p95=82.5869 us
+[G11] (512, 4096, 4096, 'bf16'): preparing/checking
+[2026-09-17 20:09:40] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:40] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:41] [INFO] [266513] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G11/all_repeats/c6521c6f2ecf_263177_20260917200940717_ascend_pt
+|/-\[2026-09-17 20:09:44] [INFO] [266522] profiler.py: CANN profiling data parsed in a total time of 0:00:03.040731
+|[2026-09-17 20:09:46] [INFO] [266513] profiler.py: All profiling data parsed in a total time of 0:00:04.865229
+[G11] PASS profiler_device_task: mean=26.9908 us, median=27.0075 us, p95=27.8138 us
+[G12] (1023, 2304, 3584, 'bf16'): preparing/checking
+[2026-09-17 20:09:47] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:47] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:48] [INFO] [266727] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G12/all_repeats/c6521c6f2ecf_263177_20260917200947425_ascend_pt
+|/-\[2026-09-17 20:09:51] [INFO] [266736] profiler.py: CANN profiling data parsed in a total time of 0:00:03.040104
+|[2026-09-17 20:09:53] [INFO] [266727] profiler.py: All profiling data parsed in a total time of 0:00:04.785031
+[G12] PASS profiler_device_task: mean=29.0289 us, median=29.0225 us, p95=29.8267 us
+[G13] (1025, 7296, 3072, 'fp16'): preparing/checking
+[2026-09-17 20:09:54] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:09:54] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:09:55] [INFO] [266941] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G13/all_repeats/c6521c6f2ecf_263177_20260917200954476_ascend_pt
+|/-\[2026-09-17 20:09:58] [INFO] [266950] profiler.py: CANN profiling data parsed in a total time of 0:00:03.036567
+|[2026-09-17 20:10:00] [INFO] [266941] profiler.py: All profiling data parsed in a total time of 0:00:04.796677
+[G13] PASS profiler_device_task: mean=67.2411 us, median=67.2665 us, p95=68.0208 us
+[G14] (1024, 8192, 14336, 'bf16'): preparing/checking
+[2026-09-17 20:10:02] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:02] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:03] [INFO] [267160] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G14/all_repeats/c6521c6f2ecf_263177_20260917201002393_ascend_pt
+|/-\[2026-09-17 20:10:06] [INFO] [267169] profiler.py: CANN profiling data parsed in a total time of 0:00:03.040539
+|[2026-09-17 20:10:08] [INFO] [267160] profiler.py: All profiling data parsed in a total time of 0:00:04.838443
+[G14] PASS profiler_device_task: mean=285.9331 us, median=285.9130 us, p95=286.7208 us
+[G15] (1, 512, 3064, 'fp16'): preparing/checking
+[2026-09-17 20:10:08] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:09] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:09] [INFO] [267635] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G15/all_repeats/c6521c6f2ecf_263177_20260917201008904_ascend_pt
+|/-\[2026-09-17 20:10:12] [INFO] [267644] profiler.py: CANN profiling data parsed in a total time of 0:00:03.037539
+|[2026-09-17 20:10:14] [INFO] [267635] profiler.py: All profiling data parsed in a total time of 0:00:04.789174
+[G15] PASS profiler_device_task: mean=5.1552 us, median=5.1935 us, p95=5.8830 us
+[G16] (4, 1920, 1800, 'fp16'): preparing/checking
+[2026-09-17 20:10:15] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:15] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:16] [INFO] [267849] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G16/all_repeats/c6521c6f2ecf_263177_20260917201015323_ascend_pt
+|/-\[2026-09-17 20:10:19] [INFO] [267858] profiler.py: CANN profiling data parsed in a total time of 0:00:03.039298
+|[2026-09-17 20:10:21] [INFO] [267849] profiler.py: All profiling data parsed in a total time of 0:00:04.814024
+[G16] PASS profiler_device_task: mean=5.0635 us, median=5.0360 us, p95=5.7564 us
+[G17] (1, 8192, 560, 'bf16'): preparing/checking
+[2026-09-17 20:10:21] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:22] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:22] [INFO] [268063] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G17/all_repeats/c6521c6f2ecf_263177_20260917201021879_ascend_pt
+|/-\[2026-09-17 20:10:26] [INFO] [268072] profiler.py: CANN profiling data parsed in a total time of 0:00:03.042026
+|[2026-09-17 20:10:27] [INFO] [268063] profiler.py: All profiling data parsed in a total time of 0:00:04.810704
+[G17] PASS profiler_device_task: mean=5.2637 us, median=5.2650 us, p95=5.6645 us
+[G18] (16, 49856, 13504, 'bf16'): preparing/checking
+[2026-09-17 20:10:31] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:31] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:32] [INFO] [268441] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G18/all_repeats/c6521c6f2ecf_263177_20260917201031179_ascend_pt
+|/-\[2026-09-17 20:10:35] [INFO] [268499] profiler.py: CANN profiling data parsed in a total time of 0:00:03.040149
+|[2026-09-17 20:10:36] [INFO] [268441] profiler.py: All profiling data parsed in a total time of 0:00:04.817770
+[G18] PASS profiler_device_task: mean=153.5120 us, median=152.7495 us, p95=159.0747 us
+[G19] (64, 49152, 12288, 'fp16'): preparing/checking
+[2026-09-17 20:10:40] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:40] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:41] [INFO] [268753] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G19/all_repeats/c6521c6f2ecf_263177_20260917201040305_ascend_pt
+|/-\[2026-09-17 20:10:44] [INFO] [268762] profiler.py: CANN profiling data parsed in a total time of 0:00:03.041184
+|/[2026-09-17 20:10:46] [INFO] [268753] profiler.py: All profiling data parsed in a total time of 0:00:05.151004
+[G19] PASS profiler_device_task: mean=144.1652 us, median=144.0870 us, p95=145.3739 us
+[G20] (7, 18432, 30000, 'bf16'): preparing/checking
+[2026-09-17 20:10:50] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:10:50] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:10:51] [INFO] [268967] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/G20/all_repeats/c6521c6f2ecf_263177_20260917201050099_ascend_pt
+|/-\[2026-09-17 20:10:54] [INFO] [268976] profiler.py: CANN profiling data parsed in a total time of 0:00:03.041036
+|[2026-09-17 20:10:55] [INFO] [268967] profiler.py: All profiling data parsed in a total time of 0:00:04.793810
+[G20] PASS profiler_device_task: mean=96.6053 us, median=96.4480 us, p95=98.0345 us
+[X01] (1, 32768, 32768, 'bf16'): preparing/checking
+[2026-09-17 20:11:00] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:11:01] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:11:01] [INFO] [269182] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/X01/all_repeats/c6521c6f2ecf_263177_20260917201100922_ascend_pt
+|/-\[2026-09-17 20:11:05] [INFO] [269191] profiler.py: CANN profiling data parsed in a total time of 0:00:03.036553
+|[2026-09-17 20:11:06] [INFO] [269182] profiler.py: All profiling data parsed in a total time of 0:00:04.779943
+[X01] PASS profiler_device_task: mean=170.4998 us, median=170.3445 us, p95=172.6749 us
+[X02] (1, 30000, 12288, 'bf16'): preparing/checking
+[2026-09-17 20:11:08] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:11:09] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:11:09] [INFO] [269396] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/X02/all_repeats/c6521c6f2ecf_263177_20260917201109003_ascend_pt
+|/-[2026-09-17 20:11:13] [INFO] [269405] profiler.py: CANN profiling data parsed in a total time of 0:00:03.042582
+\|[2026-09-17 20:11:14] [INFO] [269396] profiler.py: All profiling data parsed in a total time of 0:00:04.815237
+[X02] PASS profiler_device_task: mean=66.9162 us, median=66.9290 us, p95=67.7353 us
+[X03] (16, 16384, 32768, 'bf16'): preparing/checking
+[2026-09-17 20:11:17] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:11:17] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:11:18] [INFO] [269876] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/X03/all_repeats/c6521c6f2ecf_263177_20260917201117700_ascend_pt
+|/-\[2026-09-17 20:11:21] [INFO] [269885] profiler.py: CANN profiling data parsed in a total time of 0:00:03.041559
+|[2026-09-17 20:11:23] [INFO] [269876] profiler.py: All profiling data parsed in a total time of 0:00:04.866788
+[X03] PASS profiler_device_task: mean=90.1067 us, median=89.9370 us, p95=91.9047 us
+[X04] (1024, 16384, 16384, 'bf16'): preparing/checking
+[2026-09-17 20:11:26] [WARNING] [263177] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:11:27] [WARNING] [263177] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:11:27] [INFO] [270091] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/extended/cmct_after_profiles/X04/all_repeats/c6521c6f2ecf_263177_20260917201126700_ascend_pt
+|/-\[2026-09-17 20:11:30] [INFO] [270100] profiler.py: CANN profiling data parsed in a total time of 0:00:03.037794
+|[2026-09-17 20:11:32] [INFO] [270091] profiler.py: All profiling data parsed in a total time of 0:00:04.819541
+[X04] PASS profiler_device_task: mean=643.6513 us, median=643.6200 us, p95=644.4623 us
+Report: /home/sunduiyang/mxa8w4-dt/extended/cmct_after.json; all_pass=True

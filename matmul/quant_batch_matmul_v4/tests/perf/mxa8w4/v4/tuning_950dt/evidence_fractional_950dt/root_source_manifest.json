@@ -1,0 +1,48 @@
+{
+  "candidate": "evidence_fractional",
+  "note": "UT include paths restored to repository-relative spelling; production source bytes exactly match frozen standard package source snapshots",
+  "files": [
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+      "source_snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+      "before_sha256": "e47d98f6abec95362622be8d95f2a480ea14cbede251bb395fed8bcb008bcd82",
+      "after_sha256": "46f184345236a3bc7c8875253a108e572c5df13c2feb5ff238940b6fe6fc2df5",
+      "backup": "/home/sunduiyang/mxa8w4-tune-20260918/root_before_final/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h",
+      "source_snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h",
+      "before_sha256": "c39bd3eba8276913921050dc4a071a711dc4d1e9968cfb472cfd8e647a89738e",
+      "after_sha256": "c3a9d8697c8463c9b52bbb139e5b7d1842b00257a3243e83e9075af4bd1e7f7b",
+      "backup": "/home/sunduiyang/mxa8w4-tune-20260918/root_before_final/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_weight_quant_mx_swat_tiling.cpp",
+      "source_snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_weight_quant_mx_swat_tiling.cpp",
+      "before_sha256": "e1ebb4f4fea13d4c09c3cc3f1aa70d715d4384a0676a2aac3a68dfbffa1c5529",
+      "after_sha256": "3fa9f9a1128210231f37a1ef74e0d1dfbf7f721a9c55c6dc7d2125d57ded581d",
+      "backup": "/home/sunduiyang/mxa8w4-tune-20260918/root_before_final/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_weight_quant_mx_swat_tiling.cpp"
+    },
+    {
+      "path": "/home/sunduiyang/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h",
+      "source_snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h",
+      "before_sha256": "95bd37b9a352fc0a6fcdc4f9fe38787f7a8a46769dab855f94c9a7f89c1c74e2",
+      "after_sha256": "98e617c977bd026dbcc55aff4c183f366494a70e91b08f52a33ca17459b47147",
+      "backup": "/home/sunduiyang/mxa8w4-tune-20260918/root_before_final/evidence_fractional/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h"
+    },
+    {
+      "path": "/home/sunduiyang/ops-tensor/include/blaze/gemm/kernel/kernel_matmul_mix_weight_prologue.h",
+      "source_snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-tensor/include/blaze/gemm/kernel/kernel_matmul_mix_weight_prologue.h",
+      "before_sha256": "f2faf0139034841c70617c16f7195e80e1a6864ae89a4109480931d0aca58ce4",
+      "after_sha256": "f26ecad6340001e47dc6f48560be34e5c0295294c84c3b3034421c7d0dc04d7e",
+      "backup": "/home/sunduiyang/mxa8w4-tune-20260918/root_before_final/evidence_fractional/ops-tensor/include/blaze/gemm/kernel/kernel_matmul_mix_weight_prologue.h"
+    },
+    {
+      "path": "/home/sunduiyang/ops-tensor/include/blaze/gemm/tile/arch35/shift_w4_to_w8.h",
+      "source_snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-tensor/include/blaze/gemm/tile/arch35/shift_w4_to_w8.h",
+      "before_sha256": "c8aeac2185d7e99988e9625d38ee9e5317cd6b134896aa66b63973d1cffeb12b",
+      "after_sha256": "bba92b8b1e8ed7c633e4ff430c5e1a60acb4b9d451932a2acc5bde77bbbc2551",
+      "backup": "/home/sunduiyang/mxa8w4-tune-20260918/root_before_final/evidence_fractional/ops-tensor/include/blaze/gemm/tile/arch35/shift_w4_to_w8.h"
+    }
+  ]
+}

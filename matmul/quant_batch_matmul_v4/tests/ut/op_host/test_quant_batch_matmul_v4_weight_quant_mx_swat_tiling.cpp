@@ -49,8 +49,8 @@ testing::AssertionResult Solve(Solver& solver, const Platform& platform, const S
     return testing::AssertionSuccess();
 }
 
-void ExpectNzResourcesWithinCapacity(const Platform& platform, const TilingData& data);
-void ExpectScaleWindowUsesRemainingL1(const Platform& platform, const TilingData& data);
+void ExpectResourcesWithinCapacity(const Platform& platform, const TilingData& data);
+void ExpectScaleWindowWithinCapacity(const Platform& platform, const TilingData& data);
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesTilingWireLayout)
 {
@@ -126,7 +126,7 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, CountsPhysicalWeightAndScalePadd
     EXPECT_EQ(data.weightCachePolicy, 0U);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsNdAndBiasWeightsCacheable)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, AllowsNzBiasBypassAndKeepsNdCacheable)
 {
     auto platform = MakePlatform();
     platform.l2Size = 1UL;
@@ -141,7 +141,7 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsNdAndBiasWeightsCacheable)
 
     ASSERT_TRUE(Solve(solver, platform, SINGLE_M_SHAPE, data, true, true));
     EXPECT_EQ(data.hasBias, 1U);
-    EXPECT_EQ(data.weightCachePolicy, 0U);
+    EXPECT_EQ(data.weightCachePolicy, 1U);
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsWeightsReusedAcrossMTilesCacheable)
@@ -154,10 +154,10 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsWeightsReusedAcrossMTilesCa
     ASSERT_GT(data.cubeNumBlocksM, 1U);
     EXPECT_EQ(data.weightCachePolicy, 0U);
 
-    // Tail splitting also creates M reuse even if the basic tile covers M.
-    ASSERT_TRUE(Solve(solver, platform, Shape{256UL, 33UL * 256UL, 512UL}, data));
-    ASSERT_EQ(data.cubeNumBlocksM, 1U);
-    ASSERT_GT(data.mTailTile, 1U);
+    // With only one N16 column, useful parallelism must reuse B across M.
+    // Search can distribute it with basic blocks or compact M-tail splits.
+    ASSERT_TRUE(Solve(solver, platform, Shape{256UL, 16UL, 512UL}, data));
+    ASSERT_TRUE(data.cubeNumBlocksM > 1U || data.mTailTile > 1U);
     EXPECT_EQ(data.weightCachePolicy, 0U);
 }
 
@@ -207,7 +207,7 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ForwardTileHandlesSmallL0CWithou
     Solver automatic;
     TilingData data{}, direct{};
     ASSERT_TRUE(Solve(automatic, platform, shape, data));
-    ExpectNzResourcesWithinCapacity(platform, data);
+    ExpectResourcesWithinCapacity(platform, data);
 
     // The resource-derived forward tile now fits this small L0C directly.
     // Disabling the fallback must not reject an otherwise feasible solution.
@@ -292,16 +292,18 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ShortKRespectsPhysicalK64L0Capac
                 const uint64_t physicalN = (static_cast<uint64_t>(data.baseN) + 15UL) / 16UL * 16UL;
                 EXPECT_LE(2UL * physicalM * physicalK, platform.l0aSize);
                 EXPECT_LE(2UL * physicalN * physicalK, platform.l0bSize);
-                ExpectNzResourcesWithinCapacity(platform, data);
+                ExpectResourcesWithinCapacity(platform, data);
             }
         }
     }
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesCompleteStreamingReference)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesMeasuredDtMainNetworkReference)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
+    platform.hbmBytesPerCycle = 2560.0;
+    platform.l2BytesPerCycle = 3200.0;
     Solver solver;
     TilingData data{};
     ASSERT_TRUE(Solve(solver, platform, Shape{64UL, 36864UL, 7168UL}, data));
@@ -332,26 +334,35 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ResidentCandidateRespectsResourc
     EXPECT_EQ(data.weightCachePolicy, 0U);
     EXPECT_TRUE(data.l1BufferNum == 2U || data.l1BufferNum == 4U);
     EXPECT_TRUE(data.ubBufferNum == 2U || data.ubBufferNum == 4U);
-    ExpectNzResourcesWithinCapacity(platform, data);
-    ExpectScaleWindowUsesRemainingL1(platform, data);
+    ExpectResourcesWithinCapacity(platform, data);
+    ExpectScaleWindowWithinCapacity(platform, data);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, BalancesResidentMTail)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ResidentMTailPreservesCoverageAndResources)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
     Solver solver;
     TilingData data{};
-    // SWAT can distribute the short final M tile over the whole window.
-    // Check the actual merged tile, rather than its L0 reservation (baseM).
-    ASSERT_TRUE(Solve(solver, platform, Shape{1025UL, 3072UL, 7296UL}, data));
-    ASSERT_EQ(data.mBaseTailSplitCnt, data.cubeNumBlocksM);
-    EXPECT_GT(data.mTailMain, 0U);
-    EXPECT_LT(data.mTailMain, 256U);
-    EXPECT_EQ(data.baseK, 128U);
-    EXPECT_LE(2UL * data.baseM * data.baseK, platform.l0aSize);
-    EXPECT_LE(2UL * data.baseN * data.baseK, platform.l0bSize);
-    EXPECT_LE(sizeof(float) * data.baseM * data.baseN, platform.l0cSize);
+    // Ranking may choose a different logical grid. Validate the selected
+    // tail partition, rather than requiring a particular measured geometry.
+    constexpr uint64_t m = 1025UL;
+    ASSERT_TRUE(Solve(solver, platform, Shape{m, 3072UL, 7296UL}, data));
+    ASSERT_GE(data.mBaseTailSplitCnt, 1U);
+    ASSERT_LE(data.mBaseTailSplitCnt, data.cubeNumBlocksM);
+    const uint64_t normalCount = data.cubeNumBlocksM - data.mBaseTailSplitCnt;
+    ASSERT_LT(normalCount * data.baseM, m);
+    const uint64_t mergedM = m - normalCount * data.baseM;
+    const uint64_t mainM = data.mBaseTailSplitCnt == 1U ? mergedM : data.mTailMain;
+    ASSERT_GT(mainM, 0UL);
+    ASSERT_LE(mainM, data.baseM);
+    ASSERT_LT((data.mBaseTailSplitCnt - 1UL) * mainM, mergedM);
+    const uint64_t lastM = mergedM - (data.mBaseTailSplitCnt - 1UL) * mainM;
+    EXPECT_GT(lastM, 0UL);
+    EXPECT_LE(lastM, mainM);
+    EXPECT_EQ(normalCount * data.baseM + (data.mBaseTailSplitCnt - 1UL) * mainM + lastM, m);
+    ExpectResourcesWithinCapacity(platform, data);
+    ExpectScaleWindowWithinCapacity(platform, data);
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsL0StepWithCapacityLimitedScaleWindow)
@@ -363,28 +374,27 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, KeepsL0StepWithCapacityLimitedSc
     ASSERT_TRUE(Solve(solver, platform, Shape{1024UL, 3136UL, 7224UL}, data));
     // Keep K128 to avoid extra MMAD/operand commands. Independent ring depths
     // may spend more L1 on data, so the selected scale window need not cover
-    // the full K. It must remain KL-aligned and use the available capacity.
+    // the full K. It must remain KL-aligned and fit within the available capacity.
     EXPECT_EQ(data.baseK, 128U);
-    EXPECT_EQ(data.baseM, 256U);
-    EXPECT_EQ(data.baseN, 192U);
-    EXPECT_EQ(data.tileShapeKL1, 256U);
-    ExpectNzResourcesWithinCapacity(platform, data);
-    ExpectScaleWindowUsesRemainingL1(platform, data);
+    // Geometry and KL may now trade for a second L0C accumulator; the
+    // K128 command and capacity contracts remain independent of that choice.
+    ExpectResourcesWithinCapacity(platform, data);
+    ExpectScaleWindowWithinCapacity(platform, data);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PreservesSingleWaveL0Step)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, SmallMSearchKeepsK128AndValidResources)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
-    // Doubling N and halving K keeps MAC work unchanged but adds operand
-    // commands. These short tasks cannot amortize that extra issue cost.
+    // Preserve the K64 command guard while allowing K128 candidates with
+    // better core balance than the earlier fixed K256 expectation.
     const Shape shapes[] = {{1UL, 3064UL, 512UL}, {1UL, 4096UL, 4096UL}};
     for (const auto& shape : shapes) {
         Solver solver;
         TilingData data{};
         ASSERT_TRUE(Solve(solver, platform, shape, data));
-        EXPECT_GE(data.baseK, 256U);
-        EXPECT_LE(static_cast<uint64_t>(data.cubeNumBlocksM) * data.cubeNumBlocksN, platform.aicNum);
+        EXPECT_GE(data.baseK, 128U);
+        ExpectResourcesWithinCapacity(platform, data);
     }
 }
 
@@ -406,8 +416,13 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, CachesKl1AlignedPrefixBetweenOne
         EXPECT_EQ(data.weightCachePolicy % data.tileShapeKL1, 0U);
         EXPECT_EQ(data.weightCachePolicy % 32U, 0U);
         const uint64_t cachedBytes = static_cast<uint64_t>(data.weightCachePolicy) * shape.n / 2UL;
-        EXPECT_LE(cachedBytes, l2Bytes / 2UL);
-        EXPECT_GT(cachedBytes + static_cast<uint64_t>(data.tileShapeKL1) * shape.n / 2UL, l2Bytes / 2UL);
+        // M1 retains headroom after A, both scales and the output; the
+        // prefix may use more than half of L2 when these tensors are small.
+        const uint64_t otherBytes = shape.k / 32UL * shape.n + shape.k + shape.k / 32UL + shape.n * 2UL;
+        const uint64_t available = l2Bytes - otherBytes;
+        const uint64_t budget = available - (available + 3UL) / 4UL;
+        EXPECT_LE(cachedBytes, budget);
+        EXPECT_GT(cachedBytes + static_cast<uint64_t>(data.tileShapeKL1) * shape.n / 2UL, budget);
     }
     platform.l2Size = workingSetBytes / 2UL - 1UL;
     ASSERT_TRUE(Solve(solver, platform, shape, data));
@@ -428,7 +443,7 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, RetainsNormalWhenNoWholeKl1FitsP
     EXPECT_EQ(data.weightCachePolicy, 0U);
 }
 
-TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PrefixPolicyClearsForNdBiasAndMissingL2)
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PrefixPolicySupportsBiasAndClearsForNdAndMissingL2)
 {
     auto platform = MakePlatform();
     platform.l2Size = 128UL * 1024UL * KIB;
@@ -440,13 +455,15 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PrefixPolicyClearsForNdBiasAndMi
     ASSERT_TRUE(Solve(solver, platform, shape, data, false));
     EXPECT_EQ(data.weightCachePolicy, 0U);
     ASSERT_TRUE(Solve(solver, platform, shape, data, true, true));
-    EXPECT_EQ(data.weightCachePolicy, 0U);
+    EXPECT_GT(data.weightCachePolicy, 1U);
+    EXPECT_EQ(data.weightCachePolicy % data.tileShapeKL1, 0U);
+    ExpectResourcesWithinCapacity(platform, data);
     platform.l2Size = 0UL;
     ASSERT_TRUE(Solve(solver, platform, shape, data));
     EXPECT_EQ(data.weightCachePolicy, 0U);
 }
 
-void ExpectNzResourcesWithinCapacity(const Platform& platform, const TilingData& data)
+void ExpectResourcesWithinCapacity(const Platform& platform, const TilingData& data)
 {
     ASSERT_GT(data.baseM, 0U);
     ASSERT_GT(data.baseN, 0U);
@@ -464,31 +481,31 @@ void ExpectNzResourcesWithinCapacity(const Platform& platform, const TilingData&
     const uint64_t mn = static_cast<uint64_t>(data.baseM) + data.baseN;
     const uint64_t kl = (static_cast<uint64_t>(data.tileShapeKL1) + 63UL) / 64UL * 64UL;
     const uint64_t sk = (static_cast<uint64_t>(data.tileShapeScaleKL1) + 63UL) / 64UL * 64UL;
-    EXPECT_LE(data.l1BufferNum / 2UL * mn * kl + mn * sk / 32UL, halfL1);
+    const uint64_t biasL1Bytes = data.hasBias ? (data.baseN * 2UL + 511UL) / 512UL * 512UL : 0UL;
+    EXPECT_LE(data.l1BufferNum / 2UL * (mn * kl + biasL1Bytes) + mn * sk / 32UL, halfL1);
     const uint64_t n = (static_cast<uint64_t>(data.nBubSize) + 15UL) / 16UL * 16UL;
     const uint64_t k32 = (static_cast<uint64_t>(data.kBubSize) + 31UL) / 32UL * 32UL;
     const uint64_t k64 = (static_cast<uint64_t>(data.kBubSize) + 63UL) / 64UL * 64UL;
     const uint64_t ubBuffers = data.ubBufferNum == 0U ? data.l1BufferNum : data.ubBufferNum;
-    EXPECT_LE(ubBuffers * n * (k32 / 2UL + k64), platform.ubSize);
+    const uint64_t biasUbBytes = data.hasBias ? 2UL * ubBuffers * ((data.baseN + 127UL) / 128UL * 256UL) : 0UL;
+    // ND conversion reserves one extra output row; NZ uses padded K32 input.
+    const uint64_t weightUbBytes = data.weightNz ? ubBuffers * n * (k32 / 2UL + k64) :
+        ubBuffers * (data.nBubSize * k64 / 2UL + (n + 1UL) * k64);
+    EXPECT_LE(weightUbBytes + biasUbBytes, platform.ubSize);
     EXPECT_GT(data.usedCoreNum, 0U);
     EXPECT_LE(data.usedCoreNum, platform.aicNum);
 }
 
-void ExpectScaleWindowUsesRemainingL1(const Platform& platform, const TilingData& data)
+void ExpectScaleWindowWithinCapacity(const Platform& platform, const TilingData& data)
 {
     ASSERT_GT(data.tileShapeKL1, 0U);
     ASSERT_GE(data.tileShapeScaleKL1, data.tileShapeKL1);
     EXPECT_EQ(data.tileShapeScaleKL1 % data.tileShapeKL1, 0U);
-    if (data.tileShapeScaleKL1 >= data.k) {
-        return;
-    }
-    // If K needs multiple windows, one more whole KL window must exceed
-    // capacity. This checks the capacity contract, not one historical tuple.
-    const uint64_t mn = static_cast<uint64_t>(data.baseM) + data.baseN;
-    const uint64_t nextScale = static_cast<uint64_t>(data.tileShapeScaleKL1) + data.tileShapeKL1;
-    const uint64_t nextHalf = data.l1BufferNum / 2UL * mn * data.tileShapeKL1 + mn * nextScale / 32UL;
-    const uint64_t halfL1 = std::min(256UL * KIB, platform.l1Size - 256UL * KIB);
-    EXPECT_GT(nextHalf, halfL1);
+    // Search may choose a smaller scale window to reduce pipeline startup.
+    // Require bounded allocation and complete K coverage, not maximal filling.
+    const uint64_t maxWindow = (data.k + data.tileShapeKL1 - 1UL) / data.tileShapeKL1 * data.tileShapeKL1;
+    EXPECT_LE(data.tileShapeScaleKL1, maxWindow);
+    ExpectResourcesWithinCapacity(platform, data);
 }
 
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ExplicitL1UbCombinationsRespectSeparateCapacities)
@@ -505,11 +522,73 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ExplicitL1UbCombinationsRespectS
                 ASSERT_TRUE(Solve(reused, platform, shape, data));
                 EXPECT_EQ(data.l1BufferNum, l1Buffers);
                 EXPECT_EQ(data.ubBufferNum, ubBuffers);
-                ExpectNzResourcesWithinCapacity(platform, data);
+                ExpectResourcesWithinCapacity(platform, data);
                 Solver single(l1Buffers, true, ubBuffers);
                 ASSERT_TRUE(Solve(single, platform, shape, fresh));
                 EXPECT_EQ(std::memcmp(&data, &fresh, sizeof(TilingData)), 0);
             }
+        }
+    }
+}
+
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, BiasSearchRespectsSeparateRingCapacities)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    // Include tiny tails, the newly balanced M269 case and long-K decode.
+    for (const Shape shape : {Shape{7UL, 720UL, 816UL}, Shape{269UL, 31336UL, 24216UL},
+                              Shape{208UL, 3048UL, 32504UL}, Shape{959UL, 26008UL, 480UL}}) {
+        for (uint64_t l1 : {2UL, 4UL}) {
+            for (uint64_t ub : {2UL, 4UL}) {
+                Solver solver(l1, true, ub);
+                TilingData data{};
+                ASSERT_TRUE(Solve(solver, platform, shape, data, true, true));
+                EXPECT_EQ(data.l1BufferNum, l1);
+                EXPECT_EQ(data.ubBufferNum, ub);
+                ExpectResourcesWithinCapacity(platform, data);
+                ExpectScaleWindowWithinCapacity(platform, data);
+            }
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, NdDecodeKeepsCoupledRingsAndConversionPaddingWithinCapacity)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    platform.hbmBytesPerCycle = 2560.0F;
+    platform.l2BytesPerCycle = 3200.0F;
+    for (const Shape shape : {Shape{1UL, 32760UL, 30008UL}, Shape{126UL, 30160UL, 25448UL},
+                              Shape{255UL, 16392UL, 32760UL}}) {
+        for (const bool bias : {false, true}) {
+            for (const uint64_t buffers : {0UL, 2UL, 4UL}) {
+                Solver solver(buffers);
+                TilingData data{};
+                ASSERT_TRUE(Solve(solver, platform, shape, data, false, bias));
+                EXPECT_EQ(data.weightNz, 0U);
+                EXPECT_EQ(data.l1BufferNum, data.ubBufferNum);
+                EXPECT_LE(data.tileShapeScaleKL1, 4UL * data.tileShapeKL1);
+                EXPECT_EQ(data.kBubSize, std::min(shape.k, uint64_t{data.tileShapeKL1}));
+                ExpectResourcesWithinCapacity(platform, data);
+            }
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ShortKOutputTilesFitTwoL0CAccumulators)
+{
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    platform.hbmBytesPerCycle = 2560.0;
+    platform.l2BytesPerCycle = 3200.0;
+    for (bool bias : {false, true}) {
+        for (const Shape shape : {Shape{959UL, 26008UL, 480UL}, Shape{1021UL, 31312UL, 784UL}}) {
+            Solver solver;
+            TilingData data{};
+            ASSERT_TRUE(Solve(solver, platform, shape, data, true, bias));
+            EXPECT_LE(sizeof(float) * data.baseM * data.baseN, platform.l0cSize / 2UL);
+            ExpectResourcesWithinCapacity(platform, data);
         }
     }
 }
@@ -537,7 +616,7 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ActualPlatformRatesKeepCycleNorm
             Solver solver;
             TilingData original{}, scaled{};
             ASSERT_TRUE(Solve(solver, platform, shape, original));
-            ExpectNzResourcesWithinCapacity(platform, original);
+            ExpectResourcesWithinCapacity(platform, original);
             auto sameCycleRates = platform;
             sameCycleRates.coreFreqGHz *= 2.0;
             sameCycleRates.vectorFreqGHz *= 2.0;

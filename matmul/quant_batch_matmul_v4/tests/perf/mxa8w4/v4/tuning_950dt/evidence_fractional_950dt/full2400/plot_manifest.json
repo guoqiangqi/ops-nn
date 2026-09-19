@@ -1,0 +1,42 @@
+{
+  "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/comparison.csv",
+  "source_sha256": "504283003f226c9a268fc4f5611190ed33070b41a0121a620f34b72f2ee377a9",
+  "references": [
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_bias.v4.json",
+      "sha256": "722cc6baaebb46aa84166a062854cddcd3ce758edd1ffe552b95d3718080d645"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_nobias.v4.json",
+      "sha256": "b4a634f2be6bffdc4e9a82749808778a0d69562614502548ed14445633655de3"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_bias.v4.json",
+      "sha256": "e32024d07cc547fba78f7929ecf9d1c4a4f29cf52f699e4ae1f2e7c0316a4bd6"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_nobias.v4.json",
+      "sha256": "0e46a66908c66d322104115e031d4cd2d13047b3178243c9a33bfb31b1adc8a9"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_bias.v4.json",
+      "sha256": "0fe15535a4d3a17c7d8f3e8fd7f441efe10cdaf05d4f5760322f732afcf60115"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_nobias.v4.json",
+      "sha256": "76fbbaaae657c23c20bdbfe28a482643f9c89aa8b25351ea3d64db5c18a3c8db"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_bias.v4.json",
+      "sha256": "d90cf61521739637a255d8c2f40910a7f6db3bfb935809aafed92c43e0ab3afd"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_nobias.v4.json",
+      "sha256": "ce7600f17fc1248ec39e9b601feec86b6c5c92832aac68cb2f4efeaac6096e1e"
+    }
+  ],
+  "matplotlib": "3.9.4",
+  "numpy": "1.26.4",
+  "script_sha256": "ae5c183b72bf0de2dcc8cea482a75c5b4b00fa0123a56187f6d9279568bbf681",
+  "note": "Descriptive latency plot. Tiered gates and baseline drift are reported separately."
+}

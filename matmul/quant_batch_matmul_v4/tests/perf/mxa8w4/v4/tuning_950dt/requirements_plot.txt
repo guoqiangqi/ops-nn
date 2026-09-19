@@ -1,0 +1,4 @@
+# Keep the performance baseline's NumPy version when adding optional plots.
+numpy==1.26.4
+matplotlib==3.9.4
+contourpy==1.3.1

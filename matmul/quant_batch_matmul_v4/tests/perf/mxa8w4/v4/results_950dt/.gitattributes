@@ -1,0 +1,8 @@
+# Preserve recorded evidence hashes across Git checkouts.
+* -text
+*.csv whitespace=trailing-space,space-before-tab,cr-at-eol
+# Raw logs and generated figures retain tool-emitted whitespace.
+*.log -whitespace
+*.svg -whitespace
+# Store small report figures directly, without an LFS dependency.
+*.png -filter -diff -merge

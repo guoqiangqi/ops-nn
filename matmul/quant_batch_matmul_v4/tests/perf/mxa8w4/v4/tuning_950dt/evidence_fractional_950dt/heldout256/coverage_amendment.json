@@ -1,0 +1,10 @@
+{
+  "utc": "2026-09-18T22:06:44Z",
+  "reason": "Pre-measurement coverage audit found dtype correlated with K modulo128. Rebalanced dtype across two residue passes and used the same N residue permutation in each pass; each dtype now covers all16 K and N residues. No heldout timing existed or was consulted. Production model stays frozen.",
+  "old_cases": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256_initial_seal/cases256.json",
+  "old_sha256": "795fdf200a6694099af398cfdd32f29a537f9e459a2fa8a06af671ea2dbd8a82",
+  "new_cases": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/cases256.json",
+  "new_sha256": "2b99c91a82a789194778864942d32af7e65e268cf02e002aaeb20c610bcdc7fe",
+  "model_manifest_sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f",
+  "all256_mkn_disjoint_from_training": true
+}

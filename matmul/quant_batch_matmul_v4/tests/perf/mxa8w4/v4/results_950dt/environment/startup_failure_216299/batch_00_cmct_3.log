@@ -1,0 +1,23 @@
+Traceback (most recent call last):
+  File "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/batch_bench.py", line 52, in <module>
+    if __name__=='__main__':raise SystemExit(main())
+                                             ^^^^^^
+  File "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/batch_bench.py", line 14, in main
+    spec=importlib.util.spec_from_file_location('frozen_bench',D.parent/'bench.py');b=importlib.util.module_from_spec(spec);spec.loader.exec_module(b);torch=b.torch;np=b.np;torch.set_num_threads(8);torch.npu.set_device(a.device)
+                                                                                                                                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunduiyang/mxa8w4-dt/venv/lib/python3.12/site-packages/torch_npu/npu/utils.py", line 91, in set_device
+    torch_npu._C._npu_setDevice(device_id)
+RuntimeError: ExchangeDevice:../torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.cpp:349 NPU function error: c10_npu::SetDevice(device), error code is 507033
+[ERROR] 2026-09-17-19:16:10 (PID:216299, Device:0, RankID:-1) ERR00100 PTA call acl api failed
+[Error]: Failed to start the device. 
+        Rectify the fault based on the error information in the ascend log.
+[PID: 216299] 2026-09-17-19:15:55.087.946 Inner_Error_Device_Subprocess_Startup_Timeout(E39007): Starting a subprocess on the device timed out.
+        Possible Cause: 1.Failed to start the subprocess. 2. The HDC link is faulty.
+        Solution: Obtain the host and device logs, and contact technical support at https://www.hiascend.com/support.
+TraceBack (most recent call last):
+        tsd client wait response fail, hostpid:3805251, receive device response data failed, check hdc service.[FUNC:WaitRsp][FILE:tsd_process_controller.cpp][LINE:195]
+        Starting a subprocess on the device timed out.
+        TsdOpen failed. devId=0, tdt error=31.[FUNC:PrintfTsdError][FILE:runtime.cc][LINE:2140]
+        Check param failed, dev can not be NULL![FUNC:DeviceRetain][FILE:runtime.cc][LINE:3180]
+        rtSetDevice execution failed, reason=device retain error[FUNC:FuncErrorReason][FILE:error_message_manage.cc][LINE:72]
+

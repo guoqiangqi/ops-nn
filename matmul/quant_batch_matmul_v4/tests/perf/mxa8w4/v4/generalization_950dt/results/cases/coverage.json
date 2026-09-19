@@ -1,0 +1,449 @@
+{
+  "seed": 20260918,
+  "decode": "1 <= M <= 256",
+  "prefill": "256 <= M <= 1024 (256 intentionally overlaps)",
+  "group_definition": "phase x ND/NZ x bias/no-bias; dtype balanced within each group",
+  "groups": {
+    "decode_nd_nobias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        1,
+        256
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 256,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "large_k_medium_n": 32,
+        "medium_k_large_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 806706656
+    },
+    "decode_nd_bias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        1,
+        256
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 256,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "large_k_medium_n": 32,
+        "medium_k_large_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 806706656
+    },
+    "decode_nz_nobias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        1,
+        256
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 256,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "large_k_medium_n": 32,
+        "medium_k_large_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 806706656
+    },
+    "decode_nz_bias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        1,
+        256
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 256,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "large_k_medium_n": 32,
+        "medium_k_large_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 806706656
+    },
+    "prefill_nd_nobias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        256,
+        1024
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 156,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "medium_k_large_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_medium_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 3877219664
+    },
+    "prefill_nd_bias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        256,
+        1024
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 156,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "medium_k_large_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_medium_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 3877219664
+    },
+    "prefill_nz_nobias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        256,
+        1024
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 156,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "medium_k_large_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_medium_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 3877219664
+    },
+    "prefill_nz_bias": {
+      "count": 300,
+      "dtype_counts": {
+        "fp16": 150,
+        "bf16": 150
+      },
+      "m_range": [
+        256,
+        1024
+      ],
+      "k_range": [
+        8,
+        36864
+      ],
+      "n_range": [
+        8,
+        36864
+      ],
+      "distinct_m": 156,
+      "joint_mod128_pairs": 256,
+      "dtype_alignment_marginals": {
+        "fp16_k_mod_64": 8,
+        "fp16_k_mod_128": 16,
+        "fp16_k_mod_256": 32,
+        "fp16_k_mod_512": 64,
+        "fp16_k_mod_1024": 128,
+        "fp16_n_mod_64": 8,
+        "fp16_n_mod_128": 16,
+        "fp16_n_mod_256": 32,
+        "fp16_n_mod_512": 64,
+        "fp16_n_mod_1024": 128,
+        "bf16_k_mod_64": 8,
+        "bf16_k_mod_128": 16,
+        "bf16_k_mod_256": 32,
+        "bf16_k_mod_512": 64,
+        "bf16_k_mod_1024": 128,
+        "bf16_n_mod_64": 8,
+        "bf16_n_mod_128": 16,
+        "bf16_n_mod_256": 32,
+        "bf16_n_mod_512": 64,
+        "bf16_n_mod_1024": 128
+      },
+      "stratum_counts": {
+        "large_k_small_n": 32,
+        "medium_k_large_n": 32,
+        "small_k_large_n": 32,
+        "small_k_small_n": 32,
+        "large_k_medium_n": 32,
+        "large_k_large_n": 32,
+        "medium_k_medium_n": 32,
+        "mixed_k_mixed_n": 32,
+        "boundary_anchor": 44
+      },
+      "reference_bytes": 3877219664
+    }
+  },
+  "cases_sha256": "f5cff9f27e4175295ac82eedc4d7519456697287f1257cc2390c41f033ff8b3d"
+}

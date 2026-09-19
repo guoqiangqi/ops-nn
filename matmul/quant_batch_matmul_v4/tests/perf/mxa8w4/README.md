@@ -2,6 +2,12 @@
 
 **update v4：** [583例PR/DT复现说明](v4/README.md)、[950PR报告](v4/REPORT_950PR.md)、[全量结果](v4/results_950pr/comparison_final.csv)。
 
+**950DT_9582实测：** [性能报告](v4/REPORT_950DT.md)、[逐例Excel](v4/results_950dt/mxa8w4_950DT_comparison.xlsx)、[583例CSV](v4/results_950dt/full/comparison.csv)。
+576例平均耗时降低3.092%，最大回退3.954 µs；三个主网络均加速，另完成24例泛化及完整输出对照。
+
+**新增2,400例950DT泛化：** [报告](v4/generalization_950dt/REPORT.md)、[逐例Excel](v4/generalization_950dt/results/analysis/mxa8w4_950DT_generalization_2400.xlsx)、[脚本与复现](v4/generalization_950dt/README.md)。
+decode M=1～256、prefill M=256～1024；八组平均均加速，但 prefill NZ+bias 存在最大 +423.812 µs 回退，需继续调优。
+
 Run `bench.py` in a fresh process with the selected custom package.
 The suite contains the 3 main regression shapes and the 15 named reference
 cases. Weight is NZ and transposed, A is FP8 E4M3FN, B is packed FP4 E2M1,

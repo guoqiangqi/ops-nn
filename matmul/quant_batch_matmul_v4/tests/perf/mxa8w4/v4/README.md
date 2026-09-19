@@ -1,4 +1,4 @@
-# update v4：583例950PR结果与950DT复现
+# update v4：583例950PR/950DT结果与复现
 
 本目录包含 **576个原始用例 + 3个主网络用例 + 4个专项用例**。
 输入为MX A8W4、转置NZ weight、无bias，输出dtype逐例记录。
@@ -6,8 +6,21 @@
 
 950PR结果：576例平均耗时比新测CMCT降低3.159%，最差回退3.942 µs；583例输出全部一致。
 最终三轮夹测的主网络M=1仍平均回退2.095 µs，**整体目标尚未全部达标**。
-DT目前只有平台参数及CPU资源检查，没有DT硬件性能结论。
-完整统计和局限见[报告](REPORT_950PR.md)及[逐例Excel](results_950pr/mxa8w4_950PR_final_comparison.xlsx)。
+PR完整统计和局限见[报告](REPORT_950PR.md)及[逐例Excel](results_950pr/mxa8w4_950PR_final_comparison.xlsx)。
+
+950DT_9582实测已完成：576例平均耗时降低3.092%，最差回退3.954 µs；
+主网络M=1/16/64三轮平均分别降低14.22%/9.96%/11.30%，全量批次下也均不回退。
+四个专项均改善，583例完整输出全部与CMCT逐元素一致，另完成24例泛化。
+按本目录的最大回退口径，DT核心验收通过；5 µs不表示每例总耗时上限。
+详见[950DT报告](REPORT_950DT.md)、[逐例Excel](results_950dt/mxa8w4_950DT_comparison.xlsx)
+和[逐例CSV](results_950dt/full/comparison.csv)。
+
+新增 **2,400 例 950DT 泛化**：decode M=1～256、prefill M=256～1024，
+ND/NZ、有无 bias、FP16/BF16 全覆盖，每个完整组合 150 例，按八组汇总各 300 例。
+4,800 次完整输出比较全部逐位一致；八组平均耗时均下降，但 prefill 有 105 例回退超过 10%，
+最大回退为 NZ+bias 的 +423.812 µs（+78.25%），泛化性能目标尚未全部满足。
+详见[泛化报告](generalization_950dt/REPORT.md)、[Excel](generalization_950dt/results/analysis/mxa8w4_950DT_generalization_2400.xlsx)
+和[用例生成、复现及离线核验](generalization_950dt/README.md)。
 
 ## 配对构建
 
@@ -73,6 +86,18 @@ bash run_python.sh /absolute/path/to/v4/vendor batch_bench.py \
 复测后保存 `summary.json`、`jobs.json`、各 `batch_*.json` 和对应日志；profiler目录包含每个Task明细。
 所有运行都会保留设备名称、软件版本、输入/输出指纹及实际加载库的SHA256。
 
+## 离线检查已保存的950DT结果
+
+```bash
+python3 verify_950dt_results.py
+```
+
+只需Python标准库，不需要NPU。核对253个归档文件哈希、583例全量/七例重点/24例泛化，
+从614940条原始Task记录重新计算设备均值与CMCT夹测差值，并核对完整输出对照结果。
+`results_950dt/environment`保留安装/构建版本、包与库哈希、依赖、泛化用例及运行脚本。
+测试中两次发生在用例开始前的TsdOpen初始化超时，日志与重试记录也已保留；
+已完成测量未筛选或重跑，详见DT报告。
+
 ## 离线检查已保存的950PR结果
 
 ```bash
@@ -85,3 +110,4 @@ python3 verify_results.py
 
 SDK中32核DT9583的HBM/L2参数与PR不同；代码使用目标compile info，不按固定带宽比例外推PR结果。
 CPU平台差异记录位于 `results_950pr/cpu_validation`，不能替代DT实机验收。
+本次DT实测型号为9582，实际平台参数和硬件结果见独立的950DT报告。

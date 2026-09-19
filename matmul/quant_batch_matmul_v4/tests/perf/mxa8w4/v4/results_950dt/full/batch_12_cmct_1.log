@@ -1,0 +1,23 @@
+{"stage": "prepare", "wall_time": 1789675230.7117896, "tag": "D286"}
+{"stage": "prepare", "wall_time": 1789675232.0754132, "tag": "D430"}
+{"stage": "prepare", "wall_time": 1789675232.5667274, "tag": "D574"}
+{"stage": "prepare", "wall_time": 1789675233.5635061, "tag": "D143"}
+{"stage": "prepare", "wall_time": 1789675234.0734472, "tag": "D287"}
+{"stage": "prepare", "wall_time": 1789675234.5547228, "tag": "D431"}
+{"stage": "prepare", "wall_time": 1789675235.0492716, "tag": "D575"}
+{"stage": "profile_start", "wall_time": 1789675236.3003643, "count": 7}
+[2026-09-17 20:00:36] [WARNING] [249873] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 20:00:36] [WARNING] [249873] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 20:00:37] [INFO] [250007] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/full/batch_12_cmct_1_profiles/c6521c6f2ecf_249873_20260917200036304_ascend_pt
+|/-\[2026-09-17 20:00:40] [INFO] [250016] profiler.py: CANN profiling data parsed in a total time of 0:00:03.036138
+|[2026-09-17 20:00:42] [INFO] [250007] profiler.py: All profiling data parsed in a total time of 0:00:05.034600
+{"stage": "profile_exported", "wall_time": 1789675242.7694461}
+{"stage": "case_done", "wall_time": 1789675242.8900995, "tag": "D286", "mean_us": 20.93871}
+{"stage": "case_done", "wall_time": 1789675242.8936408, "tag": "D430", "mean_us": 27.765316666666664}
+{"stage": "case_done", "wall_time": 1789675242.8971188, "tag": "D574", "mean_us": 162.80853666666667}
+{"stage": "case_done", "wall_time": 1789675242.9006033, "tag": "D143", "mean_us": 15.777163333333334}
+{"stage": "case_done", "wall_time": 1789675242.9041214, "tag": "D287", "mean_us": 26.044906666666666}
+{"stage": "case_done", "wall_time": 1789675242.9076123, "tag": "D431", "mean_us": 27.658863333333333}
+{"stage": "case_done", "wall_time": 1789675242.9111123, "tag": "D575", "mean_us": 174.32303333333334}
+{"stage": "complete", "wall_time": 1789675242.9566689}

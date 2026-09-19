@@ -1,0 +1,7 @@
+{
+  "use_static": false,
+  "original_focus_total_pct": -0.01710016552377569,
+  "stable_focus_total_pct": 0.04753941155248853,
+  "minimum_practical_gain_pct": 0.5,
+  "note": "No adoption for noise-sized gains; threshold chosen after initial neutral141-case result; stable-environment confirmation also required"
+}

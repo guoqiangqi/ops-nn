@@ -1,0 +1,8 @@
+{
+  "reason": "Launcher omitted CANN_ENV_SCRIPT; run_python.sh default /usr/local/Ascend/cann/set_env.sh did not exist. Failed before Python/NPU sampling; no timing report created.",
+  "failed_directory": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional_failed_env",
+  "failed_log": "/home/sunduiyang/mxa8w4-tune-20260918/logs/run_final_confirmation_failed_env.log",
+  "recovery": "Restart unchanged 49-case plan with source /home/sunduiyang/mxa8w4-dt/env.sh",
+  "cases_sha256": "9a681b9d231af58ac5353959aa30c4cbada6e7c6d87ec13ea97685bb881ac3cc",
+  "utc": "2026-09-18T23:57:22Z"
+}

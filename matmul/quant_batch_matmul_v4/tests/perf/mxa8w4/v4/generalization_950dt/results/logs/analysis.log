@@ -1,0 +1,40 @@
+decode_nd_nobias: 300 cases verified
+decode_nd_bias: 300 cases verified
+decode_nz_nobias: 300 cases verified
+decode_nz_bias: 300 cases verified
+prefill_nd_nobias: 300 cases verified
+prefill_nd_bias: 300 cases verified
+prefill_nz_nobias: 300 cases verified
+prefill_nz_bias: 300 cases verified
+{
+  "complete": true,
+  "case_count": 2400,
+  "raw_tasks": 2376000,
+  "measured_tasks": 2160000,
+  "all_outputs_exact_equal": true,
+  "overall": {
+    "count": 2400,
+    "cmct_mean_us": 162.49941012916668,
+    "v4_mean_us": 133.7610948138889,
+    "mean_latency_change_pct": -17.68518131384873,
+    "geometric_mean_change_pct": -14.433733059869546,
+    "arithmetic_mean_case_change_pct": -12.21906246321325,
+    "regressed_count": 566,
+    "regressed_beyond_both_cmct_count": 550,
+    "separated_repeat_ranges_count": 494,
+    "regression_over_5us_count": 151,
+    "regression_over_10pct_count": 169,
+    "regression_over_10pct_vs_both_cmct_count": 166,
+    "regression_over_5us_vs_both_cmct_count": 149,
+    "worst_delta_us": 423.8121550000001,
+    "worst_delta_tag": "PREFILL_NZ_BIAS_211",
+    "worst_change_pct": 87.67698403289057,
+    "worst_change_tag": "PREFILL_NZ_BIAS_068",
+    "max_cmct_drift_pct": 38.81905978328481,
+    "max_cmct_drift_us": 47.16875000000027,
+    "cmct_drift_over_5pct_count": 18,
+    "median_abs_cmct_drift_pct": 0.138351663231423,
+    "max_cmct_us": 4308.671595,
+    "max_v4_us": 2827.880436666667
+  }
+}

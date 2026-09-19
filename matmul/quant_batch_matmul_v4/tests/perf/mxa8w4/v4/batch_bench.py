@@ -31,7 +31,11 @@ def main():
    libs=b.loaded_libraries();report['metadata']['loaded_libraries']=libs
    for name in ['libcust_opapi.so','libcust_opmaster_rt2.0.so']:
     matches=[x for x in libs['files'] if Path(x['path']).name==name];assert len(matches)==1,(name,matches);assert Path(matches[0]['path']).resolve().is_relative_to(a.package.resolve()),matches
-   root=a.output.with_suffix('').with_name(a.output.stem+'_profiles');assert not root.exists();api=b.torch_npu.profiler;log('profile_start',count=len(cases))
+   root=a.output.with_suffix('').with_name(a.output.stem+'_profiles')
+   if os.environ.get('QBMM_PROFILE_SCRATCH'):
+    scratch=Path(os.environ['QBMM_PROFILE_SCRATCH']);assert scratch.is_dir()
+    root=scratch/('original583_'+hashlib.sha256(str(a.output.resolve()).encode()).hexdigest()[:12])
+   assert not root.exists();api=b.torch_npu.profiler;log('profile_start',count=len(cases))
    with api.profile(activities=[api.ProfilerActivity.CPU,api.ProfilerActivity.NPU],record_shapes=False,profile_memory=False,with_stack=False,experimental_config=api._ExperimentalConfig(profiler_level=api.ProfilerLevel.Level0,export_type=api.ExportType.Text),on_trace_ready=api.tensorboard_trace_handler(str(root),async_mode=False)) as prof:
     for case,run in zip(cases,runs):
      for _ in range(a.warmup):output=run();prof.step()

@@ -1,0 +1,35 @@
+{
+  "candidate": "evidence_fractional",
+  "independent": true,
+  "all_full_outputs_cmct_exact": true,
+  "artifacts": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/manifest.json",
+      "sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/cmct_before.json",
+      "sha256": "b9b611093a1a9da1f89bc62bafdfa19b4897cfe881051c8074e8317a6e22bd50"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/automatic.json",
+      "sha256": "94f323a2b15643eedd05785a88225453a7430beaddab12e66bc8f45c5799b270"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/cmct_after.json",
+      "sha256": "703b45458cca58407e606d4f4c1821c7cb734fd1386dd0870aa4d8c3d8048617"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/manifest.json",
+      "sha256": "8bb5fc4348068a3cd8fa186e601faf4b19a180f322708204527c1e3d644c0fef"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/results/summary.json",
+      "sha256": "eff180775df881aa1de24fcbfcc937be22031cca6ee69c8dcce0f53fe99728c9"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/tiered/summary.json",
+      "sha256": "384290c9ae6249f14728793a55165f247c43f8e0d8d15d1cce659d941bbd847a"
+    }
+  ]
+}

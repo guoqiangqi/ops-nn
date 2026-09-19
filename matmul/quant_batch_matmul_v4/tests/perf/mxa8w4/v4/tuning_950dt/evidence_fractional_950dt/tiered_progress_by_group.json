@@ -1,0 +1,22 @@
+{
+  "small_n_stride": {
+    "decode_nd_nobias": 17,
+    "decode_nd_bias": 24,
+    "decode_nz_nobias": 18,
+    "decode_nz_bias": 6,
+    "prefill_nd_nobias": 1,
+    "prefill_nd_bias": 3,
+    "prefill_nz_nobias": 8,
+    "prefill_nz_bias": 6
+  },
+  "evidence_fractional": {
+    "decode_nd_nobias": 5,
+    "decode_nd_bias": 5,
+    "decode_nz_nobias": 14,
+    "decode_nz_bias": 6,
+    "prefill_nd_nobias": 1,
+    "prefill_nd_bias": 1,
+    "prefill_nz_nobias": 6,
+    "prefill_nz_bias": 4
+  }
+}

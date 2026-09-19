@@ -84,7 +84,9 @@ private:
         uint64_t maxWeightN = 0UL;
         // Largest actual SWAT fragment, for the one-time M1 stream startup.
         uint64_t maxSingleWeightN = 0UL;
+        uint64_t maxSingleActivationM = 0UL;
         uint64_t maxMNArea = 0UL;
+        double maxSerialCubeReadCycles = 0.0;
         uint64_t maxActivationM = 0UL;
         uint64_t totalWeightN = 0UL;
         uint64_t totalActivationM = 0UL;
@@ -144,7 +146,6 @@ private:
     };
     void InitDataflowModel();
     bool InputsFitL2() const;
-    bool UsesWeightL2Bypass(const RunInfo& info) const;
     uint32_t GetWeightCachePolicy(const RunInfo& info) const;
     void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
     GeometryWork GetGeometryWork() const;
@@ -156,8 +157,8 @@ private:
     bool IsBetterCandidate(const Candidate& candidate, const Candidate& baseline) const;
     uint64_t GetFeasibleBaseK(uint64_t baseM, uint64_t baseN, uint64_t preferredK) const;
     void CompleteGeometry(Geometry& geometry);
-    std::vector<uint64_t> GetBaseNCandidates(uint64_t baseM, uint64_t maxN, const Candidate& initial) const;
-    std::vector<Geometry> CollectBasicBlocks(const Candidate& initial);
+    std::vector<uint64_t> GetBaseNCandidates(uint64_t maxN) const;
+    std::vector<Geometry> CollectBasicBlocks();
     uint64_t GetPipelineCommandCount(const Candidate& candidate) const;
     uint64_t GetMinimumPipelineCommandCount(const Geometry& geometry) const;
     void SearchBasicBlocks(Candidate& selected);
