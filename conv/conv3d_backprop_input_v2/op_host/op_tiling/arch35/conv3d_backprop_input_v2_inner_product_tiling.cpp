@@ -1066,7 +1066,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_isBiasFullLoad(tunerTiling->isBiasFullLoad);
     dxt.set_enableVecTrans(tunerTiling->enableVecTrans);
     dxt.set_enableFullLoad(tunerTiling->enableFullLoad);
-    dxt.set_quantMode0(tunerTiling->quantMode0);
     dxt.set_cinG(tunerTiling->cinG);
     dxt.set_coutG(tunerTiling->coutG);
     dxt.set_cout1(tunerTiling->cout1);
@@ -1090,7 +1089,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_singleIterateDk(tunerTiling->singleIterateDk);
     dxt.set_singleCoreBatch(tunerTiling->singleCoreBatch);
     dxt.set_singleCoreM(tunerTiling->singleCoreM);
-    dxt.set_enRelu0(tunerTiling->enRelu0);
     dxt.set_kSegment(tunerTiling->kSegment);
     dxt.set_kSegmentTail(tunerTiling->kSegmentTail);
     dxt.set_kValueSegment(tunerTiling->kValueSegment);
