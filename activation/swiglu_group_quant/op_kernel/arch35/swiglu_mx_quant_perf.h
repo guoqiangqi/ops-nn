@@ -104,7 +104,9 @@ public:
         int64_t x0GmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->d;
         int64_t x1GmBaseOffset = x0GmBaseOffset + tilingData->splitD;
         int64_t yGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->splitD;
-        int64_t scaleGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->scaleCol;
+        const int64_t scaleRowBytes = isMxQuantV2 ? CeilDiv(tilingData->scaleCol, 2) * 2 :
+                                                    tilingData->scaleCol;
+        int64_t scaleGmBaseOffset = curBlockIdx * rowOfFormerBlock * scaleRowBytes;
         int64_t weightGmBaseOffset = curBlockIdx * rowOfFormerBlock;
         for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData->rowFactor;
@@ -193,11 +195,25 @@ public:
 
                 scaleQue.template EnQue(scaleLocal);
                 scaleLocal = scaleQue.template DeQue<T2>();
-                CopyOut<T2, AscendC::PaddingMode::Compact>(
-                    scaleLocal,
-                    scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->scaleCol +
-                            dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
-                    curRowFactor, scaleDFactor, tilingData->scaleCol - scaleDFactor);
+                if constexpr (isMxQuantV2) {
+                    // E8M0 is exposed as [..., ceil(H / 64), 2].  When H / 32 is odd, the last byte of every
+                    // row is padding.  The shared axis-1 VF already emits that byte for the tail tile; copy it
+                    // together with the valid scales and stride by the physical (even-byte) row width.
+                    const bool isLastDLoop = dLoopIdx == tilingData->dLoop - 1;
+                    const int64_t copyScaleCols = scaleDFactor +
+                        (isLastDLoop && (tilingData->scaleCol & 1) != 0 ? 1 : 0);
+                    CopyOut<T2, AscendC::PaddingMode::Compact>(
+                        scaleLocal,
+                        scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * scaleRowBytes +
+                                dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
+                        curRowFactor, copyScaleCols, scaleRowBytes - copyScaleCols);
+                } else {
+                    CopyOut<T2, AscendC::PaddingMode::Compact>(
+                        scaleLocal,
+                        scaleGm[scaleGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->scaleCol +
+                                dLoopIdx * CeilDiv(tilingData->dFactor, PER_MX_FP16)],
+                        curRowFactor, scaleDFactor, tilingData->scaleCol - scaleDFactor);
+                }
                 scaleQue.template FreeTensor(scaleLocal);
 
                 // copy yOrigin to gm
