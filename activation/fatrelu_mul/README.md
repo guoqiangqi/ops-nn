@@ -100,5 +100,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_fatrelu_mul](./examples/test_aclnn_fatrelu_mul.cpp) | 通过[aclnnFatreluMul](./docs/aclnnFatreluMul.md)接口方式调用FatreluMul算子。    |
+| aclnn调用 | [test_aclnn_fatrelu_mul](./examples/arch35/test_aclnn_fatrelu_mul.cpp) | 通过[aclnnFatreluMul](./docs/aclnnFatreluMul.md)接口方式调用FatreluMul算子。    |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/fatrelu_mul_proto.h)构图方式调用FatreluMul算子。 |
