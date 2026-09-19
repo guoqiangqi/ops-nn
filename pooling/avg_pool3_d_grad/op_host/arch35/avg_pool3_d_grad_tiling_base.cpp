@@ -13,6 +13,7 @@
  * \brief 3D average pooling backward shared tiling base (arch35/runtime2.0).
  */
 
+#include <algorithm>
 #include <cstdint>
 
 #include "op_host/tiling_templates_registry.h"
@@ -353,6 +354,47 @@ void AvgPool3DGradTilingBase::SetPadInfo(const gert::RuntimeAttrs* runtimeAttrs)
             static_cast<size_t>(padDim), frontPad, backendPad, topPad, bottomPad, leftPad, rightPad);
 }
 
+// -1 in the pads attr is the placeholder written by the built-in op_proto infershape for
+// "padding=SAME + orig_input_shape const unresolved" (family protocol, same as Conv3DBackpropInput).
+// Derive pads from the shape relationship so they are self-consistent with the grads shape:
+//   padTotal = max(0, (gradDim - 1) * stride + kernel - inputDim), front = padTotal / 2.
+// Explicit non-negative pads are never touched, so CheckGradValid keeps its original semantics.
+void AvgPool3DGradTilingBase::ResolveUnsetPads()
+{
+    bool hasUnsetPad = false;
+    for (const int64_t padValue : inputData.pad) {
+        if (padValue < 0) {
+            hasUnsetPad = true;
+            break;
+        }
+    }
+    if (!hasUnsetPad) {
+        return;
+    }
+    for (int32_t dim = 0; dim < DHW_DIMS_; ++dim) {
+        const int64_t inputDim = inputData.inputShape[dim];
+        const int64_t gradDim = inputData.gradShape[dim];
+        const int64_t kernelDim = inputData.kernelSize[dim];
+        const int64_t strideDim = inputData.stride[dim];
+        if (inputDim <= 0 || gradDim <= 0 || kernelDim <= 0 || strideDim <= 0) {
+            OP_LOGD(context_->GetNodeName(),
+                    "AvgPool3DGrad unset pads derivation skipped: dims are not all positive "
+                    "(input=%ld, grad=%ld, kernel=%ld, stride=%ld).",
+                    inputDim, gradDim, kernelDim, strideDim);
+            return;
+        }
+        const int64_t padTotal =
+            std::max((gradDim - ONE) * strideDim + kernelDim - inputDim, static_cast<int64_t>(0));
+        inputData.pad[dim * 2] = padTotal / 2;                // front
+        inputData.pad[dim * 2 + 1] = padTotal - padTotal / 2; // back
+    }
+    OP_LOGI(context_->GetNodeName(),
+            "AvgPool3DGrad pads attr contains negative value(s) (unset placeholder from the conversion chain); "
+            "derived pads from grads shape: pads=[front=%ld, back=%ld, top=%ld, bottom=%ld, left=%ld, right=%ld].",
+            inputData.pad[FRONT_PAD_INDEX], inputData.pad[BACKEND_PAD_INDEX], inputData.pad[TOP_PAD_INDEX],
+            inputData.pad[BOTTOM_PAD_INDEX], inputData.pad[LEFT_PAD_INDEX], inputData.pad[RIGHT_PAD_INDEX]);
+}
+
 void AvgPool3DGradTilingBase::SetMiscAttrs(const gert::RuntimeAttrs* runtimeAttrs)
 {
     inputData.ceilMode = false;
@@ -518,6 +560,7 @@ ge::graphStatus AvgPool3DGradTilingBase::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input params failed."),
                 return ge::GRAPH_FAILED);
+    ResolveUnsetPads();
     OP_LOGI(context_->GetNodeName(),
             "AvgPool3DGrad tiling check inputs: inputShape(DHW)=[%ld, %ld, %ld], gradShape(DHW)=[%ld, %ld, %ld], "
             "kernelSize=[%ld, %ld, %ld], stride=[%ld, %ld, %ld], pads=[%ld, %ld, %ld, %ld, %ld, %ld], "
