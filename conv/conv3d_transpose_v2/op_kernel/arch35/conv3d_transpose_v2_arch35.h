@@ -19,6 +19,7 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
 
 using namespace AscendC;
 
@@ -44,6 +45,29 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
 {
     GET_TILING_DATA(tilingData, tiling);
 
+#if defined(__DAV_310R6__)
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
+
+    if constexpr (Conv3DPolyphaseContract::IsDepthwiseSelectorTuple(
+                      loadB2Condition, kernelSplitMode, groupConvMode,
+                      isBasicBlockTiling, loadB1Condition)) {
+        Conv3dDxOneDimWTilePolyphase op;
+        op.Init(filter, x, y, tilingData, bias, nullptr);
+        op.Process();
+        return;
+    }
+    if constexpr (Conv3DPolyphaseContract::IsDenseBiasSelectorTuple(
+                      loadB2Condition, kernelSplitMode, groupConvMode,
+                      isBasicBlockTiling, loadB1Condition)) {
+        Conv3dDxOneDimWTilePolyphase op;
+        op.Init(filter, x, y, tilingData, bias, nullptr);
+        op.Process();
+        return;
+    }
+
     GM_ADDR usrWsp = nullptr;
     if (workSpace != nullptr) {
         usrWsp = GetUserWorkspace(workSpace);
@@ -52,12 +76,6 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
                               tilingData.useUbAccumForSplitK || tilingData.singleIterateDk != tilingData.dk)) {
         return;
     }
-#if defined(__DAV_310R6__)
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-#endif
-
     if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
         opInitOutput.Init(y, tilingData);

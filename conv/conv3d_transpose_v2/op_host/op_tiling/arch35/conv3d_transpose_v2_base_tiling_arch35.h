@@ -19,6 +19,7 @@
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_polyphase_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h"
 #include "conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_arch35_tiling_key.h"
@@ -26,6 +27,36 @@
 namespace Ops {
 namespace NN {
 namespace Conv {
+
+class Conv3DTransposeV2DepthwisePolyphaseTiling : public Conv3DBackpropInputV2PolyphaseTiling {
+public:
+    explicit Conv3DTransposeV2DepthwisePolyphaseTiling(gert::TilingContext* context)
+        : Conv3DBackpropInputV2PolyphaseTiling(
+              context, optiling::OpTypeV2::kConv3DTransposeV2,
+              Conv3DPolyphaseContract::kBranchS2Preserve)
+    {}
+    ~Conv3DTransposeV2DepthwisePolyphaseTiling() override = default;
+
+    uint64_t GetTilingKey() const override
+    {
+        return Conv3DPolyphaseContract::kDepthwiseTilingKey;
+    }
+};
+
+class Conv3DTransposeV2DenseBiasPolyphaseTiling : public Conv3DBackpropInputV2PolyphaseTiling {
+public:
+    explicit Conv3DTransposeV2DenseBiasPolyphaseTiling(gert::TilingContext* context)
+        : Conv3DBackpropInputV2PolyphaseTiling(
+              context, optiling::OpTypeV2::kConv3DTransposeV2,
+              Conv3DPolyphaseContract::kBranchDenseNzIngress)
+    {}
+    ~Conv3DTransposeV2DenseBiasPolyphaseTiling() override = default;
+
+    uint64_t GetTilingKey() const override
+    {
+        return Conv3DPolyphaseContract::kDenseBiasTilingKey;
+    }
+};
 
 class Conv3DTransposeV2TilingArch35 : public Conv3DDXV2InnerProductTiling {
 public:
