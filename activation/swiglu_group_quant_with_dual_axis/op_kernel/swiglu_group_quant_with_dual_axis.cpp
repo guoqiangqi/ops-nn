@@ -32,7 +32,7 @@ __aicore__ inline SwigluMxQuantWithDualAxisTilingData MakeReferenceTiling(
     referenceTiling.activateLeft = 1;
     referenceTiling.dimM = tilingData.t;
     referenceTiling.dimN = tilingData.h;
-    referenceTiling.numGroups = 1;
+    referenceTiling.numGroups = (tilingData.flags & (1U << 1)) != 0 ? tilingData.groupCount : 1;
     referenceTiling.blockW = tileCols;
     referenceTiling.splitBlockH = tileRows;
     referenceTiling.dimNBlockNum = (tilingData.h + tileCols - 1) / tileCols;
@@ -40,22 +40,22 @@ __aicore__ inline SwigluMxQuantWithDualAxisTilingData MakeReferenceTiling(
     return referenceTiling;
 }
 
-template <uint64_t mode, bool hasAttrs, bool hasClamp>
-__aicore__ inline void RunReferenceNonGroupPath(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1,
-                                                GM_ADDR y2, GM_ADDR mxScale2,
-                                                SwigluMxQuantWithDualAxisTilingData* tilingData,
-                                                const SwigluGroupQuantWithDualAxisTilingData& groupTiling, TPipe* pipe)
+template <uint64_t mode, uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+__aicore__ inline void RunReferencePath(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1,
+                                        GM_ADDR y2, GM_ADDR mxScale2,
+                                        SwigluMxQuantWithDualAxisTilingData* tilingData,
+                                        const SwigluGroupQuantWithDualAxisTilingData& groupTiling, TPipe* pipe)
 {
     SwigluMxQuantWithDualAxis::SwigluMxQuantWithDualAxisBase<
-        DTYPE_X, DTYPE_Y1, mode, AscendC::RoundMode::CAST_RINT, TPL_SCALE_ALG_1, TPL_NO_GROUP_INDEX, hasAttrs,
+        DTYPE_X, DTYPE_Y1, mode, AscendC::RoundMode::CAST_RINT, TPL_SCALE_ALG_1, isGroupIdx, hasAttrs,
         hasClamp>
         op(tilingData, pipe, groupTiling.clampLimit, groupTiling.alpha, groupTiling.bias);
     op.Init(x, groupIndex, y1, mxScale1, y2, mxScale2);
     op.Process();
 }
 
-template <uint64_t mode>
-__aicore__ inline void DispatchReferenceNonGroupPath(
+template <uint64_t mode, uint64_t isGroupIdx>
+__aicore__ inline void DispatchReferencePath(
     GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2,
     SwigluMxQuantWithDualAxisTilingData* tilingData, const SwigluGroupQuantWithDualAxisTilingData& groupTiling,
     TPipe* pipe)
@@ -63,14 +63,14 @@ __aicore__ inline void DispatchReferenceNonGroupPath(
     const bool hasClamp = groupTiling.clampLimit > 0.0F;
     const bool hasAttrs = hasClamp || groupTiling.alpha != 1.0F || groupTiling.bias != 0.0F;
     if (!hasAttrs) {
-        RunReferenceNonGroupPath<mode, false, false>(x, groupIndex, y1, mxScale1, y2, mxScale2, tilingData,
-                                                     groupTiling, pipe);
+        RunReferencePath<mode, isGroupIdx, false, false>(x, groupIndex, y1, mxScale1, y2, mxScale2, tilingData,
+                                                         groupTiling, pipe);
     } else if (hasClamp) {
-        RunReferenceNonGroupPath<mode, true, true>(x, groupIndex, y1, mxScale1, y2, mxScale2, tilingData,
-                                                   groupTiling, pipe);
+        RunReferencePath<mode, isGroupIdx, true, true>(x, groupIndex, y1, mxScale1, y2, mxScale2, tilingData,
+                                                       groupTiling, pipe);
     } else {
-        RunReferenceNonGroupPath<mode, true, false>(x, groupIndex, y1, mxScale1, y2, mxScale2, tilingData,
-                                                    groupTiling, pipe);
+        RunReferencePath<mode, isGroupIdx, true, false>(x, groupIndex, y1, mxScale1, y2, mxScale2, tilingData,
+                                                        groupTiling, pipe);
     }
 }
 } // namespace
@@ -90,12 +90,23 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
     TPipe pipe;
     if (TILING_KEY_IS(3)) {
         auto referenceTiling = MakeReferenceTiling(tilingData);
+        const bool hasGroup = (tilingData.flags & (1U << 1)) != 0;
         if (referenceTiling.dimNBlockNum < referenceTiling.usedCoreNum) {
-            DispatchReferenceNonGroupPath<TPL_MODE_ROTATE>(x, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                           &referenceTiling, tilingData, &pipe);
+            if (hasGroup) {
+                DispatchReferencePath<TPL_MODE_ROTATE, TPL_GROUP_INDEX>(
+                    x, groupIndex, y1, mxScale1, y2, mxScale2, &referenceTiling, tilingData, &pipe);
+            } else {
+                DispatchReferencePath<TPL_MODE_ROTATE, TPL_NO_GROUP_INDEX>(
+                    x, groupIndex, y1, mxScale1, y2, mxScale2, &referenceTiling, tilingData, &pipe);
+            }
         } else {
-            DispatchReferenceNonGroupPath<TPL_MODE_BLOCK>(x, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                          &referenceTiling, tilingData, &pipe);
+            if (hasGroup) {
+                DispatchReferencePath<TPL_MODE_BLOCK, TPL_GROUP_INDEX>(
+                    x, groupIndex, y1, mxScale1, y2, mxScale2, &referenceTiling, tilingData, &pipe);
+            } else {
+                DispatchReferencePath<TPL_MODE_BLOCK, TPL_NO_GROUP_INDEX>(
+                    x, groupIndex, y1, mxScale1, y2, mxScale2, &referenceTiling, tilingData, &pipe);
+            }
         }
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(originalOverflowMode);
         return;
