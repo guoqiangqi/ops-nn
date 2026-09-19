@@ -150,8 +150,14 @@ public:
         }
         const int64_t core = GetBlockIdx();
         const int64_t cores = tiling_->usedCoreCount;
-        SanitizeGroupsAndClearScale2Padding(core, cores);
         if (hasGroup_) {
+            const int64_t colTiles = SwigluGroupQuant::CeilDiv(tiling_->h, tiling_->tileCols);
+            const int64_t groupColLanes = tiling_->groupCount * colTiles;
+            if (!hasWeight_ && tiling_->h <= 3072 && groupColLanes >= cores) {
+                ProcessGroupOwnedTasks(core, cores, colTiles);
+                return;
+            }
+            SanitizeGroupsAndClearScale2Padding(core, cores);
             if (groupsAligned32_) {
                 ProcessAlignedGroups(core, cores);
             } else {
@@ -380,6 +386,68 @@ private:
                          SwigluGroupQuant::CeilDiv(cols, 128L) * 128);
         aQue_.EnQue(a);
         bQue_.EnQue(b);
+    }
+
+    __aicore__ inline void ClearOwnedScale2Padding(int64_t rowBegin, int64_t rowEnd,
+                                                    int64_t colStart, int64_t cols)
+    {
+        if (rowBegin >= rowEnd) {
+            return;
+        }
+        LocalTensor<uint8_t> zero = scale2Que_.template AllocTensor<uint8_t>();
+        Duplicate<uint8_t>(zero, static_cast<uint8_t>(0), 2 * tiling_->tileCols);
+        scale2Que_.EnQue(zero);
+        zero = scale2Que_.template DeQue<uint8_t>();
+        for (int64_t row = rowBegin; row < rowEnd; ++row) {
+            SwigluGroupQuant::CopyOut(zero, scale2Gm_[row * tiling_->h * 2 + colStart * 2], 1, cols * 2);
+        }
+        scale2Que_.FreeTensor(zero);
+    }
+
+    __aicore__ inline void ProcessGroupOwnedTasks(int64_t core, int64_t cores, int64_t colTiles)
+    {
+        const int64_t lanes = tiling_->groupCount * colTiles;
+        for (int64_t lane = core; lane < lanes; lane += cores) {
+            const int64_t group = lane / colTiles;
+            const int64_t colStart = (lane % colTiles) * tiling_->tileCols;
+            const int64_t cols = tiling_->h - colStart < tiling_->tileCols ?
+                                     tiling_->h - colStart : tiling_->tileCols;
+            const int64_t groupStart = group == 0 ? 0 : GroupEndpoint(group - 1);
+            const int64_t groupEnd = GroupEndpoint(group);
+            const int64_t groupRows = groupEnd > groupStart ? groupEnd - groupStart : 0;
+            const int64_t pairCount = SwigluGroupQuant::CeilDiv(groupRows, kDualAxisRows);
+            const int64_t pairBase = groupStart / kDualAxisRows + group;
+
+            if (pairCount > 0) {
+                const int64_t firstRows = groupRows < kDualAxisRows ? groupRows : kDualAxisRows;
+                PrefetchTile(groupStart, colStart, firstRows, cols);
+            }
+            for (int64_t pair = 0; pair < pairCount; ++pair) {
+                const int64_t rowStart = groupStart + pair * kDualAxisRows;
+                const int64_t rows = groupEnd - rowStart < kDualAxisRows ?
+                                         groupEnd - rowStart : kDualAxisRows;
+                if (pair + 1 < pairCount) {
+                    const int64_t nextRowStart = rowStart + kDualAxisRows;
+                    const int64_t nextRows = groupEnd - nextRowStart < kDualAxisRows ?
+                                                 groupEnd - nextRowStart : kDualAxisRows;
+                    PrefetchTile(nextRowStart, colStart, nextRows, cols);
+                }
+                ProcessTile(rowStart, colStart, rows, cols, pairBase + pair);
+            }
+            if constexpr (outputOrigin) {
+                DrainPendingRoute2();
+            }
+
+            // The public grouped scale shape reserves sparse padding rows between
+            // groups.  The group/column owner writes only those rows instead of
+            // clearing the complete scale2 output and synchronizing all cores.
+            const int64_t usedPairEnd = pairBase + pairCount;
+            const int64_t nextPairBase = groupEnd / kDualAxisRows + group + 1;
+            ClearOwnedScale2Padding(usedPairEnd, nextPairBase, colStart, cols);
+        }
+        if constexpr (outputOrigin) {
+            DrainPendingRoute2();
+        }
     }
 
     __aicore__ inline void ProcessAlignedGroups(int64_t core, int64_t cores)
