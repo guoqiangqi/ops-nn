@@ -25,9 +25,10 @@ namespace ge {
  *
  * @par Inputs:
  * @li x: Required tensor. float16 or bfloat16 for quant_mode 0/1/5; float16, bfloat16 or float32 for
- * quant_mode 2/3. The rank must be in [2, 8] ([2, 7] for quant_mode 1/5), empty tensors are not
- * supported, and the last dimension is split into two equal parts for SwiGLU and must be greater than
- * or equal to 256 and divisible by 256.
+ * quant_mode 2/3. The rank must be in [2, 8] ([2, 7] for quant_mode 1), and empty tensors are not
+ * supported. The last dimension is split into two equal parts for SwiGLU. quant_mode 5 requires it to
+ * be at least 64 and divisible by 64; legacy modes retain the requirement that it is at least 256 and
+ * divisible by 256.
  * @li weight: Optional float32 tensor for quant_mode 0/1/2/3 and optional float16, bfloat16 or float32 tensor for
  * quant_mode 5. Per-token weight multiplied into the SwiGLU result before quantization. The rank must be in [1, 8],
  * empty tensors are not supported, and the element count must equal the product of all x dims except the last one.
@@ -47,7 +48,7 @@ namespace ge {
  * Defaults to 0.
  * @li round_scale: Optional bool. quant_mode 1/5 require true. Defaults to false.
  * @li clamp_limit: Optional float. Defaults to -1.0, which disables clamp. If set to a positive value,
- * clamps SwiGLU inputs before activation.
+ * clamps SwiGLU inputs before activation. quant_mode 5 requires a finite value.
  * @li dst_type_max: Optional float. Maximum finite value used by quant_mode=3 scale calculation.
  * Defaults to 15.0.
  * @li output_origin: Optional bool. Writes the pre-weight SwiGLU result to y_origin. Defaults to false.

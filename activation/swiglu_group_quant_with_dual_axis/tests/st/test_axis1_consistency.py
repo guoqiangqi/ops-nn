@@ -32,6 +32,9 @@ def load_ops():
 
 
 CASES = [
+    (torch.float16, None, 5, 32, 292, False),
+    (torch.bfloat16, None, 7, 64, 291, True),
+    (torch.float16, None, 9, 96, 292, True),
     (torch.float16, None, 64, 256, 292, False),
     (torch.bfloat16, None, 65, 384, 291, True),
     (torch.float16, torch.float16, 67, 384, 292, True),

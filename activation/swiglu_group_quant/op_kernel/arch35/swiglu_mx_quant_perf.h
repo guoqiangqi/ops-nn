@@ -124,14 +124,24 @@ public:
                 int64_t xBaseOffset = rowOuterIdx * tilingData->rowFactor * tilingData->d +
                                       dLoopIdx * tilingData->dFactor;
                 x0Local = x0Que.template AllocTensor<T0>();
-                CopyIn(xGm[x0GmBaseOffset + xBaseOffset], x0Local, curRowFactor, curDFactor,
-                       tilingData->d - curDFactor);
+                if constexpr (isMxQuantV2) {
+                    CopyInPaddedRows(xGm[x0GmBaseOffset + xBaseOffset], x0Local, curRowFactor, curDFactor,
+                                     tilingData->dFactor, tilingData->d);
+                } else {
+                    CopyIn(xGm[x0GmBaseOffset + xBaseOffset], x0Local, curRowFactor, curDFactor,
+                           tilingData->d - curDFactor);
+                }
                 x0Que.template EnQue(x0Local);
                 x0Local = x0Que.template DeQue<T0>();
 
                 x1Local = x1Que.template AllocTensor<T0>();
-                CopyIn(xGm[x1GmBaseOffset + xBaseOffset], x1Local, curRowFactor, curDFactor,
-                       tilingData->d - curDFactor);
+                if constexpr (isMxQuantV2) {
+                    CopyInPaddedRows(xGm[x1GmBaseOffset + xBaseOffset], x1Local, curRowFactor, curDFactor,
+                                     tilingData->dFactor, tilingData->d);
+                } else {
+                    CopyIn(xGm[x1GmBaseOffset + xBaseOffset], x1Local, curRowFactor, curDFactor,
+                           tilingData->d - curDFactor);
+                }
                 x1Que.template EnQue(x1Local);
                 x1Local = x1Que.template DeQue<T0>();
 
@@ -156,7 +166,8 @@ public:
                 }
 
                 if constexpr (isMxQuantV2) {
-                    VFProcessSwigluMxFp8QuantV2<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
+                    VFProcessSwigluMxFp8QuantV2<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor,
+                                                    tilingData->dFactor, curDFactor);
                 } else {
                     VFProcessSwigluMxFp8Quant<T1>(yLocal, yFp32Local, invScaleLocal, curRowFactor, curDFactor);
                 }
@@ -166,10 +177,18 @@ public:
 
                 yQue.template EnQue(yLocal);
                 yLocal = yQue.template DeQue<T1>();
-                CopyOut(yLocal,
+                if constexpr (isMxQuantV2) {
+                    CopyOutPaddedRows(
+                        yLocal,
                         yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
                             dLoopIdx * tilingData->dFactor],
-                        curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+                        curRowFactor, curDFactor, tilingData->dFactor, tilingData->splitD);
+                } else {
+                    CopyOut(yLocal,
+                            yGm[yGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
+                                dLoopIdx * tilingData->dFactor],
+                            curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+                }
                 yQue.template FreeTensor(yLocal);
 
                 scaleQue.template EnQue(scaleLocal);
@@ -186,10 +205,20 @@ public:
                     int64_t yOriginGmBaseOffset = curBlockIdx * rowOfFormerBlock * tilingData->splitD;
                     yOriginQue.template EnQue(yOriginLocal);
                     yOriginLocal = yOriginQue.template DeQue<T0>();
-                    CopyOut(yOriginLocal,
-                            yOriginGm[yOriginGmBaseOffset + rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
+                    if constexpr (isMxQuantV2) {
+                        CopyOutPaddedRows(
+                            yOriginLocal,
+                            yOriginGm[yOriginGmBaseOffset +
+                                      rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
                                       dLoopIdx * tilingData->dFactor],
-                            curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+                            curRowFactor, curDFactor, tilingData->dFactor, tilingData->splitD);
+                    } else {
+                        CopyOut(yOriginLocal,
+                                yOriginGm[yOriginGmBaseOffset +
+                                          rowOuterIdx * tilingData->rowFactor * tilingData->splitD +
+                                          dLoopIdx * tilingData->dFactor],
+                                curRowFactor, curDFactor, tilingData->splitD - curDFactor);
+                    }
                     yOriginQue.template FreeTensor(yOriginLocal);
                 }
             }
@@ -200,6 +229,48 @@ public:
     }
 
 private:
+    template <typename T>
+    __aicore__ inline void CopyInPaddedRows(const GlobalTensor<T>& input, const LocalTensor<T>& local, uint16_t rows,
+                                            uint32_t validCols, uint32_t storageCols, uint32_t inputRowStride)
+    {
+        const uint32_t localStride = RoundUp<T>(storageCols);
+        if (validCols == localStride) {
+            CopyIn(input, local, rows, validCols, inputRowStride - validCols);
+            return;
+        }
+        Duplicate<T>(local, static_cast<T>(0), rows * localStride);
+        const event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventId);
+        WaitFlag<HardEvent::V_MTE2>(eventId);
+        DataCopyExtParams params;
+        params.blockCount = rows;
+        params.blockLen = validCols * sizeof(T);
+        params.srcStride = (inputRowStride - validCols) * sizeof(T);
+        params.dstStride = (localStride - validCols) * sizeof(T) / 32;
+        params.rsv = 0;
+        DataCopyPadExtParams<T> padParams = {false, 0, 0, static_cast<T>(0)};
+        DataCopyPad(local, input, params, padParams);
+    }
+
+    template <typename T>
+    __aicore__ inline void CopyOutPaddedRows(const LocalTensor<T>& local, const GlobalTensor<T>& output,
+                                             uint16_t rows, uint32_t validCols, uint32_t storageCols,
+                                             uint32_t outputRowStride)
+    {
+        const uint32_t localStride = RoundUp<T>(storageCols);
+        if (validCols == localStride) {
+            CopyOut(local, output, rows, validCols, outputRowStride - validCols);
+            return;
+        }
+        DataCopyExtParams params;
+        params.blockCount = rows;
+        params.blockLen = validCols * sizeof(T);
+        params.srcStride = (localStride - validCols) * sizeof(T) / 32;
+        params.dstStride = (outputRowStride - validCols) * sizeof(T);
+        params.rsv = 0;
+        DataCopyPad(output, local, params);
+    }
+
     // Weight dtype and numerical policy are selected once at the kernel entry.
     // hasClampLimit/hasWeight also stay compile-time at the VF call site.
     template <bool hasClampLimit, bool hasWeight>
@@ -210,7 +281,7 @@ private:
         if constexpr (isMxQuantV2) {
             SwigluGroupQuantAxis1::PrepareUAndScale<T0, T1, TW, hasClampLimit, hasWeight, outputOrigin>(
                 yFp32Local, scaleU8, invScaleLocal, x0Local, x1Local, weightLocal, clampLimit_, alpha_, bias_,
-                curRowFactor, curDFactor, curDFactor,
+                curRowFactor, tilingData->dFactor, curDFactor,
                 outputOrigin ? (__ubuf__ T0*)yOriginLocal.GetPhyAddr() : nullptr);
         } else {
             VFProcessSwigluMxFp8InvScale<T0, T1, hasClampLimit, outputOrigin, hasWeight>(

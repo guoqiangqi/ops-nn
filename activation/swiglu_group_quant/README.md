@@ -406,14 +406,14 @@ $$
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>SwiGLU输入。shape为[...,D]，维度为2-8维（quantMode为1时为2-7维），D必须大于等于256，且能被256整除。不支持空Tensor。quantMode为0或1时，仅支持FLOAT16、BFLOAT16；quantMode为2或3时，支持FLOAT、FLOAT16、BFLOAT16。</td>
+      <td>SwiGLU输入。shape为[...,D]，维度为2-8维（quantMode为1时为2-7维）。quantMode为5时D必须大于等于64且能被64整除；其他模式下D必须大于等于256且能被256整除。不支持空Tensor。quantMode为0、1或5时仅支持FLOAT16、BFLOAT16；quantMode为2或3时支持FLOAT、FLOAT16、BFLOAT16。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>weight</td>
       <td>输入（可选）</td>
-      <td>MOE权重张量，用于SwiGLU输出的加权计算。不支持空Tensor。不为空时，数据类型为FLOAT32，维度为1-8维，元素个数需等于x除最后一维外的元素个数之积。</td>
+      <td>MOE权重张量，用于SwiGLU输出的加权计算。不支持空Tensor。不为空时，quantMode=5支持FLOAT16、BFLOAT16、FLOAT32，其他模式仅支持FLOAT32；维度为1-8维，元素个数需等于x除最后一维外的元素个数之积。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -508,6 +508,8 @@ $$
 - 确定性计算：aclnnSwigluGroupQuant默认确定性实现。
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
 - quantMode为1时，支持FP8/FP4输出，blockSize支持0或32，roundScale必须为true。
+- quantMode为5时，支持FP8输出，blockSize支持0或32，roundScale必须为true；不支持groupIndex和scale。
+  clampLimit必须为有限值，取-1.0表示关闭Clamp，否则必须大于0。
 - quantMode为2或3时，支持HIFP8量化输出，dstType, blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
 
   | 规格项 | 规格 | 规格说明 |
@@ -526,7 +528,7 @@ $$
 单轴 `aclnnSwigluGroupQuantV2` 支持 `output_origin=true`：第三个输出为乘 weight 之前的激活
 结果（包含 Clamp、alpha、bias 的效果），dtype 与 x 相同，shape 为 x 最后一维减半。mode 5 在激活后以及可选
 weight 乘法后均按 `x.dtype` 物化，再按新 MX 公式量化。关闭时 Torch 返回 shape `[0]` 的空张量。
-group_index 为 count 模式时，仅前 `keep=sum(group_index)` 行有效，与单轴量化输出一致。
+mode 5 不读取 `group_index`；分组只属于双轴算子的第二轴量化路径。
 Torch 通过 `quant_mode=5` 选中 V2 路径，例如
 `swiglu_group_quant(x, quant_mode=5, round_scale=True, alpha=1.702, bias=1.0, output_origin=True)`。
 该接口仅支持前向。

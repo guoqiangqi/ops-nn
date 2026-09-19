@@ -43,6 +43,7 @@ int64_t RoundUp(int64_t x, int64_t y) { return CeilDiv(x, y) * y; }
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t REPEAT_SIZE = 256;
 constexpr int64_t D_LIMIT = 256;
+constexpr int64_t MX_QUANT_V2_D_LIMIT = 64;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t FP8_BYTES = 1;
 constexpr int64_t B16_BYTES = 2;
@@ -94,6 +95,15 @@ int64_t ShapeElementNum(const gert::Shape& shape)
     }
     return elementNum;
 }
+
+bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
+{
+    if (lhs <= 0 || rhs <= 0 || lhs > std::numeric_limits<int64_t>::max() / rhs) {
+        return false;
+    }
+    out = lhs * rhs;
+    return true;
+}
 } // namespace
 
 ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfoCommon(gert::TilingContext* context, uint64_t& coreNum,
@@ -136,6 +146,10 @@ ge::graphStatus SwigluGroupQuantTiling::GetClampLimitAttr(const gert::RuntimeAtt
 {
     auto clampLimitAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
     if (clampLimitAttr != nullptr) {
+        OP_CHECK_IF(quantMode_ == MX_QUANT_V2 && !std::isfinite(*clampLimitAttr),
+                    OP_LOGE(context_->GetNodeName(),
+                            "attr clamp_limit should be finite when quant_mode is 5, got %f.", *clampLimitAttr),
+                    return ge::GRAPH_FAILED);
         // DEFAULT_CLAMP_LIMIT means user did not pass clamp_limit.
         if (*clampLimitAttr != DEFAULT_CLAMP_LIMIT) {
             OP_CHECK_IF(!(*clampLimitAttr > 0.0f),
@@ -469,9 +483,29 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                 OP_LOGE(context_->GetNodeName(), "input x dim num should be in [%zu, %zu], got %zu.", MIN_X_DIM_NUM,
                         MAX_DIM_NUM, xDimNum),
                 return ge::GRAPH_FAILED);
+
+    // Resolve the mode before applying geometry rules. Legacy modes retain the
+    // existing 256-element contract; mode 5 shares the dual-axis route-1
+    // contract and therefore accepts D = 2H in 64-element units.
+    if (GetAttr() == ge::GRAPH_FAILED) {
+        OP_LOGE(context_->GetNodeName(), "Get attr failed.");
+        return ge::GRAPH_FAILED;
+    }
     bs_ = 1;
     for (size_t i = 0; i < xDimNum - 1; i++) {
-        bs_ = bs_ * xStorageShape.GetDim(i);
+        const int64_t extent = xStorageShape.GetDim(i);
+        if (quantMode_ == MX_QUANT_V2) {
+            int64_t next = 0;
+            OP_CHECK_IF(!CheckedMul(bs_, extent, next),
+                        OP_LOGE(context_->GetNodeName(),
+                                "input x shape exceeds int64 range or contains a non-positive dim[%zu] %ld with "
+                                "accumulated product %ld when quant_mode is 5.",
+                                i, extent, bs_),
+                        return ge::GRAPH_FAILED);
+            bs_ = next;
+        } else {
+            bs_ = bs_ * extent;
+        }
     }
     // Empty tensor is not supported, so every outer dim must be positive.
     OP_CHECK_IF((bs_ <= 0),
@@ -481,18 +515,12 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                         bs_),
                 return ge::GRAPH_FAILED);
     d_ = xStorageShape.GetDim(xDimNum - 1);
-    OP_CHECK_IF((d_ < D_LIMIT || d_ % D_LIMIT != 0),
+    const int64_t dLimit = quantMode_ == MX_QUANT_V2 ? MX_QUANT_V2_D_LIMIT : D_LIMIT;
+    OP_CHECK_IF((d_ < dLimit || d_ % dLimit != 0),
                 OP_LOGE(context_->GetNodeName(),
                         "input x last dim should be greater than or equal to %ld and divisible by %ld, got %ld.",
-                        D_LIMIT, D_LIMIT, d_),
+                        dLimit, dLimit, d_),
                 return ge::GRAPH_FAILED);
-
-    // Attributes must be resolved before the weight check: CheckWeightInfo enforces the
-    // D1/D4 rules for a low-precision weight, which depend on quant_mode and dst_type.
-    if (GetAttr() == ge::GRAPH_FAILED) {
-        OP_LOGE(context_->GetNodeName(), "Get attr failed.");
-        return ge::GRAPH_FAILED;
-    }
 
     OP_CHECK_IF(quantMode_ == MX_QUANT_V2 && context_->GetOptionalInputDesc(INPUT_INDEX_SCALE) != nullptr,
                 OP_LOGE(context_->GetNodeName(), "input scale is not supported when quant_mode is 5."),
@@ -504,7 +532,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
 
     // y_scale has one more dim than x in MX mode and y_scale dim num must be in [1, 8],
     // so x dim num is limited to [2, 7] when quant_mode is 1.
-    if (quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2) {
+    if (quantMode_ == MX_QUANT) {
         OP_CHECK_IF(
             (xDimNum > MAX_DIM_NUM - 1),
             OP_LOGE(context_->GetNodeName(),
@@ -641,15 +669,21 @@ int64_t SwigluGroupQuantTiling::CalcMxFp4QuantTotalSize(int64_t rowFactor, int64
 void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize)
 {
     rowFactor_ = rowOnceLoop;
-    if ((this->*calcTotalSize)(rowOnceLoop, splitD_) <= static_cast<int64_t>(ubSize_)) {
-        SetFullDTiling();
+    // The shared route-1 VF consumes one 256-byte B16 vector at a time. Mode 5
+    // pads H=32/64/96 to one 128-element UB row, while keeping the valid column
+    // count in tailDFactor_. Legacy modes keep their original storage geometry.
+    const int64_t fullStorageD = quantMode_ == MX_QUANT_V2 ? RoundUp(splitD_, dStep) : splitD_;
+    if ((this->*calcTotalSize)(rowOnceLoop, fullStorageD) <= static_cast<int64_t>(ubSize_)) {
+        dLoop_ = 1;
+        dFactor_ = fullStorageD;
+        tailDFactor_ = splitD_;
     } else {
         int64_t base = 1;
         int64_t maxBase = CeilDiv(splitD_, dStep);
         dFactor_ = dStep;
         while (base <= maxBase) {
             int64_t tryDFactor = base * dStep;
-            if (tryDFactor > splitD_) {
+            if (tryDFactor > splitD_ && quantMode_ != MX_QUANT_V2) {
                 tryDFactor = splitD_;
             }
             if ((this->*calcTotalSize)(rowOnceLoop, tryDFactor) > static_cast<int64_t>(ubSize_)) {
@@ -664,7 +698,7 @@ void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_
         SetSplitDTiling();
     }
 
-    if (dFactor_ == splitD_) {
+    if (dLoop_ == 1) {
         int64_t lo = 1;
         int64_t hi = rowOfFormerBlock_;
         while (lo < hi) {

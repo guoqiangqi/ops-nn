@@ -94,6 +94,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     if (weightContiguous.has_value()) {
         CheckNpu(*weightContiguous, "weight");
         const auto weightType = weightContiguous->scalar_type();
+        TORCH_CHECK(weightContiguous->dim() >= 1 && weightContiguous->dim() <= kMaxRank,
+                    "weight rank must be in [1,8]");
         TORCH_CHECK((weightType == at::ScalarType::Half || weightType == at::ScalarType::BFloat16 ||
                      weightType == at::ScalarType::Float) &&
                         weightContiguous->numel() == rows,

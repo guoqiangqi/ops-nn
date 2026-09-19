@@ -97,6 +97,15 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
                 OP_LOGE(context->GetNodeName(), "input x dim num should be in [2, 8], got %ld.", rank),
                 return ge::GRAPH_FAILED);
 
+    const gert::Shape* weightShape = context->GetOptionalInputShape(v2::WEIGHT);
+    if (weightShape != nullptr) {
+        const size_t weightRank = weightShape->GetDimNum();
+        OP_CHECK_IF(weightRank < 1 || weightRank > 8,
+                    OP_LOGE(context->GetNodeName(), "input weight dim num should be in [1, 8], got %zu.",
+                            weightRank),
+                    return ge::GRAPH_FAILED);
+    }
+
     int64_t t = 1;
     bool unknownT = false;
     for (int64_t i = 0; i + 1 < rank; ++i) {
