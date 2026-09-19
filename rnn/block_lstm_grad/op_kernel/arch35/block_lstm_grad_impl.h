@@ -463,7 +463,15 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm,
          * the fp32->fp16 overflow correction below needs the other half as scratch
          * (see the cast block). */
         const uint32_t segCap = (bufElems > 0) ? bufElems : wPad;
-        const uint32_t segW = (wPad > segCap / 2) ? segCap / 2 : wPad;
+        /* v1.6: the segment width MUST be 32B-granular -- DataCopy silently truncates a
+         * non-block-multiple length (measured: segCap=Max2(padI,padH)=1032 -> segW=516
+         * dropped the last 4 elements of EVERY segment: zeroed [512,516) and a -516
+         * displaced tail in the aligned-row scatter, f_154's I-odd x H-even variants).
+         * Floor to whole 32B blocks; the short LAST segment stays legal because wPad is
+         * C0F-aligned by the Layout. */
+        const uint32_t segUnit = 32 / sizeof(IT);
+        const uint32_t segWraw = (wPad > segCap / 2) ? segCap / 2 : wPad;
+        const uint32_t segW = (segWraw / segUnit) * segUnit;
         for (uint32_t r = workerId; r < rowsReal; r += workers) {
             const uint32_t wsRow = ScatterWsRow(r, gapAt, gapSize, rowsPerT, srcRowsPerT);
             for (uint32_t s0 = 0; s0 < wPad; s0 += segW) {
