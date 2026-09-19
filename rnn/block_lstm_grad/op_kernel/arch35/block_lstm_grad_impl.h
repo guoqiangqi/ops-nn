@@ -374,7 +374,7 @@ __aicore__ inline void DrainToF32(const AscendC::LocalTensor<float>& ub,
         fp.mSize = m;
         fp.dualDstCtl = 0b00;
     }
-    AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
+    AscendC::Fixpipe<float, float, ch::CFG_ROW_MAJOR_UB>(ub, l0c, fp);
 }
 
 }   // namespace ch
@@ -984,10 +984,15 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
     if (L.recSlab) {
         /* v1.5 H-slabbed recurrence: the [mBlk, 4H] dG L1 feedback tile was the L1 wall at. */
         AscendC::LocalTensor<T> b1s(AscendC::TPosition::B1, L.recBOff[0], L.recB);
-        uint32_t bank = 0;
         for (uint32_t s = 0; s < L.seqMax; ++s) {
             const uint32_t t = L.seqMax - 1 - s;
             sh::CubeWaitVec();
+            /* v1.6: the bank parity must restart EVERY round -- the AIV's consume loop
+             * resets its bank per round, and with an ODD slab count (e.g. hid=1032 at
+             * recHS=80 -> 13 slabs) a carry-over bank left the cube draining round s
+             * into the OPPOSITE bank the AIV folded from (f_154: every round-1 fold
+             * read round-0's stale bank). */
+            uint32_t bank = 0;
             for (uint32_t hs0 = 0; hs0 < L.hid; hs0 += L.recHS) {
                 const uint32_t ns = (L.hid - hs0 < L.recHS) ? (L.hid - hs0) : L.recHS;
                 bool first = true;
@@ -1403,7 +1408,12 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
             /* dG[t] for every slab is in WS -- ONE V2C round per s. The signal rides
-             * PIPE_MTE3, so it is ordered after the stores. */
+             * PIPE_MTE3, so it is ordered after the stores. ⚠ v1.6: the signal orders the
+             * MTE3 *issue*, not the GM visibility -- the slab path's CUBE re-reads dG from
+             * GM (MTE2), so the producer MUST flush its data cache for that buffer before
+             * signalling (the measured rule; without it f_154's round-s A-reads saw
+             * partially-stale dG). */
+            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
             sh::VecSignalCube();
             uint32_t bank = 0;
             for (uint32_t hs0 = 0; hs0 < L.hid; hs0 += hs) {
@@ -1415,6 +1425,7 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
                  * path's `DataCopy(dh, cUB, work)` is the same rule). */
                 AscendC::DataCopy(dh, cUB[bank * L.rowsMax * L.recHS], cnt * ns);
                 AscendC::PipeBarrier<PIPE_ALL>();
+
                 /* dh carry -> its own final-destination plane; the last sweep's write IS
                  * h_prev_grad. */
                 Slab2D<T>(oHpGM[(size_t)gRow * L.hid + hs0], L.hid, dh, cnt, ns, false);
