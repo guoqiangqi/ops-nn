@@ -52,7 +52,7 @@ static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, 
     if (!isMxFp) {
         OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             args.opName, "x2", "FRACTAL_NZ",
-            Ops::NN::FormatString("In %s case, the format of %s cannot be %s", "non-mxfp8 mode", "x2", "FRACTAL_NZ")
+            Ops::NN::FormatString("In %s, the format of %s cannot be %s", "non-mxfp8 mode", "x2", "FRACTAL_NZ")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -136,7 +136,7 @@ ge::graphStatus TQBMMGetShapeMKN(const gert::Shape& aShape, const gert::Shape& b
     if (!isMxfp8 && !isHIFP8 && (kA != TQBMM_VALID_K || n != TQBMM_VALID_N)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             args.opName, "x2", Ops::Base::ToString(bShape).c_str(),
-            Ops::NN::FormatString("The k-axis and n-axis of %s must be %d and %d", "x2", TQBMM_VALID_K, TQBMM_VALID_N)
+            Ops::NN::FormatString("The k-axis and n-axis of %s must be %ld and %ld", "x2", TQBMM_VALID_K, TQBMM_VALID_N)
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -189,21 +189,31 @@ ge::graphStatus TQBMMCheckPerm(const gert::ContinuousVector* aPermList, const ge
     return ge::GRAPH_SUCCESS;
 }
 
+static inline ge::graphStatus TQBMMCheckPermSize(const char* opName, const gert::ContinuousVector* permList,
+                                                 const char* permName)
+{
+    if (permList->GetSize() != ALLOW_DIM) {
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName, permName, std::to_string(permList->GetSize()).c_str(),
+                                     std::to_string(ALLOW_DIM).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& args, bool isMXFP8, bool isHIFP8)
 {
-    const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
-    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
+    const gert::Shape& aShape = context.GetInputShape(X1_IDX)->GetOriginShape();
+    const gert::Shape& bShape = context.GetInputShape(X2_IDX)->GetOriginShape();
     auto attrs = context.GetAttrs();
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
-    const gert::ContinuousVector* yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_Y_IDX);
-    OP_TILING_CHECK((TQBMMCheckPerm(aPermList, bPermList, yPermList, args, isMXFP8, isHIFP8) != ge::GRAPH_SUCCESS),
-                    CUBE_INNER_ERR_REPORT(args.opName, "check perm failed"), return ge::GRAPH_FAILED);
+    // perm值域已在CheckArgs中校验（先于任何perm索引使用）
     OP_TILING_CHECK(
         (TQBMMGetShapeMKN(aShape, bShape, aPermList, bPermList, args, isMXFP8, isHIFP8) != ge::GRAPH_SUCCESS),
         CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        int32_t batchSplitFactor = *(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
+        // int64存储，显式窄化为int32与aclnn接口签名一致
+        int32_t batchSplitFactor = static_cast<int32_t>(*(attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1)));
         bool batchSplitFactorPermCheck = (batchSplitFactor == 1);
         if (!batchSplitFactorPermCheck) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -225,7 +235,8 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
             Ops::NN::FormatString("The values of %s cannot be %s", "x1Scale, x2Scale", "null").c_str());
         return ge::GRAPH_FAILED;
     }
-    auto scaleX1Dtype = isHIFP8 ? ge::DT_UINT64 : scaleX1Desc->GetDataType();
+    // 统一取scale dtype：T-C场景x1Scale为空时以UINT64占位（匹配dtype表UINT64行），非空取真实类型交由dtype表校验
+    ge::DataType scaleX1Dtype = (isHIFP8 && scaleX1Desc == nullptr) ? ge::DT_UINT64 : scaleX1Desc->GetDataType();
     auto scaleX2Dtype = scaleX2Desc->GetDataType();
     std::vector<ge::DataType> dtype = {args.aType, args.bType, scaleX1Dtype, scaleX2Dtype, args.cType};
     const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
@@ -275,7 +286,7 @@ ge::graphStatus IsValidFormat(const MatMulV3Args& args, bool isMXFP8)
     if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMXFP8) {
         OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             args.opName, "x2", "FRACTAL_NZ",
-            Ops::NN::FormatString("In %s case, the format of %s cannot be %s", "non-mxfp8 mode", "x2", "FRACTAL_NZ")
+            Ops::NN::FormatString("In %s, the format of %s cannot be %s", "non-mxfp8 mode", "x2", "FRACTAL_NZ")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -421,24 +432,15 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
             Ops::NN::FormatString("The values of %s cannot be %s", "permX1, permX2, permY", "null").c_str());
         return ge::GRAPH_FAILED;
     }
-    if (aPermList->GetSize() != ALLOW_DIM) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(args_.opName, "permX1", std::to_string(aPermList->GetSize()).c_str(),
-                                     std::to_string(ALLOW_DIM).c_str());
-        return ge::GRAPH_FAILED;
-    }
-    if (bPermList->GetSize() != ALLOW_DIM) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(args_.opName, "permX2", std::to_string(bPermList->GetSize()).c_str(),
-                                     std::to_string(ALLOW_DIM).c_str());
-        return ge::GRAPH_FAILED;
-    }
-    if (yPermList->GetSize() != ALLOW_DIM) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(args_.opName, "permY", std::to_string(yPermList->GetSize()).c_str(),
-                                     std::to_string(ALLOW_DIM).c_str());
-        return ge::GRAPH_FAILED;
-    }
+    OP_TILING_CHECK((TQBMMCheckPermSize(args_.opName, aPermList, "permX1") != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid perm size"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((TQBMMCheckPermSize(args_.opName, bPermList, "permX2") != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid perm size"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK((TQBMMCheckPermSize(args_.opName, yPermList, "permY") != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "invalid perm size"), return ge::GRAPH_FAILED);
     const gert::Shape& aShape = context_->GetInputShape(X1_IDX)->GetOriginShape();
     const gert::Shape& bShape = context_->GetInputShape(X2_IDX)->GetOriginShape();
-    const gert::Shape& cShape = context_->GetOutputShape(0)->GetOriginShape();
+    const gert::Shape& cShape = context_->GetOutputShape(Y_IDX)->GetOriginShape();
     const size_t aDimNum = aShape.GetDimNum();
     const size_t bDimNum = bShape.GetDimNum();
     const size_t cDimNum = cShape.GetDimNum();
@@ -456,6 +458,9 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     isHIFP8_ = IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX));
     isMXFP8_ = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
                               context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    // perm值域校验前移：后续以perm元素值索引gert::Shape，必须先确保值域合法
+    OP_TILING_CHECK((TQBMMCheckPerm(aPermList, bPermList, yPermList, args_, isMXFP8_, isHIFP8_) != ge::GRAPH_SUCCESS),
+                    CUBE_INNER_ERR_REPORT(args_.opName, "check perm failed"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK((CheckScale(aShape[aPerm[BATCH_IDX]], aShape[aPerm[M_IDX]], bShape[bPerm[N_IDX]],
                                 aShape[aPerm[KA_IDX]], bPerm) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
@@ -465,7 +470,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     OP_TILING_CHECK((IsValidGroupSize(*groupSize, isMXFP8_, args_) != ge::GRAPH_SUCCESS),
                     CUBE_INNER_ERR_REPORT(args_.opName, "invalid group_size"), return ge::GRAPH_FAILED);
     // check format
-    if (ge::GetPrimaryFormat(context_->GetInputDesc(1)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ) {
+    if (ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()) == ge::FORMAT_FRACTAL_NZ) {
         OP_TILING_CHECK((CheckWeightNz(*context_, args_, isMXFP8_) != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "invalid weightNz"), return ge::GRAPH_FAILED);
     }
@@ -476,7 +481,7 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
                         Ops::NN::FormatString("The value of %s must be %s", "bias", "null").c_str()),
                     return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1));
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -518,12 +523,10 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::GetBatchInfo(const gert::Tiling
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X1_IDX);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(PERM_X2_IDX);
 
-    uint64_t batchA = static_cast<uint64_t>(aShape[BATCH_IDX]);
-    uint64_t batchB = static_cast<uint64_t>(bShape[BATCH_IDX]);
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
-    batchA = aShape[aPerm[BATCH_IDX]];
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-    batchB = bShape[bPerm[BATCH_IDX]];
+    uint64_t batchA = static_cast<uint64_t>(aShape[aPerm[BATCH_IDX]]);
+    uint64_t batchB = static_cast<uint64_t>(bShape[bPerm[BATCH_IDX]]);
     if (batchA != batchB) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args.opName, "x1, x2",

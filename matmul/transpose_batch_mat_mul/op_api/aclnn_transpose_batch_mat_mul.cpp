@@ -92,6 +92,7 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, con
             OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x1, X1_SCALE_SUPPORT_LIST, return false);
             OP_CHECK_DTYPE_NOT_SUPPORT(x2, X2_SCALE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_MATCH(out, DataType::DT_INT8, return false);
         }
         if ((x1->GetDataType() != out->GetDataType()) && (npuArch == NpuArch::DAV_2201)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1's dtype [%s] and out's dtype [%s] are not equal in DAV_2201.",
@@ -108,6 +109,7 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, con
         OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(x1, X1_SCALE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(x2, X2_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(out, DataType::DT_INT8, return false);
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
     return true;

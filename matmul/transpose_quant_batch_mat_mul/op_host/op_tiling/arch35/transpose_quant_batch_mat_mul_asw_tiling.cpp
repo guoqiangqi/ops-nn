@@ -24,6 +24,8 @@ using Ops::NN::MathUtil;
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
+// stepK上限，防止issue queue阻塞
+constexpr uint64_t MAX_STEP_K = 4;
 MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
@@ -57,7 +59,7 @@ bool TransposeQuantBatchMatMulAswTiling::IsCapable()
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
         compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
         OP_LOGE(args_.opName,
-                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
+                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum * 2. aivNum: %llu, aicNum: %llu",
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
@@ -73,8 +75,6 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
         if ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)) {
             permX1_ = TQBMMPermX1::PERM_X1_1_0_2;
-        } else if ((aPerm[BATCH_IDX] == 0L) && (aPerm[M_IDX] == 1L) && (aPerm[KA_IDX] == 2L)) {
-            permX1_ = TQBMMPermX1::PERM_X1_0_1_2;
         }
     }
     if (bPermList != nullptr && bPermList->GetSize() == ALLOW_DIM) {
@@ -86,7 +86,9 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         }
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
+        // int64存储，显式窄化为uint32与成员类型一致
+        batchSplitFactor_ = static_cast<uint32_t>(
+            std::max(*(attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1)), static_cast<int64_t>(1)));
         batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE :
                                                   TQBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
@@ -199,8 +201,8 @@ void TransposeQuantBatchMatMulAswTiling::CalStepKs()
     if (runInfo_.stepKb > runInfo_.stepKa) {
         runInfo_.stepKb = ops::FloorAlign(runInfo_.stepKb, runInfo_.stepKa);
     }
-    runInfo_.stepKa = std::min(runInfo_.stepKa, static_cast<uint64_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
-    runInfo_.stepKb = std::min(runInfo_.stepKb, static_cast<uint64_t>(4)); // 限制stepKb最大为4, 防止issue queue阻塞
+    runInfo_.stepKa = std::min(runInfo_.stepKa, MAX_STEP_K);
+    runInfo_.stepKb = std::min(runInfo_.stepKb, MAX_STEP_K);
     runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }

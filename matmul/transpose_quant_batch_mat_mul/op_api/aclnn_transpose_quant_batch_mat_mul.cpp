@@ -550,12 +550,37 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     return CheckScaleValid(x1Scale, x2Scale, x1BatchDim, m, n, x1KDim, permX2, isMxFp, isHIFP8);
 }
 
+static inline bool CheckOutShapeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
+                                      const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
+{
+    op::Shape outShape = out->GetViewShape();
+    if (outShape.GetDimNum() != EXPECTED_DIM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            OP_NAME, "out", Ops::NN::FormatString("%zu", outShape.GetDimNum()).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %zu", "out", EXPECTED_DIM).c_str());
+        return false;
+    }
+    // matmul结果为[batch, m, n]，out各维下标按permY读取（与infershape SetShapeY推导一致）
+    int64_t m = x1->GetViewShape().GetDim((*permX1)[1]);
+    int64_t batch = x1->GetViewShape().GetDim((*permX1)[0]);
+    int64_t n = x2->GetViewShape().GetDim((*permX2)[2]);
+    if (outShape.GetDim((*permY)[0]) != batch || outShape.GetDim((*permY)[1]) != m ||
+        outShape.GetDim((*permY)[2]) != n) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            OP_NAME, "out", op::ToString(outShape).GetString(),
+            Ops::NN::FormatString("The shape of %s must be [%ld, %ld, %ld] transposed by permY", "out", batch, m, n)
+                .c_str());
+        return false;
+    }
+    return true;
+}
+
 static inline bool CheckWeightNz(const aclTensor* x2, bool isMxFp)
 {
     if (!isMxFp) {
         OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             OP_NAME, "x2", "FRACTAL_NZ",
-            Ops::NN::FormatString("In %s case, the format of %s cannot be %s", "non-mxfp8 mode", "x2", "FRACTAL_NZ")
+            Ops::NN::FormatString("In %s, the format of %s cannot be %s", "non-mxfp8 mode", "x2", "FRACTAL_NZ")
                 .c_str());
         return false;
     }
@@ -646,6 +671,8 @@ inline static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, 
             Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
+    // 校验out shape，需与infershape推导的输出shape一致
+    CHECK_RET(CheckOutShapeValid(x1, x2, out, permX1, permX2, permY), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

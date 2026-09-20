@@ -132,7 +132,9 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         permX2_ = TBMMPermX2::PERM_X2_0_2_1;
     }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
-        batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
+        // int64存储，显式窄化为uint32与成员类型一致
+        batchSplitFactor_ = static_cast<uint32_t>(
+            std::max(*(attrs->GetAttrPointer<int64_t>(ATTR_NUM - 1)), static_cast<int64_t>(1)));
         batchSplitMode_ = batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
 }
