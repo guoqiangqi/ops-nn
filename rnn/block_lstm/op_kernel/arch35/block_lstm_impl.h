@@ -1101,13 +1101,20 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, uint32_t blockBas
 /* Scoped per-line write-back: makes JUST-WRITTEN WS rows GM-resident so later
  * readers cannot lose them to an L2 dirty-line drop (measured repeatedly: rows
  * verified correct at the write site, stale/garbage at the read site -- seeds,
- * carries, and the store's first gate-blocks all showed it). */
+ * carries, and the store's first gate-blocks all showed it).
+ * ⚠⚠ THREE-ARGUMENT form with DcciDst::CACHELINE_OUT is MANDATORY: the
+ * two-argument template compiles to a DIFFERENT (two-operand) dcci instruction
+ * that is a NO-OP for GM lines on arch35 -- every per-line clean before this
+ * fix silently did nothing, and the WS lines survived (or not) purely on
+ * L2-dirty-line eviction luck. The repo's arch35 kernels (scatter_add,
+ * embedding_dense_grad, ...) all use the DcciDst form. */
 template <typename DT>
 __aicore__ inline void CleanWsLines(const AscendC::GlobalTensor<DT>& gm,
                                     uint64_t elemStart, uint32_t elems) {
     const uint64_t bytes = static_cast<uint64_t>(elems) * sizeof(DT);
     for (uint64_t off = 0; off < bytes; off += 32) {
-        AscendC::DataCacheCleanAndInvalid<DT, AscendC::CacheLine::SINGLE_CACHE_LINE>(
+        AscendC::DataCacheCleanAndInvalid<DT, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(
             gm[elemStart + off / sizeof(DT)]);
     }
 }
@@ -2108,17 +2115,30 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                 storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
                                 sgCur[r * n], ps);
                             AscendC::PipeBarrier<PIPE_ALL>();
+                            /* MTE2 LANDING FENCE + immediate clean: a same-address
+                             * MTE2 read orders against the MTE3 write in L2, so
+                             * the write is certainly resident when the clean
+                             * runs; the clean then makes the line GM-resident
+                             * and immune to the eviction-drops that kill young
+                             * dirty store lines within one round (431 row-zero
+                             * measured surviving NO clean placement). */
+                            AscendC::DataCopyExtParams pf;
+                            pf.blockCount = 1;
+                            pf.blockLen = 32;
+                            pf.srcStride = 0;
+                            pf.dstStride = 0;
+                            AscendC::DataCopyPad(
+                                t1, storeGM[(size_t)sOff + r * GATES * L.hid +
+                                            g * L.hid + n0],
+                                pf, AscendC::DataCopyPadExtParams<float>());
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            CleanWsLines<float>(
+                                storeGM,
+                                static_cast<uint64_t>(sOff) + r * GATES * L.hid +
+                                    g * L.hid + n0, n);
+                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
                     }
-                    /* ⚠ NO clean for the store plane here, in ANY placement:
-                     * measured across immediate-per-row, last-slab, and
-                     * block-engine variants -- every clean placement still lost
-                     * the earliest gate blocks (431's i-row: read-back 1.0 at
-                     * the write site, 0.0 at scatter time), while the
-                     * no-clean config (dirty lines stay readable through L2,
-                     * both-subcore ENTIRE flush at scatter prep) measured BEST
-                     * (7/11). The i-gate block losses need their own root-cause
-                     * pass; see the session notes. */
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
@@ -2180,17 +2200,55 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                         oOff + static_cast<uint64_t>(r) * L.hid,
                                         L.hid);
                 }
-                /* The store plane is deliberately NOT cleaned here: its
-                 * pad-engine writes land too late for a this-close clean (the
-                 * invalidated-clean line re-dirties and the scatter-prep ENTIRE
-                 * flush destroys it -- 382 measured regressing). The scatter
-                 * reads through L2; the both-subcore ENTIRE flush at scatter
-                 * prep owns the write-back. */
+                /* DELAYED store clean: round (t-1)'s rows, one FULL round after
+                 * their writes. A barrier-then-dcci does NOT order the MTE3
+                 * data landing (measured: write read-back 1.0 at the site, the
+                 * same-round clean still left the line dirty -- the dcci had
+                 * flushed the pre-write line and the write re-dirtied it). The
+                 * re-dirtied line is then DROPPED by eviction under the next
+                 * rounds' igates streaming -- the store and igates planes share
+                 * the [T, mAll, GATES, hid] layout, so every round's xg loads
+                 * set-conflict the earliest-written store lines (the i-gate
+                 * block losses: 431 row-zero / 014 scattered preact leftovers).
+                 * One round of delay makes the clean land on certainly-written
+                 * data. The LAST round's rows stay dirty on purpose: they are
+                 * the youngest lines (minimal eviction exposure) and the
+                 * scatter-prep ENTIRE flush -- after the grid barrier has
+                 * drained every queue -- owns them. */
+                if (t > 0) {
+                    const uint64_t sOffPrev =
+                        (static_cast<uint64_t>(t - 1) * L.mAll + chunkBase +
+                         stripe.base) *
+                        GATES * L.hid;
+                    for (uint32_t r = 0; r < stripe.count; ++r) {
+                        CleanWsLines<float>(
+                            storeGM,
+                            sOffPrev + static_cast<uint64_t>(r) * GATES * L.hid,
+                            GATES * L.hid);
+                    }
+                }
                 if (t != L.steps - 1) {
                     sh::VecSignalCube();
                 }
             }
         }
+    }
+    /* LAST round's store rows: fence the landing with a scalar read-back (a
+     * scalar read sees the MTE3 write within one barrier -- measured [SW]),
+     * then clean. Riding dirty into the scatter window measured a t=T-1
+     * line loss (026). */
+    {
+        const uint64_t sOffLast =
+            (static_cast<uint64_t>(L.steps - 1) * L.mAll + chunkBase + stripe.base) *
+            GATES * L.hid;
+        (void)storeGM.GetValue(sOffLast);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t r = 0; r < stripe.count; ++r) {
+            CleanWsLines<float>(storeGM,
+                                sOffLast + static_cast<uint64_t>(r) * GATES * L.hid,
+                                GATES * L.hid);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
     }
     }   // ck (row chunks)
 }

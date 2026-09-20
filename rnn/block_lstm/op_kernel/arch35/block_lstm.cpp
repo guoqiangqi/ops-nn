@@ -778,10 +778,14 @@ __aicore__ inline void block_lstm_impl(
          * planes here (rule 5: on the core that wrote). ⚠ the store plane's
          * pad-engine lines are the known residual loss (i-gate blocks); see the
          * store note in VectorLoopSlab. */
-        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
-        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
-        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
-        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                        AscendC::DcciDst::CACHELINE_OUT>(storeGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                        AscendC::DcciDst::CACHELINE_OUT>(hAllGM);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                        AscendC::DcciDst::CACHELINE_OUT>(cAllGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                        AscendC::DcciDst::CACHELINE_OUT>(coAllGM);
         AscendC::PipeBarrier<PIPE_ALL>();
         /* Second grid barrier: every cluster's clean completes before ANY scatter
          * traffic (MTE2 reads of the flushed planes / MTE3 output writes). */
