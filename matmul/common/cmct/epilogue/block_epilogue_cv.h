@@ -91,7 +91,7 @@ public:
         int64_t inputSize = blockShapeM * blockShapeNAlign;
 
         // 一次计算最多取Min(baseM/2 * baseN, stageSize_)
-        const int64_t stageM = AscendC::Std::min(cubeMStageRows_ / blockShapeNAlign, blockShapeM);
+        const int64_t stageM = AscendC::Std::min(cubeMStageRows_, blockShapeM);
         int64_t stageSize = stageM * blockShapeNAlign;
         // m轴为1场景第二个vec直接返回
         if (stageSize <= 0) {
