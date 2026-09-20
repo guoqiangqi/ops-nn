@@ -46,7 +46,7 @@
 
 #include "kernel_operator.h"
 #include "single_layer_lstm_grad_regbase_tiling_data.h"
-#include "../../../single_layer_lstm/op_kernel/arch35/vec_helper.h"
+#include "../../inc/single_layer_lstm_gate_math.h"
 
 namespace LstmGradRegbase {
 
