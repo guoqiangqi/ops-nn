@@ -129,7 +129,7 @@ __aicore__ inline void SigmoidVecVF(const AscendC::LocalTensor<T>& dst,
  *
  * The UB row pitch must stay EXACTLY nPadElems*sizeof(T) (the plane layout
  * is built on it), and the pitch the hardware derives is
- * AlignUp(dstStride*32 + burst + pad, 32). [R1-01 fix] The burst is now
+ * AlignUp(dstStride*32 + burst + pad, 32). The burst is now
  * exactly the row width n*es whenever that is >= 32B; the right pad is the
  * multiple of es that rounds the burst up to 32B (a FULL 32B of zero fill
  * when the pitch has that much room), and the remaining pitch slack rides
@@ -140,7 +140,7 @@ __aicore__ inline void SigmoidVecVF(const AscendC::LocalTensor<T>& dst,
  * to 28B PAST the row end (past the TENSOR end on the last row block)
  * whenever the pitch had more than 32B of slack; that over-read is gone.
  *
- * ⚠ RESIDUAL OVER-READ (R1-01, documented contract). Rows narrower than the
+ * ⚠ RESIDUAL OVER-READ (documented contract). Rows narrower than the
  * 32B MIN_BURST (fp32 n < 8, fp16 n < 16) still read up to ~30B past the
  * row end: blockLen < 32 traps (limit 1), so this over-read is physically
  * irreducible in pad mode. On the tensor's LAST row block it crosses the
@@ -246,6 +246,9 @@ __aicore__ inline void RoundHalfPlane(const AscendC::LocalTensor<float>& plane,
                                       uint32_t work)
 {
     if constexpr (sizeof(T) == 2) {
+        /* ⚠ PIPE_ALL（非 PIPE_V）：fp32<->half Cast 是混合 dtype 操作，
+         * 不在同管 V 链互锁的实测覆盖范围内（该实测仅覆盖等长 fp32 链），
+         * 跨 Cast 的 RAW 依赖以全量 barrier 保序。 */
         AscendC::Cast(halfBuf, plane, AscendC::RoundMode::CAST_RINT, work);
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::Cast(plane, halfBuf, AscendC::RoundMode::CAST_NONE, work);
@@ -260,17 +263,27 @@ __aicore__ inline void RoundHalfPlane(const AscendC::LocalTensor<float>& plane,
  * finite e <= 65504 passes the clamp untouched (probe: 0/38913 mismatch vs
  * tf.raw_ops.Sigmoid on the full half grid [-16,16], plus saturation spot
  * checks). dst is clobbered; `scratch` (>= work fp32) holds d.
- * All ops are V-pipe vector instructions (Exp/Mins/Adds/Div/Cast). */
+ * All ops are V-pipe vector instructions (Exp/Compares/Select/Adds/Div/Cast)。
+ * ⚠ 钳位用 Compares+Select 而非 Mins：Mins 的 minNum 语义 min(NaN, 65504) =
+ * 65504 会吞掉 NaN，破坏 NaN 逐元素传播；Select 的比较对 NaN 恒假、原值走
+ * else 支路，NaN 保留（与 TF Eigen half 的算术链一致）。 */
 template <typename T>
 __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
                                         const AscendC::LocalTensor<float>& scratch,
+                                        const AscendC::LocalTensor<float>& clipBuf,
+                                        const AscendC::LocalTensor<uint8_t>& msk,
                                         const AscendC::LocalTensor<T>& halfBuf,
                                         uint32_t work)
 {
     if constexpr (sizeof(T) == 2) {
         AscendC::Exp(dst, dst, work);                       /* fp32 exp */
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Mins(dst, dst, 65504.0f, work);            /* inf -> 65504 */
+        /* inf -> 65504, NaN 原样保留（三缓冲 Select：dst 与两个源均不别名，
+         * 本仓登记过 Select dst==src0 别名损坏，见 MergePairKS 注释） */
+        AscendC::Duplicate(clipBuf, 65504.0f, work);
+        AscendC::Compares(msk, dst, 65504.0f, AscendC::CMPMODE::GE, work);
+        AscendC::Select(scratch, msk, clipBuf, dst, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
+        AscendC::DataCopy(dst, scratch, work);
         AscendC::PipeBarrier<PIPE_V>();
         RoundHalfPlane(dst, halfBuf, work);                 /* e = RNE(exp) */
         AscendC::Adds(scratch, dst, 1.0f, work);            /* 1+e, exact fp32 */
@@ -334,8 +347,7 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
                                      const AscendC::LocalTensor<float>& wco,
                                      [[maybe_unused]] const AscendC::LocalTensor<T>& halfBuf,
                                      uint32_t rows, uint32_t width,
-                                     float forgetBias, float cellClip, bool usePeephole,
-                                     uint32_t tanhBk)
+                                     float forgetBias, float cellClip, bool usePeephole)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     const uint32_t work = rows * width;
@@ -362,13 +374,13 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
         }
 
         /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO). */
-        SigmoidEigenHalf<T>(gi, t2, halfBuf, work);
+        SigmoidEigenHalf<T>(gi, t2, t3, msk, halfBuf, work);
         AscendC::PipeBarrier<PIPE_V>();
-        vh::TanhVec(gci, gci, t1, t2, t3, msk, work, tanhBk);
+        vh::TanhVec(gci, gci, t1, msk, work);
         AscendC::PipeBarrier<PIPE_V>();
         RoundHalfPlane(gci, halfBuf, work);      /* ci = RNE(tanh) */
         AscendC::PipeBarrier<PIPE_V>();
-        SigmoidEigenHalf<T>(gf, t2, halfBuf, work);
+        SigmoidEigenHalf<T>(gf, t2, t3, msk, halfBuf, work);
         AscendC::PipeBarrier<PIPE_V>();
 
         /* cs = ci * i + cs_prev * f  (cc updated IN PLACE); TF materializes
@@ -385,14 +397,20 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
         RoundHalfPlane(cc, halfBuf, work);       /* cs = RNE(t1 + t2) */
 
         /* cell_clip: TF clips against T(cell_clip) (a HALF scalar); cs is
-         * already half-valued so min/max introduces no new rounding. */
+         * already half-valued so the clamp introduces no new rounding.
+         * ⚠ 钳位用 Compares+Select 而非 Mins/Maxs：minNum 语义会吞 NaN，
+         * 而 TF 的 std::min/std::max 操作数序对 NaN 传播；Select 对 NaN
+         * 比较恒假走原值支路（有限值行为与 min/max 逐位一致）。 */
         if (cellClip > 0.0f) {
             /* T(cell_clip) is a half scalar: TF compares cs against the HALF
              * threshold (e.g. cc=0.1 -> 0.0999755859375), not the fp32 one. */
             const float thrH = static_cast<float>(static_cast<half>(cellClip));
-            AscendC::Mins(cc, cc, thrH, work);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Maxs(cc, cc, -thrH, work);
+            AscendC::Duplicate(t1, thrH, work);
+            AscendC::Compares(msk, cc, thrH, AscendC::CMPMODE::GT, work);
+            AscendC::Select(t2, msk, t1, cc, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
+            AscendC::Duplicate(t1, -thrH, work);
+            AscendC::Compares(msk, t2, -thrH, AscendC::CMPMODE::LT, work);
+            AscendC::Select(cc, msk, t1, t2, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
             AscendC::PipeBarrier<PIPE_V>();
         }
     } else {
@@ -411,7 +429,7 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
         /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO). */
         SigmoidVecVF<float>(gi, gi, work);
         AscendC::PipeBarrier<PIPE_V>();
-        vh::TanhVec(gci, gci, t1, t2, t3, msk, work, tanhBk);
+        vh::TanhVec(gci, gci, t1, msk, work);
         AscendC::PipeBarrier<PIPE_V>();
         SigmoidVecVF<float>(gf, gf, work);
         AscendC::PipeBarrier<PIPE_V>();
@@ -425,11 +443,15 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
         AscendC::FusedMulAdd(cc, gf, t1, work);
         AscendC::PipeBarrier<PIPE_V>();
 
-        /* cell_clip: cs = clip(cs, -cc, cc); cellClip <= 0 means no clip. */
+        /* cell_clip: cs = clip(cs, -cc, cc); cellClip <= 0 means no clip.
+         * ⚠ Select 钳位（NaN 传播，见上方 half 路径注释）。 */
         if (cellClip > 0.0f) {
-            AscendC::Mins(cc, cc, cellClip, work);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Maxs(cc, cc, -cellClip, work);
+            AscendC::Duplicate(t1, cellClip, work);
+            AscendC::Compares(msk, cc, cellClip, AscendC::CMPMODE::GT, work);
+            AscendC::Select(t2, msk, t1, cc, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
+            AscendC::Duplicate(t1, -cellClip, work);
+            AscendC::Compares(msk, t2, -cellClip, AscendC::CMPMODE::LT, work);
+            AscendC::Select(cc, msk, t1, t2, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
             AscendC::PipeBarrier<PIPE_V>();
         }
     }
@@ -498,208 +520,22 @@ __aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM,
 }
 
 /* ---------------------------------------------------------------------------------------------
- * VectorCell -- the AIV-side single-step compute.
- *
- * Consumes pairs from the ring IN ORDER (the cube emits them j-major: pair
- * p covers nTile j = p/4, gate g = p%4). After the copy of pair p out of the
- * VECOUT plane it signals consumed(p), so the cube can refill that plane while
- * the epilogue still runs on the VECCALC copy. The epilogue fires when gate 3
- * of an nTile arrives (all four gate planes then live in VECCALC).
- *
- * Template parameter T = DTYPE_X (float / half). The cube used T
- * operands with an fp32 accumulator; the AIV casts T -> fp32 on the way in
- * (CAST_NONE widening) and fp32 -> T on the way out (CAST_RINT).
- * ------------------------------------------------------------------------------------------- */
-template <typename T = float>
-__aicore__ inline void VectorCell(const ch::RowStripe& stripe, uint32_t blockBase,
-                                  AscendC::GlobalTensor<T> csPrevGM,
-                                  AscendC::GlobalTensor<T> wciGM,
-                                  AscendC::GlobalTensor<T> wcfGM,
-                                  AscendC::GlobalTensor<T> wcoGM,
-                                  AscendC::GlobalTensor<T> outI,
-                                  AscendC::GlobalTensor<T> outCs,
-                                  AscendC::GlobalTensor<T> outF,
-                                  AscendC::GlobalTensor<T> outO,
-                                  AscendC::GlobalTensor<T> outCi,
-                                  AscendC::GlobalTensor<T> outCo,
-                                  AscendC::GlobalTensor<T> outH,
-                                  const fwd::Layout<T>& L,
-                                  float forgetBias, float cellClip, bool usePeephole,
-                                  uint32_t tanhBk)
-{
-    constexpr bool isHalf = (sizeof(T) == 2);
-    const uint32_t count = stripe.count;
-    const uint32_t pairs = L.nTiles * fwd::GATES;
-    const uint32_t Hpad = fwd::NPad(L.hid);
-
-    /* Working planes in VECCALC (fp32 internal). */
-    AscendC::LocalTensor<float> gi(AscendC::TPosition::VECCALC, L.gi, L.planeElems);
-    AscendC::LocalTensor<float> gci(AscendC::TPosition::VECCALC, L.gci, L.planeElems);
-    AscendC::LocalTensor<float> gf(AscendC::TPosition::VECCALC, L.gf, L.planeElems);
-    AscendC::LocalTensor<float> go(AscendC::TPosition::VECCALC, L.go, L.planeElems);
-    AscendC::LocalTensor<float> cc(AscendC::TPosition::VECCALC, L.cc, L.planeElems);
-    AscendC::LocalTensor<float> t1(AscendC::TPosition::VECCALC, L.t1, L.planeElems);
-    AscendC::LocalTensor<float> t2(AscendC::TPosition::VECCALC, L.t2, L.planeElems);
-    AscendC::LocalTensor<float> t3(AscendC::TPosition::VECCALC, L.t3, L.planeElems);
-    AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, L.msk, ch::CeilDiv(L.planeElems, 8));
-    AscendC::LocalTensor<float> wci(AscendC::TPosition::VECCALC, L.wci, L.nBlk);
-    AscendC::LocalTensor<float> wcf(AscendC::TPosition::VECCALC, L.wcf, L.nBlk);
-    AscendC::LocalTensor<float> wco(AscendC::TPosition::VECCALC, L.wco, L.nBlk);
-    /* T-typed scratch for GM<->fp32 casts at row boundaries. */
-    AscendC::LocalTensor<T> halfBuf(AscendC::TPosition::VECCALC, L.halfBuf, L.rowsMax * L.nBlk);
-    /* Ring planes (VECOUT): the cube's drain targets. */
-    AscendC::LocalTensor<float> ring[fwd::RING];
-    for (uint32_t r = 0; r < fwd::RING; ++r) {
-        ring[r] = AscendC::LocalTensor<float>(AscendC::TPosition::VECOUT, L.ringOff[r], L.planeElems);
-    }
-    AscendC::LocalTensor<float>* gateWork[fwd::GATES] = { &gi, &gci, &gf, &go };
-
-    const uint32_t rowOff = (blockBase + stripe.base) * L.hid;   // this AIV's first GM row, in H units
-
-    for (uint32_t p = 0; p < pairs; ++p) {
-        sh::VecWaitCubePair(p);
-        const uint32_t j = p / fwd::GATES;
-        const uint32_t g = p % fwd::GATES;
-        const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
-        const uint32_t nPad = fwd::NPad(n);
-        const uint32_t work = count * nPad;
-
-        if (count > 0) {
-            AscendC::DataCopy(*gateWork[g], ring[p % fwd::RING], work);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            /* TF-half chain point #1: gates materialize as half right after
-             * the GEMM+b (our bias rides the BT inside the L0C fp32
-             * accumulator, so ONE round here = TF's round(gates) after its
-             * half b-add; probe-validated, see file header). fp32: no round. */
-            if constexpr (isHalf) {
-                RoundHalfPlane<T>(*gateWork[g], halfBuf, work);
-            }
-        }
-        sh::VecSignalCubePair(p);   // plane copied out (or nothing to copy): reusable
-
-        if (g == fwd::GATES - 1 && count > 0) {
-            /* ---- epilogue for nTile j: all four gate planes are live ---- */
-            const uint32_t colOff = j * L.nBlk;                   // in H units
-
-            /* cs_prev rows: GM [rowOff, rowOff+count) x cols [colOff, colOff+n). */
-            if constexpr (isHalf) {
-                PadLoadRows<T>(halfBuf, csPrevGM[rowOff + colOff], count, n, nPad,
-                               (L.hid - n) * sizeof(T));
-                AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::Cast(cc, halfBuf, AscendC::RoundMode::CAST_NONE, work);
-            } else {
-                PadLoadRows<T>(cc, csPrevGM[rowOff + colOff], count, n, nPad,
-                               (L.hid - n) * sizeof(T));
-            }
-            AscendC::PipeBarrier<PIPE_ALL>();
-
-            /* peephole weight slices [colOff, colOff+n). */
-            if (usePeephole) {
-                if constexpr (isHalf) {
-                    PadLoadRow<T>(halfBuf, wciGM[colOff], n, nPad);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Cast(wci, halfBuf, AscendC::RoundMode::CAST_NONE, nPad);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    PadLoadRow<T>(halfBuf, wcfGM[colOff], n, nPad);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Cast(wcf, halfBuf, AscendC::RoundMode::CAST_NONE, nPad);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    PadLoadRow<T>(halfBuf, wcoGM[colOff], n, nPad);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Cast(wco, halfBuf, AscendC::RoundMode::CAST_NONE, nPad);
-                } else {
-                    PadLoadRow<T>(wci, wciGM[colOff], n, nPad);
-                    PadLoadRow<T>(wcf, wcfGM[colOff], n, nPad);
-                    PadLoadRow<T>(wco, wcoGM[colOff], n, nPad);
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-
-            /* ICFO activation up to the clipped cs (LstmCellGates handles
-             * forget_bias, i/f peephole, i/ci/f activations, cs update, clip).
-             * The o logit stays RAW in go: it needs cs (cc) for its peephole
-             * term, which only exists from here on. */
-            LstmCellGates<T>(gi, gci, gf, go, cc, t1, t2, t3, msk, wci, wcf, wco,
-                             halfBuf, count, nPad, forgetBias, cellClip, usePeephole, tanhBk);
-            AscendC::PipeBarrier<PIPE_ALL>();
-
-            /* Stores in TF output order i, cs, f, o, ci, co, h -- but ci MUST
-             * be stored BEFORE gci is overwritten with co = tanh(cs), and f
-             * BEFORE gf is overwritten with h. co reuses gci, h reuses gf. */
-            StorePlane<T>(outI, halfBuf, gi, rowOff, colOff, count, n, nPad, L.hid, work);
-            StorePlane<T>(outCs, halfBuf, cc, rowOff, colOff, count, n, nPad, L.hid, work);
-            StorePlane<T>(outF, halfBuf, gf, rowOff, colOff, count, n, nPad, L.hid, work);
-            StorePlane<T>(outCi, halfBuf, gci, rowOff, colOff, count, n, nPad, L.hid, work);
-
-            /* co = tanh(cs_new) -> gci; o = sigmoid(o_logit + wco*cs_new); h = o * co -> gf. */
-            vh::TanhVec(gci, cc, t1, t2, t3, msk, work, tanhBk);
-            AscendC::PipeBarrier<PIPE_V>();
-            /* TF-half chain: co materializes in half (RNE(tanh(cs))) before
-             * h = o*co reads it. fp32 path keeps the fused value. */
-            if constexpr (isHalf) {
-                RoundHalfPlane<T>(gci, halfBuf, work);
-                AscendC::PipeBarrier<PIPE_V>();
-            }
-            if (usePeephole) {
-                if constexpr (isHalf) {
-                    /* o peephole on the (clipped, half-valued) cs: TF rounds
-                     * the mul and the add (same chain as i/f peephole). */
-                    PeepholeAddRowsHalf<T>(go, wco, cc, t1, halfBuf, count, nPad);
-                } else {
-                    PeepholeAddRows(go, wco, cc, t1, count, nPad);
-                }
-            }
-            if constexpr (isHalf) {
-                SigmoidEigenHalf<T>(go, t2, halfBuf, work);
-            } else {
-                SigmoidVecVF<float>(go, go, work);
-            }
-            /* ⚠⚠ PIPE_ALL, NOT PIPE_V: this sigmoid is the __simd_vf__ path, and a
-             * VF store is NOT visible to the MTE3 store below after a mere
-             * PIPE_V barrier -- measured on real 3510: with PIPE_V the o output
-             * came back as the RAW PRE-ACTIVATION LOGIT (the MTE3 read stale
-             * bytes) while h -- computed by the V-pipe Mul from the same plane
-             * -- was exact. The i/f/ci stores were exact too because they sit
-             * behind the PIPE_ALL after LstmCellGates. HL (V-pipe) writes
-             * reach MTE3 after PIPE_V; VF writes need the full barrier.
-             * (The isHalf SigmoidEigenHalf is pure V-pipe; the PIPE_ALL is
-             * kept for both paths -- stronger than needed, never weaker.) */
-            AscendC::PipeBarrier<PIPE_ALL>();
-            /* h = o * co: for isHalf both operands are half-valued, the fp32
-             * Mul is exact and the store's CAST_RINT is exactly TF's single
-             * round(o * co) -- unchanged code, unchanged store. */
-            AscendC::Mul(gf, go, gci, work);
-            AscendC::PipeBarrier<PIPE_V>();
-
-            StorePlane<T>(outO, halfBuf, go, rowOff, colOff, count, n, nPad, L.hid, work);
-            StorePlane<T>(outCo, halfBuf, gci, rowOff, colOff, count, n, nPad, L.hid, work);
-            StorePlane<T>(outH, halfBuf, gf, rowOff, colOff, count, n, nPad, L.hid, work);
-        }
-    }
-}
-
-/* ---------------------------------------------------------------------------------------------
  * K-split merge: merge one pair's S partial planes from the
  * GM workspace into the gate plane, over THIS AIV's row slice only (the other
  * AIV of the block merges its own slice -- no duplication).
  *
- *   scheme 1: Kahan-compensated fp32 merge (two-level
- *             compensated form: the S GM partials ARE the "groups", so the merge is the
- *             level-2 compensated accumulation -- y = p_s - c; t = acc + y;
- *             c = (t - acc) - y; acc = t; result = acc - c). fp16 then
- *             rounds ONCE after the merge (TF-half chain point #1, unchanged
- *             position -- the pre-round fp32 sum is simply more accurate);
- *             fp32 rounds nowhere (user contract: no cast on the fp32 path).
- *             GuardFinite per §10.6: c = isfinite(c) ? c : 0 -- an inf/NaN
- *             partial must leave the SAME final inf/NaN the plain chain
- *             would produce (probe-checked by the special-value suite).
- *   scheme 2: acc = h(p0); acc = h(acc + h(p_s)) for s = 1.. -- the Eigen
- *             k-blocking half-domain C accumulation (blocking_probe.py form).
- *             NO Kahan here: the per-partial rounds ARE the semantics being
- *             replicated. RNE idempotence makes S == 1 degenerate to the
- *             baseline's single round.
+ *   Kahan-compensated fp32 merge (two-level
+ *   compensated form: the S GM partials ARE the "groups", so the merge is the
+ *   level-2 compensated accumulation -- y = p_s - c; t = acc + y;
+ *   c = (t - acc) - y; acc = t; result = acc - c). fp16 then
+ *   rounds ONCE after the merge (TF-half chain point #1, unchanged
+ *   position -- the pre-round fp32 sum is simply more accurate);
+ *   fp32 rounds nowhere (user contract: no cast on the fp32 path).
+ *   GuardFinite: c = isfinite(c) ? c : 0 -- an inf/NaN
+ *   partial must leave the SAME final inf/NaN the plain chain
+ *   would produce (probe-checked by the special-value suite).
  *
- * Buffer roles during a scheme-1 merge (all caller-provided, all free at the
+ * Buffer roles during the merge (all caller-provided, all free at the
  * merge point): acc = running sum; scratch = p_s staging; y / comp = Kahan
  * temporaries; tTmp = t = acc + y (needed to form c BEFORE acc advances --
  * Add(acc, acc, y) later reproduces t bit-for-bit, so no copy back).
@@ -718,7 +554,7 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
                                    const AscendC::LocalTensor<T>& halfBuf,
                                    const AscendC::GlobalTensor<float>& partPairGM,
                                    uint32_t stripeBase, uint32_t count, uint32_t nPad,
-                                   uint32_t planePitch, uint32_t S, uint32_t scheme)
+                                   uint32_t planePitch, uint32_t S)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     const uint32_t work = count * nPad;
@@ -733,11 +569,8 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
     /* s == 0 lands straight in the accumulator. */
     AscendC::DataCopyPad<float>(acc, partPairGM[static_cast<uint64_t>(stripeBase) * nPad], cp, pp);
     AscendC::PipeBarrier<PIPE_ALL>();
-    if constexpr (isHalf) {
-        if (scheme == 2) { RoundHalfPlane<T>(acc, halfBuf, work); }   /* h(p0) */
-    }
     if (S > 1) {
-        if (scheme == 1) {
+        {
             /* ---- Kahan-compensated merge, barrier-thinned.
              * NUMERICALLY IDENTICAL op sequence to the barriered form (verified
              * by the precision suite): the only change is WHICH barriers are
@@ -777,29 +610,10 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
             }
             AscendC::Sub(acc, acc, comp, work);                       /* result = acc - c */
             AscendC::PipeBarrier<PIPE_V>();
-        } else {
-            /* ---- scheme 2: per-partial half rounds (Eigen k-blocking form) ---- */
-            for (uint32_t s = 1; s < S; ++s) {
-                AscendC::DataCopyPad<float>(scratch,
-                                            partPairGM[static_cast<uint64_t>(s) * planePitch +
-                                                       static_cast<uint64_t>(stripeBase) * nPad],
-                                            cp, pp);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                if constexpr (isHalf) {
-                    RoundHalfPlane<T>(scratch, halfBuf, work);        /* h(p_s) */
-                    AscendC::PipeBarrier<PIPE_V>();
-                }
-                AscendC::Add(acc, acc, scratch, work);
-                AscendC::PipeBarrier<PIPE_V>();
-                if constexpr (isHalf) {
-                    RoundHalfPlane<T>(acc, halfBuf, work);            /* h(acc + h(p_s)) */
-                    AscendC::PipeBarrier<PIPE_V>();
-                }
-            }
         }
     }
     if constexpr (isHalf) {
-        if (scheme == 1) { RoundHalfPlane<T>(acc, halfBuf, work); }          /* chain point #1 */
+        RoundHalfPlane<T>(acc, halfBuf, work);          /* chain point #1 */
     }
 }
 
@@ -810,9 +624,8 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
  * partials are GM-visible. Cluster (mIdx*SK + q)'s AIVs own the nTiles
  * j ≡ q (mod SK) -- all four gates of such a tile, every round of the strip --
  * and each AIV merges only its DrainStripe rows. The epilogue after the merge
- * is the production VectorCell per-nTile block verbatim (cs_prev / peephole /
- * LstmCellGates / co / o / stores); only the gate-plane source changed (merged
- * partials instead of a drained ring plane).
+ * is the standard per-nTile block (cs_prev / peephole / LstmCellGates / co /
+ * o / stores); the gate planes come from the merged GM partials.
  * ------------------------------------------------------------------------------------------- */
 template <typename T = float>
 __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockBase,
@@ -830,9 +643,8 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
                                     AscendC::GlobalTensor<T> outCo,
                                     AscendC::GlobalTensor<T> outH,
                                     const fwd::Layout<T>& L,
-                                    uint32_t sk, uint32_t S, uint32_t scheme, uint32_t roundsPerStrip,
-                                    float forgetBias, float cellClip, bool usePeephole,
-                                    uint32_t tanhBk)
+                                    uint32_t sk, uint32_t S, uint32_t roundsPerStrip,
+                                    float forgetBias, float cellClip, bool usePeephole)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     const uint32_t count = stripe.count;
@@ -868,7 +680,7 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
                 const uint64_t off = fwd::KsPartialOff(mIdx, round, p, 0, roundsPerStrip, S,
                                                        L.hid, L.nBlk, L.mBlk);
                 MergePairKS<T>(*gateWork[g], t1, t2, t3, cc, msk, halfBuf, partGM[off],
-                               stripe.base, count, nPad, L.mBlk * nPad, S, scheme);
+                               stripe.base, count, nPad, L.mBlk * nPad, S);
             }
         }
 
@@ -912,7 +724,7 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
 
             /* ICFO activation up to the clipped cs (the o logit stays RAW). */
             LstmCellGates<T>(gi, gci, gf, go, cc, t1, t2, t3, msk, wci, wcf, wco,
-                             halfBuf, count, nPad, forgetBias, cellClip, usePeephole, tanhBk);
+                             halfBuf, count, nPad, forgetBias, cellClip, usePeephole);
             AscendC::PipeBarrier<PIPE_ALL>();
 
             /* Stores in TF output order; co reuses gci, h reuses gf. */
@@ -922,7 +734,7 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
             StorePlane<T>(outCi, halfBuf, gci, rowOff, colOff, count, n, nPad, L.hid, work);
 
             /* co = tanh(cs_new) -> gci; o = sigmoid(o_logit + wco*cs_new); h = o * co -> gf. */
-            vh::TanhVec(gci, cc, t1, t2, t3, msk, work, tanhBk);
+            vh::TanhVec(gci, cc, t1, msk, work);
             AscendC::PipeBarrier<PIPE_V>();
             if constexpr (isHalf) {
                 RoundHalfPlane<T>(gci, halfBuf, work);
@@ -936,7 +748,7 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
                 }
             }
             if constexpr (isHalf) {
-                SigmoidEigenHalf<T>(go, t2, halfBuf, work);
+                SigmoidEigenHalf<T>(go, t2, t3, msk, halfBuf, work);
             } else {
                 SigmoidVecVF<float>(go, go, work);
             }

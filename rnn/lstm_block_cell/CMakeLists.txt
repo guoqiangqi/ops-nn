@@ -17,9 +17,14 @@ set(SUPPORT_TILING_DIR "arch35")
 
 add_all_modules_sources(ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
 
-# -DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2 断言 AIC:AIV == 2，
-# 是 __mix__(1,2) kernel 的固有配比（MIX 1 AIC : 2 AIV 跨核通信前置），
-# 缺失时 L0C->UB 搬运会静默空操作。
+# 编译选项依据：
+# - --cce-simd-vf-fusion=true：VF 链融合（与仓内 arch35 算子一致的基础选项）；
+# - -mllvm -cce-aicore-dcci-before-kernel-end=false：AUTO_SYNC=false 下由 kernel
+#   自管 cache 一致性（DataCacheCleanAndInvalid + 精确 fence），关闭编译器在
+#   kernel 末尾自动插入的全量 dcache clean，避免冗余的全缓存操作；
+# - -DENABLE_CV_COMM_VIA_SSBUF=1 -D__MIX_CORE_AIC_RATION__=2：断言 AIC:AIV == 2，
+#   是 __mix__(1,2) kernel 的固有配比（MIX 1 AIC : 2 AIV 跨核通信前置），
+#   缺失时 L0C->UB 搬运会静默空操作。
 add_kernel_sources(
     KERNEL_SRC arch35/lstm_block_cell.cpp
     COMPUTE_UNITS ascend950
