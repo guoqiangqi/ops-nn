@@ -28,7 +28,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../../inc/platform.h"
 #include "../../inc/kernel_utils.h"
-#include "../../inc/swiglu_group_quant_axis1_common.h"
+#include "swiglu_group_quant_axis1_common.h"
 #include "swiglu_group_quant_mx_tiling_data.h"
 
 #ifndef TPL_SCALE_ALG_1

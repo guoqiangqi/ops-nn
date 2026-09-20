@@ -17,8 +17,6 @@
 #define SWIGLU_GROUP_QUANT_BASE_H
 
 #include "kernel_operator.h"
-#include "../../inc/swiglu_group_quant_axis1_common.h"
-#include "../../inc/swiglu_group_quant_axis1_task.h"
 
 namespace SwigluGroupQuant {
 using namespace AscendC;
@@ -1012,132 +1010,6 @@ __aicore__ inline void VFProcessSwigluMxFp8InvScale(
         maxValueInt);
 }
 
-// V2-only VF.  It deliberately lives beside, rather than inside, the legacy VF:
-// alpha/bias, low-precision weight and CuBALS scale encoding cannot alter the old
-// function's generated code.  The activation and weighted result are materialized
-// through x.dtype to match ClippedSwiGLU + (Mul) + DynamicMxQuant.
-template <typename T0, typename T1, typename TW, bool hasClampLimit = false, bool hasOutput = false,
-          bool hasWeight = false>
-__simd_vf__ inline void VFProcessSwigluMxFp8InvScaleV2Vf(__ubuf__ T0* yOriginLocalAddr, __ubuf__ float* yLocalAddr,
-                                                         __ubuf__ uint8_t* scaleLocalAddr,
-                                                         __ubuf__ float* invScaleLocalAddr,
-                                                         __ubuf__ T0* x0LocalAddr, __ubuf__ T0* x1LocalAddr,
-                                                         __ubuf__ TW* weightLocalAddr, float clampLimit, float alpha,
-                                                         float bias, const uint16_t curRowNum, uint16_t loopCount,
-                                                         uint32_t curColNumAlignT, uint32_t curColNumAlignFloat,
-                                                         uint32_t invScaleColNumAlign, uint16_t vlLen,
-                                                         uint32_t maxValueInt)
-{
-    RegTensor<float> weight;
-    RegTensor<TW> weightPacked;
-    RegTensor<T0> x0;
-    RegTensor<T0> x1;
-    RegTensor<float> x0Layout0;
-    RegTensor<float> x0Layout1;
-    RegTensor<float> x1Layout0;
-    RegTensor<float> x1Layout1;
-    RegTensor<float> yLayout0; // 奇偶交错 偶数部分
-    RegTensor<float> yLayout1; // 奇偶交错 奇数部分
-    RegTensor<float> y0;       // 还原交错逻辑 高64位
-    RegTensor<float> y1;       // 还原交错逻辑 低64位
-    RegTensor<float> scale;
-    RegTensor<float> invScale;
-    RegTensor<float> invScale0;
-    RegTensor<float> invScale1;
-    RegTensor<int32_t> scale5;
-    RegTensor<uint8_t> scale6;
-    RegTensor<uint16_t> scale7;
-    RegTensor<uint32_t> coeff;
-    RegTensor<float> tmp;
-    RegTensor<uint8_t> tmp5;
-    UnalignRegForStore uReg;
-    uint32_t sreg = (REPEAT_SIZE / sizeof(T0)) / 32;
-    uint32_t sreg1 = 4 * (REPEAT_SIZE / sizeof(T0)) / 32;
-    MaskReg pregMain0 = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregMain1 = CreateMask<T0, MaskPattern::ALL>();
-    MaskReg pregMerge = UpdateMask<float>(sreg);
-    MaskReg pregMerge1 = UpdateMask<float>(sreg1);
-    Duplicate(coeff, maxValueInt, pregMain0);
-    for (uint16_t i = 0; i < curRowNum; i++) {
-        if constexpr (hasWeight) {
-            SwigluGroupQuantAxis1::LoadWeight<TW>(weight, weightPacked, weightLocalAddr + i, pregMain0);
-        }
-        for (uint16_t j = 0; j < loopCount; j++) {
-            SwigluGroupQuantAxis1::LoadInput<T0>(x0, x0Layout0, x0Layout1,
-                                                  x0LocalAddr + i * curColNumAlignT + j * vlLen, pregMain1);
-            SwigluGroupQuantAxis1::LoadInput<T0>(x1, x1Layout0, x1Layout1,
-                                                  x1LocalAddr + i * curColNumAlignT + j * vlLen, pregMain1);
-            SwigluGroupQuantAxis1::ActivationWithAttrs<T0, hasClampLimit>(
-                yLayout0, x0Layout0, x1Layout0, tmp, pregMain0, clampLimit, alpha, bias);
-            SwigluGroupQuantAxis1::ActivationWithAttrs<T0, hasClampLimit>(
-                yLayout1, x0Layout1, x1Layout1, tmp, pregMain0, clampLimit, alpha, bias);
-            // pre-weight origin: store the pure activation before the weight multiply, so
-            // y_origin stays independent of the weight (grad_weight consumes it as such).
-            if constexpr (hasOutput) {
-                Interleave(y0, y1, yLayout0, yLayout1);
-                SwigluGroupQuantAxis1::StoreInput<T0>(yOriginLocalAddr, y0, pregMain0,
-                                                       2 * j * VL_FP32 + i * curColNumAlignT);
-                SwigluGroupQuantAxis1::StoreInput<T0>(yOriginLocalAddr, y1, pregMain0,
-                                                       (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
-            }
-            if constexpr (hasWeight) {
-                SwigluGroupQuantAxis1::ApplyWeight<T0, true>(yLayout0, weight, pregMain0);
-                SwigluGroupQuantAxis1::ApplyWeight<T0, true>(yLayout1, weight, pregMain0);
-            }
-            // 合并奇偶位置
-            Interleave(y0, y1, yLayout0, yLayout1);
-            StoreOutputData<float>(yLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignFloat);
-            StoreOutputData<float>(yLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignFloat);
-
-            SwigluGroupQuantAxis1::ReduceMxAmax(scale, yLayout0, yLayout1, pregMain0, pregMerge);
-            SwigluGroupQuantAxis1::EncodeMxScale((RegTensor<uint32_t>&)scale5,
-                                                  (RegTensor<uint32_t>&)invScale, scale, coeff, pregMerge);
-
-            Cast<uint8_t, int32_t, castTraitU32toU8Even>(tmp5, scale5, pregMerge);
-            Pack(scale7, (RegTensor<uint32_t>&)tmp5);
-            Pack(scale6, scale7);
-            StoreUnAlign<uint8_t, PostLiteral::POST_MODE_UPDATE>(scaleLocalAddr, scale6, uReg, 4);
-
-            Interleave(invScale0, invScale1, invScale, invScale);
-            Interleave(invScale1, invScale, invScale0, invScale0);
-            StoreOutputData<float>(invScaleLocalAddr, invScale1, pregMerge1, j * 16 + i * invScaleColNumAlign);
-        }
-        StoreUnAlignPost(scaleLocalAddr, uReg, 0);
-    }
-}
-
-template <typename T0, typename T1, typename TW, bool hasClampLimit = false, bool hasOutput = false,
-          bool hasWeight = false>
-__aicore__ inline void VFProcessSwigluMxFp8InvScaleV2(
-    const LocalTensor<T0>& yOriginLocal, const LocalTensor<float>& yLocal, const LocalTensor<uint8_t>& scaleLocal,
-    const LocalTensor<float>& invScaleLocal, const LocalTensor<T0>& x0Local, const LocalTensor<T0>& x1Local,
-    const LocalTensor<TW>& weightLocal, float clampLimit, float alpha, float bias, const uint16_t curRowNum,
-    const uint32_t curColNum)
-{
-    __ubuf__ float* yLocalAddr = (__ubuf__ float*)yLocal.GetPhyAddr();
-    __ubuf__ T0* yOriginLocalAddr = hasOutput ? (__ubuf__ T0*)yOriginLocal.GetPhyAddr() : nullptr;
-    __ubuf__ uint8_t* scaleLocalAddr = (__ubuf__ uint8_t*)scaleLocal.GetPhyAddr();
-    __ubuf__ float* invScaleLocalAddr = (__ubuf__ float*)invScaleLocal.GetPhyAddr();
-    __ubuf__ T0* x0LocalAddr = (__ubuf__ T0*)x0Local.GetPhyAddr();
-    __ubuf__ T0* x1LocalAddr = (__ubuf__ T0*)x1Local.GetPhyAddr();
-    __ubuf__ TW* weightLocalAddr = hasWeight ? (__ubuf__ TW*)weightLocal.GetPhyAddr() : nullptr;
-    uint32_t maxValueInt = 0;
-    if constexpr (IsSameType<T1, fp8_e5m2_t>::value) {
-        maxValueInt = INV_FP8_E5M2_MAX_VALUE;
-    } else if constexpr (IsSameType<T1, fp8_e4m3fn_t>::value) {
-        maxValueInt = INV_FP8_E4M3_MAX_VALUE;
-    }
-    uint16_t vlLen = REPEAT_SIZE / sizeof(T0);
-    uint16_t loopCount = CeilDiv(curColNum, vlLen);
-    uint32_t curColNumAlignT = RoundUp<T0>(curColNum);
-    uint32_t curColNumAlignFloat = RoundUp<float>(curColNum);
-    uint32_t invScaleColNumAlign = RoundUp<float>(curColNumAlignT / 8);
-    AscendC::VF_CALL<VFProcessSwigluMxFp8InvScaleV2Vf<T0, T1, TW, hasClampLimit, hasOutput, hasWeight>>(
-        yOriginLocalAddr, yLocalAddr, scaleLocalAddr, invScaleLocalAddr, x0LocalAddr, x1LocalAddr, weightLocalAddr,
-        clampLimit, alpha, bias, curRowNum, loopCount, curColNumAlignT, curColNumAlignFloat, invScaleColNumAlign, vlLen,
-        maxValueInt);
-}
-
 template <typename T>
 __simd_vf__ inline void VFProcessSwigluMxFp8QuantVf(__ubuf__ T* yQuantLocalAddr, __ubuf__ float* yLocalAddr,
                                                     __ubuf__ float* scaleLocalAddr, const uint16_t curRowNum,
@@ -1176,48 +1048,6 @@ __aicore__ inline void VFProcessSwigluMxFp8Quant(const LocalTensor<T>& yQuantLoc
                                                      curColNumAlign, dstCurColNumAlign, invScaleColNumAlign);
 }
 
-// V2-only quantization entry. Keep the legacy function above unchanged while
-// sharing the exact route-1 quantization primitive with the dual-axis kernel.
-template <typename T>
-__simd_vf__ inline void VFProcessSwigluMxFp8QuantV2Vf(__ubuf__ T* yQuantLocalAddr, __ubuf__ float* yLocalAddr,
-                                                      __ubuf__ float* scaleLocalAddr, const uint16_t curRowNum,
-                                                      uint16_t loopCount, uint32_t curColNumAlign,
-                                                      uint32_t dstCurColNumAlign, uint32_t invScaleColNumAlign)
-{
-    RegTensor<float> y;
-    RegTensor<float> invScale;
-    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-    for (uint16_t i = 0; i < curRowNum; i++) {
-        for (uint16_t j = 0; j < loopCount; j++) {
-            LoadInputData<float>(y, yLocalAddr, pregMain, i * curColNumAlign + j * VL_FP32);
-            LoadAlign<float, AscendC::Reg::LoadDist::DIST_E2B_B32>(invScale,
-                                                                   scaleLocalAddr + j * 8 + i * invScaleColNumAlign);
-            SwigluGroupQuantAxis1::QuantizeAndStore<T>(
-                y, invScale, yQuantLocalAddr, pregMain, j * VL_FP32 + i * dstCurColNumAlign);
-        }
-    }
-}
-
-template <typename T>
-__aicore__ inline void VFProcessSwigluMxFp8QuantV2(const LocalTensor<T>& yQuantLocal,
-                                                   const LocalTensor<float>& yLocal,
-                                                   const LocalTensor<float>& invScaleLocal,
-                                                   const uint16_t curRowNum, const uint32_t storageColNum,
-                                                   const uint32_t validColNum)
-{
-    __ubuf__ T* yQuantLocalAddr = (__ubuf__ T*)yQuantLocal.GetPhyAddr();
-    __ubuf__ float* yLocalAddr = (__ubuf__ float*)yLocal.GetPhyAddr();
-    __ubuf__ float* scaleLocalAddr = (__ubuf__ float*)invScaleLocal.GetPhyAddr();
-
-    uint16_t loopCount = CeilDiv(validColNum, VL_FP32);
-    uint32_t curColNumAlign = RoundUp<float>(storageColNum);
-    uint32_t dstCurColNumAlign = RoundUp<T>(storageColNum);
-    uint32_t invScaleColNumAlign = RoundUp<float>(CeilDiv(storageColNum, 8));
-    AscendC::VF_CALL<VFProcessSwigluMxFp8QuantV2Vf<T>>(yQuantLocalAddr, yLocalAddr, scaleLocalAddr, curRowNum,
-                                                       loopCount, curColNumAlign, dstCurColNumAlign,
-                                                       invScaleColNumAlign);
-}
-
 template <typename T>
 __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<T>& inputTensor, const uint16_t nBurst,
                               const uint32_t copyLen, uint32_t srcStride = 0)
@@ -1236,8 +1066,7 @@ __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<
     DataCopyPad(inputTensor, inputGm, dataCoptExtParams, dataCopyPadExtParams);
 }
 
-template <typename TilingDataType>
-__aicore__ inline void SetDefaultBlockTiling(const TilingDataType* tilingData, int64_t& usedCoreNums,
+__aicore__ inline void SetDefaultBlockTiling(const SwigluGroupQuantTilingData* tilingData, int64_t& usedCoreNums,
                                              int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
                                              int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
                                              int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
@@ -1251,8 +1080,7 @@ __aicore__ inline void SetDefaultBlockTiling(const TilingDataType* tilingData, i
     usedCoreNums = GetBlockNum();
 }
 
-template <typename TilingDataType>
-__aicore__ inline void SetGroupIndexBlockTiling(const TilingDataType* tilingData, int64_t realBs,
+__aicore__ inline void SetGroupIndexBlockTiling(const SwigluGroupQuantTilingData* tilingData, int64_t realBs,
                                                 int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
                                                 int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
                                                 int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
@@ -1277,8 +1105,8 @@ __aicore__ inline void SetGroupIndexBlockTiling(const TilingDataType* tilingData
                                                                              rowOfTailBlock % tilingData->rowFactor;
 }
 
-template <typename TBufPoolType, typename TilingDataType>
-__aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const TilingDataType* tilingData,
+template <typename TBufPoolType>
+__aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SwigluGroupQuantTilingData* tilingData,
                                                TBufPoolType& tBufPool, TQue<QuePosition::VECIN, 1>& groupIndexQue,
                                                TBuf<QuePosition::VECCALC>& groupIndexSumBuf,
                                                GlobalTensor<int64_t>& groupIndexGm, LocalTensor<int64_t>& groupSumLocal,
@@ -1332,6 +1160,5 @@ __aicore__ inline void CopyOut(const LocalTensor<T>& outputTensor, const GlobalT
     DataCopyPad<T, mode>(outputGm, outputTensor, dataCopyParams);
 }
 } // namespace SwigluGroupQuant
-
 
 #endif
