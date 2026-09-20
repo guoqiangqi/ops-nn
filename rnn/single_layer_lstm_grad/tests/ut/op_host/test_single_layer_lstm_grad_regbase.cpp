@@ -11,6 +11,7 @@
 #include "../../../op_kernel/arch35/single_layer_lstm_grad_wide_workspace.h"
 #include "../../../op_host/single_layer_lstm_grad_tiling.h"
 #include <limits>
+#include <cstring>
 
 // Exercise the production small-path planner without invoking the legacy path.
 // A declined plan is exposed as failure only by this test registration.
@@ -197,6 +198,43 @@ TEST(SingleLayerLstmGradWide, large_narrow_plan_uses_private_fp32_workspace)
         EXPECT_NE(result.tilingKey, 20000);
         request.isSeqLength = 1;
         EXPECT_NE(optiling::PlanSingleLayerLstmGrad(request, data, sizeof(data), result), ge::GRAPH_SUCCESS);
+    }
+}
+
+TEST(SingleLayerLstmGradWide, framework_serialization_preserves_replay_bias_components)
+{
+    constexpr int64_t hidden = 4096;
+    constexpr int64_t input = 1;
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t parts : {1, 2}) {
+            SCOPED_TRACE(static_cast<int>(dtype));
+            SCOPED_TRACE(parts);
+            const TensorDesc state{{{1, 1, hidden}, {1, 1, hidden}}, dtype, ge::FORMAT_ND};
+            const TensorDesc x{{{1, 1, input}, {1, 1, input}}, dtype, ge::FORMAT_ND};
+            const TensorDesc weight{{{4 * hidden, input + hidden}, {4 * hidden, input + hidden}},
+                                    dtype, ge::FORMAT_ND};
+            const TensorDesc bias{{{4 * hidden}, {4 * hidden}}, dtype, ge::FORMAT_ND};
+            std::vector<TensorDesc> inputs = {x, weight,
+                {{{parts * 4 * hidden}, {parts * 4 * hidden}}, dtype, ge::FORMAT_ND},
+                {{{}, {}}, dtype, ge::FORMAT_ND}, state, state, state, state, state, state,
+                state, state, state, state, state, state, {{{}, {}}, ge::DT_INT64, ge::FORMAT_ND}};
+            std::vector<TensorDesc> outputs = {weight, bias, x, state, state};
+            std::vector<OpAttr> attrs = {
+                {"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
+                {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>("ifjo")}};
+            gert::TilingContextPara para("SingleLayerLstmGrad", inputs, outputs, attrs,
+                                         &compileInfo, 72, 248 * 1024, 4096);
+            TilingInfo info;
+            ASSERT_TRUE(ExecuteTiling(para, info));
+            ASSERT_NE(info.tilingKey, 20000);
+            optiling::SingleLayerLstmGradTilingData schema;
+            ASSERT_EQ(info.tilingDataSize, schema.GetDataSize());
+            // privateBiasComponents is the final int64 field of the serialized layout.
+            int64_t serializedParts = -1;
+            std::memcpy(&serializedParts, info.tilingData.get() + info.tilingDataSize - sizeof(int64_t),
+                        sizeof(serializedParts));
+            EXPECT_EQ(serializedParts, parts);
+        }
     }
 }
 

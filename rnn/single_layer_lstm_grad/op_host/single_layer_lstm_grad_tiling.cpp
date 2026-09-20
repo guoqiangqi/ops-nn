@@ -740,7 +740,8 @@ void SingleLayerLstmGradTiling::FillTilingData()
 
 void SingleLayerLstmGradTiling::SetTilingData()
 {
-    FillTilingData();
+    // ComputePlan already populated the fields; refilling here would erase the
+    // private replay metadata added by Init before serialization.
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
