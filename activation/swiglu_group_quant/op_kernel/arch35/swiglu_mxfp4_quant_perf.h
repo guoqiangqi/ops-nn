@@ -270,5 +270,4 @@ private:
 
 } // namespace SwigluGroupQuant
 
-
 #endif
