@@ -24,7 +24,7 @@
  *   dx     = dgate @ w[:, 0:I]
  *   dw     = sum_t dgate_t^T @ [x_t | h_(t-1)] ; db = sum dgate
  *
- * FOUR AXES ARE BLOCKED, AND NOTHING HERE HAS A CEILING BECAUSE OF UB.
+ * Four axes are blocked; full hidden-state rows must still fit UB.
  *   time    tBlock timesteps staged at once; only dh / dc cross the cut
  *   batch   bBlock rows staged at once; nothing crosses the cut
  *   gate    gBlock rows of one slot at a time, for the three 4H-scaled buffers

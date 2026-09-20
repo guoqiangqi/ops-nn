@@ -18,6 +18,7 @@
 #include "../matmul_config.h"
 #include "single_layer_lstm_grad_regbase_tiling_data.h"
 #include "single_layer_lstm_grad_regbase_small.h"
+#include "single_layer_lstm_grad_wide_adapter.h"
 using namespace AscendC;
 
 // Hundreds select XH_HUGE; thousands select DXH_HUGE.
@@ -59,12 +60,43 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
         op.Process();
         return;
     }
-    // The host admits only FP32 weights to the shared matmul path.
     GET_TILING_DATA(tiling_data, rnnGradTiling);
     const SingleLayerLstmGradTilingData* __restrict tilingData = &tiling_data;
     const TCubeTiling* __restrict dwMMTiling = &(tilingData->dwMMParam);
     const TCubeTiling* __restrict dgateMMTiling = &(tilingData->dgateMMParam);
     TPipe pipe;
+    const GM_ADDR outputDx = dx, outputDw = dw, outputDb = db;
+    const GM_ADDR outputDh = dh_prev, outputDc = dc_prev;
+    LstmGradWide::Adapter<DTYPE_W> replay;
+    if constexpr (!std::is_same<DTYPE_W, float>::value) {
+        SetSysWorkspace(workspace);
+        replay.Init(GetUserWorkspace(workspace), tilingData->timeStep, tilingData->batch,
+                    tilingData->inputSize, tilingData->hiddenSize, tilingData->privateBiasComponents,
+                    tilingData->direction, tilingData->gateOrder, &pipe);
+        replay.Prepare(x, w, b, init_h, init_c, dy, dh, dc);
+        x = replay.At(replay.layout.x);
+        w = replay.At(replay.layout.w);
+        b = replay.At(replay.layout.bias);
+        init_h = replay.At(replay.layout.initH);
+        init_c = replay.At(replay.layout.initC);
+        dy = replay.At(replay.layout.dy);
+        dh = replay.At(replay.layout.dh);
+        dc = replay.At(replay.layout.dc);
+        i = replay.Plane(0);
+        j = replay.Plane(1);
+        f = replay.Plane(2);
+        o = replay.Plane(3);
+        tanhct = replay.Plane(4);
+        c = replay.Plane(5);
+        h = replay.Plane(6);
+        y = h;
+        dx = replay.At(replay.layout.dx);
+        dw = replay.At(replay.layout.dw);
+        db = replay.At(replay.layout.db);
+        dh_prev = replay.At(replay.layout.dhPrev);
+        dc_prev = replay.At(replay.layout.dcPrev);
+        workspace = replay.At(replay.layout.legacy);
+    }
     if (TILING_KEY_IS(0)) {
         GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_CFG, false, false);
     } else if (TILING_KEY_IS(1)) {
@@ -97,6 +129,9 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
         GENERAL_OP_IMPL(RNNGrad, float, MM_CFG, MM_HUGE_CFG, true, true);
     } else if (TILING_KEY_IS(1111)) {
         GENERAL_OP_IMPL(RNNGrad, float, MM_HUGE_CFG, MM_HUGE_CFG, true, true);
+    }
+    if constexpr (!std::is_same<DTYPE_W, float>::value) {
+        replay.Finish(outputDx, outputDw, outputDb, outputDh, outputDc);
     }
 
 #ifdef __CCE_KT_TEST__

@@ -8,6 +8,9 @@
 #include "tiling_case_executor.h"
 #include "../../../op_host/single_layer_lstm_grad_tiling_arch35.h"
 #include "../../../op_kernel/arch35/single_layer_lstm_grad_regbase_tiling_data.h"
+#include "../../../op_kernel/arch35/single_layer_lstm_grad_wide_workspace.h"
+#include "../../../op_host/single_layer_lstm_grad_tiling.h"
+#include <limits>
 
 // Exercise the production small-path planner without invoking the legacy path.
 // A declined plan is exposed as failure only by this test registration.
@@ -134,6 +137,68 @@ TEST_P(SingleLayerLstmGradRegbaseNarrow, declines_wrong_weight_shape)
 }
 INSTANTIATE_TEST_SUITE_P(MixedWidth, SingleLayerLstmGradRegbaseNarrow,
                         testing::Values(ge::DT_FLOAT16, ge::DT_BF16));
+
+TEST(SingleLayerLstmGradWide, private_regions_are_aligned_and_disjoint)
+{
+    for (int64_t hidden : {17, 2048, 4096, 8192}) {
+        for (int64_t parts : {0, 1, 2}) {
+            LstmGradWide::Workspace plan;
+            ASSERT_TRUE(plan.Fill(3, 5, 33, hidden, parts));
+            const uint64_t offsets[] = {plan.x, plan.w, plan.bias, plan.initH, plan.initC,
+                plan.dy, plan.dh, plan.dc, plan.cache, plan.dx, plan.dw, plan.db,
+                plan.dhPrev, plan.dcPrev, plan.legacy, plan.bytes};
+            const uint64_t counts[] = {plan.inputElements, plan.weightElements,
+                uint64_t{4} * hidden * parts, plan.stateElements, plan.stateElements,
+                plan.planeElements, plan.stateElements, plan.stateElements,
+                7 * plan.planeElements, plan.inputElements, plan.weightElements,
+                uint64_t{4} * hidden, plan.stateElements, plan.stateElements,
+                uint64_t{15} * 4 * hidden + uint64_t{20} * (33 + hidden)};
+            for (size_t n = 0; n < 15; ++n) {
+                EXPECT_EQ(offsets[n] % LstmGradWide::Workspace::ALIGN, 0U);
+                EXPECT_GE(offsets[n + 1] - offsets[n], counts[n] * sizeof(float));
+            }
+        }
+    }
+}
+
+TEST(SingleLayerLstmGradWide, rejects_invalid_or_overflowing_private_shapes)
+{
+    LstmGradWide::Workspace plan;
+    EXPECT_FALSE(plan.Fill(0, 2, 8192, 8192, 2));
+    EXPECT_FALSE(plan.Fill(1, 2, -1, 8192, 2));
+    EXPECT_FALSE(plan.Fill(1, 2, 8192, 8192, 3));
+    EXPECT_FALSE(plan.Fill(std::numeric_limits<int64_t>::max(), 2, 8192, 8192, 2));
+    EXPECT_FALSE(plan.Fill(1, 2, std::numeric_limits<int64_t>::max(), 8192, 2));
+    EXPECT_FALSE(plan.Fill(1, 2, 8192, std::numeric_limits<int64_t>::max(), 2));
+}
+
+TEST(SingleLayerLstmGradWide, large_narrow_plan_uses_private_fp32_workspace)
+{
+    for (int64_t hidden : {4096, 8192}) {
+        optiling::SingleLayerLstmGradPlanRequest request;
+        request.timeStep = 1;
+        request.batch = 2;
+        request.inputSize = 8192;
+        request.hiddenSize = hidden;
+        request.isBias = 1;
+        request.biasComponents = 2;
+        request.elemBytes = 2;
+        request.aicCoreNum = 36;
+        request.ubSizePlatForm = 248 * 1024;
+        request.sysWorkspaceSize = 4096;
+        request.isRegbase = true;
+        alignas(8) uint8_t data[4096]{};
+        optiling::SingleLayerLstmGradPlanResult result;
+        ASSERT_EQ(optiling::PlanSingleLayerLstmGrad(request, data, sizeof(data), result), ge::GRAPH_SUCCESS);
+        LstmGradWide::Workspace layout;
+        ASSERT_TRUE(layout.Fill(1, 2, 8192, hidden, 2));
+        EXPECT_EQ(result.workspaceSize, layout.bytes + request.sysWorkspaceSize);
+        EXPECT_EQ(result.blockDim, 8);
+        EXPECT_NE(result.tilingKey, 20000);
+        request.isSeqLength = 1;
+        EXPECT_NE(optiling::PlanSingleLayerLstmGrad(request, data, sizeof(data), result), ge::GRAPH_SUCCESS);
+    }
+}
 
 class SingleLayerLstmGradZeroFeatures : public testing::TestWithParam<ge::DataType> {};
 TEST_P(SingleLayerLstmGradZeroFeatures, recurrent_only_plan)
