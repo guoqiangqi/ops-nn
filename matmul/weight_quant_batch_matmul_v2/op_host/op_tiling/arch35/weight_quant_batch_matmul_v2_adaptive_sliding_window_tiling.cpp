@@ -11,7 +11,7 @@
 /*!
  * \file weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.cpp
  * \brief tilingData 计算逻辑与 weight_quant_batch_matmul_v2_asw_cmct_tiling.cpp 一致，
- *        输出仍为 WeightQuantBatchMatmulV2ASWTilingDataParams（供 ASW kernel 使用）
+ *        输出为平铺的 WeightQuantBatchMatmulV2ASWCustomTilingDataParams（供 ASW kernel 使用）
  */
 
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
@@ -133,7 +133,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::InstantiateTilingData()
     if (tilingData_ == nullptr) {
         try {
             // make_unique不会返回空指针，只会返回异常，无需在后面加空指针校验
-            tilingData_ = std::make_unique<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams>();
+            tilingData_ = std::make_unique<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams>();
         } catch (std::bad_alloc&) {
             OP_LOGE(opName_, "tiling data memory allocation failed");
             return ge::GRAPH_FAILED;
@@ -633,7 +633,6 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
 
 void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 {
-    tilingData_->hasBias = matmulInfoPtr_->hasBias;
     tilingData_->mTailTile = adaptiveWin_.mTailTile;
     tilingData_->nTailTile = adaptiveWin_.nTailTile;
     tilingData_->shiftValue = shiftValue_;
@@ -643,22 +642,20 @@ void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 
 void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
 {
-    tilingData_->params.batchA1 = matmulInfoPtr_->batchX0;
-    tilingData_->params.batchA2 = matmulInfoPtr_->batchX1;
-    tilingData_->params.batchA3 = matmulInfoPtr_->batchX2;
-    tilingData_->params.batchA4 = matmulInfoPtr_->batchX3;
-    tilingData_->params.batchA = matmulInfoPtr_->batchX;
-    tilingData_->params.batchB1 = matmulInfoPtr_->batchWeight0;
-    tilingData_->params.batchB2 = matmulInfoPtr_->batchWeight1;
-    tilingData_->params.batchB3 = matmulInfoPtr_->batchWeight2;
-    tilingData_->params.batchB4 = matmulInfoPtr_->batchWeight3;
-    tilingData_->params.batchB = matmulInfoPtr_->batchWeight;
-    tilingData_->params.batchC1 = matmulInfoPtr_->batchY0;
-    tilingData_->params.batchC2 = matmulInfoPtr_->batchY1;
-    tilingData_->params.batchC3 = matmulInfoPtr_->batchY2;
-    tilingData_->params.batchC4 = matmulInfoPtr_->batchY3;
-    tilingData_->params.batchC = matmulInfoPtr_->batchY;
-    tilingData_->params.biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
+    tilingData_->batchA1 = matmulInfoPtr_->batchX0;
+    tilingData_->batchA2 = matmulInfoPtr_->batchX1;
+    tilingData_->batchA3 = matmulInfoPtr_->batchX2;
+    tilingData_->batchA4 = matmulInfoPtr_->batchX3;
+    tilingData_->batchB1 = matmulInfoPtr_->batchWeight0;
+    tilingData_->batchB2 = matmulInfoPtr_->batchWeight1;
+    tilingData_->batchB3 = matmulInfoPtr_->batchWeight2;
+    tilingData_->batchB4 = matmulInfoPtr_->batchWeight3;
+    tilingData_->batchC1 = matmulInfoPtr_->batchY0;
+    tilingData_->batchC2 = matmulInfoPtr_->batchY1;
+    tilingData_->batchC3 = matmulInfoPtr_->batchY2;
+    tilingData_->batchC4 = matmulInfoPtr_->batchY3;
+    tilingData_->batchC = matmulInfoPtr_->batchY;
+    tilingData_->biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
 }
 
 // 以 JSON 格式打印 tilingData 全部字段，便于定位 tiling 问题
@@ -667,86 +664,34 @@ void WeightQuantBatchMatmulV2TilingASW::PrintTilingData() const
     if (tilingData_ == nullptr) {
         return;
     }
-    const auto& mm = tilingData_->matmulTiling;
-    const auto& p = tilingData_->params;
+    const auto& t = *tilingData_;
     std::ostringstream oss;
-    oss << "{\"hasBias\":" << tilingData_->hasBias << ",\"mTailTile\":" << tilingData_->mTailTile
-        << ",\"nTailTile\":" << tilingData_->nTailTile
-        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(tilingData_->l2CacheDisable)
-        << ",\"shiftValue\":" << tilingData_->shiftValue << ",\"matmulTiling\":{\"usedCoreNum\":" << mm.usedCoreNum
-        << ",\"M\":" << mm.M << ",\"N\":" << mm.N << ",\"Ka\":" << mm.Ka << ",\"Kb\":" << mm.Kb
-        << ",\"singleCoreM\":" << mm.singleCoreM << ",\"singleCoreN\":" << mm.singleCoreN
-        << ",\"singleCoreK\":" << mm.singleCoreK << ",\"baseM\":" << mm.baseM << ",\"baseN\":" << mm.baseN
-        << ",\"baseK\":" << mm.baseK << ",\"depthA1\":" << mm.depthA1 << ",\"depthB1\":" << mm.depthB1
-        << ",\"stepM\":" << mm.stepM << ",\"stepN\":" << mm.stepN << ",\"isBias\":" << mm.isBias
-        << ",\"transLength\":" << mm.transLength << ",\"iterateOrder\":" << mm.iterateOrder
-        << ",\"shareMode\":" << mm.shareMode << ",\"shareL1Size\":" << mm.shareL1Size
-        << ",\"shareL0CSize\":" << mm.shareL0CSize << ",\"shareUbSize\":" << mm.shareUbSize
-        << ",\"batchM\":" << mm.batchM << ",\"batchN\":" << mm.batchN << ",\"singleBatchM\":" << mm.singleBatchM
-        << ",\"singleBatchN\":" << mm.singleBatchN << ",\"stepKa\":" << mm.stepKa << ",\"stepKb\":" << mm.stepKb
-        << ",\"depthAL1CacheUB\":" << mm.depthAL1CacheUB << ",\"depthBL1CacheUB\":" << mm.depthBL1CacheUB
-        << ",\"dbL0A\":" << mm.dbL0A << ",\"dbL0B\":" << mm.dbL0B << ",\"dbL0C\":" << mm.dbL0C
-        << ",\"ALayoutInfoB\":" << mm.ALayoutInfoB << ",\"ALayoutInfoS\":" << mm.ALayoutInfoS
-        << ",\"ALayoutInfoN\":" << mm.ALayoutInfoN << ",\"ALayoutInfoG\":" << mm.ALayoutInfoG
-        << ",\"ALayoutInfoD\":" << mm.ALayoutInfoD << ",\"BLayoutInfoB\":" << mm.BLayoutInfoB
-        << ",\"BLayoutInfoS\":" << mm.BLayoutInfoS << ",\"BLayoutInfoN\":" << mm.BLayoutInfoN
-        << ",\"BLayoutInfoG\":" << mm.BLayoutInfoG << ",\"BLayoutInfoD\":" << mm.BLayoutInfoD
-        << ",\"CLayoutInfoB\":" << mm.CLayoutInfoB << ",\"CLayoutInfoS1\":" << mm.CLayoutInfoS1
-        << ",\"CLayoutInfoN\":" << mm.CLayoutInfoN << ",\"CLayoutInfoG\":" << mm.CLayoutInfoG
-        << ",\"CLayoutInfoS2\":" << mm.CLayoutInfoS2 << ",\"BatchNum\":" << mm.BatchNum
-        << ",\"mxTypePara\":" << mm.mxTypePara << "},\"params\":{\"batchA\":" << p.batchA
-        << ",\"batchB\":" << p.batchB << ",\"batchC\":" << p.batchC << ",\"batchA1\":" << p.batchA1
-        << ",\"batchA2\":" << p.batchA2 << ",\"batchA3\":" << p.batchA3 << ",\"batchA4\":" << p.batchA4
-        << ",\"batchB1\":" << p.batchB1 << ",\"batchB2\":" << p.batchB2 << ",\"batchB3\":" << p.batchB3
-        << ",\"batchB4\":" << p.batchB4 << ",\"batchC1\":" << p.batchC1 << ",\"batchC2\":" << p.batchC2
-        << ",\"batchC3\":" << p.batchC3 << ",\"batchC4\":" << p.batchC4
-        << ",\"biasWithBatch\":" << p.biasWithBatch << "}}";
+    oss << "{\"mTailTile\":" << t.mTailTile << ",\"nTailTile\":" << t.nTailTile << ",\"shiftValue\":" << t.shiftValue
+        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(t.l2CacheDisable) << ",\"usedCoreNum\":" << t.usedCoreNum
+        << ",\"M\":" << t.M << ",\"N\":" << t.N << ",\"Ka\":" << t.Ka << ",\"Kb\":" << t.Kb << ",\"baseM\":" << t.baseM
+        << ",\"baseN\":" << t.baseN << ",\"baseK\":" << t.baseK << ",\"stepKa\":" << t.stepKa
+        << ",\"stepKb\":" << t.stepKb << ",\"isBias\":" << t.isBias << ",\"batchC\":" << t.batchC
+        << ",\"batchA1\":" << t.batchA1 << ",\"batchA2\":" << t.batchA2 << ",\"batchA3\":" << t.batchA3
+        << ",\"batchA4\":" << t.batchA4 << ",\"batchB1\":" << t.batchB1 << ",\"batchB2\":" << t.batchB2
+        << ",\"batchB3\":" << t.batchB3 << ",\"batchB4\":" << t.batchB4 << ",\"batchC1\":" << t.batchC1
+        << ",\"batchC2\":" << t.batchC2 << ",\"batchC3\":" << t.batchC3 << ",\"batchC4\":" << t.batchC4
+        << ",\"biasWithBatch\":" << t.biasWithBatch << "}";
     OP_LOGD(opName_, "ASW tiling data: %s", oss.str().c_str());
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
 {
-    tilingData_->matmulTiling.M = matmulInfoPtr_->mSize;
-    tilingData_->matmulTiling.N = matmulInfoPtr_->nSize;
-    tilingData_->matmulTiling.Ka = matmulInfoPtr_->kSize;
-    tilingData_->matmulTiling.Kb = matmulInfoPtr_->kSize;
-    tilingData_->matmulTiling.usedCoreNum = basicTiling_.usedCoreNum;
-    tilingData_->matmulTiling.singleCoreM = basicTiling_.singleCoreM;
-    tilingData_->matmulTiling.singleCoreN = basicTiling_.singleCoreN;
-    tilingData_->matmulTiling.singleCoreK = basicTiling_.singleCoreK;
-    tilingData_->matmulTiling.baseM = basicTiling_.baseM;
-    tilingData_->matmulTiling.baseN = basicTiling_.baseN;
-    tilingData_->matmulTiling.baseK = basicTiling_.baseK;
-    tilingData_->matmulTiling.depthA1 = basicTiling_.depthA1;
-    tilingData_->matmulTiling.depthB1 = basicTiling_.depthB1;
-    tilingData_->matmulTiling.stepM = basicTiling_.stepM;
-    tilingData_->matmulTiling.stepN = basicTiling_.stepN;
-    tilingData_->matmulTiling.stepKa = basicTiling_.stepKa;
-    tilingData_->matmulTiling.stepKb = basicTiling_.stepKb;
-    tilingData_->matmulTiling.isBias = matmulInfoPtr_->hasBias;
-    tilingData_->matmulTiling.iterateOrder = basicTiling_.iterateOrder;
-    tilingData_->matmulTiling.dbL0A = 2; // db switch, 1: off, 2: on
-    tilingData_->matmulTiling.dbL0B = 2; // db switch, 1: off, 2: on
-    tilingData_->matmulTiling.dbL0C = basicTiling_.dbL0c;
-    if (basicTiling_.iterBatch > 0U) {
-        // additional tiling for bmm
-        tilingData_->matmulTiling.BatchNum = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.ALayoutInfoB = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.ALayoutInfoS = basicTiling_.singleCoreM;
-        tilingData_->matmulTiling.ALayoutInfoN = 1;
-        tilingData_->matmulTiling.ALayoutInfoG = 1;
-        tilingData_->matmulTiling.ALayoutInfoD = basicTiling_.singleCoreK;
-        tilingData_->matmulTiling.BLayoutInfoB = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.BLayoutInfoS = basicTiling_.singleCoreN;
-        tilingData_->matmulTiling.BLayoutInfoN = 1;
-        tilingData_->matmulTiling.BLayoutInfoG = 1;
-        tilingData_->matmulTiling.BLayoutInfoD = basicTiling_.singleCoreK;
-        tilingData_->matmulTiling.CLayoutInfoB = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.CLayoutInfoS1 = basicTiling_.singleCoreM;
-        tilingData_->matmulTiling.CLayoutInfoN = 1;
-        tilingData_->matmulTiling.CLayoutInfoG = 1;
-        tilingData_->matmulTiling.CLayoutInfoS2 = basicTiling_.singleCoreN;
-    }
+    tilingData_->M = matmulInfoPtr_->mSize;
+    tilingData_->N = matmulInfoPtr_->nSize;
+    tilingData_->Ka = matmulInfoPtr_->kSize;
+    tilingData_->Kb = matmulInfoPtr_->kSize;
+    tilingData_->usedCoreNum = basicTiling_.usedCoreNum;
+    tilingData_->baseM = basicTiling_.baseM;
+    tilingData_->baseN = basicTiling_.baseN;
+    tilingData_->baseK = basicTiling_.baseK;
+    tilingData_->stepKa = basicTiling_.stepKa;
+    tilingData_->stepKb = basicTiling_.stepKb;
+    tilingData_->isBias = matmulInfoPtr_->hasBias;
     return ge::GRAPH_SUCCESS;
 }
 
