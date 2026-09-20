@@ -21,7 +21,6 @@
 #define MAX_POOL3D_GRAD_NDHWC_IMPL_GATHER_H
 
 #include "max_pool3d_grad_ndhwc_small_kernel.h"
-#include "max_pool3d_grad_ndhwc_impl_debug.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
 
@@ -93,18 +92,9 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
         }
 
         // === Forward: input → Gather/BigC → argmax ===
-        bool isDbgTile = (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 && hAxisIndex_ == 2 &&
-                          wAxisIndex_ == 0);
         ForwardScalarCompute();
-        if (isDbgTile) {
-            DebugPrintScalar(loopNum); // 调试：标量全打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
-        }
         ForwardCopyIn();
         Forward();
-
-        if (isDbgTile) {
-            DebugPrintArgmax(loopNum); // 调试：正反向之间 argmax 全量 + 真实坐标
-        }
 
         // === Backward: grad → Scatter → output ===
         Base::CopyInGrad();
