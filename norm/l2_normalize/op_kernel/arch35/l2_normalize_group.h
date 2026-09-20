@@ -424,8 +424,9 @@ __aicore__ inline void L2NormalizeGroupKernel<DType>::Phase2Process()
                 Base::postReduceResult_.template Get<float>().GetPhyAddr());
             const uint16_t repeatTime = static_cast<uint16_t>(
                 CeilDivU32(static_cast<uint32_t>(aLenUb), static_cast<uint32_t>(REP_F32_U16)));
-            asc_vf_call<PostElewiseVfImpl>(rootPtr, denomPtr, static_cast<uint32_t>(aLenUb), Base::td_->eps,
-                                           repeatTime);
+            constexpr bool kFp16Prec = !AscendC::IsSameType<DType, float>::value;
+            asc_vf_call<PostElewiseVfImpl<kFp16Prec>>(rootPtr, denomPtr, static_cast<uint32_t>(aLenUb), Base::td_->eps,
+                                                      repeatTime);
         }
 
         // 2d) S2d: denom 中转写 workspace denom 区本核槽位（denom 区起点 = rGroupCnt × aTotal）：
@@ -514,19 +515,35 @@ __aicore__ inline void L2NormalizeGroupKernel<DType>::Phase3Process()
 
     // ── 2) R 切分独立现算（G9；Phase 1 的 rUbFactor 仅服务 reduce，不约束除法遍）──
     const int64_t lastASize = Base::td_->axisShape[Base::LastAAxis()];
-    const int64_t subMaxLane = MinI64(lastASize, slotStride); // 单段 A 宽上界
+    const int64_t lastR = Base::LastRAxis();
+    const bool splitIsLastR = Base::td_->rSplitIdx == lastR;
+    int64_t subMaxLane = MinI64(lastASize, slotStride); // 单段 A 宽上界
+    // 段宽还须受 B0/B1/B2 tile 预算约束：单段 [subMaxLane × 最小 R bundle] 须装进 preInElems，
+    // 否则 budget3=0 → rUbFactorP3=0 → rChunkCntP3 除零（Phase 3 整体退化）。
+    // 最小 R bundle：splitIsLastR 时 chunk 轴即 UB 最内层、须 ≥ bsElem；否则内层 R 整根
+    // （innerRProdAlign 已含 lastR 的 CeilAlign，32B 对齐构造性成立）。
+    const int64_t minBundle = splitIsLastR ? bsElem : Base::td_->innerRProdAlign;
+    const int64_t laneCap = preInElems / minBundle; // ≥ 1（preBufSize ≥ aUnit×rPadded ≥ minBundle）
+    if (Base::isTailR_) {
+        subMaxLane = MinI64(subMaxLane, (laneCap > 1) ? laneCap : 1);
+    } else {
+        // tail-A 段宽按 bsElem padded 后生效，须 CeilAlign(subMaxLane, bsElem) ≤ laneCap
+        const int64_t capA = (laneCap / bsElem) * bsElem;
+        subMaxLane = MinI64(subMaxLane, (capA > 1) ? capA : 1);
+    }
     const int64_t laneBudget = Base::isTailR_ ? subMaxLane :
                                                 CeilAlignI64(subMaxLane, bsElem);   // tail-A 段内层 padded 口径
     const int64_t budget3 = preInElems / (laneBudget * Base::td_->innerRProdAlign); // B2（fp32）binding 预算
     const int64_t rAxisSize = Base::td_->axisShape[Base::td_->rSplitIdx];
     int64_t rUbFactorP3 = MinI64(budget3, rAxisSize);
-    if (Base::isTailR_) { // R bundle 内层（tail-R）须 bsElem 对齐（G9）
+    if (Base::isTailR_ && splitIsLastR) { // chunk 轴即 UB 最内层（G9 对齐纪律；与 host isBurstTailR 同口径）
         if (rUbFactorP3 == rAxisSize && rAxisSize % bsElem != 0) {
             rUbFactorP3 = (budget3 / bsElem) * bsElem; // 整轴全载但非对齐 → 退回多 chunk
         } else if (rUbFactorP3 < rAxisSize) {
             rUbFactorP3 = (rUbFactorP3 / bsElem) * bsElem; // 多 chunk 对齐（构造性 ≥ bsElem）
         }
-    } // tail-A：R bundle 外层，无对齐要求
+    } // tail-R 且 rSplitIdx!=lastR：chunk 轴非 UB 最内层，rBundleP3×4B 已由 innerRProdAlign 保证 32B
+      // 对齐，无须对 rUbFactorP3 施加 bsElem 对齐（强加会把 budget3<bsElem 的形态对齐成 0 → 除零）
     const int64_t rBundleP3 = rUbFactorP3 * Base::td_->innerRProdAlign; // tile R-lane 宽（全 chunk 统一）
     int64_t rChunkCntP3 = CeilDivI64(rAxisSize, rUbFactorP3);
     for (int32_t i = Base::td_->rSplitIdx - AXIS_INTERVAL; i >= 1; i -= AXIS_INTERVAL) {
@@ -632,7 +649,8 @@ __aicore__ inline void L2NormalizeGroupKernel<DType>::Phase3Process()
                         pendingM3V = false;
                     } // 全局首个 DivCast 无 WAR（B1 上一访问为 Phase 2 V 读）
                     // S10+S11: y = x / denom_bcast（fp16: Cast↑+Div+Cast↓ 一条 VF；fp32: Div 链长 1）→ B1
-                    asc_vf_call<DivCastVfImpl<DType>>(xPtr, bcastPtr, yPtr, totalElems, repTime);
+                    constexpr bool kFp16PrecG = !AscendC::IsSameType<DType, float>::value;
+                    asc_vf_call<DivCastVfImpl<DType, kFp16PrecG>>(xPtr, bcastPtr, yPtr, totalElems, repTime);
                     SetFlag<HardEvent::V_MTE3>(Base::evVtoMTE3_);
                     WaitFlag<HardEvent::V_MTE3>(Base::evVtoMTE3_);         // B1: V 写 → MTE3 读
                     DoCopyOutTileP3(seg, rOff, rLen, rUbFactorP3, yLocal); // S12: y → GM（段，§5.4）

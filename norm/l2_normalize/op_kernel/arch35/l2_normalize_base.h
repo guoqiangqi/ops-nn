@@ -27,7 +27,7 @@
 //
 // Buffer（全部 TBuf 深度 1，VECCALC，禁 TQue）：
 //   B0 preInBuf(D_T) / B1 preReduceResult(fp32, 除法遍复用为 y) /
-//   B2 preReduceResultTail(fp32, sharedTmp/denom_bcast) / B3 postReduceResult(denom) /
+//   B2 preReduceResultTail(fp32, denom_bcast) / B3 postReduceResult(denom) /
 //   cacheBuf(16KB 二分缓存树)。
 //
 // group 模板（TPL_SEL_2）继承本类复用全部 VF/子步骤。
@@ -69,6 +69,15 @@ constexpr AscendC::Reg::CastTrait CAST_TRAIT_TO_FP32{AscendC::Reg::RegLayout::ZE
 constexpr AscendC::Reg::CastTrait CAST_TRAIT_FROM_FP32_FP16{
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
+
+// fp16 路径高精度模式（设计文档 §7「精度处理」认可的备选：ST 实测超差时切 0-ULP，不换数据流）：
+//   Div/Sqrt 默认 INTRINSIC 非 IEEE 正确舍入（最大 1 ULP），在 fp16 subnormal 输出区间
+//   （|y| < 6.1e-5）1 ULP 位差即被 stat_rel_err mare 放大成超差；切 PRECISION_0ULP_FTZ_FALSE
+//   （IEEE 754 正确舍入，与 golden numpy fp32 div/sqrt 逐位一致）。
+constexpr AscendC::Reg::DivSpecificMode DIV_MODE_0ULP{AscendC::Reg::MaskMergeMode::ZEROING, true,
+                                                      AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+constexpr AscendC::Reg::SqrtSpecificMode SQRT_MODE_0ULP{AscendC::Reg::MaskMergeMode::ZEROING, true,
+                                                        AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 // ─── 整数对齐辅助（kernel 侧无 Ops::Base，逐条内联展开）───
 __aicore__ inline uint32_t CeilDivU32(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
@@ -206,7 +215,121 @@ __simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* cacheBuf, uint32_t laneN
     }
 }
 
+// ═══ fp16 精确求和 VF 链（补偿求和，误差 O(N·ε²)，等效 golden 的 fp64 累加单次舍回；
+//     详见 DoOneAChunk fp16 分支注释）═══
+
+// 连续 fp32 区域清零（(s,c) 累加器初始化 / E 数组初始化；mask 按余量精确截断，不越界）
+// ⚠ UpdateMask(uint32_t&) 引用语义会消耗入参（POST_UPDATE 自减 64），必须传独立左值
+__simd_vf__ inline void ZeroRegionVfImpl(__ubuf__ float* base, uint32_t totalElems, uint16_t repCnt)
+{
+    AscendC::Reg::RegTensor<float> idReg;
+    AscendC::Reg::Duplicate(idReg, PAD_CLEAR_VALUE);
+    AscendC::Reg::MaskReg mask;
+    for (uint16_t i = 0; i < repCnt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
+        uint32_t remaining = totalElems - static_cast<uint32_t>(off);
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::StoreAlign(base + off, idReg, mask);
+    }
+}
+
+// tail-A 行式 Kahan：tile [rowCnt][laneStride]（R 外 / A 内，dense），逐行把 x² 行切片
+// 补偿并入 (s, c)。按 64-lane rep 分组，(s, c) 常驻寄存器跨行累加，rep 首尾经 UB 续算
+// （跨 rLoop 持久）。pad 行/巷已被 Clear*Vf 清零（0 为补偿求和精确单位元）。
+// 补偿步为 Neumaier（顺序无关）：x² 恒非负 ⇒ p > s 即 |p|>|s|，逐 lane 选正序 Fast2Sum
+// 残差——经典 Kahan 的 Fast2Sum(s, y) 在 |y|>|s| 时 (t-s) 非 Sterbenz 区间、残差丢失，
+// 真机实测致 s 偏 1 ULP → fp16 次正规输出翻转（FR-P1-002 残差形态）。
+__simd_vf__ inline void KahanRowsVfImpl(__ubuf__ float* tile, __ubuf__ float* sPtr, __ubuf__ float* cPtr,
+                                        uint16_t rowCnt, uint32_t laneStride, uint32_t laneN, uint16_t repCnt)
+{
+    AscendC::Reg::RegTensor<float> sReg, cReg, vReg, tReg, ebReg, esReg, errReg;
+    AscendC::Reg::MaskReg mask, pgt;
+    for (uint16_t rep = 0; rep < repCnt; ++rep) {
+        int32_t repOff = static_cast<int32_t>(rep) * static_cast<int32_t>(REP_F32);
+        uint32_t remaining = laneN - static_cast<uint32_t>(repOff);
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign(sReg, sPtr + repOff);
+        AscendC::Reg::LoadAlign(cReg, cPtr + repOff);
+        for (uint16_t r = 0; r < rowCnt; ++r) {
+            int32_t off = static_cast<int32_t>(r) * static_cast<int32_t>(laneStride) + repOff;
+            AscendC::Reg::LoadAlign(vReg, tile + off);
+            AscendC::Reg::Add(tReg, sReg, vReg, mask);   // t = s + p
+            AscendC::Reg::Sub(ebReg, vReg, tReg, mask);  // (p - t)
+            AscendC::Reg::Add(ebReg, ebReg, sReg, mask); // eBig = (p - t) + s（|p|≥|s| 精确）
+            AscendC::Reg::Sub(esReg, sReg, tReg, mask);  // (s - t)
+            AscendC::Reg::Add(esReg, esReg, vReg, mask); // eSml = (s - t) + p（|s|>|p| 精确）
+            AscendC::Reg::Compare<float, AscendC::CMPMODE::GT>(pgt, vReg, sReg, mask); // 非负域：p>s ⟺ |p|>|s|
+            AscendC::Reg::Select<float>(errReg, ebReg, esReg, pgt);
+            AscendC::Reg::Add(cReg, cReg, errReg, mask); // c += err
+            AscendC::Reg::Move(sReg, tReg);              // s = t
+        }
+        AscendC::Reg::StoreAlign(sPtr + repOff, sReg, mask);
+        AscendC::Reg::StoreAlign(cPtr + repOff, cReg, mask);
+    }
+}
+
+// tail-R 逐巷补偿求和（gather 馈送）：tile [laneA][rPadded]（A 外 / R 内）。R 内层使
+// A 向量化的连续 Load 不可达（行切片按 rPadded 跨步、且尾块 lane 基址 4B 粒度非
+// 32B 对齐，真机 aivec errcode 340），改用 Reg::Gather（vgather2，u32 逐 lane 索引、
+// 4B 粒度，CANN cumsum 转置同款原语）按行距取同一 R 巷的 64 个 A 值：
+//   p[i] = T[(a0 + i) × rPadded + rLane]
+// 再做与 KahanRowsVfImpl 完全同构的 Neumaier 补偿步并入 (s, c)（A 向量化、跨 rLoop 持久；
+// 顺序无关补偿，见 KahanRowsVfImpl 注释）。pad 行/巷已被 Clear*Vf 清零（0 为精确单位元）；
+// 对齐纪律：LoadAlign/StoreAlign 基址均为 64-lane 倍（sPtr/cPtr + repOff），gather 基址
+// tPtr 对齐、偏移全部在索引内。
+__simd_vf__ inline void KahanMergeRowsGatherVfImpl(__ubuf__ float* tPtr, __ubuf__ float* sPtr, __ubuf__ float* cPtr,
+                                                   uint32_t rPadded, uint32_t laneN, uint16_t repCnt)
+{
+    AscendC::Reg::RegTensor<float> sReg, cReg, pReg, tReg, ebReg, esReg, errReg;
+    AscendC::Reg::RegTensor<uint32_t> idxMul, idx;
+    AscendC::Reg::MaskReg mask, pgt;
+    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::Arange(reinterpret_cast<AscendC::Reg::RegTensor<int32_t>&>(idxMul), static_cast<int32_t>(0));
+    AscendC::Reg::Muls(idxMul, idxMul, rPadded, allMask); // idxMul[i] = i × rPadded（行距）
+    for (uint16_t rep = 0; rep < repCnt; ++rep) {
+        int32_t repOff = static_cast<int32_t>(rep) * static_cast<int32_t>(REP_F32);
+        uint32_t remaining = laneN - static_cast<uint32_t>(repOff);
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign(sReg, sPtr + repOff);
+        AscendC::Reg::LoadAlign(cReg, cPtr + repOff);
+        for (uint32_t rLane = 0; rLane < rPadded; ++rLane) {
+            // idx[i] = (repOff + i) × rPadded + rLane；Addend = repOff×rPadded + rLane < 2^31
+            AscendC::Reg::Adds(idx, idxMul, static_cast<uint32_t>(repOff) * rPadded + rLane, mask);
+            AscendC::Reg::Gather(pReg, tPtr, idx, mask); // p[i] = T[行(repOff+i) 的 rLane 巷]
+            AscendC::Reg::Add(tReg, sReg, pReg, mask);   // t = s + p
+            AscendC::Reg::Sub(ebReg, pReg, tReg, mask);  // (p - t)
+            AscendC::Reg::Add(ebReg, ebReg, sReg, mask); // eBig = (p - t) + s（|p|≥|s| 精确）
+            AscendC::Reg::Sub(esReg, sReg, tReg, mask);  // (s - t)
+            AscendC::Reg::Add(esReg, esReg, pReg, mask); // eSml = (s - t) + p（|s|>|p| 精确）
+            AscendC::Reg::Compare<float, AscendC::CMPMODE::GT>(pgt, pReg, sReg, mask); // 非负域：p>s ⟺ |p|>|s|
+            AscendC::Reg::Select<float>(errReg, ebReg, esReg, pgt);
+            AscendC::Reg::Add(cReg, cReg, errReg, mask); // c += err
+            AscendC::Reg::Move(sReg, tReg);              // s = t
+        }
+        AscendC::Reg::StoreAlign(sPtr + repOff, sReg, mask);
+        AscendC::Reg::StoreAlign(cPtr + repOff, cReg, mask);
+    }
+}
+
+// 收尾：s_final = s + c（单次舍入 ⇒ 总和正确舍入值），写回 sPtr 供 PostElewise 消费
+__simd_vf__ inline void FinalizeSumVfImpl(__ubuf__ float* sPtr, __ubuf__ float* cPtr, uint32_t laneN, uint16_t repCnt)
+{
+    AscendC::Reg::RegTensor<float> sReg, cReg;
+    AscendC::Reg::MaskReg mask;
+    for (uint16_t i = 0; i < repCnt; ++i) {
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
+        uint32_t remaining = laneN - static_cast<uint32_t>(off);
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign(sReg, sPtr + off);
+        AscendC::Reg::LoadAlign(cReg, cPtr + off);
+        AscendC::Reg::Add(sReg, sReg, cReg, mask);
+        AscendC::Reg::StoreAlign(sPtr + off, sReg, mask);
+    }
+}
+
 // S6+S7 PostElewise：Maxs(eps) + Sqrt 同一 VF（全 fp32 域；eps 钳在平方和上，§9.6）
+// HiPrec：fp16 路径切 0-ULP Sqrt（IEEE 正确舍入，见 DIV_MODE_0ULP 注释）。
+template <bool HiPrecSqrt>
 __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ float* denomPtr, uint32_t laneN, float eps,
                                           uint16_t repeatTime)
 {
@@ -222,7 +345,11 @@ __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ floa
         // eps may be zero or negative per the public contract. Since s is a square sum, max(s, eps) remains
         // nonnegative (apart from IEEE NaN propagation); an all-zero slice with eps <= 0 intentionally yields
         // a zero denominator, matching canndev semantics.
-        AscendC::Reg::Sqrt(f32Reg, f32Reg, mask); // denom = sqrt(s_clamped)
+        if constexpr (HiPrecSqrt) {
+            AscendC::Reg::Sqrt<float, &SQRT_MODE_0ULP>(f32Reg, f32Reg, mask); // denom = sqrt(s_clamped)
+        } else {
+            AscendC::Reg::Sqrt(f32Reg, f32Reg, mask); // denom = sqrt(s_clamped)
+        }
         AscendC::Reg::StoreAlign(denomPtr + off, f32Reg, mask);
     }
 }
@@ -264,7 +391,8 @@ __simd_vf__ inline void BroadcastDenomTailRVfImpl(__ubuf__ float* denomPtr, __ub
 }
 
 // S10+S11 除法遍：y = x / denom_bcast（+ fp16 扩位/缩位 Cast，§9.7）
-template <typename DType>
+// HiPrec：fp16 路径 Div 切 0-ULP（IEEE 正确舍入，见 DIV_MODE_0ULP 注释）。
+template <typename DType, bool HiPrecDiv>
 __simd_vf__ inline void DivCastVfImpl(__ubuf__ DType* xPost, __ubuf__ float* denomBcast, __ubuf__ DType* y,
                                       uint32_t totalElems, uint16_t repeatTime)
 {
@@ -285,7 +413,11 @@ __simd_vf__ inline void DivCastVfImpl(__ubuf__ DType* xPost, __ubuf__ float* den
             AscendC::Reg::RegTensor<DType> xB16, yB16;
             AscendC::Reg::LoadAlign<DType, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xB16, xPost + off);
             AscendC::Reg::Cast<float, DType, CAST_TRAIT_TO_FP32>(xReg, xB16, mask); // x 扩位（同 S2）
-            AscendC::Reg::Div(xReg, xReg, dReg, mask);
+            if constexpr (HiPrecDiv) {
+                AscendC::Reg::Div<float, &DIV_MODE_0ULP>(xReg, xReg, dReg, mask); // y = x / denom（0-ULP）
+            } else {
+                AscendC::Reg::Div(xReg, xReg, dReg, mask); // y = x / denom
+            }
             AscendC::Reg::Cast<DType, float, CAST_TRAIT_FROM_FP32_FP16>(yB16, xReg, mask); // y 缩位
             AscendC::Reg::StoreAlign<DType, AscendC::Reg::StoreDist::DIST_PACK_B32>(y + off, yB16, mask);
         }
@@ -366,7 +498,8 @@ protected:
     __aicore__ inline int64_t UnravelRLoop(int64_t rIdx, int64_t rOuterIdx[], int64_t& rChunkIdx, int64_t& rLen) const;
 
     // ─── 主流程 ───
-    __aicore__ inline void DoOneAChunk(int64_t outerGmOff, int64_t aLen); // reduce 遍 S1–S5
+    __aicore__ inline void DoOneAChunk(int64_t outerGmOff, int64_t aLen);          // reduce 遍 S1–S5
+    __aicore__ inline void DoOneAChunkFp16Exact(int64_t outerGmOff, int64_t aLen); // reduce 遍（fp16 补偿求和）
     __aicore__ inline void DividePass(int64_t chunkGmOff, int64_t aLen, bool needCopyInX,
                                       int64_t wsSlotOff); // 除法遍 S8–S12
     __aicore__ inline void PostElewise();                 // S6+S7
@@ -420,7 +553,7 @@ protected:
     // ─── TBuf（深度 1，VECCALC，禁 TQue，§4 Buffer 划分表）───
     AscendC::TBuf<AscendC::TPosition::VECCALC> preInBuf_;            // B0: x tile（D_T 原始位）
     AscendC::TBuf<AscendC::TPosition::VECCALC> preReduceResult_;     // B1: x_square / y
-    AscendC::TBuf<AscendC::TPosition::VECCALC> preReduceResultTail_; // B2: 尾块/sharedTmp/denom_bcast
+    AscendC::TBuf<AscendC::TPosition::VECCALC> preReduceResultTail_; // B2: 尾块/denom_bcast
     AscendC::TBuf<AscendC::TPosition::VECCALC> postReduceResult_;    // B3: denom（A-shaped fp32）
     AscendC::TBuf<AscendC::TPosition::VECCALC> cacheBuf_;            // 二分缓存树（恒 16KB）
 
@@ -653,10 +786,16 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::Process()
 
 // ════════════════════════════════════════════════════════════════════════════
 // reduce 遍（DoOneAChunk，S1–S5，Phase A 主尾配对 + Phase B 单块，§5.3）
+//   fp32：硬件 ReduceSum + 二分缓存树（本实现，精度 O(log·ε)，fp32 容差内充裕）。
+//   fp16：转 DoOneAChunkFp16Exact（补偿求和，见其头注释）。
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType>
 __aicore__ inline void L2NormalizeBaseKernel<DType>::DoOneAChunk(int64_t outerGmOff, int64_t aLen)
 {
+    if constexpr (!AscendC::IsSameType<DType, float>::value) {
+        DoOneAChunkFp16Exact(outerGmOff, aLen);
+        return;
+    }
     auto xLocal = preInBuf_.Get<DType>();
     auto preResLocal = preReduceResult_.Get<float>();
     auto preResTailLocal = preReduceResultTail_.Get<float>();
@@ -730,6 +869,77 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::DoOneAChunk(int64_t outerGm
 }
 
 // ════════════════════════════════════════════════════════════════════════════
+// reduce 遍 fp16 精确求和（DoOneAChunkFp16Exact）
+//   动机：golden（fp64 累加单次舍回）与 fp32 两级树求和存在 O(ε) 位差；fp16 输出落在
+//   subnormal 区间（|y| < 6.1e-5）时，1 个 fp16 subnormal ULP 的相对误差可达 0.5，
+//   stat_rel_err mare 判 FAIL（容差内无法吸收）。须使 fp32 平方和逐位等于
+//   round_fp32(精确和)，下游 0-ULP sqrt/div + CAST_RINT 与 golden 逐位一致。
+//   方案：Kahan 补偿求和（误差 O(N·ε²)）——
+//     tail-A（tile [R][A]，R 外层）：KahanRowsVf 逐行并入 (s, c)（A 向量化）；
+//     tail-R（tile [A][R]，R 内层，连续 Load 跨步不可达且尾块 lane 基址 4B 粒度非
+//     32B 对齐）：KahanMergeRowsGatherVf 以 vgather2 逐 R 巷取 64 个 A 值，做与
+//     tail-A 完全同构的 A 向量化 Kahan 并入 (s, c)。
+//   缓冲：s → cacheBuf[0, laneA)，c → B3（postReduceResult)；cacheBuf 仅用 [0, laneA)。
+//   B0 不参与（x tile 驻留，R 全载单遍除法免二次读）；B2 仅供除法遍 denom_bcast。
+// ════════════════════════════════════════════════════════════════════════════
+template <typename DType>
+__aicore__ inline void L2NormalizeBaseKernel<DType>::DoOneAChunkFp16Exact(int64_t outerGmOff, int64_t aLen)
+{
+    auto xLocal = preInBuf_.Get<DType>();
+    auto preResLocal = preReduceResult_.Get<float>();
+    auto postLocal = postReduceResult_.Get<float>();
+    auto cacheLocal = cacheBuf_.Get<float>();
+    __ubuf__ DType* xPtr = reinterpret_cast<__ubuf__ DType*>(xLocal.GetPhyAddr());
+    __ubuf__ float* preResPtr = reinterpret_cast<__ubuf__ float*>(preResLocal.GetPhyAddr());
+    __ubuf__ float* cPtr = reinterpret_cast<__ubuf__ float*>(postLocal.GetPhyAddr());
+    __ubuf__ float* sPtr = reinterpret_cast<__ubuf__ float*>(cacheLocal.GetPhyAddr());
+
+    const uint32_t laneA = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign);
+    const uint32_t rPadded = static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
+    const uint16_t laneRep = static_cast<uint16_t>(CeilDivU32(laneA, static_cast<uint32_t>(REP_F32_U16)));
+
+    // (s, c) 累加器清零（跨 rLoop 持久；每 aLoop 重置）
+    asc_vf_call<ZeroRegionVfImpl>(sPtr, laneA, laneRep);
+    asc_vf_call<ZeroRegionVfImpl>(cPtr, laneA, laneRep);
+
+    for (int64_t rIdx = 0; rIdx < td_->rLoopCntTotal; ++rIdx) {
+        if (rIdx != 0) {
+            WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_); // B0 WAR：上一轮 CastSquareVf 已读 B0
+        }
+        int64_t rOuterIdx[MAX_PATTERN_RANK] = {0};
+        int64_t rChunkMain = 0;
+        int64_t rLenMain = 0;
+        const int64_t rOffMain = UnravelRLoop(rIdx, rOuterIdx, rChunkMain, rLenMain);
+        DoCopyInTile(outerGmOff + rOffMain, aLen, rLenMain, xLocal); // S1 → B0
+        SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
+        WaitFlag<HardEvent::MTE2_V>(evMTE2toV_); // B0 就绪
+
+        CastSquareVf(xPtr, preResPtr); // S2+S3: x²（Cast↑+Mul）→ B1
+        if (rLenMain < td_->rUbFactor) {
+            ClearChunkExtensionVf(preResPtr, rLenMain); // S3a: ExtensionPad 清零（partial chunk）
+        }
+        if (isTailR_) {
+            ClearInnerBurstTailPadVf(preResPtr, rLenMain); // S3a: BurstPad 清零（tail-R 非对齐）
+        }
+
+        if (isTailR_) {
+            // tail-R：逐 R 巷 gather 取 x²（跨步访问 4B 粒度，vgather2）→ A 向量化 Kahan
+            // 并入 (s, c)（与 tail-A 的 KahanRowsVfImpl 同构；B2 不参与）
+            asc_vf_call<KahanMergeRowsGatherVfImpl>(preResPtr, sPtr, cPtr, rPadded, laneA, laneRep);
+        } else {
+            // tail-A：行式 Kahan 逐行并入 (s, c)（tile [rPadded][laneA] dense，pad 行已清零）
+            asc_vf_call<KahanRowsVfImpl>(preResPtr, sPtr, cPtr, static_cast<uint16_t>(rPadded), laneA, laneA, laneRep);
+        }
+        if (rIdx != td_->rLoopCntTotal - 1) {
+            SetFlag<HardEvent::V_MTE2>(evVtoMTE2_); // 为下一轮 S1 配对（B0 WAR）
+        }
+    }
+
+    // 收尾：s_final = s + c（单次舍入）→ cacheBuf[0, laneA)（PostElewise 的 fp16 树根）
+    asc_vf_call<FinalizeSumVfImpl>(sPtr, cPtr, laneA, laneRep);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
 // 除法遍（DividePass，S8–S12，§5.3）
 //   R 全载单遍 needCopyInX=false（x_tile 驻 B0，仅 j=0 一轮，S9 为 B3→B2 纯 VF 广播）；
 //   R 切分两遍逐 rChunk 循环：S8 x 二次读 + S9 denom 搬入/广播 → S10+S11 DivCastVf
@@ -790,20 +1000,22 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::DividePass(int64_t chunkGmO
 
 // ════════════════════════════════════════════════════════════════════════════
 // PostElewise（S6+S7，§9.6）：cacheBuf 树根 → Maxs(eps)+Sqrt 一条 VF → denom(B3)
+//   fp32：二分树根 [（cacheCount_-1)×levelStride)；fp16：补偿求和结果 cacheBuf[0, laneA)。
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType>
 __aicore__ inline void L2NormalizeBaseKernel<DType>::PostElewise()
 {
+    constexpr bool kFp16Prec = !AscendC::IsSameType<DType, float>::value;
     const uint32_t laneN = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign);
     const uint32_t levelStride = CeilAlignU32(laneN, UB_BLOCK_F32);
-    const int32_t rootOff = static_cast<int32_t>(cacheCount_ - 1) * static_cast<int32_t>(levelStride);
+    const int32_t rootOff = kFp16Prec ? 0 : static_cast<int32_t>(cacheCount_ - 1) * static_cast<int32_t>(levelStride);
 
     __ubuf__ float* rootPtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) + rootOff;
     __ubuf__ float* denomPtr = reinterpret_cast<__ubuf__ float*>(postReduceResult_.Get<float>().GetPhyAddr());
 
     const uint16_t repeatTime = static_cast<uint16_t>(CeilDivU32(laneN, static_cast<uint32_t>(REP_F32_U16)));
 
-    asc_vf_call<PostElewiseVfImpl>(rootPtr, denomPtr, laneN, td_->eps, repeatTime);
+    asc_vf_call<PostElewiseVfImpl<kFp16Prec>>(rootPtr, denomPtr, laneN, td_->eps, repeatTime);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1235,11 +1447,12 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::BroadcastDenomTailRVf(__ubu
 template <typename DType>
 __aicore__ inline void L2NormalizeBaseKernel<DType>::DivCastVf(__ubuf__ DType* xPost, __ubuf__ DType* y)
 {
+    constexpr bool kFp16Prec = !AscendC::IsSameType<DType, float>::value;
     const uint32_t totalElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
                                                       td_->innerRProdAlign);
     const uint16_t repeatTime = static_cast<uint16_t>(CeilDivU32(totalElems, static_cast<uint32_t>(REP_F32_U16)));
     __ubuf__ float* bcastPtr = reinterpret_cast<__ubuf__ float*>(preReduceResultTail_.Get<float>().GetPhyAddr());
-    asc_vf_call<DivCastVfImpl<DType>>(xPost, bcastPtr, y, totalElems, repeatTime);
+    asc_vf_call<DivCastVfImpl<DType, kFp16Prec>>(xPost, bcastPtr, y, totalElems, repeatTime);
 }
 
 } // namespace NsL2Normalize
