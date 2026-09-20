@@ -32,13 +32,12 @@ using namespace ge;
 using namespace ut_util;
 
 namespace {
-constexpr size_t TILING_FIELD_NUM = 6;
+constexpr size_t TILING_FIELD_NUM = 5;
 constexpr size_t IDX_NUM_TOKENS = 0;
 constexpr size_t IDX_TOKENS_PER_CORE = 1;
 constexpr size_t IDX_HEAD_DIM = 2;
-constexpr size_t IDX_SLOT_SIZE = 3;
+constexpr size_t IDX_PACKED_BYTES = 3;
 constexpr size_t IDX_TOKENS_PER_BATCH = 4;
-constexpr size_t IDX_OUTPUT_MODE = 5;
 } // namespace
 
 class TurboQuantCompressLatentTiling : public testing::Test {
@@ -54,7 +53,9 @@ struct TilingResult {
     uint32_t fields[TILING_FIELD_NUM];
 };
 
-static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCount, int64_t outputMode = 0)
+static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCount,
+                              ge::DataType latentDtype = ge::DT_FLOAT,
+                              ge::DataType centroidsDtype = ge::DT_FLOAT)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -97,24 +98,24 @@ static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCo
 
     gert::StorageShape latentShape = {{numTokens, headDim}, {numTokens, headDim}};
     gert::StorageShape centShape = {{centCount}, {centCount}};
-    gert::StorageShape slotShape = {{numTokens, optiling::TqCompressOutputSlotSize(headDim, outputMode)},
-                                    {numTokens, optiling::TqCompressOutputSlotSize(headDim, outputMode)}};
+    gert::StorageShape yShape = {{numTokens, headDim / 2}, {numTokens, headDim / 2}};
+    gert::StorageShape scaleShape = {{numTokens}, {numTokens}};
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     EXPECT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
+                      .NodeIoNum(2, 2)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&latentShape, &centShape})
-                      .OutputShapes({&slotShape})
+                      .OutputShapes({&yShape, &scaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, latentDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, centroidsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"output_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(outputMode)}})
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -147,8 +148,7 @@ static void ExpectValidSplit(const TilingResult& r, int64_t numTokens)
     EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.fields[IDX_NUM_TOKENS], static_cast<uint32_t>(numTokens));
     EXPECT_EQ(r.fields[IDX_HEAD_DIM], 512U);
-    EXPECT_EQ(r.fields[IDX_SLOT_SIZE], 320U);
-    EXPECT_EQ(r.fields[IDX_OUTPUT_MODE], 0U);
+    EXPECT_EQ(r.fields[IDX_PACKED_BYTES], 256U);
     EXPECT_GE(r.fields[IDX_TOKENS_PER_CORE], 1U);
     EXPECT_GE(r.blockDim, 1U);
     // the last core must not be fully empty, and together the cores must cover every token
@@ -192,6 +192,18 @@ TEST_F(TurboQuantCompressLatentTiling, batch_tracks_tokens_per_core)
     EXPECT_EQ(r.fields[IDX_TOKENS_PER_BATCH], r.fields[IDX_TOKENS_PER_CORE]);
 }
 
+TEST_F(TurboQuantCompressLatentTiling, latent_float16_is_unsupported)
+{
+    TilingResult r = RunTiling(128, 512, 16, ge::DT_FLOAT16);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TurboQuantCompressLatentTiling, latent_bfloat16_is_unsupported)
+{
+    TilingResult r = RunTiling(128, 512, 16, ge::DT_BF16);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
 TEST_F(TurboQuantCompressLatentTiling, ragged_token_count) { ExpectValidSplit(RunTiling(4097, 512, 16), 4097); }
 
 TEST_F(TurboQuantCompressLatentTiling, large_batch) { ExpectValidSplit(RunTiling(65536, 512, 16), 65536); }
@@ -215,15 +227,7 @@ TEST_F(TurboQuantCompressLatentTiling, wrong_centroid_count)
     EXPECT_EQ(RunTiling(16, 512, 8).status, ge::GRAPH_FAILED);
 }
 
-TEST_F(TurboQuantCompressLatentTiling, compact_corrected)
+TEST_F(TurboQuantCompressLatentTiling, non_float_centroids)
 {
-    TilingResult r = RunTiling(128, 512, 16, 1);
-    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.fields[IDX_SLOT_SIZE], 258U);
-    EXPECT_EQ(r.fields[IDX_OUTPUT_MODE], 1U);
-}
-
-TEST_F(TurboQuantCompressLatentTiling, invalid_output_mode)
-{
-    EXPECT_EQ(RunTiling(16, 512, 16, 2).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(16, 512, 16, ge::DT_FLOAT, ge::DT_FLOAT16).status, ge::GRAPH_FAILED);
 }

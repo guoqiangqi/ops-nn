@@ -19,26 +19,21 @@
 namespace ge {
 
 /**
-* @brief Compresses an MLA KV latent into a TurboQuant 4-bit slot.
+* @brief Compresses an MLA KV latent into TurboQuant 4-bit indices and scales.
 *
 * Each token is L2-normalized, every element is mapped to the nearest of 16 sorted centroids, and the
-* resulting nibbles are packed two per byte in dim order. The fp16 L2 norm is appended so the read side
-* can reconstruct the original magnitude.
+* resulting nibbles are packed two per byte in dim order. The fp16 L2 norm is returned as scale so the
+* read side can reconstruct the original magnitude.
 
 * @par Inputs:
-- latent: A 2D tensor of type float32 with shape [numTokens, headDim]. The rotation into the quantization
+- latent: A 2D tensor of type float32 with shape [numTokens, headDim]. Float16 and bfloat16 inputs are not supported. The rotation into the quantization
 *   basis (signed Hadamard) is expected to have been applied already; the tensor must NOT be normalized.
 *   Only headDim = 512 is supported.
 - centroids: A tensor of type float32 holding exactly 16 elements, sorted in ascending order.
 
 * @par Outputs:
-- slot: A 2D tensor of type uint8 with shape [numTokens, slotSize], where
-*   slotSize = ceil((headDim / 2 + 2) / 64) * 64. Layout per token:
-*   - [0, headDim / 2): the packed nibbles, low nibble first.
-*   - [headDim / 2, headDim / 2 + 2): the L2 norm as float16.
-*   - the remaining bytes are zero padding.
-* - output_mode: Optional int. 0 keeps the padded layout above. 1 emits the compact [numTokens,
-*   headDim / 2 + 2] layout and stores norm(latent) / norm(selectedCentroids) as the fp16 scale.
+- y: A 2D tensor of type uint8 with shape [numTokens, headDim / 2]. Packed nibbles, low nibble first.
+- scale: A 1D tensor of type float16 with shape [numTokens], holding the L2 norm of each input token.
 
 * @par Third-party framework compatibility:
 * Custom operator with no direct mapping in Caffe/ONNX/TensorFlow/PyTorch.
@@ -46,8 +41,8 @@ namespace ge {
 REG_OP(TurboQuantCompressLatent)
     .INPUT(latent, TensorType({DT_FLOAT}))
     .INPUT(centroids, TensorType({DT_FLOAT}))
-    .ATTR(output_mode, Int, 0)
-    .OUTPUT(slot, TensorType({DT_UINT8}))
+    .OUTPUT(y, TensorType({DT_UINT8}))
+    .OUTPUT(scale, TensorType({DT_FLOAT16}))
     .OP_END_FACTORY_REG(TurboQuantCompressLatent)
 } // namespace ge
 

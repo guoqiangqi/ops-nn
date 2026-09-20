@@ -14,13 +14,13 @@
  */
 #include "turbo_quant_compress_latent.h"
 
-extern "C" __global__ __aicore__ void turbo_quant_compress_latent(GM_ADDR latent, GM_ADDR centroids, GM_ADDR slot,
-                                                                  GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void turbo_quant_compress_latent(GM_ADDR latent, GM_ADDR centroids, GM_ADDR y,
+                                                                  GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
 
     TurboQuantCompressLatent::KernelTurboQuantCompressLatent op;
-    op.Init(latent, centroids, slot, tilingData.numTokens, tilingData.tokensPerCore, tilingData.headDim,
-            tilingData.slotSize, tilingData.tokensPerBatch, tilingData.outputMode);
+    op.Init(latent, centroids, y, scale, tilingData.numTokens, tilingData.tokensPerCore, tilingData.headDim,
+            tilingData.packedBytes, tilingData.tokensPerBatch);
     op.Process();
 }
