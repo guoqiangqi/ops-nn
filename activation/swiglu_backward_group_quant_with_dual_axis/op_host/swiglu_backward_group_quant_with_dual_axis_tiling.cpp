@@ -317,13 +317,18 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
                     OP_LOGE(context_->GetNodeName(), "insufficient UB for gradWeight: availableH=%ld", availableH),
                     return ge::GRAPH_FAILED);
 
-        // Batch transfers amortize MTE2/V synchronization only for wide H.
-        // Keep one-token serial reduction for small H, where its smaller
-        // scratch footprint and lower control overhead are faster.
         const int64_t gradWeightInputBytesPerToken =
             param_.gradWeightTileH * SCALE_PAIR * elementBytes;
         const int64_t gradWeightAccumBytes = param_.gradWeightTileH * sizeof(float);
-        if (param_.dimN >= TILE_N * 8) {
+        const bool useQueuePipeline = param_.dimN >= VF_LEN_FP32 && param_.dimN < TILE_N * 8 &&
+            param_.gradWeightTileH == param_.dimN;
+        if (useQueuePipeline) {
+            param_.gradWeightTileTokens = std::min(
+                GRAD_WEIGHT_MAX_TILE_TOKENS, halfTile / param_.dimN);
+            const int64_t queuePipelineScratchBytes =
+                gradWeightAccumBytes + VF_LEN_FP32 * sizeof(float) + UB_BLOCK_SIZE;
+            gradXScratchBytes = std::max(quantScratchBytes, queuePipelineScratchBytes);
+        } else if (param_.dimN >= TILE_N * 8) {
             for (int64_t tokens = 1; tokens <= GRAD_WEIGHT_MAX_TILE_TOKENS; ++tokens) {
                 const int64_t outputBytes = tokens * UB_BLOCK_SIZE;
                 const int64_t gradWeightFixedBytesForBatch =
