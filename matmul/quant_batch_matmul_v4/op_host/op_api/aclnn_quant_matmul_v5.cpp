@@ -991,6 +991,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    // ScaleNZ preprocessing is supported by the WeightNz entry point only.
+    CHECK_RET(ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ,
+              ACLNN_ERR_PARAM_INVALID);
 
     bool tempTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);

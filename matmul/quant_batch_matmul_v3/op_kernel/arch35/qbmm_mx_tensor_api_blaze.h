@@ -13,6 +13,7 @@
  * \brief
  */
 #pragma once
+#include "qbmm_mx_scale_layout.h"
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
@@ -41,7 +42,8 @@ __aicore__ inline void QbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR s
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false>;
-    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout,
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType,
+                                                    QbmmMxWeightAndScaleLayout<bLayout>, OutType, cLayout,
                                                     BiasType, cLayout>;
 
     // 定义Kernel类型
