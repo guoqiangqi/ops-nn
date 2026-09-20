@@ -40,7 +40,7 @@ public:
         input("x"); // [T, B, I]
         input("w"); // [I+H, 4H]  fused, input rows first, hidden rows already transposed
 
-        input("b"); // [4H] = b_ih + b_hh, rounded to the declared dtype
+        input("b"); // [4H], fused bias when bias_hh is absent; otherwise input bias
 
         input("init_h"); // [B, H]
         input("init_c"); // [B, H]
@@ -53,6 +53,12 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .ValueDepend(OPTIONAL);
+
+        this->Input("bias_hh")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         /* Saved states have the same dtype as the inputs and y. */
         output("y");       // [T, B, H]   the layer's result, at x's width

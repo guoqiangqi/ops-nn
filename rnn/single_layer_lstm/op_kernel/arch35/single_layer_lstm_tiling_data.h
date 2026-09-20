@@ -98,6 +98,7 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
      * these equal to inputSize/hiddenSize; the standalone stack preserves pre-padding widths. */
     uint32_t logicalInputSize = 0;
     uint32_t logicalHiddenSize = 0;
+    uint32_t hasBiasHh = 0;
 };
 
 #endif // OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H

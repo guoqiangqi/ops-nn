@@ -48,13 +48,16 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
  * `direction` is passed through so a future reverse-direction kernel can be selected here without
  * changing the caller; the current kernel refuses anything but "UNIDIRECTIONAL" in tiling.
  * The optional logical extents describe zero-padded storage; -1 uses its physical extent.
- * Explicit values must satisfy 0 <= logicalInputSize <= I and 0 < logicalHiddenSize <= H. */
+ * Explicit values must satisfy 0 <= logicalInputSize <= I and 0 < logicalHiddenSize <= H.
+ * With biasHhOptional, b and biasHhOptional are separate [4H] biases at x's dtype;
+ * the kernel sums them in FP32. Without it, b is the already fused bias. */
 const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
                  const aclTensor*, const aclTensor*, const aclTensor*>
 SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* initH, const aclTensor* initC,
      const aclTensor* seqLengthOptional, const char* direction, const char* gateOrder, aclTensor* yOut,
      aclTensor* outputHOut, aclTensor* outputCOut, aclTensor* iOut, aclTensor* jOut, aclTensor* fOut, aclTensor* oOut,
-     aclTensor* tanhcOut, aclOpExecutor* executor, int64_t logicalInputSize = -1, int64_t logicalHiddenSize = -1);
+     aclTensor* tanhcOut, aclOpExecutor* executor, int64_t logicalInputSize = -1, int64_t logicalHiddenSize = -1,
+     const aclTensor* biasHhOptional = nullptr);
 
 } // namespace l0op
 
