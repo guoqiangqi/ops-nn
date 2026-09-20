@@ -100,7 +100,12 @@ private:
                                                  __ubuf__ xDtype* gradXAddr, uint32_t rowWidth,
                                                  __ubuf__ weightDtype* weightAddr);
     __aicore__ inline void ProcessGradWeight();
+    __aicore__ inline void ProcessGradWeightSerial();
     __aicore__ inline void ProcessGradWeightBatched();
+    static __aicore__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr,
+                                                             __ubuf__ xDtype* yOriginAddr,
+                                                             __ubuf__ float* productAddr, uint32_t count);
+    static __aicore__ inline float SumFp32(__ubuf__ float* dataAddr, int64_t count);
     static __aicore__ inline void InitializeGradWeightAccum(__ubuf__ float* accumAddr, uint32_t count);
     template <bool accumulate>
     static __aicore__ inline void AccumulateGradWeightProduct(__ubuf__ xDtype* gradYAddr,
@@ -631,6 +636,79 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
         }
     }
 }
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
+__aicore__ inline void
+SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                               hasClampLimit>::ComputeGradWeightProduct(
+    __ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr,
+    __ubuf__ float* productAddr, uint32_t count)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<xDtype> packed;
+        Reg::RegTensor<float> gradY;
+        Reg::RegTensor<float> yOrigin;
+        Reg::RegTensor<float> product;
+        Reg::MaskReg mask;
+        const uint16_t repeats =
+            static_cast<uint16_t>((count + VF_LEN_FP32 - 1) / VF_LEN_FP32);
+        uint32_t remaining = count;
+        for (uint16_t i = 0; i < repeats; ++i) {
+            mask = Reg::UpdateMask<float>(remaining);
+            Reg::AddrReg offset = Reg::CreateAddrReg<xDtype>(i, VF_LEN_FP32);
+            Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, gradYAddr, offset);
+            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(gradY, packed, mask);
+            Reg::DataCopy<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(packed, yOriginAddr, offset);
+            Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(yOrigin, packed, mask);
+            Reg::Mul(product, gradY, yOrigin, mask);
+            Reg::StoreAlign(productAddr + i * VF_LEN_FP32, product, mask);
+        }
+    }
+}
+
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
+__aicore__ inline float
+SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                               hasClampLimit>::SumFp32(__ubuf__ float* dataAddr, int64_t count)
+{
+    if (count <= 0) {
+        return -0.0f;
+    }
+    if (count < GRAD_WEIGHT_PARTIAL_STRIDE) {
+        float result = -0.0f;
+        for (int64_t i = 0; i < count; ++i) {
+            result += dataAddr[i];
+        }
+        return result;
+    }
+    float acc0 = dataAddr[0];
+    float acc1 = dataAddr[1];
+    float acc2 = dataAddr[2];
+    float acc3 = dataAddr[3];
+    float acc4 = dataAddr[4];
+    float acc5 = dataAddr[5];
+    float acc6 = dataAddr[6];
+    float acc7 = dataAddr[7];
+    int64_t i = GRAD_WEIGHT_PARTIAL_STRIDE;
+    const int64_t alignedCount = count - count % GRAD_WEIGHT_PARTIAL_STRIDE;
+    for (; i < alignedCount; i += GRAD_WEIGHT_PARTIAL_STRIDE) {
+        acc0 += dataAddr[i];
+        acc1 += dataAddr[i + 1];
+        acc2 += dataAddr[i + 2];
+        acc3 += dataAddr[i + 3];
+        acc4 += dataAddr[i + 4];
+        acc5 += dataAddr[i + 5];
+        acc6 += dataAddr[i + 6];
+        acc7 += dataAddr[i + 7];
+    }
+    float result = ((acc0 + acc1) + (acc2 + acc3)) + ((acc4 + acc5) + (acc6 + acc7));
+    for (; i < count; ++i) {
+        result += dataAddr[i];
+    }
+    return result;
+}
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
           bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
@@ -804,6 +882,79 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
         Synchronize<HardEvent::V_MTE2>();
     }
 }
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
+          bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
+__aicore__ inline void
+SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                               hasClampLimit>::ProcessGradWeightSerial()
+{
+    PipeBarrier<PIPE_ALL>();
+    LocalTensor<xDtype> inputLocal = gradXBuf_.template Get<xDtype>();
+    LocalTensor<float> floatLocal = gradXBuf_.template Get<float>();
+    const int64_t productFloatOffset =
+        gradWeightTileH_ * sizeof(xDtype) * DIGIT_TWO / sizeof(float);
+    const int64_t partialFloatOffset = productFloatOffset + gradWeightTileH_;
+    const int64_t reducedFloatOffset = partialFloatOffset + VF_LEN_FP32;
+    const int64_t outputFloatOffset = reducedFloatOffset + GRAD_WEIGHT_PARTIAL_STRIDE;
+    LocalTensor<float> productLocal = floatLocal[productFloatOffset];
+    LocalTensor<float> partialLocal = floatLocal[partialFloatOffset];
+    LocalTensor<float> reducedLocal = floatLocal[reducedFloatOffset];
+    LocalTensor<weightDtype> outputLocal = gradXBuf_.template Get<weightDtype>();
+    const int64_t outputOffset = outputFloatOffset * sizeof(float) / sizeof(weightDtype);
+    __ubuf__ xDtype* gradYAddr = (__ubuf__ xDtype*)inputLocal.GetPhyAddr();
+    __ubuf__ xDtype* yOriginAddr = gradYAddr + gradWeightTileH_;
+    __ubuf__ float* productAddr = (__ubuf__ float*)productLocal.GetPhyAddr();
+    const int64_t totalRows = tilingData_->totalRows;
+    const int64_t chunks = ops::CeilDiv(dimN_, gradWeightTileH_);
+    DataCopyPadExtParams<xDtype> noPad = {false, 0, 0, 0};
+
+    for (int64_t row = blockIdx_; row < totalRows; row += tilingData_->usedCoreNum) {
+        float gradWeight = -0.0f;
+        for (int64_t chunk = 0; chunk < chunks; ++chunk) {
+            const int64_t offset = chunk * gradWeightTileH_;
+            const int64_t count =
+                (dimN_ - offset > gradWeightTileH_) ? gradWeightTileH_ : dimN_ - offset;
+            DataCopyExtParams copyParams = {
+                1, static_cast<uint32_t>(count * static_cast<int64_t>(sizeof(xDtype))),
+                0, 0, 0};
+            const int64_t gmOffset = row * dimN_ + offset;
+            DataCopyPad(inputLocal, gradYGm_[gmOffset], copyParams, noPad);
+            DataCopyPad(inputLocal[gradWeightTileH_], yOriginGm_[gmOffset], copyParams, noPad);
+            Synchronize<HardEvent::MTE2_V>();
+            ComputeGradWeightProduct(gradYAddr, yOriginAddr, productAddr,
+                                     static_cast<uint32_t>(count));
+            PipeBarrier<PIPE_V>();
+            ReduceSum<float>(reducedLocal, productLocal, partialLocal,
+                             static_cast<uint32_t>(count));
+            Synchronize<HardEvent::V_S>();
+            gradWeight += reducedLocal.GetValue(0);
+        }
+
+        if constexpr (IsSameType<weightDtype, float>::value) {
+            outputLocal.SetValue(outputOffset, gradWeight);
+            Synchronize<HardEvent::S_MTE3>();
+        } else {
+            __VEC_SCOPE__
+            {
+                Reg::RegTensor<float> weightFp32;
+                Reg::RegTensor<weightDtype> weightOut;
+                uint32_t oneElement = 1;
+                Reg::MaskReg oneMask = Reg::UpdateMask<float>(oneElement);
+                Reg::Duplicate(weightFp32, gradWeight);
+                Reg::Cast<weightDtype, float, CAST_FP32_TO_FP16_BF16>(
+                    weightOut, weightFp32, oneMask);
+                Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(
+                    (__ubuf__ weightDtype*)outputLocal[outputOffset].GetPhyAddr(),
+                    weightOut, oneMask);
+            }
+            Synchronize<HardEvent::V_MTE3>();
+        }
+
+        DataCopyExtParams copyOut = {1, static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
+        DataCopyPad(gradWeightGm_[row], outputLocal[outputOffset], copyOut);
+        Synchronize<HardEvent::MTE3_V>();
+    }
+}
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
           bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
@@ -811,6 +962,8 @@ __aicore__ inline void
 SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
                                hasClampLimit>::ProcessGradWeight()
 {
+    ProcessGradWeightSerial();
+    return;
     if (gradWeightTileTokens_ > 1) {
         ProcessGradWeightBatched();
         return;
