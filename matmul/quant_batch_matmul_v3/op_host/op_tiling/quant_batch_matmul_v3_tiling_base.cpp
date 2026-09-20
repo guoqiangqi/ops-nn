@@ -14,6 +14,8 @@
  */
 
 #include "quant_batch_matmul_v3_tiling_base.h"
+#include "../mx_scale_nz_shape.h"
+#include "arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -594,6 +596,23 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     if (!SetQuantMode(scaleShape, pertokenShape)) {
         return false;
     }
+    if (inputParams_.scaleFormat == ge::FORMAT_FRACTAL_NZ) {
+        const bool fp8A = inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2;
+        const bool fp8B = inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2;
+        OP_TILING_CHECK(isTilingOut_ || compileInfo_.npuArch != NpuArch::DAV_3510 || !IsTensorapiCapable() ||
+                            !fp8A || !fp8B || !inputParams_.isMxPerGroup || inputParams_.transB ||
+                            inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ ||
+                            inputParams_.groupSizeM != 1 || inputParams_.groupSizeN != 1 ||
+                            inputParams_.groupSizeK != 32,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                            "ScaleNZ requires DAV3510 Tensor API MXFP8, WeightNZ, transpose_x2=false and groups 1/1/32."),
+                        return false);
+        OP_TILING_CHECK(!QuantBatchMatmul::CheckMxScaleNzShape(
+                            scaleShape, context_->GetInputShape(GetScaleIdx())->GetStorageShape(),
+                            inputParams_.nSize, inputParams_.kSize),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid ScaleNZ view or storage shape."),
+                        return false);
+    }
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !CheckShape4WeightNz()) {
         return false;
     }
@@ -784,6 +803,8 @@ const gert::StorageShape* QuantBatchMatmulV3TilingBase::GetBiasShape(const size_
 
 void QuantBatchMatmulV3TilingBase::SetFormat()
 {
+    inputParams_.scaleFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(context_->GetInputDesc(GetScaleIdx())->GetStorageFormat()));
     inputParams_.aFormat = ge::FORMAT_ND;
     inputParams_.bFormat = ge::FORMAT_ND;
     inputParams_.cFormat = ge::FORMAT_ND;
@@ -962,5 +983,6 @@ void QuantBatchMatmulInfo::Reset()
     aFormat = ge::FORMAT_ND;
     bFormat = ge::FORMAT_ND;
     cFormat = ge::FORMAT_ND;
+    scaleFormat = ge::FORMAT_ND;
 }
 } // namespace optiling

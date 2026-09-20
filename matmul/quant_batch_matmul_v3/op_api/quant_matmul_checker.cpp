@@ -13,6 +13,7 @@
  * \brief
  */
 #include "quant_matmul_checker.h"
+#include "../op_host/mx_scale_nz_shape.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -1362,7 +1363,28 @@ bool QuantMatmulChecker::CheckFormat() const
     if (x1Scale_ != nullptr) {
         CHECK_RET(x1Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    CHECK_RET(x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    if (ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ) {
+        const bool fp8A = x1_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN ||
+                          x1_->GetDataType() == op::DataType::DT_FLOAT8_E5M2;
+        const bool fp8B = x2_->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN ||
+                          x2_->GetDataType() == op::DataType::DT_FLOAT8_E5M2;
+        CHECK_RET(npuArch_ == NpuArch::DAV_3510 && fp8A && fp8B && !transposeX2_ &&
+                      x2StorageFormat == op::Format::FORMAT_FRACTAL_NZ && x1Scale_ != nullptr &&
+                      x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+                      x2Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0, false);
+        CHECK_RET(QuantBatchMatmul::CheckMxScaleNzShape(x2Scale_->GetViewShape(), x2Scale_->GetStorageShape(),
+                                                       x2NDim_, x2KDim_), false);
+        CHECK_RET(x2Scale_->GetViewOffset() == 0, false);
+        int64_t stride = 1;
+        for (int64_t i = static_cast<int64_t>(x2Scale_->GetViewShape().GetDimNum()) - 1; i >= 0; --i) {
+            CHECK_RET(x2Scale_->GetViewStrides()[i] == stride, false);
+            const int64_t dim = x2Scale_->GetViewShape().GetDim(i);
+            CHECK_RET(dim > 0 && stride <= INT64_MAX / dim, false);
+            stride *= dim;
+        }
+    } else {
+        CHECK_RET(x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    }
     if (x2Offset_ != nullptr) {
         CHECK_RET(x2Offset_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
