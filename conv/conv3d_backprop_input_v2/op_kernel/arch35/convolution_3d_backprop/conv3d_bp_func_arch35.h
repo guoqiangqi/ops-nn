@@ -415,11 +415,9 @@ __aicore__ inline void InitScaleTque(Intf* self)
 #endif
 }
 
-// L1 各区域大小计算（ONE_BLK_SIZE 对齐），保证 tuple 布局偏移不跨块
 template <class Intf>
 __aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
 {
-    // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
@@ -450,7 +448,7 @@ __aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
     return totalScaleSize;
 }
 
-// scale0/scale1 L1 的 tuple 编址初始化，占用大小与 CalcScaleL1Size 保持一致
+// 占用大小须与 CalcScaleL1Size 保持一致
 template <class Intf>
 __aicore__ inline void InitScaleL1Tque(Intf* self, uint32_t scaleOffset)
 {
@@ -474,7 +472,6 @@ __aicore__ inline void InitScaleL1Tque(Intf* self, uint32_t scaleOffset)
 #endif
 }
 
-// L0C/L0A/L0B（独立 pool，无冲突），UB 直载与 bank 分离两场景共用
 template <class Intf>
 __aicore__ inline void InitL0Tque(Intf* self)
 {
@@ -489,9 +486,8 @@ __aicore__ inline void InitL0Tque(Intf* self)
     self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
 }
 
-// UB→L1B 场景（ENLARGE/C04）下 L1 布局有固定地址约定，且 AIV/AIC 两侧须对 B1 分配出一致地址，
-// 必须严格保持主线的 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧 A1/bias/scale 分配），
-// 顺序变化会使 AIV 搬运落点与 AIC 读取地址错位，引发精度问题
+// UB→L1B 场景须严格保持主线 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧分配），
+// 否则 AIV/AIC 两侧 B1 地址错位引发精度问题
 template <class Intf>
 __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
                                           uint32_t bMatrixByteSize)
@@ -510,11 +506,9 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
     }
 }
 
-// 普通场景（GM→L1B 直载）L1 全局布局（bank 分离，tuple 编址，偏移 ONE_BLK_SIZE 对齐）：
-//   bank0: [0, +aAligned) A1-ping | [+bAligned) B1-ping | [+bias) bias | [+scale) scale0/scale1
-//   bank1: [pongBase, +aAligned) A1-pong | [+bAligned) B1-pong
-//   A1/B1 ping 对固定在 bank0 头部，bias/scale 置于 ping 与 pong 之间；
-//   bias/scale 溢出 bank0 时 pongBase 顺延，退化为非严格 bank 分离
+// 普通场景（GM→L1B 直载）bank 分离布局，偏移 ONE_BLK_SIZE 对齐：
+//   bank0: A1-ping | B1-ping | bias | scale0/scale1；bank1: A1-pong | B1-pong
+//   bias/scale 溢出 bank0 时 pong 区顺延
 template <class Intf>
 __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
                                              uint32_t bMatrixByteSize)
@@ -545,27 +539,22 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
 #endif
 
     if ASCEND_IS_AIC_SCALAR {
-        // ---- bias L1（A1 pool）----
         if (unlikely(hasBias)) {
             self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
         }
-        // ---- scale0/scale1 L1（A1 pool）----
         InitScaleL1Tque<Intf>(self, l1ScaleOffset);
-        // ---- A1 ping/pong（A1 pool，bank 分离）----
         if (a1DoubleBuf) {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize),
                                        Std::make_tuple(l1PongOffset, aMatrixByteSize));
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize));
         }
-        // ---- B1 ping/pong（B1 pool，bank 分离）----
         if (b1DoubleBuf) {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize),
                                        Std::make_tuple(l1PongOffset + aAligned, bMatrixByteSize));
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize));
         }
-        // ---- L0C/L0A/L0B（独立 pool，无冲突）----
         InitL0Tque<Intf>(self);
     }
 }
@@ -582,13 +571,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    // 路由须与 B1 搬运路径一致（运行时判断）：fractal_z 直搬的 ENLARGE（loadB1FractalZ==1）
-    // 用 inQueL1B_ 直载，不能走 b1UbPing/Pong 路径，否则 inQueL1B_ 未初始化
+    // 路由须与 B1 搬运路径一致：fractal_z 直搬（loadB1FractalZ==1）走 inQueL1B_，不能进 b1UbPing 路径
     if (EnableVecGroupEnlarge(self) || Intf::conv3dConfig.enableC04Flag) {
-        // UB→L1B 场景：L1A 地址固定，用原始布局避免地址冲突
         InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     } else {
-        // 普通场景（含 fractal_z 直搬的 ENLARGE）：通过指定地址解决 L1 bank 冲突
         InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     }
 
