@@ -36,6 +36,12 @@ constexpr CastTrait CAST_B32_TO_B16 = {
     RegLayout::ZERO, SatMode::NO_SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 constexpr CastTrait CAST_F32_TO_FP8 = {
     RegLayout::ZERO, SatMode::NO_SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr CastTrait CAST_F32_TO_FP8_LAYOUT1 = {
+    RegLayout::ONE, SatMode::NO_SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr CastTrait CAST_F32_TO_FP8_LAYOUT2 = {
+    RegLayout::TWO, SatMode::NO_SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr CastTrait CAST_F32_TO_FP8_LAYOUT3 = {
+    RegLayout::THREE, SatMode::NO_SAT, MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
 __simd_callee__ inline void LoadInput(RegTensor<T>& packed, RegTensor<float>& layout0, RegTensor<float>& layout1,
@@ -62,22 +68,49 @@ __simd_callee__ inline void StoreInput(__ubuf__ T* output, RegTensor<float>& val
     StoreAlign<T, StoreDist::DIST_PACK_B32>(output + offset, packed, mask);
 }
 
-template <typename T, bool hasClamp>
-__simd_callee__ inline void ActivationWithAttrs(RegTensor<float>& output, RegTensor<float>& a,
-                                                 RegTensor<float>& b, RegTensor<float>& tmp, MaskReg& mask,
-                                                 float clampLimit, float alpha, float bias)
+template <typename T, bool hasClamp, bool hasAttrs = true>
+__simd_callee__ inline void ActivationCoreWithScratch(RegTensor<float>& output, RegTensor<float>& a,
+                                                       RegTensor<float>& b, RegTensor<float>& neg,
+                                                       RegTensor<float>& exp, RegTensor<float>& denominator,
+                                                       RegTensor<float>& sigmoid, RegTensor<float>& gate,
+                                                       MaskReg& mask, float clampLimit, float alpha, float bias)
 {
     if constexpr (hasClamp) {
         Mins(a, a, clampLimit, mask);
         Mins(b, b, clampLimit, mask);
         Maxs(b, b, -clampLimit, mask);
     }
-    Muls(output, a, -alpha, mask);
-    Exp(output, output, mask);
-    Adds(output, output, 1.0f, mask);
-    Div(output, a, output, mask);
-    Adds(tmp, b, bias, mask);
-    Mul(output, output, tmp, mask);
+    if constexpr (hasAttrs) {
+        Muls(neg, a, -alpha, mask);
+    } else {
+        Muls(neg, a, -1.0F, mask);
+    }
+    Exp(exp, neg, mask);
+    Adds(denominator, exp, 1.0F, mask);
+    Div(sigmoid, a, denominator, mask);
+    if constexpr (hasAttrs) {
+        Adds(gate, b, bias, mask);
+        Mul(output, sigmoid, gate, mask);
+    } else {
+        Mul(output, sigmoid, b, mask);
+    }
+}
+
+template <typename T, bool hasClamp, bool hasAttrs = true>
+__simd_callee__ inline void ActivationCore(RegTensor<float>& output, RegTensor<float>& a,
+                                            RegTensor<float>& b, RegTensor<float>& tmp, MaskReg& mask,
+                                            float clampLimit, float alpha, float bias)
+{
+    ActivationCoreWithScratch<T, hasClamp, hasAttrs>(
+        output, a, b, output, output, output, output, tmp, mask, clampLimit, alpha, bias);
+}
+
+template <typename T, bool hasClamp, bool hasAttrs = true>
+__simd_callee__ inline void ActivationWithAttrs(RegTensor<float>& output, RegTensor<float>& a,
+                                                 RegTensor<float>& b, RegTensor<float>& tmp, MaskReg& mask,
+                                                 float clampLimit, float alpha, float bias)
+{
+    ActivationCore<T, hasClamp, hasAttrs>(output, a, b, tmp, mask, clampLimit, alpha, bias);
     RoundToInput<T>(output, mask);
 }
 
@@ -117,6 +150,7 @@ __simd_callee__ inline void ReduceMxAmax(RegTensor<float>& amax, RegTensor<float
     Max(amax, maxLayout0, maxLayout1, scaleMask);
 }
 
+template <bool inverseB16 = false>
 __simd_callee__ inline void EncodeMxScale(RegTensor<uint32_t>& encoded, RegTensor<uint32_t>& inverse,
                                            RegTensor<float>& amax, RegTensor<uint32_t>& coefficient, MaskReg& mask)
 {
@@ -138,7 +172,11 @@ __simd_callee__ inline void EncodeMxScale(RegTensor<uint32_t>& encoded, RegTenso
     Duplicate(mantissaMask, FP32_MANTISSA_MASK, mask);
     Duplicate(bias254, E8M0_EXPONENT_BIAS_SUM, mask);
     Duplicate(nanScale, E8M0_NAN, mask);
-    Duplicate(nanInverse, static_cast<uint32_t>(0x7f810000U), mask);
+    if constexpr (inverseB16) {
+        Duplicate(nanInverse, static_cast<uint32_t>(0x00007f81U), mask);
+    } else {
+        Duplicate(nanInverse, static_cast<uint32_t>(0x7f810000U), mask);
+    }
     Compare<uint32_t, CMPMODE::EQ>(isZero, (RegTensor<uint32_t>&)amax, zero, mask);
     Compares<uint32_t, CMPMODE::GE>(nonFinite, (RegTensor<uint32_t>&)amax, FP32_EXPONENT_MASK, mask);
     Mul(scaled, amax, (RegTensor<float>&)coefficient, mask);
@@ -155,9 +193,29 @@ __simd_callee__ inline void EncodeMxScale(RegTensor<uint32_t>& encoded, RegTenso
     Select(encoded, nanScale, encoded, nonFinite);
     Select(encoded, zero, encoded, isZero);
     Sub(inverse, bias254, encoded, mask);
-    ShiftLefts(inverse, inverse, static_cast<int16_t>(23), mask);
+    if constexpr (inverseB16) {
+        ShiftLefts(inverse, inverse, static_cast<int16_t>(7), mask);
+    } else {
+        ShiftLefts(inverse, inverse, static_cast<int16_t>(23), mask);
+    }
     Select(inverse, nanInverse, inverse, nonFinite);
     Select(inverse, zero, inverse, isZero);
+}
+
+template <typename T, uint32_t layout = 0>
+__simd_callee__ inline void CastQuantized(RegTensor<T>& quantized, RegTensor<float>& value, MaskReg& mask)
+{
+    if constexpr (IsSameType<T, fp8_e4m3fn_t>::value || IsSameType<T, fp8_e5m2_t>::value) {
+        if constexpr (layout == 0) {
+            Cast<T, float, CAST_F32_TO_FP8>(quantized, value, mask);
+        } else if constexpr (layout == 1) {
+            Cast<T, float, CAST_F32_TO_FP8_LAYOUT1>(quantized, value, mask);
+        } else if constexpr (layout == 2) {
+            Cast<T, float, CAST_F32_TO_FP8_LAYOUT2>(quantized, value, mask);
+        } else {
+            Cast<T, float, CAST_F32_TO_FP8_LAYOUT3>(quantized, value, mask);
+        }
+    }
 }
 
 template <typename T>
@@ -167,7 +225,7 @@ __simd_callee__ inline void QuantizeAndStore(RegTensor<float>& value, RegTensor<
     if constexpr (IsSameType<T, fp8_e4m3fn_t>::value || IsSameType<T, fp8_e5m2_t>::value) {
         RegTensor<T> quantized;
         Mul(value, value, inverse, mask);
-        Cast<T, float, CAST_F32_TO_FP8>(quantized, value, mask);
+        CastQuantized<T>(quantized, value, mask);
         StoreAlign<T, StoreDist::DIST_PACK4_B32>(output + offset, quantized, mask);
     }
 }
