@@ -379,7 +379,6 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::SaveTiling()
     tilingData.tileM = TILE_M;
     tilingData.tileN = TILE_N;
     tilingData.nTiles = Ops::Base::CeilDiv(param_.dimN, TILE_N);
-    tilingData.scale1PairStride = Ops::Base::CeilDiv(param_.dimN * SCALE_PAIR, MX_BLOCK_SIZE * SCALE_PAIR) * SCALE_PAIR;
     tilingData.gradWeightTileH = param_.gradWeightTileH;
     tilingData.gradWeightTileTokens = param_.gradWeightTileTokens;
     tilingData.alpha = param_.alpha;
