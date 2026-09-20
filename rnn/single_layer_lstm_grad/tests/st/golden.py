@@ -78,9 +78,12 @@ def backward_golden(*args, **kwargs):
 
 
 class _BackwardCuda:
-    def __call__(self, *args, **kwargs):
-        if args[0].device.type != "cuda":
+    def __call__(self, input, hx, params, dy, dh_n, dc_n, has_biases, num_layers,
+                 dropout, train, bidirectional, batch_first, **kwargs):
+        if input.device.type != "cuda":
             raise ValueError("The third-party reference must run on CUDA")
+        args = (input, hx, params, dy, dh_n, dc_n, has_biases, num_layers,
+                dropout, train, bidirectional, batch_first)
         return _train(args)
 
 
