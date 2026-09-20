@@ -21,7 +21,11 @@ namespace ops {
 static ge::graphStatus InferDataTypeForSoftmaxGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGI("Begin InferDataTypeForSoftmaxGrad");
-    context->SetOutputDataType(0, context->GetInputDataType(0));
+    auto yGradDtype = context->GetInputDataType(0);
+    auto yDtype = context->GetInputDataType(1);
+    OP_CHECK_IF(yGradDtype != yDtype, OP_LOGE(context->GetNodeName(), "yGrad and y datatypes are not the same"),
+                return ge::GRAPH_FAILED);
+    context->SetOutputDataType(0, yGradDtype);
     return ge::GRAPH_SUCCESS;
 }
 IMPL_OP(SoftmaxGrad).InferDataType(InferDataTypeForSoftmaxGrad);
