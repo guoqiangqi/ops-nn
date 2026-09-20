@@ -21,14 +21,15 @@ h = o * tanh(c)
 | --- | --- | --- |
 | x | [T,B,I] | 与 w 相同 |
 | w | [I+H,4H]，输入权重在前、循环权重在后 | FP32 / FP16 / BF16 |
-| b | [4H]，两份公共 bias 的和 | 与 w 相同 |
+| b | [4H]，input bias；未传 bias_hh 时为融合 bias | 与 w 相同 |
+| bias_hh（可选） | [4H]，hidden bias | 与 w 相同 |
 | init_h、init_c | [B,H] | 与 w 相同 |
 | y | [T,B,H] | 与 w 相同 |
 | output_h、output_c、i、j、f、o、tanhc | 各为 [T,B,H] | 与 w 相同 |
 
 所有浮点 IO 使用同一声明类型，整数 `seq_length` 除外。kernel 在私有 workspace 中拓宽 x、w、b，以 FP32 进行输入投影和递推，写出八个输出时收窄。跨层和跨正反向传递的状态不保留 FP32 副本。
 
-公共 API 将两份 bias 在 FP32 中相加后收窄为内部算子的 b。该融合步骤可能引入舍入或溢出；它与保存状态量化是不同的误差来源。内部拓宽不能恢复已损失的信息。
+公共 API 分别传入两份原始 bias，kernel 在私有 FP32 workspace 中相加，避免融合后转回 FP16/BF16 的额外舍入或溢出。省略 bias_hh 的内部调用仍使用 b 作为融合 bias；该可选输入不改变输出及保存状态的 dtype。
 
 内部 I/H 按 8 元素补齐。公共 API 保留逻辑尺寸，按门分别补齐权重，最终切片回公开形状。I=0 仍有非空递推；B=0/H=0 的公开结果为空。不能用输入 `IsEmpty()` 把 I=0 当成无需计算。
 

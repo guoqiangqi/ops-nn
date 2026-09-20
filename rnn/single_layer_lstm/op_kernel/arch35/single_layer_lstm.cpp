@@ -133,7 +133,7 @@ __aicore__ inline void ClearTanhcTail(const SingleLayerLstmCube::RowStripe& stri
 
 /* The entry uses MIX_AIC_1_2; build-time SSBUF and core-ratio options must match. */
 extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
-                                           GM_ADDR seq_length, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
+                                           GM_ADDR seq_length, GM_ADDR bias_hh, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
                                            GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
                                            GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -171,11 +171,15 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
      * recurrence's own numbers, not the caller's -- narrowing them would put the rounding the
      * outputs take once per element onto every intermediate as well. */
     using TIn = SingleLayerLstmIn;
-    AscendC::GlobalTensor<TIn> xGM, wGM, biasGM, h0GM, c0GM;
+    AscendC::GlobalTensor<TIn> xGM, wGM, biasGM, biasHhGM, h0GM, c0GM;
     AscendC::GlobalTensor<float> bGM, igGM, hAllGM, cAllGM, storeGM;
     AscendC::GlobalTensor<TIn> oY, oH, oC, oI, oJ, oF, oO, oTanhc;
     xGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(x));
     biasGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(b));
+    const bool hasBiasHh = tilingData.hasBiasHh != 0;
+    if (hasBiasHh) {
+        biasHhGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(bias_hh));
+    }
     wGM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(w));
     h0GM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(init_h));
     c0GM.SetGlobalBuffer(reinterpret_cast<__gm__ TIn*>(init_c));
@@ -204,14 +208,16 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
         wF32.SetGlobalBuffer(ws + tilingData.offWF32);
     }
     wRec = wF32[static_cast<size_t>(I) * SingleLayerLstmFwd::GATES * H]; // W_hh^T, rows [I, I+H)
+    if (hasBiasHh) {
+        bGM.SetGlobalBuffer(ws + tilingData.offBF32);
+    }
 
     /* THE WIDENING PROLOGUE, AND THE ONE HANDSHAKE IT COSTS. At fp16 and bf16 neither slab the cube
      * reads exists yet and only a vector core can convert, so the AIVs build both images, publish
-     * them with a grid barrier, and then signal the cube once. At fp32 both sides skip it and the
-     * round is not exchanged at all -- the guard is the same `if constexpr` on both cores, which is
-     * what keeps the flag counts equal. */
+     * them with a grid barrier, and then signal the cube once. A separate hidden bias also needs
+     * this publication at FP32. Both cores use the same guard to keep the flag counts equal. */
     if ASCEND_IS_AIC {
-        if constexpr (sizeof(TIn) != sizeof(float)) {
+        if (sizeof(TIn) != sizeof(float) || hasBiasHh) {
             SingleLayerLstmSync::CubeWaitVec();
         }
         /* ONE BLOCK OF ROWS PER ITERATION, PHASE A AND PHASE B TOGETHER. They are partitioned on
@@ -264,9 +270,9 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
          * every cluster must get the same staging offsets out of it. */
         const SingleLayerLstmFwd::Layout WL(B, H, T, mBlk, static_cast<uint32_t>(sizeof(TIn)));
         SingleLayerLstmFwd::WidenInputs<TIn>(wF32, wGM, (I + H) * SingleLayerLstmFwd::GATES * H,
-                                             xF32, xGM, T * B * I, bGM, biasGM,
+                                             xF32, xGM, T * B * I, bGM, biasGM, biasHhGM, hasBiasHh,
                                              SingleLayerLstmFwd::GATES * H, cluster, tilingData.blockDim, WL);
-        if constexpr (sizeof(TIn) != sizeof(float)) {
+        if (sizeof(TIn) != sizeof(float) || hasBiasHh) {
             SingleLayerLstmSync::VecSignalCube();
         }
         for (uint32_t base = cluster * mBlk; base < B; base += gridStride) {

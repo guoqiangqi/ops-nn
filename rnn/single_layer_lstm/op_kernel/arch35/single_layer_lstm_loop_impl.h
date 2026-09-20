@@ -86,6 +86,32 @@ __aicore__ inline void WidenSlabToGm(AscendC::GlobalTensor<float> dstGM, AscendC
     }
 }
 
+template <typename TIn>
+__aicore__ inline void PrepareBias(AscendC::GlobalTensor<float> dstGM, AscendC::GlobalTensor<TIn> inputGM,
+                                  AscendC::GlobalTensor<TIn> hiddenGM, bool hasHiddenBias, uint32_t total,
+                                  uint32_t aivIdx, uint32_t aivNum, const Layout& L)
+{
+    // Reuse recurrence scratch before phase A; no additional UB allocation is needed.
+    AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.nstage, L.plane);
+    AscendC::LocalTensor<float> input(AscendC::TPosition::VECCALC, L.t1, L.plane);
+    AscendC::LocalTensor<float> hidden(AscendC::TPosition::VECCALC, L.t2, L.plane);
+    const uint32_t chunks = SingleLayerLstmCube::CeilDiv(total, L.plane);
+    for (uint32_t ci = aivIdx; ci < chunks; ci += aivNum) {
+        const uint32_t off = ci * L.plane;
+        const uint32_t elems = (total - off < L.plane) ? (total - off) : L.plane;
+        SingleLayerLstmVec::WidenFromGm<TIn>(input, raw, inputGM[off], elems);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        if (hasHiddenBias) {
+            SingleLayerLstmVec::WidenFromGm<TIn>(hidden, raw, hiddenGM[off], elems);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Add(input, input, hidden, elems);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        SingleLayerLstmVec::StoreToGm<float>(dstGM[off], input, elems);
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
 /* The whole prologue, on the AIVs. Returns with the images published to the whole grid.
  * `cluster` and `blockDim` come from the caller rather than being derived from the Layout: an AIV's
  * GetBlockIdx() is already the flat subcore index on this part but its GetBlockNum() is the AIC
@@ -96,17 +122,14 @@ __aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> wF32, AscendC::G
                                    uint32_t wElems, AscendC::GlobalTensor<float> xF32,
                                    AscendC::GlobalTensor<TIn> xGM, uint32_t xElems,
                                    AscendC::GlobalTensor<float> bF32, AscendC::GlobalTensor<TIn> bGM,
+                                   AscendC::GlobalTensor<TIn> biasHhGM, bool hasBiasHh,
                                    uint32_t bElems, uint32_t cluster, uint32_t blockDim, const Layout& L)
 {
-    if constexpr (sizeof(TIn) == sizeof(float)) {
-        (void)wF32; (void)wGM; (void)wElems;
-        (void)cluster; (void)blockDim; (void)L;
-    } else {
-        const uint32_t aivNum = blockDim * (SPLIT ? 2U : 1U);
-        const uint32_t aivIdx = SPLIT ? (cluster * 2U + AscendC::GetSubBlockIdx()) : cluster;
+    const uint32_t aivNum = blockDim * (SPLIT ? 2U : 1U);
+    const uint32_t aivIdx = SPLIT ? (cluster * 2U + AscendC::GetSubBlockIdx()) : cluster;
+    if constexpr (sizeof(TIn) != sizeof(float)) {
         WidenSlabToGm<TIn>(wF32, wGM, wElems, aivIdx, aivNum, L);
         WidenSlabToGm<TIn>(xF32, xGM, xElems, aivIdx, aivNum, L);
-        WidenSlabToGm<TIn>(bF32, bGM, bElems, aivIdx, aivNum, L);
         AscendC::PipeBarrier<PIPE_ALL>();
         /* FLUSH ON THE PRODUCER, before the barrier that publishes the bands. Every cluster's cube
          * reads bands this core did not write, so the ordering the V2C flag gives inside a cluster
@@ -114,6 +137,9 @@ __aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> wF32, AscendC::G
          * placement (VectorProject flushes what it wrote, not what it is about to read). */
         AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wF32);
         AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(xF32);
+    }
+    if (sizeof(TIn) != sizeof(float) || hasBiasHh) {
+        PrepareBias<TIn>(bF32, bGM, biasHhGM, hasBiasHh, bElems, aivIdx, aivNum, L);
         AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(bF32);
         AscendC::SyncAll<true>();
         AscendC::PipeBarrier<PIPE_ALL>();

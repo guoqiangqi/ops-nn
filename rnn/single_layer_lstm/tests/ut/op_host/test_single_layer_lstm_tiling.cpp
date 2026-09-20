@@ -58,7 +58,8 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
                                  const char* gateOrder, int64_t wRows = -1, bool withSeqLength = false,
                                  ge::DataType dt = ge::DT_FLOAT, ge::DataType biasDt = ge::DT_UNDEFINED,
                                  int64_t logicalInput = -1, int64_t logicalHidden = -1,
-                                 bool includeLogicalAttrs = false)
+                                 bool includeLogicalAttrs = false, int64_t hiddenBiasSize = -1,
+                                 ge::DataType hiddenBiasDt = ge::DT_UNDEFINED)
 {
     const int64_t gates4H = 4 * hidden;
     const int64_t rows = (wRows < 0) ? (i + hidden) : wRows;
@@ -69,11 +70,15 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_h
         {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_c
     };
-    /* seq_length is the trailing OPTIONAL input, and both shapes of context matter: a graph that
+    /* seq_length is OPTIONAL, and both shapes of context matter: a graph that
      * omits it leaves the IR index uninstantiated, which is the case that must not be read with
      * GetInputTensor. */
-    if (withSeqLength) {
+    if (withSeqLength || hiddenBiasSize >= 0) {
         inputs.push_back({{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND});
+    }
+    if (hiddenBiasSize >= 0) {
+        inputs.push_back({{{hiddenBiasSize}, {hiddenBiasSize}},
+                          hiddenBiasDt == ge::DT_UNDEFINED ? dt : hiddenBiasDt, ge::FORMAT_ND});
     }
     std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND});
     std::vector<OpAttr> attrs = {
@@ -111,6 +116,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
     EXPECT_EQ(tiling->logicalInputSize, static_cast<uint32_t>(I));
     EXPECT_EQ(tiling->logicalHiddenSize, static_cast<uint32_t>(H));
     EXPECT_EQ(tiling->timeStep, static_cast<uint32_t>(T));
+    EXPECT_EQ(tiling->hasBiasHh, 0U);
     /* tChunk must divide T and kChunk must divide I: the A tile lays each batch row's timesteps at a
      * fixed NZ row offset, so a short last chunk would leave holes between rows, and a ragged K tail
      * would need a second fractal count in the innermost loop. */
@@ -165,6 +171,41 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_an_instantiated_s
      * deliberate -- claiming the tail-zeroing path works needs a test with a short sequence on
      * hardware, which this is not. */
     EXPECT_LE(tiling->seqLenMax, static_cast<uint32_t>(T));
+}
+
+TEST_F(SingleLayerLstmTiling, separate_bias_allocates_fp32_sum_for_every_dtype)
+{
+    for (auto dt : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, dt,
+                             ge::DT_UNDEFINED, -1, -1, false, 4 * H);
+        TilingInfo info;
+        ASSERT_TRUE(ExecuteTiling(para, info));
+        ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
+        const auto* tiling = reinterpret_cast<const SingleLayerLstmTilingData*>(info.tilingData.get());
+        EXPECT_EQ(tiling->hasBiasHh, 1U);
+        EXPECT_GE(tiling->offBF32, tiling->offWF32);
+        auto fused = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, dt);
+        TilingInfo fusedInfo;
+        ASSERT_TRUE(ExecuteTiling(fused, fusedInfo));
+        ASSERT_EQ(info.workspaceSizes.size(), 1U);
+        ASSERT_EQ(fusedInfo.workspaceSizes.size(), 1U);
+        const int64_t extraBytes = dt == ge::DT_FLOAT ? 4 * H * sizeof(float) : 0;
+        EXPECT_EQ(info.workspaceSizes[0] - fusedInfo.workspaceSizes[0], extraBytes);
+    }
+}
+
+TEST_F(SingleLayerLstmTiling, separate_bias_refuses_wrong_shape)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, ge::DT_FLOAT16,
+                         ge::DT_UNDEFINED, -1, -1, false, 4 * H - 1);
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
+
+TEST_F(SingleLayerLstmTiling, separate_bias_refuses_mixed_dtype)
+{
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, ge::DT_FLOAT16,
+                         ge::DT_UNDEFINED, -1, -1, false, 4 * H, ge::DT_FLOAT);
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_transposed_w)

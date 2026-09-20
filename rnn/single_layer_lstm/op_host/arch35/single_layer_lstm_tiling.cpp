@@ -44,6 +44,7 @@ constexpr size_t IDX_IN_B = 2;
 constexpr size_t IDX_IN_INIT_H = 3;
 constexpr size_t IDX_IN_INIT_C = 4;
 constexpr size_t IDX_IN_SEQ_LENGTH = 5;
+constexpr size_t IDX_IN_BIAS_HH = 6;
 
 constexpr size_t ATTR_DIRECTION = 0;
 constexpr size_t ATTR_GATE_ORDER = 1;
@@ -174,6 +175,11 @@ ge::graphStatus ResolveDtype(gert::TilingContext* context, uint32_t* inBytes)
      * GetOutputDesc faults on a node whose output descriptors were never populated. The declaration
      * in single_layer_lstm_def.cpp is what holds this, and it holds it earlier. */
 
+    const auto* biasHhDesc = context->GetOptionalInputDesc(IDX_IN_BIAS_HH);
+    if (biasHhDesc != nullptr && biasHhDesc->GetDataType() != wDt) {
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "bias_hh must have the same dtype as w");
+        return ge::GRAPH_FAILED;
+    }
     *inBytes = width;
     return ge::GRAPH_SUCCESS;
 }
@@ -314,6 +320,15 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "b must be [4 * hidden_size] = [%ld]; got [%ld]", gates4H,
                                bias.GetDim(0));
         return ge::GRAPH_FAILED;
+    }
+    const auto* biasHhShape = context->GetOptionalInputShape(IDX_IN_BIAS_HH);
+    if (biasHhShape != nullptr) {
+        const auto& shape = biasHhShape->GetStorageShape();
+        if (shape.GetDimNum() != B_RANK || shape.GetDim(0) != gates4H) {
+            OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "bias_hh must be [4 * hidden_size]");
+            return ge::GRAPH_FAILED;
+        }
+        tilingData->hasBiasHh = 1;
     }
     if (h0.GetDim(0) != bDim || c0.GetDim(0) != bDim || c0.GetDim(1) != hDim) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
@@ -456,7 +471,7 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     tilingData->offWF32 = static_cast<uint32_t>(offset);
     offset += SingleLayerLstmBudget::WeightImageFloats(inputSize, hidden, inBytes);
     tilingData->offBF32 = static_cast<uint32_t>(offset);
-    if (inBytes != sizeof(float)) {
+    if (inBytes != sizeof(float) || tilingData->hasBiasHh != 0) {
         offset += static_cast<uint64_t>(SingleLayerLstmBudget::GATES) * hidden;
     }
     if (offset > static_cast<uint64_t>(UINT32_MAX)) {

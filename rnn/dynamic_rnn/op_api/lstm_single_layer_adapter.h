@@ -138,22 +138,15 @@ inline const aclTensor* GateWeight(const aclTensor* weight, int64_t k, int64_t k
     return PadAxis(result, 0, kp, executor);
 }
 
-inline const aclTensor* Bias(const DenseInputs& in, int64_t offset, int64_t h, int64_t hp,
+inline const aclTensor* Bias(const DenseInputs& in, int64_t paramIndex, int64_t h, int64_t hp,
                             aclOpExecutor* executor)
 {
     if (!in.hasBias) {
         return Zeros({4 * hp}, in.input->GetDataType(), executor);
     }
-    // Sum in FP32, then materialize the fused bias at the operator's declared dtype.
-    auto* a = Wide(l0op::Contiguous((*in.params)[offset + 2], executor), executor);
-    auto* b = Wide(l0op::Contiguous((*in.params)[offset + 3], executor), executor);
-    CHECK_RET(a != nullptr && b != nullptr, nullptr);
-    const aclTensor* result = l0op::Add(a, b, executor);
+    // Preserve each addend until the kernel can sum them in its FP32 workspace.
+    const aclTensor* result = l0op::Contiguous((*in.params)[paramIndex], executor);
     CHECK_RET(result != nullptr, nullptr);
-    if (result->GetDataType() != in.input->GetDataType()) {
-        result = l0op::Cast(result, in.input->GetDataType(), executor);
-        CHECK_RET(result != nullptr, nullptr);
-    }
     if (h != hp) {
         result = l0op::Reshape(result, op::Shape{4, h}, executor);
         result = PadAxis(result, 1, hp, executor);
@@ -245,7 +238,9 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
         auto* wi = GateWeight((*in.params)[offset], logicalI, ip, h, hp, executor);
         auto* wh = GateWeight((*in.params)[offset + 1], h, hp, h, hp, executor);
         auto* weight = Concat(wi, wh, 0, executor);
-        auto* bias = Bias(in, offset, h, hp, executor);
+        auto* bias = Bias(in, offset + 2, h, hp, executor);
+        const auto* biasHh = in.hasBias ? Bias(in, offset + 3, h, hp, executor) : nullptr;
+        CHECK_RET(!in.hasBias || biasHh != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto* h0 = InitialState(in, 0, layer, batch, h, hp, executor);
         auto* c0 = InitialState(in, 1, layer, batch, h, hp, executor);
         CHECK_RET(weight != nullptr && bias != nullptr && h0 != nullptr && c0 != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -263,7 +258,7 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
         }
         const auto result = l0op::SingleLayerLstm(layerInput, weight, bias, h0, c0, nullptr,
             "UNIDIRECTIONAL", "ifjo", planes[0], planes[1], planes[2], planes[3], planes[4],
-            planes[5], planes[6], planes[7], executor, logicalI, h);
+            planes[5], planes[6], planes[7], executor, logicalI, h, biasHh);
         CHECK_RET(std::get<0>(result) != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // The next layer consumes the declared-dtype hidden output.
         layerInput = planes[1];

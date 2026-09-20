@@ -63,6 +63,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "bias_hh",
+          "index": 6,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -232,6 +242,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "bias_hh",
+          "index": 6,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -396,6 +416,16 @@
           "name": "seq_length",
           "index": 5,
           "dtype": "int64",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "bias_hh",
+          "index": 6,
+          "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
           "shape": [
