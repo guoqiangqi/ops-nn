@@ -93,8 +93,8 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
-    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams> tilingData_;
-    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams);
+    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams> tilingData_;
+    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams);
 
     ge::graphStatus InstantiateTilingData();
     // tilingData 计算逻辑与 cmct 风格 ASW tiling 一致

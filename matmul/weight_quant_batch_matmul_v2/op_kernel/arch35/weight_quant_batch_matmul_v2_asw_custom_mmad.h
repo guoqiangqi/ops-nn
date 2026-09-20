@@ -25,6 +25,7 @@
 #endif
 #include "../weight_quant_batch_matmul_v2_constant.h"
 #include "../tool.h"
+#include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
@@ -62,32 +63,28 @@ class WeightQuantBatchMatmulV2CustomMmad {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2CustomMmad()
     {
-        // if ASCEND_IS_AIC {
-            // 预设"资源空闲"flag，使首个WaitFlag直接通过
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
-            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
-        // }
+        // 预设"资源空闲"flag，使首个WaitFlag直接通过
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
 
     __aicore__ inline ~WeightQuantBatchMatmulV2CustomMmad()
     {
-        // if ASCEND_IS_AIC {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
-        // }
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
 
-    __aicore__ inline void Init(const AscendC::tiling::TCubeTiling* cubeTiling);
+    __aicore__ inline void Init(const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams* tiling);
     __aicore__ inline void SetSubBlockIdx(uint8_t subBlockIdx) {}
     __aicore__ inline void SetSingleShape(int32_t singleM, int32_t singleN, int32_t singleK);
     __aicore__ inline void SetQuantScalar(const uint64_t quantScalar) { quantScalar_ = quantScalar; }
@@ -117,8 +114,7 @@ public:
     template <bool sync = true>
     __aicore__ inline bool Iterate(bool enPartialSum = false);
     template <bool sync = true>
-    __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm, uint8_t enAtomic = 0,
-                                      bool enSequentialWrite = false);
+    __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm);
     __aicore__ inline void End() {}
 
 private:
@@ -132,7 +128,7 @@ private:
     __aicore__ inline void CopyScaleL1();
     __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm);
 
-    const AscendC::tiling::TCubeTiling* tiling_ = nullptr;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams* tiling_ = nullptr;
     uint64_t singleM_ = 1;
     uint64_t singleN_ = 1;
     uint64_t singleK_ = 1;
@@ -170,9 +166,9 @@ private:
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::Init(
-    const AscendC::tiling::TCubeTiling* cubeTiling)
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams* tiling)
 {
-    tiling_ = cubeTiling;
+    tiling_ = tiling;
     baseM_ = tiling_->baseM;
     baseN_ = tiling_->baseN;
     baseK_ = tiling_->baseK;
@@ -182,7 +178,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
     uint64_t stepKb = static_cast<uint64_t>(tiling_->stepKb);
     kL1_ = (stepKa < stepKb ? stepKa : stepKb) * baseK_;
     aL1BufElems_ = baseM_ * kL1_;
-    bL1BufElems_ = baseN_ * kL1_;
+    // B 为 NZ 格式，C0 内轴需按 C0 对齐占用 L1：transB 时 K 为内轴，否则 N 为内轴
+    bL1BufElems_ = bTrans ? baseN_ * CeilAlign(kL1_, C0_SIZE_W) : CeilAlign(baseN_, C0_SIZE_W) * kL1_;
 
     // L1布局：A乒乓 | B乒乓 | scale(仅per-channel) | bias(仅有bias)
     uint64_t aL1Bytes = DOUBLE_BUFFER_NUM * aL1BufElems_ * sizeof(xType);
@@ -300,29 +297,55 @@ CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::CopyInB2(
     uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId)
 {
-    uint64_t nL1Align = CeilAlign(singleN_, BLOCK_CUBE_SIZE);
+    uint64_t l1BufId = (l1LoopCnt_ & 1);
+    uint64_t bL1Offset = l1BufId * bL1BufElems_;
     AscendC::LoadData2DParamsV2 loadDataParams;
     loadDataParams.mStartPosition = 0;
     loadDataParams.kStartPosition = 0;
     if constexpr (bTrans) {
         // (N, K)
+        uint64_t nL1Align = CeilAlign(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.mStep = CeilDiv(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.kStep = CeilDiv(curK0, C0_SIZE_W);
         loadDataParams.srcStride = CeilDiv(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.dstStride = loadDataParams.mStep;
         loadDataParams.ifTranspose = false;
+        bL1Offset += kL1Offset * nL1Align;
+        AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
     } else {
         // (K, N)
-        loadDataParams.mStep = CeilDiv(curK0, BLOCK_CUBE_SIZE);
-        loadDataParams.kStep = CeilDiv(singleN_, BLOCK_CUBE_SIZE) * 2; // div 8 then align to 2
+        loadDataParams.kStep = CeilDiv(singleN_, C0_SIZE_W);
         loadDataParams.srcStride = CeilDiv(curK, BLOCK_CUBE_SIZE);
-        loadDataParams.dstStride = loadDataParams.kStep >> 1;
+        loadDataParams.dstStride = CeilDiv(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.ifTranspose = true;
+        uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, BLOCK_CUBE_SIZE));
+        if constexpr (AscendC::IsSameType<wType, int8_t>::value || AscendC::IsSameType<wType, uint8_t>::value) {
+            // int8 转置加载 mStep 最小为 2，按 2 个分型为步长循环加载
+            constexpr uint16_t M_STEP_MIN_VAL_B8 = 2;
+            uint16_t l0BLoop = static_cast<uint16_t>(
+                CeilDiv(static_cast<uint64_t>(fullMStep), static_cast<uint64_t>(M_STEP_MIN_VAL_B8)));
+            loadDataParams.mStep = M_STEP_MIN_VAL_B8;
+            uint64_t dstOffset = 0;
+            // dst 每次步进 Align(n, 16) 个 32B 块
+            uint64_t dstAddrStride = CeilAlign(singleN_, BLOCK_CUBE_SIZE) * ONE_BLK_SIZE / sizeof(wType);
+            uint16_t oriMstartPos = static_cast<uint16_t>(CeilDiv(kL1Offset, BLOCK_CUBE_SIZE));
+            for (uint16_t idx = 0; idx < l0BLoop; ++idx) {
+                loadDataParams.mStartPosition = oriMstartPos + M_STEP_MIN_VAL_B8 * idx;
+                AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS + dstOffset], bL1_[bL1Offset],
+                                         loadDataParams);
+                dstOffset += dstAddrStride;
+            }
+        } else {
+            // int4(b4) 转置加载 mStep 需按 4 对齐
+            if constexpr (AscendC::IsSameType<wType, AscendC::int4b_t>::value) {
+                constexpr uint16_t M_STEP_MIN_VAL_B4 = 4;
+                fullMStep = CeilAlign(fullMStep, M_STEP_MIN_VAL_B4);
+            }
+            loadDataParams.mStep = fullMStep;
+            bL1Offset += kL1Offset * C0_SIZE_W;
+            AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
+        }
     }
-    uint64_t l1BufId = (l1LoopCnt_ & 1);
-    uint64_t bL1Offset = l1BufId * bL1BufElems_ +
-                         (bTrans ? (kL1Offset * nL1Align) : (kL1Offset * C0_SIZE_W));
-    AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
 }
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
@@ -477,10 +500,8 @@ __aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 template <bool sync>
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::GetTensorC(
-    const AscendC::GlobalTensor<yType>& gm, uint8_t enAtomic, bool enSequentialWrite)
+    const AscendC::GlobalTensor<yType>& gm)
 {
-    (void)enAtomic;
-    (void)enSequentialWrite;
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
         CopyScaleL1();
     }
