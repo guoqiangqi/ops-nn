@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -630,7 +630,7 @@ private:
         lastIndicesEach = tiling_data->lastIndicesEach;
         lastIndicesLast = tiling_data->lastIndicesLast;
         oneTime = tiling_data->oneTime;
-        // M is reserved for 310P and unused by the arch22 legacy path.
+        // M carries the execution plan selected by host tiling.
         useStableBucket = tiling_data->M;
         // include_self=false is the zero-initialized MaxUnpool/none contract.
         useZeroBase = (tiling_data->includeSelf == 0) ? 1 : 0;

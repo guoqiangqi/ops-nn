@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -47,17 +47,8 @@ TILING_DATA_FIELD_DEF(uint64_t, lastOneTime);
 TILING_DATA_FIELD_DEF(uint64_t, modeFlag);
 TILING_DATA_FIELD_DEF(uint64_t, includeSelf);
 TILING_DATA_FIELD_DEF(uint64_t, mode);
-// 310P tiling parameter
-TILING_DATA_FIELD_DEF(uint64_t, M); // indices行数
-TILING_DATA_FIELD_DEF(uint64_t, varN);
-TILING_DATA_FIELD_DEF(uint64_t, indicesN);
-TILING_DATA_FIELD_DEF(uint64_t, updatesN);
-TILING_DATA_FIELD_DEF(uint64_t, frontCoreNum);
-TILING_DATA_FIELD_DEF(uint64_t, tailCoreNum);
-TILING_DATA_FIELD_DEF(uint64_t, frontCoreData);
-TILING_DATA_FIELD_DEF(uint64_t, tailCoreData);
-TILING_DATA_FIELD_DEF(uint64_t, computeMode);
-TILING_DATA_FIELD_DEF(uint64_t, MLeft);
+// Execution plan selector shared by the legacy and cache kernels.
+TILING_DATA_FIELD_DEF(uint64_t, M);
 // 低内存分支参数
 TILING_DATA_FIELD_DEF(int32_t, coreNums);
 TILING_DATA_FIELD_DEF(uint64_t, xDim0);

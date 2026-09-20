@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -62,11 +62,8 @@ const int HALF_UB = 2;
 const int INPUT_0 = 0;
 const int INPUT_1 = 1;
 const int INPUT_2 = 2;
-const int WORK_SPACE_SIZE = 1024 * 1024 * 16;
-
 const int SMALL_MODE = 1;
 const int VAR_LIMIT = 128;
-const int VAR_GROUPS = 64;
 
 const size_t TWO_DIM = 2;
 const int64_t NO_TRANSPOSE_DIM_MAX = 256;
@@ -128,161 +125,6 @@ bool IsRegbaseSocVersion4Scatter(const gert::TilingContext* context)
 {
     return Ops::NN::OpTiling::IsRegbaseSocVersion(context);
 }
-struct TilingDataStructScatterElementsV2310P {
-    uint64_t M = 0;
-    uint64_t varN = 0;
-    uint64_t indicesN = 0;
-    uint64_t updatesN = 0;
-    uint64_t frontCoreNum = 0;
-    uint64_t tailCoreNum = 0;
-    uint64_t frontCoreData = 0;
-    uint64_t tailCoreData = 0;
-    uint64_t computeMode = 0;
-    uint32_t usedCoreNum = 0;
-    uint64_t MLeft = 0;
-
-    uint32_t tilingKey = 0;
-};
-
-void coreSplit(uint64_t coreNums, uint64_t dataNums, uint64_t& frontCoreNums, uint64_t& tailCoreNums,
-               uint64_t& frontCoreDataNums, uint64_t& tailCoreDataNums)
-{
-    coreNums = coreNums == 0 ? 1 : coreNums;
-    tailCoreDataNums = dataNums / coreNums;
-    if (tailCoreDataNums == 0) {
-        frontCoreNums = dataNums;
-        tailCoreNums = 0;
-        frontCoreDataNums = 1;
-        tailCoreDataNums = 0;
-    } else {
-        if (dataNums % coreNums == 0) {
-            frontCoreNums = coreNums;
-            frontCoreDataNums = tailCoreDataNums;
-            tailCoreNums = 0;
-            tailCoreDataNums = 0;
-        } else {
-            frontCoreNums = dataNums - tailCoreDataNums * coreNums;
-            frontCoreDataNums = tailCoreDataNums + 1;
-            tailCoreNums = coreNums - frontCoreNums;
-        }
-    }
-}
-
-class ScatterElementsV2Tiling310P {
-public:
-    explicit ScatterElementsV2Tiling310P(gert::TilingContext* context_) : context(context_) {};
-    ge::graphStatus Init();
-
-private:
-    void SetKernelTiling();
-    void TilingDataPrint() const;
-    gert::TilingContext* context = nullptr;
-    TilingDataStructScatterElementsV2310P tilingData;
-};
-
-void ScatterElementsV2Tiling310P::TilingDataPrint() const
-{
-    OP_LOGD(context->GetNodeName(), "M: %ld.", tilingData.M);
-    OP_LOGD(context->GetNodeName(), "varN: %ld.", tilingData.varN);
-    OP_LOGD(context->GetNodeName(), "indicesN: %ld.", tilingData.indicesN);
-    OP_LOGD(context->GetNodeName(), "updatesN: %ld.", tilingData.updatesN);
-    OP_LOGD(context->GetNodeName(), "frontCoreNum: %ld.", tilingData.frontCoreNum);
-    OP_LOGD(context->GetNodeName(), "tailCoreNum: %ld.", tilingData.tailCoreNum);
-    OP_LOGD(context->GetNodeName(), "frontCoreData: %ld.", tilingData.frontCoreData);
-    OP_LOGD(context->GetNodeName(), "tailCoreData: %ld.", tilingData.tailCoreData);
-    OP_LOGD(context->GetNodeName(), "computeMode: %ld.", tilingData.computeMode);
-    OP_LOGD(context->GetNodeName(), "MLeft: %ld.", tilingData.MLeft);
-    OP_LOGD(context->GetNodeName(), "usedCoreNum: %d.", tilingData.usedCoreNum);
-    OP_LOGD(context->GetNodeName(), "tilingKey: %d.", tilingData.tilingKey);
-}
-
-void ScatterElementsV2Tiling310P::SetKernelTiling()
-{
-    ScatterElementsV2TilingData kernelTiling;
-    kernelTiling.set_M(tilingData.M);
-    kernelTiling.set_varN(tilingData.varN);
-    kernelTiling.set_indicesN(tilingData.indicesN);
-    kernelTiling.set_updatesN(tilingData.updatesN);
-    kernelTiling.set_frontCoreNum(tilingData.frontCoreNum);
-    kernelTiling.set_tailCoreNum(tilingData.tailCoreNum);
-    kernelTiling.set_frontCoreData(tilingData.frontCoreData);
-    kernelTiling.set_tailCoreData(tilingData.tailCoreData);
-    kernelTiling.set_computeMode(tilingData.computeMode);
-    kernelTiling.set_usedCoreNum(tilingData.usedCoreNum);
-    kernelTiling.set_MLeft(tilingData.MLeft);
-
-    context->SetBlockDim(tilingData.usedCoreNum);
-    context->SetTilingKey(tilingData.tilingKey);
-
-    kernelTiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-    context->GetRawTilingData()->SetDataSize(kernelTiling.GetDataSize());
-}
-
-ge::graphStatus ScatterElementsV2Tiling310P::Init()
-{
-    const gert::StorageShape* varShape = context->GetInputShape(0);
-    const gert::StorageShape* indicesShape = context->GetInputShape(1);
-    const gert::StorageShape* updatesShape = context->GetInputShape(2);
-    auto attrs = context->GetAttrs();
-
-    int64_t axis = *(attrs->GetAttrPointer<int64_t>(0));
-    const char* reduce = attrs->GetAttrPointer<char>(1);
-    if (strcmp(reduce, "none") == 0) {
-        tilingData.computeMode = 0;
-    } else if (strcmp(reduce, "add") == 0) {
-        tilingData.computeMode = 1;
-    } else {
-        OP_LOGE(context->GetNodeName(), "reduction only support none or add.");
-        return ge::GRAPH_FAILED;
-    }
-
-    size_t varDims = static_cast<size_t>(varShape->GetStorageShape().GetDimNum());
-    axis = axis >= 0 ? axis : axis + varDims; // do not support 0dim tensor.
-    if (axis != static_cast<int>(varDims) - 1) {
-        OP_LOGE(context->GetNodeName(), "only support last dim.");
-        return ge::GRAPH_FAILED;
-    }
-
-    // var.shape reshape成[M, varN]
-    tilingData.M = 1;
-    tilingData.varN = varShape->GetStorageShape().GetDim(varDims - 1);
-    for (size_t i = 0; i < varDims - 1; i++) {
-        tilingData.M *= indicesShape->GetStorageShape().GetDim(i);
-    }
-    tilingData.indicesN = indicesShape->GetStorageShape().GetDim(varDims - 1);
-    tilingData.updatesN = updatesShape->GetStorageShape().GetDim(varDims - 1);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    tilingData.usedCoreNum = coreNum;
-    if (tilingData.varN >= VAR_LIMIT) {
-        // 列大
-        tilingData.tilingKey = 0;
-        coreSplit(tilingData.usedCoreNum, tilingData.M, tilingData.frontCoreNum, tilingData.tailCoreNum,
-                  tilingData.frontCoreData, tilingData.tailCoreData);
-        tilingData.usedCoreNum = tilingData.frontCoreNum + tilingData.tailCoreNum;
-    } else {
-        // 列小
-        // var每次搬64行，索引每次搬多少行根据空间定。
-        tilingData.tilingKey = 1;
-        tilingData.usedCoreNum -= 1;
-        uint64_t MAligned = tilingData.M / VAR_GROUPS * VAR_GROUPS;
-        tilingData.MLeft = tilingData.M - MAligned;
-
-        if (MAligned != 0) {
-            coreSplit(tilingData.usedCoreNum, MAligned / VAR_GROUPS, tilingData.frontCoreNum, tilingData.tailCoreNum,
-                      tilingData.frontCoreData, tilingData.tailCoreData);
-        }
-        tilingData.usedCoreNum = tilingData.frontCoreNum + tilingData.tailCoreNum;
-        tilingData.usedCoreNum += 1;
-    }
-
-    size_t* currentWorkSpace = context->GetWorkspaceSizes(1);
-    currentWorkSpace[0] = WORK_SPACE_SIZE;
-    SetKernelTiling();
-    TilingDataPrint();
-    return ge::GRAPH_SUCCESS;
-}
-
 class ScatterElementsV2Tiling {
 public:
     explicit ScatterElementsV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
@@ -670,9 +512,7 @@ ge::graphStatus ScatterElementsV2Tiling::RunKernelTiling()
     tilingData.set_modeFlag(modeFlag);
     tilingData.set_includeSelf(includeSelf);
     tilingData.set_mode(static_cast<uint64_t>(mode));
-    // M is consumed only by the dedicated 310P kernel on its platform. On
-    // arch22 the legacy kernel has no other use for it, so it is the stable
-    // bucket selector without changing the serialized schema.
+    // M carries the execution plan selected for the legacy kernel.
     tilingData.set_M(useStableBucket);
     tilingData.set_lastIndicesLoop(lastIndicesLoop);
     tilingData.set_lastIndicesEach(lastIndicesEach);
@@ -901,8 +741,7 @@ void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling)
     tiling.set_indicesDim1(indicesDim1);
     tiling.set_updatesDim0(updatesDim0);
     tiling.set_updatesDim1(updatesDim1);
-    // M is unused by the cache kernel. Keep the plan selector in this existing
-    // serialized field so host and kernel stay ABI-compatible.
+    // M carries the execution plan selected for the cache kernel.
     tiling.set_M(executionPlan);
 }
 
@@ -1200,22 +1039,14 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
 
-    auto platformInfo = context->GetPlatformInfo();
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    if (socVersion == platform_ascendc::SocVersion::ASCEND310P) {
-        ScatterElementsV2Tiling310P tilingObject(context);
-        return tilingObject.Init();
-    } else {
-        ScatterElementsV2Tiling tilingObject(context);
-        // The experimental entry implements the legacy row/tile kernel only.
-        // Cache tiling populates a different set of fields and must not be sent
-        // to that entry: its legacy loop bounds would be zero.
-        if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-        return tilingObject.RunKernelTiling();
+    ScatterElementsV2Tiling tilingObject(context);
+    // The experimental entry implements the legacy row/tile kernel only.
+    // Cache tiling populates a different set of fields and must not be sent
+    // to that entry: its legacy loop bounds would be zero.
+    if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
+    return tilingObject.RunKernelTiling();
 }
 
 ge::graphStatus TilingPrepareForScatterElementsV2(gert::TilingParseContext* context)

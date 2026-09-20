@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -39,16 +39,15 @@ static const int32_t BLOCK_64 = 4;
 constexpr size_t UB_DATA_RATIO_LAST_AXIS = 2;
 constexpr size_t BYTES_PER_BLOCK = 32;
 
-static const int32_t UBSIZE_910BC = 192 * 1024;  // ASCEND910B 和 ASCEND910_93的UB size
+static const int32_t UBSIZE_ARCH22 = 192 * 1024; // arch22的UB size
 static const int32_t UBSIZE_NORMAL = 256 * 1024; // 其余芯片的UB size
-static const int32_t VAR_TAIL_LENGTH = 48000;    // 310P走aicore的尾轴上限
 
 static const int64_t TWO_DIM = 2;
 static const int64_t THREE_DIM = 3;
 static const int64_t MAX_EXACT_FLOAT = 16777216;
 static const int64_t NO_TRANSPOSE_DIM_MAX = 256;
 static const uint64_t NO_TRANSPOSE_TASKS_MIN = 48;
-static const uint32_t SPCIAL_TASKS_MIN = 6144;
+static const uint32_t SPECIAL_TASKS_MIN = 6144;
 
 // 无转置场景校验相关常量
 static const uint64_t NO_TRANSPOSE_AXIS_MAX = 40000;                // dim轴最大值
@@ -71,10 +70,6 @@ static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_SUPPORT_LIST 
     op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_BF16,
     op::DataType::DT_INT16, op::DataType::DT_INT64,   op::DataType::DT_DOUBLE};
 
-static const std::initializer_list<op::DataType> AICORE_310P_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
-    op::DataType::DT_UINT8};
-
 static const map<string, std::initializer_list<op::DataType>> REGBASE_DTYPE_SUPPORT_LIST = {
     {"none",
      {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_UINT8,
@@ -93,11 +88,7 @@ namespace l0op {
 OP_TYPE_REGISTER(ScatterElements);
 OP_TYPE_REGISTER(ScatterElementsV2);
 
-static bool IsArch22SocVersion()
-{
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    return socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93;
-}
+static bool IsArch22NpuArch() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201; }
 
 static bool IsArch22ScatterElementsV2Reduction(const std::string& reduction)
 {
@@ -107,7 +98,7 @@ static bool IsArch22ScatterElementsV2Reduction(const std::string& reduction)
 
 static bool ShouldPreferScatterElementsV2OnArch22(const std::string& reduction)
 {
-    return IsArch22SocVersion() && IsArch22ScatterElementsV2Reduction(reduction);
+    return IsArch22NpuArch() && IsArch22ScatterElementsV2Reduction(reduction);
 }
 
 // 判断是否可以合轴： 当data_shape和indices_shape仅在axis取值不一致时可以合轴
@@ -147,9 +138,8 @@ bool CanCombineAxisV2(const aclTensor* data, const aclTensor* indices, const acl
 
 static int32_t GetUBSizeBytes()
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    bool is910BC = (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93);
-    int32_t ubSize = is910BC ? UBSIZE_910BC : UBSIZE_NORMAL;
+    bool isArch22 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201;
+    int32_t ubSize = isArch22 ? UBSIZE_ARCH22 : UBSIZE_NORMAL;
     return ubSize;
 }
 
@@ -245,46 +235,10 @@ static bool CompareTensorShape(const aclTensor* a, const aclTensor* b)
     return false;
 }
 
-bool UseAicore310P(const aclTensor* data, const aclTensor* indices, int64_t axis, int64_t dataDimSize,
-                   const std::string& reduction)
-{
-    // aicore数据类型校验
-    if (!CheckType(data->GetDataType(), AICORE_310P_DTYPE_SUPPORT_LIST)) {
-        return false;
-    }
-    // 310P 的 ScatterElementsV2 kernel 仅支持 none/add，其他 reduction 需要回退。
-    if (reduction != "none" && reduction != "add") {
-        return false;
-    }
-    // 只支持尾轴
-    if (axis != dataDimSize - 1) {
-        return false;
-    }
-    // 尾轴过大aicore性能不如aicpu
-    if (data->GetViewShape().GetDim(axis) >= VAR_TAIL_LENGTH) {
-        return false;
-    }
-    // 支持二维
-    auto size_indices = indices->GetViewShape().GetDimNum();
-    if (size_indices != UB_DATA_RATIO_LAST_AXIS) {
-        return false;
-    }
-    size_t indicesM = 1;
-    for (size_t i = 0; i < size_indices - 1; i++) {
-        indicesM *= indices->GetViewShape()[i];
-    }
-    // 行数小于3 aicore性能不如aicpu
-    if (indicesM < 3) {
-        return false;
-    }
-    return true;
-}
-
 // 判断是否走ScatterElementsV2
 bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
                           int64_t dataDimSize, const std::string& reduction)
 {
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0) {
             return false;
@@ -292,13 +246,8 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
         return CheckType(data->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST.at(reduction));
     }
 
-    OP_CHECK(socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-                 socVersion == SocVersion::ASCEND310P,
+    OP_CHECK(GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201,
              OP_LOGD("ScatterElementsV2 do not support this Soc."), return false);
-
-    if (socVersion == SocVersion::ASCEND310P) {
-        return UseAicore310P(data, indices, axis, dataDimSize, reduction);
-    }
 
     // 如果dtype不支持
     if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
@@ -338,9 +287,8 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
 bool UseScatterElements(const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
                         const std::string& reduction)
 {
-    // Ascend310P无二进制，统一走acipu, ScatterElements目前仅在910A上使用
-    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    OP_CHECK(socVersion == SocVersion::ASCEND910 || Ops::NN::AclnnUtil::IsRegbase(),
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_CHECK(npuArch == NpuArch::DAV_1001 || Ops::NN::AclnnUtil::IsRegbase(),
              OP_LOGD("ScatterElements only support Aicore for ASCEND910 and arch3510"), return false);
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -516,7 +464,7 @@ static bool CheckMiddleAxisPerformance(const DimsInfo& dims, const aclTensor* da
     if (data->GetDataType() == op::DataType::DT_INT8 || data->GetDataType() == op::DataType::DT_UINT8 ||
         data->GetDataType() == op::DataType::DT_FLOAT16 || data->GetDataType() == op::DataType::DT_BF16) {
         uint64_t batchIndicesNums = dims.indicesM * dims.indicesN;
-        if (batchIndicesNums < SPCIAL_TASKS_MIN) {
+        if (batchIndicesNums < SPECIAL_TASKS_MIN) {
             OP_LOGD("ScatterElementsV2 No Transpose when int8 or uint8 or bf16 or fp16 only support has many indices.");
             return false;
         }

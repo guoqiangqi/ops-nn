@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,9 +12,6 @@
  * \file scatter_elements_v2.cpp
  * \brief
  */
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
-#include "scatter_elements_v2_310p.h"
-#else
 #include "scatter_elements_v2.h"
 
 template <typename T, typename U>
@@ -44,8 +41,6 @@ __aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updat
 {
     ExecLegacyScatterOp<T, U>(var, indices, updates, tiling_data, pipe);
 }
-#endif
-
 #define CALL_OP_IMPL(T, U)                                               \
     do {                                                                 \
         ExecScatterOp<T, U>(var, indices, updates, tilingDevice, &pipe); \
@@ -57,17 +52,6 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     GET_TILING_DATA(tiling_data, tiling);
     ScatterElementsV2TilingData* __restrict tilingDevice = &tiling_data;
     AscendC::TPipe pipe;
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
-#if (defined(DTYPE_VAR))
-    if (TILING_KEY_IS(0)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates,
-                                                                                            &tiling_data, &pipe);
-    } else if (TILING_KEY_IS(1)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates,
-                                                                                            &tiling_data, &pipe);
-    }
-#endif
-#else
     if (TILING_KEY_IS(110)) {
         CALL_OP_IMPL(float, int);
     } else if (TILING_KEY_IS(120)) {
@@ -105,5 +89,4 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     } else if (TILING_KEY_IS(920)) {
         CALL_OP_IMPL(double, long);
     }
-#endif
 }

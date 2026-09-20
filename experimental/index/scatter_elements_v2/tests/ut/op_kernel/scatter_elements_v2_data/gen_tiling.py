@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # ----------------------------------------------------------------------------
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -42,14 +42,6 @@ def gen_tiling():
         "lastOneTime": 2,
         "modeFlag": 1,
         "M": 1,
-        "varN": 1,
-        "indicesN": 1,
-        "updatesN": 1,
-        "frontCoreNum": 1,
-        "frontCoreData": 1,
-        "tailCoreData": 1,
-        "computeMode": 1,
-        "MLeft": 1,
     }
 
     variables_array = [variables_dict[key] for key in variables_dict]

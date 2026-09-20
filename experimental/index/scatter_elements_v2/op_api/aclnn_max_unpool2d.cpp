@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,7 +10,7 @@
 
 #include "aclnn_max_unpool2d.h"
 #include "aclnn_kernels/contiguous.h"
-#include "index/scatter_elements_v2/op_api/scatter_elements.h"
+#include "scatter_elements.h"
 #include "level0/zero_op.h"
 #include "aclnn_kernels/reshape.h"
 #include "opdev/common_types.h"
