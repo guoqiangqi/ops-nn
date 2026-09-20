@@ -77,7 +77,7 @@ TILING_DATA_FIELD_DEF(uint32_t, ubPrefixN);
 TILING_DATA_FIELD_DEF(uint32_t, prefixTileNum);
 TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
 TILING_DATA_FIELD_DEF(int64_t, coreSumOffset);
-TILING_DATA_FIELD_DEF(int64_t, rowMapOffset);
+TILING_DATA_FIELD_DEF(int64_t, srcRowTabOffset);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outStrides);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, xStrides);
 END_TILING_DATA_DEF;
@@ -149,7 +149,7 @@ private:
     int64_t prefixTileNum_{0};
     int64_t prefixOffset_{0};
     int64_t coreSumOffset_{0};
-    int64_t rowMapOffset_{0};
+    int64_t srcRowTabOffset_{0};
 };
 } // namespace optiling
 #endif

@@ -158,7 +158,7 @@ uint64_t RepeatInterleaveTilingKernelNorm::GetTilingKey() const
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::GetWorkspaceSize()
 {
-    // 系统区(16MB) + 每核 cacheline(共用 Base), SIMT 路径追加用户区(rowMap/partials/prefix)
+    // 系统区(16MB) + 每核 cacheline(共用 Base), SIMT 路径追加用户区(srcRowTab/partials/prefix)
     ge::graphStatus ret = RepeatInterleaveBaseTiling::GetWorkspaceSize();
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Get workspace size failed."), return ret);
     if (isSimt_) {

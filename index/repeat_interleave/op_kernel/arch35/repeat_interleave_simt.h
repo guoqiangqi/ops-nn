@@ -11,19 +11,19 @@
 /*!
  * \file repeat_interleave_simt.h
  * \brief RepeatInterleave SIMT kernel: 支持 rank≤4/任意 axis/任意非零 strides 的非连续视图输入
- *        无状态逐元素映射(输出全局下标 -> 输出坐标 -> rowMap查源行 -> stride点积)。
+ *        无状态逐元素映射(输出全局下标 -> 输出坐标 -> srcRowTab查源行 -> stride点积)。
  *        坐标分解用魔数除法(借鉴 gather_elements: Simt::UintDiv 替代硬件整除, 魔数每核标量
  *        预计算驻 UB, 全程无符号域); axis==0 独立特化函数 CopyMainAxisZero(dim0 查表剥离,
  *        余维纯坐标) + coreOffset 烘焙进
  *        循环起点(全局编号直用)。
- *        三级路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/rowMap/全部
+ *        三级路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/srcRowTab/全部
  *        SyncAll, 直跳主拷贝); M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
  *        warp-scans 扫描 + 展开单 VF 融合, 仅 1 次 SyncAll); 大 M 走 SIMD 前缀和相位
  *        (repeat_interleave_prefix_simd.h: DMA 批量 + 矩阵双扫描, 移植自 PR #10057)
- *        + rowMap 展开 + gather 拷贝。
+ *        + srcRowTab 展开 + gather 拷贝。
  *        线程/bound: 各相位线程数按工作量自适应(scan/expand 按 M, copy 按本核 coreOutNum, 均 warp
  *        对齐封顶 2048); CopyMain 按 threads≤512 选低 LAUNCH_BOUND 档实例化(每线程寄存器 ×4)。
- *        索引宽度: R/M ≤ INT32_MAX 恒成立(rowMap int32), 扫描/展开路径全部 32 位;
+ *        索引宽度: R/M ≤ INT32_MAX 恒成立(srcRowTab int32), 扫描/展开路径全部 32 位;
  *        仅主拷贝的输出编号/坐标/地址经模板 IdxT 选宽(tiling key 301=int32/302=int64,
  *        由输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 决定)。
  *        详见 docs/repeat_interleave_simt_无状态逐元素映射方案.md §5/§12/§13
@@ -68,11 +68,11 @@ __aicore__ inline uint32_t SimtAlignWarp(uint32_t n)
 }
 
 /*!
- * \brief 阶段4: rowMap 展开。按行粒度核间交错认领, 每源行 i 把区间 [prefix[i], prefix[i+1])
+ * \brief 阶段4: srcRowTab 展开。按行粒度核间交错认领, 每源行 i 把区间 [prefix[i], prefix[i+1])
  *        内全部填 i; rep=0 空行区间为空自然跳过, 无需读 repeats
  */
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveExpandRowMap(
-    __gm__ uint32_t* prefix, __gm__ int32_t* rowMap, uint32_t coreIdx, uint32_t coreNum, uint32_t threadNum,
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveFillSrcRowTab(
+    __gm__ uint32_t* prefix, __gm__ int32_t* srcRowTab, uint32_t coreIdx, uint32_t coreNum, uint32_t threadNum,
     uint32_t repeatAxisSize, uint32_t totalRepeatSum)
 {
     // 行粒度交错认领: M 行摊给全部核×线程(发牌式), 相比块粒度认领, 展开负载不再集中于持块线程
@@ -83,22 +83,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         uint32_t end = prefix[i + 1];
         for (uint32_t r = base; r < end; r++) {
             if (r < totalRepeatSum) { // 越界保护: 前提 outputSize == sum(repeats) 由调用方保证
-                rowMap[r] = static_cast<int32_t>(i);
+                srcRowTab[r] = static_cast<int32_t>(i);
             }
         }
     }
 }
 
 /*!
- * \brief 小M快速路径(M ≤ 2048): 层级 warp-scans 核内前缀和 + rowMap 展开单 VF 融合。
+ * \brief 小M快速路径(M ≤ 2048): 层级 warp-scans 核内前缀和 + srcRowTab 展开单 VF 融合。
  *        每线程 1 个元素(threadNum=2048 恒 ≥ M) → warp 内 5 轮 asc_shfl_up 扫描(纯寄存器零 barrier) →
  *        末 lane 写组总和 → 线程0 小扫描组基 → 各线程 prefix[t+1] = warp基 + inc 直接落 prefix →
- *        行粒度发牌展开 rowMap。prefix 每核冗余驻留 UB, 全程核内 3 次 asc_syncthreads 无跨核依赖,
+ *        行粒度发牌展开 srcRowTab。prefix 每核冗余驻留 UB, 全程核内 3 次 asc_syncthreads 无跨核依赖,
  *        详见 docs/repeat_interleave_simt_无状态逐元素映射方案.md §12
  */
 template <typename U>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSmallMPrefixExpand(
-    __gm__ U* repeatsGm, __gm__ int32_t* rowMap, __ubuf__ uint32_t* prefix, __ubuf__ uint32_t* groupSums,
+    __gm__ U* repeatsGm, __gm__ int32_t* srcRowTab, __ubuf__ uint32_t* prefix, __ubuf__ uint32_t* groupSums,
     uint32_t coreIdx, uint32_t coreNum, uint32_t threadNum, uint32_t repeatAxisSize, uint32_t totalRepeatSum,
     uint32_t isRepeatScalar)
 {
@@ -142,7 +142,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         prefix[t + 1] = groupSums[t / SIMT_WARP_SIZE] + inc;
     }
     asc_syncthreads();
-    // ⑥ 行粒度发牌展开 rowMap(读 UB prefix, 与大M路径 ExpandRowMap 同构)
+    // ⑥ 行粒度发牌展开 srcRowTab(读 UB prefix, 与大M路径 FillSrcRowTab 同构)
     uint32_t gid = t * coreNum + coreIdx;
     uint32_t stride = coreNum * threadNum;
     for (uint32_t i = gid; i < repeatAxisSize; i += stride) {
@@ -150,7 +150,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         uint32_t end = prefix[i + 1];
         for (uint32_t r = base; r < end; r++) {
             if (r < totalRepeatSum) { // 越界保护: 前提 outputSize == sum(repeats) 由调用方保证
-                rowMap[r] = static_cast<int32_t>(i);
+                srcRowTab[r] = static_cast<int32_t>(i);
             }
         }
     }
@@ -159,17 +159,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 /*!
  * \brief 阶段5: 主拷贝通用版(axis 运行时)。coreOffset 烘焙进循环起点(gather 模式), 全局编号
  *        out 直用于坐标分解(魔数除法 Simt::UintDiv 替代硬件整除, 魔数每核标量预计算驻 UB)与写出;
- *        repeat 轴查 rowMap 得源行, 输入地址 = Σ_{k≠axis} dimIdx[k]*xStrides[k] + i*xStrides[axis]。
+ *        repeat 轴查 srcRowTab 得源行, 输入地址 = Σ_{k≠axis} dimIdx[k]*xStrides[k] + i*xStrides[axis]。
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
- * \param outDiv UB 12 槽 [strides: 4][magic: 4][shift: 4](无符号域, 分解全程 UDivT)
+ * \param outDecompTab UB 12 槽 [strides: 4][magic: 4][shift: 4](无符号域, 分解全程 UDivT)
  * \param axisOne M==1 广播退化(VF 运行时参数): prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 恒 0;
- *        三元短路保证 rowMap 不被读取(M==1 时 rowMap 未物化, 指针无效), 代价是广播路径
+ *        三元短路保证 srcRowTab 不被读取(M==1 时 srcRowTab 未物化, 指针无效), 代价是广播路径
  *        每元素一条谓词化 load 槽位, 换取单实例族免 axisOne 模板分发
  * \param kBound LAUNCH_BOUND 分档: 编译期寄存器预算按本档分配, 运行时 dim3 线程数须 ≤ 本档
  */
 template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
-    __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outDiv,
+    __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outDecompTab,
     __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset, IdxT batchNum, uint32_t rank, uint32_t axis, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
@@ -178,13 +178,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         UDivT rem = out;
         UDivT srcOffset = 0;
         for (uint32_t k = 0; k + 1 < rank; k++) {
-            UDivT stride = outDiv[k];
-            UDivT dimIdx = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
+            UDivT stride = outDecompTab[k];
+            UDivT dimIdx = Simt::UintDiv(rem, outDecompTab[SIMT_MAX_DIM_NUM + k],
+                                         outDecompTab[2 * SIMT_MAX_DIM_NUM + k]);
             rem -= dimIdx * stride;
-            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[dimIdx])) : dimIdx;
+            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) : dimIdx;
             srcOffset += srcIdx * xStrides[k];
         }
-        UDivT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[rem])) : rem;
+        UDivT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) : rem;
         srcOffset += srcIdx * xStrides[rank - 1];
         yGm[out] = xGm[srcOffset];
     }
@@ -192,13 +193,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
 
 /*!
  * \brief 阶段5: 主拷贝 axis=0 特化版(常见轴, st 15 用例中 12 例 dim=0), 与通用版结构独立:
- *        rank==1 时 out 即 repeat 轴坐标, 免分解直查 rowMap; rank>1 时 dim0(repeat 轴)查表
+ *        rank==1 时 out 即 repeat 轴坐标, 免分解直查 srcRowTab; rank>1 时 dim0(repeat 轴)查表
  *        剥离, 余维 k ∈ [1, rank-1) 恒非 repeat 轴走纯坐标路径(免 axis 谓词与 axisOne 三元),
  *        末维非 repeat 轴取余数。axisOne 语义同通用版
  */
 template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainAxisZero(
-    __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outDiv,
+    __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outDecompTab,
     __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset, IdxT batchNum, uint32_t rank, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
@@ -207,14 +208,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         UDivT rem = out;
         UDivT srcOffset = 0;
         if (rank == 1) {
-            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[rem])) * xStrides[0];
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) * xStrides[0];
         } else {
-            UDivT dimIdx = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM], outDiv[2 * SIMT_MAX_DIM_NUM]);
-            rem -= dimIdx * outDiv[0];
-            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[dimIdx])) * xStrides[0];
+            UDivT dimIdx = Simt::UintDiv(rem, outDecompTab[SIMT_MAX_DIM_NUM], outDecompTab[2 * SIMT_MAX_DIM_NUM]);
+            rem -= dimIdx * outDecompTab[0];
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) * xStrides[0];
             for (uint32_t k = 1; k + 1 < rank; k++) {
-                UDivT stride = outDiv[k];
-                UDivT dimIdx = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
+                UDivT stride = outDecompTab[k];
+                UDivT dimIdx = Simt::UintDiv(rem, outDecompTab[SIMT_MAX_DIM_NUM + k],
+                                             outDecompTab[2 * SIMT_MAX_DIM_NUM + k]);
                 rem -= dimIdx * stride;
                 srcOffset += dimIdx * xStrides[k];
             }
@@ -232,26 +234,26 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
  */
 template <typename T, typename IdxT>
 __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t threads, __gm__ T* xGm,
-                                                      __gm__ int32_t* rowMap, __gm__ T* yGm,
-                                                      __ubuf__ SimtUDivT<IdxT>* outDiv,
+                                                      __gm__ int32_t* srcRowTab, __gm__ T* yGm,
+                                                      __ubuf__ SimtUDivT<IdxT>* outDecompTab,
                                                       __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset,
                                                       IdxT batchNum, uint32_t rank, uint32_t axis)
 {
     if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
         if (axis == 0) {
             asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axisOne);
+                dim3(threads), xGm, srcRowTab, yGm, outDecompTab, xStrides, coreOffset, batchNum, rank, axisOne);
         } else {
             asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axis, axisOne);
+                dim3(threads), xGm, srcRowTab, yGm, outDecompTab, xStrides, coreOffset, batchNum, rank, axis, axisOne);
         }
     } else {
         if (axis == 0) {
             asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axisOne);
+                dim3(threads), xGm, srcRowTab, yGm, outDecompTab, xStrides, coreOffset, batchNum, rank, axisOne);
         } else {
             asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axis, axisOne);
+                dim3(threads), xGm, srcRowTab, yGm, outDecompTab, xStrides, coreOffset, batchNum, rank, axis, axisOne);
         }
     }
 }
@@ -265,7 +267,7 @@ public:
 
 private:
     TPipe& pipe_;
-    TBuf<TPosition::VECCALC> outDivBuf_;
+    TBuf<TPosition::VECCALC> outDecompBuf_;
     TBuf<TPosition::VECCALC> xStrideBuf_;
     AscendC::GlobalTensor<T> xGm_;
     AscendC::GlobalTensor<U> repeatsGm_;
@@ -273,8 +275,8 @@ private:
     const RepeatInterleaveTilingKernelDataSimt& tilingData_;
     CumSumSimd<U> cumSum_; // 大M路径 SIMD 前缀和相位
     __gm__ uint32_t* prefixAddr_ = nullptr;
-    __gm__ int32_t* rowMapAddr_ = nullptr;
-    __ubuf__ SimtUDivT<IdxT>* outDivUb_ = nullptr;
+    __gm__ int32_t* srcRowTabAddr_ = nullptr;
+    __ubuf__ SimtUDivT<IdxT>* outDecompUb_ = nullptr;
     __ubuf__ SimtUDivT<IdxT>* xStridesUb_ = nullptr;
     // 小M快速路径: prefix 每核冗余驻留 UB([prefix: M+1 项][groupSums: W 项])
     TBuf<TPosition::VECCALC> prefixUbBuf_;
@@ -299,20 +301,20 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
 
     __gm__ uint8_t* userWs = (__gm__ uint8_t*)workspace;
     prefixAddr_ = reinterpret_cast<__gm__ uint32_t*>(userWs + tilingData_.prefixOffset);
-    rowMapAddr_ = reinterpret_cast<__gm__ int32_t*>(userWs + tilingData_.rowMapOffset);
+    srcRowTabAddr_ = reinterpret_cast<__gm__ int32_t*>(userWs + tilingData_.srcRowTabOffset);
 
     rank_ = tilingData_.rank;
     axis_ = tilingData_.axis;
 
-    // tiling 预计算 strides 装入 UB; outDiv 缓冲 12 槽布局 [strides|magic|shift](UDivT 无符号域,
+    // tiling 预计算 strides 装入 UB; outDecompTab 缓冲 12 槽布局 [strides|magic|shift](UDivT 无符号域,
     // 坐标分解被除数恒非负), 魔数经 GetUintDivMagicAndShift 每核标量计算一次(仅 k+1<rank 参与除法)
     using UDivT = SimtUDivT<IdxT>;
-    pipe_.InitBuffer(outDivBuf_, 3 * SIMT_MAX_DIM_NUM * static_cast<uint32_t>(sizeof(IdxT)));
+    pipe_.InitBuffer(outDecompBuf_, 3 * SIMT_MAX_DIM_NUM * static_cast<uint32_t>(sizeof(IdxT)));
     pipe_.InitBuffer(xStrideBuf_, SIMT_MAX_DIM_NUM * static_cast<uint32_t>(sizeof(IdxT)));
-    LocalTensor<UDivT> outDivLocal = outDivBuf_.Get<UDivT>();
+    LocalTensor<UDivT> outDecompLocal = outDecompBuf_.Get<UDivT>();
     LocalTensor<UDivT> xStrideLocal = xStrideBuf_.Get<UDivT>();
     for (uint32_t k = 0; k < SIMT_MAX_DIM_NUM; k++) {
-        outDivLocal(k) = static_cast<UDivT>(tilingData_.outStrides[k]);
+        outDecompLocal(k) = static_cast<UDivT>(tilingData_.outStrides[k]);
         xStrideLocal(k) = static_cast<UDivT>(tilingData_.xStrides[k]);
     }
     for (uint32_t k = 0; k + 1 < rank_; k++) {
@@ -320,15 +322,15 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
         UDivT magic = 0;
         UDivT shift = 0;
         GetUintDivMagicAndShift(magic, shift, static_cast<UDivT>(tilingData_.outStrides[k]));
-        outDivLocal(SIMT_MAX_DIM_NUM + k) = magic;
-        outDivLocal(2 * SIMT_MAX_DIM_NUM + k) = shift;
+        outDecompLocal(SIMT_MAX_DIM_NUM + k) = magic;
+        outDecompLocal(2 * SIMT_MAX_DIM_NUM + k) = shift;
     }
     DataSyncBarrier<MemDsbT::UB>();
-    outDivUb_ = (__ubuf__ UDivT*)(outDivLocal.GetPhyAddr());
+    outDecompUb_ = (__ubuf__ UDivT*)(outDecompLocal.GetPhyAddr());
     xStridesUb_ = (__ubuf__ UDivT*)(xStrideLocal.GetPhyAddr());
 
     if (tilingData_.repeatAxisSize == 1) {
-        // M==1 广播退化: 无前缀和/rowMap 机制, 不初始化任何 prefix 相位缓冲
+        // M==1 广播退化: 无前缀和/srcRowTab 机制, 不初始化任何 prefix 相位缓冲
         return;
     }
     // 小M快速路径: prefix 冗余驻留 UB(prefix M+1 项 + groupSums W 项, W = threadNum/32 <= 64)
@@ -362,12 +364,12 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
 
     if (repeatAxisSize != 1) {
         if (tilingData_.prefixInUb != 0) {
-            // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + rowMap 展开单 VF 融合(3 次 syncthreads);
+            // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + srcRowTab 展开单 VF 融合(3 次 syncthreads);
             // 线程数按 M warp 对齐缩放(每线程 1 元素), 消除空转线程
             uint32_t scanThreads = SimtAlignWarp(repeatAxisSize);
             if (active) {
                 asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(
-                    dim3(scanThreads), repeatsAddr, rowMapAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
+                    dim3(scanThreads), repeatsAddr, srcRowTabAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
                     scanThreads, repeatAxisSize, totalRepeatSum, isRepeatScalar);
             }
         } else {
@@ -375,18 +377,18 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
             // 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
             cumSum_.Compute();
             SyncAll();
-            // 阶段4: 按行粒度展开 rowMap (区间 [prefix[i], prefix[i+1]) 填 i); 发牌总量 = M 行, 线程数按 M 封顶缩放
+            // 阶段4: 按行粒度展开 srcRowTab (区间 [prefix[i], prefix[i+1]) 填 i); 发牌总量 = M 行, 线程数按 M 封顶缩放
             uint32_t expandThreads = SimtAlignWarp(repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize :
                                                                                           SIMT_THREAD_NUM_MAX);
             if (active) {
-                asc_vf_call<RepeatInterleaveExpandRowMap>(dim3(expandThreads), prefixAddr_, rowMapAddr_, coreIdx,
-                                                          coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
+                asc_vf_call<RepeatInterleaveFillSrcRowTab>(dim3(expandThreads), prefixAddr_, srcRowTabAddr_, coreIdx,
+                                                           coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
             }
         }
         SyncAll();
     }
-    // M==1 广播退化路径: prefix 恒 [0,R]/全部输出行源行恒 0, 跳过前缀和与 rowMap 全部机制直落主拷贝,
-    // 核间零依赖免 SyncAll; axis 维 srcIdx 编译期折叠为 0, rowMap 免读
+    // M==1 广播退化路径: prefix 恒 [0,R]/全部输出行源行恒 0, 跳过前缀和与 srcRowTab 全部机制直落主拷贝,
+    // 核间零依赖免 SyncAll; axis 维 srcIdx 编译期折叠为 0, srcRowTab 免读
     if (active) {
         IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
                                                      static_cast<IdxT>(tilingData_.formerCoreOutNum);
@@ -396,8 +398,8 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
             uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
             __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
             __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-            RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, rowMapAddr_, yAddr,
-                                                    outDivUb_, xStridesUb_, outBase_, outBase_ + coreOutNum, rank_,
+            RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, srcRowTabAddr_, yAddr,
+                                                    outDecompUb_, xStridesUb_, outBase_, outBase_ + coreOutNum, rank_,
                                                     axis_);
         }
     }

@@ -172,34 +172,34 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
 
 int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
 {
-    // M==1 广播退化: prefix 恒 [0,R]/rowMap 恒 0, 前缀和与展开机制全跳过, 免 workspace
+    // M==1 广播退化: prefix 恒 [0,R]/srcRowTab 恒 0, 前缀和与展开机制全跳过, 免 workspace
     // (kernel 侧 Init/Process 按 repeatAxisSize==1 旁路, 不解引用任何 workspace 指针)
     if (inputShape_.GetDim(axis_) == 1) {
         prefixOffset_ = 0;
         coreSumOffset_ = 0;
-        rowMapOffset_ = 0;
+        srcRowTabOffset_ = 0;
         OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: broadcast(M==1), userSize 0.");
         return 0;
     }
-    int64_t rowMapSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
+    int64_t srcRowTabSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
     if (prefixInUb_ != 0) {
-        // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 rowMap
-        rowMapOffset_ = 0;
-        OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: smallM, rowMapSize %ld, userSize %ld.", rowMapSize,
-                rowMapSize);
-        return rowMapSize;
+        // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 srcRowTab
+        srcRowTabOffset_ = 0;
+        OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: smallM, srcRowTabSize %ld, userSize %ld.",
+                srcRowTabSize, srcRowTabSize);
+        return srcRowTabSize;
     }
-    // 大M路径(SIMD 前缀和相位): [prefix: (M+1)*4B] [coreSum: 核数*4B] [rowMap: R*4B], 均 32B 对齐
+    // 大M路径(SIMD 前缀和相位): [prefix: (M+1)*4B] [coreSum: 核数*4B] [srcRowTab: R*4B], 均 32B 对齐
     // (prefix/coreSum 值域 ≤ R ≤ INT32_MAX, 恒 int32)
     int64_t prefixSize = AlignUp((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
     int64_t coreSumSize = AlignUp(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
     prefixOffset_ = 0;
     coreSumOffset_ = prefixSize;
-    rowMapOffset_ = prefixSize + coreSumSize;
+    srcRowTabOffset_ = prefixSize + coreSumSize;
     OP_LOGD(context_->GetNodeName(),
-            "CalcSimtWorkspaceUserSize: largeM, prefixSize %ld, coreSumSize %ld, rowMapSize %ld, userSize %ld.",
-            prefixSize, coreSumSize, rowMapSize, prefixSize + coreSumSize + rowMapSize);
-    return prefixSize + coreSumSize + rowMapSize;
+            "CalcSimtWorkspaceUserSize: largeM, prefixSize %ld, coreSumSize %ld, srcRowTabSize %ld, userSize %ld.",
+            prefixSize, coreSumSize, srcRowTabSize, prefixSize + coreSumSize + srcRowTabSize);
+    return prefixSize + coreSumSize + srcRowTabSize;
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::PostSimtTiling()
@@ -223,7 +223,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::PostSimtTiling()
     tilingDataSimt.set_ubPrefixN(static_cast<uint32_t>(ubPrefixN_));
     tilingDataSimt.set_prefixTileNum(static_cast<uint32_t>(prefixTileNum_));
     tilingDataSimt.set_prefixOffset(prefixOffset_);
-    tilingDataSimt.set_rowMapOffset(rowMapOffset_);
+    tilingDataSimt.set_srcRowTabOffset(srcRowTabOffset_);
     tilingDataSimt.set_coreSumOffset(coreSumOffset_);
     tilingDataSimt.set_outStrides(outStrides_);
     tilingDataSimt.set_xStrides(xStrides_);
@@ -251,7 +251,7 @@ void RepeatInterleaveTilingKernelNorm::DumpSimtTilingInfo()
     info << ", prefixTileNum: " << prefixTileNum_;
     info << ", prefixOffset: " << prefixOffset_;
     info << ", coreSumOffset: " << coreSumOffset_;
-    info << ", rowMapOffset: " << rowMapOffset_;
+    info << ", srcRowTabOffset: " << srcRowTabOffset_;
     info << ", outStrides: [" << outStrides_[0] << " " << outStrides_[1] << " " << outStrides_[2] << " "
          << outStrides_[3] << "]";
     info << ", xStrides: [" << xStrides_[0] << " " << xStrides_[1] << " " << xStrides_[2] << " " << xStrides_[3] << "]";

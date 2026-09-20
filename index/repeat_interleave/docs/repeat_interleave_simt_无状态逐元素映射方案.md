@@ -1,7 +1,7 @@
 # RepeatInterleave SIMT 非连续输入支持 — 方案一：无状态逐元素映射
 
-> 状态：**v1.1（两步构建 rowMap）已实施**（分支 simt-rowmap-prefix）。构建拆为
-> "阶段3 填 prefix[M+1] → 阶段4 按行粒度展开 rowMap"两步，主拷贝保持无状态逐元素映射；
+> 状态：**v1.1（两步构建 srcRowTab）已实施**（分支 simt-rowmap-prefix）。构建拆为
+> "阶段3 填 prefix[M+1] → 阶段4 按行粒度展开 srcRowTab"两步，主拷贝保持无状态逐元素映射；
 > v1 融合式构建见提交 7e815813a；方案二（里程计）见分支 simt-odometer
 > （`repeat_interleave_simt_里程计方案.md`）。
 > 全链路流程图（aclnn→tiling→kernel 逐层判定与双路径）：`repeat_interleave_simt_flow.html`。
@@ -29,7 +29,7 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 
 ```
 ① 全局下标 → 输出多维坐标：  用整数除法除以输出各行主序 stride（魔数快除为可选升级，见 §3）
-② repeat 轴坐标 r → 源行 i：  查预构建的 rowMap[r]（O(1)，一次 GM 读）
+② repeat 轴坐标 r → 源行 i：  查预构建的 srcRowTab[r]（O(1)，一次 GM 读）
 ③ 输入地址：                  addr = Σ_{k≠axis} dimIdx[k]·s[k] + i·s[axis]
 ```
 
@@ -64,12 +64,12 @@ dimIdx[rank-1] = rem;
 魔数由 tiling 按 `magic = floor((2^s−d)·2^64/d)+1` 预计算，与设备端
 `GetUintDivMagicAndShift` 算法逐位一致），属于局部可替换优化。
 
-## 4. r → i 源行映射（rowMap）
+## 4. r → i 源行映射（srcRowTab）
 
 repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i] ≤ r < prefix[i+1]`
 （`prefix` 为 repeats 的不含自身前缀和，`prefix[M] = R`）。
 
-本方案预构建 `rowMap[R]`（int32），**构建分两步**（v1.1）：
+本方案预构建 `srcRowTab[R]`（int32），**构建分两步**（v1.1）：
 
 ```
 第1步  算前缀和 prefix[M+1]:  prefix[i] = 行 i 的区间起点, prefix[M] = R
@@ -90,8 +90,8 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 > 下图为替换前旧实现（五阶段），保留作历史与回退参考（git 历史 / simt-rowmap-prefix 分支）。
 >
 > 2026-09-18 新增 **M == 1 广播退化路径**（见 §14）：repeat 轴形状为 1 时 prefix 恒 [0, R]、
-> 全部输出行源行恒 0，跳过前缀和/rowMap 全部机制与全部 SyncAll 直落主拷贝（axis 维 srcIdx
-> 编译期折叠为 0，免 rowMap 读），workspace 用户区归零。三级路由：M==1 广播 / M≤2048 小M
+> 全部输出行源行恒 0，跳过前缀和/srcRowTab 全部机制与全部 SyncAll 直落主拷贝（axis 维 srcIdx
+> 编译期折叠为 0，免 srcRowTab 读），workspace 用户区归零。三级路由：M==1 广播 / M≤2048 小M
 > 快速路径（§12）/ 大M SIMD 相位（§13）。
 
 ```
@@ -104,7 +104,7 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 ├─ 阶段3  填 prefix    各线程以与阶段1相同的块映射重扫自己的块，
 │         以 partials[g]（已变为基础偏移）为起点填 prefix[i]，末块补 prefix[M] = R
    SyncAll
-├─ 阶段4  展开 rowMap  行粒度核间交错认领：每源行 i 填 [prefix[i], prefix[i+1]) = i，  核内再遍历输入的repeat，每个repeat  填repeat个格子
+├─ 阶段4  展开 srcRowTab  行粒度核间交错认领：每源行 i 填 [prefix[i], prefix[i+1]) = i，  核内再遍历输入的repeat，每个repeat  填repeat个格子
 │         M 行摊给全部核×线程（发牌式），rep=0 空行区间为空自然跳过
    SyncAll
 └─ 阶段5  主拷贝       按核分块并行，线程组轮转遍历本核输出区间，逐元素"分解→查表→拷贝"
@@ -119,14 +119,14 @@ repeat 语义：`y[..., r, ...] = x[..., i, ...]`，其中 `i` 满足 `prefix[i]
 │   Phase B 各核冗余归约前序核和, 读回自身切片加偏移原位写回 = 全局排他前缀
 │   尾核补写 prefix[M] = R
    SyncAll
-├─ 阶段4  展开 rowMap  行粒度核间交错认领(同下, 原样保留)
+├─ 阶段4  展开 srcRowTab  行粒度核间交错认领(同下, 原样保留)
    SyncAll
 └─ 阶段5  主拷贝       按核分块并行(原样保留)
 ```
 
 - 块数 `G = min(4096, M)`，`chunkRows = ceil(M / G)`，串行扫描规模 ≤ 4096 次（微秒级）；
-- 阶段 1/3 对 repeats 两遍读、prefix 一遍写(M)、rowMap 一遍写(R)，均为 O(M)/O(R)，远小于主拷贝 O(totalOut)；
-- rowMap 展开按行粒度认领（v1 按块粒度，长尾更明显），单行巨量 rep 仍受限于单线程（已知取舍，见 §9）；
+- 阶段 1/3 对 repeats 两遍读、prefix 一遍写(M)、srcRowTab 一遍写(R)，均为 O(M)/O(R)，远小于主拷贝 O(totalOut)；
+- srcRowTab 展开按行粒度认领（v1 按块粒度，长尾更明显），单行巨量 rep 仍受限于单线程（已知取舍，见 §9）；
 - M ≤ 2048 时本流程退化（G=M 每块 1 行，阶段 1/3 沦为搬运），规划中的 UB 快速路径见 §12。
 
 ## 6. 分核方式（全部在 tiling 阶段决定）
@@ -153,14 +153,14 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 |---|---|
 | 形状/stride | `rank, axis, outStrides[8], xStrides[8], repeatAxisSize(M), totalRepeatSum(R), totalOutSize` |
 | 分核 | `usedCoreNum, formerCoreOutNum, tailCoreOutNum, threadNum`（threadNum=2048 恒定，仅作小M门控基准/扫描上限，kernel 各相位自行缩放） |
-| 扫描 | `isRepeatScalar, prefixInUb, ubPrefixN, prefixTileNum, prefixOffset, coreSumOffset, rowMapOffset` |
+| 扫描 | `isRepeatScalar, prefixInUb, ubPrefixN, prefixTileNum, prefixOffset, coreSumOffset, srcRowTabOffset` |
 
 > 2026-09-20 字段类型：小值字段（usedCoreNum/threadNum/rank/axis/repeatAxisSize/totalRepeatSum/
 > isRepeatScalar/prefixInUb/ubPrefixN/prefixTileNum）已由 int64 改 **uint32**——值域 ≤ INT32_MAX
 > 由门控保证，kernel 侧免窄化 cast；former/tailCoreOutNum/totalOutSize（key 302 可超 int32）、
 > workspace 偏移与 strides（视图跨度可超 int32）保持 int64。仅改非连续（SIMT）结构体，
 > Norm/Small 结构不动；host 侧 setter 单点补 cast（成员保持 int64 共用）。
-| workspace | `prefixOffset, rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
+| workspace | `prefixOffset, srcRowTabOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
 kernel 侧把两组 stride 装入两个具名 UB 缓冲（`TBuf<VECCALC>` + `DataSyncBarrier`，
 参考 gather_elements_no_contiguos.h 的 B64 变体），VF 内经 `__ubuf__ IdxT*` 访问；
@@ -169,7 +169,7 @@ IdxT 由 tiling 按输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 选 
 workspace 布局（用户区）：
 
 ```
-[partials: G × 4B] [prefix: (M+1) × 4B] [rowMap: R × 4B]，均 32B 对齐
+[partials: G × 4B] [prefix: (M+1) × 4B] [srcRowTab: R × 4B]，均 32B 对齐
 （prefix/partials 值域 ≤ R ≤ INT32_MAX，恒 uint32）
 ```
 
@@ -178,7 +178,7 @@ workspace 布局（用户区）：
 ```cpp
 // IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
 __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
-    __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm /*已带核偏移*/,
+    __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm /*已带核偏移*/,
     __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
     IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
 {
@@ -189,10 +189,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
             IdxT stride = outStrides[k];
             IdxT c = rem / stride;            // 坐标分解
             rem -= c * stride;
-            IdxT src = (k == axis) ? (IdxT)rowMap[c] : c;   // repeat 轴换源行
+            IdxT src = (k == axis) ? (IdxT)srcRowTab[c] : c;   // repeat 轴换源行
             srcOffset += src * xStrides[k];
         }
-        IdxT src = (rank - 1 == axis) ? (IdxT)rowMap[rem] : rem;
+        IdxT src = (rank - 1 == axis) ? (IdxT)srcRowTab[rem] : rem;
         srcOffset += src * xStrides[rank - 1];
         yGm[outIdx] = xGm[srcOffset];            // 1 读 1 写
     }
@@ -202,7 +202,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
 ## 9. 成本与已知取舍
 
 每元素摊销：`rank-1` 次整数除法（软件模拟，约几十条指令）+ `rank` 次乘加（点积）
-+ 1 次 rowMap 读 + 1 读 1 写。
++ 1 次 srcRowTab 读 + 1 读 1 写。
 相比方案二（里程计，~3 次 ALU/元素）慢，但：
 
 - 无跨元素状态，无进位链边界条件，正确性易于审计；
@@ -213,8 +213,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(2048) inline void MainCopy(
 
 | 项 | 说明 |
 |---|---|
-| rowMap 构建 | v1.1 按行粒度展开，行间负载均衡；单行巨量 rep 仍是长尾（区间不可分） |
-| rowMap 空间 | prefix (M+1)×4B + rowMap R×4B workspace（R ≤ INT32_MAX 由 aclnn 门控） |
+| srcRowTab 构建 | v1.1 按行粒度展开，行间负载均衡；单行巨量 rep 仍是长尾（区间不可分） |
+| srcRowTab 空间 | prefix (M+1)×4B + srcRowTab R×4B workspace（R ≤ INT32_MAX 由 aclnn 门控） |
 | 散乱读 | 视图本身固有，任何正确实现等价；相比 Contiguous 老路径反而少一次全量物化 |
 
 ## 10. 路由与回退规则
@@ -234,7 +234,7 @@ tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌�
     IsCapable          → isSimt_ = 视图 且 rank ∈ [1,4] 且 strides 非连续（判断槽位）
     DoOpTiling         → isSimt_ ? DoSimtOpTiling(防御校验+分块+索引宽度) : 原 Norm 分块
     GetTilingKey       → isSimt_ ? 301/302 : 101/102/201/202
-    GetWorkspaceSize   → isSimt_ ? 系统区+rowMap/partials/prefix : 系统区
+    GetWorkspaceSize   → isSimt_ ? 系统区+srcRowTab/partials/prefix : 系统区
     PostTiling         → isSimt_ ? 下发 Simt 结构(UB 扣 DCache) : 下发 Norm/Small 结构
     （两处判定同源于视图 stride 元数据, 保持一致; SIMT 分支内对 rank/R/M 做防御性硬校验）
 ```
@@ -246,7 +246,7 @@ tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌�
 | `op_host/arch35/repeat_interleave_tiling_normal.h/.cpp` | 修改：SIMT 结构(301/302)、状态成员与分支点嵌入 Norm tiling 类公共流程各阶段 |
 | `op_host/arch35/repeat_interleave_tiling_simt.cpp` | 新增：Norm 类 SIMT 成员函数实现单放（无独立流程/无单独头文件） |
 | `op_host/arch35/repeat_interleave_tiling_arch35.cpp` | 修改：入口仅构造 Norm 类走公共流程（无 SIMT 分流） |
-| `op_kernel/arch35/repeat_interleave_simt.h` | 修改：rowMap 双路径 kernel（小M warp-scans / 大M SIMD 相位 + 展开 + gather） |
+| `op_kernel/arch35/repeat_interleave_simt.h` | 修改：srcRowTab 双路径 kernel（小M warp-scans / 大M SIMD 相位 + 展开 + gather） |
 | `op_kernel/arch35/repeat_interleave_prefix_simd.h` | 新增：大M SIMD 前缀和相位（移植自 PR #10057，见 §13） |
 | `op_kernel/repeat_interleave_apt.cpp` | 修改：TILING_KEY 301 分支 |
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 公共流程嵌入 isSimt 分支（视图直传 + V1/V2 短路 + DAV_3510 arch 门控） |
@@ -276,12 +276,12 @@ prefix 部分跨核零同步：
 │   ① 每线程 1 元素载入（threadNum=2048 恒 ≥ M，空线程 local=0）
 │   ② warp 内 5 轮 asc_shfl_up 扫描（纯寄存器，零 barrier）
 │   ③ 末 lane 写组总和 → 线程0 小扫描组基 → 各线程 buf[t+1] = 组基 + inc 落 prefix
-│   ④ 行粒度发牌展开 rowMap（读 UB prefix，写 GM rowMap，同 §5 阶段4）
-└─ SyncAll                                    ← 全 kernel 仅此一次跨核同步（rowMap 需全员完成）
+│   ④ 行粒度发牌展开 srcRowTab（读 UB prefix，写 GM srcRowTab，同 §5 阶段4）
+└─ SyncAll                                    ← 全 kernel 仅此一次跨核同步（srcRowTab 需全员完成）
 VF_B: 主拷贝（不变，两路径共用）
 ```
 
-对比五阶段（5 VF + 4 SyncAll）：GM workspace 仅剩 rowMap（R×4B），partials/prefix
+对比五阶段（5 VF + 4 SyncAll）：GM workspace 仅剩 srcRowTab（R×4B），partials/prefix
 区间消失；每核冗余读 M×4B（≤8KB×核数，可忽略）。
 
 ### 12.3 核内层级 warp-scans 算法（CUB BLOCK_SCAN_WARP_SCANS 结构）
@@ -298,7 +298,7 @@ for (d = 1; d < 32; d <<= 1)
 // ④ 各线程直接落 prefix: buf[t+1] = 组基 + inc —— inclusive 前缀和即到本元素为止的 prefix
 //    (段基视角: 段基 = 组基 + (inc − local), 落笔值 = 段基 + local, 两项相消);
 //    buf[0]=0 由线程0补写; buf[M]=R 由末线程自然落笔
-// ⑤ 行粒度发牌展开 rowMap: gid = threadIdx*coreNum + coreIdx, 区间 [buf[i], buf[i+1]) 填 i
+// ⑤ 行粒度发牌展开 srcRowTab: gid = threadIdx*coreNum + coreIdx, 区间 [buf[i], buf[i+1]) 填 i
 ```
 
 四个关键细节（实施时最易错处，均经 host 仿真验证）：
@@ -326,7 +326,7 @@ for (d = 1; d < 32; d <<= 1)
   （SMALL_M_PREFIX_UB_MAX 与"每线程 1 元素"不变式）且
   `(M+1+W)×4B + 256B ≤ ubSize_`；经 `prefixInUb`/`ubPrefixN`(=M+1) 下发，
   PostTiling 两条路径均显式 set（大 M 置 0，防未初始化值进 kernel）；
-- 该路径 workspace 只申请 rowMap；isRepeatScalar 统一读 repeats[0]；
+- 该路径 workspace 只申请 srcRowTab；isRepeatScalar 统一读 repeats[0]；
 - M=1：仅线程 0 有活，其余 local=0 参与扫描，成立；
 - **st 用例**：现有用例 M 全 ≤ 2048 走新路径，id 14（M=5000）保五阶段路径覆盖。
 
@@ -355,12 +355,12 @@ warp 原语经编译级验证可用后，层级 warp-scans 即最优（曾担心
 - 2026-09 追记：threadNum 三档改固定 2048（寄存器预算由编译期 LAUNCH_BOUND 决定，
   运行时降线程换不来寄存器）→ 小 M 恒 chunk=1，①⑤ 特化为每线程 1 元素（串行段删除，
   落笔简化为 buf[t+1]=组基+inc）；门控加 min(SMALL_M_PREFIX_UB_MAX, threadNum)；
-  仿真移植后重跑 **1720 用例全过**。曾评估 UB rowMap（各核冗余、可去掉唯一 SyncAll），
-  因 rowMap 大小由 R（输出轴长，上限 INT32_MAX）而非 M 决定、UB 装不下一般情形而放弃。
+  仿真移植后重跑 **1720 用例全过**。曾评估 UB srcRowTab（各核冗余、可去掉唯一 SyncAll），
+  因 srcRowTab 大小由 R（输出轴长，上限 INT32_MAX）而非 M 决定、UB 装不下一般情形而放弃。
 
 ### 12.8 备忘：扩展步骤同构收敛（未实施，以后再说）
 
-`ExpandRowMap`（阶段4，k:127）与 `SmallMPrefixExpand` ⑥（k:197）是同一条行粒度发牌算法
+`FillSrcRowTab`（阶段4，k:127）与 `SmallMPrefixExpand` ⑥（k:197）是同一条行粒度发牌算法
 （gid = t×coreNum+coreIdx 交错认领 + 区间填值 + r<totalRepeatSum 越界防御），唯一差别是
 prefix 读地址空间：大M 读 GM（M>2048 装不进 UB），小M 读本核 UB（冗余驻留）。可抽
 `__simt_callee__` inline helper（双 prefix 指针 + flag，两处调用），gid 认领逻辑单一事实源，
@@ -403,7 +403,7 @@ Phase A  各核扫自身 repeats 切片(矩阵双扫描, tile 间标量携带)
 SyncAll  (仅扫描核数 > 1; 全员核到达, 含空切片核)
 Phase B  核 1..N-1: 冗余归约 coreSum[0..coreIdx) → 读回自身切片加偏移原位写回
          (核 0 的值已是全局量, 跳过)
-尾核     补写 prefix[M] = R(ExpandRowMap 区间 [prefix[i], prefix[i+1]) 最后一端)
+尾核     补写 prefix[M] = R(FillSrcRowTab 区间 [prefix[i], prefix[i+1]) 最后一端)
 ```
 
 - 核划分: `scanCoreNum = min(usedCoreNum, M)`(大M 恒 = usedCoreNum), floor 制
@@ -428,7 +428,7 @@ Phase B  核 1..N-1: 冗余归约 coreSum[0..coreIdx) → 读回自身切片加�
 ### 13.4 tiling/workspace 变更
 
 - 字段净 -1: 删 `scanChunkTotal/scanChunkRows/partialsOffset`, 增 `prefixTileNum/coreSumOffset`;
-- workspace 大M 布局: `[prefix (M+1)×4B][coreSum 核数×4B][rowMap R×4B]`(均 32B 对齐);
+- workspace 大M 布局: `[prefix (M+1)×4B][coreSum 核数×4B][srcRowTab R×4B]`(均 32B 对齐);
 - `SIMT_UB_RESERVED` 256→512(strides 双缓冲 + 杂项)。
 
 ### 13.5 验证记录
@@ -445,7 +445,7 @@ Phase B  核 1..N-1: 冗余归约 coreSum[0..coreIdx) → 读回自身切片加�
 ### 13.6 与 PR #10057 的能力边界差异
 
 本移植仅取其前缀和相位; PR 的消费端(源驱动散射/二分搜索/in-UB 变体/9 个 tiling key)
-不引入——我们的 rowMap 输出驱动 gather(负载与 repeats 分布无关) + 双 key 结构保持不变。
+不引入——我们的 srcRowTab 输出驱动 gather(负载与 repeats 分布无关) + 双 key 结构保持不变。
 
 ## 14. M == 1 广播退化路径 — 已实施（2026-09-18）
 
@@ -453,8 +453,8 @@ Phase B  核 1..N-1: 冗余归约 coreSum[0..coreIdx) → 读回自身切片加�
 
 repeat 轴形状 M = 1 时：`prefix = [0, R]`（唯一源行 i = 0，区间 [0, R)），
 故所有输出行 j 的源行恒为 0——整个算子退化为 **axis 切片广播**：
-`y[..., j, ...] = x[..., 0, ...]` 对全部 j ∈ [0, R)。前缀和、rowMap 物化、
-gather 内 rowMap 逐元素读全部无意义，可整体跳过。
+`y[..., j, ...] = x[..., 0, ...]` 对全部 j ∈ [0, R)。前缀和、srcRowTab 物化、
+gather 内 srcRowTab 逐元素读全部无意义，可整体跳过。
 
 ### 14.2 实现（0 新 tiling 字段 / 0 新 key）
 
@@ -463,31 +463,31 @@ tiling data 已携带 `repeatAxisSize`，kernel 自行判断：
 - **Process**（simt.h）: `repeatAxisSize == 1` → 跳过小M/SIMD 两分支与全部 SyncAll，
   直落主拷贝；核间零依赖（源直读 x，输出按核分区），广播拷贝无任何跨核屏障；
 - **CopyMain** 加 VF 运行时参数 `axisOne`(uint32): M==1 时 axis 维 `srcIdx` 恒 0——三元短路
-  保证 rowMap 不被读取（M==1 时 rowMap 未物化、指针无效），语义安全；坐标分解的除法保留
+  保证 srcRowTab 不被读取（M==1 时 srcRowTab 未物化、指针无效），语义安全；坐标分解的除法保留
   （rem 推进依赖）。曾用模板参数 kAxisOne 编译期消除广播路径的 load（最优），按简化优先
   改为运行时参数：单实例族免 axisOne 模板分发，代价是广播路径每元素一条谓词化 load 槽位；
 - **Init**: M==1 跳过 prefixUbBuf/cumSum 缓冲初始化（strides UB 保留，拷贝要用）；
 - **workspace**（tiling_simt.cpp `CalcSimtWorkspaceUserSize`）: M==1 → 用户区归零
-  （prefix 8B + coreSum + rowMap 4R 全免）。安全性：total = 16MB 系统区 + 0 仍非空，
+  （prefix 8B + coreSum + srcRowTab 4R 全免）。安全性：total = 16MB 系统区 + 0 仍非空，
   runtime 必传非空 workspace；设备侧 `GetUserWorkspace = sysPtr + RESERVED_WORKSPACE`
   恒非空（apt.cpp 双守卫通过），且与非 SIMT 路径（用户区恒 0）同构。
 
 ### 14.3 性能含义
 
 补上性能模型缺口：旧判据"SIMT 赢 ⟺ D·es > 4·avgRep"在 M=1 时 avgRep=R，
-R 大则 SIMT 必输（D=1、R=1M：老路径物化 extra≈2·es，SIMT extra=8MB rowMap 流量）。
+R 大则 SIMT 必输（D=1、R=1M：老路径物化 extra≈2·es，SIMT extra=8MB srcRowTab 流量）。
 广播化后 SIMT extra = 0（同源 D 元素驻缓存，读侧仅 1 次 DRAM），M=1 场景
 SIMT 严格占优，另省 4R workspace。
 
 ### 14.4 验证
 
-- 语义模型（rowmap_sim）: `CopyMainAddr` 加 axisOne 镜像；M==1 不物化 prefix/rowMap
+- 语义模型（rowmap_sim）: `CopyMainAddr` 加 axisOne 镜像；M==1 不物化 prefix/srcRowTab
   （空表 + `.at()` 访问，误读立即抛错），10500 case 全绿；smallm_sim 1720 回归过；
 - 构建 ascend950 SUCCESS；st case 12（base=[5,1] 转置 → view=[1,5], M=1）天然覆盖。
 
 ### 14.5 同族未实施想法
 
-标量 repeats（isRepeatScalar=1）时 rowMap[j] = j/r0 闭式，同样免 4R 物化，
+标量 repeats（isRepeatScalar=1）时 srcRowTab[j] = j/r0 闭式，同样免 4R 物化，
 但需往 gather 内层塞整数除法，收益不确定——留待真机数据后再议。
 
 ## 15. 相位线程数自适应 + CopyMain LAUNCH_BOUND 分档 — 已实施（2026-09-20）
@@ -509,7 +509,7 @@ SIMT 严格占优，另省 4R workspace。
 | 相位 | 公式 | 说明 |
 |---|---|---|
 | SmallMPrefixExpand | `scanThreads = AlignUp(M, 32)` | 每线程 1 元素（≥M），M=8 时 1 warp 替代 64 |
-| ExpandRowMap | `expandThreads = AlignUp(min(2048, M), 32)` | 发牌总量 = M 行（大M路径实际恒 2048，防御式） |
+| FillSrcRowTab | `expandThreads = AlignUp(min(2048, M), 32)` | 发牌总量 = M 行（大M路径实际恒 2048，防御式） |
 | CopyMain | `copyThreads = AlignUp(min(coreOutNum, 2048), 32)`，每核独立 | grid-stride 总量 = 本核输出数；coreOutNum=0 跳过启动 |
 
 CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运行时参数 `axisOne`；
@@ -537,7 +537,7 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   魔数由 `GetUintDivMagicAndShift` 标量代码每核计算一次（仅 k+1&lt;rank 的维参与除法）；
   该参考算子作为已发布调优实现选择 UintDiv，是"3510 整除昂贵"的最强旁证
 - **实现**：分解全程切无符号域 `SimtUDivT<IdxT>`（被除数/坐标/偏移恒非负）；
-  outDiv UB 缓冲 12 槽布局 `[strides:4][magic:4][shift:4]`；魔数经局部变量中转写入
+  outDecompTab UB 缓冲 12 槽布局 `[strides:4][magic:4][shift:4]`；魔数经局部变量中转写入
   （LocalTensor operator() 返回代理类型无法直接绑 `T&`——gather 用成员数组同因）
 - **约束**（已核实）：UintDiv/magic 仅 unsigned（非负域 ✓）；32 位路径 divisor ≤ INT32_MAX
   由 key 301 门控天然保证（totalOutSize ≤ INT32_MAX ⟹ outStrides ≤ INT32_MAX）
@@ -550,7 +550,7 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
 
 - **axis=0 特化**（gather 的 `if constexpr (AXIS == n)` 同款思路，仅取最常见轴）：
   独立 VF 函数 `RepeatInterleaveSimtCopyMainAxisZero`（与通用版结构解耦，无 axis 形参）——
-  rank==1 时 out 即 repeat 轴坐标免分解直查 rowMap；rank>1 时 dim0 查表剥离，余维 k ≥ 1
+  rank==1 时 out 即 repeat 轴坐标免分解直查 srcRowTab；rank>1 时 dim0 查表剥离，余维 k ≥ 1
   恒非 repeat 轴走纯坐标路径（免每元素 axis 谓词与 axisOne 三元）。st 15 用例中 12 例
   dim=0。曾用单函数 `kAxisZero` 模板参数 + `if constexpr` 内联分支，因与通用版耦合过紧
   重构为独立函数；启动入口扁平 4 路实例选择（axisZero 2 × bound 2），
