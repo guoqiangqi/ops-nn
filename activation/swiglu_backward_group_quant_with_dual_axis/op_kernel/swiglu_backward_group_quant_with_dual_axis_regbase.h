@@ -351,16 +351,12 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
 
         int64_t loopPerCoreG = 0;
         int64_t blockOffsetG = 0;
-        if constexpr (mode == TPL_MODE_ROTATE) {
-            int64_t coreIdxInGroup = blockIdx_ - coreRotateOffset;
-            if (coreIdxInGroup < 0) {
-                coreIdxInGroup += totalCoreNum;
-            }
-            SplitBlocks(blockCountG, coreIdxInGroup, totalCoreNum, loopPerCoreG, blockOffsetG);
-            coreRotateOffset = (coreRotateOffset + blockCountG) % totalCoreNum;
-        } else {
-            SplitBlocks(blockCountG, blockIdx_, totalCoreNum, loopPerCoreG, blockOffsetG);
+        int64_t coreIdxInGroup = blockIdx_ - coreRotateOffset;
+        if (coreIdxInGroup < 0) {
+            coreIdxInGroup += totalCoreNum;
         }
+        SplitBlocks(blockCountG, coreIdxInGroup, totalCoreNum, loopPerCoreG, blockOffsetG);
+        coreRotateOffset = (coreRotateOffset + blockCountG) % totalCoreNum;
         const int64_t dimMTailG = groupRows % ubRowCount_ == 0 ? ubRowCount_ : groupRows % ubRowCount_;
 
         for (int64_t i = 0; i < loopPerCoreG; ++i) {
