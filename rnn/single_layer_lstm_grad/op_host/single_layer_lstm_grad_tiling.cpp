@@ -24,6 +24,8 @@
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "single_layer_lstm_grad_tiling_arch35.h"
+#include "../op_kernel/arch35/single_layer_lstm_grad_wide_workspace.h"
+#include <limits>
 
 namespace optiling {
 const std::string OP_NAME = "SingleLayerLstmGrad";
@@ -136,6 +138,7 @@ private:
     int64_t tilingKey_ = 0;
     int64_t workspaceSize_ = 0;
     bool isRegbase_ = false;
+    int64_t biasComponents_ = 0;
     CutBatchTilingParam dxhInputParam_;
     CutBatchTilingParam dxhHiddenParam_;
     CutBatchTilingParam xhInputParam_;
@@ -233,6 +236,9 @@ bool SingleLayerLstmGradTiling::CheckParamsDtype()
 {
     // dtype support list
     std::vector<ge::DataType> supportDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
+    if (isRegbase_) {
+        supportDtype.push_back(ge::DT_BF16);
+    }
     ge::DataType baseDtype = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
 
     // input check
@@ -397,9 +403,17 @@ bool SingleLayerLstmGradTiling::CheckParamsShape()
     std::vector<int64_t> inputDim = {rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize};
     std::vector<int64_t> seqDim = {rnnParams_.timeStep, rnnParams_.batch, rnnParams_.hiddenSize};
     bool ret = ValidateInputShapes(weightDim, initDim, hiddenDim) && ValidateOutputShapes(weightDim, inputDim, initDim);
-    ret = rnnParams_.isBias ?
-              ret && ValidateInputShape(INPUT_BIAS_INDEX, biasDim) && ValidateOutputShape(OUTPUT_DB_INDEX, biasDim) :
-              ret;
+    biasComponents_ = 0;
+    if (rnnParams_.isBias) {
+        biasComponents_ = 1;
+        const auto& shape = context_->GetInputShape(INPUT_BIAS_INDEX)->GetStorageShape();
+        if (isRegbase_ && context_->GetInputDesc(INPUT_X_INDEX)->GetDataType() != ge::DT_FLOAT &&
+            shape.GetDimNum() == 1 && shape.GetDim(0) == 2 * biasDim[0]) {
+            biasComponents_ = 2;
+        }
+        ret = ret && ValidateInputShape(INPUT_BIAS_INDEX, {biasComponents_ * biasDim[0]}) &&
+              ValidateOutputShape(OUTPUT_DB_INDEX, biasDim);
+    }
     ret = rnnParams_.isSeqLength ? ret && ValidateInputShape(INPUT_SEQ_LENGTH_INDEX, seqDim) : ret;
     ret = isY ? ret && ValidateInputShape(INPUT_Y_INDEX, hiddenDim) : ret;
     return ret;
@@ -603,12 +617,27 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
                                      static_cast<int64_t>(ubSizePlatForm);
     // get matmul tiling data
     auto dataType = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
-    inputDSize_ = dataType == ge::DT_FLOAT ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
-    alignedPara_ = dataType == ge::DT_FLOAT ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
+    const bool privateReplay = isRegbase_ && dataType != ge::DT_FLOAT;
+    LstmGradWide::Workspace replay;
+    OP_TILING_CHECK(privateReplay && (rnnParams_.isSeqLength ||
+                    !replay.Fill(rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize,
+                                 rnnParams_.hiddenSize, biasComponents_)),
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Invalid private replay shape or sequence input."),
+                    return ge::GRAPH_FAILED);
+    inputDSize_ = dataType == ge::DT_FLOAT || privateReplay ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
+    alignedPara_ = inputDSize_ == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
     OP_TILING_CHECK(ComputePlan() != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "get matmul tiling data fail."),
                     return ge::GRAPH_FAILED);
 
+    if (privateReplay) {
+        workspaceSize_ = static_cast<int64_t>(replay.bytes);
+        tilingData_.set_privateBiasComponents(biasComponents_);
+    }
+    OP_TILING_CHECK(static_cast<uint64_t>(workspaceSize_) >
+                       std::numeric_limits<size_t>::max() - sysWorkspaceSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Workspace size overflow."),
+                    return ge::GRAPH_FAILED);
     SetTilingData();
     context_->SetBlockDim(rnnParams_.sysAicCoreNum);
     context_->SetTilingKey(tilingKey_);
@@ -654,6 +683,7 @@ ge::graphStatus SingleLayerLstmGradTiling::ComputePlan()
 
 void SingleLayerLstmGradTiling::SetScalarTilingData()
 {
+    tilingData_.set_privateBiasComponents(0);
     tilingData_.set_ubSize(rnnParams_.ubSize);
     tilingData_.set_timeStep(rnnParams_.timeStep);
     tilingData_.set_batch(rnnParams_.batch);
@@ -803,12 +833,28 @@ ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& re
         return ge::GRAPH_FAILED;
     }
     tiling.rnnParams_.ubSize = req.isRegbase ? req.ubSizePlatForm - REGBASE_DCACHE_SIZE : req.ubSizePlatForm;
-    tiling.inputDSize_ = req.elemBytes;
-    tiling.alignedPara_ = req.elemBytes == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
+    const bool privateReplay = req.isRegbase && req.elemBytes == FP32_BYTES / AIV_DOUBLE;
+    LstmGradWide::Workspace replay;
+    const int64_t parts = req.isBias ? req.biasComponents : 0;
+    if (privateReplay && (req.isSeqLength ||
+        !replay.Fill(req.timeStep, req.batch, req.inputSize, req.hiddenSize, parts))) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.inputDSize_ = privateReplay ? FP32_BYTES : req.elemBytes;
+    tiling.alignedPara_ = tiling.inputDSize_ == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
 
     auto ret = tiling.ComputePlan();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
+    }
+
+    if (privateReplay) {
+        tiling.workspaceSize_ = static_cast<int64_t>(replay.bytes);
+        tiling.tilingData_.set_privateBiasComponents(parts);
+    }
+    if (req.sysWorkspaceSize < 0 || static_cast<uint64_t>(tiling.workspaceSize_) >
+        std::numeric_limits<size_t>::max() - static_cast<uint64_t>(req.sysWorkspaceSize)) {
+        return ge::GRAPH_FAILED;
     }
 
     result.tilingDataSize = tiling.tilingData_.GetDataSize();
@@ -829,14 +875,6 @@ static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* conte
         ge::graphStatus ret = TilingSingleLayerLstmGrad4RegbaseSmall(context, handled);
         if (handled || ret != ge::GRAPH_SUCCESS) {
             return ret;
-        }
-        /* The 950 mixed-width contract is compatible with the shared matmul path only for FP32 weights. */
-        auto wDescCheck = context->GetInputDesc(1); // IDX_W
-        if (wDescCheck != nullptr && wDescCheck->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(),
-                    "SingleLayerLstmGrad: this shape does not fit the regbase path, and the legacy path only "
-                    "supports float32 weights.");
-            return ge::GRAPH_FAILED;
         }
     }
     SingleLayerLstmGradTiling tilingObject(context);

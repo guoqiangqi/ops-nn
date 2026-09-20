@@ -89,6 +89,7 @@ TILING_DATA_FIELD_DEF_STRUCT(CutBatchTiling, xhHiddenTiling);
 // matmul params
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dwMMParam);
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, dgateMMParam);
+TILING_DATA_FIELD_DEF(int64_t, privateBiasComponents);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(SingleLayerLstmGrad, SingleLayerLstmGradTilingData)
 
@@ -169,6 +170,7 @@ struct SingleLayerLstmGradPlanRequest {
     int64_t ubSizePlatForm{0};   // platform UB bytes, before the regbase dcache reserve
     int64_t sysWorkspaceSize{0}; // platform library workspace, added to workspaceSize
     bool isRegbase{false};       // Ascend950 and later
+    int64_t biasComponents{1};   // Original same-dtype bias vectors for private 950 replay
 };
 
 struct SingleLayerLstmGradPlanResult {
