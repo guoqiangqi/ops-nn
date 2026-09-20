@@ -151,14 +151,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
  *        全局编号 out = outBase + local 用于坐标分解(除以 outStrides[k]), repeat 轴查 rowMap 得源行,
  *        输入地址 = Σ_{k≠axis} coord[k]*xStrides[k] + i*xStrides[axis]。
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
- * \param kAxisOne M==1 广播退化: prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 编译期折叠为 0
- *        (免 rowMap load, rowMap 形参仅为签名统一, 不会被解引用)
+ * \param axisOne M==1 广播退化(VF 运行时参数): prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 恒 0;
+ *        三元短路保证 rowMap 不被读取(M==1 时 rowMap 未物化, 指针无效), 代价是广播路径
+ *        每元素一条谓词化 load 槽位, 换取单实例族免 axisOne 模板分发
  * \param kBound LAUNCH_BOUND 分档: 编译期寄存器预算按本档分配, 运行时 dim3 线程数须 ≤ 本档
  */
-template <typename T, typename IdxT, bool kAxisOne = false, uint32_t kBound = SIMT_THREAD_NUM_MAX>
+template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
-    IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
+    IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis, uint32_t axisOne)
 {
     for (IdxT outIdx = static_cast<IdxT>(threadIdx.x); outIdx < coreOutNum; outIdx += static_cast<IdxT>(blockDim.x)) {
         IdxT out = outBase + outIdx;
@@ -168,52 +169,35 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
             IdxT stride = outStrides[k];
             IdxT coord = rem / stride;
             rem -= coord * stride;
-            IdxT srcIdx = (k == axis) ? (kAxisOne ? 0 : static_cast<IdxT>(rowMap[coord])) : coord;
+            IdxT srcIdx = (k == axis) ? (axisOne != 0 ? static_cast<IdxT>(0) : static_cast<IdxT>(rowMap[coord])) :
+                                        coord;
             srcOffset += srcIdx * xStrides[k];
         }
-        IdxT srcIdx = (rank - 1 == axis) ? (kAxisOne ? 0 : static_cast<IdxT>(rowMap[rem])) : rem;
+        IdxT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? static_cast<IdxT>(0) : static_cast<IdxT>(rowMap[rem])) : rem;
         srcOffset += srcIdx * xStrides[rank - 1];
         yGm[outIdx] = xGm[srcOffset];
     }
 }
 /*!
- * \brief CopyMain bound 分档: threads ≤ SIMT_COPY_BOUND_LOW 选低 bound 实例化(每线程寄存器 ×4),
- *        否则 2048 档; dim3 恒 ≤ 所选档(bound 为编译期上限, 运行时线程数可低于上限)
- */
-template <typename T, typename IdxT, bool kAxisOne>
-__aicore__ inline void RepeatInterleaveCopyMainTier(uint32_t threads, __gm__ T* xGm, __gm__ int32_t* rowMap,
-                                                    __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
-                                                    IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
-{
-    if (threads <= SIMT_COPY_BOUND_LOW) {
-        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kAxisOne, SIMT_COPY_BOUND_LOW>>(
-            dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis);
-    } else {
-        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kAxisOne, SIMT_THREAD_NUM_MAX>>(
-            dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis);
-    }
-}
-
-/*!
- * \brief CopyMain 统一启动入口: axisOne(M==1 广播退化) × bound 分档两级模板分发。
- *        axisOne 必须编译期固化: M==1 时 rowMap 未物化(workspace 用户区为 0), false 实例的
- *        rowMap load 不存在合法降级——VF 内运行时 bool 会引入逐元素谓词且 load 无法消除
+ * \brief CopyMain 统一启动入口: axisOne(M==1 广播退化)作 VF 运行时参数直传, 免模板分发;
+ *        bound 分档保留模板实例化——LAUNCH_BOUND 是编译期寄存器分配, 物理上不可运行时参数化
+ *        (threads ≤ SIMT_COPY_BOUND_LOW 选低 bound 实例化, 每线程寄存器 ×4, 否则 2048 档;
+ *        dim3 恒 ≤ 所选档, bound 为编译期上限, 运行时线程数可低于上限)
  */
 template <typename T, typename IdxT>
-__aicore__ inline void RepeatInterleaveLaunchCopyMain(bool axisOne, uint32_t threads, __gm__ T* xGm,
+__aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t threads, __gm__ T* xGm,
                                                       __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ IdxT* outStrides,
                                                       __ubuf__ IdxT* xStrides, IdxT outBase, IdxT coreOutNum,
                                                       uint32_t rank, uint32_t axis)
 {
-    if (axisOne) {
-        RepeatInterleaveCopyMainTier<T, IdxT, true>(threads, xGm, rowMap, yGm, outStrides, xStrides, outBase,
-                                                    coreOutNum, rank, axis);
+    if (threads <= SIMT_COPY_BOUND_LOW) {
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
+            dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis, axisOne);
     } else {
-        RepeatInterleaveCopyMainTier<T, IdxT, false>(threads, xGm, rowMap, yGm, outStrides, xStrides, outBase,
-                                                     coreOutNum, rank, axis);
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
+            dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis, axisOne);
     }
 }
-
 template <typename T, typename U, typename IdxT>
 class RepeatInterleaveSimtImpl {
 public:
@@ -344,8 +328,9 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
             uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
             __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
             __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-            RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, rowMapAddr_, yAddr,
-                                                    outStridesUb_, xStridesUb_, outBase_, coreOutNum, rank_, axis_);
+            RepeatInterleaveLaunchCopyMain<T, IdxT>(static_cast<uint32_t>(repeatAxisSize == 1), copyThreads, xAddr,
+                                                    rowMapAddr_, yAddr, outStridesUb_, xStridesUb_, outBase_,
+                                                    coreOutNum, rank_, axis_);
         }
     }
 }
