@@ -53,10 +53,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (numCol == 0) {
-            ProcessZeroCol(); // norm dim is 0: only rstd (one NaN per row) needs to be written
-            return;
-        }
         if constexpr (is_same<T, half>::value) {
             ProcessFp16();
         } else {
@@ -65,21 +61,6 @@ public:
     }
 
 private:
-    __aicore__ inline void ProcessZeroCol()
-    {
-        LocalTensor<float> rstdLocal = unitBuf.Get<float>();
-        Duplicate(rstdLocal, ZERO, 1);
-        PipeBarrier<PIPE_V>();
-        Div(rstdLocal, rstdLocal, rstdLocal, 1); // 0 / 0 = NaN: mean over zero elements is undefined
-        PipeBarrier<PIPE_V>();
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
-    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-        event_t eventVMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventVMte3);
-        WaitFlag<HardEvent::V_MTE3>(eventVMte3);
-        DataCopyCustom<float>(rstdGm, rstdLocal, 1);
-#endif
-    }
     __aicore__ inline void ProcessFp16()
     {
         LocalTensor<float> ubLocal = unitBuf.Get<float>();

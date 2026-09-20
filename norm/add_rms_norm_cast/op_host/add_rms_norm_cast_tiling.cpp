@@ -49,6 +49,12 @@ constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
 
+static bool IsArch3510(const gert::TilingContext* context)
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+}
+
 static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& dataPerBlock)
 {
     switch (dataType) {
@@ -117,40 +123,22 @@ static bool CheckDimMaxMin(const gert::TilingContext* context, size_t x1DimNum, 
 static bool CheckX1X2YShapes(const gert::TilingContext* context, const gert::StorageShape* x1_shape,
                              const gert::StorageShape* x2_shape, const gert::StorageShape* y1_shape,
                              const gert::StorageShape* y2_shape, const gert::StorageShape* x_shape,
-                             const gert::StorageShape* rstd_shape, size_t x1DimNum, size_t gammaDimNum, bool rstdEmpty)
+                             const gert::StorageShape* rstd_shape, size_t x1DimNum, bool rstdEmpty)
 {
-    // 0 in the row dims (not covered by gamma) makes x1 an empty tensor, which is only allowed when rstd is empty
-    // too. 0 in the norm dims (covered by gamma) is supported: y1/y2/x are empty, and rstd keeps one value (NaN)
-    // per row, so rstd must not be empty and its shape size must equal the row num of x1.
-    bool zeroInRowDims = false;
-    uint64_t numRowTmp = 1U;
-    for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        uint64_t dim = static_cast<uint64_t>(x1_shape->GetStorageShape().GetDim(i));
-        zeroInRowDims = zeroInRowDims || (dim == 0);
-        numRowTmp *= dim;
-    }
     for (uint32_t i = 0; i < x1DimNum; i++) {
-        if (x1_shape->GetStorageShape().GetDim(i) == 0) {
-            if (zeroInRowDims) {
-                if (!rstdEmpty) {
-                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                        context->GetNodeName(), "x1 and rstd",
-                        ("0 and " + std::to_string(rstd_shape->GetStorageShape().GetShapeSize())).c_str(),
-                        "When x1 shape size is 0, rstd shape size should be 0 too");
-                    return false;
-                }
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
-                                                      Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
-                                                      "x1 can not be empty tensor");
-                return false;
-            }
-            if (rstdEmpty || (static_cast<uint64_t>(rstd_shape->GetStorageShape().GetShapeSize()) != numRowTmp)) {
+        // Only the DAV_3510 case with a non-empty rstd is handled by its platform-specific tiling.
+        if (x1_shape->GetStorageShape().GetDim(i) == 0 && (!IsArch3510(context) || rstdEmpty)) {
+            if (!rstdEmpty) {
                 OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
                     context->GetNodeName(), "x1 and rstd",
                     ("0 and " + std::to_string(rstd_shape->GetStorageShape().GetShapeSize())).c_str(),
-                    "When the norm dims of x1 are 0, rstd shape size should be equal to the row num of x1");
+                    "When x1 shape size is 0, rstd shape size should be 0 too");
                 return false;
             }
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1",
+                                                  Ops::Base::ToString(x1_shape->GetStorageShape()).c_str(),
+                                                  "x1 can not be empty tensor");
+            return false;
         }
         OP_CHECK_IF(x2_shape->GetStorageShape().GetDim(i) != x1_shape->GetStorageShape().GetDim(i),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x2 and x1",
@@ -214,8 +202,7 @@ static bool CheckShapeInfo(const gert::TilingContext* context, size_t x1DimNum, 
                     .c_str()),
             return false);
     }
-    if (!CheckX1X2YShapes(context, x1_shape, x2_shape, y1_shape, y2_shape, x_shape, rstd_shape, x1DimNum, gammaDimNum,
-                          rstdEmpty)) {
+    if (!CheckX1X2YShapes(context, x1_shape, x2_shape, y1_shape, y2_shape, x_shape, rstd_shape, x1DimNum, rstdEmpty)) {
         return false;
     }
     return true;

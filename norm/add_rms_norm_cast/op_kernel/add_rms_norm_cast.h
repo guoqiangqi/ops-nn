@@ -67,10 +67,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (numCol == 0) {
-            ProcessZeroCol(); // norm dim is 0: only rstd (one NaN per row) needs to be written
-            return;
-        }
         uint32_t i_o_max = RmsNorm::CeilDiv(rowWork, rowFactor);
         uint32_t row_tail = rowWork - (i_o_max - 1) * rowFactor;
 
@@ -78,21 +74,6 @@ public:
             SubProcess(i_o, rowFactor);
         }
         SubProcess(i_o_max - 1, row_tail);
-    }
-
-    __aicore__ inline void ProcessZeroCol()
-    {
-        LocalTensor<float> rstdLocal = reduceFp32Buf.Get<float>();
-        Duplicate(rstdLocal, ZERO, 1);
-        PipeBarrier<PIPE_V>();
-        Div(rstdLocal, rstdLocal, rstdLocal, 1); // 0 / 0 = NaN: mean over zero elements is undefined
-        PipeBarrier<PIPE_V>();
-        event_t eventVMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventVMte3);
-        WaitFlag<HardEvent::V_MTE3>(eventVMte3);
-        for (uint32_t row = 0; row < rowWork; row++) {
-            DataCopyCustom<float>(rstdGm[row], rstdLocal, 1);
-        }
     }
 
     __aicore__ inline void SubProcess(uint32_t i_o, uint32_t calc_row_num)
