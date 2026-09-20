@@ -750,6 +750,90 @@ bool EinsumPass::CheckLabelConsistency(const GNode& matchedNode, const std::stri
     return true;
 }
 
+// Expand one input equation to a per-dim label sequence ("..." expands to actual dim num)
+static std::string ExpandInputEquation(const std::string& inEq, size_t dimNum)
+{
+    size_t labelCnt = 0;
+    bool hasEllipsis = false;
+    for (size_t p = 0; p < inEq.size(); ++p) {
+        if (inEq[p] == '.') {
+            hasEllipsis = true;
+            p += (kBroadCastLabelLen - 1);
+        } else if (isalpha(inEq[p])) {
+            labelCnt++;
+        }
+    }
+    size_t ellNum = hasEllipsis ? (dimNum - labelCnt) : 0;
+    std::string expanded;
+    for (size_t p = 0; p < inEq.size(); ++p) {
+        if (inEq[p] == '.') {
+            expanded.append(ellNum, '.');
+            p += (kBroadCastLabelLen - 1);
+        } else if (isalpha(inEq[p])) {
+            expanded += inEq[p];
+        }
+    }
+    return expanded;
+}
+
+static bool IsDimBroadcastable(int64_t d0, int64_t d1) { return d0 == d1 || d0 == 1 || d1 == 1 || d0 < 0 || d1 < 0; }
+
+// Check that labels appearing in both inputs are broadcastable (split from CheckBroadcastConsistency)
+static bool CheckExplicitLabelBroadcast(const std::string& seq0, const std::string& seq1,
+                                        const std::vector<std::vector<int64_t>>& checkDims, const std::string& equation)
+{
+    for (size_t p0 = 0; p0 < seq0.size(); ++p0) {
+        char label = seq0[p0];
+        if (label == '.') {
+            continue;
+        }
+        size_t p1 = seq1.find(label);
+        if (p1 == std::string::npos || p1 >= checkDims[1].size() || p0 >= checkDims[0].size()) {
+            continue;
+        }
+        FUSION_PASS_CHECK(
+            !IsDimBroadcastable(checkDims[0][p0], checkDims[1][p1]),
+            OPS_LOG_D(kPassName.c_str(), "Label %c not broadcastable: %ld vs %ld, equation: %s.", label,
+                      static_cast<long>(checkDims[0][p0]), static_cast<long>(checkDims[1][p1]), equation.c_str()),
+            return false;);
+    }
+    return true;
+}
+
+// Check that ellipsis dims, right aligned across the two inputs, are broadcastable
+// (split from CheckBroadcastConsistency)
+static bool CheckEllipsisBroadcast(const std::string& seq0, const std::string& seq1,
+                                   const std::vector<std::vector<int64_t>>& checkDims, const std::string& equation)
+{
+    std::vector<size_t> ellPos0;
+    std::vector<size_t> ellPos1;
+    for (size_t p = 0; p < seq0.size(); ++p) {
+        if (seq0[p] == '.') {
+            ellPos0.emplace_back(p);
+        }
+    }
+    for (size_t p = 0; p < seq1.size(); ++p) {
+        if (seq1[p] == '.') {
+            ellPos1.emplace_back(p);
+        }
+    }
+    size_t ellNum0 = ellPos0.size();
+    size_t ellNum1 = ellPos1.size();
+    for (size_t k = 0; k < std::max(ellNum0, ellNum1); ++k) {
+        int64_t d0 = (k < ellNum0 && ellPos0[ellNum0 - 1 - k] < checkDims[0].size()) ?
+                         checkDims[0][ellPos0[ellNum0 - 1 - k]] :
+                         1;
+        int64_t d1 = (k < ellNum1 && ellPos1[ellNum1 - 1 - k] < checkDims[1].size()) ?
+                         checkDims[1][ellPos1[ellNum1 - 1 - k]] :
+                         1;
+        FUSION_PASS_CHECK(!IsDimBroadcastable(d0, d1),
+                          OPS_LOG_D(kPassName.c_str(), "Ellipsis dim %zu not broadcastable: %ld vs %ld, equation: %s.",
+                                    k, static_cast<long>(d0), static_cast<long>(d1), equation.c_str()),
+                          return false;);
+    }
+    return true;
+}
+
 bool EinsumPass::CheckBroadcastConsistency(const std::string& equation, const std::vector<std::string>& inEquations,
                                            const std::vector<DataType>& inputDtypes,
                                            const std::vector<std::vector<int64_t>>& inputDims)
@@ -778,76 +862,10 @@ bool EinsumPass::CheckBroadcastConsistency(const std::string& equation, const st
         }
     }
     // Expand each input equation to a per-dim label sequence ("..." expands to actual dim num)
-    auto expandEquation = [](const std::string& inEq, size_t dimNum) {
-        size_t labelCnt = 0;
-        bool hasEllipsis = false;
-        for (size_t p = 0; p < inEq.size(); ++p) {
-            if (inEq[p] == '.') {
-                hasEllipsis = true;
-                p += (kBroadCastLabelLen - 1);
-            } else if (isalpha(inEq[p])) {
-                labelCnt++;
-            }
-        }
-        size_t ellNum = hasEllipsis ? (dimNum - labelCnt) : 0;
-        std::string expanded;
-        for (size_t p = 0; p < inEq.size(); ++p) {
-            if (inEq[p] == '.') {
-                expanded.append(ellNum, '.');
-                p += (kBroadCastLabelLen - 1);
-            } else if (isalpha(inEq[p])) {
-                expanded += inEq[p];
-            }
-        }
-        return expanded;
-    };
-    auto broadcastable = [](int64_t d0, int64_t d1) { return d0 == d1 || d0 == 1 || d1 == 1 || d0 < 0 || d1 < 0; };
-    auto seq0 = expandEquation(inEquations[0], checkDims[0].size());
-    auto seq1 = expandEquation(inEquations[1], checkDims[1].size());
-    // Explicit labels appearing in both inputs
-    for (size_t p0 = 0; p0 < seq0.size(); ++p0) {
-        char label = seq0[p0];
-        if (label == '.') {
-            continue;
-        }
-        size_t p1 = seq1.find(label);
-        if (p1 == std::string::npos || p1 >= checkDims[1].size() || p0 >= checkDims[0].size()) {
-            continue;
-        }
-        FUSION_PASS_CHECK(
-            !broadcastable(checkDims[0][p0], checkDims[1][p1]),
-            OPS_LOG_D(kPassName.c_str(), "Label %c not broadcastable: %ld vs %ld, equation: %s.", label,
-                      static_cast<long>(checkDims[0][p0]), static_cast<long>(checkDims[1][p1]), equation.c_str()),
-            return false;);
-    }
-    // Ellipsis dims: right aligned across the two inputs
-    std::vector<size_t> ellPos0;
-    std::vector<size_t> ellPos1;
-    for (size_t p = 0; p < seq0.size(); ++p) {
-        if (seq0[p] == '.') {
-            ellPos0.emplace_back(p);
-        }
-    }
-    for (size_t p = 0; p < seq1.size(); ++p) {
-        if (seq1[p] == '.') {
-            ellPos1.emplace_back(p);
-        }
-    }
-    size_t ellNum0 = ellPos0.size();
-    size_t ellNum1 = ellPos1.size();
-    for (size_t k = 0; k < std::max(ellNum0, ellNum1); ++k) {
-        int64_t d0 = (k < ellNum0 && ellPos0[ellNum0 - 1 - k] < checkDims[0].size()) ?
-                         checkDims[0][ellPos0[ellNum0 - 1 - k]] :
-                         1;
-        int64_t d1 = (k < ellNum1 && ellPos1[ellNum1 - 1 - k] < checkDims[1].size()) ?
-                         checkDims[1][ellPos1[ellNum1 - 1 - k]] :
-                         1;
-        FUSION_PASS_CHECK(!broadcastable(d0, d1),
-                          OPS_LOG_D(kPassName.c_str(), "Ellipsis dim %zu not broadcastable: %ld vs %ld, equation: %s.",
-                                    k, static_cast<long>(d0), static_cast<long>(d1), equation.c_str()),
-                          return false;);
-    }
-    return true;
+    auto seq0 = ExpandInputEquation(inEquations[0], checkDims[0].size());
+    auto seq1 = ExpandInputEquation(inEquations[1], checkDims[1].size());
+    return CheckExplicitLabelBroadcast(seq0, seq1, checkDims, equation) &&
+           CheckEllipsisBroadcast(seq0, seq1, checkDims, equation);
 }
 
 bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
