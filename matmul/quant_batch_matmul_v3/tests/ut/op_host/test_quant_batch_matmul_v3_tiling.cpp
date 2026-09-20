@@ -764,8 +764,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
 
         size_t actualTilingDataSize = tilingContext->GetRawTilingData()->GetDataSize();
         bool isTensorApiWithoutBatchTilingData = tensorApiCapable && expectBlazeApiLevel &&
-                                                actualTilingDataSize ==
-                                                    sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
+                                                 actualTilingDataSize ==
+                                                     sizeof(
+                                                         DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
         bool useBasicApiTilingData = actualTilingDataSize == sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
         bool useStreamKBasicApiTilingData = actualTilingDataSize ==
                                             sizeof(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData);
