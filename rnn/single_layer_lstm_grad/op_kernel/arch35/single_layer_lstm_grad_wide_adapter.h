@@ -16,7 +16,7 @@ namespace Micro = AscendC::MicroAPI;
 template <AscendC::HardEvent Event>
 __aicore__ inline void SyncPipe()
 {
-    const auto event = static_cast<event_t>(AscendC::GetTPipePtr()->FetchEventID(Event));
+    const auto event = static_cast<event_t>(GetTPipePtr()->FetchEventID(Event));
     AscendC::SetFlag<Event>(event);
     AscendC::WaitFlag<Event>(event);
 }

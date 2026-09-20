@@ -65,8 +65,11 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
     const TCubeTiling* __restrict dwMMTiling = &(tilingData->dwMMParam);
     const TCubeTiling* __restrict dgateMMTiling = &(tilingData->dgateMMParam);
     TPipe pipe;
-    const GM_ADDR outputDx = dx, outputDw = dw, outputDb = db;
-    const GM_ADDR outputDh = dh_prev, outputDc = dc_prev;
+    GM_ADDR outputDx = dx;
+    GM_ADDR outputDw = dw;
+    GM_ADDR outputDb = db;
+    GM_ADDR outputDh = dh_prev;
+    GM_ADDR outputDc = dc_prev;
     LstmGradWide::Adapter<DTYPE_W> replay;
     if constexpr (!std::is_same<DTYPE_W, float>::value) {
         SetSysWorkspace(workspace);
