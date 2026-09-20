@@ -189,9 +189,10 @@ uint64_t AdaMaxPool2dTilingSIMT::GetTilingKey() const { return 0; }
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::GetWorkspaceSize()
 {
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspaceSize_;
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

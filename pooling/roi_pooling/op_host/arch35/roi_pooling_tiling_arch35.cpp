@@ -226,14 +226,13 @@ static void DumpTilingData(gert::TilingContext* context, const RoiPoolingTilingD
             tiling->pooledH, tiling->pooledW, tiling->spatialScaleH, tiling->spatialScaleW);
 }
 
-// ══ GetWorkspaceSize（系统 workspace，无用户 workspace）══
+// ══ GetWorkspaceSize（Ascend950/arch35 kernel 不使用 workspace，不预留）══
 static ge::graphStatus SetupWorkspace(gert::TilingContext* context)
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // kernel 侧 roi_pooling_simt.h 的 Process 显式 `(void)workspace;`，业务区为 0。
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize);
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

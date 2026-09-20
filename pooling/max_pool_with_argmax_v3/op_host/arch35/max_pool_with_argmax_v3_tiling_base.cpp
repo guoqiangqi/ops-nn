@@ -34,7 +34,6 @@ const int DTYPE_POS = 3;
 const int DILATION_POS = 4;
 const int CEIL_POS = 5;
 const int FORMAT_POS = 6;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const int MP_MAX_2D_DIM_ZERO = 0;
 static const int MP_MAX_2D_DIM_ONE = 1;
 static const int MP_MAX_2D_DIM_TWO = 2;
@@ -254,10 +253,11 @@ uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950/arch35 的 Gather/BigKernel/Nhwc/SIMT 模板 kernel 不绑定、不读写 workspace（业务区为 0），
+    // 不预留系统 workspace。注：BigKernelMulCore(TilingKey 400001~400006) 覆写了本函数并保留 16MB + 768B 业务区。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }

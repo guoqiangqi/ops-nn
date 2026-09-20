@@ -283,12 +283,11 @@ static ge::graphStatus AvgPool1DTilingFunc(gert::TilingContext* context)
     // 6. DFX 日志
     DumpTilingData(context, tiling);
 
-    // 7. workspace 分配（仅系统 workspace，无用户 workspace）
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // 7. workspace 分配：Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），
+    //    不预留系统 workspace。本算子仅在 Ascend950 上构建（op_def 仅 AddConfig("ascend950")）。
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize);
+    currentWorkspace[0] = 0;
 
     // 8. 设置 BlockDim、LocalMemory、TilingKey
     context->SetBlockDim(tiling->needCoreNum);

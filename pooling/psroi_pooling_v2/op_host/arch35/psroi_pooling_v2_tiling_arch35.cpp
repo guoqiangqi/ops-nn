@@ -395,9 +395,10 @@ static ge::graphStatus ConfigureResources(gert::TilingContext* context, const Pl
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "SetLocalMemorySize failed, localMemorySize=%lu, status=%d",
                                DYNAMIC_UB_BYTES, static_cast<int32_t>(localMemStatus)),
         return ge::GRAPH_FAILED);
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），不预留系统 workspace。
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
-    workspaceSizes[0] = static_cast<size_t>(platform.systemWorkspaceSize);
+    workspaceSizes[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

@@ -99,7 +99,8 @@ TEST_F(PSROIPoolingV2Tiling, StaticFloat32)
     EXPECT_EQ(info.blockNum, 1U);
     EXPECT_GE(info.tilingKey, 0);
     ASSERT_FALSE(info.workspaceSizes.empty());
-    EXPECT_GT(info.workspaceSizes[0], 0);
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace，Host 侧不再预留 16MB 系统区。
+    EXPECT_EQ(info.workspaceSizes[0], 0U);
 }
 
 TEST_F(PSROIPoolingV2Tiling, StaticFloat16)

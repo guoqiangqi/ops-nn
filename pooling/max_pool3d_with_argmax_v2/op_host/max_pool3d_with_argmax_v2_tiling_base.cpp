@@ -26,7 +26,6 @@ const int STRIDE_POS = 1;
 const int PADDING_POS = 2;
 const int DILATION_POS = 3;
 const int CEIL_POS = 4;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
@@ -148,10 +147,11 @@ uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950/arch35 的 KsizeOne/NcTranspose/Gather 模板 kernel 不绑定、不读写 workspace（业务区为 0），
+    // 不预留系统 workspace。注：BigKernelRegbase(TilingKey 611110) 覆写了本函数并保留 16MB + 业务区。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }
