@@ -77,6 +77,8 @@ static bool CheckNotEmpty(const aclTensor* x, const aclTensor* gamma, const aclT
 
 static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, const aclTensor* y)
 {
+    OP_CHECK_MIN_DIM(x, DIMS_ONE_NUMS, return false);
+    OP_CHECK_MIN_DIM(y, DIMS_ONE_NUMS, return false);
     // gamma 维度校验：1~2维
     int64_t gammaDimNum = static_cast<int64_t>(gamma->GetViewShape().GetDimNum());
     if (gammaDimNum < static_cast<int64_t>(DIMS_ONE_NUMS) || gammaDimNum > static_cast<int64_t>(DIMS_TWO_NUMS)) {

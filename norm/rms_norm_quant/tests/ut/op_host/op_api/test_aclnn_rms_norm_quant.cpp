@@ -17,6 +17,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace std;
 
@@ -87,4 +88,21 @@ TEST_F(l2_rms_norm_quant_test, case_bf16_002)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+TEST_F(l2_rms_norm_quant_test, ascend950_rank2_scale_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto xDesc = TensorDesc({2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto betaDesc = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({2, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto offsetDesc = TensorDesc({2, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuant,
+                        INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc), OUTPUT());
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }

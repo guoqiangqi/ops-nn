@@ -36,10 +36,11 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_case1)
     auto output_y2_desc = op.GetOutputDesc(1);
     auto output_rstd_desc = op.GetOutputDesc(2);
     op.SetAttr("output_rstd", false);
-    std::vector<int64_t> expected_y_shape = {8, 64};
+    std::vector<int64_t> expected_y1_shape = {8, 64};
+    std::vector<int64_t> expected_y2_shape = {1};
     std::vector<int64_t> expected_rstd_shape = {};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
+    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
 
@@ -49,6 +50,7 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_case2)
     op.UpdateInputDesc("x", create_desc({8, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("scales1", create_desc({64}, ge::DT_FLOAT));
+    op.UpdateInputDesc("scales2", create_desc({64}, ge::DT_FLOAT));
 
     op.SetAttr("epsilon", static_cast<float>(1e-6));
     op.SetAttr("div_mode", true);
@@ -153,10 +155,11 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_m_not0_n_0_true)
     auto output_y1_desc = op.GetOutputDesc(0);
     auto output_y2_desc = op.GetOutputDesc(1);
     auto output_rstd_desc = op.GetOutputDesc(2);
-    std::vector<int64_t> expected_y_shape = {176, 0};
+    std::vector<int64_t> expected_y1_shape = {176, 0};
+    std::vector<int64_t> expected_y2_shape = {1};
     std::vector<int64_t> expected_rstd_shape = {176, 1};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
+    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
 
@@ -177,10 +180,11 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_m_0_n_not0_true)
     auto output_y1_desc = op.GetOutputDesc(0);
     auto output_y2_desc = op.GetOutputDesc(1);
     auto output_rstd_desc = op.GetOutputDesc(2);
-    std::vector<int64_t> expected_y_shape = {0, 100};
+    std::vector<int64_t> expected_y1_shape = {0, 100};
+    std::vector<int64_t> expected_y2_shape = {1};
     std::vector<int64_t> expected_rstd_shape = {0, 1};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
+    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
 }
 
@@ -201,9 +205,23 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_m_0_n_0_true)
     auto output_y1_desc = op.GetOutputDesc(0);
     auto output_y2_desc = op.GetOutputDesc(1);
     auto output_rstd_desc = op.GetOutputDesc(2);
-    std::vector<int64_t> expected_y_shape = {0, 0};
+    std::vector<int64_t> expected_y1_shape = {0, 0};
+    std::vector<int64_t> expected_y2_shape = {1};
     std::vector<int64_t> expected_rstd_shape = {0, 1};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y_shape);
+    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
+    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
     EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
+}
+
+TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_unknown_rank_without_scales2_keeps_dummy_y2)
+{
+    ge::op::RmsNormQuantV3 op;
+    op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({-2}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("scales1", create_desc({-2}, ge::DT_FLOAT));
+    op.SetAttr("output_rstd", false);
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), (std::vector<int64_t>{-2}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), (std::vector<int64_t>{1}));
 }
