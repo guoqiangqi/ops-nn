@@ -18,7 +18,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_utils.h"
-#include "platform.h"
+#include "repeat_interleave_grad_platform.h"
 #include "repeat_interleave_grad_david_tiling_data.h"
 
 namespace RepeatInterleaveGrad {
