@@ -16,7 +16,9 @@
 #include "framework/plugin_util.h"
 
 namespace domi {
-// TF AvgPool3DGrad: auto mapping plus data_format on input/output and default pads/ceil_mode attrs.
+// TF AvgPool3DGrad: auto mapping plus data_format on input/output and pads/ceil_mode defaults.
+// padding="SAME" is delivered as the -1 pads placeholder (family protocol): the arch35 tiling
+// derives real pads from the grads shape at execution time; "VALID"/absent keeps all-zero pads.
 static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, ge::Operator& op)
 {
     if (AutoMappingFn(op_src, op) != SUCCESS) {
@@ -37,7 +39,7 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
     auto tensor_grads = op.GetInputDesc(1);
     tensor_grads.SetOriginFormat(data_format);
     tensor_grads.SetFormat(data_format);
-    if (op.UpdateInputDesc(static_cast<uint32_t>(0), tensor_grads) != ge::GRAPH_SUCCESS) {
+    if (op.UpdateInputDesc(static_cast<uint32_t>(1), tensor_grads) != ge::GRAPH_SUCCESS) {
         OP_LOGE(GetOpName(op).c_str(), "update input:grads desc failed.");
         return FAILED;
     }
@@ -52,6 +54,13 @@ static Status ParseParamsAvgPool3DGrad(const google::protobuf::Message* op_src, 
 
     // Escape GE require attr [pads] check here, and set default attrs for avg_pool3d_grad.
     std::vector<int32_t> pad_list = {0, 0, 0, 0, 0, 0};
+    std::string padding;
+    if (op.GetAttr("padding", padding) == ge::GRAPH_SUCCESS && padding == "SAME") {
+        // padding=SAME: real pads are not resolvable at parse time (the original dims live in
+        // the orig_input_shape value); deliver the -1 placeholder and let the tiling derive
+        // real pads from the grads shape at execution time (family protocol).
+        pad_list.assign(pad_list.size(), -1);
+    }
     (void)op.SetAttr("pads", pad_list);
     (void)op.SetAttr("ceil_mode", false);
     (void)op.SetAttr("count_include_pad", false);
