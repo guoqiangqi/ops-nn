@@ -2981,26 +2981,6 @@ currently supported.
     .OP_END_FACTORY_REG(INTrainingUpdateV2)
 
     /**
-    *@brief Performs the backpropagation of InstanceNorm. \n
-
-    *@par Inputs:
-    * Two inputs, including:
-    *@li res_gamma: A 4D tensor of type float32,  format [NCHW, NHWC].
-    *@li res_beta: A 4D tensor of type float32, format [NCHW, NHWC]. \n
-
-    *@par Outputs:
-    *@li pd_gamma: A 4D tensor of type float32, format [NCHW, NHWC].
-    *@li pd_beta: A 4D tensor of type float32, format [NCHW, NHWC]. \n
-
-    */
-    REG_OP(INTrainingUpdateGradGammaBeta)
-    .INPUT(res_gamma, TensorType({DT_FLOAT}))
-    .INPUT(res_beta, TensorType({DT_FLOAT}))
-    .OUTPUT(pd_gamma, TensorType({DT_FLOAT}))
-    .OUTPUT(pd_beta, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(INTrainingUpdateGradGammaBeta)
-
-    /**
     *@brief Performs reduced group normalization.
 
     *@par Inputs:
