@@ -9,6 +9,7 @@
  */
 #include <vector>
 #include <array>
+#include <limits>
 #include "gtest/gtest.h"
 
 #include "level2/aclnn_hardshrink_backward.h"
@@ -37,6 +38,7 @@ TEST_F(l2_hardshrink_backward_test, case_normal)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
 }
 
 // check nullptr
@@ -64,7 +66,7 @@ TEST_F(l2_hardshrink_backward_test, case_nullptr)
     auto ut3 = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, nullptr, lambd_desc), OUTPUT(gradInput_desc));
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize3 = 0;
-    aclnnStatus aclRet3 = ut.TestGetWorkspaceSize(&workspaceSize3);
+    aclnnStatus aclRet3 = ut3.TestGetWorkspaceSize(&workspaceSize3);
     EXPECT_EQ(aclRet3, ACLNN_ERR_PARAM_NULLPTR);
 
     auto ut4 = OP_API_UT(aclnnHardshrinkBackward, INPUT(nullptr, self_desc, lambd_desc), OUTPUT(gradInput_desc));
@@ -89,6 +91,7 @@ TEST_F(l2_hardshrink_backward_test, case_dtype_float16)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    ut.TestPrecision();
 }
 
 TEST_F(l2_hardshrink_backward_test, case_dtype_double)
@@ -107,8 +110,7 @@ TEST_F(l2_hardshrink_backward_test, case_dtype_double)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// check promote dtype
-TEST_F(l2_hardshrink_backward_test, case_promote_dtype)
+TEST_F(l2_hardshrink_backward_test, case_mixed_dtype_rejected)
 {
     auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND)
                                .Value(vector<float>{1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2});
@@ -121,14 +123,14 @@ TEST_F(l2_hardshrink_backward_test, case_promote_dtype)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // check broadcast succ
 TEST_F(l2_hardshrink_backward_test, case_broadcast_succ)
 {
     auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto self_desc = TensorDesc({1, 1, 1, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+    auto self_desc = TensorDesc({1, 1, 1, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
     auto lambd_desc = ScalarDesc(8.0f);
     auto gradInput_desc = TensorDesc(gradOutput_desc).Precision(0.0001, 0.0001);
 
@@ -144,7 +146,7 @@ TEST_F(l2_hardshrink_backward_test, case_broadcast_fail)
 {
     auto gradOutput_desc = TensorDesc({1, 1, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND)
                                .Value(vector<float>{1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2});
-    auto self_desc = TensorDesc({1, 1, 1, 3}, ACL_FLOAT16, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3});
+    auto self_desc = TensorDesc({1, 1, 1, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3});
     auto lambd_desc = ScalarDesc(8.0f);
     auto gradInput_desc = TensorDesc(self_desc).Precision(0.0001, 0.0001);
 
@@ -158,16 +160,64 @@ TEST_F(l2_hardshrink_backward_test, case_broadcast_fail)
 // check empty tensor
 TEST_F(l2_hardshrink_backward_test, case_empty_tensor)
 {
-    auto gradOutput_desc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
-    auto self_desc = TensorDesc({1, 1, 1, 4}, ACL_FLOAT16, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+    auto gradOutput_desc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self_desc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto lambd_desc = ScalarDesc(8.0f);
-    auto gradInput_desc = TensorDesc(self_desc).Precision(0.0001, 0.0001);
+    auto gradInput_desc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_hardshrink_backward_test, case_incompatible_empty_tensor_rejected)
+{
+    auto gradOutput_desc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto self_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambd_desc = ScalarDesc(0.5f);
+    auto gradInput_desc = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_hardshrink_backward_test, case_dtype_bfloat16)
+{
+    auto gradOutput_desc = TensorDesc({4}, ACL_BF16, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+    auto self_desc = TensorDesc({4}, ACL_BF16, ACL_FORMAT_ND).Value(vector<float>{-1, -0.25, 0.5, 2});
+    auto lambd_desc = ScalarDesc(0.5f);
+    auto gradInput_desc = TensorDesc({4}, ACL_BF16, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    ut.TestPrecision();
+}
+
+TEST_F(l2_hardshrink_backward_test, case_self_nan_passes_gradient)
+{
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    auto gradOutput_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+    auto self_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{nan, -0.25f, 0.5f, 2});
+    auto lambd_desc = ScalarDesc(0.5f);
+    auto gradInput_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 0, 0, 4});
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    ut.TestPrecision();
+}
+
+TEST_F(l2_hardshrink_backward_test, case_lambda_nan_passes_gradient)
+{
+    auto gradOutput_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+    auto self_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, -0.25f, 0.5f, 2});
+    auto lambd_desc = ScalarDesc(std::numeric_limits<float>::quiet_NaN());
+    auto gradInput_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4});
+    auto ut = OP_API_UT(aclnnHardshrinkBackward, INPUT(gradOutput_desc, self_desc, lambd_desc), OUTPUT(gradInput_desc));
+    uint64_t workspaceSize = 0;
+    ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    ut.TestPrecision();
 }
 
 // not contiguous

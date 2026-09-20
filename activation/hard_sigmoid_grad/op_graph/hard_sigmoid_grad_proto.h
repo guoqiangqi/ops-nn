@@ -43,7 +43,7 @@ REG_OP(HardSigmoidGrad)
     .INPUT(grads, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(input_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(alpha, Float, 0.16666666)
+    .ATTR(alpha, Float, 0.16666666666666666)
     .ATTR(beta, Float, 0.5)
     .OP_END_FACTORY_REG(HardSigmoidGrad) // namespace ge
 

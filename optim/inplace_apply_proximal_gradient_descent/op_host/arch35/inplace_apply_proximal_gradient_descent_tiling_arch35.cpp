@@ -29,6 +29,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <set>
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"
@@ -78,6 +79,35 @@ ge::graphStatus TilingFuncInplaceApplyProximalGradientDescent(gert::TilingContex
         OP_LOGI(kOpName, "DBG rc=input0-desc-null");
         return ge::GRAPH_FAILED;
     }
+    // ============ §9.2 五路输入 + 输出 dtype 闭环校验 ============
+    const std::set<ge::DataType> supportedDtype = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
+    const ge::DataType varDtype = varInputDesc->GetDataType();
+    if (supportedDtype.count(varDtype) == 0U) {
+        OP_LOGI(kOpName, "DBG rc=input0-dtype-unsupported dtype=%d", static_cast<int>(varDtype));
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 1; i < 5U; ++i) {
+        const auto* inputDesc = context->GetInputDesc(i);
+        if (inputDesc == nullptr) {
+            OP_LOGI(kOpName, "DBG rc=input%zu-desc-null", i);
+            return ge::GRAPH_FAILED;
+        }
+        if (inputDesc->GetDataType() != varDtype) {
+            OP_LOGI(kOpName, "DBG rc=input%zu-dtype-mismatch dtype=%d expected=%d", i,
+                    static_cast<int>(inputDesc->GetDataType()), static_cast<int>(varDtype));
+            return ge::GRAPH_FAILED;
+        }
+    }
+    const auto* outputDesc = context->GetOutputDesc(0);
+    if (outputDesc == nullptr) {
+        OP_LOGI(kOpName, "DBG rc=output0-desc-null");
+        return ge::GRAPH_FAILED;
+    }
+    if (outputDesc->GetDataType() != varDtype) {
+        OP_LOGI(kOpName, "DBG rc=output0-dtype-mismatch dtype=%d expected=%d",
+                static_cast<int>(outputDesc->GetDataType()), static_cast<int>(varDtype));
+        return ge::GRAPH_FAILED;
+    }
     // ============ §9.3 shape 指针与 StorageShape 逐维校验 ============
     const auto* varDesc = context->GetInputShape(0);
     const auto* alphaDesc = context->GetInputShape(1);
@@ -97,7 +127,7 @@ ge::graphStatus TilingFuncInplaceApplyProximalGradientDescent(gert::TilingContex
     const gert::Shape& l2Shape = l2Desc->GetStorageShape();
     const gert::Shape& deltaShape = deltaDesc->GetStorageShape();
     const gert::Shape& outShape = outDesc->GetStorageShape();
-    // rank 0–16、var/delta/var_out 逐维完全同形、三路标量载体仅 0-D/[1]
+    // rank 0–16、var/delta/var 逐维完全同形、三路标量载体仅 0-D/[1]
     if (varShape.GetDimNum() > 16 || deltaShape.GetDimNum() > 16 || outShape.GetDimNum() > 16 ||
         !ExactShapeEqual(varShape, deltaShape) || !ExactShapeEqual(varShape, outShape) ||
         !IsSharedScalarShape(alphaShape) || !IsSharedScalarShape(l1Shape) || !IsSharedScalarShape(l2Shape)) {

@@ -219,7 +219,7 @@ TEST_F(l2_hardsigmoid_backward_test, ascend910B2_bfloat16_nd)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 
-    // ut.TestPrecision();
+    ut.TestPrecision();
 }
 
 TEST_F(l2_hardsigmoid_backward_test, grad_float16_self_float_nd)

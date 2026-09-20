@@ -14,8 +14,9 @@
  * =============================================================================
  * Role: DESIGN §10.1 Kernel 入口。dtype 来自 OpDef profile 注入的 DTYPE_VAR
  *       编译宏；唯一模板参数 BUFFER_MODE 静态决定 Queue 深度 1/2。入口为 AIV-only；
- *       var_out 是 aliasing:none 的真实非 inplace Output；workspace 保留 ABI
- *       位置但不解引用；use_locking 是图属性而不是 Kernel 参数。
+ *       var_out 参数承载 OpDef 输出 var（与输入 var 同名，GEIR 原地图中由框架
+ *       绑定为同一地址，实现原地更新）；workspace 保留 ABI 位置但不解引用；
+ *       use_locking 是图属性而不是 Kernel 参数。
  * =============================================================================
  */
 

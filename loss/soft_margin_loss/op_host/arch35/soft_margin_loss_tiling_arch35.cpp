@@ -82,6 +82,7 @@ ge::graphStatus SoftMarginLossTiling::SetTilingData()
             key.Reduction, key.Dtype);
     if (static_cast<int32_t>(this->reduction) < 1) {
         size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
         currentWorkspace[0] = static_cast<size_t>(ASCEND_WORKSPACE);
         tilingContext->SetBlockDim(tiling->baseTiling.blockNum);
     }
@@ -91,8 +92,17 @@ ge::graphStatus SoftMarginLossTiling::SetTilingData()
 
 ge::graphStatus SoftMarginLossTiling::TilingEle()
 {
-    ElewiseBaseTiling eleBaseTiling(tilingContext);
     key.Dtype = DTYPE_2_INT_KEY.at(this->outputDtype);
+    auto inputShape = tilingContext->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputShape);
+    if (inputShape->GetStorageShape().GetShapeSize() == 0) {
+        tiling->baseTiling = {};
+        tiling->baseTiling.coreNum = 1;
+        tiling->baseTiling.blockNum = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+
+    ElewiseBaseTiling eleBaseTiling(tilingContext);
     if (this->outputDtype == ge::DT_FLOAT16 || this->outputDtype == ge::DT_BF16) {
         OP_CHECK_IF(eleBaseTiling.DoTiling<SoftMarginLoss::SoftMarginLossOp<half>::OpDag>(tiling->baseTiling) !=
                         ge::GRAPH_SUCCESS,

@@ -15,6 +15,7 @@
  * \brief SoftplusV2 Host-side Tiling implementation (arch35)
  */
 
+#include <cmath>
 #include <limits>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -26,28 +27,18 @@
 namespace optiling {
 
 using Ops::Base::CeilDiv;
-using Ops::Base::FloorAlign;
-using Ops::Base::FloorDiv;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint32_t SIZE_8 = 8;
-
-static const gert::Shape g_vec_1_shape = {1};
+constexpr size_t MAX_SUPPORTED_RANK = 8;
+constexpr int64_t MIN_BYTES_PER_CORE = 16 * 1024;
 
 static inline float SafeInvBeta(float beta)
 {
-    if (std::fabs(beta) <= std::numeric_limits<float>::epsilon()) {
-        return std::numeric_limits<float>::infinity();
+    if (beta == 0.0f) {
+        return std::copysign(std::numeric_limits<float>::infinity(), beta);
     }
     return 1.0f / beta;
-}
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
-{
-    if (inShape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return inShape;
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
@@ -56,7 +47,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "invalid coreNum: %lld", static_cast<long long>(coreNum)),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -73,19 +65,20 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static uint32_t ComputeFp32TileLength(uint64_t ubSize)
 {
     // Compute tileLength for FP32 path:
-    //   6 main buffers (2 inQ + 2 outQ + 1 tmpBuf + 1 workBuf) * tileLength * 4
+    //   4 main buffers (1 inQ + 1 outQ + 1 tmpBuf + 1 workBuf) * tileLength * 4
     //   + 2 masks (cmpMask + logMask): each ceil(tileLength/8) aligned to 256B
     //   + 8KB reserved for Select mode2 internal temp
     //   total <= ubSize
     constexpr uint32_t TYPE_SIZE = 4;                // sizeof(float)
-    constexpr uint32_t BUFFER_NUM = 6;               // 2(in) + 2(out) + 1(tmp) + 1(work)
+    constexpr uint32_t BUFFER_NUM = 4;               // 1(in) + 1(out) + 1(tmp) + 1(work)
     constexpr uint32_t MASK_NUM = 2;                 // cmpMask + logMask
     constexpr uint32_t CMP_ALIGN = 256;              // cmpMask 256B alignment
     constexpr uint32_t ELEM_ALIGN = 64;              // Compare requires 256B = 64 fp32 elements
     constexpr uint64_t SELECT_RESERVE = 8ULL * 1024; // 8KB for Select mode2
 
-    if (ubSize <= SELECT_RESERVE) {
-        return ELEM_ALIGN; // minimum tile size if UB is too small
+    constexpr uint64_t MIN_REQUIRED_SIZE = BUFFER_NUM * ELEM_ALIGN * TYPE_SIZE + MASK_NUM * CMP_ALIGN + SELECT_RESERVE;
+    if (ubSize < MIN_REQUIRED_SIZE) {
+        return 0;
     }
     uint64_t availableSize = ubSize - SELECT_RESERVE;
     // maxTile * (BUFFER_NUM * TYPE_SIZE) + MASK_NUM * ceil(maxTile/8) aligned 256 <= availableSize
@@ -113,20 +106,21 @@ static uint32_t ComputeFp32TileLength(uint64_t ubSize)
 static uint32_t ComputeFp16TileLength(uint64_t ubSize)
 {
     // Compute tileLength for FP16/BF16 path:
-    //   main buffers: 2*tileLength*2(inQ) + 2*tileLength*2(outQ) + tileLength*4(castBuf)
+    //   main buffers: tileLength*2(inQ) + tileLength*2(outQ) + tileLength*4(castBuf)
     //               + tileLength*4(tmpBuf) + tileLength*4(workBuf)
-    //   = 20 * tileLength
+    //   = 16 * tileLength
     //   + 2 masks (cmpMask + logMask): each ceil(tileLength/8) aligned 256B
     //   + 8KB reserved for Select mode2 internal temp
     //   total <= ubSize
-    constexpr uint32_t BYTES_PER_ELEM = 20; // 4*2(in) + 4*2(out) + 4(cast) + 4(tmp) + 4(work)
+    constexpr uint32_t BYTES_PER_ELEM = 16; // 2(in) + 2(out) + 4(cast) + 4(tmp) + 4(work)
     constexpr uint32_t MASK_NUM = 2;        // cmpMask + logMask
     constexpr uint32_t CMP_ALIGN = 256;
     constexpr uint32_t ELEM_ALIGN = 64;              // Compare 256B alignment (fp32 compute)
     constexpr uint64_t SELECT_RESERVE = 8ULL * 1024; // 8KB for Select mode2
 
-    if (ubSize <= SELECT_RESERVE) {
-        return ELEM_ALIGN; // minimum tile size if UB is too small
+    constexpr uint64_t MIN_REQUIRED_SIZE = BYTES_PER_ELEM * ELEM_ALIGN + MASK_NUM * CMP_ALIGN + SELECT_RESERVE;
+    if (ubSize < MIN_REQUIRED_SIZE) {
+        return 0;
     }
     uint64_t availableSize = ubSize - SELECT_RESERVE;
     uint32_t maxTile = static_cast<uint32_t>((availableSize * 8ULL) / (BYTES_PER_ELEM * 8 + MASK_NUM));
@@ -153,19 +147,48 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
-    totalLength = inputShapeX.GetShapeSize();
+    const gert::Shape& storageShape = inputX->GetStorageShape();
+    const size_t rank = storageShape.GetDimNum();
+    OP_CHECK_IF(rank > MAX_SUPPORTED_RANK,
+                OP_LOGE(context, "SoftplusV2 input rank %zu exceeds supported maximum %zu", rank, MAX_SUPPORTED_RANK),
+                return ge::GRAPH_FAILED);
+
+    totalLength = 1;
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t dim = storageShape.GetDim(i);
+        OP_CHECK_IF(dim < 0, OP_LOGE(context, "SoftplusV2 input dimension %zu is negative: %lld", i,
+                                    static_cast<long long>(dim)),
+                    return ge::GRAPH_FAILED);
+        if (dim == 0) {
+            totalLength = 0;
+            continue;
+        }
+        OP_CHECK_IF(totalLength > 0 && totalLength > std::numeric_limits<int64_t>::max() / dim,
+                    OP_LOGE(context, "SoftplusV2 input shape element count overflows int64"),
+                    return ge::GRAPH_FAILED);
+        totalLength *= dim;
+    }
+    const int64_t shapeSize = storageShape.GetShapeSize();
+    OP_CHECK_IF(shapeSize < 0 || shapeSize != totalLength,
+                OP_LOGE(context, "SoftplusV2 invalid shape size: reported=%lld validated=%lld",
+                        static_cast<long long>(shapeSize), static_cast<long long>(totalLength)),
+                return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
+    OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16,
+                OP_LOGE(context, "SoftplusV2 unsupported input dtype: %d", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
+    const int64_t elemSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
+    OP_CHECK_IF(totalLength > std::numeric_limits<int64_t>::max() / elemSize,
+                OP_LOGE(context, "SoftplusV2 input byte size overflows int64"), return ge::GRAPH_FAILED);
 
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     beta = (attrs->GetAttrPointer<float>(0) != nullptr) ? *(attrs->GetAttrPointer<float>(0)) : 1.0f;
     threshold = (attrs->GetAttrPointer<float>(1) != nullptr) ? *(attrs->GetAttrPointer<float>(1)) : 20.0f;
 
-    // beta=0 is allowed: invBeta = 1/0 = +inf, output = inf (aligned with PyTorch)
     return ge::GRAPH_SUCCESS;
 }
 
@@ -197,14 +220,14 @@ static uint32_t ComputeTileLength(ge::DataType dataType, uint64_t ubSize)
 
 static int64_t ComputeUsedCoreNum(int64_t totalLength, ge::DataType dataType, int64_t coreNum)
 {
-    constexpr int64_t MIN_BYTES_PER_CORE = 2048; // 2KB
-    uint32_t elemSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
-    int64_t totalBytes = totalLength * elemSize;
-    int64_t maxCores = CeilDiv(totalBytes, MIN_BYTES_PER_CORE);
-    int64_t effectiveCoreNum = std::min(maxCores, coreNum);
-    if (effectiveCoreNum < 1) {
-        effectiveCoreNum = 1;
+    if (totalLength == 0) {
+        return 1;
     }
+    const int64_t elemSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
+    int64_t totalBytes = totalLength * elemSize;
+    int64_t maxCores = totalBytes / MIN_BYTES_PER_CORE;
+    maxCores = std::max<int64_t>(maxCores, 1);
+    int64_t effectiveCoreNum = std::min(maxCores, coreNum);
     int64_t blockFactor = CeilDiv(totalLength, effectiveCoreNum);
     return CeilDiv(totalLength, blockFactor);
 }
@@ -230,9 +253,9 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
 
     context->SetBlockDim(usedCoreNum);
 
-    OP_LOGI(context, "totalLength:%ld blockFactor:%d tileLength:%ld beta:%f threshold:%f invBeta:%f",
-            tiling->totalLength, tiling->blockFactor, tiling->tileLength, tiling->beta, tiling->threshold,
-            tiling->invBeta);
+    OP_LOGI(context, "totalLength:%lld blockFactor:%lld tileLength:%lld beta:%f threshold:%f invBeta:%f",
+            static_cast<long long>(tiling->totalLength), static_cast<long long>(tiling->blockFactor),
+            static_cast<long long>(tiling->tileLength), tiling->beta, tiling->threshold, tiling->invBeta);
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
@@ -266,7 +289,14 @@ static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
 
     // 5. Compute tileLength and multi-core split
     uint32_t tileLength = ComputeTileLength(dataType, ubSize);
+    OP_CHECK_IF(tileLength == 0, OP_LOGE(context, "SoftplusV2 UB size %llu is insufficient",
+                                        static_cast<unsigned long long>(ubSize)),
+                return ge::GRAPH_FAILED);
     int64_t usedCoreNum = ComputeUsedCoreNum(totalLength, dataType, coreNum);
+    OP_CHECK_IF(usedCoreNum > std::numeric_limits<uint32_t>::max(),
+                OP_LOGE(context, "SoftplusV2 used core count exceeds uint32: %lld",
+                        static_cast<long long>(usedCoreNum)),
+                return ge::GRAPH_FAILED);
 
     // 6. Fill TilingData and set BlockDim/TilingKey
     return FillTilingData(context, totalLength, usedCoreNum, tileLength, dataType, beta, threshold);

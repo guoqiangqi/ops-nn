@@ -1,0 +1,8 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges
+softplus_v2_tail_fp32,softplus_v2,"((65,),)","('float32',)","('ND',)","((65,),)","('float32',)","('ND',)","{'beta': 1.0, 'threshold': 20.0}","((-8.0,8.0),)"
+softplus_v2_tiny_positive_beta,softplus_v2,"((65,),)","('float32',)","('ND',)","((65,),)","('float32',)","('ND',)","{'beta': 1e-20, 'threshold': 20.0}","((-2.0,2.0),)"
+softplus_v2_tiny_negative_beta,softplus_v2,"((65,),)","('float32',)","('ND',)","((65,),)","('float32',)","('ND',)","{'beta': -1e-20, 'threshold': 20.0}","((-2.0,2.0),)"
+softplus_v2_positive_zero_special_fp32,softplus_v2,"((6,),)","('float32',)","('ND',)","((6,),)","('float32',)","('ND',)","{'beta': 0.0, 'threshold': 20.0}","((-1.0,1.0),)"
+softplus_v2_negative_zero_special_fp16,softplus_v2,"((6,),)","('float16',)","('ND',)","((6,),)","('float16',)","('ND',)","{'beta': -0.0, 'threshold': 20.0}","((-1.0,1.0),)"
+softplus_v2_div_guard_fp32,softplus_v2,"((64,),)","('float32',)","('ND',)","((64,),)","('float32',)","('ND',)","{'beta': 1.0, 'threshold': 20.0}","((-20.0,-20.0),)"
+softplus_v2_positive_zero_special_bf16,softplus_v2,"((6,),)","('bfloat16',)","('ND',)","((6,),)","('bfloat16',)","('ND',)","{'beta': 0.0, 'threshold': 20.0}","((-1.0,1.0),)"

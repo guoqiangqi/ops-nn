@@ -1,0 +1,1 @@
+2026-09-17 | code-review | hard_sigmoid_grad final diff directed review | FAILED: GE Tiling lacks input_x dtype consistency validation; public ACLNN PromoteType compatibility and supplied build/UT/TTK evidence pass. Report: docs/hard_sigmoid_grad/develop/checks/CODE_REVIEW.md

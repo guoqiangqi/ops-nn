@@ -14,20 +14,17 @@
  * \file hard_shrink_grad_apt.cpp
  * \brief HardShrinkGrad kernel entry (arch35)
  *
- * Template parameters (matching hard_shrink_grad_tiling_key.h):
- *   - D_T_X: Data type, from ASCENDC_TPL_DATATYPE_DECL
- *   - BUFFER_MODE: Buffer mode (0=single, 1=double), from ASCENDC_TPL_UINT_DECL
+ * DTYPE_GRADIENTS is supplied by the per-dtype binary build configuration.
  */
 
 #include "arch35/hard_shrink_grad.h"
 
-template <typename D_T_X, int BUFFER_MODE>
 __global__ __aicore__ void hard_shrink_grad(GM_ADDR selfGrad, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
-                                            GM_ADDR tiling)
+                                             GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(HardShrinkGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(HardShrinkGradTilingData, tilingData, tiling);
-    NsHardShrinkGrad::HardShrinkGrad<D_T_X, BUFFER_MODE> op;
+    NsHardShrinkGrad::HardShrinkGrad<DTYPE_GRADIENTS, 0> op;
     op.Init(selfGrad, self, out, &tilingData);
     op.Process();
 }

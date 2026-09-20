@@ -1,0 +1,8 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges
+celu_v2_fp32_tail_multicore,celu_v2,"((16403,),)","('float32',)","('ND',)","((16403,),)","('float32',)","('ND',)","{'alpha':1.0}","((-6.0,6.0),)"
+celu_v2_fp16_default,celu_v2,"((129,),)","('float16',)","('ND',)","((129,),)","('float16',)","('ND',)","{'alpha':1.0}","((-6.0,6.0),)"
+celu_v2_bf16_default,celu_v2,"((131,),)","('bfloat16',)","('ND',)","((131,),)","('bfloat16',)","('ND',)","{'alpha':1.0}","((-6.0,6.0),)"
+celu_v2_negative_alpha,celu_v2,"((67,),)","('float32',)","('ND',)","((67,),)","('float32',)","('ND',)","{'alpha':-1.0}","((-6.0,6.0),)"
+celu_v2_inner_guard_large_alpha,celu_v2,"((65,),)","('float32',)","('ND',)","((65,),)","('float32',)","('ND',)","{'alpha':1000.0}","((-1.0,1.0),)"
+celu_v2_outer_guard_small_alpha,celu_v2,"((65,),)","('float16',)","('ND',)","((65,),)","('float16',)","('ND',)","{'alpha':0.001}","((-100.0,100.0),)"
+celu_v2_special_values,celu_v2,"((9,),)","('float32',)","('ND',)","((9,),)","('float32',)","('ND',)","{'alpha':1.0}","((-1.0,1.0),)"

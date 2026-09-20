@@ -1,0 +1,7 @@
+testcase_name,op_name,input_dtypes,input_formats,input_shapes,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,absolute_precision
+fast_gelu_v2_fp32_single_tail,fast_gelu_v2,"('float32',)","('ND',)","((131,),)","((131,),)","('float32',)","('ND',)",{},"((-8, 8),)",1e-4
+fast_gelu_v2_fp16_single_tail,fast_gelu_v2,"('float16',)","('ND',)","((259,),)","((259,),)","('float16',)","('ND',)",{},"((-8, 8),)",1e-3
+fast_gelu_v2_bf16_single_tail,fast_gelu_v2,"('bfloat16',)","('ND',)","((387,),)","((387,),)","('bfloat16',)","('ND',)",{},"((-8, 8),)",4e-3
+fast_gelu_v2_fp32_double_multicore,fast_gelu_v2,"('float32',)","('ND',)","((600001,),)","((600001,),)","('float32',)","('ND',)",{},"((-8, 8),)",1e-4
+fast_gelu_v2_fp16_double_multicore,fast_gelu_v2,"('float16',)","('ND',)","((600003,),)","((600003,),)","('float16',)","('ND',)",{},"((-8, 8),)",1e-3
+fast_gelu_v2_bf16_double_multicore,fast_gelu_v2,"('bfloat16',)","('ND',)","((600005,),)","((600005,),)","('bfloat16',)","('ND',)",{},"((-8, 8),)",4e-3

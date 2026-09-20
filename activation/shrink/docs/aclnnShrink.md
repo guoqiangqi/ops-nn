@@ -99,7 +99,7 @@ aclnnStatus aclnnShrink(
       <td>lambd（aclScalar*）</td>
       <td>输入</td>
       <td>表示转换过程中用于判断self大小的阈值，公式中的lambd。</td>
-      <td>取值为非负数。</td>
+      <td>取值为非负数，且必须为有限值（NaN/±Inf报错161002）。</td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnShrink(
       <td>bias（aclScalar*）</td>
       <td>输入</td>
       <td>表示转换过程中添加到目标张量的偏差值，公式中的bias。</td>
-      <td>取值为任意实数。</td>
+      <td>取值为任意有限实数（NaN/±Inf报错161002）。</td>
       <td>FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnShrink(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>输出目标张量，公式中的out。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与self一致。</li><li>dtype需要与self一致。</li></ul></td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>-</td>
@@ -173,15 +173,21 @@ aclnnStatus aclnnShrink(
       <td>传入的self、lambd或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
-      <td>self、lambd或out的数据类型不在支持的范围之内。</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
+      <td>self、lambd或out的数据类型不在支持的范围之内，或self和out的dtype不一致。</td>
     </tr>
     <tr>
-      <td>self和out的shape不一致。</td>
+      <td>self和out的shape不一致，或rank超过8。</td>
     </tr>
     <tr>
-      <td>lambd值为负数。</td>
+      <td>lambd值为负数或非有限值（NaN/±Inf）。</td>
+    </tr>
+    <tr>
+      <td>bias值为非有限值（NaN/±Inf）。</td>
+    </tr>
+    <tr>
+      <td>self和out的format不一致。</td>
     </tr>
   </tbody></table>
 
@@ -232,6 +238,10 @@ aclnnStatus aclnnShrink(
 
 - 确定性计算：
   - aclnnShrink默认确定性实现。
+- shape约束：
+  - self和out的shape与dtype完全一致，rank不超过8。
+  - lambd为非负有限值，bias为任意有限实数。
+  - FP16输入时比较与加减在FP32中间精度完成，保留原始float属性语义。
 
 ## 调用示例
 

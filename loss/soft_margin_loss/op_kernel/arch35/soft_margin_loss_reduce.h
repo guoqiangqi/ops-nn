@@ -87,7 +87,7 @@ public:
         }
 
         LocalTensor<T> work = src;
-        PairwiseAddInPlace((__ubuf__ T*)work.GetPhyAddr(), dimR);
+        asc_vf_call<PairwiseAddInPlace>((__ubuf__ T*)work.GetPhyAddr(), dimR);
 
         uint32_t pairShape[2] = {1U, (dimR + 1U) >> 1};
         AscendC::ReduceSum<T, AscendC::Pattern::Reduce::AR, true>(dst, work, pairShape, false);

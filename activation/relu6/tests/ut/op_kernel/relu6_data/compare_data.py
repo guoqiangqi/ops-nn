@@ -13,7 +13,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         "int32": np.int32,
         "bfloat16": None,
     }
-    np_dtype = dtype_map.get(d_type, np.float32)
+    if d_type not in dtype_map:
+        print(f"FAILED! Unsupported dtype: {d_type}")
+        return False
+    np_dtype = dtype_map[d_type]
 
     if d_type == "bfloat16":
         import ml_dtypes
@@ -32,11 +35,19 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if tmp_out.shape != tmp_gold.shape:
+            print(f"FAILED! Shape mismatch: output={tmp_out.shape}, golden={tmp_gold.shape}")
+            data_same = False
+            continue
         if d_type == "int32":
             diff_res = (tmp_out == tmp_gold)
             diff_idx = np.where(diff_res != True)[0]
         else:
-            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
+            compare_out = tmp_out.astype(np.float32) if d_type == "bfloat16" else tmp_out
+            compare_gold = tmp_gold.astype(np.float32) if d_type == "bfloat16" else tmp_gold
+            diff_res = np.isclose(compare_out, compare_gold, precision, 0, True)
+            both_zero = (compare_out == 0) & (compare_gold == 0)
+            diff_res &= ~(both_zero & (np.signbit(compare_out) != np.signbit(compare_gold)))
             diff_idx = np.where(diff_res != True)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
@@ -54,7 +65,16 @@ def get_file_lists(dtype):
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    result = compare_data(golden_file_lists, output_file_lists, d_type)
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print(
+            "FAILED! Golden/output file count mismatch: "
+            f"golden={len(golden_file_lists)}, output={len(output_file_lists)}"
+        )
+        return False
+    return compare_data(golden_file_lists, output_file_lists, d_type)
 
 if __name__ == '__main__':
-    process(sys.argv[1])
+    if len(sys.argv) != 2:
+        print("Usage: python3 compare_data.py <dtype>")
+        sys.exit(1)
+    sys.exit(0 if process(sys.argv[1]) else 1)

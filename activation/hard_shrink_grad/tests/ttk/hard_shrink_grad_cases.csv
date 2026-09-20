@@ -1,0 +1,5 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges
+hard_shrink_grad_fp32_tail,hard_shrink_grad,"((129,),(129,))","('float32','float32')","('ND','ND')","((129,),)","('float32',)","('ND',)","{'lambd':0.5}","((-2.0,2.0),(-1.0,1.0))"
+hard_shrink_grad_fp16_adjacent_threshold,hard_shrink_grad,"((65,),(65,))","('float16','float16')","('ND','ND')","((65,),)","('float16',)","('ND',)","{'lambd':0.4999}","((1.0,2.0),(0.5,0.5))"
+hard_shrink_grad_bf16_tail,hard_shrink_grad,"((127,),(127,))","('bfloat16','bfloat16')","('ND','ND')","((127,),)","('bfloat16',)","('ND',)","{'lambd':0.5}","((-2.0,2.0),(-1.0,1.0))"
+hard_shrink_grad_empty,hard_shrink_grad,"((0,3),(0,3))","('float32','float32')","('ND','ND')","((0,3),)","('float32',)","('ND',)","{'lambd':0.5}","((-2.0,2.0),(-1.0,1.0))"

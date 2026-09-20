@@ -23,8 +23,11 @@ const aclTensor* HardShrinkGrad(const aclTensor* gradOutput, const aclTensor* se
 {
     L0_DFX(HardShrinkGrad, gradOutput, self, lambd);
     op::Shape resultShape;
-    BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), resultShape);
+    OP_CHECK(BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), resultShape),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Failed to infer the HardShrinkGrad broadcast shape."), return nullptr);
     auto result = executor->AllocTensor(resultShape, self->GetDataType(), op::Format::FORMAT_ND);
+    OP_CHECK(result != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Failed to allocate the HardShrinkGrad output."),
+             return nullptr);
 
     // 使用框架宏ADD_TO_LAUNCHER_LIST_AICORE，将HardShrinkGrad算子加入任务队列
     // HardShrinkGrad是算子的OpType，gradOutput, self是算子的输入，result是算子的输出

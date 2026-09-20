@@ -27,7 +27,11 @@ static ge::graphStatus InferDataTypeCeluV2(gert::InferDataTypeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeCeluV2");
 
     ge::DataType sizeDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, sizeDtype);
+    const ge::graphStatus status = context->SetOutputDataType(IDX_0, sizeDtype);
+    if (status != GRAPH_SUCCESS) {
+        OP_LOGE(context->GetNodeName(), "Failed to set CeluV2 output dtype.");
+        return status;
+    }
 
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeCeluV2");
     return GRAPH_SUCCESS;

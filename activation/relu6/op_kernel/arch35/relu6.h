@@ -16,8 +16,8 @@
  *
  * 公式: y = min(max(x, 0), 6)
  * 迭代一：单核 + 单 dtype（float16）骨架
- * 数据流: GM -> UB(inputLocal) -> UB(tmpLocal=Maxs) -> UB(outputLocal=Mins) -> GM
- * UB 使用: 4 个 LocalTensor（inputLocal x2 双缓冲 + tmpLocal + outputLocal）
+ * 数据流: GM -> UB(inputLocal) -> UB(tmpLocal/outputLocal clamp) -> GM
+ * UB 使用: 4 个数据 LocalTensor（inputLocal x2 双缓冲 + tmpLocal + outputLocal）+ 1 个压缩 mask
  */
 
 #ifndef RELU6_H
@@ -67,7 +67,8 @@ private:
     TPipe pipe;
     TQue<QuePosition::VECIN, 2> inputQueue; // 双缓冲：2 个 input buffer 支持乒乓调度
     TQue<QuePosition::VECOUT, 1> outputQueue;
-    TBuf<QuePosition::VECCALC> tmpBuf; // 独立临时 buffer（Maxs 中间结果）
+    TBuf<QuePosition::VECCALC> tmpBuf;
+    TBuf<QuePosition::VECCALC> maskBuf;
 
     GlobalTensor<T> inputGM;
     GlobalTensor<T> outputGM;
@@ -79,10 +80,14 @@ private:
 template <typename T>
 __aicore__ inline void Relu6<T>::Init(GM_ADDR x, GM_ADDR y, const Relu6TilingData* tilingData)
 {
+    if (tilingData->totalNum <= 0 || tilingData->blockFactor <= 0 || tilingData->ubFactor <= 0) {
+        return;
+    }
+
     // 计算当前 AI Core 需要处理的元素数量
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
     if (remainderLength <= 0) {
-        blockLength_ = 0; // 空闲核，Process() 中 loopCount=0 直接返回
+        blockLength_ = 0;
         return;
     }
     blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
@@ -100,6 +105,8 @@ __aicore__ inline void Relu6<T>::Init(GM_ADDR x, GM_ADDR y, const Relu6TilingDat
     pipe.InitBuffer(inputQueue, 2, ubLength_ * sizeof(T));
     pipe.InitBuffer(outputQueue, 1, ubLength_ * sizeof(T));
     pipe.InitBuffer(tmpBuf, ubLength_ * sizeof(T));
+    int64_t maskBytes = ((ubLength_ + 7) / 8 + 31) / 32 * 32;
+    pipe.InitBuffer(maskBuf, maskBytes);
 }
 
 template <typename T>
@@ -135,14 +142,29 @@ __aicore__ inline void Relu6<T>::Compute(int64_t currentNum)
     AscendC::LocalTensor<T> inputLocal = inputQueue.template DeQue<T>();
     AscendC::LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
 
-    // Step 1: tmpLocal = max(inputLocal, 0)
-    // 使用独立 tmpBuf 保存 Maxs 中间结果，避免从 outputQueue 多次 AllocTensor
     AscendC::LocalTensor<T> tmpLocal = tmpBuf.template Get<T>();
-    AscendC::Maxs(tmpLocal, inputLocal, static_cast<T>(0), currentNum);
+    if constexpr (AscendC::IsSameType<T, int32_t>::value) {
+        AscendC::Maxs(tmpLocal, inputLocal, static_cast<T>(0), currentNum);
+        AscendC::Mins(outputLocal, tmpLocal, static_cast<T>(6), currentNum);
+    } else {
+        AscendC::LocalTensor<uint8_t> maskLocal = maskBuf.template Get<uint8_t>();
+        int64_t alignElements = AscendC::ONE_REPEAT_BYTE_SIZE / static_cast<int64_t>(sizeof(T));
+        int64_t alignedNum = (currentNum + alignElements - 1) / alignElements * alignElements;
+        if (alignedNum > ubLength_) {
+            alignedNum = ubLength_;
+        }
+        uint32_t compareNum = static_cast<uint32_t>(alignedNum);
 
-    // Step 2: outputLocal = min(tmpLocal, 6)
-    // 使用 Mins API 实现 Relu6 的上界
-    AscendC::Mins(outputLocal, tmpLocal, static_cast<T>(6), currentNum);
+        // Compare/Select keeps NaN and signed zero on the input branch, matching the documented piecewise semantics.
+        AscendC::Duplicate(outputLocal, static_cast<T>(0), compareNum);
+        AscendC::Compare(maskLocal, inputLocal, outputLocal, AscendC::CMPMODE::LT, compareNum);
+        AscendC::Select(tmpLocal, maskLocal, outputLocal, inputLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                        compareNum);
+        AscendC::Duplicate(outputLocal, static_cast<T>(6), compareNum);
+        AscendC::Compare(maskLocal, tmpLocal, outputLocal, AscendC::CMPMODE::GT, compareNum);
+        AscendC::Select(outputLocal, maskLocal, outputLocal, tmpLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                        compareNum);
+    }
 
     outputQueue.EnQue(outputLocal);
     inputQueue.FreeTensor(inputLocal);
@@ -151,11 +173,11 @@ __aicore__ inline void Relu6<T>::Compute(int64_t currentNum)
 template <typename T>
 __aicore__ inline void Relu6<T>::Process()
 {
-    int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
-    if (loopCount == 0) {
+    if (blockLength_ <= 0 || ubLength_ <= 0) {
         return;
     }
 
+    int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
     // 单循环场景：直接串行执行，无需流水
     if (loopCount == 1) {
         int64_t currentNum = blockLength_;
