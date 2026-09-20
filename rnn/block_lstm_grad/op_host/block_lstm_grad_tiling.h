@@ -785,10 +785,6 @@ struct BlockLstmGradTilingData {
      * 3 = T==0 (x_grad empty, the seven param grads are zeros);
      * 4 = I==0 (rides the padded normal path: padI=c0, the x blocks zero-filled). */
     uint32_t zeroMode;
-    /* Phase ablation field (kept for struct-layout compatibility with earlier
-     * builds): 0 = all phases. The host always writes 0; ablation is only
-     * reachable through the compile-time BLG_DBG_PHASE macro. */
-    uint32_t dbgPhase;
 };
 
 #endif  // BLOCK_LSTM_GRAD_TILING_H

@@ -40,14 +40,6 @@
  */
 #include "block_lstm_grad_impl.h"
 
-/* TEMPORARY DEBUG ABLATION (remove before delivery): 0 = all phases (production),
- * 1 = phase A only, 2 = phase B only, 3 = phase C only,
- * 4 = A protocol-only (both sides signal, no compute), 5 = A cube-compute only,
- * 6 = A vector-compute only. Localises the mBlk=32 hang. */
-#ifndef BLG_DBG_PHASE
-#define BLG_DBG_PHASE 0
-#endif
-
 namespace {
 
 /* Byte-granular GM->UB read of n REAL elements (pads tails itself with zeros via the caller's
@@ -739,25 +731,15 @@ __aicore__ inline void block_lstm_grad_impl(
             sh::CubeWaitVec();
             sh::CubeSignalVec();
         }
-#ifndef BLG_ONLY_C
         for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
             const uint32_t ckBase = cluster * L.mClus + ck * L.mBlk;
-            const uint32_t dbg = tdp.dbgPhase;
-            if (dbg == 0 || dbg == 1 || dbg >= 4) {
-                blg::RecCube(wGM, dgGM, cUB, ckBase, L, tdp.gateOrder);
-            }
-            if (dbg == 0 || dbg == 2 || dbg == 7) {
-                blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
-            }
+            blg::RecCube(wGM, dgGM, cUB, ckBase, L, tdp.gateOrder);
+            blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
         }
         /* dW is ROW-INDEPENDENT (w_grad sums every row's contribution), so it runs ONCE. */
-        {
-            const uint32_t dbg = tdp.dbgPhase;
-            if (!idle && (dbg == 0 || dbg == 3 || dbg == 8)) {
-                blg::DwCube(xhTGM, dgGM, blockBase, L);
-            }
+        if (!idle) {
+            blg::DwCube(xhTGM, dgGM, blockBase, L);
         }
-#endif
     }
     if ASCEND_IS_AIV {
         const uint32_t sub = AscendC::GetSubBlockIdx();
@@ -825,16 +807,12 @@ __aicore__ inline void block_lstm_grad_impl(
             AscendC::PipeBarrier<PIPE_ALL>();
         }
 
-#ifndef BLG_ONLY_C
         for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
             const uint32_t ckBase = cluster * L.mClus + ck * L.mBlk;
-            const uint32_t dbg = tdp.dbgPhase;
-            if (dbg == 0 || dbg == 1 || dbg >= 4) {
             blg::RecVector(cUB, ch::DrainStripe(L.mBlkActual, blg::SPLIT, sub), ckBase, fiGM, fcsGM,
                            ffGM, foGM, fciGM, fcoGM, csPrevGM, csGradGM, hGradGM, dgGM, oCspGM,
                            oHpGM, L, wciGM, wcfGM, wcoGM, bParGM, oWciGF, oWcfGF, oWcoGF,
                            tdp.usePeephole, tdp.gateOrder, H, ck > 0, tdp.blockDim * 2, ck);
-            }
 
 
             if (L.seqMax == 0) {
@@ -864,27 +842,16 @@ __aicore__ inline void block_lstm_grad_impl(
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 
-            if (dbg == 0 || dbg == 2 || dbg == 7) {
             blg::DxVector(oXGM, ckBase, sub, L, I, dgGM, wGM, tdp.gateOrder);
-            }
             /* xh^T staging stays per-chunk (each chunk writes its own row span of the
              * cluster's xhT); dW itself moved OUT of the loop -- see the AIC side. */
-            if (dbg == 0 || dbg == 3 || dbg == 8) {
             blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlkActual, blg::SPLIT, sub),
                           ckBase, L);
-            }
         }
-        {
-            const uint32_t dbg = tdp.dbgPhase;
-            if (!idle && (dbg == 0 || dbg == 3 || dbg == 8)) {
-                blg::DwVector(wParGM, wParFGM, sub, L, tdp.gateOrder, false);
-            }
+        if (!idle) {
+            blg::DwVector(wParGM, wParFGM, sub, L, tdp.gateOrder, false);
         }
-#else
-        blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlk, blg::SPLIT, sub),
-                      blockBase, L);
-        blg::DwVector(wParGM, wParFGM, sub, L, tdp.gateOrder);
-#endif
+
 
         AscendC::PipeBarrier<PIPE_ALL>();
         /* b_grad partials are FP32 in WS for every dtype now (CT == fp32): the fp32. */

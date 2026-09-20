@@ -972,20 +972,6 @@ __aicore__ inline void RecCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTens
     const ch::NzLayout aLay = RecATile<T>(L);
     const uint32_t wHhBase = L.in * L.n4;
 
-#if BLG_DBG_PHASE == 4 || BLG_DBG_PHASE == 6
-    /* DEBUG ablation: protocol only, no compute. */
-    for (uint32_t s = 0; s < L.seqMax; ++s) {
-        sh::CubeWaitVec();
-        if (L.recSlab) {
-            for (uint32_t hs0 = 0; hs0 < L.hid; hs0 += L.recHS) {
-                sh::CubeSignalVec();
-            }
-        } else {
-            sh::CubeSignalVec();
-        }
-    }
-    return;
-#endif
 
     // dG is stored in our internal order [i, f, g, o].
     // w's columns follow gate_order: IFCO=[i,f,g,o] (identity), ICFO=[i,g,f,o] (swap 1,2).
@@ -1194,22 +1180,6 @@ __aicore__ inline void RecVector(AscendC::LocalTensor<float> cUB, const ch::RowS
     const uint32_t gRow = blockBase + stripe.base;
     const ch::NzLayout aLay = RecATile<T>(L);
 
-#if BLG_DBG_PHASE == 4 || BLG_DBG_PHASE == 5
-    /* DEBUG ablation: protocol only, no compute (the stripe.count==0 shape). */
-    for (uint32_t s = 0; s < L.seqMax; ++s) {
-        sh::VecSignalCube();
-        if (L.recSlab) {
-            for (uint32_t hs0 = 0; hs0 < L.hid; hs0 += L.recHS) {
-                sh::VecWaitCube();
-            }
-        } else {
-            sh::VecWaitCube();
-        }
-    }
-    (void)work;
-    (void)gRow;
-    return;
-#endif
 
     if (stripe.count == 0) {
         for (uint32_t s = 0; s < L.seqMax; ++s) {

@@ -388,7 +388,6 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->rowChunkB = mBlk;                        // the recurrence's internal chunk
     td->hSlabB = 0;
     td->kTileB = 0;                              // reserved (not read by the kernel)
-    td->dbgPhase = 0;                            // full pipeline; debug phase gating is compile-time only
 
     /* Workspace, all in PADDED element units. The padded input restages come first,
      * then the phase buffers (same order as before, now padded). */
