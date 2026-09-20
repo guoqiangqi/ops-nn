@@ -106,7 +106,7 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ParseAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, x);
     const auto& shape = x->GetStorageShape();
     const int64_t rank = shape.GetDimNum();
-    OP_CHECK_IF(rank < 2 || rank > 8, OP_LOGE(context_->GetNodeName(), "x rank must be in [2, 8]"),
+    OP_CHECK_IF(rank != 2, OP_LOGE(context_->GetNodeName(), "x rank must be 2"),
                 return ge::GRAPH_FAILED);
     param_.totalRows = 1;
     param_.dimBatch = 1;
