@@ -50,33 +50,16 @@ struct SwigluGroupQuantTilingData {
 };
 
 struct SwigluGroupQuantV2TilingData {
-    int64_t bs;
-    int64_t d;
-    int64_t splitD;
-    int64_t scaleCol;
-    int64_t rowOfFormerBlock;
-    int64_t rowOfTailBlock;
-    int64_t rowLoopOfFormerBlock;
-    int64_t rowLoopOfTailBlock;
-    int64_t rowFactor;
-    int64_t tailRowFactorOfFormerBlock;
-    int64_t tailRowFactorOfTailBlock;
-    int64_t dLoop;
-    int64_t dFactor;
-    int64_t tailDFactor;
-    int64_t roundScale;
-    int64_t outputOrigin;
-    float clampLimit;
-    int64_t hasClampLimit;
-    int64_t g;
-    int64_t ubSize;
-    int64_t gLoop;
-    int64_t gFactor;
-    int64_t tailGFactor;
-    int64_t coreNum;
+    uint32_t flags;
     uint32_t weightType;
+    int64_t dimM;
+    int64_t dimN;
+    int64_t usedCoreNum;
+    int64_t dimNBlockNum;
+    int64_t dimNTail;
     float alpha;
     float bias;
+    float clampLimit;
 };
 
 struct SwigluGroupQuantHifp8TilingData {

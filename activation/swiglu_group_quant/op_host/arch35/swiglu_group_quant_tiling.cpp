@@ -18,6 +18,7 @@
 #include <sstream>
 #include <limits>
 #include <graph/utils/type_utils.h>
+#include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_mx_tiling.h"
 #include "swiglu_group_quant_tiling.h"
 
 using namespace ge;
@@ -60,6 +61,9 @@ constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t BLOCK_QUANT = 0;
 constexpr int64_t MX_QUANT = 1;
 constexpr int64_t MX_QUANT_V2 = 5;
+constexpr uint32_t MX_HAS_WEIGHT = 1U << 0;
+constexpr uint32_t MX_HAS_CLAMP = 1U << 2;
+constexpr uint32_t MX_OUTPUT_ORIGIN = 1U << 3;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 constexpr size_t ATTR_INDEX_BLOCK_SIZE = 2;
@@ -726,6 +730,34 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantV2OpTiling()
+{
+    const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
+    usedCoreNums_ = geometry.usedCoreNum;
+
+    constexpr int64_t inputBytes = 2 * 2 * SwigluGroupQuantMxTiling::TILE_ROWS *
+                                   SwigluGroupQuantMxTiling::TILE_COLS * B16_BYTES;
+    constexpr int64_t activationBytes = SwigluGroupQuantMxTiling::TILE_ROWS *
+                                        SwigluGroupQuantMxTiling::TILE_COLS * B16_BYTES;
+    const int64_t outputDepth = hasWeight_ || outputOrigin_ != 0 ? 1 : 2;
+    const int64_t yBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS *
+                           SwigluGroupQuantMxTiling::TILE_COLS * FP8_BYTES;
+    const int64_t scaleBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
+    constexpr int64_t reciprocalBytes = SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
+    constexpr int64_t scratchBytes = SwigluGroupQuantMxTiling::TILE_COLS * 2 * B16_BYTES;
+    const int64_t weightBytes = hasWeight_ ? SwigluGroupQuantMxTiling::TILE_ROWS * B32_BYTES : 0;
+    const int64_t originBytes = outputOrigin_ != 0 ? activationBytes : 0;
+    const int64_t plannedBytes = inputBytes + activationBytes + yBytes + scaleBytes + reciprocalBytes +
+                                 scratchBytes + weightBytes + originBytes;
+    OP_CHECK_IF(plannedBytes > static_cast<int64_t>(ubSize_),
+                OP_LOGE(context_->GetNodeName(),
+                        "quant_mode=5 planned UB bytes should not exceed available UB size, got %ld, %lu.",
+                        plannedBytes, ubSize_),
+                return ge::GRAPH_FAILED);
+    SetTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SwigluGroupQuantTiling::CalcBlockQuantOpTiling()
 {
     InitCoreTiling();
@@ -776,10 +808,21 @@ void SwigluGroupQuantTiling::SetCommonTilingData(TilingDataType& tilingData)
 void SwigluGroupQuantTiling::SetTilingData()
 {
     if (quantMode_ == MX_QUANT_V2) {
-        SetCommonTilingData(v2TilingData_);
+        const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
+        uint32_t flags = 0U;
+        flags |= hasWeight_ ? MX_HAS_WEIGHT : 0U;
+        flags |= hasClampLimit_ != 0 ? MX_HAS_CLAMP : 0U;
+        flags |= outputOrigin_ != 0 ? MX_OUTPUT_ORIGIN : 0U;
+        v2TilingData_.set_flags(flags);
         v2TilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
+        v2TilingData_.set_dimM(bs_);
+        v2TilingData_.set_dimN(splitD_);
+        v2TilingData_.set_usedCoreNum(geometry.usedCoreNum);
+        v2TilingData_.set_dimNBlockNum(geometry.dimNBlockNum);
+        v2TilingData_.set_dimNTail(geometry.dimNTail);
         v2TilingData_.set_alpha(alpha_);
         v2TilingData_.set_bias(bias_);
+        v2TilingData_.set_clampLimit(static_cast<float>(clampLimit_));
         return;
     }
     SetCommonTilingData(tilingData_);
@@ -792,9 +835,11 @@ ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
     if (status == ge::GRAPH_FAILED) {
         return status;
     }
-    if (quantMode_ == BLOCK_QUANT) {
+    if (quantMode_ == MX_QUANT_V2) {
+        status = CalcMxQuantV2OpTiling();
+    } else if (quantMode_ == BLOCK_QUANT) {
         status = CalcBlockQuantOpTiling();
-    } else if (quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2) {
+    } else if (quantMode_ == MX_QUANT) {
         if (isMxFp4Quant_) {
             status = CalcMxFp4QuantOpTiling();
         } else {
