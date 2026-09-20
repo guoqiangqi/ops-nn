@@ -64,7 +64,7 @@
 | alpha | 属性 | 矩阵乘结果的缩放系数，默认1.0。 | FLOAT | - |
 | beta | 属性 | C的缩放系数，默认1.0。 | FLOAT | - |
 | transpose_x | 属性 | 为true时按转置布局解读a，计算C = alpha * (A^T @ A) + beta * C。 | BOOL | - |
-| fill_mode | 属性 | 输出区域模式："full"（完整对称矩阵，默认）/"up"（上三角）/"low"（下三角）。原型支持三值，当前 aclnn/tiling/infershape 仅实现 "full"，其余值报参数错误。 | STRING | - |
+| fill_mode | 属性 | 输出区域模式："full"（完整对称矩阵，默认）/"up"（上三角）/"low"（下三角）。原型支持三值，当前 aclnn/tiling 仅实现 "full"，其余值报参数错误。 | STRING | - |
 
 ## 约束
 
@@ -72,9 +72,10 @@
 - a 与 c 数据类型必须一致（FLOAT16 或 BFLOAT16），格式仅支持 ND。
 - c 的最后两维必须相等且等于 a 的 m 轴（transpose_x 为 true 时 m 为 a 的最后一维）；
   batch 轴必须与 a 一致（原地更新不支持广播）。
-- 图模式直接调用算子要求 k ≥ 1；k = 0 场景请使用 aclnn 接口（自动路由为逐元素缩放）。
+- 暂不支持图模式直接调用（proto IR 已定义但 infer-shape 未注册，构图期输出 shape 无法推导）；
+  请使用 aclnn 接口（k = 0 时自动路由为逐元素缩放）。
 - `fill_mode` 原型可配置 "full"/"up"/"low"，当前仅支持 "full"（完整对称矩阵输出）；"up"/"low" 在
-  aclnn/tiling/infershape 层均返回参数错误，待后续实现。
+  aclnn/tiling 层均返回参数错误，待后续实现。
 - 对称方块 tiling 契约（host 侧已强制）：`baseM == baseN == mL1 == nL1`
   （镜像 tile (j, i) 换轴后由同一对称块尺寸同时满足 epilogue 单 N-chunk 规则
   与 baseM/baseN 行 clamp，即 `mL1 >= baseM` 取等号；转置存储下 L1 槽位亦对称）、
@@ -110,17 +111,15 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mo
 ```
 gemm_syrk/
 ├── CMakeLists.txt
-├── op_graph/gemm_syrk_proto.h            # IR 定义（Input("c")/Output("c") 同名原地）
+├── op_graph/gemm_syrk_proto.h            # IR 定义（Input("c")/Output("c") 同名原地；图模式暂未支持）
+├── op_api/                               # aclnn 接口 + l0op 层（无需 INFER_SHAPE：in-place cRef 自带输出描述符）
 ├── op_host/
 │   ├── gemm_syrk_def.cpp                 # OpDef 注册
-│   ├── gemm_syrk_infershape.cpp          # 输出shape/dtype镜像c
-│   ├── op_tiling/arch35/                  # tiling：独立 TilingBaseClass 阶段化实现（仅提取/校验/编排），
-│   │                                      # DoTiling 经 tiling_strategy 优先级分发到 base_tiling
-│   │                                      # （IsCapable + DoOpTiling：BMM ASW basic 计算 + syrk 钳制）
-│   │                                      # + compile_info / tiling_key / simplifiedkey
-│   ├── op_tiling/gemm_syrk_tiling_registry.cpp  # tiling 入口注册（950 分发 + TilingParse）
-│   ├── op_api/                           # aclnn 接口 + l0op 层
-│   └── config/                           # 二进制json（首次构建生成）
+│   └── op_tiling/arch35/                  # tiling：独立 TilingBaseClass 阶段化实现（仅提取/校验/编排），
+│       │                                  # DoTiling 经 tiling_strategy 优先级分发到 base_tiling
+│       │                                  # （IsCapable + DoOpTiling：BMM ASW basic 计算 + syrk 钳制）
+│       ├── compile_info / tiling_key
+│       └── gemm_syrk_tiling_registry.cpp  # tiling 入口注册（950 分发 + TilingParse）
 ├── op_kernel/arch35/                     # Blaze kernel（MIX 1:2）
 ├── examples/arch35/                      # aclnn 调用示例
 └── tests/                                # UT/ST
