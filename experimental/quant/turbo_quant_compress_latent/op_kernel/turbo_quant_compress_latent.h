@@ -79,13 +79,11 @@ public:
         uint32_t halfBytes = AlignUpTo(batchElems * sizeof(half), ALIGN_BYTES);
         uint32_t maskBytes = AlignUpTo(batchElems / 8, ALIGN_BYTES);
         uint32_t yBytes = AlignUpTo(batch_ * packedBytes_, ALIGN_BYTES);
-        uint32_t scaleBytes = AlignUpTo(batch_ * sizeof(half), ALIGN_BYTES);
         uint32_t workBytes = AlignUpTo(headDim_ * sizeof(float), ALIGN_BYTES);
         uint32_t normBytes = AlignUpTo(batch_ * NORM_SLOT_FLOATS * sizeof(float), ALIGN_BYTES);
 
-        pipe_.InitBuffer(inQ_, 1, fp32Bytes);
-        pipe_.InitBuffer(yQ_, 1, yBytes);
-        pipe_.InitBuffer(scaleQ_, 1, scaleBytes);
+        pipe_.InitBuffer(inBuf_, fp32Bytes);
+        pipe_.InitBuffer(yBuf_, yBytes);
         pipe_.InitBuffer(uBuf_, fp32Bytes);
         pipe_.InitBuffer(nibBuf_, fp32Bytes);
         pipe_.InitBuffer(tmpBuf_, fp32Bytes);
@@ -133,23 +131,23 @@ private:
 
     __aicore__ inline void CopyIn(uint32_t t, uint32_t count)
     {
-        LocalTensor<float> in = inQ_.AllocTensor<float>();
+        LocalTensor<float> in = inBuf_.Get<float>();
         DataCopy(in, latentGm_[static_cast<uint64_t>(t) * headDim_], count * headDim_);
-        inQ_.EnQue(in);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void Compute(uint32_t count)
     {
         const uint32_t elems = count * headDim_;
-        LocalTensor<float> in = inQ_.DeQue<float>();
+        LocalTensor<float> in = inBuf_.Get<float>();
         ComputeCore(count, in, elems);
-        inQ_.FreeTensor(in);
     }
 
     __aicore__ inline void ComputeCore(uint32_t count, LocalTensor<float> in, uint32_t elems)
     {
-        LocalTensor<uint8_t> y = yQ_.AllocTensor<uint8_t>();
-        LocalTensor<half> scale = scaleQ_.AllocTensor<half>();
+        LocalTensor<uint8_t> y = yBuf_.Get<uint8_t>();
+        // Reuse the packed-y half workspace after the y cast has completed.
+        LocalTensor<half> scale = packHalfBuf_.Get<half>();
         LocalTensor<float> u = uBuf_.Get<float>();
         LocalTensor<float> nib = nibBuf_.Get<float>();
         LocalTensor<float> tmp = tmpBuf_.Get<float>();
@@ -207,25 +205,20 @@ private:
             scale.SetValue(i, static_cast<half>(normScalar_[i]));
         }
 
-        yQ_.EnQue(y);
-        scaleQ_.EnQue(scale);
+        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyOut(uint32_t t, uint32_t count)
     {
-        LocalTensor<uint8_t> y = yQ_.DeQue<uint8_t>();
-        LocalTensor<half> scale = scaleQ_.DeQue<half>();
+        LocalTensor<uint8_t> y = yBuf_.Get<uint8_t>();
+        LocalTensor<half> scale = packHalfBuf_.Get<half>();
         DataCopy(yGm_[static_cast<uint64_t>(t) * packedBytes_], y, count * packedBytes_);
         DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(count * sizeof(half)), 0, 0, 0};
         DataCopyPad(scaleGm_[t], scale, scaleCopyParams);
-        yQ_.FreeTensor(y);
-        scaleQ_.FreeTensor(scale);
     }
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, 1> inQ_;
-    TQue<QuePosition::VECOUT, 1> yQ_;
-    TQue<QuePosition::VECOUT, 1> scaleQ_;
+    TBuf<TPosition::VECCALC> inBuf_, yBuf_;
     TBuf<TPosition::VECCALC> uBuf_, nibBuf_, tmpBuf_, selBuf_, oneBuf_, maskBuf_;
     TBuf<TPosition::VECCALC> packHalfBuf_, workBuf_, normBuf_, centBuf_;
     GlobalTensor<float> latentGm_;
