@@ -306,50 +306,13 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
     int64_t gradXScratchBytes = quantScratchBytes;
     param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
-        const int64_t gradWeightFixedBytes = VF_LEN_FP32 * sizeof(float) + SCALE_PAIR * UB_BLOCK_SIZE;
-        const int64_t gradWeightBytesPerH = SCALE_PAIR * elementBytes + sizeof(float);
-        const int64_t availableH =
-            (param_.ubSize - fixedUbBytes - gradWeightFixedBytes) / gradWeightBytesPerH;
-        const int64_t alignedAvailableH = availableH / VF_LEN_FP32 * VF_LEN_FP32;
-        param_.gradWeightTileH = std::min(
-            {std::max(param_.dimN, VF_LEN_FP32), alignedAvailableH, GRAD_WEIGHT_MAX_TILE_H});
-        OP_CHECK_IF(param_.gradWeightTileH < VF_LEN_FP32,
-                    OP_LOGE(context_->GetNodeName(), "insufficient UB for gradWeight: availableH=%ld", availableH),
-                    return ge::GRAPH_FAILED);
-
-        const int64_t gradWeightInputBytesPerToken =
-            param_.gradWeightTileH * SCALE_PAIR * elementBytes;
-        const int64_t gradWeightAccumBytes = param_.gradWeightTileH * sizeof(float);
-        const bool useQueuePipeline = param_.dimN >= VF_LEN_FP32 && param_.dimN < TILE_N * 8 &&
-            param_.gradWeightTileH == param_.dimN;
-        if (useQueuePipeline) {
-            param_.gradWeightTileTokens = std::min(
-                GRAD_WEIGHT_MAX_TILE_TOKENS, halfTile / param_.dimN);
-            const int64_t queuePipelineScratchBytes =
-                gradWeightAccumBytes + VF_LEN_FP32 * sizeof(float) + UB_BLOCK_SIZE;
-            gradXScratchBytes = std::max(quantScratchBytes, queuePipelineScratchBytes);
-        } else if (param_.dimN >= TILE_N * 8) {
-            for (int64_t tokens = 1; tokens <= GRAD_WEIGHT_MAX_TILE_TOKENS; ++tokens) {
-                const int64_t outputBytes = tokens * UB_BLOCK_SIZE;
-                const int64_t gradWeightFixedBytesForBatch =
-                    gradWeightAccumBytes + VF_LEN_FP32 * sizeof(float) +
-                    UB_BLOCK_SIZE + outputBytes;
-                const int64_t candidateBytes =
-                    tokens * gradWeightInputBytesPerToken +
-                    gradWeightFixedBytesForBatch;
-                if (fixedUbBytes + candidateBytes <= param_.ubSize) {
-                    param_.gradWeightTileTokens = tokens;
-                    gradXScratchBytes = std::max(quantScratchBytes, candidateBytes);
-                } else {
-                    break;
-                }
-            }
-        }
-        if (param_.gradWeightTileTokens == 1) {
-            const int64_t gradWeightScratchBytes =
-                param_.gradWeightTileH * gradWeightBytesPerH + gradWeightFixedBytes;
-            gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
-        }
+        param_.gradWeightTileH = std::min(param_.dimN, halfTile);
+        param_.gradWeightTileTokens = std::min(
+            GRAD_WEIGHT_MAX_TILE_TOKENS, halfTile / param_.gradWeightTileH);
+        const int64_t gradWeightScratchBytes =
+            param_.gradWeightTileH * sizeof(float) +
+            VF_LEN_FP32 * sizeof(float) + UB_BLOCK_SIZE;
+        gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
     }
     const int64_t needUb = fixedUbBytes + gradXScratchBytes;
     OP_CHECK_IF(needUb > param_.ubSize,
