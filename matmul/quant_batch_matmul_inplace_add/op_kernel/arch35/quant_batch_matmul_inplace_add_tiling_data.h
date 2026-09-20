@@ -76,7 +76,7 @@ struct SlidingWindowParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantBatchMatmulInplaceAddTilingData {
+struct QbmmiaTilingData {
     QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
@@ -84,7 +84,7 @@ struct QuantBatchMatmulInplaceAddTilingData {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData {
+struct QbmmiaWithoutBatchTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;
