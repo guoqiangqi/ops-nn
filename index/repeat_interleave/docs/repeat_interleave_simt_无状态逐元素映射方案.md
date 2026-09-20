@@ -540,4 +540,15 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   + CopyMainAddr 全网格改走 UintDivSim 与 RefAddr 精确除法对照——12108 case 全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做（预期计算受限形状收益最大）
 
-### 16.2 axis=0 编译期特化 + coreOffset 循环起点（commit 2，待实施）
+### 16.2 axis=0 编译期特化 + coreOffset 循环起点（commit 2）
+
+- **axis=0 特化**（gather 的 `if constexpr (AXIS == n)` 同款思路，仅取最常见轴）：
+  CopyMain 模板参数 `bool kAxisZero`，axis==0 且 rank>1 时 dim0 查表剥离出循环——
+  余维 k ≥ 1 恒非 repeat 轴，免每元素 axis 谓词与 axisOne 三元；rank==1 时 dim0 即末维
+  由尾部处理。st 15 用例中 12 例 dim=0。启动入口按 axis 分发（axisZero × bound 两级
+  模板选择），实例数 8/dtype（axisZero 2 × bound 2 × IdxT 2）；
+- **coreOffset 烘焙进循环起点**（gather 模式）：`for (out = coreOffset + tid; out < batchNum;
+  out += blockDim)`——全局编号直用于坐标分解与写出，免每元素一次 `outBase + local` 加法；
+  y 基址不再烘焙核偏移（Init 简化），batchNum = outBase + coreOutNum 启动时算好；
+- 验证：语义不变（覆盖集与地址计算等价），rowmap_sim 12108 回归全绿；
+  构建 + 打包 SUCCESS；真机 A/B 待做。

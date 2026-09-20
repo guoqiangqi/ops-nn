@@ -179,21 +179,21 @@
   <div class="arrow">↓</div>
 
   <div class="node">
-    <b>Init</b> <span class="ln">k:245</span>
+    <b>Init</b> <span class="ln">k:283</span>
     <ul class="steps">
-      <li>yGm <b>烘焙核偏移</b>：<code>outBase = coreIdx × former</code> <span class="ln">k:252</span></li>
+      <li>outBase = coreIdx × former 作主拷贝 <b>coreOffset</b> 直传 VF（y 基址不再烘焙偏移，全局编号直写）<span class="ln">k:291</span></li>
       <li>workspace 三指针：prefix / coreSum / rowMap（大M：[prefix (M+1)×4B][coreSum 核数×4B][rowMap R×4B]；<span class="tag bcast">M==1</span>用户区归零，指针算出但不解引用）</li>
-      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:275</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:281</span>（outDiv 缓冲 12 槽 [strides|magic|shift]，无符号域 UDivT）</li>
-      <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:285</span>；<span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:293</span>；<span class="tag bigM">大M</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:299</span></li>
+      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:315</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:320</span>（outDiv 缓冲 12 槽 [strides|magic|shift]，无符号域 UDivT）</li>
+      <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:324</span>；<span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:332</span>；<span class="tag bigM">大M</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:338</span></li>
     </ul>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>Process 三级路由</b> <span class="ln">k:305</span>
+    <b>Process 三级路由</b> <span class="ln">k:344</span>
     <div class="code">repeatAxisSize == 1 ? 广播退化直落主拷贝 : (prefixInUb != 0 ? 小M单 VF : 大M SIMD 相位 + 展开)</div>
-    <small>各相位线程数按工作量自适应（warp 对齐封顶 2048，消空转线程）：scan = AlignUp(M,32) <span class="ln">k:322</span>，
-    expand = AlignUp(min(2048,M),32) <span class="ln">k:334</span>，copy = AlignUp(min(coreOutNum,2048),32) 每核独立 <span class="ln">k:351</span>；
+    <small>各相位线程数按工作量自适应（warp 对齐封顶 2048，消空转线程）：scan = AlignUp(M,32) <span class="ln">k:361</span>，
+    expand = AlignUp(min(2048,M),32) <span class="ln">k:373</span>，copy = AlignUp(min(coreOutNum,2048),32) 每核独立 <span class="ln">k:390</span>；
     CopyMain 另按 threads≤512 选低 LAUNCH_BOUND 档实例化（每线程寄存器 ×4，MD §15）</small>
   </div>
 
@@ -205,7 +205,7 @@
         <ul class="steps">
           <li>prefix 恒 [0, R]、全部输出行源行恒 0 → <b>跳过前缀和与 rowMap 全部机制</b></li>
           <li><b>零 SyncAll</b>：源直读 x、输出按核分区，核间零依赖</li>
-          <li>直落主拷贝（统一启动入口, axisOne 直传 + bound 分档）<span class="ln">k:354</span></li>
+          <li>直落主拷贝（统一启动入口, axisOne 直传 + bound 分档）<span class="ln">k:395</span></li>
           <li>workspace 用户区归零（16MB 系统区照常；设备侧 GetUserWorkspace = sysPtr + RESERVED 恒非空，apt.cpp 双守卫通过，与老路径零用户区同构）</li>
         </ul>
         <div class="fine">性能：免 rowMap 4R 写 + 逐元素查表读 + 2~3 次同步，同源 D 元素驻缓存；补上旧模型缺口（M=1 时 avgRep=R，D·es &gt; 4R 判据下 SIMT 必输）——广播化后 extra=0 严格占优；st case 12（view=[1,5]）覆盖</div>
@@ -245,13 +245,14 @@
   <div class="arrow">↓<span class="sync" style="font-size:12px">SyncAll（两路径汇合：rowMap 需全员完成；小M 全 kernel 唯一跨核同步，大M 相位内另有）—— <span class="tag bcast">M==1</span>广播路径不经此处（零同步）</span></div>
 
   <div class="node">
-    <b>CopyMain</b> <span class="ln">k:170</span> —— 主拷贝（三路径共用，无状态逐元素映射；模板参数 <code>kBound</code> 分档 LAUNCH_BOUND）
+    <b>CopyMain</b> <span class="ln">k:172</span> —— 主拷贝（三路径共用，无状态逐元素映射；模板参数 <code>kBound</code> 分档 LAUNCH_BOUND + <code>kAxisZero</code> axis=0 特化）
     <ul class="steps">
-      <li>grid-stride 轮转（local += blockDim，相邻线程写相邻地址）——无状态所以可轮转</li>
+      <li><b>coreOffset 烘焙进循环起点</b>（gather 模式）：<code>out = coreOffset + tid; out &lt; batchNum</code>，全局编号直用于分解与写出，免每元素一次加法</li>
       <li>每元素三步：魔数除法坐标分解（<code>Simt::UintDiv</code> = umulhi+add+shift 替代硬件整除，借鉴 gather_elements）→ repeat 轴查 <code>rowMap[coord]</code> 换源行（最后一维用余数免一次除法；<span class="tag bcast">M==1</span>时 axisOne 运行时参数取 1，三元短路保证 rowMap 不被读取）→ stride 点积（全程无符号域）</li>
       <li><code>yGm[local] = xGm[addr]</code>——yGm 已烘焙核偏移，12 种 dtype 通用（BOOL 原始字节拷贝）</li>
-      <li><b>bound 分档</b> <span class="ln">k:200</span>：threads ≤ 512 选 512 档实例化（每线程寄存器 ×4），否则 2048 档；dim3 恒 ≤ 所选档（bound 为编译期上限，运行时可低于）</li>
-      <li><b>统一启动入口</b> <span class="ln">k:200</span>：axisOne 作 VF 运行时参数直传（单实例族，免模板分发；M==1 时 rowMap 未物化，三元短路保证不被读取，代价是广播路径每元素一条谓词化 load 槽位）；bound 档保留模板——LAUNCH_BOUND 是编译期寄存器分配，物理上不可运行时参数化</li>
+      <li><b>bound 分档</b> <span class="ln">k:217</span>：threads ≤ 512 选 512 档实例化（每线程寄存器 ×4），否则 2048 档；dim3 恒 ≤ 所选档（bound 为编译期上限，运行时可低于）</li>
+      <li><b>axis=0 编译期特化</b> <code>kAxisZero</code>（常见轴，st 15 用例中 12 例 dim=0）：rank&gt;1 时 dim0 查表剥离出循环，余维 k ≥ 1 恒非 repeat 轴——免每元素 axis 谓词与 axisOne 三元；rank==1 时 dim0 即末维由尾部处理</li>
+      <li><b>统一启动入口</b> <span class="ln">k:238</span>：axisOne 作 VF 运行时参数直传（单实例族，免模板分发；M==1 时 rowMap 未物化，三元短路保证不被读取，代价是广播路径每元素一条谓词化 load 槽位）；axis==0 选特化实例否则通用（<code>CopyMainTier</code> <span class="ln">k:217</span>）；bound 档保留模板——LAUNCH_BOUND 是编译期寄存器分配，物理上不可运行时参数化；实例数 axisZero(2) × bound(2) × IdxT(2) = 8/dtype</li>
     </ul>
   </div>
 </div>
