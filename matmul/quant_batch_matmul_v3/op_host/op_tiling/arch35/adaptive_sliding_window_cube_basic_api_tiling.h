@@ -31,7 +31,52 @@ public:
     ge::graphStatus DoLibApiTiling() override;
 
 private:
-    void CalculateNBufferNum4Cube();
+    struct CubeL1EstimateParams {
+        uint64_t kL1;
+        uint64_t baseM;
+        uint64_t baseN;
+        bool isAFullLoad;
+    };
+
+    struct CubeL1Plan {
+        uint64_t kAL1;
+        uint64_t kBL1;
+        uint32_t l1BufferNum;
+    };
+
+    struct CubeL1PlanInput {
+        uint64_t currentKAL1;
+        uint64_t currentKBL1;
+        uint64_t baseM;
+        uint64_t baseN;
+        uint64_t baseK;
+        bool isAFullLoad;
+    };
+
+    void CalculateNBufferNum();
+    void CalculateLegacyNBufferNum();
+    void AlignFtStepKTo256Bytes();
+    CubeL1Plan SelectCubeL1Plan(const CubeL1PlanInput& input) const;
+    bool TryApplyReducedStepK(CubeL1Plan& plan, uint64_t baseK, const CubeL1EstimateParams& currentParams,
+                              uint32_t l1BufferNum) const;
+    bool ShouldPromoteAsymmetricTwoBuffer(uint64_t currentKAL1, uint64_t currentKBL1,
+                                          const CubeL1EstimateParams& candidateParams) const;
+    bool AreKInnerAxesAligned() const;
+    bool IsKInnerKL1AlignedTo256Bytes(uint64_t kL1) const;
+    uint64_t SelectReducedStepK(const CubeL1Plan& currentPlan, uint64_t baseK,
+                                const CubeL1EstimateParams& currentParams, uint32_t l1BufferNum) const;
+    bool CanFitL1BufferNum(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint64_t CalcUsedL1Size(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint64_t CalcAFullLoadL1Size(uint64_t baseM) const;
+    uint64_t CalcAFullKLoadSize(uint64_t mSize) const;
+    uint64_t CalcBFullKLoadSize(uint64_t nSize) const;
+    bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
+    bool IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateMacTimeUs() const;
+    bool CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+    bool IsWithoutBatchTilingData() const;
+    void SetWithoutBatchTilingData();
     void UpdateAFullLoadStatus();
     void UpdateBFullLoadStatus();
 
@@ -43,12 +88,16 @@ protected:
     const void* GetTilingData() const override;
     uint64_t GetKernelType() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
+    uint64_t GetBatchMode() const override;
+    bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     bool CalL1Tiling() override;
     void SetTilingData() override;
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
+    DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData withoutBatchTilingData_;
+    bool useWithoutBatchTilingData_ = false;
     bool isSupportS4S4_ = false;
 };
 } // namespace optiling
