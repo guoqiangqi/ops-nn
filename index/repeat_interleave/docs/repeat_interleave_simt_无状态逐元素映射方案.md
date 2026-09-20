@@ -458,7 +458,8 @@ tiling data 已携带 `repeatAxisSize`，kernel 自行判断：
   直落主拷贝；核间零依赖（源直读 x，输出按核分区），广播拷贝无任何跨核屏障；
 - **CopyMain** 加模板参数 `bool kAxisOne`: axis 维 `srcIdx = 0` 编译期折叠
   （`0 × xStrides[axis] = 0` 对任意视图 stride 成立），rowMap load 消失；
-  Process 运行时按 repeatAxisSize 选实例化；坐标分解的除法保留（rem 推进依赖）；
+  经统一启动入口（simt.h `RepeatInterleaveLaunchCopyMain`）axisOne × bound 两级模板分发，
+  调用点单行无重复参数表；坐标分解的除法保留（rem 推进依赖）；
 - **Init**: M==1 跳过 prefixUbBuf/cumSum 缓冲初始化（strides UB 保留，拷贝要用）；
 - **workspace**（tiling_simt.cpp `CalcSimtWorkspaceUserSize`）: M==1 → 用户区归零
   （prefix 8B + coreSum + rowMap 4R 全免）。安全性：total = 16MB 系统区 + 0 仍非空，
@@ -505,7 +506,8 @@ SIMT 严格占优，另省 4R workspace。
 | ExpandRowMap | `expandThreads = AlignUp(min(2048, M), 32)` | 发牌总量 = M 行（大M路径实际恒 2048，防御式） |
 | CopyMain | `copyThreads = AlignUp(min(coreOutNum, 2048), 32)`，每核独立 | grid-stride 总量 = 本核输出数；coreOutNum=0 跳过启动 |
 
-CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)），启动辅助函数按
+CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)），统一启动入口两级分发：
+外层按 axisOne 选 kAxisOne 实例，内层（`RepeatInterleaveCopyMainTier`）按
 `threads ≤ SIMT_COPY_BOUND_LOW(512)` 选低档实例化（每线程寄存器 ×4）否则 2048 档；
 与小M门控一致，`groupSums` 恒按 64 warp 预留（scanThreads ≤ 2048），Init 无需改动。
 

@@ -176,15 +176,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         yGm[outIdx] = xGm[srcOffset];
     }
 }
-
 /*!
- * \brief CopyMain 分档启动: threads ≤ SIMT_COPY_BOUND_LOW 选低 bound 实例化(每线程寄存器 ×4),
+ * \brief CopyMain bound 分档: threads ≤ SIMT_COPY_BOUND_LOW 选低 bound 实例化(每线程寄存器 ×4),
  *        否则 2048 档; dim3 恒 ≤ 所选档(bound 为编译期上限, 运行时线程数可低于上限)
  */
 template <typename T, typename IdxT, bool kAxisOne>
-__aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t threads, __gm__ T* xGm, __gm__ int32_t* rowMap,
-                                                      __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
-                                                      IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
+__aicore__ inline void RepeatInterleaveCopyMainTier(uint32_t threads, __gm__ T* xGm, __gm__ int32_t* rowMap,
+                                                    __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
+                                                    IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
 {
     if (threads <= SIMT_COPY_BOUND_LOW) {
         asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kAxisOne, SIMT_COPY_BOUND_LOW>>(
@@ -192,6 +191,26 @@ __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t threads, __gm__ T
     } else {
         asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kAxisOne, SIMT_THREAD_NUM_MAX>>(
             dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis);
+    }
+}
+
+/*!
+ * \brief CopyMain 统一启动入口: axisOne(M==1 广播退化) × bound 分档两级模板分发。
+ *        axisOne 必须编译期固化: M==1 时 rowMap 未物化(workspace 用户区为 0), false 实例的
+ *        rowMap load 不存在合法降级——VF 内运行时 bool 会引入逐元素谓词且 load 无法消除
+ */
+template <typename T, typename IdxT>
+__aicore__ inline void RepeatInterleaveLaunchCopyMain(bool axisOne, uint32_t threads, __gm__ T* xGm,
+                                                      __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ IdxT* outStrides,
+                                                      __ubuf__ IdxT* xStrides, IdxT outBase, IdxT coreOutNum,
+                                                      uint32_t rank, uint32_t axis)
+{
+    if (axisOne) {
+        RepeatInterleaveCopyMainTier<T, IdxT, true>(threads, xGm, rowMap, yGm, outStrides, xStrides, outBase,
+                                                    coreOutNum, rank, axis);
+    } else {
+        RepeatInterleaveCopyMainTier<T, IdxT, false>(threads, xGm, rowMap, yGm, outStrides, xStrides, outBase,
+                                                     coreOutNum, rank, axis);
     }
 }
 
@@ -320,18 +339,13 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
         IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
                                                      static_cast<IdxT>(tilingData_.formerCoreOutNum);
         if (coreOutNum > 0) {
-            // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048), 并按档位选 LAUNCH_BOUND 实例化
+            // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048); axisOne/bound 分档经统一启动入口分发
             IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
             uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
             __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
             __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-            if (repeatAxisSize == 1) {
-                RepeatInterleaveLaunchCopyMain<T, IdxT, true>(copyThreads, xAddr, rowMapAddr_, yAddr, outStridesUb_,
-                                                              xStridesUb_, outBase_, coreOutNum, rank_, axis_);
-            } else {
-                RepeatInterleaveLaunchCopyMain<T, IdxT, false>(copyThreads, xAddr, rowMapAddr_, yAddr, outStridesUb_,
-                                                               xStridesUb_, outBase_, coreOutNum, rank_, axis_);
-            }
+            RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, rowMapAddr_, yAddr,
+                                                    outStridesUb_, xStridesUb_, outBase_, coreOutNum, rank_, axis_);
         }
     }
 }
