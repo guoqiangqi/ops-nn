@@ -520,3 +520,24 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   若要验证"全量低档"策略（大输出也用低 bound 换寄存器），改 `SIMT_COPY_BOUND_LOW` 与
   `copyThreads` 封顶即可，单点改动；
 - scan/expand 未分档（寄存器轻量，仅运行时缩放消空转）；若真机证明 scan 也受益再补档。
+
+## 16. 坐标分解优化（借鉴 gather_elements_no_contiguos.h）— 已实施（2026-09-20）
+
+### 16.1 魔数除法（commit 1）
+
+- **原状**：CopyMain 每元素坐标分解做 rank-1 次 `rem / stride` 硬件整除（除法 20-40+ 周期）
+- **借鉴**（gather_elements 同款，均为工具链官方 API）：
+  `Simt::UintDiv(n, magic, shift)` = `(n + __umulhi(n, magic)) >> shift`（~3-5 周期），
+  魔数由 `GetUintDivMagicAndShift` 标量代码每核计算一次（仅 k+1&lt;rank 的维参与除法）；
+  该参考算子作为已发布调优实现选择 UintDiv，是"3510 整除昂贵"的最强旁证
+- **实现**：分解全程切无符号域 `SimtUDivT<IdxT>`（被除数/坐标/偏移恒非负）；
+  outDiv UB 缓冲 12 槽布局 `[strides:4][magic:4][shift:4]`；魔数经局部变量中转写入
+  （LocalTensor operator() 返回代理类型无法直接绑 `T&`——gather 用成员数组同因）
+- **约束**（已核实）：UintDiv/magic 仅 unsigned（非负域 ✓）；32 位路径 divisor ≤ INT32_MAX
+  由 key 301 门控天然保证（totalOutSize ≤ INT32_MAX ⟹ outStrides ≤ INT32_MAX）
+- **验证**：rowmap_sim 逐行移植魔数算法（32/64 双宽度 UintDivSim/GetMagicSim），
+  专用等价网格（38 除数 × 6000 被除数，含 1/2 的幂/非 2 幂/INT32_MAX 边界/倍数邻域）
+  + CopyMainAddr 全网格改走 UintDivSim 与 RefAddr 精确除法对照——12108 case 全绿；
+  构建 + 打包 SUCCESS；真机 A/B 待做（预期计算受限形状收益最大）
+
+### 16.2 axis=0 编译期特化 + coreOffset 循环起点（commit 2，待实施）
