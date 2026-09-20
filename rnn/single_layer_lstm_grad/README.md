@@ -19,11 +19,13 @@
 - `ascend950`：通过独立 `OpAICoreConfig` 注册 FP32/FP16/BF16，使用 `op_kernel/arch35/single_layer_lstm_grad.cpp`。所有浮点输入、保存状态和梯度输出使用同一声明类型。kernel 内部将输入拓宽到 FP32，并以 FP32 累加后收窄输出；不保留跨算子 FP32 缓存。
 - 950 的 regbase 路径使用 `DTYPE_W`。仅 FP32 可进入共用 matmul 路径；不满足 regbase 条件的窄类型调用明确拒绝，不读错类型执行。
 
-TTK 用例和独立参考实现位于 `tests/st`：`golden.py`、500 条正向加反向用例、6 条独立压力用例、39 条接口拒绝用例。拒绝用例单独统计。
+TTK 用例和独立参考实现位于 `tests/st`：`golden.py`、500 条正向加反向用例、39 条接口拒绝用例。主表从冻结的正向500条逐行派生（434条训练母用例、66条推理母用例转训练黑盒补充），包括母表中的stress，不另加压力用例。拒绝用例单独统计。
 
 CSV 使用 `npu_vf_testkits.lstm_train` 入口，运行前需安装该 Python 包。NPU 反向调用 `aclnnLstmBackward → l0op::SingleLayerLstmGrad → packaged kernel`。参考使用 CPU FP64 和同声明 dtype 的 CUDA，输出为 `(y, h_n, c_n, dx, dh0, dc0, *dparams)`。
 
-三方上游梯度使用同一个 CPU FP64 cosine ramp，按该行声明 dtype 收窄一次。驱动需传入 `grad_seed_dtype`，或逐行设置 `NPU_VF_TESTKITS_SEED_DTYPE`；golden 也读取 TTK 的 `tensor_dtypes`。缺失元数据时报错，不从已拓宽的 FP64 输入推断。混合 dtype 批次不能共用一个固定环境变量值。
+输入顺序为 `(input, hx, params, dy, dh_n, dc_n, has_biases, num_layers, dropout, train, bidirectional, batch_first)`。三个上游梯度的shape分别匹配`y/h_n/c_n`，dtype与input一致；每行的范围和测试目的显式写在CSV中。所有反向行使用`train=True`。测试框架生成一次输入、转换到声明dtype，再向三方分发；CPU FP64 golden仅提升同一份输入，不重新采样。NaN/±Inf及dtype边界行必须实际生成指定值，不能替换成有限普通随机数。无内部cosine或环境变量选种子路径；旧九参数适配器不兼容，应显式报错。
+
+新反向表与旧反向500+6不是同一批数学输入，旧通过率不能迁移。CSV的remark记录母用例名、生成版本、母表SHA256、上游梯度测试义务和输出shape。正向CSV、golden和历史结果保持不变。主表生成、加载、执行必须分别核对500条；生成成功不是设备精度通过。
 
 - 算子功能：单层单向LSTM的反向传播，计算正向输入x、权重w、偏置b、初始隐藏状态initH与初始细胞状态initC的梯度。
 
