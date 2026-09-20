@@ -82,8 +82,9 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtMainCopyPartition()
     for (int64_t k = 0; k < rank_; k++) {
         totalOutSize_ *= yShape_.GetDim(k);
     }
-    // 每核线程数固定 2048(即 LAUNCH_BOUND 上限): 寄存器预算由编译期 bound 分配,
-    // 运行时降线程数换不来寄存器, 只会损失并行度
+    // threadNum 下发 2048: 作为小M门控基准(M ≤ threadNum)与扫描相位线程上限;
+    // kernel 侧各相位线程数按工作量自适应(scan/expand 按 M, copy 按本核 coreOutNum),
+    // CopyMain 另按启用线程数选 LAUNCH_BOUND 分档实例化(≤512 低档, 每线程寄存器 ×4)
     threadNum_ = THREAD_NUM_MAX;
     if (totalOutSize_ <= 0) {
         // 空: 单核空跑, 保证 kernel SyncAll 语义

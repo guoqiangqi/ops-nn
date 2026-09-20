@@ -142,16 +142,18 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 - **核间偏移在 Init 时直接烘焙进 y 的 GM 地址**：`yGm_.SetGlobalBuffer(y + coreIdx × formerCoreOutNum)`，
   VF 内只用本核局部下标 `yGm[local]` 写出；全局编号 `out = outBase + local` 仅用于坐标分解；
 - 线程组按 `local = threadIdx.x; local += blockDim.x` 遍历本核区间（相邻线程写相邻地址）；
-- 每核线程数固定 2048（= LAUNCH_BOUND 上限）：kernel 侧寄存器预算由编译期 bound 决定，
-  运行时降线程数换不来寄存器、只会损失并行度（旧方案按 rank 三档 2048/1024/512 已废弃）。
+- 各相位线程数按工作量自适应 + CopyMain 的 LAUNCH_BOUND 分档（见 §15）：scan/expand 按 M、
+  copy 按本核 coreOutNum，均 warp 对齐封顶 2048；threads ≤ 512 时 copy 选低 bound 实例化
+  （每线程寄存器 ×4）。旧结论"运行时降线程换不来寄存器"仅在所有档共享同一 bound 时成立
+  （历史上 rank 三档因此废弃）；bound 随档位重设后该限制解除。
 
 ## 7. tiling 阶段预计算的变量（全部随 tiling data 下发）
 
 | 类别 | 字段 |
 |---|---|
 | 形状/stride | `rank, axis, outStrides[8], xStrides[8], repeatAxisSize(M), totalRepeatSum(R), totalOutSize` |
-| 分核 | `usedCoreNum, formerCoreOutNum, tailCoreOutNum, threadNum` |
-| 扫描 | `scanChunkTotal(G), scanChunkRows, isRepeatScalar` |
+| 分核 | `usedCoreNum, formerCoreOutNum, tailCoreOutNum, threadNum`（threadNum=2048 恒定，仅作小M门控基准/扫描上限，kernel 各相位自行缩放） |
+| 扫描 | `isRepeatScalar, prefixInUb, ubPrefixN, prefixTileNum, prefixOffset, coreSumOffset, rowMapOffset` |
 | workspace | `prefixOffset, rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
 kernel 侧把两组 stride 装入两个具名 UB 缓冲（`TBuf<VECCALC>` + `DataSyncBarrier`，
@@ -480,3 +482,38 @@ SIMT 严格占优，另省 4R workspace。
 
 标量 repeats（isRepeatScalar=1）时 rowMap[j] = j/r0 闭式，同样免 4R 物化，
 但需往 gather 内层塞整数除法，收益不确定——留待真机数据后再议。
+
+## 15. 相位线程数自适应 + CopyMain LAUNCH_BOUND 分档 — 已实施（2026-09-20）
+
+### 15.1 机制事实（工具链实证）
+
+- `LAUNCH_BOUND(N)` = `__attribute__((cce_launch_bounds(N)))`（`__clang_cce_defines.h:39`），
+  **编译期**决定该 VF 的每线程寄存器预算（寄存器文件 / N）；另有 `__maxnreg__(N)` 可直接设上限；
+- bound 是**函数级**属性：多个 `__simt_vf__` 各用各的 bound 完全合法（独立编译、独立启动）；
+  同一 VF 经模板参数实例化多档 bound 亦合法（cce 15 接受模板依赖的 attribute 参数，本节构建已验证）；
+- 运行时 `dim3(n)` 低于 bound 合法（`asc_vf_call → cce::async_invoke` 无一致性校验，bound 为上限语义）；
+- **历史教训**：rank 三档(2048/1024/512)废弃的真因是所有档共享同一 `LAUNCH_BOUND(2048)`——
+  运行时降线程不改变已分配寄存器，只损失并行度；bound 随档位重设后该限制解除。
+
+### 15.2 实现
+
+各相位线程数 kernel 内本地推导（0 新 tiling 字段；threadNum 仍下发 2048，仅作小M门控基准）：
+
+| 相位 | 公式 | 说明 |
+|---|---|---|
+| SmallMPrefixExpand | `scanThreads = AlignUp(M, 32)` | 每线程 1 元素（≥M），M=8 时 1 warp 替代 64 |
+| ExpandRowMap | `expandThreads = AlignUp(min(2048, M), 32)` | 发牌总量 = M 行（大M路径实际恒 2048，防御式） |
+| CopyMain | `copyThreads = AlignUp(min(coreOutNum, 2048), 32)`，每核独立 | grid-stride 总量 = 本核输出数；coreOutNum=0 跳过启动 |
+
+CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)），启动辅助函数按
+`threads ≤ SIMT_COPY_BOUND_LOW(512)` 选低档实例化（每线程寄存器 ×4）否则 2048 档；
+与小M门控一致，`groupSums` 恒按 64 warp 预留（scanThreads ≤ 2048），Init 无需改动。
+
+### 15.3 验证与待办
+
+- rowmap_sim 镜像每相位公式 + sweep 补 512 档：12100+ case 全绿；smallm_sim 1720 回归过；
+- 构建 ascend950 SUCCESS（模板依赖 attribute 可编译性实证）；st 15 用例待真机回归；
+- **档位阈值 512 为初值**，真机扫描（小/中/大 coreOutNum × 301/302 key）后调优；
+  若要验证"全量低档"策略（大输出也用低 bound 换寄存器），改 `SIMT_COPY_BOUND_LOW` 与
+  `copyThreads` 封顶即可，单点改动；
+- scan/expand 未分档（寄存器轻量，仅运行时缩放消空转）；若真机证明 scan 也受益再补档。

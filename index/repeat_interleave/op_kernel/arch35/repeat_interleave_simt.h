@@ -17,6 +17,8 @@
  *        warp-scans 扫描 + 展开单 VF 融合, 仅 1 次 SyncAll); 大 M 走 SIMD 前缀和相位
  *        (repeat_interleave_prefix_simd.h: DMA 批量 + 矩阵双扫描, 移植自 PR #10057)
  *        + rowMap 展开 + gather 拷贝。
+ *        线程/bound: 各相位线程数按工作量自适应(scan/expand 按 M, copy 按本核 coreOutNum, 均 warp
+ *        对齐封顶 2048); CopyMain 按 threads≤512 选低 LAUNCH_BOUND 档实例化(每线程寄存器 ×4)。
  *        索引宽度: R/M ≤ INT32_MAX 恒成立(rowMap int32), 扫描/展开路径全部 32 位;
  *        仅主拷贝的输出编号/坐标/地址经模板 IdxT 选宽(tiling key 301=int32/302=int64,
  *        由输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 决定)。
@@ -45,6 +47,15 @@ constexpr uint32_t SIMT_THREAD_NUM_MAX = 2048;
 constexpr uint32_t SIMT_MAX_DIM_NUM = 4;
 // warp 宽度(与编译器内置 warpSize=32 一致, ballot 为 32 位亦印证)
 constexpr uint32_t SIMT_WARP_SIZE = 32;
+// CopyMain 寄存器分档 bound: 每线程寄存器预算 = 寄存器文件 / bound, 启用线程数 ≤ 低档值时
+// 选低 bound 实例化(每线程寄存器 ×(2048/低档值)), 档位阈值待真机扫描调优
+constexpr uint32_t SIMT_COPY_BOUND_LOW = 512;
+
+// warp 对齐(相位线程数恒取 32 的整数倍)
+__aicore__ inline uint32_t SimtAlignWarp(uint32_t n)
+{
+    return (n + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE * SIMT_WARP_SIZE;
+}
 
 /*!
  * \brief 阶段4: rowMap 展开。按行粒度核间交错认领, 每源行 i 把区间 [prefix[i], prefix[i+1])
@@ -142,9 +153,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
  * \param kAxisOne M==1 广播退化: prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 编译期折叠为 0
  *        (免 rowMap load, rowMap 形参仅为签名统一, 不会被解引用)
+ * \param kBound LAUNCH_BOUND 分档: 编译期寄存器预算按本档分配, 运行时 dim3 线程数须 ≤ 本档
  */
-template <typename T, typename IdxT, bool kAxisOne = false>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopyMain(
+template <typename T, typename IdxT, bool kAxisOne = false, uint32_t kBound = SIMT_THREAD_NUM_MAX>
+__simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* rowMap, __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
     IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
 {
@@ -162,6 +174,24 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         IdxT srcIdx = (rank - 1 == axis) ? (kAxisOne ? 0 : static_cast<IdxT>(rowMap[rem])) : rem;
         srcOffset += srcIdx * xStrides[rank - 1];
         yGm[outIdx] = xGm[srcOffset];
+    }
+}
+
+/*!
+ * \brief CopyMain 分档启动: threads ≤ SIMT_COPY_BOUND_LOW 选低 bound 实例化(每线程寄存器 ×4),
+ *        否则 2048 档; dim3 恒 ≤ 所选档(bound 为编译期上限, 运行时线程数可低于上限)
+ */
+template <typename T, typename IdxT, bool kAxisOne>
+__aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t threads, __gm__ T* xGm, __gm__ int32_t* rowMap,
+                                                      __gm__ T* yGm, __ubuf__ IdxT* outStrides, __ubuf__ IdxT* xStrides,
+                                                      IdxT outBase, IdxT coreOutNum, uint32_t rank, uint32_t axis)
+{
+    if (threads <= SIMT_COPY_BOUND_LOW) {
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kAxisOne, SIMT_COPY_BOUND_LOW>>(
+            dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis);
+    } else {
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kAxisOne, SIMT_THREAD_NUM_MAX>>(
+            dim3(threads), xGm, rowMap, yGm, outStrides, xStrides, outBase, coreOutNum, rank, axis);
     }
 }
 
@@ -253,7 +283,6 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
     }
     uint32_t coreIdx = static_cast<uint32_t>(GetBlockIdx());
     uint32_t coreNum = static_cast<uint32_t>(tilingData_.usedCoreNum);
-    uint32_t threadNum = static_cast<uint32_t>(tilingData_.threadNum);
     uint32_t repeatAxisSize = static_cast<uint32_t>(tilingData_.repeatAxisSize);
     uint32_t totalRepeatSum = static_cast<uint32_t>(tilingData_.totalRepeatSum);
     uint32_t isRepeatScalar = static_cast<uint32_t>(tilingData_.isRepeatScalar);
@@ -262,21 +291,25 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
 
     if (repeatAxisSize != 1) {
         if (tilingData_.prefixInUb != 0) {
-            // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + rowMap 展开单 VF 融合(3 次 syncthreads)
+            // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + rowMap 展开单 VF 融合(3 次 syncthreads);
+            // 线程数按 M warp 对齐缩放(每线程 1 元素), 消除空转线程
+            uint32_t scanThreads = SimtAlignWarp(repeatAxisSize);
             if (active) {
                 asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(
-                    dim3(threadNum), repeatsAddr, rowMapAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
-                    threadNum, repeatAxisSize, totalRepeatSum, isRepeatScalar);
+                    dim3(scanThreads), repeatsAddr, rowMapAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
+                    scanThreads, repeatAxisSize, totalRepeatSum, isRepeatScalar);
             }
         } else {
             // 大M路径: SIMD 前缀和相位(VF: DMA 批量读 + 矩阵双扫描 + 两遍式核间合并, 产出 prefix[M+1]),
             // 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
             cumSum_.Compute();
             SyncAll();
-            // 阶段4: 按行粒度展开 rowMap (区间 [prefix[i], prefix[i+1]) 填 i)
+            // 阶段4: 按行粒度展开 rowMap (区间 [prefix[i], prefix[i+1]) 填 i); 发牌总量 = M 行, 线程数按 M 封顶缩放
+            uint32_t expandThreads = SimtAlignWarp(repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize :
+                                                                                          SIMT_THREAD_NUM_MAX);
             if (active) {
-                asc_vf_call<RepeatInterleaveExpandRowMap>(dim3(threadNum), prefixAddr_, rowMapAddr_, coreIdx, coreNum,
-                                                          threadNum, repeatAxisSize, totalRepeatSum);
+                asc_vf_call<RepeatInterleaveExpandRowMap>(dim3(expandThreads), prefixAddr_, rowMapAddr_, coreIdx,
+                                                          coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
             }
         }
         SyncAll();
@@ -286,16 +319,19 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
     if (active) {
         IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
                                                      static_cast<IdxT>(tilingData_.formerCoreOutNum);
-        __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
-        __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-        if (repeatAxisSize == 1) {
-            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, true>>(dim3(threadNum), xAddr, rowMapAddr_, yAddr,
-                                                                     outStridesUb_, xStridesUb_, outBase_, coreOutNum,
-                                                                     rank_, axis_);
-        } else {
-            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, false>>(dim3(threadNum), xAddr, rowMapAddr_, yAddr,
-                                                                      outStridesUb_, xStridesUb_, outBase_, coreOutNum,
-                                                                      rank_, axis_);
+        if (coreOutNum > 0) {
+            // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048), 并按档位选 LAUNCH_BOUND 实例化
+            IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
+            uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
+            __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
+            __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
+            if (repeatAxisSize == 1) {
+                RepeatInterleaveLaunchCopyMain<T, IdxT, true>(copyThreads, xAddr, rowMapAddr_, yAddr, outStridesUb_,
+                                                              xStridesUb_, outBase_, coreOutNum, rank_, axis_);
+            } else {
+                RepeatInterleaveLaunchCopyMain<T, IdxT, false>(copyThreads, xAddr, rowMapAddr_, yAddr, outStridesUb_,
+                                                               xStridesUb_, outBase_, coreOutNum, rank_, axis_);
+            }
         }
     }
 }
