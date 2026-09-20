@@ -25,17 +25,7 @@ namespace ops {
  * @param context Tiling 上下文
  * @return true 表示 PCIe through 场景，false 表示非 PCIe 场景
  */
-inline bool IsPcieThrough(const gert::TilingContext* context)
-{
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    bool result = context->GetPcieThroughFlag();
-    OP_LOGD(context->GetNodeName(), "IsPcieThrough:%s", (result ? "true" : "false"));
-    return result;
-#else
-    OP_LOGD(context->GetNodeName(), "IsPcieThrough:false");
-    return false;
-#endif
-}
+inline bool IsPcieThrough(const gert::TilingContext* context) { return true; }
 
 } // namespace ops
 
