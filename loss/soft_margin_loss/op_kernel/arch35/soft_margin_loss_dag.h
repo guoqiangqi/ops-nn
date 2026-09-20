@@ -53,8 +53,10 @@ struct SoftMarginLossOp {
     using OpAddOne = Bind<Vec::Adds<PromoteT>, OpExp, ConstOne>;
     using OpAddOneEqOne = Bind<Vec::Compare<uint8_t, PromoteT, COMPARE_MODE_EQ>, OpAddOne, ConstOne>;
     using OpAddOneMinusOne = Bind<Vec::Adds<PromoteT>, OpAddOne, ConstNegOne>;
+    using OpSafeDelta =
+        Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpAddOne, OpAddOneMinusOne>;
     using OpLog = Bind<Vec::Log<PromoteT>, OpAddOne>;
-    using OpExpOverDelta = Bind<Vec::Div<PromoteT>, OpExp, OpAddOneMinusOne>;
+    using OpExpOverDelta = Bind<Vec::Div<PromoteT>, OpExp, OpSafeDelta>;
     using OpCompensatedLog = Bind<Vec::Mul<PromoteT>, OpLog, OpExpOverDelta>;
     using OpLog1p = Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpExp, OpCompensatedLog>;
     // max(0, -tx)
@@ -88,8 +90,10 @@ struct SoftMarginLossSumDag {
     using OpAddOne = Bind<Vec::Adds<PromoteT>, OpExp, ConstOne>;
     using OpAddOneEqOne = Bind<Vec::Compare<uint8_t, PromoteT, COMPARE_MODE_EQ>, OpAddOne, ConstOne>;
     using OpAddOneMinusOne = Bind<Vec::Adds<PromoteT>, OpAddOne, ConstNegOne>;
+    using OpSafeDelta =
+        Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpAddOne, OpAddOneMinusOne>;
     using OpLog = Bind<Vec::Log<PromoteT>, OpAddOne>;
-    using OpExpOverDelta = Bind<Vec::Div<PromoteT>, OpExp, OpAddOneMinusOne>;
+    using OpExpOverDelta = Bind<Vec::Div<PromoteT>, OpExp, OpSafeDelta>;
     using OpCompensatedLog = Bind<Vec::Mul<PromoteT>, OpLog, OpExpOverDelta>;
     using OpLog1p = Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpExp, OpCompensatedLog>;
     using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;
@@ -123,8 +127,10 @@ struct SoftMarginLossMeanDag {
     using OpAddOne = Bind<Vec::Adds<PromoteT>, OpExp, ConstOne>;
     using OpAddOneEqOne = Bind<Vec::Compare<uint8_t, PromoteT, COMPARE_MODE_EQ>, OpAddOne, ConstOne>;
     using OpAddOneMinusOne = Bind<Vec::Adds<PromoteT>, OpAddOne, ConstNegOne>;
+    using OpSafeDelta =
+        Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpAddOne, OpAddOneMinusOne>;
     using OpLog = Bind<Vec::Log<PromoteT>, OpAddOne>;
-    using OpExpOverDelta = Bind<Vec::Div<PromoteT>, OpExp, OpAddOneMinusOne>;
+    using OpExpOverDelta = Bind<Vec::Div<PromoteT>, OpExp, OpSafeDelta>;
     using OpCompensatedLog = Bind<Vec::Mul<PromoteT>, OpLog, OpExpOverDelta>;
     using OpLog1p = Bind<Vec::Select<uint8_t, PromoteT, SELECT_MODE_T_T>, OpAddOneEqOne, OpExp, OpCompensatedLog>;
     using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;

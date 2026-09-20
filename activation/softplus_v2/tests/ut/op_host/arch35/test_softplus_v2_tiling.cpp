@@ -8,147 +8,173 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file test_softplus_v2_tiling.cpp
- * \brief SoftplusV2 op_host UT - Tiling logic unit tests
- */
-
-#include <iostream>
-#include <fstream>
-#include <vector>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <string>
 #include <gtest/gtest.h>
-#include "log/log.h"
 #include "kernel_run_context_facker.h"
-#include "test_cube_util.h"
-#include "exe_graph/runtime/storage_format.h"
-#include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
+#include "test_cube_util.h"
 #include "ut_op_util.h"
 #include "../../../../op_kernel/arch35/softplus_v2_tiling_data.h"
-#include "tiling_case_executor.h"
-// #include "../../../../op_graph/softplus_v2_proto.h"
 
 namespace SoftplusV2UT {
 
-using namespace std;
 using namespace ge;
 using namespace gert;
+using namespace std;
 
-struct SoftplusV2CompileInfo {
-} compileInfo;
+struct SoftplusV2CompileInfo {};
 
-// ============================================================================
-// Test Fixture
-// ============================================================================
-class SoftplusV2TilingTest : public testing::Test {
-protected:
-    static void SetUpTestCase() { std::cout << "SoftplusV2TilingTest SetUp." << std::endl; }
+class SoftplusV2TilingTest : public testing::Test {};
 
-    static void TearDownTestCase() { std::cout << "SoftplusV2TilingTest TearDown." << std::endl; }
-};
-
-static string TilingData2Str(const gert::TilingData* tiling_data)
+static ge::graphStatus RunTiling(gert::StorageShape& shape, ge::DataType dtype, float beta,
+                                 SoftplusV2TilingData& outTiling, uint32_t& blockDim)
 {
-    auto data = tiling_data->GetData();
-    string result;
-    for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
-        result += " ";
-    }
-    return result;
-}
-
-template <typename T>
-void SetConstInput(size_t const_index, ge::DataType dtype, T* const_data, int64_t data_size,
-                   std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& const_tensors)
-{
-    std::unique_ptr<uint8_t[]> input_tensor_holder = std::unique_ptr<uint8_t[]>(
-        new uint8_t[sizeof(gert::Tensor) + sizeof(T) * data_size]);
-    auto input_tensor = reinterpret_cast<gert::Tensor*>(input_tensor_holder.get());
-    gert::Tensor tensor({{data_size}, {data_size}},         // shape
-                        {ge::FORMAT_ND, ge::FORMAT_ND, {}}, // format
-                        gert::kFollowing,                   // placement
-                        dtype,                              // dt
-                        nullptr);
-    std::memcpy(input_tensor, &tensor, sizeof(gert::Tensor));
-    auto tensor_data = reinterpret_cast<T*>(input_tensor + 1);
-    for (int64_t i = 0; i < data_size; i++) {
-        tensor_data[i] = const_data[i];
-    }
-    input_tensor->SetData(gert::TensorData{tensor_data});
-    auto pair = std::make_pair(const_index, std::move(input_tensor_holder));
-    const_tensors.push_back(std::move(pair));
-}
-
-TEST_F(SoftplusV2TilingTest, fp32_basic_shape_1024_default_params)
-{
-    string compile_info_string = R"({
-                                        "hardware_info": {
-                                            "BT_SIZE": 0,
-                                            "load3d_constraints": "1",
-                                            "Intrinsic_fix_pipe_l0c2out": false,
-                                            "Intrinsic_data_move_l12ub": true,
-                                            "Intrinsic_data_move_l0c2ub": true,
-                                            "Intrinsic_data_move_out2l1_nd2nz": false,
-                                            "UB_SIZE": 196608,
-                                            "L2_SIZE": 33554432,
-                                            "L1_SIZE": 524288,
-                                            "L0A_SIZE": 65536,
-                                            "L0B_SIZE": 65536,
-                                            "L0C_SIZE": 131072,
-                                            "CORE_NUM": 64
-                                        }
-                                    })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
+    const string compileInfoString = R"({
+        "hardware_info": {
+            "BT_SIZE": 0, "load3d_constraints": "1",
+            "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+            "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64
+        }
+    })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> versionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
 
-    // platform info
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-    // compile info
-    SoftplusV2CompileInfo compile_info;
-
-    std::string op_type("SoftplusV2");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
-    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
-
-    // tilingFunc simulate
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    SoftplusV2CompileInfo compileInfo;
     auto param = gert::TilingData::CreateCap(4096);
-    ASSERT_NE(param, nullptr);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    gert::StorageShape x = {{1024}, {1024}};
-    gert::StorageShape y = {{1024}, {1024}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    gert::StorageShape outputShape = shape;
+    const string opType = "SoftplusV2";
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    EXPECT_NE(opImpl, nullptr);
+    if (opImpl == nullptr || param == nullptr || workspace == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
     auto holder = gert::TilingContextFaker()
-                      .SetOpType(op_type)
+                      .SetOpType(opType)
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
-                      .InputShapes({&x})
-                      .OutputShapes({&y})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
-                                  {"threshold", Ops::NN::AnyValue::CreateFrom<float>(20.0)}})
+                      .InputShapes({&shape})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
+                                  {"threshold", Ops::NN::AnyValue::CreateFrom<float>(20.0f)}})
                       .TilingData(param.get())
-                      .Workspace(ws_size)
+                      .Workspace(workspace)
                       .Build();
+    auto context = holder.GetContext<gert::TilingContext>();
+    context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    context->GetPlatformInfo()->SetPlatformRes("version", versionInfos);
 
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    const ge::graphStatus status = opImpl->tiling(context);
+    if (status == ge::GRAPH_SUCCESS) {
+        const auto raw = context->GetRawTilingData();
+        EXPECT_NE(raw, nullptr);
+        if (raw != nullptr && raw->GetDataSize() >= sizeof(SoftplusV2TilingData)) {
+            std::memcpy(&outTiling, raw->GetData(), sizeof(outTiling));
+        }
+        blockDim = context->GetBlockDim();
+    }
+    return status;
+}
 
-    // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+TEST_F(SoftplusV2TilingTest, ValidatesTailAndSixteenKbCorePolicy)
+{
+    gert::StorageShape shape = {{10001}, {10001}};
+    SoftplusV2TilingData tiling{};
+    uint32_t blockDim = 0;
+    ASSERT_EQ(RunTiling(shape, ge::DT_FLOAT, 1.0f, tiling, blockDim), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.totalLength, 10001);
+    EXPECT_EQ(blockDim, 2U);
+    EXPECT_EQ(tiling.blockFactor, 5001);
+    EXPECT_EQ(tiling.tileLength % 64, 0);
+}
+
+TEST_F(SoftplusV2TilingTest, TinyNonzeroBetaIsNotTreatedAsZero)
+{
+    gert::StorageShape shape = {{65}, {65}};
+    for (float beta : {1.0e-20f, -1.0e-20f}) {
+        SoftplusV2TilingData tiling{};
+        uint32_t blockDim = 0;
+        ASSERT_EQ(RunTiling(shape, ge::DT_FLOAT, beta, tiling, blockDim), ge::GRAPH_SUCCESS);
+        EXPECT_TRUE(std::isfinite(tiling.invBeta));
+        EXPECT_EQ(std::signbit(tiling.invBeta), std::signbit(beta));
+        EXPECT_FLOAT_EQ(tiling.invBeta, 1.0f / beta);
+    }
+}
+
+TEST_F(SoftplusV2TilingTest, SignedZeroBetaPreservesInfinitySign)
+{
+    gert::StorageShape shape = {{1}, {1}};
+    for (float beta : {0.0f, -0.0f}) {
+        SoftplusV2TilingData tiling{};
+        uint32_t blockDim = 0;
+        ASSERT_EQ(RunTiling(shape, ge::DT_FLOAT, beta, tiling, blockDim), ge::GRAPH_SUCCESS);
+        EXPECT_TRUE(std::isinf(tiling.invBeta));
+        EXPECT_EQ(std::signbit(tiling.invBeta), std::signbit(beta));
+    }
+}
+
+TEST_F(SoftplusV2TilingTest, RejectsRankNine)
+{
+    gert::StorageShape shape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    SoftplusV2TilingData tiling{};
+    uint32_t blockDim = 0;
+    EXPECT_EQ(RunTiling(shape, ge::DT_FLOAT, 1.0f, tiling, blockDim), ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftplusV2TilingTest, RejectsNegativeDimension)
+{
+    gert::StorageShape shape = {{2, -1, 4}, {2, -1, 4}};
+    SoftplusV2TilingData tiling{};
+    uint32_t blockDim = 0;
+    EXPECT_EQ(RunTiling(shape, ge::DT_FLOAT, 1.0f, tiling, blockDim), ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftplusV2TilingTest, RejectsShapeElementCountOverflow)
+{
+    gert::StorageShape shape = {{std::numeric_limits<int64_t>::max(), 2},
+                                {std::numeric_limits<int64_t>::max(), 2}};
+    SoftplusV2TilingData tiling{};
+    uint32_t blockDim = 0;
+    EXPECT_EQ(RunTiling(shape, ge::DT_FLOAT, 1.0f, tiling, blockDim), ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftplusV2TilingTest, RejectsUnsupportedDtype)
+{
+    gert::StorageShape shape = {{64}, {64}};
+    SoftplusV2TilingData tiling{};
+    uint32_t blockDim = 0;
+    EXPECT_EQ(RunTiling(shape, ge::DT_INT32, 1.0f, tiling, blockDim), ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftplusV2TilingTest, EmptyTensorUsesOneCoreWithoutDivisionByZero)
+{
+    gert::StorageShape shape = {{0, 4}, {0, 4}};
+    SoftplusV2TilingData tiling{};
+    uint32_t blockDim = 0;
+    ASSERT_EQ(RunTiling(shape, ge::DT_FLOAT, 1.0f, tiling, blockDim), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.totalLength, 0);
+    EXPECT_EQ(tiling.blockFactor, 0);
+    EXPECT_EQ(blockDim, 1U);
 }
 
 } // namespace SoftplusV2UT

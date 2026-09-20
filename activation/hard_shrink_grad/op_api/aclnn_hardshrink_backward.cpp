@@ -21,13 +21,10 @@
 #include "aclnn_hardshrink_backward.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "level0/broadcast_to.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "hardshrink_grad.h"
 #include "aclnn_kernels/transdata.h"
 #include "opdev/op_dfx.h"
-#include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -35,19 +32,12 @@ extern "C" {
 #endif
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
-                                                                                 op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
-    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    } else {
-        return ASCEND910_DTYPE_SUPPORT_LIST;
-    }
+    return DTYPE_SUPPORT_LIST;
 }
 
 inline static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* lambd,
@@ -75,26 +65,15 @@ inline static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor*
     return true;
 }
 
-inline static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput,
-                                    op::DataType& promoteType)
+inline static bool CheckDtypeSame(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
 {
-    // 检查gradOutput和self能否做数据类型推导
-    promoteType = op::PromoteType(gradOutput->GetDataType(), self->GetDataType());
-    OP_CHECK(
-        promoteType != DataType::DT_UNDEFINED,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GradOutput dtype %s and self dtype %s can not promote dtype.",
-                op::ToString(gradOutput->GetDataType()).GetString(), op::ToString(self->GetDataType()).GetString()),
-        return false);
-
-    // 检查推导后的数据类型是否在算子支持的数据类型之内
-    auto dtypeSupportList = GetDtypeSupportList();
-    OP_CHECK(CheckType(promoteType, dtypeSupportList),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "promote dtype %s should be in dtype support list [%s].",
-                     op::ToString(promoteType).GetString(), op::ToString(dtypeSupportList).GetString()),
+    const auto dtype = gradOutput->GetDataType();
+    OP_CHECK(self->GetDataType() == dtype && gradInput->GetDataType() == dtype,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "gradOutput, self, and gradInput must have the same dtype, but got %s, %s, and %s.",
+                     op::ToString(dtype).GetString(), op::ToString(self->GetDataType()).GetString(),
+                     op::ToString(gradInput->GetDataType()).GetString()),
              return false);
-
-    // 检查推导后的数据类型能否转换为输出的数据类型
-    OP_CHECK_RESULT_DTYPE_CAST_FAILED(promoteType, gradInput->GetDataType(), return false);
     return true;
 }
 
@@ -169,9 +148,11 @@ aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(const aclTensor* gradOutput,
     auto ret = CheckParams(gradOutput, self, lambd, gradInput);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 检查能否做dtype指定的数据类型推导以及推导的数据类型能否转换为输出数据类型
-    op::DataType promoteType;
-    CHECK_RET(CheckPromoteType(gradOutput, self, gradInput, promoteType), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeSame(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
+
+    // Empty tensors still have to satisfy the public broadcast/output-shape contract.
+    op::Shape resultShape;
+    CHECK_RET(CheckShapeBroadcast(gradOutput, self, gradInput, resultShape), ACLNN_ERR_PARAM_INVALID);
 
     // 空Tensor处理
     if (gradOutput->IsEmpty() || self->IsEmpty()) {
@@ -179,10 +160,6 @@ aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(const aclTensor* gradOutput,
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-
-    // 检查能否做shape的broadcast推导
-    op::Shape resultShape;
-    CHECK_RET(CheckShapeBroadcast(gradOutput, self, gradInput, resultShape), ACLNN_ERR_PARAM_INVALID);
 
     // 固定写法，将输入self转换成连续的tensor
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
@@ -203,27 +180,16 @@ aclnnStatus aclnnHardshrinkBackwardGetWorkspaceSize(const aclTensor* gradOutput,
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // 将输入tensor cast到promote数据类型
-    auto gradOutputCasted = l0op::Cast(gradOutputContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto selfCasted = l0op::Cast(selfContiguous, promoteType, uniqueExecutor.get());
-    CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 调用l0算子HardShrinkGrad进行计算
     auto lambdFloat = lambd->ToFloat();
     if (lambdFloat < 0) {
         lambdFloat = 0;
     }
-    auto hardShrinkGrad = l0op::HardShrinkGrad(gradOutputCasted, selfCasted, lambdFloat, uniqueExecutor.get());
+    auto hardShrinkGrad = l0op::HardShrinkGrad(gradOutputContiguous, selfContiguous, lambdFloat, uniqueExecutor.get());
     CHECK_RET(hardShrinkGrad != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将计算结果 cast 到gradInput 数据类型
-    auto hardShrinkGradCasted = l0op::Cast(hardShrinkGrad, gradInput->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(hardShrinkGradCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 如果出参是非连续Tensor，需要把计算完的连续Tensor转非连续
-    auto viewCopyResult = l0op::ViewCopy(hardShrinkGradCasted, gradInput, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(hardShrinkGrad, gradInput, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小

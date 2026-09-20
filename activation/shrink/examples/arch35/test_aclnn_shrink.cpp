@@ -1,12 +1,14 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -45,9 +47,10 @@ int Init(int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
+// 输入参数在前（hostData/shape/dataType），输出参数在后（deviceAddr/tensor）
 template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, aclDataType dataType,
+                    void** deviceAddr, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -67,6 +70,25 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
+    return 0;
+}
+
+// 独立 golden：out = x-bias if x>lambd; x+bias if x<-lambd; 0 otherwise
+static int CheckShrinkGolden(const std::vector<float>& self, const std::vector<float>& result, float lambd,
+                             float bias, float rtol, float atol)
+{
+    for (size_t i = 0; i < self.size(); i++) {
+        float expected = 0.0f;
+        if (self[i] > lambd) {
+            expected = self[i] - bias;
+        } else if (self[i] < -lambd) {
+            expected = self[i] + bias;
+        }
+        if (std::fabs(result[i] - expected) > atol + rtol * std::fabs(expected)) {
+            LOG_PRINT("golden check failed at index %zu: result=%f, expected=%f\n", i, result[i], expected);
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -94,16 +116,16 @@ int main()
     float lambdValue = 0.5f;
     float biasValue = 0.0;
     // 创建self aclTensor
-    ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+    ret = CreateAclTensor(selfHostData, selfShape, aclDataType::ACL_FLOAT, &selfDeviceAddr, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建lambd aclTensor
+    // 创建lambd aclScalar
     lambd = aclCreateScalar(&lambdValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(lambd != nullptr, return ret);
-    // 创建bias aclTensor
+    CHECK_RET(lambd != nullptr, return 1);
+    // 创建bias aclScalar
     bias = aclCreateScalar(&biasValue, aclDataType::ACL_FLOAT);
-    CHECK_RET(bias != nullptr, return ret);
+    CHECK_RET(bias != nullptr, return 1);
     // 创建out aclTensor
-    ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+    ret = CreateAclTensor(outHostData, outShape, aclDataType::ACL_FLOAT, &outDeviceAddr, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
@@ -133,16 +155,22 @@ int main()
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("result[%lld] is: %f\n", static_cast<long long>(i), resultData[i]);
     }
 
-    // 6. 释放aclTensor，需要根据具体API的接口定义修改
+    // 6. 按 spec 容差比对 golden，失败返回非零
+    int goldenFailed = CheckShrinkGolden(selfHostData, resultData, lambdValue, biasValue, 1e-5f, 1e-5f);
+    if (goldenFailed != 0) {
+        LOG_PRINT("aclnnShrink result mismatches the golden.\n");
+    }
+
+    // 7. 释放aclTensor，需要根据API的接口定义修改
     aclDestroyTensor(self);
     aclDestroyScalar(lambd);
     aclDestroyScalar(bias);
     aclDestroyTensor(out);
 
-    // 7. 释放device资源，需要根据具体API的接口定义修改
+    // 8. 释放device资源，需要根据API的接口定义修改
     aclrtFree(selfDeviceAddr);
     aclrtFree(outDeviceAddr);
     if (workspaceSize > 0) {
@@ -152,5 +180,5 @@ int main()
     aclrtResetDevice(deviceId);
     aclFinalize();
 
-    return 0;
+    return goldenFailed;
 }

@@ -22,11 +22,22 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferDataTypeForFastGeluV2(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeForFastGeluV2(gert::InferDataTypeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForFastGeluV2");
-    const ge::DataType xDataType = context->GetInputDataType(0);
-    context->SetOutputDataType(0, xDataType);
+    const auto* inputDesc = context->GetInputDesc(0);
+    if (inputDesc == nullptr) {
+        OP_LOGE(context, "FastGeluV2: input descriptor is null");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType xDataType = inputDesc->GetDataType();
+    if (context->SetOutputDataType(0, xDataType) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "FastGeluV2: failed to set output dtype");
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

@@ -1,0 +1,11 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,precision_tolerances
+softsign_grad_fp32_single_tail,softsign_grad,"((131,),(131,))","('float32','float32')","('ND','ND')","((131,),)","('float32',)","('ND',)",{},"((-10.0,10.0),(-10.0,10.0))","((9.77e-4,1.53e-5),)"
+softsign_grad_fp32_double_tail,softsign_grad,"((1031,),(1031,))","('float32','float32')","('ND','ND')","((1031,),)","('float32',)","('ND',)",{},"((-10.0,10.0),(-10.0,10.0))","((9.77e-4,1.53e-5),)"
+softsign_grad_fp16_single_tail,softsign_grad,"((131,),(131,))","('float16','float16')","('ND','ND')","((131,),)","('float16',)","('ND',)",{},"((-10.0,10.0),(-10.0,10.0))","((1.95e-3,1.95e-3),)"
+softsign_grad_fp16_double_tail,softsign_grad,"((1031,),(1031,))","('float16','float16')","('ND','ND')","((1031,),)","('float16',)","('ND',)",{},"((-10.0,10.0),(-10.0,10.0))","((1.95e-3,1.95e-3),)"
+softsign_grad_bf16_single_tail,softsign_grad,"((131,),(131,))","('bfloat16','bfloat16')","('ND','ND')","((131,),)","('bfloat16',)","('ND',)",{},"((-10.0,10.0),(-10.0,10.0))","((1.56e-2,1.56e-2),)"
+softsign_grad_bf16_double_tail,softsign_grad,"((1031,),(1031,))","('bfloat16','bfloat16')","('ND','ND')","((1031,),)","('bfloat16',)","('ND',)",{},"((-10.0,10.0),(-10.0,10.0))","((1.56e-2,1.56e-2),)"
+softsign_grad_fp32_special,softsign_grad,"((8,),(8,))","('float32','float32')","('ND','ND')","((8,),)","('float32',)","('ND',)",{},"((-1.0,1.0),(-1.0,1.0))","((9.77e-4,1.53e-5),)"
+softsign_grad_fp16_zero_features,softsign_grad,"((65,),(65,))","('float16','float16')","('ND','ND')","((65,),)","('float16',)","('ND',)",{},"((-10.0,10.0),(-1.0,1.0))","((1.95e-3,1.95e-3),)"
+softsign_grad_fp16_large_features,softsign_grad,"((65,),(65,))","('float16','float16')","('ND','ND')","((65,),)","('float16',)","('ND',)",{},"((60000.0,60000.0),(60000.0,60000.0))","((1.95e-3,1.95e-3),)"
+softsign_grad_bf16_special,softsign_grad,"((8,),(8,))","('bfloat16','bfloat16')","('ND','ND')","((8,),)","('bfloat16',)","('ND',)",{},"((-1.0,1.0),(-1.0,1.0))","((1.56e-2,1.56e-2),)"

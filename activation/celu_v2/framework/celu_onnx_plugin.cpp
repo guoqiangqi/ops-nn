@@ -24,8 +24,7 @@ static Status ParseParamsCelu(const Message* op_src, ge::Operator& op_dest)
     for (const auto& attr : node->attribute()) {
         if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
             alpha_value = attr.f();
-            op_dest.SetAttr("alpha1", alpha_value);
-            op_dest.SetAttr("alpha2", alpha_value);
+            op_dest.SetAttr("alpha", alpha_value);
         }
     }
     return SUCCESS;

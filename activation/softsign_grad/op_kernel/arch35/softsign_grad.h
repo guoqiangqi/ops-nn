@@ -24,8 +24,7 @@
  *   - T: 数据类型 (half / float / bfloat16_t)
  *   - BUFFER_MODE: 缓冲模式 (0=单缓冲, 1=双缓冲)
  *
- * 全量覆盖（迭代三完成）：6 个 TilingKey 组合
- *   T=half/float/bfloat16_t, BUFFER_MODE=0/1
+ * dtype 由 DTYPE_GRADIENTS 构建 profile 实例化；TilingKey 仅选择 BUFFER_MODE。
  */
 
 #ifndef SOFTSIGN_GRAD_H
@@ -39,6 +38,49 @@
 namespace NsSoftsignGrad {
 
 using namespace AscendC;
+
+constexpr AscendC::Reg::CastTrait SOFTSIGN_GRAD_CAST_TO_FLOAT = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait SOFTSIGN_GRAD_CAST_FROM_FLOAT = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+
+template <typename T>
+__simd_vf__ inline void SoftsignGradVF(__ubuf__ T* output, __ubuf__ T* gradients, __ubuf__ T* features,
+                                       uint32_t count, uint32_t fp32Lanes, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> gradientsNative, featuresNative, outputNative;
+    AscendC::Reg::RegTensor<float> gradientsFp32, featuresFp32, denominator, result;
+    AscendC::Reg::MaskReg mask;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        const uint32_t offset = static_cast<uint32_t>(i) * fp32Lanes;
+        uint32_t remaining = count - offset;
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        if constexpr (AscendC::IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign(gradientsFp32, gradients + offset);
+            AscendC::Reg::LoadAlign(featuresFp32, features + offset);
+        } else {
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(gradientsNative,
+                                                                                gradients + offset);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(featuresNative,
+                                                                                features + offset);
+            AscendC::Reg::Cast<float, T, SOFTSIGN_GRAD_CAST_TO_FLOAT>(gradientsFp32, gradientsNative, mask);
+            AscendC::Reg::Cast<float, T, SOFTSIGN_GRAD_CAST_TO_FLOAT>(featuresFp32, featuresNative, mask);
+        }
+        AscendC::Reg::Abs(denominator, featuresFp32, mask);
+        AscendC::Reg::Adds(denominator, denominator, 1.0f, mask);
+        AscendC::Reg::Mul(denominator, denominator, denominator, mask);
+        AscendC::Reg::Div(result, gradientsFp32, denominator, mask);
+        if constexpr (AscendC::IsSameType<T, float>::value) {
+            AscendC::Reg::StoreAlign(output + offset, result, mask);
+        } else {
+            AscendC::Reg::Cast<T, float, SOFTSIGN_GRAD_CAST_FROM_FLOAT>(outputNative, result, mask);
+            AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(output + offset, outputNative,
+                                                                                mask);
+        }
+    }
+}
 
 template <typename T, int BUFFER_MODE>
 class SoftsignGrad {
@@ -135,40 +177,11 @@ __aicore__ inline void SoftsignGrad<T, BUFFER_MODE>::Compute(int64_t currentNum)
     AscendC::LocalTensor<T> featLocal = inputQueueFeat.template DeQue<T>();
     AscendC::LocalTensor<T> outLocal = outputQueue.template AllocTensor<T>();
 
-    if constexpr (NEEDS_CAST) {
-        // FP16/BF16 路径：Cast 到 FP32 -> 计算 -> Cast 回原精度
-        AscendC::LocalTensor<float> gradFp32 = castBufGrad.Get<float>();
-        AscendC::LocalTensor<float> featFp32 = castBufFeat.Get<float>();
-        AscendC::LocalTensor<float> tmpFp32 = tmpBuffer.Get<float>();
-
-        // 1. Cast: T -> float (half->float / bf16->float 均为精度提升, 使用 CAST_NONE)
-        AscendC::Cast(gradFp32, gradLocal, AscendC::RoundMode::CAST_NONE, currentNum);
-        AscendC::Cast(featFp32, featLocal, AscendC::RoundMode::CAST_NONE, currentNum);
-
-        // 2. tmpFp32 = |features|
-        AscendC::Abs(tmpFp32, featFp32, currentNum);
-        // 3. tmpFp32 = 1 + |features|
-        AscendC::Adds(tmpFp32, tmpFp32, 1.0f, currentNum);
-        // 4. tmpFp32 = (1 + |features|)^2
-        AscendC::Mul(tmpFp32, tmpFp32, tmpFp32, currentNum);
-        // 5. gradFp32 = gradients / (1 + |features|)^2
-        AscendC::Div(gradFp32, gradFp32, tmpFp32, currentNum);
-
-        // 6. Cast: float -> T (精度降低, 使用 CAST_ROUND)
-        AscendC::Cast(outLocal, gradFp32, AscendC::RoundMode::CAST_ROUND, currentNum);
-    } else {
-        // FP32 直接计算路径
-        AscendC::LocalTensor<float> tmpFp32 = tmpBuffer.Get<float>();
-
-        // 1. tmpFp32 = |features|
-        AscendC::Abs(tmpFp32, featLocal, currentNum);
-        // 2. tmpFp32 = 1 + |features|
-        AscendC::Adds(tmpFp32, tmpFp32, 1.0f, currentNum);
-        // 3. tmpFp32 = (1 + |features|)^2
-        AscendC::Mul(tmpFp32, tmpFp32, tmpFp32, currentNum);
-        // 4. outLocal = gradients / (1 + |features|)^2
-        AscendC::Div(outLocal, gradLocal, tmpFp32, currentNum);
-    }
+    const uint32_t fp32Lanes = AscendC::GetVecLen() / sizeof(float);
+    const uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(currentNum), fp32Lanes);
+    asc_vf_call<SoftsignGradVF<T>>((__ubuf__ T*)outLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
+                                   (__ubuf__ T*)featLocal.GetPhyAddr(), static_cast<uint32_t>(currentNum), fp32Lanes,
+                                   repeatTimes);
 
     outputQueue.template EnQue<T>(outLocal);
     inputQueueGrad.FreeTensor(gradLocal);

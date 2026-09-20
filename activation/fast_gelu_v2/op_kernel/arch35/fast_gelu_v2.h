@@ -49,12 +49,72 @@ struct ComputeType<bfloat16_t> {
     using type = float;
 };
 
+constexpr uint32_t FP32_LANES = 256 / sizeof(float);
+constexpr AscendC::Reg::CastTrait CAST_TO_FLOAT = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait CAST_FROM_FLOAT = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+
+template <typename T>
+__simd_vf__ inline void FastGeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t count, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> inputNative, outputNative;
+    AscendC::Reg::RegTensor<float> x, tmp1, tmp2, tmp3, result, one;
+    AscendC::Reg::MaskReg activeMask, finiteMask, positiveMask;
+    AscendC::Reg::Duplicate(one, 1.0f);
+    uint32_t remaining = count;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        const uint32_t offset = static_cast<uint32_t>(i) * FP32_LANES;
+        activeMask = AscendC::Reg::UpdateMask<float>(remaining);
+        if constexpr (AscendC::IsSameType<T, float>::value) {
+            AscendC::Reg::LoadAlign(x, src + offset);
+        } else {
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(inputNative, src + offset);
+            AscendC::Reg::Cast<float, T, CAST_TO_FLOAT>(x, inputNative, activeMask);
+        }
+
+        AscendC::Reg::Adds(tmp1, x, 1.0e-12f, activeMask);
+        AscendC::Reg::Abs(tmp2, tmp1, activeMask);
+        AscendC::Reg::Abs(result, x, activeMask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteMask, result, 3.402823466e+38F, activeMask);
+        AscendC::Reg::Select<float>(tmp1, tmp1, one, finiteMask);
+        AscendC::Reg::Select<float>(tmp2, tmp2, one, finiteMask);
+        AscendC::Reg::Div(tmp1, tmp1, tmp2, activeMask);
+        AscendC::Reg::Mins(tmp1, tmp1, 1.0f, activeMask);
+        AscendC::Reg::Maxs(tmp1, tmp1, -1.0f, activeMask);
+
+        AscendC::Reg::Muls(tmp2, result, 0.7071f, activeMask);
+        AscendC::Reg::Mins(tmp2, tmp2, 1.769f, activeMask);
+        AscendC::Reg::Adds(tmp2, tmp2, -1.769f, activeMask);
+        AscendC::Reg::Mul(tmp2, tmp2, tmp2, activeMask);
+        AscendC::Reg::Muls(tmp2, tmp2, -0.1444f, activeMask);
+        AscendC::Reg::Adds(tmp2, tmp2, 0.5f, activeMask);
+        AscendC::Reg::Mul(tmp3, tmp1, tmp2, activeMask);
+        AscendC::Reg::Adds(tmp3, tmp3, 0.5f, activeMask);
+        AscendC::Reg::Mul(result, x, tmp3, activeMask);
+
+        AscendC::Reg::Sub(tmp1, x, x, activeMask);
+        AscendC::Reg::Compares<float, CMPMODE::GT>(positiveMask, x, 0.0f, activeMask);
+        AscendC::Reg::Select<float>(tmp1, x, tmp1, positiveMask);
+        AscendC::Reg::Abs(tmp2, x, activeMask);
+        AscendC::Reg::Compares<float, CMPMODE::LE>(finiteMask, tmp2, 3.402823466e+38F, activeMask);
+        AscendC::Reg::Select<float>(result, result, tmp1, finiteMask);
+
+        if constexpr (AscendC::IsSameType<T, float>::value) {
+            AscendC::Reg::StoreAlign(dst + offset, result, activeMask);
+        } else {
+            AscendC::Reg::Cast<T, float, CAST_FROM_FLOAT>(outputNative, result, activeMask);
+            AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, outputNative,
+                                                                                activeMask);
+        }
+    }
+}
+
 template <typename T, int BUFFER_MODE>
 class FastGeluV2 {
     static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
-    using CT = typename ComputeType<T>::type; // Compute type: float for half, T otherwise
-    static constexpr bool NEED_CAST = !std::is_same<T, CT>::value;
-
 public:
     __aicore__ inline FastGeluV2(){};
 
@@ -70,13 +130,6 @@ private:
     TPipe pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueX;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueY;
-    TBuf<TPosition::VECCALC> tmpBuf1;
-    TBuf<TPosition::VECCALC> tmpBuf2;
-    TBuf<TPosition::VECCALC> tmpBuf3;
-    // Additional buffers for FP16->FP32 cast (input cast and output cast)
-    TBuf<TPosition::VECCALC> castInBuf;
-    TBuf<TPosition::VECCALC> castOutBuf;
-
     GlobalTensor<T> inputGMX;
     GlobalTensor<T> outputGMY;
 
@@ -87,24 +140,17 @@ private:
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Init(GM_ADDR x, GM_ADDR y, const FastGeluV2TilingData* tilingData)
 {
-    int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
-    blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
+    const int64_t blockIdx = static_cast<int64_t>(AscendC::GetBlockIdx());
+    blockLength_ = tilingData->blockFactor + (blockIdx < tilingData->formerCoreNum ? 1 : 0);
+    const int64_t blockOffset = blockIdx * tilingData->blockFactor +
+                                (blockIdx < tilingData->formerCoreNum ? blockIdx : tilingData->formerCoreNum);
     ubLength_ = tilingData->ubFactor;
 
-    inputGMX.SetGlobalBuffer((__gm__ T*)x + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
-    outputGMY.SetGlobalBuffer((__gm__ T*)y + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
+    inputGMX.SetGlobalBuffer((__gm__ T*)x + blockOffset, blockLength_);
+    outputGMY.SetGlobalBuffer((__gm__ T*)y + blockOffset, blockLength_);
 
     pipe.InitBuffer(inputQueueX, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe.InitBuffer(outputQueueY, BUFFER_NUM, ubLength_ * sizeof(T));
-    // Temporary buffers use CT (compute type) size: float for FP16, T for others
-    pipe.InitBuffer(tmpBuf1, ubLength_ * sizeof(CT));
-    pipe.InitBuffer(tmpBuf2, ubLength_ * sizeof(CT));
-    pipe.InitBuffer(tmpBuf3, ubLength_ * sizeof(CT));
-    if constexpr (NEED_CAST) {
-        // Cast buffers: castInBuf holds FP32 input, castOutBuf holds FP32 output before cast back
-        pipe.InitBuffer(castInBuf, ubLength_ * sizeof(CT));
-        pipe.InitBuffer(castOutBuf, ubLength_ * sizeof(CT));
-    }
 }
 
 template <typename T, int BUFFER_MODE>
@@ -138,76 +184,10 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> xLocal = inputQueueX.template DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outputQueueY.template AllocTensor<T>();
-
-    // Get compute-type tensors (CT = float for FP16, T for FP32)
-    AscendC::LocalTensor<CT> tmp1 = tmpBuf1.Get<CT>();
-    AscendC::LocalTensor<CT> tmp2 = tmpBuf2.Get<CT>();
-    AscendC::LocalTensor<CT> tmp3 = tmpBuf3.Get<CT>();
-
-    // For FP16: Cast input to FP32 for computation, use FP32 throughout, cast back at end
-    AscendC::LocalTensor<CT> xCompute;
-    if constexpr (NEED_CAST) {
-        xCompute = castInBuf.Get<CT>();
-        AscendC::Cast(xCompute, xLocal, AscendC::RoundMode::CAST_NONE, currentNum);
-    } else {
-        // T == CT, xLocal is already the compute type
-        xCompute = xLocal;
-    }
-
-    // float32 / float16 / bfloat16 path: original formula
-    // For FP16/BF16: xCompute is already cast to FP32 via NEED_CAST
-    // FastGeluV2(x) = x * (sgn(x) * inner + 0.5)
-    // where inner = -0.1444 * (clip(0.7071 * |x|, max=1.769) - 1.769)^2 + 0.5
-    // and sgn(x) = (x + eps) / |x + eps|
-
-    // Step 1: x_eps = x + eps
-    AscendC::Adds(tmp1, xCompute, (CT)1e-12, currentNum);
-
-    // Step 2a: abs_xeps = |x_eps|
-    AscendC::Abs(tmp2, tmp1, currentNum);
-
-    // Step 2b: sgn_x = x_eps / abs_xeps
-    AscendC::Div(tmp1, tmp1, tmp2, currentNum);
-
-    // Step 2c: clamp sgn to [-1, 1] to handle inf/inf -> NaN
-    AscendC::Mins(tmp1, tmp1, (CT)1.0, currentNum);
-    AscendC::Maxs(tmp1, tmp1, (CT)(-1.0), currentNum);
-
-    // Step 3: abs_x = |x|
-    AscendC::Abs(tmp2, xCompute, currentNum);
-
-    // Step 4: scaled_x = 0.7071 * abs_x
-    AscendC::Muls(tmp2, tmp2, (CT)0.7071, currentNum);
-
-    // Step 5: clipped_x = min(scaled_x, 1.769)
-    AscendC::Mins(tmp2, tmp2, (CT)1.769, currentNum);
-
-    // Step 6: diff = clipped_x - 1.769
-    AscendC::Adds(tmp2, tmp2, (CT)(-1.769), currentNum);
-
-    // Step 7: sq = diff^2
-    AscendC::Mul(tmp2, tmp2, tmp2, currentNum);
-
-    // Step 8a: inner = -0.1444 * sq
-    AscendC::Muls(tmp2, tmp2, (CT)(-0.1444), currentNum);
-
-    // Step 8b: inner = inner + 0.5
-    AscendC::Adds(tmp2, tmp2, (CT)0.5, currentNum);
-
-    // Step 9a: bracket = sgn_x * inner
-    AscendC::Mul(tmp3, tmp1, tmp2, currentNum);
-
-    // Step 9b: bracket = bracket + 0.5
-    AscendC::Adds(tmp3, tmp3, (CT)0.5, currentNum);
-
-    // Step 10: y = x * bracket
-    if constexpr (NEED_CAST) {
-        AscendC::LocalTensor<CT> resultFloat = castOutBuf.Get<CT>();
-        AscendC::Mul(resultFloat, xCompute, tmp3, currentNum);
-        AscendC::Cast(yLocal, resultFloat, AscendC::RoundMode::CAST_ROUND, currentNum);
-    } else {
-        AscendC::Mul(yLocal, xCompute, tmp3, currentNum);
-    }
+    const uint32_t count = static_cast<uint32_t>(currentNum);
+    const uint16_t repeatTimes = static_cast<uint16_t>((count + FP32_LANES - 1) / FP32_LANES);
+    asc_vf_call<FastGeluV2VF<T>>((__ubuf__ T*)yLocal.GetPhyAddr(), (__ubuf__ T*)xLocal.GetPhyAddr(), count,
+                                 repeatTimes);
 
     outputQueueY.template EnQue<T>(yLocal);
     inputQueueX.FreeTensor(xLocal);

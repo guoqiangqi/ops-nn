@@ -27,6 +27,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include <limits>
 #include "../../op_kernel/arch35/relu6_tiling_data.h"
 
 namespace optiling {
@@ -35,12 +36,15 @@ using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
 using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
+using Ops::Base::GetVRegSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-// Relu6 需要 4 个 LocalTensor：inputLocal x2（双缓冲）+ tmpLocal（Maxs中间结果）+ outputLocal
-constexpr int64_t BUFFER_NUM = 4;
-// 双缓冲阈值：数据量大于此值时启用双缓冲（迭代三扩展）
-constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+// 4 个完整数据 Buffer：inputLocal x2（双缓冲）+ tmpLocal + outputLocal；浮点路径另需压缩 mask。
+constexpr int64_t FULL_BUFFER_NUM = 4;
+constexpr size_t MAX_DIM_NUM = 8;
+constexpr int64_t MIN_COPY_BYTES = 16 * 1024;
+constexpr int64_t UB_RESERVED_BYTES = 1024;
+constexpr int64_t BITS_PER_BYTE = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -71,16 +75,24 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
     auto outY = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
-    auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
+    const auto& inputStorageShape = inputX->GetStorageShape();
+    const auto& outputStorageShape = outY->GetStorageShape();
 
-    // Shape 校验：输入输出元素数一致
-    OP_CHECK_IF(inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
-                OP_LOGE(context, "Relu6: input and output shape size mismatch"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM, OP_LOGE(context, "Relu6: input rank exceeds 8"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputStorageShape != outputStorageShape,
+                OP_LOGE(context, "Relu6: input and output shapes must be identical"), return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < inputStorageShape.GetDimNum(); ++i) {
+        OP_CHECK_IF(inputStorageShape.GetDim(i) < 0,
+                    OP_LOGE(context, "Relu6: input shape contains a negative dimension"), return ge::GRAPH_FAILED);
+    }
 
+    auto inputShapeX = EnsureNotScalar(inputStorageShape);
     totalNum = inputShapeX.GetShapeSize();
+    OP_CHECK_IF(totalNum == gert::Shape::kInvalidDimValue, OP_LOGE(context, "Relu6: input shape size overflows int64"),
+                return ge::GRAPH_FAILED);
 
     // dtype 校验
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16};
@@ -138,19 +150,30 @@ static ge::graphStatus Relu6TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    // 多核切分：将总元素按核数均分
-    tiling->totalNum = totalNum;
-    tiling->blockFactor = CeilDiv(totalNum, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalNum, tiling->blockFactor);
-
-    // UB 切分：
-    // 公式：(UB总大小 / 类型大小) / buffer数量，然后按 UB 块大小对齐
-    // bufferNum = 4（inputLocal x2 双缓冲 + tmpLocal + outputLocal）
     int64_t typeSize = ge::GetSizeByDataType(dataType);
     OP_CHECK_IF(typeSize <= 0, OP_LOGE(context, "typeSize is 0, invalid dataType"), return ge::GRAPH_FAILED);
+
+    // 限制启用核数，避免中小张量被切成大量小于 16 KB 的 DMA。
+    tiling->totalNum = totalNum;
+    int64_t minCopyElements = CeilDiv(MIN_COPY_BYTES, typeSize);
+    int64_t maxCoreNumByCopy = totalNum / minCopyElements;
+    int64_t usedCoreNum = maxCoreNumByCopy <= 0 ? 1 : (maxCoreNumByCopy < coreNum ? maxCoreNumByCopy : coreNum);
+    tiling->blockFactor = CeilDiv(totalNum, usedCoreNum);
+
+    // UB 切分：4 个完整数据 Buffer + 每元素 1 bit 的 Compare mask，并预留对齐余量。
     int64_t ubBlockSize = GetUbBlockSize(context);
     OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "ubBlockSize is 0"), return ge::GRAPH_FAILED);
-    tiling->ubFactor = FloorAlign(FloorDiv(FloorDiv(static_cast<int64_t>(ubSize), typeSize), BUFFER_NUM), ubBlockSize);
+    int64_t vRegSize = static_cast<int64_t>(GetVRegSize(context));
+    OP_CHECK_IF(vRegSize <= 0, OP_LOGE(context, "vRegSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max() / BITS_PER_BYTE),
+                OP_LOGE(context, "ubSize is too large"), return ge::GRAPH_FAILED);
+    int64_t usableUbSize = static_cast<int64_t>(ubSize) - UB_RESERVED_BYTES;
+    OP_CHECK_IF(usableUbSize <= 0, OP_LOGE(context, "usable UB size is 0"), return ge::GRAPH_FAILED);
+    int64_t alignBytes = ubBlockSize > vRegSize ? ubBlockSize : vRegSize;
+    int64_t alignElements = CeilDiv(alignBytes, typeSize);
+    int64_t bitsPerElement = FULL_BUFFER_NUM * typeSize * BITS_PER_BYTE + 1;
+    int64_t ubFactorRaw = FloorDiv(usableUbSize * BITS_PER_BYTE, bitsPerElement);
+    tiling->ubFactor = FloorAlign(ubFactorRaw, alignElements);
     OP_CHECK_IF(tiling->ubFactor == 0, OP_LOGE(context, "ubFactor is 0, UB too small"), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(usedCoreNum);

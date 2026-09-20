@@ -170,11 +170,9 @@ TEST_F(DataFormatDimMapTilingTest, test_empty_tensor)
 {
     auto para = MakeTilingPara({0}, ge::DT_INT32, "NHWC", "NCHW");
     TilingInfo tilingInfo;
-    bool result = ExecuteTiling(para, tilingInfo);
-    if (result) {
-        auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
-        EXPECT_EQ(td->totalNum, 0);
-    }
+    ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
+    auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
+    EXPECT_EQ(td->totalNum, 0);
 }
 
 // ============================================================================
@@ -368,7 +366,7 @@ TEST_F(DataFormatDimMapTilingTest, test_blockfactor_alignment)
     ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
 
     auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
-    EXPECT_EQ(td->blockFactor % 8, 0) << "blockFactor=" << td->blockFactor << " should be aligned to ubBlockSize";
+    EXPECT_EQ(td->blockFactor % 32, 0) << "blockFactor=" << td->blockFactor << " should be aligned to 32 elements";
 }
 
 TEST_F(DataFormatDimMapTilingTest, test_blockfactor_alignment_int64)
@@ -378,8 +376,8 @@ TEST_F(DataFormatDimMapTilingTest, test_blockfactor_alignment_int64)
     ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
 
     auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
-    EXPECT_EQ(td->blockFactor % 4, 0) << "blockFactor=" << td->blockFactor
-                                      << " should be aligned to ubBlockSize for int64";
+    EXPECT_EQ(td->blockFactor % 32, 0) << "blockFactor=" << td->blockFactor
+                                       << " should be aligned to 32 elements for int64";
 }
 
 TEST_F(DataFormatDimMapTilingTest, test_exact_core_divisible)
@@ -407,7 +405,7 @@ TEST_F(DataFormatDimMapTilingTest, test_int64_small_data)
     EXPECT_EQ(td->totalNum, 100);
     EXPECT_GT(td->blockFactor, 0);
     EXPECT_GT(td->ubFactor, 0);
-    EXPECT_EQ(td->ubFactor % 4, 0) << "int64 ubFactor should be aligned to ubBlockSize=4";
+    EXPECT_EQ(td->ubFactor % 32, 0) << "int64 ubFactor should be aligned to 32 elements";
 
     std::cout << "int64 small data tilingKey=" << tilingInfo.tilingKey << " ubFactor=" << td->ubFactor << std::endl;
 }
@@ -421,7 +419,7 @@ TEST_F(DataFormatDimMapTilingTest, test_int64_large_data)
     auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
     EXPECT_EQ(td->totalNum, 2048);
     EXPECT_GT(td->ubFactor, 0);
-    EXPECT_EQ(td->ubFactor % 4, 0) << "int64 ubFactor should be aligned to ubBlockSize=4";
+    EXPECT_EQ(td->ubFactor % 32, 0) << "int64 ubFactor should be aligned to 32 elements";
 
     std::cout << "int64 large data tilingKey=" << tilingInfo.tilingKey << " ubFactor=" << td->ubFactor << std::endl;
 }
@@ -495,11 +493,17 @@ TEST_F(DataFormatDimMapTilingTest, test_empty_tensor_int64)
 {
     auto para = MakeTilingPara({0}, ge::DT_INT64, "NHWC", "NCHW");
     TilingInfo tilingInfo;
-    bool result = ExecuteTiling(para, tilingInfo);
-    if (result) {
-        auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
-        EXPECT_EQ(td->totalNum, 0);
-    }
+    ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
+    auto* td = reinterpret_cast<const DataFormatDimMapTilingData*>(tilingInfo.tilingData.get());
+    EXPECT_EQ(td->totalNum, 0);
+}
+
+TEST_F(DataFormatDimMapTilingTest, test_empty_tensor_invalid_format_rejected)
+{
+    auto para = MakeTilingPara({0}, ge::DT_INT32, "NHWC", "NC");
+    TilingInfo tilingInfo;
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo))
+        << "Empty tensor must not bypass src/dst format validation";
 }
 
 // ============================================================================

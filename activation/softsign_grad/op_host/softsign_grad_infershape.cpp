@@ -21,6 +21,9 @@ namespace ops {
 
 static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* gradients_shape = context->GetInputShape(0);
     if (gradients_shape == nullptr) {
         OP_LOGE("SoftsignGrad", "GetInputShape(0) returns nullptr");
@@ -41,9 +44,11 @@ static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
 
 static ge::graphStatus InferDataType4SoftsignGrad(gert::InferDataTypeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     auto input_dtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, input_dtype);
-    return ge::GRAPH_SUCCESS;
+    return context->SetOutputDataType(0, input_dtype);
 }
 
 IMPL_OP_INFERSHAPE(SoftsignGrad).InferShape(InferShape4SoftsignGrad).InferDataType(InferDataType4SoftsignGrad);

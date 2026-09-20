@@ -1,0 +1,7 @@
+testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges
+hard_sigmoid_grad_fp32_boundary,hard_sigmoid_grad,"((8,),(8,))","('float32','float32')","('ND','ND')","((8,),)","('float32',)","('ND',)",{},"((1.0,1.0),(-3.0,3.0))"
+hard_sigmoid_grad_fp16_boundary,hard_sigmoid_grad,"((8,),(8,))","('float16','float16')","('ND','ND')","((8,),)","('float16',)","('ND',)",{},"((1.0,1.0),(-3.0,3.0))"
+hard_sigmoid_grad_bf16_boundary,hard_sigmoid_grad,"((8,),(8,))","('bfloat16','bfloat16')","('ND','ND')","((8,),)","('bfloat16',)","('ND',)",{},"((1.0,1.0),(-3.0,3.0))"
+hard_sigmoid_grad_fp32_special,hard_sigmoid_grad,"((8,),(8,))","('float32','float32')","('ND','ND')","((8,),)","('float32',)","('ND',)",{},"((-1.0,1.0),(-1.0,1.0))"
+hard_sigmoid_grad_fp16_special,hard_sigmoid_grad,"((8,),(8,))","('float16','float16')","('ND','ND')","((8,),)","('float16',)","('ND',)",{},"((-1.0,1.0),(-1.0,1.0))"
+hard_sigmoid_grad_bf16_special,hard_sigmoid_grad,"((8,),(8,))","('bfloat16','bfloat16')","('ND','ND')","((8,),)","('bfloat16',)","('ND',)",{},"((-1.0,1.0),(-1.0,1.0))"

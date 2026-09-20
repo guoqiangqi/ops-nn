@@ -24,7 +24,10 @@ namespace ge {
 /**
  *@brief Updates "var" as proximal gradient descent:
  *   prox_v = var - alpha * delta
- *   var_out = sign(prox_v) / (1 + alpha * l2) * max(|prox_v| - alpha * l1, 0)
+ *   if l1 > 0:
+ *     var = sign(prox_v) / (1 + alpha * l2) * max(|prox_v| - alpha * l1, 0)
+ *   else:
+ *     var = prox_v / (1 + alpha * l2)
  *
  *@attention Constraints:
  *  var and delta must have the same shape.
@@ -38,7 +41,7 @@ namespace ge {
  *@li delta: A tensor. The gradient. Has the same shape as "var".
  *
  *@par Outputs:
- * var_out: A mutable tensor. Has the same type and shape as input "var".
+ * var: A mutable tensor. Has the same type and shape as input "var".
  *
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator ApplyProximalGradientDescent.

@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -21,14 +21,16 @@
 using namespace ge;
 
 namespace ops {
-static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t INPUT_X_INDEX = 0;
+static constexpr int64_t OUTPUT_Y_INDEX = 0;
 
 static ge::graphStatus InferDataType4Shrink(gert::InferDataTypeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4Shrink");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
-    OP_LOGD(context->GetNodeName(), "End to do InferDataType4Shrink");
-    return ge::GRAPH_SUCCESS;
+    return context->SetOutputDataType(OUTPUT_Y_INDEX, context->GetInputDataType(INPUT_X_INDEX));
 }
 
 IMPL_OP(Shrink).InferDataType(InferDataType4Shrink);

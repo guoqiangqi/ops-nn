@@ -18,11 +18,22 @@
 #ifndef _HARD_SHRINK_GRAD_TILING_DATA_H_
 #define _HARD_SHRINK_GRAD_TILING_DATA_H_
 
+#include <cstddef>
+#include <cstdint>
+
 struct HardShrinkGradTilingData {
-    int64_t totalNum = 0;    // 总元素数量
-    int64_t blockFactor = 0; // 每个核处理的元素数量
-    int64_t ubFactor = 0;    // 每次 UB 循环处理的元素数量（已按 256B 对齐）
-    float lambd = 0.5f;      // 阈值（已取绝对值）
+    int64_t totalNum = 0;
+    int64_t blockFactor = 0;
+    int64_t ubFactor = 0;
+    float lambd = 0.5f;
+    int64_t blockRemainder = 0;
 };
+
+static_assert(offsetof(HardShrinkGradTilingData, totalNum) == 0);
+static_assert(offsetof(HardShrinkGradTilingData, blockFactor) == 8);
+static_assert(offsetof(HardShrinkGradTilingData, ubFactor) == 16);
+static_assert(offsetof(HardShrinkGradTilingData, lambd) == 24);
+static_assert(offsetof(HardShrinkGradTilingData, blockRemainder) == 32);
+static_assert(sizeof(HardShrinkGradTilingData) == 40);
 
 #endif // _HARD_SHRINK_GRAD_TILING_DATA_H_

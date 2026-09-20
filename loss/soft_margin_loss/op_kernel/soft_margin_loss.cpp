@@ -33,6 +33,9 @@ __global__ __aicore__ void soft_margin_loss(GM_ADDR self, GM_ADDR target, GM_ADD
     TPipe pipe;
     using PromoteType = __reduceType::GetPromoteType<DTYPE_INPUT_X>::T;
     if constexpr (Reduction == 0) {
+        if (tilingData.baseTiling.dim0 == 0) {
+            return;
+        }
         ElementwiseSch<0UL, SoftMarginLoss::SoftMarginLossOp<DTYPE_INPUT_X>::OpDag> sch(&(tilingData.baseTiling),
                                                                                         &pipe);
         sch.Init(self, target, loss);

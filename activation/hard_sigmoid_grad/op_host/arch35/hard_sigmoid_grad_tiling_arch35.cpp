@@ -16,6 +16,7 @@
  */
 
 #include <cmath>
+#include <limits>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -71,6 +72,35 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
+static bool ValidateShape(const gert::Shape& shape, int64_t& elementCount)
+{
+    if (shape.GetDimNum() > 8) {
+        return false;
+    }
+    elementCount = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const auto dim = shape.GetDim(i);
+        if (dim < 0 || (dim != 0 && elementCount > std::numeric_limits<int64_t>::max() / dim)) {
+            return false;
+        }
+        elementCount *= dim;
+    }
+    return true;
+}
+
+static bool ShapesEqual(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        if (lhs.GetDim(i) != rhs.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -94,16 +124,38 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
     auto selfShape = EnsureNotScalar(inputSelf->GetStorageShape());
 
-    OP_CHECK_IF(gradShape.GetShapeSize() != selfShape.GetShapeSize(),
-                OP_LOGE(context, "HardSigmoidGrad: input shape mismatch: grad=%ld, self=%ld", gradShape.GetShapeSize(),
-                        selfShape.GetShapeSize()),
+    int64_t gradElementCount = 0;
+    int64_t selfElementCount = 0;
+    OP_CHECK_IF(!ValidateShape(gradShape, gradElementCount) || !ValidateShape(selfShape, selfElementCount),
+                OP_LOGE(context, "HardSigmoidGrad: invalid input rank, dimension, or element count"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!ShapesEqual(gradShape, selfShape),
+                OP_LOGE(context, "HardSigmoidGrad: input shapes must match exactly"),
                 return ge::GRAPH_FAILED);
 
-    totalLength = gradShape.GetShapeSize();
+    totalLength = gradElementCount;
+
+    auto outputShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    auto yShape = EnsureNotScalar(outputShape->GetStorageShape());
+    int64_t outputElementCount = 0;
+    OP_CHECK_IF(!ValidateShape(yShape, outputElementCount) || !ShapesEqual(gradShape, yShape) ||
+                    outputElementCount != totalLength,
+                OP_LOGE(context, "HardSigmoidGrad: output shape must match inputs exactly"),
+                return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
+    auto selfDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, selfDesc);
+    OP_CHECK_IF(selfDesc->GetDataType() != dataType,
+                OP_LOGE(context, "HardSigmoidGrad: input dtypes must match in the GE kernel path"),
+                return ge::GRAPH_FAILED);
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != dataType,
+                OP_LOGE(context, "HardSigmoidGrad: output dtype must match grads dtype"), return ge::GRAPH_FAILED);
 
     // Get alpha and beta from attrs (with defaults)
     const auto* alphaAttr = context->GetAttrs()->GetFloat(0);
