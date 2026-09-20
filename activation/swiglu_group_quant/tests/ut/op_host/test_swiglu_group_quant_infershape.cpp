@@ -180,9 +180,19 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_v2_rejects_scalar_weight)
     UpdateInputX(op, {8, 64}, ge::DT_FLOAT16);
     ge::TensorDesc weightDesc;
     weightDesc.SetDataType(ge::DT_FLOAT);
-    weightDesc.SetShape(ge::Shape({}));
-    weightDesc.SetOriginShape(ge::Shape({}));
+    weightDesc.SetShape(ge::Shape(std::vector<int64_t>{}));
+    weightDesc.SetOriginShape(ge::Shape(std::vector<int64_t>{}));
     op.UpdateInputDesc("weight", weightDesc);
+    op.SetAttr("quant_mode", static_cast<int64_t>(5));
+    op.SetAttr("round_scale", true);
+
+    EXPECT_EQ(InferShapeTest(op, kRuntimeParam), ge::GRAPH_FAILED);
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_v2_rejects_rank_three)
+{
+    ge::op::SwigluGroupQuant op;
+    UpdateInputX(op, {2, 3, 128}, ge::DT_FLOAT16);
     op.SetAttr("quant_mode", static_cast<int64_t>(5));
     op.SetAttr("round_scale", true);
 

@@ -9,11 +9,9 @@ import torch
 import torch_npu
 
 
-@pytest.mark.parametrize("shape", [(64, 256), (128, 256), (2, 33, 256),
-                                  (3, 1, 192), (2, 65, 192), (2, 3, 32, 256),
-                                  (4096, 1, 256), (512, 33, 256),
-                                  (3, 65, 1024), (2, 65, 32768),
-                                  (2, 33, 320), (2, 65, 768), (2, 65, 1280)])
+@pytest.mark.parametrize("shape", [(64, 256), (128, 256), (65, 192),
+                                  (4096, 256), (33, 256), (65, 1024),
+                                  (65, 32768), (33, 320), (65, 768), (65, 1280)])
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
 @pytest.mark.parametrize("dst", [291, 292])
 @pytest.mark.parametrize("origin", [False, True])

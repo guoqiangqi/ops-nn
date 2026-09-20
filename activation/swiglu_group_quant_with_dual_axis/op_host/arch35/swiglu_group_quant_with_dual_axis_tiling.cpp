@@ -31,7 +31,7 @@ constexpr int64_t MX_SCALE_PAIR = 2;
 constexpr int64_t GROUP_CHUNK = 256;
 constexpr int64_t UB_GUARD_BYTES = 8192;
 constexpr int64_t H_LIMIT = 32;
-constexpr size_t MIN_X_DIM_NUM = 2;
+constexpr size_t X_DIM_NUM = 2;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t DUAL_AXIS_MODE = 1;
 constexpr int64_t DST_TYPE_E5M2 = 35;
@@ -367,9 +367,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetShapeAttrsInfoInner()
 
     const auto& xStorageShape = shapeX->GetStorageShape();
     const int64_t xDimNum = static_cast<int64_t>(xStorageShape.GetDimNum());
-    OP_CHECK_IF((xDimNum < static_cast<int64_t>(MIN_X_DIM_NUM) || xDimNum > static_cast<int64_t>(MAX_DIM_NUM)),
-                OP_LOGE(context_->GetNodeName(), "input x dim num should be in [%zu, %zu], got %ld.", MIN_X_DIM_NUM,
-                        MAX_DIM_NUM, xDimNum),
+    OP_CHECK_IF((xDimNum != static_cast<int64_t>(X_DIM_NUM)),
+                OP_LOGE(context_->GetNodeName(), "input x dim num should be %zu, got %ld.", X_DIM_NUM, xDimNum),
                 return ge::GRAPH_FAILED);
 
     bs_ = 1;

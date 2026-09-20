@@ -20,8 +20,8 @@ MX_QUANT_MODE = 1
 
 def _geometry(x):
     rank = x.dim()
-    if rank < 2 or rank > 8:
-        raise RuntimeError("x rank must be in [2,8]")
+    if rank != 2:
+        raise RuntimeError("x must be a 2D tensor")
     for size in x.shape:
         torch._check(size > 0, lambda: "x dimensions must be positive")
     torch._check(x.shape[-1] % 64 == 0, lambda: "x split dimension must be divisible by 64")

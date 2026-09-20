@@ -492,6 +492,10 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
         OP_LOGE(context_->GetNodeName(), "Get attr failed.");
         return ge::GRAPH_FAILED;
     }
+    OP_CHECK_IF((quantMode_ == MX_QUANT_V2 && xDimNum != MIN_X_DIM_NUM),
+                OP_LOGE(context_->GetNodeName(),
+                        "input x dim num should be %zu when quant_mode is 5, got %zu.", MIN_X_DIM_NUM, xDimNum),
+                return ge::GRAPH_FAILED);
     bs_ = 1;
     for (size_t i = 0; i < xDimNum - 1; i++) {
         const int64_t extent = xStorageShape.GetDim(i);

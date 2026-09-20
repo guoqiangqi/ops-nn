@@ -22,7 +22,6 @@
 namespace cann_ops_nn::activation {
 namespace {
 constexpr int64_t kMxQuantMode = 1;
-constexpr int64_t kMinRank = 2;
 constexpr int64_t kMaxRank = 8;
 
 int64_t CheckedMul(int64_t lhs, int64_t rhs)
@@ -34,7 +33,7 @@ int64_t CheckedMul(int64_t lhs, int64_t rhs)
 
 std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x)
 {
-    TORCH_CHECK(x.dim() >= kMinRank && x.dim() <= kMaxRank, "x rank must be in [2,8]");
+    TORCH_CHECK(x.dim() == 2, "x must be a 2D tensor");
     int64_t rows = 1;
     for (int64_t i = 0; i < x.dim(); ++i) {
         TORCH_CHECK(x.size(i) > 0, "x dimensions must be positive");

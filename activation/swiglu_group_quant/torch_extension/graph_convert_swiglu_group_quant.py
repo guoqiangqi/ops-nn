@@ -124,6 +124,8 @@ if _TORCHAIR_AVAILABLE:
         has_low_precision_weight = weight is not None and weight.dtype in (DataType.DT_FLOAT16, DataType.DT_BF16)
         quant_mode = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
         use_v2 = quant_mode == MX_QUANT_V2_MODE
+        if use_v2 and x.rank != 2:
+            raise RuntimeError("x must be a 2D tensor when quant_mode=5")
         block_size = 0 if block_size is None else block_size
         round_scale = False if round_scale is None else round_scale
         if not use_v2 and (alpha != 1.0 or bias != 0.0):

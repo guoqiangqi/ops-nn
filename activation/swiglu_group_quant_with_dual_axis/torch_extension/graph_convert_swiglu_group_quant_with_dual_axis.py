@@ -47,6 +47,8 @@ if _TORCHAIR_AVAILABLE:
     ):
         if dst_type not in (35, 36, 291, 292) or quant_mode != 1:
             raise RuntimeError("invalid SwigluGroupQuantWithDualAxis MX attributes")
+        if x.rank != 2:
+            raise RuntimeError("x must be a 2D tensor")
         if weight is not None and group_index is None:
             raise RuntimeError("weight is only supported when group_index is provided")
         output_dtype = DataType.DT_FLOAT8_E5M2 if dst_type in (35, 291) else DataType.DT_FLOAT8_E4M3FN
