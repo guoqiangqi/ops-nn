@@ -527,16 +527,9 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
 
 void SwigluGroupQuantWithDualAxisTiling::SetTilingKey()
 {
-    // Isolate the single-buffer and double-buffer pipe plans into separate kernel binaries. Keeping
-    // both plans under one key makes the compiler reserve the larger VECOUT plan for the no-origin
-    // path as well.
-    // The shared reference schedule flattens all leading dimensions into M. That is equivalent to
-    // this op's axis-2 semantics only when there is no outer batch boundary to preserve.
-    const bool useReferenceNonGroupPath =
-        !hasGroupIndex_ && !hasWeight_ && outputOrigin_ == 0 && batchRows_ == bs_;
-    const bool useReferenceGroupPath =
-        hasGroupIndex_ && !hasWeight_ && outputOrigin_ == 0 && splitD_ <= 3072;
-    tilingKey_ = useReferenceNonGroupPath || useReferenceGroupPath ? 3 : (outputOrigin_ != 0 ? 2 : 1);
+    // All dual-axis scenarios use the common group-owner/reference schedule. Optional weight,
+    // group_index, and y_origin are handled inside key 3 without changing its numerical pipeline.
+    tilingKey_ = 3;
     context_->SetTilingKey(tilingKey_);
 }
 

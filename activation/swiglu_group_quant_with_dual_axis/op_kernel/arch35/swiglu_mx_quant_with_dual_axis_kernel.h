@@ -109,15 +109,64 @@ static constexpr AscendC::Reg::CastTrait CAST_32_TO_83 = {AscendC::Reg::RegLayou
                                                           AscendC::Reg::MaskMergeMode::ZEROING,
                                                           AscendC::RoundMode::CAST_RINT};
 
+template <typename xDtype, typename weightDtype, bool hasWeight, bool outputOrigin>
+__simd_vf__ inline void ApplyWeightAndSaveOriginVf(__ubuf__ xDtype* activationAddr,
+                                                    __ubuf__ xDtype* originAddr,
+                                                    __ubuf__ weightDtype* weightAddr, uint16_t rows)
+{
+    using namespace AscendC::Reg;
+    constexpr uint32_t rowStride = ONCE_ROW_LEN;
+    constexpr uint32_t loadElems = platform::GetVRegSize() / sizeof(xDtype);
+    constexpr uint16_t loops = rowStride / loadElems;
+    RegTensor<xDtype> packed;
+    RegTensor<weightDtype> weightPacked;
+    RegTensor<float> layout0;
+    RegTensor<float> layout1;
+    RegTensor<float> interleaved0;
+    RegTensor<float> interleaved1;
+    RegTensor<float> weight;
+    MaskReg allB16 = CreateMask<xDtype, MaskPattern::ALL>();
+    MaskReg allF32 = CreateMask<float, MaskPattern::ALL>();
+    for (uint16_t row = 0; row < rows; ++row) {
+        if constexpr (hasWeight) {
+            SwigluGroupQuantAxis1::LoadWeight<weightDtype>(weight, weightPacked, weightAddr + row, allF32);
+        }
+        for (uint16_t loop = 0; loop < loops; ++loop) {
+            const uint32_t inputOffset = row * rowStride + loop * loadElems;
+            LoadAlign(packed, activationAddr + inputOffset);
+            if constexpr (outputOrigin) {
+                StoreAlign<xDtype>(originAddr + inputOffset, packed, allB16);
+            }
+            Cast<float, xDtype, SwigluGroupQuantAxis1::CAST_B16_TO_B32_LAYOUT0>(
+                layout0, packed, allB16);
+            Cast<float, xDtype, SwigluGroupQuantAxis1::CAST_B16_TO_B32_LAYOUT1>(
+                layout1, packed, allB16);
+            if constexpr (hasWeight) {
+                SwigluGroupQuantAxis1::ApplyWeight<xDtype, true>(layout0, weight, allF32);
+                SwigluGroupQuantAxis1::ApplyWeight<xDtype, true>(layout1, weight, allF32);
+                Interleave(interleaved0, interleaved1, layout0, layout1);
+                SwigluGroupQuantAxis1::StoreInput<xDtype>(
+                    activationAddr, interleaved0, allF32,
+                    row * rowStride + (2 * loop) * VF_LEN_FP32);
+                SwigluGroupQuantAxis1::StoreInput<xDtype>(
+                    activationAddr, interleaved1, allF32,
+                    row * rowStride + (2 * loop + 1) * VF_LEN_FP32);
+            }
+        }
+    }
+}
+
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs = false, bool hasClamp = false>
 class SwigluMxQuantWithDualAxisBase {
 public:
     __aicore__ inline SwigluMxQuantWithDualAxisBase(const SwigluMxQuantWithDualAxisTilingData* tilingData, TPipe* pipe,
-                                                    float clampLimit = 0.0F, float alpha = 1.0F, float bias = 0.0F)
-        : tilingData_(tilingData), pipe_(pipe), clampLimit_(clampLimit), alpha_(alpha), bias_(bias){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
-                                GM_ADDR mxScale2);
+                                                    float clampLimit = 0.0F, float alpha = 1.0F, float bias = 0.0F,
+                                                    uint32_t flags = 0U, uint32_t weightType = 2U)
+        : tilingData_(tilingData), pipe_(pipe), clampLimit_(clampLimit), alpha_(alpha), bias_(bias),
+          flags_(flags), weightType_(weightType){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1,
+                                GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR yOrigin);
     __aicore__ inline void Process();
 
 private:
@@ -128,6 +177,13 @@ private:
                                          uint32_t alignDim1Out);
     __aicore__ inline void ComputeSwigluFullTile(__ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
                                                  __ubuf__ xDtype* swigluOutAddr);
+    template <typename weightDtype, bool hasWeight, bool outputOrigin>
+    __aicore__ inline void ApplyWeightAndSaveOrigin(const LocalTensor<xDtype>& activation,
+                                                     const LocalTensor<xDtype>& origin,
+                                                     const LocalTensor<uint8_t>& weight, uint16_t rows);
+    __aicore__ inline void DispatchWeightAndOrigin(const LocalTensor<xDtype>& activation,
+                                                    const LocalTensor<xDtype>& origin,
+                                                    const LocalTensor<uint8_t>& weight, uint16_t rows);
     __aicore__ inline void PadZeroM(__ubuf__ xDtype* swigluOutAddr, uint32_t num);
     __aicore__ inline void ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                               __ubuf__ uint8_t* y1Addr, __ubuf__ uint8_t* mxScale1Addr,
@@ -160,6 +216,8 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueue2_;
     TQue<QuePosition::VECOUT, 1> mxScaleQueue1_;
     TQue<QuePosition::VECOUT, 1> mxScaleQueue2_;
+    TQue<QuePosition::VECIN, 1> weightQueue_;
+    TQue<QuePosition::VECOUT, 1> originQueue_;
     TBuf<TPosition::VECCALC> mxScale1ReciprocalBuf_;
     TBuf<TPosition::VECCALC> mxScale2ReciprocalBuf_;
 
@@ -170,6 +228,8 @@ private:
     GlobalTensor<uint8_t> mxScaleGm1_;
     GlobalTensor<uint8_t> yGm2_;
     GlobalTensor<uint8_t> mxScaleGm2_;
+    GlobalTensor<uint8_t> weightGm_;
+    GlobalTensor<xDtype> yOriginGm_;
 
     // base variables
     int64_t blockIdx_ = 0;
@@ -185,6 +245,10 @@ private:
     float clampLimit_ = 0.0F;
     float alpha_ = 1.0F;
     float bias_ = 0.0F;
+    uint32_t flags_ = 0U;
+    uint32_t weightType_ = 2U;
+    bool hasWeight_ = false;
+    bool outputOrigin_ = false;
 
     int64_t oneBlockCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
 };
@@ -220,7 +284,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
 __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::Init(
-    GM_ADDR x, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2)
+    GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2,
+    GM_ADDR yOrigin)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -239,6 +304,14 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale1));
     yGm2_.SetGlobalBuffer((__gm__ uint8_t*)(y2));
     mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale2));
+    hasWeight_ = (flags_ & (1U << 0)) != 0;
+    outputOrigin_ = (flags_ & (1U << 3)) != 0;
+    if (hasWeight_) {
+        weightGm_.SetGlobalBuffer((__gm__ uint8_t*)(weight));
+    }
+    if (outputOrigin_) {
+        yOriginGm_.SetGlobalBuffer((__gm__ xDtype*)(yOrigin));
+    }
 
     inHalfSize_ = ubRowLen_ * ubRowCount_;
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
@@ -255,12 +328,19 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     // inQueue_ holds left + right halves in a single buffer (2 * inBufferSize_)
     pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);
     pipe_->InitBuffer(swigluBuf_, inBufferSize);
-    pipe_->InitBuffer(outQueue1_, DB_BUFFER, inHalfSize_);
-    pipe_->InitBuffer(outQueue2_, DB_BUFFER, inHalfSize_);
-    pipe_->InitBuffer(mxScaleQueue1_, DB_BUFFER, mxScale1BufferSize);
-    pipe_->InitBuffer(mxScaleQueue2_, DB_BUFFER, mxScale2BufferSize);
+    const uint32_t outputQueueDepth = hasWeight_ || outputOrigin_ ? 1U : DB_BUFFER;
+    pipe_->InitBuffer(outQueue1_, outputQueueDepth, inHalfSize_);
+    pipe_->InitBuffer(outQueue2_, outputQueueDepth, inHalfSize_);
+    pipe_->InitBuffer(mxScaleQueue1_, outputQueueDepth, mxScale1BufferSize);
+    pipe_->InitBuffer(mxScaleQueue2_, outputQueueDepth, mxScale2BufferSize);
     pipe_->InitBuffer(mxScale1ReciprocalBuf_, mxScale1BufferSize);
     pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize); // 后续检查下这些ub大小是否正确
+    if (hasWeight_) {
+        pipe_->InitBuffer(weightQueue_, 1, ubRowCount_ * sizeof(float));
+    }
+    if (outputOrigin_) {
+        pipe_->InitBuffer(originQueue_, 1, inBufferSize);
+    }
 }
 
 // ============================================================================
@@ -395,6 +475,30 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
                 uint32_t allNumZero = calcPadRow * ubRowLen_;
                 auto swigluAddrPadZero = (__ubuf__ xDtype*)swigluLocal[calcRow * ubRowLen_].GetPhyAddr();
                 PadZeroM(swigluAddrPadZero, allNumZero); // M 方向补0
+            }
+
+            LocalTensor<uint8_t> weightLocal;
+            if (hasWeight_) {
+                const uint32_t weightBytes = weightType_ == 2 ? sizeof(float) : sizeof(uint16_t);
+                weightLocal = weightQueue_.template AllocTensor<uint8_t>();
+                DataCopyExtParams weightCopy = {1, static_cast<uint32_t>(calcRow * weightBytes), 0, 0, 0};
+                DataCopyPadExtParams<uint8_t> weightPad = {false, 0, 0, 0};
+                DataCopyPad(weightLocal, weightGm_[absRowStart * weightBytes], weightCopy, weightPad);
+                weightQueue_.EnQue(weightLocal);
+                weightLocal = weightQueue_.template DeQue<uint8_t>();
+            }
+            LocalTensor<xDtype> originLocal;
+            if (outputOrigin_) {
+                originLocal = originQueue_.template AllocTensor<xDtype>();
+            }
+            if (hasWeight_ || outputOrigin_) {
+                DispatchWeightAndOrigin(swigluLocal, originLocal, weightLocal, static_cast<uint16_t>(calcRow));
+            }
+            if (hasWeight_) {
+                weightQueue_.FreeTensor(weightLocal);
+            }
+            if (outputOrigin_) {
+                originQueue_.EnQue(originLocal);
             }
             // ---- ComputeAll (scale + quantize) — same as dynamic_mx_quant_with_dual_axis ----
             LocalTensor<uint8_t> mxScale1 = mxScaleQueue1_.template AllocTensor<uint8_t>();
@@ -644,6 +748,54 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
                 Reg::StoreAlign<xDtype, Reg::StoreDist::DIST_PACK_B32>(swigluOutAddr, outTReg, outOffset, mask);
             }
         }
+    }
+}
+
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+template <typename weightDtype, bool hasWeight, bool outputOrigin>
+__aicore__ inline void
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::
+    ApplyWeightAndSaveOrigin(const LocalTensor<xDtype>& activation, const LocalTensor<xDtype>& origin,
+                             const LocalTensor<uint8_t>& weight, uint16_t rows)
+{
+    __ubuf__ xDtype* originAddr = nullptr;
+    __ubuf__ weightDtype* weightAddr = nullptr;
+    if constexpr (outputOrigin) {
+        originAddr = (__ubuf__ xDtype*)origin.GetPhyAddr();
+    }
+    if constexpr (hasWeight) {
+        weightAddr = (__ubuf__ weightDtype*)weight.GetPhyAddr();
+    }
+    AscendC::VF_CALL<ApplyWeightAndSaveOriginVf<xDtype, weightDtype, hasWeight, outputOrigin>>(
+        (__ubuf__ xDtype*)activation.GetPhyAddr(), originAddr, weightAddr, rows);
+}
+
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+__aicore__ inline void
+SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::
+    DispatchWeightAndOrigin(const LocalTensor<xDtype>& activation, const LocalTensor<xDtype>& origin,
+                            const LocalTensor<uint8_t>& weight, uint16_t rows)
+{
+    if (!hasWeight_) {
+        ApplyWeightAndSaveOrigin<float, false, true>(activation, origin, weight, rows);
+    } else if (weightType_ == 0) {
+        if (outputOrigin_) {
+            ApplyWeightAndSaveOrigin<half, true, true>(activation, origin, weight, rows);
+        } else {
+            ApplyWeightAndSaveOrigin<half, true, false>(activation, origin, weight, rows);
+        }
+    } else if (weightType_ == 1) {
+        if (outputOrigin_) {
+            ApplyWeightAndSaveOrigin<bfloat16_t, true, true>(activation, origin, weight, rows);
+        } else {
+            ApplyWeightAndSaveOrigin<bfloat16_t, true, false>(activation, origin, weight, rows);
+        }
+    } else if (outputOrigin_) {
+        ApplyWeightAndSaveOrigin<float, true, true>(activation, origin, weight, rows);
+    } else {
+        ApplyWeightAndSaveOrigin<float, true, false>(activation, origin, weight, rows);
     }
 }
 
@@ -1091,6 +1243,16 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
     DataCopyPad(mxScaleGm2_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
     mxScaleQueue2_.FreeTensor(mxScale2Local);
+
+    if (outputOrigin_) {
+        DataCopyExtParams originCopyOutParams = {
+            outBurst, static_cast<uint32_t>(dataLen * sizeof(xDtype)),
+            static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(xDtype) / UB_BLOCK_SIZE),
+            static_cast<uint32_t>((dimN_ - dataLen) * sizeof(xDtype)), 0};
+        LocalTensor<xDtype> originLocal = originQueue_.template DeQue<xDtype>();
+        DataCopyPad(yOriginGm_[yOffset], originLocal, originCopyOutParams);
+        originQueue_.FreeTensor(originLocal);
+    }
 }
 } // namespace SwigluMxQuantWithDualAxis
 
