@@ -129,6 +129,14 @@ public:
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitWkList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkC0List_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, stepKaLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, stepKbLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, kIterLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint32_t, tailKLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, kIterStepKaTailLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint64_t, kIterStepKbTailLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint32_t, stepKaTailLut_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_ARRAY_FIELD(uint32_t, stepKbTailLut_, SUB_KERNEL_NUM);
         DEFINE_STUCT_FIELD(uint32_t, splitWi_);
         DEFINE_STUCT_FIELD(uint32_t, splitHIndex_);
         DEFINE_STUCT_FIELD(uint32_t, splitWIndex_);

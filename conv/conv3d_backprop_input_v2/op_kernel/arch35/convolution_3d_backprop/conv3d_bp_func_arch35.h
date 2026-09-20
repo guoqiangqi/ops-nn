@@ -717,6 +717,10 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
     UpdateCurHoSize<Intf>(self);
     UpdateKComputeStatus<Intf>(self);
     UpdateFullLoadL1Status<Intf>(self);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        // baseUseM_只在外层M迭代变化，重排分块(head/mid/tail)参数在此统一计算，内层子kernel迭代直接复用
+        CalcCutInWIndex<Intf>(self, 1);
+    }
 }
 
 template <class Intf>

@@ -38,6 +38,36 @@ static __aicore__ inline void RecalcStepForKernelSplit(Intf* self)
     }
 }
 
+// 子kernel参数只依赖splitIndex(0~3)，在Init时一次性预计算成查表，避免iterate热路径上的64bit除法
+template <class Intf>
+static __aicore__ inline void InitKernelSplitHwStepLut(Intf* self)
+{
+    for (uint32_t i = 0; i < SUB_KERNEL_NUM; i++) {
+        uint64_t stepKa = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ * self->ctx.splitHkWkList_[i]),
+                                  static_cast<uint64_t>(self->ctx.tiling_->baseK));
+        uint64_t stepKb = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ * self->ctx.splitHkWkList_[i]),
+                                  static_cast<uint64_t>(self->ctx.tiling_->baseK));
+        if (self->ctx.tiling_->stepKb % stepKb == 0) {
+            stepKb = self->ctx.tiling_->stepKb;
+        }
+        uint32_t tmpSingleCoreK = self->ctx.tiling_->group == 1 ?
+                                      self->ctx.tiling_->cout1 * self->ctx.splitHkWkC0List_[i] :
+                                      self->ctx.tiling_->cout1G * self->ctx.splitHkWkC0List_[i];
+        uint64_t kIter = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
+        uint32_t tailK = tmpSingleCoreK - (kIter - 1) * self->ctx.tiling_->baseK;
+        uint64_t kIterStepKaTail = (DivCeil(kIter, stepKa) - 1) * stepKa;
+        uint64_t kIterStepKbTail = (DivCeil(kIter, stepKb) - 1) * stepKb;
+        self->ctx.stepKaLut_[i] = stepKa;
+        self->ctx.stepKbLut_[i] = stepKb;
+        self->ctx.kIterLut_[i] = kIter;
+        self->ctx.tailKLut_[i] = tailK;
+        self->ctx.kIterStepKaTailLut_[i] = kIterStepKaTail;
+        self->ctx.kIterStepKbTailLut_[i] = kIterStepKbTail;
+        self->ctx.stepKaTailLut_[i] = kIter - kIterStepKaTail;
+        self->ctx.stepKbTailLut_[i] = kIter - kIterStepKbTail;
+    }
+}
+
 template <class Intf>
 __aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf* self, uint32_t mL1Size, uint32_t hk)
 {
@@ -181,6 +211,7 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
     self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
     self->ctx.curHoSize_ = CalFmapHForKernelSplit(self, self->ctx.tiling_->baseM);
     CalcSubKernelPadListForKernelSplit<Intf>(self);
+    InitKernelSplitHwStepLut<Intf>(self);
 }
 
 template <class Intf>
@@ -244,6 +275,8 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf* self)
     } else if (curMIdx + self->ctx.baseUseM_ > subKernelM) {
         self->ctx.baseUseM_ = subKernelM - curMIdx;
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
+        // baseUseM_变化会改变head/mid/tail划分，需要重算重排分块参数
+        CalcCutInWIndex<Intf>(self, 1);
     }
 }
 
@@ -267,21 +300,21 @@ static __aicore__ inline bool IterateForKernelSplit(Intf* self)
     RecalcBaseUseMForKernelSplit<Intf>(self);
     // 不同的sub kernel当反向pad up不同时，HoIdx也不同
     UpdateHoIdxForKernelSplit<Intf>(self);
-    RecalcStepForKernelSplit<Intf>(self);
 
-    uint32_t tmpSingleCoreK = self->ctx.tiling_->group == 1 ?
-                                  self->ctx.tiling_->cout1 * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] :
-                                  self->ctx.tiling_->cout1G * self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
-    self->ctx.kIter_ = CeilDivision(tmpSingleCoreK, self->ctx.tiling_->baseK);
-    self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
-    self->ctx.kIterStepKaTail = (CeilDivision(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
-    self->ctx.kIterStepKbTail = (CeilDivision(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
-    self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
-    self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
-    self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
-    self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
-    self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
-    self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[self->ctx.splitIndex_] >> 8) & 255;
+    // 子kernel参数在Init时已预计算成查表，此处直接查表，避免热路径上的64bit除法
+    uint32_t splitIndex = self->ctx.splitIndex_;
+    self->ctx.curStepKa_ = self->ctx.stepKaLut_[splitIndex];
+    self->ctx.curStepKb_ = self->ctx.stepKbLut_[splitIndex];
+    self->ctx.kIter_ = self->ctx.kIterLut_[splitIndex];
+    self->ctx.tailK_ = self->ctx.tailKLut_[splitIndex];
+    self->ctx.kIterStepKaTail = self->ctx.kIterStepKaTailLut_[splitIndex];
+    self->ctx.kIterStepKbTail = self->ctx.kIterStepKbTailLut_[splitIndex];
+    self->ctx.stepKaTail = self->ctx.stepKaTailLut_[splitIndex];
+    self->ctx.stepKbTail = self->ctx.stepKbTailLut_[splitIndex];
+    self->ctx.load3d_.filterW = self->ctx.splitWkList_[splitIndex];
+    self->ctx.load3d_.filterH = self->ctx.splitHkList_[splitIndex];
+    self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[splitIndex] >> 8) & 255;
+    self->ctx.load3d_.filterSizeH = (self->ctx.splitHkList_[splitIndex] >> 8) & 255;
 
     return res;
 }

@@ -161,7 +161,7 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf* self, const Loca
         return;
     }
     constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
-    CalcCutInWIndex<Intf>(self, crossBlockNum);
+    // headWi_/midHi_/tailWi_ 已在外层M迭代(UpdateL1ComputeInfo/RecalcBaseUseMForKernelSplit)中计算好，此处直接复用
 
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fixPipeParams;
     SetFixPipeQuantVal<Intf>(self, fixPipeParams);
@@ -391,7 +391,7 @@ __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typename Intf
         constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
         // UB->GM 重排数据，交叉排列
         uint64_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
-        CalcCutInWIndex<Intf>(self, crossBlockNum);
+        // headWi_/midHi_/tailWi_ 已在外层M迭代中计算好，此处直接复用
         uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
         if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
                       std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
