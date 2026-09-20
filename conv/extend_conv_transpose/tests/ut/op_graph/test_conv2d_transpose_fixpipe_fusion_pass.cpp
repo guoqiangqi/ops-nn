@@ -103,6 +103,13 @@ struct SetM1DequantConfig : public NodeConfig {
         SetAttr("offset", offset);
         return *this;
     }
+
+    // store the offset attr as int64: GetOffsetAttr reads it through the int64 fallback
+    SetM1DequantConfig& WithInt64Offset(int64_t offset)
+    {
+        SetAttr("offset", offset);
+        return *this;
+    }
 };
 
 void RunPassAndCheck(GraphPtr& graph, Status expectRes, bool expectFused)
@@ -489,4 +496,35 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSucces
     EXPECT_EQ(outDtype, static_cast<int64_t>(DT_FLOAT16));
     float offset = 0.0f;
     EXPECT_NE(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+}
+
+// Test 21: setM1RequantOffsetInt64StorageSuccess - the original SetM1Dequant carries the offset
+// attr stored as int64, the pass reads it through the int64 fallback of GetOffsetAttr and the
+// rebuilt node gets the converted float offset
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetInt64StorageSuccess)
+{
+    TestGraph builder("setM1RequantOffsetInt64StorageSuccess");
+    PostCubeConfig fixPipeConfig = PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0();
+    fixPipeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant", "Relu"});
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddNode(SetM1DequantConfig::Basic("SetM1Dequant").WithInt64Offset(3), {0})
+                     .AddPostCube(fixPipeConfig, false)
+                     .Connect("Conv2DTranspose", 0, "FixPipe", 0)
+                     .Connect("SetM1Dequant", 0, "FixPipe",
+                              Conv2DTransposeFixpipeFusion::POST_CUBE_INPUT_QUANT_SCALE_0_INDEX)
+                     .SetOutput("FixPipe")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the rebuilt SetM1Dequant exists with the int8 dequantouttype and the int64 stored offset
+    // converted to the float value
+    GNode rebuiltSetM1;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
+    int64_t outDtype = 0;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("dequantouttype"), outDtype), GRAPH_SUCCESS);
+    EXPECT_EQ(outDtype, static_cast<int64_t>(DT_INT8));
+    float offset = 0.0f;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(offset, 3.0f);
 }
