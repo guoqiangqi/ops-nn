@@ -10,7 +10,7 @@
 
 /*!
  * \file max_pool3d_grad_ndhwc_small_kernel.h
- * \brief NDHWC Small Kernel 类声明（正向 Gather/BigC 路径，反向 Scatter 继承自 impl_scatter.h 的 backward base）
+ * \brief NDHWC Small Kernel 类声明（正向 Gather/BigC 路径，反向继承 ndhwc_big_kernel.h 的 BackwardBase）
  *
  *  UB 布局（per-W cAligned）: [n][d][h][w][cAligned]
  *  argmax 布局（dense）:      [n][d'][h'][w'][C]（d'/h'/w' 为重算数，见 backward base）
@@ -42,41 +42,41 @@ public:
     __aicore__ inline void Process();
 
     // 引入基类 protected 成员（dependent base 需显式引入后方可无限定访问）
-    using Base::tilingData_;
-    using Base::blockIdx_;
-    using Base::curCoreProcessNum_;
-    using Base::nAxisIndex_;
-    using Base::cAxisIndex_;
-    using Base::dAxisIndex_;
-    using Base::hAxisIndex_;
-    using Base::wAxisIndex_;
-    using Base::nOutputActual_;
-    using Base::cOutputActual_;
-    using Base::dOutputActual_;
-    using Base::hOutputActual_;
-    using Base::wOutputActual_;
-    using Base::cAxisGradOffset_;
-    using Base::dArgmaxActualStart_;
-    using Base::dArgmaxActualEnd_;
-    using Base::hArgmaxActualStart_;
-    using Base::hArgmaxActualEnd_;
-    using Base::wArgmaxActualStart_;
-    using Base::wArgmaxActualEnd_;
-    using Base::dArgmaxActual_;
-    using Base::hArgmaxActual_;
-    using Base::wArgmaxActual_;
-    using Base::cAligned_;
-    using Base::cDim_;
-    using Base::isPad_;
-    using Base::vlT2_;
-    using Base::argmaxBufferSize_;
     using Base::argmaxBuff_;
-    using Base::gradGm_;
-    using Base::yGm_;
-    using Base::gradQue_;
-    using Base::outputQue_;
+    using Base::argmaxBufferSize_;
     using Base::BLOCK_SIZE;
+    using Base::blockIdx_;
+    using Base::cAligned_;
+    using Base::cAxisGradOffset_;
+    using Base::cAxisIndex_;
+    using Base::cDim_;
+    using Base::cOutputActual_;
+    using Base::curCoreProcessNum_;
+    using Base::dArgmaxActual_;
+    using Base::dArgmaxActualEnd_;
+    using Base::dArgmaxActualStart_;
+    using Base::dAxisIndex_;
+    using Base::dOutputActual_;
+    using Base::gradGm_;
+    using Base::gradQue_;
+    using Base::hArgmaxActual_;
+    using Base::hArgmaxActualEnd_;
+    using Base::hArgmaxActualStart_;
+    using Base::hAxisIndex_;
+    using Base::hOutputActual_;
+    using Base::isPad_;
+    using Base::nAxisIndex_;
+    using Base::nOutputActual_;
+    using Base::outputQue_;
+    using Base::tilingData_;
     using Base::V_REG_SIZE;
+    using Base::vlT2_;
+    using Base::wArgmaxActual_;
+    using Base::wArgmaxActualEnd_;
+    using Base::wArgmaxActualStart_;
+    using Base::wAxisIndex_;
+    using Base::wOutputActual_;
+    using Base::yGm_;
 
 private:
     // 正向阶段方法
@@ -88,92 +88,75 @@ private:
     // 大C LoadAlign 路径（参照 MaxPoolSingleChannel + 2D BigC argmax）
     // curInD/curInH/curInW 为窗口在输入空间的起点（o*s - pad），argmax 为输入空间 DHW 线性索引
     __simd_callee__ inline void MaxPoolSingleChannelWithArgmax(
-        __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr,
-        uint16_t kD, uint16_t kH, uint16_t kW,
-        uint32_t depStride, uint32_t rowStride, uint32_t colStride,
-        uint16_t repeatElms,
-        int32_t curInD, int32_t curInH, int32_t curInW,
-        int32_t hInput, int32_t wInput,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
+        __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr, uint16_t kD, uint16_t kH, uint16_t kW, uint32_t depStride,
+        uint32_t rowStride, uint32_t colStride, uint16_t repeatElms, int32_t curInD, int32_t curInH, int32_t curInW,
+        int32_t hInput, int32_t wInput, uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
     // 大C 单输出位置：C 按 vl 分块（cLoop + tail 无条件执行）
-    __simd_vf__ inline void ProcessBigCPosition(
-        __ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr,
-        uint16_t cLoop, uint16_t tailNum, uint16_t vl,
-        uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
-        uint32_t depStride, uint32_t rowStride, uint32_t colStride,
-        int32_t curInD, int32_t curInH, int32_t curInW,
-        int32_t hInput, int32_t wInput,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
+    __simd_vf__ inline void ProcessBigCPosition(__ubuf__ INDEX_T* argmaxAddr, __ubuf__ T* srcAddr, uint16_t cLoop,
+                                                uint16_t tailNum, uint16_t vl, uint16_t dKernel, uint16_t hKernel,
+                                                uint16_t wKernel, uint32_t depStride, uint32_t rowStride,
+                                                uint32_t colStride, int32_t curInD, int32_t curInH, int32_t curInW,
+                                                int32_t hInput, int32_t wInput, uint32_t dDilation, uint32_t hDilation,
+                                                uint32_t wDilation);
     __aicore__ inline void BigCCompute(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
     // 四级 Gather 策略（正向）
-    __aicore__ inline void SingleRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-                                            int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void MultiRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-                                           int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void MultiDepGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-                                           int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void MultiNcGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-                                          int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx);
+    __aicore__ inline void SingleRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
+                                           int64_t hIdx, int64_t wIdx);
+    __aicore__ inline void MultiRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
+                                          int64_t hIdx, int64_t wIdx);
+    __aicore__ inline void MultiDepGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
+                                          int64_t hIdx, int64_t wIdx);
+    __aicore__ inline void MultiNcGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
+                                         int64_t hIdx, int64_t wIdx);
 
     // SIMD VF 核心向量计算（窗口偏移只用 UB 尺寸×dilation，pooling stride 烘在基础索引里）
     // colStride = cAligned, rowStride = wPad*cAligned, depStride = hPad*wPad*cAligned
     // wBaseStep = sW*cAligned, hBaseStep = sH*wPad*cAligned, dBaseStep = sD*hPad*wPad*cAligned,
     // ncBaseStep = dPad*hPad*wPad*cAligned
-    __simd_vf__ inline void ProcessWNDHWC(
-        __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-        uint16_t repeatElem, uint16_t cChunk, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
-        uint32_t colStride, uint32_t rowStride, uint32_t depStride, uint32_t wBaseStep,
-        int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sW,
-        int32_t hInput, int32_t wInput,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
+    __simd_vf__ inline void ProcessWNDHWC(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
+                                          uint16_t cChunk, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+                                          uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+                                          uint32_t wBaseStep, int32_t dOrigin, int32_t hOrigin, int32_t wOrigin,
+                                          int32_t sW, int32_t hInput, int32_t wInput, uint32_t dDilation,
+                                          uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
 
-    __simd_vf__ inline void ProcessWNDHWC2D(
-        __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-        uint16_t repeatElem, uint16_t cChunk, uint16_t wOut,
-        uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
-        uint32_t colStride, uint32_t rowStride, uint32_t depStride,
-        uint32_t wBaseStep, uint32_t hBaseStep,
-        int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sW, int32_t sH,
-        int32_t hInput, int32_t wInput,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
+    __simd_vf__ inline void ProcessWNDHWC2D(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
+                                            uint16_t cChunk, uint16_t wOut, uint16_t dKernel, uint16_t hKernel,
+                                            uint16_t wKernel, uint32_t colStride, uint32_t rowStride,
+                                            uint32_t depStride, uint32_t wBaseStep, uint32_t hBaseStep, int32_t dOrigin,
+                                            int32_t hOrigin, int32_t wOrigin, int32_t sW, int32_t sH, int32_t hInput,
+                                            int32_t wInput, uint32_t dDilation, uint32_t hDilation, uint32_t wDilation,
+                                            uint32_t isPad);
 
-    __simd_vf__ inline void ProcessWNDHWC3D(
-        __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-        uint16_t repeatElem, uint16_t cChunk, uint16_t wOut, uint16_t hOut,
-        uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
-        uint32_t colStride, uint32_t rowStride, uint32_t depStride,
-        uint32_t wBaseStep, uint32_t hBaseStep, uint32_t dBaseStep,
-        int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sD, int32_t sW, int32_t sH,
-        int32_t hInput, int32_t wInput,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
+    __simd_vf__ inline void ProcessWNDHWC3D(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
+                                            uint16_t cChunk, uint16_t wOut, uint16_t hOut, uint16_t dKernel,
+                                            uint16_t hKernel, uint16_t wKernel, uint32_t colStride, uint32_t rowStride,
+                                            uint32_t depStride, uint32_t wBaseStep, uint32_t hBaseStep,
+                                            uint32_t dBaseStep, int32_t dOrigin, int32_t hOrigin, int32_t wOrigin,
+                                            int32_t sD, int32_t sW, int32_t sH, int32_t hInput, int32_t wInput,
+                                            uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
 
-    __simd_vf__ inline void ProcessWNDHWC4D(
-        __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr,
-        uint16_t repeatElem, uint16_t cChunk, uint16_t wOut, uint16_t hOut, uint16_t dOut,
-        uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
-        uint32_t colStride, uint32_t rowStride, uint32_t depStride,
-        uint32_t wBaseStep, uint32_t hBaseStep, uint32_t dBaseStep, uint32_t ncBaseStep,
-        int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sD, int32_t sW, int32_t sH,
-        int32_t hInput, int32_t wInput,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
+    __simd_vf__ inline void ProcessWNDHWC4D(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
+                                            uint16_t cChunk, uint16_t wOut, uint16_t hOut, uint16_t dOut,
+                                            uint16_t dKernel, uint16_t hKernel, uint16_t wKernel, uint32_t colStride,
+                                            uint32_t rowStride, uint32_t depStride, uint32_t wBaseStep,
+                                            uint32_t hBaseStep, uint32_t dBaseStep, uint32_t ncBaseStep,
+                                            int32_t dOrigin, int32_t hOrigin, int32_t wOrigin, int32_t sD, int32_t sW,
+                                            int32_t sH, int32_t hInput, int32_t wInput, uint32_t dDilation,
+                                            uint32_t hDilation, uint32_t wDilation, uint32_t isPad);
 
     __simd_callee__ inline void ProcessWNDHWCKernel(
-        __ubuf__ T* xAddr, int32_t hOffset,
-        uint32_t colStride, uint32_t rowStride, uint32_t depStride,
-        Reg::RegTensor<int32_t>& indexReg,
-        uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
-        uint16_t repeatElem,
+        __ubuf__ T* xAddr, int32_t hOffset, uint32_t colStride, uint32_t rowStride, uint32_t depStride,
+        Reg::RegTensor<int32_t>& indexReg, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
         Reg::RegTensor<INDEX_T>& argmaxDStart, Reg::RegTensor<INDEX_T>& argmaxHStart,
-        Reg::RegTensor<INDEX_T>& argmaxWStart,
-        Reg::RegTensor<INDEX_T>& argmaxDRes, Reg::RegTensor<INDEX_T>& argmaxHRes,
-        Reg::RegTensor<INDEX_T>& argmaxWRes,
-        uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
+        Reg::RegTensor<INDEX_T>& argmaxWStart, Reg::RegTensor<INDEX_T>& argmaxDRes, Reg::RegTensor<INDEX_T>& argmaxHRes,
+        Reg::RegTensor<INDEX_T>& argmaxWRes, uint32_t dDilation, uint32_t hDilation, uint32_t wDilation);
 
-    __simd_callee__ inline void ComposeAndStoreArgmax(
-        Reg::RegTensor<INDEX_T>& argmaxDRes, Reg::RegTensor<INDEX_T>& argmaxHRes,
-        Reg::RegTensor<INDEX_T>& argmaxWRes,
-        __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
-        int32_t hInput, int32_t wInput, uint32_t isPad);
+    __simd_callee__ inline void ComposeAndStoreArgmax(Reg::RegTensor<INDEX_T>& argmaxDRes,
+                                                      Reg::RegTensor<INDEX_T>& argmaxHRes,
+                                                      Reg::RegTensor<INDEX_T>& argmaxWRes, __ubuf__ INDEX_T* argmaxAddr,
+                                                      uint16_t repeatElem, int32_t hInput, int32_t wInput,
+                                                      uint32_t isPad);
 
     // 调试打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
     __aicore__ inline void DebugPrintScalar(int64_t loopNum);
@@ -181,11 +164,10 @@ private:
 
     // pad 物化：-inf 填充 + 有效区行拷贝进 padded calc buffer
     __simd_vf__ inline void DupCalcNegInfVf(__ubuf__ T* calcAddr, uint64_t totalElems, uint32_t vl);
-    __simd_vf__ inline void CopyValidToCalcVf(
-        __ubuf__ T* calcAddr, __ubuf__ T* srcAddr,
-        uint32_t nActual, uint32_t dNoPad, uint32_t hNoPad, uint32_t wNoPadRowElems,
-        uint32_t dPad, uint32_t hPad, uint32_t wPadRowElems,
-        uint32_t leftElems, uint32_t front, uint32_t top, uint32_t vl);
+    __simd_vf__ inline void CopyValidToCalcVf(__ubuf__ T* calcAddr, __ubuf__ T* srcAddr, uint32_t nActual,
+                                              uint32_t dNoPad, uint32_t hNoPad, uint32_t wNoPadRowElems, uint32_t dPad,
+                                              uint32_t hPad, uint32_t wPadRowElems, uint32_t leftElems, uint32_t front,
+                                              uint32_t top, uint32_t vl);
 
     // Pipe
     TPipe pipe_;
@@ -210,17 +192,17 @@ private:
     __ubuf__ T* xForwardAddr_ = nullptr;
 
     // Input strides in elements (NDHWC: includes C)
-    int64_t inputStrideW_ = 0;   // = C
-    int64_t inputStrideH_ = 0;   // = wInput * C
-    int64_t inputStrideD_ = 0;   // = hInput * wInput * C
+    int64_t inputStrideW_ = 0; // = C
+    int64_t inputStrideH_ = 0; // = wInput * C
+    int64_t inputStrideD_ = 0; // = hInput * wInput * C
 
     // 正向阶段偏移
     int64_t forwardInputOffset_ = 0;
 
     // Gather/BigC 公共步长（UB 内，ForwardScalarCompute 缓存）
-    uint32_t ncBaseStep_ = 0;   // = dPad * hPad * wPad * cAligned
-    uint32_t dBaseStep_ = 0;    // = sD * hPad * wPad * cAligned
-    uint32_t hBaseStep_ = 0;    // = sH * wPad * cAligned
+    uint32_t ncBaseStep_ = 0; // = dPad * hPad * wPad * cAligned
+    uint32_t dBaseStep_ = 0;  // = sD * hPad * wPad * cAligned
+    uint32_t hBaseStep_ = 0;  // = sH * wPad * cAligned
 
     // Input padded sizes（期望/unclamped extent，锚点 = o0*s - pad）
     int64_t dInputActualPad_ = 0;
