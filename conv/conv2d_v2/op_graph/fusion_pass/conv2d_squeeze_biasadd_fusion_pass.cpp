@@ -17,7 +17,15 @@
 #include "version/ge-compiler_version.h"
 
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-#include "ge/fusion/graph_fuse_inspector_utils.h"
+namespace ge {
+namespace fusion {
+class GraphFuseInspectorUtils {
+public:
+    static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                             CustomPassContext& ctx) __attribute__((weak));
+};
+} // namespace fusion
+} // namespace ge
 #endif
 
 namespace Ops {
@@ -145,9 +153,11 @@ bool Conv2DSqueezeBiasaddFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNod
     FUSION_PASS_CHECK(RelinkEdges(*graph, matchNode) != SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Relink edges failed."), return false);
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(
-        ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) != SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
+    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr) {
+        FUSION_PASS_CHECK(
+            ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) != SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
+    }
 #endif
     return true;
 }

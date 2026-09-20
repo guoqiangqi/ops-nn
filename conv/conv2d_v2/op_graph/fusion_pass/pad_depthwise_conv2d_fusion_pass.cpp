@@ -16,7 +16,16 @@
 #include "version/ge-compiler_version.h"
 
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-#include "ge/fusion/graph_fuse_inspector_utils.h"
+namespace ge {
+namespace fusion {
+class GraphFuseInspectorUtils {
+public:
+    static bool CanFuse(const std::vector<GNode>& nodesBeforeFuse, AscendString& failedReason) __attribute__((weak));
+    static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                             CustomPassContext& ctx) __attribute__((weak));
+};
+} // namespace fusion
+} // namespace ge
 #endif
 
 namespace Ops {
@@ -293,9 +302,11 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
     std::vector<GNode> nodesBeforeFuse = {convNode, *padNode};
     AscendString failedReason;
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(!ge::fusion::GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason),
-                      OP_LOGD(convDescInfo.nodeNameStr, "CanFuse failed, reason: %s.", failedReason.GetString()),
-                      return false);
+    if (ge::fusion::GraphFuseInspectorUtils::CanFuse != nullptr) {
+        FUSION_PASS_CHECK(!ge::fusion::GraphFuseInspectorUtils::CanFuse(nodesBeforeFuse, failedReason),
+                          OP_LOGD(convDescInfo.nodeNameStr, "CanFuse failed, reason: %s.", failedReason.GetString()),
+                          return false);
+    }
 #endif
 
     FUSION_PASS_CHECK(convNode.UpdateInputDesc(CONV_FMAP_INPUT_INDEX, padXDesc) != GRAPH_SUCCESS,
@@ -315,9 +326,11 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
                       OP_LOGE(convDescInfo.nodeNameStr, "Set padding attr failed."), return false);
 
 #if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(
-        ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) != SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
+    if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr) {
+        FUSION_PASS_CHECK(
+            ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) != SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
+    }
 #endif
 
     auto remainingConsumers = padNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
