@@ -528,9 +528,9 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     if (flagInfo_.isASWT) {
         uint64_t totalM = shapeInfo_.ho * shapeInfo_.wo;
-        uint64_t mBlocks = ConvCeilDiv(totalM, tilingData_.get_hoL1());
+        uint64_t mBlocks = tilingData_.get_innerBatch() > 1 ? 1 : ConvCeilDiv(totalM, tilingData_.get_hoL1());
         uint64_t nBlocks = ConvCeilDiv(shapeInfo_.co, tilingData_.get_nBL1());
-        uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_singleCoreBatch());
+        uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
         context_->SetBlockDim(std::min<uint64_t>(batchBlocks * mBlocks * nBlocks, opInfo_->aicoreNum));
     } else if (flagInfo_.mSplitModeFlag) {
         context_->SetBlockDim(numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim);
@@ -544,36 +544,45 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
 void Conv2dBaseTiling::CalcASWTStrategy()
 {
     tilingData_.set_mWindows(0);
+    flagInfo_.isASWT = false;
     uint64_t usedCores = numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim;
-    bool l1FullLoad = GetFmpTilingVal() == FULLLOAD_AL1 && GetWeightTilingVal() == FULLLOAD_BL1;
+    bool a16w16 = (descInfo_.fMapDtype == ge::DT_FLOAT16 || descInfo_.fMapDtype == ge::DT_BF16) &&
+                  descInfo_.fMapDtype == descInfo_.weightDtype;
+    bool a8w8 = descInfo_.fMapDtype == ge::DT_INT8 && descInfo_.weightDtype == ge::DT_INT8;
+    bool a16w8 = descInfo_.fMapDtype == ge::DT_FLOAT16 && descInfo_.weightDtype == ge::DT_INT8;
+    bool supportedFormat = (descInfo_.fMapFormat == ge::FORMAT_NCHW || descInfo_.fMapFormat == ge::FORMAT_NHWC) &&
+                           (descInfo_.outFormat == ge::FORMAT_NCHW || descInfo_.outFormat == ge::FORMAT_NHWC) &&
+                           (descInfo_.weightFormat == ge::FORMAT_FRACTAL_Z ||
+                            descInfo_.weightFormat == ge::FORMAT_FRACTAL_Z_C04);
     bool supported = opInfo_->npuArch == NpuArch::DAV_3510 && flagInfo_.mSplitModeFlag &&
                      flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && attrInfo_.groups == 1 &&
-                     !flagInfo_.disContinuousFlag && GetSmallKernelVal() == CONV_NOT_SMALL_KERNEL && !l1FullLoad &&
-                     tilingData_.get_singleCoreBatch() != 0 && tilingData_.get_hoL1() != 0 &&
-                     tilingData_.get_nBL1() != 0 && usedCores < opInfo_->aicoreNum;
+                     !flagInfo_.disContinuousFlag && GetSmallKernelVal() == CONV_NOT_SMALL_KERNEL &&
+                     (a16w16 || a8w8 || a16w8) && supportedFormat && opInfo_->aicoreNum != 0 &&
+                     tilingData_.get_innerBatch() != 0 && tilingData_.get_hoL1() != 0 && tilingData_.get_nBL1() != 0;
     if (!supported) {
-        flagInfo_.isASWT = false;
         return;
     }
 
     uint64_t totalM = shapeInfo_.ho * shapeInfo_.wo;
-    uint64_t mBlocks = ConvCeilDiv(totalM, tilingData_.get_hoL1());
+    uint64_t mBlocks = tilingData_.get_innerBatch() > 1 ? 1 : ConvCeilDiv(totalM, tilingData_.get_hoL1());
     uint64_t nBlocks = ConvCeilDiv(shapeInfo_.co, tilingData_.get_nBL1());
-    uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_singleCoreBatch());
+    uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
     uint64_t totalBlocks = batchBlocks * mBlocks * nBlocks;
-    if (totalBlocks <= opInfo_->aicoreNum) {
-        flagInfo_.isASWT = false;
+    if (totalBlocks == 0) {
         return;
     }
 
-    uint64_t mWindows = ConvCeilDiv(opInfo_->aicoreNum, batchBlocks * nBlocks);
-    mWindows = std::min<uint64_t>(mBlocks, (mWindows + 1) / 2 * 2);
-    tilingData_.set_mWindows(static_cast<uint32_t>(std::max<uint64_t>(mWindows, 1)));
+    uint64_t mWindows = 2;
+    while (mWindows * mWindows < opInfo_->aicoreNum) {
+        mWindows += 2;
+    }
+    mWindows = std::min<uint64_t>(batchBlocks * mBlocks, mWindows);
+    tilingData_.set_mWindows(static_cast<uint32_t>(mWindows));
     flagInfo_.isASWT = true;
-    OP_LOGD(context_->GetNodeName(),
-            "ASWT enabled: singleCoreBatch[%lu], batchBlocks[%lu], mBlocks[%lu], nBlocks[%lu], mWindows[%lu], "
-            "usedCores[%lu], aicoreNum[%u].",
-            tilingData_.get_singleCoreBatch(), batchBlocks, mBlocks, nBlocks, mWindows, usedCores, opInfo_->aicoreNum);
+    OP_LOGI(context_->GetNodeName(),
+            "[ASWT] enabled, mWindows=%u, totalBlocks=%lu, usedCores=%lu, aicoreNum=%u, innerBatch=%u",
+            tilingData_.get_mWindows(), totalBlocks, usedCores, opInfo_->aicoreNum,
+            static_cast<uint32_t>(tilingData_.get_innerBatch()));
 }
 
 ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()

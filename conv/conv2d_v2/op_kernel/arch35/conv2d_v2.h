@@ -56,12 +56,14 @@ class Conv2dBase {
 public:
     __aicore__ inline Conv2dBase() {}
 
+    template <bool kASWTEligible = false>
     __aicore__ inline void RunConv2dKernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                            const Conv2DTilingData& convTilingData,
                                            const ExtendParams* extendParams = nullptr);
 
 protected:
     // Conv2d op kernel init intf
+    template <bool kASWTEligible>
     __aicore__ inline bool Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                             const ExtendParams* extendParams, const Conv2DTilingData& tilingData);
 
@@ -172,17 +174,26 @@ public:
 };
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+template <bool kASWTEligible>
 __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
                                   CONV_CFG>::RunConv2dKernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                                              const Conv2DTilingData& convTilingData,
                                                              const ExtendParams* extendParams)
 {
-    if (Conv2dKernelInit(x, filter, bias, y, extendParams, convTilingData)) {
-        Conv2dKernelImpl();
+    if (!Conv2dKernelInit<kASWTEligible>(x, filter, bias, y, extendParams, convTilingData)) {
+        return;
     }
+    if constexpr (kASWTEligible) {
+        if (unlikely(convTilingData.mWindows != 0)) {
+            Conv2dASWTKernelImpl();
+            return;
+        }
+    }
+    Conv2dKernelImpl();
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+template <bool kASWTEligible>
 __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
                                   CONV_CFG>::Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                                               const ExtendParams* extendParams,
@@ -194,7 +205,7 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
 
     conv.Init(convTilingData);
 
-    if constexpr (isMMode) {
+    if constexpr (kASWTEligible) {
         if (unlikely(convTilingData->mWindows != 0)) {
             xAddr = x;
             filterAddr = filter;
@@ -304,13 +315,6 @@ __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv2dKernelImpl()
 {
     if constexpr (isMMode) {
-        if (unlikely(convTilingData->mWindows != 0)) {
-            Conv2dASWTKernelImpl();
-            return;
-        }
-    }
-
-    if constexpr (isMMode) {
         if (unlikely(isNDimTail || isMDimTail || isBatchDimTail)) {
             conv.SetSingleOutputShape(singleCoreN, singleCoreM, singleCoreBatch);
         }
@@ -353,32 +357,38 @@ template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE
 __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::SetASWTTile(
     uint64_t taskIdx)
 {
-    uint64_t totalM = convTilingData->hout * convTilingData->wout;
+    uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
     uint64_t mTile = convTilingData->hoL1;
     uint64_t mBlocks = (totalM + mTile - 1) / mTile;
     uint64_t nTile = convTilingData->nBL1;
     uint64_t nBlocks = (convTilingData->cout + nTile - 1) / nTile;
-    uint64_t tasksPerBatchBlock = mBlocks * nBlocks;
-    uint64_t batchBlock = taskIdx / tasksPerBatchBlock;
-    uint64_t localTask = taskIdx % tasksPerBatchBlock;
+    uint64_t batchTile = convTilingData->innerBatch;
+    uint64_t batchMBlocks = batchTile > 1 ? (convTilingData->batch + batchTile - 1) / batchTile :
+                                            static_cast<uint64_t>(convTilingData->batch) * mBlocks;
     uint64_t windowSize = convTilingData->mWindows;
     uint64_t fullWindowTasks = windowSize * nBlocks;
-    uint64_t windowIdx = localTask / fullWindowTasks;
+    uint64_t windowIdx = taskIdx / fullWindowTasks;
     uint64_t windowMStart = windowIdx * windowSize;
-    uint64_t curWindowM = windowSize < mBlocks - windowMStart ? windowSize : mBlocks - windowMStart;
-    uint64_t taskInWindow = localTask - windowIdx * fullWindowTasks;
+    uint64_t curWindowM = windowSize < batchMBlocks - windowMStart ? windowSize : batchMBlocks - windowMStart;
+    uint64_t taskInWindow = taskIdx - windowIdx * fullWindowTasks;
     uint64_t nOrder = taskInWindow / curWindowM;
     uint64_t mOrder = taskInWindow % curWindowM;
     uint64_t nBlock = (windowIdx & 1) == 0 ? nOrder : nBlocks - 1 - nOrder;
-    uint64_t mBlock = windowMStart + mOrder;
+    uint64_t batchMBlock = windowMStart + mOrder;
 
-    // ASWT preserves the original batch chunk. innerBatch remains an internal Conv API iteration granularity.
-    uint64_t batchTile = convTilingData->singleCoreBatch;
-    batchIdxStart = batchBlock * batchTile;
-    uint64_t remainBatch = static_cast<uint64_t>(convTilingData->batch) - batchIdxStart;
-    singleCoreBatch = batchTile < remainBatch ? batchTile : remainBatch;
-    mIdxStart = mBlock * mTile;
-    singleCoreM = mTile < totalM - mIdxStart ? mTile : totalM - mIdxStart;
+    if constexpr (CONV_CFG::innerBatch != static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH)) {
+        // InnerBatch tiles contain complete output planes. Batch offsets are GM offsets, not M coordinates.
+        batchIdxStart = batchMBlock * batchTile;
+        uint64_t remainBatch = static_cast<uint64_t>(convTilingData->batch) - batchIdxStart;
+        singleCoreBatch = batchTile < remainBatch ? batchTile : remainBatch;
+        mIdxStart = 0;
+        singleCoreM = totalM;
+    } else {
+        batchIdxStart = batchMBlock / mBlocks;
+        singleCoreBatch = 1;
+        mIdxStart = (batchMBlock % mBlocks) * mTile;
+        singleCoreM = mTile < totalM - mIdxStart ? mTile : totalM - mIdxStart;
+    }
     nIdxStart = nBlock * nTile;
     uint64_t remainN = static_cast<uint64_t>(convTilingData->cout) - nIdxStart;
     singleCoreN = nTile < remainN ? nTile : remainN;
@@ -419,16 +429,17 @@ template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE
 __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv2dASWTKernelImpl()
 {
-    uint64_t totalM = convTilingData->hout * convTilingData->wout;
-    uint64_t mBlocks = (totalM + convTilingData->hoL1 - 1) / convTilingData->hoL1;
+    uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
+    uint64_t mBlocks = convTilingData->innerBatch > 1 ? 1 : (totalM + convTilingData->hoL1 - 1) / convTilingData->hoL1;
     uint64_t nBlocks = (convTilingData->cout + convTilingData->nBL1 - 1) / convTilingData->nBL1;
-    uint64_t batchBlocks = (convTilingData->batch + convTilingData->singleCoreBatch - 1) /
-                           convTilingData->singleCoreBatch;
+    uint64_t batchBlocks = (static_cast<uint64_t>(convTilingData->batch) + convTilingData->innerBatch - 1) /
+                           convTilingData->innerBatch;
     uint64_t totalTasks = batchBlocks * mBlocks * nBlocks;
     uint64_t blockNum = GetBlockNum();
     if ASCEND_IS_AIV {
         blockNum /= GetSubBlockNum();
     }
+    // Pack all valid window/N tiles before distributing them. Remainder cores and N tails need no idle groups.
     for (uint64_t taskIdx = convCommon.blockIdx; taskIdx < totalTasks; taskIdx += blockNum) {
         SetASWTTile(taskIdx);
         IterateSingleTile();
