@@ -154,6 +154,12 @@ tailCoreOutNum   = totalOut - formerCoreOutNum × (usedCoreNum - 1)
 | 形状/stride | `rank, axis, outStrides[8], xStrides[8], repeatAxisSize(M), totalRepeatSum(R), totalOutSize` |
 | 分核 | `usedCoreNum, formerCoreOutNum, tailCoreOutNum, threadNum`（threadNum=2048 恒定，仅作小M门控基准/扫描上限，kernel 各相位自行缩放） |
 | 扫描 | `isRepeatScalar, prefixInUb, ubPrefixN, prefixTileNum, prefixOffset, coreSumOffset, rowMapOffset` |
+
+> 2026-09-20 字段类型：小值字段（usedCoreNum/threadNum/rank/axis/repeatAxisSize/totalRepeatSum/
+> isRepeatScalar/prefixInUb/ubPrefixN/prefixTileNum）已由 int64 改 **uint32**——值域 ≤ INT32_MAX
+> 由门控保证，kernel 侧免窄化 cast；former/tailCoreOutNum/totalOutSize（key 302 可超 int32）、
+> workspace 偏移与 strides（视图跨度可超 int32）保持 int64。仅改非连续（SIMT）结构体，
+> Norm/Small 结构不动；host 侧 setter 单点补 cast（成员保持 int64 共用）。
 | workspace | `prefixOffset, rowMapOffset, partialsOffset`（userWs 内字节偏移，32B 对齐） |
 
 kernel 侧把两组 stride 装入两个具名 UB 缓冲（`TBuf<VECCALC>` + `DataSyncBarrier`，

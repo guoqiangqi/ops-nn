@@ -174,20 +174,17 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
 {
     using UDivT = SimtUDivT<IdxT>;
     UDivT batchEnd = static_cast<UDivT>(batchNum);
-    for (UDivT out = static_cast<UDivT>(coreOffset) + static_cast<UDivT>(threadIdx.x); out < batchEnd;
-         out += static_cast<UDivT>(blockDim.x)) {
+    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < batchEnd; out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
         for (uint32_t k = 0; k + 1 < rank; k++) {
             UDivT stride = outDiv[k];
             UDivT coord = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
             rem -= coord * stride;
-            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? static_cast<UDivT>(0) : static_cast<UDivT>(rowMap[coord])) :
-                                         coord;
+            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[coord])) : coord;
             srcOffset += srcIdx * xStrides[k];
         }
-        UDivT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? static_cast<UDivT>(0) : static_cast<UDivT>(rowMap[rem])) :
-                                            rem;
+        UDivT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[rem])) : rem;
         srcOffset += srcIdx * xStrides[rank - 1];
         yGm[out] = xGm[srcOffset];
     }
@@ -206,16 +203,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
 {
     using UDivT = SimtUDivT<IdxT>;
     UDivT batchEnd = static_cast<UDivT>(batchNum);
-    for (UDivT out = static_cast<UDivT>(coreOffset) + static_cast<UDivT>(threadIdx.x); out < batchEnd;
-         out += static_cast<UDivT>(blockDim.x)) {
+    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < batchEnd; out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
         if (rank == 1) {
-            srcOffset += (axisOne != 0 ? static_cast<UDivT>(0) : static_cast<UDivT>(rowMap[rem])) * xStrides[0];
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[rem])) * xStrides[0];
         } else {
             UDivT coord = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM], outDiv[2 * SIMT_MAX_DIM_NUM]);
             rem -= coord * outDiv[0];
-            srcOffset += (axisOne != 0 ? static_cast<UDivT>(0) : static_cast<UDivT>(rowMap[coord])) * xStrides[0];
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[coord])) * xStrides[0];
             for (uint32_t k = 1; k + 1 < rank; k++) {
                 UDivT stride = outDiv[k];
                 UDivT coord = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
@@ -241,7 +237,7 @@ __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t
                                                       __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset,
                                                       IdxT batchNum, uint32_t rank, uint32_t axis)
 {
-    if (threads <= SIMT_COPY_BOUND_LOW) {
+    if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
         if (axis == 0) {
             asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_COPY_BOUND_LOW>>(
                 dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axisOne);
@@ -249,12 +245,14 @@ __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t
             asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
                 dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axis, axisOne);
         }
-    } else if (axis == 0) {
-        asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-            dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axisOne);
     } else {
-        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-            dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axis, axisOne);
+        if (axis == 0) {
+            asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_THREAD_NUM_MAX>>(
+                dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axisOne);
+        } else {
+            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
+                dim3(threads), xGm, rowMap, yGm, outDiv, xStrides, coreOffset, batchNum, rank, axis, axisOne);
+        }
     }
 }
 template <typename T, typename U, typename IdxT>
@@ -303,8 +301,8 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
     prefixAddr_ = reinterpret_cast<__gm__ uint32_t*>(userWs + tilingData_.prefixOffset);
     rowMapAddr_ = reinterpret_cast<__gm__ int32_t*>(userWs + tilingData_.rowMapOffset);
 
-    rank_ = static_cast<uint32_t>(tilingData_.rank);
-    axis_ = static_cast<uint32_t>(tilingData_.axis);
+    rank_ = tilingData_.rank;
+    axis_ = tilingData_.axis;
 
     // tiling 预计算 strides 装入 UB; outDiv 缓冲 12 槽布局 [strides|magic|shift](UDivT 无符号域,
     // 坐标分解被除数恒非负), 魔数经 GetUintDivMagicAndShift 每核标量计算一次(仅 k+1<rank 参与除法)
@@ -335,12 +333,12 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
     }
     // 小M快速路径: prefix 冗余驻留 UB(prefix M+1 项 + groupSums W 项, W = threadNum/32 <= 64)
     if (tilingData_.prefixInUb != 0) {
-        uint32_t warpNum = (static_cast<uint32_t>(tilingData_.threadNum) + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-        uint32_t bufItems = static_cast<uint32_t>(tilingData_.ubPrefixN) + warpNum;
+        uint32_t warpNum = (tilingData_.threadNum + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
+        uint32_t bufItems = tilingData_.ubPrefixN + warpNum;
         pipe_.InitBuffer(prefixUbBuf_, bufItems * sizeof(uint32_t));
         LocalTensor<uint32_t> ubLocal = prefixUbBuf_.Get<uint32_t>();
         prefixUbAddr_ = (__ubuf__ uint32_t*)(ubLocal.GetPhyAddr());
-        groupSumsAddr_ = prefixUbAddr_ + static_cast<uint32_t>(tilingData_.ubPrefixN);
+        groupSumsAddr_ = prefixUbAddr_ + tilingData_.ubPrefixN;
     } else {
         // 大M路径: SIMD 前缀和相位缓冲(repeats 双缓冲 + VECOUT tile + coreSum 暂存)
         cumSum_.Init((__gm__ U*)(repeatsGm_.GetPhyAddr()), reinterpret_cast<__gm__ int32_t*>(prefixAddr_),
@@ -355,10 +353,10 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
         return;
     }
     uint32_t coreIdx = static_cast<uint32_t>(GetBlockIdx());
-    uint32_t coreNum = static_cast<uint32_t>(tilingData_.usedCoreNum);
-    uint32_t repeatAxisSize = static_cast<uint32_t>(tilingData_.repeatAxisSize);
-    uint32_t totalRepeatSum = static_cast<uint32_t>(tilingData_.totalRepeatSum);
-    uint32_t isRepeatScalar = static_cast<uint32_t>(tilingData_.isRepeatScalar);
+    uint32_t coreNum = tilingData_.usedCoreNum;
+    uint32_t repeatAxisSize = tilingData_.repeatAxisSize;
+    uint32_t totalRepeatSum = tilingData_.totalRepeatSum;
+    uint32_t isRepeatScalar = tilingData_.isRepeatScalar;
     __gm__ U* repeatsAddr = (__gm__ U*)(repeatsGm_.GetPhyAddr()); // 小M快速路径直读 repeats
     bool active = coreIdx < coreNum;
 
@@ -398,9 +396,9 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
             uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
             __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
             __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-            RepeatInterleaveLaunchCopyMain<T, IdxT>(static_cast<uint32_t>(repeatAxisSize == 1), copyThreads, xAddr,
-                                                    rowMapAddr_, yAddr, outDivUb_, xStridesUb_, outBase_,
-                                                    outBase_ + coreOutNum, rank_, axis_);
+            RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, rowMapAddr_, yAddr,
+                                                    outDivUb_, xStridesUb_, outBase_, outBase_ + coreOutNum, rank_,
+                                                    axis_);
         }
     }
 }

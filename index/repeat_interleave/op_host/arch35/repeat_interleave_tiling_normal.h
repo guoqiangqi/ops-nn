@@ -59,19 +59,22 @@ constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY = 301;
 constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY_INT64 = 302;
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataSimt)
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+// 小值字段 uint32(值域 ≤ INT32_MAX 由 tiling 门控保证): kernel 侧免窄化 cast;
+// former/tailCoreOutNum/totalOutSize(key 302 可超 int32)、workspace 偏移与 strides(视图跨度
+// 可超 int32)保持 int64
+TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, formerCoreOutNum);
 TILING_DATA_FIELD_DEF(int64_t, tailCoreOutNum);
-TILING_DATA_FIELD_DEF(int64_t, threadNum);
-TILING_DATA_FIELD_DEF(int64_t, rank);
-TILING_DATA_FIELD_DEF(int64_t, axis);
-TILING_DATA_FIELD_DEF(int64_t, repeatAxisSize);
-TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
+TILING_DATA_FIELD_DEF(uint32_t, threadNum);
+TILING_DATA_FIELD_DEF(uint32_t, rank);
+TILING_DATA_FIELD_DEF(uint32_t, axis);
+TILING_DATA_FIELD_DEF(uint32_t, repeatAxisSize);
+TILING_DATA_FIELD_DEF(uint32_t, totalRepeatSum);
 TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
-TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
-TILING_DATA_FIELD_DEF(int64_t, prefixInUb);
-TILING_DATA_FIELD_DEF(int64_t, ubPrefixN);
-TILING_DATA_FIELD_DEF(int64_t, prefixTileNum);
+TILING_DATA_FIELD_DEF(uint32_t, isRepeatScalar);
+TILING_DATA_FIELD_DEF(uint32_t, prefixInUb);
+TILING_DATA_FIELD_DEF(uint32_t, ubPrefixN);
+TILING_DATA_FIELD_DEF(uint32_t, prefixTileNum);
 TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
 TILING_DATA_FIELD_DEF(int64_t, coreSumOffset);
 TILING_DATA_FIELD_DEF(int64_t, rowMapOffset);
