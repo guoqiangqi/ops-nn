@@ -277,8 +277,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       <td>传入的x1、x2、out、x1Scale、x2Scale、permX1、permX2、permY是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x1、x2、x1Scale、x2Scale或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
