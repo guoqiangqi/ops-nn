@@ -1098,6 +1098,20 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, uint32_t blockBas
 /* Vector half.
  * ⚠ hidReal: the GM tensors h_prev/cs_prev keep the REAL H, so their seed reads and the co
  */
+/* Scoped per-line write-back: makes JUST-WRITTEN WS rows GM-resident so later
+ * readers cannot lose them to an L2 dirty-line drop (measured repeatedly: rows
+ * verified correct at the write site, stale/garbage at the read site -- seeds,
+ * carries, and the store's first gate-blocks all showed it). */
+template <typename DT>
+__aicore__ inline void CleanWsLines(const AscendC::GlobalTensor<DT>& gm,
+                                    uint64_t elemStart, uint32_t elems) {
+    const uint64_t bytes = static_cast<uint64_t>(elems) * sizeof(DT);
+    for (uint64_t off = 0; off < bytes; off += 32) {
+        AscendC::DataCacheCleanAndInvalid<DT, AscendC::CacheLine::SINGLE_CACHE_LINE>(
+            gm[elemStart + off / sizeof(DT)]);
+    }
+}
+
 template <typename T>
 __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBase,
                                   AscendC::GlobalTensor<float> igGM,
@@ -1433,6 +1447,10 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Cast(t1, tBufT, AscendC::RoundMode::CAST_NONE, work);
             AscendC::PipeBarrier<PIPE_ALL>();
+            /* PARADIGM RULE 5: producer cleans the GM carry planes it wrote this
+             * round BEFORE the next round's VecSignalCube (the flag does no flush). */
+            CleanWsLines<T>(hAllGM, oOff, work);
+            CleanWsLines<float>(cAllGM, oOff, work);
             AscendC::Sub(t1, hh, t1, work);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Cast(tBufT, t1, AscendC::RoundMode::CAST_RINT, work);
@@ -1548,20 +1566,6 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
 }
 
 /* Slab vector half. */
-/* Scoped per-line write-back: makes JUST-WRITTEN WS rows GM-resident so later
- * readers cannot lose them to an L2 dirty-line drop (measured repeatedly: rows
- * verified correct at the write site, stale/garbage at the read site -- seeds,
- * carries, and the store's first gate-blocks all showed it). */
-template <typename DT>
-__aicore__ inline void CleanWsLines(const AscendC::GlobalTensor<DT>& gm,
-                                    uint64_t elemStart, uint32_t elems) {
-    const uint64_t bytes = static_cast<uint64_t>(elems) * sizeof(DT);
-    for (uint64_t off = 0; off < bytes; off += 32) {
-        AscendC::DataCacheCleanAndInvalid<DT, AscendC::CacheLine::SINGLE_CACHE_LINE>(
-            gm[elemStart + off / sizeof(DT)]);
-    }
-}
-
 template <typename T>
 __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t blockBase,
                                       AscendC::GlobalTensor<float> igGM,
@@ -2113,9 +2117,19 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
 
             if (ns == nSlabs - 1) {
                 /* LAST slab of the timestep: h_t is fully stored in hAll (every slab
-                 * wrote its column window above) -- the cube's next-round A reads are
-                 * GM, so there is no L1 feedback anymore, only the release signal
-                 * (PIPE_MTE3: ordered after the stores). */
+                 * wrote its column window above). PARADIGM RULE 5: the flag itself
+                 * does no flushing -- the PRODUCER (this AIV) must clean the GM
+                 * buffer it wrote BEFORE signalling, or the cube's next-round A-tile
+                 * reads see stale L2. Flush this round's hAll/cAll rows now. */
+                for (uint32_t r = 0; r < stripe.count; ++r) {
+                    CleanWsLines<T>(hAllGM,
+                                    oOff + static_cast<uint64_t>(r) * L.hid, L.hid);
+                }
+                for (uint32_t r = 0; r < stripe.count; ++r) {
+                    CleanWsLines<float>(cAllGM,
+                                        oOff + static_cast<uint64_t>(r) * L.hid,
+                                        L.hid);
+                }
                 if (t != L.steps - 1) {
                     sh::VecSignalCube();
                 }
