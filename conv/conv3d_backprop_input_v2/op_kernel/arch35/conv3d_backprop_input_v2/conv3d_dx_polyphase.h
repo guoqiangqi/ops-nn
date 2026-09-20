@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-#include "../conv3d_backprop_input_v2/conv3d_dx_safe_math.h"
+#include "conv3d_dx_safe_math.h"
 
 #define CONV3D_DX_POLYPHASE_LOAD_B2 4
 #define CONV3D_DX_POLYPHASE_KERNEL_SPLIT 0
@@ -1854,7 +1854,7 @@ private:
         DrainAicProtocol();
     }
     // Data ingress, format conversion and output movement.
-#include "conv3d_dx_polyphase_func.h"
+#include "../convolution_3d_backprop/conv3d_dx_polyphase_func.h"
 };
 
 } // namespace AscendC

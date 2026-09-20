@@ -20,7 +20,7 @@
 #include "conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
 #define CONV3D_DX_POLYPHASE_KERNEL
-#include "convolution_3d_backprop/conv3d_dx_polyphase.h"
+#include "conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
 #undef CONV3D_DX_POLYPHASE_KERNEL
 
 using namespace AscendC;

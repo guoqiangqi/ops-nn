@@ -16,10 +16,10 @@
 #define CONV3D_TRANSPOSE_V2_ARCH35_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-#if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_dx_polyphase.h")
-#include "../../conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_dx_polyphase.h"
+#if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h")
+#include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
 #else
-#include "../conv3d_backprop_input_v2/arch35/convolution_3d_backprop/conv3d_dx_polyphase.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
 #endif
 
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
