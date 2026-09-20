@@ -31,7 +31,7 @@ using namespace SwigluGroupQuantBackwardOp;
         RESTORE_MX_OVERFLOW_MODE();                                                                         \
     } while (0)
 
-template <uint64_t mode = TPL_MODE_BLOCK, uint64_t quantMode = TPL_MX_MODE,
+template <uint64_t mode = TPL_MODE_ROTATE, uint64_t quantMode = TPL_MX_MODE,
           uint64_t hasGroupIndex = TPL_NO_GROUP_INDEX, uint64_t hasWeight = TPL_NO_WEIGHT,
           uint64_t weightDtype = TPL_WEIGHT_FP16,
           uint64_t hasClampLimit = TPL_NO_CLAMP>
