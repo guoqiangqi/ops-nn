@@ -35,12 +35,12 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP4;
         apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
-        CalL1Tiling();
+        ApplyMxL1Tiling();
     } else if (IsMxFp8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
         apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
-        CalL1Tiling();
+        ApplyMxL1Tiling();
     } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
         CalL1Tiling();
@@ -90,6 +90,42 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE :
                                                   TQBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyMxL1Tiling()
+{
+    TqbmmMxL1Params params;
+    params.mSize = args_.mValue;
+    params.kSize = args_.kValue;
+    params.baseM = runInfo_.baseM;
+    params.baseN = runInfo_.baseN;
+    params.baseK = runInfo_.baseK;
+    params.aDtype = args_.aType;
+    params.bDtype = args_.bType;
+    params.scaleDtype = context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType();
+    params.perTokenScaleDtype = context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType();
+    params.biasDtype = args_.biasType;
+    params.cDtype = context_->GetOutputDesc(0)->GetDataType();
+    params.hasBias = args_.hasBias;
+    params.transB = args_.isBTrans;
+    params.l1Size = compileInfo_.l1Size;
+    params.l0CSize = compileInfo_.l0CSize;
+
+    const TqbmmMxL1Result res = CalcTqbmmMxL1Tiling(params);
+    runInfo_.baseM = res.baseM;
+    runInfo_.singleCoreM = res.baseM;
+    runInfo_.stepKa = res.stepKa;
+    runInfo_.stepKb = res.stepKb;
+    runInfo_.depthA1 = res.depthA1;
+    runInfo_.depthB1 = res.depthB1;
+    runInfo_.dbL0C = res.dbL0C;
+    runInfo_.l1BufferNum = res.nBufferNum;
+    scaleKL1_ = static_cast<uint32_t>(res.scaleKL1);
+    const uint64_t kL1 = static_cast<uint64_t>(res.stepKa) * runInfo_.baseK;
+    const uint64_t scaleFactor = kL1 == 0UL ? SCALER_FACTOR_MIN : res.scaleKL1 / kL1;
+    scaleFactorA_ = static_cast<uint32_t>(std::min(scaleFactor, static_cast<uint64_t>(SCALER_FACTOR_MAX)));
+    scaleFactorB_ = scaleFactorA_;
+    isMxL1Tiled_ = true;
 }
 
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
@@ -265,6 +301,10 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
         }
     }
     tilingData.batchSplitFactor = batchSplitFactor_;
+    if (isMxL1Tiled_) {
+        // tqbmm 无 streamk 模板，MX 借用空闲的 kTailCnt 承载全 K scale 预载窗口；0 表示随 kL1 窗口重载
+        tilingData.matMulTilingData.kTailCnt = scaleKL1_;
+    }
     return ret;
 }
 

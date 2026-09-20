@@ -15,6 +15,7 @@
 
 #pragma once
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
+#include "transpose_quant_batch_mat_mul_mx_l1_tiling.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key_public.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 
@@ -41,6 +42,7 @@ protected:
 
     std::vector<size_t> GetWorkspaceSize() const override;
     void CalL1Tiling();
+    void ApplyMxL1Tiling();
     void CalStepKs();
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
     void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
@@ -55,7 +57,9 @@ private:
     uint32_t batchSplitFactor_ = 1;
     uint32_t scaleFactorA_ = 1;
     uint32_t scaleFactorB_ = 1;
+    uint32_t scaleKL1_ = 0;
     bool isMXFP4_ = false;
+    bool isMxL1Tiled_ = false;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
