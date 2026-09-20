@@ -102,6 +102,122 @@ static __aicore__ inline uint32_t DivCeilHkWk(Intf* self, uint32_t a)
     }
 }
 
+// K循环scalar外提：统一获取当前hkwk除数（与DivHkWk内部一致）
+template <class Intf>
+static __aicore__ inline uint32_t GetHkWkDivisor(Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
+        return self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+    }
+    return self->ctx.singleShapeHWk_;
+}
+
+// K循环scalar外提：预计算单轮K循环的常量（商步进/余数步进/正常与尾块窗口的cout覆盖数）。
+// 契约：kIter_/tailK_/stepKaTail_/stepKbTail_/curStepKa_/curStepKb_/splitIndex_/splitHkWkList_ 任一变化后必须调用
+// （挂钩点：InitStepKParams / UpdateSplitKTail / IterateForKernelSplit / SetSingleShapeParams）。
+template <class Intf>
+static __aicore__ inline void UpdateKLoopCachedConsts(Intf* self)
+{
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    const uint32_t divisor = GetHkWkDivisor<Intf>(self);
+    self->ctx.kDivisor_ = divisor;
+
+    const uint64_t stepKaK = static_cast<uint64_t>(self->ctx.curStepKa_) * baseK;
+    const uint64_t stepKbK = static_cast<uint64_t>(self->ctx.curStepKb_) * baseK;
+    const uint64_t tailWinKaK = static_cast<uint64_t>(self->ctx.stepKaTail - 1) * baseK + self->ctx.tailK_;
+    const uint64_t tailWinKbK = static_cast<uint64_t>(self->ctx.stepKbTail - 1) * baseK + self->ctx.tailK_;
+    if (divisor > 1) {
+        self->ctx.a1QuotStep_ = static_cast<uint32_t>(stepKaK / divisor);
+        self->ctx.a1RemStep_ = static_cast<uint32_t>(stepKaK % divisor);
+        self->ctx.b1QuotStep_ = static_cast<uint32_t>(stepKbK / divisor);
+        self->ctx.b1RemStep_ = static_cast<uint32_t>(stepKbK % divisor);
+        self->ctx.a1WinSizeTail_ = static_cast<uint32_t>(tailWinKaK / divisor);
+        self->ctx.b1WinSizeTail_ = static_cast<uint32_t>(tailWinKbK / divisor);
+    } else {
+        // 除数为1时商即原值（与DivHkWk的>1保护语义一致），余数恒为0
+        self->ctx.a1QuotStep_ = static_cast<uint32_t>(stepKaK);
+        self->ctx.a1RemStep_ = 0;
+        self->ctx.b1QuotStep_ = static_cast<uint32_t>(stepKbK);
+        self->ctx.b1RemStep_ = 0;
+        self->ctx.a1WinSizeTail_ = static_cast<uint32_t>(tailWinKaK);
+        self->ctx.b1WinSizeTail_ = static_cast<uint32_t>(tailWinKbK);
+    }
+    self->ctx.a1WinSizeNormal_ = self->ctx.a1QuotStep_;
+    self->ctx.b1WinSizeNormal_ = self->ctx.b1QuotStep_;
+    self->ctx.kLoopConstsValid_ = true;
+}
+
+// K循环scalar外提：每轮ComputeForKIter入口重置增量状态（加载kIdx序列每轮从0重新开始）
+template <class Intf>
+static __aicore__ inline void ResetKLoopIncState(Intf* self)
+{
+    if (unlikely(!self->ctx.kLoopConstsValid_)) {
+        UpdateKLoopCachedConsts<Intf>(self);
+    }
+    self->ctx.a1IncStateValid_ = false;
+    self->ctx.b1IncStateValid_ = false;
+}
+
+// K循环scalar外提：A1加载序列的curCoutIdx增量求取，语义等价于DivHkWk(kIdx * baseK)。
+// A1加载只发生在kIdx = 0, curStepKa_, 2*curStepKa_, ... 上（步长恒定），商按固定步进推进；
+// 同一kIdx重复查询幂等；步长异常时回退直接除法保证正确性。
+template <class Intf>
+static __aicore__ inline uint32_t AdvanceA1CoutIdx(Intf* self, uint64_t kIdx)
+{
+    if (unlikely(self->ctx.a1IncStateValid_ && kIdx == self->ctx.a1PrevLoadKIdx_)) {
+        return self->ctx.a1CoutQuot_;
+    }
+    if (likely(self->ctx.a1IncStateValid_ && kIdx == self->ctx.a1PrevLoadKIdx_ + self->ctx.curStepKa_)) {
+        self->ctx.a1CoutQuot_ += self->ctx.a1QuotStep_;
+        self->ctx.a1CoutRem_ += self->ctx.a1RemStep_;
+        if (self->ctx.a1CoutRem_ >= self->ctx.kDivisor_) {
+            self->ctx.a1CoutRem_ -= self->ctx.kDivisor_;
+            ++self->ctx.a1CoutQuot_;
+        }
+    } else {
+        const uint64_t kVal = kIdx * self->ctx.tiling_->baseK;
+        if (self->ctx.kDivisor_ > 1) {
+            self->ctx.a1CoutQuot_ = static_cast<uint32_t>(kVal / self->ctx.kDivisor_);
+            self->ctx.a1CoutRem_ = static_cast<uint32_t>(kVal % self->ctx.kDivisor_);
+        } else {
+            self->ctx.a1CoutQuot_ = static_cast<uint32_t>(kVal);
+            self->ctx.a1CoutRem_ = 0;
+        }
+        self->ctx.a1IncStateValid_ = true;
+    }
+    self->ctx.a1PrevLoadKIdx_ = kIdx;
+    return self->ctx.a1CoutQuot_;
+}
+
+// K循环scalar外提：B1加载序列的curCoutIdx增量求取，语义等价于kIdx*baseK/hkwk（KS分支）或DivHkWk(kIdx*baseK)
+template <class Intf>
+static __aicore__ inline uint32_t AdvanceB1CoutIdx(Intf* self, uint64_t kIdx)
+{
+    if (unlikely(self->ctx.b1IncStateValid_ && kIdx == self->ctx.b1PrevLoadKIdx_)) {
+        return self->ctx.b1CoutQuot_;
+    }
+    if (likely(self->ctx.b1IncStateValid_ && kIdx == self->ctx.b1PrevLoadKIdx_ + self->ctx.curStepKb_)) {
+        self->ctx.b1CoutQuot_ += self->ctx.b1QuotStep_;
+        self->ctx.b1CoutRem_ += self->ctx.b1RemStep_;
+        if (self->ctx.b1CoutRem_ >= self->ctx.kDivisor_) {
+            self->ctx.b1CoutRem_ -= self->ctx.kDivisor_;
+            ++self->ctx.b1CoutQuot_;
+        }
+    } else {
+        const uint64_t kVal = kIdx * self->ctx.tiling_->baseK;
+        if (self->ctx.kDivisor_ > 1) {
+            self->ctx.b1CoutQuot_ = static_cast<uint32_t>(kVal / self->ctx.kDivisor_);
+            self->ctx.b1CoutRem_ = static_cast<uint32_t>(kVal % self->ctx.kDivisor_);
+        } else {
+            self->ctx.b1CoutQuot_ = static_cast<uint32_t>(kVal);
+            self->ctx.b1CoutRem_ = 0;
+        }
+        self->ctx.b1IncStateValid_ = true;
+    }
+    self->ctx.b1PrevLoadKIdx_ = kIdx;
+    return self->ctx.b1CoutQuot_;
+}
+
 template <class DType>
 static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
 {

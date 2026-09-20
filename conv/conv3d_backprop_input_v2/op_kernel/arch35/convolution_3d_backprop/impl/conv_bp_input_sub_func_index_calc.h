@@ -40,20 +40,10 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf* self, uint64_t kIdx, uint32_
         }
     }
 
-    // 考虑到Preload的场景，L1的载入量要根据传入的KIdx确定，不能使用全局变量
-    uint32_t kbL1Size = 0;
-    if (unlikely(kIdx >= self->ctx.kIterStepKbTail)) {
-        kbL1Size = (self->ctx.stepKbTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
-    } else {
-        kbL1Size = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
-    }
-
-    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        curCoutIdx = kIdx * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[self->ctx.splitIndex_];
-    } else {
-        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
-    }
-    curCoutSize = DivHkWk<Intf>(self, kbL1Size);
+    // K循环scalar外提：curCoutIdx按固定步长增量推进（原为每次加载2次整数除法），窗口cout数取预计算值
+    curCoutIdx = AdvanceB1CoutIdx<Intf>(self, kIdx);
+    curCoutSize = unlikely(kIdx >= self->ctx.kIterStepKbTail) ? self->ctx.b1WinSizeTail_ :
+                                                                self->ctx.b1WinSizeNormal_;
 
     uint32_t curCoutRemain = self->ctx.singleShapeCout_ - curCoutIdx;
     curCoutSize = curCoutSize < curCoutRemain ? curCoutSize : curCoutRemain;

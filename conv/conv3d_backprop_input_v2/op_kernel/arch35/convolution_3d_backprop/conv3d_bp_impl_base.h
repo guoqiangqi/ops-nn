@@ -226,6 +226,27 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
+        // K循环scalar外提：kIdx*baseK/hkwk 的增量商余状态，替代每次加载的整数除法
+        DEFINE_STUCT_FIELD(uint32_t, a1CoutQuot_);
+        DEFINE_STUCT_FIELD(uint32_t, a1CoutRem_);
+        DEFINE_STUCT_FIELD(uint64_t, a1PrevLoadKIdx_);
+        DEFINE_STUCT_FIELD(bool, a1IncStateValid_);
+        DEFINE_STUCT_FIELD(uint32_t, b1CoutQuot_);
+        DEFINE_STUCT_FIELD(uint32_t, b1CoutRem_);
+        DEFINE_STUCT_FIELD(uint64_t, b1PrevLoadKIdx_);
+        DEFINE_STUCT_FIELD(bool, b1IncStateValid_);
+        // K循环预计算常量（K参数变化时由UpdateKLoopCachedConsts刷新，见utils）
+        DEFINE_STUCT_FIELD(uint32_t, kDivisor_);
+        DEFINE_STUCT_FIELD(uint32_t, a1QuotStep_);
+        DEFINE_STUCT_FIELD(uint32_t, a1RemStep_);
+        DEFINE_STUCT_FIELD(uint32_t, a1WinSizeNormal_);
+        DEFINE_STUCT_FIELD(uint32_t, a1WinSizeTail_);
+        DEFINE_STUCT_FIELD(uint32_t, b1QuotStep_);
+        DEFINE_STUCT_FIELD(uint32_t, b1RemStep_);
+        DEFINE_STUCT_FIELD(uint32_t, b1WinSizeNormal_);
+        DEFINE_STUCT_FIELD(uint32_t, b1WinSizeTail_);
+        DEFINE_STUCT_FIELD(uint32_t, b1CurL1Cout_);
+        DEFINE_STUCT_FIELD(bool, kLoopConstsValid_);
 #endif
     };
 };

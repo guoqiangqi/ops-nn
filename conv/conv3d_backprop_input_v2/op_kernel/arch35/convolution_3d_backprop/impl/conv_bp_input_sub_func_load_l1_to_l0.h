@@ -288,15 +288,32 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
     } else {
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB;
-        uint32_t curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tiling_->c0BitsB;
+        uint32_t curL1Cout = self->ctx.b1CurL1Cout_; // 预计算值，由UpdateL1KParams随curLoadKbl1_同步维护
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
+        // K循环scalar外提：idxC1out = iRev / hkwk 与 srcB1Offset 按单位步长增量推进，
+        // 消除内层循环的除法与重复乘法（offset(q,r) = base + q*B + (S-1 + q*S - r)*L，
+        // iRev+1 不进位时 delta = -L，进位时 delta = B + (S-1)*L）
+        uint32_t hkwk = GetHkWkDivisor<Intf>(self);
+        uint32_t idxC1out = kBlockC0Num;
+        uint32_t rem = 0;
+        if (hkwk > 1) {
+            idxC1out = kBlockC0Num / hkwk;
+            rem = kBlockC0Num - idxC1out * hkwk;
+        }
+        uint32_t srcOffset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
+                             (hkwk - 1 + idxC1out * hkwk - kBlockC0Num) * curL1Cout;
         for (uint32_t i = 0; i < curKRepeat; i++) {
-            uint32_t iRev = kBlockC0Num + i;
-            uint32_t idxC1out = DivHkWk<Intf>(self, iRev);
-            srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
-                          (self->ctx.singleShapeHWk_ - 1 + idxC1out * self->ctx.singleShapeHWk_ - iRev) * curL1Cout;
+            srcB1Offset = srcOffset;
             LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
             dstB2Offset += self->ctx.dstB2Stride_;
+            ++rem;
+            if (rem >= hkwk) {
+                rem = 0;
+                ++idxC1out;
+                srcOffset += blockSize + (hkwk - 1) * curL1Cout;
+            } else {
+                srcOffset -= curL1Cout;
+            }
         }
     }
 }

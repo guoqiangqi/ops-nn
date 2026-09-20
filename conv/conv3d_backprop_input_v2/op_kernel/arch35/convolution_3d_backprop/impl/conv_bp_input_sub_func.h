@@ -105,6 +105,8 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
             self->ctx.mmad_.k = self->ctx.tailK_;
         }
         self->ctx.curLoadKbl1_ = self->ctx.tailK_;
+        // K循环scalar外提：kIter_==1 时窗口即尾块窗口（stepKaTail/stepKbTail 均为 kIter_）
+        self->ctx.b1CurL1Cout_ = self->ctx.b1WinSizeTail_ << self->ctx.tiling_->c0BitsB;
         curStepKa = self->ctx.stepKaTail;
         curStepKb = self->ctx.stepKbTail;
         return;
@@ -112,6 +114,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 
     if (unlikely(kIdx == 0)) {
         self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
+        self->ctx.b1CurL1Cout_ = self->ctx.b1WinSizeNormal_ << self->ctx.tiling_->c0BitsB;
         self->ctx.baseUseK_ = self->ctx.tiling_->baseK;
         self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
         self->ctx.mmad_.k = self->ctx.tiling_->baseK;
@@ -134,6 +137,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
     if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
         self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+        self->ctx.b1CurL1Cout_ = self->ctx.b1WinSizeTail_ << self->ctx.tiling_->c0BitsB;
     }
 }
 

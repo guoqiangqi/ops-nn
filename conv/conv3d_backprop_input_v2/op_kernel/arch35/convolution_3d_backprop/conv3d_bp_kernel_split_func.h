@@ -278,6 +278,7 @@ static __aicore__ inline bool IterateForKernelSplit(Intf* self)
     self->ctx.kIterStepKbTail = (CeilDivision(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
     self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
+    UpdateKLoopCachedConsts<Intf>(self); // K参数已变化，刷新K循环预计算常量
     self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
     self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];
     self->ctx.load3d_.filterSizeW = (self->ctx.splitWkList_[self->ctx.splitIndex_] >> 8) & 255;
@@ -308,6 +309,7 @@ struct SetSingleShapeParams {
         self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] = self->ctx.splitHkWkList_[self->ctx.splitIndex_] *
                                                             self->ctx.tiling_->c0;
         RecalcStepForKernelSplit<Intf>(self);
+        UpdateKLoopCachedConsts<Intf>(self); // hkwk除数与stepK已变化，刷新K循环预计算常量
 
         self->ctx.load3d_.filterW = self->ctx.splitWkList_[self->ctx.splitIndex_];
         self->ctx.load3d_.filterH = self->ctx.splitHkList_[self->ctx.splitIndex_];

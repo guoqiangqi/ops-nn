@@ -125,6 +125,7 @@ __aicore__ inline void InitStepKParams(Intf* self)
     self->ctx.kIterStepKbTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKb_) - 1) * self->ctx.curStepKb_;
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
     self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
+    UpdateKLoopCachedConsts<Intf>(self);
 #ifdef __CCE_KT_TEST__
     ascendc_assert((self->ctx.kIter_ > 0), "self->ctx.kIter_ is %d , which should be larger than 0", self->ctx.kIter_);
 #endif
@@ -264,6 +265,11 @@ __aicore__ inline void InitParamsPart2(Intf* self)
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
     self->ctx.computeBiasOnce_ = false;
+    // K循环scalar外提：增量状态与预计算常量标志清零（防decache随机值，常量由首次Reset按需重算）
+    self->ctx.kLoopConstsValid_ = false;
+    self->ctx.a1IncStateValid_ = false;
+    self->ctx.b1IncStateValid_ = false;
+    self->ctx.b1CurL1Cout_ = 0;
 }
 
 template <class Intf>
@@ -736,6 +742,7 @@ static __aicore__ inline void UpdateSplitKTail(Intf* self, uint32_t kIdx)
 
     self->ctx.stepKaTail = self->ctx.kIter_ - self->ctx.kIterStepKaTail;
     self->ctx.stepKbTail = self->ctx.kIter_ - self->ctx.kIterStepKbTail;
+    UpdateKLoopCachedConsts<Intf>(self);
 }
 
 template <class Intf>

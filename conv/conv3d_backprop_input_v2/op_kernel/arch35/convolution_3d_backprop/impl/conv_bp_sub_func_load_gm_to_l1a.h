@@ -95,17 +95,12 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf* self, const uint64_t kIdx,
         }
     }
 
-    // 考虑到Preload的场景，L1的载入量要根据传入的KIdx确定，不能使用全局变量
-    uint32_t kaL1Size = 0;
-    if (unlikely(kIdx >= self->ctx.kIterStepKaTail)) {
-        kaL1Size = (self->ctx.stepKaTail - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
-    } else {
-        kaL1Size = self->ctx.curStepKa_ * self->ctx.tiling_->baseK;
-    }
+    // K循环scalar外提：窗口cout数取预计算值（原为每次加载DivHkWk除法）
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         curCoutSize = C04_COUT_SIZE;
     } else {
-        curCoutSize = DivHkWk<Intf>(self, kaL1Size);
+        curCoutSize = unlikely(kIdx >= self->ctx.kIterStepKaTail) ? self->ctx.a1WinSizeTail_ :
+                                                                    self->ctx.a1WinSizeNormal_;
     }
 
     if (self->ctx.enableSplitK_) {
@@ -190,7 +185,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
         CalcRealWo4KernelSplit(self, realWo);
     }
 
-    uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+    uint32_t curCoutIdx = AdvanceA1CoutIdx<Intf>(self, kIdx);
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
     CalcCurHoSize4KernelSplit(self, curDoutIdx, curOriHoIdx, woOffset, realWo, curHoSize);
@@ -411,7 +406,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
     int64_t curOriHoIdx = curHoIdx;
     uint32_t curCoutIdx = 0;
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
-        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+        curCoutIdx = AdvanceA1CoutIdx<Intf>(self, kIdx);
         curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
@@ -480,7 +475,7 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
         }
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
-            curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+            curCoutIdx = AdvanceA1CoutIdx<Intf>(self, kIdx);
             curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
         }
         CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
