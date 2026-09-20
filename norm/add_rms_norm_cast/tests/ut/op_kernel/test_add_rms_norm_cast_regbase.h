@@ -34,6 +34,7 @@ struct AddRmsNormCastRegbaseTilingData {
     uint64_t mLastCore = 0;
     float epsilon = 0;
     float avgFactor = 0;
+    uint64_t rowsPerLoop = 0;
 };
 
 #pragma pack()
@@ -59,7 +60,8 @@ struct AddRmsNormCastRegbaseTilingData {
     (tilingData).mPerCore = tilingDataPointer->mPerCore;                                 \
     (tilingData).mLastCore = tilingDataPointer->mLastCore;                               \
     (tilingData).epsilon = tilingDataPointer->epsilon;                                   \
-    (tilingData).avgFactor = tilingDataPointer->avgFactor;
+    (tilingData).avgFactor = tilingDataPointer->avgFactor;                               \
+    (tilingData).rowsPerLoop = tilingDataPointer->rowsPerLoop;
 
 #ifdef __NPU_TILING__
 inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, AddRmsNormCastRegbaseTilingData* constData) {
