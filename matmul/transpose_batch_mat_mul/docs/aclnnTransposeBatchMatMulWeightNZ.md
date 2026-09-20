@@ -290,8 +290,8 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       <td>传入的x1、x2或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x1、x2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -377,7 +377,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 
 <!-- end id8 -->
 - x1只支持3维，x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
-- 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
+- 不支持x2最后两根轴其中一根轴为1，即k=1或者n=1。
 
 ## 调用示例
 
