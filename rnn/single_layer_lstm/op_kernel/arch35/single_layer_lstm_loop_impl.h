@@ -92,7 +92,7 @@ __aicore__ inline void PrepareBias(AscendC::GlobalTensor<float> dstGM, AscendC::
                                   uint32_t aivIdx, uint32_t aivNum, const Layout& L)
 {
     // Reuse recurrence scratch before phase A; no additional UB allocation is needed.
-    AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.nstage, L.plane);
+    AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.nbuf, L.plane);
     AscendC::LocalTensor<float> input(AscendC::TPosition::VECCALC, L.t1, L.plane);
     AscendC::LocalTensor<float> hidden(AscendC::TPosition::VECCALC, L.t2, L.plane);
     const uint32_t chunks = SingleLayerLstmCube::CeilDiv(total, L.plane);
