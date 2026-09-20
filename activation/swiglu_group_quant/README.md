@@ -434,7 +434,7 @@ $$
     <tr>
       <td>dst_type</td>
       <td>属性</td>
-      <td>目标量化类型。仅quantMode为0或1时，该参数生效。支持取值35、36、40、41，分别表示FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2。dstType为40或41时，quantMode必须为1。</td>
+      <td>目标量化类型。quantMode为0、1或5时生效。支持取值35、36、40、41，分别表示FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2；quantMode为5时仅支持35、36。dstType为40或41时，quantMode必须为1。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -448,14 +448,14 @@ $$
     <tr>
       <td>block_size</td>
       <td>属性</td>
-      <td>量化块大小。0表示使用当前量化模式的默认block大小。quantMode为0时，支持0或128。quantMode为1时，支持0或32。quantMode为2或3时，该参数不生效，默认0。</td>
+      <td>量化块大小。0表示使用当前量化模式的默认block大小。quantMode为0时支持0或128；quantMode为1或5时支持0或32；quantMode为2或3时该参数不生效。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>round_scale</td>
       <td>属性</td>
-      <td>是否将scale取整为2的幂。quantMode为1时，roundScale必须为true。quantMode为2或3时，该参数不生效。</td>
+      <td>是否将scale取整为2的幂。quantMode为1或5时必须为true。quantMode为2或3时该参数不生效。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
@@ -476,21 +476,21 @@ $$
     <tr>
       <td>output_origin</td>
       <td>属性</td>
-      <td>是否输出量化前的SwiGLU结果。true表示支持输出原始激活值yOrigin，false表示不支持输出原始激活值yOrigin。quantMode为0或1时支持false。quantMode为2或3时true/false都支持。</td>
+      <td>是否输出量化前的SwiGLU结果。quantMode为5时true/false均支持，且yOrigin为乘weight之前、包含Clamp/alpha/bias效果的激活结果；quantMode为0或1时仅支持false；quantMode为2或3时true/false均支持。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>量化输出。quantMode为0或1时，数据类型需与dstType一致；quantMode为2或3时，数据类型默认为HIFLOAT8。shape均为[...,D/2]，其中dstType为40或41（FLOAT4）时，2个元素打包为1字节，实际占用存储为D/4字节。不支持空Tensor。</td>
+      <td>量化输出。quantMode为0、1或5时数据类型与dstType一致；quantMode为2或3时数据类型为HIFLOAT8。shape均为[...,D/2]，其中dstType为40或41（FLOAT4）时2个元素打包为1字节，实际占用存储为D/4字节。不支持空Tensor。</td>
       <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y_scale</td>
       <td>输出</td>
-      <td>量化scale输出。quantMode为0时，shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。quantMode为1时，shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。quantMode为2或3时，无groupIndex时shape为[1]，有groupIndex时shape为[G]，数据类型为FLOAT32。不支持空Tensor。</td>
+      <td>量化scale输出。quantMode为0时shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。quantMode为1或5时shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。quantMode为2或3时，无groupIndex时shape为[1]，有groupIndex时shape为[G]，数据类型为FLOAT32。不支持空Tensor。</td>
       <td>FLOAT32、FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
@@ -536,4 +536,5 @@ Torch 通过 `quant_mode=5` 选中 V2 路径，例如
 |调用方式|调用样例|说明|
 |:-------|:-------|:---|
 |aclnn调用|[test_aclnn_swiglu_group_quant](./examples/test_aclnn_swiglu_group_quant.cpp)|通过[aclnnSwigluGroupQuant](./docs/aclnnSwigluGroupQuant.md)接口调用SwigluGroupQuant算子。|
+|aclnn V2调用|[test_aclnn_swiglu_group_quant_v2](./examples/test_aclnn_swiglu_group_quant_v2.cpp)|通过[aclnnSwigluGroupQuantV2](./docs/aclnnSwigluGroupQuantV2.md)接口调用mode 5，并演示可选激活原值输出。|
 |图模式调用|-|通过[算子IR](./op_graph/swiglu_group_quant_proto.h)构图方式调用SwigluGroupQuant算子。|
