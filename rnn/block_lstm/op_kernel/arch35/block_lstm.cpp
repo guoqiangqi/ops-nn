@@ -772,12 +772,16 @@ __aicore__ inline void block_lstm_impl(
          * OTHER clusters' rows from GM (a bare SyncAll is a barrier, not a cache flush).
          * ⚠ SUB0 ONLY: two subcores cleaning the shared cache CONCURRENTLY lets a
          * clean pass drop the partner's lines that land mid-clean. */
-        if (AscendC::GetSubBlockIdx() == 0) {
-            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
-            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
-            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
-            AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
-        }
+        /* BOTH subcores flush their own dirty WS lines before the grid barrier:
+         * dirty lines are readable through L2, but natural eviction under the
+         * scatter's traffic pressure DROPS them -- every writer flushes its own
+         * planes here (rule 5: on the core that wrote). ⚠ the store plane's
+         * pad-engine lines are the known residual loss (i-gate blocks); see the
+         * store note in VectorLoopSlab. */
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
+        AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(cAllGM);
+        AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
         AscendC::PipeBarrier<PIPE_ALL>();
         /* Second grid barrier: every cluster's clean completes before ANY scatter
          * traffic (MTE2 reads of the flushed planes / MTE3 output writes). */

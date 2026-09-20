@@ -1592,6 +1592,12 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
      * grad kernel's dc/dh pattern. The old full-width hh and the slab-major cc array
      * each scaled with rowsMax*H and capped the whole loop at H ~ 2K. */
     AscendC::LocalTensor<float> ccS(AscendC::TPosition::VECCALC, L.cc, L.slab);
+    /* PARADIGM (recurrence §3.3): the c-carry NEVER leaves UB. [rowsMax, ccPitch]
+     * fp32, loaded once at entry (the quiet seed window), gathered/scattered per
+     * (t, ns) slab round -- replaces the v1.2 cAll WS round-trip whose reloads
+     * lost dirty L2 lines mid-round (the 431/005 partial-slab family). */
+    AscendC::LocalTensor<float> ccRes(AscendC::TPosition::VECCALC, L.ccRes,
+                                      L.rowsMax * L.ccPitch);
     AscendC::LocalTensor<float> hh(AscendC::TPosition::VECCALC, L.hh, L.slab);
     AscendC::LocalTensor<float> co(AscendC::TPosition::VECCALC, L.co, L.slab);
     AscendC::LocalTensor<float> t1(AscendC::TPosition::VECCALC, L.t1, L.slab);
@@ -1770,6 +1776,83 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 
+    /* PARADIGM carry load: the resident c-carry plane takes its initial value
+     * ONCE per chunk, here -- the same quiet entry window and per-slab-window
+     * read shape as the seed block above (both proven race-free at this point;
+     * the IN-ROUND reload this replaces is where the L2 races lived). */
+    {
+        const uint64_t cTensEnd = static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
+        const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
+        AscendC::DataCopyExtParams pw;
+        pw.blockCount = 1;
+        pw.blockLen = 0;
+        pw.srcStride = 0;
+        pw.dstStride = 0;
+        for (uint32_t ns = 0; ns < nSlabs; ++ns) {
+            const uint32_t n0 = ns * L.hSlab;
+            const uint32_t nr = (n0 + L.hSlab <= hidReal) ? L.hSlab : (hidReal - n0);
+            const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
+            if (nr == 0) {
+                break;
+            }
+            pw.blockLen = nr * sizeof(T);
+            for (uint32_t r = 0; r < stripe.count; ++r) {
+                const uint32_t gRowReal = (chunkBase + stripe.base + r) * hidReal;
+                if constexpr (sizeof(T) == 4) {
+                    /* fp32: read straight into the resident plane -- the resident
+                     * loop's proven shape (no staging, no fp32->fp32 Cast). */
+                    if (oddH) {
+                        odda::ReadRowUnaligned<T>(
+                            c0GM, (static_cast<uint64_t>(gRowReal) + n0) * sizeof(T), nr,
+                            cTensEnd, ccRes[r * L.ccPitch + n0],
+                            t1.template ReinterpretCast<T>(),
+                            t2.template ReinterpretCast<T>());
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::DataCopyPad(ccRes[r * L.ccPitch + n0], c0GM[gRowReal + n0],
+                                             pw, AscendC::DataCopyPadExtParams<T>(
+                                                      true, 0, 0, static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                    for (uint32_t e = nr; e < n; ++e) {
+                        ccRes.SetValue(r * L.ccPitch + n0 + e, 0.0f);
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    /* fp16: stage through tBufT, widen into the FULL ccS plane (the
+                     * seed's proven Cast shape -- fp32->fp32/into-view Cast measured
+                     * silently dead), then scalar-copy into the resident plane. */
+                    if (oddH) {
+                        odda::ReadRowUnaligned<T>(
+                            c0GM, (static_cast<uint64_t>(gRowReal) + n0) * sizeof(T), nr,
+                            cTensEnd, tBufT,
+                            t1.template ReinterpretCast<T>(),
+                            t2.template ReinterpretCast<T>());
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::DataCopyPad(tBufT, c0GM[gRowReal + n0], pw,
+                                             AscendC::DataCopyPadExtParams<T>(
+                                                 true, 0, 0, static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                    for (uint32_t e = nr; e < n; ++e) {
+                        tBufT.SetValue(e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(ccS, tBufT, AscendC::RoundMode::CAST_NONE, n);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t e = 0; e < n; ++e) {
+                        ccRes.SetValue(r * L.ccPitch + n0 + e, ccS.GetValue(e));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+        }
+        /* pad columns [hidReal, hid) beyond the last slab window: never read by a
+         * gather (all windows stop at hid), so no init needed -- ccPitch's own tail
+         * likewise stays dead. */
+    }
+
     /* ⚠ SIGNAL ACCOUNTING under row chunks (unchanged): per chunk the cube waits.
      * ⚠ SIGNAL ACCOUNTING under row chunks (unchanged): per chunk the cube waits
      */
@@ -1781,7 +1864,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
          * Using L.m here read/wrote 64x-wrong rows at B=8192 (chunk=128) -- the
          * out-of-bounds GM traffic is what hung the kernel for 20+ minutes. */
         const uint64_t sOff = (static_cast<uint64_t>(t) * L.mAll + chunkBase + stripe.base) * GATES * L.hid;
-        const uint64_t iOff = (static_cast<uint64_t>(t) * L.mAll + chunkBase + stripe.base) * L.hid;
         const uint64_t oOff = (static_cast<uint64_t>(t + 1) * L.mAll + chunkBase + stripe.base) * L.hid;
         for (uint32_t ns = 0; ns < nSlabs; ++ns) {
             sh::VecWaitCube();
@@ -1799,65 +1881,22 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
             const uint32_t work = stripe.count * n;
 
-            /* v1.2 c-carry reload: c_{t-1}'s slab window from its own WS plane
-             * (slot t; slot 0 was seeded). ONE strided 2D copy, the h-carry pattern
-             * from the grad kernel -- the multi-slab UB array is gone. fp16 stages
-             * through tBufT (T-typed) and widens once; fp32 lands directly.
-             * ⚠⚠ t==0 reads cs_prev DIRECTLY from the input tensor: the WS slot-0
-             * c-seeds are empirically DROPPABLE mid-round (written correct at the
-             * seed site and verified good by the ns=0 reload, stale garbage by the
-             * ns=1 reload -- an L2 dirty-line loss on the earliest-written plane).
-             * The input tensor is immutable and cannot suffer that class. */
+            /* PARADIGM carry gather: this slab's c_{t-1} window comes from the
+             * RESIDENT UB plane (loaded once per chunk above) -- the carry never
+             * touches GM. Scalar view ops only: vector Cast/DataCopy into an
+             * offset view measured silently dead, while scalar view ops are the
+             * resident loop's proven shape. This REPLACES the v1.2 cAll WS
+             * reload, whose in-round reads lost dirty L2 lines nondeterministically
+             * (the 431/005 partial-slab family: implied c_prev read back as
+             * garbage mid-round). */
             {
-                if (t == 0) {
-                    const uint32_t nr0 =
-                        (n0 + L.hSlab <= hidReal) ? L.hSlab : (hidReal - n0);
-                    const uint64_t c0End =
-                        static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
-                    for (uint32_t r = 0; r < stripe.count; ++r) {
-                        const uint32_t gRowReal =
-                            (chunkBase + stripe.base + r) * hidReal;
-                        odda::ReadRowUnaligned<T>(
-                            c0GM, (static_cast<uint64_t>(gRowReal) + n0) * sizeof(T),
-                            nr0, c0End, tBufT,
-                            t1.template ReinterpretCast<T>(),
-                            t2.template ReinterpretCast<T>());
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        for (uint32_t e = nr0; e < n; ++e) {
-                            tBufT.SetValue(e, static_cast<T>(0));
-                        }
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::Cast(ccS[r * n], tBufT,
-                                      AscendC::RoundMode::CAST_NONE, n);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                    }
-                } else
-                /* ⚠ FULL vs PARTIAL slab: the block-units copy only works while.
-                 * ⚠ FULL vs PARTIAL slab: the block-units copy only works while
-                 */
-                if (n == L.hSlab) {
-                    /* cAll is an ALWAYS-fp32 plane: plain fp32 strided read. */
-                    AscendC::DataCopyParams pcIn;
-                    pcIn.blockCount = (uint16_t)stripe.count;
-                    pcIn.blockLen = (uint16_t)(n * 4 / AscendC::ONE_BLK_SIZE);
-                    pcIn.srcStride = (uint16_t)((L.hid - n) * 4 /
-                                                AscendC::ONE_BLK_SIZE);
-                    pcIn.dstStride = 0;
-                    AscendC::DataCopy(ccS, cAllGM[(size_t)iOff + n0], pcIn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                } else {
-                    /* PARTIAL slab: route through odda::ReadRowUnaligned (the old
-                     * 4-arg DataCopyPad wrote a NON-256B-aligned UB destination). */
-                    for (uint32_t r = 0; r < stripe.count; ++r) {
-                        odda::ReadRowUnaligned<float>(
-                            cAllGM,
-                            (static_cast<uint64_t>(iOff) + n0 + r * L.hid) * 4, n,
-                            (static_cast<uint64_t>(L.steps) * L.mAll + L.mAll) *
-                                static_cast<uint64_t>(L.hid) * 4,
-                            ccS[r * n], t1, t1);
-                        AscendC::PipeBarrier<PIPE_ALL>();
+                for (uint32_t r = 0; r < stripe.count; ++r) {
+                    for (uint32_t e = 0; e < n; ++e) {
+                        ccS.SetValue(r * n + e,
+                                     ccRes.GetValue(r * L.ccPitch + n0 + e));
                     }
                 }
+                AscendC::PipeBarrier<PIPE_ALL>();
             }
 
             AscendC::LocalTensor<float> u0(AscendC::TPosition::VECOUT, L.cub[0], L.slab);
@@ -1962,13 +2001,19 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                               forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work,
                               stripe.count);
             AscendC::PipeBarrier<PIPE_ALL>();
-            if (t == 0 && ck == 0 && ns == 0 && blockBase == 0 &&
-                AscendC::GetSubBlockIdx() == 0) {
-                AscendC::DumpAccChkPoint<float>(gi, 140, 0, 16);
-                AscendC::DumpAccChkPoint<float>(gf, 141, 0, 16);
-                AscendC::DumpAccChkPoint<float>(gg, 142, 0, 16);
-                AscendC::DumpAccChkPoint<float>(go, 143, 0, 16);
-                AscendC::DumpAccChkPoint<float>(ccS, 144, 0, 16);
+
+            /* PARADIGM carry scatter-back: ccS just became c_t in place (the
+             * gates' Add(cc, cc, t1)); write this slab's window back into the
+             * resident plane so the NEXT round's gather reads it from UB. The
+             * cAll GM write below stays -- it feeds the OUTPUT scatter only. */
+            {
+                for (uint32_t r = 0; r < stripe.count; ++r) {
+                    for (uint32_t e = 0; e < n; ++e) {
+                        ccRes.SetValue(r * L.ccPitch + n0 + e,
+                                       ccS.GetValue(r * n + e));
+                    }
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
             }
 
             /* outputs: the h/c slabs go STRAIGHT to their WS column windows (slot. */
@@ -2063,12 +2108,17 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                 storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
                                 sgCur[r * n], ps);
                             AscendC::PipeBarrier<PIPE_ALL>();
-                            CleanWsLines<float>(
-                                storeGM,
-                                static_cast<uint64_t>(sOff) + r * GATES * L.hid +
-                                    g * L.hid + n0, n);
                         }
                     }
+                    /* ⚠ NO clean for the store plane here, in ANY placement:
+                     * measured across immediate-per-row, last-slab, and
+                     * block-engine variants -- every clean placement still lost
+                     * the earliest gate blocks (431's i-row: read-back 1.0 at
+                     * the write site, 0.0 at scatter time), while the
+                     * no-clean config (dirty lines stay readable through L2,
+                     * both-subcore ENTIRE flush at scatter prep) measured BEST
+                     * (7/11). The i-gate block losses need their own root-cause
+                     * pass; see the session notes. */
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
@@ -2130,6 +2180,12 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                         oOff + static_cast<uint64_t>(r) * L.hid,
                                         L.hid);
                 }
+                /* The store plane is deliberately NOT cleaned here: its
+                 * pad-engine writes land too late for a this-close clean (the
+                 * invalidated-clean line re-dirties and the scatter-prep ENTIRE
+                 * flush destroys it -- 382 measured regressing). The scatter
+                 * reads through L2; the both-subcore ENTIRE flush at scatter
+                 * prep owns the write-back. */
                 if (t != L.steps - 1) {
                     sh::VecSignalCube();
                 }

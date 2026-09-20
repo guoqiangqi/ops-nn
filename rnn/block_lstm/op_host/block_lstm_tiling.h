@@ -279,8 +279,14 @@ struct SlabLayout {
     uint32_t l1Bytes;
     uint32_t gi, gf, gg, go;      // slab-transient gate planes (fp32)
     uint32_t cc;                  // ONE cell-state slab plane [rowsMax, hSlab] fp32 --
-                                  // v1.2: the carry crosses through the cAll WS plane per
-                                  // round (the old slab-major array scaled with rowsMax*H)
+                                   // v1.2: the carry crosses through the cAll WS plane per
+                                   // round (the old slab-major array scaled with rowsMax*H)
+    uint32_t ccRes;               // PARADIGM (recurrence §3.3 "c 从不离开 UB"): the RESIDENT
+                                   // c-carry plane [rowsMax, ccPitch] fp32 -- loaded ONCE at
+                                   // entry, carried across ALL t. The v1.2 WS round-trip
+                                   // exposed the carry to L2 dirty-line loss mid-round.
+    uint32_t ccPitch;             // 32B-aligned row pitch (fp32 elements) so UB<->UB
+                                   // strided gathers express srcStride/dstStride in 32B units
     uint32_t hh;                  // ONE h staging slab [rowsMax, hSlab] fp32 (seed staging)
     uint32_t co;                  // co output plane (slab, fp32)
     uint32_t cub[GATES];          // drain destinations, one per gate (fp32 slabs)
@@ -319,6 +325,7 @@ CH_BOTH SlabLayout MakeSlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint
         uint32_t& l1Bytes = l.l1Bytes;
         uint32_t& gi = l.gi; uint32_t& gf = l.gf; uint32_t& gg = l.gg; uint32_t& go = l.go;
         uint32_t& cc = l.cc; uint32_t& hh = l.hh; uint32_t& co = l.co;
+        uint32_t& ccRes = l.ccRes; uint32_t& ccPitch = l.ccPitch;
         uint32_t* cub = l.cub;
         uint32_t& t1 = l.t1; uint32_t& t2 = l.t2; uint32_t& t3 = l.t3; uint32_t& t4 = l.t4;
         uint32_t& msk = l.msk; uint32_t& tBuf = l.tBuf;
@@ -352,6 +359,8 @@ CH_BOTH SlabLayout MakeSlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint
         t4 = ub.Take(slab * 4);
         msk = ub.TakeT<uint8_t>(slab);
         tBuf = ub.Take((rowsMax * hSlab + 16) * dtypeSize);
+        ccPitch = ch::CeilAlign(l.hid * 4, 32) / 4;
+        ccRes = ub.Take(rowsMax * ccPitch * 4);
         wci = ub.Take(hSlab * 4);
         wcf = ub.Take(hSlab * 4);
         wco = ub.Take(hSlab * 4);
