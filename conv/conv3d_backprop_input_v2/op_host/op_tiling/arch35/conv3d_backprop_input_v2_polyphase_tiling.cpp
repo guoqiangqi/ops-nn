@@ -1005,19 +1005,14 @@ bool GetPolyphaseCapacityUsage(const PolyphaseNormalizedInput& input,
 
 Conv3DBackpropInputV2PolyphaseTiling::Conv3DBackpropInputV2PolyphaseTiling(
     gert::TilingContext* context, optiling::OpTypeV2 opType)
-    : Ops::NN::Optiling::TilingBaseClass(context), opType_(opType)
+    : Conv3DDXV2InnerProductTiling(context)
 {
-    ResetState();
+    opType_ = opType;
 }
 
 void Conv3DBackpropInputV2PolyphaseTiling::Reset(gert::TilingContext* context)
 {
-    Ops::NN::Optiling::TilingBaseClass::Reset(context);
-    ResetState();
-}
-
-void Conv3DBackpropInputV2PolyphaseTiling::ResetState()
-{
+    Conv3DDXV2InnerProductTiling::Reset(context);
     normalizedInput_ = {};
     platformSnapshot_ = {};
     cachedPlan_ = {};
@@ -1036,6 +1031,10 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetShapeAttrsInfo()
     if (compileInfo->npuArch != NpuArch::DAV_3510) {
         return ge::GRAPH_SUCCESS;
     }
+    if (GetPublicShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    normalizedInput_.runInfo = runInfo_;
     const bool isDx = opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2;
     const size_t xIndex = isDx ? kTransposeFilterIndex : kTransposeXIndex;
     const size_t filterIndex = isDx ? kTransposeXIndex : kTransposeFilterIndex;
@@ -1046,8 +1045,7 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetShapeAttrsInfo()
     auto* filterDesc = context_->GetInputDesc(filterIndex);
     auto* yDesc = context_->GetOutputDesc(kYIndex);
     if (xShape == nullptr || filterShape == nullptr || yShape == nullptr ||
-        xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr ||
-        !SetRunInfoToV2(context_, normalizedInput_.runInfo, opType_)) {
+        xDesc == nullptr || filterDesc == nullptr || yDesc == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
@@ -1171,33 +1169,8 @@ uint64_t Conv3DBackpropInputV2PolyphaseTiling::GetTilingKey() const
 
 ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::GetWorkspaceSize()
 {
-    size_t* workspaces = context_ == nullptr ? nullptr : context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr || platformSnapshot_.workspaceBytes > std::numeric_limits<size_t>::max()) {
-        return ge::GRAPH_FAILED;
-    }
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = static_cast<size_t>(platformSnapshot_.workspaceBytes);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::PostTiling()
-{
-    if (!planValid_ || context_ == nullptr || context_->GetRawTilingData() == nullptr ||
-        context_->GetRawTilingData()->GetData() == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    const size_t dataSize = tilingData_.GetDataSize();
-    const auto rawAddress = reinterpret_cast<uintptr_t>(context_->GetRawTilingData()->GetData());
-    if (rawAddress % alignof(uint64_t) != 0U || dataSize % sizeof(uint64_t) != 0U ||
-        dataSize > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
-                             context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(dataSize);
-    context_->SetBlockDim(cachedPlan_.coreNum);
-    if (context_->SetScheduleMode(Conv3DPolyphaseContract::kCrossCoreBatchScheduleMode) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
     return ge::GRAPH_SUCCESS;
 }
 

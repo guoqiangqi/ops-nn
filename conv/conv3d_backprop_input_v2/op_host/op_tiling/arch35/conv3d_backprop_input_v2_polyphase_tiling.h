@@ -13,11 +13,8 @@
 
 #include <cstdint>
 
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_common.h"
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/common/conv_backprop_input_context_utils.h"
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/conv3d_backprop_input_v2_tiling_data_arch35.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h"
-#include "op_host/tiling_base.h"
 
 namespace Ops {
 namespace NN {
@@ -144,7 +141,7 @@ bool GetPolyphaseCapacityUsage(const PolyphaseNormalizedInput& input,
                                uint32_t singleCoreM, uint8_t residencyMode,
                                PolyphaseCapacityUsage& usage);
 
-class Conv3DBackpropInputV2PolyphaseTiling : public Ops::NN::Optiling::TilingBaseClass {
+class Conv3DBackpropInputV2PolyphaseTiling : public Conv3DDXV2InnerProductTiling {
 public:
     explicit Conv3DBackpropInputV2PolyphaseTiling(
         gert::TilingContext* context,
@@ -161,16 +158,11 @@ protected:
     ge::graphStatus DoLibApiTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-
 private:
-    void ResetState();
 
-    optiling::OpTypeV2 opType_;
     PolyphaseNormalizedInput normalizedInput_{};
     PolyphasePlatformSnapshot platformSnapshot_{};
     PolyphasePlan cachedPlan_{};
-    optiling::Conv3DBackpropInputArch35TilingData tilingData_{};
     bool planValid_ = false;
 };
 

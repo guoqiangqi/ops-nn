@@ -372,9 +372,7 @@ private:
 
     __aicore__ inline uint32_t GetKCompact() const
     {
-        return tiling_->kValueSegment <= Conv3DPolyphaseContract::kUint32Max
-                   ? static_cast<uint32_t>(tiling_->kValueSegment)
-                   : 0U;
+        return static_cast<uint32_t>(tiling_->kValueSegment);
     }
 
     __aicore__ inline uint32_t GetPhaseB1Elements() const
@@ -465,121 +463,17 @@ private:
 
     __aicore__ inline bool ValidateContract()
     {
-        if (tiling_ == nullptr || !initValid_) {
+        // Host tiling owns shape admission and tile geometry. The kernel only needs
+        // the launch ABI, address proof and local-memory layout used below.
+        if (!initValid_ || tiling_->baseM == 0U || tiling_->baseK == 0U ||
+            tiling_->coreNum == 0U || GetQ() == 0U || GetStride() == 0U) {
             return false;
         }
-        const uint32_t q = GetQ();
-        const uint32_t stride = GetStride();
-        const uint32_t kCompact = GetKCompact();
         const bool dense = IsDenseNzIngress();
-        const bool coarse = IsCoarseFilterMode();
-        const bool depthwiseShape = !dense && tiling_->group == tiling_->cin &&
-                                    tiling_->group == tiling_->cout &&
-                                    tiling_->enlarge == POLYPHASE_C0 &&
-                                    tiling_->isBiasFullLoad == 0U && stride == 2U &&
-                                    tiling_->wk == 12U;
-        const bool denseShape = dense && tiling_->group == 1U && tiling_->cout % POLYPHASE_C0 == 0U &&
-                                tiling_->enlarge == 1U && tiling_->isBiasFullLoad <= 1U &&
-                                tiling_->cout % 2U == 0U && tiling_->cout / 2U == tiling_->cin &&
-                                q == 2U && stride >= 2U && stride <= 5U;
-        if ((!depthwiseShape && !denseShape) || tiling_->enableVecTrans != 0U ||
-            (tiling_->enableFullLoad != POLYPHASE_ALL_PHASE_B1 &&
-             tiling_->enableFullLoad != POLYPHASE_ONE_PHASE_B1) ||
-            tiling_->batch == 0U || tiling_->cin == 0U || tiling_->cout == 0U || tiling_->group == 0U ||
-            tiling_->cin % tiling_->group != 0U || tiling_->cout % tiling_->group != 0U ||
-            tiling_->wo == 0U || tiling_->wi == 0U || tiling_->wk == 0U ||
-            tiling_->baseN != (coarse ?
-                Conv3DPolyphaseContract::kCoarseOutputChannelTile :
-                Conv3DPolyphaseContract::kBaseN) ||
-            tiling_->di != 1U || tiling_->hi != 1U || tiling_->dout != 1U || tiling_->ho != 1U ||
-            tiling_->dk != 1U || tiling_->hk != 1U || tiling_->dilationD != 1U ||
-            tiling_->dilationH != 1U || tiling_->dilationW != 1U || tiling_->padFront != 0U ||
-            tiling_->padBack != 0U || tiling_->padUp != 0U || tiling_->padDown != 0U ||
-            tiling_->padLeft != 0U || tiling_->padRight != 0U ||
-            !Conv3DPolyphaseContract::IsSupportedStride(stride) || q == 0U || GetAlignedCout() == 0U ||
-            kCompact == 0U || tiling_->baseM == 0U || (tiling_->baseM & 15U) != 0U ||
-            tiling_->baseM > tiling_->singleCoreM ||
-            tiling_->baseK == 0U || tiling_->singleCoreM == 0U ||
-            tiling_->singleCoreM > Conv3DPolyphaseContract::kUint32Max ||
-            tiling_->coreNum == 0U || tiling_->coreNum > Conv3DPolyphaseContract::kUint32Max ||
-            tiling_->mDim == 0U || tiling_->nDim == 0U ||
-            tiling_->reserved[Conv3DPolyphaseContract::kReservedResidencyIndex] !=
-                tiling_->enableFullLoad ||
-            tiling_->bl1Pbuffer != Conv3DPolyphaseContract::kB1Pbuffer ||
-            tiling_->al0Pbuffer != (coarse ?
-                Conv3DPolyphaseContract::kCoarseL0Pbuffer :
-                Conv3DPolyphaseContract::kL0Pbuffer) ||
-            tiling_->bl0Pbuffer != (coarse ?
-                Conv3DPolyphaseContract::kCoarseL0Pbuffer :
-                Conv3DPolyphaseContract::kL0Pbuffer) ||
-            tiling_->cl0Pbuffer != Conv3DPolyphaseContract::kL0CSingleBuffer ||
-            (coarse && (tiling_->cout % POLYPHASE_C0 != 0U ||
-                        (tiling_->mDim != 1U &&
-                         tiling_->singleCoreM != tiling_->baseM) ||
-                        tiling_->singleCoreM < tiling_->baseM ||
-                        tiling_->enableFullLoad != POLYPHASE_ONE_PHASE_B1 ||
-                        tiling_->baseK > Conv3DPolyphaseContract::kCoarseBaseKMax)) ||
-            tiling_->enableSplitK || tiling_->useUbAccumForSplitK || tiling_->kSUseWorkSpace != 0U) {
-            return false;
-        }
-
         if (!Conv3DPolyphaseContract::TryProvePolyphaseGmAccess(
                 tiling_->batch, tiling_->cout, tiling_->cin, tiling_->group,
                 tiling_->wo, tiling_->wi, tiling_->wk, sizeof(T), sizeof(T),
                 sizeof(T), dense, sizeof(float), gmAccess_)) {
-            return false;
-        }
-
-        uint64_t strideQ = 0U;
-        uint64_t woMinusOne = 0U;
-        uint64_t wiPrefix = 0U;
-        uint64_t expectedWi = 0U;
-        uint64_t qC0 = 0U;
-        uint64_t expectedSegments = 0U;
-        uint64_t expectedTail = 0U;
-        uint64_t j = 0U;
-        uint64_t nDimNumerator = 0U;
-        uint64_t mDimNumerator = 0U;
-        uint64_t workItems = 0U;
-        uint64_t lastBundleStart = 0U;
-        uint64_t lastInnerStart = 0U;
-        uint64_t signedWindowWidth = 0U;
-        int64_t signedWindowStart = 0;
-        int64_t signedWindowEnd = 0;
-        if (!Conv3DDxSafeMath::TryMulU64(stride, q, strideQ) || strideQ != tiling_->wk ||
-            !Conv3DDxSafeMath::TrySubU64(tiling_->wo, 1U, woMinusOne) ||
-            !Conv3DDxSafeMath::TryMulU64(woMinusOne, stride, wiPrefix) ||
-            !Conv3DDxSafeMath::TryAddU64(wiPrefix, tiling_->wk, expectedWi) ||
-            expectedWi != tiling_->wi ||
-            !Conv3DDxSafeMath::TryMulU64(q, POLYPHASE_C0, qC0) || qC0 == 0U ||
-            tiling_->baseK % qC0 != 0U ||
-            !Conv3DDxSafeMath::TryAddU64(
-                kCompact / tiling_->baseK, static_cast<uint64_t>(kCompact % tiling_->baseK != 0U),
-                expectedSegments) || expectedSegments != tiling_->kSegment ||
-            !Conv3DPolyphaseContract::TryKSegmentTail(
-                kCompact, tiling_->baseK, tiling_->kSegment, expectedTail) ||
-            expectedTail != tiling_->kSegmentTail ||
-            !Conv3DDxSafeMath::TryAddU64(tiling_->wo, q - 1U, j) ||
-            j > Conv3DPolyphaseContract::kUint32Max ||
-            !Conv3DDxSafeMath::TryAddU64(
-                dense ? tiling_->cin : tiling_->group, tiling_->baseN - 1U, nDimNumerator) ||
-            nDimNumerator / tiling_->baseN != tiling_->nDim ||
-            !Conv3DDxSafeMath::TryAddU64(j, tiling_->singleCoreM - 1U, mDimNumerator) ||
-            mDimNumerator / tiling_->singleCoreM != tiling_->mDim ||
-            !Conv3DPolyphaseContract::TryGetWorkItems(
-                tiling_->batch, tiling_->nDim, tiling_->mDim, workItems) ||
-            tiling_->coreNum > workItems || tiling_->baseM > Conv3DPolyphaseContract::kUint16Max ||
-            tiling_->baseK > Conv3DPolyphaseContract::kMmadKFieldMax ||
-            GetAlignedCout() > Conv3DPolyphaseContract::kUint16Max ||
-            POLYPHASE_VECTOR_BF16 == 0U || POLYPHASE_VECTOR_FP32 == 0U ||
-            tiling_->singleCoreM % tiling_->baseM != 0U ||
-            !Conv3DDxSafeMath::TryMulU64(
-                tiling_->mDim - 1U, tiling_->singleCoreM, lastBundleStart) ||
-            !Conv3DDxSafeMath::TryAddU64(
-                lastBundleStart, tiling_->singleCoreM - tiling_->baseM, lastInnerStart) ||
-            !Conv3DDxSafeMath::TryAddU64(tiling_->baseM, q - 1U, signedWindowWidth) ||
-            !Conv3DPolyphaseContract::TrySignedWindow(
-                lastInnerStart, q - 1U, signedWindowWidth, signedWindowStart, signedWindowEnd)) {
             return false;
         }
 
@@ -592,37 +486,33 @@ private:
         capacity.dataBlockBytes = POLYPHASE_DATA_BLOCK_BYTES;
         capacity.vectorRegBytes = Ops::Base::GetVRegSize();
         bool layoutOk = false;
-        if (coarse) {
-            Conv3DPolyphaseContract::CoarseFilterLayoutInput layoutInput;
-            layoutInput.branch = tiling_->reserved[Conv3DPolyphaseContract::kReservedBranchIndex];
-            layoutInput.stride = stride;
-            layoutInput.q = q;
-            layoutInput.kernelWidth = tiling_->wk;
-            layoutInput.xChannels = tiling_->cout;
-            layoutInput.yChannels = tiling_->cin;
-            layoutInput.baseM = tiling_->baseM;
-            layoutInput.baseK = tiling_->baseK;
-            layoutInput.singleCoreM = tiling_->singleCoreM;
-            layoutInput.mDim = tiling_->mDim;
-            layoutInput.residencyMode = tiling_->enableFullLoad;
-            layoutOk = Conv3DPolyphaseContract::TryDeriveCoarseFilterLayout(
-                layoutInput, capacity, memoryLayout_);
+        if (IsCoarseFilterMode()) {
+            Conv3DPolyphaseContract::CoarseFilterLayoutInput input;
+            input.branch = tiling_->reserved[Conv3DPolyphaseContract::kReservedBranchIndex];
+            input.stride = GetStride();
+            input.q = GetQ();
+            input.kernelWidth = tiling_->wk;
+            input.xChannels = tiling_->cout;
+            input.yChannels = tiling_->cin;
+            input.baseM = tiling_->baseM;
+            input.baseK = tiling_->baseK;
+            input.singleCoreM = tiling_->singleCoreM;
+            input.mDim = tiling_->mDim;
+            input.residencyMode = tiling_->enableFullLoad;
+            layoutOk = Conv3DPolyphaseContract::TryDeriveCoarseFilterLayout(input, capacity, memoryLayout_);
         } else {
-            Conv3DPolyphaseContract::PolyphaseLayoutInput layoutInput;
-            layoutInput.branch = tiling_->reserved[Conv3DPolyphaseContract::kReservedBranchIndex];
-            layoutInput.stride = stride;
-            layoutInput.q = q;
-            layoutInput.xChannels = tiling_->cout;
-            layoutInput.baseM = tiling_->baseM;
-            layoutInput.baseK = tiling_->baseK;
-            layoutInput.singleCoreM = tiling_->singleCoreM;
-            layoutInput.residencyMode = tiling_->enableFullLoad;
-            layoutOk = Conv3DPolyphaseContract::TryDeriveMemoryLayout(
-                layoutInput, capacity, memoryLayout_);
+            Conv3DPolyphaseContract::PolyphaseLayoutInput input;
+            input.branch = tiling_->reserved[Conv3DPolyphaseContract::kReservedBranchIndex];
+            input.stride = GetStride();
+            input.q = GetQ();
+            input.xChannels = tiling_->cout;
+            input.baseM = tiling_->baseM;
+            input.baseK = tiling_->baseK;
+            input.singleCoreM = tiling_->singleCoreM;
+            input.residencyMode = tiling_->enableFullLoad;
+            layoutOk = Conv3DPolyphaseContract::TryDeriveMemoryLayout(input, capacity, memoryLayout_);
         }
-        return layoutOk &&
-               memoryLayout_.kCompact == kCompact &&
-               memoryLayout_.a1Bytes <= Conv3DPolyphaseContract::kUint32Max &&
+        return layoutOk && memoryLayout_.a1Bytes <= Conv3DPolyphaseContract::kUint32Max &&
                memoryLayout_.b1OffsetBytes <= Conv3DPolyphaseContract::kUint32Max &&
                memoryLayout_.b1BankBytes <= Conv3DPolyphaseContract::kUint32Max &&
                memoryLayout_.outputBankPitchBytes <= Conv3DPolyphaseContract::kUint32Max;
