@@ -58,7 +58,7 @@
 #include "../../../op_kernel/arch35/single_layer_lstm_tiling_data.h"
 
 extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
-                                           GM_ADDR seq_length, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
+                                           GM_ADDR seq_length, GM_ADDR bias_hh, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
                                            GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
                                            GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling);
 
@@ -268,7 +268,8 @@ void RunShape(const Shape& s, bool fullOutputs)
     const Reference ref = ComputeReference(s, AsFloat(x), AsFloat(w), AsFloat(bias), AsFloat(initH), AsFloat(initC));
 
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(single_layer_lstm, td->blockDim, x.get(), w.get(), bias.get(), initH.get(), initC.get(), seqLength.get(), y.get(),
+    ICPU_RUN_KF(single_layer_lstm, td->blockDim, x.get(), w.get(), bias.get(), initH.get(), initC.get(), seqLength.get(),
+                static_cast<GM_ADDR>(nullptr), y.get(),
                 outH.get(), outC.get(), outI.get(), outJ.get(), outF.get(), outO.get(), outTanhc.get(), workspace.get(),
                 tiling.get());
 
