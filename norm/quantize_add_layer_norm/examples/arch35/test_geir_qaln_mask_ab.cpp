@@ -54,9 +54,9 @@ namespace {
 constexpr int64_t gRowsDefault = 672;
 constexpr int64_t gColsDefault = 224;
 
-int32_t WriteBin(const string &path, uint64_t bytes, const uint8_t *data)
+int32_t WriteBin(const string& path, uint64_t bytes, const uint8_t* data)
 {
-    FILE *fp = fopen(path.c_str(), "wb");
+    FILE* fp = fopen(path.c_str(), "wb");
     if (fp == nullptr) {
         printf("open %s for write failed\n", path.c_str());
         return FAILED;
@@ -69,46 +69,28 @@ int32_t WriteBin(const string &path, uint64_t bytes, const uint8_t *data)
 
 // All values are integer * power-of-two: exactly representable in fp32 and trivially
 // reproducible by the off-device numpy oracle.
-float GenX1(int64_t idx)
-{
-    return static_cast<float>(((idx * 37) % 199) - 99) * 0.03125f;
-}
-float GenX2(int64_t idx)
-{
-    return static_cast<float>(((idx * 53) % 173) - 86) * 0.015625f;
-}
-float GenGamma(int64_t c)
-{
-    return 0.5f + static_cast<float>(c % 7) * 0.125f;
-}
-float GenBeta(int64_t c)
-{
-    return static_cast<float>(((c * 13) % 41) - 20) * 0.125f;
-}
-float GenBias(int64_t c)
-{
-    return static_cast<float>(((c * 29) % 61) - 30) * 0.0625f;
-}
+float GenX1(int64_t idx) { return static_cast<float>(((idx * 37) % 199) - 99) * 0.03125f; }
+float GenX2(int64_t idx) { return static_cast<float>(((idx * 53) % 173) - 86) * 0.015625f; }
+float GenGamma(int64_t c) { return 0.5f + static_cast<float>(c % 7) * 0.125f; }
+float GenBeta(int64_t c) { return static_cast<float>(((c * 13) % 41) - 20) * 0.125f; }
+float GenBias(int64_t c) { return static_cast<float>(((c * 29) % 61) - 30) * 0.0625f; }
 // negative per-channel div scales, mirroring bb_l2_941: in [-2.125, -0.125]
-float GenScale(int64_t c)
-{
-    return -(0.125f * static_cast<float>(1 + (c % 16)));
-}
+float GenScale(int64_t c) { return -(0.125f * static_cast<float>(1 + (c % 16))); }
 
-int32_t GenFp32Tensor(int64_t elemNum, float (*gen)(int64_t), TensorDesc &desc, Tensor &tensor, const string &dumpPath)
+int32_t GenFp32Tensor(int64_t elemNum, float (*gen)(int64_t), TensorDesc& desc, Tensor& tensor, const string& dumpPath)
 {
     desc.SetRealDimCnt(1);
     uint64_t dataLen = static_cast<uint64_t>(elemNum) * sizeof(float);
-    float *pData = new (std::nothrow) float[elemNum];
+    float* pData = new (std::nothrow) float[elemNum];
     if (pData == nullptr) {
         return FAILED;
     }
     for (int64_t i = 0; i < elemNum; i++) {
         pData[i] = gen(i);
     }
-    tensor = Tensor(desc, reinterpret_cast<uint8_t *>(pData), dataLen);
+    tensor = Tensor(desc, reinterpret_cast<uint8_t*>(pData), dataLen);
     if (!dumpPath.empty()) {
-        WriteBin(dumpPath, dataLen, reinterpret_cast<uint8_t *>(pData));
+        WriteBin(dumpPath, dataLen, reinterpret_cast<uint8_t*>(pData));
     }
     delete[] pData;
     return SUCCESS;
@@ -126,7 +108,7 @@ struct CaseCfg {
     float epsilon = 1e-5f;
 };
 
-ge::DataType GeDt(const string &s)
+ge::DataType GeDt(const string& s)
 {
     if (s == "fp16") {
         return DT_FLOAT16;
@@ -145,9 +127,9 @@ uint32_t DtItemBytes(ge::DataType dt)
     return 2U; // fp16 / bf16
 }
 
-bool ParseCaseCfg(const string &path, CaseCfg &cfg)
+bool ParseCaseCfg(const string& path, CaseCfg& cfg)
 {
-    FILE *fp = fopen(path.c_str(), "r");
+    FILE* fp = fopen(path.c_str(), "r");
     if (fp == nullptr) {
         printf("[CASE] cannot open %s\n", path.c_str());
         return false;
@@ -201,9 +183,9 @@ bool ParseCaseCfg(const string &path, CaseCfg &cfg)
     return true;
 }
 
-uint8_t *ReadBin(const string &path, uint64_t &bytes)
+uint8_t* ReadBin(const string& path, uint64_t& bytes)
 {
-    FILE *fp = fopen(path.c_str(), "rb");
+    FILE* fp = fopen(path.c_str(), "rb");
     if (fp == nullptr) {
         printf("[CASE] cannot open %s\n", path.c_str());
         return nullptr;
@@ -211,7 +193,7 @@ uint8_t *ReadBin(const string &path, uint64_t &bytes)
     fseek(fp, 0, SEEK_END);
     long sz = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    uint8_t *buf = new (std::nothrow) uint8_t[sz];
+    uint8_t* buf = new (std::nothrow) uint8_t[sz];
     if (buf != nullptr && sz > 0) {
         if (fread(buf, 1, static_cast<size_t>(sz), fp) != static_cast<size_t>(sz)) {
             delete[] buf;
@@ -223,12 +205,12 @@ uint8_t *ReadBin(const string &path, uint64_t &bytes)
     return buf;
 }
 
-Status AddFileInput(Graph &graph, std::vector<ge::Tensor> &inputTensors, std::vector<Operator> &inputs,
-                    op::QuantizeAddLayerNorm &add1, const string &name, const vector<int64_t> &shape,
-                    const string &path, ge::DataType dt)
+Status AddFileInput(Graph& graph, std::vector<ge::Tensor>& inputTensors, std::vector<Operator>& inputs,
+                    op::QuantizeAddLayerNorm& add1, const string& name, const vector<int64_t>& shape,
+                    const string& path, ge::DataType dt)
 {
     uint64_t bytes = 0;
-    uint8_t *data = ReadBin(path, bytes);
+    uint8_t* data = ReadBin(path, bytes);
     if (data == nullptr) {
         return FAILED;
     }
@@ -275,9 +257,9 @@ Status AddFileInput(Graph &graph, std::vector<ge::Tensor> &inputTensors, std::ve
 }
 } // namespace
 
-static Status AddProbeInput(Graph &graph, std::vector<ge::Tensor> &inputTensors, std::vector<Operator> &inputs,
-                            op::QuantizeAddLayerNorm &add1, const string &name, const vector<int64_t> &shape,
-                            float (*gen)(int64_t), const string &dumpPath)
+static Status AddProbeInput(Graph& graph, std::vector<ge::Tensor>& inputTensors, std::vector<Operator>& inputs,
+                            op::QuantizeAddLayerNorm& add1, const string& name, const vector<int64_t>& shape,
+                            float (*gen)(int64_t), const string& dumpPath)
 {
     auto data = op::Data("placeholder_" + name).set_attr_index(0);
     TensorDesc desc = TensorDesc(ge::Shape(shape), FORMAT_ND, DT_FLOAT);
@@ -316,9 +298,9 @@ static Status AddProbeInput(Graph &graph, std::vector<ge::Tensor> &inputTensors,
     return SUCCESS;
 }
 
-int CreateOppInGraph(int64_t rows, int64_t cols, float epsilon, const string &outPrefix,
-                     std::vector<ge::Tensor> &inputTensors, std::vector<Operator> &inputs,
-                     std::vector<Operator> &outputs, Graph &graph)
+int CreateOppInGraph(int64_t rows, int64_t cols, float epsilon, const string& outPrefix,
+                     std::vector<ge::Tensor>& inputTensors, std::vector<Operator>& inputs,
+                     std::vector<Operator>& outputs, Graph& graph)
 {
     auto add1 = op::QuantizeAddLayerNorm("add1");
     vector<int64_t> xShape = {rows, cols};
@@ -350,7 +332,7 @@ int CreateOppInGraph(int64_t rows, int64_t cols, float epsilon, const string &ou
 }
 
 // Replay one representative case: wire the prepared bins with exact dtypes/shapes/attrs.
-int RunCase(const string &caseDir, const string &outPrefix)
+int RunCase(const string& caseDir, const string& outPrefix)
 {
     CaseCfg cfg;
     if (!ParseCaseCfg(caseDir + "/manifest.txt", cfg)) {
@@ -363,8 +345,8 @@ int RunCase(const string &caseDir, const string &outPrefix)
             dimsStr += "x";
         }
     }
-    printf("[CASE] case=%s dims=%s xdtype=%s scale=%s zp=%d outx=%d eps=%e\n", cfg.caseName.c_str(),
-           dimsStr.c_str(), cfg.xDtype.c_str(), cfg.scaleDtype.c_str(), cfg.hasZp, cfg.outX, cfg.epsilon);
+    printf("[CASE] case=%s dims=%s xdtype=%s scale=%s zp=%d outx=%d eps=%e\n", cfg.caseName.c_str(), dimsStr.c_str(),
+           cfg.xDtype.c_str(), cfg.scaleDtype.c_str(), cfg.hasZp, cfg.outX, cfg.epsilon);
 
     Graph graph("qaln_case_replay");
     std::vector<ge::Tensor> inputTensors;
@@ -405,12 +387,12 @@ int RunCase(const string &caseDir, const string &outPrefix)
 
     outputs.push_back(add1);
     graph.SetInputs(inputs).SetOutputs(outputs);
-    ge::Session *session = new Session(std::map<AscendString, AscendString> {});
+    ge::Session* session = new Session(std::map<AscendString, AscendString>{});
     if (session == nullptr) {
         printf("[CASE] create session failed\n");
         return FAILED;
     }
-    if (session->AddGraph(0, graph, std::map<AscendString, AscendString> {}) != SUCCESS) {
+    if (session->AddGraph(0, graph, std::map<AscendString, AscendString>{}) != SUCCESS) {
         printf("[CASE] AddGraph failed\n");
         delete session;
         return FAILED;
@@ -426,8 +408,7 @@ int RunCase(const string &caseDir, const string &outPrefix)
     for (size_t i = 0; i < output.size(); i++) {
         int64_t sz = output[i].GetTensorDesc().GetShape().GetShapeSize();
         auto dt = output[i].GetTensorDesc().GetDataType();
-        printf("[CASE] output[%zu] dtype=%d elems=%lld\n", i, static_cast<int>(dt),
-               static_cast<long long>(sz));
+        printf("[CASE] output[%zu] dtype=%d elems=%lld\n", i, static_cast<int>(dt), static_cast<long long>(sz));
     }
     // output[0] = y (int8)
     if (!output.empty() && output[0].GetData() != nullptr) {
@@ -446,7 +427,7 @@ int RunCase(const string &caseDir, const string &outPrefix)
     return SUCCESS;
 }
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
     // argv first, env fallback (build.sh --run_example launches the binary without args,
     // so the runbook steers shape via QALN_ROWS / QALN_COLS / QALN_PREFIX, or replays a
@@ -456,10 +437,10 @@ int main(int argc, char *argv[])
     int useZp = 0;
     float epsilon = 1e-5f;
     string outPrefix = "./qaln_ab";
-    const char *envRows = getenv("QALN_ROWS");
-    const char *envCols = getenv("QALN_COLS");
-    const char *envPrefix = getenv("QALN_PREFIX");
-    const char *envCaseDir = getenv("QALN_CASE_DIR");
+    const char* envRows = getenv("QALN_ROWS");
+    const char* envCols = getenv("QALN_COLS");
+    const char* envPrefix = getenv("QALN_PREFIX");
+    const char* envCaseDir = getenv("QALN_CASE_DIR");
     if (envRows != nullptr) {
         rows = strtoll(envRows, nullptr, 10);
     }
@@ -491,7 +472,7 @@ int main(int argc, char *argv[])
                static_cast<long long>(cols), useZp, epsilon, outPrefix.c_str());
     }
 
-    const char *graphName = "qaln_mask_ab";
+    const char* graphName = "qaln_mask_ab";
     Graph graph(graphName);
     std::vector<ge::Tensor> inputTensors;
     std::vector<Operator> inputs;
@@ -530,13 +511,13 @@ int main(int argc, char *argv[])
     }
 
     graph.SetInputs(inputs).SetOutputs(outputs);
-    ge::Session *session = new Session(std::map<AscendString, AscendString> {});
+    ge::Session* session = new Session(std::map<AscendString, AscendString>{});
     if (session == nullptr) {
         printf("[AB] create session failed\n");
         GEFinalize();
         return FAILED;
     }
-    if (session->AddGraph(0, graph, std::map<AscendString, AscendString> {}) != SUCCESS) {
+    if (session->AddGraph(0, graph, std::map<AscendString, AscendString>{}) != SUCCESS) {
         printf("[AB] AddGraph failed\n");
         delete session;
         GEFinalize();
@@ -560,7 +541,7 @@ int main(int argc, char *argv[])
     for (size_t i = 0; i < output.size(); i++) {
         if (output[i].GetTensorDesc().GetDataType() == DT_INT8) {
             int64_t sz = output[i].GetTensorDesc().GetShape().GetShapeSize();
-            const uint8_t *data = output[i].GetData();
+            const uint8_t* data = output[i].GetData();
             if (data != nullptr && WriteBin(outPrefix + "_y.bin", static_cast<uint64_t>(sz), data) == SUCCESS) {
                 printf("[AB] OK\n");
             }
