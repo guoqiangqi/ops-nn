@@ -3170,6 +3170,8 @@ currently supported.
     * @par Third-party framework compatibility
     * Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
     */
+    #ifndef OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
+    #define OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
     REG_OP(SmoothL1LossGrad)
     .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -3177,6 +3179,7 @@ currently supported.
     .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(sigma, Float, 1.0)
     .OP_END_FACTORY_REG(SmoothL1LossGrad)
+    #endif // OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
 
     /**
     *@brief Layernorm operator interface implementation with given sum and square sum of input tensor \n
