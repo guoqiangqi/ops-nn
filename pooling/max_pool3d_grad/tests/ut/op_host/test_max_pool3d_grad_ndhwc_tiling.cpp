@@ -57,9 +57,8 @@ struct NcdhwTilingResult {
 };
 
 void RunNdhwcTiling(const gert::StorageShape& xShape, const gert::StorageShape& yInShape,
-                    const gert::StorageShape& gradShape, ge::DataType dtype,
-                    const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
-                    const std::string& padding, const std::vector<int64_t>& pads,
+                    const gert::StorageShape& gradShape, ge::DataType dtype, const std::vector<int64_t>& ksize,
+                    const std::vector<int64_t>& strides, const std::string& padding, const std::vector<int64_t>& pads,
                     NdhwcTilingResult& result)
 {
     gert::StorageShape xShapeVar = xShape;
@@ -85,18 +84,16 @@ void RunNdhwcTiling(const gert::StorageShape& xShape, const gert::StorageShape& 
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(COMPILE_INFO_950),
-                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs({const_cast<char*>(COMPILE_INFO_950), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                           socVersionInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -136,17 +133,16 @@ void RunNdhwcTiling(const gert::StorageShape& xShape, const gert::StorageShape& 
     result.tilingKey = tilingContext->GetTilingKey();
     auto raw = tilingContext->GetRawTilingData();
     if (raw != nullptr && raw->GetDataSize() >= sizeof(Pool3DGradNDHWCTilingData)) {
-        errno_t ret = memcpy_s(&result.td, sizeof(Pool3DGradNDHWCTilingData),
-                               raw->GetData(), sizeof(Pool3DGradNDHWCTilingData));
+        errno_t ret = memcpy_s(&result.td, sizeof(Pool3DGradNDHWCTilingData), raw->GetData(),
+                               sizeof(Pool3DGradNDHWCTilingData));
         EXPECT_EQ(ret, EOK);
     }
 }
 
 // NCDHW 版 runner（结构体为 Pool3DGradNCDHWTilingData，shape 顺序 [N,C,D,H,W]）
 void RunNcdhwTiling(const gert::StorageShape& xShape, const gert::StorageShape& yInShape,
-                    const gert::StorageShape& gradShape, ge::DataType dtype,
-                    const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
-                    const std::string& padding, const std::vector<int64_t>& pads,
+                    const gert::StorageShape& gradShape, ge::DataType dtype, const std::vector<int64_t>& ksize,
+                    const std::vector<int64_t>& strides, const std::string& padding, const std::vector<int64_t>& pads,
                     NcdhwTilingResult& result)
 {
     gert::StorageShape xShapeVar = xShape;
@@ -172,18 +168,16 @@ void RunNcdhwTiling(const gert::StorageShape& xShape, const gert::StorageShape& 
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(COMPILE_INFO_950),
-                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs({const_cast<char*>(COMPILE_INFO_950), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
     ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                           socVersionInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
@@ -223,8 +217,8 @@ void RunNcdhwTiling(const gert::StorageShape& xShape, const gert::StorageShape& 
     result.tilingKey = tilingContext->GetTilingKey();
     auto raw = tilingContext->GetRawTilingData();
     if (raw != nullptr && raw->GetDataSize() >= sizeof(Pool3DGradNCDHWTilingData)) {
-        errno_t ret = memcpy_s(&result.td, sizeof(Pool3DGradNCDHWTilingData),
-                               raw->GetData(), sizeof(Pool3DGradNCDHWTilingData));
+        errno_t ret = memcpy_s(&result.td, sizeof(Pool3DGradNCDHWTilingData), raw->GetData(),
+                               sizeof(Pool3DGradNCDHWTilingData));
         EXPECT_EQ(ret, EOK);
     }
 }
@@ -242,15 +236,14 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_valid_fp32_buffer_and_dispatch)
     gert::StorageShape yInShape = {{2, 2, 4, 4, 16}, {2, 2, 4, 4, 16}};
     gert::StorageShape gradShape = {{2, 2, 4, 4, 16}, {2, 2, 4, 4, 16}};
     NdhwcTilingResult r;
-    RunNdhwcTiling(xShape, yInShape, gradShape,
-                   ge::DT_FLOAT, {1, 2, 2, 2, 1}, {1, 2, 2, 2, 1}, "VALID", {0, 0, 0, 0, 0, 0}, r);
+    RunNdhwcTiling(xShape, yInShape, gradShape, ge::DT_FLOAT, {1, 2, 2, 2, 1}, {1, 2, 2, 2, 1}, "VALID",
+                   {0, 0, 0, 0, 0, 0}, r);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 0);
 
     // inputBufferSize 期望口径：(N + (k-1)*dil*2) 上界，k=2/dil=1 → inner + 2
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    const int64_t expectInput = r.td.base.highAxisInner *
-                                (r.td.base.dOutputInner + 2) * (r.td.base.hOutputInner + 2) *
+    const int64_t expectInput = r.td.base.highAxisInner * (r.td.base.dOutputInner + 2) * (r.td.base.hOutputInner + 2) *
                                 (r.td.base.wOutputInner + 2) * cAligned * 4;
     EXPECT_EQ(r.td.base.inputBufferSize, expectInput);
 
@@ -276,8 +269,8 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_pad_calculated_is_check_range)
     gert::StorageShape yInShape = {{2, 5, 5, 5, 16}, {2, 5, 5, 5, 16}};
     gert::StorageShape gradShape = {{2, 5, 5, 5, 16}, {2, 5, 5, 5, 16}};
     NdhwcTilingResult r;
-    RunNdhwcTiling(xShape, yInShape, gradShape,
-                   ge::DT_FLOAT, {1, 2, 2, 2, 1}, {1, 2, 2, 2, 1}, "CALCULATED", {1, 1, 1, 1, 1, 1}, r);
+    RunNdhwcTiling(xShape, yInShape, gradShape, ge::DT_FLOAT, {1, 2, 2, 2, 1}, {1, 2, 2, 2, 1}, "CALCULATED",
+                   {1, 1, 1, 1, 1, 1}, r);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 0);
     EXPECT_EQ(r.td.base.padD, 1);
@@ -290,8 +283,7 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_pad_calculated_is_check_range)
 
     // pad 路径仍为期望口径
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    const int64_t expectInput = r.td.base.highAxisInner *
-                                (r.td.base.dOutputInner + 2) * (r.td.base.hOutputInner + 2) *
+    const int64_t expectInput = r.td.base.highAxisInner * (r.td.base.dOutputInner + 2) * (r.td.base.hOutputInner + 2) *
                                 (r.td.base.wOutputInner + 2) * cAligned * 4;
     EXPECT_EQ(r.td.base.inputBufferSize, expectInput);
 }
@@ -303,8 +295,8 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_big_kernel_dispatch)
     gert::StorageShape yInShape = {{1, 5, 5, 2, 16}, {1, 5, 5, 2, 16}};
     gert::StorageShape gradShape = {{1, 5, 5, 2, 16}, {1, 5, 5, 2, 16}};
     NdhwcTilingResult r;
-    RunNdhwcTiling(xShape, yInShape, gradShape,
-                   ge::DT_FLOAT, {1, 8, 8, 2, 1}, {1, 2, 2, 2, 1}, "VALID", {0, 0, 0, 0, 0, 0}, r);
+    RunNdhwcTiling(xShape, yInShape, gradShape, ge::DT_FLOAT, {1, 8, 8, 2, 1}, {1, 2, 2, 2, 1}, "VALID",
+                   {0, 0, 0, 0, 0, 0}, r);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 1);
 
@@ -322,28 +314,25 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_big_kernel_dispatch)
 
 } // namespace
 
-// kv >= 128 且无重叠（k == s）：大 kernel 模板拒绝（overlap-only），兜底小 kernel 模板
-// 必须按整 tile 期望口径预算 inputBufferSize（旧 useBigKernel 分支按单窗口 kv*cAligned
-// 预算，kernel 正向整 tile 加载会 UB 越界 —— 回归）
-TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_nonoverlap_big_kv_small_kernel_buffer)
+// kv >= 128 且无重叠（k == s）：P0-44 后大 kernel tiling 认领非重叠形状（大 kernel
+// 数学对 k<=s 天然成立, g1 系列 silicon 已验证）→ isBigKernel=1 + 单窗口 input 口径。
+// 原断言（小 kernel 兜底 + 整 tile 口径）基于 P0-44 前的 overlap-only 门控, 随大 kernel
+// tiling 移植同步更新; 小 kernel 整 tile 口径公式回归由 ndhwc_valid_fp32 覆盖
+TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_nonoverlap_big_kv_big_kernel_dispatch)
 {
     // N=1, D=H=W=8, C=16, k=s=(4,4,8)：kv=128 无重叠，cX*4=64 <= vReg/2
     gert::StorageShape xShape = {{1, 8, 8, 8, 16}, {1, 8, 8, 8, 16}};
     gert::StorageShape yInShape = {{1, 2, 2, 1, 16}, {1, 2, 2, 1, 16}};
     gert::StorageShape gradShape = {{1, 2, 2, 1, 16}, {1, 2, 2, 1, 16}};
     NdhwcTilingResult r;
-    RunNdhwcTiling(xShape, yInShape, gradShape,
-                   ge::DT_FLOAT, {1, 4, 4, 8, 1}, {1, 4, 4, 8, 1}, "VALID", {0, 0, 0, 0, 0, 0}, r);
+    RunNdhwcTiling(xShape, yInShape, gradShape, ge::DT_FLOAT, {1, 4, 4, 8, 1}, {1, 4, 4, 8, 1}, "VALID",
+                   {0, 0, 0, 0, 0, 0}, r);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.td.isBigKernel, 0);
+    EXPECT_EQ(r.td.isBigKernel, 1);
 
-    // inputBufferSize 必须等于整 tile 期望口径 (inner + (k-1)*dil*2)，不得是单窗口 128*cAligned*4
+    // bigKernel：inputBufferSize = kernelVolume * cAligned * 4（kv = 4*4*8 = 128）
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    const int64_t expectInput = r.td.base.highAxisInner *
-                                (r.td.base.dOutputInner + 6) * (r.td.base.hOutputInner + 6) *
-                                (r.td.base.wOutputInner + 14) * cAligned * 4;
-    EXPECT_EQ(r.td.base.inputBufferSize, expectInput);
-    EXPECT_NE(r.td.base.inputBufferSize, 128 * cAligned * 4);
+    EXPECT_EQ(r.td.base.inputBufferSize, 128 * cAligned * 4);
 }
 
 // NCDHW kv >= 128 回归：kernel 恒走小 kernel 路径（tilingData->isBigKernel 不写入、
@@ -355,17 +344,16 @@ TEST_F(MaxPool3DGradNdhwcTiling, ncdhw_big_kv_small_kernel_buffer)
     gert::StorageShape yInShape = {{1, 16, 2, 2, 1}, {1, 16, 2, 2, 1}};
     gert::StorageShape gradShape = {{1, 16, 2, 2, 1}, {1, 16, 2, 2, 1}};
     NcdhwTilingResult r;
-    RunNcdhwTiling(xShape, yInShape, gradShape,
-                   ge::DT_FLOAT, {1, 1, 4, 4, 8}, {1, 1, 4, 4, 8}, "VALID", {0, 0, 0, 0, 0, 0}, r);
+    RunNcdhwTiling(xShape, yInShape, gradShape, ge::DT_FLOAT, {1, 1, 4, 4, 8}, {1, 1, 4, 4, 8}, "VALID",
+                   {0, 0, 0, 0, 0, 0}, r);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 0);
 
     // NCDHW 小 kernel 公式：input = highAxisInner * (dIn+2*(kD-1)) * (hIn+2*(kH-1)) *
     // align(wIn+2*(kW-1), 8) * 4；不得是单窗口 128*align(wIn+14,8)*4
     const int64_t wInputAligned = (r.td.wOutputInner + 14 + 7) / 8 * 8;
-    const int64_t expectInput = r.td.highAxisInner *
-                                (r.td.dOutputInner + 6) * (r.td.hOutputInner + 6) *
-                                wInputAligned * 4;
+    const int64_t expectInput = r.td.highAxisInner * (r.td.dOutputInner + 6) * (r.td.hOutputInner + 6) * wInputAligned *
+                                4;
     EXPECT_EQ(r.td.inputBufferSize, expectInput);
     EXPECT_NE(r.td.inputBufferSize, 128 * wInputAligned * 4);
 }
