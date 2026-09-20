@@ -60,7 +60,7 @@ class FusedLinearCrossEntropyLossGradApi(BaseApi):
         #     else:
         #         print(f'{k}: {v}')
         # # if input_data.kwargs['input'].dtype != torch.float32:
-        # #     torch.save(input_data.kwargs, '/home/jisihuai/workspace/FusedMatmulCelossGrad/cppExtensionInvocation-aclnn/dump.pt')
+        # #     torch.save(input_data.kwargs, '/home/username/workspace/FusedMatmulCelossGrad/cppExtensionInvocation-aclnn/dump.pt')
         # #     print('----------- save success ----------')
         # print(end='', flush=True)
             
