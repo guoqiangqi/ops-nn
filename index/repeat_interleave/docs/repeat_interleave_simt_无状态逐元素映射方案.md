@@ -30,7 +30,7 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 ```
 ① 全局下标 → 输出多维坐标：  用整数除法除以输出各行主序 stride（魔数快除为可选升级，见 §3）
 ② repeat 轴坐标 r → 源行 i：  查预构建的 rowMap[r]（O(1)，一次 GM 读）
-③ 输入地址：                  addr = Σ_{k≠axis} coord[k]·s[k] + i·s[axis]
+③ 输入地址：                  addr = Σ_{k≠axis} dimIdx[k]·s[k] + i·s[axis]
 ```
 
 其中 `s[k]` 是输入视图的 strides（元素单位，来自 `gert::TilingContext::GetInputStride`）。
@@ -46,15 +46,15 @@ RepeatInterleave 现有实现基于 VF（向量）指令，要求输入连续：
 outStride[k] = ∏_{j>k} outDims[j]     （outDims[axis] = R，其余 = inDims[k]）
 ```
 
-则分解为（rank-1 次整数除法，最后一维直接取余数，coord存的就是每一维的坐标）：
+则分解为（rank-1 次整数除法，最后一维直接取余数，dimIdx 存的就是每一维的坐标）：
 
 ```cpp
 IdxT rem = out;   // IdxT: int32(key 301)/int64(key 302), 32 位时除法明显更快
 for (k = 0; k + 1 < rank; k++) {
-    coord[k] = rem / outStride[k];
-    rem -= coord[k] * outStride[k];
+    dimIdx[k] = rem / outStride[k];
+    rem -= dimIdx[k] * outStride[k];
 }
-coord[rank-1] = rem;
+dimIdx[rank-1] = rem;
 ```
 
 普通整数除法即可满足正确性（bisheng 对 64 位除法生成软件模拟，约几十条指令；

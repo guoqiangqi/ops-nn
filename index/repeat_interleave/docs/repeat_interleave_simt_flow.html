@@ -249,7 +249,7 @@
     <ul class="steps">
       <li><b>通用版</b>（axis 运行时）：魔数除法坐标分解 → repeat 轴查表（axisOne 三元短路）→ stride 点积；<b>coreOffset 烘焙进循环起点</b>（gather 模式）：全局编号直用于分解与写出，免每元素一次加法</li>
       <li><b>axis=0 特化版</b> <code>CopyMainAxisZero</code>（常见轴，st 15 用例中 12 例 dim=0）：rank==1 时 out 即 repeat 轴坐标免分解直查表；rank&gt;1 时 dim0 查表剥离，余维纯坐标免谓词——结构独立无 constexpr 分支，无 axis 形参</li>
-      <li>每元素三步：魔数除法坐标分解（<code>Simt::UintDiv</code> = umulhi+add+shift 替代硬件整除，借鉴 gather_elements）→ repeat 轴查 <code>rowMap[coord]</code> 换源行（最后一维用余数免一次除法；<span class="tag bcast">M==1</span>时 axisOne 运行时参数取 1，三元短路保证 rowMap 不被读取）→ stride 点积（全程无符号域）</li>
+      <li>每元素三步：魔数除法坐标分解（<code>Simt::UintDiv</code> = umulhi+add+shift 替代硬件整除，借鉴 gather_elements）→ repeat 轴查 <code>rowMap[dimIdx]</code> 换源行（最后一维用余数免一次除法；<span class="tag bcast">M==1</span>时 axisOne 运行时参数取 1，三元短路保证 rowMap 不被读取）→ stride 点积（全程无符号域）</li>
       <li><code>yGm[local] = xGm[addr]</code>——yGm 已烘焙核偏移，12 种 dtype 通用（BOOL 原始字节拷贝）</li>
       <li><b>bound 分档</b> <span class="ln">k:236</span>：threads ≤ 512 选 512 档实例化（每线程寄存器 ×4），否则 2048 档；dim3 恒 ≤ 所选档（bound 为编译期上限，运行时可低于）</li>
             <li><b>统一启动入口</b> <span class="ln">k:236</span>：axisOne 作 VF 运行时参数直传（单实例族，免模板分发；M==1 时 rowMap 未物化，三元短路保证不被读取，代价是广播路径每元素一条谓词化 load 槽位）；扁平 4 路实例选择 axisZero(2) × bound(2)；bound 档保留模板——LAUNCH_BOUND 是编译期寄存器分配，物理上不可运行时参数化；实例数 axisZero(2) × bound(2) × IdxT(2) = 8/dtype</li>

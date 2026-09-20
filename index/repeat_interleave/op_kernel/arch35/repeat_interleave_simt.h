@@ -159,7 +159,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 /*!
  * \brief 阶段5: 主拷贝通用版(axis 运行时)。coreOffset 烘焙进循环起点(gather 模式), 全局编号
  *        out 直用于坐标分解(魔数除法 Simt::UintDiv 替代硬件整除, 魔数每核标量预计算驻 UB)与写出;
- *        repeat 轴查 rowMap 得源行, 输入地址 = Σ_{k≠axis} coord[k]*xStrides[k] + i*xStrides[axis]。
+ *        repeat 轴查 rowMap 得源行, 输入地址 = Σ_{k≠axis} dimIdx[k]*xStrides[k] + i*xStrides[axis]。
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
  * \param outDiv UB 12 槽 [strides: 4][magic: 4][shift: 4](无符号域, 分解全程 UDivT)
  * \param axisOne M==1 广播退化(VF 运行时参数): prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 恒 0;
@@ -179,9 +179,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         UDivT srcOffset = 0;
         for (uint32_t k = 0; k + 1 < rank; k++) {
             UDivT stride = outDiv[k];
-            UDivT coord = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
-            rem -= coord * stride;
-            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[coord])) : coord;
+            UDivT dimIdx = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
+            rem -= dimIdx * stride;
+            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[dimIdx])) : dimIdx;
             srcOffset += srcIdx * xStrides[k];
         }
         UDivT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[rem])) : rem;
@@ -209,14 +209,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         if (rank == 1) {
             srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[rem])) * xStrides[0];
         } else {
-            UDivT coord = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM], outDiv[2 * SIMT_MAX_DIM_NUM]);
-            rem -= coord * outDiv[0];
-            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[coord])) * xStrides[0];
+            UDivT dimIdx = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM], outDiv[2 * SIMT_MAX_DIM_NUM]);
+            rem -= dimIdx * outDiv[0];
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(rowMap[dimIdx])) * xStrides[0];
             for (uint32_t k = 1; k + 1 < rank; k++) {
                 UDivT stride = outDiv[k];
-                UDivT coord = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
-                rem -= coord * stride;
-                srcOffset += coord * xStrides[k];
+                UDivT dimIdx = Simt::UintDiv(rem, outDiv[SIMT_MAX_DIM_NUM + k], outDiv[2 * SIMT_MAX_DIM_NUM + k]);
+                rem -= dimIdx * stride;
+                srcOffset += dimIdx * xStrides[k];
             }
             srcOffset += rem * xStrides[rank - 1];
         }
