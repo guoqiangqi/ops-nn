@@ -173,6 +173,12 @@ public:
                                                 uint32_t flags = 0U, uint32_t weightType = 2U)
         : tilingData_(tilingData), pipe_(pipe), clampLimit_(clampLimit), alpha_(alpha), bias_(bias),
           flags_(flags), weightType_(weightType){};
+    __aicore__ inline ~SwigluGroupQuantMxKernel()
+    {
+        if (shareOrigin_) {
+            pipe_->ReleaseEventID<HardEvent::MTE3_V>(originDone_);
+        }
+    }
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1,
                                 GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR yOrigin);
     __aicore__ inline void Process();
@@ -257,6 +263,9 @@ private:
     uint32_t weightType_ = 2U;
     bool hasWeight_ = false;
     bool outputOrigin_ = false;
+    bool shareOrigin_ = false;
+    bool ownWholeGroups_ = false;
+    event_t originDone_;
 
     int64_t oneBlockCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
 };
@@ -316,6 +325,14 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     }
     hasWeight_ = (flags_ & (1U << 0)) != 0;
     outputOrigin_ = (flags_ & (1U << 3)) != 0;
+    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        shareOrigin_ = (flags_ & (1U << 4)) != 0;
+        ownWholeGroups_ = (flags_ & (1U << 5)) != 0;
+    }
+    if (shareOrigin_) {
+        // Reserve the event so queues cannot reuse the origin-completion signal.
+        originDone_ = static_cast<event_t>(pipe_->AllocEventID<HardEvent::MTE3_V>());
+    }
     if (hasWeight_) {
         weightGm_.SetGlobalBuffer((__gm__ uint8_t*)(weight));
     }
@@ -338,7 +355,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     // inQueue_ holds left + right halves in a single buffer (2 * inBufferSize_)
     pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);
     pipe_->InitBuffer(swigluBuf_, inBufferSize);
-    const uint32_t outputQueueDepth = hasWeight_ || outputOrigin_ ? 1U : DB_BUFFER;
+    const uint32_t outputQueueDepth = (hasWeight_ || outputOrigin_) && !shareOrigin_ ? 1U : DB_BUFFER;
     pipe_->InitBuffer(outQueue1_, outputQueueDepth, inHalfSize_);
     pipe_->InitBuffer(mxScaleQueue1_, outputQueueDepth, mxScale1BufferSize);
     if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
@@ -350,7 +367,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     if (hasWeight_) {
         pipe_->InitBuffer(weightQueue_, 1, ubRowCount_ * sizeof(float));
     }
-    if (outputOrigin_) {
+    if (outputOrigin_ && !shareOrigin_) {
         pipe_->InitBuffer(originQueue_, 1, inBufferSize);
     }
 }
@@ -384,7 +401,11 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     // Rotating core offset for mode=ROTATE
     [[maybe_unused]] int64_t coreRotateOffset = 0; // 每个group从哪个物理核开始用
 
-    for (int64_t g = 0; g < numGroups; g++) {
+    // If groups fill all cores, keep each group's row and column tiles on one owner.
+    const bool ownWholeGroups = ownWholeGroups_;
+    const int64_t firstGroup = ownWholeGroups ? blockIdx_ : 0;
+    const int64_t groupStride = ownWholeGroups ? totalCoreNum : 1;
+    for (int64_t g = firstGroup; g < numGroups; g += groupStride) {
         // Read group boundaries from cumsum group_index
         int64_t groupStart = 0;
         int64_t groupEnd = dimM;
@@ -407,7 +428,9 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         int64_t loopPerCoreG = 0;
         int64_t blockOffsetG = 0;
 
-        if constexpr (mode == TPL_MODE_ROTATE) { // N方向块数 < totalCoreNum
+        if (ownWholeGroups) {
+            loopPerCoreG = blockCountG;
+        } else if constexpr (mode == TPL_MODE_ROTATE) { // N方向块数 < totalCoreNum
             // mode=0: dimNBlockNum < totalCoreNum — groups rotate across core ranges
             int64_t usedCoreNumG = (blockCountG < totalCoreNum) ? blockCountG : totalCoreNum; // 这次group用多少个核
             int64_t myCoreInGroup = blockIdx_ - coreRotateOffset;
@@ -500,17 +523,29 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
                 weightLocal = weightQueue_.template DeQue<uint8_t>();
             }
             LocalTensor<xDtype> originLocal;
-            if (outputOrigin_) {
+            if (outputOrigin_ && !shareOrigin_) {
                 originLocal = originQueue_.template AllocTensor<xDtype>();
             }
-            if (hasWeight_ || outputOrigin_) {
+            if (hasWeight_ || (outputOrigin_ && !shareOrigin_)) {
                 DispatchWeightAndOrigin(swigluLocal, originLocal, weightLocal, static_cast<uint16_t>(calcRow));
             }
             if (hasWeight_) {
                 weightQueue_.FreeTensor(weightLocal);
             }
-            if (outputOrigin_) {
+            if (outputOrigin_ && !shareOrigin_) {
                 originQueue_.EnQue(originLocal);
+            }
+            if (shareOrigin_) {
+                // DMA and quantization only read this activation until the tile finishes.
+                const auto ready = static_cast<event_t>(pipe_->FetchEventID(HardEvent::V_MTE3));
+                SetFlag<HardEvent::V_MTE3>(ready);
+                WaitFlag<HardEvent::V_MTE3>(ready);
+                DataCopyExtParams originParams = {static_cast<uint16_t>(calcRow),
+                    static_cast<uint32_t>(calcCol * sizeof(xDtype)),
+                    static_cast<uint32_t>((ubRowLen_ - calcCol) * sizeof(xDtype) / UB_BLOCK_SIZE),
+                    static_cast<uint32_t>((dimN_ - calcCol) * sizeof(xDtype)), 0};
+                DataCopyPad(yOriginGm_[absRowStart * dimN_ + colOffset], swigluLocal, originParams);
+                SetFlag<HardEvent::MTE3_V>(originDone_);
             }
             // ---- ComputeAll (scale + quantize) — same as dynamic_mx_quant_with_dual_axis ----
             LocalTensor<uint8_t> mxScale1 = mxScaleQueue1_.template AllocTensor<uint8_t>();
@@ -560,6 +595,10 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
             int64_t scale2GmOffset = scale2RowIdx * dimN_ + colOffset * DIGIT_TWO;
 
             CopyOut(yGmOffset, scale1GmOffset, scale2GmOffset, calcRow, calcPadRowAlgin, calcCol, alignDim1OutAlgin);
+            if (shareOrigin_) {
+                // Protect activation reuse without waiting for later quantized-output DMA.
+                WaitFlag<HardEvent::MTE3_V>(originDone_);
+            }
         }
     }
 }
@@ -1272,7 +1311,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         mxScaleQueue2_.FreeTensor(mxScale2Local);
     }
 
-    if (outputOrigin_) {
+    if (outputOrigin_ && !shareOrigin_) {
         DataCopyExtParams originCopyOutParams = {
             outBurst, static_cast<uint32_t>(dataLen * sizeof(xDtype)),
             static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(xDtype) / UB_BLOCK_SIZE),
