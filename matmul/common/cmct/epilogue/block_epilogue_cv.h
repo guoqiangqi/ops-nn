@@ -64,7 +64,7 @@ public:
     // GM ADDR
     AscendC::LocalTensor<DataTypeIn> cLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     // vector核一次最多计算多少个元素
-    int64_t stageSize_ = 0;
+    int64_t cubeMStageRows_ = 0;
     // attribute
     FusionOp fusionOp_;
     ProblemShape problemShape_;
@@ -74,7 +74,7 @@ public:
         int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
         // 基于剩余UB可用大小确定stageSize_
-        fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
+        fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, cubeMStageRows_);
         problemShape_ = problemShape;
     }
 
@@ -91,7 +91,8 @@ public:
         int64_t inputSize = blockShapeM * blockShapeNAlign;
 
         // 一次计算最多取Min(baseM/2 * baseN, stageSize_)
-        int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / blockShapeNAlign * blockShapeNAlign;
+        const int64_t stageM = AscendC::Std::min(cubeMStageRows_ / blockShapeNAlign, blockShapeM);
+        int64_t stageSize = stageM * blockShapeNAlign;
         // m轴为1场景第二个vec直接返回
         if (stageSize <= 0) {
             AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(flagId);
