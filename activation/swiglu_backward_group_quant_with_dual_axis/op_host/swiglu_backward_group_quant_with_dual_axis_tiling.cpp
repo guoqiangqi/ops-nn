@@ -319,16 +319,14 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
                     OP_LOGE(context_->GetNodeName(), "insufficient UB for gradWeight: availableH=%ld", availableH),
                     return ge::GRAPH_FAILED);
 
-        // For small H, process several tokens in one gradWeight input
-        // transfer. The arithmetic for each token remains unchanged, but
-        // the per-token MTE2/V synchronization overhead is amortized.
-        if (param_.dimN >= VF_LEN_FP32 && param_.dimN < TILE_N * 8 &&
-            param_.gradWeightTileH == param_.dimN) {
-            const int64_t gradWeightInputBytesPerToken =
-                param_.dimN * SCALE_PAIR * elementBytes;
-            const int64_t gradWeightAccumBytes = param_.dimN * sizeof(float);
+        // Batch transfers amortize MTE2/V synchronization only for wide H.
+        // Keep one-token serial reduction for small H, where its smaller
+        // scratch footprint and lower control overhead are faster.
+        const int64_t gradWeightInputBytesPerToken =
+            param_.gradWeightTileH * SCALE_PAIR * elementBytes;
+        const int64_t gradWeightAccumBytes = param_.gradWeightTileH * sizeof(float);
+        if (param_.dimN >= TILE_N * 8) {
             for (int64_t tokens = 1; tokens <= GRAD_WEIGHT_MAX_TILE_TOKENS; ++tokens) {
-                // The kernel finalizes each token with an aligned vector store.
                 const int64_t outputBytes = tokens * UB_BLOCK_SIZE;
                 const int64_t gradWeightFixedBytesForBatch =
                     gradWeightAccumBytes + VF_LEN_FP32 * sizeof(float) +
@@ -344,10 +342,9 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
                 }
             }
         }
-
         if (param_.gradWeightTileTokens == 1) {
-            const int64_t gradWeightScratchBytes = param_.gradWeightTileH * gradWeightBytesPerH +
-                gradWeightFixedBytes;
+            const int64_t gradWeightScratchBytes =
+                param_.gradWeightTileH * gradWeightBytesPerH + gradWeightFixedBytes;
             gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
         }
     }

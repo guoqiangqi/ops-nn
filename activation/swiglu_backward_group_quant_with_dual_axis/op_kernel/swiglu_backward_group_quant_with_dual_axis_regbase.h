@@ -636,6 +636,7 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
         }
     }
 }
+
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
           bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
 __aicore__ inline void
@@ -801,87 +802,106 @@ __aicore__ inline void
 SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
                                hasClampLimit>::ProcessGradWeightBatched()
 {
-    // The preceding quantization CopyOut still reads gradXBuf_ through MTE3.
-    // Complete it before the batched gradWeight path reuses the buffer.
+    // Quantization has finished before this function is entered. Wait for
+    // pending MTE3 writes, then reuse the VECCALC scratch buffer.
     Synchronize<HardEvent::MTE3_V>();
     PipeBarrier<PIPE_ALL>();
+
     LocalTensor<xDtype> inputLocal = gradXBuf_.template Get<xDtype>();
     LocalTensor<float> floatLocal = gradXBuf_.template Get<float>();
-
     const int64_t inputElementCount =
         gradWeightTileTokens_ * gradWeightTileH_ * DIGIT_TWO;
-    const int64_t accumFloatOffset =
+    const int64_t productFloatOffset =
         inputElementCount * sizeof(xDtype) / sizeof(float);
-    const int64_t partialFloatOffset = accumFloatOffset + gradWeightTileH_;
+    const int64_t partialFloatOffset = productFloatOffset + gradWeightTileH_;
     const int64_t reducedFloatOffset = partialFloatOffset + VF_LEN_FP32;
     const int64_t outputFloatOffset = reducedFloatOffset + GRAD_WEIGHT_PARTIAL_STRIDE;
 
-    LocalTensor<float> accumLocal = floatLocal[accumFloatOffset];
+    LocalTensor<float> productLocal = floatLocal[productFloatOffset];
     LocalTensor<float> partialLocal = floatLocal[partialFloatOffset];
     LocalTensor<float> reducedLocal = floatLocal[reducedFloatOffset];
+    LocalTensor<float> accumLocal = floatLocal[outputFloatOffset];
     LocalTensor<weightDtype> outputLocal = gradXBuf_.template Get<weightDtype>();
-    const int64_t outputOffset = outputFloatOffset * sizeof(float) / sizeof(weightDtype);
-    const int64_t outputStride = UB_BLOCK_SIZE / sizeof(weightDtype);
 
+    const int64_t outputOffset = outputFloatOffset * sizeof(float) / sizeof(weightDtype);
     __ubuf__ xDtype* gradYAddr = (__ubuf__ xDtype*)inputLocal.GetPhyAddr();
     __ubuf__ xDtype* yOriginAddr =
         gradYAddr + gradWeightTileTokens_ * gradWeightTileH_;
-    __ubuf__ float* accumAddr = (__ubuf__ float*)accumLocal.GetPhyAddr();
+    __ubuf__ float* productAddr = (__ubuf__ float*)productLocal.GetPhyAddr();
     __ubuf__ float* partialAddr = (__ubuf__ float*)partialLocal.GetPhyAddr();
     __ubuf__ float* reducedAddr = (__ubuf__ float*)reducedLocal.GetPhyAddr();
+    __ubuf__ float* accumAddr = (__ubuf__ float*)accumLocal.GetPhyAddr();
     __ubuf__ weightDtype* outputAddr =
         (__ubuf__ weightDtype*)outputLocal[outputOffset].GetPhyAddr();
 
     const int64_t totalRows = tilingData_->totalRows;
     const int64_t batchTokens = gradWeightTileTokens_;
-    DataCopyPadParams padParams{false, 0, 0, 0};
+    const int64_t chunks = ops::CeilDiv(dimN_, gradWeightTileH_);
+    DataCopyPadExtParams<xDtype> noPad = {false, 0, 0, 0};
 
     for (int64_t rowStart = blockIdx_ * batchTokens; rowStart < totalRows;
          rowStart += tilingData_->usedCoreNum * batchTokens) {
         const int64_t batchRows =
             (totalRows - rowStart > batchTokens) ? batchTokens : totalRows - rowStart;
 
-        DataCopyParams copyParams;
-        copyParams.blockCount = static_cast<uint16_t>(batchRows);
-        copyParams.blockLen = static_cast<uint16_t>(dimN_ * sizeof(xDtype));
-        copyParams.srcStride = 0;
-        copyParams.dstStride = 0;
-        DataCopyPad(inputLocal, gradYGm_[rowStart * dimN_], copyParams, padParams);
-        DataCopyPad(inputLocal[batchTokens * gradWeightTileH_],
-                    yOriginGm_[rowStart * dimN_], copyParams, padParams);
-        Synchronize<HardEvent::MTE2_V>();
+        for (int64_t chunk = 0; chunk < chunks; ++chunk) {
+            const int64_t offset = chunk * gradWeightTileH_;
+            const int64_t count =
+                (dimN_ - offset > gradWeightTileH_) ? gradWeightTileH_ : dimN_ - offset;
+            DataCopyExtParams copyParams = {
+                static_cast<uint16_t>(batchRows),
+                static_cast<uint32_t>(count * static_cast<int64_t>(sizeof(xDtype))),
+                static_cast<uint32_t>((dimN_ - count) * static_cast<int64_t>(sizeof(xDtype))),
+                static_cast<uint32_t>(
+                    (gradWeightTileH_ - count) * static_cast<int64_t>(sizeof(xDtype)) / BLOCK_SIZE),
+                0};
+            const int64_t gmOffset = rowStart * dimN_ + offset;
+            DataCopyPad(inputLocal, gradYGm_[gmOffset], copyParams, noPad);
+            DataCopyPad(inputLocal[batchTokens * gradWeightTileH_],
+                        yOriginGm_[gmOffset], copyParams, noPad);
+            Synchronize<HardEvent::MTE2_V>();
 
-        for (int64_t token = 0; token < batchRows; ++token) {
-            AccumulateGradWeightProduct<false>(
-                gradYAddr + token * dimN_,
-                yOriginAddr + token * dimN_,
-                accumAddr,
-                static_cast<uint32_t>(dimN_));
-            ReduceSum<float>(reducedLocal, accumLocal, partialLocal, gradWeightTileH_);
-            PipeBarrier<PIPE_V>();
-            FinalizeGradWeight(reducedAddr,
-                               outputAddr + token * outputStride, 1);
+            for (int64_t token = 0; token < batchRows; ++token) {
+                ComputeGradWeightProduct(gradYAddr + token * gradWeightTileH_,
+                                         yOriginAddr + token * gradWeightTileH_,
+                                         productAddr, static_cast<uint32_t>(count));
+                PipeBarrier<PIPE_V>();
+                ReduceSum<float>(reducedLocal, productLocal, partialLocal,
+                                 static_cast<uint32_t>(count));
+                Synchronize<HardEvent::V_S>();
+                const float partial = reducedLocal.GetValue(0);
+                if (chunk == 0) {
+                    accumLocal.SetValue(token, partial);
+                } else {
+                    accumLocal.SetValue(token, accumLocal.GetValue(token) + partial);
+                }
+            }
+            Synchronize<HardEvent::V_MTE2>();
         }
 
-        event_t vToMte3 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>());
-        SetFlag<HardEvent::V_MTE3>(vToMte3);
-        WaitFlag<HardEvent::V_MTE3>(vToMte3);
-        DataCopyParams copyOut;
-        copyOut.blockCount = 1;
-        copyOut.blockLen = static_cast<uint16_t>(sizeof(weightDtype));
-        copyOut.srcStride = 0;
-        copyOut.dstStride = 0;
-        for (int64_t token = 0; token < batchRows; ++token) {
-            DataCopyPad(gradWeightGm_[rowStart + token],
-                        outputLocal[outputOffset + token * outputStride],
-                        copyOut);
+        if constexpr (IsSameType<weightDtype, float>::value) {
+            Synchronize<HardEvent::S_MTE3>();
+        } else {
+            __VEC_SCOPE__
+            {
+                Reg::RegTensor<float> weightFp32;
+                Reg::RegTensor<weightDtype> weightOut;
+                uint32_t batchCount = static_cast<uint32_t>(batchRows);
+                Reg::MaskReg mask = Reg::UpdateMask<float>(batchCount);
+                Reg::LoadAlign(weightFp32, accumAddr);
+                Reg::Cast<weightDtype, float, CAST_FP32_TO_FP16_BF16>(weightOut, weightFp32, mask);
+                Reg::DataCopy<weightDtype, Reg::StoreDist::DIST_PACK_B32>(outputAddr, weightOut, mask);
+            }
+            Synchronize<HardEvent::V_MTE3>();
         }
-        GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
-        // The next batch reuses both input and output UB regions.
+
+        DataCopyExtParams copyOut = {
+            1, static_cast<uint32_t>(batchRows * static_cast<int64_t>(sizeof(weightDtype))), 0, 0, 0};
+        DataCopyPad(gradWeightGm_[rowStart], outputLocal[outputOffset], copyOut);
         Synchronize<HardEvent::MTE3_V>();
-        Synchronize<HardEvent::V_MTE2>();
     }
 }
+
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
           bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
 __aicore__ inline void
@@ -962,62 +982,12 @@ __aicore__ inline void
 SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
                                hasClampLimit>::ProcessGradWeight()
 {
-    ProcessGradWeightSerial();
-    return;
     if (gradWeightTileTokens_ > 1) {
         ProcessGradWeightBatched();
-        return;
-    }
-
-    PipeBarrier<PIPE_ALL>();
-    LocalTensor<xDtype> inputLocal = gradXBuf_.template Get<xDtype>();
-    LocalTensor<float> floatLocal = gradXBuf_.template Get<float>();
-    const int64_t accumFloatOffset = gradWeightTileH_ * sizeof(xDtype) * DIGIT_TWO / sizeof(float);
-    const int64_t partialFloatOffset = accumFloatOffset + gradWeightTileH_;
-    const int64_t reducedFloatOffset = partialFloatOffset + VF_LEN_FP32;
-    const int64_t outputFloatOffset = reducedFloatOffset + GRAD_WEIGHT_PARTIAL_STRIDE;
-    LocalTensor<float> accumLocal = floatLocal[accumFloatOffset];
-    LocalTensor<float> partialLocal = floatLocal[partialFloatOffset];
-    LocalTensor<float> reducedLocal = floatLocal[reducedFloatOffset];
-    LocalTensor<weightDtype> outputLocal = gradXBuf_.template Get<weightDtype>();
-    const int64_t outputOffset = outputFloatOffset * sizeof(float) / sizeof(weightDtype);
-    __ubuf__ xDtype* gradYAddr = (__ubuf__ xDtype*)inputLocal.GetPhyAddr();
-    __ubuf__ xDtype* yOriginAddr = gradYAddr + gradWeightTileH_;
-    __ubuf__ float* accumAddr = (__ubuf__ float*)accumLocal.GetPhyAddr();
-    __ubuf__ float* partialAddr = (__ubuf__ float*)partialLocal.GetPhyAddr();
-    __ubuf__ float* reducedAddr = (__ubuf__ float*)reducedLocal.GetPhyAddr();
-    __ubuf__ weightDtype* outputAddr = (__ubuf__ weightDtype*)outputLocal[outputOffset].GetPhyAddr();
-    const int64_t totalRows = tilingData_->totalRows;
-    const int64_t chunks = ops::CeilDiv(dimN_, gradWeightTileH_);
-    DataCopyPadExtParams<xDtype> noPad = {false, 0, 0, 0};
-    for (int64_t row = blockIdx_; row < totalRows; row += tilingData_->usedCoreNum) {
-        InitializeGradWeightAccum(accumAddr, static_cast<uint32_t>(gradWeightTileH_));
-        PipeBarrier<PIPE_V>();
-        for (int64_t chunk = 0; chunk < chunks; ++chunk) {
-            const int64_t offset = chunk * gradWeightTileH_;
-            const int64_t count =
-                (dimN_ - offset > gradWeightTileH_) ? gradWeightTileH_ : dimN_ - offset;
-            DataCopyExtParams copyParams = {
-                1, static_cast<uint32_t>(count * static_cast<int64_t>(sizeof(xDtype))), 0, 0, 0};
-            const int64_t gmOffset = row * dimN_ + offset;
-            DataCopyPad(inputLocal, gradYGm_[gmOffset], copyParams, noPad);
-            DataCopyPad(inputLocal[gradWeightTileH_], yOriginGm_[gmOffset], copyParams, noPad);
-            Synchronize<HardEvent::MTE2_V>();
-            AccumulateGradWeightProduct<true>(gradYAddr, yOriginAddr, accumAddr,
-                                              static_cast<uint32_t>(count));
-            Synchronize<HardEvent::V_MTE2>();
-        }
-        ReduceSum<float>(reducedLocal, accumLocal, partialLocal, gradWeightTileH_);
-        PipeBarrier<PIPE_V>();
-        FinalizeGradWeight(reducedAddr, outputAddr, 1);
-        Synchronize<HardEvent::V_MTE3>();
-        DataCopyExtParams copyOut = {1, static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
-        DataCopyPad(gradWeightGm_[row], outputLocal[outputOffset], copyOut);
-        Synchronize<HardEvent::MTE3_V>();
-
+    } else {
+        ProcessGradWeightSerial();
     }
 }
-
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode,
           bool hasGroupIndex, bool hasWeight, bool hasClampLimit>
 __aicore__ inline void SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::PadZeroM(__ubuf__ xDtype* swigluOutAddr,
