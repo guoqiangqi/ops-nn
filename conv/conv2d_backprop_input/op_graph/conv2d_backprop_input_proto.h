@@ -32,7 +32,7 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_CONV2DBACKPROPINPUT
 #define OPS_PROTO_DEF_CONV2DBACKPROPINPUT
 REG_OP(Conv2DBackpropInput)
-    .INPUT(input_size, TensorType({DT_INT32}))
+    .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
