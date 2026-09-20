@@ -41,7 +41,7 @@
 
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
-| aclnn 调用 | [aclnnMaxUnpool2d](./docs/aclnnMaxUnpool2d.md) | 通过 `aclnnMaxUnpool2d` 接口使用本目录提供的 ScatterElementsV2 能力。 |
+| aclnn调用 | [test_aclnn_max_unpool2d.cpp](./examples/test_aclnn_max_unpool2d.cpp) | 使用 BF16 数据和 INT32 索引，通过[aclnnMaxUnpool2d](./docs/aclnnMaxUnpool2d.md)接口调用并校验输出。 |
 
 ## 贡献说明
 
