@@ -52,6 +52,7 @@ const size_t kDim2D = 2;
 const size_t kDim3D = 3;
 const size_t kDim4D = 4;
 const int32_t kNumTwo = 2;
+const int32_t kGeCompilerVersion900 = 90000000;
 
 const std::string kFlatten = "FlattenV2";
 const std::string kUnsqueeze = "Unsqueeze";
@@ -871,6 +872,10 @@ bool EinsumPass::CheckBroadcastConsistency(const std::string& equation, const st
 bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName.c_str(), "Begin to check EinsumPass requirements.");
+
+    FUSION_PASS_CHECK(GetGeCompilerVersionNum() < kGeCompilerVersion900,
+                      OPS_LOG_D(kPassName.c_str(), "GE runtime < 9.0.0, skip fusion."), return false);
+
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName.c_str(), "Failed to get captured tensor."), return false);
