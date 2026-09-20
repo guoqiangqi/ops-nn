@@ -38,10 +38,10 @@ namespace optiling {
 X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {
-    Reset();
+    resetFailed_ = !Reset();
 }
 
-void X2PerGroupTiling::Reset()
+bool X2PerGroupTiling::Reset()
 {
     mCnt_ = 1UL;
     nCnt_ = 1UL;
@@ -54,9 +54,11 @@ void X2PerGroupTiling::Reset()
                                    0, context_->GetRawTilingData()->GetCapacity());
             if (ret != EOK) {
                 OP_LOGE("QuantBatchMatmulV3", "X2PerGroup reset raw tiling data failed, ret=%d.", ret);
+                return false;
             }
         }
     }
+    return true;
 }
 
 // ===================== 1. Shape and attribute parsing (first step of DoTiling) =====================
@@ -161,8 +163,10 @@ bool X2PerGroupTiling::CalcBaseBlock()
 // AdaptiveSlidingWindow, which this strategy deliberately does not inherit.
 void X2PerGroupTiling::CalcCoreSplit()
 {
-    const uint64_t totalBlockCnt = mCnt_ * nCnt_ * inputParams_.batchC;
-    basicTiling_.usedCoreNum = static_cast<uint32_t>(std::min(totalBlockCnt, aicoreParams_.aicNum));
+    // Plan P22: blockDim is fixed to aicNum, matching the MIX convention in this repository
+    // (qbmm_streamk_tiling.cpp:1072). Blocks whose index exceeds the actual tile count are inactive
+    // cores; the kernel exits them in pairs per the three-segment sync contract (design doc 7.5).
+    basicTiling_.usedCoreNum = static_cast<uint32_t>(aicoreParams_.aicNum);
     basicTiling_.singleCoreM = static_cast<uint32_t>(std::min(inputParams_.mSize,
                                                               static_cast<uint64_t>(basicTiling_.baseM)));
     basicTiling_.singleCoreN = static_cast<uint32_t>(std::min(inputParams_.nSize,
@@ -178,25 +182,20 @@ uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
 
 void X2PerGroupTiling::AlignL1StepToGroup()
 {
-    // Design doc 6.4: kAL1 / kBL1 must be a multiple or a factor of G, otherwise an L1 tile would be
-    // misaligned with the group boundary and the scale / weight addresses would stop matching one to one.
-    // baseK <= G and G % baseK == 0 are already guaranteed by the base-block calculator, so it is enough
-    // to snap stepK to either "kL1 is a multiple of G" or "kL1 is a factor of G".
+    // Design doc 6.4 / plan P8 v1: kAL1 / kBL1 must be a factor of G. An L1 tile spanning several
+    // groups (kL1 = a multiple of G) is deliberately excluded until the kernel implements the
+    // K-direction multi-group addressing; until then it would mismatch scale/weight addresses.
+    // baseK <= G and G % baseK == 0 are already guaranteed by the base-block calculator, so it is
+    // enough to clamp stepK to stepKPerGroup and floor it to a factor.
     const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK; // >= 1 and divides evenly
     auto alignStep = [stepKPerGroup](uint32_t& stepK) {
         if (stepK == 0U) {
             stepK = 1U;
             return;
         }
-        if (static_cast<uint64_t>(stepK) >= stepKPerGroup) {
-            stepK = static_cast<uint32_t>((stepK / stepKPerGroup) * stepKPerGroup); // floor to a multiple of G
-        } else {
-            while (stepK > 1U && stepKPerGroup % stepK != 0UL) {                    // floor to a factor of it
-                --stepK;
-            }
-        }
-        if (stepK == 0U) {
-            stepK = 1U;
+        stepK = static_cast<uint32_t>(std::min<uint64_t>(stepK, stepKPerGroup));
+        while (stepK > 1U && stepKPerGroup % stepK != 0UL) { // floor to a factor of stepKPerGroup
+            --stepK;
         }
     };
     alignStep(basicTiling_.stepKa);
@@ -206,8 +205,8 @@ void X2PerGroupTiling::AlignL1StepToGroup()
 bool X2PerGroupTiling::RecheckL1Budget() const
 {
     // L1TilingDataCalculator::InitLeftL1Size() runs before CalStepKs() and can only make a conservative
-    // single-baseK estimate for the scale. Once stepK is settled, kBL1 may span several groups, so the total
-    // is re-checked here with the final values.
+    // single-baseK estimate for the scale. Once stepK is settled, kBL1 is <= G (factor-only rule, P8 v1),
+    // so the scale occupies exactly one group's rows; the total is re-checked here with the final values.
     const uint64_t kAL1 = static_cast<uint64_t>(basicTiling_.stepKa) * basicTiling_.baseK;
     const uint64_t kBL1 = static_cast<uint64_t>(basicTiling_.stepKb) * basicTiling_.baseK;
     const uint64_t depthA = std::max<uint32_t>(basicTiling_.depthA1, 1U);
@@ -249,7 +248,9 @@ bool X2PerGroupTiling::CalcL1Tiling()
     const uint64_t l0cHalfBlock = static_cast<uint64_t>(basicTiling_.baseM) /
                                   qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * basicTiling_.baseN *
                                   qmmv3_tiling_const::DATA_SIZE_L0C;
-    basicTiling_.dbL0c = (l0cHalfBlock * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?
+    // Strict less-than per the device contract (F26): baseM/2 * baseN * elemSize * dbL0C must stay
+    // strictly below l0cSize; an exactly-equal fit is illegal on device and must fall back to one buffer.
+    basicTiling_.dbL0c = (l0cHalfBlock * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
                              qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
                              1U;
 
@@ -265,11 +266,41 @@ bool X2PerGroupTiling::CalcL1Tiling()
     basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
 
     AlignL1StepToGroup();
-    return RecheckL1Budget();
+    return FitL1Budget();
+}
+
+bool X2PerGroupTiling::FitL1Budget()
+{
+    // P21: an L1 budget overflow must degrade gracefully instead of rejecting a tileable shape.
+    // Shrink the larger stepK (halve, then re-floor to a factor of G) and re-derive the double-buffer
+    // depth for the shrunk kL1; only when both stepKs are already 1 does the shape genuinely not fit.
+    const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK;
+    while (!RecheckL1Budget()) {
+        uint32_t& stepToShrink =
+            basicTiling_.stepKa >= basicTiling_.stepKb ? basicTiling_.stepKa : basicTiling_.stepKb;
+        if (stepToShrink <= 1U) {
+            return false;
+        }
+        stepToShrink >>= 1U;
+        while (stepToShrink > 1U && stepKPerGroup % stepToShrink != 0UL) { // keep the P8 factor rule
+            --stepToShrink;
+        }
+        // depth was computed for the pre-shrink stepK; re-derive it so the re-check reflects the
+        // shrunk kL1 (CalStepKs keeps depth = stepK * DOUBLE_BUFFER_NUM).
+        basicTiling_.depthA1 = basicTiling_.stepKa * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        basicTiling_.depthB1 = basicTiling_.stepKb * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    }
+    return true;
 }
 
 ge::graphStatus X2PerGroupTiling::DoOpTiling()
 {
+    // A failed memset_s in the constructor is unrecoverable: the raw tiling data would be partially
+    // initialized, so fail before any computation instead of writing into a dirty buffer.
+    if (resetFailed_) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup failed to clear raw tiling data in the constructor.");
+        return ge::GRAPH_FAILED;
+    }
     // NOTE: the core-number check lives here rather than in IsCapable(). Its semantics are
     //       "wrong environment -> hard failure", matching what AdaptiveSlidingWindowTiling::DoOpTiling()
     //       does at adaptive_sliding_window_tiling.cpp:169.
@@ -322,10 +353,13 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * basicTiling_.baseK;
     tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * basicTiling_.baseK;
-    // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; the kernel moves the
-    // scale accordingly.
+    // scaleKL1 (a BasicAPICubeTiling field) is reused to carry "how many scale rows fall inside one
+    // kBL1 span". Under the factor-only rule kBL1 <= G, so this is always 1; the kernel treats it as
+    // the per-span scale-row count. MX templates read this field with MX semantics, but they are only
+    // dispatched under their own kernel types, so there is no cross-mode conflict.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
-    tilingData_.matmulTiling.isBias = 0U;   // bias is always null in this mode (rejected by the checker)
+    // bias is supported (plan P2): the checker validates it as INT32, 1D, shape [N].
+    tilingData_.matmulTiling.isBias = static_cast<uint8_t>(inputParams_.hasBias ? 1U : 0U);
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
@@ -378,7 +412,9 @@ ge::graphStatus X2PerGroupTiling::PostTiling()
 
 uint64_t X2PerGroupTiling::GetBatchMode() const
 {
-    return inputParams_.batchC > 1UL ? TPL_WITH_BATCH : TPL_WITHOUT_BATCH;
+    // Plan P12: always WITH_BATCH; batchC == 1 degenerates to a single iteration of the batch loop.
+    // A dedicated WITHOUT_BATCH template is a recorded future optimization (TODO, plan changelog).
+    return TPL_WITH_BATCH;
 }
 
 // This is the "tiling key generation point" required by design doc 8.2.

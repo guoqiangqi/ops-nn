@@ -56,17 +56,22 @@ protected:
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
 
 private:
-    void Reset();
+    // Returns false when clearing the raw tiling data fails; the result is kept in resetFailed_ so
+    // DoOpTiling() can fail early instead of writing into a dirty buffer.
+    bool Reset();
     // 1952 requires AIC:AIV = 1:1. The base class provides no hook for it, so DoOpTiling() calls it first.
     bool CheckCoreNum() const;
     bool CalcBaseBlock();
     bool CalcL1Tiling();
     void CalcCoreSplit();
-    // Snap kAL1 / kBL1 to a multiple or a factor of G so that an L1 tile never crosses a group
-    // boundary (design doc 6.4).
+    // Snap kAL1 / kBL1 to a factor of G so that an L1 tile never crosses a group boundary
+    // (design doc 6.4, plan P8 v1: multiples of G spanning several groups are excluded for now).
     void AlignL1StepToGroup();
-    // Re-check the total L1 usage (A + B + scale) once stepK is settled.
+    // Re-check the total L1 usage (A + B + scale + bias) once stepK is settled.
     bool RecheckL1Budget() const;
+    // Degradation retry around RecheckL1Budget: shrink stepK (halve + re-floor to a factor of G) and
+    // re-derive the depth until the budget fits; fails only when both stepKs are already 1.
+    bool FitL1Budget();
     uint64_t GetGroupCntInL1(uint32_t stepK) const;
     void SetTilingData();
     uint64_t GetBatchMode() const;
@@ -78,5 +83,6 @@ private:
     BasicRunInfoTiling basicTiling_;
     uint64_t mCnt_ = 1UL;   // number of base blocks along M
     uint64_t nCnt_ = 1UL;   // number of base blocks along N
+    bool resetFailed_ = false;
 };
 } // namespace optiling

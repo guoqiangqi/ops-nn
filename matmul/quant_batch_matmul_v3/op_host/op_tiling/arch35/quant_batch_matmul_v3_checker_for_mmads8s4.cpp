@@ -258,8 +258,27 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                         "for X2 Per-Group, the dtype of scale must be UINT64"),
                     return false);
-    // 3) transpose is supported since 2026-09-17, so nothing is checked here any more.
-    // 4) offset and pertokenScale must be null; bias is allowed (supported since 2026-09-17)
+    // 3) layout: x1 must be ND with trans_a=false, x2 must be FRACTAL_NZ. These are the exact layouts
+    //    the X2 Per-Group kernel instantiates; anything else must fail loudly here instead of falling
+    //    through to another strategy and silently computing perchannel semantics (plan D10).
+    OP_TILING_CHECK(inputParams_.transA,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "trans_a", "true",
+                                                          "for X2 Per-Group, trans_a must be false"),
+                    return false);
+    auto x1Desc = context_->GetInputDesc(GetX1Idx());
+    auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat()));
+    OP_TILING_CHECK(x1Format != ge::Format::FORMAT_ND,
+                    OP_LOGE_FOR_INVALID_FORMAT(inputParams_.opName, "x1",
+                                               ge::TypeUtils::FormatToSerialString(x1Format).c_str(), "ND"),
+                    return false);
+    auto x2Desc = context_->GetInputDesc(GetX2Idx());
+    auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat()));
+    OP_TILING_CHECK(x2Format != ge::Format::FORMAT_FRACTAL_NZ,
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        inputParams_.opName, "x2", ge::TypeUtils::FormatToSerialString(x2Format).c_str(),
+                        "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
+                    return false);
+    // 4) offset and pertokenScale must be null; bias is allowed (INT32, 1D, shape [N], checked above).
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset/pertokenScale", "not null",

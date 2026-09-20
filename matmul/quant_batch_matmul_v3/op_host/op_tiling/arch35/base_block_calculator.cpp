@@ -182,9 +182,10 @@ void BaseBlockCalculator::ComputeBaseBlockX2PerGroup()
 
     const uint64_t groupSizeK = inputParams_.groupSizeK;
     // (1) baseK must not cross a group boundary: baseK <= G and G must be divisible by baseK, because
-    //     each group has its own scale (design doc 6.9). GetBaseKAlignSize() keys off x1's dtype, which
-    //     is always INT8 here, so the alignment is 32; INT4's packing constraint lands on N, not on K.
-    const uint64_t baseKAlign = GetBaseKAlignSize();
+    //     each group has its own scale (design doc 6.9). Plan D8 fixes the K0 alignment at 64 for both
+    //     A8W8 and A8W4 (the checker enforces G % 64 == 0), so X2_PERGROUP_ALIGN_SIZE is used here
+    //     instead of the shared GetBaseKAlignSize() (32, keyed off the dtype).
+    const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
     uint64_t baseK = std::min(baseBlockRes_.baseK, groupSizeK);
     baseK = ops::FloorAlign(baseK, baseKAlign);
     if (baseK == 0UL) {
