@@ -9,12 +9,12 @@
  */
 
 #include "sparse_segment_mean_grad_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <algorithm>
 #include <memory>
 #include <vector>
 
-#include "aicpu/nn_aicpu_register.h"
 #include "cpu_kernel_utils.h"
 #include "cpu_types.h"
 #include "log.h"

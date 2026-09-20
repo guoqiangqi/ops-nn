@@ -12,11 +12,11 @@
 #define EIGEN_USE_SIMPLE_THREAD_POOL
 
 #include "softmax_v2_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <algorithm>
 #include <complex>
 #include <cstring>
-#include "aicpu/nn_aicpu_register.h"
 #include "cpu_types.h"
 #include "log.h"
 #include "securec.h"

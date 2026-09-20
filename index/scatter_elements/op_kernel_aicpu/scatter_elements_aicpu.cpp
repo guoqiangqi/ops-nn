@@ -9,13 +9,13 @@
  */
 
 #include "scatter_elements_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <atomic>
 #include <complex>
 #include <string>
 #include <vector>
 
-#include "aicpu/nn_aicpu_register.h"
 #include "utils/eigen_tensor.h"
 #include "utils/kernel_util.h"
 

@@ -9,8 +9,8 @@
  */
 
 #include "sparse_segment_mean_aicpu.h"
-
 #include "aicpu/nn_aicpu_register.h"
+
 #include "cpu_kernel_utils.h"
 #include "utils/eigen_tensor.h"
 #include "utils/kernel_util.h"

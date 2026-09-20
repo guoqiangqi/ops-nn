@@ -78,18 +78,6 @@ ge::graphStatus LambUpdateWithLrV2Tiling::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED;
         }
     }
-    // 标量类输入为每元素计算所必需的系数, 空Tensor 视为缺失必选值(畸形输入), 不支持。
-    static const int32_t kScalarInputIdx[] = {0, 1, 2, 5, 6};
-    for (int32_t scalarIdx : kScalarInputIdx) {
-        auto scalarShape = context_->GetInputShape(scalarIdx);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, scalarShape);
-        if (scalarShape->GetStorageShape().GetShapeSize() == 0) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), kInputNames[scalarIdx],
-                                                  Ops::Base::ToString(scalarShape->GetStorageShape()).c_str(),
-                                                  "scalar input does not support empty tensor");
-            return ge::GRAPH_FAILED;
-        }
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -104,7 +92,7 @@ ge::graphStatus LambUpdateWithLrV2Tiling::DoOpTiling()
         auto emptyRawTiling = context_->GetRawTilingData();
         if (emptyRawTiling != nullptr && emptyRawTiling->GetData() != nullptr) {
             size_t emptyCap = emptyRawTiling->GetCapacity();
-            uint8_t* emptyPtr = reinterpret_cast<uint8_t*>(emptyRawTiling->GetData());
+            uint8_t* emptyPtr = static_cast<uint8_t*>(emptyRawTiling->GetData());
             for (size_t emptyIdx = 0; emptyIdx < emptyCap; ++emptyIdx) {
                 emptyPtr[emptyIdx] = 0;
             }
@@ -161,7 +149,7 @@ static ge::graphStatus TilingForLambUpdateWithLrV2(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = reinterpret_cast<const LambUpdateWithLrV2CompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const LambUpdateWithLrV2CompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     OP_LOGD(context, "Enter ascendc LambUpdateWithLrV2Tiling");
