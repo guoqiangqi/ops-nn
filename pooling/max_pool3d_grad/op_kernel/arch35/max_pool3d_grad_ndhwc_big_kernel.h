@@ -12,7 +12,7 @@
  * \file max_pool3d_grad_ndhwc_big_kernel.h
  * \brief MaxPool3DGrad NDHWC 大 kernel: 前向逐窗 argmax 重算 + 逐窗 Scatter 反向
  *
- * 组合: MaxPool3DGradNDHWCBigKernel : public MaxPool3DGradNDHWCBackwardBase
+ * 组合: MaxPool3DGradNDHWCBigKernel : public MaxPool3DGradNDHWCBigKernelBase
  * 文件布局: 类定义 → 正向（BigKernel 调度 + 前向）→ 反向（BackwardBase 实现）
  *
  * input 切分: 每核一个 input tile; 前向重算覆盖 tile 的全部 pooled 窗口并产出
@@ -48,9 +48,9 @@ using MaxPool3DSmallKernelNameSpace::DoSingleNCNdhwcFastDiv;
 using MaxPool3DSmallKernelNameSpace::PrecomputeDiv;
 using computeType = float;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BIG_BUFFER_NUM = 2;
 // ndhwc_impl_gather（小 kernel 正向四级 Gather 分发）引用; 本文件不读
-constexpr int64_t DOUBLE_HEAD = 2;
+constexpr int64_t BIG_DOUBLE_HEAD = 2;
 constexpr int32_t HELP_BUFFER = 5120;
 
 // arch35 TBufPoolExtImpl::Reset 不回收 bufId: 每 tile 重绑前须恢复掩码, 维持固定 id 复用语义
@@ -61,9 +61,9 @@ public:
 };
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-class MaxPool3DGradNDHWCBackwardBase {
+class MaxPool3DGradNDHWCBigKernelBase {
 public:
-    __aicore__ inline MaxPool3DGradNDHWCBackwardBase() {}
+    __aicore__ inline MaxPool3DGradNDHWCBigKernelBase() {}
 
 protected:
     __aicore__ inline void ParseTilingData(const Pool3DGradNDHWCTilingData& tilingData);
@@ -106,8 +106,8 @@ protected:
     GlobalTensor<T> yGm_;
 
     // 反向 buffers（由派生类 InitBuffer）
-    TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
+    TQue<QuePosition::VECIN, BIG_BUFFER_NUM> gradQue_;
+    TQue<QuePosition::VECOUT, BIG_BUFFER_NUM> outputQue_;
     // argmax：forward → backward 交接物，dense [n][d'][h'][w'][C]（d'/h'/w' 为重算数）
     TBuf<QuePosition::VECCALC> argmaxBuff_;
     TBuf<QuePosition::VECCALC> helpBuf_;
@@ -161,8 +161,8 @@ protected:
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
 };
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-class MaxPool3DGradNDHWCBigKernel : public MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE> {
-    using Base = MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>;
+class MaxPool3DGradNDHWCBigKernel : public MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE> {
+    using Base = MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>;
 
 public:
     __aicore__ inline MaxPool3DGradNDHWCBigKernel() {}
@@ -217,7 +217,7 @@ private:
     // Pipe / 前向专属
     TPipe pipe_;
     GlobalTensor<T> xGm_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
+    TQue<QuePosition::VECIN, BIG_BUFFER_NUM> inputQue_;
 
     // TBufPool alias: forward/backward 分时复用同一块 UB
     StageBufPool<TPosition::VECCALC> forwardBufPool_;
@@ -255,7 +255,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 
     // 阶段池: forward/backward 分时复用同一块 UB, 容量与 tiling 预算一致
     // 前向 = inputQue 双缓冲（跨窗 MTE∥VEC）
-    int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM;
+    int64_t forwardSize = tilingData_.base.inputBufferSize * BIG_BUFFER_NUM;
     // 反向 = grad/output 单缓冲（串行循环, 深度 1 足够）
     int64_t backwardSize = tilingData_.base.gradBufferSize + tilingData_.base.outputBufferSize;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
@@ -307,7 +307,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 {
     // 重绑前回收 bufId（见 StageBufPool 注释）
     forwardBufPool_.RestoreBufIds();
-    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    forwardBufPool_.InitBuffer(inputQue_, BIG_BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -563,7 +563,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
 namespace MaxPool3DGradNDHWCNameSpace {
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::ParseTilingData(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::ParseTilingData(
     const Pool3DGradNDHWCTilingData& tilingData)
 {
     tilingData_ = tilingData;
@@ -575,10 +575,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline int64_t MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::PStart(int64_t index, int64_t pad,
-                                                                                             int64_t kernel,
-                                                                                             int64_t dilation,
-                                                                                             int64_t stride)
+__aicore__ inline int64_t MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::PStart(
+    int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
 {
     if (stride == 0) {
         return 0;
@@ -587,9 +585,9 @@ __aicore__ inline int64_t MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RA
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline int64_t MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::PEnd(int64_t index, int64_t pad,
-                                                                                           int64_t stride,
-                                                                                           int64_t pooledSize)
+__aicore__ inline int64_t MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::PEnd(int64_t index, int64_t pad,
+                                                                                            int64_t stride,
+                                                                                            int64_t pooledSize)
 {
     if (stride == 0) {
         return 0;
@@ -599,7 +597,7 @@ __aicore__ inline int64_t MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RA
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * tilingData_.base.normalCoreProcessNum + loopNum;
 
@@ -661,7 +659,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // grad 按重算区间 [o0, o1) 从 GM 加载：UB 布局 [n][d'][h'][w'][cAligned]（per-W C 对齐）
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
 {
     LocalTensor<T> gradLocal = gradQue_.AllocTensor<T>();
     const int64_t C = cOutputActual_;
@@ -707,7 +705,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // y tile 写回 GM（[n][d][h][w][cAligned] → [N][D][H][W][C] 的 tile 切片）
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
 {
     LocalTensor<T> yLocal = outputQue_.DeQue<T>();
     const int64_t C = cOutputActual_;
@@ -752,7 +750,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // 重算区间为空的 tile：输出清零
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(nOutputActual_ * dOutputActual_ * hOutputActual_ * wOutputActual_ *
                                                cAligned_);
@@ -766,7 +764,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // 反向编排：清零累加缓冲 → 取 grad → scatter（读 forward 产出的 argmaxBuff_）→ 写回
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::Backward()
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::Backward()
 {
     uint32_t calcCount = static_cast<uint32_t>(nOutputActual_ * dOutputActual_ * hOutputActual_ * wOutputActual_ *
                                                cAligned_);
@@ -798,7 +796,7 @@ constexpr int32_t PATTERN_BASE_WORD = 64;
 constexpr int32_t PATTERN_STRIDE_WORD = 64;
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern2D(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern2D(
     AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t groupStride, int32_t cCnt, int32_t slot)
 {
     // lane = g*cCnt + c → offset = g*groupStride + c
@@ -822,7 +820,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern3D(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern3D(
     AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t hiGroupStride, int32_t loGroupStride, int32_t loGroupCount,
     int32_t cCnt, int32_t slot)
 {
@@ -857,7 +855,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern4D(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern4D(
     AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t dGroupStride, int32_t hGroupStride, int32_t wGroupStride,
     int32_t wGroupCount, int32_t hGroupCount, int32_t cCnt, int32_t slot)
 {
@@ -907,7 +905,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 // ==================== Scatter 策略 ====================
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::SingleLineProcessVF(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::SingleLineProcessVF(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     constexpr int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -1038,7 +1036,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 // 四级 Scatter 级联分发。lane 容量护栏（除零保护, 置于启发式之前）: lane 结构为
 // (空间批, C), 单寄存器仅 64 个 fp32 lane, 各级并发数须 ≥1, 不满足回退简单分支。
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     // b16 打包路径未硅上验证（fp16×C=64 满组曾 VEC_ERROR）, 一律走 SingleLine
@@ -1065,11 +1063,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     const uint32_t concD = fillH ? concH / hConcurrentCount : 0;
     const bool fillD = fillH && dConcurrentCount >= concD;
 
-    if (concW <= 1 || wConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC || !fillW) {
+    if (concW <= 1 || wConcurrentCount * BIG_DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitWC || !fillW) {
         SingleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitHWC || !fillH) {
+    } else if (wConcurrentCount * hConcurrentCount * BIG_DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE || !fitHWC ||
+               !fillH) {
         MultipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
-    } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE_HEAD * sizeof(INDEX_T) > V_REG_SIZE ||
+    } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * BIG_DOUBLE_HEAD * sizeof(INDEX_T) >
+                   V_REG_SIZE ||
                !fitDHWC || !fillD) {
         MultipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
     } else {
@@ -1078,7 +1078,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineHwProcessVF(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineHwProcessVF(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     constexpr int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -1241,7 +1241,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineDhwProcessVF(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineDhwProcessVF(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     constexpr int32_t V_REG_SIZE = platform::GetVRegSize();
@@ -1505,7 +1505,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineProcessVF2(
+__aicore__ inline void MaxPool3DGradNDHWCBigKernelBase<T, INDEX_T, IS_CHECK_RANGE>::MultipleLineProcessVF2(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     constexpr int32_t V_REG_SIZE = platform::GetVRegSize();

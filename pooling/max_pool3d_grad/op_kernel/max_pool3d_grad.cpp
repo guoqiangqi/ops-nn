@@ -13,8 +13,8 @@
 #include "arch35/max_pool3d_grad_small_kernel_impl_scatter.h"
 #include "arch35/max_pool3d_grad_small_kernel_impl_gather.h"
 #include "arch35/max_pool3d_grad_ncdhw_impl_big_kernel.h"
-// 联调合一版: ndhwc_big_kernel.h 须先于 impl_gather/small_kernel 包含
-// （其内联的 BackwardBase 类定义被 NDHWC SmallKernel 继承）
+// 大小 kernel 各自持有反向基类: 大 kernel = ndhwc_big_kernel.h(BigKernelBase),
+// 小 kernel = impl_scatter.h(BackwardBase), 互不依赖
 #include "arch35/max_pool3d_grad_ndhwc_big_kernel.h"
 #include "arch35/max_pool3d_grad_ndhwc_impl_gather.h"
 #include "arch35/max_pool3d_grad_simt_kernel.h"

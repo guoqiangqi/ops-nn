@@ -52,10 +52,6 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
     // 1. 持久化 buffer（跨 forward/backward）
     pipe_.InitBuffer(Base::argmaxBuff_, tilingData_.base.argmaxBufferSize);
-    // BackwardBase 四级散射级联 GenPattern2D/3D/4D 的模式槽(自 word 64 起)依赖
-    // helpBuf_; 大 kernel Init 侧同款绑定(feat/max-pool3d-grad-9788-union
-    // impl_gather.h:55 原有行, 移植 BackwardBase 级联恢复时的必要配套)
-    pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
     if (Base::isPad_) {
         // pad 场景：物化 padded tile（-inf 填充）的 calc buffer（tiling 已预算 inputBufferSize）
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.base.inputBufferSize);
