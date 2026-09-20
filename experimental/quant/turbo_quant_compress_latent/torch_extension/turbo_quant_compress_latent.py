@@ -47,7 +47,7 @@ class TurboQuantCompressLatentOpBuilder(OpBuilder):
             )
             torch._check(
                 latent.dtype == torch.float32,
-                lambda: f"latent dtype must be float32, but got {latent.dtype}",
+                lambda: f"latent dtype must be float32; float16 and bfloat16 are unsupported, but got {latent.dtype}",
             )
             torch._check(
                 centroids.dtype == torch.float32,
@@ -78,7 +78,7 @@ def turbo_quant_compress_latent(
     """
     NPU 上的 TurboQuant latent 压缩
 
-    :param latent: [numTokens, headDim] float32，已完成 signed Hadamard 旋转且未归一化
+    :param latent: [numTokens, headDim] float32（不支持 float16/bfloat16），已完成 signed Hadamard 旋转且未归一化
     :param centroids: [16] float32，升序排列的 Lloyd-Max 码本
     :return: ([numTokens, headDim // 2] uint8, [numTokens] float16)
     """

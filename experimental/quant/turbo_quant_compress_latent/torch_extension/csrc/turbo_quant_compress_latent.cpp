@@ -27,7 +27,9 @@ std::tuple<at::Tensor, at::Tensor> turbo_quant_compress_latent(const at::Tensor&
     TORCH_CHECK(centroids.device().type() == at::kPrivateUse1, "centroids must be on NPU device");
 
     TORCH_CHECK(latent.dim() == 2, "latent must be 2-dimensional [numTokens, headDim], but got ", latent.dim());
-    TORCH_CHECK(latent.scalar_type() == at::kFloat, "latent dtype must be float32, but got ", latent.scalar_type());
+    TORCH_CHECK(latent.scalar_type() == at::kFloat,
+                "latent dtype must be float32; float16 and bfloat16 are unsupported, but got ",
+                latent.scalar_type());
     TORCH_CHECK(centroids.scalar_type() == at::kFloat, "centroids dtype must be float32, but got ",
                 centroids.scalar_type());
     TORCH_CHECK(centroids.numel() == N_CENT, "centroids must hold exactly ", N_CENT, " elements, but got ",

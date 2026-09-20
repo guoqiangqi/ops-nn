@@ -53,7 +53,9 @@ struct TilingResult {
     uint32_t fields[TILING_FIELD_NUM];
 };
 
-static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCount)
+static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCount,
+                              ge::DataType latentDtype = ge::DT_FLOAT,
+                              ge::DataType centroidsDtype = ge::DT_FLOAT)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -110,8 +112,8 @@ static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCo
                       .OutputShapes({&yShape, &scaleShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, latentDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, centroidsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
@@ -190,6 +192,18 @@ TEST_F(TurboQuantCompressLatentTiling, batch_tracks_tokens_per_core)
     EXPECT_EQ(r.fields[IDX_TOKENS_PER_BATCH], r.fields[IDX_TOKENS_PER_CORE]);
 }
 
+TEST_F(TurboQuantCompressLatentTiling, latent_float16_is_unsupported)
+{
+    TilingResult r = RunTiling(128, 512, 16, ge::DT_FLOAT16);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TurboQuantCompressLatentTiling, latent_bfloat16_is_unsupported)
+{
+    TilingResult r = RunTiling(128, 512, 16, ge::DT_BF16);
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
 TEST_F(TurboQuantCompressLatentTiling, ragged_token_count) { ExpectValidSplit(RunTiling(4097, 512, 16), 4097); }
 
 TEST_F(TurboQuantCompressLatentTiling, large_batch) { ExpectValidSplit(RunTiling(65536, 512, 16), 65536); }
@@ -211,4 +225,9 @@ TEST_F(TurboQuantCompressLatentTiling, unsupported_head_dim)
 TEST_F(TurboQuantCompressLatentTiling, wrong_centroid_count)
 {
     EXPECT_EQ(RunTiling(16, 512, 8).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(TurboQuantCompressLatentTiling, non_float_centroids)
+{
+    EXPECT_EQ(RunTiling(16, 512, 16, ge::DT_FLOAT, ge::DT_FLOAT16).status, ge::GRAPH_FAILED);
 }

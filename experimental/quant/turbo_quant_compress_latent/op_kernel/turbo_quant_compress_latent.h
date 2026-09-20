@@ -36,7 +36,6 @@ using namespace AscendC;
 
 constexpr uint32_t N_CENT = 16;
 constexpr uint32_t ALIGN_BYTES = 64;
-constexpr uint32_t SCALE_BYTES = 2;
 // Keep in sync with TQ_COMPRESS_MAX_TOKENS_PER_BATCH in the tiling header.
 constexpr uint32_t MAX_TOKENS_PER_BATCH = 12;
 // Each token's L2 norm reduces into its own 64B-aligned slot so one V->S sync covers the whole batch.
@@ -58,7 +57,6 @@ public:
         numTokens_ = numTokens;
         headDim_ = headDim;
         packedBytes_ = packedBytes;
-        packedBytes_ = headDim / 2;
         batch_ = tokensPerBatch < 1 ? 1 : tokensPerBatch;
         if (batch_ > MAX_TOKENS_PER_BATCH) {
             batch_ = MAX_TOKENS_PER_BATCH;
@@ -144,6 +142,12 @@ private:
     {
         const uint32_t elems = count * headDim_;
         LocalTensor<float> in = inQ_.DeQue<float>();
+        ComputeCore(count, in, elems);
+        inQ_.FreeTensor(in);
+    }
+
+    __aicore__ inline void ComputeCore(uint32_t count, LocalTensor<float> in, uint32_t elems)
+    {
         LocalTensor<uint8_t> y = yQ_.AllocTensor<uint8_t>();
         LocalTensor<half> scale = scaleQ_.AllocTensor<half>();
         LocalTensor<float> u = uBuf_.Get<float>();
@@ -203,7 +207,6 @@ private:
             scale.SetValue(i, static_cast<half>(normScalar_[i]));
         }
 
-        inQ_.FreeTensor(in);
         yQ_.EnQue(y);
         scaleQ_.EnQue(scale);
     }

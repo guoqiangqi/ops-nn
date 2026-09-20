@@ -28,7 +28,7 @@ $$
 
 | 参数 | 输入/输出 | 描述 | 数据类型 |
 | --- | --- | --- | --- |
-| latent | 输入 | shape 为 `[numTokens, headDim]`，仅支持 2D；`headDim` 当前仅支持 512。 | FLOAT32 |
+| latent | 输入 | shape 为 `[numTokens, headDim]`，仅支持 2D；`headDim` 当前仅支持 512。仅支持 FLOAT32，不支持 FLOAT16/BFLOAT16。 | FLOAT32 |
 | centroids | 输入 | 16 个升序排列的 Lloyd-Max 码本中心。 | FLOAT32 |
 | y | 输出 | shape 为 `[numTokens, headDim / 2]`，按低 nibble 在前的顺序保存 4bit 索引。 | UINT8 |
 | scale | 输出 | shape 为 `[numTokens]`，保存每 token 的 L2 norm。 | FLOAT16 |
@@ -36,6 +36,7 @@ $$
 ## 约束说明
 
 - `centroids` 元素总数必须为 16，且必须升序排列；算子内部不排序。
+- `latent` 仅支持 FLOAT32；不支持 FLOAT16 或 BFLOAT16。`centroids` 固定使用 FLOAT32，不要求与 `latent` 对齐。
 - `headDim` 当前仅支持 512。
 - `scale` 使用 float16 存储。若 L2 norm 超过 65504，scale 为 `+INF`，读取侧无法还原原幅值。
 - 包含 NaN 或 INF 的行为与归一化流程一致：NaN token 的量化索引为 0，scale 为 NaN；INF token 的 scale 为 `+INF`。
