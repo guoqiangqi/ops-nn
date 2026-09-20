@@ -38,6 +38,25 @@ static const int64_t MP_MAX_2D_TYPE_INT64 = 9;
 static const int64_t DIGIT_ONE = 1;
 static const uint32_t DIGIT_TWO = 2;
 static const gert::Shape g_vec_1_shape = {1};
+const int WS_SYS_SIZE = 16 * 1024 * 1024;
+
+// Ascend950 上 kernel wrapper 由工具链无条件生成 `usrWorkspace = workspace + RESERVED_WORKSPACE(16MB)`，
+// 该 16MB 即 Host 预留的系统区。MaxPoolWithArgmax 的 arch35 模板（NHWC/SIMT）不绑定、不读写 workspace，
+// 故 Ascend950 上返回 0；其余 SoC（含同属 DAV_3510 的 Ascend350）维持原有 16MB 预留，行为不变。
+static uint32_t GetMaxPoolWithArgmaxSysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return static_cast<uint32_t>(WS_SYS_SIZE);
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return static_cast<uint32_t>(WS_SYS_SIZE);
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ?
+               0U :
+               static_cast<uint32_t>(WS_SYS_SIZE);
+}
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
@@ -311,10 +330,12 @@ uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
 {
-    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），故 Ascend950 上不预留系统 workspace；
+    // 其余 SoC（含同属 DAV_3510 的 Ascend350）保持原有 16MB 预留不变。
+    auto sys_workspace = GetMaxPoolWithArgmaxSysWorkspaceSize(context_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = 0;
+    currentWorkspace[0] = sys_workspace;
 
     return ge::GRAPH_SUCCESS;
 }

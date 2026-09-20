@@ -20,6 +20,7 @@
 
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_base.h"
 
 namespace optiling {
@@ -39,6 +40,22 @@ const uint32_t RIGHT_PAD_INDEX = 3;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
 const int64_t OP_TYPE_AVG_POOL_V1 = 0;
 const int64_t OP_TYPE_AVG_POOL_V2 = 1;
+
+// Ascend950 上 kernel wrapper 由工具链无条件生成 `usrWorkspace = workspace + RESERVED_WORKSPACE(16MB)`，
+// 该 16MB 即 Host 预留的系统区。AvgPool/AvgPoolV2 的 arch35 模板不绑定、不读写 workspace（业务区为 0），
+// 故 Ascend950 上返回 0。其余 SoC（含同属 DAV_3510 的 Ascend350）维持原有 16MB 预留，行为不变。
+inline uint32_t GetAvgPoolSysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ? 0U : WS_SYS_SIZE;
+}
 
 struct AvgPoolInputInfo {
     int64_t batches;

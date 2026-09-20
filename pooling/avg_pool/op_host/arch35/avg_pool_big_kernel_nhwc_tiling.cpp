@@ -57,8 +57,9 @@ ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::DoLibApiTiling() { return ge::
 
 ge::graphStatus AvgPoolCommonNHWCBigKernelTiling::GetWorkspaceSize()
 {
-    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
-    uint32_t sysWorkspace = 0;
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），故 Ascend950 上不预留系统 workspace；
+    // 其余 SoC（含同属 DAV_3510 的 Ascend350）保持原有 16MB 预留不变。
+    uint32_t sysWorkspace = GetAvgPoolSysWorkspaceSize(context_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;

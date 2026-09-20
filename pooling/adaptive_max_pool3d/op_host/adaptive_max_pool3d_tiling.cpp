@@ -26,6 +26,7 @@ constexpr uint64_t NCDHW_DIM_W = 4;
 constexpr uint64_t OUTPUTSIZE_DIMW = 2;
 constexpr uint64_t OUTPUTSIZE_DIM_MAX = 3;
 constexpr uint64_t DIM_NUM_FIVE = 5;
+constexpr uint64_t ASCENDC_WORKSPACE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
@@ -102,10 +103,8 @@ ge::graphStatus AdaptiveMaxPool3dTilingBase::GetShapeAttrsInfo()
 
 ge::graphStatus AdaptiveMaxPool3dTilingBase::GetWorkspaceSize()
 {
-    // Ascend950/arch35 kernel（adaptive_max_pool3d.cpp:25-70）仅绑定 x/y/indices，
-    // workspace 形参在 SmallPool/BigPool 的 Init 中均未使用，故不预留系统 workspace。
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = 0;
+    workspaces[0] = ASCENDC_WORKSPACE;
 
     return ge::GRAPH_SUCCESS;
 }

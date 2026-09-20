@@ -51,10 +51,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
-    currentWorkspace[0] = 0;
+    currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize);
     return ge::GRAPH_SUCCESS;
 }
 

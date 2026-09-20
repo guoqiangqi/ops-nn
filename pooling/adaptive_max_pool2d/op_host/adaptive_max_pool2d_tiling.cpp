@@ -108,9 +108,8 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
 
 ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
 {
-    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = 0;
+    workspaces[0] = sysWorkspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 

@@ -266,11 +266,12 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
                                   GET_TPL_TILING_KEY(MAX_POOL_EXT2_FORMAT_NCHW);
     context->SetTilingKey(tilingKey);
 
-    // 10. 设置 workspace（Ascend950/arch35 kernel 不使用 workspace）
+    // 10. 设置 workspace（仅系统 workspace）
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
-    ws[0] = 0;
+    ws[0] = static_cast<size_t>(sysWorkspaceSize);
 
     // 11. 设置 LocalMemory（UB）
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),

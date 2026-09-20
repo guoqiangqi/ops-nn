@@ -24,7 +24,8 @@
 namespace {
 using Ops::NN::AnyValue;
 using TilingAttr = gert::TilingContextPara::OpAttr;
-constexpr size_t LIB_API_WORKSPACE_BYTES = 16U * 1024U * 1024U;
+// Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），Host 侧不再预留 16MB 系统区。
+constexpr size_t EXPECT_WORKSPACE_BYTES = 0U;
 
 std::vector<TilingAttr> MakePoolAttrs(const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
                                       const std::vector<int64_t>& pads, const std::string& dataFormat = "NDHWC")
@@ -57,7 +58,7 @@ TEST_F(MaxPool3DGradGradTiling, ValidGeneralValidFp16Nd)
 
     constexpr uint64_t expectTilingKey = 0; // GENERAL_VALID_U32
     const std::string expectTilingData = "48 1 5 6 7 3 2 2 2 2 3 2 2 2 3 0 0 0 ";
-    const std::vector<size_t> expectWorkspaces = {LIB_API_WORKSPACE_BYTES};
+    const std::vector<size_t> expectWorkspaces = {EXPECT_WORKSPACE_BYTES};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
 
@@ -79,7 +80,7 @@ TEST_F(MaxPool3DGradGradTiling, ValidGeneralSameFp16Nd)
 
     constexpr uint64_t expectTilingKey = 1; // GENERAL_SAME_U32
     const std::string expectTilingData = "54 1 5 5 5 2 3 3 3 3 3 3 2 2 2 1 1 1 ";
-    const std::vector<size_t> expectWorkspaces = {LIB_API_WORKSPACE_BYTES};
+    const std::vector<size_t> expectWorkspaces = {EXPECT_WORKSPACE_BYTES};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
 
@@ -101,7 +102,7 @@ TEST_F(MaxPool3DGradGradTiling, ValidK1Fp16Nd)
 
     constexpr uint64_t expectTilingKey = 2; // K1_U32
     const std::string expectTilingData = "120 1 3 4 5 2 3 4 5 1 1 1 1 1 1 0 0 0 ";
-    const std::vector<size_t> expectWorkspaces = {LIB_API_WORKSPACE_BYTES};
+    const std::vector<size_t> expectWorkspaces = {EXPECT_WORKSPACE_BYTES};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
 

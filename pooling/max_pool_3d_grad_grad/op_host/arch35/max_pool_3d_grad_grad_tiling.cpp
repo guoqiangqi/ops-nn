@@ -379,9 +379,10 @@ ge::graphStatus SetPlatformResources(gert::TilingContext* context, int64_t total
     context->SetBlockDim(t->needCoreNum);
     OP_CHECK_IF(context->SetLocalMemorySize(LOCAL_MEMORY_SIZE) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），不预留系统 workspace。
     size_t* workspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
-    workspace[0] = static_cast<size_t>(platform.GetLibApiWorkSpaceSize());
+    workspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 } // namespace

@@ -30,7 +30,6 @@ constexpr size_t C_DIM_OFFSET = 4; // pos = dim - offset
 constexpr size_t D_DIM_OFFSET = 3;
 constexpr size_t H_DIM_OFFSET = 2;
 constexpr size_t W_DIM_OFFSET = 1;
-constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
 bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
 {
