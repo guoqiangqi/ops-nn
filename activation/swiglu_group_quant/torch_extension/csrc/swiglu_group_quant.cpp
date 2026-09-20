@@ -171,6 +171,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     const bool resolvedRoundScale = round_scale.value_or(false);
     const bool useV2 = resolvedQuantMode == kMxQuantV2Mode;
 
+    TORCH_CHECK(!useV2 || x.dim() == 2, "x must be a 2D tensor when quant_mode=5");
     TORCH_CHECK(useV2 || (resolvedAlpha == 1.0 && resolvedBias == 0.0),
                 "alpha/bias only support quant_mode=5, got quant_mode ", resolvedQuantMode);
 

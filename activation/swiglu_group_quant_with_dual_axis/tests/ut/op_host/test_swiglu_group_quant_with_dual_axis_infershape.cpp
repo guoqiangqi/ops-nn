@@ -27,28 +27,13 @@ void SetInput(ge::op::SwigluGroupQuantWithDualAxis& op, const char* name, const 
     op.UpdateInputDesc(name, desc);
 }
 
-TEST(SwigluGroupQuantWithDualAxisInferShape, NonGroupPreservesBatchDimensions)
+TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsRankThree)
 {
     ge::op::SwigluGroupQuantWithDualAxis op;
     SetInput(op, "x", {2, 6, 256}, ge::DT_FLOAT16);
     op.SetAttr("quant_mode", static_cast<int64_t>(1));
 
-    ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({2, 6, 128}));
-    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({2, 6, 2, 2}));
-    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({2, 6, 128}));
-    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({2, 1, 128, 2}));
-    EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({0}));
-}
-
-TEST(SwigluGroupQuantWithDualAxisInferShape, NonGroupOriginPreservesBatchDimensions)
-{
-    ge::op::SwigluGroupQuantWithDualAxis op;
-    SetInput(op, "x", {2, 6, 256}, ge::DT_FLOAT16);
-    op.SetAttr("output_origin", true);
-
-    ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(4).GetShape().GetDims(), std::vector<int64_t>({2, 6, 128}));
+    EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
 }
 
 TEST(SwigluGroupQuantWithDualAxisInferShape, GroupedOutputsStillCoverAllRows)

@@ -93,8 +93,8 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     }
 
     const int64_t rank = static_cast<int64_t>(xShape->GetDimNum());
-    OP_CHECK_IF(rank < 2 || rank > 8,
-                OP_LOGE(context->GetNodeName(), "input x dim num should be in [2, 8], got %ld.", rank),
+    OP_CHECK_IF(rank != 2,
+                OP_LOGE(context->GetNodeName(), "input x dim num should be 2, got %ld.", rank),
                 return ge::GRAPH_FAILED);
 
     const gert::Shape* weightShape = context->GetOptionalInputShape(v2::WEIGHT);
