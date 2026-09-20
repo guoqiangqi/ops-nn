@@ -25,6 +25,12 @@
 
 namespace optiling {
 
+// 大 kernel tiling 模板(priority=1, 先于小 kernel 尝试)。
+// 继承 MaxPool3DGradTilingBase: 框架注册表协议要求实现
+// IsCapable/DoOpTiling/PostTiling/GetWorkspaceSize 四个钩子, 按序回调。
+// 组合 ndhwcBase(MaxPool3DGradNDHWCTilingImpl): 与小 kernel tiling 共用的
+// 公共实现(InitializationVars/DoBufferCalculate/SetTilingData/PostTiling),
+// inputData 指针共享——基类解析 attrs 填充, 两个视角看同一份数据
 class MaxPool3DGradNDHWCBigKernelTiling : public MaxPool3DGradTilingBase {
 public:
     explicit MaxPool3DGradNDHWCBigKernelTiling(gert::TilingContext* context)
