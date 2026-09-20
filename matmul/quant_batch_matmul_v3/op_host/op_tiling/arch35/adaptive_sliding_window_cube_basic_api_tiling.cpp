@@ -323,8 +323,12 @@ AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBas
     // Both callers supply positive L1 steps and kL1 = stepK * baseK from the successful L1 calculation.
     const uint64_t currentStepK = isAFullLoad ? plan.kBL1 / baseK : std::min(plan.kAL1, plan.kBL1) / baseK;
     const CubeL1EstimateParams currentParams = {currentStepK * baseK, baseM, baseN, isAFullLoad};
-    const auto tryPromote = [this, &plan](const CubeL1EstimateParams& params, uint32_t bufferNum) {
-        if (!CanFitL1BufferNum(params, bufferNum)) {
+    // Direct promotion collapses an asymmetric two-buffer plan onto the shared minimum step; that switch requires
+    // the same K-inner-axis alignment as the reduced-step candidates. Symmetric two-buffer plans promote directly.
+    const bool isDirectPromoteAllowed = input.currentKAL1 == input.currentKBL1 || AreKInnerAxesAligned();
+    const auto tryPromote = [this, &plan, isDirectPromoteAllowed](const CubeL1EstimateParams& params,
+                                                                  uint32_t bufferNum) {
+        if (!isDirectPromoteAllowed || !CanFitL1BufferNum(params, bufferNum)) {
             return false;
         }
         plan = {params.kL1, params.kL1, bufferNum};
@@ -332,7 +336,8 @@ AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBas
     };
 
     // Prefer current-step four buffers, reduced-step four buffers, current-step three buffers and finally reduced-step
-    // three buffers. Direct promotion uses the current minimum step, including for asymmetric two-buffer plans.
+    // three buffers. Direct promotion uses the current minimum step, including for asymmetric two-buffer plans that
+    // pass the K-inner-axis alignment gate.
     if (tryPromote(currentParams, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
         return plan;
     }

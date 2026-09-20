@@ -614,6 +614,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
         mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
         nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
     }
+    TrySwapBaseMNForMxFalseTrue(tempBaseM, tempBaseN);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
     uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
                                               inputParams_.aDtype) /
@@ -629,6 +630,39 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
         baseBlockRes_.useTailWinLogic = false;
     }
     return true;
+}
+
+void BaseBlockCalculator::TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t& baseN) const
+{
+    // MX false/true can end up with a narrow unaligned N tile. In single-round cases, try swapping M/N so baseN
+    // becomes 128-aligned without reducing core utilization.
+    if (!inputParams_.isMxPerGroup || inputParams_.transA || !inputParams_.transB ||
+        baseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 == 0UL) {
+        return;
+    }
+    uint64_t swapBaseM = baseN;
+    uint64_t swapBaseN = baseM;
+    uint64_t swapRound = GetSingleCoreMaxRound(swapBaseM, swapBaseN);
+    // Only adjust single-round cases here; multi-round shapes are handled by load-balance search.
+    if (swapRound != 1UL) {
+        return;
+    }
+    uint64_t curMCore = MathUtil::CeilDivision(inputParams_.mSize, baseM);
+    uint64_t curNCore = MathUtil::CeilDivision(inputParams_.nSize, baseN);
+    uint64_t swapMCore = MathUtil::CeilDivision(inputParams_.mSize, swapBaseM);
+    uint64_t swapNCore = MathUtil::CeilDivision(inputParams_.nSize, swapBaseN);
+    uint64_t curUsedCore = curMCore * curNCore;
+    uint64_t swapUsedCore = swapMCore * swapNCore;
+    double curCoreShapeScore = GetBaseShapeScore(curMCore, curNCore);
+    double swapCoreShapeScore = GetBaseShapeScore(swapMCore, swapNCore);
+    bool swapCoreShapeBetter = swapCoreShapeScore + SCORE_COMPARE_EPS < curCoreShapeScore;
+    bool swapBaseNIsFriendly = IsScoreEqual(swapCoreShapeScore, curCoreShapeScore) &&
+                               swapBaseN % qmmv3_tiling_const::BASIC_BLOCK_SIZE_128 == 0UL;
+    if (swapUsedCore >= curUsedCore && (swapCoreShapeBetter || swapBaseNIsFriendly)) {
+        baseM = swapBaseM;
+        baseN = swapBaseN;
+        baseN = ops::CeilAlign(baseN, GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE));
+    }
 }
 
 bool BaseBlockCalculator::AdjustBaseBlockPerblock()

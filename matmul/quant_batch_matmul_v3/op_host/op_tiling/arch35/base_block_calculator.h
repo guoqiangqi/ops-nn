@@ -78,6 +78,7 @@ private:
     bool ShouldKeepOriginForRoofline(uint64_t curBaseM, uint64_t curBaseN) const;
     void ApplyLoadBalanceBase(uint64_t bestBaseM, uint64_t bestBaseN);
     bool AdjustBaseBlockDefault();
+    void TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t& baseN) const;
     bool AdjustBaseBlockPerblock();
     bool AdjustBaseBlockPertile(uint64_t coreNumMN);
     bool AdjustBaseBlockMmadS8S4(uint64_t oriBlock);
