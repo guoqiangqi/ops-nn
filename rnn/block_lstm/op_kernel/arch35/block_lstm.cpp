@@ -718,12 +718,18 @@ __aicore__ inline void block_lstm_impl(
                                 storeGM, oCo, 1, SL, mBlk, wciGM, wcfGM, wcoGM,
                                 tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
         }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        /* GRID BARRIER FIRST: every cluster's recurrence is now complete. The
+         * ENTIRE_DATA_CACHE clean below ignores its tensor argument and
+         * invalidates the WHOLE shared cache -- running it before this barrier
+         * let one cluster's clean drop OTHER clusters' still-in-flight state
+         * writes (the measured slot-1 row-0 first-block loss: written-correct
+         * at the write site, garbage at pre-scatter, same run). */
+        AscendC::SyncAll<true>();
         /* Flush the phase-B output WS planes so the cross-cluster ScatterPlanes can read
          * OTHER clusters' rows from GM (a bare SyncAll is a barrier, not a cache flush).
          * ⚠ SUB0 ONLY: two subcores cleaning the shared cache CONCURRENTLY lets a
-         * clean pass drop the partner's lines that land mid-clean (the state-plane
-         * first-block loss). One cleaner after the grid barrier covers the whole
-         * cluster L2 with no concurrent writer. */
+         * clean pass drop the partner's lines that land mid-clean. */
         if (AscendC::GetSubBlockIdx() == 0) {
             AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(storeGM);
             AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hAllGM);
@@ -731,9 +737,8 @@ __aicore__ inline void block_lstm_impl(
             AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(coAllGM);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
-        /* The cluster-0-sub0 DumpTensor debug leftover is GONE: it read the head of
-         * store/igates (ROW 0's data) and measurably corrupted it -- every remaining
-         * precision failure (b=0-only corruption) traced to this call. */
+        /* Second grid barrier: every cluster's clean completes before ANY scatter
+         * traffic (MTE2 reads of the flushed planes / MTE3 output writes). */
         AscendC::SyncAll<true>();
         const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
         const uint32_t workers = tdp.blockDim * 2;

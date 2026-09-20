@@ -1542,6 +1542,20 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM,
 }
 
 /* Slab vector half. */
+/* Scoped per-line write-back: makes JUST-WRITTEN WS rows GM-resident so later
+ * readers cannot lose them to an L2 dirty-line drop (measured repeatedly: rows
+ * verified correct at the write site, stale/garbage at the read site -- seeds,
+ * carries, and the store's first gate-blocks all showed it). */
+template <typename DT>
+__aicore__ inline void CleanWsLines(const AscendC::GlobalTensor<DT>& gm,
+                                    uint64_t elemStart, uint32_t elems) {
+    const uint64_t bytes = static_cast<uint64_t>(elems) * sizeof(DT);
+    for (uint64_t off = 0; off < bytes; off += 32) {
+        AscendC::DataCacheCleanAndInvalid<DT, AscendC::CacheLine::SINGLE_CACHE_LINE>(
+            gm[elemStart + off / sizeof(DT)]);
+    }
+}
+
 template <typename T>
 __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t blockBase,
                                       AscendC::GlobalTensor<float> igGM,
@@ -1769,8 +1783,36 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             /* v1.2 c-carry reload: c_{t-1}'s slab window from its own WS plane
              * (slot t; slot 0 was seeded). ONE strided 2D copy, the h-carry pattern
              * from the grad kernel -- the multi-slab UB array is gone. fp16 stages
-             * through tBufT (T-typed) and widens once; fp32 lands directly. */
+             * through tBufT (T-typed) and widens once; fp32 lands directly.
+             * ⚠⚠ t==0 reads cs_prev DIRECTLY from the input tensor: the WS slot-0
+             * c-seeds are empirically DROPPABLE mid-round (written correct at the
+             * seed site and verified good by the ns=0 reload, stale garbage by the
+             * ns=1 reload -- an L2 dirty-line loss on the earliest-written plane).
+             * The input tensor is immutable and cannot suffer that class. */
             {
+                if (t == 0) {
+                    const uint32_t nr0 =
+                        (n0 + L.hSlab <= hidReal) ? L.hSlab : (hidReal - n0);
+                    const uint64_t c0End =
+                        static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
+                    for (uint32_t r = 0; r < stripe.count; ++r) {
+                        const uint32_t gRowReal =
+                            (chunkBase + stripe.base + r) * hidReal;
+                        odda::ReadRowUnaligned<T>(
+                            c0GM, (static_cast<uint64_t>(gRowReal) + n0) * sizeof(T),
+                            nr0, c0End, tBufT,
+                            t1.template ReinterpretCast<T>(),
+                            t2.template ReinterpretCast<T>());
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        for (uint32_t e = nr0; e < n; ++e) {
+                            tBufT.SetValue(e, static_cast<T>(0));
+                        }
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(ccS[r * n], tBufT,
+                                      AscendC::RoundMode::CAST_NONE, n);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                } else
                 /* ⚠ FULL vs PARTIAL slab: the block-units copy only works while.
                  * ⚠ FULL vs PARTIAL slab: the block-units copy only works while
                  */
@@ -1812,7 +1854,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                 AscendC::DataCopy(gf, u1, work);
                 AscendC::DataCopy(gg, u2, work);
             }
-            AscendC::PipeBarrier<PIPE_ALL>();
 
 
             /* x-side igates for THIS slab: the [n0, n0+n) columns of each gate row, laid. */
@@ -1929,6 +1970,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                             AscendC::DataCopy(hAllGM[oOff + n0], t4, pc);
                             AscendC::PipeBarrier<PIPE_ALL>();
                         }
+
                         AscendC::DataCopyParams pcC;
                         pcC.blockCount = (uint16_t)stripe.count;
                         pcC.blockLen = (uint16_t)(n * 4 / AscendC::ONE_BLK_SIZE);
@@ -1937,6 +1979,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                                    AscendC::ONE_BLK_SIZE);
                         AscendC::DataCopy(cAllGM[oOff + n0], ccS, pcC);
                         AscendC::PipeBarrier<PIPE_ALL>();
+
                     } else {
                         if constexpr (sizeof(T) == 2) {
                             AscendC::Cast(tBufT, t4, AscendC::RoundMode::CAST_RINT, work);
@@ -1974,10 +2017,15 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                  * planes -- gate g's [n0, n0+n) columns, per row. fp16 stages the slab
                  * through tBufT (Cast cannot cross element sizes in place). */
                 {
-                    AscendC::LocalTensor<float> sg[4] = {gi, gf, gg, go};
+                    /* ⚠ NO LocalTensor ARRAY: a device-side local array of tensor
+                     * handles materializes through local memory and measured
+                     * misbehaving for the even-indexed loads (f/o gate blocks
+                     * silently unwritten). Explicit selection instead. */
+#define BLSTM_SG(g) ((g) == 0 ? gi : ((g) == 1 ? gf : ((g) == 2 ? gg : go)))
                     for (uint32_t g = 0; g < GATES; ++g) {
+                        const AscendC::LocalTensor<float> sgCur = BLSTM_SG(g);
                         if constexpr (sizeof(T) == 2) {
-                            AscendC::Cast(tBufT, sg[g], AscendC::RoundMode::CAST_RINT, work);
+                            AscendC::Cast(tBufT, sgCur, AscendC::RoundMode::CAST_RINT, work);
                             AscendC::PipeBarrier<PIPE_ALL>();
                             for (uint32_t r = 0; r < stripe.count; ++r) {
                                 AscendC::DataCopyExtParams ps;
@@ -1989,6 +2037,10 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                     storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
                                     tBufT[r * n], ps);
                                 AscendC::PipeBarrier<PIPE_ALL>();
+                                CleanWsLines<T>(
+                                    storeGM,
+                                    static_cast<uint64_t>(sOff) + r * GATES * L.hid +
+                                        g * L.hid + n0, n);
                             }
                         } else {
                             for (uint32_t r = 0; r < stripe.count; ++r) {
@@ -1999,8 +2051,12 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                 ps.dstStride = 0;
                                 AscendC::DataCopyPad(
                                     storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
-                                    sg[g][r * n], ps);
+                                    sgCur[r * n], ps);
                                 AscendC::PipeBarrier<PIPE_ALL>();
+                                CleanWsLines<T>(
+                                    storeGM,
+                                    static_cast<uint64_t>(sOff) + r * GATES * L.hid +
+                                        g * L.hid + n0, n);
                             }
                         }
                     }
