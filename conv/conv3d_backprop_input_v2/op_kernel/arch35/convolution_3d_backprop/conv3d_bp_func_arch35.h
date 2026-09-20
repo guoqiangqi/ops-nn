@@ -535,6 +535,14 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
     if (l1ScaleOffset + scaleSize > l1PongOffset) {
         l1PongOffset = l1ScaleOffset + scaleSize;
     }
+#ifdef __CCE_KT_TEST__
+    if (a1DoubleBuf || b1DoubleBuf) {
+        uint32_t pongEnd = l1PongOffset + (a1DoubleBuf ? aAligned : 0) + (b1DoubleBuf ? bAligned : 0);
+        ascendc_assert((pongEnd <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
+    } else {
+        ascendc_assert((l1ScaleOffset + scaleSize <= TOTAL_L1_SIZE), "bank-separated l1 layout exceeds limit");
+    }
+#endif
 
     if ASCEND_IS_AIC_SCALAR {
         // ---- bias L1（A1 pool）----
@@ -574,11 +582,13 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE || Intf::conv3dConfig.enableC04Flag) {
+    // 路由须与 B1 搬运路径一致（运行时判断）：fractal_z 直搬的 ENLARGE（loadB1FractalZ==1）
+    // 用 inQueL1B_ 直载，不能走 b1UbPing/Pong 路径，否则 inQueL1B_ 未初始化
+    if (EnableVecGroupEnlarge(self) || Intf::conv3dConfig.enableC04Flag) {
         // UB→L1B 场景：L1A 地址固定，用原始布局避免地址冲突
         InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     } else {
-        // 普通场景：通过指定地址解决 L1 bank 冲突
+        // 普通场景（含 fractal_z 直搬的 ENLARGE）：通过指定地址解决 L1 bank 冲突
         InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     }
 
