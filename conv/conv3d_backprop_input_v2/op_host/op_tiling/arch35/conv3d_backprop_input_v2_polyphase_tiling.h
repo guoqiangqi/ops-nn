@@ -14,7 +14,7 @@
 #include <cstdint>
 
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
-#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase_contract.h"
+#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_dx_polyphase.h"
 
 namespace Ops {
 namespace NN {
