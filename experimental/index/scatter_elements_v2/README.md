@@ -47,4 +47,4 @@
 
 | 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
 | :--- | :--- | :--- | :--- | :--- |
-| TreamTik | 个人开发者 | ScatterElementsV2 | 2026/09/20 | 增强 `aclnnMaxUnpool2d`：支持 BFLOAT16 数据及 INT32/INT64 索引。 |
+| Tream | 个人开发者 | ScatterElementsV2 | 2026/09/20 | 增强 `aclnnMaxUnpool2d`：支持 BFLOAT16 数据及 INT32/INT64 索引。 |
