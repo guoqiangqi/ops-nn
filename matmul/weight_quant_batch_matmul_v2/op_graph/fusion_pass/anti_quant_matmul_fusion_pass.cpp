@@ -71,7 +71,25 @@ using ge::fusion::SubgraphOutput;
 using ge::fusion::SubgraphRewriter;
 using weight_quant::GetInputNode;
 
+namespace {
+// 运行时 GE 版本号；查询失败返回 0，按旧版本处理。
+int32_t GetGeCompilerVersionNum()
+{
+    int32_t version = 0;
+    char geCompilerName[] = "ge-compiler";
+    if (aclsysGetVersionNum(geCompilerName, &version) != ACL_SUCCESS) {
+        return 0;
+    }
+    return version;
+}
+} // namespace
+
 static const char* kFusedOpType = "AntiQuantMatMulFusionPass";
+// CustomPassContext::SetPassName 自 GE 9.0.0 引入，Replace 三参数重载自 GE 9.2.0 引入。
+constexpr int32_t kGeCompilerVersion900 = 90000000;
+#if GE_COMPILER_VERSION_NUM >= 90200000
+constexpr int32_t kGeCompilerVersion902 = 90200000;
+#endif
 static const char* kOpTypeAntiQuant = "AscendAntiQuant";
 static const char* kOpTypeAdd = "Add";
 static const char* kOpTypeMul = "Mul";
@@ -884,13 +902,22 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::G
         return ge::GRAPH_NOT_CHANGED;
     }
 
-    // D4 兼容: SetPassName 出生 9.0.0，运行时版本守卫避免旧运行时调用 NULL 弱符号。
-    int32_t version = 0;
-    if (aclsysGetVersionNum("ge-compiler", &version) == ACL_SUCCESS && version >= 90000000) {
+    // CustomPassContext::SetPassName 自 GE 9.0.0 引入，SubgraphRewriter::Replace 携带
+    // passContext 的三参数重载自 GE 9.2.0 引入。本库以新版本头文件编译，旧版本运行时
+    // （如 8.5.0）下这些符号不存在（弱化后为 NULL），调用前需做运行时版本检查。
+    const int32_t runtimeVersion = GetGeCompilerVersionNum();
+    if (runtimeVersion >= kGeCompilerVersion900) {
         passContext.SetPassName(ge::AscendString(kFusedOpType));
     }
-    // SubgraphRewriter::Replace 三参数重载出生 9.2.0，9.1.0 及以下只有两参数版本
+#if GE_COMPILER_VERSION_NUM >= 90200000
+    if (runtimeVersion >= kGeCompilerVersion902) {
+        auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement), passContext);
+    } else {
+        auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement));
+    }
+#else
     auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement));
+#endif
     if (replaceStatus != ge::SUCCESS) {
         OP_LOGW(kFusedOpType, "SubgraphRewriter::Replace failed");
         return ge::GRAPH_NOT_CHANGED;

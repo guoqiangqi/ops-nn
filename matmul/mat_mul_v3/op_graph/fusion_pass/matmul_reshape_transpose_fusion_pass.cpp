@@ -484,7 +484,8 @@ Status MatmulReshapeTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&
 {
     OPS_LOG_D(kPassName, "Enter MatmulReshapeTransposeFusionPass.");
 
-    // D4 兼容: SetPassName 出生 9.0.0，先做运行时版本守卫，避免旧运行时调用 NULL 弱符号。
+    // CustomPassContext::SetPassName 自 GE 9.0.0 引入，旧版本运行时（如 8.5.0）无此符号
+    // （弱化后为 NULL），需在版本守卫之后调用；低版本运行时在此提前返回，不会执行到这里。
     FUSION_PASS_CHECK(GetGeCompilerVersionNum() < kGeCompilerVersion900,
                       OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion."), return GRAPH_NOT_CHANGED);
 
