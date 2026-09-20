@@ -415,6 +415,80 @@ __aicore__ inline void InitScaleTque(Intf* self)
 #endif
 }
 
+// L1 各区域大小计算（ONE_BLK_SIZE 对齐），保证 tuple 布局偏移不跨块
+template <class Intf>
+__aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
+{
+    // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
+    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
+                            (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
+                            (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+    return AlignUp(biasSize, ONE_BLK_SIZE);
+}
+
+template <class Intf>
+__aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
+{
+    uint32_t totalScaleSize = 0;
+    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
+                         ONE_BLK_SIZE;
+    scaleSize = AlignUp(scaleSize, ONE_BLK_SIZE);
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            totalScaleSize += scaleSize;
+        }
+    }
+#ifdef DTYPE_Y1
+    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.hasSecondOutput_ &&
+            self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            totalScaleSize += scaleSize;
+        }
+    }
+#endif
+    return totalScaleSize;
+}
+
+// scale0/scale1 L1 的 tuple 编址初始化，占用大小与 CalcScaleL1Size 保持一致
+template <class Intf>
+__aicore__ inline void InitScaleL1Tque(Intf* self, uint32_t scaleOffset)
+{
+    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
+                         ONE_BLK_SIZE;
+    scaleSize = AlignUp(scaleSize, ONE_BLK_SIZE);
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, Std::make_tuple(scaleOffset, scaleSize));
+            scaleOffset += scaleSize;
+        }
+    }
+#ifdef DTYPE_Y1
+    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.hasSecondOutput_ &&
+            self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, Std::make_tuple(scaleOffset, scaleSize));
+        }
+    }
+#endif
+}
+
+// L0C/L0A/L0B（独立 pool，无冲突），UB 直载与 bank 分离两场景共用
+template <class Intf>
+__aicore__ inline void InitL0Tque(Intf* self)
+{
+    if (self->ctx.tiling_->cl0Pbuffer > 1) {
+        uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
+    } else {
+        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
+    }
+    self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
+    self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
+}
+
 // UB→L1B 场景（ENLARGE/C04）下 L1 布局有固定地址约定，且 AIV/AIC 两侧须对 B1 分配出一致地址，
 // 必须严格保持主线的 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧 A1/bias/scale 分配），
 // 顺序变化会使 AIV 搬运落点与 AIC 读取地址错位，引发精度问题
@@ -428,15 +502,7 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
     }
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
-        } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
-        }
-        self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
-        self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
+        InitL0Tque<Intf>(self);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
         }
@@ -444,9 +510,11 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
     }
 }
 
-// 普通场景（GM→L1B 直载）L1 全局布局（bank 分离，所有 A1/B1 pool 分配统一 tuple 编址）：
-//   bank0: [0, biasEnd) bias | [biasEnd, scaleEnd) scale0/scale1 | [scaleEnd, +aSize) A1-ping | [+bSize) B1-ping
-//   bank1: [halfL1, +aSize) A1-pong | [+bSize) B1-pong
+// 普通场景（GM→L1B 直载）L1 全局布局（bank 分离，tuple 编址，偏移 ONE_BLK_SIZE 对齐）：
+//   bank0: [0, +aAligned) A1-ping | [+bAligned) B1-ping | [+bias) bias | [+scale) scale0/scale1
+//   bank1: [pongBase, +aAligned) A1-pong | [+bAligned) B1-pong
+//   A1/B1 ping 对固定在 bank0 头部，bias/scale 置于 ping 与 pong 之间；
+//   bias/scale 溢出 bank0 时 pongBase 顺延，退化为非严格 bank 分离
 template <class Intf>
 __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
                                              uint32_t bMatrixByteSize)
@@ -454,30 +522,19 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
     constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
-    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
-                            (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
-                            (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
-                         ONE_BLK_SIZE;
-    bool hasScale0 = false;
-    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        hasScale0 = self->ctx.tiling_->quantMode0 ==
-                    static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
-    }
-    bool hasScale1 = false;
-#ifdef DTYPE_Y1
-    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        hasScale1 = self->ctx.hasSecondOutput_ &&
-                    self->ctx.tiling_->quantMode1 ==
-                        static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
-    }
-#endif
+    uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
+    uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
 
-    uint32_t l1BiasOffset = 0;
+    uint32_t l1A1PingOffset = 0;
+    uint32_t l1B1PingOffset = aAligned;
+    uint32_t l1BiasOffset = l1B1PingOffset + bAligned;
     uint32_t l1ScaleOffset = l1BiasOffset + biasSize;
-    uint32_t l1PingOffset = l1ScaleOffset + (hasScale0 ? scaleSize : 0) + (hasScale1 ? scaleSize : 0);
     uint32_t l1PongOffset = halfL1Size;
+    if (l1ScaleOffset + scaleSize > l1PongOffset) {
+        l1PongOffset = l1ScaleOffset + scaleSize;
+    }
 
     if ASCEND_IS_AIC_SCALAR {
         // ---- bias L1（A1 pool）----
@@ -485,40 +542,23 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
             self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
         }
         // ---- scale0/scale1 L1（A1 pool）----
-        if (hasScale0) {
-            self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, Std::make_tuple(l1ScaleOffset, scaleSize));
-        }
-#ifdef DTYPE_Y1
-        if (hasScale1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.scale1L1Que_, Std::make_tuple(l1ScaleOffset + scaleSize, scaleSize));
-        }
-#endif
+        InitScaleL1Tque<Intf>(self, l1ScaleOffset);
         // ---- A1 ping/pong（A1 pool，bank 分离）----
         if (a1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1PingOffset, aMatrixByteSize),
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize),
                                        Std::make_tuple(l1PongOffset, aMatrixByteSize));
         } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1PingOffset, aMatrixByteSize));
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, Std::make_tuple(l1A1PingOffset, aMatrixByteSize));
         }
         // ---- B1 ping/pong（B1 pool，bank 分离）----
         if (b1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_,
-                                       Std::make_tuple(l1PingOffset + aMatrixByteSize, bMatrixByteSize),
-                                       Std::make_tuple(l1PongOffset + aMatrixByteSize, bMatrixByteSize));
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize),
+                                       Std::make_tuple(l1PongOffset + aAligned, bMatrixByteSize));
         } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_,
-                                       Std::make_tuple(l1PingOffset + aMatrixByteSize, bMatrixByteSize));
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize));
         }
         // ---- L0C/L0A/L0B（独立 pool，无冲突）----
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, l0cSize);
-        } else {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, TOTAL_L0C_SIZE);
-        }
-        self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
-        self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
+        InitL0Tque<Intf>(self);
     }
 }
 
