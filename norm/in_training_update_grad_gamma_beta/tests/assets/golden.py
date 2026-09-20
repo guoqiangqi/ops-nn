@@ -87,6 +87,68 @@ class InTrainingUpdateGradGammaBetaSpec:
     @staticmethod
     def customize_inputs(res_gamma, res_beta, **kwargs):
         testcase_name = kwargs.get("testcase_name", "")
+        if "_multiscale_" in testcase_name:
+            sequence = np.array(
+                [2.0**100, 2.0**60, 1.0, -(2.0**100), -(2.0**60), 2.0**-100, -0.5],
+                dtype=np.float32,
+            )
+            gamma = np.zeros_like(res_gamma)
+            rows = gamma.reshape(gamma.shape[0], -1)
+            if testcase_name.endswith("permutations"):
+                rows[:] = np.array(
+                    list(itertools.permutations(sequence)), dtype=np.float32
+                ).T
+            elif testcase_name.endswith("full_range"):
+                powers = np.ldexp(
+                    np.ones(12, dtype=np.float32), np.arange(127, -150, -24)
+                )
+                values = np.concatenate(
+                    (powers, -powers, np.array([0.5], dtype=np.float32))
+                )
+                rows[:] = values[:, None]
+            elif testcase_name.endswith("four_levels"):
+                values = np.array(
+                    [
+                        2.0**100,
+                        2.0**60,
+                        2.0**20,
+                        1.0,
+                        -(2.0**100),
+                        -(2.0**60),
+                        -(2.0**20),
+                    ],
+                    dtype=np.float32,
+                )
+                rows[:] = values[:, None]
+            else:
+                full_rows = rows.shape[0] // sequence.size * sequence.size
+                if full_rows:
+                    rows[:full_rows] = np.tile(sequence, full_rows // sequence.size)[
+                        :, None
+                    ]
+                else:
+                    rows[:] = sequence[: rows.shape[0], None]
+                if testcase_name.endswith("mixed_columns"):
+                    maximum = np.finfo(np.float32).max
+                    tiny = np.nextafter(np.float32(0), np.float32(1))
+                    patterns = np.array(
+                        [
+                            sequence,
+                            sequence[::-1],
+                            np.zeros(7),
+                            np.ones(7),
+                            [maximum, 1.0, -maximum, 2.0**60, 1.0, -(2.0**60), -0.5],
+                            [np.inf, 0, 0, 0, 0, 0, 0],
+                            [-np.inf, 0, 0, 0, 0, 0, 0],
+                            [np.inf, -np.inf, 0, 0, 0, 0, 0],
+                            [np.nan, 0, 0, 0, 0, 0, 0],
+                            [maximum, maximum, 0, 0, 0, 0, 0],
+                            [tiny, tiny, tiny, -tiny, 0, 0, 0],
+                        ],
+                        dtype=np.float32,
+                    ).T
+                    rows[:] = patterns[:, np.arange(rows.shape[1]) % patterns.shape[1]]
+            return gamma, -np.roll(gamma, 1, axis=-1)
         if testcase_name.endswith("cancellation_orders"):
             maximum = np.finfo(np.float32).max
             permutations = np.array(

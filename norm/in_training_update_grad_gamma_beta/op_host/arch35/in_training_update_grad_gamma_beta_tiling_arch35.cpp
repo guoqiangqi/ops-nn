@@ -41,7 +41,6 @@ constexpr size_t OUTPUT_PD_GAMMA_INDEX = 0U;
 constexpr size_t OUTPUT_PD_BETA_INDEX = 1U;
 constexpr size_t REDUCE_AXIS = 0U;
 constexpr uint64_t FP32_BYTES = sizeof(float);
-constexpr uint64_t ACCUMULATOR_BUFFER_COUNT = 3UL;
 constexpr uint64_t RESERVED_UB_BYTES = 4096UL;
 constexpr uint32_t DTYPE_MODE_FLOAT32 = 0U;
 constexpr uint64_t DATA_COPY_MAX_BYTES = 2097151UL;
@@ -252,13 +251,17 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
                     OP_LOGE(context, "per-core output ownership overflows uint64"), return ge::GRAPH_FAILED);
     }
 
+    const uint64_t partialCount = std::min(std::max(reduceCount, uint64_t{1}),
+                                           uint64_t{IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_MAX_PARTIALS});
+    // The partial expansion, its per-column length, and the magnitude scan.
+    const uint64_t accumulatorBufferCount = partialCount + 2U;
     const uint64_t usableUbElements = (ubSize - RESERVED_UB_BYTES) / FP32_BYTES;
     const uint64_t maxAlignmentSlackElements = vectorElements - blockElements;
     uint64_t totalAlignmentSlackElements = 0U;
-    OP_CHECK_IF(!SafeMultiply(ACCUMULATOR_BUFFER_COUNT + 1U, maxAlignmentSlackElements, totalAlignmentSlackElements) ||
+    OP_CHECK_IF(!SafeMultiply(accumulatorBufferCount + 1U, maxAlignmentSlackElements, totalAlignmentSlackElements) ||
                     usableUbElements <= totalAlignmentSlackElements,
                 OP_LOGE(context, "UB cannot hold vector-safe tail padding"), return ge::GRAPH_FAILED);
-    uint64_t maxTileElements = (usableUbElements - totalAlignmentSlackElements) / (ACCUMULATOR_BUFFER_COUNT + 1U);
+    uint64_t maxTileElements = (usableUbElements - totalAlignmentSlackElements) / (accumulatorBufferCount + 1U);
     maxTileElements = std::min(maxTileElements, DATA_COPY_MAX_BYTES / FP32_BYTES);
     maxTileElements = std::min(maxTileElements, vectorElements * MAX_VECTOR_LOOPS);
     maxTileElements = maxTileElements / blockElements * blockElements;
@@ -268,7 +271,7 @@ ge::graphStatus INTrainingUpdateGradGammaBetaTilingFunc(gert::TilingContext* con
     const uint64_t tileElements = std::min(maxCoreElements, maxTileElements);
     const uint64_t accumulatorStrideElements = CeilDiv(tileElements, vectorElements) * vectorElements;
     uint64_t accumulatorElements = 0U;
-    OP_CHECK_IF(!SafeMultiply(ACCUMULATOR_BUFFER_COUNT, accumulatorStrideElements, accumulatorElements),
+    OP_CHECK_IF(!SafeMultiply(accumulatorBufferCount, accumulatorStrideElements, accumulatorElements),
                 OP_LOGE(context, "accumulator allocation overflows uint64"), return ge::GRAPH_FAILED);
     const uint64_t inputTailSlackElements = vectorElements - blockElements;
     OP_CHECK_IF(accumulatorElements + inputTailSlackElements >= usableUbElements,

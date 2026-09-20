@@ -12,6 +12,7 @@
  * \brief Tiling UT for INTrainingUpdateGradGammaBeta on Ascend 950.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -222,6 +223,32 @@ TEST_F(INTrainingUpdateGradGammaBetaTiling, safe_magnitude_and_scale_boundaries)
         EXPECT_FLOAT_EQ(std::frexp(data.safeMagnitude, &exponent), 0.5F);
         EXPECT_LE(static_cast<double>(data.safeMagnitude) * static_cast<double>(count), std::ldexp(1.0, 127));
         EXPECT_FLOAT_EQ(data.safeMagnitude, std::ldexp(data.inputScale, 128));
+    }
+}
+
+TEST_F(INTrainingUpdateGradGammaBetaTiling, expansion_state_fits_ub_with_vector_tails)
+{
+    for (const int64_t rows : {0, 1, 2, 7, 13, 14, 8193}) {
+        for (const int64_t columns : {1, 7, 8, 13, 65, 400001, 1000000}) {
+            SCOPED_TRACE(rows);
+            SCOPED_TRACE(columns);
+            uint64_t key = 0;
+            INTrainingUpdateGradGammaBetaTilingData data{};
+            ASSERT_EQ(RunTiling({rows, columns, 1, 1}, key, {}, ge::DT_FLOAT, ge::FORMAT_NCHW, {}, ge::FORMAT_RESERVED,
+                                ge::FORMAT_RESERVED, &data),
+                      ge::GRAPH_SUCCESS);
+            const uint64_t partialCount = std::min(
+                std::max(rows, int64_t{1}), static_cast<int64_t>(IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_MAX_PARTIALS));
+            const uint64_t stateStride = (static_cast<uint64_t>(data.tileElements) + 63U) / 64U * 64U;
+            const uint64_t stateBytes = (partialCount + 2U) * stateStride * sizeof(float);
+            const uint64_t inputBytes = static_cast<uint64_t>(data.reduceRowsPerTile) * data.tileElements *
+                                            sizeof(float) +
+                                        (64U - data.blockElements) * sizeof(float);
+            EXPECT_LE(stateBytes + inputBytes + 4096U, 245760U);
+            EXPECT_GE(data.reduceRowsPerTile, 1U);
+            EXPECT_EQ(data.tileElements % data.blockElements, 0U);
+            EXPECT_EQ(key, 0U);
+        }
     }
 }
 

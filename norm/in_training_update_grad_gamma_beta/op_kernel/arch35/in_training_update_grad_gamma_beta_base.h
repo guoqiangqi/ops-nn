@@ -42,6 +42,9 @@ public:
         safeMagnitude_ = tilingData->safeMagnitude;
         inputScale_ = tilingData->inputScale;
         outputScale_ = tilingData->outputScale;
+        partialCount_ = reduceCount_ < static_cast<int64_t>(IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_MAX_PARTIALS) ?
+                            static_cast<uint32_t>(reduceCount_ > 0 ? reduceCount_ : 1) :
+                            IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_MAX_PARTIALS;
 
         blockIndex_ = static_cast<uint32_t>(GetBlockIdx());
         const int64_t precedingExtraBlocks = blockIndex_ < extraBlockCoreCount_ ?
@@ -64,13 +67,14 @@ public:
         pdBetaGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pdBeta), outputElements_);
 
         const uint32_t accumulatorElements = (tileElements_ + VL_FP32 - 1U) / VL_FP32 * VL_FP32;
+        accumulatorStride_ = accumulatorElements;
         const uint32_t accumulatorBytes = accumulatorElements * static_cast<uint32_t>(sizeof(float));
         const uint32_t tileBytes = tileElements_ * static_cast<uint32_t>(sizeof(float));
         const uint32_t inputTailSlackBytes = (VL_FP32 - blockElements_) * static_cast<uint32_t>(sizeof(float));
         const uint32_t inputTileBytes = reduceRowsPerTile_ * tileBytes + inputTailSlackBytes;
         pipe_->InitBuffer(inputQueue_, 1, inputTileBytes);
-        pipe_->InitBuffer(accumulatorBuffer_, accumulatorBytes);
-        pipe_->InitBuffer(compensationBuffer_, accumulatorBytes);
+        pipe_->InitBuffer(accumulatorBuffer_, accumulatorBytes * partialCount_);
+        pipe_->InitBuffer(lengthBuffer_, accumulatorBytes);
         pipe_->InitBuffer(magnitudeBuffer_, accumulatorBytes);
     }
 
@@ -97,11 +101,12 @@ private:
                                        event_t mte3ToVector)
     {
         LocalTensor<float> accumulator = accumulatorBuffer_.Get<float>();
-        LocalTensor<float> compensation = compensationBuffer_.Get<float>();
+        LocalTensor<float> lengths = lengthBuffer_.Get<float>();
         LocalTensor<float> magnitude = magnitudeBuffer_.Get<float>();
         asc_vf_call<&ZeroReductionState>(reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
-                                         reinterpret_cast<__ubuf__ float*>(compensation.GetPhyAddr()),
-                                         reinterpret_cast<__ubuf__ float*>(magnitude.GetPhyAddr()), currentElements);
+                                         reinterpret_cast<__ubuf__ float*>(lengths.GetPhyAddr()),
+                                         reinterpret_cast<__ubuf__ float*>(magnitude.GetPhyAddr()), currentElements,
+                                         accumulatorStride_, partialCount_);
 
         for (int64_t reduceStart = 0; reduceStart < reduceCount_;
              reduceStart += static_cast<int64_t>(reduceRowsPerTile_)) {
@@ -120,13 +125,14 @@ private:
                 remainingRows < static_cast<int64_t>(reduceRowsPerTile_) ? remainingRows :
                                                                            static_cast<int64_t>(reduceRowsPerTile_));
             const int64_t inputOffset = reduceStart * outputElements_ + outputOffset;
-            LoadAndAccumulate(inputGm, inputOffset, currentElements, currentRows, accumulator, compensation, magnitude);
+            LoadAndAccumulate(inputGm, inputOffset, currentElements, currentRows, accumulator, lengths, magnitude);
         }
 
         asc_vf_call<&FinalizeReduction>(reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
-                                        reinterpret_cast<const __ubuf__ float*>(compensation.GetPhyAddr()),
+                                        reinterpret_cast<const __ubuf__ float*>(lengths.GetPhyAddr()),
                                         reinterpret_cast<const __ubuf__ float*>(magnitude.GetPhyAddr()),
-                                        currentElements, safeMagnitude_, outputScale_);
+                                        currentElements, accumulatorStride_, partialCount_, safeMagnitude_,
+                                        outputScale_);
 
         SetFlag<HardEvent::V_MTE3>(vectorToMte3);
         WaitFlag<HardEvent::V_MTE3>(vectorToMte3);
@@ -150,17 +156,17 @@ private:
 
     __aicore__ inline void LoadAndAccumulate(const GlobalTensor<float>& inputGm, int64_t inputOffset,
                                              uint32_t currentElements, uint16_t currentRows,
-                                             const LocalTensor<float>& accumulator,
-                                             const LocalTensor<float>& compensation,
+                                             const LocalTensor<float>& accumulator, const LocalTensor<float>& lengths,
                                              const LocalTensor<float>& magnitude)
     {
         LocalTensor<float> input = LoadRows(inputGm, inputOffset, currentElements, currentRows);
         const uint32_t rowPitchElements = (currentElements + blockElements_ - 1U) / blockElements_ * blockElements_;
         asc_vf_call<&AccumulateScaledRows>(reinterpret_cast<const __ubuf__ float*>(input.GetPhyAddr()),
                                            reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
-                                           reinterpret_cast<__ubuf__ float*>(compensation.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(lengths.GetPhyAddr()),
                                            reinterpret_cast<const __ubuf__ float*>(magnitude.GetPhyAddr()),
-                                           currentElements, rowPitchElements, currentRows, safeMagnitude_, inputScale_);
+                                           currentElements, rowPitchElements, currentRows, accumulatorStride_,
+                                           partialCount_, safeMagnitude_, inputScale_);
         inputQueue_.FreeTensor(input);
     }
 
@@ -185,7 +191,7 @@ private:
     TPipe* pipe_{nullptr};
     TQue<QuePosition::VECIN, 1> inputQueue_;
     TBuf<TPosition::VECCALC> accumulatorBuffer_;
-    TBuf<TPosition::VECCALC> compensationBuffer_;
+    TBuf<TPosition::VECCALC> lengthBuffer_;
     TBuf<TPosition::VECCALC> magnitudeBuffer_;
 
     GlobalTensor<float> resGammaGm_;
@@ -199,6 +205,8 @@ private:
     int64_t coreOffset_{0};
     int64_t coreElements_{0};
     uint32_t tileElements_{0};
+    uint32_t accumulatorStride_{0};
+    uint32_t partialCount_{1};
     uint32_t reduceRowsPerTile_{0};
     uint32_t extraBlockCoreCount_{0};
     uint32_t blockElements_{0};

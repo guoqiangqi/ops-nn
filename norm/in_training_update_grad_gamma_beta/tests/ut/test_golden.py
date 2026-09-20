@@ -69,6 +69,22 @@ class GoldenTest(unittest.TestCase):
         beta[:3] = np.nextafter(np.float32(0), np.float32(1))
         self.check_finite(gamma, beta)
 
+    def test_multiscale_regression_inputs(self):
+        for suffix, shape in [
+            ("permutations", (7, 5040, 1, 1)),
+            ("full_range", (25, 13, 1, 1, 1)),
+            ("four_levels", (7, 1, 1, 17)),
+            ("row_tiles", (8193, 1, 1, 1)),
+        ]:
+            with self.subTest(suffix=suffix):
+                template = np.zeros(shape, dtype=np.float32)
+                inputs = _GOLDEN.InTrainingUpdateGradGammaBetaSpec.customize_inputs(
+                    template,
+                    template,
+                    testcase_name="multiscale_test_multiscale_" + suffix,
+                )
+                self.check_finite(*inputs)
+
     def test_finite_threshold_and_true_overflow(self):
         maximum = np.finfo(np.float32).max
         threshold = np.nextafter(np.float32(float(maximum) / 10000), np.float32(0))

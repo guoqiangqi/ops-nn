@@ -24,9 +24,110 @@ using namespace AscendC::Reg;
 
 constexpr uint32_t VL_FP32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 constexpr float MAX_FINITE_FP32 = 3.402823466e+38F;
+constexpr CastTrait PART_INDEX_CAST = {RegLayout::UNKNOWN, SatMode::UNKNOWN, MaskMergeMode::ZEROING,
+                                       RoundMode::CAST_RINT};
 
-__simd_vf__ inline void ZeroReductionState(__ubuf__ float* accumulator, __ubuf__ float* compensation,
-                                           __ubuf__ float* magnitude, uint32_t count)
+__simd_callee__ inline void CompareOccupied(MaskReg& occupied, RegTensor<float>& length, uint32_t part, MaskReg& mask)
+{
+    RegTensor<int32_t> integerIndex;
+    RegTensor<float> floatIndex;
+    // Runtime scalar integer-to-float conversion is not supported inside VF.
+    Duplicate(integerIndex, static_cast<int32_t>(part));
+    Cast<float, int32_t, PART_INDEX_CAST>(floatIndex, integerIndex, mask);
+    Compare<float, CMPMODE::GT>(occupied, length, floatIndex, mask);
+}
+
+__simd_callee__ inline void AddWithResidual(RegTensor<float>& high, RegTensor<float>& low, RegTensor<float>& lhs,
+                                            RegTensor<float>& rhs, MaskReg& mask)
+{
+    RegTensor<float> absLhs;
+    RegTensor<float> absRhs;
+    RegTensor<float> larger;
+    RegTensor<float> smaller;
+    RegTensor<float> zero;
+    MaskReg lhsDominates;
+    MaskReg finite;
+    Abs(absLhs, lhs, mask);
+    Abs(absRhs, rhs, mask);
+    Compare<float, CMPMODE::GE>(lhsDominates, absLhs, absRhs, mask);
+    Select(larger, lhs, rhs, lhsDominates);
+    Select(smaller, rhs, lhs, lhsDominates);
+    Add(high, larger, smaller, mask);
+    Sub(low, high, larger, mask);
+    Sub(low, smaller, low, mask);
+    Abs(absLhs, low, mask);
+    Compares<float, CMPMODE::LE>(finite, absLhs, MAX_FINITE_FP32, mask);
+    Duplicate(zero, 0.0F, mask);
+    Select(low, low, zero, finite);
+}
+
+// Two sweeps remove gaps in the expansion. Without this normalization,
+// non-overlapping but sparse residuals can exhaust a fixed-size partial array.
+__simd_callee__ inline void CompressExpansion(__ubuf__ float* accumulator, RegTensor<float>& length, uint32_t offset,
+                                              uint32_t stateStride, uint32_t partialCount, MaskReg& mask)
+{
+    RegTensor<float> carry;
+    RegTensor<float> partial;
+    RegTensor<float> high;
+    RegTensor<float> low;
+    RegTensor<float> zero;
+    RegTensor<float> nextLength;
+    RegTensor<float> advancedLength;
+    RegTensor<int32_t> cursor;
+    RegTensor<int32_t> nextCursor;
+    RegTensor<int32_t> bottom;
+    RegTensor<int32_t> readIndex;
+    MaskReg occupied;
+    MaskReg nonzero;
+    Duplicate(zero, 0.0F, mask);
+    Duplicate(carry, 0.0F, mask);
+    Arange(cursor, static_cast<int32_t>(offset + (partialCount - 1U) * stateStride));
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    for (uint16_t reverse = static_cast<uint16_t>(partialCount); reverse > 0U; --reverse) {
+        const uint32_t part = static_cast<uint32_t>(reverse - 1U);
+        LoadAlign(partial, accumulator + part * stateStride + offset);
+        CompareOccupied(occupied, length, part, mask);
+        Select(partial, partial, zero, occupied);
+        AddWithResidual(high, low, carry, partial, mask);
+        Compares<float, CMPMODE::NE>(nonzero, low, 0.0F, mask);
+        // Pack from the top: destinations are never below the current read.
+        Scatter<float, uint32_t>(accumulator, high, reinterpret_cast<RegTensor<uint32_t>&>(cursor), nonzero);
+        Adds(nextCursor, cursor, -static_cast<int32_t>(stateStride), mask);
+        Select(cursor, nextCursor, cursor, nonzero);
+        Select(carry, low, high, nonzero);
+    }
+    Scatter<float, uint32_t>(accumulator, carry, reinterpret_cast<RegTensor<uint32_t>&>(cursor), mask);
+    bottom = cursor;
+
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    Duplicate(carry, 0.0F, mask);
+    Duplicate(nextLength, 0.0F, mask);
+    Arange(cursor, static_cast<int32_t>(offset));
+    for (uint16_t part = 0U; part < partialCount; ++part) {
+        const uint32_t readOffset = static_cast<uint32_t>(part) * stateStride + offset;
+        LoadAlign(partial, accumulator + readOffset);
+        Arange(readIndex, static_cast<int32_t>(readOffset));
+        Compare<int32_t, CMPMODE::GE>(occupied, readIndex, bottom, mask);
+        Select(partial, partial, zero, occupied);
+        AddWithResidual(high, low, partial, carry, mask);
+        Compares<float, CMPMODE::NE>(nonzero, low, 0.0F, mask);
+        // Pack from the bottom: destinations are never above the current read.
+        Scatter<float, uint32_t>(accumulator, low, reinterpret_cast<RegTensor<uint32_t>&>(cursor), nonzero);
+        Adds(nextCursor, cursor, static_cast<int32_t>(stateStride), mask);
+        Select(cursor, nextCursor, cursor, nonzero);
+        Adds(advancedLength, nextLength, 1.0F, mask);
+        Select(nextLength, advancedLength, nextLength, nonzero);
+        carry = high;
+    }
+    Compares<float, CMPMODE::NE>(nonzero, carry, 0.0F, mask);
+    Scatter<float, uint32_t>(accumulator, carry, reinterpret_cast<RegTensor<uint32_t>&>(cursor), nonzero);
+    Adds(advancedLength, nextLength, 1.0F, mask);
+    Select(length, advancedLength, nextLength, nonzero);
+}
+
+__simd_vf__ inline void ZeroReductionState(__ubuf__ float* accumulator, __ubuf__ float* lengths,
+                                           __ubuf__ float* magnitude, uint32_t count, uint32_t stateStride,
+                                           uint32_t partialCount)
 {
     const uint16_t loopCount = static_cast<uint16_t>((count + VL_FP32 - 1U) / VL_FP32);
     RegTensor<float> zero;
@@ -36,8 +137,10 @@ __simd_vf__ inline void ZeroReductionState(__ubuf__ float* accumulator, __ubuf__
         mask = UpdateMask<float>(remaining);
         Duplicate(zero, 0.0F, mask);
         const uint32_t offset = static_cast<uint32_t>(index) * VL_FP32;
-        StoreAlign(accumulator + offset, zero, mask);
-        StoreAlign(compensation + offset, zero, mask);
+        for (uint16_t part = 0U; part < partialCount; ++part) {
+            StoreAlign(accumulator + static_cast<uint32_t>(part) * stateStride + offset, zero, mask);
+        }
+        StoreAlign(lengths + offset, zero, mask);
         StoreAlign(magnitude + offset, zero, mask);
     }
 }
@@ -66,89 +169,110 @@ __simd_vf__ inline void UpdateMagnitudeRows(const __ubuf__ float* input, __ubuf_
 }
 
 __simd_vf__ inline void AccumulateScaledRows(const __ubuf__ float* input, __ubuf__ float* accumulator,
-                                             __ubuf__ float* compensation, const __ubuf__ float* magnitude,
-                                             uint32_t count, uint32_t rowPitchElements, uint16_t rowCount,
-                                             float safeMagnitude, float inputScale)
+                                             __ubuf__ float* lengths, const __ubuf__ float* magnitude, uint32_t count,
+                                             uint32_t rowPitchElements, uint16_t rowCount, uint32_t stateStride,
+                                             uint32_t partialCount, float safeMagnitude, float inputScale)
 {
     const uint16_t loopCount = static_cast<uint16_t>((count + VL_FP32 - 1U) / VL_FP32);
-    RegTensor<float> sum;
-    RegTensor<float> comp;
     RegTensor<float> maxAbs;
     RegTensor<float> value;
     RegTensor<float> scaledValue;
-    RegTensor<float> valueToAdd;
+    RegTensor<float> partial;
+    RegTensor<float> length;
+    RegTensor<float> nextLength;
+    RegTensor<float> advancedLength;
     RegTensor<float> updated;
-    RegTensor<float> absSum;
-    RegTensor<float> absValue;
-    RegTensor<float> correctionFromSum;
-    RegTensor<float> correctionFromValue;
     RegTensor<float> correction;
     RegTensor<float> zero;
-    RegTensor<float> maxFinite;
-    RegTensor<float> absComp;
+    RegTensor<int32_t> cursor;
+    RegTensor<int32_t> advancedCursor;
     MaskReg mask;
     MaskReg safeMask;
-    MaskReg sumDominatesMask;
-    MaskReg finiteCompMask;
+    MaskReg occupiedMask;
+    MaskReg nonzeroMask;
     uint32_t remaining = count;
     __ubuf__ float* readableInput = const_cast<__ubuf__ float*>(input);
     __ubuf__ float* readableMagnitude = const_cast<__ubuf__ float*>(magnitude);
     for (uint16_t index = 0U; index < loopCount; ++index) {
         mask = UpdateMask<float>(remaining);
         Duplicate(zero, 0.0F, mask);
-        Duplicate(maxFinite, MAX_FINITE_FP32, mask);
         const uint32_t offset = static_cast<uint32_t>(index) * VL_FP32;
-        LoadAlign(sum, accumulator + offset);
-        LoadAlign(comp, compensation + offset);
+        LoadAlign(length, lengths + offset);
         LoadAlign(maxAbs, readableMagnitude + offset);
         Compares<float, CMPMODE::LE>(safeMask, maxAbs, safeMagnitude, mask);
         for (uint16_t row = 0U; row < rowCount; ++row) {
+            // The previous row compacted its expansion into the same UB slots.
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             LoadAlign(value, readableInput + static_cast<uint32_t>(row) * rowPitchElements + offset);
             Muls(scaledValue, value, inputScale, mask);
-            Select(valueToAdd, value, scaledValue, safeMask);
-            Add(updated, sum, valueToAdd, mask);
-            Abs(absSum, sum, mask);
-            Abs(absValue, valueToAdd, mask);
-            Compare<float, CMPMODE::GE>(sumDominatesMask, absSum, absValue, mask);
-            Sub(correctionFromSum, sum, updated, mask);
-            Add(correctionFromSum, correctionFromSum, valueToAdd, mask);
-            Sub(correctionFromValue, valueToAdd, updated, mask);
-            Add(correctionFromValue, correctionFromValue, sum, mask);
-            Select(correction, correctionFromSum, correctionFromValue, sumDominatesMask);
-            Add(comp, comp, correction, mask);
-            Abs(absComp, comp, mask);
-            Compare<float, CMPMODE::LE>(finiteCompMask, absComp, maxFinite, mask);
-            Select(comp, comp, zero, finiteCompMask);
-            sum = updated;
+            Select(value, value, scaledValue, safeMask);
+            Arange(cursor, static_cast<int32_t>(offset));
+            Duplicate(nextLength, 0.0F, mask);
+            for (uint16_t part = 0U; part < partialCount; ++part) {
+                LoadAlign(partial, accumulator + static_cast<uint32_t>(part) * stateStride + offset);
+                CompareOccupied(occupiedMask, length, part, mask);
+                Select(partial, partial, zero, occupiedMask);
+
+                // FastTwoSum after magnitude ordering: updated + correction
+                // retains the exact finite sum of this pair. Unlike a single
+                // compensation accumulator, nonzero residuals are not rounded
+                // together; compact them from smallest to largest instead.
+                AddWithResidual(updated, correction, value, partial, mask);
+                Compares<float, CMPMODE::NE>(nonzeroMask, correction, 0.0F, mask);
+
+                // Each lane keeps its column offset, so scatter indexes cannot
+                // collide. The output slot is at most part: no unread partial
+                // is overwritten. A non-finite updated value propagates while
+                // its meaningless residual is discarded.
+                Scatter<float, uint32_t>(accumulator, correction, reinterpret_cast<RegTensor<uint32_t>&>(cursor),
+                                         nonzeroMask);
+                Adds(advancedCursor, cursor, static_cast<int32_t>(stateStride), mask);
+                Select(cursor, advancedCursor, cursor, nonzeroMask);
+                Adds(advancedLength, nextLength, 1.0F, mask);
+                Select(nextLength, advancedLength, nextLength, nonzeroMask);
+                value = updated;
+            }
+            Compares<float, CMPMODE::NE>(nonzeroMask, value, 0.0F, mask);
+            Scatter<float, uint32_t>(accumulator, value, reinterpret_cast<RegTensor<uint32_t>&>(cursor), nonzeroMask);
+            Adds(advancedLength, nextLength, 1.0F, mask);
+            Select(length, advancedLength, nextLength, nonzeroMask);
+            CompressExpansion(accumulator, length, offset, stateStride, partialCount, mask);
         }
-        StoreAlign(accumulator + offset, sum, mask);
-        StoreAlign(compensation + offset, comp, mask);
+        StoreAlign(lengths + offset, length, mask);
     }
 }
 
-__simd_vf__ inline void FinalizeReduction(__ubuf__ float* accumulator, const __ubuf__ float* compensation,
-                                          const __ubuf__ float* magnitude, uint32_t count, float safeMagnitude,
-                                          float outputScale)
+__simd_vf__ inline void FinalizeReduction(__ubuf__ float* accumulator, const __ubuf__ float* lengths,
+                                          const __ubuf__ float* magnitude, uint32_t count, uint32_t stateStride,
+                                          uint32_t partialCount, float safeMagnitude, float outputScale)
 {
     const uint16_t loopCount = static_cast<uint16_t>((count + VL_FP32 - 1U) / VL_FP32);
-    RegTensor<float> sum;
-    RegTensor<float> comp;
+    RegTensor<float> partial;
+    RegTensor<float> length;
+    RegTensor<float> zero;
     RegTensor<float> maxAbs;
     RegTensor<float> result;
     RegTensor<float> restored;
     MaskReg mask;
     MaskReg safeMask;
+    MaskReg occupiedMask;
     uint32_t remaining = count;
-    __ubuf__ float* readableCompensation = const_cast<__ubuf__ float*>(compensation);
+    __ubuf__ float* readableLengths = const_cast<__ubuf__ float*>(lengths);
     __ubuf__ float* readableMagnitude = const_cast<__ubuf__ float*>(magnitude);
     for (uint16_t index = 0U; index < loopCount; ++index) {
         mask = UpdateMask<float>(remaining);
         const uint32_t offset = static_cast<uint32_t>(index) * VL_FP32;
-        LoadAlign(sum, accumulator + offset);
-        LoadAlign(comp, readableCompensation + offset);
+        LoadAlign(length, readableLengths + offset);
+        Duplicate(zero, 0.0F, mask);
+        Duplicate(result, 0.0F, mask);
+        for (uint16_t part = 0U; part < partialCount; ++part) {
+            LoadAlign(partial, accumulator + static_cast<uint32_t>(part) * stateStride + offset);
+            CompareOccupied(occupiedMask, length, part, mask);
+            Select(partial, partial, zero, occupiedMask);
+            Add(result, result, partial, mask);
+        }
         LoadAlign(maxAbs, readableMagnitude + offset);
         Compares<float, CMPMODE::LE>(safeMask, maxAbs, safeMagnitude, mask);
-        Add(result, sum, comp, mask);
         Muls(restored, result, outputScale, mask);
         Select(result, result, restored, safeMask);
         StoreAlign(accumulator + offset, result, mask);

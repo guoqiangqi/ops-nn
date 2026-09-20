@@ -18,6 +18,11 @@
 
 #include <cstdint>
 
+// A compressed FP32 expansion covers exponents -149 through 127 with twelve
+// components. Reserve one extra slot while inserting the next input value;
+// compress after every insertion, before this scratch slot is needed again.
+constexpr uint32_t IN_TRAINING_UPDATE_GRAD_GAMMA_BETA_MAX_PARTIALS = 13U;
+
 struct INTrainingUpdateGradGammaBetaTilingData {
     int64_t reduceCount;
     int64_t outputElements;
