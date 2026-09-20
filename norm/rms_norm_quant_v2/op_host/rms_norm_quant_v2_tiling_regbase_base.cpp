@@ -412,7 +412,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
     if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "y1")) ||
         (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "y2")) || (y1DataType != y2DataType)) {
         std::string dtypeMsg = ToString(y1DataType) + " and " + ToString(y2DataType);
-        std::string reasonMsg = "The dtypes of output y1 and output y2 must be int8, fp8e4m3, fp8e5m2 or hifp8, "
+        std::string reasonMsg = "The dtypes of output y1 and output y2 must be int8, int4, fp8e4m3, fp8e5m2 or hifp8, "
                                 "and the dtypes of output y1 and output y2 must be the same";
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2", dtypeMsg.c_str(),
                                                reasonMsg.c_str());

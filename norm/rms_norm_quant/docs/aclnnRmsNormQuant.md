@@ -87,7 +87,7 @@ aclnnStatus aclnnRmsNormQuant(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x（aclTensor*）</td>
+      <td>x（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x`。</td>
       <td><ul><li>不支持空Tensor。</li></ul></td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>beta（aclTensor*）</td>
+      <td>beta（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的偏移张量。对应公式中的`beta`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
@@ -117,21 +117,21 @@ aclnnStatus aclnnRmsNormQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>scale（aclTensor*）</td>
+      <td>scale（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中用于计算y的scale张量，对应公式中的`scale`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为1，维度为1。</li><li>该参数的值不能为0。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>维度为1，长度要求见下方产品说明。</li><li>该参数的值不能为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
     </tr>
     <tr>
-      <td>offset（aclTensor*）</td>
+      <td>offset（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中用于计算y的offset张量，对应公式中的`offset`。</td>
       <td><ul><li>不支持空Tensor。</li><li>shape需要与`scale`保持一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16、BFLOAT16、INT8</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16、INT8、INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnRmsNormQuant(
       <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>表示最终量化输出Tensor，对应公式中的`y`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x`一致。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>除INT32打包输出外，shape需要与输入`x`一致；INT32打包要求见约束说明。</li></ul></td>
       <td>INT32、INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -186,6 +186,13 @@ aclnnStatus aclnnRmsNormQuant(
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：入参`x`、`gamma`、`beta`、`scale`的数据类型仅支持FLOAT16，BFLOAT16，`offset`仅支持INT8。
   <!-- end id8 -->
 
+  <!-- npu="950" id15 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：`scale`的shape为`[1]`或`[H]`，其中`H`为`x`的尾轴大小，`offset`的shape与`scale`相同。`gamma`和`beta`分别支持`[H]`或`[1,H]`，二者可以使用不同维度数。
+  <!-- end id15 -->
+  <!-- npu="A3,910b,310p,310b" id16 -->
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：`scale`的shape为`[1]`。
+  <!-- end id16 -->
+
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -219,6 +226,10 @@ aclnnStatus aclnnRmsNormQuant(
       <td>输入/输出的shape关系不符合预期。</td>
     </tr>
   </tbody></table>
+
+  <!-- npu="950" id17 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：`x`、`gamma`、`beta`、`scale`、`offset`或`y`为空Tensor时返回`161002`。二维`gamma`/`beta`的首维不为1，或`scale`长度既不为1也不等于`x`尾轴大小时，同样返回`161002`；这类用户参数错误不归类为内部空指针错误。
+  <!-- end id17 -->
 
 ## aclnnRmsNormQuant
 

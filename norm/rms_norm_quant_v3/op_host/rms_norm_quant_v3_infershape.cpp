@@ -100,7 +100,6 @@ static graphStatus InferDataType4RmsNormQuantV3(gert::InferDataTypeContext* cont
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormQuantV3");
     ge::DataType yDtype = ge::DT_INT8;
-    bool rstdEnable = false;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
@@ -111,16 +110,11 @@ static graphStatus InferDataType4RmsNormQuantV3(gert::InferDataTypeContext* cont
                         OP_LOGE(context, "attr dst_type only support int8, int4, hifloat8, float8_e5m2, float8_e4m3fn"),
                         return ge::GRAPH_FAILED);
         }
-        const bool* outputRstdPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OF_OUTPUT_RSTD);
-        if (outputRstdPtr != nullptr) {
-            rstdEnable = *outputRstdPtr;
-        }
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);
     context->SetOutputDataType(OUTPUT_Y2_IDX, yDtype);
-    if (rstdEnable) {
-        context->SetOutputDataType(OUTPUT_RSTD_IDX, ge::DT_FLOAT);
-    }
+    // The registered rstd output still needs a valid dtype when its computation is disabled.
+    context->SetOutputDataType(OUTPUT_RSTD_IDX, ge::DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormQuantV3");
     return GRAPH_SUCCESS;
 }
