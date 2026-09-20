@@ -98,7 +98,7 @@
 <td>可选输入</td>
 <td>偏移张量offset（未使用）。</td>
 <td>FLOAT</td>
-<td>NCDHW</td>
+<td>ND</td>
 </tr>
 <tr>
 <td>y</td>

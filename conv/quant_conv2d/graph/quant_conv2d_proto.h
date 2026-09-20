@@ -46,8 +46,8 @@ namespace ge {
 * for each dimension of input. The dimension order is determined by the data
 * format of "x". The n and in_channels dimensions must be set to 1.
 * When the format is "NCHW", its shape is [1, 1, stride_h, stride_w].
-* @li pads: Required. A list of 4 integers. The number of pixels to add to each
-* (pad_top, pad_bottom, pad_left, pad_right) side of the input.
+* @li pads: Optional. A list of 4 integers. The number of pixels to add to each
+* (pad_top, pad_bottom, pad_left, pad_right) side of the input. Defaults to [0, 0, 0, 0].
 * @li dilations: Optional. A list of 4 integers. The dilation factor for each
 * dimension of input. The dimension order is determined by the data format of
 * "x". The n and in_channels dimensions must be set to 1.
@@ -115,7 +115,7 @@ REG_OP(QuantConv2D)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}))
     .REQUIRED_ATTR(dtype, Int)
     .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(pads, ListInt, {0, 0, 0, 0})
     .ATTR(dilations, ListInt, {1, 1, 1, 1})
     .ATTR(groups, Int, 1)
     .ATTR(data_format, String, "NCHW")

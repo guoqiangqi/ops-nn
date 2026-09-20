@@ -38,7 +38,7 @@
 | filter | 输入 | 公式中的卷积权重张量filter。 | FLOAT8_E4M3FN、INT8、HIFLOAT8 | NCHW |
 | scale | 输入 | 缩放因子张量scale。 | INT64、UINT64 | ND |
 | bias | 可选输入 | 卷积偏置张量bias。 | FLOAT、INT32 | ND |
-| offset | 可选输入 | 偏移张量offset（未使用）。 | FLOAT | NCHW |
+| offset | 可选输入 | 偏移张量offset（未使用）。 | FLOAT | ND |
 | y | 输出 | 公式中的输出张量y。 | FLOAT、FLOAT16、BFLOAT16、FLOAT8_E4M3FN、HIFLOAT8 | NCHW |
 | dtype | 属性 | 表示输出y的数据类型。支持的列表包括 [0(FLOAT)，1(FLOAT16)，27(BFLOAT16)，34(HIFLOAT8)，36(FLOAT8_E4M3FN)]。 | INT32 | - |
 | strides | 属性 | 卷积扫描步长，包括stride_h, stride_w。| INT32 | - |

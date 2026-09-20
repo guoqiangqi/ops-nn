@@ -76,8 +76,8 @@ public:
         this->Input("offset")
             .ParamType(OPTIONAL)
             .DataType(quantConv2dOffsetDataType)
-            .Format(quantConv2dNCHWFormat)
-            .UnknownShapeFormat(quantConv2dNCHWFormat);
+            .Format(quantConv2dNDFormat)
+            .UnknownShapeFormat(quantConv2dNDFormat);
         this->Output("y")
             .ParamType(REQUIRED)
             .DataType(quantConv2dOutputDataType)
