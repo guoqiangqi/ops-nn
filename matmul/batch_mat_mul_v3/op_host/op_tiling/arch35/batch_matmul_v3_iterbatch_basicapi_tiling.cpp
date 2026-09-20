@@ -76,9 +76,10 @@ void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
 {
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
     bool isNonContiguousB = IsInputNonContiguousTranspose(context_, 1UL);
-    apiLevel_ = (args_.isAvoidTensorApi || isNonContiguousB ||
-                 compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
-                    MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
+    apiLevel_ = (args_.isAvoidTensorApi || isNonContiguousB || compileInfo_.npuArch == NpuArch::DAV_RESV ||
+                 !isBatchMatmul) ?
+                    MatMulV3ApiLevel::BASIC_LEVEL :
+                    MatMulV3ApiLevel::TENSOR_LEVEL;
 }
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
@@ -102,7 +103,6 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     if (batchInfo_->batchC <= compileInfo_.aicNum) {
         return false;
     }
-    c0Size_ = BLOCK_BYTE_SIZE / args_.aDtypeSize;
     // when fp16 or (fp32 and m,k), m align to 16; when fp32 and k,m, m align to 8 * 2 for frac combine in loadtol0a
     alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
