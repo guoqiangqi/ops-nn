@@ -164,12 +164,10 @@ ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
 
     indicesTotalNum_ = allAxis_;
     int64_t maxElem = std::max(dataAxis_, updatesAxis_);
-    keySize_ = (maxElem <= MAX_INT16_NUM)    ? KEY_SIZE_INT16 :
-               (maxElem <= MAX_UINT32_COUNT) ? KEY_SIZE_UINT32 :
-                                               KEY_SIZE_INT64;
-    keyDtype_ = (keySize_ == KEY_SIZE_INT16)  ? ge::DT_INT16 :
-                (keySize_ == KEY_SIZE_UINT32) ? ge::DT_UINT32 :
-                                                ge::DT_INT64;
+    keySize_ = (maxElem <= MAX_INT16_NUM) ? KEY_SIZE_INT16 :
+               (maxElem <= MAX_UINT32_COUNT) ? KEY_SIZE_UINT32 : KEY_SIZE_INT64;
+    keyDtype_ = (keySize_ == KEY_SIZE_INT16) ? ge::DT_INT16 :
+                (keySize_ == KEY_SIZE_UINT32) ? ge::DT_UINT32 : ge::DT_INT64;
     countMode_ = SortLib::IsInt32Safe(indicesTotalNum_) ? COUNT_MODE_INT32 : COUNT_MODE_INT64;
     permSize_ = (countMode_ == COUNT_MODE_INT32) ? PERM_SIZE_INT32 : PERM_SIZE_INT64;
     return ge::GRAPH_SUCCESS;
@@ -557,10 +555,10 @@ ge::graphStatus ScatterElementsTiling::DoOpTiling()
 
     if (isSortDeterministic_ && IsSortTemplateAdmitted(indicesUsedCoreNum_)) {
         isSortDeterm_ = true;
-        sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_,
-                                            static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
-                                            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_),
-                                            countMode_ == COUNT_MODE_INT32, keyDtype_);
+        sortR_ = SortLib::SortTilingCompute(
+            indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
+            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_), countMode_ == COUNT_MODE_INT32,
+            keyDtype_);
         if (sortR_.errCode != SortLib::SORT_TILING_OK) {
             isSortDeterm_ = false;
             sortR_ = SortLib::SortTilingResult{};
