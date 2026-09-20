@@ -569,14 +569,12 @@ public:
         baseTaskIdx = baseTaskEpoch * tdp->aicNum + aicBlockIdx;
         if (baseTaskIdx >= baseTaskCnt) {
             SyncAllVecMTE3();
-#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
             // 越界早退路径必须与in-range路径配平每step的flag计数屏障次数
             // (in-range: SyncAllVecMTE3 + SyncGroupVecMTE2)。计数屏障要求每轮
             // 各核到达次数一致; 末轮V1的in/out-range成员分裂时若次数不配平,
             // 落后核额外的SyncGroupVecMTE2轮次会与领先核的后续轮次错位合并,
             // 最终ProcessFinalCast的屏障等不到全体到达 → 多核挂死。
             SyncGroupVecMTE2();
-#endif
             return;
         }
         iterator1.getAtIndex(baseTaskIdx, baseTaskRowIdx, baseTaskColIdx);
