@@ -56,14 +56,12 @@ class Conv2dBase {
 public:
     __aicore__ inline Conv2dBase() {}
 
-    template <bool kASWTEligible = false>
     __aicore__ inline void RunConv2dKernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                            const Conv2DTilingData& convTilingData,
                                            const ExtendParams* extendParams = nullptr);
 
 protected:
     // Conv2d op kernel init intf
-    template <bool kASWTEligible>
     __aicore__ inline bool Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                             const ExtendParams* extendParams, const Conv2DTilingData& tilingData);
 
@@ -150,6 +148,8 @@ public:
     constexpr static ConvFormat B_FORMAT = WEIGHT_TYPE::format;
     constexpr static ConvFormat C_FORMAT = OUTPUT_TYPE::format;
     constexpr static bool isMMode = CONV_CFG::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE);
+    constexpr static bool isASWTEligible = isMMode &&
+                                           CONV_CFG::groupType == static_cast<int8_t>(ConvGroupType::NORMAL_CONV);
     constexpr static bool isQuant = (IsSameType<FMAP_T, int8_t>::value && IsSameType<OUTPUT_T, half>::value) ||
                                     (IsSameType<FMAP_T, int8_t>::value && IsSameType<OUTPUT_T, int8_t>::value) ||
                                     (IsSameType<FMAP_T, hifloat8_t>::value) ||
@@ -174,16 +174,15 @@ public:
 };
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-template <bool kASWTEligible>
 __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
                                   CONV_CFG>::RunConv2dKernel(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                                              const Conv2DTilingData& convTilingData,
                                                              const ExtendParams* extendParams)
 {
-    if (!Conv2dKernelInit<kASWTEligible>(x, filter, bias, y, extendParams, convTilingData)) {
+    if (!Conv2dKernelInit(x, filter, bias, y, extendParams, convTilingData)) {
         return;
     }
-    if constexpr (kASWTEligible) {
+    if constexpr (isASWTEligible) {
         if (unlikely(convTilingData.mWindows != 0)) {
             Conv2dASWTKernelImpl();
             return;
@@ -193,7 +192,6 @@ __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
-template <bool kASWTEligible>
 __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE,
                                   CONV_CFG>::Conv2dKernelInit(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                                               const ExtendParams* extendParams,
@@ -205,7 +203,7 @@ __aicore__ inline bool Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
 
     conv.Init(convTilingData);
 
-    if constexpr (kASWTEligible) {
+    if constexpr (isASWTEligible) {
         if (unlikely(convTilingData->mWindows != 0)) {
             xAddr = x;
             filterAddr = filter;
