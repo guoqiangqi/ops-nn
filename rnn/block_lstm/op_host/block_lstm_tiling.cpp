@@ -395,7 +395,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is
      */
     td->offCAll   = off; off += (static_cast<uint64_t>(T) + 1) * B * padH * 4;
-    td->offStore  = off; off += static_cast<uint64_t>(T) * B * fwd::GATES * padH * dtypeSize;
+    /* ⚠ store is an ALWAYS-fp32 plane now (RNN paradigm §10.2: internal planes
+     * must NOT fall back to the case dtype -- the fp16 store path measured
+     * corrupting the 2nd/4th gate blocks on real 950PR). */
+    td->offStore  = off; off += static_cast<uint64_t>(T) * B * fwd::GATES * padH * 4;
     td->offCo     = off; off += (static_cast<uint64_t>(T) + 1) * B * padH * dtypeSize;
 
     /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which

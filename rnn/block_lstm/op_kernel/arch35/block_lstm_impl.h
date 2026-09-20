@@ -1009,7 +1009,12 @@ __aicore__ inline void StoreGateX(const AscendC::LocalTensor<float>& src,
         AscendC::Cast(tBuf, src, AscendC::RoundMode::CAST_RINT, work);
         AscendC::PipeBarrier<PIPE_ALL>();
         StoreGatePlane(storeGM[sOff], tBuf, rows, hid, g);
-        /* tBuf is REWRITTEN by the very next Cast -- the MTE3 read above must land first. */
+        /* tBuf is REWRITTEN by the very next Cast -- the MTE3 read above must land
+         * first. PIPE_ALL was demonstrably NOT sufficient for this V->MTE3->V WAR
+         * on real 950PR (the 2nd/4th gate of the fp16 4-call chain corrupted);
+         * the named MTE3_V event names the exact hazard (paradigm K2). */
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
         AscendC::PipeBarrier<PIPE_ALL>();
     } else {
         StoreGatePlane(storeGM[sOff], src, rows, hid, g);
@@ -1100,7 +1105,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                                   AscendC::GlobalTensor<T> h0GM,
                                   AscendC::GlobalTensor<T> c0GM, AscendC::GlobalTensor<T> hAllGM,
                                   AscendC::GlobalTensor<float> cAllGM,
-                                  AscendC::GlobalTensor<T> storeGM,
+                                  AscendC::GlobalTensor<float> storeGM,
                                   AscendC::GlobalTensor<T> coGM, uint32_t wantCo, const Layout& L,
                                   AscendC::GlobalTensor<T> wciGM, AscendC::GlobalTensor<T> wcfGM,
                                   AscendC::GlobalTensor<T> wcoGM,
@@ -1381,10 +1386,11 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopy(cAllGM[oOff], cc, work);
             AscendC::PipeBarrier<PIPE_ALL>();
-            StoreGateX<T>(gi, tBufT, storeGM, sOff, stripe.count, L.hid, work, 0);
-            StoreGateX<T>(gf, tBufT, storeGM, sOff, stripe.count, L.hid, work, 1);
-            StoreGateX<T>(gg, tBufT, storeGM, sOff, stripe.count, L.hid, work, 2);
-            StoreGateX<T>(go, tBufT, storeGM, sOff, stripe.count, L.hid, work, 3);
+            /* store is an ALWAYS-fp32 plane: write the float gates directly. */
+            StoreGatePlane<float>(storeGM[sOff], gi, stripe.count, L.hid, 0);
+            StoreGatePlane<float>(storeGM[sOff], gf, stripe.count, L.hid, 1);
+            StoreGatePlane<float>(storeGM[sOff], gg, stripe.count, L.hid, 2);
+            StoreGatePlane<float>(storeGM[sOff], go, stripe.count, L.hid, 3);
         } else {
             AscendC::DataCopy(hAllGM[oOff], hh, work);
             AscendC::DataCopy(cAllGM[oOff], cc, work);
@@ -1564,7 +1570,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                       AscendC::GlobalTensor<T> c0GM,
                                       AscendC::GlobalTensor<T> hAllGM,
                                       AscendC::GlobalTensor<float> cAllGM,
-                                      AscendC::GlobalTensor<T> storeGM,
+                                      AscendC::GlobalTensor<float> storeGM,
                                       AscendC::GlobalTensor<T> coGM, uint32_t wantCo,
                                       const SlabLayout& L, uint32_t mBlk,
                                       AscendC::GlobalTensor<T> wciGM,
@@ -1775,6 +1781,15 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
         const uint64_t oOff = (static_cast<uint64_t>(t + 1) * L.mAll + chunkBase + stripe.base) * L.hid;
         for (uint32_t ns = 0; ns < nSlabs; ++ns) {
             sh::VecWaitCube();
+            /* ⚠⚠ CROSS-CORE FIX LANDING: the cube's C2V flag rides the FIX
+             * pipe's ISSUE point (ffts_cross_core_sync) -- the drain data's
+             * physical landing in THIS core's VECOUT lags it. The single
+             * barrier was not enough: the LAST drain plane (o-gate, u3)
+             * measured as a LIVE race (different values across identical
+             * runs). Drain repeatedly to let the in-flight cross-core writes
+             * land before the u-plane reads. */
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::PipeBarrier<PIPE_ALL>();
             const uint32_t n0 = ns * L.hSlab;
             const uint32_t n = (n0 + L.hSlab <= L.hid) ? L.hSlab : (L.hid - n0);
@@ -1943,6 +1958,14 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                               forgetBias, cellClip, usePeephole, t1, t2, t3, msk, work,
                               stripe.count);
             AscendC::PipeBarrier<PIPE_ALL>();
+            if (t == 0 && ck == 0 && ns == 0 && blockBase == 0 &&
+                AscendC::GetSubBlockIdx() == 0) {
+                AscendC::DumpAccChkPoint<float>(gi, 140, 0, 16);
+                AscendC::DumpAccChkPoint<float>(gf, 141, 0, 16);
+                AscendC::DumpAccChkPoint<float>(gg, 142, 0, 16);
+                AscendC::DumpAccChkPoint<float>(go, 143, 0, 16);
+                AscendC::DumpAccChkPoint<float>(ccS, 144, 0, 16);
+            }
 
             /* outputs: the h/c slabs go STRAIGHT to their WS column windows (slot. */
             {
@@ -2022,42 +2045,24 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                      * misbehaving for the even-indexed loads (f/o gate blocks
                      * silently unwritten). Explicit selection instead. */
 #define BLSTM_SG(g) ((g) == 0 ? gi : ((g) == 1 ? gf : ((g) == 2 ? gg : go)))
+                    /* store is an ALWAYS-fp32 plane (paradigm 10.2): write the
+                     * float gates directly, no dtype Cast at all. */
                     for (uint32_t g = 0; g < GATES; ++g) {
                         const AscendC::LocalTensor<float> sgCur = BLSTM_SG(g);
-                        if constexpr (sizeof(T) == 2) {
-                            AscendC::Cast(tBufT, sgCur, AscendC::RoundMode::CAST_RINT, work);
+                        for (uint32_t r = 0; r < stripe.count; ++r) {
+                            AscendC::DataCopyExtParams ps;
+                            ps.blockCount = 1;
+                            ps.blockLen = n * 4;
+                            ps.srcStride = 0;
+                            ps.dstStride = 0;
+                            AscendC::DataCopyPad(
+                                storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
+                                sgCur[r * n], ps);
                             AscendC::PipeBarrier<PIPE_ALL>();
-                            for (uint32_t r = 0; r < stripe.count; ++r) {
-                                AscendC::DataCopyExtParams ps;
-                                ps.blockCount = 1;
-                                ps.blockLen = n * sizeof(T);
-                                ps.srcStride = 0;
-                                ps.dstStride = 0;
-                                AscendC::DataCopyPad(
-                                    storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
-                                    tBufT[r * n], ps);
-                                AscendC::PipeBarrier<PIPE_ALL>();
-                                CleanWsLines<T>(
-                                    storeGM,
-                                    static_cast<uint64_t>(sOff) + r * GATES * L.hid +
-                                        g * L.hid + n0, n);
-                            }
-                        } else {
-                            for (uint32_t r = 0; r < stripe.count; ++r) {
-                                AscendC::DataCopyExtParams ps;
-                                ps.blockCount = 1;
-                                ps.blockLen = n * 4;
-                                ps.srcStride = 0;
-                                ps.dstStride = 0;
-                                AscendC::DataCopyPad(
-                                    storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
-                                    sgCur[r * n], ps);
-                                AscendC::PipeBarrier<PIPE_ALL>();
-                                CleanWsLines<T>(
-                                    storeGM,
-                                    static_cast<uint64_t>(sOff) + r * GATES * L.hid +
-                                        g * L.hid + n0, n);
-                            }
+                            CleanWsLines<float>(
+                                storeGM,
+                                static_cast<uint64_t>(sOff) + r * GATES * L.hid +
+                                    g * L.hid + n0, n);
                         }
                     }
                 }
