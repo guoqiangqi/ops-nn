@@ -75,38 +75,69 @@ __aicore__ inline void CopyLocalToGm(GlobalTensor<T>& dstGm, LocalTensor<T> srcL
     DataCopyPad(dstGm[offset], srcLocal, dataCopyParams);
 }
 
-template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
+template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, bool BIAS_LAST = false>
 __aicore__ inline void LoadInputsToRegWithBias(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
                                                __ubuf__ BIAS_TYPE* biasAddr, RegTensor<float>& dst, MaskReg& preg,
                                                uint32_t offset0, uint32_t offset1, uint32_t offset2)
 {
     RegTensor<float> x1Fp32, x2Fp32, biasFp32;
 
-    if constexpr (IsSameType<X2_TYPE, float>::value) {
-        LoadAlign(x2Fp32, (__ubuf__ X2_TYPE*)x2Addr + offset1);
-    } else {
-        RegTensor<X2_TYPE> x2;
-        LoadAlign<X2_TYPE, LoadDist::DIST_UNPACK_B16>(x2, (__ubuf__ X2_TYPE*)x2Addr + offset1);
-        Cast<float, X2_TYPE, castTraitB162B32>(x2Fp32, x2, preg);
-    }
+    if constexpr (BIAS_LAST) {
+        // residual order (x1 + x2) + bias: matches the 910-family kernels (normal/single_row)
+        // and the frozen golden. Selected by quantize_add_layer_norm arch35.
+        if constexpr (IsSameType<X1_TYPE, float>::value) {
+            LoadAlign(x1Fp32, (__ubuf__ X1_TYPE*)x1Addr + offset0);
+        } else {
+            RegTensor<X1_TYPE> x1;
+            LoadAlign<X1_TYPE, LoadDist::DIST_UNPACK_B16>(x1, (__ubuf__ X1_TYPE*)x1Addr + offset0);
+            Cast<float, X1_TYPE, castTraitB162B32>(x1Fp32, x1, preg);
+        }
+        if constexpr (IsSameType<X2_TYPE, float>::value) {
+            LoadAlign(x2Fp32, (__ubuf__ X2_TYPE*)x2Addr + offset1);
+        } else {
+            RegTensor<X2_TYPE> x2;
+            LoadAlign<X2_TYPE, LoadDist::DIST_UNPACK_B16>(x2, (__ubuf__ X2_TYPE*)x2Addr + offset1);
+            Cast<float, X2_TYPE, castTraitB162B32>(x2Fp32, x2, preg);
+        }
+        Add<float>(dst, x1Fp32, x2Fp32, preg);
 
-    if constexpr (IsSameType<BIAS_TYPE, float>::value) {
-        LoadAlign(biasFp32, (__ubuf__ BIAS_TYPE*)biasAddr + offset2);
+        if constexpr (IsSameType<BIAS_TYPE, float>::value) {
+            LoadAlign(biasFp32, (__ubuf__ BIAS_TYPE*)biasAddr + offset2);
+        } else {
+            RegTensor<BIAS_TYPE> bias;
+            LoadAlign<BIAS_TYPE, LoadDist::DIST_UNPACK_B16>(bias, (__ubuf__ BIAS_TYPE*)biasAddr + offset2);
+            Cast<float, BIAS_TYPE, castTraitB162B32>(biasFp32, bias, preg);
+        }
+        Add<float>(dst, dst, biasFp32, preg);
     } else {
-        RegTensor<BIAS_TYPE> bias;
-        LoadAlign<BIAS_TYPE, LoadDist::DIST_UNPACK_B16>(bias, (__ubuf__ BIAS_TYPE*)biasAddr + offset2);
-        Cast<float, BIAS_TYPE, castTraitB162B32>(biasFp32, bias, preg);
-    }
-    Add<float>(dst, x2Fp32, biasFp32, preg);
+        // legacy arch35 residual order x1 + (x2 + bias), kept verbatim for existing users
+        // (add_layer_norm / add_layer_norm_quant arch35)
+        if constexpr (IsSameType<X2_TYPE, float>::value) {
+            LoadAlign(x2Fp32, (__ubuf__ X2_TYPE*)x2Addr + offset1);
+        } else {
+            RegTensor<X2_TYPE> x2;
+            LoadAlign<X2_TYPE, LoadDist::DIST_UNPACK_B16>(x2, (__ubuf__ X2_TYPE*)x2Addr + offset1);
+            Cast<float, X2_TYPE, castTraitB162B32>(x2Fp32, x2, preg);
+        }
 
-    if constexpr (IsSameType<X1_TYPE, float>::value) {
-        LoadAlign(x1Fp32, (__ubuf__ X1_TYPE*)x1Addr + offset0);
-    } else {
-        RegTensor<X1_TYPE> x1;
-        LoadAlign<X1_TYPE, LoadDist::DIST_UNPACK_B16>(x1, (__ubuf__ X1_TYPE*)x1Addr + offset0);
-        Cast<float, X1_TYPE, castTraitB162B32>(x1Fp32, x1, preg);
+        if constexpr (IsSameType<BIAS_TYPE, float>::value) {
+            LoadAlign(biasFp32, (__ubuf__ BIAS_TYPE*)biasAddr + offset2);
+        } else {
+            RegTensor<BIAS_TYPE> bias;
+            LoadAlign<BIAS_TYPE, LoadDist::DIST_UNPACK_B16>(bias, (__ubuf__ BIAS_TYPE*)biasAddr + offset2);
+            Cast<float, BIAS_TYPE, castTraitB162B32>(biasFp32, bias, preg);
+        }
+        Add<float>(dst, x2Fp32, biasFp32, preg);
+
+        if constexpr (IsSameType<X1_TYPE, float>::value) {
+            LoadAlign(x1Fp32, (__ubuf__ X1_TYPE*)x1Addr + offset0);
+        } else {
+            RegTensor<X1_TYPE> x1;
+            LoadAlign<X1_TYPE, LoadDist::DIST_UNPACK_B16>(x1, (__ubuf__ X1_TYPE*)x1Addr + offset0);
+            Cast<float, X1_TYPE, castTraitB162B32>(x1Fp32, x1, preg);
+        }
+        Add<float>(dst, dst, x1Fp32, preg);
     }
-    Add<float>(dst, dst, x1Fp32, preg);
 }
 
 template <typename X1_TYPE, typename X2_TYPE>
@@ -134,7 +165,7 @@ __aicore__ inline void LoadInputsToRegWithBiasNone(__ubuf__ X1_TYPE* x1Addr, __u
     Add<float>(dst, x1Fp32, x2Fp32, preg);
 }
 
-template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
+template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY, bool BIAS_LAST = false>
 __aicore__ inline void LoadInputsToReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr, __ubuf__ BIAS_TYPE* biasAddr,
                                        RegTensor<float>& dst, MaskReg& preg, uint32_t offset0, uint32_t offset1,
                                        uint32_t offset2)
@@ -142,7 +173,8 @@ __aicore__ inline void LoadInputsToReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYP
     if constexpr (IS_BIAS_NONE) {
         LoadInputsToRegWithBiasNone(x1Addr, x2Addr, dst, preg, offset0, offset1);
     } else {
-        LoadInputsToRegWithBias(x1Addr, x2Addr, biasAddr, dst, preg, offset0, offset1, offset2);
+        LoadInputsToRegWithBias<X1_TYPE, X2_TYPE, BIAS_TYPE, BIAS_LAST>(x1Addr, x2Addr, biasAddr, dst, preg, offset0,
+                                                                        offset1, offset2);
     }
 }
 
@@ -226,7 +258,7 @@ __aicore__ inline void StoreRegToOutput(__ubuf__ T* dstAddr, RegTensor<float>& s
     }
 }
 
-template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY>
+template <bool INIT, typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE, int TILING_KEY, bool BIAS_LAST = false>
 __aicore__ inline void VFWelfordParallelUpdateCommon(__ubuf__ X1_TYPE* x1Local, __ubuf__ X2_TYPE* x2Local,
                                                      __ubuf__ BIAS_TYPE* biasLocal, __ubuf__ BIAS_TYPE* xOutLocal,
                                                      __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
@@ -245,8 +277,8 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(__ubuf__ X1_TYPE* x1Local, 
         uint32_t sreg0 = calLen;
         for (uint16_t i = 0; i < loopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, x1, pregLoop,
-                                                                     i * VL_FP32, i * VL_FP32, i * VL_FP32);
+            LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY, BIAS_LAST>(
+                x1Local, x2Local, biasLocal, x1, pregLoop, i * VL_FP32, i * VL_FP32, i * VL_FP32);
             StoreRegToOutput(xOutLocal, x1, pregLoop, i * VL_FP32);
             if constexpr (INIT) {
                 Duplicate(tmpMean, 0.0, pregLoop);
