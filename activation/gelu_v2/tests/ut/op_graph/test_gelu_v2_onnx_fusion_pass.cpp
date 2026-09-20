@@ -1,0 +1,710 @@
+/*
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include <cstdint>
+#include <string>
+#include <vector>
+#include <gtest/gtest.h>
+#include "platform/platform_infos_def.h"
+#include "ut_op_util.h"
+#include "platform/platform_info.h"
+#include "ge/es_graph_builder.h"
+#include "ge/compliant_node_builder.h"
+#include "cube_utils/cube_fp16_t.h"
+#include "es_nn_ops.h"
+#include "../../../op_graph/fusion_pass/gelu_v2_onnx_fusion_pass.h"
+#include "register/register_custom_pass.h"
+
+using namespace ut_util;
+using namespace std;
+using namespace ge;
+using namespace fe;
+using namespace fusion;
+using namespace es;
+using namespace ops;
+
+namespace {
+// 2 (erf/tanh) x 8 (input-order variants of add0/mul0/mul1) x 3 (topologies), see Patterns()
+constexpr size_t kExpectedPatternCount = 48;
+
+struct GeluGraphParam {
+    bool useTanh = false;        // Erf or Tanh in the middle
+    bool useTrueDiv = false;     // div0 = Mul(x, cDiv) or RealDiv(x, cDiv)
+    float divConst = 1.41421F;
+    bool fp16Const = false;      // const dtype fp16 or fp32
+    bool mul1ConstFamily = false; // 0.5 const on mul1 (family 2) or mul0 (family 1/3)
+    bool addConstFirst = false;  // Add(const, act) or Add(act, const)
+    bool mul0First = false;      // family 1/3: Mul(const, x); family 2: Mul(add0, x)
+    bool mul1First = false;      // family 1/3: Mul(add0, mul0); family 2: Mul(const, mul0)
+    DataType xDtype = DT_FLOAT;
+    vector<int64_t> dims = {1, 512, 3072};
+};
+
+// convert a float value to fp16 bits with the shared cube_utils fp16_t
+uint16_t FloatToFp16Bits(const float value)
+{
+    fp16_t fp16Value = value;
+    return fp16Value.val;
+}
+
+void SetOutDesc(const EsTensorHolder& holder, DataType dtype, const vector<int64_t>& dims)
+{
+    TensorDesc desc;
+    holder.GetProducer()->GetOutputDesc(0, desc);
+    desc.SetDataType(dtype);
+    desc.SetShape(ge::Shape(dims));
+    holder.GetProducer()->UpdateOutputDesc(0, desc);
+}
+
+void SetInDesc(GNode& node, int32_t idx, DataType dtype, const vector<int64_t>& dims)
+{
+    TensorDesc desc;
+    node.GetInputDesc(idx, desc);
+    desc.SetDataType(dtype);
+    desc.SetShape(ge::Shape(dims));
+    node.UpdateInputDesc(idx, desc);
+}
+
+EsTensorHolder MakeScalarConst(EsGraphBuilder& builder, const float value, const bool fp16)
+{
+    if (fp16) {
+        return builder.CreateConst(vector<uint16_t>{FloatToFp16Bits(value)}, vector<int64_t>{1}, DT_FLOAT16);
+    }
+    return builder.CreateConst(vector<float>{value}, vector<int64_t>{1});
+}
+
+// RealDiv/Mul/Erf/Tanh have no ES API here, build source nodes with CompliantNodeBuilder
+EsTensorHolder BuildBinaryNode(EsGraphBuilder& builder, const EsTensorHolder& in0, const EsTensorHolder& in1,
+                               const char* opType)
+{
+    auto* cBuilder = builder.GetCGraphBuilder();
+    auto* graph = cBuilder->GetGraph();
+    GNode node = CompliantNodeBuilder(graph)
+                     .OpType(opType)
+                     .Name(cBuilder->GenerateNodeName(opType).GetString())
+                     .IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *in0.GetProducer(), in0.GetProducerOutIndex(), node, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *in1.GetProducer(), in1.GetProducerOutIndex(), node, 1);
+    return EsTensorHolder(cBuilder->GetTensorHolderFromNode(node, 0));
+}
+
+EsTensorHolder BuildUnaryNode(EsGraphBuilder& builder, const EsTensorHolder& in0, const char* opType)
+{
+    auto* cBuilder = builder.GetCGraphBuilder();
+    auto* graph = cBuilder->GetGraph();
+    GNode node = CompliantNodeBuilder(graph)
+                     .OpType(opType)
+                     .Name(cBuilder->GenerateNodeName(opType).GetString())
+                     .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *in0.GetProducer(), in0.GetProducerOutIndex(), node, 0);
+    return EsTensorHolder(cBuilder->GetTensorHolderFromNode(node, 0));
+}
+
+void SetElementwiseDescs(const EsTensorHolder& node, DataType dtype, const vector<int64_t>& dims,
+                         const DataType constDtype, const bool secondInputIsConst)
+{
+    SetInDesc(*node.GetProducer(), 0, dtype, dims);
+    SetInDesc(*node.GetProducer(), 1, secondInputIsConst ? constDtype : dtype,
+              secondInputIsConst ? vector<int64_t>{1} : dims);
+    SetOutDesc(node, dtype, dims);
+}
+
+void SetUnaryDescs(const EsTensorHolder& node, DataType dtype, const vector<int64_t>& dims)
+{
+    SetInDesc(*node.GetProducer(), 0, dtype, dims);
+    SetOutDesc(node, dtype, dims);
+}
+
+// build the onnx-style gelu source graph, all tensor descs are set manually for the pattern matcher
+shared_ptr<Graph> BuildGeluGraph(const GeluGraphParam& param)
+{
+    const DataType constDtype = param.fp16Const ? DT_FLOAT16 : DT_FLOAT;
+    EsGraphBuilder builder("gelu_v2_fusion_test");
+    auto x = builder.CreateInput(0, "x", param.xDtype, FORMAT_ND, param.dims);
+    SetOutDesc(x, param.xDtype, param.dims);
+
+    auto divConst = MakeScalarConst(builder, param.divConst, param.fp16Const);
+    auto addConst = MakeScalarConst(builder, 1.0F, param.fp16Const);
+    auto mulConst = MakeScalarConst(builder, 0.5F, param.fp16Const);
+
+    const char* divOpType = param.useTrueDiv ? "Mul" : "RealDiv";
+    const char* actOpType = param.useTanh ? "Tanh" : "Erf";
+    auto div0 = BuildBinaryNode(builder, x, divConst, divOpType);
+    auto act0 = BuildUnaryNode(builder, div0, actOpType);
+    auto add0 = param.addConstFirst ? BuildBinaryNode(builder, addConst, act0, "Add")
+                                    : BuildBinaryNode(builder, act0, addConst, "Add");
+    EsTensorHolder mul0;
+    EsTensorHolder mul1;
+    if (param.mul1ConstFamily) {
+        mul0 = param.mul0First ? BuildBinaryNode(builder, add0, x, "Mul") : BuildBinaryNode(builder, x, add0, "Mul");
+        mul1 = param.mul1First ? BuildBinaryNode(builder, mulConst, mul0, "Mul")
+                               : BuildBinaryNode(builder, mul0, mulConst, "Mul");
+    } else {
+        mul0 = param.mul0First ? BuildBinaryNode(builder, mulConst, x, "Mul")
+                               : BuildBinaryNode(builder, x, mulConst, "Mul");
+        mul1 = param.mul1First ? BuildBinaryNode(builder, add0, mul0, "Mul")
+                               : BuildBinaryNode(builder, mul0, add0, "Mul");
+    }
+
+    // set descs manually, the op_graph UT environment does not invoke infershape
+    SetElementwiseDescs(div0, param.xDtype, param.dims, constDtype, true);
+    SetUnaryDescs(act0, param.xDtype, param.dims);
+    SetElementwiseDescs(add0, param.xDtype, param.dims, constDtype, true);
+    if (param.mul1ConstFamily) {
+        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, false);
+        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, true);
+    } else {
+        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, true);
+        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, false);
+    }
+    return builder.BuildAndReset({mul1});
+}
+
+// build a gelu graph where div0 = Mul(const, x), the const sits on div input 0
+shared_ptr<Graph> BuildTrueDivConstFirstGraph(const float divConst)
+{
+    GeluGraphParam param;
+    param.useTrueDiv = true;
+    EsGraphBuilder builder("gelu_v2_truediv_const_first_test");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, param.dims);
+    SetOutDesc(x, DT_FLOAT, param.dims);
+    auto divConstNode = builder.CreateConst(vector<float>{divConst}, vector<int64_t>{1});
+    auto addConst = builder.CreateConst(vector<float>{1.0F}, vector<int64_t>{1});
+    auto mulConst = builder.CreateConst(vector<float>{0.5F}, vector<int64_t>{1});
+    auto div0 = BuildBinaryNode(builder, divConstNode, x, "Mul");
+    auto erf0 = BuildUnaryNode(builder, div0, "Erf");
+    auto add0 = BuildBinaryNode(builder, addConst, erf0, "Add");
+    auto mul0 = BuildBinaryNode(builder, mulConst, x, "Mul");
+    auto mul1 = BuildBinaryNode(builder, mul0, add0, "Mul");
+    SetElementwiseDescs(div0, DT_FLOAT, param.dims, DT_FLOAT, false);
+    SetInDesc(*div0.GetProducer(), 0, DT_FLOAT, {1});
+    SetInDesc(*div0.GetProducer(), 1, DT_FLOAT, param.dims);
+    SetUnaryDescs(erf0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(add0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul1, DT_FLOAT, param.dims, DT_FLOAT, false);
+    return builder.BuildAndReset({mul1});
+}
+
+// build a gelu graph with an invalid add const value
+shared_ptr<Graph> BuildInvalidAddConstGraph()
+{
+    GeluGraphParam param;
+    EsGraphBuilder builder("gelu_v2_add_const_invalid_test");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, param.dims);
+    SetOutDesc(x, DT_FLOAT, param.dims);
+    auto divConst = builder.CreateConst(vector<float>{1.41421F}, vector<int64_t>{1});
+    auto addConst = builder.CreateConst(vector<float>{2.0F}, vector<int64_t>{1});
+    auto mulConst = builder.CreateConst(vector<float>{0.5F}, vector<int64_t>{1});
+    auto div0 = BuildBinaryNode(builder, x, divConst, "RealDiv");
+    auto erf0 = BuildUnaryNode(builder, div0, "Erf");
+    auto add0 = BuildBinaryNode(builder, erf0, addConst, "Add");
+    auto mul0 = BuildBinaryNode(builder, x, mulConst, "Mul");
+    auto mul1 = BuildBinaryNode(builder, mul0, add0, "Mul");
+    SetElementwiseDescs(div0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetUnaryDescs(erf0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(add0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul1, DT_FLOAT, param.dims, DT_FLOAT, false);
+    return builder.BuildAndReset({mul1});
+}
+
+// build a gelu graph where the div const is not a scalar (dims {2})
+shared_ptr<Graph> BuildNonScalarDivConstGraph()
+{
+    GeluGraphParam param;
+    EsGraphBuilder builder("gelu_v2_non_scalar_const_test");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, param.dims);
+    SetOutDesc(x, DT_FLOAT, param.dims);
+    auto divConst = builder.CreateConst(vector<float>{1.41421F, 1.41421F}, vector<int64_t>{2});
+    auto addConst = builder.CreateConst(vector<float>{1.0F}, vector<int64_t>{1});
+    auto mulConst = builder.CreateConst(vector<float>{0.5F}, vector<int64_t>{1});
+    auto div0 = BuildBinaryNode(builder, x, divConst, "RealDiv");
+    auto erf0 = BuildUnaryNode(builder, div0, "Erf");
+    auto add0 = BuildBinaryNode(builder, erf0, addConst, "Add");
+    auto mul0 = BuildBinaryNode(builder, x, mulConst, "Mul");
+    auto mul1 = BuildBinaryNode(builder, mul0, add0, "Mul");
+    SetInDesc(*div0.GetProducer(), 0, DT_FLOAT, param.dims);
+    SetInDesc(*div0.GetProducer(), 1, DT_FLOAT, {2});
+    SetOutDesc(div0, DT_FLOAT, param.dims);
+    SetUnaryDescs(erf0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(add0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul1, DT_FLOAT, param.dims, DT_FLOAT, false);
+    return builder.BuildAndReset({mul1});
+}
+
+// build a gelu graph where the boundary input x itself is a Const node holding xValue, and the
+// 0.5 const slot on mul0 holds mulConstValue. mul0 = Mul(mulConst, x) so x sits on input x2,
+// the exact input the legacy const-read logic reads first
+shared_ptr<Graph> BuildBoundaryConstXGraph(const float xValue, const float mulConstValue)
+{
+    GeluGraphParam param;
+    param.mul0First = true;
+    EsGraphBuilder builder("gelu_v2_boundary_const_x_test");
+    auto x = builder.CreateConst(vector<float>{xValue}, vector<int64_t>{1});
+    auto divConst = builder.CreateConst(vector<float>{1.41421F}, vector<int64_t>{1});
+    auto addConst = builder.CreateConst(vector<float>{1.0F}, vector<int64_t>{1});
+    auto mulConst = builder.CreateConst(vector<float>{mulConstValue}, vector<int64_t>{1});
+    auto div0 = BuildBinaryNode(builder, x, divConst, "RealDiv");
+    auto erf0 = BuildUnaryNode(builder, div0, "Erf");
+    auto add0 = BuildBinaryNode(builder, erf0, addConst, "Add");
+    auto mul0 = BuildBinaryNode(builder, mulConst, x, "Mul");
+    auto mul1 = BuildBinaryNode(builder, mul0, add0, "Mul");
+    SetElementwiseDescs(div0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetUnaryDescs(erf0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(add0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul1, DT_FLOAT, param.dims, DT_FLOAT, false);
+    return builder.BuildAndReset({mul1});
+}
+
+// build a gelu graph where the Erf output is also consumed by an Abs node outside the pattern:
+// removing the matched subgraph would break the extra consumer, so the fusion must be skipped
+shared_ptr<Graph> BuildMultiConsumerGraph()
+{
+    GeluGraphParam param;
+    EsGraphBuilder builder("gelu_v2_multi_consumer_test");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, param.dims);
+    SetOutDesc(x, DT_FLOAT, param.dims);
+    auto divConst = builder.CreateConst(vector<float>{1.41421F}, vector<int64_t>{1});
+    auto addConst = builder.CreateConst(vector<float>{1.0F}, vector<int64_t>{1});
+    auto mulConst = builder.CreateConst(vector<float>{0.5F}, vector<int64_t>{1});
+    auto div0 = BuildBinaryNode(builder, x, divConst, "RealDiv");
+    auto erf0 = BuildUnaryNode(builder, div0, "Erf");
+    auto add0 = BuildBinaryNode(builder, erf0, addConst, "Add");
+    auto mul0 = BuildBinaryNode(builder, x, mulConst, "Mul");
+    auto mul1 = BuildBinaryNode(builder, mul0, add0, "Mul");
+    auto sink = BuildUnaryNode(builder, erf0, "Abs");
+    SetElementwiseDescs(div0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetUnaryDescs(erf0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(add0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetElementwiseDescs(mul1, DT_FLOAT, param.dims, DT_FLOAT, false);
+    SetUnaryDescs(sink, DT_FLOAT, param.dims);
+    return builder.BuildAndReset({mul1, sink});
+}
+
+// build a gelu graph where the 0.5 const on mul0 is not a scalar (dims {2}): neither mul0 nor
+// mul1 provides a parseable const, the "cannot get 0.5 const" branch must reject the fusion
+shared_ptr<Graph> BuildNonScalarMulConstGraph()
+{
+    GeluGraphParam param;
+    EsGraphBuilder builder("gelu_v2_non_scalar_mul_const_test");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, param.dims);
+    SetOutDesc(x, DT_FLOAT, param.dims);
+    auto divConst = builder.CreateConst(vector<float>{1.41421F}, vector<int64_t>{1});
+    auto addConst = builder.CreateConst(vector<float>{1.0F}, vector<int64_t>{1});
+    auto mulConst = builder.CreateConst(vector<float>{0.5F, 0.5F}, vector<int64_t>{2});
+    auto div0 = BuildBinaryNode(builder, x, divConst, "RealDiv");
+    auto erf0 = BuildUnaryNode(builder, div0, "Erf");
+    auto add0 = BuildBinaryNode(builder, erf0, addConst, "Add");
+    auto mul0 = BuildBinaryNode(builder, x, mulConst, "Mul");
+    auto mul1 = BuildBinaryNode(builder, mul0, add0, "Mul");
+    SetElementwiseDescs(div0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetUnaryDescs(erf0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(add0, DT_FLOAT, param.dims, DT_FLOAT, true);
+    SetInDesc(*mul0.GetProducer(), 0, DT_FLOAT, param.dims);
+    SetInDesc(*mul0.GetProducer(), 1, DT_FLOAT, {2});
+    SetOutDesc(mul0, DT_FLOAT, param.dims);
+    SetElementwiseDescs(mul1, DT_FLOAT, param.dims, DT_FLOAT, false);
+    return builder.BuildAndReset({mul1});
+}
+
+void SetPlatform(const string& soc)
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = soc;
+    optiCompilationInfo.soc_version = soc;
+    PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
+} // namespace
+
+class GeluV2ONNXFusionPassTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { SetPlatform("Ascend950"); }
+    void SetUp() override { SetPlatform("Ascend950"); }
+
+    // verify the graph contains exactly one GeluV2 node with the expected approximate attr,
+    // input/output desc and input mapping, and no residual source ops
+    void ExpectGeluV2Fused(const shared_ptr<Graph>& graph, const string& expectedApproximate, DataType expectedDtype,
+                           const vector<int64_t>& expectedDims)
+    {
+        int32_t geluCount = 0;
+        int32_t residualCount = 0;
+        for (auto node : graph->GetAllNodes()) {
+            AscendString type;
+            node.GetType(type);
+            if ((type == "RealDiv") || (type == "Erf") || (type == "Tanh") || (type == "Add") || (type == "Mul")) {
+                residualCount++;
+            }
+            if (type == "GeluV2") {
+                geluCount++;
+                // the ES api omits attrs equal to the IR default, a missing attr means "none"
+                AscendString approximate;
+                string approximateStr = "none";
+                if (node.GetAttr(AscendString("approximate"), approximate) == GRAPH_SUCCESS) {
+                    approximateStr = string(approximate.GetString());
+                }
+                EXPECT_EQ(approximateStr, expectedApproximate);
+                TensorDesc inputDesc;
+                node.GetInputDesc(0, inputDesc);
+                EXPECT_EQ(inputDesc.GetDataType(), expectedDtype);
+                EXPECT_EQ(inputDesc.GetShape().GetDims(), expectedDims);
+                TensorDesc outputDesc;
+                node.GetOutputDesc(0, outputDesc);
+                EXPECT_EQ(outputDesc.GetDataType(), expectedDtype);
+                EXPECT_EQ(outputDesc.GetShape().GetDims(), expectedDims);
+                // verify the input comes from the source x node
+                auto src = node.GetInDataNodesAndPortIndexs(0);
+                ASSERT_NE(src.first, nullptr);
+                AscendString srcName;
+                src.first->GetName(srcName);
+                EXPECT_NE(string(srcName.GetString()).find("x"), string::npos);
+            }
+        }
+        EXPECT_EQ(geluCount, 1);
+        EXPECT_EQ(residualCount, 0);
+    }
+};
+
+TEST_F(GeluV2ONNXFusionPassTest, patternTest)
+{
+    ops::GeluV2ONNXFusionPass pass;
+    vector<PatternUniqPtr> patterns = pass.Patterns();
+    EXPECT_EQ(patterns.size(), kExpectedPatternCount);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfRealDivMul0ConstFp32Success)
+{
+    GeluGraphParam param;
+    param.divConst = 1.41421F;
+    param.dims = {1, 512, 3072};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfRealDivMul1ConstFp32Success)
+{
+    GeluGraphParam param;
+    param.mul1ConstFamily = true;
+    param.divConst = 1.41421F;
+    param.dims = {1, 3, 224, 224};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfRealDivMul0ConstFp16XSuccess)
+{
+    GeluGraphParam param;
+    param.xDtype = DT_FLOAT16;
+    param.divConst = 1.41421F;
+    param.dims = {2, 32, 128};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT16, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfRealDivInvalidDivConstNotChanged)
+{
+    GeluGraphParam param;
+    param.divConst = 1.41456F; // tolerance is 1e-5 for fp32, this must not fuse
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfTrueDivFp16ConstOrderSwappedSuccess)
+{
+    GeluGraphParam param;
+    param.xDtype = DT_FLOAT16;
+    param.useTrueDiv = true;
+    param.fp16Const = true;
+    param.divConst = 0.70703125F; // fp16 nearest value of 1/sqrt(2)
+    param.addConstFirst = true;   // Add(const, erf)
+    param.mul0First = true;       // Mul(const, x)
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT16, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfTrueDivFp32Success)
+{
+    GeluGraphParam param;
+    param.useTrueDiv = true;
+    param.divConst = 0.70710677F;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfTrueDivConstAtDivInput0NotChanged)
+{
+    // div0 = Mul(const, x), the legacy pass does not support const on div input 0
+    shared_ptr<Graph> graph = BuildTrueDivConstFirstGraph(0.70710677F);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, tanhRealDivMul0ConstSuccess)
+{
+    GeluGraphParam param;
+    param.useTanh = true;
+    param.divConst = 1.25331413731550F; // sqrt(pi / 2)
+    param.dims = {2, 32, 128};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "tanh", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, tanhRealDivMul1ConstSuccess)
+{
+    GeluGraphParam param;
+    param.useTanh = true;
+    param.mul1ConstFamily = true;
+    param.divConst = 1.25331413731550F;
+    param.addConstFirst = true;
+    param.mul1First = true;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "tanh", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, tanhTrueDivSuccess)
+{
+    GeluGraphParam param;
+    param.useTanh = true;
+    param.useTrueDiv = true;
+    param.divConst = 0.7978845608F; // sqrt(2 / pi)
+    param.dims = {4, 64};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "tanh", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, tanhWithErfConstNotChanged)
+{
+    // tanh graph with the erf div const must not fuse
+    GeluGraphParam param;
+    param.useTanh = true;
+    param.divConst = 1.41421F;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfWithTanhConstNotChanged)
+{
+    // erf graph with the tanh div const must not fuse
+    GeluGraphParam param;
+    param.divConst = 1.25331413731550F;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, addConstNotOneNotChanged)
+{
+    shared_ptr<Graph> graph = BuildInvalidAddConstGraph();
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, nonScalarDivConstNotChanged)
+{
+    shared_ptr<Graph> graph = BuildNonScalarDivConstGraph();
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, boundaryConstXWithInvalidMulConstNotChanged)
+{
+    // x is a Const(0.5) node but the real mul const is 2.0: the graph computes 2.0*x*(1+erf(x/sqrt(2)))
+    // instead of gelu(x), the const value on x must not be mistaken for the 0.5 const
+    shared_ptr<Graph> graph = BuildBoundaryConstXGraph(0.5F, 2.0F);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, boundaryConstXValidMulConstFused)
+{
+    // x is a Const(0.5) node and the real mul const is 0.5: the graph still computes gelu(x),
+    // the boundary const must not be rejected by the x-exclusion logic
+    shared_ptr<Graph> graph = BuildBoundaryConstXGraph(0.5F, 0.5F);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, unsupportedDtypeNotChanged)
+{
+    GeluGraphParam param;
+    param.xDtype = DT_INT32;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, unsupportedPlatformNotChanged)
+{
+    SetPlatform("Ascend910_93");
+    GeluGraphParam param;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    SetPlatform("Ascend950");
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, ascend350PlatformNotChanged)
+{
+    // only Ascend950 is in the support whitelist, Ascend350 must not trigger the fusion
+    SetPlatform("Ascend350");
+    GeluGraphParam param;
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+    SetPlatform("Ascend950");
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, bf16InputSuccess)
+{
+    GeluGraphParam param;
+    param.xDtype = DT_BF16;
+    param.divConst = 1.41421F;
+    param.dims = {2, 32, 128};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_BF16, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, multiConsumerIntermediateNotChanged)
+{
+    // the Erf output is also consumed by an Abs node outside the pattern, removing the matched
+    // subgraph would break that consumer, so the fusion must be skipped
+    shared_ptr<Graph> graph = BuildMultiConsumerGraph();
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, trueDivScalarXNotChanged)
+{
+    // legacy restriction: for the TrueDiv(Mul) div node, input x must not be a scalar
+    GeluGraphParam param;
+    param.useTrueDiv = true;
+    param.divConst = 0.70710677F;
+    param.dims = {1};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, realDivScalarXFused)
+{
+    // the scalar-x restriction is TrueDiv-only: RealDiv with a scalar x still fuses
+    GeluGraphParam param;
+    param.divConst = 1.41421F;
+    param.dims = {1};
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, nonScalarMulConstNotChanged)
+{
+    // the 0.5 const on mul0 is not a scalar, neither mul0 nor mul1 provides a parseable const
+    shared_ptr<Graph> graph = BuildNonScalarMulConstGraph();
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, erfRealDivFp16ConstSuccess)
+{
+    // fp16 consts are quantized to the nearest fp16 value, covered by the fp16 tolerance
+    GeluGraphParam param;
+    param.fp16Const = true;
+    param.divConst = 1.4140625F; // fp16 nearest value of sqrt(2)
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "none", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, tanhTrueDivFp16ConstSuccess)
+{
+    // fp16 consts are quantized to the nearest fp16 value, covered by the fp16 tolerance
+    GeluGraphParam param;
+    param.useTanh = true;
+    param.useTrueDiv = true;
+    param.fp16Const = true;
+    param.divConst = 0.7978515625F; // fp16 nearest value of sqrt(2 / pi)
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "tanh", DT_FLOAT, param.dims);
+}
+
+TEST_F(GeluV2ONNXFusionPassTest, tanhRealDivFp16ConstSuccess)
+{
+    // the largest legitimate fp16 quantization gap among the four div scenarios: this case
+    // pins the lower bound of the fp16 tolerance and must keep fusing
+    GeluGraphParam param;
+    param.useTanh = true;
+    param.fp16Const = true;
+    param.divConst = 1.2529296875F; // fp16 nearest value of sqrt(pi / 2)
+    shared_ptr<Graph> graph = BuildGeluGraph(param);
+    CustomPassContext passContext;
+    ops::GeluV2ONNXFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+    ExpectGeluV2Fused(graph, "tanh", DT_FLOAT, param.dims);
+}
