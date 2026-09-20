@@ -19,6 +19,7 @@
 
 static constexpr int INPUT_X_IDX = 0;
 static constexpr int INPUT_GAMMA_IDX = 1;
+static constexpr int INPUT_SCALE2_IDX = 3;
 static constexpr int OUTPUT_Y1_IDX = 0;
 static constexpr int OUTPUT_Y2_IDX = 1;
 static constexpr int OUTPUT_RSTD_IDX = 2;
@@ -31,6 +32,12 @@ using namespace Ops::Base;
 namespace ops {
 static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2,
                                                                   DT_FLOAT8_E4M3FN};
+
+static bool HasSecondQuantParam(const gert::InferShapeContext* context)
+{
+    const gert::Shape* scales2Shape = context->GetOptionalInputShape(INPUT_SCALE2_IDX);
+    return scales2Shape != nullptr && scales2Shape->GetDimNum() != 0;
+}
 
 static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* context)
 {
@@ -46,8 +53,9 @@ static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
 
+    const bool hasSecondQuantParam = HasSecondQuantParam(context);
     *y1Shape = *xShape;
-    *y2Shape = *xShape;
+    *y2Shape = hasSecondQuantParam ? *xShape : gert::Shape({1});
 
     // rstd shape: A dims preserved, R dims set to 1
     auto* attrs = context->GetAttrs();
@@ -61,7 +69,9 @@ static ge::graphStatus InferShape4RmsNormQuantV3(gert::InferShapeContext* contex
 
     if (IsUnknownRank(*xShape) || IsUnknownRank(*gammaShape)) {
         SetUnknownRank(*y1Shape);
-        SetUnknownRank(*y2Shape);
+        if (hasSecondQuantParam) {
+            SetUnknownRank(*y2Shape);
+        }
         if (rstdEnable) {
             SetUnknownRank(*rstdShape);
         }

@@ -264,3 +264,37 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_disabled_rstd_allows_empty_placehold
 {
     EXPECT_EQ(RunEmptyTensorCase(6, false), ACLNN_SUCCESS);
 }
+
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_scalar_x_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto xDesc = TensorDesc(std::vector<int64_t>{}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
+    auto rstdDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuantV3,
+                        INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
+                        OUTPUT(yDesc, rstdDesc));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_scalar_y_returns_param_invalid)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto xDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gammaDesc = TensorDesc({1}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scaleDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc(std::vector<int64_t>{}, ACL_INT8, ACL_FORMAT_ND);
+    auto rstdDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnRmsNormQuantV3,
+                        INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
+                        OUTPUT(yDesc, rstdDesc));
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
