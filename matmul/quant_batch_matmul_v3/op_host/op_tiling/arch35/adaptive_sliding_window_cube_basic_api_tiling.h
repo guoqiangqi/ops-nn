@@ -76,6 +76,7 @@ private:
     bool CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
     bool IsWithoutBatchTilingData() const;
     void SetWithoutBatchTilingData();
+    void NormalizeSingleRoundTailSplitBasicBlock();
     void UpdateAFullLoadStatus();
     void UpdateBFullLoadStatus();
 
@@ -90,6 +91,7 @@ protected:
     uint64_t GetBatchMode() const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
+    void CalcTailRoundBasicBlockSplit() override;
     bool CalL1Tiling() override;
     void SetTilingData() override;
 
