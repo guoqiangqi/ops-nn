@@ -201,8 +201,8 @@
         WaitFlag<HardEvent::V_MTE3>(event);
         const uint32_t validW = GetStride() * curM;
         uint64_t outputPosition = 0U;
-        if (!Conv3DDxSafeMath::TryAddU64(geometry.uStart, innerStart, outputPosition) ||
-            !Conv3DDxSafeMath::TryMulU64(GetStride(), outputPosition, outputPosition)) {
+        if (!Conv3DPolyphaseContract::TryAddU64(geometry.uStart, innerStart, outputPosition) ||
+            !Conv3DPolyphaseContract::TryMulU64(GetStride(), outputPosition, outputPosition)) {
             return;
         }
         if (IsDenseNzIngress()) {

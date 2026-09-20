@@ -8,8 +8,6 @@
 
 #include <cstdint>
 
-#include "conv3d_dx_safe_math.h"
-
 #define CONV3D_DX_POLYPHASE_LOAD_B2 4
 #define CONV3D_DX_POLYPHASE_KERNEL_SPLIT 0
 #define CONV3D_DX_POLYPHASE_GROUP_MODE 0
@@ -166,6 +164,63 @@ constexpr uint64_t kUint32Max = (static_cast<uint64_t>(1U) << 32U) - 1U;
 constexpr uint64_t kUint16Max = (static_cast<uint64_t>(1U) << 16U) - 1U;
 constexpr uint64_t kInt64Max = (static_cast<uint64_t>(1U) << 63U) - 1U;
 
+CONV3D_POLYPHASE_CONTRACT_INLINE bool TryAddU64(uint64_t left, uint64_t right, uint64_t& result)
+{
+#if defined(__CCE_AICORE__)
+    if (left > kUint64Max - right) {
+        return false;
+    }
+    result = left + right;
+    return true;
+#else
+    return !__builtin_add_overflow(left, right, &result);
+#endif
+}
+
+CONV3D_POLYPHASE_CONTRACT_INLINE bool TrySubU64(uint64_t left, uint64_t right, uint64_t& result)
+{
+    if (left < right) {
+        return false;
+    }
+    result = left - right;
+    return true;
+}
+
+CONV3D_POLYPHASE_CONTRACT_INLINE bool TryMulU64(uint64_t left, uint64_t right, uint64_t& result)
+{
+#if defined(__CCE_AICORE__)
+    const uint32_t leftLow = static_cast<uint32_t>(left);
+    const uint32_t leftHigh = static_cast<uint32_t>(left >> 32U);
+    const uint32_t rightLow = static_cast<uint32_t>(right);
+    const uint32_t rightHigh = static_cast<uint32_t>(right >> 32U);
+    if (leftHigh != 0U && rightHigh != 0U) {
+        return false;
+    }
+
+    const uint64_t lowProduct = static_cast<uint64_t>(leftLow) * rightLow;
+    const uint64_t leftCross = static_cast<uint64_t>(leftHigh) * rightLow;
+    const uint64_t rightCross = static_cast<uint64_t>(leftLow) * rightHigh;
+    uint64_t highWord = lowProduct >> 32U;
+    if (!TryAddU64(highWord, leftCross, highWord) ||
+        !TryAddU64(highWord, rightCross, highWord) || highWord > (kUint64Max >> 32U)) {
+        return false;
+    }
+    result = (highWord << 32U) | static_cast<uint64_t>(leftLow * rightLow);
+    return true;
+#else
+    return !__builtin_mul_overflow(left, right, &result);
+#endif
+}
+
+CONV3D_POLYPHASE_CONTRACT_INLINE bool TryCeilAlignU64(uint64_t value, uint64_t alignment, uint64_t& result)
+{
+    if (alignment == 0U) {
+        return false;
+    }
+    result = value / alignment * alignment;
+    return result == value || TryAddU64(result, alignment, result);
+}
+
 struct PolyphaseCapacitySnapshot {
     uint64_t l1Bytes = 0U;
     uint64_t l0ABytes = 0U;
@@ -240,7 +295,7 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryAppendRegion(
     uint64_t bytes, uint64_t& cursor, uint64_t& offset)
 {
     offset = cursor;
-    return Conv3DDxSafeMath::TryAddU64(cursor, bytes, cursor);
+    return TryAddU64(cursor, bytes, cursor);
 }
 
 // Host 与 Device 共用同一账本，容量只来自调用方的平台快照。
@@ -264,7 +319,7 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
     }
 
     uint64_t denseKStep = 0U;
-    if (dense && (!Conv3DDxSafeMath::TryMulU64(input.q, kBaseN, denseKStep) ||
+    if (dense && (!TryMulU64(input.q, kBaseN, denseKStep) ||
                   input.baseK % denseKStep != 0U)) {
         return false;
     }
@@ -275,25 +330,25 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
     uint64_t phaseB1Elements = 0U;
     uint64_t raw = 0U;
     uint64_t residentPhases = input.residencyMode == kAllPhaseB1 ? input.stride : 1U;
-    if (!Conv3DDxSafeMath::TryCeilAlignU64(xChannels, kBaseN, layout.alignedXChannels) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.alignedXChannels, input.q, layout.kCompact) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(input.singleCoreM, kBaseN, alignedStripe) ||
-        !Conv3DDxSafeMath::TryAddU64(alignedStripe, input.q - 1U, layout.a1Width) ||
+    if (!TryCeilAlignU64(xChannels, kBaseN, layout.alignedXChannels) ||
+        !TryMulU64(layout.alignedXChannels, input.q, layout.kCompact) ||
+        !TryCeilAlignU64(input.singleCoreM, kBaseN, alignedStripe) ||
+        !TryAddU64(alignedStripe, input.q - 1U, layout.a1Width) ||
         layout.a1Width > kLoadDataA1WFieldMax ||
-        !Conv3DDxSafeMath::TryMulU64(layout.alignedXChannels, layout.a1Width, raw) ||
-        !Conv3DDxSafeMath::TryMulU64(raw, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes, layout.a1Bytes) ||
-        !Conv3DDxSafeMath::TryMulU64(kBaseN, layout.kCompact, phaseB1Elements) ||
-        !Conv3DDxSafeMath::TryMulU64(phaseB1Elements, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes,
+        !TryMulU64(layout.alignedXChannels, layout.a1Width, raw) ||
+        !TryMulU64(raw, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(raw, capacity.dataBlockBytes, layout.a1Bytes) ||
+        !TryMulU64(kBaseN, layout.kCompact, phaseB1Elements) ||
+        !TryMulU64(phaseB1Elements, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(raw, capacity.dataBlockBytes,
                                           layout.phaseB1Bytes) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.phaseB1Bytes, residentPhases, layout.b1BankBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.b1BankBytes, kB1Pbuffer, layout.b1Bytes)) {
+        !TryMulU64(layout.phaseB1Bytes, residentPhases, layout.b1BankBytes) ||
+        !TryMulU64(layout.b1BankBytes, kB1Pbuffer, layout.b1Bytes)) {
         return false;
     }
     layout.b1OffsetBytes = layout.a1Bytes;
-    if (!Conv3DDxSafeMath::TryAddU64(layout.a1Bytes, layout.b1Bytes, layout.l1NeedBytes) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+    if (!TryAddU64(layout.a1Bytes, layout.b1Bytes, layout.l1NeedBytes) ||
+        !TryCeilAlignU64(
             layout.l1NeedBytes, capacity.dataBlockBytes, layout.l1NeedBytes)) {
         return false;
     }
@@ -303,39 +358,39 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
     uint64_t l0BElements = 0U;
     uint64_t l0CElements = 0U;
     if (layout.channelTile == 0U || (dense && layout.channelTile > layout.alignedXChannels) ||
-        !Conv3DDxSafeMath::TryMulU64(input.baseM, layout.channelTile, l0AElements) ||
-        !Conv3DDxSafeMath::TryMulU64(l0AElements, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, kL0ABankAlignBytes, layout.a2BankBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(kBaseN, layout.channelTile, l0BElements) ||
-        !Conv3DDxSafeMath::TryMulU64(l0BElements, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, kL0ABankAlignBytes, layout.b2BankBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.a2BankBytes, kL0Pbuffer, layout.l0ANeedBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.b2BankBytes, kL0Pbuffer, layout.l0BNeedBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(input.baseM, kBaseN, l0CElements) ||
-        !Conv3DDxSafeMath::TryMulU64(l0CElements, sizeof(float), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, kL0CBankAlignBytes, layout.l0CNeedBytes)) {
+        !TryMulU64(input.baseM, layout.channelTile, l0AElements) ||
+        !TryMulU64(l0AElements, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(raw, kL0ABankAlignBytes, layout.a2BankBytes) ||
+        !TryMulU64(kBaseN, layout.channelTile, l0BElements) ||
+        !TryMulU64(l0BElements, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(raw, kL0ABankAlignBytes, layout.b2BankBytes) ||
+        !TryMulU64(layout.a2BankBytes, kL0Pbuffer, layout.l0ANeedBytes) ||
+        !TryMulU64(layout.b2BankBytes, kL0Pbuffer, layout.l0BNeedBytes) ||
+        !TryMulU64(input.baseM, kBaseN, l0CElements) ||
+        !TryMulU64(l0CElements, sizeof(float), raw) ||
+        !TryCeilAlignU64(raw, kL0CBankAlignBytes, layout.l0CNeedBytes)) {
         return false;
     }
 
     if (dense) {
         layout.aiv1NeedBytes = layout.phaseB1Bytes;
     } else {
-        if (!Conv3DDxSafeMath::TryMulU64(layout.phaseB1Bytes, 2U, layout.aiv1NeedBytes) ||
-            !Conv3DDxSafeMath::TryAddU64(
+        if (!TryMulU64(layout.phaseB1Bytes, 2U, layout.aiv1NeedBytes) ||
+            !TryAddU64(
                 layout.aiv1NeedBytes, capacity.vectorRegBytes, layout.aiv1NeedBytes)) {
             return false;
         }
     }
 
     layout.outputM = input.residencyMode == kAllPhaseB1 ? input.baseM : alignedStripe;
-    if (!Conv3DDxSafeMath::TryMulU64(input.stride, kBaseN, layout.phaseElements) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.phaseElements, layout.outputM, layout.phaseElements) ||
-        !Conv3DDxSafeMath::TryMulU64(input.stride, layout.outputM, layout.validRowElements)) {
+    if (!TryMulU64(input.stride, kBaseN, layout.phaseElements) ||
+        !TryMulU64(layout.phaseElements, layout.outputM, layout.phaseElements) ||
+        !TryMulU64(input.stride, layout.outputM, layout.validRowElements)) {
         return false;
     }
     layout.storedRowElements = input.stride == 2U ? layout.validRowElements : 0U;
     if (input.stride != 2U &&
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryCeilAlignU64(
             layout.validRowElements, vectorBf16, layout.storedRowElements)) {
         return false;
     }
@@ -345,15 +400,15 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
 
     uint64_t cursor = 0U;
     const uint64_t sourceElementBytes = dense ? sizeof(float) : sizeof(uint16_t);
-    if (!Conv3DDxSafeMath::TryMulU64(layout.phaseElements, sourceElementBytes, raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes,
+    if (!TryMulU64(layout.phaseElements, sourceElementBytes, raw) ||
+        !TryCeilAlignU64(raw, capacity.dataBlockBytes,
                                           layout.sourceBytes) ||
         !TryAppendRegion(layout.sourceBytes, cursor, layout.sourceOffsetBytes)) {
         return false;
     }
     if (dense) {
-        if (!Conv3DDxSafeMath::TryMulU64(layout.phaseElements, sizeof(uint16_t), raw) ||
-            !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes,
+        if (!TryMulU64(layout.phaseElements, sizeof(uint16_t), raw) ||
+            !TryCeilAlignU64(raw, capacity.dataBlockBytes,
                                               layout.phaseBf16Bytes) ||
             !TryAppendRegion(layout.phaseBf16Bytes, cursor, layout.phaseBf16OffsetBytes)) {
             return false;
@@ -362,15 +417,15 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
         layout.phaseBf16OffsetBytes = layout.sourceOffsetBytes;
         layout.phaseBf16Bytes = layout.sourceBytes;
     }
-    if (!Conv3DDxSafeMath::TryMulU64(kBaseN, layout.storedRowElements, raw) ||
-        !Conv3DDxSafeMath::TryMulU64(raw, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes, layout.outputBytes) ||
+    if (!TryMulU64(kBaseN, layout.storedRowElements, raw) ||
+        !TryMulU64(raw, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(raw, capacity.dataBlockBytes, layout.outputBytes) ||
         !TryAppendRegion(layout.outputBytes, cursor, layout.outputOffsetBytes)) {
         return false;
     }
     if (dense) {
-        if (!Conv3DDxSafeMath::TryMulU64(kBaseN, sizeof(float), raw) ||
-            !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes, layout.biasBytes) ||
+        if (!TryMulU64(kBaseN, sizeof(float), raw) ||
+            !TryCeilAlignU64(raw, capacity.dataBlockBytes, layout.biasBytes) ||
             !TryAppendRegion(layout.biasBytes, cursor, layout.biasOffsetBytes)) {
             return false;
         }
@@ -378,8 +433,8 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
         layout.biasOffsetBytes = cursor;
     }
     if (input.stride != 2U) {
-        if (!Conv3DDxSafeMath::TryMulU64(layout.storedRowElements, sizeof(uint16_t), raw) ||
-            !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes,
+        if (!TryMulU64(layout.storedRowElements, sizeof(uint16_t), raw) ||
+            !TryCeilAlignU64(raw, capacity.dataBlockBytes,
                                               layout.indexBytes) ||
             !TryAppendRegion(layout.indexBytes, cursor, layout.indexOffsetBytes)) {
             return false;
@@ -387,9 +442,9 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveMemoryLayout(
     } else {
         layout.indexOffsetBytes = cursor;
     }
-    if (!Conv3DDxSafeMath::TryCeilAlignU64(
+    if (!TryCeilAlignU64(
             cursor, capacity.dataBlockBytes, layout.outputBankPitchBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             layout.outputBankPitchBytes, 2U, layout.aiv0NeedBytes)) {
         return false;
     }
@@ -443,29 +498,29 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveCoarseFilterLayout(
     const uint64_t vectorBf16 = capacity.vectorRegBytes / sizeof(uint16_t);
     uint64_t raw = 0U;
     uint64_t phaseCBytes = 0U;
-    if (!Conv3DDxSafeMath::TryMulU64(layout.channelTile, input.kernelWidth, raw) ||
-        !Conv3DDxSafeMath::TryMulU64(raw, kCoarseOutputChannelTile, raw) ||
-        !Conv3DDxSafeMath::TryMulU64(raw, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(raw, capacity.dataBlockBytes,
+    if (!TryMulU64(layout.channelTile, input.kernelWidth, raw) ||
+        !TryMulU64(raw, kCoarseOutputChannelTile, raw) ||
+        !TryMulU64(raw, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(raw, capacity.dataBlockBytes,
                                           layout.phaseB1Bytes) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.phaseB1Bytes, kB1Pbuffer,
+        !TryMulU64(layout.phaseB1Bytes, kB1Pbuffer,
                                     layout.b1Bytes) ||
-        !Conv3DDxSafeMath::TryAddU64(layout.a1Bytes, layout.b1Bytes,
+        !TryAddU64(layout.a1Bytes, layout.b1Bytes,
                                     layout.l1NeedBytes) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryCeilAlignU64(
             layout.l1NeedBytes, capacity.dataBlockBytes, layout.l1NeedBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(kCoarseOutputChannelTile, layout.channelTile, raw) ||
-        !Conv3DDxSafeMath::TryMulU64(raw, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryMulU64(kCoarseOutputChannelTile, layout.channelTile, raw) ||
+        !TryMulU64(raw, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(
             raw, kL0ABankAlignBytes, layout.b2BankBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             layout.b2BankBytes, kL0Pbuffer, layout.l0BNeedBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             input.baseM, kCoarseOutputChannelTile, phaseCBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(phaseCBytes, sizeof(float), phaseCBytes) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryMulU64(phaseCBytes, sizeof(float), phaseCBytes) ||
+        !TryCeilAlignU64(
             phaseCBytes, kL0CBankAlignBytes, phaseCBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             phaseCBytes, input.stride, layout.l0CNeedBytes)) {
         layout = {};
         return false;
@@ -482,44 +537,44 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDeriveCoarseFilterLayout(
     // dense epilogue fits one UB bank, so coarse mode serializes AIC/AIV0 on
     // that bank instead of reserving two oversized banks.
     layout.outputM = input.baseM;
-    if (!Conv3DDxSafeMath::TryMulU64(
+    if (!TryMulU64(
             input.stride, kCoarseOutputChannelTile, layout.phaseElements) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             layout.phaseElements, input.baseM, layout.phaseElements) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             input.stride, input.baseM, layout.validRowElements) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryCeilAlignU64(
             layout.validRowElements, vectorBf16, layout.storedRowElements)) {
         layout = {};
         return false;
     }
 
     uint64_t cursor = 0U;
-    if (!Conv3DDxSafeMath::TryMulU64(layout.phaseElements, sizeof(float), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+    if (!TryMulU64(layout.phaseElements, sizeof(float), raw) ||
+        !TryCeilAlignU64(
             raw, capacity.dataBlockBytes, layout.sourceBytes) ||
         !TryAppendRegion(layout.sourceBytes, cursor, layout.sourceOffsetBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(layout.phaseElements, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryMulU64(layout.phaseElements, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(
             raw, capacity.dataBlockBytes, layout.phaseBf16Bytes) ||
         !TryAppendRegion(layout.phaseBf16Bytes, cursor, layout.phaseBf16OffsetBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             kCoarseOutputChannelTile, layout.storedRowElements, raw) ||
-        !Conv3DDxSafeMath::TryMulU64(raw, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryMulU64(raw, sizeof(uint16_t), raw) ||
+        !TryCeilAlignU64(
             raw, capacity.dataBlockBytes, layout.outputBytes) ||
         !TryAppendRegion(layout.outputBytes, cursor, layout.outputOffsetBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             kCoarseOutputChannelTile, sizeof(float), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryCeilAlignU64(
             raw, capacity.dataBlockBytes, layout.biasBytes) ||
         !TryAppendRegion(layout.biasBytes, cursor, layout.biasOffsetBytes) ||
-        !Conv3DDxSafeMath::TryMulU64(
+        !TryMulU64(
             layout.storedRowElements, sizeof(uint16_t), raw) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryCeilAlignU64(
             raw, capacity.dataBlockBytes, layout.indexBytes) ||
         !TryAppendRegion(layout.indexBytes, cursor, layout.indexOffsetBytes) ||
-        !Conv3DDxSafeMath::TryCeilAlignU64(
+        !TryCeilAlignU64(
             cursor, capacity.dataBlockBytes, layout.outputBankPitchBytes)) {
         layout = {};
         return false;
@@ -558,17 +613,17 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryProveNcdhwTensorAccess(
     uint64_t maxElementOffset = 0U;
     uint64_t lastByteOffset = 0U;
     if (batch == 0U || channels == 0U || width == 0U || elementBytes == 0U ||
-        !Conv3DDxSafeMath::TryMulU64(channels, width, proof.batchStrideElements) ||
-        !Conv3DDxSafeMath::TryMulU64(batch, proof.batchStrideElements, proof.elementCount) ||
-        !Conv3DDxSafeMath::TrySubU64(batch, 1U, lastBatchOffset) ||
-        !Conv3DDxSafeMath::TryMulU64(lastBatchOffset, proof.batchStrideElements, lastBatchOffset) ||
-        !Conv3DDxSafeMath::TrySubU64(channels, 1U, lastChannelOffset) ||
-        !Conv3DDxSafeMath::TryMulU64(lastChannelOffset, width, lastChannelOffset) ||
-        !Conv3DDxSafeMath::TryAddU64(lastBatchOffset, lastChannelOffset, maxElementOffset) ||
-        !Conv3DDxSafeMath::TryAddU64(maxElementOffset, width - 1U, maxElementOffset) ||
-        !Conv3DDxSafeMath::TryMulU64(proof.elementCount, elementBytes, proof.byteCount) ||
-        !Conv3DDxSafeMath::TryMulU64(maxElementOffset, elementBytes, lastByteOffset) ||
-        !Conv3DDxSafeMath::TryAddU64(lastByteOffset, elementBytes - 1U, lastByteOffset) ||
+        !TryMulU64(channels, width, proof.batchStrideElements) ||
+        !TryMulU64(batch, proof.batchStrideElements, proof.elementCount) ||
+        !TrySubU64(batch, 1U, lastBatchOffset) ||
+        !TryMulU64(lastBatchOffset, proof.batchStrideElements, lastBatchOffset) ||
+        !TrySubU64(channels, 1U, lastChannelOffset) ||
+        !TryMulU64(lastChannelOffset, width, lastChannelOffset) ||
+        !TryAddU64(lastBatchOffset, lastChannelOffset, maxElementOffset) ||
+        !TryAddU64(maxElementOffset, width - 1U, maxElementOffset) ||
+        !TryMulU64(proof.elementCount, elementBytes, proof.byteCount) ||
+        !TryMulU64(maxElementOffset, elementBytes, lastByteOffset) ||
+        !TryAddU64(lastByteOffset, elementBytes - 1U, lastByteOffset) ||
         maxElementOffset >= proof.elementCount || lastByteOffset >= proof.byteCount) {
         proof = {};
         return false;
@@ -628,12 +683,12 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryNcdhwElementOffset(
     uint64_t channelOffset = 0U;
     offset = 0U;
     return batchIndex < batch && channelIndex < channels && position < width &&
-           Conv3DDxSafeMath::TryMulU64(channels, width, expectedBatchStride) &&
+           TryMulU64(channels, width, expectedBatchStride) &&
            expectedBatchStride == verifiedBatchStride &&
-           Conv3DDxSafeMath::TryMulU64(batchIndex, verifiedBatchStride, batchOffset) &&
-           Conv3DDxSafeMath::TryMulU64(channelIndex, width, channelOffset) &&
-           Conv3DDxSafeMath::TryAddU64(batchOffset, channelOffset, offset) &&
-           Conv3DDxSafeMath::TryAddU64(offset, position, offset) && offset < verifiedElementCount;
+           TryMulU64(batchIndex, verifiedBatchStride, batchOffset) &&
+           TryMulU64(channelIndex, width, channelOffset) &&
+           TryAddU64(batchOffset, channelOffset, offset) &&
+           TryAddU64(offset, position, offset) && offset < verifiedElementCount;
 }
 
 CONV3D_POLYPHASE_CONTRACT_INLINE bool TryNcdhwElementRange(
@@ -646,8 +701,8 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryNcdhwElementRange(
     uint64_t lastPosition = 0U;
     uint64_t lastOffset = 0U;
     return channelCount != 0U && widthCount != 0U &&
-           Conv3DDxSafeMath::TryAddU64(channelIndex, channelCount - 1U, lastChannel) &&
-           Conv3DDxSafeMath::TryAddU64(position, widthCount - 1U, lastPosition) &&
+           TryAddU64(channelIndex, channelCount - 1U, lastChannel) &&
+           TryAddU64(position, widthCount - 1U, lastPosition) &&
            TryNcdhwElementOffset(batchIndex, channelIndex, position, batch, channels, width,
                                  verifiedBatchStride, verifiedElementCount, offset) &&
            TryNcdhwElementOffset(batchIndex, lastChannel, lastPosition, batch, channels, width,
@@ -662,7 +717,7 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TrySignedWindow(
         return false;
     }
     uint64_t unsignedEnd = 0U;
-    if (!Conv3DDxSafeMath::TryAddU64(uStart, localWidth - 1U, unsignedEnd)) {
+    if (!TryAddU64(uStart, localWidth - 1U, unsignedEnd)) {
         return false;
     }
 
@@ -707,8 +762,8 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryGetWorkItems(
 {
     uint64_t perBatch = 0U;
     return batch != 0U && nDim != 0U && mDim != 0U &&
-           Conv3DDxSafeMath::TryMulU64(nDim, mDim, perBatch) &&
-           Conv3DDxSafeMath::TryMulU64(batch, perBatch, workItems) && workItems != 0U;
+           TryMulU64(nDim, mDim, perBatch) &&
+           TryMulU64(batch, perBatch, workItems) && workItems != 0U;
 }
 
 CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDecodeWork(
@@ -717,7 +772,7 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDecodeWork(
     uint64_t workItems = 0U;
     uint64_t perBatch = 0U;
     if (!TryGetWorkItems(batch, nDim, mDim, workItems) || task >= workItems ||
-        !Conv3DDxSafeMath::TryMulU64(nDim, mDim, perBatch)) {
+        !TryMulU64(nDim, mDim, perBatch)) {
         return false;
     }
     const uint64_t batchIndex = task / perBatch;
@@ -727,10 +782,10 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryDecodeWork(
     uint64_t encoded = 0U;
     uint64_t term = 0U;
     if (batchIndex >= batch || nIndex >= nDim || mIndex >= mDim ||
-        !Conv3DDxSafeMath::TryMulU64(batchIndex, perBatch, encoded) ||
-        !Conv3DDxSafeMath::TryMulU64(nIndex, mDim, term) ||
-        !Conv3DDxSafeMath::TryAddU64(encoded, term, encoded) ||
-        !Conv3DDxSafeMath::TryAddU64(encoded, mIndex, encoded) || encoded != task ||
+        !TryMulU64(batchIndex, perBatch, encoded) ||
+        !TryMulU64(nIndex, mDim, term) ||
+        !TryAddU64(encoded, term, encoded) ||
+        !TryAddU64(encoded, mIndex, encoded) || encoded != task ||
         batchIndex > kUint32Max || nIndex > kUint32Max || mIndex > kUint32Max) {
         return false;
     }
@@ -747,15 +802,15 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryGetRounds(
     }
     const uint64_t base = workItems / coreNum;
     const uint64_t tail = workItems % coreNum;
-    return Conv3DDxSafeMath::TryAddU64(base, static_cast<uint64_t>(coreIndex < tail), rounds);
+    return TryAddU64(base, static_cast<uint64_t>(coreIndex < tail), rounds);
 }
 
 CONV3D_POLYPHASE_CONTRACT_INLINE bool TryGatherIndex(
     uint64_t lane, uint64_t stride, uint64_t m, uint64_t& index)
 {
     uint64_t laneStride = 0U;
-    return Conv3DDxSafeMath::TryMulU64(lane, stride, laneStride) &&
-           Conv3DDxSafeMath::TryMulU64(laneStride, m, index);
+    return TryMulU64(lane, stride, laneStride) &&
+           TryMulU64(laneStride, m, index);
 }
 
 CONV3D_POLYPHASE_CONTRACT_INLINE bool TryKSegmentTail(
@@ -763,8 +818,8 @@ CONV3D_POLYPHASE_CONTRACT_INLINE bool TryKSegmentTail(
 {
     uint64_t completedSegments = 0U;
     return baseK != 0U && kSegment != 0U &&
-           Conv3DDxSafeMath::TryMulU64(kSegment - 1U, baseK, completedSegments) &&
-           Conv3DDxSafeMath::TrySubU64(kCompact, completedSegments, tail) && tail != 0U && tail <= baseK;
+           TryMulU64(kSegment - 1U, baseK, completedSegments) &&
+           TrySubU64(kCompact, completedSegments, tail) && tail != 0U && tail <= baseK;
 }
 
 static constexpr uint64_t EncodeTilingKey(uint8_t loadB2, uint8_t kernelSplit, uint8_t groupMode,
