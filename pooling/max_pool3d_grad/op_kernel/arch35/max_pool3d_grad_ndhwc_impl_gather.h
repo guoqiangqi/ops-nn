@@ -118,11 +118,13 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     int64_t dhwc = dArgmaxActual_ * hwc;
     int64_t ndhwc = nOutputActual_ * dhwc;
 
-    if (vlT2 >= DOUBLE_HEAD * ndhwc) {
+    // 降级条件: 按内层维度是否可容纳判断(部分填充由各级内部批循环 hBatch/dBatch/ncBatch 处理),
+    // 对齐 pool_3d_common 满配口径; 原条件(2×总量)使 n=1 时 MultiDep/MultiRow 不可达
+    if (dhwc <= vlT2) {
         MultiNcGather(xAddr, argmaxAddr, 0, 0, 0, 0);
-    } else if (vlT2 >= DOUBLE_HEAD * dhwc) {
+    } else if (hwc <= vlT2) {
         MultiDepGather(xAddr, argmaxAddr, 0, 0, 0, 0);
-    } else if (vlT2 >= DOUBLE_HEAD * hwc) {
+    } else if (wc <= vlT2) {
         MultiRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
     } else {
         SingleRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
