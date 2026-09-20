@@ -116,6 +116,7 @@ public:
     int64_t fmap_c1 = static_cast<int64_t>(-1);
     bool is_ascend_c = false;
     bool is_regbase = false;
+    size_t sys_workspace_size = 0;
     platform_ascendc::SocVersion platform_soc_version;
 };
 

@@ -56,7 +56,6 @@ constexpr size_t COMPATIABLE_PAD_DIM = 6;
 constexpr size_t LEN1 = 1;
 constexpr size_t LEN3 = 3;
 
-constexpr int64_t WORK_SPACE_SIZE = 16777216;
 constexpr int64_t CORE_SYNC_SPACE_SIZE = 2048;
 constexpr uint32_t RESERVED_UB_SIZE = 10U * 1024U;
 constexpr uint32_t INDEX_BUF_SIZE = 9U * 1024U;
@@ -142,6 +141,7 @@ struct TilingParams {
     uint64_t blockTail = 0;
     uint64_t totalIdx = 0;
     uint64_t coreNums = 0;
+    size_t sysWorkspaceSize = 0;
 
     platform_ascendc::SocVersion socVersion;
 };
@@ -533,8 +533,9 @@ static ge::graphStatus KernelTiling(gert::TilingContext* context, TilingParams& 
     }
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = params.atomicAddNum == 0UL ? static_cast<size_t>(WORK_SPACE_SIZE) :
-                                                       static_cast<size_t>(WORK_SPACE_SIZE + CORE_SYNC_SPACE_SIZE);
+    currentWorkspace[0] = params.atomicAddNum == 0UL ?
+                              static_cast<size_t>(params.sysWorkspaceSize) :
+                              static_cast<size_t>(params.sysWorkspaceSize + CORE_SYNC_SPACE_SIZE);
 
     OP_LOGD(nodeName, "Tiling end.");
 
@@ -660,6 +661,7 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     params.ubSize = compileInfo->ub_size - RESERVED_UB_SIZE - INDEX_BUF_SIZE;
     params.dataTypeKey = dataTypeKey;
     params.socVersion = compileInfo->platform_soc_version;
+    params.sysWorkspaceSize = compileInfo->sys_workspace_size;
 
     ge::graphStatus tilingStatus = KernelTiling(context, params);
 
@@ -678,6 +680,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->platform_soc_version = ascendcPlatform.GetSocVersion();
     compileInfo->core_num = ascendcPlatform.GetCoreNumAiv();
+    compileInfo->sys_workspace_size = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->core_num <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
