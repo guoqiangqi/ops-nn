@@ -47,7 +47,6 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
 
 private:
-    uint64_t c0Size_{16};
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
     uint64_t alignKValue_{0};

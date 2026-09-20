@@ -2,10 +2,10 @@
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License in the root of the software repository for the full text of the License.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
@@ -50,31 +50,33 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<L0C2OUT_MODEL>;
-    using BlockMmad =
-        Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType,
-                                      LayoutBias>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
+                                                    BiasType, LayoutBias>;
 
     // ND_FIXPIPE_1_2(MIX)场景AIV侧ND epilogue搬出，ON_THE_FLY场景AIC直出GM
-    using BlockEpilogue = AscendC::Std::conditional_t<
-        (L0C2OUT_MODEL == Blaze::Gemm::MatMulL0C2Out::ND_FIXPIPE_1_2),
-        Blaze::Gemm::Block::BlockEpilogueIterbatch<OutType, OutType>, Blaze::Epilogue::Block::BlockEpilogueEmpty>;
+    using BlockEpilogue = AscendC::Std::conditional_t<(L0C2OUT_MODEL == Blaze::Gemm::MatMulL0C2Out::ND_FIXPIPE_1_2),
+                                                      Blaze::Gemm::Block::BlockEpilogueIterbatch<OutType, OutType>,
+                                                      Blaze::Epilogue::Block::BlockEpilogueEmpty>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     using SchedulerParams = typename BlockScheduler::Params;
 
-    SchedulerParams schParams = {tilingData.baseM, tilingData.baseN, tilingData.baseK,
-                                 tilingData.iterBatchL1, tilingData.iterBatchL0, tilingData.innerBatch,
+    SchedulerParams schParams = {tilingData.baseM,
+                                 tilingData.baseN,
+                                 tilingData.baseK,
+                                 tilingData.iterBatchL1,
+                                 tilingData.iterBatchL0,
                                  static_cast<uint8_t>(tilingData.mmadParam),
                                  static_cast<uint32_t>(tilingData.l2CacheDisable)};
 
-    Params params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
-                     {aGM, bGM, cGM, biasGM, tilingData.m, tilingData.n, tilingData.k,
-                      tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.iterBatchL1,
-                      tilingData.iterBatchL0}, // mmad params
-                     {},                        // epilogue params (set below for MIX mode)
-                     schParams};
+    Params params = {
+        {tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
+        {aGM, bGM, cGM, biasGM, tilingData.m, tilingData.n, tilingData.k, tilingData.baseM, tilingData.baseN,
+         tilingData.baseK, tilingData.iterBatchL1, tilingData.iterBatchL0}, // mmad params
+        {},                                                                 // epilogue params (set below for MIX mode)
+        schParams};
 
     if constexpr (L0C2OUT_MODEL == Blaze::Gemm::MatMulL0C2Out::ND_FIXPIPE_1_2) {
         params.epilogueParams = {cGM};
