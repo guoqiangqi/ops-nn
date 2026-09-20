@@ -21,7 +21,6 @@
 #include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_split_tiling.h"
 #include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
-#include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_asw_cmct_tiling.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
@@ -268,8 +267,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey);
     ASSERT_EQ(tilingContext->GetBlockDim(), param.numBlocks);
 
-    // Directly exercise ASW tiling template (priority 11) which is never selected by the framework
-    // because ASW_CMCT (priority 10) always returns true for valid shapes. This covers ASW-specific
+    // Directly exercise the ASW tiling template (priority 11) to cover ASW-specific
     // methods: DoOpTiling, AnalyseSlidingWinInfo, CalcBasicBlock, CalcTailBasicBlock, CalL1Tiling,
     // SetTilingData, GetTilingKey, etc.
     auto aswTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingASW(tilingContext);
@@ -379,10 +377,6 @@ TEST(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTilingDirect, DirectDoTili
     // Call ASW DoTiling directly (bypass framework template selection which rejects INT4+NZ on this platform)
     auto aswTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingASW(tilingContext);
     ASSERT_EQ(aswTiling.DoTiling(), ge::GRAPH_SUCCESS);
-
-    // Also call ASW_CMCT DoTiling directly to cover 4-bit dtype and NZ tail split branches
-    auto aswCmctTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingAswCmct(tilingContext);
-    ASSERT_EQ(aswCmctTiling.DoTiling(), ge::GRAPH_SUCCESS);
 }
 
 TEST_P(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTiling, generalTest)

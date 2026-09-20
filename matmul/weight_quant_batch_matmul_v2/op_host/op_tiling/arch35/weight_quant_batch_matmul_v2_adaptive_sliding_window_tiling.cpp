@@ -10,7 +10,7 @@
 
 /*!
  * \file weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.cpp
- * \brief tilingData 计算逻辑与 weight_quant_batch_matmul_v2_asw_cmct_tiling.cpp 一致，
+ * \brief ASW（adaptive sliding window）模板 tiling，
  *        输出为平铺的 WeightQuantBatchMatmulV2ASWCustomTilingDataParams（供 ASW kernel 使用）
  */
 

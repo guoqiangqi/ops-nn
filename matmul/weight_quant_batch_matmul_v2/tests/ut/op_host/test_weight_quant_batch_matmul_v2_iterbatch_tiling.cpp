@@ -322,7 +322,7 @@ static WeightQuantBatchMatmulV2TilingTestParam casesParams[] = {
     {"ASW_1_1_1_1_64_64_64_0_0_0_0_0_1_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 16, 310415875UL},
     // transA + enable_uncache to cover flagA transA=true branch in SetDisableL2cache
     {"ASW_1_1_1_1_64_64_64_0_0_0_0_1_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 1, 306221571UL},
-    // n=128 aligned to 128B → triggers rightNotL2Cache in ASW_CMCT SetDisableL2cache
+    // n=128 aligned to 128B → triggers rightNotL2Cache in ASW SetDisableL2cache
     {"ASW_1_1_1_1_128_128_128_0_0_0_0_0_0_0_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 8, 285250051UL},
     {"ASW_1_1_1_1_128_128_128_0_0_0_0_0_0_-1_FLOAT16_INT8_UINT64_FLOAT16_FLOAT16_16_16_0_0_1", 8, 302027267UL},
     // broadcast cases: x batch != weight batch to cover CalL1Tiling/GetBroadCastInfo broadcast branches
