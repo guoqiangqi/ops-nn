@@ -466,12 +466,15 @@ private:
         const int64_t offsets[REPLAY_PLANES] = {layout_.igOff, layout_.jgOff, layout_.fgOff,
             layout_.ogOff, layout_.tanhOff, layout_.initCOff, layout_.initHOff};
         const int32_t slots[LSTM_GATE_NUM] = {OFFSET_I, slotJ_, slotF_, OFFSET_O};
+        // Gate helpers clear comparison tails starting at n. Use the padded UB
+        // row width so that address is 32B aligned; only hidden_ lanes reach GM.
+        const uint32_t gateElements = haF_;
         for (int32_t step = 0; step < timeStep_; ++step) {
             const int32_t actT = backward_ ? timeStep_ - 1 - step : step;
             for (int32_t b = 0; b < bCur_; ++b) {
                 for (int32_t gate = 0; gate < static_cast<int32_t>(LSTM_GATE_NUM); ++gate) {
                     auto dst = UbTensor<float>(offsets[gate]);
-                    AscendC::Duplicate(dst, 0.0f, hidden_);
+                    AscendC::Duplicate(dst, 0.0f, gateElements);
                     // The two original biases are widened separately. Fused [4H]
                     // bias callers remain supported without changing their ABI.
                     for (int32_t part = 0; part < biasComponents_; ++part) {
@@ -490,7 +493,7 @@ private:
                     UbTensor<float>(layout_.replayScratchOff),
                     UbTensor<float>(layout_.replayScratchOff + layout_.replayPitch),
                     UbTensor<float>(layout_.replayScratchOff + 2 * layout_.replayPitch),
-                    UbTensor<uint8_t>(layout_.replayMaskOff), hidden_);
+                    UbTensor<uint8_t>(layout_.replayMaskOff), gateElements);
                 PipeSync<AscendC::HardEvent::V_MTE3>();
                 AscendC::DataCopyExtParams p{1, static_cast<uint32_t>(hidden_ * sizeof(float)), 0, 0, 0};
                 for (int32_t plane = 0; plane < REPLAY_PLANES; ++plane) {
