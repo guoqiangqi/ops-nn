@@ -424,9 +424,8 @@ __aicore__ inline void L2NormalizeGroupKernel<DType>::Phase2Process()
                 Base::postReduceResult_.template Get<float>().GetPhyAddr());
             const uint16_t repeatTime = static_cast<uint16_t>(
                 CeilDivU32(static_cast<uint32_t>(aLenUb), static_cast<uint32_t>(REP_F32_U16)));
-            constexpr bool kFp16Prec = !AscendC::IsSameType<DType, float>::value;
-            asc_vf_call<PostElewiseVfImpl<kFp16Prec>>(rootPtr, denomPtr, static_cast<uint32_t>(aLenUb), Base::td_->eps,
-                                                      repeatTime);
+            asc_vf_call<PostElewiseVfImpl>(rootPtr, denomPtr, static_cast<uint32_t>(aLenUb), Base::td_->eps,
+                                           repeatTime);
         }
 
         // 2d) S2d: denom 中转写 workspace denom 区本核槽位（denom 区起点 = rGroupCnt × aTotal）：

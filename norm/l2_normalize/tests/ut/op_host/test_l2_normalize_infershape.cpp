@@ -81,3 +81,24 @@ TEST(L2NormalizeInferShape, RejectsScalarAndRankAboveEight)
     gert::Shape rankNineOutput = {};
     EXPECT_EQ(RunInferShape(rankNineShape, rankNineOutput), ge::GRAPH_FAILED);
 }
+
+// FR-P1-011：零元素张量在 GE 动态图下以未知秩 desc（GE_UNKNOWN_RANK，dims={-2}）到达
+// 推导（L0_empty_027/034：data_shape=(0,)/(0,0)、desc/ori_shape=[-2]）；未知秩须无条件
+// 透传（不逐维校验），已知秩零元素 shape 同样恒等复制。
+TEST(L2NormalizeInferShape, PassesUnknownRankZeroElementTensor)
+{
+    gert::Shape unknownRankZeroElemShape = {-2};
+    gert::Shape unknownRankZeroElemOutput = {};
+    ASSERT_EQ(RunInferShape(unknownRankZeroElemShape, unknownRankZeroElemOutput), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(unknownRankZeroElemOutput), (std::vector<int64_t>{-2}));
+
+    gert::Shape zeroElemShape = {0};
+    gert::Shape zeroElemOutput = {};
+    ASSERT_EQ(RunInferShape(zeroElemShape, zeroElemOutput), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(zeroElemOutput), (std::vector<int64_t>{0}));
+
+    gert::Shape zeroElemRankTwoShape = {0, 0};
+    gert::Shape zeroElemRankTwoOutput = {};
+    ASSERT_EQ(RunInferShape(zeroElemRankTwoShape, zeroElemRankTwoOutput), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(zeroElemRankTwoOutput), (std::vector<int64_t>{0, 0}));
+}

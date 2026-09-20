@@ -81,6 +81,11 @@ namespace ops {
 
 // ---------------------------------------------------------------------------
 // V1 图编译期推导（ge::Operator 旧式签名，ge::Operator& 入参）：
+//   0. 未知秩（rank=-2）：GE 未知秩在 ge::Shape 中存为 dims={-2} 且
+//      GetDimNum()==0（与真标量取值相同，须以 GetDims() 区分，见 graph/tensor.h
+//      ge::Shape 注释）；零元素张量在动态图下即以该形态到达（FR-P1-011
+//      L0_empty_027/034：desc/ori_shape=[-2]）。未知秩跳过步骤 1/2 的维数校验，
+//      y 恒等复制未知秩；dtype/format 契约校验与维数无关，保留。
 //   1. rank-0 标量拒绝（契约 rank 1–8；rank-0 无合法 axis）；
 //   2. 声明输出 shape 一致性（y.shape = x.shape；未知维/未声明跳过）；
 //   3. 声明输出 dtype 一致性（y.dtype = x.dtype；DT_UNDEFINED 跳过）；
@@ -93,19 +98,24 @@ static ge::graphStatus L2NormalizeGraphInferFunc(ge::Operator& op)
     const ge::Shape xShape = xDesc.GetShape();
     const ge::DataType xDtype = xDesc.GetDataType();
 
-    // 1. rank-0 标量拒绝（契约 rank 1–8；GE 图管线会把 rank-0 规整为 (1) 后才到
-    //    tiling，故该门禁须在推导期拦截）
-    if (xShape.GetDimNum() == 0U || xShape.GetDimNum() > MAX_INPUT_RANK) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM("L2Normalize", "rank", std::to_string(xShape.GetDimNum()).c_str(), "[1, 8]");
-        return ge::GRAPH_FAILED;
-    }
-
     ge::TensorDesc yDesc = op.GetOutputDescByName("y");
     const ge::Shape yShape = yDesc.GetShape();
     const ge::DataType yDtype = yDesc.GetDataType();
 
-    // 2. 声明输出 shape 一致性（host 侧硬门禁；缺省会落设备写坏 out 缓冲）
-    if (yShape.GetDimNum() != 0U && !DeclaredShapeCompatible(yShape, xShape)) {
+    // 未知秩标记（GE_UNKNOWN_RANK）：步骤 1/2 的维数相关校验对 rank=-2 无意义，整体跳过
+    const bool isUnknownRank = (xShape.GetDims() == ge::UNKNOWN_RANK);
+
+    // 1. rank-0 标量拒绝（契约 rank 1–8；GE 图管线会把 rank-0 规整为 (1) 后才到
+    //    tiling，故该门禁须在推导期拦截）。标量判定按 ge::Shape 官方推荐
+    //    GetDims().empty()（GetDimNum()==0 与未知秩取值冲突，见步骤 0）。
+    if (!isUnknownRank && (xShape.GetDims().empty() || xShape.GetDimNum() > MAX_INPUT_RANK)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM("L2Normalize", "rank", std::to_string(xShape.GetDimNum()).c_str(), "[1, 8]");
+        return ge::GRAPH_FAILED;
+    }
+
+    // 2. 声明输出 shape 一致性（host 侧硬门禁；缺省会落设备写坏 out 缓冲）；
+    //    未知秩无维可校，跳过（y 由步骤 5 恒等复制未知秩）
+    if (!isUnknownRank && yShape.GetDimNum() != 0U && !DeclaredShapeCompatible(yShape, xShape)) {
         OP_LOGE_FOR_INVALID_SHAPE("L2Normalize", "y", ShapeToString(yShape).c_str(), ShapeToString(xShape).c_str());
         return ge::GRAPH_FAILED;
     }

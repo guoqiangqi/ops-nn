@@ -70,10 +70,14 @@ constexpr AscendC::Reg::CastTrait CAST_TRAIT_FROM_FP32_FP16{
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
 
-// fp16 路径高精度模式（设计文档 §7「精度处理」认可的备选：ST 实测超差时切 0-ULP，不换数据流）：
-//   Div/Sqrt 默认 INTRINSIC 非 IEEE 正确舍入（最大 1 ULP），在 fp16 subnormal 输出区间
-//   （|y| < 6.1e-5）1 ULP 位差即被 stat_rel_err mare 放大成超差；切 PRECISION_0ULP_FTZ_FALSE
-//   （IEEE 754 正确舍入，与 golden numpy fp32 div/sqrt 逐位一致）。
+// 高精度模式（设计文档 §7「精度处理」认可的备选：ST 实测超差时切 0-ULP，不换数据流）：
+//   Sqrt 恒 0-ULP FTZ_FALSE（fp16/fp32 同）：默认 INTRINSIC Sqrt 对 subnormal 输入 FTZ
+//   刷 0，eps<=0 且 x² 落 fp32 subnormal 窗口（|x|<1.08e-19）时 denom 被刷成 0 →
+//   y=±inf，与 golden（numpy IEEE 保留 subnormal）NaN/Inf mismatch（FR-P1-001 L1_094）。
+//   Div 仅 fp16 路径切 0-ULP：默认 Div 对 subnormal 输出 FTZ + 最大 1 ULP，fp16
+//   subnormal 输出区间（|y| < 6.1e-5）1 ULP 位差即被 stat_rel_err mare 放大成超差；
+//   fp32 subnormal 输出（|y| < 1.18e-38）恒小于用例 absolute_precision（1e-8）被
+//   绝对容差吸收，默认 Div 足够。
 constexpr AscendC::Reg::DivSpecificMode DIV_MODE_0ULP{AscendC::Reg::MaskMergeMode::ZEROING, true,
                                                       AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 constexpr AscendC::Reg::SqrtSpecificMode SQRT_MODE_0ULP{AscendC::Reg::MaskMergeMode::ZEROING, true,
@@ -328,8 +332,7 @@ __simd_vf__ inline void FinalizeSumVfImpl(__ubuf__ float* sPtr, __ubuf__ float* 
 }
 
 // S6+S7 PostElewise：Maxs(eps) + Sqrt 同一 VF（全 fp32 域；eps 钳在平方和上，§9.6）
-// HiPrec：fp16 路径切 0-ULP Sqrt（IEEE 正确舍入，见 DIV_MODE_0ULP 注释）。
-template <bool HiPrecSqrt>
+// Sqrt 恒 0-ULP FTZ_FALSE（IEEE 正确舍入，subnormal 输入不刷零，见 SQRT_MODE_0ULP 注释）。
 __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ float* denomPtr, uint32_t laneN, float eps,
                                           uint16_t repeatTime)
 {
@@ -345,11 +348,7 @@ __simd_vf__ inline void PostElewiseVfImpl(__ubuf__ float* rootPtr, __ubuf__ floa
         // eps may be zero or negative per the public contract. Since s is a square sum, max(s, eps) remains
         // nonnegative (apart from IEEE NaN propagation); an all-zero slice with eps <= 0 intentionally yields
         // a zero denominator, matching canndev semantics.
-        if constexpr (HiPrecSqrt) {
-            AscendC::Reg::Sqrt<float, &SQRT_MODE_0ULP>(f32Reg, f32Reg, mask); // denom = sqrt(s_clamped)
-        } else {
-            AscendC::Reg::Sqrt(f32Reg, f32Reg, mask); // denom = sqrt(s_clamped)
-        }
+        AscendC::Reg::Sqrt<float, &SQRT_MODE_0ULP>(f32Reg, f32Reg, mask); // denom = sqrt(s_clamped)
         AscendC::Reg::StoreAlign(denomPtr + off, f32Reg, mask);
     }
 }
@@ -1015,7 +1014,7 @@ __aicore__ inline void L2NormalizeBaseKernel<DType>::PostElewise()
 
     const uint16_t repeatTime = static_cast<uint16_t>(CeilDivU32(laneN, static_cast<uint32_t>(REP_F32_U16)));
 
-    asc_vf_call<PostElewiseVfImpl<kFp16Prec>>(rootPtr, denomPtr, laneN, td_->eps, repeatTime);
+    asc_vf_call<PostElewiseVfImpl>(rootPtr, denomPtr, laneN, td_->eps, repeatTime);
 }
 
 // ════════════════════════════════════════════════════════════════════════════
