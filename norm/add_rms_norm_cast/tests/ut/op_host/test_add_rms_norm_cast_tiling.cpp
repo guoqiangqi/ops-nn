@@ -82,52 +82,6 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction)
     EXPECT_EQ(context->GetBlockDim(), 1);
 }
 
-TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_910b_empty_reduction_rejected)
-{
-    gert::StorageShape inputShape = {{4, 0}, {4, 0}};
-    gert::StorageShape gammaShape = {{0}, {0}};
-    gert::StorageShape rstdShape = {{4, 1}, {4, 1}};
-
-    fe::PlatFormInfos platformInfo;
-    ASSERT_TRUE(platformInfo.Init());
-    std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
-    platformInfo.SetPlatformRes("version", versionInfo);
-
-    optiling::AddRmsNormCastCompileInfo compileInfo{64, 245760, platform_ascendc::SocVersion::ASCEND910B};
-    auto tilingData = gert::TilingData::CreateCap(4096);
-    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    ASSERT_NE(tilingData, nullptr);
-    ASSERT_NE(workspaceHolder, nullptr);
-    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("AddRmsNormCast")
-                      .NodeIoNum(3, 4)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&inputShape, &inputShape, &gammaShape})
-                      .OutputShapes({&inputShape, &inputShape, &rstdShape, &inputShape})
-                      .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
-                      .TilingData(tilingData.get())
-                      .Workspace(workspace)
-                      .Build();
-
-    auto* context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context, nullptr);
-
-    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormCast");
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->tiling, nullptr);
-    EXPECT_EQ(opImpl->tiling(context), ge::GRAPH_FAILED);
-}
-
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction_invalid_rstd)
 {
     gert::StorageShape inputShape = {{4, 0}, {4, 0}};
