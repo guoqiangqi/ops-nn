@@ -56,6 +56,7 @@ constexpr int64_t GATE_COUNT = 4; // i, j, f, o 四个门
 constexpr int64_t SINGLE_DIRECTION = 1;
 constexpr int64_t BI_DIRECTION = 2;
 constexpr int64_t HC_TENSOR_COUNT = 2; // h和c两个张量
+constexpr int64_t BIAS_COMPONENT_COUNT = 2;
 constexpr int64_t REDUCE_DIM = 1;
 constexpr int64_t CONCAT_DIM_HIDDEN = 2;
 constexpr int64_t CONCAT_DIM_LAYER = 0;
@@ -257,6 +258,20 @@ static const aclTensor* ConcatWeightBackward(const aclTensorList* params, int64_
     return l0op::ConcatD(weightBackwardList, REDUCE_DIM, executor);
 }
 
+static const aclTensor* PrepareBackwardBias(const aclTensor* inputBias, const aclTensor* hiddenBias,
+                                            aclOpExecutor* executor)
+{
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950 ||
+        inputBias->GetDataType() == DataType::DT_FLOAT) {
+        return l0op::Add(inputBias, hiddenBias, executor);
+    }
+    // Preserve the original pair in flat [8H] storage for kernel-private FP32 replay.
+    const aclTensor* components[] = {inputBias, hiddenBias};
+    auto list = executor->AllocTensorList(components, BIAS_COMPONENT_COUNT);
+    CHECK_RET(list != nullptr, nullptr);
+    return l0op::ConcatD(list, DIM_ZERO, executor);
+}
+
 static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* params, bool hasBias, bool bidirectional,
                                                          int64_t paramNumPerLayer, int64_t layerIdx,
                                                          aclOpExecutor* executor)
@@ -281,15 +296,16 @@ static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* pa
     result.emplace_back(weightForward);
 
     if (hasBias && bidirectional) {
-        auto biasForward = l0op::Add((*params)[layerOffset + BIAS_INPUT_INDEX],
+        auto biasForward = PrepareBackwardBias((*params)[layerOffset + BIAS_INPUT_INDEX],
                                      (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
+        CHECK_RET(biasForward != nullptr, nullptrRes);
         result.emplace_back(biasForward);
         // 后向权重
         auto weightBackward = ConcatWeightBackward(params, layerOffset, NUM_WITH_B_AND_BID / BI_DIRECTION, executor);
         CHECK_RET(weightBackward != nullptr, nullptrRes);
         result.emplace_back(weightBackward);
 
-        auto biasBackward = l0op::Add((*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX],
+        auto biasBackward = PrepareBackwardBias((*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX],
                                       (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX],
                                       executor);
         CHECK_RET(biasBackward != nullptr, nullptrRes);
@@ -302,7 +318,7 @@ static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* pa
         result.emplace_back(weightBackward);
         result.emplace_back(emptyTensor);
     } else if (hasBias && !bidirectional) {
-        auto biasForward = l0op::Add((*params)[layerOffset + BIAS_INPUT_INDEX],
+        auto biasForward = PrepareBackwardBias((*params)[layerOffset + BIAS_INPUT_INDEX],
                                      (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
         CHECK_RET(biasForward != nullptr, nullptrRes);
         result.emplace_back(biasForward);

@@ -32,7 +32,8 @@
  * The host picks all four against this file's own layout formula, so the two sides cannot
  * disagree about where anything lives.
  *
- * All floating IO use T. Saved states are widened in UB; every accumulator remains FP32.
+ * All floating IO use T. Narrow saved states are recomputed in private FP32 workspace;
+ * FP32 calls consume their supplied states. Every accumulator remains FP32.
  * Output conversion happens after each output's reduction, not after each partial sum.
  *
  * Every UB row uses a 32B-aligned pitch (hAlignT / hAlignF elements) so all vector
@@ -45,6 +46,7 @@
 
 #include "kernel_operator.h"
 #include "single_layer_lstm_grad_regbase_tiling_data.h"
+#include "../../../single_layer_lstm/op_kernel/arch35/vec_helper.h"
 
 namespace LstmGradRegbase {
 
@@ -119,7 +121,7 @@ class LstmGradRegbaseSmall {
 public:
     __aicore__ inline LstmGradRegbaseSmall() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR w, GM_ADDR initH, GM_ADDR initC, GM_ADDR h, GM_ADDR c, GM_ADDR dy,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR w, GM_ADDR bias, GM_ADDR initH, GM_ADDR initC, GM_ADDR h, GM_ADDR c, GM_ADDR dy,
                                 GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f, GM_ADDR o, GM_ADDR tanhct,
                                 GM_ADDR dw, GM_ADDR db, GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dcPrev,
                                 GM_ADDR workspace, const LstmGradRegbaseSmallTilingData* tiling,
@@ -130,6 +132,7 @@ public:
         inputSize_ = static_cast<int32_t>(tiling->inputSize);
         hidden_ = static_cast<int32_t>(tiling->hiddenSize);
         isBias_ = tiling->isBias != 0;
+        biasComponents_ = static_cast<int32_t>(tiling->biasComponents);
         backward_ = tiling->direction != 0;
         gateOrder_ = static_cast<int32_t>(tiling->gateOrder);
         usedCores_ = static_cast<int32_t>(tiling->usedCores);
@@ -165,6 +168,7 @@ public:
 
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
         wGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(w));
+        biasGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(bias));
         dyGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dy));
         dhGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dh));
         dcGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dc));
@@ -197,6 +201,9 @@ public:
             dwAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
             dbAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) +
                                      static_cast<int64_t>(gates_) * cols_);
+            replayPlaneSize_ = static_cast<int64_t>(timeStep_) * bBlock_ * hidden_;
+            replayGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) +
+                static_cast<int64_t>(gates_) * (cols_ + 1) + blockIdx_ * REPLAY_PLANES * replayPlaneSize_);
         }
     }
 
@@ -230,6 +237,9 @@ public:
         for (int32_t b0 = 0; b0 < batch_; b0 += bBlock_) {
             b0_ = b0;
             bCur_ = ((batch_ - b0) < bBlock_) ? (batch_ - b0) : bBlock_;
+            if constexpr (!std::is_same<T, float>::value) {
+                ReplayForward();
+            }
             StageBatchState();
             Prologue();
             parity_ = 0;
@@ -401,6 +411,126 @@ private:
                              pad);
     }
 
+    // Compute one affine gate row tile using FP32 products/reductions. Only the
+    // input and weight storage are narrow; recurrent h never leaves FP32 here.
+    __aicore__ inline void ReplayDot(int32_t actT, int32_t b, int32_t slot, int64_t gateOff)
+    {
+        for (int32_t source = 0; source < 2; ++source) {
+            const int32_t width = source == 0 ? inputSize_ : hidden_;
+            for (int32_t c0 = 0; c0 < width; c0 += chunkCols_) {
+                const int32_t cw = width - c0 < chunkCols_ ? width - c0 : chunkCols_;
+                int64_t inputOff = layout_.initHOff + (static_cast<int64_t>(b) * haF_ + c0) * sizeof(float);
+                if (source == 0) {
+                    CopyInRowsF32(layout_.xChunkOff, xGm_, 1, cw,
+                        (static_cast<int64_t>(actT) * batch_ + b0_ + b) * inputSize_ + c0, cw);
+                    inputOff = layout_.xChunkOff;
+                }
+                for (int32_t g0 = 0; g0 < hidden_; g0 += gBlock_) {
+                    const int32_t gc = hidden_ - g0 < gBlock_ ? hidden_ - g0 : gBlock_;
+                    PipeSync<AscendC::HardEvent::V_MTE2>();
+                    StageWChunk((source == 0 ? 0 : inputSize_) + c0, cw, slot * hidden_ + g0, gc);
+                    PipeSync<AscendC::HardEvent::MTE2_V>();
+                    auto* weights = UbPtr<T>(layout_.wChunkOff);
+                    auto* input = UbPtr<float>(inputOff);
+                    auto* gate = UbPtr<float>(gateOff);
+                    const uint32_t weightPitch = AlignUpI64(cw * sizeof(T), UB_BLOCK_BYTES) / sizeof(T);
+                    const uint16_t rows = static_cast<uint16_t>(gc);
+                    const uint32_t columns = cw;
+                    const uint32_t gateStart = g0;
+                    __VEC_SCOPE__ {
+                        Micro::MaskReg one = Micro::CreateMask<float, Micro::MaskPattern::VL1>();
+                        uint32_t count = columns;
+                        Micro::MaskReg mask = Micro::UpdateMask<float>(count);
+                        Micro::RegTensor<float> x, w, product, partial, sum;
+                        Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(x, input);
+                        for (uint16_t g = 0; g < rows; ++g) {
+                            LoadF32<T>(weights, w, mask, g * weightPitch);
+                            Micro::Mul(product, x, w, mask);
+                            Micro::ReduceSum(partial, product, mask);
+                            Micro::DataCopy<float, Micro::LoadDist::DIST_BRC_B32>(sum, gate + gateStart + g);
+                            Micro::Add(sum, sum, partial, one);
+                            Micro::DataCopy<float, Micro::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                                gate + gateStart + g, sum, one);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void ReplayForward()
+    {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        CopyInRowsF32(layout_.initHOff, initHGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
+        CopyInRowsF32(layout_.initCOff, initCGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
+        const int64_t offsets[REPLAY_PLANES] = {layout_.igOff, layout_.jgOff, layout_.fgOff,
+            layout_.ogOff, layout_.tanhOff, layout_.initCOff, layout_.initHOff};
+        const int32_t slots[LSTM_GATE_NUM] = {OFFSET_I, slotJ_, slotF_, OFFSET_O};
+        for (int32_t step = 0; step < timeStep_; ++step) {
+            const int32_t actT = backward_ ? timeStep_ - 1 - step : step;
+            for (int32_t b = 0; b < bCur_; ++b) {
+                for (int32_t gate = 0; gate < static_cast<int32_t>(LSTM_GATE_NUM); ++gate) {
+                    auto dst = UbTensor<float>(offsets[gate]);
+                    AscendC::Duplicate(dst, 0.0f, hidden_);
+                    // The two original biases are widened separately. Fused [4H]
+                    // bias callers remain supported without changing their ABI.
+                    for (int32_t part = 0; part < biasComponents_; ++part) {
+                        CopyInRowsF32(layout_.dbStageOff, biasGm_, 1, hidden_,
+                            static_cast<int64_t>(part) * gates_ + slots[gate] * hidden_, hidden_);
+                        AscendC::Add(dst, dst, UbTensor<float>(layout_.dbStageOff), hidden_);
+                    }
+                    ReplayDot(actT, b, slots[gate], offsets[gate]);
+                }
+                const int64_t stateOff = static_cast<int64_t>(b) * haF_ * sizeof(float);
+                SingleLayerLstmVec::SingleLayerLstmGates(
+                    UbTensor<float>(layout_.igOff), UbTensor<float>(layout_.fgOff),
+                    UbTensor<float>(layout_.jgOff), UbTensor<float>(layout_.ogOff),
+                    UbTensor<float>(layout_.initCOff + stateOff),
+                    UbTensor<float>(layout_.initHOff + stateOff), UbTensor<float>(layout_.tanhOff),
+                    UbTensor<float>(layout_.replayScratchOff),
+                    UbTensor<float>(layout_.replayScratchOff + layout_.replayPitch),
+                    UbTensor<float>(layout_.replayScratchOff + 2 * layout_.replayPitch),
+                    UbTensor<uint8_t>(layout_.replayMaskOff), hidden_);
+                PipeSync<AscendC::HardEvent::V_MTE3>();
+                AscendC::DataCopyExtParams p{1, static_cast<uint32_t>(hidden_ * sizeof(float)), 0, 0, 0};
+                for (int32_t plane = 0; plane < REPLAY_PLANES; ++plane) {
+                    const int64_t src = offsets[plane] + (plane >= 5 ? stateOff : 0);
+                    const int64_t dst = plane * replayPlaneSize_ +
+                        (static_cast<int64_t>(actT) * bBlock_ + b) * hidden_;
+                    AscendC::DataCopyPad(replayGm_[dst], UbTensor<float>(src), p);
+                }
+                // A following batch row reuses gate UB; a following time step
+                // reads the updated recurrent state. Order both against DMA.
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        }
+    }
+
+    __aicore__ inline void StageReplayBlock()
+    {
+        AscendC::PipeBarrier<PIPE_ALL>();
+        CopyInBlockPlane(layout_.dyOff, dyGm_, hidden_, blkA0_);
+        const int64_t offsets[REPLAY_PLANES] = {layout_.igOff, layout_.jgOff, layout_.fgOff,
+            layout_.ogOff, layout_.tanhOff, layout_.cOff, layout_.hOff};
+        for (int32_t plane = 0; plane < REPLAY_PLANES; ++plane) {
+            for (int32_t t = 0; t < blkSteps_; ++t) {
+                CopyInRows(offsets[plane] + static_cast<int64_t>(t) * bCur_ * haF_ * sizeof(float),
+                    replayGm_, bCur_, hidden_, plane * replayPlaneSize_ / hidden_ +
+                    static_cast<int64_t>(blkA0_ + t) * bBlock_);
+            }
+        }
+        if (blkLt0_ == 0) {
+            CopyInRowsF32(layout_.initHOff, initHGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
+            CopyInRowsF32(layout_.initCOff, initCGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
+        } else {
+            const int32_t outsideT = backward_ ? blkA0_ + blkSteps_ : blkA0_ - 1;
+            const int64_t row = static_cast<int64_t>(outsideT) * bBlock_;
+            CopyInRows(layout_.initHOff, replayGm_, bCur_, hidden_, 6 * replayPlaneSize_ / hidden_ + row);
+            CopyInRows(layout_.initCOff, replayGm_, bCur_, hidden_, 5 * replayPlaneSize_ / hidden_ + row);
+        }
+        PipeSync<AscendC::HardEvent::MTE2_V>();
+    }
+
     /* Staged per time block: the eight planes for this block's rows, plus the ONE state that sits
      * just outside it.
      *
@@ -410,6 +540,10 @@ private:
      * `useInit` arm and ProcessTail's `useInitH` arm already mean "reach outside". */
     __aicore__ inline void StageBlock()
     {
+        if constexpr (!std::is_same<T, float>::value) {
+            StageReplayBlock();
+            return;
+        }
         /* WAIT FOR THE PREVIOUS BLOCK TO STOP READING THESE REGIONS BEFORE OVERWRITING THEM.
          *
          * Every plane below is re-staged per block into the same UB address, and the previous
@@ -1411,6 +1545,9 @@ private:
     }
 
 private:
+    static constexpr int64_t REPLAY_PLANES = 7;
+    int32_t biasComponents_{0};
+    int64_t replayPlaneSize_{0};
     int32_t timeStep_{0};
     int32_t batch_{0};
     int32_t inputSize_{0};
@@ -1452,8 +1589,10 @@ private:
     __local_mem__ uint8_t* ubBase_{nullptr};
 
     AscendC::GlobalTensor<T> wGm_, dhGm_, dcGm_;
+    AscendC::GlobalTensor<T> biasGm_;
+    AscendC::GlobalTensor<float> replayGm_;
     AscendC::GlobalTensor<T> xGm_, dyGm_;
-    // Saved states arrive at T and are widened only in UB.
+    // Public states retain T; narrow recurrence replay does not read rounded histories.
     AscendC::GlobalTensor<T> initHGm_, initCGm_, hGm_, cGm_;
     AscendC::GlobalTensor<T> iGm_, jGm_, fGm_, oGm_, tanhGm_;
     AscendC::GlobalTensor<T> dwGm_, dbGm_, dhPrevGm_, dcPrevGm_;

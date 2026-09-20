@@ -54,7 +54,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
         TPipe pipeSmall;
         // Floating IO share DTYPE_W; accumulation and UB staging use FP32.
         LstmGradRegbase::LstmGradRegbaseSmall<DTYPE_W> op;
-        op.Init(x, w, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db, dx, dh_prev, dc_prev,
+        op.Init(x, w, b, init_h, init_c, h, c, dy, dh, dc, i, j, f, o, tanhct, dw, db, dx, dh_prev, dc_prev,
                 userWorkspace, &tilingDataSmall, &pipeSmall);
         op.Process();
         return;

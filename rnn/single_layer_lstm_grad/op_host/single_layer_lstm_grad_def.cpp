@@ -32,6 +32,8 @@ OpAICoreConfig GetAscend950Config()
         .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
         .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
         .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+    // Narrow Ascend950: [4H] fused bias or [8H] original input/recurrent pair.
+    // The kernel forms the pair's sum in private FP32 storage; db is always [4H].
     config.Input("b")
         .ParamType(OPTIONAL)
         .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
