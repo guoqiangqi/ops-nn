@@ -128,7 +128,7 @@ struct LstmGradRegbaseSmallUbLayout {
     int64_t dbStageOff;
     int64_t smallStageOff; // 2*B rows of pitch hAlignT, dtype T (dh_prev | dc_prev)
     int64_t totalBytes;
-    int64_t replayScratchOff; // three padded FP32 activation temporaries, narrow path only
+    int64_t replayScratchOff; // aliases dgate before backward; three padded FP32 temporaries
     int64_t replayMaskOff;
     int64_t replayPitch;
 
@@ -184,7 +184,14 @@ struct LstmGradRegbaseSmallUbLayout {
         dc0Off = off;
         off += resB;
         dgateOff = off;
-        off += AlignUpI64(rows * GATE_NUM * hAlignF * FP32_BYTES, REGION_ALIGN);
+        replayPitch = AlignUpI64(hidden * FP32_BYTES, TAIL_PAD_BYTES);
+        replayScratchOff = dgateOff;
+        replayMaskOff = replayScratchOff + 3 * replayPitch;
+        const int64_t replayBytes = 3 * replayPitch + AlignUpI64(replayPitch / FP32_BYTES, REGION_ALIGN);
+        const int64_t dgateBytes = AlignUpI64(rows * GATE_NUM * hAlignF * FP32_BYTES, REGION_ALIGN);
+        // Replay finishes before ProcessChain produces dgate. Sharing storage
+        // avoids adding three H-wide planes to the large-hidden UB budget.
+        off += (dtypeSize != FP32_BYTES && replayBytes > dgateBytes) ? replayBytes : dgateBytes;
         dhCurOff = off;
         off += AlignUpI64(PING_PONG_NUM * batch * hAlignF * FP32_BYTES, REGION_ALIGN);
         dcCurOff = off;
@@ -227,15 +234,6 @@ struct LstmGradRegbaseSmallUbLayout {
         off += AlignUpI64(GATE_NUM * hAlignF * FP32_BYTES, REGION_ALIGN);
         smallStageOff = off;
         off += AlignUpI64(PREV_STATE_NUM * batch * hAlignT * dtypeSize, REGION_ALIGN);
-        replayPitch = AlignUpI64(hidden * FP32_BYTES, TAIL_PAD_BYTES);
-        replayScratchOff = off;
-        if (dtypeSize != FP32_BYTES) {
-            off += 3 * replayPitch;
-        }
-        replayMaskOff = off;
-        if (dtypeSize != FP32_BYTES) {
-            off += AlignUpI64(replayPitch / FP32_BYTES, REGION_ALIGN);
-        }
         off += TAIL_PAD_BYTES; // full-VL vector loads may read up to VL-1 elements past a region
         totalBytes = off;
     }
