@@ -30,6 +30,16 @@ constexpr uint64_t MAX_REDUCED_STEP_K = 8UL;
 // Keep A full-load if repeated A reads exceed this share of estimated non-full-load A/B traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
+uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
+{
+    if (tailTile <= 1UL) {
+        return baseSize;
+    }
+    // A single-window tail split can be represented as a smaller aligned base block.
+    uint64_t splitBase = ops::CeilDiv(std::min(axisSize, baseSize), tailTile);
+    return ops::CeilAlign(splitBase, alignSize);
+}
+
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
                                                static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
@@ -632,6 +642,57 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::AnalyseFullLoadInfo()
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();
     UpdateBFullLoadStatus();
+}
+
+void AdaptiveSlidingWindowCubeBasicAPITiling::CalcTailRoundBasicBlockSplit()
+{
+    if (!adaptiveWin_.useTailWinLogic) {
+        return;
+    }
+    if (isAFullLoad_) {
+        CalcTailBasicBlockAfullLoad();
+    } else if (isBFullLoad_) {
+        CalcTailBasicBlockBfullLoad();
+    } else if (compileInfo_.supportMmadS8S4) {
+        CalcTailBasicBlock4MmadS8S4();
+    } else {
+        CalcTailBasicBlock();
+    }
+    NormalizeSingleRoundTailSplitBasicBlock();
+}
+
+void AdaptiveSlidingWindowCubeBasicAPITiling::NormalizeSingleRoundTailSplitBasicBlock()
+{
+    // MMAD S8S4 keeps its dedicated tail-split geometry; this normalization is for pure Cube tiling only.
+    if (compileInfo_.supportMmadS8S4 || adaptiveWin_.totalWinCnt != 1UL || adaptiveWin_.tailWinBlockCnt == 0UL ||
+        (adaptiveWin_.mTailTile == 1UL && adaptiveWin_.nTailTile == 1UL)) {
+        return;
+    }
+
+    const uint64_t baseMAlignSize = inputParams_.transA ?
+                                        GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype) :
+                                        qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t baseNAlignSize = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    const uint64_t newBaseM = GetSingleRoundTailSplitBase(inputParams_.mSize, adaptiveWin_.baseM,
+                                                          adaptiveWin_.mTailTile, baseMAlignSize);
+    const uint64_t newBaseN = GetSingleRoundTailSplitBase(inputParams_.nSize, adaptiveWin_.baseN,
+                                                          adaptiveWin_.nTailTile, baseNAlignSize);
+    if (newBaseM == 0UL || newBaseN == 0UL || newBaseM > adaptiveWin_.baseM || newBaseN > adaptiveWin_.baseN) {
+        return;
+    }
+
+    const bool isBaseUpdated = newBaseM != adaptiveWin_.baseM || newBaseN != adaptiveWin_.baseN;
+    if (!isBaseUpdated) {
+        return;
+    }
+    adaptiveWin_.baseM = newBaseM;
+    adaptiveWin_.baseN = newBaseN;
+    adaptiveWin_.mTailTile = 1UL;
+    adaptiveWin_.nTailTile = 1UL;
+    LoadBalanceDataReset();
+    // Recompute window counters after replacing split tiles with a smaller real base block.
+    CalcBlockWindowInfo();
+    OptimizeEdgeBasicBlock();
 }
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
