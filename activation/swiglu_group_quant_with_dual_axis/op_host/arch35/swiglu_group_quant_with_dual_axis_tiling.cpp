@@ -19,17 +19,14 @@
 #include <limits>
 #include <graph/utils/type_utils.h>
 #include "util/shape_util.h"
+#include "swiglu_group_quant_mx_tiling.h"
 #include "swiglu_group_quant_with_dual_axis_tiling.h"
 
 using namespace ge;
 namespace optiling {
 namespace {
 constexpr int64_t BLOCK_SIZE = 32;
-constexpr int64_t PER_MX_FP16 = 32;
 constexpr int64_t MX_SCALE_PAIR = 2;
-constexpr int64_t TILE_ROWS = 64;
-constexpr int64_t TILE_COLS = 128;
-constexpr int64_t WIDE_TILE_COLS = 256;
 constexpr int64_t GROUP_CHUNK = 256;
 constexpr int64_t UB_GUARD_BYTES = 8192;
 constexpr int64_t H_LIMIT = 32;
@@ -61,10 +58,6 @@ int64_t CeilDiv(int64_t x, int64_t y)
     }
     return x;
 }
-
-int64_t RoundUp(int64_t x, int64_t y) { return CeilDiv(x, y) * y; }
-
-int64_t Align32(int64_t bytes) { return RoundUp(bytes, BLOCK_SIZE); }
 
 int64_t ShapeElementNum(const gert::Shape& shape)
 {
@@ -430,10 +423,11 @@ void SwigluGroupQuantWithDualAxisTiling::CalcCoreTiling()
 {
     // group_index partitions route 2 only; the activation and route 1 always consume all T rows,
     // so every core participates in the global 64-row task space.
-    usedCoreNums_ = static_cast<int64_t>(coreNum_);
+    const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
+    usedCoreNums_ = geometry.usedCoreNum;
     rowOfFormerBlock_ = bs_;
     rowOfTailBlock_ = bs_;
-    rowFactor_ = TILE_ROWS;
+    rowFactor_ = SwigluGroupQuantMxTiling::TILE_ROWS;
     rowLoopOfFormerBlock_ = CeilDiv(rowOfFormerBlock_, rowFactor_);
     rowLoopOfTailBlock_ = CeilDiv(rowOfTailBlock_, rowFactor_);
     tailRowFactorOfFormerBlock_ = rowOfFormerBlock_ % rowFactor_ == 0 ? rowFactor_ : rowOfFormerBlock_ % rowFactor_;
@@ -444,9 +438,10 @@ void SwigluGroupQuantWithDualAxisTiling::CalcBlockTiling()
 {
     // The vector helpers intentionally run a full tile; tail lanes are zero padded and
     // only the valid columns are copied out.
-    dFactor_ = splitD_ >= WIDE_TILE_COLS ? WIDE_TILE_COLS : TILE_COLS;
-    dLoop_ = CeilDiv(splitD_, dFactor_);
-    tailDFactor_ = splitD_ % dFactor_ == 0 ? dFactor_ : splitD_ % dFactor_;
+    const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
+    dFactor_ = SwigluGroupQuantMxTiling::TILE_COLS;
+    dLoop_ = geometry.dimNBlockNum;
+    tailDFactor_ = geometry.dimNTail;
 }
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
@@ -454,28 +449,24 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     CalcCoreTiling();
     CalcBlockTiling();
 
-    // A/B keep two slots each. The pre-weight activation stays in the input dtype and feeds both
-    // quantization routes, so no full FP32 U tile is stored unless output_origin is requested.
-    const int64_t inputBytes = 4 * rowFactor_ * dFactor_ * 2;
-    const int64_t uBytes = outputOrigin_ != 0 ? 0 : Align32(rowFactor_ * dFactor_ * 4);
-    // y1 is consumed while route2 runs; y2 keeps two slots so the previous tile's MTE3 overlaps
-    // the next tile's vector work.
-    const int64_t yBytes = (outputOrigin_ != 0 ? 3 : 2) * Align32(rowFactor_ * dFactor_);
-    const int64_t scale1Bytes = CeilDiv(rowFactor_ * ((dFactor_ + PER_MX_FP16 - 1) / PER_MX_FP16 + 1), 64) * 256;
-    const int64_t inv1Bytes = Align32(rowFactor_ * Align32(((dFactor_ + 7) / 8) * 4));
-    const int64_t axis2MaxBytes = Align32(2 * dFactor_ * 4);
-    const int64_t scale2Bytes = (outputOrigin_ != 0 ? 2 : 1) * Align32(2 * dFactor_);
-    const int64_t originBytes = outputOrigin_ != 0 ? Align32(rowFactor_ * dFactor_ * 2) : 0;
-    // Weight stays in its declared dtype in UB and is widened in vector registers.
-    const int64_t weightBytes = hasWeight_ ? Align32(rowFactor_ * 4) : 0;
-    plannedUbBytes_ = inputBytes + uBytes + yBytes + scale1Bytes + inv1Bytes + axis2MaxBytes + scale2Bytes +
-                      originBytes + weightBytes + UB_GUARD_BYTES;
-    if (!hasGroupIndex_ && !hasWeight_ && splitD_ == 512 && bs_ >= 10240 && batchRows_ == bs_) {
-        plannedUbBytes_ += 1536;
-    }
-    if (outputOrigin_ != 0 && !hasGroupIndex_ && !hasWeight_ && (splitD_ == 1024 || splitD_ == 2048) && bs_ >= 40960 && batchRows_ == bs_) {
-        plannedUbBytes_ += splitD_ * 4;
-    }
+    // Keep this calculation in one-to-one correspondence with the shared kernel's InitBuffer calls.
+    constexpr int64_t b16Bytes = 2;
+    constexpr int64_t fp8Bytes = 1;
+    constexpr int64_t doubleBuffer = 2;
+    const int64_t tileElements = rowFactor_ * dFactor_;
+    const int64_t inputBytes = doubleBuffer * tileElements * b16Bytes * 2;
+    const int64_t activationBytes = tileElements * b16Bytes;
+    const int64_t outputDepth = hasWeight_ || outputOrigin_ != 0 ? 1 : doubleBuffer;
+    const int64_t y1Bytes = outputDepth * tileElements * fp8Bytes;
+    const int64_t y2Bytes = outputDepth * tileElements * fp8Bytes;
+    const int64_t scale1Bytes = outputDepth * rowFactor_ * BLOCK_SIZE;
+    const int64_t scale2Bytes = outputDepth * SwigluGroupQuantMxTiling::MX_SCALE2_BUFFER_BYTES;
+    const int64_t reciprocal1Bytes = rowFactor_ * BLOCK_SIZE;
+    const int64_t reciprocal2Bytes = dFactor_ * 2 * b16Bytes;
+    const int64_t weightBytes = hasWeight_ ? rowFactor_ * static_cast<int64_t>(sizeof(float)) : 0;
+    const int64_t originBytes = outputOrigin_ != 0 ? activationBytes : 0;
+    plannedUbBytes_ = inputBytes + activationBytes + y1Bytes + y2Bytes + scale1Bytes + scale2Bytes +
+                      reciprocal1Bytes + reciprocal2Bytes + weightBytes + originBytes + UB_GUARD_BYTES;
     OP_CHECK_IF(plannedUbBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "planned UB bytes should not exceed available UB size, got %ld, %lu.",
                         plannedUbBytes_, ubSize_),
@@ -518,7 +509,7 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     tilingData_.set_dFactor(dFactor_);
     tilingData_.set_tailDFactor(tailDFactor_);
     tilingData_.set_usedCoreCount(usedCoreNums_);
-    tilingData_.set_tileRows(TILE_ROWS);
+    tilingData_.set_tileRows(SwigluGroupQuantMxTiling::TILE_ROWS);
     tilingData_.set_tileCols(dFactor_);
     tilingData_.set_groupChunkSize(GROUP_CHUNK);
     tilingData_.set_ubUserBytes(ubSize_);
