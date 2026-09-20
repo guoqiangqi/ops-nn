@@ -162,10 +162,10 @@ private:
     AscendC::GlobalTensor<T> doutGm_;
     AscendC::GlobalTensor<T> gradientGm_;
 
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueTarget_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDout_;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueue_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueuePredict_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueTarget_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueDout_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufA_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufB_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufC_;
