@@ -243,7 +243,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     /* TF parity: BlockLSTMGrad accepts ANY I and H, but every on-chip NZ tile and
      * every strided UB copy is c0-granular, so the host pads both once (see the
      * forward's tail contract).
-     * ⚠ FP16 RUNS THE COMPUTE IN FP32 (the TF reference keeps the whole backward
+     * FP16 RUNS THE COMPUTE IN FP32 (the TF reference keeps the whole backward
      * chain in fp32 and rounds once per output); the on-chip layout is ALWAYS the
      * float one -- the operand dtype only marks the I/O boundary. */
     const uint32_t dtypeSize = 4;               /* the compute/layout dtype: always fp32 */
@@ -323,7 +323,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     /* RAGGED batch split (regbase arch35-rnn-tiling-strategy §1.1 "host 手算"): each core
      * carries ceil(B/usedCore) rows, blockDim = ceil(B/mBlkFull) exactly covers B (no idle
      * core, only a ragged LAST core). blockDim = min(B, cap) is WRONG -- it OVER-PROVISIONS
-     * cores when B < cap*mBlkFull, leaving idle cores that trap the device (measured). */
+     * cores when B < cap*mBlkFull, leaving idle cores that trap the device. */
     const uint32_t mBlkFull = (B + hangSafeCores - 1) / hangSafeCores;   // ceil(B / cap)
     const uint32_t blockDim = (B + mBlkFull - 1) / mBlkFull;             // ceil(B/mBlkFull), no idle
     /* PAD-TO-DIVISIBLE (regbase example/README.md tail contract: pad-M-up, never read the
@@ -370,7 +370,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->reduceMode = 1;
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
-    /* v1.1 wave fields: defaults for the v1.0 path (the grad kernel does not read
+    /* v1.1 wave fields: defaults for the path (the grad kernel does not read
      * these yet; they exist to keep the struct layout shared with the forward). */
     td->tiledA = 0;
     td->mWaveA = 0;
@@ -387,7 +387,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     /* Workspace, all in PADDED element units. The padded input restages come first,
      * then the phase buffers (same order as before, now padded). */
-    /* v1.5: u64 -- the total crosses 2^32 at B=16384/H=3520 and B=2/H=16384 (see the
+    /* u64 -- the total crosses 2^32 at B=16384/H=3520 and B=2/H=16384 (see the
      * offWPar note); a u32 accumulator silently wrapped the ALLOCATION while the
      * kernel kept the real offsets. */
     uint64_t off = 0;
@@ -425,7 +425,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     td->offHpG = off;       off += (size_t)paddedB * padH;
     td->offWRed = off;      off += (size_t)(padI + padH) * blg::GATES * padH;
 
-    /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which
+    /* fields are u64 now -- the only real bound left is the device HBM, which
      * the runtime reports as an allocation failure, not a silent wrap. */
     const size_t wsFloats = off;
     context->SetBlockDim(td->blockDim);

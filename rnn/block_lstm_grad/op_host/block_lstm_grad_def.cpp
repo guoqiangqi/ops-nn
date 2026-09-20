@@ -12,10 +12,10 @@
  * \file block_lstm_grad_def.cpp
  * \brief Unified TF BlockLSTMGrad (V1+V2) -- OpDef only. fp32, Ascend 950PR.
  *
- *   IN : seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
- *        i, cs, f, o, ci, co, h, cs_grad, h_grad
- *   OUT: x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad, wco_grad, b_grad
- *   ATTR: use_peephole=false, gate_order="ifco"
+ * IN : seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+ * i, cs, f, o, ci, co, h, cs_grad, h_grad
+ * OUT: x_grad, cs_prev_grad, h_prev_grad, w_grad, wci_grad, wcf_grad, wco_grad, b_grad
+ * ATTR: use_peephole=false, gate_order="ifco"
  *
  * InferShape/InferDataType are in block_lstm_grad_infershape.cpp (single registration).
  */

@@ -16,7 +16,7 @@
  * function. A tiling one step too large overflows L0A/L0B/L0C on chip with no error anywhere, so
  * "it looked right" is not an acceptable level of assurance for this arithmetic.
  *
- * ⚠ THE SEARCH IS ORDERED, NOT JOINT, AND THAT IS SOUND ONLY BECAUSE THE PHASES SHARE L1/L0/UB BY
+ * THE SEARCH IS ORDERED, NOT JOINT, AND THAT IS SOUND ONLY BECAUSE THE PHASES SHARE L1/L0/UB BY
  * **MAX** RATHER THAN BY SUM. Shrinking one phase can never make another infeasible, so phase B is
  * fixed first against a minimal phase C and phase C is then searched against the real phase B. The
  * final `Layout` is re-checked as a whole regardless -- the check is cheap and the invariant is not
@@ -41,7 +41,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
                            uint32_t* jChunk, uint32_t c0Step = C0F, uint32_t minM = 1,
                            uint32_t minK = 1, uint32_t mClusIn = 0)
 {
-    *tcX = 0; *iChunk = 0; *tcW = 0; *jChunk = 0;
+    * tcX = 0; *iChunk = 0; *tcW = 0; *jChunk = 0;
     /* RAGGED: B need not divide mBlk -- the last cluster's ragged remainder is clamped
      * in the kernel, so this budget must only refuse genuinely empty / invalid shapes. */
     if (B == 0 || I == 0 || H == 0 || T == 0 || mBlk == 0) {
@@ -52,7 +52,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
     }
 
     /* phase B: (tcX, iChunk), largest first ------------------------------------------------.
-     * ⚠ iChunk must DIVIDE padI. It need not -- a short last chunk is handled -- but the L0B tile is
+     * iChunk must DIVIDE padI. It need not -- a short last chunk is handled -- but the L0B tile is
      */
     bool foundB = false;
     for (uint32_t ic = I; ic >= c0Step && !foundB; ic -= c0Step) {
@@ -69,8 +69,8 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             }
             const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, tc, ic, 1, C0F, mClusIn, 1, 0);
             if (probe.ok) {
-                *tcX = tc;
-                *iChunk = ic;
+                * tcX = tc;
+                * iChunk = ic;
                 foundB = true;
                 break;
             }
@@ -89,8 +89,8 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             }
             const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0);
             if (probe.ok) {
-                *tcW = tc;
-                *jChunk = jc;
+                * tcW = tc;
+                * jChunk = jc;
                 return true;
             }
         }
@@ -107,13 +107,13 @@ inline bool RecurrenceFits(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
     return probe.ok;
 }
 
-/* v1.1: row-chunked large-B support ------------------------------------------------. */
+/* row-chunked large-B support ------------------------------------------------. */
 inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax,
                              uint32_t mBlkFull, uint32_t* mBlkOut, uint32_t* tcX, uint32_t* iChunk,
                              uint32_t* tcW, uint32_t* jChunk, uint32_t c0Step = C0F)
 {
-    /* ⚠ mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the.
-     * ⚠ mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the
+    /* mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the.
+     * mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the
      */
     for (uint32_t m = mBlkFull; m >= 1; --m) {
         if (mBlkFull % m != 0) {
@@ -125,7 +125,7 @@ inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uin
         const uint32_t minK = 1;
         if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM,
                            minK, mBlkFull)) {
-            *mBlkOut = m;
+            * mBlkOut = m;
             return true;
         }
     }
