@@ -105,41 +105,6 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// ASW kernel（手写 mmad）专用的平铺 tiling 结构，仅包含 kernel 使用到的字段
-struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
-    uint32_t mTailTile = 0;
-    uint32_t nTailTile = 0;
-    uint32_t shiftValue = 0;
-    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
-    int32_t usedCoreNum = 0;
-    int32_t M = 0;
-    int32_t N = 0;
-    int32_t Ka = 0;
-    int32_t Kb = 0;
-    int32_t baseM = 0;
-    int32_t baseN = 0;
-    int32_t baseK = 0;
-    int32_t stepKa = 0;
-    int32_t stepKb = 0;
-    int32_t isBias = 0;
-    uint64_t batchC = 0;
-    uint64_t batchA1 = 0;
-    uint64_t batchA2 = 0;
-    uint64_t batchA3 = 0;
-    uint64_t batchA4 = 0;
-    uint64_t batchB1 = 0;
-    uint64_t batchB2 = 0;
-    uint64_t batchB3 = 0;
-    uint64_t batchB4 = 0;
-    uint64_t batchC1 = 0;
-    uint64_t batchC2 = 0;
-    uint64_t batchC3 = 0;
-    uint64_t batchC4 = 0;
-    uint64_t biasWithBatch = 0;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
 // ASW cmct kernel 的基础 tiling 结构
 struct WqbmmV2AswBasicTilingData {
     uint32_t usedCoreNum = 0;
