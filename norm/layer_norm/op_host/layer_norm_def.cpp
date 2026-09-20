@@ -52,7 +52,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("begin_norm_axis").AttrType(OPTIONAL).Int(0);
         this->Attr("begin_params_axis").AttrType(OPTIONAL).Int(0);
-        this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-12);
+        this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-7);
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
