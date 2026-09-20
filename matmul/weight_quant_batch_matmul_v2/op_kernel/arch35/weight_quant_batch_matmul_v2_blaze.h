@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -10,6 +14,7 @@
  */
 #pragma once
 
+#include "weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "blaze/gemm/kernel/kernel_wqmm_mix_antiquant.h"
 #include "blaze/gemm/block/block_scheduler_wqmm.h"
 
@@ -40,22 +45,37 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
                   "Blaze B8 requires antiquant scale/offset type to match X");
     static_assert(!TransA, "Blaze B8 supports only TransA=false");
     static_assert(!IsWeightNz, "Blaze B8 supports only ND weight");
-    static_assert(ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_TENSOR ||
-                      ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_CHANNEL,
-                  "Blaze B8 supports only per-tensor/per-channel antiquantization");
+    static_assert(
+        ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_TENSOR || ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_CHANNEL,
+        "Blaze B8 supports only per-tensor/per-channel antiquantization");
 
-    static constexpr uint32_t UB_MTE2_INNER_SIZE = TemplateCustom == 0 || TemplateCustom == 1 || TemplateCustom == 4 ?
-                                                       512 :
-                                                   TemplateCustom == 2 || TemplateCustom == 6 ? 1024 :
-                                                                                                256;
-    static constexpr uint32_t UB_MTE2_BUF_NUM = TemplateCustom == 0 || TemplateCustom == 2 ||
-                                                        (TemplateCustom == 4 && B8_SUPPORTED) || TemplateCustom == 5 ?
-                                                    2 :
-                                                    4;
-    static_assert(UB_MTE2_BUF_NUM == 2 || UB_MTE2_BUF_NUM == 4, "Blaze B8 requires 2 or 4 UB buffers");
+    static constexpr uint64_t AIV_PER_AIC = 2;
+    static constexpr uint32_t DOUBLE_BUFFER_COUNT = 2;
+    static constexpr uint32_t QUADRUPLE_BUFFER_COUNT = 4;
+    // Physical UB row pitches in bytes for 8-bit weight inputs.
+    static constexpr uint32_t UB_ROW_BYTES_256 = 256;
+    static constexpr uint32_t UB_ROW_BYTES_512 = 512;
+    static constexpr uint32_t UB_ROW_BYTES_1024 = 1024;
 
-    using DispatchPolicy = Blaze::Gemm::MatmulWithWeightAntiquant<
-        2, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, ANTIQUANT_TYPE, HasAntiquantOffset>;
+    static constexpr bool USE_512_BYTE_ROW = TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 ||
+                                             TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_4 ||
+                                             TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT;
+    static constexpr bool USE_1024_BYTE_ROW = TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_1024_BUF_NUM_2 ||
+                                              TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_1024_BUF_NUM_4;
+    static constexpr bool USE_DOUBLE_BUFFER = TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 ||
+                                              TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_1024_BUF_NUM_2 ||
+                                              (TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_DEFAULT &&
+                                               B8_SUPPORTED) ||
+                                              TemplateCustom == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2;
+    static constexpr uint32_t UB_MTE2_INNER_SIZE = USE_512_BYTE_ROW  ? UB_ROW_BYTES_512 :
+                                                   USE_1024_BYTE_ROW ? UB_ROW_BYTES_1024 :
+                                                                       UB_ROW_BYTES_256;
+    static constexpr uint32_t UB_MTE2_BUF_NUM = USE_DOUBLE_BUFFER ? DOUBLE_BUFFER_COUNT : QUADRUPLE_BUFFER_COUNT;
+    static_assert(UB_MTE2_BUF_NUM == DOUBLE_BUFFER_COUNT || UB_MTE2_BUF_NUM == QUADRUPLE_BUFFER_COUNT,
+                  "Blaze B8 requires 2 or 4 UB buffers");
+
+    using DispatchPolicy = Blaze::Gemm::MatmulWithWeightAntiquant<AIV_PER_AIC, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM,
+                                                                  ANTIQUANT_TYPE, HasAntiquantOffset>;
     using ProblemShape = Te::Shape<int64_t, int64_t, int64_t>;
     using LayoutA = Te::NDExtLayoutPtn;
     using LayoutB = AscendC::Std::conditional_t<TransB, Te::NDExtLayoutPtn, Te::DNExtLayoutPtn>;
