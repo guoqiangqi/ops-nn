@@ -21,6 +21,7 @@
 #include "util/shape_util.h"
 #include "swiglu_group_quant_mx_tiling.h"
 #include "swiglu_group_quant_with_dual_axis_tiling.h"
+#include "swiglu_group_quant_with_dual_axis_policy.h"
 
 using namespace ge;
 namespace optiling {
@@ -456,7 +457,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     const int64_t tileElements = rowFactor_ * dFactor_;
     const int64_t inputBytes = doubleBuffer * tileElements * b16Bytes * 2;
     const int64_t activationBytes = tileElements * b16Bytes;
-    const int64_t outputDepth = hasWeight_ || outputOrigin_ != 0 ? 1 : doubleBuffer;
+    const bool shareOrigin = batchRows_ == bs_ &&
+        SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
+    const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : doubleBuffer;
     const int64_t y1Bytes = outputDepth * tileElements * fp8Bytes;
     const int64_t y2Bytes = outputDepth * tileElements * fp8Bytes;
     const int64_t scale1Bytes = outputDepth * rowFactor_ * BLOCK_SIZE;
@@ -464,7 +467,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     const int64_t reciprocal1Bytes = rowFactor_ * BLOCK_SIZE;
     const int64_t reciprocal2Bytes = dFactor_ * 2 * b16Bytes;
     const int64_t weightBytes = hasWeight_ ? rowFactor_ * static_cast<int64_t>(sizeof(float)) : 0;
-    const int64_t originBytes = outputOrigin_ != 0 ? activationBytes : 0;
+    const int64_t originBytes = outputOrigin_ != 0 && !shareOrigin ? activationBytes : 0;
     plannedUbBytes_ = inputBytes + activationBytes + y1Bytes + y2Bytes + scale1Bytes + scale2Bytes +
                       reciprocal1Bytes + reciprocal2Bytes + weightBytes + originBytes + UB_GUARD_BYTES;
     OP_CHECK_IF(plannedUbBytes_ > static_cast<int64_t>(ubSize_),
@@ -481,6 +484,11 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     flags |= hasGroupIndex_ ? V2_HAS_GROUP : 0U;
     flags |= hasClampLimit_ != 0 ? V2_HAS_CLAMP : 0U;
     flags |= outputOrigin_ != 0 ? V2_OUTPUT_ORIGIN : 0U;
+    if (batchRows_ == bs_) {
+        flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? (1U << 4) : 0U;
+        flags |= SwigluDualAxisPolicy::OwnWholeGroups(
+            splitD_, hasWeight_, outputOrigin_ != 0, hasGroupIndex_, g_, usedCoreNums_) ? (1U << 5) : 0U;
+    }
 
     tilingData_.set_version(2);
     tilingData_.set_quantMode(quantMode_);
