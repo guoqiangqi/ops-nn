@@ -21,6 +21,8 @@ struct GradPlanSpy {
 
     size_t calls = 0;
     bool homogeneousInputs = true;
+    int64_t biasElements = 0;
+    int64_t biasGradientElements = 0;
 };
 } // namespace lstm_test
 

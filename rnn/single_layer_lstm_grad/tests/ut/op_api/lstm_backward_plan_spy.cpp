@@ -38,7 +38,12 @@ const std::array<const aclTensor*, 5> LstmBackwardPlanGrad(
     for (const auto* tensor : {x, initH, initC, dy, dh, dc, i, j, f, o, h, c, tanhc}) {
         activeSpy->homogeneousInputs &= tensor != nullptr && tensor->GetDataType() == w->GetDataType();
     }
-    return SingleLayerLstmGrad(x, w, b, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhc,
-                              seqLength, direction, gateOrder, executor);
+    activeSpy->biasElements = b == nullptr ? 0 : b->GetViewShape().GetShapeSize();
+    auto result = SingleLayerLstmGrad(x, w, b, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhc,
+                                    seqLength, direction, gateOrder, executor);
+    if (result[1] != nullptr) {
+        activeSpy->biasGradientElements = result[1]->GetViewShape().GetShapeSize();
+    }
+    return result;
 }
 } // namespace l0op

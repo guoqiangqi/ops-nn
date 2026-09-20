@@ -32,7 +32,8 @@ constexpr int64_t H = 17;
 
 gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1,
                                ge::DataType badDtype = ge::DT_FLOAT16,
-                               bool withSequence = false, bool wrongWeight = false, int64_t inputSize = I)
+                               bool withSequence = false, bool wrongWeight = false, int64_t inputSize = I,
+                               int64_t biasComponents = 1)
 {
     const TensorDesc sequence{{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND};
     const TensorDesc state{{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND};
@@ -62,6 +63,7 @@ gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1,
         inputs[16] = {{{B}, {B}}, ge::DT_INT64, ge::FORMAT_ND};
     }
     std::vector<TensorDesc> outputs = {weight, bias, inputs[0], narrowState, narrowState};
+    inputs[2] = {{{biasComponents * 4 * H}, {biasComponents * 4 * H}}, dtype, ge::FORMAT_ND};
     std::vector<OpAttr> attrs = {
         {"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
         {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>("ifjo")},
@@ -90,7 +92,19 @@ TEST_P(SingleLayerLstmGradRegbaseNarrow, accepts_same_dtype_and_sizes_accumulato
     EXPECT_GT(narrow.blockNum, 0U);
     ASSERT_EQ(narrow.workspaceSizes.size(), 1U);
     ASSERT_EQ(fp32.workspaceSizes.size(), 1U);
-    EXPECT_EQ(narrow.workspaceSizes[0] - fp32.workspaceSizes[0], 4 * H * (I + H + 1) * 4);
+    const auto* plan = reinterpret_cast<const LstmGradRegbaseSmallTilingData*>(narrow.tilingData.get());
+    const int64_t replayFloats = 7 * plan->usedCores * T * plan->bBlock * H;
+    EXPECT_EQ(narrow.workspaceSizes[0] - fp32.workspaceSizes[0], (4 * H * (I + H + 1) + replayFloats) * 4);
+    EXPECT_EQ(plan->biasComponents, 1);
+}
+TEST_P(SingleLayerLstmGradRegbaseNarrow, preserves_two_bias_components_for_replay)
+{
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(MakePara(GetParam(), -1, ge::DT_FLOAT, false, false, I, 2), info));
+    const auto* plan = reinterpret_cast<const LstmGradRegbaseSmallTilingData*>(info.tilingData.get());
+    EXPECT_EQ(plan->biasComponents, 2);
+    EXPECT_FALSE(ExecuteTiling(MakePara(GetParam(), -1, ge::DT_FLOAT, false, false, I, 3), info));
+    EXPECT_FALSE(ExecuteTiling(MakePara(ge::DT_FLOAT, -1, ge::DT_FLOAT, false, false, I, 2), info));
 }
 TEST_P(SingleLayerLstmGradRegbaseNarrow, declines_each_mixed_internal_input)
 {

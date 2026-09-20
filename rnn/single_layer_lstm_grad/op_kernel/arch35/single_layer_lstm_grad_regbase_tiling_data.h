@@ -13,7 +13,8 @@
  * \brief tiling data struct + UB layout shared by host tiling and the arch35 small-shape kernel.
  *
  * Path S ("regbase small") kernel model:
- *   - AIV-only, no cube, no matmul lib, no cross-core sync, workspace = 0.
+ *   - AIV-only, no cube, no matmul lib, no cross-core sync.
+ *   - Narrow IO uses private FP32 forward replay and dw/db workspace.
  *   - Every core redundantly computes the full backward recurrence chain in its own UB
  *     (all chain tensors resident; dgate kept in UB in [t][b][4H] layout, fp32).
  *   - Output columns of the (inputSize + hiddenSize) dimension are partitioned disjointly
@@ -68,6 +69,7 @@ struct LstmGradRegbaseSmallTilingData {
      * is a pure reduction axis for dx and dh_next and a pure output axis for dw, so cutting it
      * carries nothing across the cut. */
     int64_t gBlock;
+    int64_t biasComponents; // 0: absent, 1: fused [4H], 2: original biases [8H]
 };
 
 namespace LstmGradRegbase {
@@ -92,11 +94,7 @@ struct LstmGradRegbaseSmallUbLayout {
 
     int64_t hAlignT; // row pitch (elements) of dtype-T [.., H] rows: AlignUp(H*dsz,32)/dsz
     int64_t hAlignF; // row pitch (elements) of fp32 [.., H] rows: AlignUp(H*4,32)/4
-    // resident inputs, dtype T, T*B rows of pitch hAlignT
-    /* dy, like x and dx, is internal to the stack: the top layer's dy is an exact widening of the
-     * caller's grad_output and every lower layer's is the layer above's dx, so materialising it at
-     * the operator's own width would be an intermediate rounding the reference does not do. It is
-     * fp32, pitch hAlignF, like the seven saved planes below it. */
+    // FP32 UB planes. IO remain dtype T; narrow saved states are recomputed privately.
     int64_t dyOff;
     int64_t igOff;
     int64_t jgOff;
@@ -130,6 +128,9 @@ struct LstmGradRegbaseSmallUbLayout {
     int64_t dbStageOff;
     int64_t smallStageOff; // 2*B rows of pitch hAlignT, dtype T (dh_prev | dc_prev)
     int64_t totalBytes;
+    int64_t replayScratchOff; // three padded FP32 activation temporaries, narrow path only
+    int64_t replayMaskOff;
+    int64_t replayPitch;
 
     /* `tBlock` IS THE TIMESTEPS HELD IN UB AT ONCE, NOT THE SEQUENCE LENGTH.
      *
@@ -226,6 +227,15 @@ struct LstmGradRegbaseSmallUbLayout {
         off += AlignUpI64(GATE_NUM * hAlignF * FP32_BYTES, REGION_ALIGN);
         smallStageOff = off;
         off += AlignUpI64(PREV_STATE_NUM * batch * hAlignT * dtypeSize, REGION_ALIGN);
+        replayPitch = AlignUpI64(hidden * FP32_BYTES, TAIL_PAD_BYTES);
+        replayScratchOff = off;
+        if (dtypeSize != FP32_BYTES) {
+            off += 3 * replayPitch;
+        }
+        replayMaskOff = off;
+        if (dtypeSize != FP32_BYTES) {
+            off += AlignUpI64(replayPitch / FP32_BYTES, REGION_ALIGN);
+        }
         off += TAIL_PAD_BYTES; // full-VL vector loads may read up to VL-1 elements past a region
         totalBytes = off;
     }

@@ -64,6 +64,8 @@ TEST_P(LstmBackward950Plan, same_dtype_caches_and_nonempty_recurrence)
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
     EXPECT_EQ(spy.calls, 1U);
     EXPECT_TRUE(spy.homogeneousInputs);
+    EXPECT_EQ(spy.biasElements, dtype == ACL_FLOAT ? 32 : 64);
+    EXPECT_EQ(spy.biasGradientElements, 32);
     if (dtype != ACL_FLOAT) {
         auto wideGate = TensorDesc({3, 2, 8}, ACL_FLOAT, ACL_FORMAT_NCL);
         auto wideGates = TensorListDesc({wideGate});

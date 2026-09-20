@@ -19,6 +19,10 @@
 - `ascend950`：通过独立 `OpAICoreConfig` 注册 FP32/FP16/BF16，使用 `op_kernel/arch35/single_layer_lstm_grad.cpp`。所有浮点输入、保存状态和梯度输出使用同一声明类型。kernel 内部将输入拓宽到 FP32，并以 FP32 累加后收窄输出；不保留跨算子 FP32 缓存。
 - 950 的 regbase 路径使用 `DTYPE_W`。仅 FP32 可进入共用 matmul 路径；不满足 regbase 条件的窄类型调用明确拒绝，不读错类型执行。
 
+950 的 FP16/BF16 反向在 kernel 内用 `x/w/init_h/init_c/b` 重算 FP32 门值与状态，再执行反向递推，避免对已舍入缓存求导造成的精度损失。外部七类缓存及梯度仍为声明 dtype；FP32 重算结果仅存在本次 kernel 的私有 workspace 中。每个 AIV 使用独立缓存，并在批次分块之间复用，没有跨核读写依赖。
+
+窄类型 `b` 支持原来的融合 bias `[4H]`，也支持按 `bias_ih`、`bias_hh` 顺序拼接的 `[8H]`。公共 ACLNN 适配使用后者，在 kernel 内拓宽后相加；`db` 始终是 `[4H]`，适配层将同一个导数分别映射回两份 bias。FP32 及 910b/910_93 的原有 bias 路径不变。
+
 TTK 用例和独立参考实现位于 `tests/st`：`golden.py`、500 条正向加反向用例、39 条接口拒绝用例。主表从冻结的正向500条逐行派生（434条训练母用例、66条推理母用例转训练黑盒补充），包括母表中的stress，不另加压力用例。拒绝用例单独统计。
 
 CSV 使用 `npu_vf_testkits.lstm_train` 入口，运行前需安装该 Python 包。NPU 反向调用 `aclnnLstmBackward → l0op::SingleLayerLstmGrad → packaged kernel`。参考使用 CPU FP64 和同声明 dtype 的 CUDA，输出为 `(y, h_n, c_n, dx, dh0, dc0, *dparams)`。

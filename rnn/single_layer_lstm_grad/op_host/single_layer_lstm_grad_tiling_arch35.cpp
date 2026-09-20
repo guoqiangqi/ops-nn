@@ -19,6 +19,7 @@
  */
 
 #include <cstring>
+#include <limits>
 #include "register/op_impl_registry.h"
 #include "platform/platform_ascendc.h"
 #include "log/log.h"
@@ -37,6 +38,8 @@ constexpr int64_t SMALL_TB_WALK_LIMIT = 8;   // above this the time search jumps
 constexpr int64_t SMALL_M_BLOCK = 64;
 constexpr int64_t SMALL_MAX_CORES = 16;
 constexpr int64_t SMALL_UB_RESERVE = 16 * 1024; // TPipe meta + safety margin
+constexpr int64_t BIAS_COMPONENT_COUNT = 2;
+constexpr int64_t REPLAY_PLANES = 7; // i, j, f, o, tanh(c), c, h
 
 constexpr size_t IDX_X = 0;
 constexpr size_t IDX_W = 1;
@@ -104,12 +107,20 @@ bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeSte
     }
     if (isBias) {
         auto s = context->GetOptionalInputShape(IDX_BIAS);
-        if (s == nullptr || s->GetStorageShape().GetDimNum() != 1 || s->GetStorageShape().GetDim(0) != gates) {
+        if (s == nullptr || s->GetStorageShape().GetDimNum() != 1) {
+            return false;
+        }
+        const auto size = s->GetStorageShape().GetDim(0);
+        const bool narrow = context->GetInputDesc(IDX_W)->GetDataType() != ge::DT_FLOAT;
+        if (size != gates && (!narrow || size != BIAS_COMPONENT_COUNT * gates)) {
             return false;
         }
     }
     auto wDesc = context->GetInputDesc(IDX_W);
     if (wDesc == nullptr) {
+        return false;
+    }
+    if (isBias && context->GetOptionalInputDesc(IDX_BIAS)->GetDataType() != wDesc->GetDataType()) {
         return false;
     }
     // All floating IO follow w; widening occurs only inside the kernel.
@@ -301,6 +312,7 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     tilingData->numIChunks = numIChunks;
     tilingData->bBlock = bBlock;
     tilingData->gBlock = gBlock;
+    tilingData->biasComponents = isBias ? biasShape->GetStorageShape().GetDim(0) / (4 * hidden) : 0;
 
     context->SetTilingKey(LSTM_GRAD_TILING_KEY_REGBASE_SMALL);
     context->SetBlockDim(static_cast<uint32_t>(usedCores));
@@ -316,7 +328,24 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
         (dtypeSize == static_cast<int64_t>(sizeof(float)))
             ? 0
             : LstmGradRegbase::LstmGradRegbaseSmallUbLayout::GATE_NUM * hidden * (inputSize + hidden + 1);
-    workspaces[0] = static_cast<size_t>(accFloats) * sizeof(float) + ascendcPlatform.GetLibApiWorkSpaceSize();
+    uint64_t replayFloats = 0;
+    if (dtypeSize != static_cast<int64_t>(sizeof(float))) {
+        // Each AIV owns a disjoint replay cache, reused across batch blocks.
+        replayFloats = REPLAY_PLANES;
+        for (int64_t extent : {usedCores, timeStep, bBlock, hidden}) {
+            if (replayFloats > std::numeric_limits<size_t>::max() / sizeof(float) / extent) {
+                OP_LOGE(context->GetNodeName(), "Forward replay workspace size overflow.");
+                return ge::GRAPH_FAILED;
+            }
+            replayFloats *= extent;
+        }
+    }
+    const auto reservedBytes = ascendcPlatform.GetLibApiWorkSpaceSize();
+    const uint64_t maxFloats = (std::numeric_limits<size_t>::max() - reservedBytes) / sizeof(float);
+    if (static_cast<uint64_t>(accFloats) > maxFloats || replayFloats > maxFloats - accFloats) {
+        return ge::GRAPH_FAILED;
+    }
+    workspaces[0] = (static_cast<size_t>(accFloats) + replayFloats) * sizeof(float) + reservedBytes;
 
     OP_LOGI(context->GetNodeName(),
             "SingleLayerLstmGrad regbase small path: T=%ld B=%ld I=%ld H=%ld bias=%ld dir=%ld order=%ld cores=%ld "
