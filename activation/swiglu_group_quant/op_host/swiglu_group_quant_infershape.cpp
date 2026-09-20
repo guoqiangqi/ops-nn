@@ -97,9 +97,9 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     OP_CHECK_IF(xRank < 1,
                 OP_LOGE(context->GetNodeName(), "The rank of x should be greater than 0, but is %ld.", xRank),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(isMxQuantV2 && (xRank < 2 || xRank > 8),
+    OP_CHECK_IF(isMxQuantV2 && xRank != 2,
                 OP_LOGE(context->GetNodeName(),
-                        "The rank of x should be in [2, 8] when quant_mode is 5, but is %ld.", xRank),
+                        "The rank of x should be 2 when quant_mode is 5, but is %ld.", xRank),
                 return ge::GRAPH_FAILED);
     if (isMxQuantV2) {
         const gert::Shape* weightShape = context->GetOptionalInputShape(INPUT_IDX_WEIGHT);

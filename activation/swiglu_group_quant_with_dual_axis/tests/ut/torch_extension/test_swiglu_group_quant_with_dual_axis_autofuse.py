@@ -111,8 +111,8 @@ def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
         backend="aot_eager",
         fullgraph=True,
     )
-    outputs = compiled(torch.empty((2, 3, 256), dtype=torch.float16, device="meta"))
-    _assert_output_contract(outputs, rows=3, cols=128, quant_mode=quant_mode, input_dtype=torch.float16, batch_shape=(2,))
+    outputs = compiled(torch.empty((6, 256), dtype=torch.float16, device="meta"))
+    _assert_output_contract(outputs, rows=6, cols=128, quant_mode=quant_mode, input_dtype=torch.float16)
 
 
 def test_grouped_meta_shape_does_not_depend_on_group_values():
@@ -136,14 +136,13 @@ def test_non_group_exact_64_block_has_no_extra_scale_row():
     assert tuple(outputs[3].shape) == (2, 64, 2)
 
 
-def test_meta_output_origin_preserves_batch_shape():
+def test_meta_output_origin_uses_2d_shape():
     _load_package()
-    x = torch.empty((2, 3, 256), dtype=torch.bfloat16, device="meta")
+    x = torch.empty((6, 256), dtype=torch.bfloat16, device="meta")
     outputs = _forward(x, output_origin=True)
     _assert_output_contract(
         outputs,
-        rows=3,
-        batch_shape=(2,),
+        rows=6,
         cols=128,
         quant_mode=1,
         input_dtype=torch.bfloat16,
@@ -210,14 +209,8 @@ def test_aot_eager_dynamic_symbolic_shapes_match_eager():
 
 
 @pytest.mark.parametrize("shape", [(2, 33, 256), (2, 3, 64, 256)])
-@pytest.mark.parametrize("output_origin", [False, True])
-def test_non_group_meta_preserves_batches(shape, output_origin):
+def test_meta_rejects_rank_greater_than_two(shape):
     _load_package()
     x = torch.empty(shape, dtype=torch.bfloat16, device="meta")
-    out = _forward(x, output_origin=output_origin)
-    y = (*shape[:-1], shape[-1] // 2)
-    assert tuple(out[0].shape) == y
-    assert tuple(out[2].shape) == y
-    assert tuple(out[1].shape) == (*y[:-1], (y[-1] + 63) // 64, 2)
-    assert tuple(out[3].shape) == (*y[:-2], (y[-2] + 63) // 64, y[-1], 2)
-    assert tuple(out[4].shape) == (y if output_origin else (0,))
+    with pytest.raises(RuntimeError, match="2D tensor"):
+        _forward(x)

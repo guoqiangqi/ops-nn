@@ -132,6 +132,8 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
         ):
             quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
             use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
+            if use_v2 and x.dim() != 2:
+                raise RuntimeError("x must be a 2D tensor when quant_mode=5")
             if not use_v2 and (alpha != 1.0 or bias != 0.0):
                 raise RuntimeError(
                     "alpha/bias only support quant_mode=5, got "

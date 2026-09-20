@@ -406,7 +406,7 @@ $$
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>SwiGLU输入。shape为[...,D]，维度为2-8维（quantMode为1时为2-7维）。quantMode为5时D必须大于等于64且能被64整除；其他模式下D必须大于等于256且能被256整除。不支持空Tensor。quantMode为0、1或5时仅支持FLOAT16、BFLOAT16；quantMode为2或3时支持FLOAT、FLOAT16、BFLOAT16。</td>
+      <td>SwiGLU输入。quantMode为5时shape仅支持[T,D]二维；其他模式shape为[...,D]，维度为2-8维（quantMode为1时为2-7维）。quantMode为5时D必须大于等于64且能被64整除；其他模式下D必须大于等于256且能被256整除。不支持空Tensor。quantMode为0、1或5时仅支持FLOAT16、BFLOAT16；quantMode为2或3时支持FLOAT、FLOAT16、BFLOAT16。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -508,7 +508,7 @@ $$
 - 确定性计算：aclnnSwigluGroupQuant默认确定性实现。
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
 - quantMode为1时，支持FP8/FP4输出，blockSize支持0或32，roundScale必须为true。
-- quantMode为5时，支持FP8输出，blockSize支持0或32，roundScale必须为true；不支持groupIndex和scale。
+- quantMode为5时，x仅支持二维[T,D]；支持FP8输出，blockSize支持0或32，roundScale必须为true；不支持groupIndex和scale。
   clampLimit必须为有限值，取-1.0表示关闭Clamp，否则必须大于0。
 - quantMode为2或3时，支持HIFP8量化输出，dstType, blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
 

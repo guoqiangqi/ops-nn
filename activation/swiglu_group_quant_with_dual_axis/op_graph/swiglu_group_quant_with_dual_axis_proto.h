@@ -22,6 +22,7 @@ namespace ge {
 /**
  * @brief Fuses clipped SwiGLU with ordinary and grouped MX quantization.
  *
+ * x must be a two-dimensional [T, 2H] tensor.
  * group_index is an optional one-dimensional INT64 cumsum vector. It only
  * defines route-2 group boundaries; SwiGLU and route 1 always process all rows.
  * When present, endpoints are non-negative and non-decreasing, and the final

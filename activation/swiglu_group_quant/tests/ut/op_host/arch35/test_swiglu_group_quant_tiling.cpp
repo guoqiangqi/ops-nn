@@ -56,6 +56,15 @@ struct TilingCase {
     ge::graphStatus status = ge::GRAPH_SUCCESS;
 };
 
+void SetMxV2Shapes(TilingCase& tc)
+{
+    tc.xShape = {{1024, 8192}, {1024, 8192}};
+    tc.weightShape = {{1024}, {1024}};
+    tc.yShape = {{1024, 4096}, {1024, 4096}};
+    tc.scaleShape = {{1024, 64, 2}, {1024, 64, 2}};
+    tc.yOriginShape = {{1024, 4096}, {1024, 4096}};
+}
+
 class SwigluGroupQuantTilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "SwigluGroupQuantTilingTest SetUp" << std::endl; }
@@ -209,8 +218,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
 TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8)
 {
     TilingCase tc;
+    SetMxV2Shapes(tc);
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     tc.quantMode = 5;
     tc.roundScale = true;
     tc.alpha = 1.702f;
@@ -236,25 +245,25 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_dual_axis_geometry_domain)
     }
 }
 
-TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_rank_8)
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_rank_3)
 {
     TilingCase tc;
-    tc.xShape = {{1, 1, 1, 1, 1, 1, 3, 64}, {1, 1, 1, 1, 1, 1, 3, 64}};
-    tc.yShape = {{1, 1, 1, 1, 1, 1, 3, 32}, {1, 1, 1, 1, 1, 1, 3, 32}};
-    tc.scaleShape = {{1, 1, 1, 1, 1, 1, 3, 1, 2}, {1, 1, 1, 1, 1, 1, 3, 1, 2}};
-    tc.yOriginShape = {{1, 1, 1, 1, 1, 1, 3, 32}, {1, 1, 1, 1, 1, 1, 3, 32}};
+    tc.xShape = {{1, 3, 64}, {1, 3, 64}};
+    tc.yShape = {{1, 3, 32}, {1, 3, 32}};
+    tc.scaleShape = {{1, 3, 1, 2}, {1, 3, 1, 2}};
+    tc.yOriginShape = {{1, 3, 32}, {1, 3, 32}};
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
     tc.quantMode = 5;
     tc.roundScale = true;
-    tc.tilingKey = 5000;
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_non_finite_clamp_limit)
 {
     TilingCase tc;
+    SetMxV2Shapes(tc);
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     tc.quantMode = 5;
     tc.roundScale = true;
     tc.clampLimit = std::numeric_limits<float>::infinity();
@@ -276,8 +285,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_legacy_mode_keeps_256_geometry)
 TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8_low_precision_weight)
 {
     TilingCase tc;
+    SetMxV2Shapes(tc);
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     tc.quantMode = 5;
     tc.roundScale = true;
     tc.alpha = 1.702f;
@@ -291,8 +300,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8_low_precision_weight)
 TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8_y_origin)
 {
     TilingCase tc;
+    SetMxV2Shapes(tc);
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     tc.quantMode = 5;
     tc.roundScale = true;
     tc.outputOrigin = true;
@@ -303,8 +312,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8_y_origin)
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_group_index)
 {
     TilingCase tc;
+    SetMxV2Shapes(tc);
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     tc.quantMode = 5;
     tc.roundScale = true;
     tc.hasGroupIndex = true;
@@ -315,8 +324,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_group_index)
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_v2_scale)
 {
     TilingCase tc;
+    SetMxV2Shapes(tc);
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
-    tc.scaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
     tc.quantMode = 5;
     tc.roundScale = true;
     tc.hasScale = true;

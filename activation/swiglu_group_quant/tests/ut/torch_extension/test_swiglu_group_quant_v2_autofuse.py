@@ -119,7 +119,24 @@ def test_quant_mode_five_aot_eager_fullgraph_uses_meta_contract(output_origin):
         backend="aot_eager",
         fullgraph=True,
     )
-    outputs = compiled(torch.empty((2, 3, 256), dtype=torch.float16, device="meta"))
+    outputs = compiled(torch.empty((6, 256), dtype=torch.float16, device="meta"))
     assert [tuple(value.shape) for value in outputs] == [
-        (2, 3, 128), (2, 3, 2, 2), (2, 3, 128) if output_origin else (0,)
+        (6, 128), (6, 2, 2), (6, 128) if output_origin else (0,)
     ]
+
+
+def test_quant_mode_five_meta_rejects_rank_three():
+    _load_package()
+    x = torch.empty((2, 3, 256), dtype=torch.float16, device="meta")
+    with pytest.raises(RuntimeError, match="2D tensor"):
+        torch.ops.cann_ops_nn.swiglu_group_quant.default(
+            x, dst_type=292, quant_mode=5, round_scale=True
+        )
+
+
+def test_legacy_mode_keeps_rank_three_contract():
+    _load_package()
+    x = torch.empty((2, 3, 256), dtype=torch.float16, device="meta")
+    y, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, dst_type=292, quant_mode=0)
+    assert tuple(y.shape) == (2, 3, 128)
+    assert tuple(scale.shape) == (2, 3, 1)
