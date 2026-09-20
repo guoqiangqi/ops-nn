@@ -899,9 +899,7 @@ __aicore__ inline void block_lstm_grad_impl(
             }
         }
 
-        /* GRID BARRIER then GLOBAL SEGMENT SCATTER: the scatter reads WS rows OTHER.
-         * GRID BARRIER then GLOBAL SEGMENT SCATTER: the scatter reads WS rows OTHER
-         */
+        /* Grid barrier then global segment scatter: the scatter reads WS rows that other clusters wrote. */
         AscendC::SyncAll<true>();
         {
             const uint32_t workerId = cluster * 2 + sub;
