@@ -179,8 +179,12 @@ __aicore__ inline void MeanRemainderTailChunk(MeanVarLocalAddr<X1_TYPE>& localAd
                                               int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop,
                                               uint32_t colsPerLoopAlign, uint32_t vlFp32, uint32_t binaryAddOffset)
 {
-    uint32_t sreg0 = binaryAddRemainder;
-    pregLoop = UpdateMask<float>(sreg0);
+    // Tail chunk of the R (remainder) stream: only the lanes below the row end are valid.
+    // Explicit count instead of re-using binaryAddRemainder: UpdateMask(count>=vlFp32) yields a
+    // full-lane mask, so the tail chunk would read/store [cols, cols+pad) lanes out of bounds.
+    uint32_t tailCnt = static_cast<uint32_t>(
+        binaryAddRemainder - static_cast<int64_t>(binaryAddRemainderLoop - 1) * static_cast<int64_t>(vlFp32));
+    pregLoop = UpdateMask<float>(tailCnt);
     if constexpr (IS_BIAS_BROADCAST) {
         LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
             localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
@@ -305,8 +309,11 @@ __aicore__ inline void VarRemainderTailChunk(MeanVarLocalAddr<X1_TYPE>& localAdd
                                              int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop,
                                              uint32_t colsPerLoopAlign, uint32_t vlFp32, uint32_t binaryAddOffset)
 {
-    uint32_t sreg1 = binaryAddRemainder;
-    pregLoop = UpdateMask<float>(sreg1);
+    // Same tail-mask correction as MeanRemainderTailChunk: R stream covers only
+    // remainder-(remainderLoop-1)*vlFp32 valid lanes in its last chunk.
+    uint32_t tailCnt = static_cast<uint32_t>(
+        binaryAddRemainder - static_cast<int64_t>(binaryAddRemainderLoop - 1) * static_cast<int64_t>(vlFp32));
+    pregLoop = UpdateMask<float>(tailCnt);
     LoadAlign(binaryAddQ,
               (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
     LoadAlign(binaryAddR, (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
