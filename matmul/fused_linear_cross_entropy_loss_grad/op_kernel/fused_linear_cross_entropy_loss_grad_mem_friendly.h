@@ -406,22 +406,21 @@ public:
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
-        SyncAll<true>();
-#else
+        // flag计数屏障(全平台统一, 禁用SyncAll): 排空本核MTE3(写落地)后计数, 等全体核到位。
+        // 950依赖tiling的SetScheduleMode(1)保障launch核共驻(派发不全时计数屏障会死锁)。
+        PipeBarrier<PIPE_MTE3>();
         CrossCoreSetFlag<0, PIPE_MTE3>(VecMTE3FlagId);
         CrossCoreWaitFlag(VecMTE3FlagId);
-#endif
     }
 
     __aicore__ inline void SyncGroupVecMTE2()
     {
-#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
-        SyncAll<true>();
-#else
-        CrossCoreSetFlag<1, PIPE_MTE2>(VecMTE2FlagId);
+        // flag计数屏障(全平台统一, 禁用SyncAll): 排空本核MTE2(读完成)后计数, 等全体核到位。
+        // 注: A5的mode1(V_SUBCORES_SYNC)子组模式与A2/A3语义不同且SetSyncBaseAddr为no-op,
+        // 统一用mode0全核计数(与SyncAllVecMTE3同构, 语义更强保正确)。
+        PipeBarrier<PIPE_MTE2>();
+        CrossCoreSetFlag<0, PIPE_MTE2>(VecMTE2FlagId);
         CrossCoreWaitFlag(VecMTE2FlagId);
-#endif
     }
 
     __aicore__ inline void ProcessCube()
@@ -571,9 +570,9 @@ public:
         if (baseTaskIdx >= baseTaskCnt) {
             SyncAllVecMTE3();
 #if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
-            // 越界早退路径必须与in-range路径配平每step的全AIV屏障次数
-            // (in-range: SyncAllVecMTE3 + SyncGroupVecMTE2)。arch35上两者均实现为
-            // SyncAll<true>全局屏障; 末轮V1的in/out-range成员分裂时若次数不配平,
+            // 越界早退路径必须与in-range路径配平每step的flag计数屏障次数
+            // (in-range: SyncAllVecMTE3 + SyncGroupVecMTE2)。计数屏障要求每轮
+            // 各核到达次数一致; 末轮V1的in/out-range成员分裂时若次数不配平,
             // 落后核额外的SyncGroupVecMTE2轮次会与领先核的后续轮次错位合并,
             // 最终ProcessFinalCast的屏障等不到全体到达 → 多核挂死。
             SyncGroupVecMTE2();

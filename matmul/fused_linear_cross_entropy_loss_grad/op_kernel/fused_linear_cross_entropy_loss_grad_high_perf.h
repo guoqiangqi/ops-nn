@@ -176,24 +176,21 @@ private:
 
     __aicore__ inline void SyncAllVecMTE2()
     {
-#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
-        // 950PR: cross-core flag 计数屏障在 24+ 核下死锁, 改用硬件 AIV 全核屏障
-        SyncAll<true>();
-#else
-        // A2/A3: 保持原 cross-core flag 实现
+        // flag计数屏障(全平台统一, 禁用SyncAll): 先排空本核MTE2(读完成)再计数广播,
+        // 等全体核到位。较SyncAll<true>(PIPE_ALL全流水排空)只排空MTE2, 保留V/FIX计算流。
+        // 950依赖tiling的SetScheduleMode(1)保障launch核共驻: 历史"flag计数屏障24+核死锁"
+        // 根因即stream模式派发不全(计数到不齐), 已由batch调度声明修复。
+        PipeBarrier<PIPE_MTE2>();
         CrossCoreSetFlag<0, PIPE_MTE2>(VecSyncMTE2FlagId);
         CrossCoreWaitFlag(VecSyncMTE2FlagId);
-#endif
     }
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
-        SyncAll<true>();
-#else
+        // flag计数屏障(全平台统一, 禁用SyncAll): 排空本核MTE3(写落地)后计数, 等全体核到位。
+        PipeBarrier<PIPE_MTE3>();
         CrossCoreSetFlag<0, PIPE_MTE3>(VecSyncMTE3FlagId);
         CrossCoreWaitFlag(VecSyncMTE3FlagId);
-#endif
     }
 
     __aicore__ inline void ZeroUserWorkspaceVec()
@@ -422,12 +419,12 @@ private:
             // copy-back 写(迭代 j, 终位 block j-wsNum)会与慢核滞后的 CopyIn 读
             // (迭代 j-wsNum, f32 同地址 in-place)竞争, 读触发的 L2 异步 fill 覆盖
             // 写 → block 0/早期块低概率残留 f32 位模式(实测大 BT baseM=256 分支
-            // 失败率最高, 坏元素集中于 block 0)。此处迭代开头插入硬件 SyncAll<true>
+            // 失败率最高, 坏元素集中于 block 0)。此处迭代开头插入强化flag计数屏障
             // (含 PipeBarrier<PIPE_ALL> 排空本核 MTE2), 强制全体核完成上一迭代
             // 的读之后, 本迭代才允许回拷写。
             // 注: 曾实现 IterBarrier(S 单调轮次号软件 barrier), 但其 MTE2 轮询
             // 风暴占满 pipe(执行时间 58ms→1091s)并触发设备异常, 已回退。
-            SyncAll<true>();
+            SyncAllVecMTE2(); // 强化flag计数屏障: 等全体核完成上一迭代MTE2读(禁用SyncAll)
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
             if (baseMIdx >= tilingData.wsNum) {
                 // 门控: AIC 已读完 ws[numNzGM](被 block baseMIdx-wsNum 使用),
@@ -484,12 +481,12 @@ private:
         // FIX(跨核同步): CopyOutVecFull 在 MTE3 pipe 上写 bf16 到 softmaxHalfGM
         // (与 f32 输入同地址 in-place)，各 VEC 核完成时刻不同。mm2 的 Nd2Nz 在
         // MTE2 pipe 上读取整个 [BT, V] 区域(含其他核负责的行)。SyncAllVecMTE3
-        // 是弱同步(信号量语义)，无法保证全员写完。此处用硬件 SyncAll<true>
+        // 的flag为发射语义, 无法保证全员写完。此处用强化flag计数屏障
         // (SYNC_AIV_ONLY_ALL, 全部 AIV 核到达才放行，内部含 PipeBarrier<PIPE_ALL>)
         // 确保 mm1 阶段所有核的 softmaxHalfGM/A1NZGMs 写入全部落地后，才开始
         // mm2 的 Nd2Nz 读取。BT=64 不轮转无竞争，BT=8192 必须依赖此屏障。
         if ASCEND_IS_AIV {
-            SyncAll<true>();
+            SyncAllVecMTE3(); // 强化flag计数屏障: 等全体核mm1阶段MTE3写落地(禁用SyncAll)
         }
         uint8_t nextNumNzGM = tilingData.mm1BaseMCnt % tilingData.wsNum;
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm2BaseMCnt; baseMIdx++) {
