@@ -27,6 +27,9 @@
  * so the bound is materialised arithmetically. */
 constexpr float FP16_MAX = 65504.0f;
 
+constexpr float SIGMOID_SAFE_EXP = 20.0f;   /* exp(2x) stays within fp32 for x <= 20 */
+constexpr uint32_t PEEP_MAX_SEG = 8192;     /* peep scatter staging upper bound */
+
 /* cube_helper.h -- the AIC-side datapath of the raw Ascend 950PR (dav_3510) kernels. */
 
 
@@ -714,7 +717,7 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<T>& dst,
 
     // --- away from zero: the exp form, which is fine because the answer is not near zero --------
     AscendC::Muls(t3, src, static_cast<T>(2.0), n);
-    AscendC::Mins(t3, t3, static_cast<T>(20.0), n);                  // e^{2x} overflows fp32 past ~44
+    AscendC::Mins(t3, t3, static_cast<T>(SIGMOID_SAFE_EXP), n);                  // e^{2x} overflows fp32 past ~44
     AscendC::Exp(t3, t3, n);
     AscendC::Adds(t1, t3, static_cast<T>(1.0), n);                   // t1 is free again
     AscendC::Adds(t3, t3, static_cast<T>(-1.0), n);
@@ -2423,7 +2426,7 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM,
 
     if (L.recSlab) {
         /* the [hid]-wide accumulators do not survive at slab scale (t1/t2 are. */
-        const uint32_t segW = (L.hid < 8192) ? L.hid : 8192;
+        const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
         AscendC::LocalTensor<float> accF(AscendC::TPosition::VECCALC, 0, segW);
         AscendC::LocalTensor<float> tmpF(AscendC::TPosition::VECCALC, segW * sizeof(float),
                                          segW);
@@ -2547,7 +2550,7 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM,
 
     if (L.recSlab) {
         /* the [4H] packed staging row cannot exist at slab scale (it alone is. */
-        const uint32_t segW = (L.hid < 8192) ? L.hid : 8192;
+        const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
         AscendC::LocalTensor<float> accS(AscendC::TPosition::VECCALC, 0, segW);
         AscendC::LocalTensor<float> tmpS(AscendC::TPosition::VECCALC, segW * sizeof(float),
                                          segW);
@@ -2615,12 +2618,12 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut,
          * over the padded plane, one Cast + byte-granular PadOut per (plane, segment)
          * for the packed real output row (its base is the aligned tensor base, so odd
          * real lengths stay legal). */
-        const uint32_t segW = (L.hid < 8192) ? L.hid : 8192;
+        const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
         AscendC::LocalTensor<float> accS(AscendC::TPosition::VECCALC, 0, segW);
         AscendC::LocalTensor<float> tmpS(AscendC::TPosition::VECCALC, segW * sizeof(float),
                                          segW);
         AscendC::LocalTensor<CT> ostF(AscendC::TPosition::VECCALC, 2 * segW * sizeof(float),
-                                      segW + 16);
+                                      segW + blg::ALIGN_SLACK);
         AscendC::LocalTensor<IT> ost = ostF.template ReinterpretCast<IT>();
         const uint32_t workers = tdp.blockDim * 2 * L.steps * L.rowChunks;   /* (s, ck, worker) rows */
         for (uint32_t p = 0; p < 3; ++p) {

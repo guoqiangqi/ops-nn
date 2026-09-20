@@ -90,7 +90,7 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
     /* Odd rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32. */
     const bool oddRow = !odda::RowsAligned(wReal, sizeof(IT));
     const uint32_t tensEnd = (uint32_t)((size_t)Tsteps * B * wReal * sizeof(IT));
-    const uint32_t rowDst = itStageElems + 16;
+    const uint32_t rowDst = itStageElems + blg::ALIGN_SLACK;
     const uint32_t castN = (wPad + 15) & ~15u;
     if (wReal == 0) {
         /* Empty source tensor (I == 0): the padded region is all zeros -- this
@@ -192,20 +192,20 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     if (!wSlab && wRow > stageElems) { stageElems = wRow; }
     if (wSlab && nsW > stageElems) { stageElems = nsW; }
     /* Dual staging, byte-disjoint and 32B-aligned at every region base. */
-    const uint32_t itElems = (stageElems + 15) / 16 * 16 + 16;
+    const uint32_t itElems = (stageElems + 15) / 16 * 16 + blg::ALIGN_SLACK;
     const bool oddX = !odda::RowsAligned(I, sizeof(IT));
     const bool oddH2 = !odda::RowsAligned(H, sizeof(IT));
     const bool oddW = !odda::RowsAligned(blg::GATES * H, sizeof(IT));
     const bool anyOdd = oddX || oddH2 || oddW;
-    const uint32_t itStageElems = anyOdd ? (2 * itElems + 16) : itElems;
+    const uint32_t itStageElems = anyOdd ? (2 * itElems + blg::ALIGN_SLACK) : itElems;
     AscendC::LocalTensor<IT> itStage(AscendC::TPosition::VECCALC, 0, itStageElems);
     /* LocalTensor(pos, offset, size): offset is BYTES, size is ELEMENTS. */
     const uint32_t itBytes = (itStageElems * sizeof(IT) + 31) / 32 * 32;
     const uint32_t ctBaseBytes = itBytes;
-    const uint32_t ctStageElems = wSlab ? (stageElems + 64) : (2 * stageElems + 64);
+    const uint32_t ctStageElems = wSlab ? (stageElems + blg::CT_STAGE_SLACK) : (2 * stageElems + blg::CT_STAGE_SLACK);
     AscendC::LocalTensor<CT> ctStage(AscendC::TPosition::VECCALC, ctBaseBytes,
                                       ctStageElems);
-    const uint32_t ctRepack = stageElems + 32;             // CT repack-out region base
+    const uint32_t ctRepack = stageElems + blg::CT_REPACK_SLACK;             // CT repack-out region base
 
     /* the 7 forward gate planes live in ONE padded region [7, T, B, padH], internal order
      * i, f, o, ci, co, h, cs (the order RecVector consumes them in). */
@@ -231,7 +231,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         const uint32_t cspTensEnd = (uint32_t)((size_t)B * H * sizeof(IT));
         /* the second staging region only exists for the odd-row slide; aligned
          * rows stage at [0] (the chunk region) -- see the anyOdd sizing note above. */
-        const uint32_t rowDstC = oddH ? (itElems + 16) : 0;
+        const uint32_t rowDstC = oddH ? (itElems + blg::ALIGN_SLACK) : 0;
         for (uint32_t r = r0 + sub; r < r1; r += 2) {
             /* explicit pair loop, NO pointer arrays: bisheng's device pass chokes on
              * address-taken runtime-indexed locals */
@@ -279,7 +279,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         const uint32_t zPadH = padH;
         const uint32_t zPadI = padI;
         AscendC::LocalTensor<CT> zrow(AscendC::TPosition::VECCALC, ctBaseBytes,
-                                      (zPadH > zPadI ? zPadH : zPadI) + 16);
+                                      (zPadH > zPadI ? zPadH : zPadI) + blg::ALIGN_SLACK);
         AscendC::Duplicate<CT>(zrow, static_cast<CT>(0), zPadH);
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::GlobalTensor<CT> zx, zg, zc, zh;
@@ -320,7 +320,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
             const uint32_t rowsPad = padI + padH;
             const uint32_t wTensEnd =
                 (uint32_t)((size_t)rowsReal * blg::GATES * H * sizeof(IT));
-            const uint32_t rowDstW = oddW ? (itElems + 16) : 0;
+            const uint32_t rowDstW = oddW ? (itElems + blg::ALIGN_SLACK) : 0;
             if (wSlab) {
                 /* block-slabbed w restage (H >= ~4K): per (row, gate, block) the. */
                 for (uint32_t row = 0; row < rowsReal; ++row) {

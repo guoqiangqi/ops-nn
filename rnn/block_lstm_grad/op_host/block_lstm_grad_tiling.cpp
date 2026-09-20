@@ -39,6 +39,11 @@ struct BlockLstmGradCompileInfo {
 
 namespace optiling {
 
+constexpr uint32_t NUM_INPUTS = 18;            /* 1 + 17 tensors */
+constexpr uint32_t FIRST_GATE_INPUT = 9;   /* inputs 9..17 are the [T, B, H] gate planes */
+constexpr uint32_t LAST_GATE_INPUT = 17;
+constexpr size_t SYS_WS_SIZE = 16UL * 1024 * 1024;   /* system workspace */
+
 static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 {
     fprintf(stderr, "[BLG_BUILD_TAG] tag=%s built=%s %s tdSize=%zu\n",
@@ -107,7 +112,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                         OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] seq_len_max dtype must be int64, got dtype(%d)",
                                 (int)d0->GetDataType()),
                         return ge::GRAPH_FAILED);
-        for (uint32_t i = 1; i < 18; ++i) {
+        for (uint32_t i = 1; i < NUM_INPUTS; ++i) {
             const auto* d = context->GetInputDesc(i);
             const auto* s = context->GetInputShape(i);
             OP_CHECK_IF(d == nullptr || s == nullptr,
@@ -127,7 +132,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                             return ge::GRAPH_FAILED);
             const auto dims = s->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
-            const bool gateLike = (i >= 9 && i <= 17);   // [T, B, H]
+            const bool gateLike = (i >= FIRST_GATE_INPUT && i <= LAST_GATE_INPUT);   // [T, B, H]
             if (i == 2) {                                // cs_prev [B, H]
                 OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH,
                                 OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] cs_prev must be [B, H]: got rank(%u) [%ld, %ld], expected [%ld, %ld].",
@@ -290,7 +295,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         td->tiledB = 0; td->rowChunkB = 0; td->hSlabB = 0; td->kTileB = 0;
         td->zeroMode = zeroMode;
         td->layout = blg::MakeLayout(1, c0, c0, 1, 0, 1, 1, c0, 1, c0, 1, 1, 0);
-        size_t sysWs = 16UL * 1024 * 1024;
+        size_t sysWs = SYS_WS_SIZE;
         if (context->GetPlatformInfo() != nullptr) {
             auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
             sysWs = (size_t)plat.GetLibApiWorkSpaceSize();
@@ -430,7 +435,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     const size_t wsFloats = off;
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);
-    size_t sysWs = 16UL * 1024 * 1024;
+    size_t sysWs = SYS_WS_SIZE;
     if (context->GetPlatformInfo() != nullptr) {
         auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
         sysWs = (size_t)plat.GetLibApiWorkSpaceSize();

@@ -92,6 +92,15 @@ struct Bump {
 
 namespace blg {
 
+constexpr uint32_t MAX_SPLIT_K = 16;        /* max split-K segments (L0C/L0B budget granularity) */
+constexpr uint32_t NUM_VEC_PLANES = 11;     /* phase-A vector planes */
+constexpr uint32_t NUM_PEEP_BUFS = 6;       /* dwci, dwcf, dwco, wci, wcf, wco */
+constexpr uint32_t UB_BUF_PER_PLANE = 16;   /* UB words per vector-plane row */
+constexpr uint32_t UB_EXTRA_BUFS = 12;      /* db, zbuf, xtmp, xgat + alignment slack */
+constexpr uint32_t ALIGN_SLACK = 16;        /* scalar-safe alignment margin */
+constexpr uint32_t CT_REPACK_SLACK = 32;    /* CT repack staging guard */
+constexpr uint32_t CT_STAGE_SLACK = 64;     /* CT staging cast-scratch guard */
+
 constexpr uint32_t GATES = 4;
 
 /* Largest per-cluster row count whose cluster count stays <= maxBlocks and keeps
@@ -129,7 +138,9 @@ CH_BOTH uint32_t Max2(uint32_t a, uint32_t b) { return (a > b) ? a : b; }
 /* wedge ladder, shared by every streamed/chunked width below. */
 CH_BOTH uint32_t WedgeSafeWidth(uint32_t cap, uint32_t total)
 {
-    const auto wedged = [](uint32_t w) { return w == 64 || w == 96; };
+    constexpr uint32_t WEDGE_K0 = 64;
+    constexpr uint32_t WEDGE_K1 = 96;
+    const auto wedged = [](uint32_t w) { return w == WEDGE_K0 || w == WEDGE_K1; };
     uint32_t kc = cap;
     while (kc >= C0F && (wedged(kc) || wedged(total - (total / kc) * kc))) {
         kc -= C0F;
@@ -364,7 +375,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                                      ch::CUBE_BLOCK;
                     const uint32_t ubCap =
                         (ch::CAP_UB / sizeof(float) / 2 - Max2(in, hid)) /
-                        (16 * rowsMax + 12);
+                        (UB_BUF_PER_PLANE * rowsMax + UB_EXTRA_BUFS);
                     if (ubCap < hsCap) {
                         hsCap = ubCap;
                     }
@@ -374,7 +385,9 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                     hsCap = hsCap / ch::CUBE_BLOCK * ch::CUBE_BLOCK;
                     /* the wedge ladder at 16 granularity (64 and 96 are both 16-multiples,
                      * so tails stay probe-relevant; the step keeps hs % 16 == 0). */
-                    const auto wedged = [](uint32_t w) { return w == 64 || w == 96; };
+                    constexpr uint32_t WEDGE_K0 = 64;
+    constexpr uint32_t WEDGE_K1 = 96;
+    const auto wedged = [](uint32_t w) { return w == WEDGE_K0 || w == WEDGE_K1; };
                     while (hsCap >= ch::CUBE_BLOCK &&
                            (wedged(hsCap) || wedged(hid - (hid / hsCap) * hsCap))) {
                         hsCap -= ch::CUBE_BLOCK;
@@ -402,7 +415,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                     recHS = hs;
                     recKC2 = kc2;
                     recKC = kc2;
-                    plane = rowsMax * hs;       // the 11 vector planes are slabs now
+                    plane = rowsMax * hs;       // all vector planes are slabs now
                     recA1 = NzElems(mBlk, kc2);   // dG staging chunk, no 4H feedback tile
                     recA2 = recA1;
                     recB = NzElems(hs, kc2);
@@ -594,7 +607,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         /* split-K sizing: grows the region by (recSplit-1) more units. */
         recSplit = 1;
         if (!recSlab) {
-            uint32_t cap = 16;   // fine flat-K segments for both resident and streamed
+            uint32_t cap = MAX_SPLIT_K;
             const uint32_t kTot = GATES * hid;
             cap = (cap < kTot / C0F) ? cap : (kTot / C0F);        // every segment >= one fractal width
             const uint32_t unit = rowsMax * paW;    // elements per segment
@@ -606,7 +619,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
              * segments) -- the cube may drain round s+1 into the other bank while a
              * slower AIV still folds round s; the growth is 2*S units. */
             const uint32_t rest = (recSlab ? GATES * recHS : n4) + Max2(in, hid) +
-                                  rowsMax * Max2(in, paW) + rowsMax + plane * 11 + paW * 6;
+                                  rowsMax * Max2(in, paW) + rowsMax + plane * NUM_VEC_PLANES + paW * NUM_PEEP_BUFS;
             const uint32_t usedBytes = ub.cur + rest * (uint32_t)sizeof(float);  // ubA @ S=1
             uint32_t slackElems =
                 (ch::CAP_UB > usedBytes) ? ((ch::CAP_UB - usedBytes) / (uint32_t)sizeof(float)) : 0;
@@ -665,7 +678,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
             /* resident dX holds all four B tiles in L1 (no K-offset reload), so its split
              * granularity is the gate; the streamed path reloads B per chunk and can go
              * as fine as one fractal per segment. */
-            const uint32_t capIn = 16;
+            const uint32_t capIn = MAX_SPLIT_K;
             uint32_t cap = (capIn < (GATES * hid) / C0F) ? capIn : ((GATES * hid) / C0F);
             const uint32_t dxUnitB = ch::CeilAlign(rowsMaxX * iChunk * (uint32_t)sizeof(float),
                                                    ch::C0_BYTES);
