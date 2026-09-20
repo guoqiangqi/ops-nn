@@ -287,10 +287,8 @@ ge::graphStatus SwigluGroupQuantBackwardMxTiling::ComputeTiling()
     param_.usedCoreNum = std::min(param_.totalCoreNum, std::max<int64_t>(1, workBlocks));
     if (param_.hasGroupIndex != 0) {
         param_.usedCoreNum = param_.totalCoreNum;
-        param_.mode = nTiles < param_.totalCoreNum ? TPL_MODE_ROTATE : TPL_MODE_BLOCK;
-    } else {
-        param_.mode = TPL_MODE_BLOCK;
     }
+    param_.mode = TPL_MODE_ROTATE;
 
     const int64_t elementBytes = 2;
     const int64_t halfTile = TILE_M * TILE_N;
