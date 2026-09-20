@@ -62,9 +62,8 @@ uint64_t MaxPool3DGradNDHWCBigKernelTiling::GetTilingKey() const
 // 经 Cast<uint16_t, uint32_t> 收缩 grad 偏移向量（b16 gather 以 u16 元素索引
 // 寻址）, grad tile 元素数 > 65535 会高位截断 → 错误散射。全驻留口径
 // 预算（grad×2）隐式保证 ≤ 63232; 本仓阶段池预算更宽, 须显式约束
-//（fp32 路径为 u32 索引, 无此限制）。
-static bool GradIdxBoundOk(const Pool3DGradNDHWCSplitInfo& split,
-                           const Pool3DGradNDHWCBaseInfo& baseData)
+// （fp32 路径为 u32 索引, 无此限制）。
+static bool GradIdxBoundOk(const Pool3DGradNDHWCSplitInfo& split, const Pool3DGradNDHWCBaseInfo& baseData)
 {
     if (baseData.inputBytes == FLOAT32_SIZE) {
         return true;
@@ -74,7 +73,8 @@ static bool GradIdxBoundOk(const Pool3DGradNDHWCSplitInfo& split,
 
 // IsCapable 与 DoOpTiling 都经此函数（同源防双算漂移）。
 bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
-{    auto& split = ndhwcBase->GetSplitData();
+{
+    auto& split = ndhwcBase->GetSplitData();
     const auto& baseData = ndhwcBase->GetBaseData();
     const int64_t dX = inputData.dX;
     const int64_t hX = inputData.hX;
@@ -140,14 +140,19 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     for (int i = 0; i < 3; ++i) {
         int64_t best = -1;
         for (int a = 0; a < 3; ++a) {
-            if (used[a]) continue;
-            if (best < 0 || dims[a] > dims[best]) best = a;
+            if (used[a])
+                continue;
+            if (best < 0 || dims[a] > dims[best])
+                best = a;
         }
         used[best] = true;
         int64_t t = take[i];
-        if (best == 0) tD = t;
-        else if (best == 1) tH = t;
-        else tW = t;
+        if (best == 0)
+            tD = t;
+        else if (best == 1)
+            tH = t;
+        else
+            tW = t;
     }
 
     split.dOutputInner = (dX + tD - 1) / tD;
@@ -172,7 +177,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     split.gradBufferSize = split.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
                            baseData.inputBytes;
     split.argmaxBufferSize = split.nOutputInner * dInputInner * hInputInner * wInputInner * split.cOutputInner *
-                            baseData.indexBytes;
+                             baseData.indexBytes;
 
     // ---- 前向恒为逐窗流式：inputBufferSize = 单窗口（含 C 对齐；tiling 保证
     //      ≥ 裁剪后最大窗，dilation 只跳元素不加元素）----
@@ -218,7 +223,8 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     // ceil(cX/cLimit)）——argmax/grad/y 逐通道独立，tile 间零交互；tile 内
     // 寄存器路径与单 tile C<=cLimit 完全一致（前向 c0 / 反向 cBase 均按
     // lane 上限分块）。
-    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize / ndhwcBase->GetBaseData().inputBytes);
+    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize /
+                                                ndhwcBase->GetBaseData().inputBytes);
     const int64_t cChunk = inputData.cX < cLimit ? inputData.cX : cLimit;
     bool bigKernelShape = kv >= BIG_KERNEL_THRESHOLD;
     if (!bigKernelShape) {
@@ -230,10 +236,11 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
         return false;
     }
 
-    if (!ndhwcBase->GetBaseData().isOverlap) {
-        OP_LOGI("IsCapable", "big-kernel non-overlap path not implemented yet (SE phase-1 is overlap-only)");
-        return false;
-    }
+    // P0-44: 放开 non-overlap 门控 —— 大 kernel 数学（PStart/PEnd 重算区间、逐窗
+    // DMA、四级 Scatter）对 k<=s 天然成立（scatter 无窗口间竞争, 比 overlap 更简单）,
+    // phase-1 的 overlap-only 裁剪仅是测试面控制。原 no-overlap + kv>=128 形状被拒后
+    // 落到小 kernel tiling 的 useBigKernel 预算分支（单窗 inputBufferSize）→ 前向
+    // 越界（mp3g_*_anc_g1 系列 error 341/82）。放开后这些形状回到大 kernel 正确路径。
 
     auto& split = ndhwcBase->GetSplitData();
     split.nOutputInner = 1;
@@ -254,7 +261,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     ndhwcBase->DoBufferCalculate();
     // totalTry=1 = 默认启发式（铺满空闲核的贪心切分；预算过即用）；
     // 失败才逐级 +totalTry 升级（更细切分）。整平面档仅当贪心本就不切
-    //（三轴全 <8 或核已满）时经 TryPlaneSplit 的 unsplit 分支自查预算。
+    // （三轴全 <8 或核已满）时经 TryPlaneSplit 的 unsplit 分支自查预算。
     int64_t totalTry = 1;
     bool budgetOk = false;
     while (true) {
@@ -270,7 +277,8 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
                 split.totalBufferSize, baseData.availableUb);
     }
     if (!budgetOk) {
-        OP_LOGI("IsCapable", "input-tile budget exceeds availableUb even at max split: totalBufferSize:%ld availableUb:%ld",
+        OP_LOGI("IsCapable",
+                "input-tile budget exceeds availableUb even at max split: totalBufferSize:%ld availableUb:%ld",
                 split.totalBufferSize, baseData.availableUb);
         return false;
     }
@@ -279,15 +287,13 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     approvedTarget_ = totalTry;
     OP_LOGI("MaxPool3DGrad",
             "BigKernel capable: split=%ld d=%ld/%ld h=%ld/%ld w=%ld/%ld blocks=%ld total=%ld ubRaw=%ld ubAvail=%ld",
-            totalTry,
-            split.dOutputOuter, split.dOutputInner, split.hOutputOuter, split.hOutputInner,
+            totalTry, split.dOutputOuter, split.dOutputInner, split.hOutputOuter, split.hOutputInner,
             split.wOutputOuter, split.wOutputInner,
             inputData.nX * split.cOutputOuter * split.dOutputOuter * split.hOutputOuter * split.wOutputOuter,
             split.totalBufferSize, ubSize_, baseData.availableUb);
 
     return true;
 }
-
 
 ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
 {
@@ -297,7 +303,8 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.hOutputInner = inputData.hX;
     split.wOutputInner = inputData.wX;
     // C 轴 tile —— chunk = min(cX, vReg 元素数)；cX <= cLimit 时 cOutputOuter==1
-    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize / ndhwcBase->GetBaseData().inputBytes);
+    const int64_t cLimit = static_cast<int64_t>(ndhwcBase->GetBaseData().vRegSize /
+                                                ndhwcBase->GetBaseData().inputBytes);
     const int64_t cChunk = inputData.cX < cLimit ? inputData.cX : cLimit;
     split.cOutputInner = cChunk;
     split.dOutputOuter = 1;
@@ -312,7 +319,7 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     split.nOutputTail = 1;
     split.nOutputOuter = inputData.nX;
     // input 切分下窗口 argmax 可落在 tile 外, 反向 FilterMask3D 界内掩蔽必开
-    //（非对齐切分恒 isCheckRange=1）
+    // （非对齐切分恒 isCheckRange=1）
     split.isCheckRange = 1;
     // 本模板认领的形状一律走大 kernel（entry 运行时按此字段分发）
     split.isBigKernel = 1;
@@ -327,10 +334,9 @@ ge::graphStatus MaxPool3DGradNDHWCBigKernelTiling::DoOpTiling()
     }
     OP_LOGI("MaxPool3DGrad",
             "BigKernel final: d=%ld/%ld/%ld h=%ld/%ld/%ld w=%ld/%ld/%ld inBuf=%ld outBuf=%ld totalBlocks=%ld",
-            split.dOutputOuter, split.dOutputInner, split.dOutputTail,
-            split.hOutputOuter, split.hOutputInner, split.hOutputTail,
-            split.wOutputOuter, split.wOutputInner, split.wOutputTail,
-            split.inputBufferSize, split.outputBufferSize,
+            split.dOutputOuter, split.dOutputInner, split.dOutputTail, split.hOutputOuter, split.hOutputInner,
+            split.hOutputTail, split.wOutputOuter, split.wOutputInner, split.wOutputTail, split.inputBufferSize,
+            split.outputBufferSize,
             inputData.nX * split.cOutputOuter * split.dOutputOuter * split.hOutputOuter * split.wOutputOuter);
     // totalBlocks 含 C 轴 tile 数与三轴 input 平面 tile 数
     // （block 分解顺序 N → C → D → H → W）
