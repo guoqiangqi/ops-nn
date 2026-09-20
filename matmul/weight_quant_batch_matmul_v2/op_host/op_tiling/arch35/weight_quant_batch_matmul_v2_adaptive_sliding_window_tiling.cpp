@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -660,6 +661,49 @@ void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
     tilingData_->params.biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
 }
 
+// 以 JSON 格式打印 tilingData 全部字段，便于定位 tiling 问题
+void WeightQuantBatchMatmulV2TilingASW::PrintTilingData() const
+{
+    if (tilingData_ == nullptr) {
+        return;
+    }
+    const auto& mm = tilingData_->matmulTiling;
+    const auto& p = tilingData_->params;
+    std::ostringstream oss;
+    oss << "{\"hasBias\":" << tilingData_->hasBias << ",\"mTailTile\":" << tilingData_->mTailTile
+        << ",\"nTailTile\":" << tilingData_->nTailTile
+        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(tilingData_->l2CacheDisable)
+        << ",\"shiftValue\":" << tilingData_->shiftValue << ",\"matmulTiling\":{\"usedCoreNum\":" << mm.usedCoreNum
+        << ",\"M\":" << mm.M << ",\"N\":" << mm.N << ",\"Ka\":" << mm.Ka << ",\"Kb\":" << mm.Kb
+        << ",\"singleCoreM\":" << mm.singleCoreM << ",\"singleCoreN\":" << mm.singleCoreN
+        << ",\"singleCoreK\":" << mm.singleCoreK << ",\"baseM\":" << mm.baseM << ",\"baseN\":" << mm.baseN
+        << ",\"baseK\":" << mm.baseK << ",\"depthA1\":" << mm.depthA1 << ",\"depthB1\":" << mm.depthB1
+        << ",\"stepM\":" << mm.stepM << ",\"stepN\":" << mm.stepN << ",\"isBias\":" << mm.isBias
+        << ",\"transLength\":" << mm.transLength << ",\"iterateOrder\":" << mm.iterateOrder
+        << ",\"shareMode\":" << mm.shareMode << ",\"shareL1Size\":" << mm.shareL1Size
+        << ",\"shareL0CSize\":" << mm.shareL0CSize << ",\"shareUbSize\":" << mm.shareUbSize
+        << ",\"batchM\":" << mm.batchM << ",\"batchN\":" << mm.batchN << ",\"singleBatchM\":" << mm.singleBatchM
+        << ",\"singleBatchN\":" << mm.singleBatchN << ",\"stepKa\":" << mm.stepKa << ",\"stepKb\":" << mm.stepKb
+        << ",\"depthAL1CacheUB\":" << mm.depthAL1CacheUB << ",\"depthBL1CacheUB\":" << mm.depthBL1CacheUB
+        << ",\"dbL0A\":" << mm.dbL0A << ",\"dbL0B\":" << mm.dbL0B << ",\"dbL0C\":" << mm.dbL0C
+        << ",\"ALayoutInfoB\":" << mm.ALayoutInfoB << ",\"ALayoutInfoS\":" << mm.ALayoutInfoS
+        << ",\"ALayoutInfoN\":" << mm.ALayoutInfoN << ",\"ALayoutInfoG\":" << mm.ALayoutInfoG
+        << ",\"ALayoutInfoD\":" << mm.ALayoutInfoD << ",\"BLayoutInfoB\":" << mm.BLayoutInfoB
+        << ",\"BLayoutInfoS\":" << mm.BLayoutInfoS << ",\"BLayoutInfoN\":" << mm.BLayoutInfoN
+        << ",\"BLayoutInfoG\":" << mm.BLayoutInfoG << ",\"BLayoutInfoD\":" << mm.BLayoutInfoD
+        << ",\"CLayoutInfoB\":" << mm.CLayoutInfoB << ",\"CLayoutInfoS1\":" << mm.CLayoutInfoS1
+        << ",\"CLayoutInfoN\":" << mm.CLayoutInfoN << ",\"CLayoutInfoG\":" << mm.CLayoutInfoG
+        << ",\"CLayoutInfoS2\":" << mm.CLayoutInfoS2 << ",\"BatchNum\":" << mm.BatchNum
+        << ",\"mxTypePara\":" << mm.mxTypePara << "},\"params\":{\"batchA\":" << p.batchA
+        << ",\"batchB\":" << p.batchB << ",\"batchC\":" << p.batchC << ",\"batchA1\":" << p.batchA1
+        << ",\"batchA2\":" << p.batchA2 << ",\"batchA3\":" << p.batchA3 << ",\"batchA4\":" << p.batchA4
+        << ",\"batchB1\":" << p.batchB1 << ",\"batchB2\":" << p.batchB2 << ",\"batchB3\":" << p.batchB3
+        << ",\"batchB4\":" << p.batchB4 << ",\"batchC1\":" << p.batchC1 << ",\"batchC2\":" << p.batchC2
+        << ",\"batchC3\":" << p.batchC3 << ",\"batchC4\":" << p.batchC4
+        << ",\"biasWithBatch\":" << p.biasWithBatch << "}}";
+    OP_LOGD(opName_, "ASW tiling data: %s", oss.str().c_str());
+}
+
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
 {
     tilingData_->matmulTiling.M = matmulInfoPtr_->mSize;
@@ -726,6 +770,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
+    PrintTilingData();
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     return ge::GRAPH_SUCCESS;
