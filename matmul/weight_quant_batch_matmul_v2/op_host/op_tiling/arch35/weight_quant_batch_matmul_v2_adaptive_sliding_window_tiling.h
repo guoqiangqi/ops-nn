@@ -55,7 +55,7 @@ struct BasicTiling {
     uint32_t iterBatch = 0;
 };
 
-// 与 cmct 风格 ASW tiling（weight_quant_batch_matmul_v2_asw_cmct_tiling.h 中 AswBasicRunInfo）一致的中间结果
+// ASW tiling 的中间计算结果
 struct ASWRunInfo {
     uint64_t usedCoreNum = 1;
     uint64_t baseM = 1;
@@ -97,7 +97,6 @@ protected:
     size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams);
 
     ge::graphStatus InstantiateTilingData();
-    // tilingData 计算逻辑与 cmct 风格 ASW tiling 一致
     void ResetBaseTiling();
     ge::graphStatus CalRebalanceBlock();
     uint64_t GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
