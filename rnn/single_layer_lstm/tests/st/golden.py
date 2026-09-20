@@ -46,9 +46,12 @@ def forward_golden(*args, **kwargs):
 
 
 class _ForwardCuda:
-    def __call__(self, *args, **kwargs):
-        if args[0].device.type != "cuda":
+    def __call__(self, input, hx, params, has_biases, num_layers,
+                 dropout, train, bidirectional, batch_first, **kwargs):
+        if input.device.type != "cuda":
             raise ValueError("The third-party reference must run on CUDA")
+        args = (input, hx, params, has_biases, num_layers,
+                dropout, train, bidirectional, batch_first)
         with _backend(args):
             return _forward(args)
 
