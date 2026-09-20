@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_mx_quant_with_dual_axis_kernel.h
- * \brief Fused SwiGLU + grouped dual-axis MX quantization kernel for Ascend950 (regbase)
+ * \file swiglu_group_quant_mx_kernel.h
+ * \brief Dual-axis-owned SwiGLU MX kernel shared with the single-axis operator.
  *
  * Input x is [M, 2N] (left half [M, N] and right half [M, N] for SwiGLU).
  * group_index is [numGroups] cumsum int64 defining group boundaries.
@@ -19,17 +19,17 @@
  * Each task = (group, columnBlock). Within a task, iterate over splitBlockH-row chunks.
  */
 
-#ifndef OPS_NN_SWIGLU_MX_QUANT_WITH_DUAL_AXIS_KERNEL_H
-#define OPS_NN_SWIGLU_MX_QUANT_WITH_DUAL_AXIS_KERNEL_H
+#ifndef OPS_NN_SWIGLU_GROUP_QUANT_MX_KERNEL_H
+#define OPS_NN_SWIGLU_GROUP_QUANT_MX_KERNEL_H
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../inc/platform.h"
-#include "../inc/kernel_utils.h"
+#include "../../inc/platform.h"
+#include "../../inc/kernel_utils.h"
 #include "../../inc/swiglu_group_quant_axis1_common.h"
-#include "swiglu_mx_quant_with_dual_axis_tiling.h"
+#include "swiglu_group_quant_mx_tiling_data.h"
 
 #ifndef TPL_SCALE_ALG_1
 #define TPL_SCALE_ALG_1 1
@@ -47,7 +47,7 @@
 #define TPL_GROUP_INDEX 1
 #endif
 
-namespace SwigluMxQuantWithDualAxis {
+namespace SwigluGroupQuantMx {
 using namespace AscendC;
 
 constexpr int64_t DB_BUFFER = 2;
@@ -60,7 +60,15 @@ constexpr int16_t SHR_NUM_FOR_FP32 = 23;
 constexpr uint32_t FP8_E5M2_MAX = 0x37924925;
 constexpr uint32_t FP8_E4M3_MAX = 0x3b124925;
 
-// CLUB (scaleAlg=1) specific constants
+struct SingleAxisPolicy {
+    static constexpr bool ENABLE_SECOND_AXIS = false;
+};
+
+struct DualAxisPolicy {
+    static constexpr bool ENABLE_SECOND_AXIS = true;
+};
+
+// CuBLAS-compatible scaleAlg=1 constants
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
 constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;
 constexpr uint32_t FP32_EXP_BIAS_CUBLAS = 0x00007f00;
@@ -157,12 +165,12 @@ __simd_vf__ inline void ApplyWeightAndSaveOriginVf(__ubuf__ xDtype* activationAd
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs = false, bool hasClamp = false>
-class SwigluMxQuantWithDualAxisBase {
+          uint64_t isGroupIdx, bool hasAttrs = false, bool hasClamp = false, typename SecondAxisPolicy = DualAxisPolicy>
+class SwigluGroupQuantMxKernel {
 public:
-    __aicore__ inline SwigluMxQuantWithDualAxisBase(const SwigluMxQuantWithDualAxisTilingData* tilingData, TPipe* pipe,
-                                                    float clampLimit = 0.0F, float alpha = 1.0F, float bias = 0.0F,
-                                                    uint32_t flags = 0U, uint32_t weightType = 2U)
+    __aicore__ inline SwigluGroupQuantMxKernel(const SwigluGroupQuantMxTilingData* tilingData, TPipe* pipe,
+                                                float clampLimit = 0.0F, float alpha = 1.0F, float bias = 0.0F,
+                                                uint32_t flags = 0U, uint32_t weightType = 2U)
         : tilingData_(tilingData), pipe_(pipe), clampLimit_(clampLimit), alpha_(alpha), bias_(bias),
           flags_(flags), weightType_(weightType){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1,
@@ -206,7 +214,7 @@ private:
 
 private:
     // tiling data
-    const SwigluMxQuantWithDualAxisTilingData* tilingData_;
+    const SwigluGroupQuantMxTilingData* tilingData_;
 
     // pipe & queue & buf
     TPipe* pipe_;
@@ -257,9 +265,9 @@ private:
 // InitParams — cache tiling parameters, set dtype constants
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::InitParams()
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::InitParams()
 {
     blockIdx_ = GetBlockIdx();
     ubRowLen_ = ONCE_ROW_LEN; // 固定256
@@ -268,9 +276,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     activateLeft_ = tilingData_->activateLeft;
     dimN_ = tilingData_->dimN;
 
-    static_assert(scaleAlg == TPL_SCALE_ALG_1, "SwigluGroupQuantWithDualAxis only supports CuBLAS MX scale");
+    static_assert(scaleAlg == TPL_SCALE_ALG_1, "The shared MX kernel only supports CuBLAS MX scale");
     static_assert(IsSameType<y1Dtype, fp8_e4m3fn_t>::value || IsSameType<y1Dtype, fp8_e5m2_t>::value,
-                  "SwigluGroupQuantWithDualAxis only supports FP8 output");
+                  "The shared MX kernel only supports FP8 output");
     if constexpr (IsSameType<y1Dtype, fp8_e4m3fn_t>::value) {
         invDtypeMax_ = FP8_E4M3_MAX;
     } else {
@@ -282,8 +290,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // Init — set up GlobalTensors, allocate UB buffers
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::Init(
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::Init(
     GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2,
     GM_ADDR yOrigin)
 {
@@ -302,8 +310,10 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     yGm1_.SetGlobalBuffer((__gm__ uint8_t*)(y1));
     mxScaleGm1_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale1));
-    yGm2_.SetGlobalBuffer((__gm__ uint8_t*)(y2));
-    mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale2));
+    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        yGm2_.SetGlobalBuffer((__gm__ uint8_t*)(y2));
+        mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale2));
+    }
     hasWeight_ = (flags_ & (1U << 0)) != 0;
     outputOrigin_ = (flags_ & (1U << 3)) != 0;
     if (hasWeight_) {
@@ -330,11 +340,13 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     pipe_->InitBuffer(swigluBuf_, inBufferSize);
     const uint32_t outputQueueDepth = hasWeight_ || outputOrigin_ ? 1U : DB_BUFFER;
     pipe_->InitBuffer(outQueue1_, outputQueueDepth, inHalfSize_);
-    pipe_->InitBuffer(outQueue2_, outputQueueDepth, inHalfSize_);
     pipe_->InitBuffer(mxScaleQueue1_, outputQueueDepth, mxScale1BufferSize);
-    pipe_->InitBuffer(mxScaleQueue2_, outputQueueDepth, mxScale2BufferSize);
+    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        pipe_->InitBuffer(outQueue2_, outputQueueDepth, inHalfSize_);
+        pipe_->InitBuffer(mxScaleQueue2_, outputQueueDepth, mxScale2BufferSize);
+    }
     pipe_->InitBuffer(mxScale1ReciprocalBuf_, mxScale1BufferSize);
-    pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize); // 后续检查下这些ub大小是否正确
+    pipe_->InitBuffer(mxScale2ReciprocalBuf_, tmpScale2BufferSize);
     if (hasWeight_) {
         pipe_->InitBuffer(weightQueue_, 1, ubRowCount_ * sizeof(float));
     }
@@ -352,8 +364,8 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 //     blocks across all usedCoreNum cores (same as dynamic_mx_quant_with_dual_axis).
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::Process()
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::Process()
 {
     int64_t numGroups = 1;
     if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
@@ -502,34 +514,44 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
             }
             // ---- ComputeAll (scale + quantize) — same as dynamic_mx_quant_with_dual_axis ----
             LocalTensor<uint8_t> mxScale1 = mxScaleQueue1_.template AllocTensor<uint8_t>();
-            LocalTensor<uint8_t> mxScale2 = mxScaleQueue2_.template AllocTensor<uint8_t>();
             LocalTensor<uint8_t> y1 = outQueue1_.template AllocTensor<uint8_t>();
-            LocalTensor<uint8_t> y2 = outQueue2_.template AllocTensor<uint8_t>();
             LocalTensor<uint16_t> mxScale1Reciprocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
             LocalTensor<uint16_t> mxScale2Reciprocal = mxScale2ReciprocalBuf_.template Get<uint16_t>();
 
             auto y1Addr = (__ubuf__ uint8_t*)y1.GetPhyAddr();
-            auto y2Addr = (__ubuf__ uint8_t*)y2.GetPhyAddr();
             auto ms1Addr = (__ubuf__ uint8_t*)mxScale1.GetPhyAddr();
-            auto ms2Addr = (__ubuf__ uint8_t*)mxScale2.GetPhyAddr();
             auto ms1RecipAddr = (__ubuf__ uint16_t*)mxScale1Reciprocal.GetPhyAddr();
             auto ms2RecipAddr = (__ubuf__ uint16_t*)mxScale2Reciprocal.GetPhyAddr();
+            __ubuf__ uint8_t* y2Addr = nullptr;
+            __ubuf__ uint8_t* ms2Addr = nullptr;
+            LocalTensor<uint8_t> mxScale2;
+            LocalTensor<uint8_t> y2;
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+                mxScale2 = mxScaleQueue2_.template AllocTensor<uint8_t>();
+                y2 = outQueue2_.template AllocTensor<uint8_t>();
+                y2Addr = (__ubuf__ uint8_t*)y2.GetPhyAddr();
+                ms2Addr = (__ubuf__ uint8_t*)mxScale2.GetPhyAddr();
+            }
 
             int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
 
             ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(calcPadRowAlgin), swigluAddr,
                                y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
 
-            for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
-                int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
-                int64_t r2Off = blk * ubRowLen_;
-                ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                               swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + sOff);
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+                for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
+                    int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
+                    int64_t r2Off = blk * ubRowLen_;
+                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                   swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + sOff);
+                }
             }
             mxScaleQueue1_.template EnQue(mxScale1);
             outQueue1_.template EnQue(y1);
-            mxScaleQueue2_.template EnQue(mxScale2);
-            outQueue2_.template EnQue(y2);
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+                mxScaleQueue2_.template EnQue(mxScale2);
+                outQueue2_.template EnQue(y2);
+            }
 
             // ---- CopyOut with GM offsets ----
             int64_t yGmOffset = absRowStart * dimN_ + colOffset;
@@ -549,9 +571,9 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 // NO padding applied here — zero-padding is done in ComputeSwiglu via masking.
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg,
-                                                     isGroupIdx, hasAttrs, hasClamp>::CopyInSwiglu(int64_t absRowStart, int64_t colOffset,
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg,
+                                                     isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::CopyInSwiglu(int64_t absRowStart, int64_t colOffset,
                                                                                int64_t calcRow, int64_t calcCol)
 {
     int64_t xRowStride = DIGIT_TWO * dimN_; // total columns in x (2N)
@@ -586,9 +608,9 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 // Zero-padding of tail columns is done via masking (zero-mode), NOT in CopyIn.
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::ComputeSwiglu(
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::ComputeSwiglu(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
     __ubuf__ xDtype* swigluOutAddr, uint32_t alignDim1Out)
 {
@@ -704,9 +726,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // 64 x 256 full-tile path: fixed bounds remove runtime tail-mask setup while
 // preserving the common path's SwiGLU arithmetic and output layout.
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg,
-                                                     isGroupIdx, hasAttrs, hasClamp>::ComputeSwigluFullTile(__ubuf__ xDtype* actAddr,
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg,
+                                                     isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::ComputeSwigluFullTile(__ubuf__ xDtype* actAddr,
                                                                                         __ubuf__ xDtype* gateAddr,
                                                                                         __ubuf__ xDtype* swigluOutAddr)
 {
@@ -752,10 +774,10 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 template <typename weightDtype, bool hasWeight, bool outputOrigin>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::
     ApplyWeightAndSaveOrigin(const LocalTensor<xDtype>& activation, const LocalTensor<xDtype>& origin,
                              const LocalTensor<uint8_t>& weight, uint16_t rows)
 {
@@ -772,9 +794,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::
     DispatchWeightAndOrigin(const LocalTensor<xDtype>& activation, const LocalTensor<xDtype>& origin,
                             const LocalTensor<uint8_t>& weight, uint16_t rows)
 {
@@ -800,8 +822,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::PadZeroM(
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::PadZeroM(
     __ubuf__ xDtype* swigluOutAddr, uint32_t num)
 {
     uint16_t times = CeilDivision(num, VF_LEN_B16);
@@ -820,9 +842,9 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::ComputeScaleCuBLASForSlot(
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::ComputeScaleCuBLASForSlot(
     __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr, Reg::RegTensor<uint8_t>& scale8,
     Reg::RegTensor<uint32_t>& invMax, Reg::RegTensor<uint32_t>& manMaskReg, Reg::RegTensor<uint32_t>& expMaskReg,
     Reg::RegTensor<uint32_t>& zero32Reg, Reg::RegTensor<uint32_t>& scaleBiasReg, Reg::RegTensor<uint32_t>& nan32Reg,
@@ -874,9 +896,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::ComputeScaleCuBLASSecondLast(
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::ComputeScaleCuBLASSecondLast(
     uint16_t dataLen, uint32_t localInvDtypeMax, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
     __ubuf__ uint8_t* mxScale2Addr)
 {
@@ -923,9 +945,9 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // Only supported for FP8 output types
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::ComputeScaleCuBLAS(
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::ComputeScaleCuBLAS(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* y1Addr,
     __ubuf__ uint8_t* mxScale1Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr)
@@ -964,10 +986,12 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         Reg::UnalignReg ureg;
 
         Reg::Duplicate(absMask, ABS_MASK_FOR_16BIT);
-        Reg::Duplicate(scale2Slot0Part0, static_cast<uint16_t>(0));
-        Reg::Duplicate(scale2Slot0Part1, static_cast<uint16_t>(0));
-        Reg::Duplicate(scale2Slot1Part0, static_cast<uint16_t>(0));
-        Reg::Duplicate(scale2Slot1Part1, static_cast<uint16_t>(0));
+        if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+            Reg::Duplicate(scale2Slot0Part0, static_cast<uint16_t>(0));
+            Reg::Duplicate(scale2Slot0Part1, static_cast<uint16_t>(0));
+            Reg::Duplicate(scale2Slot1Part0, static_cast<uint16_t>(0));
+            Reg::Duplicate(scale2Slot1Part1, static_cast<uint16_t>(0));
+        }
 
         // Phase 1: collect scale1 maxima compactly while preserving perf/all's
         // two independent 32-row scale2 slots.
@@ -981,8 +1005,10 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(tempMaxAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
-            Reg::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, maskAll);
-            Reg::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, maskAll);
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+                Reg::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, maskAll);
+                Reg::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, maskAll);
+            }
         }
         for (uint16_t i = slot0Rows; i < blockCount; i++) {
             Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(x0, x1, xAddr,
@@ -993,8 +1019,10 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(tempMaxAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
-            Reg::Max(scale2Slot1Part0, scale2Slot1Part0, x0Abs, maskAll);
-            Reg::Max(scale2Slot1Part1, scale2Slot1Part1, x1Abs, maskAll);
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+                Reg::Max(scale2Slot1Part0, scale2Slot1Part0, x0Abs, maskAll);
+                Reg::Max(scale2Slot1Part1, scale2Slot1Part1, x1Abs, maskAll);
+            }
         }
         Reg::StoreUnAlignPost(tempMaxAddr, ureg, 0);
 
@@ -1084,23 +1112,27 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 y1Addr, (Reg::RegTensor<uint8_t>&)x0ZeroFP8, dataLen, maskAllB8);
         }
 
-        // Reuse the temporary area for the normal axis=-2 maxima output.
-        Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, scale2Slot0Part0,
-                                                                  scale2Slot0Part1, maskAll);
-        if (blockCount > BLOCK_SIZE) {
-            Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr + dataLen,
-                                                                      scale2Slot1Part0, scale2Slot1Part1, maskAll);
+        if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+            // Reuse the temporary area for the normal axis=-2 maxima output.
+            Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, scale2Slot0Part0,
+                                                                      scale2Slot0Part1, maskAll);
+            if (blockCount > BLOCK_SIZE) {
+                Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr + dataLen,
+                                                                          scale2Slot1Part0, scale2Slot1Part1, maskAll);
+            }
         }
     }
-    ComputeScaleCuBLASSecondLast(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
+    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        ComputeScaleCuBLASSecondLast(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
+    }
 }
 // ============================================================================
 // ComputeY2ToFP8 — quantize SwiGLU result to FP8 along axis=-2
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::ComputeY2ToFP8(
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::ComputeY2ToFP8(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint16_t* mxScale2ReciprocalAddr,
     __ubuf__ uint8_t* y2Addr)
 {
@@ -1190,8 +1222,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 // CopyOut — transfer y1, y2, scale1, scale2 from UB back to GM
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
-          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp>
-__aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp>::CopyOut(
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::CopyOut(
     int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset, int64_t blockCount, int64_t blockCountAlign,
     int64_t dataLen, int64_t dataLenAlign)
 {
@@ -1199,10 +1231,6 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
     uint32_t outBlockLen = 0;
     uint32_t srcStride = 0;
     uint32_t dstStride = 0;
-
-    // axis=-2 two rows interleaved, accounting for 32B alignment
-    uint32_t scaleSrcStride = DIGIT_TWO * ops::CeilDiv(dataLen, UB_BLOCK_SIZE) -
-                              ops::CeilDiv(DIGIT_TWO * dataLen, UB_BLOCK_SIZE);
 
     outBlockLen = static_cast<uint32_t>(dataLen * sizeof(uint8_t));
     srcStride = static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(y1Dtype) / UB_BLOCK_SIZE);
@@ -1218,31 +1246,31 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
         static_cast<uint32_t>(ops::CeilAlign(dimN_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen),
         static_cast<uint32_t>(0)};
 
-    // axis=-2 scale output: two rows interleaved per blockSize group
-    DataCopyExtParams scale2CopyOutParams = {
-        static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
-        static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
-        static_cast<uint32_t>(DIGIT_TWO * (dimN_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
-
     // Dequeue and copy y1
     LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();
     DataCopyPad(yGm1_[yOffset], y1Local, yCopyOutParams);
     outQueue1_.FreeTensor(y1Local);
-
-    // Dequeue and copy y2
-    LocalTensor<uint8_t> y2Local = outQueue2_.template DeQue<uint8_t>();
-    DataCopyPad(yGm2_[yOffset], y2Local, yCopyOutParams);
-    outQueue2_.FreeTensor(y2Local);
 
     // Dequeue and copy scale1 (axis=-1)
     LocalTensor<uint8_t> mxScale1Local = mxScaleQueue1_.template DeQue<uint8_t>();
     DataCopyPad(mxScaleGm1_[scale1OutOffset], mxScale1Local, scale1CopyOutParams);
     mxScaleQueue1_.FreeTensor(mxScale1Local);
 
-    // Dequeue and copy scale2 (axis=-2)
-    LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
-    DataCopyPad(mxScaleGm2_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
-    mxScaleQueue2_.FreeTensor(mxScale2Local);
+    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        LocalTensor<uint8_t> y2Local = outQueue2_.template DeQue<uint8_t>();
+        DataCopyPad(yGm2_[yOffset], y2Local, yCopyOutParams);
+        outQueue2_.FreeTensor(y2Local);
+
+        uint32_t scaleSrcStride = DIGIT_TWO * ops::CeilDiv(dataLen, UB_BLOCK_SIZE) -
+                                  ops::CeilDiv(DIGIT_TWO * dataLen, UB_BLOCK_SIZE);
+        DataCopyExtParams scale2CopyOutParams = {
+            static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
+            static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
+            static_cast<uint32_t>(DIGIT_TWO * (dimN_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
+        LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
+        DataCopyPad(mxScaleGm2_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
+        mxScaleQueue2_.FreeTensor(mxScale2Local);
+    }
 
     if (outputOrigin_) {
         DataCopyExtParams originCopyOutParams = {
@@ -1254,6 +1282,6 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
         originQueue_.FreeTensor(originLocal);
     }
 }
-} // namespace SwigluMxQuantWithDualAxis
+} // namespace SwigluGroupQuantMx
 
-#endif // OPS_NN_SWIGLU_MX_QUANT_WITH_DUAL_AXIS_KERNEL_H
+#endif // OPS_NN_SWIGLU_GROUP_QUANT_MX_KERNEL_H

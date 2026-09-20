@@ -36,6 +36,7 @@ public:
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CalcOpTiling();
     ge::graphStatus CalcMxQuantOpTiling();
+    ge::graphStatus CalcMxQuantV2OpTiling();
     ge::graphStatus CalcMxFp4QuantOpTiling();
     ge::graphStatus CalcBlockQuantOpTiling();
     ge::graphStatus CalcGroupIndexTiling();
