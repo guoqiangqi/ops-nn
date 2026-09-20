@@ -304,9 +304,12 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(aicNum);
     // kernel uses SyncAll (all-hands AIV barrier) -> all launched cores must be co-resident -> batch mode.
     // Without this, stream-mode scheduling holds back cores at full occupancy (blockDim=28 dispatches only 54/56 AIVs).
-    OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
-                return ge::GRAPH_FAILED);
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        // 910b kernel uses cross-core flag sync (no SyncAll), keep stream mode.
+        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
+                    return ge::GRAPH_FAILED);
+    }
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     context->SetTilingKey(HIGH_PERF_KEY);
@@ -590,9 +593,12 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(aicNum);
     // kernel uses SyncAll (all-hands AIV barrier) -> all launched cores must be co-resident -> batch mode.
     // Without this, stream-mode scheduling holds back cores at full occupancy (blockDim=28 dispatches only 54/56 AIVs).
-    OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
-                return ge::GRAPH_FAILED);
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        // 910b kernel uses cross-core flag sync (no SyncAll), keep stream mode.
+        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
+                    return ge::GRAPH_FAILED);
+    }
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     context->SetTilingKey(MEM_FRIENDLY_KEY);
