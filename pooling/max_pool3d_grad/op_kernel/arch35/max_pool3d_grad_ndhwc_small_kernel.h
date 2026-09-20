@@ -10,7 +10,7 @@
 
 /*!
  * \file max_pool3d_grad_ndhwc_small_kernel.h
- * \brief NDHWC Small Kernel 类声明（正向 Gather/BigC 路径，反向继承 ndhwc_big_kernel.h 的 BackwardBase）
+ * \brief NDHWC Small Kernel 类声明（正向 Gather/BigC 路径，反向继承 impl_scatter.h 的 BackwardBase）
  *
  *  UB 布局（per-W cAligned）: [n][d][h][w][cAligned]
  *  argmax 布局（dense）:      [n][d'][h'][w'][C]（d'/h'/w' 为重算数，见 backward base）
@@ -22,8 +22,8 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-// 联调合一版: BackwardBase 由 ndhwc_big_kernel.h(本 TU 先包含)提供,
-// 此处不再包含 impl_scatter(避免类定义与常量重定义)
+#include "max_pool3d_grad_ndhwc_impl_scatter.h"
+// 反向基类 BackwardBase（大小 kernel 共用）由 impl_scatter.h 提供
 
 namespace MaxPool3DGradNDHWCNameSpace {
 
