@@ -14,7 +14,7 @@
  * \file foreach_pow_scalar_and_tensor_simt.h
  * \brief SIMT kernel implementation for foreach_pow_scalar_and_tensor (arch35 / Ascend950).
  *        Computes y_i[j] = scalar ^ x_i[j] for each element of the tensor list.
- *        Float paths rely on device powf (IEEE 754 semantics, requires fast-math off);
+ *        Float paths explicitly handle IEEE 754 special values before calling device powf;
  *        int32 uses integer fast power.
  */
 
@@ -25,6 +25,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_pow_scalar_and_tensor_tiling_data.h"
 #include "foreach_pow_scalar_and_tensor_tiling_key.h"
 
@@ -35,6 +37,189 @@ constexpr int TENSOR_PTR_SHIFT = 3;
 using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
+
+constexpr uint32_t FLOAT32_EXP_MASK = 0x7F800000u;
+constexpr uint32_t FLOAT32_MAN_MASK = 0x007FFFFFu;
+constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000u;
+constexpr uint32_t FLOAT32_QNAN = 0x7FC00000u;
+constexpr float FLOAT32_INT_PRECISION_BOUND = 16777216.0f;
+constexpr float INT32_MAX_PLUS_ONE = 2147483648.0f;
+
+static __simt_callee__ inline bool SimtIsInf(float value)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return (bits & FLOAT32_EXP_MASK) == FLOAT32_EXP_MASK && (bits & FLOAT32_MAN_MASK) == 0u;
+}
+
+static __simt_callee__ inline bool SimtIsPosInf(float value)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return bits == FLOAT32_EXP_MASK;
+}
+
+static __simt_callee__ inline bool SimtIsNegInf(float value)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return bits == FLOAT32_NEG_INF;
+}
+
+static __simt_callee__ inline bool SimtIsNaN(float value)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, sizeof(bits));
+    return (bits & FLOAT32_EXP_MASK) == FLOAT32_EXP_MASK && (bits & FLOAT32_MAN_MASK) != 0u;
+}
+
+static __simt_callee__ inline float FloatFromBits(uint32_t bits)
+{
+    float value;
+    __builtin_memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static __simt_callee__ inline bool IsIntegerExp(float exp)
+{
+    if (SimtIsNaN(exp) || SimtIsInf(exp)) {
+        return false;
+    }
+    if (fabsf(exp) >= FLOAT32_INT_PRECISION_BOUND) {
+        return true;
+    }
+    return rintf(exp) == exp;
+}
+
+static __simt_callee__ inline bool IsOddInteger(float exp)
+{
+    if (fabsf(exp) >= FLOAT32_INT_PRECISION_BOUND) {
+        // Above 2^24, float32 cannot represent an odd integer.
+        return false;
+    }
+    int32_t integerExp = static_cast<int32_t>(rintf(exp));
+    return (integerExp & 1) != 0;
+}
+
+static __simt_callee__ inline float NegBaseIntExp(float base, float exp)
+{
+    if (fabsf(exp) >= INT32_MAX_PLUS_ONE) {
+        return powf(fabsf(base), exp);
+    }
+
+    int32_t integerExp = static_cast<int32_t>(rintf(exp));
+    bool isNegativeExp = integerExp < 0;
+    int32_t remaining = isNegativeExp ? -integerExp : integerExp;
+    int32_t parityExp = remaining;
+    float result = 1.0f;
+    float factor = fabsf(base);
+    while (remaining > 0) {
+        if (remaining & 1) {
+            result *= factor;
+        }
+        factor *= factor;
+        remaining >>= 1;
+    }
+    if (isNegativeExp) {
+        result = 1.0f / result;
+    }
+    return (parityExp & 1) ? -result : result;
+}
+
+/**
+ * \brief Device powf does not preserve all PyTorch/IEEE special-value identities on Ascend950.
+ *        Keep x^0 and 1^x ahead of NaN propagation, then handle infinities explicitly.
+ */
+static __simt_callee__ inline float PowFloat(float base, float exp)
+{
+    if (exp == 0.0f || base == 1.0f) {
+        return 1.0f;
+    }
+    if (SimtIsNaN(base) || SimtIsNaN(exp)) {
+        return FloatFromBits(FLOAT32_QNAN);
+    }
+    if (SimtIsPosInf(base)) {
+        return (exp > 0.0f) ? FloatFromBits(FLOAT32_EXP_MASK) : 0.0f;
+    }
+    if (SimtIsNegInf(base)) {
+        if (SimtIsPosInf(exp)) {
+            return FloatFromBits(FLOAT32_EXP_MASK);
+        }
+        if (SimtIsNegInf(exp)) {
+            return 0.0f;
+        }
+        if (exp > 0.0f && IsIntegerExp(exp)) {
+            return IsOddInteger(exp) ? FloatFromBits(FLOAT32_NEG_INF) : FloatFromBits(FLOAT32_EXP_MASK);
+        }
+        if (exp < 0.0f && IsIntegerExp(exp)) {
+            return IsOddInteger(exp) ? -0.0f : 0.0f;
+        }
+        return (exp > 0.0f) ? FloatFromBits(FLOAT32_EXP_MASK) : 0.0f;
+    }
+    if (SimtIsPosInf(exp)) {
+        float absBase = fabsf(base);
+        if (absBase > 1.0f) {
+            return FloatFromBits(FLOAT32_EXP_MASK);
+        }
+        return (absBase < 1.0f) ? 0.0f : 1.0f;
+    }
+    if (SimtIsNegInf(exp)) {
+        float absBase = fabsf(base);
+        if (absBase > 1.0f) {
+            return 0.0f;
+        }
+        return (absBase < 1.0f) ? FloatFromBits(FLOAT32_EXP_MASK) : 1.0f;
+    }
+    if (base < 0.0f) {
+        if (!IsIntegerExp(exp)) {
+            return FloatFromBits(FLOAT32_QNAN);
+        }
+        return NegBaseIntExp(base, exp);
+    }
+    return powf(base, exp);
+}
+
+template <typename T>
+__simt_callee__ inline float ConvertToFloat(T value);
+
+template <>
+__simt_callee__ inline float ConvertToFloat<float>(float value)
+{
+    return value;
+}
+
+template <>
+__simt_callee__ inline float ConvertToFloat<half>(half value)
+{
+    return __half2float(value);
+}
+
+template <>
+__simt_callee__ inline float ConvertToFloat<bfloat16_t>(bfloat16_t value)
+{
+    return __bfloat162float(value);
+}
+
+template <typename T>
+__simt_callee__ inline T ConvertFromFloat(float value);
+
+template <>
+__simt_callee__ inline float ConvertFromFloat<float>(float value)
+{
+    return value;
+}
+
+template <>
+__simt_callee__ inline half ConvertFromFloat<half>(float value)
+{
+    return __float2half(value);
+}
+
+template <>
+__simt_callee__ inline bfloat16_t ConvertFromFloat<bfloat16_t>(float value)
+{
+    return __float2bfloat16(value);
+}
 
 /**
  * \brief Get the GM address of the idx-th tensor in a TensorList
@@ -74,19 +259,19 @@ __simt_callee__ inline T ComputePow(ST scalarVal, T xVal);
 template <>
 __simt_callee__ inline float ComputePow<float, float>(float scalarVal, float xVal)
 {
-    return powf(scalarVal, xVal);
+    return PowFloat(scalarVal, xVal);
 }
 
 template <>
 __simt_callee__ inline half ComputePow<half, float>(float scalarVal, half xVal)
 {
-    return static_cast<half>(powf(scalarVal, static_cast<float>(xVal)));
+    return ConvertFromFloat<half>(PowFloat(scalarVal, ConvertToFloat<half>(xVal)));
 }
 
 template <>
 __simt_callee__ inline bfloat16_t ComputePow<bfloat16_t, float>(float scalarVal, bfloat16_t xVal)
 {
-    return static_cast<bfloat16_t>(powf(scalarVal, static_cast<float>(xVal)));
+    return ConvertFromFloat<bfloat16_t>(PowFloat(scalarVal, ConvertToFloat<bfloat16_t>(xVal)));
 }
 
 template <>
