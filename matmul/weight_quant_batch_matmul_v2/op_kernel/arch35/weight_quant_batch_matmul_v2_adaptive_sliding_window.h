@@ -35,22 +35,8 @@
 #define LOCAL_TEMPLATE_FUNC_PARAMS \
     xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset, quantType
 
-using AscendC::AIC;
-using AscendC::AIV;
-using AscendC::BinaryRepeatParams;
-using AscendC::DataCopyPadParams;
-using AscendC::DataCopyParams;
 using AscendC::GetBlockIdx;
 using AscendC::GlobalTensor;
-using AscendC::int4b_t;
-using AscendC::LocalTensor;
-using AscendC::ONE_BLK_SIZE;
-using AscendC::QuePosition;
-using AscendC::RoundMode;
-using AscendC::SyncAll;
-using AscendC::TBuf;
-using AscendC::TPosition;
-using AscendC::TQue;
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
 LOCAL_TEMPLATE_CLASS_PARAMS
@@ -72,7 +58,7 @@ protected:
     __aicore__ inline void SetMMParaAndCompute();
 
     uint32_t blockIdx_;
-    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams* tiling_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams* tiling_;
 
     GlobalTensor<xType> aGlobal_;
     GlobalTensor<wType> bGlobal_;
@@ -91,11 +77,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     if ASCEND_IS_AIV {
         return;
     }
-    tiling_ = static_cast<const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams*>(tilingData);
+    tiling_ = static_cast<const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams*>(tilingData);
     blockIdx_ = GetBlockIdx();
     UpdateGlobalAddr(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace);
     mm_.SetSubBlockIdx(0);
-    mm_.Init(&tiling_->matmulTiling);
+    mm_.Init(tiling_);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
@@ -120,7 +106,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     if ASCEND_IS_AIV {
         return;
     }
-    if (tiling_->params.batchC == 1UL) {
+    if (tiling_->batchC == 1UL) {
         block_.offset_.batchCOffset = 0;
         block_.offset_.batchAOffset = 0;
         block_.offset_.batchBOffset = 0;
@@ -140,7 +126,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         if (block_.params_.singleCoreM == 0 || block_.params_.singleCoreN == 0) {
             continue;
         }
-        mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, tiling_->matmulTiling.Ka);
+        mm_.SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, tiling_->Ka);
         // 2. compute offset
         block_.CalcGMOffset<aTrans, bTrans, CubeFormat::ND>();
         // 3. set offset and compute
@@ -151,33 +137,33 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::ComputeBmmOptiLoop()
 {
-    uint64_t batchC3C4 = static_cast<uint64_t>(tiling_->params.batchC3) * tiling_->params.batchC4;
-    uint64_t batchC2C3C4 = tiling_->params.batchC2 * batchC3C4;
-    uint64_t batchB3B4 = static_cast<uint64_t>(tiling_->params.batchB3) * tiling_->params.batchB4;
-    uint64_t batchB2B3B4 = tiling_->params.batchB2 * batchB3B4;
-    uint64_t batchA3A4 = static_cast<uint64_t>(tiling_->params.batchA3) * tiling_->params.batchA4;
-    uint64_t batchA2A3A4 = tiling_->params.batchA2 * batchA3A4;
-    uint32_t multiA1C1 = tiling_->params.batchA1 / tiling_->params.batchC1;
-    uint32_t multiA2C2 = tiling_->params.batchA2 / tiling_->params.batchC2;
-    uint32_t multiA3C3 = tiling_->params.batchA3 / tiling_->params.batchC3;
-    uint32_t multiA4C4 = tiling_->params.batchA4 / tiling_->params.batchC4;
-    uint32_t multiB1C1 = tiling_->params.batchB1 / tiling_->params.batchC1;
-    uint32_t multiB2C2 = tiling_->params.batchB2 / tiling_->params.batchC2;
-    uint32_t multiB3C3 = tiling_->params.batchB3 / tiling_->params.batchC3;
-    uint32_t multiB4C4 = tiling_->params.batchB4 / tiling_->params.batchC4;
-    for (uint64_t b1Index = 0; b1Index < tiling_->params.batchC1; ++b1Index) {
+    uint64_t batchC3C4 = static_cast<uint64_t>(tiling_->batchC3) * tiling_->batchC4;
+    uint64_t batchC2C3C4 = tiling_->batchC2 * batchC3C4;
+    uint64_t batchB3B4 = static_cast<uint64_t>(tiling_->batchB3) * tiling_->batchB4;
+    uint64_t batchB2B3B4 = tiling_->batchB2 * batchB3B4;
+    uint64_t batchA3A4 = static_cast<uint64_t>(tiling_->batchA3) * tiling_->batchA4;
+    uint64_t batchA2A3A4 = tiling_->batchA2 * batchA3A4;
+    uint32_t multiA1C1 = tiling_->batchA1 / tiling_->batchC1;
+    uint32_t multiA2C2 = tiling_->batchA2 / tiling_->batchC2;
+    uint32_t multiA3C3 = tiling_->batchA3 / tiling_->batchC3;
+    uint32_t multiA4C4 = tiling_->batchA4 / tiling_->batchC4;
+    uint32_t multiB1C1 = tiling_->batchB1 / tiling_->batchC1;
+    uint32_t multiB2C2 = tiling_->batchB2 / tiling_->batchC2;
+    uint32_t multiB3C3 = tiling_->batchB3 / tiling_->batchC3;
+    uint32_t multiB4C4 = tiling_->batchB4 / tiling_->batchC4;
+    for (uint64_t b1Index = 0; b1Index < tiling_->batchC1; ++b1Index) {
         uint64_t batchC1Offset = b1Index * batchC2C3C4;
         uint64_t batchA1Offset = b1Index * batchA2A3A4 * multiA1C1;
         uint64_t batchB1Offset = b1Index * batchB2B3B4 * multiB1C1;
-        for (uint64_t b2Index = 0; b2Index < tiling_->params.batchC2; ++b2Index) {
+        for (uint64_t b2Index = 0; b2Index < tiling_->batchC2; ++b2Index) {
             uint64_t batchC2Offset = b2Index * batchC3C4 + batchC1Offset;
             uint64_t batchA2Offset = b2Index * batchA3A4 * multiA2C2 + batchA1Offset;
             uint64_t batchB2Offset = b2Index * batchB3B4 * multiB2C2 + batchB1Offset;
-            for (uint64_t b3Index = 0; b3Index < tiling_->params.batchC3; ++b3Index) {
-                uint64_t batchC3Offset = b3Index * tiling_->params.batchC4 + batchC2Offset;
-                uint64_t batchA3Offset = b3Index * tiling_->params.batchA4 * multiA3C3 + batchA2Offset;
-                uint64_t batchB3Offset = b3Index * tiling_->params.batchB4 * multiB3C3 + batchB2Offset;
-                for (uint64_t b4Index = 0; b4Index < tiling_->params.batchC4; ++b4Index) {
+            for (uint64_t b3Index = 0; b3Index < tiling_->batchC3; ++b3Index) {
+                uint64_t batchC3Offset = b3Index * tiling_->batchC4 + batchC2Offset;
+                uint64_t batchA3Offset = b3Index * tiling_->batchA4 * multiA3C3 + batchA2Offset;
+                uint64_t batchB3Offset = b3Index * tiling_->batchB4 * multiB3C3 + batchB2Offset;
+                for (uint64_t b4Index = 0; b4Index < tiling_->batchC4; ++b4Index) {
                     block_.offset_.batchCOffset = batchC3Offset + b4Index;
                     block_.offset_.batchAOffset = batchA3Offset + b4Index * multiA4C4;
                     block_.offset_.batchBOffset = batchB3Offset + b4Index * multiB4C4;
@@ -198,7 +184,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         mm_.SetQuantVector(scaleGlobal_[block_.offset_.offsetScale]);
     }
 
-    if (tiling_->matmulTiling.isBias) {
+    if (tiling_->isBias) {
         mm_.SetBias(biasGlobal_[block_.offset_.offsetBias]);
     }
     mm_.SetFixShiftValue(static_cast<uint8_t>(tiling_->shiftValue));
