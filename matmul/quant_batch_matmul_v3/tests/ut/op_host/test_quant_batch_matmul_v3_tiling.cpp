@@ -42,6 +42,34 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 
+TEST(QuantBatchMatmulV3MxL0CPingpong, EnableWithoutCubeBoundGate)
+{
+    optiling::QuantBatchMatmulInfo inputParams{};
+    inputParams.isMxPerGroup = true;
+    inputParams.aDtype = ge::DT_FLOAT8_E4M3FN;
+    inputParams.bDtype = ge::DT_FLOAT8_E5M2;
+    inputParams.cDtype = ge::DT_BF16;
+    inputParams.scaleDtype = ge::DT_FLOAT8_E8M0;
+    inputParams.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
+    inputParams.transA = false;
+    inputParams.transB = false;
+    inputParams.mSize = 1;
+    inputParams.nSize = 128;
+    inputParams.kSize = 128;
+    // A small, bandwidth-bound problem must still select ping-pong on a capable runtime.
+    EXPECT_EQ(optiling::IsMxL0CPingpong(inputParams), optiling::IsTensorapiCapable());
+    inputParams.aDtype = ge::DT_FLOAT4_E2M1;
+    inputParams.bDtype = ge::DT_FLOAT4_E2M1;
+    inputParams.nSize = 512;
+    inputParams.kSize = 512;
+    EXPECT_EQ(optiling::IsMxL0CPingpong(inputParams), optiling::IsTensorapiCapable());
+    inputParams.nSize = 510;
+    EXPECT_FALSE(optiling::IsMxL0CPingpong(inputParams));
+    inputParams.nSize = 512;
+    inputParams.cDtype = ge::DT_FLOAT;
+    EXPECT_FALSE(optiling::IsMxL0CPingpong(inputParams));
+}
+
 struct QuantBatchMatmulV3TilingCsvLoadResult {
     std::vector<QuantBatchMatmulV3TilingTestParam> params;
     std::vector<std::string> errors;
