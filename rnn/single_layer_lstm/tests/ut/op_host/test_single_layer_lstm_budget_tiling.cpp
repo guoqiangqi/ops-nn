@@ -376,8 +376,10 @@ TEST_F(SingleLayerLstmBudgetTest, compensated_projection_budget_includes_all_scr
     namespace C = SingleLayerLstmCube;
     namespace F = SingleLayerLstmFwd;
     namespace B = SingleLayerLstmBudget;
-    EXPECT_FALSE(F::CompensateCubeK(F::CUBE_SUM_K_CHUNK));
-    EXPECT_TRUE(F::CompensateCubeK(F::CUBE_SUM_K_CHUNK + F::C0F));
+    EXPECT_FALSE(F::CompensateCubeK(F::CUBE_SUM_K_THRESHOLD));
+    EXPECT_TRUE(F::CompensateCubeK(F::CUBE_SUM_K_THRESHOLD + F::C0F));
+    EXPECT_EQ(F::PickKChunk(128U, 2U), 128U);
+    EXPECT_EQ(F::PickKChunk(8192U, 2U), 32U);
     for (uint32_t input : {128U, 136U, 232U, 1024U, 2056U, 8192U}) {
         for (uint32_t hidden : {24U, 128U, 232U, 8192U}) {
             for (uint32_t batch : {1U, 2U, 15U, 257U}) {
@@ -403,7 +405,9 @@ TEST_F(SingleLayerLstmBudgetTest, compensated_projection_budget_includes_all_scr
                     EXPECT_LE(ub.cur, C::CAP_UB);
                     EXPECT_LE(C::BtElems(nc) * sizeof(float), C::CAP_BT);
                     const F::Layout recurrent(batch, hidden, steps, rows, width);
-                    EXPECT_LE(recurrent.kChunk, F::CUBE_SUM_K_CHUNK);
+                    const uint32_t limit = F::CompensateCubeK(hidden)
+                        ? F::CUBE_SUM_K_CHUNK : F::CUBE_SUM_K_THRESHOLD;
+                    EXPECT_LE(recurrent.kChunk, limit);
                     EXPECT_LE(recurrent.ubBytes, C::CAP_UB);
                     EXPECT_LE(recurrent.l1Bytes, C::CAP_L1);
                 }
