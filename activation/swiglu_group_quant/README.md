@@ -25,6 +25,28 @@ SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支�
 - **quant_mode=3**: HiFp8 Dynamic Quant（HiFp8动态量化）
 - **quant_mode=5**: MX Quant V2（使用新MX量化公式，固定32元素分组）
 
+### 单轴 mode5 与双轴共用实现
+
+二维输入 `[T,2H]` 下，单轴 mode5 与 `SwigluGroupQuantWithDualAxis` key3 共用
+[MX kernel](../swiglu_group_quant_with_dual_axis/op_kernel/arch35/swiglu_group_quant_mx_kernel.h)，
+激活、第一轴 scale 和量化复用同一数值逻辑；相同输入和参数下应保持第一轴结果一致。
+
+两者复用 [ShareOrigin 策略](../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_with_dual_axis_policy.h)：
+二维输入下，无 weight、`output_origin=true` 时直接从激活缓冲写回 origin，
+`ShareOrigin` 不再限定 H；`OwnWholeGroups` 的 H=384 调度限制独立保留。
+完成事件保护缓冲复用，host UB预算与实际分配同步；单轴预算由218112降至203776字节。
+整组调度仅用于双轴分组场景；单轴 mode5 不支持 `group_index`。其他单轴量化模式不受此策略影响。
+
+二维输入下，H=384且无weight时，单轴mode5与双轴共用64×384连续布局、固定列激活、
+补零和第一轴量化路径，不再按单轴/双轴选择不同的768第一轴实现。
+两者均将相同的32元素量化组按96×256视图调用 `ComputeScaleCuBLAS<true>`；
+第一轴数值计算不包含第二轴分支，scale连续写回，max/reciprocal写后读显式同步。
+双轴在此之后追加第二轴计算，仍按真实64×384布局中的两个32行组求scale和量化，保持训练分组边界。
+奇数行与短group统一补零至64行后计算，只写回有效的第一轴行；有weight时两者继续走原共用路径。
+该路径输入使用两个32行缓冲，预取下一半块以重叠搬运与激活；输出使用单缓冲。
+UB单轴180224字节、双轴205952字节，均在原host保守预算内；
+第二轴最后128列的向量读取有显式分配的尾部空间，输出仅写有效128列。
+
 ### 计算公式
 
 **基础计算流程**
