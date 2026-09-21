@@ -42,7 +42,7 @@ public:
     ge::graphStatus CalcGroupIndexTiling();
     void SetEmptyTiling();
     void SetTilingData();
-    void SetTilingKey();
+    ge::graphStatus SetTilingKey();
 
 private:
     using TotalSizeFunc = int64_t (SwigluGroupQuantTiling::*)(int64_t, int64_t) const;

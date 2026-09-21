@@ -95,7 +95,7 @@ private:
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CalcOpTiling();
     void SetTilingData();
-    void SetTilingKey();
+    ge::graphStatus SetTilingKey();
 
     ge::graphStatus GetClampLimitAttr(const gert::RuntimeAttrs* attrs);
     ge::graphStatus CheckWeightInfo();

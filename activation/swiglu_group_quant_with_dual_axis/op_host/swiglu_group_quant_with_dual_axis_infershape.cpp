@@ -212,11 +212,21 @@ ge::graphStatus InferDtype4SwigluGroupQuantWithDualAxis(gert::InferDataTypeConte
                 v2::kDstTypeE5M2, v2::kDstTypeE4M3Fn, dstTypeValue),
         return ge::GRAPH_FAILED);
     const auto dstType = dstTypeValue == v2::kDstTypeE5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
-    context->SetOutputDataType(v2::Y1, dstType);
-    context->SetOutputDataType(v2::MX_SCALE1, ge::DT_FLOAT8_E8M0);
-    context->SetOutputDataType(v2::Y2, dstType);
-    context->SetOutputDataType(v2::MX_SCALE2, ge::DT_FLOAT8_E8M0);
-    context->SetOutputDataType(v2::Y_ORIGIN, context->GetInputDataType(v2::X));
+    if (context->SetOutputDataType(v2::Y1, dstType) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetOutputDataType(v2::MX_SCALE1, ge::DT_FLOAT8_E8M0) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetOutputDataType(v2::Y2, dstType) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetOutputDataType(v2::MX_SCALE2, ge::DT_FLOAT8_E8M0) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetOutputDataType(v2::Y_ORIGIN, context->GetInputDataType(v2::X)) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
