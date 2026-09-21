@@ -13,7 +13,9 @@
  * \brief wqbmmv2 ASW 路径的 pingpong without que block mmad，原生内建 antiquant。
  *        A=fp16 x W=int8 混合 Mmad，int32 累加，Fixpipe 随路反量化；
  *        per-channel 用 scale 向量（L1 双缓冲），per-tensor 用 deqScalar 标量；bias 经 L1->BT 随 Mmad 加载。
- *        L1 布局（字节）：A x l1BufNum | B x l1BufNum | scale x 2 | bias x 2。
+ *        L1 布局（字节），参考 block_mmad_pingpong_without_que.h 按 l1BufNum 区分：
+ *        2 buffer：半区0: A0|B0|scale0|bias0，半区1: A1|B1|scale1|bias1（单 buffer 不跨 L1 半区）；
+ *        4 buffer：A0A1A2A3 | B0B1B2B3 | scale x 2 | bias x 2。
  */
 #pragma once
 
@@ -93,6 +95,8 @@ public:
     constexpr static uint64_t HALF_L0A_ELEMS = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
     constexpr static uint64_t HALF_L0B_ELEMS = L0B_SIZE / DOUBLE_BUFFER_COUNT / sizeof(B_T);
     constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(L0cType);
+    // L1 半区字节数：2 buffer 时单 buffer（A|B|scale|bias）独占一个半区，不跨半区边界
+    constexpr static uint64_t HALF_L1_BYTES = AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER_COUNT;
     constexpr static int32_t C0_SIZE_A = AscendC::AuxGetC0Size<A_T>();
     constexpr static int32_t C0_SIZE_W = AscendC::AuxGetC0Size<B_T>();
     constexpr static int32_t C0_SIZE_BIAS = AscendC::AuxGetC0Size<Bias_T>();
@@ -163,7 +167,9 @@ public:
         shiftValue_ = shiftValue;
 #endif
         kL1Iter_ = CeilDiv(k_, kL1_);
-        // L1 静态布局（字节）：A x l1BufNum | B x l1BufNum | scale x 2 | bias x 2
+        // L1 静态布局（字节），2/4 buffer 共用以下单 buffer 尺寸与基址：
+        // 4 buffer：A x l1BufNum | B x l1BufNum | scale x 2 | bias x 2，直接使用 bL1Base_/scaleL1Base_/biasL1Base_；
+        // 2 buffer：按半区紧凑排布（半区: A|B|scale|bias），使用处另按 HALF_L1_BYTES 偏移
         aL1Bytes_ = mL1_ * kL1_ * sizeof(A_T);
         // NZ 格式下 C0 内轴须按 C0 对齐分配：transB 时 B 为 (N, K)（K 为内轴），否则为 (K, N)（N 为内轴）
         bL1Bytes_ = transB ? nL1_ * Align(kL1_, static_cast<uint64_t>(C0_SIZE_W)) * sizeof(B_T) :
@@ -229,8 +235,12 @@ public:
                 }
             }
             uint64_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
-            uint64_t aL1ByteOffset = aL1Bytes_ * l1BufId;
-            uint64_t bL1ByteOffset = bL1Base_ + bL1Bytes_ * l1BufId;
+            // 2buffer-A/B搬入偏移位置：*A0*-B0-scale0-bias0 | *A1*-B1-scale1-bias1（按 L1 半区）
+            // 4buffer-A/B搬入偏移位置：*A0-A1-A2-A3*-B0-B1-B2-B3-scale0-scale1-bias0-bias1
+            bool isL1DoubleBuf = (l1BufNum_ == DOUBLE_BUFFER_COUNT);
+            uint64_t aL1ByteOffset = isL1DoubleBuf ? (HALF_L1_BYTES * l1BufId) : (aL1Bytes_ * l1BufId);
+            uint64_t bL1ByteOffset = isL1DoubleBuf ? (HALF_L1_BYTES * l1BufId + aL1Bytes_) :
+                                                     (bL1Base_ + bL1Bytes_ * l1BufId);
             // GM -> L1（Nd2Nz），l1BufNum 级 buffer
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_BUF_FLAG_BASE + l1BufId);
             uint64_t offsetA = transA ? kL1OffsetLength * m_ : kL1OffsetLength;
@@ -300,6 +310,22 @@ public:
     }
 
 private:
+    // scale L1 偏移：2 buffer 时 ping/pong 各随半区（A|B|scale|bias），4 buffer 时在 B 区后顺序双缓冲
+    __aicore__ inline uint64_t GetScaleL1ByteOffset(uint16_t scaleBufId) const
+    {
+        return (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                   (HALF_L1_BYTES * scaleBufId + aL1Bytes_ + bL1Bytes_) :
+                   (scaleL1Base_ + scaleL1BufBytes_ * scaleBufId);
+    }
+
+    // bias L1 偏移：2 buffer 时 ping/pong 各随半区（A|B|scale|bias），4 buffer 时在 scale 区后顺序双缓冲
+    __aicore__ inline uint64_t GetBiasL1ByteOffset(uint16_t biasBufId) const
+    {
+        return (l1BufNum_ == DOUBLE_BUFFER_COUNT) ?
+                   (HALF_L1_BYTES * biasBufId + aL1Bytes_ + bL1Bytes_ + scaleL1BufBytes_) :
+                   (biasL1Base_ + biasL1BufBytes_ * biasBufId);
+    }
+
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal, uint64_t aL1ByteOffset, uint64_t curML1,
                                     uint64_t curKL1)
     {
@@ -339,7 +365,7 @@ private:
     {
         AscendC::DataCopyPadParams padParams;
         AscendC::DataCopyParams scaleParam{1, static_cast<uint16_t>(curNL1 * sizeof(uint64_t)), 0, 0};
-        uint64_t scaleL1ByteOffset = scaleL1Base_ + scaleBufId * scaleL1BufBytes_;
+        uint64_t scaleL1ByteOffset = GetScaleL1ByteOffset(scaleBufId);
         AscendC::DataCopyPad(scaleL1Local_[scaleL1ByteOffset / sizeof(uint64_t)], scaleGlobal, scaleParam, padParams);
     }
 
@@ -349,7 +375,7 @@ private:
         AscendC::DataCopyPadParams padParams;
         // blockLen 单位为 Byte
         AscendC::DataCopyParams biasParam{1, static_cast<uint16_t>(curNL1 * sizeof(Bias_T)), 0, 0};
-        uint64_t biasL1ByteOffset = biasL1Base_ + biasBufId * biasL1BufBytes_;
+        uint64_t biasL1ByteOffset = GetBiasL1ByteOffset(biasBufId);
         AscendC::DataCopyPad(biasL1Local_[biasL1ByteOffset / sizeof(Bias_T)], biasGlobal, biasParam, padParams);
     }
 
@@ -438,7 +464,7 @@ private:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W8 - shiftValue_;
 #endif
-        uint64_t biasL1ByteOffset = biasL1Base_ + biasBufId * biasL1BufBytes_;
+        uint64_t biasL1ByteOffset = GetBiasL1ByteOffset(biasBufId);
         AscendC::DataCopy(biasBtLocal_[baseN_ * biasBufId], biasL1Local_[biasL1ByteOffset / sizeof(Bias_T)], biasParam);
     }
 
@@ -474,7 +500,7 @@ private:
         }
 #endif
         if constexpr (perChannelScale) {
-            uint64_t scaleL1ByteOffset = scaleL1Base_ + scaleBufId * scaleL1BufBytes_;
+            uint64_t scaleL1ByteOffset = GetScaleL1ByteOffset(scaleBufId);
             AscendC::Fixpipe(cGlobal, cL0Local_[l0cOffset], scaleL1Local_[scaleL1ByteOffset / sizeof(uint64_t)],
                              fixpipeParams);
         } else {
