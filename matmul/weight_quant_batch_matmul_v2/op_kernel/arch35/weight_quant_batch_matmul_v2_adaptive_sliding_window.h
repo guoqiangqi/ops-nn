@@ -61,8 +61,8 @@ class WeightQuantBatchMatmulV2ASWKernel {
     constexpr static uint16_t L0_MTE1_M_FLAG = 2; // 2/3: L0双缓冲
     constexpr static uint16_t L0C_FIX_M_FLAG = 0; // 0/1: L0C乒乓双缓冲
     constexpr static uint16_t L0C_M_FIX_FLAG = 0; // 0/1: L0C乒乓双缓冲
-    constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0;
-    constexpr static uint16_t SCALE_MTE2_FIX_FLAG = 0;
+    constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0; // 0~3: scale L1缓冲，级数同l1BufferNum
+    constexpr static uint16_t SCALE_MTE2_FIX_FLAG = 0; // 0~3: scale L1缓冲，级数同l1BufferNum
     // unitflag状态：3=最后一次累加，2=非最后一次累加，硬件自动完成M与FIX的同步
     constexpr static uint32_t FINAL_ACCUMULATION = 3;
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
@@ -83,7 +83,11 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + 1);
+        // scale flag 0~3全部预设，l1BufNum为2时多余的2/3号由析构配平
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + 2);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + 3);
     }
 
     __aicore__ inline ~WeightQuantBatchMatmulV2ASWKernel()
@@ -98,6 +102,9 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + 1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + 2);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + 3);
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
@@ -125,8 +132,8 @@ private:
     __aicore__ inline void CopyInBiasBt();
     __aicore__ inline void MmadCompute(uint64_t curK0, uint64_t l0BufId, uint64_t l0cBufId, bool needBias,
                                        bool needCInit, bool isFinalAccum);
-    __aicore__ inline void CopyScaleL1();
-    __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId);
+    __aicore__ inline void CopyScaleL1(uint64_t scaleBufId);
+    __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId, uint64_t scaleBufId);
     template <bool sync = true>
     __aicore__ inline bool Iterate();
     template <bool sync = true>
@@ -163,6 +170,7 @@ private:
     uint64_t l1LoopCnt_ = 0;
     uint64_t l0LoopCnt_ = 0;
     uint64_t l0cPingPong_ = 0;  // L0C乒乓计数，每完成一个tile的搬出自增
+    uint64_t scaleLoopCnt_ = 0; // scale L1 buffer轮转计数，每完成一个tile的搬出自增
     bool enableL0cDb_ = false;  // L0C双缓冲使能，来自tiling l0cDB
     uint64_t quantScalar_ = 0;
     bool hasBias_ = false;
@@ -210,15 +218,17 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     // B 为 NZ 格式，C0 内轴需按 C0 对齐占用 L1：transB 时 K 为内轴，否则 N 为内轴
     bL1BufElems_ = bTrans ? baseN_ * CeilAlign(kL1_, C0_SIZE_W) : CeilAlign(baseN_, C0_SIZE_W) * kL1_;
 
-    // L1布局：A多buffer | B多buffer | scale(仅per-channel) | bias(仅有bias)
+    // L1布局：A多buffer | B多buffer | scale多buffer(仅per-channel，级数同l1BufferNum) | bias(仅有bias，单buffer)
     // l1BufferNum仅支持2/4（2的幂，& (l1BufNum_-1)取模），非法值回退2
     l1BufNum_ = tiling_->l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
     uint64_t aL1Bytes = l1BufNum_ * aL1BufElems_ * sizeof(xType);
     uint64_t bL1Bytes = l1BufNum_ * bL1BufElems_ * sizeof(wType) / W_ELEMS_PER_BYTE;
     bL1ByteOffset_ = aL1Bytes;
     scaleL1ByteOffset_ = aL1Bytes + bL1Bytes;
-    uint64_t scaleL1Bytes = (antiQuantType == QuantType::PER_TENSOR) ? 0 :
-                                                                       static_cast<uint64_t>(baseN_) * sizeof(uint64_t);
+    // scale单buffer为baseN_个uint64_t，总区域随l1BufferNum翻倍
+    uint64_t scaleL1Bytes = (antiQuantType == QuantType::PER_TENSOR) ?
+                                0 :
+                                l1BufNum_ * static_cast<uint64_t>(baseN_) * sizeof(uint64_t);
     biasL1ByteOffset_ = scaleL1ByteOffset_ + scaleL1Bytes;
 
     aL1_ = AscendC::LocalTensor<xType>(AscendC::TPosition::A1, 0, aL1Bytes);
@@ -236,6 +246,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     l1LoopCnt_ = 0;
     l0LoopCnt_ = 0;
     l0cPingPong_ = 0;
+    scaleLoopCnt_ = 0;
     hasBias_ = false;
     // L0C双缓冲：tiling保证l0cDB==2时baseM*baseN*4B*2不超过L0C，此处再防御性校验半区容量
     enableL0cDb_ = tiling_->l0cDB >= DOUBLE_BUFFER_NUM && baseM_ * baseN_ <= HALF_L0C_ELEMS;
@@ -536,19 +547,20 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyScaleL1()
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyScaleL1(uint64_t scaleBufId)
 {
-    AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
+    // 等待l1BufNum_级前的同序号scale buffer被fixpipe读完，scale多buffer与A/B L1 buffer同级
+    AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
     AscendC::DataCopyPadParams padParams;
     AscendC::DataCopyParams scaleParam{1, static_cast<uint16_t>(singleN_ * sizeof(uint64_t)), 0, 0};
-    AscendC::DataCopyPad(scaleL1_, scaleTileGlobal_, scaleParam, padParams);
-    AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_MTE2_FIX_FLAG);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_MTE2_FIX_FLAG);
+    AscendC::DataCopyPad(scaleL1_[scaleBufId * baseN_], scaleTileGlobal_, scaleParam, padParams);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_MTE2_FIX_FLAG + scaleBufId);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(SCALE_MTE2_FIX_FLAG + scaleBufId);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::FixpipeOut(
-    const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId)
+    const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId, uint64_t scaleBufId)
 {
     AscendC::FixpipeParamsC310 fixpipeParams;
     fixpipeParams.nSize = singleN_;
@@ -588,7 +600,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], fixpipeParams);
     } else {
-        AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], scaleL1_, fixpipeParams);
+        AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], scaleL1_[scaleBufId * baseN_], fixpipeParams);
     }
 }
 
@@ -660,13 +672,15 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     const AscendC::GlobalTensor<yType>& gm)
 {
     uint64_t l0cBufId = enableL0cDb_ ? (l0cPingPong_ & 1) : 0;
+    uint64_t scaleBufId = scaleLoopCnt_ & (l1BufNum_ - 1);
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
-        CopyScaleL1();
+        CopyScaleL1(scaleBufId);
     }
-    FixpipeOut(gm, l0cBufId);
+    FixpipeOut(gm, l0cBufId, scaleBufId);
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
-        // scale已被fixpipe读取，释放L1空间
-        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
+        // scale已被fixpipe读取，释放该级L1空间
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG + scaleBufId);
+        scaleLoopCnt_++;
     }
     if (enableL0cDb_) {
         // 标记该半区L0C空闲，供两轮后的Iterate复用
