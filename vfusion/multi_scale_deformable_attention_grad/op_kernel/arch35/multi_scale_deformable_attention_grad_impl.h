@@ -57,7 +57,7 @@ __aicore__ inline void MultiScaleDeformableAttentionGrad<T>::ComputeGradTogether
                     copyInParams, padParamsFloat);
         DataCopyPad(stagingInHalf[twoBuffer * stagingStride],
                     valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride], copyInParams, padParamsFloat);
-        DataCopyPad(stagingInHalf[3 * stagingStride],
+        DataCopyPad(stagingInHalf[v4Id * stagingStride],
                     valueGm[offsetValue + hLowPtrOffset + wLowPtrOffset + hStride + wStride], copyInParams,
                     padParamsFloat);
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -78,7 +78,7 @@ __aicore__ inline void MultiScaleDeformableAttentionGrad<T>::ComputeGradTogether
         Cast<float, T>(zerosLocal[v3Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
                        stagingInHalf[twoBuffer * stagingStride], RoundMode::CAST_NONE, embedDims);
         Cast<float, T>(zerosLocal[v4Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
-                       stagingInHalf[3 * stagingStride], RoundMode::CAST_NONE, embedDims);
+                       stagingInHalf[v4Id * stagingStride], RoundMode::CAST_NONE, embedDims);
         SetFlag<HardEvent::V_MTE2>(eventIdStagVToMte2);
     } else {
         DataCopyPad(zerosLocal[v1Id * embedDims + queryOffsetv + FOUR * baseOffsetUb],
@@ -360,14 +360,14 @@ __aicore__ inline void MultiScaleDeformableAttentionGrad<T>::CastGradValuePass()
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-        if (i % 2 == 0) {
+        if (i % twoBuffer == 0) {
             Cast<T, float>(out0, zerosLocal, RoundMode::CAST_RINT, cur);
         } else {
             Cast<T, float>(out1, zerosLocal[chunk], RoundMode::CAST_RINT, cur);
         }
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        if (i % 2 == 0) {
+        if (i % twoBuffer == 0) {
             DataCopyPad(gradValueGm[off], out0, {1, (uint32_t)(cur * sizeof(T)), 0, 0, 0});
         } else {
             DataCopyPad(gradValueGm[off], out1, {1, (uint32_t)(cur * sizeof(T)), 0, 0, 0});
@@ -377,7 +377,7 @@ __aicore__ inline void MultiScaleDeformableAttentionGrad<T>::CastGradValuePass()
             uint64_t nextLen = (nextOff + chunk > rangeEnd) ? (rangeEnd - nextOff) : chunk;
             SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-            if ((i + 1) % 2 == 0) {
+            if ((i + 1) % twoBuffer == 0) {
                 DataCopyPad(zerosLocal, gradValueWsGm[nextOff], {1, (uint32_t)(nextLen * sizeof(float)), 0, 0, 0},
                             padParamsWsIn);
             } else {
