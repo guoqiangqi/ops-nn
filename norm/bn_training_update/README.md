@@ -66,109 +66,111 @@
 <tr>
 <td>x</td>
 <td>输入</td>
-<td><ul><li>表示待归一化的输入张量，对应公式中的<code>x</code>。</li><li>Ascend 950PR/Ascend 950DT：shape为[N, C, H, W]的4维张量，支持NCHW/NHWC/ND。</li><li>其余产品：4维张量（NC1HWC0内部布局，或动态模板下的NCHW/NHWC）。</li><li>任一维度为0（含C=0）时按空tensor语义处理（见约束说明）。</li><li>fp16/bf16输入在算子内升fp32计算、写回时转回原类型。</li></ul></td>
+<td><ul><li>待归一化的输入张量，对应公式中的<code>x</code>，为4维张量。</li><li>任一维度为0（含C=0）时的空tensor语义见约束说明。</li><li>fp16/bf16输入在算子内升fp32计算、写回时转回原类型。</li></ul></td>
 <td>FLOAT16、FLOAT32、BFLOAT16</td>
-<td>Ascend 950PR/Ascend 950DT：NCHW、NHWC、ND；其余产品：NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
+<td>NCHW、NHWC、ND、NC1HWC0、NDC1HWC0、NCDHW</td>
 </tr>
 <tr>
 <td>sum</td>
 <td>输入</td>
-<td><ul><li>表示x在N、H、W维上的逐通道求和结果，即BNTrainingReduce的sum输出，对应公式中的<code>sum</code>。</li><li>Ascend 950PR/Ascend 950DT：shape为[C]，元素数必须等于x的通道维C。</li><li>其余产品：shape与x同rank（如NC1HWC0下为[1,C1,1,1,C0]，元素数等于C1*C0）。</li></ul></td>
+<td><ul><li>x在N、H、W维上的逐通道求和结果，即BNTrainingReduce的sum输出，对应公式中的<code>sum</code>。</li><li>shape约束见约束说明。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>square_sum</td>
 <td>输入</td>
-<td><ul><li>表示x在N、H、W维上的逐通道平方求和结果，即BNTrainingReduce的square_sum输出，对应公式中的<code>square_sum</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
+<td><ul><li>x在N、H、W维上的逐通道平方求和结果，即BNTrainingReduce的square_sum输出，对应公式中的<code>square_sum</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>scale</td>
 <td>输入</td>
-<td><ul><li>表示逐通道缩放因子，对应公式中的<code>scale</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
+<td><ul><li>逐通道缩放因子，对应公式中的<code>scale</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>offset</td>
 <td>输入</td>
-<td><ul><li>表示逐通道缩放偏置，对应公式中的<code>offset</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
+<td><ul><li>逐通道缩放偏置，对应公式中的<code>offset</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>mean</td>
 <td>输入</td>
-<td><ul><li>表示更新前的running mean，对应公式中的<code>mean</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
+<td><ul><li>更新前的running mean，对应公式中的<code>mean</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>variance</td>
 <td>输入</td>
-<td><ul><li>表示更新前的running variance，对应公式中的<code>variance</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
+<td><ul><li>更新前的running variance，对应公式中的<code>variance</code>。</li><li>shape约束同<code>sum</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>factor</td>
 <td>必选属性</td>
-<td><ul><li>表示新batch统计量在running statistics更新中的权重，对应公式中的<code>factor</code>。</li><li>Ascend 950PR/Ascend 950DT：取值范围[0.0, 1.0]，越界时算子拒绝执行。</li></ul></td>
+<td><ul><li>新batch统计量在running statistics更新中的权重，对应公式中的<code>factor</code>。</li><li>取值约束见约束说明。</li></ul></td>
 <td>FLOAT32</td>
 <td>-</td>
 </tr>
 <tr>
 <td>epsilon</td>
 <td>必选属性</td>
-<td><ul><li>表示添加到batch_variance上的小量，以保证数值稳定，对应公式中的<code>ε</code>。</li><li>Ascend 950PR/Ascend 950DT：取值必须大于0，非正值时算子拒绝执行。</li></ul></td>
+<td><ul><li>添加到batch_variance上的小量，用于保证数值稳定，对应公式中的<code>ε</code>。</li><li>取值约束见约束说明。</li></ul></td>
 <td>FLOAT32</td>
 <td>-</td>
 </tr>
 <tr>
 <td>y</td>
 <td>输出</td>
-<td><ul><li>表示归一化仿射结果，对应公式中的<code>y</code>。</li><li>shape与数据类型均与<code>x</code>一致。</li></ul></td>
+<td><ul><li>归一化仿射结果，对应公式中的<code>y</code>。</li><li>shape与数据类型均与<code>x</code>一致。</li></ul></td>
 <td>与x一致</td>
-<td>与x一致</td>
+<td>与x相同</td>
 </tr>
 <tr>
 <td>mean</td>
 <td>输出</td>
-<td><ul><li>表示更新后的running mean，对应公式中的<code>mean</code>。</li><li>Ascend 950PR/Ascend 950DT：shape为[C]。</li><li>其余产品：与x同rank。</li></ul></td>
+<td><ul><li>更新后的running mean，对应公式中的<code>mean</code>。</li><li>shape约束见约束说明。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>variance</td>
 <td>输出</td>
-<td><ul><li>表示更新后的running variance（Bessel修正后），对应公式中的<code>variance</code>。</li><li>shape约束同输出<code>mean</code>。</li></ul></td>
+<td><ul><li>更新后的running variance（Bessel修正后），对应公式中的<code>variance</code>。</li><li>shape约束同输出<code>mean</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>batch_mean</td>
 <td>输出</td>
-<td><ul><li>表示本batch的逐通道均值，对应公式中的<code>batch_mean</code>。</li><li>shape约束同输出<code>mean</code>。</li></ul></td>
+<td><ul><li>本batch的逐通道均值，对应公式中的<code>batch_mean</code>。</li><li>shape约束同输出<code>mean</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>batch_variance</td>
 <td>输出</td>
-<td><ul><li>表示本batch的逐通道有偏方差，对应公式中的<code>batch_variance</code>。</li><li>shape约束同输出<code>mean</code>。</li></ul></td>
+<td><ul><li>本batch的逐通道有偏方差，对应公式中的<code>batch_variance</code>。</li><li>shape约束同输出<code>mean</code>。</li></ul></td>
 <td>FLOAT32</td>
-<td>Ascend 950PR/Ascend 950DT：ND；其余产品：与x同布局</td>
+<td>ND、NC1HWC0、NDC1HWC0、NCDHW、NCHW、NHWC</td>
 </tr>
 </tbody></table>
 
 ## 约束说明
 
+- 参数表中的数据格式为各产品所支持格式的并集，具体支持范围以本节的产品说明为准。
+
 **Ascend 950PR/Ascend 950DT：**
 
 - x为4维张量，支持NCHW、NHWC、ND三种数据格式；ND格式下按通道向量长度推断通道轴（仅当x.shape[3]==C且x.shape[1]!=C时取轴3，否则取轴1，歧义shape默认按NCHW轴1解释）。
-- x支持FLOAT16/FLOAT32/BFLOAT16；sum/square_sum/scale/offset/mean/variance恒为FLOAT32且shape为[C]，元素数必须等于x的通道维C。
+- x支持FLOAT16/FLOAT32/BFLOAT16；sum/square_sum/scale/offset/mean/variance恒为FLOAT32、ND格式，shape为[C]，元素数必须等于x的通道维C。
 - factor取值范围为[0.0, 1.0]，epsilon必须大于0；越界时算子在host侧拒绝执行。
 - 空tensor语义与TensorFlow FusedBatchNormV3对齐：任一维度为0（含C=0）均合法——N/H/W为0且C>0时，y为空、更新后的mean/variance全为NaN、batch_mean/batch_variance全为0；C=0时通道向量与统计输出均为空，整体返回全空输出。
 - 计算链中方差先做非负钳制（max(batch_variance, 0)）再加epsilon开方；batch_variance为消减误差产生的微小负值时不会产生NaN。
@@ -176,7 +178,7 @@
 **其余产品（Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Atlas 训练系列产品、Atlas 推理系列产品、Atlas 200I/500 A2 推理产品）：**
 
 - 数据格式为NC1HWC0/NDC1HWC0/NCDHW（动态模板下支持NCHW/NHWC），x为4维张量。
-- 统计量sum/square_sum/scale/offset/mean/variance与x同rank、恒为FLOAT32；NC1HWC0/NDC1HWC0下C按C0=16对齐，统计量元素数等于C1*C0。
+- 统计量sum/square_sum/scale/offset/mean/variance与x同rank、同布局，恒为FLOAT32；NC1HWC0/NDC1HWC0下C按C0=16对齐，统计量元素数等于C1*C0。
 - 各维必须为正数（proto声明不支持空tensor）。
 
 ## 调用说明
