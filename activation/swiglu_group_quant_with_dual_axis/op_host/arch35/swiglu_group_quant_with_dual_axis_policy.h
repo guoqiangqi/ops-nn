@@ -18,7 +18,7 @@
 
 namespace SwigluDualAxisPolicy {
 // Origin sharing depends on weight/output semantics, independently of H.
-constexpr bool ShareOrigin(int64_t /* h */, bool hasWeight, bool outputOrigin) { return !hasWeight && outputOrigin; }
+constexpr bool ShareOrigin(bool hasWeight, bool outputOrigin) { return !hasWeight && outputOrigin; }
 
 // Independently qualified scheduling policy: do not derive it from ShareOrigin.
 constexpr bool OwnWholeGroups(int64_t h, bool hasWeight, bool outputOrigin, bool hasGroup, int64_t groups,
