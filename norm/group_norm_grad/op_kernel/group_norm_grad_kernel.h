@@ -1352,8 +1352,10 @@ private:
 
     __aicore__ inline void cast_dgamma_dbeta_WSP2GM(uint64_t channel_idx, uint32_t count)
     {
-        DataCopyExtParams copyParams_fp16{1, (uint16_t)(count * sizeof(half)), 0, 0, 0};
-        DataCopyExtParams copyParams_fp32{1, (uint16_t)(count * sizeof(float)), 0, 0, 0};
+        // DataCopyExtParams::blockLen is a byte count and is wider than uint16_t.
+        // C can be large enough for the stage-2 cast to exceed 64 KiB.
+        DataCopyExtParams copyParams_fp16{1, static_cast<uint32_t>(count * sizeof(half)), 0, 0, 0};
+        DataCopyExtParams copyParams_fp32{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
         if (dgamma_is_require) {
             LocalTensor<float> dgamma_Local = in_queue_dgamma_channel.AllocTensor<float>();
@@ -1390,9 +1392,14 @@ private:
                                                 uint64_t repeatTime, uint32_t count, const LocalTensor<float>& dstLocal)
     {
         LocalTensor<float> vecInLocal = vecInQue.AllocTensor<float>();
-        DataCopyExtParams copyParams_in{(uint16_t)repeatTime, (uint16_t)(count * sizeof(float)),
-                                        (uint16_t)((C - count) * sizeof(float)),
-                                        (uint16_t)((castEleNum - count) / float_per_block), 0};
+        // srcStride is measured in bytes. Keeping it at uint16_t truncates the
+        // row distance for large C and makes stage-2 read the wrong workspace rows.
+        DataCopyExtParams copyParams_in{
+            static_cast<uint16_t>(repeatTime),
+            static_cast<uint32_t>(count * sizeof(float)),
+            static_cast<uint32_t>((C - count) * sizeof(float)),
+            static_cast<uint32_t>((castEleNum - count) / float_per_block),
+            0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
         DataCopyPad(vecInLocal, workspace[workSpaceOffset], copyParams_in, padParams);
         event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
@@ -1442,7 +1449,7 @@ private:
         event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-        DataCopyExtParams copyParams_out{1, (uint16_t)(count * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams copyParams_out{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
         if (dgamma_is_require) {
             SetAtomicAdd<float>();
             DataCopyPad(dgamma_gm[channel_idx], dgamma_sum_Local, copyParams_out);
@@ -1483,7 +1490,7 @@ private:
             }
         }
         PipeBarrier<PIPE_ALL>();
-        DataCopyExtParams copyParams_out{1, (uint16_t)(count * sizeof(T)), 0, 0, 0};
+        DataCopyExtParams copyParams_out{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
         if (dgamma_is_require) {
             Custom_DataCopy_Out(dgamma_sum_Local, dgamma_gm, channel_idx, out_tbuf_dgamma_channel_T, count);
         }
