@@ -1,5 +1,46 @@
 # aclnnTurboQuantCompressLatent
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/quant/turbo_quant_compress_latent)
+
+## 产品支持情况
+
+| 产品 | 是否支持 |
+|:-------------------------|:----------:|
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+
+## 功能说明
+
+- 接口功能：把 MLA（Multi-head Latent Attention）的 KV latent 按 token 压缩成 TurboQuant 4bit 量化索引，并单独输出每个 token 的 float16 L2 scale，用于降低长序列推理的 KV cache 显存占用。
+- 输入 `latent` 应已完成 signed Hadamard 旋转，但不应预先归一化。
+- 输出 `y` 为打包后的 4bit 量化索引，输出 `scale` 为每个 token 的 L2 范数。
+- 输入类型为 `float32`；当前不支持 `float16` 或 `bfloat16` 的 `latent`。`centroids` 固定使用 `float32`，无需与 `latent` 做 dtype 对齐。
+
+- 计算公式：
+  - 对每个 token 求 L2 范数：
+
+    $$
+    scale_i = norm_i = \sqrt{\sum_d latent_{i,d}^2 + \epsilon}, \quad \epsilon = 10^{-16}
+    $$
+
+  - 按范数归一化：
+
+    $$
+    u_{i,d} = latent_{i,d} \times \frac{1}{norm_i}
+    $$
+
+  - 量化到最近的码本中心，等价于计数该值越过多少条相邻中心的中点边界：
+
+    $$
+    nibble_{i,d} = \sum_{b=0}^{14} \left[ u_{i,d} \ge \frac{centroids_b + centroids_{b+1}}{2} \right]
+    $$
+
+  - 相邻两个维度的 4bit 索引打包进一个字节，低 nibble 对应偶数维：
+
+    $$
+    y_{i,k} = nibble_{i,2k} \;|\; (nibble_{i,2k+1} \ll 4), \quad 0 \le k < headDim/2
+    $$
+
 ## 接口原型
 
 ```Cpp
@@ -17,12 +58,6 @@ aclnnStatus aclnnTurboQuantCompressLatent(
   aclOpExecutor *executor,
   aclrtStream    stream);
 ```
-
-## 功能说明
-
-将 MLA KV latent 按 token 量化为 TurboQuant 4bit 索引，并输出每 token 的 float16 L2 scale。
-
-`latent` 要求已完成 signed Hadamard 旋转且未归一化。
 
 ## 参数说明
 
