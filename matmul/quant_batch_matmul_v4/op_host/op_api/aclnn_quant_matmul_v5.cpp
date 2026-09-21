@@ -922,6 +922,13 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         OP_LOGD("MX scale no need to do contiguous process.");
         return true;
     }
+    const bool scaleNz = ge::GetPrimaryFormat(mxScaleTensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    const auto storageShape = mxScaleTensor->GetStorageShape();
+    const auto storageFormat = mxScaleTensor->GetStorageFormat();
+    if (scaleNz) {
+        CHECK_RET(mxScaleTensor->GetViewOffset() == 0 &&
+                  mxScaleTensor->GetViewStrides()[mxScaleTensor->GetViewShape().GetDimNum() - 1] == 1, false);
+    }
     auto transposeFlag = false;
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
@@ -948,10 +955,17 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
         swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
-    } else {
+    } else if (!scaleNz) {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
     }
     CHECK_RET(mxScaleTensor != nullptr, false);
+    if (scaleNz) {
+        // CreateView resets storage shape; restore the private packed descriptor.
+        const_cast<aclTensor*>(mxScaleTensor)->SetStorageShape(storageShape);
+        const_cast<aclTensor*>(mxScaleTensor)->SetStorageFormat(storageFormat);
+        // Normalize the logical transpose view only; never repack ScaleNZ as ND.
+        const_cast<aclTensor*>(mxScaleTensor)->SetOriginalShape(mxScaleTensor->GetViewShape());
+    }
     return true;
 }
 
@@ -991,9 +1005,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
-    // ScaleNZ preprocessing is supported by the WeightNz entry point only.
-    CHECK_RET(ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ,
-              ACLNN_ERR_PARAM_INVALID);
+    const bool scaleNz = ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    CHECK_RET(!scaleNz || (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+                          IsFp8Input(x1, x2) && IsMicroScaling(x1Scale, x2Scale)), ACLNN_ERR_PARAM_INVALID);
 
     bool tempTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
@@ -1155,7 +1169,9 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         A8W4ProcessYScaleTensor(x1Scale, yScale);
     }
     const aclTensor* reformatedX1Scale = GetNDFormat(x1Scale);
-    const aclTensor* reformatedX2Scale = GetNDFormat(x2Scale);
+    const aclTensor* reformatedX2Scale =
+        ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ?
+            x2Scale : GetNDFormat(x2Scale);
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
     const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);

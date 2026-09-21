@@ -55,3 +55,21 @@ TEST(QbmmMxScaleNzShape, CacheSeparatesScaleNdAndNz)
     input.Reset();
     EXPECT_EQ(input.scaleFormat, ge::FORMAT_ND);
 }
+
+TEST(QbmmMxScaleNzShape, TransposedNdWeightUsesSamePackedStorage)
+{
+    for (int64_t n : {1, 15, 16, 17, 128, 5120}) {
+        for (int64_t k : {1, 32, 64, 65, 2340}) {
+            const int64_t kg = (k + 63) / 64;
+            const gert::Shape storage({(n + 15) / 16, kg, 16, 2});
+            EXPECT_TRUE(CheckMxScaleNzShape(gert::Shape({n, kg, 2}), storage, n, k, true));
+            EXPECT_TRUE(CheckMxScaleNzShape(gert::Shape({3, n, kg, 2}),
+                gert::Shape({3, (n + 15) / 16, kg, 16, 2}), n, k, true));
+            if (n != kg) {
+                EXPECT_FALSE(CheckMxScaleNzShape(gert::Shape({kg, n, 2}), storage, n, k, true));
+            }
+            EXPECT_FALSE(CheckMxScaleNzShape(gert::Shape({n, kg, 2}),
+                gert::Shape({(n + 15) / 16, kg, 16, 16}), n, k, true));
+        }
+    }
+}

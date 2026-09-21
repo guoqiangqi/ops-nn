@@ -600,16 +600,17 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
         const bool fp8A = inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2;
         const bool fp8B = inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2;
         OP_TILING_CHECK(isTilingOut_ || compileInfo_.npuArch != NpuArch::DAV_3510 || !IsTensorapiCapable() ||
-                            !fp8A || !fp8B || !inputParams_.isMxPerGroup || inputParams_.transB ||
-                            inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ ||
+                            !fp8A || !fp8B || !inputParams_.isMxPerGroup ||
+                            !((!inputParams_.transB && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) ||
+                              (!inputParams_.transA && inputParams_.transB && inputParams_.bFormat == ge::FORMAT_ND)) ||
                             inputParams_.groupSizeM != 1 || inputParams_.groupSizeN != 1 ||
                             inputParams_.groupSizeK != 32,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                            "ScaleNZ requires DAV3510 Tensor API MXFP8, WeightNZ, transpose_x2=false and groups 1/1/32."),
+                            "ScaleNZ requires DAV3510 Tensor API MXFP8, WeightNZ NN or B ND NT, and groups 1/1/32."),
                         return false);
         OP_TILING_CHECK(!QuantBatchMatmul::CheckMxScaleNzShape(
                             scaleShape, context_->GetInputShape(GetScaleIdx())->GetStorageShape(),
-                            inputParams_.nSize, inputParams_.kSize),
+                            inputParams_.nSize, inputParams_.kSize, inputParams_.transB),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid ScaleNZ view or storage shape."),
                         return false);
     }
