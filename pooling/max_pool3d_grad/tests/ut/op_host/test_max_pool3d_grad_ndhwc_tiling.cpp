@@ -300,9 +300,10 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_big_kernel_dispatch)
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 1);
 
-    // bigKernel：inputBufferSize = kernelVolume * cAligned * 4（kv = 8*8*2 = 128）
+    // bigKernel W-run 批量口径: C=16 → nWin=64/16=4, k=(8,8,2),s=(2,2,2)
+    // inputBufferSize = kD×kH×((nWin-1)×sW+kW)×cAligned×4 = 8*8*(3*2+2)*cAligned*4
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    EXPECT_EQ(r.td.base.inputBufferSize, 128 * cAligned * 4);
+    EXPECT_EQ(r.td.base.inputBufferSize, 8 * 8 * 8 * cAligned * 4);
 
     // argmax 仍为重算数口径：d' = CeilDiv(dOutputInner + kD - 1, dStride) = CeilDiv(dOutIn + 7, 2)
     const int64_t dIn = (r.td.base.dOutputInner + 8) / 2;
@@ -330,9 +331,10 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_nonoverlap_big_kv_big_kernel_dispatch)
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 1);
 
-    // bigKernel：inputBufferSize = kernelVolume * cAligned * 4（kv = 4*4*8 = 128）
+    // bigKernel W-run 批量口径: C=16 → nWin=64/16=4, k=s=(4,4,8)
+    // inputBufferSize = kD×kH×((nWin-1)×sW+kW)×cAligned×4 = 4*4*(3*8+8)*cAligned*4
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    EXPECT_EQ(r.td.base.inputBufferSize, 128 * cAligned * 4);
+    EXPECT_EQ(r.td.base.inputBufferSize, 4 * 4 * 32 * cAligned * 4);
 }
 
 // NCDHW kv >= 128 回归：kernel 恒走小 kernel 路径（tilingData->isBigKernel 不写入、
