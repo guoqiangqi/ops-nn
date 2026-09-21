@@ -51,7 +51,9 @@ def _forward_grouped(x, group_index):
     )
 
 
-def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output_origin=False, batch_shape=()):
+def _assert_output_contract(
+    outputs, rows, cols, quant_mode, input_dtype, output_origin=False, batch_shape=()
+):
     expected_shapes = [
         (rows, cols),
         (rows, (cols + 63) // 64, 2),
@@ -74,7 +76,9 @@ def _assert_output_contract(outputs, rows, cols, quant_mode, input_dtype, output
 
 def test_dispatcher_schema_defaults_to_mode_one():
     _load_package()
-    schema = str(torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default._schema)
+    schema = str(
+        torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default._schema
+    )
     assert "int quant_mode=1" in schema
 
 
@@ -91,7 +95,9 @@ def test_meta_accepts_all_weight_types(weight_dtype):
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=weight_dtype, device="meta")
     group_index = torch.empty((1,), dtype=torch.int64, device="meta")
-    outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight, group_index)
+    outputs = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
+        x, weight, group_index
+    )
     assert tuple(outputs[0].shape) == (3, 128)
 
 
@@ -99,7 +105,9 @@ def test_meta_rejects_weight_without_group_index():
     _load_package()
     x = torch.empty((3, 256), dtype=torch.float16, device="meta")
     weight = torch.empty((3,), dtype=torch.float16, device="meta")
-    with pytest.raises(RuntimeError, match="weight is only supported when group_index is provided"):
+    with pytest.raises(
+        RuntimeError, match="weight is only supported when group_index is provided"
+    ):
         torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight)
 
 
@@ -112,7 +120,9 @@ def test_aot_eager_fullgraph_uses_meta_contract(quant_mode):
         fullgraph=True,
     )
     outputs = compiled(torch.empty((6, 256), dtype=torch.float16, device="meta"))
-    _assert_output_contract(outputs, rows=6, cols=128, quant_mode=quant_mode, input_dtype=torch.float16)
+    _assert_output_contract(
+        outputs, rows=6, cols=128, quant_mode=quant_mode, input_dtype=torch.float16
+    )
 
 
 def test_grouped_meta_shape_does_not_depend_on_group_values():
@@ -163,7 +173,10 @@ def test_aot_eager_npu_matches_eager(quant_mode):
     )
     actual = compiled(x)
     torch.npu.synchronize()
-    assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
+    assert all(
+        torch.equal(result.cpu(), golden.cpu())
+        for result, golden in zip(actual, expected)
+    )
 
 
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
@@ -188,7 +201,9 @@ def test_output_origin_is_pre_weight_activation():
     golden = a.clamp(max=limit) * torch.sigmoid(alpha * a.clamp(max=limit))
     golden = golden * (b.clamp(min=-limit, max=limit) + bias)
     torch.npu.synchronize()
-    torch.testing.assert_close(outputs[4].float().cpu(), golden.cpu(), rtol=1e-2, atol=1e-2)
+    torch.testing.assert_close(
+        outputs[4].float().cpu(), golden.cpu(), rtol=1e-2, atol=1e-2
+    )
 
 
 @pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
@@ -205,7 +220,10 @@ def test_aot_eager_dynamic_symbolic_shapes_match_eager():
         expected = _forward(x, 1)
         actual = compiled(x)
         torch.npu.synchronize()
-        assert all(torch.equal(result.cpu(), golden.cpu()) for result, golden in zip(actual, expected))
+        assert all(
+            torch.equal(result.cpu(), golden.cpu())
+            for result, golden in zip(actual, expected)
+        )
 
 
 @pytest.mark.parametrize("shape", [(2, 33, 256), (2, 3, 64, 256)])

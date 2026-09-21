@@ -98,8 +98,7 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
                 OP_LOGE(context->GetNodeName(), "The rank of x should be greater than 0, but is %ld.", xRank),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(isMxQuantV2 && xRank != 2,
-                OP_LOGE(context->GetNodeName(),
-                        "The rank of x should be 2 when quant_mode is 5, but is %ld.", xRank),
+                OP_LOGE(context->GetNodeName(), "The rank of x should be 2 when quant_mode is 5, but is %ld.", xRank),
                 return ge::GRAPH_FAILED);
     if (isMxQuantV2) {
         const gert::Shape* weightShape = context->GetOptionalInputShape(INPUT_IDX_WEIGHT);
@@ -107,8 +106,7 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
             const size_t weightRank = weightShape->GetDimNum();
             OP_CHECK_IF(weightRank < 1 || weightRank > 8,
                         OP_LOGE(context->GetNodeName(),
-                                "The rank of weight should be in [1, 8] when quant_mode is 5, but is %zu.",
-                                weightRank),
+                                "The rank of weight should be in [1, 8] when quant_mode is 5, but is %zu.", weightRank),
                         return ge::GRAPH_FAILED);
         }
         int64_t rows = 1;
@@ -152,8 +150,7 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
                         "The last dimension of x should be non-negative and divisible by 2, but got %ld.",
                         xShape->GetDim(splitDim)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(isMxQuantV2 &&
-                    (xShape->GetDim(splitDim) < 64 || xShape->GetDim(splitDim) % 64 != 0),
+    OP_CHECK_IF(isMxQuantV2 && (xShape->GetDim(splitDim) < 64 || xShape->GetDim(splitDim) % 64 != 0),
                 OP_LOGE(context->GetNodeName(),
                         "The last dimension of x should be at least 64 and divisible by 64 when quant_mode is 5, "
                         "but got %ld.",

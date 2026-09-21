@@ -24,8 +24,8 @@ constexpr bool ShareOrigin(int64_t h, bool hasWeight, bool outputOrigin)
 }
 
 // Independently qualified scheduling policy: do not derive it from ShareOrigin.
-constexpr bool OwnWholeGroups(int64_t h, bool hasWeight, bool outputOrigin,
-                              bool hasGroup, int64_t groups, int64_t cores)
+constexpr bool OwnWholeGroups(int64_t h, bool hasWeight, bool outputOrigin, bool hasGroup, int64_t groups,
+                              int64_t cores)
 {
     return !hasWeight && outputOrigin && h == 384 && hasGroup && groups >= cores;
 }

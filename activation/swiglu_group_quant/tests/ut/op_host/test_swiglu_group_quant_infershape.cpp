@@ -20,8 +20,8 @@
 #include "../../../op_graph/swiglu_group_quant_proto.h"
 
 namespace {
-const Runtime2TestParam kRuntimeParam{
-    {"dst_type", "quant_mode", "block_size", "round_scale", "clamp_limit", "dst_type_max", "output_origin", "alpha", "bias"}};
+const Runtime2TestParam kRuntimeParam{{"dst_type", "quant_mode", "block_size", "round_scale", "clamp_limit",
+                                       "dst_type_max", "output_origin", "alpha", "bias"}};
 
 void UpdateInputX(ge::op::SwigluGroupQuant& op, const std::vector<int64_t>& dims, ge::DataType dtype)
 {

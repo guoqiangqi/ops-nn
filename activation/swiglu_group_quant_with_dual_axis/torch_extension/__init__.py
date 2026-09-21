@@ -8,7 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["swiglu_group_quant_with_dual_axis", "convert_swiglu_group_quant_with_dual_axis"]
+__all__ = [
+    "swiglu_group_quant_with_dual_axis",
+    "convert_swiglu_group_quant_with_dual_axis",
+]
 
 from .swiglu_group_quant_with_dual_axis import swiglu_group_quant_with_dual_axis
-from .graph_convert_swiglu_group_quant_with_dual_axis import convert_swiglu_group_quant_with_dual_axis
+from .graph_convert_swiglu_group_quant_with_dual_axis import (
+    convert_swiglu_group_quant_with_dual_axis,
+)

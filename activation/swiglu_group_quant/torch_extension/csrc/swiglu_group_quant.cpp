@@ -199,9 +199,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
         auto xContiguous = x.contiguous();
         auto weightContiguous = ContiguousOptional(weight);
         ACLNN_CMD(aclnnSwigluGroupQuantV2, xContiguous, weightContiguous, group_index, scale, yAclType,
-                  resolvedQuantMode,
-                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, resolvedAlpha,
-                  resolvedBias, yWrapper, yScaleWrapper, yOriginWrapper);
+                  resolvedQuantMode, resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin,
+                  resolvedAlpha, resolvedBias, yWrapper, yScaleWrapper, yOriginWrapper);
     } else {
         ACLNN_CMD(aclnnSwigluGroupQuant, x, weight, group_index, scale, yAclType, resolvedQuantMode, resolvedBlockSize,
                   resolvedRoundScale, clamp_limit, dst_type_max, output_origin, yWrapper, yScaleWrapper,
