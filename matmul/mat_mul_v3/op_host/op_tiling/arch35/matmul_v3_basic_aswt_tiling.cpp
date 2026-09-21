@@ -50,7 +50,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     if (context_->GetDeterministicLevel() > 1 && !isSlice_ && isFp32 && !args_.isHf32 && isNdFormat &&
         (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
-        OP_LOGD(args_.opName, "deterministic_level=%d, Skip do al1 full load and do splitK.",
+        OP_LOGD(args_.opName, "deterministic_level=%d, Skip do al1 full load and do split K.",
                 context_->GetDeterministicLevel());
         return false;
     }
@@ -99,7 +99,7 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     if (context_->GetDeterministicLevel() > 1 && !isSlice_ && isFp32 && !args_.isHf32 && isNdFormat &&
         (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
-        OP_LOGD(args_.opName, "deterministic_level=%d, Skip do bl1 full load and do splitK.",
+        OP_LOGD(args_.opName, "deterministic_level=%d, Skip do bl1 full load and do split K.",
                 context_->GetDeterministicLevel());
         return false;
     }
