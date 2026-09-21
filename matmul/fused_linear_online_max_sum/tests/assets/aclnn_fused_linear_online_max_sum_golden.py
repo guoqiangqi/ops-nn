@@ -17,9 +17,10 @@ import torch
 #    后续 max/sub/exp/sum 全程 FP32；output[5] 仅在产出时降回输入 dtype。
 # 2. aclnn 属性为 camelCase（vocabStartIndex/vocabEndIndex），且拿不到 optional
 #    输出槽位信息，恒产出 output[5]（flag=False 用例该输出不参与比对，无副作用）。
-# Spec.tolerance 按 dtype 路由：浮点输出统一 mix_tolerance（atol+rtol 混合容差，
-# 阈值按 dtype 内置：|a-g|<=atol+rtol*|g|，99% 元素达标且 max_abs_error 不超硬上限）；
-# int/uint -> binary_equal。
+# Spec.tolerance 按 dtype 路由：浮点输出运行时以 --compare close 走 isclose
+# （atol+rtol 混合容差：|a-g|<=atol+rtol*|g|，rtol 按 dtype 内置 fp32=1e-4、
+# fp16/bf16=1e-3，atol=1e-8，允许 0.1% 元素超差）；Spec.tolerance 的
+# stat_rel_err 为未带 CLI 时的兜底标准；int/uint -> binary_equal。
 
 
 __spec__ = {"aclnnFusedLinearOnlineMaxSum": "FusedLinearOnlineMaxSumSpec"}
@@ -122,9 +123,9 @@ class FusedLinearOnlineMaxSumSpec:
         )
 
     tolerance = {
-        "float32": {"standard": "mix_tolerance"},
-        "float16": {"standard": "mix_tolerance"},
-        "bfloat16": {"standard": "mix_tolerance"},
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
         "uint8": {"standard": "binary_equal"},
         "int32": {"standard": "binary_equal"},
         "int64": {"standard": "binary_equal"},
