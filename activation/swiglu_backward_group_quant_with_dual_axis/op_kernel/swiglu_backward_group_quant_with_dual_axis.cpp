@@ -8,9 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "swiglu_backward_group_quant_with_dual_axis_regbase.h"
-#include "swiglu_backward_group_quant_with_dual_axis_tilingdata.h"
-#include "swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
+#include "arch35/swiglu_backward_group_quant_with_dual_axis_regbase.h"
+#include "arch35/swiglu_backward_group_quant_with_dual_axis_tilingdata.h"
+#include "arch35/swiglu_backward_group_quant_with_dual_axis_tiling_key.h"
 
 using namespace SwigluGroupQuantBackwardOp;
 

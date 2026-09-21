@@ -13,7 +13,7 @@
 
 #include <cstdint>
 #include "register/op_impl_registry.h"
-#include "../op_kernel/swiglu_backward_group_quant_with_dual_axis_tilingdata.h"
+#include "../../op_kernel/arch35/swiglu_backward_group_quant_with_dual_axis_tilingdata.h"
 
 namespace optiling {
 

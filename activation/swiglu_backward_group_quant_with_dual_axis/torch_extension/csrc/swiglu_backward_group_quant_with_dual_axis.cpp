@@ -25,35 +25,6 @@ c10::SymInt Product(c10::SymIntArrayRef sizes, int64_t end)
     return result;
 }
 
-void CheckGroupValues(const at::Tensor& groupIndex, int64_t totalRows)
-{
-    const at::Tensor groupIndexCpu = groupIndex.contiguous().cpu();
-    const auto* values = groupIndexCpu.data_ptr<int64_t>();
-    int64_t previousEndpoint = 0;
-    for (int64_t group = 0; group < groupIndexCpu.numel(); ++group) {
-        const int64_t endpoint = values[group];
-        TORCH_CHECK(endpoint > previousEndpoint && endpoint <= totalRows,
-                    "group_index must be strictly increasing and within (0, total_rows]");
-        previousEndpoint = endpoint;
-    }
-    TORCH_CHECK(previousEndpoint == totalRows, "group_index last endpoint must equal total_rows");
-}
-
-c10::SymInt CheckGroups(const c10::optional<at::Tensor>& groupIndex, const c10::SymInt& totalRows)
-{
-    if (!groupIndex.has_value() || !groupIndex->defined()) {
-        return 1;
-    }
-    TORCH_CHECK(
-        groupIndex->scalar_type() == at::kLong && groupIndex->dim() == 1 && groupIndex->sym_numel() > 0,
-        "group_index must be a non-empty 1D int64 tensor");
-    // Dynamic graph mode cannot materialize totalRows or copy group_index without
-    // specializing the graph, so value validation is limited to concrete eager calls.
-    if (!totalRows.is_symbolic()) {
-        CheckGroupValues(*groupIndex, totalRows.expect_int());
-    }
-    return groupIndex->sym_numel();
-}
 } // namespace
 
 std::vector<at::Tensor> swiglu_group_dual_quant_backward(
@@ -70,11 +41,13 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
 {
     // Host tiling validates dtype, shape and attribute ranges. Keep only the rank
     // guard required to construct the -2-axis output shape below.
-    TORCH_CHECK(x.dim() >= 2, "x must have at least 2 dimensions");
+    TORCH_CHECK(x.dim() == 2,
+                "x rank is invalid: actual=", x.dim(),
+                ", expected = 2");
 
     const c10::SymInt totalRows = Product(x.sym_sizes(), x.dim() - 1);
-    const c10::SymInt groups = CheckGroups(groupIndex, totalRows);
     const bool hasGroup = groupIndex.has_value() && groupIndex->defined();
+    const c10::SymInt groups = hasGroup ? groupIndex->sym_numel() : 1;
     const bool hasWeight = weight.has_value() && weight->defined();
 
     const bool useE5M2 = dstType == FP8_E5M2;
