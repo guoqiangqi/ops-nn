@@ -163,17 +163,26 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
                                                                   uint64_t& woOffset)
 {
     uint32_t curHoSize = self->ctx.curHoSize_;
-    uint32_t realWo = self->ctx.tiling_->wo;
+    const uint32_t wo = self->ctx.tiling_->wo;
+    const uint32_t strideW = self->ctx.tiling_->strideW;
+    const int32_t backpropPadUp = self->ctx.tiling_->backpropPadUp;
+    const int32_t backpropPadLeft = self->ctx.tiling_->backpropPadLeft;
+    const int32_t backpropPadRight = self->ctx.tiling_->backpropPadRight;
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    const uint32_t c0BitsA = self->ctx.tiling_->c0BitsA;
+    const uint32_t wk = self->ctx.tiling_->wk;
+    const uint32_t hk = self->ctx.tiling_->hk;
+    uint32_t realWo = wo;
     // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
-    uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
-    if (self->ctx.tiling_->backpropPadUp == 0) {
+    uint32_t splitIndex = self->ctx.splitHIndex_ * strideW + self->ctx.splitWIndex_;
+    if (backpropPadUp == 0) {
         if (self->ctx.subPadUpList_[splitIndex] < 0) {
             curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
         }
     }
 
     // 负 W pad 按当前子 kernel 的 subPad 分别裁剪。
-    bool isNegativeWPad = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
+    bool isNegativeWPad = backpropPadLeft < 0 || backpropPadRight < 0;
     if (isNegativeWPad) {
         uint32_t leftCrop = self->ctx.subPadLeftList_[splitIndex] < 0 ?
                                 static_cast<uint32_t>(-self->ctx.subPadLeftList_[splitIndex]) :
@@ -183,29 +192,28 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
                                  0;
         woOffset += leftCrop;
         realWo -= leftCrop + rightCrop;
-    } else if (self->ctx.tiling_->backpropPadLeft == 0) {
+    } else if (backpropPadLeft == 0) {
         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             woOffset -= self->ctx.subPadLeftList_[splitIndex];
         }
         CalcRealWo4KernelSplit(self, realWo);
     }
 
-    uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+    uint32_t curCoutIdx = DivHkWk<Intf>(self, kIdx * baseK);
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
     CalcCurHoSize4KernelSplit(self, curDoutIdx, curOriHoIdx, woOffset, realWo, curHoSize);
     // W 裁剪后 GM 行不连续，按 H 行搬运并保持原始 wo 行跨度。
-    bool needRowByRowCopy = isNegativeWPad || (self->ctx.tiling_->backpropPadLeft == 0 &&
-                                               (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1));
+    bool needRowByRowCopy = isNegativeWPad || (backpropPadLeft == 0 && (wk != 1 || hk != 1));
     if (needRowByRowCopy) {
         dn2NzParams.dnNum = curHoSize;
         dn2NzParams.nValue = realWo;
         dn2NzParams.dValue = curCoutSize;
-        dn2NzParams.srcDnMatrixStride = self->ctx.tiling_->wo;
+        dn2NzParams.srcDnMatrixStride = wo;
         dn2NzParams.srcDValue = self->ctx.doHoWo_;
         dn2NzParams.dstNzC0Stride = curHoSize * realWo;
         dn2NzParams.dstNzNStride = 1;
-        dn2NzParams.dstNzMatrixStride = realWo << self->ctx.tiling_->c0BitsA;
+        dn2NzParams.dstNzMatrixStride = realWo << c0BitsA;
     } else {
         dn2NzParams.dnNum = 1;
         dn2NzParams.nValue = curHoSize * realWo; // A1全载，howo连续

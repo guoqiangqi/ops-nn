@@ -242,10 +242,21 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 {
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint32_t tailK = self->ctx.tailK_;
+    const uint64_t kIterStepKaTail = self->ctx.kIterStepKaTail;
+    const uint32_t stepKaTail = self->ctx.stepKaTail;
+    const uint64_t kIterStepKbTail = self->ctx.kIterStepKbTail;
+    const uint32_t stepKbTail = self->ctx.stepKbTail;
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    const uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
+    const uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
+    const uint32_t enableL0PingPong = self->ctx.enableL0PingPong_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
-        UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
+        UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb, kIter, tailK, kIterStepKaTail, stepKaTail,
+                              kIterStepKbTail, stepKbTail, baseK);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
         ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
@@ -259,8 +270,8 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
+                l0a = l0a[l0aPingPongAddr];
+                l0b = l0b[l0bPingPongAddr];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             // kernel拆分后，A1全载处理
@@ -279,7 +290,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PingPong;
         }
 
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);

@@ -187,14 +187,20 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitHW(Intf* self, uint32
         InitZeroValue(self, useB1Buf);
     }
 
-    out2B1SrcAddrOffset += self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_;
+    const uint32_t wk = self->ctx.tiling_->wk;
+    const uint32_t c0BitsB = self->ctx.tiling_->c0BitsB;
+    const uint32_t cinG = self->ctx.tiling_->cinG;
+    const uint32_t strideH = self->ctx.tiling_->strideH;
+    const uint32_t strideW = self->ctx.tiling_->strideW;
+
+    out2B1SrcAddrOffset += self->ctx.splitHIndex_ * wk + self->ctx.splitWIndex_;
     Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = curCinSize;
     dn2NzParams.srcDnMatrixStride = self->ctx.dkHkWk_;
-    dn2NzParams.dstNzMatrixStride = 1 << self->ctx.tiling_->c0BitsB;
+    dn2NzParams.dstNzMatrixStride = 1 << c0BitsB;
 
     dn2NzParams.dValue = curCoutSize;
-    dn2NzParams.srcDValue = self->ctx.tiling_->cinG * self->ctx.dkHkWk_;
+    dn2NzParams.srcDValue = cinG * self->ctx.dkHkWk_;
     dn2NzParams.dstNzC0Stride = self->ctx.splitHkWkList_[self->ctx.splitIndex_] * curCin1Cin0Size;
     // 因为既要切H，又要切W，N维度只能取一个点
     dn2NzParams.nValue = 1;
@@ -203,13 +209,13 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitHW(Intf* self, uint32
 
     uint64_t srcGmOffsetH = 0;
     uint32_t dstB1OffsetW = 0;
-    uint32_t srcGmStride = self->ctx.tiling_->wk * self->ctx.tiling_->strideH;
-    uint32_t dstB1Stride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB;
+    uint32_t srcGmStride = wk * strideH;
+    uint32_t dstB1Stride = curCin1Cin0Size << c0BitsB;
     for (uint32_t hIdx = 0; hIdx < self->ctx.splitHkList_[self->ctx.splitIndex_]; hIdx++) {
         uint64_t srcGmOffsetW = srcGmOffsetH;
         for (uint32_t wIdx = 0; wIdx < self->ctx.splitWkList_[self->ctx.splitIndex_]; wIdx++) {
             DataCopy(useB1Buf[dstB1OffsetW], self->ctx.weightGlobal_[out2B1SrcAddrOffset + srcGmOffsetW], dn2NzParams);
-            srcGmOffsetW += self->ctx.tiling_->strideW;
+            srcGmOffsetW += strideW;
             dstB1OffsetW += dstB1Stride;
         }
         srcGmOffsetH += srcGmStride;
