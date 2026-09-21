@@ -104,6 +104,65 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
+static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::initializer_list<int64_t>& x2Shape,
+                               ge::DataType inputDtype, ge::Format inputFormat, bool use_nesterov,
+                               ge::graphStatus expected)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+
+    std::string opType("FusedMulApplyMomentum");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    gert::StorageShape tensorShape = {inputShape, inputShape};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    gert::StorageShape x2ShapeStorage = {x2Shape, x2Shape};
+
+    gert::StructuredData structuredData;
+    std::vector<int64_t> dims = {1, 1, 1, 1, 1, 1};
+    ASSERT_EQ(structuredData.SetValue<gert::StructuredData::TensorFormat>("dim_num", dims), ge::GRAPH_SUCCESS);
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&tensorShape, &tensorShape, &scalarShape, &tensorShape, &scalarShape, &x2ShapeStorage})
+                      .OutputShapes({&tensorShape, &tensorShape})
+                      .CompileInfo(nullptr)
+                      .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
+                      .NodeInputTd(0, inputDtype, inputFormat, inputFormat)
+                      .NodeInputTd(1, inputDtype, inputFormat, inputFormat)
+                      .NodeInputTd(2, inputDtype, inputFormat, inputFormat)
+                      .NodeInputTd(3, inputDtype, inputFormat, inputFormat)
+                      .NodeInputTd(4, inputDtype, inputFormat, inputFormat)
+                      .NodeInputTd(5, inputDtype, inputFormat, inputFormat)
+                      .NodeOutputTd(0, inputDtype, inputFormat, inputFormat)
+                      .NodeOutputTd(1, inputDtype, inputFormat, inputFormat)
+                      .NodeAttrs({{"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(use_nesterov)},
+                                  {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+
+    EXPECT_EQ(tiling_func(tiling_context), expected);
+}
+
 TEST_F(TestFusedMulApplyMomentumTiling, tiling_float32_standard)
 {
     std::initializer_list<int64_t> inputShape = {256, 16};
@@ -126,4 +185,18 @@ TEST_F(TestFusedMulApplyMomentumTiling, tiling_large_float32)
 {
     std::initializer_list<int64_t> inputShape = {1024, 64};
     DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, true);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_x2_non_scalar_expect_fail)
+{
+    std::initializer_list<int64_t> inputShape = {256, 16};
+    std::initializer_list<int64_t> x2Shape = {4};
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_empty_tensor_short_circuit)
+{
+    std::initializer_list<int64_t> inputShape = {0, 4};
+    std::initializer_list<int64_t> x2Shape = {1};
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_SUCCESS);
 }

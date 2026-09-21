@@ -43,24 +43,24 @@
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 |:-------|:--------------|:-----|:--------|:--------|
 | var | 输入 | 待更新的模型参数，对应公式中 var<sub>t-1</sub>。 | FLOAT、FLOAT16 | ND |
-| accum | 输入 | 动量累积器，对应公式中 accum<sub>t-1</sub>。shape 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| accum | 输入 | 动量累积器，对应公式中 accum<sub>t-1</sub>。shape 与 var 相同。 | FLOAT、FLOAT16 | ND |
 | lr | 输入 | 学习率，对应公式中 η，标量。 | FLOAT、FLOAT16 | ND |
-| x1 | 输入 | 梯度张量，对应公式中 x<sub>1</sub>。shape 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| x1 | 输入 | 梯度张量，对应公式中 x<sub>1</sub>。shape 与 var 相同。 | FLOAT、FLOAT16 | ND |
 | momentum | 输入 | 动量系数，对应公式中 m，标量，典型值 0.9。 | FLOAT、FLOAT16 | ND |
 | x2 | 输入 | 梯度缩放因子，对应公式中 x<sub>2</sub>，标量。 | FLOAT、FLOAT16 | ND |
-| use_nesterov | 属性 | <ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul> | BOOL | - |
-| use_locking | 属性 | <ul><li>锁控制（TensorFlow 兼容保留，不使用）。</li><li>默认值为 false。</li></ul> | BOOL | - |
-| var | 输出 | 更新后的模型参数，对应公式中 var<sub>t</sub>。inplace 复用输入 var 端口（输出端口名与输入相同）。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
-| accum | 输出 | 更新后的动量累积器，对应公式中 accum<sub>t</sub>。inplace 复用输入 accum 端口（输出端口名与输入相同）。shape 和 dtype 与 var 一致。 | FLOAT、FLOAT16 | ND |
+| use_nesterov | 属性 | <ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul> | 布尔型 | - |
+| use_locking | 属性 | <ul><li>锁控制（TensorFlow 兼容保留，不使用）。</li><li>默认值为 false。</li></ul> | 布尔型 | - |
+| var | 输出 | 更新后的模型参数，对应公式中 var<sub>t</sub>。inplace 复用输入 var 端口（输出端口名与输入相同）。shape 和 dtype 与 var 相同。 | FLOAT、FLOAT16 | ND |
+| accum | 输出 | 更新后的动量累积器，对应公式中 accum<sub>t</sub>。inplace 复用输入 accum 端口（输出端口名与输入相同）。shape 和 dtype 与 var 相同。 | FLOAT、FLOAT16 | ND |
 
 ## 约束说明
 
 - var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
-- lr、momentum、x2 为标量（shape [1]），数据类型必须与 Tensor 的数据类型一致。
+- lr、momentum、x2 为标量（0 维或单元素 shape [1]），数据类型必须与 Tensor 的数据类型一致。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16，以保证长期训练中动量累积器的精度。
 - use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
 - 算子默认确定性实现，相同输入产生相同输出。
-- 不支持空 Tensor（0 元素）。
+- 支持空 Tensor（0 元素）输入：Host 侧 Tiling 短路直接返回，输出为同 shape 空 Tensor（自动处理）。
 - Tensor rank 范围 0~8。
 - 动态 shape 支持情况：Kernel 模式支持 -1/-2（未知维度）；GEIR 模式不支持 -1/-2，因为 canndev 内置 infershape 无法将未知维度正确传播到 inplace 输出。
 

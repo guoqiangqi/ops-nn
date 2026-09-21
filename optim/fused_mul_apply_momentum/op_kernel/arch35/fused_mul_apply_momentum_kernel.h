@@ -513,7 +513,7 @@ private:
         AscendC::DataCopyExtParams scalarCopy{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, T(0)};
         AscendC::DataCopyPad(scalarTensor, gmIn_[inputIdx][off], scalarCopy, scalarPad);
-        AscendC::PipeBarrier<AscendC::PIPE_MTE2>();
+        AscendC::PipeBarrier<PIPE_MTE2>();
         val = scalarTensor.GetValue(0);
     }
 
