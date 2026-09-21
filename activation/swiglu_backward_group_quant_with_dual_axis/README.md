@@ -16,5 +16,5 @@
 - 非group场景：`group_index=None`，并要求 `weight=None`、`y_origin=None`，输出 `(y1, mxscale1, y2, mxscale2)`。
 - group场景：`group_index` 使用严格递增、末值为 `T` 的 cumsum 端点；支持成对传入 `weight` 和 `y_origin`，输出再增加 `grad_weight`。
 - SwiGLU 反向处理全部 `T` 行，`group_index` 只参与第 -2 轴分组 MX 量化。
-- 支持 FP16/BF16 输入、FP8 E4M3FN/E5M2 输出、`dim=-1`、`interleaved=false` 和 block size 32。
+- x 和 grad_y 仅支持二维 [T, 2H]，支持 FP16/BF16 输入、FP8 E4M3FN/E5M2 输出和 block size 32；不支持 dim、interleaved 参数。
 Torch 接口名为 `swiglu_group_dual_quant_backward`；ACLNN 接口为 `aclnnSwigluGroupQuantBackward`。
