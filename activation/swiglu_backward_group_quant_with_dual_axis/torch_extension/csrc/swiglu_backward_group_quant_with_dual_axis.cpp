@@ -87,19 +87,10 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     const bool hasYOrigin = yOrigin.has_value() && yOrigin->defined();
     TORCH_CHECK(hasWeight == hasYOrigin, "weight and y_origin must be provided together");
 
-    c10::optional<at::Tensor> weightC = c10::nullopt;
-    c10::optional<at::Tensor> yOriginC = c10::nullopt;
     if (hasWeight) {
         CheckNpu(*weight, "weight");
         CheckNpu(*yOrigin, "y_origin");
-        weightC = weight->contiguous();
-        yOriginC = yOrigin->contiguous();
     }
-
-    c10::optional<at::Tensor> groupC =
-        hasGroup ? c10::optional<at::Tensor>(groupIndex->contiguous()) : c10::nullopt;
-    at::Tensor gradYC = gradY.contiguous();
-    at::Tensor xC = x.contiguous();
 
     const bool useE5M2 = dstType == FP8_E5M2;
     const auto fp8Type = useE5M2 ? at::ScalarType::Float8_e5m2 : at::ScalarType::Float8_e4m3fn;
@@ -139,7 +130,7 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     TensorWrapper y2W = {y2, fp8AclType};
     TensorWrapper scale2W = {scale2, ACL_FLOAT8_E8M0};
     ACLNN_CMD(aclnnSwigluGroupQuantBackward,
-              gradYC, xC, weightC, yOriginC, groupC, clampLimit, alpha, bias, quantMode, dstType,
+              gradY, x, weight, yOrigin, groupIndex, clampLimit, alpha, bias, quantMode, dstType,
               y1W, scale1W, y2W, scale2W, gradWeightOut);
 
     std::vector<at::Tensor> outputs = {y1, scale1, y2, scale2};
