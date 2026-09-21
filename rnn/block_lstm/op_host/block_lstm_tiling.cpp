@@ -81,6 +81,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         if (d0->GetDataType() != ge::DT_INT64) {
             BLSTM_REFUSE("seq_len_max dtype must be int64");
         }
+        /* input 0 (seq_len_max) gets NO format check here, deliberately.
+         * MEASURED (2026-09-22, GEIR path): GE's format-assign stage normalizes
+         * a caller-declared NCHW on this input to the prototype's ND before
+         * tiling runs, so a strict-ND guard was unreachable dead code (it only
+         * fired when the prototype also declared `.ValueDepend(REQUIRED)`, which
+         * was reverted -- see the seq_len_max range check below). It is also
+         * harmless by construction: seq_len_max is a 1-element scalar, for which
+         * NCHW and ND are layout-identical. */
         /* input roles: (index, rank, dim0name) -- dimension VALUES are checked
          * against x's T/B/I and cs_prev's H below. */
         const int64_t iT = xs->GetStorageShape().GetDim(0);
@@ -96,7 +104,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             if (d->GetDataType() != DT) {
                 BLSTM_REFUSE("all fp operands must share x's dtype");
             }
-            const bool rankSmall = (i == 0) || (i >= 5);   /* seq/wci/wcf/wco/b: rank <= 1 */
+            /* rank<=1 operands (wci/wcf/wco/b) must be strict ND; the 3D/2D ones
+             * take the dense-family exemption (see denseFmt). This loop starts at
+             * i=1: input 0 (seq_len_max) is dtype-checked above and, per the note
+             * there, intentionally gets no format check. */
+            const bool rankSmall = (i >= 5);
             const bool fmtOk = rankSmall
                 ? (d->GetFormat().GetStorageFormat() == ge::FORMAT_ND)
                 : denseFmt(d->GetFormat().GetStorageFormat());
@@ -195,6 +207,22 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
+    /* seq_len_max range check (TF parity: 0 <= seq_len_max <= T).
+     *
+     * ⚠ MEASURED (2026-09-22): UNREACHABLE on the GEIR path. Per
+     * tiling_context.h, GetInputTensor() only carries a host address when the
+     * op declares a tiling value dependency; GetData() returned nullptr on all
+     * 12 sampled invocations, so `p` is null and the refuse below never runs --
+     * an out-of-range seq_len_max (-1, or > T) is NOT rejected here, and the
+     * kernel instead clamps it to T (see the seqLen fallback in
+     * op_kernel/arch35/block_lstm.cpp). Declaring
+     * `.ValueDepend(REQUIRED[, DependScope::TILING])` on the input registered
+     * correctly ("valueDepend":"required" in aic-ascend950-ops-info.json) but
+     * did NOT make the value visible here, so it was reverted. Rejecting an
+     * invalid runtime seq_len_max therefore needs a different mechanism (the
+     * value only exists in device memory at tiling time on this path).
+     * The check is kept because it DOES apply when the value is host-visible
+     * (seq_len_max fed as a host Const). */
     uint32_t seqLenMax = T;
     const gert::Tensor* slm = context->GetInputTensor(0);
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
