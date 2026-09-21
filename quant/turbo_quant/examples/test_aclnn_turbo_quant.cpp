@@ -86,6 +86,9 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               shape.data(), shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed. dtype=%d, rank=%zu, bytes=%ld\n",
+                                            static_cast<int>(dataType), shape.size(), size);
+              return 1);
     return 0;
 }
 
@@ -140,7 +143,11 @@ int main()
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor* executor = nullptr;
+
+    LOG_PRINT("tensor handles: latent=%p centroids=%p y=%p scale=%p, device buffers: latent=%p centroids=%p y=%p scale=%p\n",
+              static_cast<void*>(latent), static_cast<void*>(centroids), static_cast<void*>(y),
+              static_cast<void*>(scale), latentDeviceAddr, centroidsDeviceAddr, yDeviceAddr, scaleDeviceAddr);
 
     // 调用aclnnTurboQuant第一段接口
     ret = aclnnTurboQuantGetWorkspaceSize(latent, centroids, y, scale, &workspaceSize, &executor);
