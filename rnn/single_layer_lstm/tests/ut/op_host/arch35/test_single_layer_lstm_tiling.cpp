@@ -22,8 +22,8 @@
 #include <gtest/gtest.h>
 #include "kernel_run_context_facker.h"
 #include "tiling_case_executor.h"
-#include "../../../op_kernel/arch35/single_layer_lstm_tiling_data.h"
-#include "../../../op_kernel/arch35/single_layer_lstm_layout.h" // RowsOfBlock: the kernel's own block walk
+#include "../../../../op_kernel/arch35/single_layer_lstm_tiling_data.h"
+#include "../../../../op_kernel/arch35/single_layer_lstm_layout.h" // RowsOfBlock: the kernel's own block walk
 
 namespace {
 
