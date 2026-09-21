@@ -173,11 +173,10 @@ template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    IdxT coreOffset, IdxT outEnd, uint32_t rank, uint32_t axis, uint32_t axisOne)
+    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
-    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < static_cast<UDivT>(outEnd);
-         out += blockDim.x) {
+    for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
         for (uint32_t k = 0; k + 1 < rank; k++) {
@@ -202,11 +201,10 @@ template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainAxisZero(
     __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    IdxT coreOffset, IdxT outEnd, uint32_t rank, uint32_t axisOne)
+    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
-    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < static_cast<UDivT>(outEnd);
-         out += blockDim.x) {
+    for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
         if (rank == 1) {
@@ -233,10 +231,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
  *        每线程寄存器 ×4, dim3 恒 ≤ 所选档, bound 为编译期上限运行时可低于)
  */
 template <typename T, typename IdxT>
-__aicore__ inline void RepeatInterleaveLaunchCopyMain(
-    uint32_t axisOne, uint32_t threads, __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm,
-    __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift,
-    __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset, IdxT outEnd, uint32_t rank, uint32_t axis)
+__aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t threads, __gm__ T* xGm,
+                                                      __gm__ int32_t* srcRowTab, __gm__ T* yGm,
+                                                      __ubuf__ SimtUDivT<IdxT>* outStrides,
+                                                      __ubuf__ SimtUDivT<IdxT>* outMagic,
+                                                      __ubuf__ SimtUDivT<IdxT>* outShift,
+                                                      __ubuf__ SimtUDivT<IdxT>* xStrides, SimtUDivT<IdxT> coreOffset,
+                                                      SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis)
 {
     if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
         if (axis == 0) {
@@ -407,8 +408,9 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
         __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
         __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
         RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, srcRowTabAddr_, yAddr,
-                                                outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_, outBase_,
-                                                outBase_ + coreOutNum, rank_, axis_);
+                                                outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_,
+                                                static_cast<SimtUDivT<IdxT>>(outBase_),
+                                                static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_);
     }
 }
 } // namespace RepeatInterleave
