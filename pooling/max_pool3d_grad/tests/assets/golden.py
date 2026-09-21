@@ -13,7 +13,7 @@
 import numpy as np
 
 __golden__ = {"kernel": {"max_pool3d_grad": "max_pool3d_grad_golden"}}
-__input__ = {"kernel": {"max_pool3d_grad": "customize_inputs"}}
+# __input__ = {"kernel": {"max_pool3d_grad": "customize_inputs"}}
 
 
 def _forward_max_pool3d(orig_x, ksize, strides, padding, pads, data_format):
@@ -129,18 +129,10 @@ def max_pool3d_grad_golden(
         Output tensor
     """
     input_dtype = orig_x.dtype
-    if input_dtype.name == "bfloat16":
-        x = orig_x.view(np.int16).astype(np.float32)
-        y = orig_y.view(np.int16).astype(np.float32)
-        g = grads.view(np.int16).astype(np.float32)
-    elif input_dtype == np.float16:
-        x = orig_x.astype(np.float32)
-        y = orig_y.astype(np.float32)
-        g = grads.astype(np.float32)
-    else:
-        x = orig_x.astype(np.float32)
-        y = orig_y.astype(np.float32)
-        g = grads.astype(np.float32)
+    # ml_dtypes.bfloat16 直接 astype 即完成数值转换; 禁用 view(int16) 位模式口径
+    x = orig_x.astype(np.float32)
+    y = orig_y.astype(np.float32)
+    g = grads.astype(np.float32)
 
     x_shape = x.shape
     y_shape = y.shape
@@ -219,7 +211,14 @@ def max_pool3d_grad_golden(
                                         and 0 <= w_in < w
                                     ):
                                         val = x[nn, cc, d_in, h_in, w_in]
-                                        if val > max_val:
+                                        # 首个界内元素无条件成为初值 argmax（对齐 kernel 的 origin 初值:
+                                        # 全 -inf 窗口 argmax=首元素, grad 照常散射）; NaN 与 kernel 的
+                                        # NE 接替语义一致（NaN 赢得 max）
+                                        if (
+                                            max_d_in < 0
+                                            or val > max_val
+                                            or np.isnan(val)
+                                        ):
                                             max_val = val
                                             max_d_in, max_h_in, max_w_in = (
                                                 d_in,
@@ -229,14 +228,18 @@ def max_pool3d_grad_golden(
 
                         if max_d_in >= 0:
                             grad_val = flat_grads[nn, cc, pd * yh * yw + ph * yw + pw]
-                            grad_output[nn, cc, max_d_in, max_h_in, max_w_in] = grad_val
+                            # 重叠窗口可散射到同一 argmax 位置, 必须累加（对齐 torch aten 语义）
+                            grad_output[nn, cc, max_d_in, max_h_in, max_w_in] += (
+                                grad_val
+                            )
 
     if data_format == "NDHWC":
         grad_output = np.transpose(grad_output, (0, 2, 3, 4, 1))
 
     result = grad_output
     if input_dtype.name == "bfloat16":
-        return result.astype(np.float32).view(np.int16).astype(input_dtype, copy=False)
+        # ml_dtypes.bfloat16 直接转换; transpose 后的非连续数组禁用 view() 位操作
+        return result.astype(input_dtype)
     elif input_dtype == np.float16:
         return result.astype(np.float16, copy=False)
     else:
