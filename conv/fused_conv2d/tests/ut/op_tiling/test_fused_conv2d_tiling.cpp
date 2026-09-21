@@ -543,14 +543,17 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
     }
 }
 
-// ho2 = 44 的两个形状。它们是 geom9 那一笔的由来：geom8 的第一趟在
-// 「chunkTotal >= aicNum」就提前返回，于是选出 hb = 4、chunkTotal = 11 —— 11 个
-// chunk 放 8 个核上是 6 个核各干 2 个、2 个核全程闲着。真机 cube 33.6us / 42.0us；
-// 切成 hb = 11 nwseg = 2（chunkTotal 正好 8、每核 1 个）是 24.7us / 35.6us。
+// ho2 = 44 的两个形状。这一对是 geom9 -> geom10 两笔改动的由来，**两个方向都栽过**，
+// 所以三条测试放在一起看：
 //
-// **这条钉的是「整除」这个判据，不是某个具体的 hb。** 谁把代价函数改回只看重复
-// 计算量，这里就会红。
-TEST_F(FusedConv2dTiling, ho2_44_shapes_fill_all_cores)
+//   geom8  第一趟在「chunkTotal >= aicNum」就提前返回，选出 hb=4、chunkTotal=11
+//          —— 11 个 chunk 放 8 个核上是 6 个核各干 2 个、2 个核闲着。实测 45.36us。
+//   geom9  把判据改成整除，代价函数换成「三条管线取大」，于是选了 hb=11 nwseg=2
+//          （chunkTotal 正好 8）。cube 确实从 33.3 降到 22.5，但 fixpipe 3.9 -> 11.2、
+//          mte2 5.0 -> 12.0，实测 **退到 54.40us**。取大看不见漏掉的那两项。
+//   geom10 代价函数补上 fixpipe 和权重的 GM 读，并改成求和，于是选 hb=2 nwseg=1
+//          —— 不切列，chunkTotal=22 铺满 8 个核、每核 3 个。
+TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
 {
     struct Case {
         const char* name;
@@ -578,25 +581,66 @@ TEST_F(FusedConv2dTiling, ho2_44_shapes_fill_all_cores)
         const TilingResult r = RunTiling(iv);
         ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.name;
         EXPECT_EQ(r.data.ho2, 44U) << c.name;
-        // 判据本身：chunk 数必须正好铺满核，不能留下「有 chunk 没核跑」的余数。
+        // **判据本身**：这个形状不该切列。切列会把 conv2 的 nRun 从 1 变成 hb，
+        // 于是 fixpipe 对每个输出通道发的 GM 写从 256 次变成 1408 次。
+        EXPECT_EQ(r.data.nwseg, 1U) << c.name << "：切列在 ho2=44 上是亏的";
+        // 而且核要铺满 —— geom8 的 hb=4 只用了 6 个核。
         EXPECT_EQ(r.data.blockDim, (uint32_t)AIC_NUM_5102) << c.name;
-        EXPECT_EQ(r.data.chunksPerCore, 1U) << c.name;
-        EXPECT_EQ(r.data.chunkTotal % (uint32_t)AIC_NUM_5102, 0U) << c.name;
-        // geom9 实际选的那个（记下来，改了好看见）
-        EXPECT_EQ(r.data.hb, 11U) << c.name;
-        EXPECT_EQ(r.data.nwseg, 2U) << c.name;
-        EXPECT_EQ(r.data.chunkTotal, 8U) << c.name;
+        // geom10 实际选的那个（记下来，改了好看见）
+        EXPECT_EQ(r.data.hb, 2U) << c.name;
+        EXPECT_EQ(r.data.chunkTotal, 22U) << c.name;
+        EXPECT_EQ(r.data.chunksPerCore, 3U) << c.name;
     }
 }
 
-// **反过来的那一半，同样要钉住。** ho2 = 22 的形状也凑不出 8 的倍数，但这里
-// 「凑满核」是亏的：唯一能让 chunkTotal = 8 的候选是 hb = 11 nwseg = 4，它的 cube
-// 确实从 42.0 降到 24.4us，可是 nwseg = 4 让 conv2 的 nRun 变成 hb = 11、权重按
-// L0B 段重灌，MTE1 从 28.4 涨到 54.0us —— 总账更差。所以代价函数**故意**留下
-// blockDim = 6。
+// **把真机实测的排序钉进代价函数。**
 //
-// 谁哪天想「干脆强制 chunkTotal 被 8 整除」，这条就是拦他的：那样做会把这个形状
-// 从 42us 推到 54us。
+// 这是 geom9 那次回退真正缺的东西：换代价函数的时候，没有任何一步检查过「它在
+// 已有的实测点上还排得对不对」—— 只验了它选出来的几何的 cube 项，而 cube 恰好
+// 是它唯一算对的那一项。
+//
+// bb_Conv_22.0_Conv_27.0 这个形状上板量过两套几何，是现成的真值：
+//     hb=4  nwseg=1（geom8 选的）  total 45.36us
+//     hb=11 nwseg=2（geom9 选的）  total 54.40us
+// 代价函数必须把前者排在前面。谁再动 CoreCostCycles，这条先红。
+TEST_F(FusedConv2dTiling, cost_function_matches_measured_ranking)
+{
+    S::Params p{/*n*/1, /*ci*/128, /*hi*/44, /*wi*/80, /*cout1*/128, /*cout2*/128,
+                /*kh*/3, /*kw*/3, /*stride1*/1, /*stride2*/1,
+                /*padH1*/1, /*padW1*/1, /*padH2*/1, /*padW2*/1,
+                /*x bytes*/2, /*has dq2*/1, /*weight bytes*/1, /*mid bytes*/1,
+                /*bias bytes*/4, /*has q1*/1};
+    struct Probe { int hb, nwseg; double measuredTotalUs; };
+    const Probe probes[] = {
+        {4, 1, 45.36},    // geom8 选的
+        {11, 2, 54.40},   // geom9 选的 —— 真机上更慢
+    };
+    long long cost[2] = {0, 0};
+    for (int i = 0; i < 2; ++i) {
+        S::Geometry g;
+        ASSERT_EQ(S::DeriveWith(p, probes[i].hb, probes[i].nwseg, L1_BUDGET_BOARD, g), S::RJ_OK)
+            << "hb=" << probes[i].hb << " nwseg=" << probes[i].nwseg;
+        const int bd = (AIC_NUM_5102 < (uint32_t)g.chunkTotal) ? (int)AIC_NUM_5102 : g.chunkTotal;
+        cost[i] = S::CoreCostCycles(g, S::CeilDiv(g.chunkTotal, bd));
+    }
+    EXPECT_LT(cost[0], cost[1])
+        << "代价函数把真机上更慢的那个几何排在了前面：hb=4 nwseg=1 实测 "
+        << probes[0].measuredTotalUs << "us 代价 " << cost[0] << " 周期；"
+        << "hb=11 nwseg=2 实测 " << probes[1].measuredTotalUs << "us 代价 " << cost[1]
+        << " 周期。geom9 就是这样退了 9us 的。";
+    // 而且 PickHb 真的要选中前者那一类（不切列）。
+    S::Geometry picked;
+    ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, picked), S::RJ_OK);
+    EXPECT_EQ(picked.nwseg, 1) << "PickHb 又去切列了";
+}
+
+// **反过来的那一半，同样要钉住。** ho2 = 22 的形状也凑不出 8 的倍数（chunkTotal
+// = 11，6 个核各 2 个）。但这里「凑满核」是亏的：唯一能让 chunkTotal = 8 的候选是
+// hb=11 nwseg=4，它的 cube 确实从 42.0 降到 24.4us，可是 nwseg=4 让 conv2 的
+// nRun 变成 11、权重按 L0B 段重灌，MTE1 从 28.4 涨到 54.0us，fixpipe 也跟着炸 ——
+// 总账更差。所以代价函数**故意**留下 blockDim = 6。
+//
+// 谁哪天想「干脆强制 chunkTotal 被 8 整除」，这条就是拦他的。
 TEST_F(FusedConv2dTiling, ho2_22_shape_keeps_six_cores_on_purpose)
 {
     Invocation iv;
@@ -619,9 +663,9 @@ TEST_F(FusedConv2dTiling, ho2_22_shape_keeps_six_cores_on_purpose)
 }
 
 // 代价函数在**第二趟里**必须真的是最小值 —— 也就是 PickHb 选的那个几何，在同一个
-// 滚动等级里没有别的候选的 BusiestCoreCycles 更小。第一趟的提前返回不受这条约束
+// 滚动等级里没有别的候选的 CoreCostCycles 更小。第一趟的提前返回不受这条约束
 // （它整除时就地返回，根本不比别的候选），所以只查走到第二趟的那些形状。
-TEST_F(FusedConv2dTiling, pass_two_pick_minimises_busiest_core)
+TEST_F(FusedConv2dTiling, pass_two_pick_minimises_core_cost)
 {
     const int aic = (int)AIC_NUM_5102;
     int checked = 0;
@@ -642,7 +686,7 @@ TEST_F(FusedConv2dTiling, pass_two_pick_minimises_busiest_core)
             ++checked;
             const int gotBd = (aic < got.chunkTotal) ? aic : got.chunkTotal;
             const long long gotCyc =
-                S::BusiestCoreCycles(got, S::CeilDiv(got.chunkTotal, gotBd));
+                S::CoreCostCycles(got, S::CeilDiv(got.chunkTotal, gotBd));
             const int gotStage = got.w1Stage + got.w2Stage;
             for (int nw = 1; nw <= aic; ++nw) {
                 for (int hb = 1; hb <= got.ho2; ++hb) {
@@ -655,7 +699,7 @@ TEST_F(FusedConv2dTiling, pass_two_pick_minimises_busiest_core)
                     }
                     const int bd = (aic < alt.chunkTotal) ? aic : alt.chunkTotal;
                     const long long cyc =
-                        S::BusiestCoreCycles(alt, S::CeilDiv(alt.chunkTotal, bd));
+                        S::CoreCostCycles(alt, S::CeilDiv(alt.chunkTotal, bd));
                     EXPECT_LE(gotCyc, cyc)
                         << c.Text() << " eb=" << eb << "：PickHb 选了 hb=" << got.hb
                         << " nwseg=" << got.nwseg << "（" << gotCyc << " 周期），但 hb="
