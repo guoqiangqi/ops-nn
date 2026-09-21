@@ -297,10 +297,11 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 
     // tiling设定
     context->SetBlockDim(aicNum);
-    // kernel uses SyncAll (all-hands AIV barrier) -> all launched cores must be co-resident -> batch mode.
-    // Without this, stream-mode scheduling holds back cores at full occupancy (blockDim=28 dispatches only 54/56 AIVs).
+    // kernel 使用全核flag计数屏障(全平台统一): 要求全部launch核共驻(计数到齐才放行), 950须声明batch模式。
+    // 事实依据: 950的stream模式满占用时会扣核(实测blockDim=28仅派发54/56 AIV); batch声明后28块全派发(探针实证)。
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-        // 910b kernel uses cross-core flag sync (no SyncAll), keep stream mode.
+        // 910b保持stream: 历史上flag计数屏障在910b stream下验证通过(bf16 200/200等, 旧形态)。
+        // 注意: 当前统一版(计数屏障+配平)未在910b实测; 若910b观测到派发不全/屏障挂死, 需同样声明batch并回归。
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
                     return ge::GRAPH_FAILED);
@@ -582,10 +583,11 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 
     // tiling设定
     context->SetBlockDim(aicNum);
-    // kernel uses SyncAll (all-hands AIV barrier) -> all launched cores must be co-resident -> batch mode.
-    // Without this, stream-mode scheduling holds back cores at full occupancy (blockDim=28 dispatches only 54/56 AIVs).
+    // kernel 使用全核flag计数屏障(全平台统一): 要求全部launch核共驻(计数到齐才放行), 950须声明batch模式。
+    // 事实依据: 950的stream模式满占用时会扣核(实测blockDim=28仅派发54/56 AIV); batch声明后28块全派发(探针实证)。
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-        // 910b kernel uses cross-core flag sync (no SyncAll), keep stream mode.
+        // 910b保持stream: 历史上flag计数屏障在910b stream下验证通过(bf16 200/200等, 旧形态)。
+        // 注意: 当前统一版(计数屏障+配平)未在910b实测; 若910b观测到派发不全/屏障挂死, 需同样声明batch并回归。
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
                     return ge::GRAPH_FAILED);
