@@ -141,6 +141,16 @@ def _torch_oracle_group_reduce(x, num_groups, fmt):
     return sum_out.to(torch.float32), square_sum_out.to(torch.float32)
 
 
+# The competitor is a small-operator composition (reshape/permute/matmul); for a
+# fair XPU performance baseline it must be compiled (kernel fusion) rather than
+# paid as eager launch overhead.  Fail-open: if torch.compile is unavailable the
+# eager implementation is kept, so golden/cross_check semantics are unaffected.
+try:
+    _torch_oracle_group_reduce = torch.compile(_torch_oracle_group_reduce, dynamic=False)
+except Exception:  # pragma: no cover - torch.compile optional
+    pass
+
+
 def _group_reduce(x, num_groups, fmt):
     """Dispatch on the input container: torch (ACLNN) vs numpy (Kernel/GEIR)."""
     if isinstance(x, torch.Tensor):

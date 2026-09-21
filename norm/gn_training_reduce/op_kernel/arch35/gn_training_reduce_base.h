@@ -45,6 +45,8 @@ constexpr float PAD_CLEAR_VALUE = 0.0f;                           // sum reducer
 // R 越大组内随机和的条件数越低、fp32 树归约已满足容差，故无需补偿；该阈值同时把标量
 // 归约工作量限制在 laneA*rProd ≤ preBuf/4 的量级。
 constexpr int64_t COMPENSATED_SUM_MAX_R = 4096;
+// VEC 访问 UB 要求 32B 对齐：对齐补偿路径的每 A 标量结果按 8 float 步长写回 src 临时槽。
+constexpr uint32_t COMPENSATED_OUT_STRIDE = 8;
 
 // Σx 累加数值稳定缩放（极端输入超出 fp32 上限时须按
 // IEEE 754 溢出为 ±Inf，不得出现 +Inf + -Inf 的伪 NaN）。缩放因子取 2 的幂 → 逐位精确
@@ -170,6 +172,50 @@ __simd_vf__ inline void MergeTmpBufVfImpl(__ubuf__ float* mainBuf, __ubuf__ floa
         AscendC::Reg::LoadAlign(bReg, tailBuf + off);
         AscendC::Reg::Add(aReg, aReg, bReg, mask);
         AscendC::Reg::StoreAlign(mainBuf + off, aReg, mask);
+    }
+}
+
+// ── Σx 补偿（double-double two-sum）的向量化归约（AR 布局：每 A lane 的 R 连续）──
+// 对每个 A lane 的 rProd 个 fp32 元素做 error-free two-sum，向量 lane 各自独立累加
+// （hi/lo 两个累加器），末尾对 hi、lo 分别做向量水平归约再相加。数值语义与标量版
+// 完全一致（含 ±Inf/NaN：NaN 误差 lane 清零，令 hi 主导传播），但标量开销由
+// O(laneA·rProd) 降为 O(laneA·log2(VL))，消除小 R 补偿路径的标量瓶颈。
+__simd_vf__ inline void CompensatedSumArVfImpl(__ubuf__ float* src, uint32_t laneA, uint32_t rProd)
+{
+    // 每 lane 做 Neumaier 两和（精度 ~2^-48），逐 chunk 向量累加后再跨 lane 归约；
+    // 同时以 psum 记录普通和，输入含 ±Inf/NaN 时回退到 psum（与 golden/标量路径同语义）。
+    // 注意：Reg::Duplicate(dst,src,mask) 是「广播 src[pos]」而非逐 lane 拷贝，故用 t+0 复制。
+    // 掩码现取现用（CreateMask/UpdateMask 会复用同一物理掩码寄存器）。
+    AscendC::Reg::RegTensor<float> hi, lo, psum, x, t, bb, s1, err, zero, shi, slo, ssum, res;
+    AscendC::Reg::MaskReg one = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    for (uint32_t a = 0; a < laneA; ++a) {
+        AscendC::Reg::Duplicate(hi, 0.0f);
+        AscendC::Reg::Duplicate(lo, 0.0f);
+        AscendC::Reg::Duplicate(psum, 0.0f);
+        __ubuf__ float* sp = src + a * rProd;
+        for (uint32_t r = 0; r < rProd; r += REP_F32) {
+            AscendC::Reg::MaskReg m = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::LoadAlign(x, sp + r);
+            AscendC::Reg::Add(psum, psum, x, m);
+            AscendC::Reg::Add(t, hi, x, m);        // t = hi + x
+            AscendC::Reg::Sub(bb, t, hi, m);       // bb = t - hi
+            AscendC::Reg::Sub(s1, t, bb, m);       // s1 = t - bb
+            AscendC::Reg::Sub(s1, hi, s1, m);      // s1 = hi - (t - bb)
+            AscendC::Reg::Sub(err, x, bb, m);      // err = x - bb
+            AscendC::Reg::Add(err, s1, err, m);    // err = (hi-(t-bb)) + (x-bb)
+            AscendC::Reg::Add(lo, lo, err, m);     // lo += err
+            AscendC::Reg::Add(hi, t, zero, m);     // hi = t
+        }
+        AscendC::Reg::MaskReg fm = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(shi, hi, fm);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(slo, lo, fm);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(ssum, psum, fm);
+        AscendC::Reg::Add(res, shi, slo, one);
+        AscendC::Reg::MaskReg resNan;
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(resNan, res, res, one);
+        AscendC::Reg::Select(res, ssum, res, resNan);
+        AscendC::Reg::StoreAlign(src + a * COMPENSATED_OUT_STRIDE, res, one);
     }
 }
 
@@ -785,7 +831,26 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::ReduceSumCompensated(i
     auto cache = cacheBuf_.template Get<float>();
     const int32_t laneA = static_cast<int32_t>(td_->aUbFactor * td_->innerAProdAlign);
     const int32_t rProd = static_cast<int32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
-    // PreElewise / ClearChunkExtension 为 VF（向量 pipe）；本函数走标量 pipe 读同一 UB。
+    // AR 连续布局且每个向量 lane 可累积到多个元素、且 rProd 为整向量宽时，走向量 Neumaier
+    // 两和补偿归约（消除 rProd 次标量迭代的瓶颈）；rProd ≤ VL 或非整向量宽时每 lane 无法
+    // 干净补偿，仍用标量精确 two-sum；RA 交错布局暂不向量化。三者数值语义一致。
+    if (isTailR_ && rProd > static_cast<int32_t>(REP_F32) &&
+        (rProd % static_cast<int32_t>(REP_F32) == 0)) {
+        __ubuf__ float* prePtr = reinterpret_cast<__ubuf__ float*>(pre.GetPhyAddr());
+        asc_vf_call<CompensatedSumArVfImpl>(prePtr, static_cast<uint32_t>(laneA),
+                                            static_cast<uint32_t>(rProd));
+        // VF 结果写回 src 的 32B 对齐临时槽；标量读取后写入 cache。
+        SetFlag<HardEvent::V_S>(evVtoS_);
+        WaitFlag<HardEvent::V_S>(evVtoS_);
+        for (int32_t a = 0; a < laneA; ++a) {
+            cache.SetValue(static_cast<uint32_t>(levelOff + a),
+                           pre.GetValue(static_cast<uint32_t>(a * COMPENSATED_OUT_STRIDE)));
+        }
+        SetFlag<HardEvent::S_V>(evStoV_);
+        WaitFlag<HardEvent::S_V>(evStoV_);
+        return;
+    }
+    // PreElewise / ClearChunkExtension 为 VF（向量 pipe）；标量回退走标量 pipe 读同一 UB。
     SetFlag<HardEvent::V_S>(evVtoS_);
     WaitFlag<HardEvent::V_S>(evVtoS_);
     for (int32_t a = 0; a < laneA; ++a) {

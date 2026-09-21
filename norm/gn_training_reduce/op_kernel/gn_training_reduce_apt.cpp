@@ -20,6 +20,7 @@
 #include "arch35/gn_training_reduce_base.h"
 #include "arch35/gn_training_reduce_group.h"
 #include "arch35/gn_training_reduce_empty.h"
+#include "arch35/gn_training_reduce_onepass.h"
 
 using namespace NsGNTrainingReduce;
 
@@ -47,10 +48,20 @@ __global__ __aicore__ void gn_training_reduce(GM_ADDR x, GM_ADDR sum, GM_ADDR sq
         }
     } else {
         GET_TILING_DATA_WITH_STRUCT(GNTrainingReduceTilingData, tilingData, tiling);
-        GNTrainingReduceBaseKernel<DTYPE_X> op;
-        op.Init(x, sum, squareSum, &tilingData, &pipe);
-        for (int32_t processIdx = 0; processIdx < N_REDUCES; processIdx++) {
-            op.Process(processIdx);
+        // The single-load dual-moment path only saves a GM re-load when the R axis
+        // spans more than one UB tile.  When the whole R segment fits one tile
+        // (rLoopCntTotal == 1) the original two-pass base kernel is cheaper and is
+        // kept, so route exactly those cases back.
+        if (tilingData.rLoopCntTotal <= 1) {
+            GNTrainingReduceBaseKernel<DTYPE_X> op;
+            op.Init(x, sum, squareSum, &tilingData, &pipe);
+            for (int32_t processIdx = 0; processIdx < N_REDUCES; processIdx++) {
+                op.Process(processIdx);
+            }
+        } else {
+            GNTrainingReduceOnePassKernel<DTYPE_X> op;
+            op.Init(x, sum, squareSum, &tilingData, &pipe);
+            op.ProcessAll();
         }
     }
 }
