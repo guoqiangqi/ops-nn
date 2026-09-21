@@ -19,6 +19,7 @@
 #include "common/inc/error_util.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
+#include "platform/soc_spec.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -111,6 +112,21 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
         return false;
     }
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
+}
+
+bool IsNpuArch2201Series(const PlatformInfo& platformInfo)
+{
+    return platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_2201);
+}
+
+bool IsNpuArch3510Series(const PlatformInfo& platformInfo)
+{
+    return platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_3510);
+}
+
+bool IsAlwaysUseMatMulV3(const PlatformInfo& platformInfo)
+{
+    return IsSupportL12BtBf16(platformInfo) || IsNpuArch2201Series(platformInfo) || IsNpuArch3510Series(platformInfo);
 }
 
 constexpr int32_t kGeCompilerVersion900 = 90000000;

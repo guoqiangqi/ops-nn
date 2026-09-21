@@ -230,8 +230,9 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
-    bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
-    FUSION_PASS_CHECK(!supportL12btBf16, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
+    bool alwaysUseV3 = IsAlwaysUseMatMulV3(platformInfo);
+    // 仅 David / A2/A3(DAV_2201) 全量切 V3
+    FUSION_PASS_CHECK(!alwaysUseV3, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
                       return false);
 
     FUSION_PASS_CHECK(

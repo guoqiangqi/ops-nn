@@ -19,6 +19,7 @@
 #include "ge/es_graph_builder.h"
 #include "es_nn_ops.h"
 #include "platform/platform_info.h"
+#include "platform/soc_spec.h"
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/matmul_to_matmul_v3_fusion_pass.h"
 
@@ -38,6 +39,7 @@ void SetPlatformInfo910B1()
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.soc_info.arch_type = static_cast<int32_t>(NpuArch::DAV_2201);
     optionalInfo.soc_version = "Ascend910B1";
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
@@ -46,11 +48,38 @@ void SetPlatformInfo910B1()
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
+void SetPlatformInfo910_93()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.soc_info.arch_type = static_cast<int32_t>(NpuArch::DAV_2201);
+    optionalInfo.soc_version = "Ascend910_93";
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
+    platformInfo.str_info.short_soc_version = "Ascend910_93";
+    PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
+void SetPlatformInfo310P()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    platformInfo.soc_info.ai_core_cnt = 8;
+    platformInfo.soc_info.arch_type = static_cast<int32_t>(NpuArch::DAV_2002);
+    optionalInfo.soc_version = "Ascend310P3";
+    platformInfo.str_info.short_soc_version = "Ascend310P";
+    PlatformInfoManager::Instance().platform_info_map_["Ascend310P3"] = platformInfo;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
 void SetPlatformInfo950()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.soc_info.arch_type = static_cast<int32_t>(NpuArch::DAV_3510);
     platformInfo.ai_core_spec.l1_size = 512 * 1024;
     platformInfo.soc_info.l2_size = 192 * 1024 * 1024;
     optionalInfo.soc_version = "Ascend950";
@@ -285,18 +314,83 @@ TEST_F(MatMulToMatmulV3FusionPassTest, patternTest)
     EXPECT_GT(patterns.size(), 0);
 }
 
-TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform910B1Fp16Fail)
+TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform310PFp16Fail)
 {
-    SetPlatformInfo910B1();
+    SetPlatformInfo310P();
 
-    auto graph = BuildMatMulLikeGraph("unsupportedPlatform910B1Fp16", "MatMul", {10832, 4224}, {4224, 1408},
-                                      {10832, 1408}, DT_FLOAT16, false, false);
+    auto graph = BuildMatMulLikeGraph("unsupportedPlatform310PFp16", "MatMul", {16, 32}, {32, 16}, {16, 16}, DT_FLOAT16,
+                                      false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllMatMulV2ToV3)
+{
+    SetPlatformInfo910B1();
+
+    // 非白名单小 shape，原先 A2 不会切 V3；现在应强制切 V3
+    auto graph = BuildMatMulLikeGraph("ascend910BForceAllMatMulV2ToV3", "MatMulV2", {16, 32}, {32, 16}, {16, 16},
+                                      DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllMatMulV2ToV3)
+{
+    SetPlatformInfo910_93();
+
+    auto graph = BuildMatMulLikeGraph("ascend910_93ForceAllMatMulV2ToV3", "MatMulV2", {8, 8}, {8, 8}, {8, 8},
+                                      DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllBatchMatMulV2ToV3)
+{
+    SetPlatformInfo910B1();
+
+    auto graph = BuildMatMulLikeGraph("ascend910BForceAllBatchMatMulV2ToV3", "BatchMatMulV2", {2, 8, 8}, {2, 8, 8},
+                                      {2, 8, 8}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllBatchMatMulV2ToV3)
+{
+    SetPlatformInfo910_93();
+
+    auto graph = BuildMatMulLikeGraph("ascend910_93ForceAllBatchMatMulV2ToV3", "BatchMatMulV2", {2, 8, 8}, {2, 8, 8},
+                                      {2, 8, 8}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16FusionSuccess)

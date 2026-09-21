@@ -51,6 +51,10 @@ constexpr char kAttrOffsetX[] = "offset_x";
 constexpr int32_t kTargetGeCompilerVersion = 90100000;
 
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
+bool IsNpuArch2201Series(const fe::PlatformInfo& platformInfo);
+bool IsNpuArch3510Series(const fe::PlatformInfo& platformInfo);
+// A2/A3(DAV_2201)/David 上 MatMul/MatMulV2/BatchMatMul/BatchMatMulV2 全量切到 V3，不再走 shape 白名单
+bool IsAlwaysUseMatMulV3(const fe::PlatformInfo& platformInfo);
 
 int32_t GetGeCompilerVersionNum();
 
