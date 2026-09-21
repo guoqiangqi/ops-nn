@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -31,10 +31,11 @@ public:
     ge::graphStatus DoLibApiTiling() override;
 
 private:
-    struct CubeL1EstimateParams {
-        uint64_t kL1;
+    // Fixed geometry for one L1 plan search; the candidate step varies as a scalar kL1 alongside it.
+    struct CubeL1Context {
         uint64_t baseM;
         uint64_t baseN;
+        uint64_t baseK;
         bool isAFullLoad;
     };
 
@@ -44,29 +45,14 @@ private:
         uint32_t l1BufferNum;
     };
 
-    struct CubeL1PlanInput {
-        uint64_t currentKAL1;
-        uint64_t currentKBL1;
-        uint64_t baseM;
-        uint64_t baseN;
-        uint64_t baseK;
-        bool isAFullLoad;
-    };
-
     void CalculateNBufferNum();
     void CalculateLegacyNBufferNum();
-    void AlignFtStepKTo256Bytes();
-    CubeL1Plan SelectCubeL1Plan(const CubeL1PlanInput& input) const;
-    bool TryApplyReducedStepK(CubeL1Plan& plan, uint64_t baseK, const CubeL1EstimateParams& currentParams,
+    CubeL1Plan SelectCubeL1Plan(const CubeL1Context& ctx, uint64_t currentKAL1, uint64_t currentKBL1) const;
+    bool TryApplyReducedStepK(CubeL1Plan& plan, const CubeL1Context& ctx, uint64_t currentKL1,
                               uint32_t l1BufferNum) const;
-    bool ShouldPromoteAsymmetricTwoBuffer(uint64_t currentKAL1, uint64_t currentKBL1,
-                                          const CubeL1EstimateParams& candidateParams) const;
-    bool AreKInnerAxesAligned() const;
-    bool IsKInnerKL1AlignedTo256Bytes(uint64_t kL1) const;
-    uint64_t SelectReducedStepK(const CubeL1Plan& currentPlan, uint64_t baseK,
-                                const CubeL1EstimateParams& currentParams, uint32_t l1BufferNum) const;
-    bool CanFitL1BufferNum(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
-    uint64_t CalcUsedL1Size(const CubeL1EstimateParams& params, uint32_t l1BufferNum) const;
+    uint64_t SelectReducedStepK(const CubeL1Context& ctx, uint64_t currentKL1, uint32_t l1BufferNum) const;
+    bool CanFitL1BufferNum(const CubeL1Context& ctx, uint64_t kL1, uint32_t l1BufferNum) const;
+    uint64_t CalcUsedL1Size(const CubeL1Context& ctx, uint64_t kL1, uint32_t l1BufferNum) const;
     uint64_t CalcAFullLoadL1Size(uint64_t baseM) const;
     uint64_t CalcAFullKLoadSize(uint64_t mSize) const;
     uint64_t CalcBFullKLoadSize(uint64_t nSize) const;
