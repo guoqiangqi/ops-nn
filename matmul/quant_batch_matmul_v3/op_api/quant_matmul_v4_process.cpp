@@ -531,10 +531,21 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     bool& transposeX2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(boolsTrans);
     CHECK_RET(CheckNotNull(mandatoryTensors, out), ACLNN_ERR_PARAM_NULLPTR);
     const bool isScaleNz = ge::GetPrimaryFormat(scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    if (isScaleNz && pertokenScaleOptional != nullptr) {
+        // Torch describes a dense rank-3 scale as NCL. Normalize only base formats.
+        const auto fmt = pertokenScaleOptional->GetStorageFormat();
+        if (fmt == op::Format::FORMAT_NCL || fmt == op::Format::FORMAT_NCHW ||
+            fmt == op::Format::FORMAT_NCDHW) {
+            pertokenScaleOptional = SetTensorToNDFormat(pertokenScaleOptional);
+        }
+    }
     if (isScaleNz) {
         // Reject malformed private-layout tensors before any ND preprocessing can reinterpret them.
         const auto scaleNzRet = CheckParams(mandatoryTensors, optionalTensors, boolsTrans, false, out, apiName);
         CHECK_RET(scaleNzRet == ACLNN_SUCCESS, scaleNzRet);
+        // aclCreateTensor may initialize original shape from private storage dimensions.
+        // Tiling must receive the validated logical [batch..., Kg, N, 2] shape.
+        scale->SetOriginalShape(scale->GetViewShape());
     }
     bool isA8W4F = isA8W4Float(x1, x2);
     bool isA8W4I = isA8W4Int(x1, x2);
