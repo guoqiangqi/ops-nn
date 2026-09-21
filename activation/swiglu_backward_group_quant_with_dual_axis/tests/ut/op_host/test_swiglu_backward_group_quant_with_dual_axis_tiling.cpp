@@ -1,16 +1,25 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include "swiglu_backward_group_quant_with_dual_axis_ut_common.h"
 
 namespace {
-SwigluTilingCase MakeNoWeightCase(gert::StorageShape& gradY, gert::StorageShape& x,
-                                  gert::StorageShape& y, gert::StorageShape& scale1,
-                                  gert::StorageShape& scale2, gert::StorageShape& gradWeight)
+SwigluTilingCase MakeNoWeightCase(gert::StorageShape& gradY, gert::StorageShape& x, gert::StorageShape& y,
+                                  gert::StorageShape& scale1, gert::StorageShape& scale2,
+                                  gert::StorageShape& gradWeight)
 {
     return {{&gradY, &x},
             {&y, &scale1, &y, &scale2, &gradWeight},
             {1, 1, 0, 0, 0},
             {ge::DT_BF16, ge::DT_BF16},
-            {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0,
-             ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT}};
+            {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT}};
 }
 
 TEST_F(SwigluGroupQuantBackwardTilingTest, BasicBf16WithoutWeight)
@@ -46,8 +55,7 @@ TEST_F(SwigluGroupQuantBackwardTilingTest, GroupedBf16WithFp32Weight)
         {&y, &scale1, &y, &scale2, &gradWeight},
         {1, 1, 1, 1, 1},
         {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_INT64},
-        {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN,
-         ge::DT_FLOAT8_E8M0, ge::DT_FLOAT}};
+        {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT}};
     testCase.clampLimit = 7.0f;
     testCase.bias = 1.0f;
     auto result = Run(testCase);
@@ -106,8 +114,7 @@ TEST_F(SwigluGroupQuantBackwardTilingTest, RejectWeightWithoutGroupIndex)
         {&y, &scale1, &y, &scale2, &gradWeight},
         {1, 1, 1, 1, 0},
         {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
-        {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN,
-         ge::DT_FLOAT8_E8M0, ge::DT_FLOAT}};
+        {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT}};
     EXPECT_EQ(Run(testCase).status, ge::GRAPH_FAILED);
 }
 } // namespace

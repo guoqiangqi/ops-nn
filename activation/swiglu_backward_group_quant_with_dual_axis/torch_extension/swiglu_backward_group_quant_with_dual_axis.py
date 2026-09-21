@@ -1,12 +1,11 @@
-# -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# coding=utf-8
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO THE NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# -----------------------------------------------------------------------------------------------------------
 
 from typing import List, Optional
 
@@ -61,9 +60,13 @@ class SwigluGroupDualQuantBackwardOpBuilder(OpBuilder):
 
             width = x.shape[-1]
             rows = x.numel() // width
-            fp8_dtype = torch.float8_e5m2 if dst_type == FP8_E5M2 else torch.float8_e4m3fn
+            fp8_dtype = (
+                torch.float8_e5m2 if dst_type == FP8_E5M2 else torch.float8_e4m3fn
+            )
             y1 = x.new_empty(x.shape, dtype=fp8_dtype)
-            scale1 = x.new_empty((*x.shape[:-1], (width + 63) // 64, 2), dtype=torch.float8_e8m0fnu)
+            scale1 = x.new_empty(
+                (*x.shape[:-1], (width + 63) // 64, 2), dtype=torch.float8_e8m0fnu
+            )
             y2 = x.new_empty(x.shape, dtype=fp8_dtype)
             if group_index is None:
                 scale2_shape = (*x.shape[:-2], (x.shape[-2] + 63) // 64, width, 2)
@@ -96,8 +99,16 @@ def _swiglu_group_dual_quant_backward(
 ) -> List[torch.Tensor]:
     module = builder.load()
     return module.swiglu_group_dual_quant_backward(
-        grad_y, x, weight, y_origin, group_index,
-        clamp_limit, alpha, bias, quant_mode, dst_type,
+        grad_y,
+        x,
+        weight,
+        y_origin,
+        group_index,
+        clamp_limit,
+        alpha,
+        bias,
+        quant_mode,
+        dst_type,
     )
 
 

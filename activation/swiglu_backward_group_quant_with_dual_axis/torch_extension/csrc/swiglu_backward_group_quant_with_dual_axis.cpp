@@ -3,8 +3,8 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO THE NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,23 +27,15 @@ c10::SymInt Product(c10::SymIntArrayRef sizes, int64_t end)
 
 } // namespace
 
-std::vector<at::Tensor> swiglu_group_dual_quant_backward(
-    const at::Tensor& gradY,
-    const at::Tensor& x,
-    const c10::optional<at::Tensor>& weight,
-    const c10::optional<at::Tensor>& yOrigin,
-    const c10::optional<at::Tensor>& groupIndex,
-    double clampLimit,
-    double alpha,
-    double bias,
-    int64_t quantMode,
-    int64_t dstType)
+std::vector<at::Tensor> swiglu_group_dual_quant_backward(const at::Tensor& gradY, const at::Tensor& x,
+                                                         const c10::optional<at::Tensor>& weight,
+                                                         const c10::optional<at::Tensor>& yOrigin,
+                                                         const c10::optional<at::Tensor>& groupIndex, double clampLimit,
+                                                         double alpha, double bias, int64_t quantMode, int64_t dstType)
 {
     // Host tiling validates dtype, shape and attribute ranges. Keep only the rank
     // guard required to construct the -2-axis output shape below.
-    TORCH_CHECK(x.dim() == 2,
-                "x rank is invalid: actual=", x.dim(),
-                ", expected = 2");
+    TORCH_CHECK(x.dim() == 2, "x rank is invalid: actual=", x.dim(), ", expected = 2");
 
     const c10::SymInt totalRows = Product(x.sym_sizes(), x.dim() - 1);
     const bool hasGroup = groupIndex.has_value() && groupIndex->defined();
@@ -87,9 +79,8 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     TensorWrapper scale1W = {scale1, ACL_FLOAT8_E8M0};
     TensorWrapper y2W = {y2, fp8AclType};
     TensorWrapper scale2W = {scale2, ACL_FLOAT8_E8M0};
-    ACLNN_CMD(aclnnSwigluGroupQuantBackward,
-              gradY, x, weight, yOrigin, groupIndex, clampLimit, alpha, bias, quantMode, dstType,
-              y1W, scale1W, y2W, scale2W, gradWeightOut);
+    ACLNN_CMD(aclnnSwigluGroupQuantBackward, gradY, x, weight, yOrigin, groupIndex, clampLimit, alpha, bias, quantMode,
+              dstType, y1W, scale1W, y2W, scale2W, gradWeightOut);
 
     std::vector<at::Tensor> outputs = {y1, scale1, y2, scale2};
     if (hasWeight) {
@@ -101,7 +92,6 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("swiglu_group_dual_quant_backward",
-          &cann_ops_nn::activation::swiglu_group_dual_quant_backward,
+    m.def("swiglu_group_dual_quant_backward", &cann_ops_nn::activation::swiglu_group_dual_quant_backward,
           "swiglu_group_dual_quant_backward on NPU");
 }
