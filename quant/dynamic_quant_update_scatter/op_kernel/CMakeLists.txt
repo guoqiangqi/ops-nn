@@ -13,8 +13,3 @@ add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93 kirinx90 kirin9030
 )
 # arch35 (Ascend950) native RegBase kernel.
-add_kernel_sources(
-    KERNEL_SRC arch35/dynamic_quant_update_scatter.cpp
-    COMPUTE_UNITS ascend950
-    AUTO_SYNC false
-)
