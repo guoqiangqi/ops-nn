@@ -73,6 +73,20 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>量化后的输出张量，形状与x相同，activate_dim维度为x的一半。</td>
+      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>mxscale</td>
+      <td>输出</td>
+      <td>每个量化块（32个元素一组）的缩放因子。shape在axis轴上为y对应轴除以32向上取整后按偶数对齐，最后一维固定为2，存放相邻两个量化块的scale；当axis=-2且group_index存在时，shape在axis轴上为y对应轴的值整除64再加group_num。</td>
+      <td>FLOAT8_E8M0</td>
+      <td>ND</td>
+    </tr>
+    <tr>
       <td>activate_dim</td>
       <td>属性</td>
       <td>SwiGLU的分割维度，取值范围为[-1, -2]。</td>
@@ -155,20 +169,6 @@
       <td>预留参数，当前版本未生效。</td>
       <td>FLOAT</td>
       <td>-</td>
-    </tr>
-    <tr>
-      <td>y</td>
-      <td>输出</td>
-      <td>量化后的输出张量，形状与x相同，activate_dim维度为x的一半。</td>
-      <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>mxscale</td>
-      <td>输出</td>
-      <td>每个量化块（32个元素一组）的缩放因子。shape在axis轴上为y对应轴除以32向上取整后按偶数对齐，最后一维固定为2，存放相邻两个量化块的scale；当axis=-2且group_index存在时，shape在axis轴上为y对应轴的值整除64再加group_num。</td>
-      <td>FLOAT8_E8M0</td>
-      <td>ND</td>
     </tr>
   </tbody></table>
 
