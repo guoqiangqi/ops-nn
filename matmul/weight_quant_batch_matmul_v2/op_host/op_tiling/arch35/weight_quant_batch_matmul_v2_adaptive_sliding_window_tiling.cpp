@@ -679,7 +679,8 @@ void WeightQuantBatchMatmulV2TilingASW::PrintTilingData() const
         << ",\"l2CacheDisable\":" << static_cast<uint32_t>(t.l2CacheDisable) << ",\"usedCoreNum\":" << t.usedCoreNum
         << ",\"M\":" << t.M << ",\"N\":" << t.N << ",\"Ka\":" << t.Ka << ",\"Kb\":" << t.Kb << ",\"baseM\":" << t.baseM
         << ",\"baseN\":" << t.baseN << ",\"baseK\":" << t.baseK << ",\"stepKa\":" << t.stepKa
-        << ",\"stepKb\":" << t.stepKb << ",\"isBias\":" << t.isBias << ",\"batchC\":" << t.batchC
+        << ",\"stepKb\":" << t.stepKb << ",\"isBias\":" << t.isBias << ",\"l0cDB\":" << t.l0cDB
+        << ",\"batchC\":" << t.batchC
         << ",\"batchA1\":" << t.batchA1 << ",\"batchA2\":" << t.batchA2 << ",\"batchA3\":" << t.batchA3
         << ",\"batchA4\":" << t.batchA4 << ",\"batchB1\":" << t.batchB1 << ",\"batchB2\":" << t.batchB2
         << ",\"batchB3\":" << t.batchB3 << ",\"batchB4\":" << t.batchB4 << ",\"batchC1\":" << t.batchC1
@@ -701,6 +702,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
     tilingData_->stepKa = basicTiling_.stepKa;
     tilingData_->stepKb = basicTiling_.stepKb;
     tilingData_->isBias = matmulInfoPtr_->hasBias;
+    // 与BatchMatMulV3 ASW Basic一致：baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含wqbmmv2特有的scale约束）
+    tilingData_->l0cDB = static_cast<int32_t>(basicTiling_.dbL0c);
     return ge::GRAPH_SUCCESS;
 }
 
