@@ -218,7 +218,7 @@ static ge::graphStatus CalcTilingSplit(int64_t totalNum, int64_t coreNum, uint64
     usedCoreNum = CeilDiv(totalNum, result.blockFactor);
 
     // UB 切分
-    int64_t bufferNum = 1;
+    int64_t bufferNum = 2; // 与 kernel BUFFER_NUM 对齐（double buffer）
     int64_t bufferDivisor;
     if (dataType == ge::DT_FLOAT16) {
         bufferDivisor = bufferNum * 2 * elemBytes + FP16_CAST_BUFFER_COUNT * FP32_TYPE_SIZE;

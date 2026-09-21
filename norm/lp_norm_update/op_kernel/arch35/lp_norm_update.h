@@ -37,7 +37,7 @@ static constexpr PowerConfig kPowerHighPrecisionConfig = {PowerAlgo::DOUBLE_FLOA
 
 template <typename T, int TILING_KEY>
 class LpNormUpdate {
-    static constexpr int32_t BUFFER_NUM = 1;
+    static constexpr int32_t BUFFER_NUM = 2; // double buffer：CopyIn(i+1) 与 Compute/CopyOut(i) 重叠
     static constexpr float ZERO_F = 0.0f; // 防御性兜底：Sqrt/Power 前将负值夹紧到 0
 
 public:
