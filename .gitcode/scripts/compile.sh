@@ -38,6 +38,46 @@ function DP_ASSERT_EQUAL() {
     fi
 }
 
+# Build kirin mobile station package, using incremental build (-f "pr_filelist.txt")
+# only when ALL modified files belong to operators listed in operator_list.txt.
+# Any file outside the list (e.g common/top-level build files) falls back to full build.
+function BUILD_MOBILE_STATION() {
+    local soc=${1}
+    local operator_list_file="${WORKSPACE}/.gitcode/scripts/${soc}_operator_list.txt"
+    local use_incremental="true"
+    if [ -f "${WORKSPACE}/pr_filelist.txt" ] && [ -f "${operator_list_file}" ]; then
+        while IFS= read -r changed_file; do
+        [ -z "$changed_file" ] && continue
+        local file_hit="false"
+        while IFS= read -r op_path; do
+            [ -z "$op_path" ] && continue
+            local op_path_trimmed=$(echo "$op_path" | sed -e 's#^\./##' -e 's#/$##')
+            case "$changed_file" in
+                "${op_path_trimmed}"|"${op_path_trimmed}"/*)
+                     file_hit="true"
+                     break
+                     ;;
+            esac
+        done < ${operator_list_file}
+        if [ "$file_hit" != "true" ]; then
+            echo "changed file [${changed_file}] is not a ${soc} operator in operator_list.txt, fallback to full build"
+            use_incremental="false"
+            break
+        fi
+        done < "${WORKSPACE}/pr_filelist.txt"
+    else
+        use_incremental="false"
+    fi
+    if [ "${use_incremental}" = "true" ]; then
+        bash build.sh --pkg --soc=${soc} -f "pr_filelist.txt" --cann_3rd_lib_path=/home/jenkins/opensource -j16
+        DP_ASSERT_EQUAL $? 0 "build ${task_name}"
+        echo "exec cmd: [bash build.sh --pkg --soc=${soc} -f "pr_filelist.txt" --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
+    else
+        bash build.sh --pkg --soc=${soc} --cann_3rd_lib_path=/home/jenkins/opensource -j16
+        DP_ASSERT_EQUAL $? 0 "build ${task_name}"
+        echo "exec cmd: [bash build.sh --pkg --soc=${soc} --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
+    fi
+}
 
 echo "WORKSPACE: ${WORKSPACE}"
 echo "TARGET_BRANCH: ${TARGET_BRANCH}"
@@ -201,9 +241,7 @@ case "${task_name}" in
         ;;
     Compile_Ascend_X86_mobile_station)
         if [ "${TARGET_BRANCH}" = "master" ];then
-            bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=/home/jenkins/opensource -j16
-            DP_ASSERT_EQUAL $? 0 "build ${task_name}"
-            echo "exec cmd: [bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
+            BUILD_MOBILE_STATION "kirinx90"
         else
             echo "not need build mobile_station"
             mkdir build_out
@@ -213,9 +251,7 @@ case "${task_name}" in
         ;;
     Compile_Ascend_X86_mobile_station_ubuntu24)
         if [ "${TARGET_BRANCH}" = "master" ];then
-            bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=/home/jenkins/opensource -j16
-            DP_ASSERT_EQUAL $? 0 "build ${task_name}"
-            echo "exec cmd: [bash build.sh --pkg --soc=kirinx90 --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
+            BUILD_MOBILE_STATION "kirinx90"
         else
             echo "not need build mobile_station"
             mkdir build_out
@@ -225,9 +261,7 @@ case "${task_name}" in
         ;;
     Compile_Ascend_X86_mobile_station_9030_ubuntu24)
         if [ "${TARGET_BRANCH}" = "master" ];then
-            bash build.sh --pkg --soc=kirin9030 --cann_3rd_lib_path=/home/jenkins/opensource -j16
-            DP_ASSERT_EQUAL $? 0 "build ${task_name}"
-            echo "exec cmd: [bash build.sh --pkg --soc=kirin9030 --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
+            BUILD_MOBILE_STATION "kirin9030"
         else
             echo "not need build mobile_station"
             mkdir build_out
