@@ -2,7 +2,7 @@
 
 LSTM（长短期记忆网络）**单步前向全融合算子**，对标TensorFlow的`LstmBlockCell`（`tf.raw_ops.LSTMBlockCell`单步语义，TensorFlow通路）：给定当前步输入`x`、上一步cell状态`cs_prev`与隐状态`h_prev`、合并投影权重`w`与偏置`b`，一次调用完成投影GEMM、ICFO四门激活与状态更新，输出`i`/`cs`/`f`/`o`/`ci`/`co`/`h`七个`[B, H]`张量。
 
-本算子**GEIR-only交付**：不提供aclnn通路与接口，通过GE图模式以`op::LstmBlockCell`构图调用，或经TensorFlow插件把TF侧同名算子`LstmBlockCell`自动映射到本算子。
+本算子**GEIR-only交付**：通过GE图模式以`op::LstmBlockCell`构图调用，或经TensorFlow插件把TF侧同名算子`LstmBlockCell`自动映射到本算子。
 
 ## 产品支持情况
 
@@ -47,8 +47,8 @@ $$
 - **语义要点**：
   - **单步cell**：对标`tf.raw_ops.LSTMBlockCell`（8输入、无seq_len_max），不是`BlockLSTMV2`的多步循环形态。
   - **门序i|ci|f|o**：`w`列序前H列为i门、次H列为ci、再次H列为f门、末H列为o门（ICFO，非IFCO）。
-  - **peephole权重恒传入**：`use_peephole`为false时`wci/wcf/wco`不参与计算，但输入槽位必须存在（TF侧约定零填充而非缺席）。
-  - **特殊值语义**：NaN逐元素传播；±Inf经sigmoid/tanh饱和（σ(±Inf)∈{0,1}、tanh(±Inf)=±1）。
+  - **peephole权重恒传入**：`use_peephole`为false时`wci/wcf/wco`不参与计算，但8个输入槽位固定（TF侧约定零填充而非缺席）。
+  - **特殊值语义**：±Inf经sigmoid/tanh饱和（σ(±Inf)∈{0,1}、tanh(±Inf)=±1）；门控激活与cell_clip钳位以Compares+Select实现（比较对NaN恒假、原值走else支路，NaN逐元素传播，与TF的std::min/std::max操作数序相同）。
   - **实现形态**：MIX 1 AIC : 2 AIV；M（batch）/N（hidden）/K（I+H）全轴切分，任意B/I/H≥1的合法shape均可执行，超大批次自动多轮消化（无容量拒绝）。
 
 ## 参数说明
@@ -70,16 +70,16 @@ $$
 |ci|输出|候选状态，shape [B, H]|FLOAT/FLOAT16|ND|
 |co|输出|新输出状态（tanh(cs)），shape [B, H]|FLOAT/FLOAT16|ND|
 |h|输出|新隐状态，shape [B, H]|FLOAT/FLOAT16|ND|
-|forget_bias|属性|遗忘门偏置加成，f门sigmoid之前加上，默认1.0|FLOAT|-|
-|cell_clip|属性|cell状态裁剪幅度，大于0时cs裁剪到[-cell_clip, cell_clip]，默认3.0|FLOAT|-|
-|use_peephole|属性|是否启用peephole连接，默认false|BOOL|-|
+|forget_bias|属性|遗忘门偏置加成，f门sigmoid之前加上，默认1.0|浮点|-|
+|cell_clip|属性|cell状态裁剪幅度，大于0时cs裁剪到[-cell_clip, cell_clip]，默认3.0|浮点|-|
+|use_peephole|属性|是否启用peephole连接，默认false|布尔|-|
 
 ## 约束说明
 
-- **数据类型**：float32或float16（8个输入与7个输出dtype必须一致）。
+- **数据类型**：不支持float32/float16以外的数据类型，8个输入与7个输出的dtype一致性经图级推导与tiling双层校验，违规返回`GRAPH_FAILED`。
 - **数据格式**：仅ND。
-- **shape范围**：B/I/H∈[1, 2^24]；x/cs_prev/h_prev/w为rank-2，wci/wcf/wco/b为rank-1；shape契约（h_prev/cs_prev为[B, H]、w为[I+H, 4H]、b为[4H]、wci/wcf/wco为[H]）在tiling阶段校验，违规返回`GRAPH_FAILED`并输出报错日志。
-- **空tensor**：不支持（B/I/H≥1）。
+- **shape约束**：x/cs_prev/h_prev/w的维度必须为2、wci/wcf/wco/b的维度必须为1（tiling阶段校验，违规返回`GRAPH_FAILED`并输出报错日志）；B/I/H取值[1, 2^24]；shape契约（h_prev/cs_prev为[B, H]、w为[I+H, 4H]、b为[4H]、wci/wcf/wco为[H]）同样在tiling阶段校验。
+- **空输入**：B/I/H均≥1，零值维度由tiling阶段拒绝。
 - **属性**：3个属性任意取值均支持，无拒绝路径（`cell_clip=0`表示不裁剪）。
 - **动态shape**：支持-1未知维与-2未知rank声明（执行期以实际供数shape校验并定形）。
 - **实现形态**：fp32/fp16双档tilingKey（0/1）静态shape统一kernel；GM搬运无32B对齐要求，任意合法shape可执行。
@@ -93,7 +93,8 @@ Ascend 950PR/Ascend 950DT ：
 | GE图模式 | [test_geir_lstm_block_cell](examples/test_geir_lstm_block_cell.cpp) | 通过[算子IR](op_graph/lstm_block_cell_proto.h)以`op::LstmBlockCell`构图，经`ge::Session`编译执行 |
 | GE图模式（动态shape） | [test_geir_lstm_block_cell_dynamic](examples/test_geir_lstm_block_cell_dynamic.cpp) | -1未知维/-2未知rank声明，同一图多次`RunGraph`换shape执行 |
 | TensorFlow原生接口 | [lstm_block_cell_tf_plugin](framework/lstm_block_cell_tf_plugin.cpp) | TF侧同名算子`LstmBlockCell`经TF插件自动映射为本算子 |
-| aclnn API | - | 本算子GEIR-only交付，不提供aclnn接口 |
+
+本算子仅提供上述两条GE图模式通路，不提供单算子C API直调。
 
 ### GE图模式调用
 
