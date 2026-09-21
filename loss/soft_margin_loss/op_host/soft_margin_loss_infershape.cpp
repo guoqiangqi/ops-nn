@@ -43,8 +43,11 @@ static ge::graphStatus InferShapeSoftMarginLoss(gert::InferShapeContext* context
         auto in_shape = context->GetInputShape(0);
         OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
         *out_shape = *in_shape;
-    } else {
+    } else if (strcmp(reduction, "mean") == 0 || strcmp(reduction, "sum") == 0) {
         out_shape->SetDimNum(0);
+    } else {
+        OP_LOGE(context->GetNodeName(), "reduction must be none, mean or sum, but got %s", reduction);
+        return GRAPH_FAILED;
     }
 
     return GRAPH_SUCCESS;

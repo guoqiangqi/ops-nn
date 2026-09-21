@@ -110,13 +110,16 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, i
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull3Tensor(self, target, out), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 2. 检查reduction是否为接口支持的枚举值
+    CHECK_RET(reduction >= REDUCTION_NONE_NUM && reduction <= REDUCTION_SUM_NUM, ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, target, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输出shape
+    // 4. 检查输出shape
     CHECK_RET(CheckShape(self, target, out, reduction), ACLNN_ERR_PARAM_INVALID);
 
-    // Ascend 950 rejects private formats; other devices retain the original behavior.
+    // 5. Ascend 950 rejects private formats; other devices retain the original behavior.
     CHECK_RET(CheckFormat(self, target, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -128,7 +131,6 @@ static aclnnStatus SoftMarginLossEmptyTensorCompute(int64_t reduction, aclTensor
     // 1. reduction='none'，返回空tensor
     // 2. reduction='mean'，返回NAN
     // 3. reduction='sum'，返回0
-    // 4. reduction其他值，返回0
     if (reduction == REDUCTION_MEAN_NUM) {
         ret = CheckFillScalarLoss(out, NAN, executor);
     } else if (reduction == REDUCTION_SUM_NUM) {
@@ -143,8 +145,10 @@ inline static const std::string& GetReductionStr(int64_t reduction)
         return REDUCTION_NONE;
     } else if (reduction == REDUCTION_MEAN_NUM) {
         return REDUCTION_MEAN;
+    } else if (reduction == REDUCTION_SUM_NUM) {
+        return REDUCTION_SUM;
     }
-    return REDUCTION_SUM;
+    return REDUCTION_NONE;
 }
 
 aclnnStatus aclnnSoftMarginLossGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction,
