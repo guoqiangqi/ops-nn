@@ -13,6 +13,8 @@
  * \brief Kernel entry of SwigluGroupQuantWithDualAxis.
  */
 
+#include "arch35/swiglu_group_quant_with_dual_axis_tiling_data.h"
+#include "arch35/swiglu_group_quant_with_dual_axis_tiling_key.h"
 #include "arch35/swiglu_group_quant_mx_kernel.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -71,11 +73,12 @@ __aicore__ inline void DispatchMxQuant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupI
 }
 } // namespace
 
-extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
-                                                                        GM_ADDR y1, GM_ADDR mxScale1, GM_ADDR y2,
-                                                                        GM_ADDR mxScale2, GM_ADDR yOrigin,
-                                                                        GM_ADDR workspace, GM_ADDR tiling)
+template <uint64_t KERNEL_MODE>
+__global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1,
+                                                             GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2,
+                                                             GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling)
 {
+    REGISTER_TILING_DEFAULT(SwigluGroupQuantWithDualAxisTilingData);
     (void)workspace;
     GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantWithDualAxisTilingData, tilingData, tiling);
     if (tilingData.version != 2) {
@@ -84,7 +87,7 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
-    if (TILING_KEY_IS(3)) {
+    if constexpr (KERNEL_MODE == 3) {
         auto mxTilingData = MakeMxTilingData(tilingData);
         const bool hasGroup = (tilingData.flags & MX_HAS_GROUP) != 0;
         if (mxTilingData.dimNBlockNum < mxTilingData.usedCoreNum) {
