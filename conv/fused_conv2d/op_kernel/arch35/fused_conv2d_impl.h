@@ -42,13 +42,13 @@
  *
  * 分带
  * ----
- * 一个 chunk 出 hb 行 conv2 输出。它的窗口覆盖 midRows = stride2*(hb-1)+kh 行
+ * 一个 chunk 出 hb 行 conv2 输出。它的窗口覆盖 midRows = stride2*(hb-1)+kh2 行
  * conv1 输出，其中真实存在的那些（midReal 行）由 conv1 现算，落在 L1 的 mid 段；
  * 上下够不着的部分由 conv2 的 padT2 / padB2 补零。conv1 自己再往上游要
- * stride1*(midReal-1)+kh 行 x，两头同样可能被钳（padT1 / padB1）。
+ * stride1*(midReal-1)+kh1 行 x，两头同样可能被钳（padT1 / padB1）。
  *
  * **padB2 不恒为 0。** 上一版按固定形状证明过「最后一个 band 正好贴着 conv1 输出
- * 的底边」，那只在 pad2 <= (ho1+2*pad2-kh) % stride2 时成立 —— 比如 stride2 = 1
+ * 的底边」，那只在 pad2 <= (ho1+2*pad2-kh2) % stride2 时成立 —— 比如 stride2 = 1
  * 就永远不成立。所以这一版每个 band 的四个 pad 都是现算的。
  *
  * MTE2 的排布
@@ -188,8 +188,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // L0C2L1_* / L0C2GM_* 仍然传 cout1 / cout2。
     const int cout1A = S::Align(cout1, S::MMAD_M0);
     const int cout2A = S::Align(cout2, S::MMAD_M0);
-    const int kh = g.kh;
-    const int kw = g.kw;
+    // 两层各自的 kernel 大小。conv1 的窗口决定要灌多少行/列 x，conv2 的决定
+    // midRows 和 wSub —— 它们本来就是两件事，只是以前恰好相等。
+    const int kh1 = g.kh1;
+    const int kw1 = g.kw1;
+    const int kh2 = g.kh2;
+    const int kw2 = g.kw2;
     const int stride1 = g.stride1;
     const int stride2 = g.stride2;
     const int k1 = g.k1;
@@ -507,7 +511,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         Img2ColCtx<FmT> ix1;
         // 最后一个实参 weightC0/c0：A16W8 是 2（x 的 C0=16、权重 K0=32），其余三条
         // 通路是 1。它让 IMG2COL_RUN 按 B 侧的 K 次序点 kStartPt。
-        IMG2COL_BEGIN<FmT>(ix1, bd.xRows, bd.wIn, ci, kh, kw, bd.padL1, bd.padR1, bd.padT1,
+        IMG2COL_BEGIN<FmT>(ix1, bd.xRows, bd.wIn, ci, kh1, kw1, bd.padL1, bd.padR1, bd.padT1,
                            bd.padB1, stride1, stride1, 1, 1, weightC0 / c0);
 
         // 整套 w1 装得进 L0B 时提到 M 循环外面灌一次；装不下（按 K 折成多段）时
@@ -725,7 +729,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         Img2ColCtx<MidT> ix2;
         // conv2 的两侧 C0 恒相同（mid 和权重都是 int8 -> 都是 32），所以这里恒为 1 ——
         // 显式传是为了「两侧 C0 之比」这件事在两处都摆在明面上。
-        IMG2COL_BEGIN<MidT>(ix2, bd.midReal, bd.wSub, cout1, kh, kw, bd.padL2, bd.padR2, bd.padT2,
+        IMG2COL_BEGIN<MidT>(ix2, bd.midReal, bd.wSub, cout1, kh2, kw2, bd.padL2, bd.padR2, bd.padT2,
                             bd.padB2, stride2, stride2, 1, 1, weightC0 / midC0);
 
         // 整套 w2 装得进 L0B 时提到 run/M 循环外面灌一次。切了列之后一个 run 只有

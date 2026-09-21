@@ -44,23 +44,36 @@ struct Case {
     const char* name;
     int n, ci, hi, wi;
     int cout1, cout2;
-    int kh, kw;
+    int kh1, kw1;              // **conv1 的**。conv2 的是下面的 kh2 / kw2
     int stride1, stride2;
     // pad 分 H / W 两个方向。非方核必须能分开给 —— 1x3 要 padH = 0、padW = 1。
     int padH1, padW1;
     int padH2, padW2;
     bool bias;
     bool relu;
+    // conv2 的 kernel 大小。**0 = 沿用 conv1**，和 S::Params 的 kh2/kw2 是同一条
+    // 约定 —— 表里两层同大小的那些行一个字都不用改。读它们用 Kh2() / Kw2()。
+    int kh2 = 0, kw2 = 0;
 
-    int Ho1() const { return (hi + 2 * padH1 - kh) / stride1 + 1; }
-    int Wo1() const { return (wi + 2 * padW1 - kw) / stride1 + 1; }
-    int Ho2() const { return (Ho1() + 2 * padH2 - kh) / stride2 + 1; }
-    int Wo2() const { return (Wo1() + 2 * padW2 - kw) / stride2 + 1; }
+    int Kh2() const { return kh2 == 0 ? kh1 : kh2; }
+    int Kw2() const { return kw2 == 0 ? kw1 : kw2; }
+    int Ho1() const { return (hi + 2 * padH1 - kh1) / stride1 + 1; }
+    int Wo1() const { return (wi + 2 * padW1 - kw1) / stride1 + 1; }
+    int Ho2() const { return (Ho1() + 2 * padH2 - Kh2()) / stride2 + 1; }
+    int Wo2() const { return (Wo1() + 2 * padW2 - Kw2()) / stride2 + 1; }
     std::string Text() const
     {
-        char buf[224];
-        snprintf(buf, sizeof(buf), "%s | n%d %d->%d->%d %dx%d k%dx%d s%d/%d p%d,%d/%d,%d %s%s -> %dx%d",
-                 name, n, ci, cout1, cout2, hi, wi, kh, kw, stride1, stride2, padH1, padW1, padH2, padW2,
+        // 两层同大小时打一个 k3x3（和以前逐字相同），不同大小时打 k1x1>3x3 ——
+        // 否则失败消息里看不出来是哪一层的核。
+        char kbuf[32];
+        if (kh1 == Kh2() && kw1 == Kw2()) {
+            snprintf(kbuf, sizeof(kbuf), "k%dx%d", kh1, kw1);
+        } else {
+            snprintf(kbuf, sizeof(kbuf), "k%dx%d>%dx%d", kh1, kw1, Kh2(), Kw2());
+        }
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s | n%d %d->%d->%d %dx%d %s s%d/%d p%d,%d/%d,%d %s%s -> %dx%d",
+                 name, n, ci, cout1, cout2, hi, wi, kbuf, stride1, stride2, padH1, padW1, padH2, padW2,
                  bias ? "bias " : "", relu ? "relu" : "无relu", Ho2(), Wo2());
         return std::string(buf);
     }
@@ -255,9 +268,9 @@ inline Inputs Generate(const Case& c)
     };
     in.xNchw.resize((size_t)c.n * c.ci * c.hi * c.wi);
     fill(in.xNchw, 0x11);
-    in.w1Nchw.resize((size_t)c.cout1 * c.ci * c.kh * c.kw);
+    in.w1Nchw.resize((size_t)c.cout1 * c.ci * c.kh1 * c.kw1);
     fill(in.w1Nchw, 0x22);
-    in.w2Nchw.resize((size_t)c.cout2 * c.cout1 * c.kh * c.kw);
+    in.w2Nchw.resize((size_t)c.cout2 * c.cout1 * c.Kh2() * c.Kw2());
     fill(in.w2Nchw, 0x33);
     in.b1.assign(c.cout1, 0);
     in.b2.assign(c.cout2, 0);
@@ -269,8 +282,8 @@ inline Inputs Generate(const Case& c)
             in.b2[i] = (i - c.cout2 / 2) * 91;
         }
     }
-    WeightToFractalZ<int8_t>(in.w1Nchw.data(), c.ci, c.cout1, c.kh, c.kw, 32, in.w1Dev);
-    WeightToFractalZ<int8_t>(in.w2Nchw.data(), c.cout1, c.cout2, c.kh, c.kw, 32, in.w2Dev);
+    WeightToFractalZ<int8_t>(in.w1Nchw.data(), c.ci, c.cout1, c.kh1, c.kw1, 32, in.w1Dev);
+    WeightToFractalZ<int8_t>(in.w2Nchw.data(), c.cout1, c.cout2, c.Kh2(), c.Kw2(), 32, in.w2Dev);
     return in;
 }
 
@@ -303,8 +316,8 @@ inline void BuildAcc2(const Case& c, const Inputs& in, float& scale1,
     acc2.assign(c.n, std::vector<int32_t>());
     for (int b = 0; b < c.n; ++b) {
         ConvInt8(in.xNchw.data() + (size_t)b * c.ci * c.hi * c.wi, in.w1Nchw.data(),
-                 c.bias ? in.b1.data() : nullptr, c.ci, c.hi, c.wi, c.cout1, ho1, wo1, c.kh, c.kw,
-                 c.stride1, c.padH1, c.padW1, acc1[b]);
+                 c.bias ? in.b1.data() : nullptr, c.ci, c.hi, c.wi, c.cout1, ho1, wo1, c.kh1,
+                 c.kw1, c.stride1, c.padH1, c.padW1, acc1[b]);
     }
     {
         std::vector<int32_t> all;
@@ -320,7 +333,7 @@ inline void BuildAcc2(const Case& c, const Inputs& in, float& scale1,
         }
         // conv2 吃的是 conv1 的 **int8** 结果，和板上这条链一致。
         ConvInt8(mid.data(), in.w2Nchw.data(), c.bias ? in.b2.data() : nullptr, c.cout1, ho1, wo1,
-                 c.cout2, ho2, wo2, c.kh, c.kw, c.stride2, c.padH2, c.padW2, acc2[b]);
+                 c.cout2, ho2, wo2, c.Kh2(), c.Kw2(), c.stride2, c.padH2, c.padW2, acc2[b]);
     }
 }
 
@@ -468,8 +481,8 @@ inline Inputs Generate(const Case& c)
             v[i] = F32ToF16Bits((float)q / 256.0f);
         }
     };
-    std::vector<uint16_t> w1n((size_t)c.cout1 * c.ci * c.kh * c.kw);
-    std::vector<uint16_t> w2n((size_t)c.cout2 * c.cout1 * c.kh * c.kw);
+    std::vector<uint16_t> w1n((size_t)c.cout1 * c.ci * c.kh1 * c.kw1);
+    std::vector<uint16_t> w2n((size_t)c.cout2 * c.cout1 * c.Kh2() * c.Kw2());
     in.xNchw.resize((size_t)c.n * c.ci * c.hi * c.wi);
     fillF16(in.xNchw, 0x41);
     fillF16(w1n, 0x42);
@@ -484,8 +497,8 @@ inline Inputs Generate(const Case& c)
             in.b2[i] = F32ToF16Bits((float)(i - c.cout2 / 2) / 64.0f);
         }
     }
-    WeightToFractalZ<uint16_t>(w1n.data(), c.ci, c.cout1, c.kh, c.kw, 16, in.w1Dev);
-    WeightToFractalZ<uint16_t>(w2n.data(), c.cout1, c.cout2, c.kh, c.kw, 16, in.w2Dev);
+    WeightToFractalZ<uint16_t>(w1n.data(), c.ci, c.cout1, c.kh1, c.kw1, 16, in.w1Dev);
+    WeightToFractalZ<uint16_t>(w2n.data(), c.cout1, c.cout2, c.Kh2(), c.Kw2(), 16, in.w2Dev);
     return in;
 }
 

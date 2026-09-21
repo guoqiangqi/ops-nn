@@ -43,8 +43,11 @@ TILING_DATA_FIELD_DEF(uint32_t, hin);
 TILING_DATA_FIELD_DEF(uint32_t, win);
 TILING_DATA_FIELD_DEF(uint32_t, cout1);
 TILING_DATA_FIELD_DEF(uint32_t, cout2);
-TILING_DATA_FIELD_DEF(uint32_t, kh);
-TILING_DATA_FIELD_DEF(uint32_t, kw);
+// 两层的 kernel 大小分开下发。以前只有一对 kh/kw，1x1 接 3x3 表达不出来。
+TILING_DATA_FIELD_DEF(uint32_t, kh1);
+TILING_DATA_FIELD_DEF(uint32_t, kw1);
+TILING_DATA_FIELD_DEF(uint32_t, kh2);
+TILING_DATA_FIELD_DEF(uint32_t, kw2);
 TILING_DATA_FIELD_DEF(uint32_t, stride1);
 TILING_DATA_FIELD_DEF(uint32_t, stride2);
 TILING_DATA_FIELD_DEF(uint32_t, padH1);

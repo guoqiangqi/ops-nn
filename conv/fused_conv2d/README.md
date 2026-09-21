@@ -91,8 +91,52 @@ fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是�
 | 16 位字段 | `midRows × Wo1` 和 `xRows × Wi` 都要 ≤ 65535（img2col 的 `mStartPt` / Dn2Nz 的 `nValue`）。 |
 
 在这个范围内，下面这些都随便变：batch、Ci/Cout1/Cout2、Hi/Wi（方的非方的都行）、
-kernel（1x1 / 2x2 / 3x3 / 5x5 / 7x7 / 1x3 / 3x1 / 3x5……）、两个卷积各自的 stride、
-H 和 W 各自的 pad。
+**两个卷积各自的 kernel**（1x1 / 2x2 / 3x3 / 5x5 / 7x7 / 1x3 / 3x1 / 3x5……，
+两层不必一样大）、两个卷积各自的 stride、H 和 W 各自的 pad。
+
+### 两层的 kernel 可以不一样大
+
+`kernel_size` 写成长度 4 的 `[kh1, kw1, kh2, kw2]` 就是两层各一个核；长度 2 仍然
+是两层同核（老调用方不用改，`[3,3]` 和 `[3,3,3,3]` 推出来的几何**逐字段相同**，
+UT 里按字节比过）。
+
+在此之前两层共用一对 `kh/kw`，`1x1` 接 `3x3` 这种组合**根本表达不出来** —— 而它
+恰好是这个算子最划算的一种，因为 halo 全在 conv2 那一侧：
+
+| | conv1 3x3 + conv2 3x3 | conv1 **1x1** + conv2 3x3 |
+| :-- | --: | --: |
+| 一个 band 要几行 mid | `s2*(hb-1) + 3` | `s2*(hb-1) + 3` |
+| 要灌几行 x | `s1*(midRows-1) + 3` | `s1*(midRows-1) + **1**` |
+| conv1 的重复计算 | 每个 band 多算 `kh1-1` 行 | **0** |
+| k1 | `Ci*9` | `Ci*1` |
+
+拿 `x[1,128,44,80]`、`Cout1=Cout2=128`、A16W8、两层 stride 1 pad 保尺寸这个形状
+实测几何（`fc2d_geom`）：
+
+| | conv1 3x3 | conv1 1x1 |
+| :-- | --: | --: |
+| hb / chunkTotal | 4 / 11（8 个核里 6 个在干活） | 2 / 22（8 个核铺满） |
+| L1 | 523,264 字节（50%） | 289,792 字节（28%） |
+| tileK1 / tileK2 | 32 / 96 | 32 / 192 |
+
+L1 从 50% 降到 28% 是两笔：conv1 的权重小了 9 倍，x 的 staging 行数从 `midRows+2`
+降到 `midRows`。腾出来的 L1 直接换成了更小的 `hb` —— 于是 `chunkTotal` 从 11
+（`ho2=44` 的那个除数陷阱，见下面「geom11」一节）变成 22，**正好被 8 整除**。
+
+实现上要认准每个「窗口跨度」属于哪一层，一共四处：
+
+```
+midRows = stride2*(hb-1) + kh2        一个 band 要几行 mid      —— conv2
+xRows   = stride1*(midRows-1) + kh1   要灌几行 x                —— conv1
+wSubMax = (wseg-1)*stride2 + kw2      一个列段要算多少列 mid    —— conv2
+wInMax  = (wSubMax-1)*stride1 + kw1   要灌多少列 x              —— conv1
+k1 = Ci*kh1*kw1                       k2 = Cout1*kh2*kw2
+```
+
+写串任何一处的后果都是**静默错数**（窗口少一行就少算一圈，多一行就读到上一个
+band 的残留），所以 `mixed_kernel_windows_use_the_right_layer` 这条 UT 是按
+「把 kh1 和 kh2 对调之后必须红」的标准挑形状的 —— 实测把两处对调，全套 31 条
+host UT 里**只有这一条**会红。
 
 ### M 切到行内
 
@@ -180,10 +224,10 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 ## 算子原型
 
 ```
-x        [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
-filter1  [Ci/WC0*kh*kw, Cout1/16, 16, WC0]      float16 / int8   ND（字节序就是 FRACTAL_Z）
-bias1    [Cout1]                     可选        float16 / int32
-filter2  [Cout1/WC0*kh*kw, Cout2/16, 16, WC0]   float16 / int8   ND
+x        [N, Ci, Hi, Wi]                          float16 / int8   ND（字节序就是 NCHW）
+filter1  [Ci/WC0*kh1*kw1, Cout1/16, 16, WC0]      float16 / int8   ND（字节序就是 FRACTAL_Z）
+bias1    [Cout1]                     可选          float16 / int32
+filter2  [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]   float16 / int8   ND
 bias2    [Cout2]                     可选        float16 / int32
 dequant_scale2 [Cout2]               可选        uint64（低 32 位是该通道 fp32 系数的位型）
 quant_scale1   [Cout1]                可选        uint64（低 32 位是该通道 fp32 系数的位型）
@@ -208,7 +252,7 @@ per-channel uint64 scale 张量。
 | `fixed_shift1` / `fixed_shift2` | int | 42 | fp16 定点通路的定标 S，范围 [0, 58] |
 | `a16w8_shift1` | int | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅新混合通路使用 |
 | `relu1` / `relu2` | bool | true | 每层的 ReLU 开关 |
-| `kernel_size` | list_int | [3, 3] | [kh, kw]，两层共用 |
+| `kernel_size` | list_int | [3, 3] | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]`（两层各一个核）。见下面「两层的 kernel 可以不一样大」。 |
 | `strides` | list_int | [1, 2] | [stride1, stride2] |
 | `pads` | list_int | [1, 1] | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种。 |
 
