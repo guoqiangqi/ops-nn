@@ -734,7 +734,7 @@ aclnnStatus aclnnSwigluGroupQuant(
 - 确定性计算：aclnnSwigluGroupQuant默认确定性实现。
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
 - quantMode为1时，支持FP8输出，blockSize支持0或32，roundScale必须为true。
-- quantMode为2或3时，支持HIFP8量化输出，dstType、blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
+- quantMode为2或3时，支持HIFP8量化输出，dstType, blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
 
   | 规格项 | 规格 | 规格说明 |
   | :--- | :--- | :--- |
