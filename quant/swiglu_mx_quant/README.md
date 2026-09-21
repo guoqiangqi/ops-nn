@@ -33,12 +33,28 @@
 
   **阶段2：动态块量化**
 
+  沿axis维度按blocksize=32分块进行动态量化。scale_alg=0（OCP）时，每个块内的元素 {V_i} 按以下公式量化：
+
   <p style="text-align: center">
-  scale[block_idx] = max(abs(block))
+  shared_exp = floor(log2(max_i(|V_i|))) - emax
   </p>
   <p style="text-align: center">
-  y[block_idx] = Cast(block / scale[block_idx])
+  mxscale = 2^shared_exp
   </p>
+  <p style="text-align: center">
+  y_i = cast_to_dst_type(V_i / mxscale, round_mode)
+  </p>
+
+  其中，emax为目标数据类型最大正则数的指数位，取值如下：
+
+  | 数据类型 | emax |
+  | :------: | :--: |
+  | FLOAT4_E2M1 | 2 |
+  | FLOAT4_E1M2 | 0 |
+  | FLOAT8_E4M3FN | 8 |
+  | FLOAT8_E5M2 | 15 |
+
+  scale_alg=1（cuBLAS，仅FP8类型）时采用块缩放因子推导，公式详见[aclnnSwigluMxQuant](./docs/aclnnSwigluMxQuant.md)。
 
 ## 参数说明
 
