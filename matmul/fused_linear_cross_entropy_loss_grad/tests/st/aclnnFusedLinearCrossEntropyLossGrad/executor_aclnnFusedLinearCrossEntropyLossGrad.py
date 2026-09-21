@@ -24,7 +24,7 @@ def matmul_celoss_backward(input, weight, softmax, target_mask_bool, masked_targ
     target_mask = target_mask_bool
     softmax_update = 1.0 - target_mask.view(-1).float() # [BT,]
     softmax[arange_1d, masked_target] -= softmax_update  # masked_target_1d的值代表每一行的index
-    
+
     # Finally elementwise multiplication with the output gradients.
     softmax.mul_(grad.unsqueeze(dim=-1)) # [BT, V]
 
@@ -44,13 +44,6 @@ class FusedLinearCrossEntropyLossGradApi(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         func = matmul_celoss_backward
-        
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        elif self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        else:
-            device = "cpu"
 
         # debug
         # print('-----------------------------', flush=True)
@@ -60,11 +53,11 @@ class FusedLinearCrossEntropyLossGradApi(BaseApi):
         #     else:
         #         print(f'{k}: {v}')
         # # if input_data.kwargs['input'].dtype != torch.float32:
-        # #     torch.save(input_data.kwargs, '/home/jisihuai/workspace/FusedMatmulCelossGrad/cppExtensionInvocation-aclnn/dump.pt')
+        # #     torch.save(input_data.kwargs, '/home/username/workspace/FusedMatmulCelossGrad/cppExtensionInvocation-aclnn/dump.pt')
         # #     print('----------- save success ----------')
         # print(end='', flush=True)
-            
-        
+
+
         output = None
         if with_output:
             output = func(
@@ -73,7 +66,7 @@ class FusedLinearCrossEntropyLossGradApi(BaseApi):
                 input_data.kwargs['softmaxOptional'],
                 input_data.kwargs['targetMask'],
                 input_data.kwargs['maskedTarget'],
-                input_data.kwargs['grad']                
+                input_data.kwargs['grad'],
             )
         else:
             func(
@@ -82,7 +75,7 @@ class FusedLinearCrossEntropyLossGradApi(BaseApi):
                 input_data.kwargs['softmaxOptional'],
                 input_data.kwargs['targetMask'],
                 input_data.kwargs['maskedTarget'],
-                input_data.kwargs['grad']  
+                input_data.kwargs['grad'],
             )
 
         return output
