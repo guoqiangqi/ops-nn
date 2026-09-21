@@ -772,6 +772,9 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
     uint32_t mask2Num = 0;
     uint32_t mask3Num = 0;
     uint32_t alignDim1In = ((dataLen + localOneBlockNum - 1) / localOneBlockNum) * localOneBlockNum;
+    // Quantization reads the full UB row, not just the 64-column aligned valid region.
+    const uint32_t paddingCols = outAllNum - alignDim1Out;
+    const uint16_t paddingLoops = CeilDivision(paddingCols, VF_LEN_B16);
 
     __ubuf__ xDtype* actAddr1 = actAddr;
     __ubuf__ xDtype* gateAddr1 = gateAddr;
@@ -817,6 +820,8 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
         Reg::MaskReg mask1 = Reg::UpdateMask<float>(mask1Num);
         Reg::MaskReg mask2 = Reg::UpdateMask<float>(mask2Num);
         Reg::MaskReg mask3 = Reg::UpdateMask<xDtype>(mask3Num);
+        Reg::RegTensor<xDtype> paddingZero;
+        Reg::Duplicate(paddingZero, 0);
 
         for (uint16_t dim0vfLoopIdx = 0; dim0vfLoopIdx < dim0VfTimes; dim0vfLoopIdx++) {
             // Full VF iterations (no tail)
@@ -862,6 +867,13 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
             for (uint16_t cc = 0; cc < dim1Tail2; cc++) {
                 Duplicate<xDtype>(vregAct, numZero);
                 Reg::StoreAlign<xDtype>(swigluAddr2, vregAct, outOffset1, mask3);
+            }
+            // Preserve valid lanes and zero every remaining column before scale/weight reads.
+            uint32_t remainingPadding = paddingCols;
+            for (uint16_t padLoop = 0; padLoop < paddingLoops; padLoop++) {
+                Reg::MaskReg padMask = Reg::UpdateMask<xDtype>(remainingPadding);
+                Reg::AddrReg padOffset = Reg::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, padLoop, VF_LEN_B16);
+                Reg::StoreAlign<xDtype>(swigluOutAddr + alignDim1Out, paddingZero, padOffset, padMask);
             }
         }
     }
