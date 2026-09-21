@@ -125,7 +125,7 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
     // Recurrent projections use a separate fixed block and explicit SetOrgShape
     // to preserve the full physical stride of both ND operands.
     constexpr int64_t MM_K_CHUNK = 48;
-    constexpr int64_t MM_K_CHUNK_THRESHOLD = 512;
+    constexpr int64_t MM_K_CHUNK_THRESHOLD = MM_K_CHUNK;
     constexpr int64_t MM_CHUNK_TRAFFIC_LIMIT = 32LL * 1024 * 1024 * 1024; // 32GB
     tiling->mmChunkK = 0;
     tiling->mmChunkMask = 0;
@@ -206,6 +206,8 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dxMM SetCType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(setCommon(mm, tb, iSize, threeHPad) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "dxMM common tiling fail."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(mm.SetShape(tb, iSize, std::min(hPad, MM_RECURRENT_CHUNK)) == -1,
+                    OP_LOGE(context, "dxMM chunk shape fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dxMMParam) == -1, OP_LOGE(context, "dxMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
@@ -502,9 +504,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
         correctionRows = std::max(correctionRows, hPad);
     }
     userWsFloats += correctionRows * threeHPad;
-    if (threeHPad > MM_RECURRENT_CHUNK) {
-        userWsFloats += 2 * bSize * hPad; // recurrent partial projection and rounding correction
-    }
+    // Recurrent and dx projections execute sequentially and share their scratch.
+    userWsFloats += 2 * std::max(bSize * hPad, tb * iSize);
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();

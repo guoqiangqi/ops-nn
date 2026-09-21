@@ -134,11 +134,14 @@ python -m ttk kernel \
   --dump in,out,golden --dump-on-fail -o precision_result.csv
 ```
 
-该 CSV 包含长隐藏维及非对齐长归约的四条回归用例。定位时保存输入 dump，
+该 CSV 包含长隐藏维、非对齐归约及小 H 小值相消的六条回归用例。定位时保存输入 dump，
 修复前后通过 `manual_input_binaries` 回放同一输入；仅固定随机种子不能跨
 输入生成器版本保证输入一致。检查结果中的实际标准、阈值及逐输出指标。
 
-Kernel 在原有计算路径中融合 `1 - new * new`，对递推矩阵乘使用短 K 分块，
-并以 Kahan 合并递推及已启用分块的权重梯度部分和。递推分块保留完整 ND
-物理行距；补偿缓冲纳入 Host workspace 预算。分块会增加矩阵乘调用和搬运，
+Kernel 在原有计算路径中融合 `1 - new * new` 和 `grad_h * (1 - update_att)`，
+对递推、输入梯度和权重梯度矩阵乘使用短 K 分块，并以 Kahan 合并部分和。
+权重梯度在 T×B 超过 48 时启用分块，仍保留原有流量护栏。
+分块保留完整 ND 物理行距；递推与输入梯度共享临时缓冲，其大小为
+`2 * max(B * HPad, T * B * I)` 个 FP32 元素，纳入 Host workspace 预算。
+分块会增加矩阵乘调用和搬运，
 性能比较应固定设备、预热和采样设置，单独记录精度修复的性能代价。

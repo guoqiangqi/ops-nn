@@ -28,9 +28,8 @@ constexpr int64_t MM_DIM_ALIGN = 16;
 // 3 * HPad is divisible by this length, so recurrent projections have no K tail.
 constexpr int64_t MM_RECURRENT_CHUNK = 3 * MM_DIM_ALIGN;
 
-// matmul K轴分块累加掩码：大K单次cube累加误差随K系统性增长（T=1隔离实测：
-// K=96≈fp32-BLAS底线，K=1024约1.5倍，K=8192约4.6倍），按mmChunkK分块多次
-// cube调用、部分和向量fp32累加可恢复底线精度。K≤256的单块为干净区间。
+// Weight-gradient reduction masks. A short K does not by itself guarantee
+// relative accuracy near cancellation; enabled blocks use compensated merging.
 constexpr int64_t MM_CHUNK_DGATE = 1;     // bit0: dgateMM(K=3*HPad)
 constexpr int64_t MM_CHUNK_DW_INPUT = 2;  // bit1: dwInputMM(K=TB)
 constexpr int64_t MM_CHUNK_DW_HIDDEN = 4; // bit2: dwHiddenMM(K=TB)

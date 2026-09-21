@@ -16,6 +16,7 @@
  * 单核（blockDim=1）执行完整BPTT，验证含融合掩码在内的全部输出。
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -156,7 +157,9 @@ static void InitTiling(uint8_t* tilingBuf, int64_t t, int64_t b, int64_t iSize, 
     tiling->dgateMMParam.Kb = threeHPad;
     InitTCubeTiling(&tiling->dwInputMMParam, iSize, threeHPad, tb);
     InitTCubeTiling(&tiling->dwHiddenMMParam, hPad, threeHPad, tb);
-    InitTCubeTiling(&tiling->dxMMParam, tb, iSize, threeHPad);
+    InitTCubeTiling(&tiling->dxMMParam, tb, iSize, std::min(hPad, MM_RECURRENT_CHUNK));
+    tiling->dxMMParam.Ka = threeHPad;
+    tiling->dxMMParam.Kb = threeHPad;
     tiling->timeStep = t;
     tiling->batchSize = b;
     tiling->hiddenSize = hSize;
@@ -470,9 +473,7 @@ static void RunKernelCase(int64_t T, int64_t B, int64_t I, int64_t H, bool withS
     if (dbInline) {
         wsFloats += 2 * static_cast<int64_t>(blockDim) * threeH; // dbPartialGi/Gh[blockDim,3H]
     }
-    if (threeHPadT > MM_RECURRENT_CHUNK) {
-        wsFloats += 2 * B * hPadT;
-    }
+    wsFloats += 2 * std::max(B * hPadT, tb * I);
     size_t wsElems = wsFloats;
     uint8_t* wsBuf = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(wsElems * sizeof(float)));
     uint8_t* tilingBuf = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(DynamicAUGRUGradTilingData)));
