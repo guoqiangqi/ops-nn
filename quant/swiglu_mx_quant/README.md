@@ -199,6 +199,8 @@
 - 当dst_type为FP4类型时，scale_alg必须为0。
 - group_index存在时，必须为1维，且shape[0]大于0且小于等于256；data的每个值必须为大于等于0的整数，且所有值的和必须小于等于需要量化的x的总行数。
 - FP8输出类型仅支持"rint"舍入模式。
+- 不支持空Tensor：输入x、可选输入group_index及输出y、mxscale的shape中任一维度为0（元素数为0）时，算子校验失败并报错。
+- 输入x必须为2-7维，不支持rank=0标量Tensor。
 
 ## 调用说明
 
