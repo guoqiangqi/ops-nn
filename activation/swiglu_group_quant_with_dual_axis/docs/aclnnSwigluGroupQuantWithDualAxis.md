@@ -49,7 +49,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
 ## 约束说明
 
 - x非空、仅二维，`2H>=64`且能被64整除。
-- groupIndex非空、非负、非递减，末元素必须等于T。
+- groupIndex非空、非负、非递减，末元素必须等于T；重复端点表示空组，允许存在。
+- groupIndex的元素值在设备执行时校验。非法值触发设备执行异常，异步调用可能在后续流同步时才报告失败；失败后所有输出均不可使用。GetWorkspaceSize阶段只校验元数据，不保证元素值合法。
 - non-group场景禁止传weight。
 - 仅前向，默认支持确定性计算。
 
