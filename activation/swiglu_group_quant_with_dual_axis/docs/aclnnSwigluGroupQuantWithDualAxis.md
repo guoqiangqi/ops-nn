@@ -39,22 +39,36 @@
 
 ### 计算公式
 
-Clamped-SwiGLU 激活公式：
+Clipped-SwiGLU 激活可统一写为：
 
 $$
-F[t, h] = \text{clamp}_{max}(A[t, h], L) \times \sigma\!\left(\alpha \times \text{clamp}_{max}(A[t, h], L)\right)
-\times \left(\text{clamp}(B[t, h], -L, L) + \beta\right)
+A' =
+\begin{cases}
+\min(A, L), & L > 0 \\
+A, & L = -1
+\end{cases}, \qquad
+B' =
+\begin{cases}
+\min(\max(B, -L), L), & L > 0 \\
+B, & L = -1
+\end{cases}
 $$
 
-其中 $A = x[:, :H]$、$B = x[:, H:]$、$H = D/2$，$L$ 为 `clampLimit`，$\alpha$ 为 `alpha`，$\beta$ 为 `bias`。
+$$
+F = A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)
+$$
+
+其中 $A = x[:, :H]$、$B = x[:, H:]$、$H = D/2$，$L$ 为 `clampLimit`，$\alpha$ 为 `alpha`，$\beta$ 为 `bias`；$L=-1$ 表示关闭 Clamp。
 
 <details>
 <summary><strong>阶段一：Clipped-SwiGLU 激活</strong></summary>
 
 1. **切分**（仅沿末维 -1 轴前后切分）：$A = x[:,\ :H]$，$B = x[:,\ H:]$
-2. **Clamp**（在 silu 之前，`clampLimit > 0` 时生效）：
-   $A' = \min(A, L)$，$B' = \min(\max(B, -L), L)$
-3. **变体 SwiGLU**：$F = A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$
+2. **Clamp**（在 SiLU 之前，`clampLimit > 0` 时生效）：
+   $A' = \min(A, L)$，即仅对门控分支做上界截断；$B' = \min(\max(B, -L), L)$，即对线性分支做对称截断。
+   `clampLimit = -1.0` 时 $A'=A$、$B'=B$。
+3. **变体 SwiGLU**：$F = A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$。
+   当 `alpha=1.0`、`bias=0.0` 且 `clampLimit=-1.0` 时退化为标准 SwiGLU。
 4. **逐 token 加权**（`weightOptional` 非空时）：$u = R_T(R_T(F) \cdot w[t])$；
    `weight` 缺省时 $u = R_T(F)$。$R_T(\cdot)$ 表示舍入到输入 dtype，$u$ 即量化输入。
 
@@ -63,24 +77,33 @@ $$
 <details>
 <summary><strong>阶段二：两路 MX FP8 量化（CuBALS，块大小 32）</strong></summary>
 
-两路均采用 CuBALS（`scaleAlg=1`）尺度算法，`round_scale` 固定生效。块内绝对值最大值
-$amax$ 映射到目标类型可表示范围 $s^{raw} = amax / Amax(DType)$（E4M3FN 为 448，E5M2 为 57344），
-再按 CuBALS 规则对无偏指数向上取整得到 $s = 2^{E^*}$，以 E8M0 存储：
+两路均采用 CuBALS（`scaleAlg=1`）尺度算法，块大小固定为 32。块内绝对值最大值
+$amax$ 映射到目标类型可表示范围 $s^{raw} = amax / Amax(DType)$（E4M3FN 为 448，E5M2 为 57344）。
+
+对于有限非零的 $s^{raw}$，将其按 FP32 位模式解释。记 $E_b$ 为 FP32 的 **8 bit 偏置指数域**，
+$m \in [0,1)$ 为尾数域对应的小数部分，则 CuBALS 的指数取整规则为：
 
 $$
-E^{*} =
+E_b^{*} =
 \begin{cases}
-E + 1, & \text{正规数且 } E < 254 \text{ 且 } M > 0 \\
-E + 1, & \text{非正规数且 } M > 0.5 \\
-E, & \text{否则}
+E_b + 1, & 0 < E_b < 254 \text{ 且 } m > 0 \\
+E_b + 1, & E_b = 0 \text{ 且 } m > 0.5 \\
+E_b, & \text{否则}
 \end{cases}
 $$
 
-块内数据 $d = Q8(u / s)$，FP32→FP8 采用 **RINT（就近舍入）**；全零块 $mxScale = 0$。
+E8M0 直接保存该偏置指数编码：
+
+$$
+mxScale = E_b^{*}, \qquad s = 2^{E_b^{*}-127}
+$$
+
+块内数据 $d = Q8(u / s)$，FP32→FP8 采用 **RINT（就近舍入）**；全零块 `mxScale = 0`。
+未使用的 scale padding/预留位置不属于有效结果，调用方不应依赖其值。
 
 - **第一路（-1 轴）**：`[T, H]` 内每行独立、行内每 32 元素成块。
 - **第二路（-2 轴）**：group 场景按 `groupIndexOptional` 累积组端索引分组，组内每 32 行成块、
-  每列独立尺度、块不跨组（组末不足 32 行补 0）；non-group 场景按全体行成块。
+  每列独立尺度、块不跨组；组末不足 32 行时仅在尺度计算的临时块内按 0 补齐。non-group 场景按全体行成块。
 
 </details>
 
@@ -216,7 +239,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>alpha（double）</td>
       <td>输入</td>
       <td>变体 SwiGLU 的 silu 缩放系数。</td>
-      <td><ul><li>默认 1.0（不缩放，退化为标准 silu）。</li><li>必须为有限正数。</li></ul></td>
+      <td><ul><li>默认 1.0，此时激活项为 A'·sigmoid(A')。</li><li>必须为有限正数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -246,7 +269,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>mxScale1Out（aclTensor*）</td>
       <td>输出</td>
       <td>第一路量化尺度。</td>
-      <td><ul><li>shape为[T, ceil(ceil(H/32)/2), 2]。</li><li>最后一维每 2 个 scale 成对存放；未使用的 padding 位置填 0。</li></ul></td>
+      <td><ul><li>shape为[T, ceil(ceil(H/32)/2), 2]。</li><li>最后一维最多存放相邻的 2 个 32-element block scale；未使用的 padding 位置无有效值保证，调用方不应依赖其内容。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -266,7 +289,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>mxScale2Out（aclTensor*）</td>
       <td>输出</td>
       <td>第二路量化尺度。</td>
-      <td><ul><li>shape为 [floor(T/64) + G, H, 2]（group）或 [ceil(T/64), H, 2]（non-group），G 为 groupIndexOptional 的元素个数。</li><li>每两行 scale 交织存放于最后一维；未使用的预留槽位填 0，无初始化契约。</li></ul></td>
+      <td><ul><li>shape为 [floor(T/64) + G, H, 2]（group）或 [ceil(T/64), H, 2]（non-group），G 为 groupIndexOptional 的元素个数。</li><li>最后一维 slot0/slot1 最多对应两个相邻的 32-row block scale；group 场景可能包含为分组边界保留的物理位置，未使用的预留槽位无有效值保证，调用方不应依赖其内容。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -279,7 +302,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td><ul><li>outputOrigin 为 true 时 shape 为 [T, H]，数据类型与 x 一致；false 时为 [0] 占位。</li><li>不支持空指针。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2</td>
+      <td>2（outputOrigin=true）/ 1（outputOrigin=false）</td>
       <td>√</td>
     </tr>
     <tr>
