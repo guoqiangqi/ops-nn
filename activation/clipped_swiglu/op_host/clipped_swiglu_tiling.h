@@ -94,6 +94,5 @@ private:
     int64_t groupNum_ = 0;
 };
 
-
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_CLIPPED_SWIGLU_H_
