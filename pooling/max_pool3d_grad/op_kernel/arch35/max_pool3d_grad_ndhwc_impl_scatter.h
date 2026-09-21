@@ -360,17 +360,19 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                cAligned_);
     LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
     Duplicate(yLocal, 0.f, calcCount);
-    // PIPE_ALL: y 清零对 Reg 域 gather 可见 + 共享 Base 兼小 kernel 语境（其
-    // Process 无显式 drain 阵列, 全管线栅栏承担 MTE 排空）
-    PipeBarrier<PIPE_ALL>();
+    // V 域排空(Set/Wait): y 清零对 Reg 域 gather 可见
+    event_t eventIdVDrain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIdVDrain);
+    WaitFlag<HardEvent::V_MTE2>(eventIdVDrain);
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
 
     // scatter: 读 argmaxBuff_, 四级级联按 lane 容量逐级升阶
     BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
                     (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
-    // 散射 store 排空后再 Cast（否则读到清零态丢梯度）; 共享 Base 须 PIPE_ALL
-    PipeBarrier<PIPE_ALL>();
+    // V 域排空(Set/Wait): 散射 store 完成后再 Cast（否则读到清零态丢梯度）
+    SetFlag<HardEvent::V_MTE2>(eventIdVDrain);
+    WaitFlag<HardEvent::V_MTE2>(eventIdVDrain);
 
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calcCount);

@@ -31,7 +31,7 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
 {
     Pool3DGradNCDHWSplitInfo& splitInfo = GetSplitData();
     Pool3DGradNCDHWBaseInfo& baseInfo = GetBaseData();
-    
+
     int64_t dInputInner = Ops::Base::CeilDiv(splitInfo.dOutputInner + inputData->dKernel - 1, inputData->dStride);
     int64_t hInputInner = Ops::Base::CeilDiv(splitInfo.hOutputInner + inputData->hKernel - 1, inputData->hStride);
     int64_t wInputInner = Ops::Base::CeilDiv(splitInfo.wOutputInner + inputData->wKernel - 1, inputData->wStride);
@@ -73,7 +73,7 @@ bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
     DoBufferCalculate();
     Pool3DGradNCDHWSplitInfo& splitInfo = GetSplitData();
     Pool3DGradNCDHWBaseInfo& baseInfo = GetBaseData();
-    
+
     if (baseInfo.inputBytes == FLOAT16_SIZE) {
         return splitInfo.totalBufferSize <= baseInfo.availableUb &&
                splitInfo.gradBufferSize <= MAX_INPUT_ELEMENTS * baseInfo.inputBytes;
@@ -107,8 +107,8 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
 
-    OP_LOGI("IsCapable", "kv=%ld, totalBufferSize:%ld, availableUb:%ld", kv,
-            base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
+    OP_LOGI("IsCapable", "kv=%ld, totalBufferSize:%ld, availableUb:%ld", kv, base->GetSplitData().totalBufferSize,
+            base->GetBaseData().availableUb);
     return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
@@ -121,8 +121,8 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, static_cast<uint32_t>(isCheckRange_), useINT64Index);
 }
 
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling() 
-{ 
+ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
+{
     auto ret = base->DoOpTiling(context_);
     isCheckRange_ = base->GetSplitData().isCheckRange;
     return ret;

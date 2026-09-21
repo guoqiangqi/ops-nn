@@ -60,8 +60,9 @@ def _forward_max_pool3d(orig_x, ksize, strides, padding, pads, data_format):
         yw = (w + pl + pr - kw) // sw + 1
 
     if pf or pb or pt or pbo or pl or pr:
-        x = np.pad(x, ((0, 0), (0, 0), (pf, pb), (pt, pbo), (pl, pr)),
-                   constant_values=-np.inf)
+        x = np.pad(
+            x, ((0, 0), (0, 0), (pf, pb), (pt, pbo), (pl, pr)), constant_values=-np.inf
+        )
 
     y = np.zeros((n, c, yd, yh, yw), dtype=np.float32)
     for nn in range(n):
@@ -70,7 +71,7 @@ def _forward_max_pool3d(orig_x, ksize, strides, padding, pads, data_format):
                 for oh in range(yh):
                     for ow in range(yw):
                         ds, hs, ws = od * sd, oh * sh, ow * sw
-                        window = x[nn, cc, ds:ds + kd, hs:hs + kh, ws:ws + kw]
+                        window = x[nn, cc, ds : ds + kd, hs : hs + kh, ws : ws + kw]
                         y[nn, cc, od, oh, ow] = window.max()
 
     if data_format == "NDHWC":
@@ -79,10 +80,26 @@ def _forward_max_pool3d(orig_x, ksize, strides, padding, pads, data_format):
     return y.astype(orig_x.dtype)
 
 
-def customize_inputs(orig_x, orig_y, grads, *, ksize, strides,
-                     padding="SAME", pads=None, data_format="NDHWC", **kwargs):
-    orig_x = np.arange(orig_x.size, dtype=np.float32).reshape(orig_x.shape).astype(orig_x.dtype)
-    grads = np.arange(grads.size, dtype=np.float32).reshape(grads.shape).astype(grads.dtype)
+def customize_inputs(
+    orig_x,
+    orig_y,
+    grads,
+    *,
+    ksize,
+    strides,
+    padding="SAME",
+    pads=None,
+    data_format="NDHWC",
+    **kwargs,
+):
+    orig_x = (
+        np.arange(orig_x.size, dtype=np.float32)
+        .reshape(orig_x.shape)
+        .astype(orig_x.dtype)
+    )
+    grads = (
+        np.arange(grads.size, dtype=np.float32).reshape(grads.shape).astype(grads.dtype)
+    )
     orig_y = _forward_max_pool3d(orig_x, ksize, strides, padding, pads, data_format)
     return (orig_x, orig_y, grads)
 
@@ -196,11 +213,19 @@ def max_pool3d_grad_golden(
                                     h_in = h_start + dh
                                     w_in = w_start + dw
 
-                                    if 0 <= d_in < d and 0 <= h_in < h and 0 <= w_in < w:
+                                    if (
+                                        0 <= d_in < d
+                                        and 0 <= h_in < h
+                                        and 0 <= w_in < w
+                                    ):
                                         val = x[nn, cc, d_in, h_in, w_in]
                                         if val > max_val:
                                             max_val = val
-                                            max_d_in, max_h_in, max_w_in = d_in, h_in, w_in
+                                            max_d_in, max_h_in, max_w_in = (
+                                                d_in,
+                                                h_in,
+                                                w_in,
+                                            )
 
                         if max_d_in >= 0:
                             grad_val = flat_grads[nn, cc, pd * yh * yw + ph * yw + pw]

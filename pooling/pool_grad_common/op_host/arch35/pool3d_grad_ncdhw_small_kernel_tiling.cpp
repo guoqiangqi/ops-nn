@@ -126,11 +126,11 @@ bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignD()
                                &Pool3DGradNCDHWSplitInfo::wOutputInner, inputData->wX);
 }
 
-bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::*axisInner,
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::* axisInner,
                                                                  int64_t axisX, int64_t axisStride,
-                                                                 int64_t Pool3DGradNCDHWSplitInfo::*otherInnerA,
+                                                                 int64_t Pool3DGradNCDHWSplitInfo::* otherInnerA,
                                                                  int64_t otherValA,
-                                                                 int64_t Pool3DGradNCDHWSplitInfo::*otherInnerB,
+                                                                 int64_t Pool3DGradNCDHWSplitInfo::* otherInnerB,
                                                                  int64_t otherValB)
 {
     splitData.highAxisInner = 1;

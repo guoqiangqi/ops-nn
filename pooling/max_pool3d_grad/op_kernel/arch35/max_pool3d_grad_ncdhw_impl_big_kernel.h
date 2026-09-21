@@ -37,8 +37,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::CalcKernelSize(
-    int64_t highIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx,
-    int64_t& curKD, int64_t& curKH, int64_t& curKW,
+    int64_t highIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx, int64_t& curKD, int64_t& curKH, int64_t& curKW,
     int64_t& curInOffset, int64_t& curOriginIndex)
 {
     // TODO: 实现
@@ -54,9 +53,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::NoSplitKernelProcess(
-    int64_t curKD, int64_t curKH, int64_t curKW,
-    int64_t curInOffset, int64_t curOriginIndex,
-    int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr)
+    int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset, int64_t curOriginIndex, int64_t bufferOffset,
+    __ubuf__ TYPE_ORIG_X* inputAddr)
 {
     // TODO: 实现
     // 场景：整个 kernel 窗口可以一次性加载到 inputAddr
@@ -68,9 +66,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SplitKernelProcess(
-    int64_t curKD, int64_t curKH, int64_t curKW,
-    int64_t curInOffset, int64_t curOriginIndex,
-    int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr)
+    int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset, int64_t curOriginIndex, int64_t bufferOffset,
+    __ubuf__ TYPE_ORIG_X* inputAddr)
 {
     // TODO: 实现
     // 场景：kernel 窗口过大，需要分块加载
@@ -94,9 +91,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 template <bool MERGE, bool SPLITKW>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ComputeSingleArgmax(
-    int64_t dataCount, int64_t curKW,
-    int64_t curOriginIndex, int64_t bufferOffset,
-    __ubuf__ TYPE_ORIG_X* inputAddr)
+    int64_t dataCount, int64_t curKW, int64_t curOriginIndex, int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr)
 {
     // TODO: 实现
     // 参考 2D max_pool_grad_nchw_big_kernel.h:328-416

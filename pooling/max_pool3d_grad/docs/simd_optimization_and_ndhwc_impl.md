@@ -356,8 +356,8 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
 `DoOpTiling()` 新增 `isCheckRange_` 赋值：
 
 ```cpp
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling() 
-{ 
+ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
+{
     auto ret = base->DoOpTiling(context_);
     isCheckRange_ = base->GetSplitData().isCheckRange;
     return ret;
@@ -661,7 +661,7 @@ helpBuf_.InitBuffer(HELP_BUFFER);
 
 // 2. TBufPool alias: forward/backward 分时复用同一块 UB
 int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM;
-int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM + 
+int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM +
                        tilingData_.base.outputBufferSize * BUFFER_NUM;
 totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
 
@@ -674,7 +674,7 @@ backwardBufPool_.InitBufPool(backwardSize, forwardBufPool_);  // alias
 ```cpp
 for (loopNum = 0; loopNum < curCoreProcessNum_; ++loopNum) {
     ScalarCompute(loopNum);
-    
+
     // === Forward: input → Gather → argmax ===
     __ubuf__ T* inputAddr = (__ubuf__ T*)forwardBufPool_.AllocBuffer(
         tilingData_.base.inputBufferSize * BUFFER_NUM);
@@ -682,7 +682,7 @@ for (loopNum = 0; loopNum < curCoreProcessNum_; ++loopNum) {
     ForwardCopyIn(inputAddr);
     Forward(inputAddr);
     forwardBufPool_.Reset();
-    
+
     // === Backward: grad → Scatter → output ===
     __ubuf__ T* gradAddr = (__ubuf__ T*)backwardBufPool_.AllocBuffer(
         tilingData_.base.gradBufferSize * BUFFER_NUM);
@@ -1216,33 +1216,33 @@ void ForwardScalarCompute() {
     //    大C 判定已移至 Init()：isBigC_ = (cDim_ * sizeof(T) > V_REG_SIZE / 2)
     int64_t ubBlockSize = platform::GetUbBlockSize();
     cAligned_ = CeilAlign(cOutputActual_, ubBlockSize / sizeof(T));
-    
+
     // 2. 计算输入步长（含 C）
     inputStrideW_ = cDim_;                              // W 步长 = C
     inputStrideH_ = tilingData_.base.wOutput * cDim_;   // H 步长 = W * C
     inputStrideD_ = tilingData_.base.hOutput * inputStrideH_;  // D 步长 = H * W * C
-    
+
     // 3. 计算 padded 输入尺寸
-    dInputActualPad_ = (dOutputActual_ - 1) * tilingData_.base.dStride + 
+    dInputActualPad_ = (dOutputActual_ - 1) * tilingData_.base.dStride +
                        (tilingData_.base.dKernel - 1) * tilingData_.base.dilationD + 1;
-    hInputActualPad_ = (hOutputActual_ - 1) * tilingData_.base.hStride + 
+    hInputActualPad_ = (hOutputActual_ - 1) * tilingData_.base.hStride +
                        (tilingData_.base.hKernel - 1) * tilingData_.base.dilationH + 1;
-    wInputActualPad_ = (wOutputActual_ - 1) * tilingData_.base.wStride + 
+    wInputActualPad_ = (wOutputActual_ - 1) * tilingData_.base.wStride +
                        (tilingData_.base.wKernel - 1) * tilingData_.base.dilationW + 1;
-    
+
     // 4. 计算 GM 偏移（NDHWC 格式）
-    int64_t nOffset = nAxisIndex_ * tilingData_.base.highAxisInner * 
-                      tilingData_.base.dOutput * tilingData_.base.hOutput * 
+    int64_t nOffset = nAxisIndex_ * tilingData_.base.highAxisInner *
+                      tilingData_.base.dOutput * tilingData_.base.hOutput *
                       tilingData_.base.wOutput * cDim_;
-    int64_t dOffset = dAxisIndex_ * tilingData_.base.dOutputInner * 
+    int64_t dOffset = dAxisIndex_ * tilingData_.base.dOutputInner *
                       tilingData_.base.hOutput * tilingData_.base.wOutput * cDim_;
-    int64_t hOffset = hAxisIndex_ * tilingData_.base.hOutputInner * 
+    int64_t hOffset = hAxisIndex_ * tilingData_.base.hOutputInner *
                       tilingData_.base.wOutput * cDim_;
     int64_t wOffset = wAxisIndex_ * tilingData_.base.wOutputInner * cDim_;
     int64_t cOffset = cAxisIndex_ * tilingData_.cOutputInner;
-    
+
     forwardInputOffset_ = nOffset + dOffset + hOffset + wOffset + cOffset;
-    
+
     // 5. Padding 信息（暂不实现，后续扩展）
     // isPad_ 已在 Init 中设置
 }
@@ -1259,7 +1259,7 @@ void ForwardScalarCompute() {
 ```cpp
 void ForwardCopyIn() {
     __ubuf__ T* xAddr = xForwardAddr_;
-    
+
     // NDHWC 格式：blockLen = wInputActualPad * C * sizeof(T)
     DataCopyExtParams copyParam = {
         static_cast<uint16_t>(hInputActualPad_),
@@ -1267,7 +1267,7 @@ void ForwardCopyIn() {
         static_cast<uint32_t>((tilingData_.base.wOutput - wInputActualPad_) * cDim_ * sizeof(T)),
         0, 0
     };
-    
+
     // LoopMode 参数（3D 循环：highAxis × D × H）
     LoopModeParams loopParam;
     loopParam.loop1Size = dInputActualPad_;
@@ -1276,7 +1276,7 @@ void ForwardCopyIn() {
     loopParam.loop2SrcStride = inputStrideD_ * sizeof(T);
     loopParam.loop1DstStride = hInputActualPad_ * cAligned_ * sizeof(T);
     loopParam.loop2DstStride = dInputActualPad_ * hInputActualPad_ * cAligned_ * sizeof(T);
-    
+
     SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
     DataCopyPad(xGm_[forwardInputOffset_], xAddr, copyParam);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
@@ -1296,15 +1296,15 @@ void ForwardCopyIn() {
 void ForwardComputeTile() {
     __ubuf__ T* xAddr = xForwardAddr_;
     __ubuf__ INDEX_T* argmaxAddr = (__ubuf__ INDEX_T*)argmaxBuff_.Get<INDEX_T>().GetPhyAddr();
-    
+
     // 初始化 argmax 为 -1
     Duplicate(argmaxAddr, INDEX_T(-1), argmaxBufferSize_ / sizeof(INDEX_T));
     PipeBarrier<PIPE_ALL>();
-    
+
     // 计算每个 VReg 能容纳的输出位置数
     int64_t repeatElm = V_REG_SIZE / sizeof(T);
     int64_t wFactor = repeatElm / cDim_;  // 每个 VReg 能容纳的 W 位置数
-    
+
     // 策略选择（参考 pool3d NDHWC 正向）
     if (wFactor >= wOutputActual_) {
         // W 维度可以完全放入 VReg → SingleRowGather
@@ -1393,7 +1393,7 @@ SingleRowGather (__aicore__)
     // 计算标量参数
     ncInputOffset = ...;
     hOffset = ...;
-    
+
     ProcessWNDHWC (__simd_vf__)           // 进入向量寄存器域
       GenNdhwcGatherIndex2DVF (indexReg)  // 生成 C-aware gather 索引
       ProcessWNDHWCKernel (__simd_callee__)
@@ -1427,16 +1427,16 @@ __simd_callee__ inline void ProcessWNDHWCKernel(
     Reg::RegTensor<T> calcReg;
     Reg::RegTensor<T> maxReg;
     Reg::RegTensor<INDEX_T> candidateD, candidateH, candidateW;
-    
+
     Reg::MaskReg allMaskU32 = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
     Reg::MaskReg gatherMask = Reg::UpdateMask<T>(repeatElem);
     Reg::MaskReg gtMask, neMask;
-    
+
     PoolUtils::Compute::DuplicateNegInfReg<T>(maxReg);
     Reg::Duplicate(argmaxDReg, INDEX_T(-1));
     Reg::Duplicate(argmaxHReg, INDEX_T(-1));
     Reg::Duplicate(argmaxWReg, INDEX_T(-1));
-    
+
     for (uint16_t d = 0; d < dKernel; d++) {
         for (uint16_t h = 0; h < hKernel; h++) {
             for (uint16_t w = 0; w < wKernel; w++) {
@@ -1445,9 +1445,9 @@ __simd_callee__ inline void ProcessWNDHWCKernel(
                                  + h * wStrideOffset * hDilation
                                  + w * wDilation;
                 int32_t offset = hOffset + relIndex;
-                
+
                 Reg::Adds(indexWithOffset, indexReg, offset, allMaskU32);
-                
+
                 // Gather
                 if constexpr (std::is_same<T, float>::value) {
                     Reg::DataCopyGather(calcReg, xAddr, (Reg::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
@@ -1456,17 +1456,17 @@ __simd_callee__ inline void ProcessWNDHWCKernel(
                     Reg::Pack(indexConvert, indexWithOffset);
                     Reg::DataCopyGather(calcReg, xAddr, indexConvert, gatherMask);
                 }
-                
+
                 // Compare + NaN 处理
                 Reg::Compare<T, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
                 Reg::Compare<T, CMPMODE::NE>(neMask, calcReg, calcReg, gatherMask);
                 Reg::MaskOr(gtMask, gtMask, neMask, gatherMask);
-                
+
                 // 条件更新 argmax D/H/W 坐标
                 Reg::Duplicate(candidateD, static_cast<INDEX_T>(d + dBase));
                 Reg::Duplicate(candidateH, static_cast<INDEX_T>(h + hBase));
                 Reg::Duplicate(candidateW, static_cast<INDEX_T>(w + wBase));
-                
+
                 if constexpr (sizeof(INDEX_T) / sizeof(T) == 1) {
                     Reg::Select(argmaxDReg, candidateD, argmaxDReg, gtMask);
                     Reg::Select(argmaxHReg, candidateH, argmaxHReg, gtMask);
@@ -1478,7 +1478,7 @@ __simd_callee__ inline void ProcessWNDHWCKernel(
                     Reg::Select(argmaxHReg, candidateH, argmaxHReg, gtMaskUnpack);
                     Reg::Select(argmaxWReg, candidateW, argmaxWReg, gtMaskUnpack);
                 }
-                
+
                 // 更新 max
                 Reg::Max(maxReg, maxReg, calcReg, gatherMask);
             }
@@ -1503,17 +1503,17 @@ __simd_vf__ inline void ProcessWNDHWC(
     Reg::RegTensor<INDEX_T> argmaxDReg, argmaxHReg, argmaxWReg;
     Reg::RegTensor<INDEX_T> argmaxRes;
     Reg::UnalignReg u1;
-    
+
     // 生成 C-aware gather 索引
     // lane[i] = (i / C) * wStrideOffset * C + (i % C)
     GenNdhwcGatherIndex2DVF<int32_t>(indexReg, wStrideOffset, repeatsElem, cAligned);
-    
+
     // kernel 窗口循环 + Max + argmax 坐标跟踪
     ProcessWNDHWCKernel(xAddr, 0, wStrideOffset, hStrideOffset, dStrideOffset,
                         indexReg, dKernel, hKernel, wKernel, repeatsElem, maxIndexReg,
                         argmaxDReg, argmaxHReg, argmaxWReg,
                         dBase, hBase, wBase, dDilation, hDilation, wDilation);
-    
+
     // 组合 argmax = ((d * hInput + h) * wInput + w)
     Reg::MaskReg allMaskIdx = Reg::CreateMask<INDEX_T, Reg::MaskPattern::ALL>();
     Reg::Muls(argmaxRes, argmaxDReg, static_cast<INDEX_T>(hInput * wInput), allMaskIdx);
@@ -1521,7 +1521,7 @@ __simd_vf__ inline void ProcessWNDHWC(
     Reg::Muls(tmp, argmaxHReg, static_cast<INDEX_T>(wInput), allMaskIdx);
     Reg::Add(argmaxRes, argmaxRes, tmp, allMaskIdx);
     Reg::Add(argmaxRes, argmaxRes, argmaxWReg, allMaskIdx);
-    
+
     // 写入 argmaxBuff_
     Reg::DataCopyUnAlign(argmaxAddr, argmaxRes, u1, repeatsElem);
     Reg::DataCopyUnAlignPost(argmaxAddr, u1, 0);
@@ -2895,11 +2895,11 @@ argmaxBufferSize 乘 C 因子（大 kernel 分支 :44-45 与小 kernel 分支 :5
 
 ```cpp
 // 修正前
-splitData.argmaxBufferSize = splitData.nOutputInner * splitData.dOutputInner * 
+splitData.argmaxBufferSize = splitData.nOutputInner * splitData.dOutputInner *
                              splitData.hOutputInner * splitData.wOutputInner * baseData.indexBytes;
 // 修正后（× C 因子，布局 [pos][C]）
-splitData.argmaxBufferSize = splitData.nOutputInner * splitData.dOutputInner * 
-                             splitData.hOutputInner * splitData.wOutputInner * 
+splitData.argmaxBufferSize = splitData.nOutputInner * splitData.dOutputInner *
+                             splitData.hOutputInner * splitData.wOutputInner *
                              splitData.cOutputInner * baseData.indexBytes;
 ```
 
@@ -3313,9 +3313,9 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
 {
     Pool3DGradNCDHWSplitInfo& splitData = GetSplitData();
     Pool3DGradNCDHWBaseInfo& baseData = GetBaseData();
-    
+
     // ... 现有 inputBuf/gradBuf/outputBuf/argmaxBuf 计算逻辑不变 ...
-    
+
     if (isBigKernel) {
         // === 大 kernel buffer 计算 ===
         // inputBuf 只需容纳单个输出位置的 kernel 窗口
@@ -3323,10 +3323,10 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
         int64_t kernelBytes = kernelVolume * wInputAligned * baseData.inputBytes;
         int64_t maxInputBytes = baseData.availableUb - splitData.argmaxBufferSize - MERGE_BUF_ALIGN;
         splitData.inputBufferSize = std::min(kernelBytes, maxInputBytes);
-        
+
         // 分时复用公式
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + MERGE_BUF_ALIGN;
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + 
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
                                splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = std::max(forwardSize, backwardSize);
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
@@ -3337,7 +3337,7 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
         if (baseData.isPad) {
             forwardSize += splitData.inputBufferSize;  // padding 时额外一个 inputBuf
         }
-        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + 
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
                                splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = std::max(forwardSize, backwardSize);
         splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
@@ -3349,7 +3349,7 @@ bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
     DoBufferCalculate();
     Pool3DGradNCDHWSplitInfo& splitData = GetSplitData();
     Pool3DGradNCDHWBaseInfo& baseData = GetBaseData();
-    
+
     if (baseData.inputBytes == FLOAT16_SIZE) {
         return splitData.totalBufferSize <= baseData.availableUb &&
                splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
@@ -3374,15 +3374,15 @@ bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
     // ... 现有校验不变（format、dilation、int32） ...
-    
+
     // 删除 ksizeCheck（原 kv < 4096 限制），大小 kernel 都接受
     // int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
     // bool ksizeCheck = kv < KSIZE_THRESHOLD;  // 删除
-    
+
     // UB 校验：根据 isBigKernel 使用对应的 buffer 公式
     base->GetSplitData().isBigKernel = (kv >= KSIZE_THRESHOLD_BIG) ? 1 : 0;
     base->DoBufferCalculate();
-    
+
     return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 ```
@@ -3435,11 +3435,11 @@ __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_AD
     ParseTilingData(tilingData_);  // 不变
     blockIdx_ = GetBlockIdx();
     // ... 现有校验和 GlobalTensor 设置不变 ...
-    
+
     // 持久化 buffer（跨 forward/backward）
     pipe_.InitBuffer(argmaxBuff_, argmaxBufferSize_);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
-    
+
     // sharedBuf_ 分时复用
     int64_t forwardSize = inputBufferSize_ * BUFFER_NUM;
     if (IS_PAD) {
@@ -3448,7 +3448,7 @@ __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_AD
     int64_t backwardSize = gradBufferSize_ * BUFFER_NUM + outputBufferSize_ * BUFFER_NUM;
     int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
     pipe_.InitBuffer(sharedBuf_, sharedSize);
-    
+
     // 大 kernel 专属变量
     isBigKernel_ = tilingData_.isBigKernel;
     if (isBigKernel_) {
@@ -3463,18 +3463,18 @@ __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_AD
 __aicore__ inline void Process()
 {
     if (blockIdx_ >= usedCoreNum_) return;
-    
+
     __ubuf__ char* sharedPtr = (__ubuf__ char*)sharedBuf_.Get<char>().GetPhyAddr();
     __ubuf__ TYPE_ARGMAX* argmaxAddr = (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
-    
+
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
         ScalarCompute(loopNum);  // 完全不变
-        
+
         if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0 || dArgmaxActual_ <= 0) {
             ProcessNoArgmaxBlock_SharedBuf(sharedPtr);
             continue;
         }
-        
+
         // === 正向阶段 ===
         if (isBigKernel_) {
             // 大 kernel 正向：逐位置 MaxPool + argmax
@@ -3489,11 +3489,11 @@ __aicore__ inline void Process()
             CopyInInput_SharedBuf(inputAddr);
             ForwardSmallKernel(inputAddr, calcAddr, argmaxAddr);
         }
-        
+
         // === 反向阶段（大小 kernel 共享） ===
         __ubuf__ TYPE_ORIG_X* gradAddr = (__ubuf__ TYPE_ORIG_X*)sharedPtr;
         __ubuf__ TYPE_ORIG_X* outputAddr = (__ubuf__ TYPE_ORIG_X*)(sharedPtr + gradBufferSize_ * BUFFER_NUM);
-        
+
         CopyInGrad_SharedBuf(gradAddr);
         Backward_SharedBuf(gradAddr, outputAddr, argmaxAddr);
         CopyOut_SharedBuf(outputAddr);
@@ -3513,13 +3513,13 @@ __aicore__ inline void CopyInInput_SharedBuf(__ubuf__ TYPE_ORIG_X* inputAddr)
     // 原 CopyIn() 中 inputQue_.AllocTensor() 改为直接使用 inputAddr
     // DataCopyPad 参数完全不变
     // 删除 inputQue_.EnQue()
-    
+
     int64_t xGmOffset = highInputOffset_ + forwarddInputOffset_ + forwardhInputOffset_ + forwardwInputOffset_;
     LoopModeParams loopModeParams;
     // ... 现有 loopModeParams 设置不变 ...
     DataCopyExtParams copyParams;
     // ... 现有 copyParams 设置不变 ...
-    
+
     DataCopyPad(inputAddr, xGm_[xGmOffset], copyParams, loopModeParams);
 }
 ```
@@ -3532,16 +3532,16 @@ __aicore__ inline void ForwardSmallKernel(__ubuf__ TYPE_ORIG_X* inputAddr,
                                           __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     __ubuf__ TYPE_ORIG_X* computeAddr = inputAddr;
-    
+
     // padding 处理：calcAddr 替代 inputCalcBuff_
     if (IS_PAD) {
         DupAndCopyToCalcBuffer(calcAddr, inputAddr);  // 现有逻辑不变
         computeAddr = calcAddr;
     }
-    
+
     // 零初始化 argmax
     Duplicate(argmaxAddr, TYPE_ARGMAX(0), argmaxBufferSize_ / sizeof(TYPE_ARGMAX));
-    
+
     // 四级 Gather 策略选择（现有逻辑不变）
     if (wOutputActual_ * RATIO > vlT2_) {
         SingleRowGather(computeAddr, argmaxAddr);
@@ -3573,14 +3573,14 @@ __aicore__ inline void CopyInGrad_SharedBuf(__ubuf__ TYPE_ORIG_X* gradAddr)
 {
     // 原 CopyIn() 中 gradQue_.AllocTensor() 改为直接使用 gradAddr
     // DataCopyPad 参数完全不变
-    
-    int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + 
+
+    int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ +
                              hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
     LoopModeParams loopModeParams;
     // ... 现有 loopModeParams 设置不变 ...
     DataCopyExtParams copyParams;
     // ... 现有 copyParams 设置不变 ...
-    
+
     DataCopyPad(gradAddr, gradGm_[argmaxGmOffset], copyParams, loopModeParams);
 }
 ```
@@ -3596,12 +3596,12 @@ __aicore__ inline void Backward_SharedBuf(__ubuf__ TYPE_ORIG_X* gradAddr,
     uint32_t calCount = outputBufferSize_ / sizeof(computeType);
     __ubuf__ computeType* yAddr = (__ubuf__ computeType*)outputAddr;
     Duplicate(yAddr, computeType(0), calCount);
-    
+
     // 四级 Scatter 策略选择（现有逻辑不变）
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
-    
+
     if (wConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
         singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
@@ -3612,7 +3612,7 @@ __aicore__ inline void Backward_SharedBuf(__ubuf__ TYPE_ORIG_X* gradAddr,
     } else {
         multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr);
     }
-    
+
     // fp32 → TYPE_ORIG_X 类型转换（现有逻辑不变）
     if constexpr (!std::is_same<TYPE_ORIG_X, float>::value) {
         Cast((__ubuf__ TYPE_ORIG_X*)outputAddr, yAddr, RoundMode::CAST_RINT, calCount);
@@ -3627,13 +3627,13 @@ __aicore__ inline void CopyOut_SharedBuf(__ubuf__ TYPE_ORIG_X* outputAddr)
 {
     // 原 CopyOut() 中 outputQue_.DeQue() 改为直接使用 outputAddr
     // DataCopyPad 参数完全不变
-    
+
     int64_t outputGmOffset = /* ... 现有计算不变 ... */;
     LoopModeParams loopModeParams;
     // ... 现有 loopModeParams 设置不变 ...
     DataCopyExtParams copyParams;
     // ... 现有 copyParams 设置不变 ...
-    
+
     DataCopyPad(yGm_[outputGmOffset], outputAddr, copyParams, loopModeParams);
 }
 ```
@@ -3658,11 +3658,11 @@ __aicore__ inline void ForwardBigKernel(__ubuf__ TYPE_ORIG_X* inputAddr,
     // 1. 初始化 argmax 为 -1
     Duplicate(argmaxAddr, TYPE_ARGMAX(-1), argmaxBufferSize_ / sizeof(TYPE_ARGMAX));
     PipeBarrier<PIPE_ALL>();
-    
+
     // 2. 遍历每个输出位置
     const int64_t tileDHW = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
     const int64_t tileHW = hArgmaxActual_ * wArgmaxActual_;
-    
+
     for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
         for (int64_t dIdx = 0; dIdx < dArgmaxActual_; ++dIdx) {
             for (int64_t hIdx = 0; hIdx < hArgmaxActual_; ++hIdx) {
@@ -3672,13 +3672,13 @@ __aicore__ inline void ForwardBigKernel(__ubuf__ TYPE_ORIG_X* inputAddr,
                     int64_t curInOffset = 0, curOriginIndex = 0;
                     CalcKernelSize(highIdx, dIdx, hIdx, wIdx,
                                    curKD, curKH, curKW, curInOffset, curOriginIndex);
-                    
+
                     if (curKD <= 0 || curKH <= 0 || curKW <= 0) continue;
-                    
+
                     // 4. argmax 写入位置
-                    int64_t bufferOffset = highIdx * tileDHW + dIdx * tileHW + 
+                    int64_t bufferOffset = highIdx * tileDHW + dIdx * tileHW +
                                            hIdx * wArgmaxActual_ + wIdx;
-                    
+
                     // 5. 分发到 NoSplit 或 Split 路径
                     int64_t windowSize = curKD * curKH * curKW;
                     if (windowSize <= maxCount_) {
@@ -3707,22 +3707,22 @@ __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hId
 {
     // NC 偏移
     int64_t ncOffset = highAxisIndex_ * highAxisInner_ + highIdx;
-    
+
     // 绝对输出位置
     int64_t do_ = dArgmaxActualStart_ + dIdx;
     int64_t ho = hArgmaxActualStart_ + hIdx;
     int64_t wo = wArgmaxActualStart_ + wIdx;
-    
+
     // 输入空间起始位置
     int64_t curOriginD = do_ * strideD_ - padD_;
     int64_t curOriginH = ho * strideH_ - padH_;
     int64_t curOriginW = wo * strideW_ - padW_;
-    
+
     // 初始 kernel 大小
     curKD = kernelD_;
     curKH = kernelH_;
     curKW = kernelW_;
-    
+
     // D 维度裁剪
     if (curOriginD < 0) {
         curKD += curOriginD;
@@ -3731,7 +3731,7 @@ __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hId
     if (curOriginD + curKD > dOutput_) {
         curKD = dOutput_ - curOriginD;
     }
-    
+
     // H 维度裁剪
     if (curOriginH < 0) {
         curKH += curOriginH;
@@ -3740,7 +3740,7 @@ __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hId
     if (curOriginH + curKH > hOutput_) {
         curKH = hOutput_ - curOriginH;
     }
-    
+
     // W 维度裁剪
     if (curOriginW < 0) {
         curKW += curOriginW;
@@ -3749,10 +3749,10 @@ __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hId
     if (curOriginW + curKW > wOutput_) {
         curKW = wOutput_ - curOriginW;
     }
-    
+
     // 3D 线性索引（输入空间）
     curOriginIndex = curOriginD * hOutput_ * wOutput_ + curOriginH * wOutput_ + curOriginW;
-    
+
     // GM 偏移
     int64_t inDHW = dOutput_ * hOutput_ * wOutput_;
     curInOffset = ncOffset * inDHW + curOriginIndex;
@@ -3770,9 +3770,9 @@ __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_
 {
     // 加载 3D kernel 窗口到 inputAddr
     CopyInMultiRows_3D(curInOffset, curKD, curKH, curKW, inputAddr);
-    
+
     // 计算 Max + argmax
-    ComputeSingleArgmax<false, false>(curKD * curKH * curKW, curKW, curOriginIndex, 
+    ComputeSingleArgmax<false, false>(curKD * curKH * curKW, curKW, curOriginIndex,
                                        bufferOffset, inputAddr);
 }
 ```
@@ -3790,7 +3790,7 @@ __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t curKD, int64_t
     // LoopMode 参数：
     //   loop1Size = curKD
     //   loop1SrcStride = hOutput_ * wOutput_ * sizeof(TYPE_ORIG_X)
-    
+
     DataCopyExtParams copyParams = {
         static_cast<uint16_t>(curKH),
         static_cast<uint32_t>(curKW * sizeof(TYPE_ORIG_X)),
@@ -3801,7 +3801,7 @@ __aicore__ inline void CopyInMultiRows_3D(int64_t offset, int64_t curKD, int64_t
     loopParams.loop1Size = curKD;
     loopParams.loop1SrcStride = hOutput_ * wOutput_ * sizeof(TYPE_ORIG_X);
     // ... loop2Size, loop2SrcStride 根据实际场景设置 ...
-    
+
     DataCopyPad(inputAddr, xGm_[offset], copyParams, loopParams);
 }
 ```
@@ -3817,21 +3817,21 @@ __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t 
 {
     // 初始化 merge buffer（maxValBuf_）
     InitMergeBuffer(bufferOffset, curOriginIndex);
-    
+
     if (curKW <= 0 || curKH <= 0 || curKD <= 0 || maxCount_ <= 0) return;
-    
+
     if (curKH * curKW <= maxCount_) {
         // === CASE A: 沿 D 分块 ===
         int64_t dFactor = maxCount_ / (curKH * curKW);
         int64_t dLoops = (curKD + dFactor - 1) / dFactor;
         int64_t dTail = curKD - (dLoops - 1) * dFactor;
-        
+
         int64_t inputOffset = curInOffset;
         int64_t kernelOffset = curOriginIndex;
         for (int64_t dLoop = 0; dLoop < dLoops; ++dLoop) {
             int64_t curDFactor = (dLoop == dLoops - 1) ? dTail : dFactor;
             CopyInMultiRows_3D(inputOffset, curDFactor, curKH, curKW, inputAddr);
-            ComputeSingleArgmax<true, false>(curDFactor * curKH * curKW, curKW, 
+            ComputeSingleArgmax<true, false>(curDFactor * curKH * curKW, curKW,
                                               kernelOffset, bufferOffset, inputAddr);
             inputOffset += curDFactor * hOutput_ * wOutput_;
             kernelOffset += curDFactor * hOutput_ * wOutput_;
@@ -3841,14 +3841,14 @@ __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t 
         int64_t hFactor = maxCount_ / curKW;
         int64_t hLoops = (curKH + hFactor - 1) / hFactor;
         int64_t hTail = curKH - (hLoops - 1) * hFactor;
-        
+
         for (int64_t dLoop = 0; dLoop < curKD; ++dLoop) {
             int64_t inputOffset = curInOffset + dLoop * hOutput_ * wOutput_;
             int64_t kernelOffset = curOriginIndex + dLoop * hOutput_ * wOutput_;
             for (int64_t hLoop = 0; hLoop < hLoops; ++hLoop) {
                 int64_t curHFactor = (hLoop == hLoops - 1) ? hTail : hFactor;
                 CopyInMultiRows_3D(inputOffset, 1, curHFactor, curKW, inputAddr);
-                ComputeSingleArgmax<true, false>(curHFactor * curKW, curKW, 
+                ComputeSingleArgmax<true, false>(curHFactor * curKW, curKW,
                                                   kernelOffset, bufferOffset, inputAddr);
                 inputOffset += curHFactor * wOutput_;
                 kernelOffset += curHFactor * wOutput_;
@@ -3859,7 +3859,7 @@ __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t 
         int64_t wFactor = maxCount_;
         int64_t wLoops = (curKW + wFactor - 1) / wFactor;
         int64_t wTail = curKW - (wLoops - 1) * wFactor;
-        
+
         for (int64_t dLoop = 0; dLoop < curKD; ++dLoop) {
             for (int64_t hLoop = 0; hLoop < curKH; ++hLoop) {
                 int64_t inputOffset = curInOffset + dLoop * hOutput_ * wOutput_ + hLoop * wOutput_;
@@ -3867,7 +3867,7 @@ __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t 
                 for (int64_t wLoop = 0; wLoop < wLoops; ++wLoop) {
                     int64_t curWFactor = (wLoop == wLoops - 1) ? wTail : wFactor;
                     CopyInSingleRow(inputOffset, curWFactor, inputAddr);
-                    ComputeSingleArgmax<true, true>(curWFactor, curKW, 
+                    ComputeSingleArgmax<true, true>(curWFactor, curKW,
                                                      kernelOffset, bufferOffset, inputAddr);
                     inputOffset += curWFactor;
                     kernelOffset += curWFactor;
@@ -3891,38 +3891,38 @@ __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW,
     __ubuf__ TYPE_ORIG_X* xLocalAddr = inputAddr;
     __ubuf__ TYPE_ARGMAX* argmaxLocalAddr = (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
     __ubuf__ float* maxValAddr = (__ubuf__ float*)maxValBuf_.Get<float>().GetPhyAddr();
-    
+
     const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
     constexpr uint32_t repeatElm = V_REG_SIZE / sizeof(float);
     const uint16_t repeatTimes = (dataCount + repeatElm - 1) / repeatElm;
     uint32_t num = repeatTimes * repeatElm;
     const uint32_t padNum = num - dataCount;
     constexpr int32_t padIndex = -1;
-    
+
     __VEC_SCOPE__
     {
         // 1. 填充尾部为 -inf
         DuplicateNegInf<TYPE_ORIG_X>(xLocalAddr, padNum, dataCount);
-        
+
         Reg::RegTensor<float> res;        // 当前最大值
         Reg::RegTensor<int32_t> resIndex; // 当前最大值索引
         Reg::RegTensor<int32_t> index;    // 顺序索引 [0, 1, 2, ...]
         Reg::RegTensor<float> vd0;       // 加载的数据
-        
+
         Reg::MaskReg nanMaskReg, cmpMaskReg;
         Reg::MaskReg maskAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-        
+
         Reg::Duplicate(resIndex, padIndex);
         Reg::Duplicate(res, negInf);
         Reg::Arange(index, 0);
-        
+
         // 2. VReg 分块循环
         for (uint16_t i = 0; i < repeatTimes; ++i) {
             uint32_t maskNum = num;
             Reg::MaskReg p0 = Reg::UpdateMask<float>(maskNum);
             Reg::AddrReg offset = Reg::CreateAddrReg<TYPE_ORIG_X>(i, repeatElm);
             LoadOneTensor<TYPE_ORIG_X>(xLocalAddr, vd0, p0, offset);
-            
+
             // NaN 感知比较
             Reg::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
             Reg::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
@@ -3931,22 +3931,22 @@ __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW,
             Reg::Select(resIndex, index, resIndex, cmpMaskReg);
             Reg::Adds(index, index, repeatElm, maskAll);
         }
-        
+
         // 3. Reduce 找到全局最大
         ReduceMaxWithIndex<float>(res, index, res, resIndex, padIndex);
-        
+
         // 4. 3D 索引反算
         Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
         Reg::RegTensor<int32_t> realResIndex;
         CalcRealIndex_3D<int32_t, SPLITKW>(realResIndex, index, curKW, hOutput_, wOutput_, curOriginIndex);
-        
+
         // 5. MERGE：与前一轮结果比较
         if constexpr (MERGE) {
             Reg::RegTensor<int32_t> lastResIndex;
             LoadOneElement<int32_t, int32_t>(argmaxLocalAddr, lastResIndex, pregOne, bufferOffset);
             Reg::RegTensor<float> lastRes;
             LoadOneElement<float, float>(maxValAddr, lastRes, pregOne, 0);
-            
+
             Reg::MaskReg curNanMaskReg, selReg;
             Reg::Compare<float, CMPMODE::NE>(curNanMaskReg, res, res, maskAll);
             Reg::Compare<float, CMPMODE::GT>(selReg, res, lastRes, maskAll);
@@ -3955,14 +3955,14 @@ __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW,
             Reg::Select(realResIndex, realResIndex, lastResIndex, selReg);
             Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
         }
-        
+
         // 6. 写入 argmax
         StoreOneElement<int32_t, int32_t>(argmaxLocalAddr, realResIndex, pregOne, bufferOffset);
         if constexpr (MERGE) {
             StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
         }
     }
-    
+
     PipeBarrier<PIPE_ALL>();
 }
 ```
@@ -3973,29 +3973,29 @@ __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW,
 
 ```cpp
 template <typename T, bool SPLITKW>
-__aicore__ inline void CalcRealIndex_3D(Reg::RegTensor<T>& resIndex, 
+__aicore__ inline void CalcRealIndex_3D(Reg::RegTensor<T>& resIndex,
                                          Reg::RegTensor<int32_t>& index,
                                          int64_t curKW, int64_t inputH, int64_t inputW,
                                          int64_t offset)
 {
     Reg::RegTensor<T> indexCast;
     Reg::Cast<T>(indexCast, index);
-    
+
     Reg::MaskReg pregOneIndex = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
-    
+
     if constexpr (SPLITKW) {
         // 简单偏移：resIndex = index + offset
         Reg::Adds(resIndex, indexCast, static_cast<T>(offset), pregOneIndex);
     } else {
         // 3D 分解：depth = index / (curKH * curKW), row = ..., col = ...
         // resIndex = depth * (inputH * inputW) + row * inputW + col + offset
-        
+
         int64_t curKHW = curKH * curKW;  // 需要作为参数传入或在调用时计算
         Reg::RegTensor<T> v0, v1, v2;
         Reg::RegTensor<T> hwLen, wLen;
         Reg::Duplicate(hwLen, static_cast<T>(curKHW));
         Reg::Duplicate(wLen, static_cast<T>(curKW));
-        
+
         // depth = index / curKHW
         Reg::Div(v0, indexCast, hwLen, pregOneIndex);
         // row = (index % curKHW) / curKW
@@ -4005,7 +4005,7 @@ __aicore__ inline void CalcRealIndex_3D(Reg::RegTensor<T>& resIndex,
         // col = index % curKW
         Reg::Mul(v1, v2, wLen, pregOneIndex);
         Reg::Sub(v1, v1, v1, pregOneIndex);  // index % curKW
-        
+
         // resIndex = depth * (inputH * inputW) + row * inputW + col + offset
         Reg::Muls(resIndex, v0, static_cast<T>(inputH * inputW), pregOneIndex);
         Reg::Adds(resIndex, resIndex, static_cast<T>(offset), pregOneIndex);
@@ -4025,15 +4025,15 @@ __aicore__ inline void InitMergeBuffer(int64_t bufferOffset, int64_t curOriginIn
 {
     __ubuf__ TYPE_ARGMAX* argmaxAddr = (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
     __ubuf__ float* maxValAddr = (__ubuf__ float*)maxValBuf_.Get<float>().GetPhyAddr();
-    
+
     const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
-    
+
     // 初始化 maxVal 为 -inf
     maxValAddr[0] = negInf;
-    
+
     // 初始化 argmax 为 curOriginIndex（第一个块的起始索引）
     argmaxAddr[bufferOffset] = static_cast<TYPE_ARGMAX>(curOriginIndex);
-    
+
     PipeBarrier<PIPE_ALL>();
 }
 ```
