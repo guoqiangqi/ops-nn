@@ -34,7 +34,9 @@ class TurboQuantOpBuilder(OpBuilder):
         return [self.resolve_source("turbo_quant.cpp")]
 
     def schema(self) -> str:
-        return "turbo_quant(Tensor latent, Tensor centroids) -> (Tensor y, Tensor scale)"
+        return (
+            "turbo_quant(Tensor latent, Tensor centroids) -> (Tensor y, Tensor scale)"
+        )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
@@ -74,7 +76,9 @@ class TurboQuantOpBuilder(OpBuilder):
                 head_dim == SUPPORTED_HEAD_DIM,
                 lambda: f"headDim only supports {SUPPORTED_HEAD_DIM} for now, but got {head_dim}",
             )
-            y = torch.empty((num_tokens, head_dim // 2), dtype=torch.uint8, device="meta")
+            y = torch.empty(
+                (num_tokens, head_dim // 2), dtype=torch.uint8, device="meta"
+            )
             scale = torch.empty((num_tokens,), dtype=torch.float16, device="meta")
             return y, scale
 

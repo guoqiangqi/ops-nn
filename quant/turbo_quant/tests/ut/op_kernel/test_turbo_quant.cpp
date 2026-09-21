@@ -21,8 +21,8 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 
-extern "C" __global__ __aicore__ void turbo_quant(GM_ADDR latent, GM_ADDR centroids, GM_ADDR y,
-                                                                  GM_ADDR scale, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void turbo_quant(GM_ADDR latent, GM_ADDR centroids, GM_ADDR y, GM_ADDR scale,
+                                                  GM_ADDR workspace, GM_ADDR tiling);
 
 namespace {
 constexpr uint32_t HEAD_DIM = 512;
@@ -76,8 +76,7 @@ static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensP
     tilingData->packedBytes = PACKED_BYTES;
     tilingData->tokensPerBatch = tokensPerBatch;
 
-    ICPU_RUN_KF(turbo_quant, blockDim, latent, centroids, y, scale, workspace,
-                (uint8_t*)(tilingData));
+    ICPU_RUN_KF(turbo_quant, blockDim, latent, centroids, y, scale, workspace, (uint8_t*)(tilingData));
 
     WriteFile(std::string(DATA_DIR) + "/output_y.bin", y, yByteSize == 0 ? 1 : yByteSize);
     WriteFile(std::string(DATA_DIR) + "/output_scale.bin", scale, scaleByteSize == 0 ? 1 : scaleByteSize);

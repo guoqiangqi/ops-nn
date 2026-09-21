@@ -53,7 +53,9 @@ def main():
     FP16_MAX = np.float16(65504.0)
 
     if got_norm.size != exp_norm.size:
-        print(f"[FAILED] scale size mismatch: got {got_norm.size}, expected {exp_norm.size}")
+        print(
+            f"[FAILED] scale size mismatch: got {got_norm.size}, expected {exp_norm.size}"
+        )
         sys.exit(1)
 
     bad = []
@@ -76,7 +78,9 @@ def main():
             )
         sys.exit(1)
 
-    print(f"[SUCCESS] {num_tokens}x{packed} y bytes and {num_tokens} scale values match the golden")
+    print(
+        f"[SUCCESS] {num_tokens}x{packed} y bytes and {num_tokens} scale values match the golden"
+    )
 
 
 if __name__ == "__main__":

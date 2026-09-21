@@ -41,10 +41,7 @@ constexpr int64_t TQ_MAX_TOKENS_PER_BATCH = 12;
 constexpr int64_t TQ_NORM_SLOT_FLOATS = 16;
 constexpr int64_t TQ_UB_RESERVE = 1024;
 
-inline int64_t TqAlign64(int64_t value)
-{
-    return (value + TQ_SLOT_ALIGN - 1) / TQ_SLOT_ALIGN * TQ_SLOT_ALIGN;
-}
+inline int64_t TqAlign64(int64_t value) { return (value + TQ_SLOT_ALIGN - 1) / TQ_SLOT_ALIGN * TQ_SLOT_ALIGN; }
 
 // UB held per token in a batch: inQ + u + nib + tmp + sel + one, plus y, the half staging
 // buffer and the compare mask.
@@ -59,8 +56,7 @@ inline int64_t TqFixedBytes(int64_t headDim)
 {
     return TqAlign64(headDim * static_cast<int64_t>(sizeof(float))) +
            TqAlign64(TQ_N_CENT * static_cast<int64_t>(sizeof(float))) +
-           TqAlign64(TQ_MAX_TOKENS_PER_BATCH * TQ_NORM_SLOT_FLOATS *
-                             static_cast<int64_t>(sizeof(float)));
+           TqAlign64(TQ_MAX_TOKENS_PER_BATCH * TQ_NORM_SLOT_FLOATS * static_cast<int64_t>(sizeof(float)));
 }
 
 BEGIN_TILING_DATA_DEF(TurboQuantTilingData)

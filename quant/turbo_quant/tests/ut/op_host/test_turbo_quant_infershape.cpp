@@ -62,25 +62,13 @@ TEST_F(TurboQuantInferShapeTest, head_dim_512) { RunInferShape({128, 512}, {128,
 TEST_F(TurboQuantInferShapeTest, single_token) { RunInferShape({1, 512}, {1, 256}, {1}); }
 
 // The runtime kernel currently supports only headDim=512, so shape inference rejects other known sizes.
-TEST_F(TurboQuantInferShapeTest, unsupported_head_dim_128)
-{
-    RunInferShape({8, 128}, {}, {}, ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantInferShapeTest, unsupported_head_dim_128) { RunInferShape({8, 128}, {}, {}, ge::GRAPH_FAILED); }
 
-TEST_F(TurboQuantInferShapeTest, unsupported_head_dim_256)
-{
-    RunInferShape({8, 256}, {}, {}, ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantInferShapeTest, unsupported_head_dim_256) { RunInferShape({8, 256}, {}, {}, ge::GRAPH_FAILED); }
 
-TEST_F(TurboQuantInferShapeTest, unsupported_head_dim_1024)
-{
-    RunInferShape({8, 1024}, {}, {}, ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantInferShapeTest, unsupported_head_dim_1024) { RunInferShape({8, 1024}, {}, {}, ge::GRAPH_FAILED); }
 
-TEST_F(TurboQuantInferShapeTest, unsupported_odd_head_dim)
-{
-    RunInferShape({8, 513}, {}, {}, ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantInferShapeTest, unsupported_odd_head_dim) { RunInferShape({8, 513}, {}, {}, ge::GRAPH_FAILED); }
 
 TEST_F(TurboQuantInferShapeTest, dynamic_token_dim) { RunInferShape({-1, 512}, {-1, 256}, {-1}); }
 

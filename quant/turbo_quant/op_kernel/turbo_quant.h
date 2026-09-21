@@ -50,9 +50,8 @@ class KernelTurboQuant {
 public:
     __aicore__ inline KernelTurboQuant() {}
 
-    __aicore__ inline void Init(GM_ADDR latent, GM_ADDR centroids, GM_ADDR yOut, GM_ADDR scaleOut,
-                                uint32_t numTokens, uint32_t tokensPerCore, uint32_t headDim, uint32_t packedBytes,
-                                uint32_t tokensPerBatch)
+    __aicore__ inline void Init(GM_ADDR latent, GM_ADDR centroids, GM_ADDR yOut, GM_ADDR scaleOut, uint32_t numTokens,
+                                uint32_t tokensPerCore, uint32_t headDim, uint32_t packedBytes, uint32_t tokensPerBatch)
     {
         numTokens_ = numTokens;
         headDim_ = headDim;

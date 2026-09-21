@@ -55,8 +55,7 @@ struct TilingResult {
 };
 
 static TilingResult RunTiling(int64_t numTokens, int64_t headDim, int64_t centCount,
-                              ge::DataType latentDtype = ge::DT_FLOAT,
-                              ge::DataType centroidsDtype = ge::DT_FLOAT,
+                              ge::DataType latentDtype = ge::DT_FLOAT, ge::DataType centroidsDtype = ge::DT_FLOAT,
                               size_t centRank = 1)
 {
     string compile_info_string = R"({
@@ -222,15 +221,9 @@ TEST_F(TurboQuantTiling, zero_tokens)
 }
 
 // headDim other than 512 is deliberately rejected until it has been validated on hardware.
-TEST_F(TurboQuantTiling, unsupported_head_dim)
-{
-    EXPECT_EQ(RunTiling(16, 256, 16).status, ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantTiling, unsupported_head_dim) { EXPECT_EQ(RunTiling(16, 256, 16).status, ge::GRAPH_FAILED); }
 
-TEST_F(TurboQuantTiling, wrong_centroid_count)
-{
-    EXPECT_EQ(RunTiling(16, 512, 8).status, ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantTiling, wrong_centroid_count) { EXPECT_EQ(RunTiling(16, 512, 8).status, ge::GRAPH_FAILED); }
 
 TEST_F(TurboQuantTiling, non_float_centroids)
 {

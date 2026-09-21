@@ -23,9 +23,7 @@ except ImportError:
 
 if _TORCHAIR_AVAILABLE:
 
-    @register_fx_node_ge_converter(
-        torch.ops.cann_ops_nn.turbo_quant.default
-    )
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.turbo_quant.default)
     def convert_turbo_quant(
         latent: Tensor,
         centroids: Tensor,
@@ -46,6 +44,4 @@ if _TORCHAIR_AVAILABLE:
 else:
 
     def convert_turbo_quant(*args, **kwargs):
-        raise RuntimeError(
-            "TurboQuant graph converter: torchair is not available."
-        )
+        raise RuntimeError("TurboQuant graph converter: torchair is not available.")

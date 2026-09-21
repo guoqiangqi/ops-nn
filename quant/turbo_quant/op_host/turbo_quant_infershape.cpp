@@ -82,7 +82,5 @@ static ge::graphStatus InferDataTypeForTurboQuant(gert::InferDataTypeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(TurboQuant)
-    .InferShape(InferShapeForTurboQuant)
-    .InferDataType(InferDataTypeForTurboQuant);
+IMPL_OP_INFERSHAPE(TurboQuant).InferShape(InferShapeForTurboQuant).InferDataType(InferDataTypeForTurboQuant);
 } // namespace ops

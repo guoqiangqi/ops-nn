@@ -40,8 +40,7 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     if (centroidsDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "centroids dtype must be float32, but got %d",
-                centroidsDesc->GetDataType());
+        OP_LOGE(context->GetNodeName(), "centroids dtype must be float32, but got %d", centroidsDesc->GetDataType());
         return ge::GRAPH_FAILED;
     }
 
@@ -59,15 +58,15 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     if (headDim != TQ_SUPPORTED_HEAD_DIM) {
-        OP_LOGE(context->GetNodeName(), "headDim only supports %ld for now, but got %ld",
-                TQ_SUPPORTED_HEAD_DIM, headDim);
+        OP_LOGE(context->GetNodeName(), "headDim only supports %ld for now, but got %ld", TQ_SUPPORTED_HEAD_DIM,
+                headDim);
         return ge::GRAPH_FAILED;
     }
 
     const gert::Shape& centroids = centroidsShape->GetStorageShape();
     if (centroids.GetDimNum() != 1 || centroids.GetDim(0) != TQ_N_CENT) {
-        OP_LOGE(context->GetNodeName(), "centroids must have shape [%ld], but got rank %zu and %ld elements",
-                TQ_N_CENT, centroids.GetDimNum(), centroids.GetShapeSize());
+        OP_LOGE(context->GetNodeName(), "centroids must have shape [%ld], but got rank %zu and %ld elements", TQ_N_CENT,
+                centroids.GetDimNum(), centroids.GetShapeSize());
         return ge::GRAPH_FAILED;
     }
 
@@ -133,10 +132,7 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepareForTurboQuant(gert::TilingParseContext* /* context */)
-{
-    return ge::GRAPH_SUCCESS;
-}
+static ge::graphStatus TilingPrepareForTurboQuant(gert::TilingParseContext* /* context */) { return ge::GRAPH_SUCCESS; }
 
 IMPL_OP_OPTILING(TurboQuant)
     .Tiling(TilingFuncForTurboQuant)
