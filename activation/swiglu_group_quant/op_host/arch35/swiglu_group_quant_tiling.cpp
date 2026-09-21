@@ -738,7 +738,7 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantExtendOpTiling()
                                    SwigluGroupQuantMxTiling::TILE_COLS * B16_BYTES;
     constexpr int64_t activationBytes = SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                                         B16_BYTES;
-    const bool shareOrigin = SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
+    const bool shareOrigin = SwigluDualAxisPolicy::ShareOrigin(hasWeight_, outputOrigin_ != 0);
     const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : DOUBLE_BUFFER;
     const int64_t yBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                            FP8_BYTES;
@@ -834,7 +834,7 @@ void SwigluGroupQuantTiling::SetTilingData()
         flags |= hasWeight_ ? MX_HAS_WEIGHT : 0U;
         flags |= hasClampLimit_ != 0 ? MX_HAS_CLAMP : 0U;
         flags |= outputOrigin_ != 0 ? MX_OUTPUT_ORIGIN : 0U;
-        flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
+        flags |= SwigluDualAxisPolicy::ShareOrigin(hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
         mxExtendTilingData_.set_flags(flags);
         mxExtendTilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
         mxExtendTilingData_.set_dimM(bs_);
