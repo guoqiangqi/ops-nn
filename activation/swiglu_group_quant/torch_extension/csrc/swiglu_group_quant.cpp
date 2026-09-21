@@ -46,7 +46,11 @@ c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& te
     return tensor->contiguous();
 }
 
-int64_t CeilDiv(int64_t value, int64_t factor) { return (value + factor - 1) / factor; }
+c10::SymInt CeilDiv(const c10::SymInt& value, int64_t factor)
+{
+    const c10::SymInt divisor(factor);
+    return value / divisor + (value % divisor).sym_ne(0).toSymInt();
+}
 
 bool IsFp4Dtype(aclDataType dtype) { return dtype == ACL_FLOAT4_E2M1 || dtype == ACL_FLOAT4_E1M2; }
 
@@ -81,18 +85,17 @@ bool IsHifp8QuantMode(int64_t quantMode)
     return quantMode == kStaticHifp8QuantMode || quantMode == kDynamicHifp8QuantMode;
 }
 
-c10::SmallVector<int64_t, op_infer::SIZE> GetSwigluShape(const at::Tensor& x)
+c10::SymDimVector GetSwigluShape(const at::Tensor& x)
 {
     TORCH_CHECK(x.dim() > 0, "x rank should be greater than 0");
-    const int64_t lastDim = x.size(x.dim() - 1);
+    const c10::SymInt lastDim = x.sym_size(x.dim() - 1);
 
-    auto shape = op_infer::array_to_small_vector(x.sizes());
+    c10::SymDimVector shape(x.sym_sizes());
     shape[x.dim() - 1] = lastDim / kSplitFactor;
     return shape;
 }
 
-c10::SmallVector<int64_t, op_infer::SIZE> GetQuantOutputShape(const at::Tensor& x, aclDataType yAclType,
-                                                              int64_t quantMode)
+c10::SymDimVector GetQuantOutputShape(const at::Tensor& x, aclDataType yAclType, int64_t quantMode)
 {
     auto yShape = GetSwigluShape(x);
     if (quantMode == kMxQuantMode && IsFp4Dtype(yAclType)) {
@@ -101,11 +104,10 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetQuantOutputShape(const at::Tensor& 
     return yShape;
 }
 
-c10::SmallVector<int64_t, op_infer::SIZE> GetScaleShape(const at::Tensor& x,
-                                                        const c10::optional<at::Tensor>& groupIndex, int64_t quantMode)
+c10::SymDimVector GetScaleShape(const at::Tensor& x, const c10::optional<at::Tensor>& groupIndex, int64_t quantMode)
 {
-    const int64_t swigluLastDim = x.size(x.dim() - 1) / kSplitFactor;
-    c10::SmallVector<int64_t, op_infer::SIZE> scaleShape;
+    const c10::SymInt swigluLastDim = x.sym_size(x.dim() - 1) / kSplitFactor;
+    c10::SymDimVector scaleShape;
 
     if (quantMode == kStaticHifp8QuantMode) {
         scaleShape.emplace_back(0);
@@ -113,17 +115,17 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetScaleShape(const at::Tensor& x,
     }
     if (quantMode == kDynamicHifp8QuantMode) {
         if (groupIndex.has_value() && groupIndex.value().defined()) {
-            return op_infer::array_to_small_vector(groupIndex.value().sizes());
+            return c10::SymDimVector(groupIndex.value().sym_sizes());
         }
         scaleShape.emplace_back(1);
         return scaleShape;
     }
 
     for (int64_t i = 0; i < x.dim() - 1; ++i) {
-        scaleShape.emplace_back(x.size(i));
+        scaleShape.emplace_back(x.sym_size(i));
     }
     if (quantMode == kMxQuantMode || quantMode == kMxQuantV2Mode) {
-        int64_t tailDim = CeilDiv(swigluLastDim, kMxBlockSize);
+        c10::SymInt tailDim = CeilDiv(swigluLastDim, kMxBlockSize);
         tailDim = CeilDiv(tailDim, kMxScaleAlign);
         scaleShape.emplace_back(tailDim);
         scaleShape.emplace_back(kMxScaleAlign);
@@ -171,18 +173,19 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
                 "alpha/bias only support quant_mode=5, got quant_mode ", resolvedQuantMode);
 
     const aclDataType yAclType = GetOutputAclType(dst_type, resolvedQuantMode);
-    at::Tensor y = at::empty(GetQuantOutputShape(x, yAclType, resolvedQuantMode),
-                             x.options().dtype(GetQuantOutputScalarType(yAclType)));
+    at::Tensor y = at::empty_symint(GetQuantOutputShape(x, yAclType, resolvedQuantMode),
+                                    x.options().dtype(GetQuantOutputScalarType(yAclType)));
 
     const bool isMxQuant = resolvedQuantMode == kMxQuantMode || resolvedQuantMode == kMxQuantV2Mode;
     const aclDataType yScaleAclType = isMxQuant ? ACL_FLOAT8_E8M0 : ACL_FLOAT;
     const at::ScalarType yScaleScalarType = isMxQuant ? GetFp8ScalarType(ACL_FLOAT8_E8M0) : at::ScalarType::Float;
-    at::Tensor yScale = at::empty(GetScaleShape(x, group_index, resolvedQuantMode),
-                                  x.options().dtype(yScaleScalarType));
+    at::Tensor yScale = at::empty_symint(GetScaleShape(x, group_index, resolvedQuantMode),
+                                         x.options().dtype(yScaleScalarType));
 
-    at::Tensor yOrigin = at::empty({0}, x.options());
+    const c10::SymDimVector emptyShape{0};
+    at::Tensor yOrigin = at::empty_symint(emptyShape, x.options());
     if (output_origin) {
-        yOrigin = at::empty(GetSwigluShape(x), x.options());
+        yOrigin = at::empty_symint(GetSwigluShape(x), x.options());
     }
 
     TensorWrapper yWrapper{y, yAclType};
