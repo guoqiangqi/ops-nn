@@ -39,10 +39,10 @@ namespace optiling {
 X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {
-    Reset();
+    resetFailed_ = !Reset();
 }
 
-void X2PerGroupTiling::Reset()
+bool X2PerGroupTiling::Reset()
 {
     mCnt_ = 1UL;
     nCnt_ = 1UL;
@@ -55,9 +55,11 @@ void X2PerGroupTiling::Reset()
                                    0, context_->GetRawTilingData()->GetCapacity());
             if (ret != EOK) {
                 OP_LOGE("QuantBatchMatmulV3", "X2PerGroup reset raw tiling data failed, ret=%d.", ret);
+                return false;
             }
         }
     }
+    return true;
 }
 
 // ===================== 1. Shape and attribute parsing (first step of DoTiling) =====================
@@ -112,16 +114,25 @@ bool X2PerGroupTiling::IsCapable()
     if (!compileInfo_.supportMmadS8S4) {
         return false;
     }
-    // Only the strategy-level gate: the mode flag plus the weight layout handled here. The core-number
-    // check belongs in DoOpTiling() instead, because a false here means "try next" and must stay silent.
+    // Design doc 6.1 lists these as IsCapable() predicates: the input is well formed, this strategy
+    // just does not serve that layout. trans_a joins them because 6.8 pins ATRANS=0 in the tiling key
+    // and 6.5's NZ address formulas are not re-derived for a transposed x1. Anything that makes the
+    // input itself invalid stays in CheckX2PerGroup(), which reports an error; a false here must stay
+    // silent. The core-number check sits in DoOpTiling() for the same reason.
     return inputParams_.isX2PerGroup && inputParams_.aFormat == ge::FORMAT_ND &&
-           inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
+           inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !inputParams_.transA;
 }
 
 // ===================== 4. Tiling computation =====================
 
 ge::graphStatus X2PerGroupTiling::DoOpTiling()
 {
+    // A failed memset_s in the constructor leaves the raw tiling data partly initialized, and the
+    // constructor cannot report it. Fail here before any value is written into that dirty buffer.
+    if (resetFailed_) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup failed to clear raw tiling data in the constructor.");
+        return ge::GRAPH_FAILED;
+    }
     // The core-number check lives here rather than in IsCapable(): its semantics are "wrong environment
     // -> hard failure", matching what AdaptiveSlidingWindowTiling::DoOpTiling() does.
     if (!CheckCoreNum()) {
@@ -173,22 +184,23 @@ bool X2PerGroupTiling::CalcBaseBlock()
     const optiling::BaseBlockRes& res = calculator.GetOutput();
     uint64_t baseM = res.baseM;
 
-    // Copy of the private BaseBlockCalculator::GetBaseMAlignSize(): 16 is the TCubeTiling rule for
-    // baseM, 32 is the L1 move granularity on the inner axis when A is transposed. Halving needs it.
-    const uint64_t baseMAlign = inputParams_.transA ?
-                                    optiling::GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE,
-                                                                   inputParams_.aDtype) :
-                                    qmmv3_tiling_const::CUBE_BLOCK;
+    // Same value BaseBlockCalculator::GetBaseMAlignSize() returns for a non-transposed A: 16 is the
+    // TCubeTiling rule for baseM. The transposed branch is gone because the checker rejects trans_a.
+    const uint64_t baseMAlign = qmmv3_tiling_const::CUBE_BLOCK;
     // bias is added on the AIV side during the FP32 accumulation, so it occupies one row of UB.
     // A FLOAT16 bias is cast up to FP32 there, so both dtypes cost the accumulator element size.
     const uint64_t biasUbSize = inputParams_.hasBias ?
                                     res.baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
-    // UB holds baseM * baseN / 2 FP32 accumulators, since L0 covers half of baseM along M. Shrink
-    // baseM when it does not fit, which is what design doc 6.9 asks for on a failed capacity check.
+    // UB carries two live blocks (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9): the shared
+    // block FixPipe writes per group, half as tall because L0 covers half of baseM, and the AIV
+    // accumulator kept across all groups. Shrink baseM until both fit, as 6.9 asks on a failed check.
+    // This is also the binding limit for L1: it caps baseM * baseN at 40960, which leaves one baseK
+    // step at most 217088 B, well inside the 1 MB L1, so CalcL1StepK() never has to give up.
     while (baseM > baseMAlign &&
-           baseM * res.baseN / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT *
-                       qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE + biasUbSize >
+           baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * res.baseN *
+                           qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE +
+                       baseM * res.baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE + biasUbSize >
                aicoreParams_.ubSize) {
         baseM = ops::FloorAlign(baseM >> 1UL, baseMAlign);
     }
@@ -205,10 +217,12 @@ bool X2PerGroupTiling::CalcBaseBlock()
 
     // L0C only depends on the base block, so settle it here. It holds baseM/2 * baseN * 4 (design
     // doc 6.9) and is overwritten per group, so its two halves are the doc's "L0C pingpong".
+    // Strictly less than, not <=: an exactly-full L0C is rejected on device, so it must fall back to
+    // one buffer. Design doc 6.9 gives the size but no criterion; this follows the peer branch (F26).
     const uint64_t l0cBlockSize = static_cast<uint64_t>(basicTiling_.baseM) /
                                   qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * basicTiling_.baseN *
                                   qmmv3_tiling_const::DATA_SIZE_L0C;
-    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?
+    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
                              qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
                              1U;
     return true;
@@ -245,6 +259,8 @@ bool X2PerGroupTiling::CalcL1Tiling()
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
 
+    // Defensive only: the UB budget in CalcBaseBlock() caps baseM * baseN at 40960, which bounds one
+    // baseK step at 217088 B against a 1 MB L1, so satisfying UB already satisfies L1 and stepK >= 1.
     const uint64_t stepK = CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -332,8 +348,9 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; design doc 6.6
     // says to reuse the existing tilingData rather than add fields for this mode.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
-    // bias was brought into scope on 2026-09-17; the checker accepts it, so report it to the api
-    tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1U : 0U;
+    // 0 even when a bias is present: design doc 3 and 7.2 add it on the AIV side after every group
+    // has been accumulated in FP32, so the cube must not take the bias path. UB reserves it instead.
+    tilingData_.matmulTiling.isBias = 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(

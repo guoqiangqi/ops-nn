@@ -49,7 +49,9 @@ protected:
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
 
 private:
-    void Reset();
+    // False when clearing the raw tiling data fails. The constructor cannot report that, so the
+    // result is kept in resetFailed_ and DoOpTiling() fails before it writes into a dirty buffer.
+    bool Reset();
     // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because 1952 requires
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
@@ -73,5 +75,6 @@ private:
     BasicRunInfoTiling basicTiling_;
     uint64_t mCnt_ = 1UL;   // number of base blocks along M
     uint64_t nCnt_ = 1UL;   // number of base blocks along N
+    bool resetFailed_ = false;
 };
 } // namespace optiling

@@ -330,8 +330,9 @@ ASCENDC_TPL_SEL(
 #endif
 // A8W8/A8W4 X2 Per-Group (1952): x1=INT8 ND, x2=INT8/INT4 FRACTAL_NZ, scale=UINT64, y=FP16.
 // Both formats are asserted here to match IsX2PerGroupCapable() on the host side (design doc 6.8).
-// Transpose on both sides and bias are supported since 2026-09-17; bias is not part of the tiling key,
-// but ATRANS/BTRANS must list {0, 1} or transposed cases would get a key with no kernel instance.
+// trans_a is fixed to 0: design doc 6.8 lists ATRANS=0 and the checker rejects trans_a=true, because
+// 6.5's NZ weight address formulas have not been re-derived for a transposed x1. BTRANS keeps {0, 1}.
+// bias is supported but is not part of the tiling key.
 // AIC:AIV is 1:1 on this platform, hence ASCENDC_TPL_MIX_AIC_1_1.
 #if ((!defined(__CCE_AICORE__)) ||                                                                       \
      (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) &&                   \
@@ -340,9 +341,9 @@ ASCENDC_TPL_SEL(
       (ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_SCALE == DT_UINT64) && (ORIG_DTYPE_Y == DT_FLOAT16) &&   \
       (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ) &&                                    \
       ((ORIG_DTYPE_X2 == DT_INT8) || (defined(DT_INT4) && (ORIG_DTYPE_X2 == DT_INT4)))))
-    ASCENDC_TPL_ARGS_SEL( // X2 Per-Group: ATRANS {0,1} * BTRANS {0,1} * batch {0,1} * kerneltype {12} * api {1}
+    ASCENDC_TPL_ARGS_SEL( // X2 Per-Group: ATRANS {0} * BTRANS {0,1} * batch {0,1} * kerneltype {12} * api {1}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
-        ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
+        ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BATCHMODE, ASCENDC_TPL_UI_LIST, TPL_WITH_BATCH, TPL_WITHOUT_BATCH),
         ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_X2_PERGROUP),

@@ -258,7 +258,30 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                         "for X2 Per-Group, the dtype of scale must be UINT64"),
                     return false);
-    // 3) transpose is supported since 2026-09-17, so nothing is checked here any more.
+    // 3) layout and transpose. Design doc 6.1 lists these as IsCapable() predicates, yet the very
+    //    next sentence demands an explicit error instead of a silent fallback to another quant mode.
+    //    IsCapable() cannot report anything, and returning false there really does hand the case to
+    //    the next strategy, so the loud check has to live here; IsCapable() keeps them as a guard.
+    OP_TILING_CHECK(inputParams_.transA,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "trans_a", "true",
+                                                          "for X2 Per-Group, trans_a must be false"),
+                    return false);
+    auto x1PerGroupDesc = context_->GetInputDesc(GetX1Idx());
+    auto x1PerGroupFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x1PerGroupDesc->GetStorageFormat()));
+    OP_TILING_CHECK(x1PerGroupFormat != ge::Format::FORMAT_ND,
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        inputParams_.opName, "x1",
+                        ge::TypeUtils::FormatToSerialString(x1PerGroupFormat).c_str(),
+                        "for X2 Per-Group, the format of x1 must be ND"),
+                    return false);
+    auto x2PerGroupDesc = context_->GetInputDesc(GetX2Idx());
+    auto x2PerGroupFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(x2PerGroupDesc->GetStorageFormat()));
+    OP_TILING_CHECK(x2PerGroupFormat != ge::Format::FORMAT_FRACTAL_NZ,
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        inputParams_.opName, "x2",
+                        ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
+                        "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
+                    return false);
     // 4) offset and pertokenScale must be null; bias is allowed (supported since 2026-09-17)
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(

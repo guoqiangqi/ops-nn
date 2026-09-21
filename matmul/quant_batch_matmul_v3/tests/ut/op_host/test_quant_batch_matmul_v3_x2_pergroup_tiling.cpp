@@ -44,6 +44,7 @@ using namespace optiling;
 namespace {
 // 1952 only. AIC:AIV = 1:1 with 16 each, UB 248KB, L1 1MB, L0A/L0B 64KB, L0C 256KB.
 constexpr const char* SOC_VERSION = "MC62CM12AA";
+constexpr uint64_t UB_SIZE = 253952UL;   // must match UB_SIZE in the platform stub below
 
 // group_size packs [groupSizeM, groupSizeN, groupSizeK] as (M << 32) | (N << 16) | K, and this mode
 // requires [1, 1, G] (design doc 6.2).
@@ -283,6 +284,12 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
+        // UB must hold both live blocks at once (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9):
+        // the CV-shared block, half as tall, plus the AIV accumulator kept across all groups.
+        const uint64_t baseM = tilingData->matmulTiling.baseM;
+        const uint64_t baseN = tilingData->matmulTiling.baseN;
+        EXPECT_LE(baseM / 2UL * baseN * 4UL + baseM * baseN * 4UL, UB_SIZE)
+            << "case: " << c.name << " baseM " << baseM << " baseN " << baseN << " overflows UB";
     } else {
         ASSERT_NE(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "case: " << c.name;
     }
