@@ -122,6 +122,7 @@ struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
     int32_t stepKa = 0;
     int32_t stepKb = 0;
     int32_t isBias = 0;
+    int32_t l0cDB = 1; // L0C双缓冲：1关闭，2开启
     uint64_t batchC = 0;
     uint64_t batchA1 = 0;
     uint64_t batchA2 = 0;
