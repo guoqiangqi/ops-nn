@@ -9,9 +9,13 @@
 # ----------------------------------------------------------------------------
 
 message(STATUS "=== Debug: start ops.activation.mish_grad.tests.ut.CMakeLists.txt ")
-    file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
-    message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
-    foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
+file(GLOB CURRENT_SOURCE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_SOURCE_DIR}/*)
+message(STATUS "=== Debug: CURRENT_SOURCE_DIRS =${CURRENT_SOURCE_DIRS} ")
+if(UT_TEST_ALL OR OP_HOST_UT)
+    include_directories(${CMAKE_SOURCE_DIR}/loss)
+    add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}/arch35)
+endif()
+foreach(SUB_DIR ${CURRENT_SOURCE_DIRS})
         if(EXISTS "${SUB_DIR}/CMakeLists.txt")
             add_subdirectory(${SUB_DIR})
         endif()

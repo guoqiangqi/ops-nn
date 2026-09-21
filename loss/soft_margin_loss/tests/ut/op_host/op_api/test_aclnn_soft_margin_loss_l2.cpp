@@ -81,7 +81,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_float32)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    ut.TestPrecision();
 }
 
 // dtype double
@@ -110,6 +110,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_bfloat16)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+    ut.TestPrecision();
 }
 
 // empty tensor, reduction none
@@ -124,7 +125,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_self_empty_none)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    ut.TestPrecision();
 }
 
 // empty tensor, reduction mean
@@ -169,7 +170,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_reduction_none)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    ut.TestPrecision();
 }
 
 // reduction mean
@@ -184,7 +185,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_reduction_mean)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    ut.TestPrecision();
 }
 
 // reduction sum
@@ -199,7 +200,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_reduction_sum)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
-    // ut.TestPrecision();
+    ut.TestPrecision();
 }
 
 // reduction other(3)
@@ -213,7 +214,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_reduction_3)
     auto ut = OP_API_UT(aclnnSoftMarginLoss, INPUT(selfDesc, targetDesc, reduction), OUTPUT(outDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
     // ut.TestPrecision();
 }
 
@@ -228,7 +229,7 @@ TEST_F(l2_soft_margin_loss_test, soft_margin_loss_reduction_negative_4)
     auto ut = OP_API_UT(aclnnSoftMarginLoss, INPUT(selfDesc, targetDesc, reduction), OUTPUT(outDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
     // ut.TestPrecision();
 }
 
