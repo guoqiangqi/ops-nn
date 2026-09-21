@@ -43,6 +43,8 @@ constexpr size_t kConv3DDilationsIdx = 2;
 constexpr size_t kConv2DStridesIdx = 0;
 constexpr size_t kConv2DDilationsIdx = 2;
 
+constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
+
 const char* const FIXED_SHIFT_VALUE = "fixed_shift_value";
 } // namespace
 
@@ -185,12 +187,21 @@ static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Forma
         attrs.dilw = dilations[kWDimNDHWCIdx];
     }
 
-    OP_CHECK_IF(attrs.strd == 0 || attrs.strh == 0 || attrs.strw == 0,
+    OP_CHECK_IF(attrs.strd <= 0 || attrs.strh <= 0 || attrs.strw <= 0,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "stride_d, stride_h and stride_w",
                                                        (std::to_string(attrs.strd) + ", " + std::to_string(attrs.strh) +
                                                         " and " + std::to_string(attrs.strw))
                                                            .c_str(),
-                                                       "The value of stride_d, stride_h and stride_w cannot be 0"),
+                                                       "The value of stride_d, stride_h and stride_w must be greater "
+                                                       "than 0"),
+                return false);
+    OP_CHECK_IF(attrs.dild <= 0 || attrs.dilh <= 0 || attrs.dilw <= 0,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "dilation_d, dilation_h and dilation_w",
+                                                       (std::to_string(attrs.dild) + ", " + std::to_string(attrs.dilh) +
+                                                        " and " + std::to_string(attrs.dilw))
+                                                           .c_str(),
+                                                       "The value of dilation_d, dilation_h and dilation_w must be "
+                                                       "greater than 0"),
                 return false);
     return true;
 }
@@ -245,12 +256,17 @@ static bool GetConvGroups(const gert::InferShapeContext* context, size_t groups_
     const auto groups = runtime_attrs->GetAttrPointer<int64_t>(groups_idx);
     OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get groups attrs."),
                 return false);
+    OP_CHECK_IF(*groups < 1,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groups", std::to_string(*groups).c_str(),
+                                                      "The value of groups must be greater than or equal to 1"),
+                return false);
     attrs.groups = *groups;
     return true;
 }
 
 constexpr size_t kConv3dDimSizeLimit = 5;
 constexpr size_t kConv2dDimSizeLimit = 4;
+constexpr size_t kConv3DTransposeXIdx = 1;
 constexpr size_t kConv3DTransposeFilterIdx = 2;
 constexpr size_t kConv3DTransposePadsIdx = 1;
 constexpr size_t kConv3DTransposeGroupsIdx = 3;
@@ -309,7 +325,7 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
                                                       "The value of output_padding_length cannot be less than 3"),
                 return false);
 
-    const auto x_desc = context->GetInputDesc(0);
+    const auto x_desc = context->GetInputDesc(kConv3DTransposeXIdx);
     const auto x_format = x_desc->GetOriginFormat();
     auto y_shape = context->GetOutputShape(0);
     int64_t output_d = attrs.strd * (shapes.id - 1) + output_padding[0] + ((shapes.kd - 1) * attrs.dild + 1) -
@@ -319,6 +335,14 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
     // 2: w dim
     int64_t output_w = attrs.strw * (shapes.iw - 1) + output_padding[2] + ((shapes.kw - 1) * attrs.dilw + 1) -
                        (attrs.padl + attrs.padr);
+    OP_CHECK_IF(
+        output_d < 0 || output_h < 0 || output_w < 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context->GetNodeName(), "output_d, output_h and output_w",
+            (std::to_string(output_d) + ", " + std::to_string(output_h) + " and " + std::to_string(output_w)).c_str(),
+            "The value of output_d, output_h and output_w cannot be less "
+            "than 0"),
+        return false);
     y_shape->SetDimNum(0);
     if (x_format == ge::FORMAT_NCDHW) {
         y_shape->AppendDim(shapes.in);
@@ -376,8 +400,20 @@ static ge::graphStatus InferShapeForExtendConvTransposeV2(gert::InferShapeContex
     OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y shape is null"),
                 return ge::GRAPH_FAILED);
 
-    if (CheckOutputAllZero(y_shape)) {
-        const auto x_desc = context->GetInputDesc(0);
+    const auto y_desc = context->GetOutputDesc(0);
+    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"),
+                return ge::GRAPH_FAILED);
+    const auto y_format = y_desc->GetOriginFormat();
+    int32_t d_index = GetConvBackpropIndex(y_format);
+    OP_CHECK_IF(
+        d_index == UNKNOWN_SHAPE_DIM,
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
+                                   "NCDHW or NDHWC or DHWCN"),
+        return ge::GRAPH_FAILED);
+
+    bool from_2D = const_tensor_dim_num == kConv2dDimSizeLimit;
+    if (CheckOutputAllZero(y_shape) || (from_2D && CheckOutputAllZeroFrom2D(context, y_shape, d_index))) {
+        const auto x_desc = context->GetInputDesc(kConv3DTransposeXIdx);
         OP_CHECK_IF(x_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "x desc is null"),
                     return ge::GRAPH_FAILED);
         const auto x_format = x_desc->GetOriginFormat();
@@ -393,7 +429,7 @@ static ge::graphStatus InferShapeForExtendConvTransposeV2(gert::InferShapeContex
             GetConv3DTransposeOutputPadding(context, x_format, output_padding,
                                             sizeof(output_padding) / sizeof(int64_t))) {
             if (!SetOutputShape(context, shapes, attrs, output_padding, sizeof(output_padding) / sizeof(int64_t))) {
-                return false;
+                return ge::GRAPH_FAILED;
             }
 
             OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());

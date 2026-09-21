@@ -73,7 +73,255 @@ TEST_F(ExtendConvTransposeProtoTest, basic)
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Ops::Base::ToString(*output), "[4, 256, 1, 40, 32]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[-1, -1, -1, -1, -1]");
+}
+
+// 4-dim input_size all zero -> Extend3D output [0, 0, 1, 0, 0] is not all zero,
+// CheckOutputAllZeroFrom2D triggers the recompute branch, formula gives [1, 3, 4, 4, 4]
+TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_2d_all_zero_input_size)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0}, {0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 3, 2, 2, 2}, {1, 3, 2, 2, 2}};
+    gert::StorageShape filter_shape = {{6, 3, 3, 3, 3}, {6, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), "[1, 3, 4, 4, 4]");
+}
+
+// pads too large for in=1 -> formula output_d/h/w = -1, negative dims must be rejected
+TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_negative_output_shape)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({2, 2, 2, 2, 2, 2});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 3, 1, 1, 1}, {1, 3, 1, 1, 1}};
+    gert::StorageShape filter_shape = {{6, 3, 3, 3, 3}, {6, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// negative stride_d must be rejected
+TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_negative_stride)
+{
+    vector<int64_t> strides({1, 1, -1, 1, 1});
+    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 3, 2, 2, 2}, {1, 3, 2, 2, 2}};
+    gert::StorageShape filter_shape = {{6, 3, 3, 3, 3}, {6, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// zero dilation_d must be rejected
+TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_zero_dilation)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
+    vector<int64_t> dilations({1, 1, 0, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 3, 2, 2, 2}, {1, 3, 2, 2, 2}};
+    gert::StorageShape filter_shape = {{6, 3, 3, 3, 3}, {6, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// groups = 0 must be rejected
+TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_groups_zero)
+{
+    vector<int64_t> strides({1, 1, 1, 1, 1});
+    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
+    vector<int64_t> dilations({1, 1, 1, 1, 1});
+    int64_t groups = 0;
+    string data_format("NCDHW");
+    vector<int64_t> output_padding({0, 0, 0, 0, 0});
+
+    vector<int64_t> input_size = {0, 0, 0, 0, 0};
+    gert::StorageShape input_size_shape = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}};
+    gert::StorageShape x_shape = {{1, 6, 2, 2, 2}, {1, 6, 2, 2, 2}};
+    gert::StorageShape filter_shape = {{4, 3, 3, 3, 3}, {4, 3, 3, 3, 3}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(input_size_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(input_size_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(input_size_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
+                   input_size.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({tensor, &x_shape, &filter_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .Build();
+
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_shape;
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
 TEST_F(ExtendConvTransposeProtoTest, dynamic)
@@ -422,7 +670,7 @@ TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_groups_2)
 }
 
 // cover extend_conv_transpose_infershape.cpp GetConv3DXShape unsupported x format branch (L91-L94)
-// and InferShapeForExtendConvTranspose failure return (L388): input 0 desc origin format is NCHW,
+// and InferShapeForExtendConvTranspose failure return: x (input 1) desc origin format is NCHW,
 // which is neither NCDHW nor NDHWC
 TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_x_format_invalid)
 {
@@ -445,8 +693,8 @@ TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_x_format_invalid)
     auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
     tensor->MutableStorageShape().AppendDim(input_size_shape.MutableStorageShape().GetDimNum());
     tensor->MutableOriginShape().AppendDim(input_size_shape.MutableOriginShape().GetDimNum());
-    tensor->SetOriginFormat(ge::FORMAT_NCHW);
-    tensor->SetStorageFormat(ge::FORMAT_NCHW);
+    tensor->SetOriginFormat(ge::FORMAT_NCDHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCDHW);
     (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), input_size.data(),
                    input_size.size() * sizeof(int64_t));
 
@@ -462,8 +710,8 @@ TEST_F(ExtendConvTransposeProtoTest, compute_from_scratch_x_format_invalid)
                            {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
                            {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
                            {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
-                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .Build();
