@@ -177,7 +177,7 @@ private:
 
     __aicore__ inline void SyncAllVecMTE2()
     {
-        // flag计数屏障(全平台统一, 禁用SyncAll): 先排空本核MTE2(读完成)再计数广播,
+        // flag计数屏障(全平台统一): 先排空本核MTE2(读完成)再计数广播,
         // 等全体核到位。较SyncAll<true>(PIPE_ALL全流水排空)只排空MTE2, 保留V/FIX计算流。
         // 950依赖tiling的SetScheduleMode(1)保障launch核共驻: 历史"flag计数屏障24+核死锁"
         // 根因即stream模式派发不全(计数到不齐), 已由batch调度声明修复。
@@ -188,7 +188,7 @@ private:
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-        // flag计数屏障(全平台统一, 禁用SyncAll): 排空本核MTE3(写落地)后计数, 等全体核到位。
+        // flag计数屏障(全平台统一): 排空本核MTE3(写落地)后计数, 等全体核到位。
         PipeBarrier<PIPE_MTE3>();
         CrossCoreSetFlag<0, PIPE_MTE3>(VecSyncMTE3FlagId);
         CrossCoreWaitFlag(VecSyncMTE3FlagId);
@@ -425,7 +425,7 @@ private:
             // 的读之后, 本迭代才允许回拷写。
             // 注: 曾实现 IterBarrier(S 单调轮次号软件 barrier), 但其 MTE2 轮询
             // 风暴占满 pipe(执行时间 58ms→1091s)并触发设备异常, 已回退。
-            SyncAllVecMTE2(); // 强化flag计数屏障: 等全体核完成上一迭代MTE2读(禁用SyncAll)
+            SyncAllVecMTE2(); // 强化flag计数屏障: 等全体核完成上一迭代MTE2读
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
             if (baseMIdx >= tilingData.wsNum) {
                 // 门控: AIC 已读完 ws[numNzGM](被 block baseMIdx-wsNum 使用),
@@ -488,7 +488,7 @@ private:
         // 全部落地后，才开始 mm2 的 Nd2Nz 读取。BT=64 不轮转无竞争，BT=8192 必须
         // 依赖此屏障。
         if ASCEND_IS_AIV {
-            SyncAllVecMTE3(); // 强化flag计数屏障: 等全体核mm1阶段MTE3写落地(禁用SyncAll)
+            SyncAllVecMTE3(); // 强化flag计数屏障: 等全体核mm1阶段MTE3写落地
         }
         uint8_t nextNumNzGM = tilingData.mm1BaseMCnt % tilingData.wsNum;
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm2BaseMCnt; baseMIdx++) {

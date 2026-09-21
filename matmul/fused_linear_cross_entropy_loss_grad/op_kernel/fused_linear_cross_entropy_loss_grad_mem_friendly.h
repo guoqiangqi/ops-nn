@@ -406,7 +406,7 @@ public:
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-        // flag计数屏障(全平台统一, 禁用SyncAll): 排空本核MTE3(写落地)后计数, 等全体核到位。
+        // flag计数屏障(全平台统一): 排空本核MTE3(写落地)后计数, 等全体核到位。
         // 950依赖tiling的SetScheduleMode(1)保障launch核共驻(派发不全时计数屏障会死锁)。
         PipeBarrier<PIPE_MTE3>();
         CrossCoreSetFlag<0, PIPE_MTE3>(VecMTE3FlagId);
@@ -415,7 +415,7 @@ public:
 
     __aicore__ inline void SyncGroupVecMTE2()
     {
-        // flag计数屏障(全平台统一, 禁用SyncAll): 排空本核MTE2(读完成)后计数, 等全体核到位。
+        // flag计数屏障(全平台统一): 排空本核MTE2(读完成)后计数, 等全体核到位。
         // 注: A5的mode1(V_SUBCORES_SYNC)子组模式与A2/A3语义不同且SetSyncBaseAddr为no-op,
         // 统一用mode0全核计数(与SyncAllVecMTE3同构, 语义更强保正确)。
         PipeBarrier<PIPE_MTE2>();
