@@ -225,12 +225,6 @@ static void CalcBlockTiling(InplaceApplyKerasMomentumTilingData* tiling, int64_t
     tiling->blockFormer = CeilAlign(
         static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
         static_cast<int64_t>(ELEM_ALIGN_FACTOR));
-    if (tiling->blockFormer > tiling->tileLength) {
-        tiling->blockFormer = (tiling->tileLength / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
-        if (tiling->blockFormer == 0) {
-            tiling->blockFormer = ELEM_ALIGN_FACTOR;
-        }
-    }
     tiling->blockNum = static_cast<uint32_t>(
         CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFormer)));
 }
