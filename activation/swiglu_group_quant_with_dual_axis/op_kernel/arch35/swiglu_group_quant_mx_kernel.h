@@ -619,7 +619,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
                 DataCopyExtParams originParams = {
                     static_cast<uint16_t>(calcRow), static_cast<uint32_t>(calcCol * sizeof(xDtype)),
                     static_cast<uint32_t>((ubRowLen_ - calcCol) * sizeof(xDtype) / UB_BLOCK_SIZE),
-                    static_cast<uint32_t>((dimN_ - calcCol) * sizeof(xDtype)), 0};
+                    (dimN_ - calcCol) * static_cast<int64_t>(sizeof(xDtype)), 0};
                 if (packed384_) {
                     originParams.blockCount = 1;
                     originParams.blockLen = calcRow * calcCol * sizeof(xDtype);
@@ -727,7 +727,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     DataCopyPadExtParams<xDtype> padParams = {false, 0, 0, 0};
     copyParams.blockCount = static_cast<uint16_t>(calcRow);
     copyParams.blockLen = static_cast<uint32_t>(calcCol * static_cast<int64_t>(sizeof(xDtype)));
-    copyParams.srcStride = static_cast<uint32_t>((xRowStride - calcCol) * static_cast<int64_t>(sizeof(xDtype)));
+    copyParams.srcStride = (xRowStride - calcCol) * static_cast<int64_t>(sizeof(xDtype));
 
     // Left half: x[absRowStart, colOffset .. colOffset + calcCol - 1] → xLocal[0..]
     int64_t leftGmOffset = absRowStart * xRowStride + colOffset;
@@ -1466,11 +1466,11 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     uint16_t outBurst = static_cast<uint16_t>(blockCount);
     uint32_t outBlockLen = 0;
     uint32_t srcStride = 0;
-    uint32_t dstStride = 0;
+    int64_t dstStride = 0; // GM strides are byte counts and must retain all 64 bits.
 
     outBlockLen = static_cast<uint32_t>(dataLen * sizeof(uint8_t));
     srcStride = static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(y1Dtype) / UB_BLOCK_SIZE);
-    dstStride = static_cast<uint32_t>((dimN_ - dataLen) * sizeof(uint8_t));
+    dstStride = (dimN_ - dataLen) * static_cast<int64_t>(sizeof(uint8_t));
 
     DataCopyExtParams yCopyOutParams = {outBurst, outBlockLen, srcStride, dstStride, 0};
     if (packed384_) {
@@ -1484,8 +1484,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
 
     DataCopyExtParams scale1CopyOutParams = {
         outBurst, static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)), static_cast<uint32_t>(0),
-        static_cast<uint32_t>(ops::CeilAlign(dimN_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen),
-        static_cast<uint32_t>(0)};
+        ops::CeilAlign(dimN_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen, static_cast<uint32_t>(0)};
 
     if (packed384_) {
         // Packed scale batches are contiguous, matching the original [M, 12] tensor.
@@ -1514,7 +1513,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         DataCopyExtParams scale2CopyOutParams = {
             static_cast<uint16_t>(blockCountAlign / DOUBLE_BLOCK_SIZE),
             static_cast<uint32_t>(dataLen * DIGIT_TWO * sizeof(uint8_t)), static_cast<uint32_t>(scaleSrcStride),
-            static_cast<uint32_t>(DIGIT_TWO * (dimN_ - dataLen) * sizeof(uint8_t)), static_cast<uint32_t>(0)};
+            DIGIT_TWO * (dimN_ - dataLen) * static_cast<int64_t>(sizeof(uint8_t)), static_cast<uint32_t>(0)};
         LocalTensor<uint8_t> mxScale2Local = mxScaleQueue2_.template DeQue<uint8_t>();
         DataCopyPad(mxScaleGm2_[scale2OutOffset], mxScale2Local, scale2CopyOutParams);
         mxScaleQueue2_.FreeTensor(mxScale2Local);
@@ -1524,7 +1523,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         DataCopyExtParams originCopyOutParams = {
             outBurst, static_cast<uint32_t>(dataLen * sizeof(xDtype)),
             static_cast<uint32_t>((ubRowLen_ - dataLen) * sizeof(xDtype) / UB_BLOCK_SIZE),
-            static_cast<uint32_t>((dimN_ - dataLen) * sizeof(xDtype)), 0};
+            (dimN_ - dataLen) * static_cast<int64_t>(sizeof(xDtype)), 0};
         LocalTensor<xDtype> originLocal = originQueue_.template DeQue<xDtype>();
         DataCopyPad(yOriginGm_[yOffset], originLocal, originCopyOutParams);
         originQueue_.FreeTensor(originLocal);
