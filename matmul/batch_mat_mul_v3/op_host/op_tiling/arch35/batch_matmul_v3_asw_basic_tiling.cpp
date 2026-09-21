@@ -14,6 +14,9 @@
  */
 
 #include "batch_matmul_v3_asw_basic_tiling.h"
+
+#include <sstream>
+
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -118,7 +121,32 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
 
 ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    ge::graphStatus ret = GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    if (ret == ge::GRAPH_SUCCESS && tiling.tilingData != nullptr) {
+        PrintTilingData(*static_cast<const BatchMatMulV3BasicTilingData*>(tiling.tilingData.get()));
+    }
+    return ret;
+}
+
+// 以 JSON 格式打印 tilingData 全部字段，便于定位 tiling 问题
+void BatchMatMulV3AswBasicTiling::PrintTilingData(const BatchMatMulV3BasicTilingData& tilingData) const
+{
+    const auto& t = tilingData.matMulTilingData;
+    std::ostringstream oss;
+    oss << "{\"matMulTilingData\":{\"usedCoreNum\":" << t.usedCoreNum << ",\"m\":" << t.m << ",\"n\":" << t.n
+        << ",\"k\":" << t.k << ",\"mL1\":" << t.mL1 << ",\"nL1\":" << t.nL1 << ",\"kL1\":" << t.kL1
+        << ",\"baseM\":" << t.baseM << ",\"baseN\":" << t.baseN << ",\"baseK\":" << t.baseK
+        << ",\"skSingleCoreK\":" << t.skSingleCoreK << ",\"mTailCnt\":" << t.mTailCnt
+        << ",\"nTailCnt\":" << t.nTailCnt << ",\"mBaseTailSplitCnt\":" << t.mBaseTailSplitCnt
+        << ",\"nBaseTailSplitCnt\":" << t.nBaseTailSplitCnt << ",\"mTailMain\":" << t.mTailMain
+        << ",\"nTailMain\":" << t.nTailMain << ",\"mmadParam\":" << static_cast<uint32_t>(t.mmadParam)
+        << ",\"l1BufferNum\":" << static_cast<uint32_t>(t.l1BufferNum)
+        << ",\"l0cDB\":" << static_cast<uint32_t>(t.l0cDB) << ",\"ubDB\":" << static_cast<uint32_t>(t.ubDB)
+        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(t.l2CacheDisable) << ",\"sliceM\":" << t.sliceM
+        << ",\"srcNdStride\":" << t.srcNdStride << ",\"rowStride\":" << t.rowStride
+        << ",\"innerBatch\":" << t.innerBatch << "},\"batchDimAll\":" << tilingData.batchDimAll
+        << ",\"batchX3\":" << tilingData.batchX3 << "}";
+    OP_LOGD(args_.opName, "ASW Basic tiling data: %s", oss.str().c_str());
 }
 
 uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
