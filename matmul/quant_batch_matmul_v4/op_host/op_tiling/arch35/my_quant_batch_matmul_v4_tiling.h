@@ -127,7 +127,6 @@ struct QuantBatchMatmulInfo {
     bool supportL0c2Out;
     bool supportL12BtBf16;
     bool weightNz;
-    bool scaleNz;
     bool x1ScaleNz;
     bool x2ScaleNz;
     uint32_t libApiWorkSpaceSize;

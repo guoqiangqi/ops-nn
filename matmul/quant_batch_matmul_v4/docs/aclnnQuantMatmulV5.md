@@ -506,7 +506,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - 输入参数x1、x2均不支持INT32类型。
     - x2仅支持ND格式，全量化场景下，当输入参数x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor。
     - scaleAB（x1、x2均为FLOAT8_E4M3FN，x1Scale、x2Scale均为FLOAT8_E8M0的MX量化）形态下，x2额外支持预转后的FRACTAL_NZ格式权重直传（transposeX2必须为true，x2存储shape为（...，k1，n1，16，32），其中k1 = ceil（k/32），n1 = ceil（n/16））。
-    - scaleAB形态下，x1Scale、x2Scale还支持预排后的FRACTAL_NZ格式scale直传（两者格式必须一致）：x1Scale存储shape为（ceil（m/16），ceil（k/64），16，2），x2Scale存储shape为（ceil（n/16），ceil（k/64），16，2）。
+    - scaleAB形态下，x1Scale、x2Scale还支持预排后的FRACTAL_NZ格式scale直传（两者格式相互独立，支持混合布局，如 x1Scale=ND + x2Scale=FRACTAL_NZ）：x1Scale存储shape为（ceil（m/16），ceil（k/64），16，2），x2Scale存储shape为（ceil（n/16），ceil（k/64），16，2）。
 
   <!-- end id12 -->
   <!-- npu="A3,910b" id13 -->

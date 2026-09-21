@@ -127,7 +127,6 @@ void QuantBatchMatmulV4TilingBase::Reset()
     inputParams_.hasBias = false;
     inputParams_.hasAntiQuantOffset = false;
     inputParams_.weightNz = false;
-    inputParams_.scaleNz = false;
     inputParams_.x1ScaleNz = false;
     inputParams_.x2ScaleNz = false;
     inputParams_.groupSize = 0UL;
@@ -179,7 +178,6 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
         inputParams_.x2ScaleNz =
             IsFormatNZ(static_cast<ge::Format>(ge::GetPrimaryFormat(x2ScaleDescForFormat->GetStorageFormat())));
     }
-    inputParams_.scaleNz = inputParams_.x1ScaleNz && inputParams_.x2ScaleNz;
     OP_TILING_CHECK(!AnalyzeQuantType() || !AnalyzeAttrs() || !AnalyzeInputs() || !AnalyzeDtype(),
                     OP_LOGE(inputParams_.opName, "Failed to analyze context info"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(CheckInputParams() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid input parameters"),

@@ -1,7 +1,7 @@
 # scaleAB scale-NZ 部署与迁移指南（quant_batch_matmul_v4 / aclnnQuantMatmulV5）
 
 - **分支**：`feat/qbmm_v4_scaleab_scale_nz`（基线 `feat/qbmm_v4_scaleab_weight_nz_91`）
-- **功能**：scaleAB（x1/x2 = E4M3×E4M3，scaleA/scaleB = E8M0）场景下，scaleA/scaleB 支持 **GM 预排 NZ 直传**（GM→L1 点对点搬运，无重排），方案对齐 ops-tensor PR #217（GMM MX scale NZ）
+- **功能**：scaleAB（x1/x2 = E4M3×E4M3，scaleA/scaleB = E8M0）场景下，scaleA/scaleB 支持 **GM 预排 NZ 直传**（GM→L1 点对点搬运，无重排），由双 bit 独立控制（tiling key bit13 = SCALEA_NZ、bit14 = SCALEB_NZ），支持混合布局（scaleA=ND + scaleB=NZ 等 4 种组合）；方案对齐 ops-tensor PR #217（GMM MX scale NZ）
 - **用途**：新服务器迁移部署 / 环境重建 / 性能采集前的算子环境准备
 
 ## 1. 环境要求
@@ -27,7 +27,7 @@
 | `quant_batch_matmul_v4_scale_ab_mx_blaze.h` | **scaleAB 核心**，scale-NZ 的 ZZ/NN layout 分支在此 |
 | `quant_batch_matmul_v4_te_compat.h` | `asc::te` ↔ `AscendC::Te` API 兼容映射 |
 | `quant_batch_matmul_v4_tiling_data_apt.h` | SWAT tiling data 结构 |
-| `quant_batch_matmul_v4_tiling_key.h` | tiling key 定义（**bit13 = SCALE_NZ**） |
+| `quant_batch_matmul_v4_tiling_key.h` | tiling key 定义（**bit13 = SCALEA_NZ、bit14 = SCALEB_NZ**） |
 | `quant_batch_matmul_v4_vf.h` | VF 辅助 |
 | `tool.h` | 工具函数 |
 
@@ -81,18 +81,20 @@ python3 -m ttk kernel -i $CSV   # 单 case 过滤见 ttk README
 | `scaleAB_e4m3_e4m3_quant_nz_20250416` | 回归（scale ND + weight NZ） | PASS |
 | `scaleAB_e4m3_e4m3_quant_nd_400_448_448` | 回归（全 ND） | PASS |
 
+混合布局（scaleA ND + scaleB NZ）同样支持，正确性由受控重放逐位一致验证。
+
 **验收基线**（2026-09-16 实测）：三 case 全 PASS；受控输入下 scaleNZ 与 scaleND 输出**逐位一致**（md5 相同 `00ee9b17…`）。完整审查报告见 `docs/REVIEW.md`。
 
 ## 5. 设计速查
 
-- 模板：`RunScaleAbMxBlazeSwat<IS_WEIGHT_NZ, IS_SCALE_NZ>`；block mmad 与 tensor API 零改动
-- layout：`IS_SCALE_NZ` → scaleA=`ZZLayoutPtn`、scaleB=`NNLayoutPtn`（`FrameLayoutFormat<..., Int<SCALE_C0=2>>`）；非 NZ 保持原 ScaleAND / ScaleBDN
+- 模板：`RunScaleAbMxBlazeSwat<IS_WEIGHT_NZ, IS_SCALEA_NZ, IS_SCALEB_NZ>`；block mmad 与 tensor API 零改动
+- layout：`IS_SCALEA_NZ` → scaleA=`ZZLayoutPtn`、`IS_SCALEB_NZ` → scaleB=`NNLayoutPtn`（`FrameLayoutFormat<..., Int<SCALE_C0=2>>`）；非 NZ 保持原 ScaleAND / ScaleBDN；双 bit 独立、支持混合
 - GM 物理排布（host / golden 生成 NZ scale 数据按此）：
   - scaleB NZ：`[n/16][scaleK/2][16][2]`，总长 `scaleKLen × Align16(n)`
   - scaleA NZ：`[m/16][scaleK/2][16][2]`，总长 `Align16(m) × scaleKLen`
   - `scaleKLen = CeilDiv(k, 64) × 2`（恒偶，满足 NN 的 `static_assert(c0Ele==2)`）
   - CSV storage shape：scaleA `(ceil(m/16), scaleKLen/2, 16, 2)`、scaleB `(ceil(n/16), scaleKLen/2, 16, 2)`；尾块 padding 必须分配（建议 0）
-- tiling key：`SCALE_NZ` 占 bit13（`QBMMV4_IS_SCALE_NZ=1`），host 由 x1Scale/x2Scale storage format 推导；scaleNZ case 实际 key = 8465
+- tiling key：`SCALEA_NZ` 占 bit13 / `SCALEB_NZ` 占 bit14，host 分别由 x1Scale/x2Scale storage format 推导；key 示例：双 ND = 273、混合（scaleA ND + scaleB NZ）= 16657、双 NZ = 24849
 - asc_lock 修复：scale_ab 头中 blaze include 之前 `#include "c_api/sync/sync.h"`
 
 ## 6. 注意事项

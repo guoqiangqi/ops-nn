@@ -18,12 +18,16 @@
  * specialization for MatmulWithScaleMx + SWAT scheduler in the installed blaze).
  * AIV cores have no prologue work in the scaleAB scenario and return directly.
  *
- * IS_SCALE_NZ: scaleA/scaleB are pre-staged in GM with the NZ layout
- *              (scaleA: ZZLayoutPtn, scaleB: NNLayoutPtn), so the GM->L1 scale
- *              copies hit the point-to-point ZZ->ZZ / NN->NN routing paths
- *              (see tensor_api/arch/cube/gm_to_l1/routing.h). The L1 side of
- *              BlockMmad<MatmulWithScaleMx> already expects scaleA=ZZ / scaleB=NN
- *              (CopyScalesInL1), so neither block mmad nor tensor API changes.
+ * IS_SCALEA_NZ / IS_SCALEB_NZ: two independent bits controlling the GM
+ *              layout of scaleA / scaleB respectively (mixed layouts are
+ *              supported, e.g. scaleA=ND + scaleB=NZ). When a bit is set,
+ *              the corresponding scale is pre-staged in GM with the NZ
+ *              layout (scaleA: ZZLayoutPtn, scaleB: NNLayoutPtn), so the
+ *              GM->L1 scale copies hit the point-to-point ZZ->ZZ / NN->NN
+ *              routing paths (see tensor_api/arch/cube/gm_to_l1/routing.h).
+ *              The L1 side of BlockMmad<MatmulWithScaleMx> already expects
+ *              scaleA=ZZ / scaleB=NN (CopyScalesInL1), so neither block mmad
+ *              nor tensor API changes.
  */
 
 #pragma once
@@ -45,7 +49,7 @@
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 
-template <bool IS_WEIGHT_NZ, bool IS_SCALE_NZ>
+template <bool IS_WEIGHT_NZ, bool IS_SCALEA_NZ, bool IS_SCALEB_NZ>
 __aicore__ inline void RunScaleAbMxBlazeSwat(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale, GM_ADDR y,
     const qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData)
@@ -80,7 +84,7 @@ __aicore__ inline void RunScaleAbMxBlazeSwat(
         AscendC::Te::FrameLayoutFormat<LayoutC, AscendC::Std::Int<AscendC::Te::C0_ELEMENT<CType>>>;
     using LayoutScaleAFromPolicy = typename BlockMmad::DispatchPolicy::LayoutScaleA;
     using MakeLayoutScaleA = AscendC::Std::conditional_t<
-        IS_SCALE_NZ,
+        IS_SCALEA_NZ,
         AscendC::Te::FrameLayoutFormat<AscendC::Te::ZZLayoutPtn, AscendC::Std::Int<Blaze::Gemm::SCALE_C0>>,
         AscendC::Std::conditional_t<
             AscendC::Std::is_same_v<LayoutScaleAFromPolicy, Blaze::Gemm::AutoScaleBLayout>,
@@ -91,7 +95,7 @@ __aicore__ inline void RunScaleAbMxBlazeSwat(
             LayoutScaleAFromPolicy>>;
     using LayoutScaleBFromPolicy = typename BlockMmad::DispatchPolicy::LayoutScaleB;
     using MakeLayoutScaleB = AscendC::Std::conditional_t<
-        IS_SCALE_NZ,
+        IS_SCALEB_NZ,
         AscendC::Te::FrameLayoutFormat<AscendC::Te::NNLayoutPtn, AscendC::Std::Int<Blaze::Gemm::SCALE_C0>>,
         AscendC::Std::conditional_t<
             AscendC::Std::is_same_v<LayoutScaleBFromPolicy, Blaze::Gemm::AutoScaleBLayout>,
@@ -176,7 +180,7 @@ __aicore__ inline void RunScaleAbMxBlazeSwat(
     }
 }
 
-template <bool IS_WEIGHT_NZ, bool IS_SCALE_NZ>
+template <bool IS_WEIGHT_NZ, bool IS_SCALEA_NZ, bool IS_SCALEB_NZ>
 __aicore__ inline void InvokeScaleAbMxBlazeSwat(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, [[maybe_unused]] GM_ADDR y_scale,
     [[maybe_unused]] GM_ADDR x1_offset, [[maybe_unused]] GM_ADDR x2_offset, [[maybe_unused]] GM_ADDR y_offset,
@@ -184,7 +188,7 @@ __aicore__ inline void InvokeScaleAbMxBlazeSwat(
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData, tilingDataIn, tiling);
-    RunScaleAbMxBlazeSwat<IS_WEIGHT_NZ, IS_SCALE_NZ>(x1, x2, bias, x1_scale, x2_scale, y, tilingDataIn);
+    RunScaleAbMxBlazeSwat<IS_WEIGHT_NZ, IS_SCALEA_NZ, IS_SCALEB_NZ>(x1, x2, bias, x1_scale, x2_scale, y, tilingDataIn);
 }
 
 } // namespace Arch35
