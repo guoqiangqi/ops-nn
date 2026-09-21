@@ -11,8 +11,8 @@ from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axi
 ```python
 swiglu_group_dual_quant_backward(
     grad_y, x, *, weight=None, y_origin=None, group_index=None,
-    clamp_limit=-1.0, dim=-1, alpha=1.702, bias=1.0,
-    interleaved=False, quant_mode=1, dst_type=36, block_size=32,
+    clamp_limit=-1.0, alpha=1.0, bias=0.0,
+    quant_mode=1, dst_type=36,
 )
 ```
 
@@ -23,4 +23,4 @@ swiglu_group_dual_quant_backward(
 
 MX 输出中，`y1/y2` 为 `[T, 2H]`，`mxscale1` 为 `[T, ceil(2H/64), 2]`；传入 `G` 个分组端点时，`mxscale2` 为 `[floor(T/64)+G, 2H, 2]`，组间 padding 不参与精度比较。
 
-当前支持 Ascend950、FP16/BF16 输入、`dim=-1`、`interleaved=False`、CuBLAS scale 算法、block size 32，以及 FP8 E4M3FN（`dst_type=36`）和 E5M2（`dst_type=35`）。`weight` 必须为 FP32、shape 为 `grad_y.shape[:-1] + [1]`，并与 `y_origin` 同时传入。
+- 当前支持 Ascend950、二维 [T, 2H] 的 FP16/BF16 输入、CuBLAS scale 算法、block size 32，以及 FP8 E4M3FN (dst_type=36) 和 E5M2 (dst_type=35)。不提供 dim、interleaved 或 block_size 参数。weight 支持 FP16/BF16/FP32，shape 为 [T]，并与 y_origin 同时传入。

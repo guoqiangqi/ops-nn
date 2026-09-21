@@ -166,7 +166,7 @@ public:
 
         OpAICoreConfig config;
         config.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
+            .DynamicRankSupportFlag(false)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_backward_group_quant_with_dual_axis");
         this->AICore().AddConfig("ascend950", config);
