@@ -135,10 +135,7 @@ void RunCase(const TilingCase& tc)
     }
 }
 
-TEST(SwigluGroupQuantWithDualAxisTiling, NonGroup)
-{
-    RunCase(TilingCase{});
-}
+TEST(SwigluGroupQuantWithDualAxisTiling, NonGroup) { RunCase(TilingCase{}); }
 
 TEST(SwigluGroupQuantWithDualAxisTiling, GroupWeightOrigin)
 {

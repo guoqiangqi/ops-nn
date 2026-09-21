@@ -13,19 +13,25 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_swiglu_group_quant_with_dual_axis.h"
 
-#define CHECK_RET(cond, action) do { if (!(cond)) { action; } } while (0)
+#define CHECK_RET(cond, action) \
+    do {                        \
+        if (!(cond)) {          \
+            action;             \
+        }                       \
+    } while (0)
 
 namespace {
 int64_t Numel(const std::vector<int64_t>& shape)
 {
     int64_t size = 1;
-    for (int64_t dim : shape) size *= dim;
+    for (int64_t dim : shape)
+        size *= dim;
     return size;
 }
 
 template <typename T>
-int CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, aclDataType dtype,
-                 void** device, aclTensor** tensor)
+int CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, aclDataType dtype, void** device,
+                 aclTensor** tensor)
 {
     const size_t bytes = host.size() * sizeof(T);
     auto ret = aclrtMalloc(device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -36,8 +42,8 @@ int CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, 
     for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
         strides[i] = strides[i + 1] * shape[i + 1];
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, ACL_FORMAT_ND,
-                              shape.data(), shape.size(), *device);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                              shape.size(), *device);
     return *tensor == nullptr ? ACL_ERROR_INVALID_PARAM : ACL_SUCCESS;
 }
 } // namespace
@@ -72,9 +78,9 @@ int main()
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    auto ret = aclnnSwigluGroupQuantWithDualAxisGetWorkspaceSize(
-        x, nullptr, nullptr, ACL_FLOAT8_E4M3FN, 1, 7.0, true, 1.702, 1.0,
-        y1, s1, y2, s2, origin, &workspaceSize, &executor);
+    auto ret = aclnnSwigluGroupQuantWithDualAxisGetWorkspaceSize(x, nullptr, nullptr, ACL_FLOAT8_E4M3FN, 1, 7.0, true,
+                                                                 1.702, 1.0, y1, s1, y2, s2, origin, &workspaceSize,
+                                                                 &executor);
     CHECK_RET(ret == ACL_SUCCESS, return 1);
     void* workspace = nullptr;
     if (workspaceSize > 0) {
@@ -84,11 +90,23 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return 1);
     CHECK_RET(aclrtSynchronizeStream(stream) == ACL_SUCCESS, return 1);
 
-    if (workspace != nullptr) aclrtFree(workspace);
-    aclDestroyTensor(x); aclDestroyTensor(y1); aclDestroyTensor(s1); aclDestroyTensor(y2); aclDestroyTensor(s2);
+    if (workspace != nullptr)
+        aclrtFree(workspace);
+    aclDestroyTensor(x);
+    aclDestroyTensor(y1);
+    aclDestroyTensor(s1);
+    aclDestroyTensor(y2);
+    aclDestroyTensor(s2);
     aclDestroyTensor(origin);
-    aclrtFree(xAddr); aclrtFree(y1Addr); aclrtFree(s1Addr); aclrtFree(y2Addr); aclrtFree(s2Addr); aclrtFree(originAddr);
-    aclrtDestroyStream(stream); aclrtResetDevice(deviceId); aclFinalize();
+    aclrtFree(xAddr);
+    aclrtFree(y1Addr);
+    aclrtFree(s1Addr);
+    aclrtFree(y2Addr);
+    aclrtFree(s2Addr);
+    aclrtFree(originAddr);
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
     std::cout << "aclnnSwigluGroupQuantWithDualAxis example succeeded" << std::endl;
     return 0;
 }

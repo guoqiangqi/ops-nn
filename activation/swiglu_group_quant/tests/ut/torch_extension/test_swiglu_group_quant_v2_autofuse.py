@@ -39,7 +39,9 @@ def test_one_torch_schema_exposes_optional_v2_arguments():
         (291, torch.float8_e5m2, 128),
     ],
 )
-def test_quant_mode_five_meta_supports_fp8_output_types(dst_type, expected_dtype, expected_last):
+def test_quant_mode_five_meta_supports_fp8_output_types(
+    dst_type, expected_dtype, expected_last
+):
     _load_package()
     x = torch.empty((3, 256), dtype=torch.bfloat16, device="meta")
     y, scale, origin = torch.ops.cann_ops_nn.swiglu_group_quant.default(
@@ -122,15 +124,21 @@ def test_quant_mode_five_aot_eager_fullgraph_uses_meta_contract(output_origin):
     _load_package()
     compiled = torch.compile(
         lambda x: torch.ops.cann_ops_nn.swiglu_group_quant.default(
-            x, dst_type=292, quant_mode=5, round_scale=True,
-            output_origin=output_origin, alpha=1.702
+            x,
+            dst_type=292,
+            quant_mode=5,
+            round_scale=True,
+            output_origin=output_origin,
+            alpha=1.702,
         ),
         backend="aot_eager",
         fullgraph=True,
     )
     outputs = compiled(torch.empty((6, 256), dtype=torch.float16, device="meta"))
     assert [tuple(value.shape) for value in outputs] == [
-        (6, 128), (6, 2, 2), (6, 128) if output_origin else (0,)
+        (6, 128),
+        (6, 2, 2),
+        (6, 128) if output_origin else (0,),
     ]
 
 
@@ -146,6 +154,8 @@ def test_quant_mode_five_meta_rejects_rank_three():
 def test_legacy_mode_keeps_rank_three_contract():
     _load_package()
     x = torch.empty((2, 3, 256), dtype=torch.float16, device="meta")
-    y, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, dst_type=292, quant_mode=0)
+    y, scale, _ = torch.ops.cann_ops_nn.swiglu_group_quant.default(
+        x, dst_type=292, quant_mode=0
+    )
     assert tuple(y.shape) == (2, 3, 128)
     assert tuple(scale.shape) == (2, 3, 1)

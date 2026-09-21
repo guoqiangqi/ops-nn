@@ -121,7 +121,9 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             alpha=1.0,
             bias=0.0,
         ):
-            quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
+            quant_mode_resolved = (
+                BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
+            )
             use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
             if use_v2 and x.dim() != 2:
                 raise RuntimeError("x must be a 2D tensor when quant_mode=5")
@@ -130,7 +132,11 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
                     "alpha/bias only support quant_mode=5, got "
                     + str(quant_mode_resolved)
                 )
-            if not use_v2 and weight is not None and weight.dtype in (torch.float16, torch.bfloat16):
+            if (
+                not use_v2
+                and weight is not None
+                and weight.dtype in (torch.float16, torch.bfloat16)
+            ):
                 raise RuntimeError(
                     "float16/bfloat16 weight only supports quant_mode=5, got "
                     + str(quant_mode_resolved)
@@ -175,7 +181,9 @@ def _swiglu_group_quant_npu(
     quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
     use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
     if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
-        raise RuntimeError("SwigluGroupQuant ACLNN V2 is forward-only and does not support autograd")
+        raise RuntimeError(
+            "SwigluGroupQuant ACLNN V2 is forward-only and does not support autograd"
+        )
     outputs = builder.load().swiglu_group_quant(
         x,
         weight,
@@ -214,9 +222,19 @@ def swiglu_group_quant(
     bias=0.0,
 ):
     return torch.ops.cann_ops_nn.swiglu_group_quant.default(
-        x, weight, group_index, scale, dst_type=dst_type, quant_mode=quant_mode,
-        block_size=block_size, round_scale=round_scale, clamp_limit=clamp_limit,
-        dst_type_max=dst_type_max, output_origin=output_origin, alpha=alpha, bias=bias,
+        x,
+        weight,
+        group_index,
+        scale,
+        dst_type=dst_type,
+        quant_mode=quant_mode,
+        block_size=block_size,
+        round_scale=round_scale,
+        clamp_limit=clamp_limit,
+        dst_type_max=dst_type_max,
+        output_origin=output_origin,
+        alpha=alpha,
+        bias=bias,
     )
 
 

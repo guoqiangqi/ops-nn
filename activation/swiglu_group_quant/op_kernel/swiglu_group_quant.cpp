@@ -33,16 +33,15 @@ using namespace AscendC;
 
 template <typename T0, typename T1, typename T2, bool outputOrigin>
 __aicore__ inline void RunMxQuant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
-                                  GM_ADDR yOrigin, GM_ADDR userWs,
-                                  const SwigluGroupQuantTilingData* tilingData, TPipe* pipe)
+                                  GM_ADDR yOrigin, GM_ADDR userWs, const SwigluGroupQuantTilingData* tilingData,
+                                  TPipe* pipe)
 {
     SwigluGroupQuant::SwigluMxQuantPerf<T0, T1, T2, outputOrigin> op;
     op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, tilingData, pipe);
     op.Process();
 }
 
-__aicore__ inline SwigluGroupQuantMxTilingData MakeMxQuantV2Tiling(
-    const SwigluGroupQuantV2TilingData& tilingData)
+__aicore__ inline SwigluGroupQuantMxTilingData MakeMxQuantV2Tiling(const SwigluGroupQuantV2TilingData& tilingData)
 {
     SwigluGroupQuantMxTilingData sharedTiling = {};
     sharedTiling.usedCoreNum = tilingData.usedCoreNum;
@@ -56,37 +55,35 @@ __aicore__ inline SwigluGroupQuantMxTilingData MakeMxQuantV2Tiling(
 }
 
 template <typename xDtype, typename yDtype, uint64_t mode, bool hasAttrs, bool hasClamp>
-__aicore__ inline void RunMxQuantV2Shared(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
-                                          GM_ADDR yScale, GM_ADDR yOrigin,
-                                          SwigluGroupQuantMxTilingData* sharedTiling,
+__aicore__ inline void RunMxQuantV2Shared(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
+                                          GM_ADDR yOrigin, SwigluGroupQuantMxTilingData* sharedTiling,
                                           const SwigluGroupQuantV2TilingData& tilingData, TPipe* pipe)
 {
-    SwigluGroupQuantMx::SwigluGroupQuantMxKernel<
-        xDtype, yDtype, mode, AscendC::RoundMode::CAST_RINT, TPL_SCALE_ALG_1, TPL_NO_GROUP_INDEX,
-        hasAttrs, hasClamp, SwigluGroupQuantMx::SingleAxisPolicy>
-        op(sharedTiling, pipe, tilingData.clampLimit, tilingData.alpha, tilingData.bias,
-           tilingData.flags, tilingData.weightType);
+    SwigluGroupQuantMx::SwigluGroupQuantMxKernel<xDtype, yDtype, mode, AscendC::RoundMode::CAST_RINT, TPL_SCALE_ALG_1,
+                                                 TPL_NO_GROUP_INDEX, hasAttrs, hasClamp,
+                                                 SwigluGroupQuantMx::SingleAxisPolicy>
+        op(sharedTiling, pipe, tilingData.clampLimit, tilingData.alpha, tilingData.bias, tilingData.flags,
+           tilingData.weightType);
     op.Init(x, weight, groupIndex, y, yScale, nullptr, nullptr, yOrigin);
     op.Process();
 }
 
 template <typename xDtype, typename yDtype, uint64_t mode>
-__aicore__ inline void DispatchMxQuantV2Shared(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
-                                               GM_ADDR yScale, GM_ADDR yOrigin,
-                                               SwigluGroupQuantMxTilingData* sharedTiling,
+__aicore__ inline void DispatchMxQuantV2Shared(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
+                                               GM_ADDR yOrigin, SwigluGroupQuantMxTilingData* sharedTiling,
                                                const SwigluGroupQuantV2TilingData& tilingData, TPipe* pipe)
 {
     const bool hasClamp = (tilingData.flags & (1U << 2)) != 0;
     const bool hasAttrs = hasClamp || tilingData.alpha != 1.0F || tilingData.bias != 0.0F;
     if (!hasAttrs) {
-        RunMxQuantV2Shared<xDtype, yDtype, mode, false, false>(x, weight, groupIndex, y, yScale, yOrigin,
-                                                               sharedTiling, tilingData, pipe);
+        RunMxQuantV2Shared<xDtype, yDtype, mode, false, false>(x, weight, groupIndex, y, yScale, yOrigin, sharedTiling,
+                                                               tilingData, pipe);
     } else if (hasClamp) {
-        RunMxQuantV2Shared<xDtype, yDtype, mode, true, true>(x, weight, groupIndex, y, yScale, yOrigin,
-                                                             sharedTiling, tilingData, pipe);
+        RunMxQuantV2Shared<xDtype, yDtype, mode, true, true>(x, weight, groupIndex, y, yScale, yOrigin, sharedTiling,
+                                                             tilingData, pipe);
     } else {
-        RunMxQuantV2Shared<xDtype, yDtype, mode, true, false>(x, weight, groupIndex, y, yScale, yOrigin,
-                                                              sharedTiling, tilingData, pipe);
+        RunMxQuantV2Shared<xDtype, yDtype, mode, true, false>(x, weight, groupIndex, y, yScale, yOrigin, sharedTiling,
+                                                              tilingData, pipe);
     }
 }
 
@@ -135,11 +132,11 @@ extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weig
     } else if (TILING_KEY_IS(MX_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         RunMxQuant<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false>(x, weight, groupIndex, y, yScale, yOrigin, userWs,
-                                                          &tilingData, &pipe);
+                                                           &tilingData, &pipe);
     } else if (TILING_KEY_IS(MX_QUANT_YORIGIN_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         RunMxQuant<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, true>(x, weight, groupIndex, y, yScale, yOrigin, userWs,
-                                                         &tilingData, &pipe);
+                                                          &tilingData, &pipe);
     } else if (TILING_KEY_IS(MXFP4_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluMxFp4QuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;

@@ -29,7 +29,9 @@ def _geometry(x):
         raise RuntimeError("x must be a 2D tensor")
     for size in x.shape:
         torch._check(size > 0, lambda: "x dimensions must be positive")
-    torch._check(x.shape[-1] % 64 == 0, lambda: "x split dimension must be divisible by 64")
+    torch._check(
+        x.shape[-1] % 64 == 0, lambda: "x split dimension must be divisible by 64"
+    )
     rows = math.prod(x.shape[:-1])
     cols = x.shape[-1] // 2
     torch._check(cols >= 32, lambda: "H must be at least 32")
@@ -44,7 +46,9 @@ def _output_dtype(dst_type):
     raise RuntimeError("dst_type must select FLOAT8_E5M2 or FLOAT8_E4M3FN")
 
 
-def _validate_static(x, weight, group_index, dst_type, quant_mode, clamp_limit, alpha, bias):
+def _validate_static(
+    x, weight, group_index, dst_type, quant_mode, clamp_limit, alpha, bias
+):
     if x.dtype not in (torch.float16, torch.bfloat16):
         raise RuntimeError("x must be float16 or bfloat16")
     if quant_mode != MX_QUANT_MODE:
@@ -61,7 +65,9 @@ def _validate_static(x, weight, group_index, dst_type, quant_mode, clamp_limit, 
             raise RuntimeError("weight must be float16, bfloat16 or float32")
         torch._check(weight.numel() == rows, lambda: "weight must have T elements")
     if group_index is not None and (
-        group_index.dtype != torch.int64 or group_index.dim() != 1 or group_index.numel() == 0
+        group_index.dtype != torch.int64
+        or group_index.dim() != 1
+        or group_index.numel() == 0
     ):
         raise RuntimeError("group_index must be a non-empty int64 vector")
     if weight is not None and group_index is None:
@@ -86,7 +92,9 @@ def _output_shapes(rows, cols, groups, has_group, output_origin, x_shape=None):
 
 def _check_forward_only(x, weight):
     if x.requires_grad or (weight is not None and weight.requires_grad):
-        raise RuntimeError("swiglu_group_quant_with_dual_axis is forward-only and does not support autograd")
+        raise RuntimeError(
+            "swiglu_group_quant_with_dual_axis is forward-only and does not support autograd"
+        )
 
 
 class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
@@ -106,16 +114,28 @@ class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
         def swiglu_group_quant_with_dual_axis_meta(
-            x, weight=None, group_index=None, *, dst_type=FLOAT8_E4M3FN, quant_mode=MX_QUANT_MODE,
-            clamp_limit=-1.0, output_origin=False, alpha=1.0, bias=0.0
+            x,
+            weight=None,
+            group_index=None,
+            *,
+            dst_type=FLOAT8_E4M3FN,
+            quant_mode=MX_QUANT_MODE,
+            clamp_limit=-1.0,
+            output_origin=False,
+            alpha=1.0,
+            bias=0.0,
         ):
             rows, cols, output_dtype = _validate_static(
                 x, weight, group_index, dst_type, quant_mode, clamp_limit, alpha, bias
             )
             _check_forward_only(x, weight)
             shapes = _output_shapes(
-                rows, cols, group_index.numel() if group_index is not None else 1,
-                group_index is not None, output_origin, x.shape
+                rows,
+                cols,
+                group_index.numel() if group_index is not None else 1,
+                group_index is not None,
+                output_origin,
+                x.shape,
             )
             return (
                 x.new_empty(shapes[0], dtype=output_dtype),
@@ -132,23 +152,54 @@ builder._ensure_initialized()
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
 def _swiglu_group_quant_with_dual_axis_npu(
-    x, weight=None, group_index=None, *, dst_type=FLOAT8_E4M3FN, quant_mode=MX_QUANT_MODE,
-    clamp_limit=-1.0, output_origin=False, alpha=1.0, bias=0.0
+    x,
+    weight=None,
+    group_index=None,
+    *,
+    dst_type=FLOAT8_E4M3FN,
+    quant_mode=MX_QUANT_MODE,
+    clamp_limit=-1.0,
+    output_origin=False,
+    alpha=1.0,
+    bias=0.0,
 ):
     _check_forward_only(x, weight)
     outputs = builder.load().swiglu_group_quant_with_dual_axis(
-        x, weight, group_index, dst_type, quant_mode, clamp_limit, output_origin, alpha, bias
+        x,
+        weight,
+        group_index,
+        dst_type,
+        quant_mode,
+        clamp_limit,
+        output_origin,
+        alpha,
+        bias,
     )
     return tuple(output.detach() for output in outputs)
 
 
 def swiglu_group_quant_with_dual_axis(
-    x, weight=None, group_index=None, *, dst_type=FLOAT8_E4M3FN, quant_mode=MX_QUANT_MODE,
-    clamp_limit=-1.0, output_origin=False, alpha=1.0, bias=0.0
+    x,
+    weight=None,
+    group_index=None,
+    *,
+    dst_type=FLOAT8_E4M3FN,
+    quant_mode=MX_QUANT_MODE,
+    clamp_limit=-1.0,
+    output_origin=False,
+    alpha=1.0,
+    bias=0.0,
 ):
     """Fused Clipped-SwiGLU followed by two-axis MX quantization."""
     _check_forward_only(x, weight)
     return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default(
-        x, weight, group_index, dst_type=dst_type, quant_mode=quant_mode,
-        clamp_limit=clamp_limit, output_origin=output_origin, alpha=alpha, bias=bias
+        x,
+        weight,
+        group_index,
+        dst_type=dst_type,
+        quant_mode=quant_mode,
+        clamp_limit=clamp_limit,
+        output_origin=output_origin,
+        alpha=alpha,
+        bias=bias,
     )
