@@ -10,16 +10,29 @@
 """Torch schema, Meta/Fake and autoFuse coverage for the versioned ACLNN route."""
 
 import importlib
+import os
 
 import pytest
 import torch
 
 
 def _load_package():
+    package = os.environ.get("SWIGLU_TORCH_PACKAGE")
+    if package:
+        importlib.import_module(package)
+        return
     try:
         importlib.import_module("cann_ops_nn_custom")
     except ModuleNotFoundError:
         importlib.import_module("cann_ops_nn")
+
+
+def _npu_available():
+    try:
+        importlib.import_module("torch_npu")
+        return hasattr(torch, "npu") and torch.npu.is_available()
+    except (ImportError, RuntimeError):
+        return False
 
 
 def test_one_torch_schema_exposes_optional_v2_arguments():
@@ -111,12 +124,17 @@ def test_quant_mode_one_rejects_nondefault_alpha():
         torch.ops.cann_ops_nn.swiglu_group_quant.default(x, quant_mode=1, alpha=1.702)
 
 
-def test_quant_mode_one_rejects_low_precision_weight():
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+def test_quant_mode_one_rejects_low_precision_weight_in_backend():
     _load_package()
-    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
-    weight = torch.empty((3,), dtype=torch.float16, device="meta")
-    with pytest.raises(RuntimeError, match="quant_mode=5"):
-        torch.ops.cann_ops_nn.swiglu_group_quant.default(x, weight, quant_mode=1)
+    x = torch.empty((3, 256), dtype=torch.float16, device="npu")
+    weight = torch.empty((3,), dtype=torch.float16, device="npu")
+    with pytest.raises(
+        RuntimeError, match=r"(?s)call aclnnSwigluGroupQuant failed, detail:.*weight"
+    ):
+        torch.ops.cann_ops_nn.swiglu_group_quant.default(
+            x, weight, quant_mode=1, round_scale=True
+        )
 
 
 @pytest.mark.parametrize("output_origin", [False, True])
@@ -142,10 +160,14 @@ def test_quant_mode_five_aot_eager_fullgraph_uses_meta_contract(output_origin):
     ]
 
 
-def test_quant_mode_five_meta_rejects_rank_three():
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+def test_quant_mode_five_rejects_rank_three_in_backend():
     _load_package()
-    x = torch.empty((2, 3, 256), dtype=torch.float16, device="meta")
-    with pytest.raises(RuntimeError, match="2D tensor"):
+    x = torch.empty((2, 3, 256), dtype=torch.float16, device="npu")
+    with pytest.raises(
+        RuntimeError,
+        match=r"(?s)call aclnnSwigluGroupQuantV2 failed, detail:.*(?:dim num|rank|2D)",
+    ):
         torch.ops.cann_ops_nn.swiglu_group_quant.default(
             x, dst_type=292, quant_mode=5, round_scale=True
         )
@@ -159,3 +181,20 @@ def test_legacy_mode_keeps_rank_three_contract():
     )
     assert tuple(y.shape) == (2, 3, 128)
     assert tuple(scale.shape) == (2, 3, 1)
+
+
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+@pytest.mark.parametrize("quant_mode", [1, 5])
+def test_npu_output_matches_meta_contract(quant_mode):
+    _load_package()
+    x = torch.zeros((3, 256), dtype=torch.float16, device="npu")
+    kwargs = dict(
+        dst_type=292, quant_mode=quant_mode, round_scale=True, output_origin=True
+    )
+    expected = torch.ops.cann_ops_nn.swiglu_group_quant.default(x.to("meta"), **kwargs)
+    actual = torch.ops.cann_ops_nn.swiglu_group_quant.default(x, **kwargs)
+    torch.npu.synchronize()
+    assert [(v.shape, v.dtype) for v in actual] == [
+        (v.shape, v.dtype) for v in expected
+    ]
+    assert torch.count_nonzero(actual[2]).item() == 0

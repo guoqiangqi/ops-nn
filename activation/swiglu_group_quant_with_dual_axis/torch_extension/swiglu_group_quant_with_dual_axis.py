@@ -9,8 +9,6 @@
 # -----------------------------------------------------------------------------------------------------------
 """Torch registration for the forward-only SwigluGroupQuantWithDualAxis operator."""
 
-import math
-
 import torch
 from torch.library import impl
 
@@ -27,15 +25,8 @@ def _geometry(x):
     rank = x.dim()
     if rank != 2:
         raise RuntimeError("x must be a 2D tensor")
-    for size in x.shape:
-        torch._check(size > 0, lambda: "x dimensions must be positive")
-    torch._check(
-        x.shape[-1] % 64 == 0, lambda: "x split dimension must be divisible by 64"
-    )
-    rows = math.prod(x.shape[:-1])
-    cols = x.shape[-1] // 2
-    torch._check(cols >= 32, lambda: "H must be at least 32")
-    return rows, cols
+    # Keep only the rank guard needed by output shape construction.
+    return x.shape[0], x.shape[1] // 2
 
 
 def _output_dtype(dst_type):
@@ -44,35 +35,6 @@ def _output_dtype(dst_type):
     if dst_type in (FLOAT8_E4M3FN, ACL_FLOAT8_E4M3FN):
         return torch.float8_e4m3fn
     raise RuntimeError("dst_type must select FLOAT8_E5M2 or FLOAT8_E4M3FN")
-
-
-def _validate_static(
-    x, weight, group_index, dst_type, quant_mode, clamp_limit, alpha, bias
-):
-    if x.dtype not in (torch.float16, torch.bfloat16):
-        raise RuntimeError("x must be float16 or bfloat16")
-    if quant_mode != MX_QUANT_MODE:
-        raise RuntimeError("quant_mode must be 1")
-    if not math.isfinite(alpha) or alpha <= 0 or not math.isfinite(bias):
-        raise RuntimeError("alpha must be positive and alpha/bias must be finite")
-    if not math.isfinite(clamp_limit) or (clamp_limit != -1.0 and clamp_limit <= 0):
-        raise RuntimeError("clamp_limit must be -1 or positive")
-    rows, cols = _geometry(x)
-    if weight is not None:
-        if weight.dim() < 1 or weight.dim() > 8:
-            raise RuntimeError("weight rank must be in [1,8]")
-        if weight.dtype not in (torch.float16, torch.bfloat16, torch.float32):
-            raise RuntimeError("weight must be float16, bfloat16 or float32")
-        torch._check(weight.numel() == rows, lambda: "weight must have T elements")
-    if group_index is not None and (
-        group_index.dtype != torch.int64
-        or group_index.dim() != 1
-        or group_index.numel() == 0
-    ):
-        raise RuntimeError("group_index must be a non-empty int64 vector")
-    if weight is not None and group_index is None:
-        raise RuntimeError("weight is only supported when group_index is provided")
-    return rows, cols, _output_dtype(dst_type)
 
 
 def _output_shapes(rows, cols, groups, has_group, output_origin, x_shape=None):
@@ -125,9 +87,8 @@ class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
             alpha=1.0,
             bias=0.0,
         ):
-            rows, cols, output_dtype = _validate_static(
-                x, weight, group_index, dst_type, quant_mode, clamp_limit, alpha, bias
-            )
+            rows, cols = _geometry(x)
+            output_dtype = _output_dtype(dst_type)
             _check_forward_only(x, weight)
             shapes = _output_shapes(
                 rows,

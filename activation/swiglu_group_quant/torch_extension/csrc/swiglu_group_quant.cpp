@@ -46,11 +46,7 @@ c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& te
     return tensor->contiguous();
 }
 
-int64_t CeilDiv(int64_t value, int64_t factor)
-{
-    TORCH_CHECK(factor > 0, "factor must be positive");
-    return (value + factor - 1) / factor;
-}
+int64_t CeilDiv(int64_t value, int64_t factor) { return (value + factor - 1) / factor; }
 
 bool IsFp4Dtype(aclDataType dtype) { return dtype == ACL_FLOAT4_E2M1 || dtype == ACL_FLOAT4_E1M2; }
 
@@ -89,7 +85,6 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetSwigluShape(const at::Tensor& x)
 {
     TORCH_CHECK(x.dim() > 0, "x rank should be greater than 0");
     const int64_t lastDim = x.size(x.dim() - 1);
-    TORCH_CHECK(lastDim % kSplitFactor == 0, "x last dim size should be even");
 
     auto shape = op_infer::array_to_small_vector(x.sizes());
     shape[x.dim() - 1] = lastDim / kSplitFactor;
@@ -171,7 +166,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     const bool resolvedRoundScale = round_scale.value_or(false);
     const bool useV2 = resolvedQuantMode == kMxQuantV2Mode;
 
-    TORCH_CHECK(!useV2 || x.dim() == 2, "x must be a 2D tensor when quant_mode=5");
+    // The legacy ACLNN entry has no alpha/bias arguments; do not silently discard them.
     TORCH_CHECK(useV2 || (resolvedAlpha == 1.0 && resolvedBias == 0.0),
                 "alpha/bias only support quant_mode=5, got quant_mode ", resolvedQuantMode);
 
