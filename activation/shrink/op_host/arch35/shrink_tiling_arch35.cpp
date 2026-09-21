@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -24,6 +24,8 @@
 #include "../../op_kernel/arch35/shrink_tiling_key.h"
 
 #include <cmath>
+#include <limits>
+#include <set>
 
 namespace optiling {
 
@@ -33,19 +35,27 @@ using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-// Double buffer switching threshold.
-// 1024 elements is the minimum threshold; fp16 1024 elems = 2KB, fp32 1024 elems = 4KB.
+// Double buffer switching threshold (elements), see DESIGN.md 4.2.
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+// spec.yaml: rank(input_x) in [0, 8].
+constexpr size_t MAX_RANK = 8;
+constexpr int64_t SIZE_2 = 2;
+constexpr int64_t SIZE_4 = 4;
+// Vector compare/select lanes are float: count * sizeof(float) must be 256B aligned.
+constexpr int64_t COMPUTE_ALIGN_BYTES = 256;
+constexpr int64_t COMPUTE_ALIGN_ELEMENTS = COMPUTE_ALIGN_BYTES / SIZE_4;
+// Compares bitmask: n/8 bytes per mask buffer, 32B aligned (also the minimum size).
+constexpr int64_t BITS_PER_BYTE = 8;
+constexpr int64_t MASK_ALIGN_BYTES = 32;
+// DESIGN.md 3.3.7 / 4.2: 48KB is reserved from the total UB before budgeting.
+constexpr int64_t UB_RESERVED_BYTES = 48 * 1024;
+// DataCopyPad byteLen is uint16_t.
+constexpr int64_t MAX_COPY_BYTES = 65535;
 
-static const gert::Shape g_vec_1_shape = {1};
-
-// 0-dim scalar tensors are treated as 1-dim with 1 element for Tiling.
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+static int64_t CalcMaskBytes(int64_t elementNum)
 {
-    if (in_shape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
+    int64_t bytes = (elementNum / BITS_PER_BYTE + MASK_ALIGN_BYTES - 1) / MASK_ALIGN_BYTES * MASK_ALIGN_BYTES;
+    return (bytes < MASK_ALIGN_BYTES) ? MASK_ALIGN_BYTES : bytes;
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
@@ -54,9 +64,33 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "Shrink requires at least one AIV core."), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "Shrink ubSize is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ValidateShape(gert::TilingContext* context, const gert::Shape& shape, const char* name,
+                                     int64_t& elementCount)
+{
+    const size_t rank = shape.GetDimNum();
+    OP_CHECK_IF(rank > MAX_RANK, OP_LOGE(context, "Shrink %s rank %zu exceeds 8.", name, rank),
+                return ge::GRAPH_FAILED);
+    elementCount = 1;
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t dim = shape.GetDim(i);
+        OP_CHECK_IF(dim < 0, OP_LOGE(context, "Shrink %s dimension %zu is negative.", name, i),
+                    return ge::GRAPH_FAILED);
+        if (dim == 0) {
+            elementCount = 0;
+            continue;
+        }
+        OP_CHECK_IF(elementCount > 0 && elementCount > std::numeric_limits<int64_t>::max() / dim,
+                    OP_LOGE(context, "Shrink %s element count overflows int64.", name), return ge::GRAPH_FAILED);
+        elementCount *= dim;
+    }
+    OP_CHECK_IF(shape.GetShapeSize() < 0 || shape.GetShapeSize() != elementCount,
+                OP_LOGE(context, "Shrink %s has an invalid shape size.", name), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -65,37 +99,47 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 {
     auto input = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input);
-    auto inputShape = EnsureNotScalar(input->GetStorageShape());
-
     auto output = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
-    auto outShape = EnsureNotScalar(output->GetStorageShape());
+    const auto& inputShape = input->GetStorageShape();
+    const auto& outShape = output->GetStorageShape();
 
-    OP_CHECK_IF(inputShape.GetShapeSize() != outShape.GetShapeSize(),
-                OP_LOGE(context, "Shrink: shape size mismatch: input=%ld, out=%ld", inputShape.GetShapeSize(),
-                        outShape.GetShapeSize()),
-                return ge::GRAPH_FAILED);
-
-    totalIdx = inputShape.GetShapeSize();
+    int64_t inputCount = 0;
+    int64_t outCount = 0;
+    OP_CHECK_IF(ValidateShape(context, inputShape, "input_x", inputCount) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to validate the Shrink input_x shape."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateShape(context, outShape, "output_y", outCount) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to validate the Shrink output_y shape."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShape != outShape,
+                OP_LOGE(context, "Shrink input_x and output_y must have identical shapes."), return ge::GRAPH_FAILED);
+    totalIdx = inputCount;
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
-    if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "Shrink: invalid dtype %d", static_cast<int>(dataType));
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
+                OP_LOGE(context, "Shrink does not support input_x dtype %d.", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != dataType,
+                OP_LOGE(context, "Shrink output_y dtype must be identical to input_x dtype."), return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* lambdPtr = attrs->GetAttrPointer<float>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, lambdPtr);
     lambd = *lambdPtr;
+    OP_CHECK_IF(!std::isfinite(lambd) || lambd < 0.0f,
+                OP_LOGE(context, "Shrink lambd must be finite and non-negative, but found to be [%f].", lambd),
+                return ge::GRAPH_FAILED);
 
     const float* biasPtr = attrs->GetAttrPointer<float>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, biasPtr);
     bias = *biasPtr;
+    OP_CHECK_IF(!std::isfinite(bias), OP_LOGE(context, "Shrink bias must be finite, but found to be [%f].", bias),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -108,75 +152,128 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static int64_t CalcUbFactor(int64_t totalIdx, ge::DataType dataType, uint64_t ubSize, int64_t ubBlockSize,
+// UB budget per ubFactor tile (DESIGN.md 3.3.7):
+//   2 * BUFFER_NUM * ubFactor * sizeof(T)   : input/output queues in native dtype
+//   + float compute buffers                 : fp16 needs 3 (cast/mid/calc), fp32 needs 1 (mid)
+//   + 2 * maskBytes(ubFactor)               : two Compares bitmasks, 1 bit per element each
+// must fit into ubSize - 48KB.
+static int64_t CalcUbFactor(int64_t maxBlockLength, ge::DataType dataType, int64_t ubSize, int64_t ubBlockSize,
                             uint64_t useDoubleBuffer)
 {
-    int64_t typeSize = (dataType == ge::DT_FLOAT16) ? 2 : 4;
-    int64_t computeAlignment = 256 / typeSize;
+    const int64_t typeSize = (dataType == ge::DT_FLOAT16) ? SIZE_2 : SIZE_4;
+    const int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
+    const int64_t queueBytesPerElem = 2 * numTQueBuffers * typeSize;
+    const int64_t computeBytesPerElem = (dataType == ge::DT_FLOAT16) ? 3 * SIZE_4 : SIZE_4;
+    const int64_t dataBytesPerElem = queueBytesPerElem + computeBytesPerElem;
 
-    constexpr int64_t UB_RESERVED_BYTES = 48 * 1024;
-    int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_BYTES;
-    if (availableUb <= 0) {
-        availableUb = static_cast<int64_t>(ubSize) / 2;
+    const int64_t availableUb = ubSize - UB_RESERVED_BYTES;
+    // Conservative bound counting both mask buffers: 2*align32(n/8) <= n/4 + 62 <= n + 64,
+    // so (dataBytesPerElem + 1) * n + 2 * MASK_ALIGN_BYTES <= availableUb is sufficient.
+    int64_t ubFactor = FloorDiv(availableUb - 2 * MASK_ALIGN_BYTES, dataBytesPerElem + 1);
+
+    const int64_t alignFactor = (ubBlockSize > COMPUTE_ALIGN_ELEMENTS) ? ubBlockSize : COMPUTE_ALIGN_ELEMENTS;
+    ubFactor = FloorAlign(ubFactor, alignFactor);
+
+    const int64_t maxDmaElements = FloorAlign(MAX_COPY_BYTES / typeSize, alignFactor);
+    if (ubFactor > maxDmaElements) {
+        ubFactor = maxDmaElements;
     }
-
-    int64_t numTQueBuffers = useDoubleBuffer ? 2 : 1;
-    int64_t bufferBytes = (2 * numTQueBuffers + 1) * typeSize;
-
-    int64_t rawUbFactor = FloorDiv(availableUb, bufferBytes);
-    int64_t alignFactor = (ubBlockSize > computeAlignment) ? ubBlockSize : computeAlignment;
-    int64_t ubFactorAligned = FloorAlign(rawUbFactor, alignFactor);
-
-    if (totalIdx < ubFactorAligned) {
-        ubFactorAligned = CeilDiv(totalIdx, alignFactor) * alignFactor;
+    if (maxBlockLength < ubFactor) {
+        ubFactor = CeilDiv(maxBlockLength, alignFactor) * alignFactor;
     }
-
-    constexpr int64_t MAX_COPY_BYTES = 65535;
-    int64_t maxElementsByType = MAX_COPY_BYTES / typeSize;
-    if (ubFactorAligned > maxElementsByType) {
-        ubFactorAligned = FloorAlign(maxElementsByType, alignFactor);
-    }
-    return ubFactorAligned;
+    return ubFactor;
 }
 
 static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
-    OP_LOGD(context->GetNodeName(), "Enter ShrinkTilingFunc");
+
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "Failed to get Shrink platform information."), return ge::GRAPH_FAILED);
 
-    int64_t totalIdx;
-    ge::DataType dataType;
-    float lambd;
-    float bias;
+    int64_t totalIdx = 0;
+    ge::DataType dataType = ge::DT_FLOAT;
+    float lambd = 0.0f;
+    float bias = 0.0f;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType, lambd, bias) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context, "Failed to get Shrink shape and attributes."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to set Shrink workspace."),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                OP_LOGE(context, "Shrink UB size exceeds int64."), return ge::GRAPH_FAILED);
+    const int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_BYTES;
+    OP_CHECK_IF(availableUb <= 2 * MASK_ALIGN_BYTES, OP_LOGE(context, "Shrink available UB size is too small."),
+                return ge::GRAPH_FAILED);
+
+    int64_t ubBlockSize = GetUbBlockSize(context);
+    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "Shrink UB block size must be positive."),
                 return ge::GRAPH_FAILED);
 
     ShrinkTilingData* tiling = context->GetTilingData<ShrinkTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ShrinkTilingData), 0, sizeof(ShrinkTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
+    const uint64_t bufferMode = (totalIdx > MIN_SPLIT_THRESHOLD) ? static_cast<uint64_t>(SHRINK_TPL_BUFFER_MODE_DOUBLE)
+                                                                 : static_cast<uint64_t>(SHRINK_TPL_BUFFER_MODE_SINGLE);
+
+    if (totalIdx == 0) {
+        // Empty tensor: one idle core, zero per-core elements, positive ubFactor keeps
+        // the tiling data valid; the kernel returns before touching any UB buffer.
+        tiling->totalNum = 0;
+        tiling->blockFactor = 0;
+        tiling->blockRemainder = 0;
+        tiling->ubFactor = COMPUTE_ALIGN_ELEMENTS;
+        tiling->lambd = lambd;
+        tiling->bias = bias;
+        OP_CHECK_IF(context->SetBlockDim(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "Failed to set Shrink block dim."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context->SetTilingKey(GET_TPL_TILING_KEY(SHRINK_TPL_BUFFER_MODE_SINGLE)) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "Failed to set Shrink tiling key."), return ge::GRAPH_FAILED);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // Balanced multi-core split: min(totalIdx, coreNum) cores, each handling
+    // blockFactor or blockFactor+1 elements (no tiny tail core).
+    const int64_t usedCoreNum = (totalIdx < coreNum) ? totalIdx : coreNum;
+    OP_CHECK_IF(usedCoreNum <= 0, OP_LOGE(context, "Shrink used core num must be positive."),
+                return ge::GRAPH_FAILED);
     tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilDiv(totalIdx, coreNum);
-    int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
-    tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd;
+    tiling->blockFactor = totalIdx / usedCoreNum;
+    tiling->blockRemainder = totalIdx % usedCoreNum;
+    tiling->lambd = lambd;
     tiling->bias = bias;
 
-    int64_t ubBlockSize = GetUbBlockSize(context);
-    uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
-    tiling->ubFactor = CalcUbFactor(totalIdx, dataType, ubSize, ubBlockSize, useDoubleBuffer);
+    const int64_t maxBlockLength = tiling->blockFactor + ((tiling->blockRemainder > 0) ? 1 : 0);
+    tiling->ubFactor = CalcUbFactor(maxBlockLength, dataType, static_cast<int64_t>(ubSize), ubBlockSize, bufferMode);
+    OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context, "Shrink cannot allocate a valid UB tile."),
+                return ge::GRAPH_FAILED);
+    // Exact budget assertion including both mask buffers (double-buffer total included).
+    const int64_t numTQueBuffers = bufferMode ? 2 : 1;
+    const int64_t queueBytes = 2 * numTQueBuffers * ((dataType == ge::DT_FLOAT16) ? SIZE_2 : SIZE_4);
+    const int64_t computeBytes = (dataType == ge::DT_FLOAT16) ? 3 * SIZE_4 : SIZE_4;
+    const int64_t totalUbBytes = (queueBytes + computeBytes) * tiling->ubFactor + 2 * CalcMaskBytes(tiling->ubFactor);
+    OP_CHECK_IF(totalUbBytes > availableUb,
+                OP_LOGE(context, "Shrink UB budget %lld bytes exceeds available %lld bytes.",
+                        static_cast<long long>(totalUbBytes), static_cast<long long>(availableUb)),
+                return ge::GRAPH_FAILED);
 
-    context->SetBlockDim(usedCoreNum);
+    OP_CHECK_IF(context->SetBlockDim(static_cast<uint32_t>(usedCoreNum)) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to set Shrink block dim."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->SetTilingKey(GET_TPL_TILING_KEY(bufferMode)) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "Failed to set Shrink tiling key."), return ge::GRAPH_FAILED);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    OP_LOGI(context,
+            "Shrink total=%lld cores=%lld quotient=%lld remainder=%lld tile=%lld dtype=%d bufferMode=%llu.",
+            static_cast<long long>(totalIdx), static_cast<long long>(usedCoreNum),
+            static_cast<long long>(tiling->blockFactor), static_cast<long long>(tiling->blockRemainder),
+            static_cast<long long>(tiling->ubFactor), static_cast<int>(dataType),
+            static_cast<unsigned long long>(bufferMode));
 
     return ge::GRAPH_SUCCESS;
 }

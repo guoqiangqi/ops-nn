@@ -27,26 +27,23 @@ namespace ops {
 
 static ge::graphStatus InferShape4Shrink(gert::InferShapeContext* context)
 {
-    const gert::Shape* inputShape = context->GetInputShape(0);
-    if (inputShape == nullptr) {
+    if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
-
-    // Propagate empty tensor: if input has 0 elements, output is also empty
-    if (inputShape->GetShapeSize() == 0) {
-        gert::Shape* outputShape = context->GetOutputShape(0);
-        if (outputShape == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
-        *outputShape = *inputShape;
-        return ge::GRAPH_SUCCESS;
+    const gert::Shape* inputShape = context->GetInputShape(0);
+    if (inputShape == nullptr) {
+        OP_LOGE("Shrink", "GetInputShape(0) returns nullptr");
+        return ge::GRAPH_FAILED;
     }
 
     gert::Shape* outputShape = context->GetOutputShape(0);
     if (outputShape == nullptr) {
+        OP_LOGE("Shrink", "GetOutputShape(0) returns nullptr");
         return ge::GRAPH_FAILED;
     }
 
+    // Propagate the input shape as-is: empty tensors (shape with a 0 dimension)
+    // and 0-dim scalars are both covered by the plain copy.
     *outputShape = *inputShape;
 
     OP_LOGI(context->GetNodeName(), "[InferShape] output shape=%s", Ops::Base::ToString(*outputShape).c_str());
