@@ -36,7 +36,7 @@ pair=0/1 对应同一 K64 区间的前/后 32 个 K 元素。此格式的 C0=2�
 
 ACLNN 在预处理前校验私有 scale，跳过对它的 ND 连续化处理。Tiling 使用 origin shape 判断量化模式，另行校验完整 storage shape，并将 scaleFormat 纳入 tiling cache。算子注册已有对应的 MXFP8/WeightNZ/ScaleNZ 组合，编译期 FORMAT_SCALE 区分 ND/NZ，无需改变原 tiling key 编码。
 
-Blaze 的普通 MX、无 batch、L0C ping-pong、StreamK 入口通过 `tuple<WeightLayout, nn_layout_ptn>` 传入 ScaleB GM layout；ops-tensor 复用 GroupedMatmul 的布局选择方式，并按 N16 padding 计算 batch stride。依赖 [ops-tensor PR #399](https://gitcode.com/cann/ops-tensor/merge_requests/399) 的 QBMM ScaleNZ 变更；CMCT 不接受该布局。
+Blaze 的普通 MX、无 batch、L0C ping-pong、StreamK 入口通过 `tuple<WeightLayout, nn_layout_ptn>` 传入 ScaleB GM layout；ops-tensor 复用 GroupedMatmul 的布局选择方式，并按 N16 padding 计算 batch stride。依赖 [ops-tensor PR #404](https://gitcode.com/cann/ops-tensor/merge_requests/404) 的 QBMM ScaleNZ 与每轮 KL1 的 L0C N 分块优化；CMCT 不接受该布局。
 
 ## 验证
 
