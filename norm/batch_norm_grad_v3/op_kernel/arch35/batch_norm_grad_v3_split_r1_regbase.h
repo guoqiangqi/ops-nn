@@ -224,6 +224,19 @@ public:
             CustomReduceSum(dBetaLocal_, dBetaCacheLocal_[CACHE_LEVEL2_INDEX], 0);
             CustomReduceSum(dGammaLocal_, dGammaCacheLocal_[CACHE_LEVEL2_INDEX], 0);
         }
+        // 对齐 CUDA native: dgamma = fl(dot_p * rstd), cache 归约完成后统一乘一次(先归约后乘)
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> dgammaValue;
+            Reg::RegTensor<float> rstdValue;
+            Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+            Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue,
+                                                               (__ubuf__ float*)rstdLocal_.GetPhyAddr());
+            Reg::LoadAlign(dgammaValue, (__ubuf__ float*)dGammaLocal_.GetPhyAddr());
+            Reg::Mul(dgammaValue, dgammaValue, rstdValue, pregMerge);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                (__ubuf__ float*)dGammaLocal_.GetPhyAddr(), dgammaValue, pregMerge);
+        }
     }
 
     __aicore__ inline void CustomReduceSum(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
@@ -670,12 +683,10 @@ public:
 
                 Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
                 Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
-
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
-                Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                // 对齐 CUDA native: 段内不乘 rstd, 归约完成后统一乘一次(先归约后乘)
+                Reg::Add(tmp, binaryAddQ2, binaryAddR2, pregLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp, pregLoop);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                                pregMerge);
             }
@@ -685,8 +696,7 @@ public:
                 LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
                 Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
                 Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -774,25 +784,15 @@ public:
                 Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
                 Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
 
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-                Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
+                // 对齐 CUDA native: 段内不乘 rstd, 归约完成后统一乘一次(先归约后乘)
 
-                Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
-                Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
-
-                Reg::Sub(binaryAddR2Tail, binaryAddR2Tail, meanValue, pregTailReminderLoop);
-                Reg::Mul(binaryAddR2Tail, binaryAddR2Tail, binaryAddR1Tail, pregTailReminderLoop);
-
-                Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-                Reg::Mul(binaryAddR1Tail, rstdValue, binaryAddR2Tail, pregTailReminderLoop);
-
-                Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
-                Reg::Add(tmp2, binaryAddR1, binaryAddR1Tail, pregTailReminderLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp2, pregTailReminderLoop);
-                Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Add(tmp1, binaryAddQ2, binaryAddQ2Tail, pregTailLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp1, pregTailLoop);
+                Reg::Add(tmp2, binaryAddR2, binaryAddR2Tail, pregTailReminderLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR2, tmp2, pregTailReminderLoop);
+                Reg::Add(tmp1, binaryAddQ2, binaryAddR2, pregLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp1, pregLoop);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                                pregMerge);
             }
@@ -807,15 +807,13 @@ public:
                                        (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset_);
                 Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
                 Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-                Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
 
                 Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
                 Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
-                Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-                Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
-                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
+                Reg::Add(tmp1, binaryAddQ2, binaryAddQ2Tail, pregTailLoop);
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp1, pregTailLoop);
 
-                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
                 Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
             }
@@ -862,7 +860,7 @@ public:
             LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
             Reg::Sub(x, x, meanValue, pregLoop);
             Reg::Mul(x, x, y, pregLoop);
-            Reg::Mul(x, rstdValue, x, pregLoop);
+            // 对齐 CUDA native: 段内不乘 rstd, 归约完成后统一乘一次(先归约后乘)
             Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
             Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 ((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache, sum, pregMerge);
@@ -900,11 +898,10 @@ public:
 
             Reg::Sub(x, x, meanValue, pregLoop);
             Reg::Mul(x, x, y, pregLoop);
-            Reg::Mul(x, rstdValue, x, pregLoop);
 
             Reg::Sub(xTail, xTail, meanValue, pregTailLoop);
             Reg::Mul(xTail, xTail, yTail, pregTailLoop);
-            Reg::Mul(xTail, rstdValue, xTail, pregTailLoop);
+            // 对齐 CUDA native: 段内不乘 rstd, 归约完成后统一乘一次(先归约后乘)
             Reg::Add(tmp, x, xTail, pregTailLoop);
             Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
             Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
@@ -969,12 +966,13 @@ public:
             Reg::RegTensor<float> gammaValue;
             Reg::RegTensor<float> dgammaValue;
             Reg::RegTensor<float> dbetaValue;
-            Reg::RegTensor<float> gammaMulSubDy;
+            Reg::RegTensor<float> gradScale;
+            Reg::RegTensor<float> gmH;
             Reg::MaskReg pregR;
             Reg::RegTensor<float> dy;
             Reg::RegTensor<float> x;
             Reg::RegTensor<float> mulDgamma;
-            Reg::RegTensor<float> addDbeta;
+            Reg::RegTensor<float> proj;
             Reg::RegTensor<float> divH;
             Reg::RegTensor<float> subDy;
             Reg::RegTensor<float> dx;
@@ -985,6 +983,9 @@ public:
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr));
             Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr));
             LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, 0);
+            // 对齐 CUDA native fused 序: grad_scale = fl(invstd*weight) 预合并, gm = dbeta*(1/N)
+            Reg::Mul(gradScale, rstdValue, gammaValue, preg);
+            Reg::Muls(gmH, dbetaValue, hRecipValue, preg);
 
             uint32_t sregMask = (uint32_t)xFactor;
             for (uint16_t j = 0; j < loopTimes; j++) {
@@ -995,12 +996,14 @@ public:
                 Reg::Sub(x, x, meanValue, pregR);
                 Reg::Mul(x, x, rstdValue, pregR);
 
+                // proj = xhat * dgamma * norm (dgamma = fl(dot_p*rstd), 数学同 native cuh:428/437)
                 Reg::Mul(mulDgamma, x, dgammaValue, pregR);
-                Reg::Add(addDbeta, mulDgamma, dbetaValue, preg);
-                Reg::Muls(divH, addDbeta, hRecipValue, pregR);
-                Reg::Sub(subDy, dy, divH, pregR);
-                Reg::Mul(gammaMulSubDy, gammaValue, subDy, pregR);
-                Reg::Mul(dx, rstdValue, gammaMulSubDy, pregR);
+                Reg::Muls(proj, mulDgamma, hRecipValue, pregR);
+                // correction = (dy - proj) - gm: 分离减, 先减 proj (native cuh:438)
+                Reg::Sub(divH, dy, proj, pregR);
+                Reg::Sub(subDy, divH, gmH, pregR);
+                // dx = correction * grad_scale
+                Reg::Mul(dx, subDy, gradScale, pregR);
                 StoreOneTensor<DY_TYPE>(xAddr, dx, pregR, VL * j);
             }
         }
