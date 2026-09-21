@@ -28,6 +28,7 @@ namespace optiling {
 namespace {
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t MX_SCALE_PAIR = 2;
+constexpr int64_t SCALE_PAIR_ELEMENTS = BLOCK_SIZE * MX_SCALE_PAIR;
 constexpr int64_t GROUP_CHUNK = 256;
 constexpr int64_t UB_GUARD_BYTES = 8192;
 constexpr int64_t H_LIMIT = 32;
@@ -55,18 +56,9 @@ constexpr size_t OUTPUT_INDEX_Y_ORIGIN = 4;
 int64_t CeilDiv(int64_t x, int64_t y)
 {
     if (y != 0) {
-        return (x + y - 1) / y;
+        return x / y + (x % y != 0);
     }
     return x;
-}
-
-int64_t ShapeElementNum(const gert::Shape& shape)
-{
-    int64_t elementNum = 1;
-    for (size_t i = 0; i < shape.GetDimNum(); i++) {
-        elementNum *= shape.GetDim(i);
-    }
-    return elementNum;
 }
 
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
@@ -219,7 +211,15 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckWeightInfo()
                     OP_LOGE(context_->GetNodeName(), "input weight dim num should be in [1, %zu], got %zu.",
                             MAX_DIM_NUM, weightDimNum),
                     return ge::GRAPH_FAILED);
-        const int64_t weightElementNum = ShapeElementNum(weightStorageShape);
+        int64_t weightElementNum = 1;
+        for (size_t i = 0; i < weightDimNum; ++i) {
+            const int64_t extent = weightStorageShape.GetDim(i);
+            OP_CHECK_IF(!CheckedMul(weightElementNum, extent, weightElementNum),
+                        OP_LOGE(context_->GetNodeName(),
+                                "input weight dimensions must be positive and their product must fit int64, "
+                                "got dim[%zu] %ld.", i, extent),
+                        return ge::GRAPH_FAILED);
+        }
         OP_CHECK_IF((weightElementNum != bs_),
                     OP_LOGE(context_->GetNodeName(),
                             "input weight element num should be equal to the product of input x dims except the last "
@@ -303,10 +303,10 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
         auto expectedY = xStorageShape;
         expectedY.SetDim(rank - 1, splitD_);
         auto expectedS1 = expectedY;
-        expectedS1.SetDim(rank - 1, (splitD_ + 63) / 64);
+        expectedS1.SetDim(rank - 1, CeilDiv(splitD_, SCALE_PAIR_ELEMENTS));
         expectedS1.AppendDim(MX_SCALE_PAIR);
         auto expectedS2 = expectedY;
-        expectedS2.SetDim(rank - 2, (batchRows_ + 63) / 64);
+        expectedS2.SetDim(rank - 2, CeilDiv(batchRows_, SCALE_PAIR_ELEMENTS));
         expectedS2.AppendDim(MX_SCALE_PAIR);
         OP_CHECK_IF(
             (y1 != expectedY || y2 != expectedY || s1 != expectedS1 || s2 != expectedS2 ||
@@ -327,7 +327,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                 OP_LOGE(context_->GetNodeName(), "output y1 shape should be [%ld, %ld], got [%ld, %ld].", bs_, splitD_,
                         y1.GetDimNum() > 0 ? y1.GetDim(0) : -1, y1.GetDimNum() > 1 ? y1.GetDim(1) : -1),
                 return ge::GRAPH_FAILED);
-    const int64_t scale1Rows = (splitD_ + 63) / 64;
+    const int64_t scale1Rows = CeilDiv(splitD_, SCALE_PAIR_ELEMENTS);
     OP_CHECK_IF((!ShapeIs(s1, {bs_, scale1Rows, MX_SCALE_PAIR})),
                 OP_LOGE(context_->GetNodeName(), "output mx_scale1 shape should be [%ld, %ld, %ld], got %s.", bs_,
                         scale1Rows, MX_SCALE_PAIR, Ops::Base::ToString(s1).c_str()),
@@ -336,7 +336,10 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                 OP_LOGE(context_->GetNodeName(), "output y2 shape should be [%ld, %ld], got [%ld, %ld].", bs_, splitD_,
                         y2.GetDimNum() > 0 ? y2.GetDim(0) : -1, y2.GetDimNum() > 1 ? y2.GetDim(1) : -1),
                 return ge::GRAPH_FAILED);
-    const int64_t scale2Rows = hasGroupIndex_ ? bs_ / 64 + g_ : (bs_ + 63) / 64;
+    OP_CHECK_IF(g_ > std::numeric_limits<int64_t>::max() - bs_ / SCALE_PAIR_ELEMENTS,
+                OP_LOGE(context_->GetNodeName(), "grouped mx_scale2 row count exceeds int64 range."),
+                return ge::GRAPH_FAILED);
+    const int64_t scale2Rows = bs_ / SCALE_PAIR_ELEMENTS + g_;
     OP_CHECK_IF((!ShapeIs(s2, {scale2Rows, splitD_, MX_SCALE_PAIR})),
                 OP_LOGE(context_->GetNodeName(), "output mx_scale2 shape should be [%ld, %ld, %ld], got %s.",
                         scale2Rows, splitD_, MX_SCALE_PAIR, Ops::Base::ToString(s2).c_str()),
@@ -503,8 +506,9 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     tilingData_.set_alpha(alpha_);
     tilingData_.set_bias(bias_);
     tilingData_.set_clampLimit(static_cast<float>(clampLimit_));
-    tilingData_.set_scale1RowBytes(2 * ((splitD_ + 63) / 64));
-    tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / 64 + g_ : (bs_ / batchRows_) * ((batchRows_ + 63) / 64));
+    tilingData_.set_scale1RowBytes(MX_SCALE_PAIR * CeilDiv(splitD_, SCALE_PAIR_ELEMENTS));
+    tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / SCALE_PAIR_ELEMENTS + g_ :
+                                     (bs_ / batchRows_) * CeilDiv(batchRows_, SCALE_PAIR_ELEMENTS));
     tilingData_.set_rowOfFormerBlock(rowOfFormerBlock_);
     tilingData_.set_rowOfTailBlock(rowOfTailBlock_);
     tilingData_.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);
