@@ -85,10 +85,11 @@ constexpr int64_t PACKED_ROWS = 64;
 // The shared 64x384 tile uses single-buffered I/O. The last 128-column
 // axis-2 vector load has an allocated 128-element suffix, never a UB overread.
 constexpr int64_t PACKED_SINGLE_UB_BYTES = 7 * PACKED_ROWS * PACKED_COLS +
-    2 * (PACKED_ROWS * PACKED_COLS / ONCE_ROW_LEN) * platform::GetUbBlockSize() +
-    4 * PACKED_COLS + 2 * platform::GetVRegSize();
+                                           2 * (PACKED_ROWS * PACKED_COLS / ONCE_ROW_LEN) * platform::GetUbBlockSize() +
+                                           4 * PACKED_COLS + 2 * platform::GetVRegSize();
 constexpr int64_t PACKED_DUAL_UB_BYTES = PACKED_SINGLE_UB_BYTES + PACKED_ROWS * PACKED_COLS +
-    2 * platform::GetVRegSize() + (PACKED_COLS / VF_LEN_FP32 - 1) * DIGIT_TWO * VF_LEN_FP32;
+                                         2 * platform::GetVRegSize() +
+                                         (PACKED_COLS / VF_LEN_FP32 - 1) * DIGIT_TWO * VF_LEN_FP32;
 static_assert(PACKED_SINGLE_UB_BYTES <= 203776, "Packed UB exceeds the host budget");
 static_assert(PACKED_DUAL_UB_BYTES <= 238336, "Packed dual-axis UB exceeds the host budget");
 constexpr int64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
@@ -229,8 +230,8 @@ private:
     template <uint16_t validCols = ONCE_ROW_LEN>
     __aicore__ inline void ComputeY2ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                           __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
-    __aicore__ inline void ComputePackedSecondAxis(__ubuf__ xDtype* activation,
-        __ubuf__ uint16_t* reciprocal, __ubuf__ uint8_t* scale, __ubuf__ uint8_t* output);
+    __aicore__ inline void ComputePackedSecondAxis(__ubuf__ xDtype* activation, __ubuf__ uint16_t* reciprocal,
+                                                   __ubuf__ uint8_t* scale, __ubuf__ uint8_t* output);
     __aicore__ inline void CopyOut(int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
                                    int64_t blockCount, int64_t blockCountAlign, int64_t dataLen, int64_t dataLenAlign);
 
@@ -303,8 +304,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     dimN_ = tilingData_->dimN;
     // Both axis policies use exactly the same 768-column activation/axis-1 path.
     // Origin sharing is guaranteed by the two-dimensional host policies.
-    packed384_ = dimN_ == PACKED_COLS && (flags_ & 1U) == 0 &&
-                 ((flags_ & (1U << 3)) == 0 || (flags_ & (1U << 4)) != 0);
+    packed384_ = dimN_ == PACKED_COLS && (flags_ & 1U) == 0 && ((flags_ & (1U << 3)) == 0 || (flags_ & (1U << 4)) != 0);
     if (packed384_) {
         ubRowLen_ = PACKED_COLS;
         ubRowLenTail_ = PACKED_COLS;
@@ -373,8 +373,9 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
 
     const int64_t mxScale2BufferSize = packed384_ ?
-        CUBLAS_SCALE2_ONE_STORE_BYTES + (PACKED_COLS / VF_LEN_FP32 - 1) * CUBLAS_SCALE2_STORE_STRIDE_BYTES :
-        CUBLAS_SCALE2_BUFFER_BYTES;
+                                           CUBLAS_SCALE2_ONE_STORE_BYTES +
+                                               (PACKED_COLS / VF_LEN_FP32 - 1) * CUBLAS_SCALE2_STORE_STRIDE_BYTES :
+                                           CUBLAS_SCALE2_BUFFER_BYTES;
 
     // axis=-1 scale buffer
     int64_t mxScale1BufferSize = (packed384_ ? ubRowCount_ * ubRowLen_ / ONCE_ROW_LEN : ubRowCount_) * UB_BLOCK_SIZE;
@@ -387,8 +388,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     // inQueue_ holds left + right halves in a single buffer (2 * inBufferSize_)
     pipe_->InitBuffer(inQueue_, DB_BUFFER, packed384_ ? inBufferSize : inBufferSize * DIGIT_TWO);
     pipe_->InitBuffer(swigluBuf_, inBufferSize + (packed384_ ? platform::GetVRegSize() : 0));
-    const uint32_t outputQueueDepth = packed384_ || ((hasWeight_ || outputOrigin_) && !shareOrigin_) ?
-                                         1U : DB_BUFFER;
+    const uint32_t outputQueueDepth = packed384_ || ((hasWeight_ || outputOrigin_) && !shareOrigin_) ? 1U : DB_BUFFER;
     pipe_->InitBuffer(outQueue1_, outputQueueDepth, inHalfSize_);
     pipe_->InitBuffer(mxScaleQueue1_, outputQueueDepth, mxScale1BufferSize);
     if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
@@ -544,8 +544,8 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
                         gateAddr = actAddr;
                         actAddr += ubRowLen_;
                     }
-                    const uint16_t rows = static_cast<uint16_t>(calcRow - row < BLOCK_SIZE ?
-                                                               calcRow - row : BLOCK_SIZE);
+                    const uint16_t rows = static_cast<uint16_t>(calcRow - row < BLOCK_SIZE ? calcRow - row :
+                                                                                             BLOCK_SIZE);
                     ComputeSwigluFullTile<true>(actAddr, gateAddr, swigluAddr + row * ubRowLen_, rows);
                     inQueue_.template FreeTensor(xLocal);
                 }
@@ -639,11 +639,11 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
             const uint16_t quantCols = packed384_ ? ONCE_ROW_LEN : ubRowLen_;
             const uint16_t quantRows = packed384_ ? calcPadRowAlgin * ubRowLen_ / ONCE_ROW_LEN : calcPadRowAlgin;
             if (packed384_) {
-                ComputeScaleCuBLAS<true>(quantCols, quantRows, swigluAddr,
-                                        y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+                ComputeScaleCuBLAS<true>(quantCols, quantRows, swigluAddr, y1Addr, ms1Addr, ms1RecipAddr, ms2Addr,
+                                         ms2RecipAddr);
             } else {
-                ComputeScaleCuBLAS<false>(quantCols, quantRows, swigluAddr,
-                                         y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+                ComputeScaleCuBLAS<false>(quantCols, quantRows, swigluAddr, y1Addr, ms1Addr, ms1RecipAddr, ms2Addr,
+                                          ms2RecipAddr);
             }
 
             if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
@@ -654,7 +654,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
                         int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
                         int64_t r2Off = blk * ubRowLen_;
                         ComputeY2ToFP8<>(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + sOff);
+                                         swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + sOff);
                     }
                 }
             }
@@ -1193,15 +1193,15 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
 
             if constexpr (compactScale) {
                 Reg::MaskReg compactMask = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL64>();
-                Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                    mxScale1Addr, scale8Reg, VF_LEN_FP32, compactMask);
+                Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, scale8Reg, VF_LEN_FP32,
+                                                                             compactMask);
             }
             for (uint16_t k = 0; k < 8; k++) {
                 if constexpr (!compactScale) {
                     Reg::Arange(extractIdx, static_cast<int8_t>(k * 8));
                     Reg::Gather(scale8Row, scale8Reg, (Reg::RegTensor<uint8_t>&)extractIdx);
-                    Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(
-                        mxScale1Addr, scale8Row, UB_BLOCK_SIZE, maskReduceB8);
+                    Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, scale8Row, UB_BLOCK_SIZE,
+                                                                                 maskReduceB8);
                 }
                 Reg::Arange(extractIdx, static_cast<int8_t>(k * 16));
                 Reg::Gather((Reg::RegTensor<uint8_t>&)recip16Row, (Reg::RegTensor<uint8_t>&)recip16Reg,
@@ -1288,9 +1288,10 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
-SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::
-ComputePackedSecondAxis(__ubuf__ xDtype* activation, __ubuf__ uint16_t* reciprocal,
-                        __ubuf__ uint8_t* scale, __ubuf__ uint8_t* output)
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp,
+                         SecondAxisPolicy>::ComputePackedSecondAxis(__ubuf__ xDtype* activation,
+                                                                    __ubuf__ uint16_t* reciprocal,
+                                                                    __ubuf__ uint8_t* scale, __ubuf__ uint8_t* output)
 {
     __VEC_SCOPE__
     {
@@ -1328,10 +1329,10 @@ ComputePackedSecondAxis(__ubuf__ xDtype* activation, __ubuf__ uint16_t* reciproc
     ComputeScaleCuBLASSecondLast(PACKED_COLS, invDtypeMax_, reciprocal, scale);
     for (uint16_t slot = 0; slot < static_cast<uint16_t>(DIGIT_TWO); ++slot) {
         const uint32_t rowOffset = slot * BLOCK_SIZE * PACKED_COLS;
-        ComputeY2ToFP8<256>(256, BLOCK_SIZE, activation + rowOffset,
-                           reciprocal + slot * PACKED_COLS, output + rowOffset);
+        ComputeY2ToFP8<256>(256, BLOCK_SIZE, activation + rowOffset, reciprocal + slot * PACKED_COLS,
+                            output + rowOffset);
         ComputeY2ToFP8<128>(128, BLOCK_SIZE, activation + rowOffset + ONCE_ROW_LEN,
-                           reciprocal + slot * PACKED_COLS + ONCE_ROW_LEN, output + rowOffset + ONCE_ROW_LEN);
+                            reciprocal + slot * PACKED_COLS + ONCE_ROW_LEN, output + rowOffset + ONCE_ROW_LEN);
     }
 }
 
