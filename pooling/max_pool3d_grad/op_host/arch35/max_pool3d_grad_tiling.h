@@ -71,8 +71,8 @@ public:
     {}
 
     ~MaxPool3DGradNCDHWTilingHelper() override = default;
-
     void DoBufferCalculate();
+    int64_t isBigKernel = 0;
 
 protected:
     bool IsMeetUBSize() override;

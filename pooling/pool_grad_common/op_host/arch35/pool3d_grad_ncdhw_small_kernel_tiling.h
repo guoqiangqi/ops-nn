@@ -113,6 +113,7 @@ struct Pool3DGradNCDHWSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
+    int64_t isBigKernel{0};
 };
 
 struct Tiling4Pool3DGradCompileInfo {
@@ -148,9 +149,9 @@ private:
     void DynamicAdjustmentDWH();
     // D/H/W 三轴对齐二分切分公共实现: 对 axisInner 轴在 [1, CeilDiv(axisX/2, axisStride)] 内
     // 按 axisStride 对齐二分, 其余两轴与 highAxis 预置为 otherInnerA/B 与 1。
-    bool TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::* axisInner, int64_t axisX, int64_t axisStride,
-                             int64_t Pool3DGradNCDHWSplitInfo::* otherInnerA, int64_t otherValA,
-                             int64_t Pool3DGradNCDHWSplitInfo::* otherInnerB, int64_t otherValB);
+    bool TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::*axisInner, int64_t axisX, int64_t axisStride,
+                             int64_t Pool3DGradNCDHWSplitInfo::*otherInnerA, int64_t otherValA,
+                             int64_t Pool3DGradNCDHWSplitInfo::*otherInnerB, int64_t otherValB);
     void SetTilingData(gert::TilingContext* context);
     void PrintBaseData() const;
     void PrintSplitData() const;
