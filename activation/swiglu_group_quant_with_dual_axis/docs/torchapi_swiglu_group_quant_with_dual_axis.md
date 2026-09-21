@@ -25,7 +25,7 @@ cann_ops_nn.swiglu_group_quant_with_dual_axis(
 | --- | --- | --- |
 | x | Tensor | 二维`[T,2H]`，torch.float16或torch.bfloat16，NPU Tensor。 |
 | weight | Tensor，可选 | 仅group场景支持，T个元素，dtype为float16/bfloat16/float32。 |
-| group_index | Tensor，可选 | INT64一维cumsum边界；不传表示non-group。 |
+| group_index | Tensor，可选 | INT64一维非空cumsum边界；元素非负、非递减，末项等于T，重复端点允许；不传表示non-group。 |
 | dst_type | int | 291为float8_e5m2，292为float8_e4m3fn。 |
 | quant_mode | int | 仅支持1。 |
 | clamp_limit | float | `-1.0`关闭Clamp，否则为有限正数。 |
@@ -48,3 +48,5 @@ y1, s1, y2, s2, origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
     x, group_index=group_index, dst_type=292, clamp_limit=7.0,
     output_origin=True, alpha=1.702, bias=1.0)
 ```
+
+`group_index` 的元素值在设备执行时校验，不拷回主机同步检查。非法值会触发设备执行异常，可能在后续 `torch.npu.synchronize()` 时才报告；失败后所有输出均不可使用。

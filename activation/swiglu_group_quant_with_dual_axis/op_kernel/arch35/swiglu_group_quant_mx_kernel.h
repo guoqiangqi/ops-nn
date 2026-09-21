@@ -431,6 +431,15 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         return;
     }
 
+    if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
+        // Check coverage on every active core before any group can write output.
+        // Trap is intentional: a debug-only assert can disappear in release builds.
+        if (numGroups <= 0 || groupIndexGm_.GetValue(numGroups - 1) != dimM) {
+            AscendC::Trap();
+            return;
+        }
+    }
+
     // scale2 row offset (computed per-group, matching grouped_dynamic_mx_quant formula)
     // Rotating core offset for mode=ROTATE
     [[maybe_unused]] int64_t coreRotateOffset = 0; // 每个group从哪个物理核开始用
@@ -446,6 +455,12 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
             groupStart = (g > 0) ? groupIndexGm_.GetValue(g - 1) : 0;
             groupEnd = groupIndexGm_.GetValue(g);
+            // Validate before subtraction or GM offset arithmetic. Equal endpoints
+            // are legal empty groups. Each owner checks its own boundary pair.
+            if (groupStart < 0 || groupEnd < groupStart || groupEnd > dimM) {
+                AscendC::Trap();
+                return;
+            }
         }
         int64_t groupRows = groupEnd - groupStart; // 每个group处理行数
         if (groupRows <= 0) {
