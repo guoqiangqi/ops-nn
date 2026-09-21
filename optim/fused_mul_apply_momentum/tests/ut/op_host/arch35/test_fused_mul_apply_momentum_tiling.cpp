@@ -16,6 +16,7 @@
 
 #include "../../../../op_host/arch35/fused_mul_apply_momentum_tiling_arch35.h"
 #include "ut_op_util.h"
+#include "optim/fused_mul_apply_momentum/op_host/arch35/fused_mul_apply_momentum_tiling_arch35.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
@@ -58,19 +59,20 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
     map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
+    optiling::FusedMulApplyMomentumCompileInfo compileInfo{};
+    compileInfo.ubSize = 245760; // 与 InitPlatForm 的 UB_SIZE 一致（TilingParse 未在 UT 中执行，手动注入）
+    compileInfo.coreNum = 64;
     std::string opType("FusedMulApplyMomentum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tiling_func, nullptr);
 
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     gert::StorageShape tensorShape = {inputShape, inputShape};
     gert::StorageShape scalarShape = {{1}, {1}};
-
-    gert::StructuredData structuredData;
-    std::vector<int64_t> dims = {1, 1, 1, 1, 1, 1};
-    ASSERT_EQ(structuredData.SetValue<gert::StructuredData::TensorFormat>("dim_num", dims), ge::GRAPH_SUCCESS);
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
@@ -78,7 +80,7 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
                       .IrInstanceNum({1, 1, 1, 1, 1, 1})
                       .InputShapes({&tensorShape, &tensorShape, &scalarShape, &tensorShape, &scalarShape, &scalarShape})
                       .OutputShapes({&tensorShape, &tensorShape})
-                      .CompileInfo(nullptr)
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
                       .NodeInputTd(0, inputDtype, inputFormat, inputFormat)
                       .NodeInputTd(1, inputDtype, inputFormat, inputFormat)
@@ -91,6 +93,7 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
                       .NodeAttrs({{"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(use_nesterov)},
                                   {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
+                      .Workspace(wsSize)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
@@ -115,20 +118,21 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
     map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
+    optiling::FusedMulApplyMomentumCompileInfo compileInfo{};
+    compileInfo.ubSize = 245760; // 与 InitPlatForm 的 UB_SIZE 一致（TilingParse 未在 UT 中执行，手动注入）
+    compileInfo.coreNum = 64;
     std::string opType("FusedMulApplyMomentum");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tiling_func, nullptr);
 
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
     gert::StorageShape tensorShape = {inputShape, inputShape};
     gert::StorageShape scalarShape = {{1}, {1}};
     gert::StorageShape x2ShapeStorage = {x2Shape, x2Shape};
-
-    gert::StructuredData structuredData;
-    std::vector<int64_t> dims = {1, 1, 1, 1, 1, 1};
-    ASSERT_EQ(structuredData.SetValue<gert::StructuredData::TensorFormat>("dim_num", dims), ge::GRAPH_SUCCESS);
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
@@ -137,7 +141,7 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
                       .InputShapes(
                           {&tensorShape, &tensorShape, &scalarShape, &tensorShape, &scalarShape, &x2ShapeStorage})
                       .OutputShapes({&tensorShape, &tensorShape})
-                      .CompileInfo(nullptr)
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
                       .NodeInputTd(0, inputDtype, inputFormat, inputFormat)
                       .NodeInputTd(1, inputDtype, inputFormat, inputFormat)
@@ -150,6 +154,7 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
                       .NodeAttrs({{"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(use_nesterov)},
                                   {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
+                      .Workspace(wsSize)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
