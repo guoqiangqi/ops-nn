@@ -110,7 +110,7 @@ python tests/golden/cpu_golden.py -v
 NaN 差异、三方入口 Tensor 输出、大 Shape 和 NumPy 接口。
 CPU 使用 FP64，GPU/XPU 使用普通 FP32；自测检查两条入口的中间计算 dtype，不能替代设备实跑。
 
-## 当前官方 API 实现验证结果（2026-09-17）
+## 官方 API 默认 Tanh 基线验证结果（2026-09-17）
 
 Ascend 950、CANN 9.2.0 下完成 390 条三方比对，CPU Torch FP64、GPU Torch FP32，
 使用 TTK `cross_check / L0`，未调整阈值。四个 release 内核配置编译成功。
@@ -142,3 +142,201 @@ Ascend 950、CANN 9.2.0 下完成 390 条三方比对，CPU Torch FP64、GPU Tor
 其中 `special_1001` 为 hidden_new 的最大相对误差比 13.9554 超过 L0 上限 10；
 其余 10 条为小值域误差计数比超过上限 2。单项失败不表示所有指标均劣于 GPU。
 不同轮次的小 shape 随机输入未必一致，不能仅凭失败数变化判断实现改善或退化。
+
+## 官方分段 Tanh 定向验证（2026-09-20）
+
+唯一计算改动为显式选择 `TanhAlgo::SUBSECTION_COMPENSATION`，保持官方 FP32 regbase
+计算、CPU FP64 Golden、GPU FP32 参考及 TTK `cross_check / L0` 判据。四个 release 配置编译通过。
+使用 2026-09-17 全量运行中落盘的 11 条失败输入回放，84 个输入张量逐字节一致。
+
+原 11 条失败中 6 条通过、5 条仍失败，执行和越界检查全部通过。
+另测 30 条小 shape（非对齐、两种输出 dtype、两种门序、三种序列模式、NaN/Inf/padding），
+精度、执行和越界检查全部通过；该批是独立造数的补充回归，不作为与旧全量的同输入 A/B。
+CPU FP64 Golden 重算存在至多 2.3093e-14 的差异；以同一份旧 Golden 复核后，
+77 个输出的新旧小值域超差数量均与 TTK 记录一致。
+转为通过的是 `precision_boundary_15`、`precision_boundary_16`、`precision_boundary_18`、
+`cache_boundary_06`、`special_1001` 和 `xlarge_20`。
+
+| 仍失败用例 | 主要变化（小值域 NPU 超差数量） |
+| --- | --- |
+| `cache_boundary_07` | update 5→3，update_att 6→9；reset 转为通过 |
+| `special_901` | y/output_h 仍为 6，GPU 为 2 |
+| `precision_boundary_19` | y/output_h 仍为 32，GPU 为 15 |
+| `xlarge_22` | update 仍为 7，update_att 112→140，reset 8→9 |
+| `precision_boundary_12` | y/output_h 转为通过；new 超差数量为 4，hidden_new 5→10，仍失败 |
+
+该改动对部分输出存在退化，不能将 6 条通过直接外推为全量仅剩 5 条失败。
+此版本尚未重跑全量 390 条，也未完成性能对比。
+
+
+## 同一 tiling 的 K=32 投影分段实验（2026-09-20）
+
+在官方分段 Tanh 基础上，输入/循环投影均使用官方 Matmul 每 K=32 独立计算，
+首段覆盖输出并加入 bias，后续段用 FP32 atomic add 归并。各 core 独占输出行，
+每段 `End` 完成后再提交下一段。TilingKey、host 分支、workspace 和原 Sub + Fma 状态更新不变。
+不新增 SIMT、自定义补偿或 FP64 kernel，CPU FP64/GPU FP32 和 TTK L0 判据不变。
+
+原 11 条失败输入固定回放：9 PASS / 2 FAIL（小 shape 7/9，大 shape 2/2）。
+84 个实际输入张量散列与旧 dump 一致，77 个输出以同一旧 Golden 复核小值域计数。
+剩余 `special_901` 的 y/output_h 超差数为 NPU 6、GPU 2；`precision_boundary_19` 为 NPU 32、GPU 15。
+对应 RMSE 比约 0.0002624 和 0.01263，整体误差改善不能替代小值域计数判据。
+`xlarge_22` 的 update/update_att/reset 超差数从默认 Tanh 基线的 7/112/8 降为 0/1/0。
+
+另测 30 条边界回归：29 PASS / 1 FAIL。`special_035` 的 hidden_new MARE 比 10.76137 > 10；
+冻结该轮实际输入回放分段 Tanh 基线为 PASS，确认分段投影也会带来新增退化。
+41 条用例执行、越界与 GPU 参考全部 PASS，精度合计 38 PASS / 3 FAIL；尚未验证全量 390 条。
+该改动是待优化的精度候选，不能作为全量验收通过的实现。
+
+已撤回的同输入小 shape 试验：加权和状态更新 3/9、K=128 分段 5/9、bias 后加 3/9。
+K=32 叠加加权和可达 8/9，但边界回归 special_034 产生 NaN/Inf mismatch，故也撤回。
+不为失败 shape 增加特判或新 tiling 路径。
+
+### 性能抽测
+
+同一设备、同一固定输入，TTK run=3，关闭 Golden，仅作性能抽测。基线为官方分段 Tanh。
+
+| 用例 | 基线 us | K=32 us | 耗时比 |
+| --- | --- | --- | --- |
+| `dynamic_augru_cache_boundary_07_float32_h1537` | 6803.642 | 9207.588 | 1.353 |
+| `dynamic_augru_precision_boundary_12_float16_t33_h512` | 2690.800 | 5152.908 | 1.915 |
+
+仅两条小 shape 抽测，不代表全量或大 shape 性能。性能任务的精度状态不计入任何精度通过数。
+
+
+## regbase 状态减法局部补偿（2026-09-20，上一阶段）
+
+在上述 K=32 基线上，仅用官方 Add/Sub/Fma 对状态更新的减法应用 TwoDiff 残差补偿。
+Compare/Select 保留补偿结果为 NaN 时的原表达式结果。复用已有 buffer，不增加 tiling 路径、
+workspace、SIMT 或跨步高低位状态。四配置编译通过，CPU/GPU Golden 和 TTK L0 判据保持不变。
+
+同输入结果：原失败小 shape 8/9、边界回归 30/30、原失败大 shape 2/2；合计 40/41 通过。
+相对 K=32 基线，special_901 的 y/output_h 小值域超差数由 6 降为 3（GPU 2），
+special_035 的 hidden_new MARE 比由 10.76137 降到 7.39424；均转为 PASS，没有新增失败用例。
+precision_boundary_19 的 y/output_h 仍为 NPU 32 / GPU 15，小值域计数比 2.1333 > 2，尚未修复。
+41 条执行、越界检查及 GPU 参考全部 PASS；当前版本尚未重跑全量 390 条。
+
+30 条边界回归此次使用 K=32 运行落盘的实际输入，222 个输入散列一致，并以同一 Golden 复核小值计数。
+首次回放有 13 条可选空输入字段格式错误而未执行，改为 None 后仅补跑这 13 条；
+最终结果由原 17 条执行成功样本与补跑 13 条合并，配置错误不算精度失败。
+
+### 局部补偿性能抽测
+
+同一设备、固定输入、run=3；本组比较 K=32 基线和加入局部补偿后的版本，关闭 Golden。
+
+| 用例 | K=32 基线 us | 局部补偿 us | 耗时比 |
+| --- | --- | --- | --- |
+| `dynamic_augru_cache_boundary_07_float32_h1537` | 9204.180 | 9211.887 | 1.001 |
+| `dynamic_augru_precision_boundary_12_float16_t33_h512` | 5139.570 | 5169.714 | 1.006 |
+
+两条抽测不代表全量或大 shape 性能。此处性能任务不计入精度通过数。
+
+
+## 短段投影归并和近零 reset 重排（2026-09-20，当前版本）
+
+为修复 precision_boundary_19，当前实现使用输入 K=16、隐藏 K=8 的官方 Matmul，
+通过同一 regbase Kahan 函数归并，bias 在舍弃累加残差前加入。
+reset 激活前值在 [-1,1] 时，候选门用 `(gx + gh/2) + (gh/2)*Tanh(s/2)`，
+以官方分段 Tanh/Fma 保留 sigmoid 偏离 1/2 的小量；区间外及重排为 NaN 时保持原表达式。
+保留上一阶段状态减法的局部 TwoDiff，不引入额外递推状态、SIMT、手写激活函数或新的 tiling 路径。
+Host 新增两个对齐的 [B,3H] FP32 投影缓冲，输入投影在递推前分块复用它们；Host/Kernel 必须成套部署。
+
+在相同冻结输入上，原失败小 shape 9/9、补充边界 30/30、原失败大 shape 2/2，合计 **41/41 PASS**。
+41 条执行、越界及 GPU 参考状态均 PASS。四个 release 内核配置编译通过，26 项 host 单测通过。
+CPU Torch FP64、GPU Torch FP32、TTK cross_check/L0 及全部阈值未改。
+
+precision_boundary_19 的 y/output_h 小值域超差计数从 NPU 32 / GPU 15 降为 15 / 15。
+其中 t=0,b=16,h=659 的误差由 2.51765e-8 降为约 2.16284e-10，低于 2^-30；
+有效长度为 1 的该状态在 17 个输出时间步重复，修复它使 17 个超差计数一起消失，未改变 padding 行为。
+其余 15 个点仍可超差，但小值计数与其他指标符合 L0，不宣称与 FP64 逐位一致。
+
+当前验证为同输入定向回归 41 条，**尚未重跑本版本全量 390 条**，不得外推为全量通过。
+编译安装包为 official_short_projections_v1；中间候选的同步异常或精度退化不属于本版本结果。
+
+### 当前修复版本的性能抽测
+
+同卡、同固定输入、run=3，关闭 Golden；对照前一版 K=32 + 状态 TwoDiff。
+
+| 用例 | 前一版 us | 当前 us | 耗时比 |
+| --- | --- | --- | --- |
+| `dynamic_augru_cache_boundary_07_float32_h1537` | 9215.814 | 40904.498 | 4.439 |
+| `dynamic_augru_precision_boundary_12_float16_t33_h512` | 5171.036 | 30099.961 | 5.821 |
+
+这两条抽测显示精度改进有明显性能代价，主要来自更多 Matmul 调用、同步及归并读写。
+不代表全量或大 shape 性能；性能任务不计入精度通过数，当前实现还需要后续性能优化。
+
+### 2026-09-20 arch35 VV 同步清理回归
+
+删除 27 处冗余 `PipeBarrier<PIPE_V>()`，保持全部计算、tiling 和跨流水 event。
+Ascend 950 的 VV 同步由硬件保证；当前 toolkit 对该调用实现为空操作。
+4 种 release 配置重编译通过，`.o` 与清理前逐字节相同，属于代码清理，不宣称性能收益。
+
+固定输入验证：历史失败小 shape 9/9、边界回归 30/30、历史失败大 shape 2/2，
+合计 41/41 PASS；287 项输出维持 cross_check/L0，执行、内存检查与 GPU 参考状态均 PASS。
+306 个实际输入张量与基线一致，287 个 NPU 输出文件也逐字节一致。
+本轮未重跑全量 390 条，也未重新测性能。
+
+证据目录：`test-results/dynamic_augru_regbase_20260917_093505/`；
+报告 `regbase_vv_sync_cleanup_report.md`，结果 `vv_cleanup_fixed41_result.csv`，
+二进制审核 `vv_cleanup_binary_identity.json`。
+
+### 2026-09-20 regbase 寄存器融合回归
+
+将 Kahan 投影归并、候选激活前值和 TwoDiff 状态更新分别合并为官方 Reg API 计算段。
+Host、workspace、tiling、Matmul 分块和跨流水 event 保持清理版行为。
+四种 release 配置编译通过。固定小 shape 9/9、边界回归 30/30、大 shape 2/2，
+合计 41/41 PASS；287 项输出维持 cross_check/L0，执行、内存检查、GPU 参考状态均 PASS。
+306 个实际输入与基线一致，287 个 NPU 输出文件与基线逐字节一致。未重跑全量 390 条。
+
+同卡同输入、run=3 的性能抽测（Golden 关闭，不计入精度验证）：
+
+| 用例 | 清理版 us | 寄存器融合版 us | 耗时下降 |
+| --- | ---: | ---: | ---: |
+| `dynamic_augru_cache_boundary_07_float32_h1537` | 40878.326 | 37085.332 | 9.28% |
+| `dynamic_augru_precision_boundary_12_float16_t33_h512` | 30104.641 | 25900.135 | 13.97% |
+
+首次性能任务第一条发生 `rtSetDevice / ACL_ERROR_RT_DEV_SETUP_ERROR`，未进入 kernel；
+保留失败记录，重试两条均 PASS。上述表格使用成功重试的完整对照，不能推广为全量性能收益。
+证据目录同上：`regbase_register_fusion_report.md`、`register_fusion_fixed41_result.csv`、
+`register_fusion_perf_comparison.json`；精度和性能任务均有独立日志。
+
+### 寄存器融合版全量 390 条三方验证
+
+`official_register_fusion_v1` 首轮完整执行 390 条，**389 PASS / 1 FAIL**，尚未全量过关。
+小 shape 325/326、大 shape 64/64；全部 390 条执行、内存越界检查、GPU 参考状态 PASS。
+2730 项输出维持 cross_check/L0（CPU FP64，GPU/NPU FP32），2729 项通过。
+未修改阈值、计算或用例，未用重试替换首轮结果。
+
+唯一失败：`dynamic_augru_gen_148_f32_none_rzh_b4_i33_h65`（T2/B4/I33/H65）。
+仅 `new`（输出索引 5）的小值域超限点计数 NPU=3、GPU=1，比值 3 超过上限 2；
+MARE/MERE/RMSE 比值分别约 0.308227/0.003073/0.000191，均通过。
+用失败 dump 的相同输入在融合前 `official_vv_cleanup_v1` 复验，同样失败，
+5 个实际输入哈希相同、7 个 NPU 输出逐字节一致；该失败不是此次寄存器融合引入。
+
+证据目录同上：`regbase_register_fusion_full390_report.md`、
+`register_fusion_full390_v1_result.csv`、`register_fusion_full390_v1_summary.json`。
+固定失败输入复现用例：`cases/register_full390_failures_replay.csv`。
+
+### 2026-09-21 精度修复冻结基线
+
+在现有 regbase 路径内，输入维度不超过 64 时改用 K=8 输入投影分块，保留 Kahan 归并；
+短输入候选计算使用官方 Tanh 恒等式和寄存器融合乘加，其他输入保持原中心化候选公式。
+没有新增 SIMT 或 TilingKey。CPU Golden 保持 FP64，GPU/NPU 计算保持 FP32，阈值未放宽。
+
+`candidate_splitcenter2_full390_v1` 完整执行 390 条，390 PASS、0 FAIL、0 SKIP；
+精度及内存检查均 390/390 PASS，2730 项输出全部通过 cross_check/L0。
+原失败用例 `dynamic_augru_gen_148_f32_none_rzh_b4_i33_h65` 已通过。
+
+性能单独测试，关闭 Golden 比较；精度结论来自上述独立精度任务。
+同卡、单进程、run=10、warmup=true、task-prof=true，修复前寄存器融合版与当前版
+各完成 390 条 NPU 性能采集，当前版另完成 390 条 GPU xpu-perf 采集。
+当前 NPU/基线 NPU 耗时比几何平均为 1.04593，中位数为 1.00401；
+106 条耗时增加超过 5%，4 条减少超过 5%。输入维度不超过 64 的 218 条用例
+耗时比几何平均增加 8.590%；其余 172 条减少 0.263%。本次仅记录结果，未做性能优化。
+当前 NPU/GPU 耗时比几何平均为 1.35691，剔除 50 条 xlarge 后为 0.99945；
+这些是该用例集的设备耗时比较，不代表端到端或所有 shape 的性能。
+
+证据目录：`test-results/dynamic_augru_regbase_20260917_093505/`。
+精度结果：`candidate_splitcenter2_full390_v1_result.csv`；
+性能结果：`perf_baseline_full390_20260921_result.csv`、
+`perf_candidate_full390_20260921_result.csv`、`perf_comparison_20260921.csv`。
+冻结 kernel 与 `install_candidate_standard_v1` 中已验证源码一致。

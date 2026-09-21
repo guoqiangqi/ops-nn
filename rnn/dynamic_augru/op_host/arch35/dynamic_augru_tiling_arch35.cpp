@@ -296,7 +296,7 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   }
 
   uint64_t inputRows = 0;
-  // Compensation is disabled: all shapes use the ordinary FP32 Cube path.
+  // All shapes use the same FP32 Cube and regbase path.
   const uint64_t computeBytes = sizeof(float);
   uint64_t gateElements = 0;
   uint64_t inputProjectionBytes = 0;
@@ -318,7 +318,15 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
 
   const uint64_t inputProjectionOffset = 0;
   const uint64_t hiddenProjectionOffset = AlignUp(inputProjectionBytes, kWorkspaceAlignment);
-  const uint64_t stateFp32Offset = AlignUp(hiddenProjectionOffset + hiddenProjectionBytes, kWorkspaceAlignment);
+  // Three aligned hidden-projection buffers: partial, sum, and Kahan residual.
+  uint64_t hiddenProjectionWorkspaceBytes = 0;
+  OP_TILING_CHECK(hiddenProjectionBytes > std::numeric_limits<uint64_t>::max() - (kWorkspaceAlignment - 1) ||
+                      !CheckedMul(AlignUp(hiddenProjectionBytes, kWorkspaceAlignment), 3,
+                                  hiddenProjectionWorkspaceBytes) ||
+                      hiddenProjectionOffset > std::numeric_limits<uint64_t>::max() - hiddenProjectionWorkspaceBytes,
+                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Hidden projection workspace overflow."),
+                  return ge::GRAPH_FAILED);
+  const uint64_t stateFp32Offset = hiddenProjectionOffset + hiddenProjectionWorkspaceBytes;
   const uint64_t weightHiddenFp32Offset = AlignUp(stateFp32Offset + stateElements * computeBytes, kWorkspaceAlignment);
   const uint64_t biasHiddenBytes = hasBiasHidden ? 3 * hiddenSize * sizeof(float) : 0;
   const uint64_t userWorkspaceSize = AlignUp(weightHiddenFp32Offset + hiddenWeightBytes + biasHiddenBytes,

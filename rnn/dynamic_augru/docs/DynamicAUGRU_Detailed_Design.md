@@ -1,8 +1,13 @@
 # DynamicAUGRU 算子详细设计（Ascend 950）
 
-当前转测整改：已交付 op_graph proto（双层去重宏）及独立 InferDataType 注册；dtype 由 def 的 `DTYPE_Y` 展开，TilingKey 不含状态 dtype。正式 CPU Golden 使用 Torch FP64 计算，GPU/XPU 三方入口保持普通 FP32，参考实现、NumPy I/O 桥接和 CPU 自测统一放在 `tests/golden/cpu_golden.py`。第 18 节中的 FP64 诊断和历史验收数据描述旧参考，不能作为新参考及当前修改的验收结果。当前 kernel 已禁用补偿路由，全部 Shape 使用官方 Matmul 计算输入/循环投影，使用官方向量 API 计算门和状态，递推保留单份 FP32 workspace；SIMT 分支及未使用的补偿头文件已移除。第 18 节保留历史尝试记录，其中已删除的文件名和历史性能、精度数据不代表当前实现。当前执行方式见测试设计。
+当前转测整改：已交付 op_graph proto（双层去重宏）及独立 InferDataType 注册；dtype 由 def 的 `DTYPE_Y` 展开，TilingKey 不含状态 dtype。正式 CPU Golden 使用 Torch FP64 计算，GPU/XPU 三方入口保持普通 FP32，参考实现、NumPy I/O 桥接和 CPU 自测统一放在 `tests/golden/cpu_golden.py`。第 18 节中的 FP64 诊断和历史验收数据描述旧参考，不能作为新参考及当前修改的验收结果。当前 kernel 已移除旧补偿路由，全部 Shape 使用统一的官方 Matmul/regbase 路径，路径内采用局部补偿，递推保留单份 FP32 状态；SIMT 分支及未使用的补偿头文件已移除。第 18 节保留历史尝试记录，其中已删除的文件名和历史性能、精度数据不代表当前实现。当前执行方式见测试设计。
 
-当前官方 API 实现已完成 390 条三方比对：379 条通过、11 条精度失败，执行与越界检查全部通过。
+官方 API 默认 Tanh 基线已完成 390 条三方比对：379 条通过、11 条精度失败，执行与越界检查全部通过。
+改用官方分段 Tanh 后，原 11 条失败输入回放中 6 条通过、5 条仍失败。
+K=32 独立分段投影阶段，原 11 条失败输入中 9 条通过、2 条仍失败；另 30 条边界回归为 29 条通过、1 条新增退化。
+状态减法局部 TwoDiff 阶段合计 40/41 通过，剩余 precision_boundary_19。
+当前在同一 regbase 路径中采用短段投影补偿归并及近零 reset 重排。输入维度不超过 64 时，输入投影使用 K=8 分块，并通过官方 Tanh 恒等式及寄存器融合乘加计算候选激活前值；其余输入投影保持 K=16。隐藏投影保持 K=8，状态更新保留局部 TwoDiff。
+2026-09-21 冻结基线已完成全量 390 条三方验证：390/390 精度及内存检查通过，2730 项输出全部通过 cross_check/L0。性能实测相对修复前寄存器融合版，耗时比几何平均增加 4.593%，短输入组增加 8.590%；性能优化尚未进行。
 详细结果见[测试设计](DynamicAUGRU_Test_Design.md)。下述旧实现记录不代表当前实现精度通过。
 
 > 历史记录（2026-09-09，dot2_gm.WmxjCK）：382正向精度/内存全部通过，21非法属性预期Host拒绝；
@@ -30,7 +35,7 @@ Ascend 950 新增独立的 regbase 前向实现，对外沿用既有图算子名
 已经物化 mask 的旧图，保留 FP16 mask 输入分支。这里的“融合”指 Kernel 内融合长度判断；
 本仓库尚未实现自动改写旧图、删除 `RnnGenMaskV2` 节点的图融合 pass，详见第 11 节。
 
-本版使用 1～4 个 AIC/AIV 混合任务组，按独立 batch 分核，小状态保留单组。时间维递推
+本版使用 1、4 或 28 个 AIC/AIV 混合任务组，按独立 batch 分核，小状态保留单组；batch 不小于 128 时最多使用 28 组，否则最多 4 组，并受设备可用核数限制。时间维递推
 必须串行；输入投影只计算一次，隐藏投影和向量门计算逐时间步执行。FP32 精度修正及其
 性能影响属于本轮验收范围，详见测试设计与修复日志。
 
@@ -616,9 +621,36 @@ candidate、tmp、result、mask`。状态 buffer 和 half buffer 用于 FP16/FP3
   FP32 权重，显式调用 `SetHF32(false, 0)`，避免 HF32 截断尾数。
 - Matmul C、sigmoid、tanh 和其余向量中间量均为 FP32。
 - 门计算调用官方 `Sigmoid`、`Tanh`；候选状态的 `gx + reset * gh` 与
-  状态更新的 `candidate + update_att * (previous - candidate)` 调用官方 `Fma`。
-  Fma 的目标与三个输入分别位于不同的 FP32 tile，符合接口不允许地址重叠的约束。
-- 不维护自定义 tanh 近似式或多路点积归并，不保存高低两部状态，不恢复旧补偿或 SIMT 分支。
+  状态更新的 `candidate + update_att * (previous - candidate)` 使用官方
+  `Reg::FusedMulDstAdd`，与当前 toolkit 的 `Fma` 内部使用同一寄存器指令。
+- `Tanh` 显式选择官方 `TanhAlgo::SUBSECTION_COMPENSATION`：近零区使用分段多项式，
+  避免默认指数公式中 `exp(2x) - 1` 的相消。该配置使用官方 FP32 regbase 实现，
+  不引入自定义高低位状态、软件矩阵乘法或 SIMT 分支。
+- 输入投影每 K=16、循环投影每 K=8 调用一次官方 Matmul，每段 `End` 后用官方
+  Add/Sub/Compare/Select 做标准 Kahan 归并。bias 作为最后一个累加项，在丢弃残差之前加入，
+  避免点积先舍入再加 bias 的二次舍入。两个投影共用 `AccumulateProjectionPartial`。
+  输入投影按本核 batch 行数切块，复用循环开始前空闲的临时缓冲；每个 core 独占输出行。
+  TilingKey、分核规则和 tiling 路径不变，Host 为 sum/correction 增加两个按 512 字节对齐的
+  `[B,3H]` FP32 临时缓冲（约 `24*B*H` 字节），与 partial 放在 state workspace 之前。
+  Host/Kernel 必须成套更新。更短点积和向量归并增加调用、同步与 GM 读写成本。
+- reset 激活前值 `s` 位于 `[-1,1]` 时，候选状态激活前值按
+  `(gx + gh/2) + (gh/2)*Tanh(s/2)` 计算，等价于 `gx + Sigmoid(s)*gh`。
+  官方分段 Tanh 保留 sigmoid 偏离 1/2 的小量，避免先把 reset 舍入到单份 FP32 后再乘 gh。
+  该区间外保留原表达式；重排产生 NaN 时也保留原表达式，维护非有限值传播。
+  仍输出官方 Sigmoid 的 reset 值，不维护手写激活近似式。
+  `hPrev` 临时参与该计算后，在 DMA 载入真实状态前显式执行 `V_MTE2` 同步。
+- 状态更新仅对 `previous - candidate` 使用局部 TwoDiff：以官方 `Add/Sub` 恢复该减法
+  的 FP32 残差，再用官方寄存器 FMA 将 `update_att * residual` 加到原结果上。
+  残差及 Compare 掩码保存在寄存器中，不占用随后 DMA 载入 sequence mask 的
+  `halfBuffer`。补偿结果为 NaN 时，官方 `Select`
+  保留原表达式结果，以保持非有限值传播。该处理不保证其他 FP32 运算无舍入误差。
+- Kahan 归并、候选激活前值和 TwoDiff 状态更新分别集中在三个 `__simd_vf__` 函数内，
+  使用官方 `Reg` API，只在链首加载输入、链尾写出结果，减少中间 UB 读写和独立向量调用。
+  Kahan、TwoDiff 的独立加减顺序不重排、不改为 FMA；只有原有 FMA 使用融合指令。
+  候选计算从 `hPrev` 临时 tile 读取 `s/2`，以 `abs(s/2) <= 0.5` 判定中心区间，
+  与原 `abs(s) <= 1` 边界一致；NaN/Inf 回退逻辑不变。
+  `Sigmoid` 与配置为 `SUBSECTION_COMPENSATION` 的 `Tanh` 仍调用官方 LocalTensor API。
+- 不维护自定义 tanh 近似式，不保存跨时间步高低两部状态，不恢复旧补偿路由或 SIMT 分支。
 
 
 这是 2026-09-08 经用户确认的数值语义修正：旧版每步 FP16 状态往返会放大初始舍入差异。
@@ -628,6 +660,16 @@ Host workspace 字段已由 `stateFp16Offset` 改为 `weightHiddenFp32Offset`，
 
 ### 10.6 同步与数据一致性
 
+- 当前 arch35 / Ascend 950（3510）的 `PIPE_V` 与 `PIPE_V` 同步由硬件保证，
+  连续 LocalTensor 向量 API 之间不额外插入 `PipeBarrier<PIPE_V>()`。
+  依据 CANN 9.2.0-beta.2 [核内同步关键特性](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/920beta2/API/ascendcopapi/docs/zh/api/SIMD-API/basic_api/sync_control/intra_core_sync/key_features.md)
+  的“硬件保证的同步”说明；该结论不推广到其他架构。
+  当前 AscendFx toolkit 的 `asc/impl/basic_api/kernel_reg.h` 中，3510 的
+  `PipeBarrierImpl<PIPE_V>()` 本身为空操作；删除调用属于代码清理，不构成运行时提速。
+- 若 Scalar 与 Vector 读写同一存储并存在依赖，应按方向使用 `V_S` / `S_V`
+  event（或满足编译器自动同步条件），不能用 `PIPE_V` barrier 代替。
+  当前显式标量读取仅访问只读的 attention、sequence length GM 输入，
+  不消费 Vector 产生的 UB 结果；向量 API 的标量参数不等同于 Scalar 读写 UB。
 - 输入投影、状态初始化、每次隐藏投影和每个时间步末尾使用 `SyncAll()`。
 - `MTE2_V` 保证 GM 读完成后向量流水开始消费。
 - `V_MTE2` 保证复用 `gateX/gateH` 前，前一次向量消费已经完成。

@@ -19,13 +19,126 @@
 namespace DynamicAUGRU {
 using namespace AscendC;
 
+// On Ascend 950 (3510), hardware guarantees PIPE_V-to-PIPE_V ordering.
+// Cross-pipeline memory dependencies still require the event synchronization below.
+
 constexpr uint32_t kSequenceNone = 0;
 constexpr uint32_t kSequenceLength = 1;
 constexpr uint32_t kSequenceMask = 2;
 constexpr uint32_t kGateOrderZrh = 0;
 constexpr uint32_t kFpBufferCount = 10;
+// Bound independent dot products; merge FP32 partials with regbase Kahan accumulation.
+constexpr int64_t kProjectionGroup = 16;
+// Keep short input reductions in smaller official Matmul chunks.  This uses
+// the existing regbase kernel and tiling key; it only bounds the partial-dot
+// product before the existing Kahan merge.
+constexpr int64_t kShortProjectionGroup = 8;
+constexpr int64_t kHiddenProjectionGroup = 8;
 
 constexpr MatmulConfig kMatmulConfig = GetMDLConfig(true, false, 0, false, false, false, true);
+// Preserve near-zero accuracy with the official FP32 regbase algorithm.
+constexpr TanhConfig kTanhConfig = {TanhAlgo::SUBSECTION_COMPENSATION};
+
+// Keep each arithmetic chain in registers. Separate Add/Sub operations are
+// intentional: Kahan and TwoDiff depend on their individual FP32 roundings.
+__simd_vf__ inline void AccumulatePartialVF(__ubuf__ float *total, __ubuf__ float *correction,
+                                          __ubuf__ float *partial, __ubuf__ float *sum, uint32_t count) {
+  constexpr uint32_t lanes = GetVecLen() / sizeof(float);
+  const uint16_t repeats = (count + lanes - 1) / lanes;
+  Reg::RegTensor<float> p, s, c, adjusted, t, zero;
+  Reg::MaskReg active, valid;
+  for (uint16_t i = 0; i < repeats; ++i) {
+    active = Reg::UpdateMask<float>(count);
+    Reg::LoadAlign(p, partial + i * lanes);
+    Reg::LoadAlign(s, sum + i * lanes);
+    Reg::LoadAlign(c, correction + i * lanes);
+    Reg::Sub(adjusted, p, c, active);
+    Reg::Add(t, s, adjusted, active);
+    Reg::Sub(c, t, s, active);
+    Reg::Sub(c, c, adjusted, active);
+    Reg::Compare<float, CMPMODE::EQ>(valid, c, c, active);
+    Reg::Duplicate(zero, 0.0F);
+    Reg::Select(c, c, zero, valid);
+    Reg::StoreAlign(total + i * lanes, t, active);
+    Reg::StoreAlign(correction + i * lanes, c, active);
+  }
+}
+
+template <bool DirectCenter>
+__simd_vf__ inline void CandidatePreactivationVF(
+    __ubuf__ float *dst, __ubuf__ float *gateX, __ubuf__ float *gateH,
+    __ubuf__ float *reset, __ubuf__ float *halfReset, __ubuf__ float *centeredTanh, uint32_t count) {
+  constexpr uint32_t lanes = GetVecLen() / sizeof(float);
+  const uint16_t repeats = (count + lanes - 1) / lanes;
+  Reg::RegTensor<float> x, h, r, halfR, tanhR, halfH, center, centerReset, original;
+  Reg::MaskReg active, centered, valid;
+  for (uint16_t i = 0; i < repeats; ++i) {
+    active = Reg::UpdateMask<float>(count);
+    Reg::LoadAlign(x, gateX + i * lanes);
+    Reg::LoadAlign(h, gateH + i * lanes);
+    Reg::LoadAlign(r, reset + i * lanes);
+    Reg::LoadAlign(halfR, halfReset + i * lanes);
+    Reg::LoadAlign(tanhR, centeredTanh + i * lanes);
+    Reg::Move(original, r, active);
+    Reg::FusedMulDstAdd(original, h, x, active);
+    if constexpr (DirectCenter) {
+      // For short input projections, form sigmoid(s) through the official
+      // tanh identity and fuse the final product/add.  This avoids the
+      // cancellation in x + h/2 while keeping all arithmetic in FP32.
+      Reg::Muls(centerReset, tanhR, 0.5F, active);
+      Reg::Adds(centerReset, centerReset, 0.5F, active);
+      Reg::FusedMulDstAdd(centerReset, h, x, active);
+      Reg::Move(center, centerReset, active);
+    } else {
+      Reg::Muls(halfH, h, 0.5F, active);
+      Reg::Add(center, x, halfH, active);
+      Reg::FusedMulDstAdd(halfH, tanhR, center, active);
+      Reg::Move(center, halfH, active);
+    }
+    Reg::Abs(halfR, halfR, active);
+    Reg::Compares<float, CMPMODE::LE>(centered, halfR, 0.5F, active);
+    if constexpr (DirectCenter) {
+      Reg::Select(center, center, original, centered);
+    } else {
+      Reg::Select(center, halfH, original, centered);
+    }
+    // Keep the original IEEE expression if regrouping produced NaN.
+    Reg::Compare<float, CMPMODE::EQ>(valid, center, center, active);
+    Reg::Select(center, center, original, valid);
+    Reg::StoreAlign(dst + i * lanes, center, active);
+  }
+}
+
+__simd_vf__ inline void UpdateStateVF(
+    __ubuf__ float *result, __ubuf__ float *updateAttention, __ubuf__ float *update,
+    __ubuf__ float *previous, __ubuf__ float *candidate, float attentionScale, uint32_t count) {
+  constexpr uint32_t lanes = GetVecLen() / sizeof(float);
+  const uint16_t repeats = (count + lanes - 1) / lanes;
+  Reg::RegTensor<float> z, p, n, diff, virtualN, recoveredP, residual, base, corrected;
+  Reg::MaskReg active, valid;
+  for (uint16_t i = 0; i < repeats; ++i) {
+    active = Reg::UpdateMask<float>(count);
+    Reg::LoadAlign(z, update + i * lanes);
+    Reg::LoadAlign(p, previous + i * lanes);
+    Reg::LoadAlign(n, candidate + i * lanes);
+    Reg::Muls(z, z, attentionScale, active);
+    Reg::Sub(diff, p, n, active);
+    Reg::Move(base, z, active);
+    Reg::FusedMulDstAdd(base, diff, n, active);
+    // TwoDiff: retain the baseline operation order and FP32 rounding points.
+    Reg::Sub(virtualN, p, diff, active);
+    Reg::Add(recoveredP, diff, virtualN, active);
+    Reg::Sub(virtualN, virtualN, n, active);
+    Reg::Sub(recoveredP, p, recoveredP, active);
+    Reg::Add(residual, recoveredP, virtualN, active);
+    Reg::Move(corrected, z, active);
+    Reg::FusedMulDstAdd(corrected, residual, base, active);
+    Reg::Compare<float, CMPMODE::EQ>(valid, corrected, corrected, active);
+    Reg::Select(corrected, corrected, base, valid);
+    Reg::StoreAlign(updateAttention + i * lanes, z, active);
+    Reg::StoreAlign(result + i * lanes, corrected, active);
+  }
+}
 
 template <typename StateT>
 class DynamicAUGRUBase {
@@ -88,6 +201,12 @@ class DynamicAUGRUBase {
         reinterpret_cast<__gm__ float *>(workspace + tilingData_->inputProjectionOffset));
     hiddenProjectionGm_.SetGlobalBuffer(
         reinterpret_cast<__gm__ float *>(workspace + tilingData_->hiddenProjectionOffset));
+    const uint64_t hiddenBytes =
+        ((tilingData_->batchSize * 3 * tilingData_->hiddenSize * sizeof(float) + 511) / 512) * 512;
+    hiddenSumGm_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ float *>(workspace + tilingData_->hiddenProjectionOffset + hiddenBytes));
+    hiddenCorrectionGm_.SetGlobalBuffer(
+        reinterpret_cast<__gm__ float *>(workspace + tilingData_->hiddenProjectionOffset + 2 * hiddenBytes));
     stateFp32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace + tilingData_->stateFp32Offset));
     weightHiddenFp32Gm_.SetGlobalBuffer(
         reinterpret_cast<__gm__ float *>(workspace + tilingData_->weightHiddenFp32Offset));
@@ -127,27 +246,100 @@ class DynamicAUGRUBase {
 
  private:
   __aicore__ inline void ComputeInputProjection() {
-    inputMM.SetTensorA(xGm_[inputRowStart_ * tilingData_->inputSize]);
-    inputMM.SetTensorB(weightInputGm_);
-    inputMM.SetTail(inputRowCount_, 3 * tilingData_->hiddenSize);
-    if (tilingData_->hasBiasInput != 0U) {
-      inputMM.SetBias(biasInputGm_);
+    // Reuse the per-core projection scratch before recurrent computation starts.
+    const int64_t width = 3 * tilingData_->hiddenSize;
+    const int64_t scratchRows = batchEnd_ - batchStart_;
+    const int64_t end = inputRowStart_ + inputRowCount_;
+    const int64_t projectionGroup = tilingData_->inputSize <= 64 ? kShortProjectionGroup : kProjectionGroup;
+    for (int64_t row = inputRowStart_; row < end; row += scratchRows) {
+      const int64_t rows = Min(scratchRows, end - row);
+      for (int64_t k = 0; k < tilingData_->inputSize; k += projectionGroup) {
+        inputMM.SetTensorA(xGm_[row * tilingData_->inputSize + k]);
+        inputMM.SetTensorB(weightInputGm_[k * width]);
+        inputMM.SetTail(rows, width, Min(projectionGroup, tilingData_->inputSize - k));
+        inputMM.DisableBias();
+        inputMM.IterateAll(hiddenProjectionGm_[batchStart_ * width], false);
+        inputMM.End();
+        AccumulateProjectionPartial<true>(inputProjectionGm_, row * width, rows,
+                                        k == 0, k + projectionGroup >= tilingData_->inputSize);
+      }
     }
-    inputMM.IterateAll(inputProjectionGm_[inputRowStart_ * 3 * tilingData_->hiddenSize], false);
-    inputMM.End();
   }
 
   __aicore__ inline void ComputeHiddenProjection() {
     // HF32 truncates the mantissa; recurrence must retain FP32 precision.
     hiddenMM.SetHF32(false, 0);
-    hiddenMM.SetTensorA(stateFp32Gm_[batchStart_ * tilingData_->hiddenSize]);
-    hiddenMM.SetTensorB(weightHiddenFp32Gm_);
-    hiddenMM.SetTail(batchEnd_ - batchStart_, 3 * tilingData_->hiddenSize);
-    if (tilingData_->hasBiasHidden != 0U) {
-      hiddenMM.SetBias(biasHiddenFp32Gm_);
+    const int64_t width = 3 * tilingData_->hiddenSize;
+    for (int64_t k = 0; k < tilingData_->hiddenSize; k += kHiddenProjectionGroup) {
+      hiddenMM.SetTensorA(stateFp32Gm_[batchStart_ * tilingData_->hiddenSize + k]);
+      hiddenMM.SetTensorB(weightHiddenFp32Gm_[k * width]);
+      hiddenMM.SetTail(batchEnd_ - batchStart_, width, Min(kHiddenProjectionGroup, tilingData_->hiddenSize - k));
+      hiddenMM.DisableBias();
+      hiddenMM.IterateAll(hiddenProjectionGm_[batchStart_ * width], false);
+      hiddenMM.End();
+      AccumulateProjectionPartial<false>(hiddenProjectionGm_, batchStart_ * width, batchEnd_ - batchStart_,
+                                          k == 0, k + kHiddenProjectionGroup >= tilingData_->hiddenSize);
     }
-    hiddenMM.IterateAll(hiddenProjectionGm_[batchStart_ * 3 * tilingData_->hiddenSize], false);
-    hiddenMM.End();
+  }
+
+  template <bool IsInput>
+  __aicore__ inline void AccumulateProjectionPartial(const GlobalTensor<float> &output, int64_t outputOffset,
+                                                     int64_t rows, bool first, bool last) {
+    LocalTensor<float> fp = fpBuffer_.Get<float>();
+    const int64_t stride = tilingData_->tileHidden;
+    LocalTensor<float> partial = fp;
+    LocalTensor<float> sum = fp[stride];
+    LocalTensor<float> correction = fp[2 * stride];
+    LocalTensor<float> adjusted = fp[3 * stride];
+    LocalTensor<float> total = fp[4 * stride];
+    const int64_t begin = batchStart_ * 3 * tilingData_->hiddenSize;
+    const int64_t end = begin + rows * 3 * tilingData_->hiddenSize;
+    const int64_t width = 3 * tilingData_->hiddenSize;
+    for (int64_t offset = begin; offset < end;) {
+      const int64_t biasOffset = offset % width;
+      const uint32_t count = static_cast<uint32_t>(Min(stride, Min(end - offset, width - biasOffset)));
+      VToMTE2Sync();
+      CopyIn(partial, hiddenProjectionGm_[offset], count);
+      if (!first) {
+        CopyIn(sum, hiddenSumGm_[offset], count);
+        CopyIn(correction, hiddenCorrectionGm_[offset], count);
+      }
+      MTE2ToVSync();
+      if (first) {
+        Adds(total, partial, 0.0F, count);
+        Duplicate(correction, 0.0F, count);
+      } else {
+        AccumulatePartialVF((__ubuf__ float *)total.GetPhyAddr(),
+                            (__ubuf__ float *)correction.GetPhyAddr(),
+                            (__ubuf__ float *)partial.GetPhyAddr(),
+                            (__ubuf__ float *)sum.GetPhyAddr(), count);
+      }
+      if (last && (IsInput ? tilingData_->hasBiasInput : tilingData_->hasBiasHidden) != 0U) {
+        // Include bias before discarding the accumulated residual. Rounding the
+        // dot product first and then adding bias introduces an extra rounding.
+        LocalTensor<float> bias = fp[6 * stride];
+        if constexpr (IsInput && std::is_same<StateT, half>::value) {
+          LocalTensor<half> halfBias = halfBuffer_.Get<half>();
+          CopyIn(halfBias, biasInputGm_[biasOffset], count);
+          MTE2ToVSync();
+          Cast(bias, halfBias, RoundMode::CAST_NONE, count);
+        } else if constexpr (IsInput) {
+          CopyIn(bias, biasInputGm_[biasOffset], count);
+          MTE2ToVSync();
+        } else {
+          CopyIn(bias, biasHiddenFp32Gm_[biasOffset], count);
+          MTE2ToVSync();
+        }
+        Sub(adjusted, bias, correction, count);
+        Add(total, total, adjusted, count);
+      }
+      VToMTE3Sync();
+      CopyOut(last ? output[outputOffset + offset - begin] : hiddenSumGm_[offset], total, count);
+      CopyOut(hiddenCorrectionGm_[offset], correction, count);
+      MTE3ToVSync();
+      MTE3ToMTE2Sync();
+      offset += count;
+    }
   }
 
   __aicore__ inline void InitializeState() {
@@ -232,26 +424,44 @@ class DynamicAUGRUBase {
 
         LoadProjectionGate(gateX, hiddenNew, projectionRow, hiddenRow, zGate, h, count);
         Add(update, gateX, hiddenNew, count);
-        PipeBarrier<PIPE_V>();
         Sigmoid(update, update, count);
 
         LoadProjectionGate(gateX, hiddenNew, projectionRow, hiddenRow, rGate, h, count);
         Add(reset, gateX, hiddenNew, count);
-        PipeBarrier<PIPE_V>();
+        // Near zero, keep the small displacement from sigmoid(0) = 1/2
+        // until candidate evaluation instead of rounding it into the reset gate.
+        Muls(hPrev, reset, 0.5F, count);
+        Tanh<float, false, kTanhConfig>(mask, hPrev, count);
         Sigmoid(reset, reset, count);
 
         // Candidate hidden projection is retained as the hidden_new output.
         LoadProjectionGate(gateX, hiddenNew, projectionRow, hiddenRow, 2, h, count);
-        Fma(tmp, reset, hiddenNew, gateX, count);
-        PipeBarrier<PIPE_V>();
-        Tanh(candidate, tmp, count);
+        if (tilingData_->inputSize <= 64) {
+          CandidatePreactivationVF<true>((__ubuf__ float *)tmp.GetPhyAddr(),
+                                         (__ubuf__ float *)gateX.GetPhyAddr(),
+                                         (__ubuf__ float *)hiddenNew.GetPhyAddr(),
+                                         (__ubuf__ float *)reset.GetPhyAddr(),
+                                         (__ubuf__ float *)hPrev.GetPhyAddr(),
+                                         (__ubuf__ float *)mask.GetPhyAddr(), count);
+        } else {
+          CandidatePreactivationVF<false>((__ubuf__ float *)tmp.GetPhyAddr(),
+                                          (__ubuf__ float *)gateX.GetPhyAddr(),
+                                          (__ubuf__ float *)hiddenNew.GetPhyAddr(),
+                                          (__ubuf__ float *)reset.GetPhyAddr(),
+                                          (__ubuf__ float *)hPrev.GetPhyAddr(),
+                                          (__ubuf__ float *)mask.GetPhyAddr(), count);
+        }
+        Tanh<float, false, kTanhConfig>(candidate, tmp, count);
 
+        // hPrev was vector scratch above; finish writes before DMA reloads it.
+        VToMTE2Sync();
         CopyIn(hPrev, stateFp32Gm_[stateOffset], count);
         MTE2ToVSync();
-        Muls(updateAttention, update, 1.0F - attention, count);
-        Sub(tmp, hPrev, candidate, count);
-        PipeBarrier<PIPE_V>();
-        Fma(result, updateAttention, tmp, candidate, count);
+        UpdateStateVF((__ubuf__ float *)result.GetPhyAddr(),
+                      (__ubuf__ float *)updateAttention.GetPhyAddr(),
+                      (__ubuf__ float *)update.GetPhyAddr(),
+                      (__ubuf__ float *)hPrev.GetPhyAddr(),
+                      (__ubuf__ float *)candidate.GetPhyAddr(), 1.0F - attention, count);
 
         if (tilingData_->sequenceMode == kSequenceLength && !batchValid) {
           Adds(result, hPrev, 0.0F, count);
@@ -261,9 +471,7 @@ class DynamicAUGRUBase {
           MTE2ToVSync();
           Cast(mask, halfInOut, RoundMode::CAST_NONE, count);
           Sub(tmp, result, hPrev, count);
-          PipeBarrier<PIPE_V>();
           Mul(tmp, tmp, mask, count);
-          PipeBarrier<PIPE_V>();
           Add(result, hPrev, tmp, count);
         }
 
@@ -284,6 +492,7 @@ class DynamicAUGRUBase {
     CopyIn(gateX, inputProjectionGm_[projectionRow + gate * tilingData_->hiddenSize + h], count);
     CopyIn(gateH, hiddenProjectionGm_[hiddenRow + gate * tilingData_->hiddenSize + h], count);
     MTE2ToVSync();
+
   }
 
   __aicore__ inline void StoreOutputs(int64_t outputOffset, int64_t stateOffset, uint32_t count,
@@ -406,6 +615,8 @@ class DynamicAUGRUBase {
 
   GlobalTensor<float> inputProjectionGm_;
   GlobalTensor<float> hiddenProjectionGm_;
+  GlobalTensor<float> hiddenSumGm_;
+  GlobalTensor<float> hiddenCorrectionGm_;
   GlobalTensor<float> stateFp32Gm_;
   GlobalTensor<float> weightHiddenFp32Gm_;
   GlobalTensor<float> biasHiddenFp32Gm_;
