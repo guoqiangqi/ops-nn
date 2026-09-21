@@ -231,8 +231,11 @@ protected:
     __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
     {
         const auto* tiling = this->tiling_;
-        uint64_t mnCnt = this->mCnt_ * this->nCnt_;
-        uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
+        const uint64_t mCnt = this->mCnt_;
+        const uint64_t nCnt = this->nCnt_;
+        const uint64_t dinCnt = this->dinCnt_;
+        uint64_t mnCnt = mCnt * nCnt;
+        uint64_t depthMNCnt = dinCnt * mnCnt;
         if (unlikely(tiling->group > 1)) {
             uint64_t groupDepthMNCnt = static_cast<uint64_t>(tiling->group) * depthMNCnt;
             this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
@@ -245,35 +248,35 @@ protected:
         }
 
         if (this->loopDirect_ == LOOP_MDN) {
-            uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
+            uint64_t depthNcnt = dinCnt * nCnt;
             this->mCoreIdx_ = basicBlockIdx / depthNcnt;
             basicBlockIdx -= this->mCoreIdx_ * depthNcnt;
-            if (this->dinCnt_ > 1) {
-                this->dCoreIdx_ = basicBlockIdx / this->nCnt_;
-                basicBlockIdx -= this->dCoreIdx_ * this->nCnt_;
+            if (dinCnt > 1) {
+                this->dCoreIdx_ = basicBlockIdx / nCnt;
+                basicBlockIdx -= this->dCoreIdx_ * nCnt;
             } else {
                 this->dCoreIdx_ = 0;
             }
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DMN) {
-            if (this->dinCnt_ > 1) {
+            if (dinCnt > 1) {
                 this->dCoreIdx_ = basicBlockIdx / mnCnt;
                 basicBlockIdx -= this->dCoreIdx_ * mnCnt;
             } else {
                 this->dCoreIdx_ = 0;
             }
-            this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
-            basicBlockIdx -= this->mCoreIdx_ * this->nCnt_;
+            this->mCoreIdx_ = basicBlockIdx / nCnt;
+            basicBlockIdx -= this->mCoreIdx_ * nCnt;
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DNM) {
-            if (this->dinCnt_ > 1) {
+            if (dinCnt > 1) {
                 this->dCoreIdx_ = basicBlockIdx / mnCnt;
                 basicBlockIdx -= this->dCoreIdx_ * mnCnt;
             } else {
                 this->dCoreIdx_ = 0;
             }
-            this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
-            basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
+            this->nCoreIdx_ = basicBlockIdx / mCnt;
+            basicBlockIdx -= this->nCoreIdx_ * mCnt;
             this->mCoreIdx_ = basicBlockIdx;
         }
     }
@@ -372,28 +375,45 @@ protected:
         const uint32_t group = tiling->group;
         const uint64_t singleCoreM = tiling->singleCoreM;
         const uint32_t singleCoreCin = tiling->singleCoreCin;
+        // 循环内不变字段缓存到局部变量，避免每轮basic block重复DDR读
+        const uint64_t calRound = this->calRound_;
+        const uint64_t mCnt = this->mCnt_;
+        const uint64_t mCoreTail = this->mCoreTail_;
+        const uint64_t nCnt = this->nCnt_;
+        const uint64_t nCoreTail = this->nCoreTail_;
+        const uint64_t dinCnt = this->dinCnt_;
+        const uint64_t dinCoreTail = this->dinCoreTail_;
+        const uint64_t singleShapeM = this->singleShapeM_;
+        const uint32_t singleShapeN = this->singleShapeN_;
+        const uint32_t singleShapeDin = this->singleShapeDin_;
+        const uint64_t singleShapeK = this->singleShapeK_;
+        const uint64_t coutGroupTail = this->coutGroupTail_;
+        const uint64_t nTailCnt = this->nTailCnt_;
+        const uint64_t nGroupCoreTail = this->nGroupCoreTail_;
+        const uint32_t cin = tiling->cin;
+        const uint32_t cinG = tiling->cinG;
 
-        for (uint64_t j = 0; j < this->calRound_; ++j) {
+        for (uint64_t j = 0; j < calRound; ++j) {
             this->CalBasicBlockIdx(basicIdx);
             basicIdx += blockNum;
 
-            uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
-            uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
-            uint64_t dinCoreUse = (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
-            uint64_t coutCoreUse = this->singleShapeK_;
+            uint64_t mCoreUse = (this->mCoreIdx_ == (mCnt - 1)) ? mCoreTail : singleShapeM;
+            uint64_t nCoreUse = (this->nCoreIdx_ == (nCnt - 1)) ? nCoreTail : singleShapeN;
+            uint64_t dinCoreUse = (this->dCoreIdx_ == (dinCnt - 1)) ? dinCoreTail : singleShapeDin;
+            uint64_t coutCoreUse = singleShapeK;
             if (unlikely(group > 1)) {
-                coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
-                if (unlikely(this->tiling_->cin % this->tiling_->cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
-                    if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
-                        nCoreUse = this->nGroupCoreTail_;
-                    } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
+                coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? coutGroupTail : coutCoreUse;
+                if (unlikely(cin % cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
+                    if (this->nCoreIdx_ == nTailCnt - 1) {
+                        nCoreUse = nGroupCoreTail;
+                    } else if (this->nCoreIdx_ > nTailCnt - 1) {
                         continue;
                     }
                 }
             }
             this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
             this->dedx_.SetSingleShape(mCoreUse, coutCoreUse, nCoreUse, dinCoreUse);
-            this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_, this->mCoreIdx_ * singleCoreM,
+            this->dedx_.SetStartIdx(this->dCoreIdx_ * singleShapeDin, this->mCoreIdx_ * singleCoreM,
                                     this->nCoreIdx_ * singleCoreCin, 0);
             this->CalBasicBlockOffset();
             this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
