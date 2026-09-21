@@ -42,7 +42,20 @@ Tolerance derivation (spec.yaml, never the operator name):
 
 third_party: spec reference_oracle is absent (no single framework API), so the competitor
 is declared here as the torch reduction composition — an independent computation form
-(ones-vector multiply-accumulate, not torch.sum) reached only through this declaration;
+(ones-vector multiply-accumulate, not torch.sum) reached only through this declaration.
+The competitor runs at the operator's fp32 contract precision (mirroring the arch35
+kernel), NOT at the golden's fp64 precision: cross_check compares peer error levels, so
+an fp64 competitor would be exact and collapse the ratio denominator.
+
+cross_check applicability (both outputs are raw moments): the `rmse` leg of cross_check
+is an *absolute* RMS ratio against a floor-clamped denominator, so it is only stable when
+the raw sum is far from zero and not of extreme magnitude. Here Σx may cancel to ~0 and
+Σx² scales with the input range squared, so extreme-range / cancellation cases make the
+ratio blow up even when the NPU is strictly more accurate than the competitor (its
+relative-error ratios are then ~1e-3). Convention (per bn3d_training_reduce/tests/assets/
+golden.py): keep the random cross_check regression on a non-zero-mean range, and accept
+cancellation / near-zero / extreme-value cases with the formal `--compare close`
+(FLOAT32 rtol/atol/ptol) tolerance instead.
 """
 
 
@@ -110,35 +123,55 @@ def _torch_group_reduce(x, num_groups, fmt):
 
 
 def _torch_oracle_group_reduce(x, num_groups, fmt):
-    """Independent competitor (third_party): ones-vector multiply-accumulate in float64.
+    """Independent competitor (third_party): fp32 ones-vector multiply-accumulate.
+
+    The competitor mirrors the arch35 kernel's float32 arithmetic, which is the
+    operator contract (``spec.yaml accumulator_dtype: float32``): fp16/bf16 lanes
+    are promoted to fp32, the reduction accumulates in fp32, and both outputs are
+    stored as fp32.  An fp64 competitor would be effectively exact, collapsing the
+    cross_check ratio denominator onto the ``small_value`` floor and turning a
+    peer-to-peer comparison into an absolute-error-vs-floor test.
 
     Same value semantics as the formula but a different computation form from the
     golden's torch.sum: the group axis is flattened and reduced with torch.matmul
     against a ones vector, so the two references do not share a summation code path.
     """
     g = int(num_groups)
-    x64 = x.to(torch.float64)
+    if not isinstance(x, torch.Tensor):
+        x = torch.from_numpy(np.asarray(x))
+    if x.dtype in (torch.float16, torch.bfloat16):
+        x = x.to(torch.float32)
     if fmt == _NHWC:
         n, h, w, c = (int(s) for s in x.shape)
         d = c // g
-        xg = torch.reshape(x64, (n, h, w, g, d))
+        xg = torch.reshape(x, (n, h, w, g, d))
         xg = torch.reshape(torch.permute(xg, (0, 3, 1, 2, 4)), (n, g, h * w * d))
         out_shape = (n, g, 1, 1, 1)
         permute_to_nhwc = True
     else:
         n, c, h, w = (int(s) for s in x.shape)
         d = c // g
-        xg = torch.reshape(x64, (n, g, d * h * w))
+        xg = torch.reshape(x, (n, g, d * h * w))
         out_shape = (n, g, 1, 1, 1)
         permute_to_nhwc = False
 
-    ones = torch.ones((xg.shape[2], 1), dtype=torch.float64, device=xg.device)
+    ones = torch.ones((xg.shape[2], 1), dtype=xg.dtype, device=xg.device)
     sum_out = torch.reshape(torch.matmul(xg, ones), out_shape)
     square_sum_out = torch.reshape(torch.matmul(torch.square(xg), ones), out_shape)
     if permute_to_nhwc:  # (N,G,1,1,1) -> (N,1,1,G,1)
         sum_out = torch.permute(sum_out, (0, 2, 3, 1, 4))
         square_sum_out = torch.permute(square_sum_out, (0, 2, 3, 1, 4))
     return sum_out.to(torch.float32), square_sum_out.to(torch.float32)
+
+
+# The competitor is a small-operator composition (reshape/permute/matmul); for a
+# fair XPU performance baseline it must be compiled (kernel fusion) rather than
+# paid as eager launch overhead.  Fail-open: if torch.compile is unavailable the
+# eager implementation is kept, so golden/cross_check semantics are unaffected.
+try:
+    _torch_oracle_group_reduce = torch.compile(_torch_oracle_group_reduce, dynamic=False)
+except Exception:  # pragma: no cover - torch.compile optional
+    pass
 
 
 def _group_reduce(x, num_groups, fmt):

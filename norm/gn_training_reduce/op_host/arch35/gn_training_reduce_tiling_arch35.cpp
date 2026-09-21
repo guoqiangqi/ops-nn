@@ -232,12 +232,10 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
-    // rank-4 x may be launched with format ND; ND is treated as the canonical
-    // NCHW layout. Only genuinely unsupported formats are rejected.
-    ge::Format inFormat = inDesc->GetOriginFormat();
-    if (inFormat == ge::FORMAT_ND) {
-        inFormat = ge::FORMAT_NCHW;
-    } else if (inFormat != ge::FORMAT_NCHW && inFormat != ge::FORMAT_NHWC) {
+    // 输入 format 仅支持 NCHW / NHWC（design/Interface.md「数据 Format 支持」）；
+    // 与 InferShape 保持同一口径，ND 也不接受。
+    const ge::Format inFormat = inDesc->GetOriginFormat();
+    if (inFormat != ge::FORMAT_NCHW && inFormat != ge::FORMAT_NHWC) {
         OP_LOGE(kOpName, "incorrect value: x.format=%d not in {NCHW, NHWC}", static_cast<int32_t>(inFormat));
         return ge::GRAPH_FAILED;
     }
@@ -278,12 +276,10 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     }
     const int64_t N = xOrigin.GetDim(0);
     const int64_t C = (inFormat == ge::FORMAT_NCHW) ? xOrigin.GetDim(1) : xOrigin.GetDim(3);
-    // 空 tensor 的 A 轴（N·G）短路优先于 C % num_groups 校验：先判空 tensor，
-    // 空 tensor 合法、不报错。
-    // N==0 时 A=N·G=0、张量无元素，通道分组整除性检查失去对象（输出 shape 仍由
-    // N、G 按公式给出 [0,G,1,1,1]）。NHWC 测试点 2-3 在声明式契约无 format 字段、
-    // ND→NCHW canonical 口径下即 shape [0,3,3,4]、G=2，须按 EMPTY_A 短路而非拒绝。
-    if (N != 0 && (C % numGroups != 0)) {
+    // C % num_groups 是无条件硬约束：空 tensor（N==0）不构成豁免，仅当 C 能被 G
+    // 整除时才走 EMPTY_A / EMPTY_R（C=0 的空分组合法）。与 A2/A3 TBE 实现行为一致，
+    // 也与本算子 InferShape 保持同一口径。
+    if (C % numGroups != 0) {
         OP_LOGE(kOpName, "num_groups invalid: C=%ld not divisible by num_groups=%ld", C, numGroups);
         return ge::GRAPH_FAILED;
     }
@@ -578,6 +574,15 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
             }
             aUnit = aUbFactor * innerAProdAlign;
         }
+    }
+
+    // A′ 规避（见问题记录 A4）：tail-A（如 NHWC D=1 的 [A,R,A]）下若一个 A chunk 含
+    // >1 个外层 A 行（aUbFactor>1），kernel 的 UB 搬运会把 chunk 内第 2 个 A 行写成第 1
+    // 行的 group-0。强制 aUbFactor=1，使每个 A chunk 只含 1 个外层 A 行。须置于
+    // Step 3 (ExpandAIfRFullyLoaded) 之后，否则会被其重算覆盖。
+    if (isTailA && aSplitIdx != static_cast<int32_t>(axisNum - 1)) {
+        aUbFactor = 1;
+        aUnit = aUbFactor * innerAProdAlign;
     }
 
     // ---- ComputeUbSizes ----
