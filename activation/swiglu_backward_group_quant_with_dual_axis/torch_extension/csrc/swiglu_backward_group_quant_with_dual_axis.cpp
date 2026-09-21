@@ -13,7 +13,6 @@
 
 namespace cann_ops_nn::activation {
 namespace {
-constexpr int64_t QUANT_DUAL_AXIS_MX = 1;
 constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t FP8_E4M3FN = 36;
 
@@ -77,23 +76,9 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
 {
     CheckNpu(gradY, "grad_y");
     CheckNpu(x, "x");
-    TORCH_CHECK(quantMode == QUANT_DUAL_AXIS_MX, "quant_mode must be 1");
-    TORCH_CHECK(x.dim() == 2 && gradY.dim() == 2,
-                "x and grad_y must be 2D tensors");
-    TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
-                "x must be float16 or bfloat16");
-    TORCH_CHECK(gradY.scalar_type() == x.scalar_type(), "grad_y and x must have the same dtype");
-    TORCH_CHECK(x.sym_size(-1) > 0 && x.sym_size(-1) % 64 == 0,
-                "x last dimension must be a positive multiple of 64");
-    for (int64_t i = 0; i < x.dim() - 1; ++i) {
-        TORCH_CHECK(gradY.sym_size(i) == x.sym_size(i), "grad_y prefix dimensions must match x");
-    }
-    TORCH_CHECK(x.sym_size(-1) == gradY.sym_size(-1) * 2,
-                "x last dimension must be twice grad_y last dimension");
-    TORCH_CHECK(clampLimit == -1.0 || clampLimit > 0.0, "clamp_limit must be -1 or positive");
-    TORCH_CHECK(alpha > 0.0, "alpha must be positive");
-    TORCH_CHECK(dstType == FP8_E5M2 || dstType == FP8_E4M3FN,
-                "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)");
+    // Host tiling validates dtype, shape and attribute ranges. Keep only the rank
+    // guard required to construct the -2-axis output shape below.
+    TORCH_CHECK(x.dim() >= 2, "x must have at least 2 dimensions");
 
     const c10::SymInt totalRows = Product(x.sym_sizes(), x.dim() - 1);
     const c10::SymInt groups = CheckGroups(groupIndex, totalRows);
@@ -101,19 +86,12 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     const bool hasWeight = weight.has_value() && weight->defined();
     const bool hasYOrigin = yOrigin.has_value() && yOrigin->defined();
     TORCH_CHECK(hasWeight == hasYOrigin, "weight and y_origin must be provided together");
-    TORCH_CHECK(hasGroup || !hasWeight, "weight and y_origin require group_index");
 
     c10::optional<at::Tensor> weightC = c10::nullopt;
     c10::optional<at::Tensor> yOriginC = c10::nullopt;
     if (hasWeight) {
         CheckNpu(*weight, "weight");
         CheckNpu(*yOrigin, "y_origin");
-        TORCH_CHECK((weight->scalar_type() == at::kHalf || weight->scalar_type() == at::kBFloat16 ||
-                     weight->scalar_type() == at::kFloat) && weight->sym_numel() == totalRows,
-                    "weight must be float16, bfloat16 or float32 and contain T elements");
-        TORCH_CHECK(
-            yOrigin->scalar_type() == x.scalar_type() && yOrigin->sym_sizes().equals(gradY.sym_sizes()),
-            "y_origin dtype and shape must match grad_y");
         weightC = weight->contiguous();
         yOriginC = yOrigin->contiguous();
     }
