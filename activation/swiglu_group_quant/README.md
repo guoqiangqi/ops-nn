@@ -439,7 +439,7 @@ $$
       <td>weight</td>
       <td>输入（可选）</td>
       <td>MOE权重张量，用于SwiGLU输出的加权计算。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。不为空时，quantMode=5支持FLOAT16、BFLOAT16、FLOAT32，其他模式仅支持FLOAT32；维度为1-8维，元素个数需等于x除最后一维外的元素个数之积。</td>
-      <td>FLOAT32</td>
+      <td>quantMode=5：FLOAT16、BFLOAT16、FLOAT32；其他模式：FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>

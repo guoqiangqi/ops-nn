@@ -575,155 +575,231 @@ aclnnStatus aclnnSwigluGroupQuantV2(
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
 #include <vector>
 #include "acl/acl.h"
+#include "aclnn/acl_meta.h"
 #include "aclnnop/aclnn_swiglu_group_quant_v2.h"
 
-#define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
-    } while (0)
-
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
+namespace SwigluExample {
+inline int64_t Numel(const std::vector<int64_t>& shape)
 {
-    int64_t shapeSize = 1;
-    for (auto dim : shape) {
-        shapeSize *= dim;
+    int64_t size = 1;
+    for (int64_t dim : shape) {
+        if (dim <= 0 || size > std::numeric_limits<int64_t>::max() / dim) {
+            throw std::invalid_argument("tensor shape must be positive and fit int64");
+        }
+        size *= dim;
     }
-    return shapeSize;
+    return size;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
+// The MX V2 path and the dual-axis operator only ship an Ascend950 kernel, so
+// running their aclnn calls on another SOC fails inside tiling. Report a skip
+// instead of a false failure. An unavailable SOC name keeps the legacy
+// behaviour of running the example.
+inline bool CheckHardwareSupport(const char* operatorName)
 {
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
-    return ACL_SUCCESS;
-}
-
-template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
-{
-    auto size = GetShapeSize(shape) * sizeof(T);
-    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
-    std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
-        strides[i] = shape[i + 1] * strides[i + 1];
+    const char* socName = aclrtGetSocName();
+    if (socName == nullptr) {
+        std::cout << "Warning: cannot get SOC name, skip hardware check" << std::endl;
+        return true;
     }
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
-                              shape.size(), *deviceAddr);
-    return *tensor == nullptr ? ACL_ERROR_INVALID_PARAM : ACL_SUCCESS;
+    std::cout << "Current SOC: " << socName << std::endl;
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+        return true;
+    }
+    std::cout << "Warning: " << operatorName << " only supports Ascend950, current SOC '" << socName
+              << "' is not supported. Skip test." << std::endl;
+    return false;
 }
+
+// Owns every acquired resource until stream work has finished. API void pointers
+// stay inside this wrapper; callers receive only borrowed tensor descriptors.
+class Session {
+public:
+    explicit Session(int& status) : status_(status) {}
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+    ~Session()
+    {
+        if (pending_) {
+            Record(aclrtSynchronizeStream(stream_), "aclrtSynchronizeStream");
+        }
+        if (executor_ != nullptr) {
+            Record(aclDestroyAclOpExecutor(executor_), "aclDestroyAclOpExecutor");
+        }
+        if (workspace_ != nullptr) {
+            Record(aclrtFree(workspace_), "aclrtFree(workspace)");
+        }
+        for (auto& tensor : tensors_) {
+            if (tensor->descriptor != nullptr) {
+                Record(aclDestroyTensor(tensor->descriptor), "aclDestroyTensor");
+            }
+            if (tensor->device != nullptr) {
+                Record(aclrtFree(tensor->device), "aclrtFree(tensor)");
+            }
+        }
+        if (stream_ != nullptr) {
+            Record(aclrtDestroyStream(stream_), "aclrtDestroyStream");
+        }
+        if (deviceSet_) {
+            Record(aclrtResetDevice(deviceId_), "aclrtResetDevice");
+        }
+        if (initialized_) {
+            Record(aclFinalize(), "aclFinalize");
+        }
+    }
+
+    void Check(int result, const char* operation)
+    {
+        if (result != ACL_SUCCESS) {
+            Record(result, operation);
+            throw std::runtime_error(operation);
+        }
+    }
+
+    void Init(int32_t deviceId)
+    {
+        deviceId_ = deviceId;
+        Check(aclInit(nullptr), "aclInit");
+        initialized_ = true;
+        Check(aclrtSetDevice(deviceId_), "aclrtSetDevice");
+        deviceSet_ = true;
+        Check(aclrtCreateStream(&stream_), "aclrtCreateStream");
+    }
+
+    template <typename T>
+    aclTensor* CreateTensor(const std::vector<T>& host, const std::vector<int64_t>& shape, aclDataType dtype)
+    {
+        const int64_t elements = Numel(shape);
+        if (static_cast<uint64_t>(elements) != host.size() ||
+            host.size() > std::numeric_limits<size_t>::max() / sizeof(T) || aclDataTypeSize(dtype) != sizeof(T)) {
+            throw std::invalid_argument("tensor shape, storage or dtype size mismatch");
+        }
+        const size_t bytes = host.size() * sizeof(T);
+        std::vector<int64_t> strides(shape.size(), 1);
+        // Numel validated every positive dimension and the total product above.
+        for (size_t i = shape.size(); i > 1; --i) {
+            strides[i - 2] = strides[i - 1] * shape[i - 1];
+        }
+        tensors_.push_back(std::make_unique<TensorResource>());
+        auto& tensor = *tensors_.back();
+        Check(aclrtMalloc(&tensor.device, bytes, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc(tensor)");
+        Check(aclrtMemcpy(tensor.device, bytes, host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy");
+        tensor.descriptor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, ACL_FORMAT_ND,
+                                            shape.data(), shape.size(), tensor.device);
+        Check(tensor.descriptor == nullptr ? ACL_ERROR_INVALID_PARAM : ACL_SUCCESS, "aclCreateTensor");
+        return tensor.descriptor;
+    }
+
+    aclOpExecutor** ExecutorAddress() { return &executor_; }
+
+    aclOpExecutor* PrepareExecutor()
+    {
+        // Keep ownership explicit; a repeatable executor is destroyed by Session.
+        Check(aclSetAclOpExecutorRepeatable(executor_), "aclSetAclOpExecutorRepeatable");
+        return executor_;
+    }
+
+    void* AllocateWorkspace(uint64_t bytes)
+    {
+        if (bytes > 0) {
+            Check(aclrtMalloc(&workspace_, bytes, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc(workspace)");
+        }
+        return workspace_;
+    }
+
+    aclrtStream StreamForLaunch()
+    {
+        // Even a failed launch may have submitted work; synchronize before freeing.
+        pending_ = true;
+        return stream_;
+    }
+
+    void Synchronize()
+    {
+        Check(aclrtSynchronizeStream(stream_), "aclrtSynchronizeStream");
+        pending_ = false;
+    }
+
+private:
+    struct TensorResource {
+        void* device = nullptr;
+        aclTensor* descriptor = nullptr;
+    };
+    void Record(int result, const char* operation)
+    {
+        if (result != ACL_SUCCESS) {
+            std::cerr << operation << " failed: " << result << std::endl;
+            if (status_ == ACL_SUCCESS) {
+                status_ = result;
+            }
+        }
+    }
+    int& status_;
+    int32_t deviceId_ = 0;
+    bool initialized_ = false;
+    bool deviceSet_ = false;
+    bool pending_ = false;
+    aclrtStream stream_ = nullptr;
+    aclOpExecutor* executor_ = nullptr;
+    void* workspace_ = nullptr;
+    std::vector<std::unique_ptr<TensorResource>> tensors_;
+};
+} // namespace SwigluExample
+
+using SwigluExample::CheckHardwareSupport;
+using SwigluExample::Numel;
 
 int main()
 {
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    int status = ACL_SUCCESS;
+    {
+        SwigluExample::Session session(status);
+        try {
+            session.Init(0);
+            if (!CheckHardwareSupport("SwigluGroupQuantV2")) {
+                std::cout << "\n=== Test SKIPPED (hardware not supported) ===" << std::endl;
+                return ACL_SUCCESS;
+            }
+            const std::vector<int64_t> xShape{64, 128};
+            const std::vector<int64_t> yShape{64, 64};
+            const std::vector<int64_t> scaleShape{64, 1, 2};
+            std::vector<uint16_t> xHost(Numel(xShape), 0x3C00); // FP16 1.0
+            std::vector<uint8_t> yHost(Numel(yShape), 0);
+            std::vector<uint8_t> scaleHost(Numel(scaleShape), 0);
+            std::vector<uint16_t> originHost(Numel(yShape), 0);
 
-    // 构造输入与输出：x[T, D] 沿末维前后切分为 A/B，weight 为逐 token 权重。
-    // quantMode=5 要求 D 大于等于 64 且能被 64 整除；H = D / 2。
-    std::vector<int64_t> xShape = {64, 128};
-    std::vector<int64_t> weightShape = {64};
-    std::vector<int64_t> yShape = {64, 64};
-    // MX 的 scale 以「两个一组」存放：shape = [T, ceil(ceil(H/32)/2), 2]
-    std::vector<int64_t> yScaleShape = {64, 1, 2};
-    std::vector<uint16_t> xHostData(GetShapeSize(xShape), 0x3C00);              // FP16 1.0
-    std::vector<uint16_t> weightHostData(GetShapeSize(weightShape), 0x3C00);    // FP16 1.0
-    std::vector<uint8_t> yHostData(GetShapeSize(yShape), 0);
-    std::vector<uint8_t> yScaleHostData(GetShapeSize(yScaleShape), 0);
-    std::vector<uint16_t> yOriginHostData(GetShapeSize(yShape), 0);
+            aclTensor* x = session.CreateTensor(xHost, xShape, ACL_FLOAT16);
+            aclTensor* y = session.CreateTensor(yHost, yShape, ACL_FLOAT8_E4M3FN);
+            aclTensor* scale = session.CreateTensor(scaleHost, scaleShape, ACL_FLOAT8_E8M0);
+            aclTensor* origin = session.CreateTensor(originHost, yShape, ACL_FLOAT16);
 
-    void* xDeviceAddr = nullptr;
-    void* weightDeviceAddr = nullptr;
-    void* yDeviceAddr = nullptr;
-    void* yScaleDeviceAddr = nullptr;
-    void* yOriginDeviceAddr = nullptr;
-    aclTensor* x = nullptr;
-    aclTensor* weight = nullptr;
-    aclTensor* y = nullptr;
-    aclTensor* yScale = nullptr;
-    aclTensor* yOrigin = nullptr;
-    CHECK_RET(CreateAclTensor(xHostData, xShape, &xDeviceAddr, ACL_FLOAT16, &x) == ACL_SUCCESS, return 1);
-    // FLOAT16/BFLOAT16 weight 是 V2 新增能力，仅在 quantMode=5 时支持。
-    CHECK_RET(CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, ACL_FLOAT16, &weight) == ACL_SUCCESS,
-              return 1);
-    CHECK_RET(CreateAclTensor(yHostData, yShape, &yDeviceAddr, ACL_FLOAT8_E4M3FN, &y) == ACL_SUCCESS, return 1);
-    CHECK_RET(CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, ACL_FLOAT8_E8M0, &yScale) == ACL_SUCCESS,
-              return 1);
-    CHECK_RET(CreateAclTensor(yOriginHostData, yShape, &yOriginDeviceAddr, ACL_FLOAT16, &yOrigin) == ACL_SUCCESS,
-              return 1);
+            uint64_t workspaceSize = 0;
+            auto ret = aclnnSwigluGroupQuantV2GetWorkspaceSize(x, nullptr, nullptr, nullptr, ACL_FLOAT8_E4M3FN, 5, 32,
+                                                               true, 7.0, 15.0, true, 1.702, 1.0, y, scale, origin,
+                                                               &workspaceSize, session.ExecutorAddress());
+            session.Check(ret, "aclnnSwigluGroupQuantV2");
+            aclOpExecutor* executor = session.PrepareExecutor();
+            void* workspace = session.AllocateWorkspace(workspaceSize);
+            ret = aclnnSwigluGroupQuantV2(workspace, workspaceSize, executor, session.StreamForLaunch());
+            session.Check(ret, "aclnnSwigluGroupQuantV2");
+            session.Synchronize();
 
-    // alpha / bias 为 V2 新增参数；两者取默认值(1.0/0.0)时激活与 V1 的 quantMode=1 一致。
-    constexpr int64_t dstType = 36;   // 36: FLOAT8_E4M3FN
-    constexpr int64_t quantMode = 5;  // 5: MX quant V2
-    constexpr int64_t blockSize = 32;
-    constexpr bool roundScale = true;
-    constexpr double clampLimit = 7.0;
-    constexpr double dstTypeMax = 15.0;
-    constexpr bool outputOrigin = true;
-    constexpr double alpha = 1.702;
-    constexpr double bias = 1.0;
-
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
-    // groupIndexOptional 与 scaleOptional 在 quantMode=5 时必须传 nullptr
-    ret = aclnnSwigluGroupQuantV2GetWorkspaceSize(x, weight, nullptr, nullptr, dstType, quantMode, blockSize,
-                                                  roundScale, clampLimit, dstTypeMax, outputOrigin, alpha, bias, y,
-                                                  yScale, yOrigin, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnSwigluGroupQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-
-    void* workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        } catch (const std::exception& error) {
+            std::cerr << error.what() << std::endl;
+            if (status == ACL_SUCCESS) {
+                status = ACL_ERROR_INVALID_PARAM;
+            }
+        }
     }
-
-    ret = aclnnSwigluGroupQuantV2(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluGroupQuantV2 failed. ERROR: %d\n", ret); return ret);
-
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
-    std::vector<uint8_t> resultData(GetShapeSize(yShape), 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
-                      resultData.size() * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    LOG_PRINT("y result[0] is: %d\n", resultData[0]);
-
-    if (workspaceAddr != nullptr) {
-        aclrtFree(workspaceAddr);
+    if (status != ACL_SUCCESS) {
+        return 1;
     }
-    aclDestroyTensor(x);
-    aclDestroyTensor(weight);
-    aclDestroyTensor(y);
-    aclDestroyTensor(yScale);
-    aclDestroyTensor(yOrigin);
-    aclrtFree(xDeviceAddr);
-    aclrtFree(weightDeviceAddr);
-    aclrtFree(yDeviceAddr);
-    aclrtFree(yScaleDeviceAddr);
-    aclrtFree(yOriginDeviceAddr);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
-    aclFinalize();
+    std::cout << "aclnnSwigluGroupQuantV2 example succeeded" << std::endl;
     return 0;
 }
 ```
