@@ -191,7 +191,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>当outputRstd为True时，不支持空Tensor，shape与x的shape一致，但尾轴大小为1；当x为一维Tensor时，rstd也支持零维标量Tensor。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
+      <td><ul><li>当outputRstd为True时，不支持空Tensor，shape与x的shape一致，但尾轴大小为1；当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -271,7 +271,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>scale长度既不为1也不等于x的尾轴大小，或者offset（若存在）的shape与scale不相同。</td>
     </tr>
     <tr>
-      <td>outputRstd为True时，rstd的shape不是将x的尾轴大小置为1得到的shape，且不满足x为一维Tensor、rstd为零维标量Tensor的条件。</td>
+      <td>outputRstd为True时，rstd的shape不是将x的尾轴大小置为1得到的shape，且不满足x为一维Tensor、rstd为标量的条件。</td>
     </tr>
     <tr>
       <td>x、gamma、scale、y、offset（若存在）、beta（若存在）为空Tensor，或outputRstd为True时rstd为空Tensor。</td>
