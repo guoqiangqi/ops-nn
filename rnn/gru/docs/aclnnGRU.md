@@ -338,8 +338,8 @@ aclnnStatus aclnnGRU(
       <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
@@ -365,9 +365,6 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>params中权重或偏置的shape不符合预期：$W_{ih}$ 首层应为 $[3H, I]$、非首层 $[3H, D*H]$，$W_{hh}$ 应为 $[3H, H]$，偏置应为 $[3H]$。</td>
-    </tr>
-    <tr>
-      <td>训练模式下rOut、zOut、nOut、hnOut、hOut中任一元素的shape与预期不符，或output、hy的shape与预期不符。</td>
     </tr>
     <tr>
       <td>不定长模式下batchSizes为非空指针但元素数为0、batch数不大于0、input第0维sum(batch_size)超过time_step*batch_size，或bidirection为True时output最后一维不是偶数。</td>
