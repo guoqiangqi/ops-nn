@@ -54,6 +54,16 @@ inline bool IsNpuArch3510Series()
     return (npuArch == NpuArch::DAV_3510);
 }
 
+// A2(910B)/A3(910_93) 均为 DAV_2201
+inline bool IsNpuArch2201Series()
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_2201);
+}
+
+// A2/A3(DAV_2201)/3510 上 MatMulV2、BatchMatMulV2 全量切到 V3，不再走 shape 白名单
+inline bool IsAlwaysUseMatMulV3() { return IsNpuArch3510Series() || IsNpuArch2201Series(); }
+
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32()
 {
