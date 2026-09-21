@@ -86,7 +86,10 @@ int32_t GetGeCompilerVersionNum()
 
 static const char* kFusedOpType = "AntiQuantMatMulFusionPass";
 // CustomPassContext::SetPassName 自 GE 9.0.0 引入，Replace 三参数重载自 GE 9.2.0 引入。
+// 8.5.0 等低版本头文件未声明 SetPassName，编译期剔除相关代码以保证可编译。
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
 constexpr int32_t kGeCompilerVersion900 = 90000000;
+#endif
 #if GE_COMPILER_VERSION_NUM >= 90200000
 constexpr int32_t kGeCompilerVersion902 = 90200000;
 #endif
@@ -894,11 +897,17 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::G
 
     // CustomPassContext::SetPassName 自 GE 9.0.0 引入，SubgraphRewriter::Replace 携带
     // passContext 的三参数重载自 GE 9.2.0 引入。本库以新版本头文件编译，旧版本运行时
-    // （如 8.5.0）下这些符号不存在（弱化后为 NULL），调用前需做运行时版本检查。
+    // （如 8.5.0）下这些符号不存在（弱化后为 NULL），调用前需做运行时版本检查；
+    // 8.5.0 头文件亦未声明 SetPassName，编译期剔除调用以保证可编译。
     const int32_t runtimeVersion = GetGeCompilerVersionNum();
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
     if (runtimeVersion >= kGeCompilerVersion900) {
         passContext.SetPassName(ge::AscendString(kFusedOpType));
     }
+#else
+    (void)runtimeVersion;
+    (void)passContext;
+#endif
     ge::Status replaceStatus;
 #if GE_COMPILER_VERSION_NUM >= 90200000
     if (runtimeVersion >= kGeCompilerVersion902) {
