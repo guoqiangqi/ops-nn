@@ -374,18 +374,15 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
     uint32_t totalRepeatSum = tilingData_.totalRepeatSum;
     uint32_t isRepeatScalar = tilingData_.isRepeatScalar;
     __gm__ U* repeatsAddr = (__gm__ U*)(repeatsGm_.GetPhyAddr()); // 小M快速路径直读 repeats
-    bool active = coreIdx < coreNum;
 
     if (repeatAxisSize != 1) {
         if (tilingData_.prefixInUb != 0) {
             // 小M快速路径(M <= 2048): 核内层级 warp-scans 扫描 + srcRowTab 展开单 VF 融合(3 次 syncthreads);
             // 线程数按 M warp 对齐缩放(每线程 1 元素), 消除空转线程
             uint32_t scanThreads = SimtAlignWarp(repeatAxisSize);
-            if (active) {
-                asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(
-                    dim3(scanThreads), repeatsAddr, srcRowTabAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
-                    scanThreads, repeatAxisSize, totalRepeatSum, isRepeatScalar);
-            }
+            asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(
+                dim3(scanThreads), repeatsAddr, srcRowTabAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
+                scanThreads, repeatAxisSize, totalRepeatSum, isRepeatScalar);
         } else {
             // 大M路径: SIMD 前缀和相位(VF: DMA 批量读 + 矩阵双扫描 + 两遍式核间合并, 产出 prefix[M+1]),
             // 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
@@ -394,28 +391,24 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
             // 阶段4: 按行粒度展开 srcRowTab (区间 [prefix[i], prefix[i+1]) 填 i); 发牌总量 = M 行, 线程数按 M 封顶缩放
             uint32_t expandThreads = SimtAlignWarp(repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize :
                                                                                           SIMT_THREAD_NUM_MAX);
-            if (active) {
-                asc_vf_call<RepeatInterleaveFillSrcRowTab>(dim3(expandThreads), prefixAddr_, srcRowTabAddr_, coreIdx,
-                                                           coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
-            }
+            asc_vf_call<RepeatInterleaveFillSrcRowTab>(dim3(expandThreads), prefixAddr_, srcRowTabAddr_, coreIdx,
+                                                       coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
         }
         SyncAll();
     }
     // M==1 广播退化路径: prefix 恒 [0,R]/全部输出行源行恒 0, 跳过前缀和与 srcRowTab 全部机制直落主拷贝,
     // 核间零依赖免 SyncAll; axis 维 srcIdx 编译期折叠为 0, srcRowTab 免读
-    if (active) {
-        IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
-                                                     static_cast<IdxT>(tilingData_.formerCoreOutNum);
-        if (coreOutNum > 0) {
-            // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048); axisOne/bound 分档经统一启动入口分发
-            IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
-            uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
-            __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
-            __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-            RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, srcRowTabAddr_, yAddr,
-                                                    outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_, outBase_,
-                                                    outBase_ + coreOutNum, rank_, axis_);
-        }
+    IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
+                                                 static_cast<IdxT>(tilingData_.formerCoreOutNum);
+    if (coreOutNum > 0) {
+        // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048); axisOne/bound 分档经统一启动入口分发
+        IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
+        uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
+        __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
+        __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
+        RepeatInterleaveLaunchCopyMain<T, IdxT>(repeatAxisSize == 1, copyThreads, xAddr, srcRowTabAddr_, yAddr,
+                                                outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_, outBase_,
+                                                outBase_ + coreOutNum, rank_, axis_);
     }
 }
 } // namespace RepeatInterleave
