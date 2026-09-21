@@ -217,7 +217,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckWeightInfo()
             OP_CHECK_IF(!CheckedMul(weightElementNum, extent, weightElementNum),
                         OP_LOGE(context_->GetNodeName(),
                                 "input weight dimensions must be positive and their product must fit int64, "
-                                "got dim[%zu] %ld.", i, extent),
+                                "got dim[%zu] %ld.",
+                                i, extent),
                         return ge::GRAPH_FAILED);
         }
         OP_CHECK_IF((weightElementNum != bs_),
@@ -508,7 +509,7 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     tilingData_.set_clampLimit(static_cast<float>(clampLimit_));
     tilingData_.set_scale1RowBytes(MX_SCALE_PAIR * CeilDiv(splitD_, SCALE_PAIR_ELEMENTS));
     tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / SCALE_PAIR_ELEMENTS + g_ :
-                                     (bs_ / batchRows_) * CeilDiv(batchRows_, SCALE_PAIR_ELEMENTS));
+                                                    (bs_ / batchRows_) * CeilDiv(batchRows_, SCALE_PAIR_ELEMENTS));
     tilingData_.set_rowOfFormerBlock(rowOfFormerBlock_);
     tilingData_.set_rowOfTailBlock(rowOfTailBlock_);
     tilingData_.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);
