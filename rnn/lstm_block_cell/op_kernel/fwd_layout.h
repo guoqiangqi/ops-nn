@@ -46,12 +46,6 @@ static constexpr uint32_t NGRAN = 16;
 static constexpr uint32_t NBLK_MIN = 16;
 static constexpr uint32_t NBLK_MAX = 256;
 
-/* VECOUT ring depth: the cube may run at most this many (nTile, gate) pairs
- * ahead of the AIVs. 7, not 8: the mode-4 subBlock flag file has 16 logical
- * ids (each with an AIV1 shadow at +16); 7 ready + 7 consumed + 1 bias-ws
- * prepass = 15, which fits. 8 would not. See sync_helper.h. */
-static constexpr uint32_t RING = 7;
-
 /* nPad: the padded width of an N-tile with n real columns. */
 CH_BOTH uint32_t NPad(uint32_t n) { return ch::CeilAlign(n, NGRAN); }
 
@@ -104,8 +98,8 @@ CH_BOTH uint64_t KsPartialElems(uint32_t strips, uint32_t rounds, uint32_t S,
  * [mIdx][round][p: S planes of pitch(p)] -- one (strip, round) slot strides
  * the ROUND's whole footprint (S * sum of pitches), and the per-pair pitch
  * varies with the tile's ragged n, so p's block base walks a running sum.
- * uint64 throughout (workspace offsets must not wrap -- same discipline the
- * F-01 review demands of the production path). */
+ * uint64 throughout (workspace offsets must not wrap, same discipline the
+ * production GM addressing follows). */
 CH_BOTH uint64_t KsPartialOff(uint32_t mIdx, uint32_t round, uint32_t p, uint32_t s,
                               uint32_t rounds, uint32_t S,
                               uint32_t hid, uint32_t nBlk, uint32_t mBlk)
@@ -156,7 +150,6 @@ struct Layout {
     uint32_t btSlotElems;         // one BT slot, fp32 elements
     uint32_t btSlotBytes;         // ... and bytes (128B-aligned stride, per Mmad bias check)
     // UB (all offsets BYTES)
-    uint32_t ringOff[RING];       // cube drain planes, fp32
     uint32_t gi, gci, gf, go, cc; // gate work planes + cell state, fp32
     uint32_t t1, t2, t3;          // TanhVec scratch, fp32
     uint32_t msk;                 // uint8 Select mask (>= planeElems/8 bytes)
@@ -193,9 +186,6 @@ struct Layout {
         l1Bytes = l1.cur;
 
         ch::Bump ub;
-        for (uint32_t r = 0; r < RING; ++r) {
-            ringOff[r] = ub.TakeT<float>(planeElems);
-        }
         gi  = ub.TakeT<float>(planeElems);
         gci = ub.TakeT<float>(planeElems);
         gf  = ub.TakeT<float>(planeElems);

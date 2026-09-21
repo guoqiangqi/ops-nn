@@ -34,13 +34,12 @@
 // - IMPL_OP_OPTILING(LstmBlockCell) — tiling 注册
 // =============================================================================
 
-#include <cstdio>
-
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/lstm_block_cell_tiling.h"
+#include "lstm_block_cell_tiling_arch35.h"     // LstmBlockCellCompileInfo
 
 // 片上容量公式与 kernel 共享（fwd_layout.h -> onchip_budget.h）：
 // 本 g++ 编译的 host 侧构造与 kernel 相同的 fwd::Layout 判断 shape 是否放得下，
@@ -87,11 +86,6 @@ constexpr uint32_t KS_W_DEFAULT = 160;
 constexpr uint32_t KS_W_MID = 64;
 constexpr uint32_t KS_W_THRESHOLD_MID = 4096;
 constexpr uint32_t KS_W_THRESHOLD_LARGE = 32768;
-
-// Tanh 后端默认档：1 = vendor SUBSECTION_COMPENSATION
-// （TanhVec 三档实现的 A/B 实验定型默认值，档位定义见
-// op_kernel/arch35/vec_helper.h）
-constexpr uint32_t TANH_BK_DEFAULT = 1;
 
 } // namespace
 
@@ -208,14 +202,27 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ===== 多核切分预算：平台上报的 AIC 核数 =====
-    uint32_t maxBlocks = 32;
-    if (context->GetPlatformInfo() != nullptr) {
-        auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-        const uint32_t aic = plat.GetCoreNumAic();
-        if (aic > 0) {
-            maxBlocks = aic;
-        }
+    // ===== 多核切分预算：平台上报的 AIC 核数（平台信息缺失即拒绝，不猜默认值）=====
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetPlatformInfo());
+    auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t maxBlocks = plat.GetCoreNumAic();
+    if (maxBlocks == 0) {
+        OP_LOGE(context->GetNodeName(), "platform reports zero AIC core count");
+        return ge::GRAPH_FAILED;
+    }
+
+    // ===== GM 偏移上界守卫：kernel 侧全部 GM 偏移以 uint32 元素乘法寻址，
+    // 每个张量的总元素数必须 < 2^31，否则大 shape 下乘法回绕导致静默读错
+    // 地址（无任何报错）。host 侧一次性拒绝。
+    constexpr uint64_t ELEM_MAX = 1ULL << 31;
+    if (static_cast<uint64_t>(B) * I >= ELEM_MAX || static_cast<uint64_t>(B) * H >= ELEM_MAX ||
+        static_cast<uint64_t>(I + H) * (GATES * H) >= ELEM_MAX) {
+        OP_LOGE(context->GetNodeName(),
+                "tensor too large: total elements must be < 2^31, cur B*I=%lu B*H=%lu (I+H)*4H=%lu",
+                static_cast<unsigned long>(static_cast<uint64_t>(B) * I),
+                static_cast<unsigned long>(static_cast<uint64_t>(B) * H),
+                static_cast<unsigned long>(static_cast<uint64_t>(I + H) * (GATES * H)));
+        return ge::GRAPH_FAILED;
     }
 
     // ===== Tile 搜索（操作数位宽感知）=====
@@ -236,14 +243,11 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     // ===== 系统 workspace 大小：用户区之前的保留区 =====
     // kernel 可见的 `workspace` 基址横跨 [系统保留区][用户区]；DumpTensor /
     // ASCENDC_OOM 构建会写入保留区，所以用户数据必须从保留区之后开始。
-    size_t sysWs = 16UL * 1024 * 1024;                          // 仅有平台信息缺失时的兜底值
-    if (context->GetPlatformInfo() != nullptr) {
-        auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-        sysWs = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
-    }
+    // 保留区大小必须取真实值：猜小了会把用户数据落进保留区被静默破坏，
+    // 因此平台信息缺失时直接拒绝（上方已判空，此处不再兜底）。
+    const size_t sysWs = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
 
     // ===== K-split 计划（默认策略，常量见文件头注释）=====
-    uint32_t ksMode = 1;
     uint32_t ksSk = 0;
     uint32_t ksW = 0;
     if (key == 0) {            // fp32
@@ -271,19 +275,17 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     td->slots = tc.slots;
     td->offBiasF32 = static_cast<uint32_t>(sysWs / sizeof(float));   // 跳过系统保留区的 fp32 元素偏移
     td->tilingKey = key;
-    td->kSplitMode = 0;
     td->ksCores = 0;
     td->ksStrips = 0;
     td->ksSegWidth = 0;
     td->offPartials = 0;
-    td->tanhBk = TANH_BK_DEFAULT;
     context->SetTilingKey(key);
 
     // ===== Workspace 大小：sys + fp32 padded bias [4, CeilAlign(H, 16)]（+ K-split partial 平面）=====
     const uint32_t Hpad = ((H + 15u) / 16u) * 16u;
     size_t off = static_cast<size_t>(GATES) * Hpad;
     uint64_t ksPartElems = 0;
-    if (ksMode != 0) {
+    {
         if (ksSk < 1) { ksSk = 1; }
         if (ksSk > maxBlocks) { ksSk = maxBlocks; }
         const uint32_t K = I + H;
@@ -307,7 +309,6 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         // kernel 侧从相同字段推导两者。
         td->blockDim = strips * ksSk;
         td->rowsPerClusterTotal = span;
-        td->kSplitMode = ksMode;
         td->ksCores = ksSk;
         td->ksStrips = strips;
         td->ksSegWidth = W;
@@ -328,9 +329,25 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
 }
 
 // ---------------------------------------------------------------------------
-// IMPL_OP_OPTILING(LstmBlockCell) — 注册 tiling 函数
+// TilingPrepareForLstmBlockCell — 编译期平台信息采集，写入 compile info
+// ---------------------------------------------------------------------------
+static ge::graphStatus TilingPrepareForLstmBlockCell(gert::TilingParseContext* context)
+{
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    auto compileInfo = context->GetCompiledInfo<LstmBlockCellCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    auto ap = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->coreNum = ap.GetCoreNumAic();
+    ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------
+// IMPL_OP_OPTILING(LstmBlockCell) — 注册 tiling 函数与编译期信息采集
 // ---------------------------------------------------------------------------
 IMPL_OP_OPTILING(LstmBlockCell)
-    .Tiling(TilingFuncLstmBlockCell);
+    .Tiling(TilingFuncLstmBlockCell)
+    .TilingParse<LstmBlockCellCompileInfo>(TilingPrepareForLstmBlockCell);
 
 } // namespace optiling

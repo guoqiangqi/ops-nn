@@ -87,20 +87,14 @@ struct LstmBlockCellTilingData {
     //    从此 workspace 读取 —— 切片起点/长度天然 32B 对齐，AIC 侧无 ragged 拷贝。
     uint32_t offBiasF32;      // fp32 元素偏移 = sysWs/sizeof(float)，跳过系统保留区（workspace 布局：[系统保留区][用户区]）
 
-    // —— K-split 切分（host TilingFunc 按默认策略填写；0=关闭走生产路径）——
+    // —— K-split 切分（host TilingFunc 按默认策略填写）——
     //    K=I+H 切 S 段（段宽 W，fwd::KsSegWidth 与 kernel 同式），段 s 由
     //    (mIdx*SK + s%SK) 号 AIC 核计算，partials fp32 落 GM workspace，
-    //    AIV 归约（mode1=fp32 合并后单次 round half；mode2=每段 round half
-    //    后半域累加，复刻 Eigen k-blocking）。
-    uint32_t kSplitMode;      // 0=off；1=scheme1；2=scheme2
+    //    AIV 以 Kahan 补偿归并（fp16 在合并后单次 round half）。
     uint32_t ksCores;         // SK：每个 M-strip 协作的 AIC 核数
     uint32_t ksStrips;        // Ms'：M-strip 数（blockDim = Ms' * SK）
     uint32_t ksSegWidth;      // W：段宽（元素，host 钳制后；kernel 侧再过一遍同式 KsSegWidth）
     uint32_t offPartials;     // partials 区 fp32 元素偏移（offBiasF32 + 4*Hpad 之后）
-
-    // —— Tanh 后端运行时选择（0/1/2；host 默认填 1 = vendor SUBSECTION_COMPENSATION）
-    //    三档实现定义见 vec_helper.h TanhVec。
-    uint32_t tanhBk;          // 0/1/2，见 vec_helper.h TanhVec
 };
 
 #endif   // LSTM_BLOCK_CELL_TILING_H
