@@ -44,3 +44,14 @@ TEST(OnnxAdaCastPluginTest, KeepsDefaultWithoutAttributes)
     EXPECT_EQ(op_dst.GetAttr("pixel", pixel), ge::GRAPH_SUCCESS);
     EXPECT_EQ(pixel, 65535);
 }
+
+TEST(OnnxAdaCastPluginTest, ParseZeroPixelWithoutIField)
+{
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"pixel","type":2}]})");
+    ge::Operator op_dst = CreateOperator("AdaCast");
+    int pixel = -1;
+
+    EXPECT_EQ(domi::ParseParamsAdaCast(op_src, op_dst), domi::SUCCESS);
+    EXPECT_EQ(op_dst.GetAttr("pixel", pixel), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(pixel, 0);
+}

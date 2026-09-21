@@ -25,8 +25,8 @@ static Status ParseParamsAdaCast(const ge::Operator& op_src, ge::Operator& op_ds
             json attrs = json::parse(attrs_string.GetString());
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
-                    if (attr.value("name", "") == "pixel" && attr.contains("i")) {
-                        pixel_value = attr["i"].get<int>();
+                    if (attr.value("name", "") == "pixel") {
+                        pixel_value = attr.contains("i") ? attr["i"].get<int>() : 0;
                     }
                 }
             }

@@ -33,8 +33,8 @@ static Status ParseParamsQuantBatchMatMulV3(const ge::Operator& op_src, ge::Oper
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
                     std::string attr_name = attr.value("name", "");
-                    if (attr_name == "dtype" && attr.contains("i")) {
-                        a_dtype = attr["i"].get<int>();
+                    if (attr_name == "dtype") {
+                        a_dtype = attr.contains("i") ? attr["i"].get<int>() : 0;
                         continue;
                     }
                     if (attr_name == "transpose_x1" && attr.contains("i")) {
