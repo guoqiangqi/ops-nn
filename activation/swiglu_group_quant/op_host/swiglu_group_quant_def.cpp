@@ -137,15 +137,16 @@ public:
         this->Attr("bias").AttrType(OPTIONAL).Version(SWIGLU_GROUP_QUANT_VERSION_TWO).Float(DEFAULT_BIAS);
 
         this->AICore().LaunchWithZeroEleOutputTensors(true);
-        OpAICoreConfig config;
-        config.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_group_quant");
-        this->AICore().AddConfig("ascend950", config);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 

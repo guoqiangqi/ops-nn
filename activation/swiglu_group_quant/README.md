@@ -27,18 +27,19 @@ SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支�
 
 ### 计算公式
 
-#### 基础计算流程
+**基础计算流程**
 
-```Cpp
-步骤〇：GroupIndex处理（可选）→ 计算real_bs
-步骤一：输入切分（仅处理前real_bs行）
-步骤二：Clamp处理（可选，仅处理前real_bs行）
-步骤三：SwiGLU激活（仅处理前real_bs行）
-步骤四：Weight加权（可选，仅处理前real_bs行）
-步骤五：量化计算（仅处理前real_bs行）
+```txt
+步骤一：GroupIndex处理（可选）→ 计算real_bs
+步骤二：输入切分（仅处理前real_bs行）
+步骤三：Clamp处理（可选，仅处理前real_bs行）
+步骤四：SwiGLU激活（仅处理前real_bs行）
+步骤五：Weight加权（可选，仅处理前real_bs行）
+步骤六：量化计算（仅处理前real_bs行）
 ```
 
-#### 步骤〇：GroupIndex处理（可选）
+<details>
+<summary><strong>步骤一：GroupIndex处理（可选）</strong></summary>
 
 当提供`group_index`时，用于动态计算实际处理的token数量：
 
@@ -58,7 +59,10 @@ $$
 
 **MoE场景说明**：在MoE推理中，不同专家可能处理不同数量的token，group_index允许动态调整处理范围，避免处理空数据。
 
-#### 步骤一：输入切分
+</details>
+
+<details>
+<summary><strong>步骤二：输入切分</strong></summary>
 
 输入张量 $\mathbf{x} \in \mathbb{R}^{N \times D}$ 沿最后一维切分为两部分：
 
@@ -70,7 +74,10 @@ $$
 \mathbf{x}_1[n, d] = \mathbf{x}[n, d + D/2], \quad d \in [0, D/2)
 $$
 
-#### 步骤二：Clamp处理（可选）
+</details>
+
+<details>
+<summary><strong>步骤三：Clamp处理（可选）</strong></summary>
 
 当 `clamp_limit > 0` 时，对输入进行限制：
 
@@ -89,7 +96,10 @@ $$
 - $\mathbf{x}_0$（门控分支）限制为正值范围$[0, c]$，防止sigmoid梯度消失
 - $\mathbf{x}_1$（线性分支）限制为对称范围$[-c, c]$，防止数值溢出
 
-#### 步骤三：SwiGLU激活
+</details>
+
+<details>
+<summary><strong>步骤四：SwiGLU激活</strong></summary>
 
 SwiGLU激活函数定义（逐元素计算）：
 
@@ -115,7 +125,13 @@ t_4[n, d] &= \frac{\mathbf{x}_0'[n, d]}{t_3[n, d]} = \text{Swish}(\mathbf{x}_0'[
 \end{aligned}
 $$
 
-#### 步骤四：Weight加权（可选）
+**yOrigin输出**：
+outputOrigin设置为True时，`yOrigin`输出SwiGLU的结果$\mathbf{y}_{\text{swiglu}}$。
+
+</details>
+
+<details>
+<summary><strong>步骤五：Weight加权（可选）</strong></summary>
 
 当提供`weight`时，对SwiGLU输出进行加权：
 
@@ -127,11 +143,13 @@ $$
 
 **MoE场景**：weight来自专家路由器的softmax输出，表示该token对当前专家的权重。
 
-#### 步骤五：量化计算
+</details>
 
----
+<details>
+<summary><strong>步骤六：量化计算</strong></summary>
 
-#### quant_mode=0 (Block Quant)
+<details>
+<summary><strong>quant_mode=0 (Block Quant)</strong></summary>
 
 **分组划分**：将输出沿最后一维按128元素为一组划分：
 
@@ -220,9 +238,10 @@ $$
 
 其中 `cast_fp8_rint` 为FP32到FP8的类型转换，采用**RINT（就近舍入）**模式。
 
----
+</details>
 
-#### quant_mode=1 (MX Quant)
+<details>
+<summary><strong>quant_mode=1 (MX Quant)</strong></summary>
 
 **MX量化原理**：采用**E8M0 Scale** + **FP8 Data**的组合。
 
@@ -285,9 +304,10 @@ $$
 \mathbf{y}_{\text{quant}}[j] = \text{cast\_fp8\_rint}\left(\mathbf{y}_{\text{weighted}}[j] \cdot \text{InvScale}_i\right), \quad j \in \text{group } i
 $$
 
----
+</details>
 
-#### quant_mode=2 (HiFp8 Static Quant)
+<details>
+<summary><strong>quant_mode=2 (HiFp8 Static Quant)</strong></summary>
 
 **静态量化说明**：使用预先提供的`invScale`对加权后的SwiGLU输出进行缩放量化。
 
@@ -317,9 +337,10 @@ $$
 
 **MoE场景说明**：在MoE推理中，不同专家处理不同数量的token，groupIndex用于标识每个专家处理的token范围，invScale为每个专家预先计算的静态缩放因子。
 
----
+</details>
 
-#### quant_mode=3 (HiFp8 Dynamic Quant)
+<details>
+<summary><strong>quant_mode=3 (HiFp8 Dynamic Quant)</strong></summary>
 
 **动态量化说明**：根据加权后的SwiGLU输出动态计算缩放因子进行量化。
 
@@ -385,6 +406,10 @@ $$
 
 **MoE场景说明**：在MoE推理中，不同专家处理不同数量的token，groupIndex用于标识每个专家处理的token范围，每个group独立计算缩放因子以适应不同数据分布。
 
+</details>
+
+</details>
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
@@ -406,21 +431,21 @@ $$
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>SwiGLU输入。quantMode为5时shape仅支持[T,D]二维；其他模式shape为[...,D]，维度为2-8维（quantMode为1时为2-7维）。quantMode为5时D必须大于等于64且能被64整除；其他模式下D必须大于等于256且能被256整除。不支持空Tensor。quantMode为0、1或5时仅支持FLOAT16、BFLOAT16；quantMode为2或3时支持FLOAT、FLOAT16、BFLOAT16。</td>
+      <td>SwiGLU输入。quantMode为5时shape仅支持[T,D]二维；其他模式shape为[...,D]，维度为2-8维（quantMode为1时为2-7维）。quantMode为5时D必须大于等于64且能被64整除；其他模式的非空输入D必须大于等于256且能被256整除。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。quantMode为0、1或5时仅支持FLOAT16、BFLOAT16；quantMode为2或3时支持FLOAT、FLOAT16、BFLOAT16。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>weight</td>
       <td>输入（可选）</td>
-      <td>MOE权重张量，用于SwiGLU输出的加权计算。不支持空Tensor。不为空时，quantMode=5支持FLOAT16、BFLOAT16、FLOAT32，其他模式仅支持FLOAT32；维度为1-8维，元素个数需等于x除最后一维外的元素个数之积。</td>
+      <td>MOE权重张量，用于SwiGLU输出的加权计算。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。不为空时，quantMode=5支持FLOAT16、BFLOAT16、FLOAT32，其他模式仅支持FLOAT32；维度为1-8维，元素个数需等于x除最后一维外的元素个数之积。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>group_index</td>
       <td>输入（可选）</td>
-      <td>count模式的group token数。不支持空Tensor。不为空时，数据类型为INT64，shape为[G]。</td>
+      <td>count模式的group token数。quantMode为0或1时不支持单独为空Tensor；quantMode为2或3不支持空Tensor。不为空时，数据类型为INT64，shape为[G]。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -476,28 +501,28 @@ $$
     <tr>
       <td>output_origin</td>
       <td>属性</td>
-      <td>是否输出量化前的SwiGLU结果。quantMode为5时true/false均支持，且yOrigin为乘weight之前、包含Clamp/alpha/bias效果的激活结果；quantMode为0或1时仅支持false；quantMode为2或3时true/false均支持。</td>
+      <td>是否输出weight加权前的SwiGLU结果。true表示输出有效yOrigin，为false时yOrigin输出无效；quantMode为5时yOrigin包含Clamp/alpha/bias效果。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>量化输出。quantMode为0、1或5时数据类型与dstType一致；quantMode为2或3时数据类型为HIFLOAT8。shape均为[...,D/2]，其中dstType为40或41（FLOAT4）时2个元素打包为1字节，实际占用存储为D/4字节。不支持空Tensor。</td>
+      <td>量化输出。quantMode为0、1或5时数据类型与dstType一致；quantMode为2或3时数据类型为HIFLOAT8。shape均为[...,D/2]，其中dstType为40或41（FLOAT4）时2个元素打包为1字节，实际占用存储为D/4字节。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。</td>
       <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y_scale</td>
       <td>输出</td>
-      <td>量化scale输出。quantMode为0时shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。quantMode为1或5时shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。quantMode为2或3时，无groupIndex时shape为[1]，有groupIndex时shape为[G]，数据类型为FLOAT32。不支持空Tensor。</td>
+      <td>量化scale输出。quantMode为0时shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。quantMode为1或5时shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。quantMode为2或3时，无groupIndex时shape为[1]，有groupIndex时shape为[G]，数据类型为FLOAT32。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。</td>
       <td>FLOAT32、FLOAT8_E8M0</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>y_origin</td>
       <td>输出</td>
-      <td>量化前的SwiGLU结果。shape为[...,D/2]。数据类型需与x一致。不支持空指针。</td>
+      <td>weight加权前的SwiGLU结果。shape为[...,D/2]。数据类型需与x一致。不支持空指针。quantMode为0或1时支持空Tensor；quantMode为2或3不支持空Tensor。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -519,7 +544,6 @@ $$
   | D/2 | 512, 768, 1024, 1536, 1792, 2048, 2560, 4096 | - |
   | dstTypeMax | 15, 56, 224, 32768 | - |
 
-- dstType为FLOAT4_E2M1或FLOAT4_E1M2时，必须使用quantMode=1。
 - yScale的数据类型必须与quantMode匹配：Block FP8为FLOAT32，MX为FLOAT8_E8M0，HIFP8为FLOAT32。
 - groupIndex中的元素值须大于等于0。
 

@@ -33,18 +33,9 @@ def _ceil_div(value, factor):
     return (value + factor - 1) // factor
 
 
-def _check_not_empty_tensor(tensor, name):
-    if tensor is None:
-        return
-    for dim in tensor.shape:
-        if isinstance(dim, int) and dim == 0:
-            raise RuntimeError(f"input {name} is empty tensor, which is not supported")
-
-
 def _swiglu_shape(x):
     if x.dim() < 1:
         raise RuntimeError("x rank should be greater than 0")
-    _check_not_empty_tensor(x, "x")
     last_dim = x.size(x.dim() - 1)
     if last_dim % 2 != 0:
         raise RuntimeError("x last dim size should be even")
