@@ -21,6 +21,7 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "../../../../op_host/arch35/swiglu_group_quant_with_dual_axis_tiling.h"
+#include "../../../../op_kernel/arch35/swiglu_group_quant_with_dual_axis_tiling_key.h"
 
 namespace {
 struct TilingCase {
@@ -40,6 +41,9 @@ struct TilingCase {
     bool outputOrigin = false;
     bool hasWeight = false;
     bool hasGroup = false;
+    float clampLimit = 7.0f;
+    float alpha = 1.702f;
+    float bias = 1.0f;
     ge::graphStatus expected = ge::GRAPH_SUCCESS;
 };
 
@@ -108,10 +112,10 @@ void RunCase(const TilingCase& tc)
         .NodeOutputTd(4, tc.xType, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.dstType)},
                     {"quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.quantMode)},
-                    {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(7.0f)},
+                    {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(tc.clampLimit)},
                     {"output_origin", Ops::NN::AnyValue::CreateFrom<bool>(tc.outputOrigin)},
-                    {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.702f)},
-                    {"bias", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                    {"alpha", Ops::NN::AnyValue::CreateFrom<float>(tc.alpha)},
+                    {"bias", Ops::NN::AnyValue::CreateFrom<float>(tc.bias)}})
         .TilingData(tilingData.get())
         .Workspace(workspace);
     if (tc.hasWeight) {
@@ -133,7 +137,11 @@ void RunCase(const TilingCase& tc)
 
     ASSERT_EQ(impl->tiling(context), tc.expected);
     if (tc.expected == ge::GRAPH_SUCCESS) {
-        EXPECT_EQ(context->GetTilingKey(), 3);
+        const int64_t h = tc.x.GetStorageShape().GetDim(tc.x.GetStorageShape().GetDimNum() - 1) / 2;
+        const uint64_t mode = (h + 255) / 256 < 64 ? TPL_MODE_ROTATE : TPL_MODE_BLOCK;
+        const uint64_t hasClamp = tc.clampLimit > 0.0f;
+        const uint64_t hasAttrs = hasClamp || tc.alpha != 1.0f || tc.bias != 0.0f;
+        EXPECT_EQ(context->GetTilingKey(), GET_TPL_TILING_KEY(mode, tc.hasGroup, hasAttrs, hasClamp));
     }
 }
 
@@ -196,3 +204,25 @@ TEST(SwigluGroupQuantWithDualAxisTiling, RejectsWeightElementCountOverflow)
     RunCase(tc);
 }
 } // namespace
+
+TEST(SwigluGroupQuantWithDualAxisTiling, TemplateKeyCombinations)
+{
+    for (const int64_t h : {384, 16384}) {
+        for (const bool hasGroup : {false, true}) {
+            for (int attrs = 0; attrs < 3; ++attrs) {
+                TilingCase tc;
+                tc.x = {{64, h * 2}, {64, h * 2}};
+                tc.y1 = {{64, h}, {64, h}};
+                tc.y2 = tc.y1;
+                tc.scale1 = {{64, h / 64, 2}, {64, h / 64, 2}};
+                tc.hasGroup = hasGroup;
+                const int64_t pairRows = hasGroup ? 4 : 1;
+                tc.scale2 = {{pairRows, h, 2}, {pairRows, h, 2}};
+                tc.alpha = attrs == 1 ? 1.702f : 1.0f;
+                tc.bias = 0.0f;
+                tc.clampLimit = attrs == 2 ? 7.0f : -1.0f;
+                RunCase(tc);
+            }
+        }
+    }
+}
