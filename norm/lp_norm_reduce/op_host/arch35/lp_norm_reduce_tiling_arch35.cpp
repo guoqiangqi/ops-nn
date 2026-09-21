@@ -191,10 +191,12 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext *context, LpNormRedu
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     const gert::Shape &xS = xShapePtr->GetStorageShape();
     const size_t rank = xS.GetDimNum();
-    // 本算子 rank ∈ [1,8]（spec.yaml rank_range）：rank=0 标量直接拒绝
-    OP_CHECK_IF(rank < 1 || rank > 8,
+    // 本算子 rank ∈ [0,8]（批 b-5 对齐 canndev/changwei rank 0-8：rank-0 标量 +
+    // 空 axes = 单元素全归约，A/R 规整第 4 步自动补 [A1,R1]；rank-0 + 非空 axes
+    // 由 axes 值域校验拒绝——[-0,0) 为空值域）
+    OP_CHECK_IF(rank > 8,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
-                    std::to_string(static_cast<int64_t>(rank)), "rank of x must be in [1, 8]"),
+                    std::to_string(static_cast<int64_t>(rank)), "rank of x must be in [0, 8]"),
                 return ge::GRAPH_FAILED);
     ctx.xShape.clear();
     for (size_t i = 0; i < rank; ++i) {
@@ -206,11 +208,33 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext *context, LpNormRedu
         ctx.xShape.push_back(xS.GetDim(i));
     }
 
+    // numel 溢出总闸（codex 审查缺陷 #2；对齐 changwei IsConcreteShape 除法式上界
+    // 保护）：非零维连乘超 int64 表示域 → 干净拒绝。该乘积是全部子集乘积（aTotal/
+    // TotalAProd/stride 前缀积/outerAProd/outerR/FuseAxis 融合积）的上界，杜绝
+    // signed overflow UB 流入 stride/循环数/workspace/GM 偏移计算；预留 4096 余量
+    // 吸收下游 CeilDiv/CeilAlign 加法边界。
+    constexpr int64_t kNumelLimit = std::numeric_limits<int64_t>::max() - 4096;
+    int64_t nonZeroDimProduct = 1;
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t dim = ctx.xShape[i];
+        if (dim == 0) {
+            continue;   // 零维不放大子集乘积（changwei 同口径）
+        }
+        OP_CHECK_IF(nonZeroDimProduct > kNumelLimit / dim,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                        std::to_string(dim), "dim[" + std::to_string(i) +
+                        "] makes the product of nonzero dims exceed the int64 range (tensor too large)"),
+                    return ge::GRAPH_FAILED);
+        nonZeroDimProduct *= dim;
+    }
+
     auto xDesc = context->GetInputDesc(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     ctx.xDtype = xDesc->GetDataType();
     // fp16/fp32 两档（spec.yaml dtype_policy）
-    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
+    // dtype 三档（批 b-6 对齐 canndev：fp16/fp32/bf16；bf16 与 fp16 同为 2 字节，
+    // 走同一 B16 搬运/对齐路径，kernel 侧 fp32 累加）
+    const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     OP_CHECK_IF(supportedDtypes.count(ctx.xDtype) == 0,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
                     ge::TypeUtils::DataTypeToSerialString(ctx.xDtype).c_str(),
@@ -245,9 +269,9 @@ static bool PushOneAxis(const char *nodeName, int64_t v, int64_t idx, int64_t xR
     }
     const int64_t norm = (v < 0) ? (v + xRank) : v;
     if (!seen.insert(norm).second) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "axes", std::to_string(norm),
-            "duplicate axis in axes (input idx=" + std::to_string(idx) + ")");
-        return false;
+        // 重复轴按首次出现去重（批 b-2，对齐 canndev/changwei 语义）：转正后同轴
+        // 与首次出现等价，静默去重不再报错（codex 审查契约缩窄项）。
+        return true;
     }
     axesOut.push_back(norm);
     return true;
@@ -266,9 +290,13 @@ static ge::graphStatus ParseAttrs(gert::TilingContext *context, LpNormReduceCtx 
     // ── attr p（idx 0，默认 2）──
     const int64_t *attrP = attrs->GetAttrPointer<int64_t>(ATTR_P_IDX);
     const int64_t p = (attrP == nullptr) ? 2 : (*attrP);
-    OP_CHECK_IF(p != INF_NEG_SENTINEL && (p < 0 || p > INF_POS_SENTINEL),
+    // p 值域对齐 canndev 公共契约（p >= 0 完整非负 int64；changwei tiling.cpp:317 同口径）：
+    // 有限 p ∈ [0, INT64_MAX]，其中 2147483647 保留为 +inf 哨兵（max|x|）、
+    // -2147483648 为 -inf 哨兵（min|x|）；有限大 p 由 kernel 二进制快速幂承担（≤63 轮）。
+    OP_CHECK_IF(p < 0 && p != INF_NEG_SENTINEL,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "p", std::to_string(p),
-                    "p must be in [0, 2147483647] or -2147483648 (-inf sentinel)"),
+                    "p must be non-negative (full int64) or -2147483648 (-inf sentinel); "
+                    "2147483647 is reserved as the +inf sentinel"),
                 return ge::GRAPH_FAILED);
     ctx.pOrder = p; // TilingData 唯一算子自定义字段（kernel 按 pOrder 分发五个计算分支）
 
@@ -309,6 +337,73 @@ static ge::graphStatus ParseAttrs(gert::TilingContext *context, LpNormReduceCtx 
 
 // 初始化轴列表：axisShape 拷贝 xShape，按 reduceAxes 给各轴打 R（归约轴）标记，其余为 A。
 // 在 ClassifyEmptyTensor 之前执行，使空分类能在原始轴语义上判零维。
+// ---------------------------------------------------------------------------
+// 输出 desc 校验（批 b-4，对齐 changwei tiling.cpp GetAndCheckDtypes /
+// CheckOutputShape 模式，codex 审查缺陷 #6）：y.dtype = x.dtype、y format ND、
+// y origin/storage shape 与「axes + keepdim 推导的期望归约 shape」一致
+// （rank-0 标量按 GE 物化约定接受 [] 或 [1]）。防御非推导链（GEIR 直调 /
+// kernel 直调）传入错误输出描述直达 kernel 的越界写风险。
+// ---------------------------------------------------------------------------
+static ge::graphStatus CheckOutputDesc(gert::TilingContext *context, const LpNormReduceCtx &ctx)
+{
+    auto yDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+    OP_CHECK_IF(yDesc->GetDataType() != ctx.xDtype,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "y",
+                    ge::TypeUtils::DataTypeToSerialString(yDesc->GetDataType()).c_str(),
+                    "output dtype must be identical to input dtype (y.dtype = x.dtype, "
+                    "no cross-dtype promotion)"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "y",
+                    ge::TypeUtils::FormatToSerialString(yDesc->GetFormat().GetStorageFormat()).c_str(),
+                    "the storage format of y must be ND"),
+                return ge::GRAPH_FAILED);
+
+    // 期望 shape：非归约维保留原值；归约维 keepdim=true 置 1、false 删除
+    std::vector<int64_t> expected;
+    {
+        const std::set<int64_t> reduced(ctx.reduceAxes.begin(), ctx.reduceAxes.end());
+        for (size_t i = 0; i < ctx.xShape.size(); ++i) {
+            if (reduced.count(static_cast<int64_t>(i)) > 0) {
+                if (ctx.keepDim) {
+                    expected.push_back(1);
+                }
+            } else {
+                expected.push_back(ctx.xShape[i]);
+            }
+        }
+    }
+    // 标量物化约定（changwei 同款）：全归约 keepdim=false 期望空时接受 [] 或 [1]
+    const auto shapeMatches = [&expected](const gert::Shape &s) {
+        if (expected.empty()) {
+            return s.GetDimNum() == 0 || (s.GetDimNum() == 1 && s.GetDim(0) == 1);
+        }
+        if (s.GetDimNum() != expected.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < expected.size(); ++i) {
+            if (s.GetDim(i) != expected[i]) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    auto yShapePtr = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+    OP_CHECK_IF(!shapeMatches(yShapePtr->GetOriginShape()),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y", "",
+                    "the logical shape of y must match x, axes and keepdim; a scalar may use [] or [1]"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!shapeMatches(yShapePtr->GetStorageShape()),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y", "",
+                    "the storage shape of y must be concrete and match x, axes and keepdim; "
+                    "a scalar may use [] or [1]"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static void BuildInitialAxisList(LpNormReduceCtx &ctx)
 {
     const size_t rank = ctx.xShape.size();
@@ -567,7 +662,7 @@ static void ComputeAUbFactor(LpNormReduceCtx &ctx)
         int64_t axisSize = (idx == ctx.axisNum - 1) ?
             Ops::Base::CeilAlign(ctx.axisShape[static_cast<size_t>(idx)], bsElem) : // 尾轴 burst 方向 block 对齐
             ctx.axisShape[static_cast<size_t>(idx)];
-        if (product * axisSize > cachelineTmp) {
+        if (axisSize > cachelineTmp / product) {   // 除法式比较：product*axisSize 可溢出 int64（合法大维度）
             break;
         }
         product *= axisSize;
@@ -631,7 +726,7 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext *context, LpNormRedu
         int64_t axisSize = (ctx.rSplitIdx == lastR && ctx.isTailR) ?
             Ops::Base::CeilAlign(ctx.axisShape[static_cast<size_t>(ctx.rSplitIdx)], bsElem) : // 尾轴 R 先对齐再比较
             ctx.axisShape[static_cast<size_t>(ctx.rSplitIdx)];
-        if (axisSize * ctx.innerRProdAlign > rIMax) {
+        if (axisSize > rIMax / ctx.innerRProdAlign) {   // 除法式比较：乘积可溢出 int64（合法大维度）
             break;                               // 吸入后会超预算则停
         }
         ctx.innerRProdAlign *= axisSize;
@@ -734,7 +829,7 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext *context, LpNor
         int64_t axisSize = (idx == ctx.axisNum - 1 && !ctx.isTailR) ?
             Ops::Base::CeilAlign(ctx.axisShape[static_cast<size_t>(idx)], bsElem) : // tail-A 尾轴 burst 方向 block 对齐
             ctx.axisShape[static_cast<size_t>(idx)];
-        if (product * axisSize > aUnitMax) {
+        if (axisSize > aUnitMax / product) {   // 除法式比较：product*axisSize 可溢出 int64（合法大维度）
             break;
         }
         product *= axisSize;
@@ -802,14 +897,24 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext *context, const LpNo
 {
     size_t *ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t usrSize = 0;
     if (ctx.isGroup) {
         int64_t aTotal = TotalAProd(ctx);
+        // workspace 连乘上界守卫（codex 审查缺陷 #2 末点）：rGroupCnt × aTotal ×
+        // sizeof(float) 超 size_t 表示域 → 干净拒绝，杜绝 wrap 后的小尺寸申报。
+        // 上界再扣 sysWorkspaceSize，保证 ws[0] = usr + sys 不回绕。
+        const size_t usrLimit = std::numeric_limits<size_t>::max() - sysWorkspaceSize;
+        OP_CHECK_IF(ctx.rGroupCnt <= 0 ||
+                    static_cast<size_t>(aTotal) > usrLimit / static_cast<size_t>(ctx.rGroupCnt) / sizeof(float),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                        std::to_string(aTotal),
+                        "group workspace size (rGroupCnt * aTotal * sizeof(float)) exceeds the size_t range"),
+                    return ge::GRAPH_FAILED);
         usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
     }
 
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     ws[0] = usrSize + sysWorkspaceSize;
     OP_LOGI(context, "Set ws size:%lu, usrSize:%lu", static_cast<unsigned long>(ws[0]),
             static_cast<unsigned long>(usrSize));
@@ -935,8 +1040,15 @@ static bool ShouldUseGroup(const LpNormReduceCtx &ctx)
 // 每核 = 整数个完整 A chunk × 一段完整 R 区间（Phase1 核号分解 blockIdx = aChunkIdx×
 // rGroupCnt + rChunkIdx 依赖此性质）；得 usedCoreNum 与 rGroupCnt（R 分组数 = Phase2
 // workspace 行数）。aPerCore = 1 恒成立（numBlocks 是 aLoopCntTotal 的整数倍）。
-static void ComputeGroupSplit(LpNormReduceCtx &ctx)
+static bool ComputeGroupSplit(LpNormReduceCtx &ctx)
 {
+    // totalOuter 连乘上界守卫（codex 审查缺陷 #2 派生点）：aLoopCntTotal 与
+    // rLoopCntTotal 各自 ≤ numel，但二者乘积可溢出 int64；同时预留 coreNum 余量
+    // 吸收 CeilDiv(totalOuter, coreNum) 的加法边界。溢出 → 返回 false 由调用方拒绝。
+    constexpr int64_t kInt64Max = std::numeric_limits<int64_t>::max();
+    if (ctx.rLoopCntTotal <= 0 || ctx.aLoopCntTotal > (kInt64Max - ctx.coreNum) / ctx.rLoopCntTotal) {
+        return false;
+    }
     int64_t totalOuter = ctx.aLoopCntTotal * ctx.rLoopCntTotal;
     int64_t perCoreNum = Ops::Base::CeilDiv(totalOuter, ctx.coreNum);
     int64_t numBlocks = Ops::Base::CeilDiv(totalOuter, perCoreNum);
@@ -950,6 +1062,7 @@ static void ComputeGroupSplit(LpNormReduceCtx &ctx)
     ctx.usedCoreNum = static_cast<int32_t>(numBlocks);
     ctx.rGroupCnt = numBlocks / ctx.aLoopCntTotal;
     ctx.isGroup = true;
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1056,6 +1169,7 @@ static ge::graphStatus TilingFuncLpNormReduce(gert::TilingContext *context)
     OP_CHECK_IF(GetShapeAndDtype(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     // axes 属性版（非 ParseAxesTensor）
     OP_CHECK_IF(ParseAttrs(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckOutputDesc(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     BuildInitialAxisList(ctx);
     OP_CHECK_IF(RejectInfSentinelOnEmptyReduceAxis(context, ctx) != ge::GRAPH_SUCCESS, ,
@@ -1079,7 +1193,11 @@ static ge::graphStatus TilingFuncLpNormReduce(gert::TilingContext *context)
     OP_LOGD(context->GetNodeName(), "MultiCore: aLoopCntTotal=%ld aSplitChunkCnt=%ld usedCoreNum=%d rLoopCntTotal=%ld",
             ctx.aLoopCntTotal, ctx.aSplitChunkCnt, ctx.usedCoreNum, ctx.rLoopCntTotal);
     if (ShouldUseGroup(ctx)) {
-        ComputeGroupSplit(ctx);
+        OP_CHECK_IF(!ComputeGroupSplit(ctx),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                        std::to_string(ctx.aLoopCntTotal),
+                        "group total loop count (aLoopCntTotal * rLoopCntTotal) exceeds the int64 range"),
+                    return ge::GRAPH_FAILED);
         OP_LOGD(context->GetNodeName(), "Group: rGroupCnt=%ld usedCoreNum=%d", ctx.rGroupCnt, ctx.usedCoreNum);
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
@@ -1135,3 +1253,4 @@ IMPL_OP_OPTILING(LpNormReduce).Tiling(TilingFuncLpNormReduce).TilingParse<LpNorm
     TilingPrepareForLpNormReduce);
 
 } // namespace optiling
+

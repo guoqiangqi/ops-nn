@@ -82,29 +82,41 @@ static ge::graphStatus InferShape4LpNormReduce(gert::InferShapeContext *context)
     const gert::RuntimeAttrs *attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    // ── 校验 rank(x) ∈ [1, 8]（spec.yaml rank_range；rank=0 标量拒绝）──
+    // ── unknown rank 透传（批 b-3，对齐 changwei infershape:71-75 与 canndev
+    //    runtime_util.h IsUnknownRank/SetUnknownRank 通行写法）：x 为 [-2] 标记时
+    //    归约轴无法确定，输出同样标记 unknown rank；落图后由运行时 tiling 校验。
+    if (xShape->GetDimNum() == 1 && xShape->GetDim(0) == -2) {
+        yShape->SetDimNum(0);
+        yShape->AppendDim(-2);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // ── 校验 rank(x) ∈ [0, 8]（批 b-5 对齐 canndev/changwei：rank-0 标量放行，
+    //    空 axes = 单元素全归约 → y 同为标量；rank-0 + 非空 axes 由 axes 值域拒绝）──
     const int64_t rank = static_cast<int64_t>(xShape->GetDimNum());
-    OP_CHECK_IF(rank < 1 || rank > 8,
+    OP_CHECK_IF(rank > 8,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
-                    std::to_string(rank), "rank of x must be in [1, 8]"),
+                    std::to_string(rank), "rank of x must be in [0, 8]"),
                 return ge::GRAPH_FAILED);
 
-    // ── 校验 p 值域 [0, 2147483647] ∪ {-2147483648}（±inf 整型哨兵特例）──
+    // ── 校验 p 值域（批 b-1 对齐 canndev 公共契约：p >= 0 完整非负 int64）──
     const int64_t *attrP = attrs->GetAttrPointer<int64_t>(ATTR_P_IDX);
     const int64_t p = (attrP == nullptr) ? DEFAULT_P : (*attrP);
-    OP_CHECK_IF(p != INF_NEG_SENTINEL && (p < 0 || p > INF_POS_SENTINEL),
+    OP_CHECK_IF(p < 0 && p != INF_NEG_SENTINEL,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "p", std::to_string(p),
-                    "p must be in [0, 2147483647] or -2147483648 (-inf sentinel)"),
+                    "p must be non-negative (full int64) or -2147483648 (-inf sentinel); "
+                    "2147483647 is reserved as the +inf sentinel"),
                 return ge::GRAPH_FAILED);
 
     // ── attr keepdim（idx 2，默认 false）──
     const bool *attrKeepDim = attrs->GetAttrPointer<bool>(ATTR_KEEP_DIM_IDX);
     const bool keepdim = (attrKeepDim == nullptr) ? false : (*attrKeepDim);
 
-    // ── axes 归一校验：空列表 → 全部维度；负轴 +rank；越界 / 重复拒绝 ──
+    // ── axes 归一校验：空列表 → 全部维度；负轴 +rank；越界拒绝；
+    //    重复轴按首次出现去重（批 b-2，对齐 canndev/changwei 语义，set 天然去重）──
     const gert::TypedContinuousVector<int64_t> *axesVec = attrs->GetListInt(ATTR_AXES_IDX);
     const int64_t axesNum = (axesVec == nullptr) ? 0 : static_cast<int64_t>(axesVec->GetSize());
-    std::set<int64_t> reduceSet; // 归一后的归约轴集合（去重校验 + 输出构造复用）
+    std::set<int64_t> reduceSet; // 归一后的归约轴集合（首次出现去重 + 输出构造复用）
     if (axesNum == 0) {
         for (int64_t i = 0; i < rank; i++) {
             reduceSet.insert(i);
@@ -124,11 +136,7 @@ static ge::graphStatus InferShape4LpNormReduce(gert::InferShapeContext *context)
                                 ", " + std::to_string(rank) + ")"),
                         return ge::GRAPH_FAILED);
             const int64_t norm = (v < 0) ? (v + rank) : v;
-            OP_CHECK_IF(reduceSet.insert(norm).second == false,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes",
-                            std::to_string(norm),
-                            "duplicate axis in axes (input idx=" + std::to_string(i) + ")"),
-                        return ge::GRAPH_FAILED);
+            (void)reduceSet.insert(norm);   // 重复轴静默去重（首次出现生效）
         }
     }
 
@@ -174,3 +182,4 @@ static ge::graphStatus InferShape4LpNormReduce(gert::InferShapeContext *context)
 IMPL_OP_INFERSHAPE(LpNormReduce).InferShape(InferShape4LpNormReduce);
 
 } // namespace ops
+

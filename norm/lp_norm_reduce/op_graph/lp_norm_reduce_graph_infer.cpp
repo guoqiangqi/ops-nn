@@ -51,10 +51,10 @@ namespace ops {
 static ge::graphStatus InferDataTypeForLpNormReduce(gert::InferDataTypeContext *context)
 {
     const ge::DataType xDtype = context->GetInputDataType(0);
-    OP_CHECK_IF(xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT,
+    OP_CHECK_IF(xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT && xDtype != ge::DT_BF16,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
                     ge::TypeUtils::DataTypeToSerialString(xDtype),
-                    "only DT_FLOAT16/DT_FLOAT are supported on ascend950"),
+                    "only DT_FLOAT16/DT_FLOAT/DT_BF16 are supported on ascend950"),
                 return ge::GRAPH_FAILED);
     context->SetOutputDataType(0, xDtype);
     return ge::GRAPH_SUCCESS;
@@ -65,3 +65,4 @@ static ge::graphStatus InferDataTypeForLpNormReduce(gert::InferDataTypeContext *
 //   for the LpNormReduce operator type（注册链原样保留）。
 IMPL_OP(LpNormReduce).InferDataType(InferDataTypeForLpNormReduce);
 } // namespace ops
+

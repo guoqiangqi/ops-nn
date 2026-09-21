@@ -50,19 +50,21 @@ public:
     {
         // --- Input: x（唯一数据输入，ND 布局、rank ∈ [1,8] 的任意维张量）---
         // AutoContiguous: ND 连续化——归约按连续平铺切分
+        // dtype 三档对齐 canndev math_ops.h:1215 REG_OP（批 b-6：补 DT_BF16，
+        // bf16 输入 → fp32 计算 → bf16 输出，与 fp16 同款升精度累加模式）
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         // --- Output: y（y.dtype = x.dtype，promotion = same_as_first_input）---
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         // --- Attr: p（范数阶数；±inf 走整型哨兵 2147483647 / -2147483648）---

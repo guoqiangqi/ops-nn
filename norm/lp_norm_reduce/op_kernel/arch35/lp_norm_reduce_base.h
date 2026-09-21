@@ -22,7 +22,7 @@
 //
 //   数学（spec.yaml）：y = Σ|x|^p 沿 axes 归约（不开方、无 epsilon）；
 //   p=+inf 哨兵(2147483647)→max|x|、p=−inf 哨兵(−2147483648)→min|x|、
-//   p=0→非零计数、p=1→Σ|x|、p≥2→|x|^p 循环乘法（p−1 次 Mul）。
+//   p=0→非零计数、p=1→Σ|x|、p≥2→|x|^p 二进制快速幂（平方-乘，≤63 轮 Mul）。
 //   fp16 输入 PreElewise 升 fp32 累加（dtype_policy.accumulator_dtype: float32），
 //   PostElewise 缩位回 fp16（SatMode::NO_SAT + RoundMode::CAST_RINT）。
 //
@@ -119,7 +119,7 @@ __aicore__ inline float PadValueOf(int64_t pOrder)
 // =============================================================================
 // §9.1 PreElewise —— pre-elewise Cast + Abs + p 分支预处理（VF 融合链）
 //
-// 公式对应：|x| 及其 p 分支（p=0 的 1[x≠0]、p≥2 的 |x|^p 循环乘法 p−1 次）；
+// 公式对应：|x| 及其 p 分支（p=0 的 1[x≠0]、p≥2 的 |x|^p 二进制快速幂——平方-乘，≤63 轮）；
 // p=±inf 哨兵 / p=1 直通 |x|（Reducer 在 ReduceChunk 按 pOrder 分发）。
 // p 分支互斥、pOrder 运行时标量选择（寄存器链不因分支断开）；NaN 按 IEEE-754
 // 传播（|NaN|=NaN、NaN≠0 为真 → p=0 计 1，与 golden (x != 0) 一致）。
@@ -163,13 +163,26 @@ __simd_vf__ inline void PreElewiseVfImpl(__ubuf__ DType *src, __ubuf__ float *ds
             AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(neMask, f32Reg, zeroReg, mask);
             AscendC::Reg::Select<float>(f32Reg, oneReg, zeroReg, neMask);
         } else if (pOrder >= 2 && pOrder != P_INF_SENTINEL) {
-            // p≥2（非哨兵）：循环乘法 |x|^p（p−1 次）。⛔ +inf 哨兵 2147483647 须排除——
-            // 它按 §9.1 取值表走「直通 |x| + ReduceMax」，落入本分支会执行 2^31 次乘法
-            // （|x|>1 → Inf、|x|<1 → 0，污染 max 语义）
+            // p≥2（非哨兵）：二进制快速幂 |x|^p（平方-乘，≤63 轮向量 Mul——对齐
+            // changwei lp_norm_reduce_dag.h IntegerPowerSimtCompute 的算法；exponent
+            // 为运行时标量，轮数由其二进制位数决定，与 tile 元素数无关）。
+            // ⛔ +inf 哨兵 2147483647 仍须排除——它按 §9.1 取值表走「直通 |x| +
+            // ReduceMax」，落入本分支会污染 max 语义。
+            // 顺序乘法 → 二进制幂的浮点结合次序变化在 fp32 计算域容差内，且与
+            // changwei 参考实现求值次序一致（codex 审查缺陷 #1：原 p−1 次线性
+            // 乘法在合法大 p 下 ~21 亿轮/ tile，表现为 kernel 超时）。
             AscendC::Reg::RegTensor<float> absReg;
-            AscendC::Reg::Abs(absReg, f32Reg, mask);          // |x| 副本（Abs 幂等，免寄存器 Move）
-            for (int64_t k = 1; k < pOrder; ++k) {
-                AscendC::Reg::Mul(f32Reg, f32Reg, absReg, mask);
+            AscendC::Reg::Abs(absReg, f32Reg, mask);          // base = |x|（Abs 幂等）
+            AscendC::Reg::Duplicate(f32Reg, 1.0f);            // result = 1
+            uint64_t exp = static_cast<uint64_t>(pOrder);
+            while (exp != 0UL) {
+                if ((exp & 1UL) != 0UL) {
+                    AscendC::Reg::Mul(f32Reg, f32Reg, absReg, mask);   // result *= base
+                }
+                exp >>= 1UL;
+                if (exp != 0UL) {
+                    AscendC::Reg::Mul(absReg, absReg, absReg, mask);   // base *= base
+                }
             }
         }
         // p=±inf 哨兵 / p=1：直通 |x|

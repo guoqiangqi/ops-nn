@@ -89,11 +89,11 @@ IMPLEMT_INFERFUNC(LpNormReduce, InferShapeAndCheckLpNormReduceV1) {
     const std::string nodeNameStr = op.GetName();
     const char *nodeName = nodeNameStr.c_str();
 
-    // ── 校验 dtype ∈ {DT_FLOAT16, DT_FLOAT}（950 交付两档）──
-    OP_CHECK_IF(xDtype != DT_FLOAT16 && xDtype != DT_FLOAT,
+    // ── 校验 dtype ∈ {DT_FLOAT16, DT_FLOAT, DT_BF16}（批 b-6 对齐 canndev 三档）──
+    OP_CHECK_IF(xDtype != DT_FLOAT16 && xDtype != DT_FLOAT && xDtype != DT_BF16,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName, "x",
                     TypeUtils::DataTypeToSerialString(xDtype),
-                    "only DT_FLOAT16/DT_FLOAT are supported on ascend950"),
+                    "only DT_FLOAT16/DT_FLOAT/DT_BF16 are supported on ascend950"),
                 return GRAPH_FAILED);
 
     // ── 校验输入 format 须 ND（proto.md Format/UnknownShapeFormat 全 ND）──
@@ -103,11 +103,23 @@ IMPLEMT_INFERFUNC(LpNormReduce, InferShapeAndCheckLpNormReduceV1) {
                     "only FORMAT_ND is supported on ascend950"),
                 return GRAPH_FAILED);
 
-    // ── 校验 rank(x) ∈ [1, 8]（rank=0 标量输入拒绝）──
+    // ── unknown rank 透传（批 b-3，对齐 changwei/canndev 通行写法）：x 为 [-2]
+    //    标记时归约轴无法确定，输出同样标记 unknown rank 后直接返回（下游 GE 按
+    //    unknown rank 落图，运行时由 tiling 实际校验）──
+    if (xShape.GetDimNum() == 1 && xShape.GetDim(0) == -2) {
+        TensorDesc yDescUnknown = op.GetOutputDesc("y");
+        yDescUnknown.SetShape(Shape(std::vector<int64_t>{-2}));
+        OP_CHECK_IF(op.UpdateOutputDesc("y", yDescUnknown) != GRAPH_SUCCESS,
+                    OP_LOGE(nodeName, "failed to update y with unknown-rank shape"),
+                    return GRAPH_FAILED);
+        return GRAPH_SUCCESS;
+    }
+
+    // ── 校验 rank(x) ∈ [0, 8]（批 b-5：rank-0 标量放行，空 axes = 单元素全归约）──
     const int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
-    OP_CHECK_IF(rank < 1 || rank > MAX_RANK,
+    OP_CHECK_IF(rank > MAX_RANK,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "x", std::to_string(rank),
-                    "rank of x must be in [1, 8]"),
+                    "rank of x must be in [0, 8]"),
                 return GRAPH_FAILED);
 
     // ── 校验输出声明（先于推导）：y 已显式声明 dtype 且 ≠ x.dtype → 拒绝 ──
