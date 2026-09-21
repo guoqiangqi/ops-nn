@@ -18,6 +18,8 @@
 #include "max_pool3d_grad_tiling.h"
 
 namespace optiling {
+static constexpr int64_t KSIZE_THRESHOLD_BIG = 128;
+static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
 static constexpr int64_t INT32_SIZE = 4;
@@ -29,56 +31,63 @@ static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max
 
 void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
 {
-    Pool3DGradNCDHWSplitInfo& splitInfo = GetSplitData();
-    Pool3DGradNCDHWBaseInfo& baseInfo = GetBaseData();
+    Pool3DGradNCDHWSplitInfo& splitData = GetSplitData();
+    Pool3DGradNCDHWBaseInfo& baseData = GetBaseData();
 
-    int64_t dInputInner = Ops::Base::CeilDiv(splitInfo.dOutputInner + inputData->dKernel - 1, inputData->dStride);
-    int64_t hInputInner = Ops::Base::CeilDiv(splitInfo.hOutputInner + inputData->hKernel - 1, inputData->hStride);
-    int64_t wInputInner = Ops::Base::CeilDiv(splitInfo.wOutputInner + inputData->wKernel - 1, inputData->wStride);
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseInfo.maxDataNumInOneBlock);
-    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitInfo.wOutputInner, baseInfo.maxDataNumInOneBlock);
+    int64_t dInputInner = Ops::Base::CeilDiv(splitData.dOutputInner + inputData->dKernel - 1, inputData->dStride);
+    int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
+    int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
+    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+    int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
     int64_t wInputAligned = Ops::Base::CeilAlign(
-        splitInfo.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
-        baseInfo.maxDataNumInOneBlock);
+        splitData.wOutputInner + ((inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation) * DOUBLE,
+        baseData.maxDataNumInOneBlock);
 
     int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
-    int64_t outputPlaneSizeDHW = splitInfo.dOutputInner * splitInfo.hOutputInner * wOutputInnerAligned;
+    int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * wOutputInnerAligned;
 
-    splitInfo.gradBufferSize = splitInfo.highAxisInner * inputPlaneSizeDHW * baseInfo.inputBytes;
-    splitInfo.argmaxBufferSize = splitInfo.highAxisInner * dInputInner * hInputInner * wInputInner *
+    splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeDHW * baseData.inputBytes;
+    splitData.argmaxBufferSize = splitData.highAxisInner * dInputInner * hInputInner * wInputInner *
                                  (inputData->isInt32Meet ? INT64_SIZE : INT32_SIZE);
-    splitInfo.outputBufferSize = splitInfo.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
+    splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
 
-    // 恒用小 kernel 整 tile 公式：tilingData->isBigKernel 不会被写入（kernel 恒走
-    // 小 kernel 正向整 tile 加载，NCDHW 大 kernel 正向尚未实现），若按大 kernel
-    // 单窗口公式算 inputBufferSize，kernel 正向加载整 tile 时 UB 越界。
-    splitInfo.inputBufferSize = splitInfo.highAxisInner *
-                                (splitInfo.dOutputInner +
-                                 ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
-                                (splitInfo.hOutputInner +
-                                 ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
-                                wInputAligned * baseInfo.inputBytes;
+    if (isBigKernel) {
+        int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
+        splitData.inputBufferSize = kernelVolume * wInputAligned * baseData.inputBytes;
 
-    int64_t forwardSize = splitInfo.inputBufferSize * DOUBLE_BUFFER;
-    int64_t backwardSize = splitInfo.gradBufferSize * DOUBLE_BUFFER + splitInfo.outputBufferSize * DOUBLE_BUFFER;
-    int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-    splitInfo.totalBufferSize = splitInfo.argmaxBufferSize + sharedSize;
-    if (baseInfo.isPad == 1) {
-        splitInfo.totalBufferSize += splitInfo.inputBufferSize;
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+    } else {
+        splitData.inputBufferSize = splitData.highAxisInner *
+                                    (splitData.dOutputInner +
+                                     ((inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation) * DOUBLE) *
+                                    (splitData.hOutputInner +
+                                     ((inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation) * DOUBLE) *
+                                    wInputAligned * baseData.inputBytes;
+
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
+        int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
+        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+        if (baseData.isPad == 1) {
+            splitData.totalBufferSize += splitData.inputBufferSize;
+        }
     }
 }
 
 bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
 {
     DoBufferCalculate();
-    Pool3DGradNCDHWSplitInfo& splitInfo = GetSplitData();
-    Pool3DGradNCDHWBaseInfo& baseInfo = GetBaseData();
-
-    if (baseInfo.inputBytes == FLOAT16_SIZE) {
-        return splitInfo.totalBufferSize <= baseInfo.availableUb &&
-               splitInfo.gradBufferSize <= MAX_INPUT_ELEMENTS * baseInfo.inputBytes;
+    Pool3DGradNCDHWSplitInfo& splitData = GetSplitData();
+    Pool3DGradNCDHWBaseInfo& baseData = GetBaseData();
+    if (baseData.inputBytes == FLOAT16_SIZE) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes &&
+               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
     }
-    return splitInfo.totalBufferSize <= baseInfo.availableUb;
+    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
@@ -100,6 +109,10 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     }
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
 
+    // 判断大小 kernel
+    base->isBigKernel = (kv >= KSIZE_THRESHOLD_BIG) ? 1 : 0;
+    base->GetSplitData().isBigKernel = base->isBigKernel;
+
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;
     base->GetSplitData().dOutputInner = 1;
@@ -107,8 +120,8 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
 
-    OP_LOGI("IsCapable", "kv=%ld, totalBufferSize:%ld, availableUb:%ld", kv, base->GetSplitData().totalBufferSize,
-            base->GetBaseData().availableUb);
+    OP_LOGI("IsCapable", "kv=%ld, isBigKernel:%ld, totalBufferSize:%ld, availableUb:%ld", kv, base->isBigKernel,
+            base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
     return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
@@ -118,7 +131,7 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
     uint32_t isSimt = 0;
     uint32_t isChannelLast = 0;
     uint32_t useINT64Index = 0;
-    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, static_cast<uint32_t>(isCheckRange_), useINT64Index);
+    return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange_, useINT64Index);
 }
 
 ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
