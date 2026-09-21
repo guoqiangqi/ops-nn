@@ -28,11 +28,11 @@ protected:
 constexpr int64_t T = 64;
 constexpr int64_t H = 256;
 constexpr int64_t GROUP_COUNT = 2;
-constexpr uint32_t BLOCK_DIM = 1;
-constexpr uint64_t DUAL_AXIS_TILING_KEY = 3;
 
-void RunDualAxisKernel(bool hasGroup, bool hasWeight, bool outputOrigin, float clampLimit, bool zeroInput)
+template <bool hasGroup, bool hasClamp, uint64_t mode = TPL_MODE_BLOCK, bool hasAttrs = hasClamp>
+void RunDualAxisKernel(bool hasWeight, bool outputOrigin, float clampLimit, bool zeroInput)
 {
+    constexpr uint32_t BLOCK_DIM = mode == TPL_MODE_ROTATE ? 2 : 1;
     const size_t inputSize = T * 2 * H * sizeof(half);
     const size_t outputYSize = T * H;
     const size_t scale1Size = T * ((H / 32 + 1) / 2) * 2;
@@ -89,7 +89,7 @@ void RunDualAxisKernel(bool hasGroup, bool hasWeight, bool outputOrigin, float c
     tilingData->keep = T;
     tilingData->groupCount = hasGroup ? GROUP_COUNT : 0;
     tilingData->batchRows = T;
-    tilingData->alpha = 1.0f;
+    tilingData->alpha = hasAttrs ? 1.702f : 1.0f;
     tilingData->bias = 0.0f;
     tilingData->clampLimit = clampLimit;
     tilingData->usedCoreCount = BLOCK_DIM;
@@ -97,8 +97,8 @@ void RunDualAxisKernel(bool hasGroup, bool hasWeight, bool outputOrigin, float c
     auto swigluGroupQuantWithDualAxisKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1,
                                                  GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR yOrigin,
                                                  GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant_with_dual_axis<DUAL_AXIS_TILING_KEY>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                                  yOrigin, workspace, tiling);
+        ::swiglu_group_quant_with_dual_axis<mode, hasGroup, hasAttrs, hasClamp>(x, weight, groupIndex, y1, mxScale1, y2,
+                                                                                mxScale2, yOrigin, workspace, tiling);
     };
     ICPU_RUN_KF(swigluGroupQuantWithDualAxisKernel, BLOCK_DIM, x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
                 yOrigin, workspace, tiling);
@@ -125,11 +125,26 @@ void RunDualAxisKernel(bool hasGroup, bool hasWeight, bool outputOrigin, float c
 
 TEST_F(SwigluGroupQuantWithDualAxisKernelTest, non_group_no_weight)
 {
-    RunDualAxisKernel(false, false, false, 0.0f, false);
+    RunDualAxisKernel<false, false>(false, false, 0.0f, false);
 }
 
 TEST_F(SwigluGroupQuantWithDualAxisKernelTest, group_weight_origin_zero_input)
 {
-    RunDualAxisKernel(true, true, true, 7.0f, true);
+    RunDualAxisKernel<true, true>(true, true, 7.0f, true);
+}
+TEST_F(SwigluGroupQuantWithDualAxisKernelTest, template_key_combinations)
+{
+    RunDualAxisKernel<false, false, TPL_MODE_ROTATE, false>(false, true, -1.0f, true);
+    RunDualAxisKernel<false, false, TPL_MODE_ROTATE, true>(false, true, -1.0f, true);
+    RunDualAxisKernel<false, true, TPL_MODE_ROTATE, true>(false, true, 7.0f, true);
+    RunDualAxisKernel<true, false, TPL_MODE_ROTATE, false>(false, true, -1.0f, true);
+    RunDualAxisKernel<true, false, TPL_MODE_ROTATE, true>(false, true, -1.0f, true);
+    RunDualAxisKernel<true, true, TPL_MODE_ROTATE, true>(false, true, 7.0f, true);
+    RunDualAxisKernel<false, false, TPL_MODE_BLOCK, false>(false, true, -1.0f, true);
+    RunDualAxisKernel<false, false, TPL_MODE_BLOCK, true>(false, true, -1.0f, true);
+    RunDualAxisKernel<false, true, TPL_MODE_BLOCK, true>(false, true, 7.0f, true);
+    RunDualAxisKernel<true, false, TPL_MODE_BLOCK, false>(false, true, -1.0f, true);
+    RunDualAxisKernel<true, false, TPL_MODE_BLOCK, true>(false, true, -1.0f, true);
+    RunDualAxisKernel<true, true, TPL_MODE_BLOCK, true>(false, true, 7.0f, true);
 }
 } // namespace

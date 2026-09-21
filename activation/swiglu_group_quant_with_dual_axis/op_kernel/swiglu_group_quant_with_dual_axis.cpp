@@ -22,6 +22,7 @@
 using namespace AscendC;
 
 namespace {
+template <uint64_t isGroupIdx>
 __aicore__ inline SwigluGroupQuantMxTilingData MakeMxTilingData(
     const SwigluGroupQuantWithDualAxisTilingData& tilingData)
 {
@@ -31,7 +32,7 @@ __aicore__ inline SwigluGroupQuantMxTilingData MakeMxTilingData(
     mxTilingData.activateLeft = 1;
     mxTilingData.dimM = tilingData.t;
     mxTilingData.dimN = tilingData.h;
-    mxTilingData.numGroups = (tilingData.flags & MX_HAS_GROUP) != 0 ? tilingData.groupCount : 1;
+    mxTilingData.numGroups = isGroupIdx == TPL_GROUP_INDEX ? tilingData.groupCount : 1;
     mxTilingData.dimNBlockNum = tilingData.h / tileCols + (tilingData.h % tileCols != 0);
     mxTilingData.dimNTail = tilingData.h % tileCols == 0 ? tileCols : tilingData.h % tileCols;
     return mxTilingData;
@@ -52,28 +53,9 @@ __aicore__ inline void RunMxQuant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex,
     op.Process();
 }
 
-template <uint64_t mode, uint64_t isGroupIdx>
-__aicore__ inline void DispatchMxQuant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1, GM_ADDR mxScale1,
-                                       GM_ADDR y2, GM_ADDR mxScale2, GM_ADDR yOrigin,
-                                       SwigluGroupQuantMxTilingData* tilingData,
-                                       const SwigluGroupQuantWithDualAxisTilingData& groupTiling, TPipe* pipe)
-{
-    const bool hasClamp = groupTiling.clampLimit > 0.0F;
-    const bool hasAttrs = hasClamp || groupTiling.alpha != 1.0F || groupTiling.bias != 0.0F;
-    if (!hasAttrs) {
-        RunMxQuant<mode, isGroupIdx, false, false>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin,
-                                                   tilingData, groupTiling, pipe);
-    } else if (hasClamp) {
-        RunMxQuant<mode, isGroupIdx, true, true>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin, tilingData,
-                                                 groupTiling, pipe);
-    } else {
-        RunMxQuant<mode, isGroupIdx, true, false>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2, yOrigin,
-                                                  tilingData, groupTiling, pipe);
-    }
-}
 } // namespace
 
-template <uint64_t KERNEL_MODE>
+template <uint64_t MODE, uint64_t IS_GROUP, uint64_t HAS_ATTRS, uint64_t HAS_CLAMP>
 __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y1,
                                                              GM_ADDR mxScale1, GM_ADDR y2, GM_ADDR mxScale2,
                                                              GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling)
@@ -81,34 +63,11 @@ __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR x, GM_ADDR 
     REGISTER_TILING_DEFAULT(SwigluGroupQuantWithDualAxisTilingData);
     (void)workspace;
     GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantWithDualAxisTilingData, tilingData, tiling);
-    if (tilingData.version != 2) {
-        return;
-    }
 
     const int64_t originalOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     TPipe pipe;
-    if constexpr (KERNEL_MODE == 3) {
-        auto mxTilingData = MakeMxTilingData(tilingData);
-        const bool hasGroup = (tilingData.flags & MX_HAS_GROUP) != 0;
-        if (mxTilingData.dimNBlockNum < mxTilingData.usedCoreNum) {
-            if (hasGroup) {
-                DispatchMxQuant<TPL_MODE_ROTATE, TPL_GROUP_INDEX>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                                  yOrigin, &mxTilingData, tilingData, &pipe);
-            } else {
-                DispatchMxQuant<TPL_MODE_ROTATE, TPL_NO_GROUP_INDEX>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                                     yOrigin, &mxTilingData, tilingData, &pipe);
-            }
-        } else {
-            if (hasGroup) {
-                DispatchMxQuant<TPL_MODE_BLOCK, TPL_GROUP_INDEX>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                                 yOrigin, &mxTilingData, tilingData, &pipe);
-            } else {
-                DispatchMxQuant<TPL_MODE_BLOCK, TPL_NO_GROUP_INDEX>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
-                                                                    yOrigin, &mxTilingData, tilingData, &pipe);
-            }
-        }
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(originalOverflowMode);
-        return;
-    }
+    auto mxTilingData = MakeMxTilingData<IS_GROUP>(tilingData);
+    RunMxQuant<MODE, IS_GROUP, HAS_ATTRS != 0, HAS_CLAMP != 0>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,
+                                                               yOrigin, &mxTilingData, tilingData, &pipe);
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(originalOverflowMode);
 }

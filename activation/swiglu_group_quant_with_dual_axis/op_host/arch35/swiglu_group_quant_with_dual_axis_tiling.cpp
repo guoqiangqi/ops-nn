@@ -22,6 +22,7 @@
 #include "swiglu_group_quant_mx_tiling.h"
 #include "swiglu_group_quant_with_dual_axis_tiling.h"
 #include "swiglu_group_quant_with_dual_axis_policy.h"
+#include "../../op_kernel/arch35/swiglu_group_quant_with_dual_axis_tiling_key.h"
 
 using namespace ge;
 namespace optiling {
@@ -530,9 +531,11 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::SetTilingKey()
 {
-    // All dual-axis scenarios use the common group-owner/reference schedule. Optional weight,
-    // group_index, and y_origin are handled inside key 3 without changing its numerical pipeline.
-    tilingKey_ = 3;
+    const uint64_t mode = dLoop_ < usedCoreNums_ ? TPL_MODE_ROTATE : TPL_MODE_BLOCK;
+    const uint64_t isGroup = hasGroupIndex_ ? TPL_GROUP_INDEX : TPL_NO_GROUP_INDEX;
+    const uint64_t hasClamp = hasClampLimit_ != 0 ? 1U : 0U;
+    const uint64_t hasAttrs = hasClamp != 0 || alpha_ != 1.0F || bias_ != 0.0F ? 1U : 0U;
+    tilingKey_ = GET_TPL_TILING_KEY(mode, isGroup, hasAttrs, hasClamp);
     return context_->SetTilingKey(tilingKey_);
 }
 
