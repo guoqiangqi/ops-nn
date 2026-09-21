@@ -15,7 +15,8 @@
  *        坐标分解用魔数除法(借鉴 gather_elements: Simt::UintDiv 替代硬件整除, 魔数每核标量
  *        预计算驻 UB, 全程无符号域); coreOffset 烘焙进循环起点(全局编号直用)。
  *        三级路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/srcRowTab/全部
- *        SyncAll, 直跳主拷贝); M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
+ *        SyncAll, 直跳无表广播特化主拷贝 CopyMainBroadcast: Init 将 xStrides[axis] 置零,
+ *        轴维贡献恒 0, rank==1 退化纯填充); M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
  *        warp-scans 扫描 + 展开单 VF 融合, 仅 1 次 SyncAll); 大 M 走 SIMD 前缀和相位
  *        (repeat_interleave_prefix_simd.h: DMA 批量 + 矩阵双扫描, 移植自 PR #10057)
  *        + srcRowTab 展开 + gather 拷贝。
@@ -155,23 +156,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 }
 
 /*!
- * \brief 阶段5: 主拷贝通用版(axis 运行时)。coreOffset 烘焙进循环起点(gather 模式), 全局编号
+ * \brief 阶段5: 主拷贝通用版(M>1, axis 运行时)。coreOffset 烘焙进循环起点(gather 模式), 全局编号
  *        out 直用于坐标分解(魔数除法 Simt::UintDiv 替代硬件整除, 魔数每核标量预计算驻 UB)与写出;
  *        repeat 轴查 srcRowTab 得源行, 输入地址 = Σ_{k≠axis} dimIdx[k]*xStrides[k] + i*xStrides[axis]。
+ *        M==1 由启动入口分流至无表广播特化 CopyMainBroadcast, 本函数恒有表可查。
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
  * \param outStrides 输出各维步长表(UB, 无符号域 UDivT, 分解全程)
  * \param outMagic/outShift 魔数除法参数表(UB), 由 outStrides[k] 经 GetUintDivMagicAndShift
  *        每核标量预计算一次; Simt::UintDiv = umulhi+add+shift 替代硬件整除
- * \param axisOne M==1 广播退化(VF 运行时参数): prefix 恒 [0,R] 源行恒 0, axis 维 srcIdx 恒 0;
- *        三元短路保证 srcRowTab 不被读取(M==1 时 srcRowTab 未物化, 指针无效), 代价是广播路径
- *        每元素一条谓词化 load 槽位, 换取单实例族免 axisOne 模板分发
  * \param kBound LAUNCH_BOUND 分档: 编译期寄存器预算按本档分配, 运行时 dim3 线程数须 ≤ 本档
  */
 template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis, uint32_t axisOne)
+    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis)
 {
     using UDivT = SimtUDivT<IdxT>;
     for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
@@ -181,15 +180,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
             UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
             rem -= dimIdx * outStrides[k];
             if (k == axis) {
-                // repeat 轴查表换源行; M==1 广播源行恒 0, 三元短路免读未物化的 srcRowTab
-                srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) * xStrides[k];
+                srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[k]; // repeat 轴查表换源行
             } else {
                 srcOffset += dimIdx * xStrides[k];
             }
         }
         if (rank - 1 == axis) {
-            // 末维为 repeat 轴: rem 即展开行号(免除法), 查表同上
-            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) * xStrides[rank - 1];
+            srcOffset += static_cast<UDivT>(srcRowTab[rem]) *
+                         xStrides[rank - 1]; // 末维为 repeat 轴: rem 即展开行号(免除法)
         } else {
             srcOffset += rem * xStrides[rank - 1];
         }
@@ -198,10 +196,37 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
 }
 
 /*!
- * \brief CopyMain 统一启动入口, 2 路实例选择: bound(2)。
- *        axisOne 作 VF 运行时参数直传(免模板分发); bound 档必须模板实例化——LAUNCH_BOUND
- *        是编译期寄存器分配, 物理上不可运行时参数化(threads ≤ SIMT_COPY_BOUND_LOW 低档
- *        每线程寄存器 ×4, dim3 恒 ≤ 所选档, bound 为编译期上限运行时可低于)
+ * \brief 阶段5: 主拷贝 M==1 广播特化版(独立 VF, 启动入口按 axisOne 分流)。repeat 轴唯一源行
+ *        恒 0, Init 已将 xStrides[axis] 置零——轴维贡献 dimIdx*0 自动归零, 全程无表无谓词:
+ *        srcRowTab 不进签名(未物化表结构上不可达), axis/axisOne 形参皆免。
+ *        rank==1 时退化为纯填充 y[out] = x[0](rem*0 恒 0)
+ */
+template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
+__simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainBroadcast(
+    __gm__ T* xGm, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic,
+    __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides, SimtUDivT<IdxT> coreOffset,
+    SimtUDivT<IdxT> outEnd, uint32_t rank)
+{
+    using UDivT = SimtUDivT<IdxT>;
+    for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
+        UDivT rem = out;
+        UDivT srcOffset = 0;
+        for (uint32_t k = 0; k + 1 < rank; k++) {
+            UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
+            rem -= dimIdx * outStrides[k];
+            srcOffset += dimIdx * xStrides[k]; // axis 维零步长, 贡献恒 0
+        }
+        srcOffset += rem * xStrides[rank - 1]; // axis==末维时同理由零步长兜住
+        yGm[out] = xGm[srcOffset];
+    }
+}
+
+/*!
+ * \brief CopyMain 统一启动入口, 广播(M==1)/通用(M>1) × bound 四路实例选择。
+ *        M==1 分流至无表广播特化(Init 将 xStrides[axis] 置零, 消 axis/axisOne 与谓词化 load);
+ *        bound 档必须模板实例化——LAUNCH_BOUND 是编译期寄存器分配, 物理上不可运行时参数化
+ *        (threads ≤ SIMT_COPY_BOUND_LOW 低档每线程寄存器 ×4, dim3 恒 ≤ 所选档,
+ *        bound 为编译期上限运行时可低于)
  */
 template <typename T, typename IdxT>
 __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t threads, __gm__ T* xGm,
@@ -213,13 +238,23 @@ __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t
                                                       SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis)
 {
     if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
-        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-            dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
-            axis, axisOne);
+        if (axisOne != 0) {
+            asc_vf_call<RepeatInterleaveSimtCopyMainBroadcast<T, IdxT, SIMT_COPY_BOUND_LOW>>(
+                dim3(threads), xGm, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank);
+        } else {
+            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
+                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
+                axis);
+        }
     } else {
-        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-            dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
-            axis, axisOne);
+        if (axisOne != 0) {
+            asc_vf_call<RepeatInterleaveSimtCopyMainBroadcast<T, IdxT, SIMT_THREAD_NUM_MAX>>(
+                dim3(threads), xGm, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank);
+        } else {
+            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
+                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
+                axis);
+        }
     }
 }
 template <typename T, typename U, typename IdxT>
@@ -299,6 +334,10 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
         outMagicLocal(k) = magic;
         outShiftLocal(k) = shift;
     }
+    if (tilingData_.repeatAxisSize == 1) {
+        // M==1 广播: repeat 轴源行恒 0, xStrides[axis] 置零使广播主拷贝轴维贡献恒 0(免表免谓词)
+        xStrideLocal(tilingData_.axis) = 0;
+    }
     DataSyncBarrier<MemDsbT::UB>();
     outStridesUb_ = (__ubuf__ UDivT*)(outStrideLocal.GetPhyAddr());
     outMagicUb_ = (__ubuf__ UDivT*)(outMagicLocal.GetPhyAddr());
@@ -359,7 +398,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
         SyncAll();
     }
     // M==1 广播退化路径: prefix 恒 [0,R]/全部输出行源行恒 0, 跳过前缀和与 srcRowTab 全部机制直落主拷贝,
-    // 核间零依赖免 SyncAll; axis 维 srcIdx 编译期折叠为 0, srcRowTab 免读
+    // 核间零依赖免 SyncAll; 启动入口分流至无表广播特化(Init 将 xStrides[axis] 置零, 轴维贡献恒 0)
     IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
                                                  static_cast<IdxT>(tilingData_.formerCoreOutNum);
     if (coreOutNum > 0) {

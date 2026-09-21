@@ -462,10 +462,14 @@ tiling data 已携带 `repeatAxisSize`，kernel 自行判断：
 
 - **Process**（simt.h）: `repeatAxisSize == 1` → 跳过小M/SIMD 两分支与全部 SyncAll，
   直落主拷贝；核间零依赖（源直读 x，输出按核分区），广播拷贝无任何跨核屏障；
-- **CopyMain** 加 VF 运行时参数 `axisOne`(uint32): M==1 时 axis 维 `srcIdx` 恒 0——三元短路
-  保证 srcRowTab 不被读取（M==1 时 srcRowTab 未物化、指针无效），语义安全；坐标分解的除法保留
-  （rem 推进依赖）。曾用模板参数 kAxisOne 编译期消除广播路径的 load（最优），按简化优先
-  改为运行时参数：单实例族免 axisOne 模板分发，代价是广播路径每元素一条谓词化 load 槽位；
+- **主拷贝 M==1 独立广播特化**（2026-09-21，替代旧 axisOne 运行时三元方案）：
+  独立 VF `RepeatInterleaveSimtCopyMainBroadcast`，启动入口按 axisOne 四路分发
+  （broadcast/general × bound）。**零步长技巧**：Init 在屏障前将 `xStrides[axis]` 置零，
+  轴维贡献 `dimIdx*0` 自动归零——广播循环塌缩为无表无谓词的均匀 strided-gather，
+  `srcRowTab` 不进签名（未物化表**结构上不可达**，取代旧三元短路保护），axis/axisOne
+  形参皆免；rank==1 退化为纯填充 `y[out] = x[0]`（rem*0 恒 0）。通用版 CopyMain 相应删除
+  axisOne 参数与三元（恒有表可查）。旧方案（axisOne 运行时参数 + 三元短路，代价广播路径
+  每元素一条谓词化 load 槽位）已废弃；
 - **Init**: M==1 跳过 prefixUbBuf/cumSum 缓冲初始化（strides UB 保留，拷贝要用）；
 - **workspace**（tiling_simt.cpp `CalcSimtWorkspaceUserSize`）: M==1 → 用户区归零
   （prefix 8B + coreSum + srcRowTab 4R 全免）。安全性：total = 16MB 系统区 + 0 仍非空，
