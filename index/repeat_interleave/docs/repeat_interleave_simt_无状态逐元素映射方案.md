@@ -562,3 +562,38 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   真机 A/B 若证明计算受限可重新评估；
 - 验证：语义不变（覆盖集与地址计算等价），rowmap_sim 12108 回归全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做。
+
+## 17. 小M扫描引擎 A/B 开关（SIMD 矩阵扫描变体）— 已实施（2026-09-21）
+
+PR #10057 前缀和有两套方案：GM 存放（多核扫描 + 两遍式核间合并，已集成为大 M 相位
+`prefix_simd.h`）与 UB 存放（`isCumSumInUb` 分支：每核冗余单次 SIMD 矩阵扫描驻 UB）。
+本开关把后者作为**小 M 路径的扫描引擎 A/B 变体**集成（仅换引擎，srcRowTab 下游不变，
+PR 的输入驱动消费模型另行否决）。
+
+### 17.1 机制
+
+- **开关**：env `REPEAT_INTERLEAVE_SIMT_SCAN_ENGINE=1`（默认 0 = warp-scan），tiling 读取；
+  复用 `prefixInUb` 值编码（1 = warp-scan 默认 / **2 = SIMD 矩阵变体**），**零新 tiling 字段**，
+  默认路径 UT 序列化字节不变；研究态开关，正式 MR 前随强制 SIMT 一并移除
+- **kernel 流程**（prefixInUb==2）：repeats DMA 进 UB TQue（双缓冲，EnQue/DeQue 建 MTE2→V
+  事件序）→ `MatrixScanVf` 原位包容式矩阵双扫描（与大 M 相位同引擎，scanTmpBuf 作转置暂存）
+  → inclusive prefix 原位驻留队列缓冲 → UB 版展开 VF `ExpandSrcRowTabUb`（行 i 区间 =
+  `[i==0?0:incl[i-1], incl[i])`，用 i==0 分支替代 PR 的前置零块哨兵）→ 下游 srcRowTab/CopyMain
+  与默认引擎完全一致
+- **与默认 warp-scan 的对照**：warp-scan 免 DMA、扫描+展开单 VF 融合（3 次 syncthreads）；
+  SIMD 引擎需 DMA + 转置暂存但免层级同步——真机 A/B 定去留
+
+### 17.2 门控（tiling CalcSimtSmallMPartition）
+
+fitUb（M ≤ min(2048, threadNum) 且 warp-scan 布局 UB 预算满足）之上追加：
+`repeatDtype == DT_INT32`（矩阵引擎限定，aclnn 已统一 cast）∧ `R = yShape[axis] ≤ INT32_MAX`
+（inclusive 值域，int32）∧ 变体 UB 预算（repeats 双缓冲 + 转置暂存 ≤ 可用 UB）；
+任一不满足回落 warp-scan（prefixInUb=1）。
+
+### 17.3 验证
+
+- rowmap_sim 新增 `ExpandUbSim` 镜像（incl + i==0 分支换算），与 GM 展开表逐项等价
+  ——12108 case 全绿（smallm_sim 1720 回归过）；
+- 构建 + 打包 SUCCESS；默认路径（env 未设）行为与字节完全不变；
+- 真机 A/B：同 shape 分别以 env=0/1 跑 st（case 12 广播不经过此路径；小 M 用例 M≤128，
+  变体收益预期集中在 M 靠近 2048 的形状）。

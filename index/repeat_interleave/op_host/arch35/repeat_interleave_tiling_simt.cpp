@@ -19,6 +19,7 @@
 #include "log/log.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace optiling {
 namespace {
@@ -125,14 +126,28 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtSmallMPartition()
     // kernel 按每线程 1 元素实现, 需保证 M ≤ threadNum, 与 UB 容量上限取 min
     int64_t simtUbSize = ubSize_ - static_cast<int64_t>(SIMT_DCACHE_SIZE);
     int64_t warpNum = (threadNum_ + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-    int64_t ubNeed = (inputShape_.GetDim(axis_) + 1 + warpNum) * static_cast<int64_t>(sizeof(uint32_t));
-    bool fitUb = (inputShape_.GetDim(axis_) <= std::min(SMALL_M_PREFIX_UB_MAX, threadNum_)) &&
-                 (ubNeed + SIMT_UB_RESERVED <= simtUbSize);
+    int64_t smallM = inputShape_.GetDim(axis_);
+    int64_t ubNeed = (smallM + 1 + warpNum) * static_cast<int64_t>(sizeof(uint32_t));
+    bool fitUb = (smallM <= std::min(SMALL_M_PREFIX_UB_MAX, threadNum_)) && (ubNeed + SIMT_UB_RESERVED <= simtUbSize);
     prefixInUb_ = fitUb ? 1 : 0;
-    ubPrefixN_ = fitUb ? (inputShape_.GetDim(axis_) + 1) : 0;
+    ubPrefixN_ = fitUb ? (smallM + 1) : 0;
+    // 小M扫描引擎 A/B 开关(研究态, 正式 MR 前移除): REPEAT_INTERLEAVE_SIMT_SCAN_ENGINE=1 时
+    // prefixInUb 编码 2 —— 扫描改用 SIMD 矩阵双扫描引擎(与大M相位同源, PR #10057 isCumSumInUb 同款):
+    // 每核 DMA repeats 进 UB + 一次性原位扫描(inclusive 驻留), 后接 UB 版 srcRowTab 展开;
+    // 与默认 warp-scan(编码 1)下游完全一致, 仅供真机 A/B。
+    // 门控: int32 repeats(矩阵引擎限定, aclnn 已统一 cast) + R ≤ INT32_MAX(inclusive 值域)
+    // + 变体 UB 预算(repeats 双缓冲 + 转置暂存); 任一不满足回落 warp-scan
+    const char* scanEngineEnv = std::getenv("REPEAT_INTERLEAVE_SIMT_SCAN_ENGINE");
+    if (fitUb && scanEngineEnv != nullptr && atoi(scanEngineEnv) == 1 && repeatDtype_ == ge::DT_INT32 &&
+        yShape_.GetDim(axis_) <= INT32_MAX_BOUND) {
+        int64_t simdUbNeed = (REPEATS_QUEUE_DEPTH * smallM + smallM) * static_cast<int64_t>(sizeof(int32_t));
+        if (simdUbNeed + SIMT_UB_RESERVED <= simtUbSize) {
+            prefixInUb_ = 2;
+        }
+    }
     OP_LOGD(context_->GetNodeName(),
-            "CalcSimtSmallMPartition: M %ld, warpNum %ld, ubNeed %ld, simtUbSize %ld, prefixInUb %ld.",
-            inputShape_.GetDim(axis_), warpNum, ubNeed, simtUbSize, prefixInUb_);
+            "CalcSimtSmallMPartition: M %ld, warpNum %ld, ubNeed %ld, simtUbSize %ld, prefixInUb %ld.", smallM, warpNum,
+            ubNeed, simtUbSize, prefixInUb_);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
