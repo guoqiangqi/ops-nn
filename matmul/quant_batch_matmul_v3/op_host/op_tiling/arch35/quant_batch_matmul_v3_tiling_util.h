@@ -52,11 +52,14 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
-// X2 Per-Group (1952) groupSizeK: 64 covers both C0 values (32 for INT8, 64 once INT4 packs two
-// per byte); the 0xFFFF cap is the field width, equivalent to the design doc's 65472 once aligned.
-// X2 Per-Group only: L1 keeps the full baseM while L0A / L0C / the CV-shared UB block hold half of
-// it along M, so that the UB accumulation block still fits (design doc 5.4 / 6.9).
+// X2 Per-Group only: L0A / L0C / the UB accumulation block hold half of baseM along M, so that the
+// FP32 accumulation still fits in UB (design doc 6.4 / 6.9).
 constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
+// Design doc 6.4: UB must hold baseM * baseN / 2 accumulators, and the vector side accumulates in
+// FP32, so one of them takes 4 bytes.
+constexpr uint64_t X2_PERGROUP_ACC_DTYPE_SIZE = 4UL;
+// X2 Per-Group (1952) groupSizeK bounds: 64 covers both C0 values (32 for INT8, 64 once INT4 packs
+// two per byte); the 0xFFFF cap is the field width, matching the design doc's 65472 once aligned.
 constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;

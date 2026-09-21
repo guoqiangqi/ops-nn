@@ -84,9 +84,6 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
         case BaseBlockMode::MMAD_S8S4:
             ComputeBaseBlockMmadS8S4();
             break;
-        case BaseBlockMode::X2_PERGROUP:
-            ComputeBaseBlockX2PerGroup();
-            break;
         case BaseBlockMode::STREAMK:
             if (!ComputeBaseBlockStreamK()) {
                 return false;
@@ -172,57 +169,6 @@ void BaseBlockCalculator::ComputeBaseBlockPerblock()
         baseBlockRes_.baseN = qmmv3_tiling_const::PER_BLOCK_SIZE;
     }
     baseBlockRes_.baseK = qmmv3_tiling_const::PER_BLOCK_SIZE;
-}
-
-// A8W8/A8W4 X2 Per-Group: compute baseM/baseN with the default policy first, then apply the three
-// per-group specific constraints on top of it.
-void BaseBlockCalculator::ComputeBaseBlockX2PerGroup()
-{
-    ComputeBaseBlockDefault();
-
-    const uint64_t groupSizeK = inputParams_.groupSizeK;
-    // (1) baseK must not cross a group boundary: baseK <= G and G must be divisible by baseK, because
-    //     each group has its own scale (design doc 6.9). GetBaseKAlignSize() keys off x1's dtype, which
-    //     is always INT8 here, so the alignment is 32; INT4's packing constraint lands on N, not on K.
-    const uint64_t baseKAlign = GetBaseKAlignSize();
-    uint64_t baseK = std::min(baseBlockRes_.baseK, groupSizeK);
-    baseK = ops::FloorAlign(baseK, baseKAlign);
-    if (baseK == 0UL) {
-        baseK = baseKAlign;
-    }
-    while (baseK > baseKAlign && groupSizeK % baseK != 0UL) {
-        baseK >>= 1UL;
-        baseK = ops::FloorAlign(baseK, baseKAlign);
-        if (baseK == 0UL) {
-            baseK = baseKAlign;
-            break;
-        }
-    }
-    baseBlockRes_.baseK = baseK;
-
-    // (2) baseN must be even for INT4 weights (two elements per byte, an odd value would land mid-byte)
-    if (inputParams_.bDtype == ge::DT_INT4 && (baseBlockRes_.baseN & 1UL) != 0UL) {
-        baseBlockRes_.baseN -= 1UL;
-    }
-
-    // (3) UB budget, written exactly as the design doc 6.9 table:
-    //       AIV FP32 accumulation block : baseM   * baseN * 4
-    //       CV-shared intermediate block: baseM/2 * baseN * 4
-    //     The /2 is because L1 keeps the full baseM while L0/FixPipe work on half of it (design doc 5.4),
-    //     so one FixPipe move only fills half a block. The *4 is the doc's figure; FixPipe itself emits
-    //     FP16 (VDEQF16 is int32->half), so this leaves one extra buffer's worth of room.
-    constexpr uint64_t kFp32Size = 4UL;
-    while (baseBlockRes_.baseM > qmmv3_tiling_const::CUBE_BLOCK) {
-        const uint64_t accUbSize = baseBlockRes_.baseM * baseBlockRes_.baseN * kFp32Size;
-        const uint64_t sharedUbSize = baseBlockRes_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT *
-                                      baseBlockRes_.baseN * kFp32Size;
-        if (accUbSize + sharedUbSize <= compileInfo_.ubSize) {
-            break;
-        }
-        baseBlockRes_.baseM >>= 1UL;
-    }
-    baseBlockRes_.mCnt = ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM);
-    baseBlockRes_.nCnt = ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN);
 }
 
 void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()

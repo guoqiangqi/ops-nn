@@ -161,16 +161,8 @@ bool L1TilingDataCalculator::InitLeftL1Size()
         scaleDtypeSize = 0UL;
     }
     uint64_t biasL1Size = inputParams_.hasBias ? baseN_ * biasDtypeSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 0UL;
-    uint64_t scaleL1Size = 0UL;
-    if (inputParams_.isX2PerGroup) {
-        // Each kBL1 span covers ceilDiv(kBL1, G) groups of baseN scales; plain division would yield 0
-        // when kBL1 < G. stepKb_ is still 0 here, so one baseK is used as a conservative estimate.
-        const uint64_t kBL1 = l1TilingData_.stepKb_ == 0UL ? baseK_ : l1TilingData_.stepKb_ * baseK_;
-        const uint64_t groupCntInL1 = ops::CeilDiv(kBL1, inputParams_.groupSizeK);
-        scaleL1Size = baseN_ * scaleDtypeSize * groupCntInL1 * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-    } else if (inputParams_.isPerChannel) {
-        scaleL1Size = baseN_ * scaleDtypeSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
-    }
+    uint64_t scaleL1Size = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+                                                       0UL;
     OP_TILING_CHECK(compileInfo_.l1Size < biasL1Size,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Subtraction underflow: l1Size(%lu) - biasL1Size(%lu).",
                                           compileInfo_.l1Size, biasL1Size),
