@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #ifndef SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_UT_COMMON_H
 #define SWIGLU_BACKWARD_GROUP_QUANT_WITH_DUAL_AXIS_UT_COMMON_H
 
@@ -61,19 +71,19 @@ protected:
         auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
         gert::TilingContextFaker faker;
         faker.SetOpType("SwigluGroupQuantBackward")
-                         .NodeIoNum(testCase.inputs.size(), 5)
-                         .IrInstanceNum(testCase.irInstances)
-                         .InputShapes(testCase.inputs)
-                         .OutputShapes(testCase.outputs)
-                         .CompileInfo(&compileInfo_)
-                         .PlatformInfo(reinterpret_cast<char*>(&platformInfo_))
-                         .NodeAttrs({{"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(testCase.clampLimit)},
-                                     {"alpha", Ops::NN::AnyValue::CreateFrom<float>(testCase.alpha)},
-                                     {"bias", Ops::NN::AnyValue::CreateFrom<float>(testCase.bias)},
-                                     {"quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(testCase.quantMode)},
-                                     {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(testCase.dstType)}})
-                         .TilingData(tilingData.get())
-                         .Workspace(workspace);
+            .NodeIoNum(testCase.inputs.size(), 5)
+            .IrInstanceNum(testCase.irInstances)
+            .InputShapes(testCase.inputs)
+            .OutputShapes(testCase.outputs)
+            .CompileInfo(&compileInfo_)
+            .PlatformInfo(reinterpret_cast<char*>(&platformInfo_))
+            .NodeAttrs({{"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(testCase.clampLimit)},
+                        {"alpha", Ops::NN::AnyValue::CreateFrom<float>(testCase.alpha)},
+                        {"bias", Ops::NN::AnyValue::CreateFrom<float>(testCase.bias)},
+                        {"quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(testCase.quantMode)},
+                        {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(testCase.dstType)}})
+            .TilingData(tilingData.get())
+            .Workspace(workspace);
         for (size_t i = 0; i < testCase.inputTypes.size(); ++i) {
             faker.NodeInputTd(i, testCase.inputTypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
         }

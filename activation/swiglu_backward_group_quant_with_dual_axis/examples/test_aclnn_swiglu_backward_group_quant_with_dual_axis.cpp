@@ -161,19 +161,19 @@ int main()
     ret = CreateAclTensorWithValue<uint8_t>(y1Shape, &y1DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y1Tensor, 0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensorWithValue<uint8_t>(scale1Shape, &scale1DeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
-                                            &scale1Tensor, 0);
+    ret = CreateAclTensorWithValue<uint8_t>(scale1Shape, &scale1DeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &scale1Tensor,
+                                            0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensorWithValue<uint8_t>(y1Shape, &y2DeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &y2Tensor, 0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensorWithValue<uint8_t>(scale2Shape, &scale2DeviceAddr, aclDataType::ACL_FLOAT8_E8M0,
-                                            &scale2Tensor, 0);
+    ret = CreateAclTensorWithValue<uint8_t>(scale2Shape, &scale2DeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &scale2Tensor,
+                                            0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensorWithValue<float>(weightShape, &gradWeightDeviceAddr, aclDataType::ACL_FLOAT,
-                                          &gradWeightTensor, 0.0f);
+    ret = CreateAclTensorWithValue<float>(weightShape, &gradWeightDeviceAddr, aclDataType::ACL_FLOAT, &gradWeightTensor,
+                                          0.0f);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     double clampLimit = -1.0f;
@@ -188,8 +188,8 @@ int main()
     ret = aclnnSwigluGroupQuantBackwardGetWorkspaceSize(
         gradYTensor, xTensor, weightTensor, yOriginTensor, groupIndexTensor, clampLimit, alpha, bias, quantMode,
         dstType, y1Tensor, scale1Tensor, y2Tensor, scale2Tensor, gradWeightTensor, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnSwigluGroupQuantBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluGroupQuantBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -207,8 +207,7 @@ int main()
     std::vector<uint8_t> y1ResultData(y1ResultSize, 0);
     ret = aclrtMemcpy(y1ResultData.data(), y1ResultData.size() * sizeof(uint8_t), y1DeviceAddr,
                       y1ResultSize * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1 result from device to host failed. ERROR: %d\n", ret);
-              return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y1 result from device to host failed. ERROR: %d\n", ret); return ret);
 
     LOG_PRINT("y1 output (first 10 elements):\n");
     for (int64_t i = 0; i < 10 && i < y1ResultSize; i++) {
@@ -231,8 +230,7 @@ int main()
     std::vector<uint8_t> y2ResultData(y2ResultSize, 0);
     ret = aclrtMemcpy(y2ResultData.data(), y2ResultData.size() * sizeof(uint8_t), y2DeviceAddr,
                       y2ResultSize * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2 result from device to host failed. ERROR: %d\n", ret);
-              return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y2 result from device to host failed. ERROR: %d\n", ret); return ret);
 
     LOG_PRINT("y2 output (first 10 elements):\n");
     for (int64_t i = 0; i < 10 && i < y2ResultSize; i++) {

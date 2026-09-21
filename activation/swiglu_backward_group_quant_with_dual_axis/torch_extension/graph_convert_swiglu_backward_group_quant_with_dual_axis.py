@@ -1,12 +1,11 @@
-# -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# coding=utf-8
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO THE NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# -----------------------------------------------------------------------------------------------------------
 
 # GE converter for graph mode.
 
@@ -17,7 +16,9 @@ try:
     from torchair.ge import attr
     from torchair.ge._ge_graph import Tensor, TensorSpec, _ge_dtype_to_ge_proto_dtype
     from torchair._ge_concrete_graph.compat_ir import IrDef, ge_op
-    from torchair._ge_concrete_graph.fx2ge_converter import register_fx_node_ge_converter
+    from torchair._ge_concrete_graph.fx2ge_converter import (
+        register_fx_node_ge_converter,
+    )
 
     _TORCHAIR_AVAILABLE = True
 except ImportError:
@@ -83,7 +84,9 @@ if _TORCHAIR_AVAILABLE:
                 .output("grad_weight", "DT_FLOAT16, DT_BF16, DT_FLOAT"),
             )
         )
-        specs = meta_outputs if isinstance(meta_outputs, (list, tuple)) else [meta_outputs]
+        specs = (
+            meta_outputs if isinstance(meta_outputs, (list, tuple)) else [meta_outputs]
+        )
         for output, spec in zip(outputs, specs):
             if spec is not None:
                 output.desc.dtype = _ge_dtype_to_ge_proto_dtype(spec.dtype)

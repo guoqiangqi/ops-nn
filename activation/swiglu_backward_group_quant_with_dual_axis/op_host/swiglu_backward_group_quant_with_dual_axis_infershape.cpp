@@ -3,8 +3,8 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO THE NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -142,8 +142,7 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context)
 static ge::graphStatus InferDataType(gert::InferDataTypeContext* context)
 {
     const auto xType = context->GetInputDataType(INPUT_X);
-    if ((xType != ge::DT_FLOAT16 && xType != ge::DT_BF16) ||
-        context->GetInputDataType(INPUT_GRAD_Y) != xType) {
+    if ((xType != ge::DT_FLOAT16 && xType != ge::DT_BF16) || context->GetInputDataType(INPUT_GRAD_Y) != xType) {
         return ge::GRAPH_FAILED;
     }
     auto yOrigin = context->GetOptionalInputDesc(INPUT_Y_ORIGIN);
@@ -174,7 +173,5 @@ static ge::graphStatus InferDataType(gert::InferDataTypeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SwigluGroupQuantBackward)
-    .InferShape(InferShape)
-    .InferDataType(InferDataType);
+IMPL_OP_INFERSHAPE(SwigluGroupQuantBackward).InferShape(InferShape).InferDataType(InferDataType);
 } // namespace ops
