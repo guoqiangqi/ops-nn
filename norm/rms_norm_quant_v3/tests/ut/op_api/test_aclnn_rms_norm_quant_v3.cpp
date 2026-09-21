@@ -536,6 +536,69 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_rank_one_and_rank_eight_remain_valid
     }
 }
 
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_rank_one_allows_scalar_rstd)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto dtype : {ACL_FLOAT16, ACL_BF16, ACL_FLOAT}) {
+        for (int64_t lastDim : {1, 16}) {
+            for (bool leadingOne : {false, true}) {
+                SCOPED_TRACE("dtype: " + to_string(dtype) + ", last dim: " + to_string(lastDim) +
+                             ", leading one: " + to_string(leadingOne));
+                TensorCase testCase;
+                testCase.shapes[0] = {lastDim};
+                testCase.shapes[1] = leadingOne ? vector<int64_t>{1, lastDim} : vector<int64_t>{lastDim};
+                testCase.shapes[4] = testCase.shapes[1];
+                testCase.shapes[5] = {lastDim};
+                testCase.dtypes[0] = dtype;
+                testCase.dtypes[1] = dtype;
+                testCase.dtypes[4] = dtype;
+                testCase.shapes[6] = {};
+                EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
+                testCase.shapes[6] = {1};
+                EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
+            }
+        }
+    }
+}
+
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_scalar_rstd_does_not_relax_other_checks)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (const auto& xShape : vector<vector<int64_t>>{{1, 16}, {2, 16}, {1, 1, 16}, {2, 3, 16}}) {
+        SCOPED_TRACE("x shape: " + testing::PrintToString(xShape));
+        TensorCase testCase;
+        testCase.shapes[0] = xShape;
+        testCase.shapes[5] = xShape;
+        testCase.shapes[6] = {};
+        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+        testCase.shapes[6] = xShape;
+        testCase.shapes[6].back() = 1;
+        EXPECT_EQ(RunTensorCase(testCase), ACLNN_SUCCESS);
+    }
+
+    TensorCase testCase;
+    testCase.shapes[0] = {16};
+    testCase.shapes[5] = {16};
+    testCase.shapes[6] = {};
+    testCase.dtypes[6] = ACL_FLOAT16;
+    EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+    testCase.dtypes[6] = ACL_FLOAT;
+    for (const auto& rstdShape : vector<vector<int64_t>>{{0}, {2}, {1, 1}}) {
+        SCOPED_TRACE("rstd shape: " + testing::PrintToString(rstdShape));
+        testCase.shapes[6] = rstdShape;
+        EXPECT_EQ(RunTensorCase(testCase), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_rms_norm_quant_v3_test, ascend950_disabled_rstd_allows_scalar_placeholder)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    TensorCase testCase;
+    testCase.shapes[6] = {};
+    testCase.dtypes[6] = ACL_INT32;
+    EXPECT_EQ(RunTensorCase(testCase, false), ACLNN_SUCCESS);
+}
+
 TEST_F(l2_rms_norm_quant_v3_test, ascend950_disabled_rstd_ignores_placeholder_shape_and_dtype)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);

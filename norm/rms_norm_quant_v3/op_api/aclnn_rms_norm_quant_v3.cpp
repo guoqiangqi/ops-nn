@@ -215,8 +215,11 @@ static bool CheckRegbaseShape(const aclTensor* x, const aclTensor* gamma, const 
     if (outputRstd) {
         auto expectedRstdShape = xShape;
         expectedRstdShape.SetDim(lastAxis, 1);
-        OP_CHECK(rstd->GetViewShape() == expectedRstdShape,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of rstd must match x with its last dimension set to 1."),
+        // Preserve the historical scalar rstd representation for one-dimensional x.
+        const bool isScalarRstd = xShape.GetDimNum() == DIMS_ONE_NUMS && rstd->GetViewShape().IsScalar();
+        OP_CHECK(isScalarRstd || rstd->GetViewShape() == expectedRstdShape,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of rstd must match x with its last dimension set to 1; "
+                                                 "a scalar rstd is also allowed for one-dimensional x."),
                  return false);
     }
     return true;
