@@ -24,15 +24,14 @@ constexpr int64_t FP8_E4M3FN = 36;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr int64_t SCALE_PAIR = 2;
 constexpr int64_t SCALE_PACK = 64;
-constexpr int64_t MIN_RANK = 2;
-constexpr int64_t MAX_RANK = 8;
+constexpr int64_t SUPPORTED_RANK = 2;
 } // namespace
 
 namespace ops {
 static ge::graphStatus CheckInputShapes(const gert::Shape* gradY, const gert::Shape* x)
 {
     const int64_t rank = x->GetDimNum();
-    if (rank < MIN_RANK || rank > MAX_RANK || gradY->GetDimNum() != rank) {
+    if (rank != SUPPORTED_RANK || gradY->GetDimNum() != SUPPORTED_RANK) {
         return ge::GRAPH_FAILED;
     }
     for (int64_t i = 0; i < rank - 1; ++i) {
@@ -115,6 +114,7 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context)
             }
             rows *= x->GetDim(i);
         }
+        // Group场景，scale2固定为三维
         scale2->SetDimNum(3);
         scale2->SetDim(0, rows == UNKNOWN_DIM ? UNKNOWN_DIM : rows / SCALE_PACK + groupIndex->GetDim(0));
         scale2->SetDim(1, width);
