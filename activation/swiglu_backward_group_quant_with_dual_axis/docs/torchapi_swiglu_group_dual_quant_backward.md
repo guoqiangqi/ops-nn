@@ -92,81 +92,58 @@ swiglu_group_dual_quant_backward(
 
 ## 调用示例
 
-### 单算子模式调用
+- 单算子模式调用：
 
-#### group场景
+  ```python
+  import torch
+  import torch_npu
+  from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
 
-```python
-import torch
-import torch_npu
-from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
+  torch.npu.set_device(0)
+  # 创建group场景输入；group_index为分组末端位置的cumsum。
+  grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
+  x = torch.randn(10240, 6144, dtype=torch.float16).npu()
+  group_index = torch.tensor([2560, 5120, 7680, 10240], dtype=torch.int64).npu()
+  weight = torch.randn(10240, dtype=torch.float32).npu()
+  y_origin = torch.randn_like(grad_y)
 
-torch.npu.set_device(0)
-grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
-x = torch.randn(10240, 6144, dtype=torch.float16).npu()
-group_index = torch.tensor([2560, 5120, 7680, 10240], dtype=torch.int64).npu()
-weight = torch.randn(10240, dtype=torch.float32).npu()
-y_origin = torch.randn_like(grad_y)
+  # 单算子调用；传入weight和y_origin时额外返回grad_weight。
+  y1, scale1, y2, scale2, grad_weight = swiglu_group_dual_quant_backward(
+      grad_y,
+      x,
+      weight=weight,
+      y_origin=y_origin,
+      group_index=group_index,
+      clamp_limit=7.0,
+      alpha=1.702,
+      bias=1.0,
+      quant_mode=1,
+      dst_type=36,
+  )
+  ```
 
-y1, scale1, y2, scale2, grad_weight = (
-    swiglu_group_dual_quant_backward(
-        grad_y,
-        x,
-        weight=weight,
-        y_origin=y_origin,
-        group_index=group_index,
-        clamp_limit=7.0,
-        alpha=1.702,
-        bias=1.0,
-        quant_mode=1,
-        dst_type=36,
-    )
-)
-```
+- TorchAir图模式调用：
 
-#### 非group场景
+  ```python
+  import torch
+  import torch_npu
+  import torchair
+  from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
 
-```python
-import torch
-import torch_npu
-from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
+  class NetModel(torch.nn.Module):
+      def forward(self, grad_y, x):
+          # 图模式示例使用非group场景，不传入group_index、weight和y_origin。
+          return swiglu_group_dual_quant_backward(
+              grad_y, x, clamp_limit=-1.0, quant_mode=1, dst_type=36
+          )
 
-torch.npu.set_device(0)
-grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
-x = torch.randn(10240, 6144, dtype=torch.float16).npu()
-
-y1, scale1, y2, scale2 = swiglu_group_dual_quant_backward(
-    grad_y,
-    x,
-    clamp_limit=-1.0,
-    quant_mode=1,
-    dst_type=35,
-)
-```
-
-### TorchAir图模式调用
-
-```python
-import torch
-import torchair
-import torch_npu
-from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
-
-torch.npu.set_device(0)
-grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
-x = torch.randn(10240, 6144, dtype=torch.float16).npu()
-group_index = torch.tensor([2560, 5120, 7680, 10240], dtype=torch.int64).npu()
-
-class Model(torch.nn.Module):
-    def forward(self, grad_y, x, group_index):
-        return swiglu_group_dual_quant_backward(
-            grad_y, x, group_index=group_index, quant_mode=1, dst_type=36
-        )
-
-model = torch.compile(
-    Model().npu(),
-    backend=torchair.get_npu_backend(),
-    dynamic=False,
-)
-outputs = model(grad_y, x, group_index)
-```
+  torch.npu.set_device(0)
+  grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
+  x = torch.randn(10240, 6144, dtype=torch.float16).npu()
+  model = NetModel().npu()
+  config = torchair.CompilerConfig()
+  # 获取图模式后端并编译模型。
+  npu_backend = torchair.get_npu_backend(compiler_config=config)
+  model = torch.compile(model, backend=npu_backend, dynamic=True)
+  outputs = model(grad_y, x)
+  ```
