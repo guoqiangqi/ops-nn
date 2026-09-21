@@ -19,7 +19,6 @@
 #include "log/log.h"
 
 #include <algorithm>
-#include <cstdlib>
 
 namespace optiling {
 namespace {
@@ -131,20 +130,6 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtSmallMPartition()
     bool fitUb = (smallM <= std::min(SMALL_M_PREFIX_UB_MAX, threadNum_)) && (ubNeed + SIMT_UB_RESERVED <= simtUbSize);
     prefixInUb_ = fitUb ? 1 : 0;
     ubPrefixN_ = fitUb ? (smallM + 1) : 0;
-    // 小M扫描引擎 A/B 开关(研究态, 正式 MR 前移除): REPEAT_INTERLEAVE_SIMT_SCAN_ENGINE=1 时
-    // prefixInUb 编码 2 —— 扫描改用 SIMD 矩阵双扫描引擎(与大M相位同源, PR #10057 isCumSumInUb 同款):
-    // 每核 DMA repeats 进 UB + 一次性原位扫描(inclusive 驻留), 后接 UB 版 srcRowTab 展开;
-    // 与默认 warp-scan(编码 1)下游完全一致, 仅供真机 A/B。
-    // 门控: int32 repeats(矩阵引擎限定, aclnn 已统一 cast) + R ≤ INT32_MAX(inclusive 值域)
-    // + 变体 UB 预算(repeats 双缓冲 + 转置暂存); 任一不满足回落 warp-scan
-    const char* scanEngineEnv = std::getenv("REPEAT_INTERLEAVE_SIMT_SCAN_ENGINE");
-    if (fitUb && scanEngineEnv != nullptr && atoi(scanEngineEnv) == 1 && repeatDtype_ == ge::DT_INT32 &&
-        yShape_.GetDim(axis_) <= INT32_MAX_BOUND) {
-        int64_t simdUbNeed = (REPEATS_QUEUE_DEPTH * smallM + smallM) * static_cast<int64_t>(sizeof(int32_t));
-        if (simdUbNeed + SIMT_UB_RESERVED <= simtUbSize) {
-            prefixInUb_ = 2;
-        }
-    }
     OP_LOGD(context_->GetNodeName(),
             "CalcSimtSmallMPartition: M %ld, warpNum %ld, ubNeed %ld, simtUbSize %ld, prefixInUb %ld.", smallM, warpNum,
             ubNeed, simtUbSize, prefixInUb_);
@@ -197,23 +182,17 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
         return 0;
     }
     int64_t srcRowTabSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
-    if (prefixInUb_ != 0) {
-        // 小M快速路径: prefix 每核驻留 UB, GM 用户区仅 srcRowTab
-        srcRowTabOffset_ = 0;
-        OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: smallM, srcRowTabSize %ld, userSize %ld.",
-                srcRowTabSize, srcRowTabSize);
-        return srcRowTabSize;
-    }
-    // 大M路径(SIMD 前缀和相位): [prefix: (M+1)*4B] [coreSum: 核数*4B] [srcRowTab: R*4B], 均 32B 对齐
-    // (prefix/coreSum 值域 ≤ R ≤ INT32_MAX, 恒 int32)
+    // 前缀和引擎无关布局(三引擎 A/B, kernel 侧选择): 恒 [prefix: (M+1)*4B] [coreSum: 核数*4B]
+    // [srcRowTab: R*4B], 均 32B 对齐 —— 小M多付 prefix+coreSum 区(≤ 8KB+160B, 可忽略),
+    // 换取任意 M 可跑任意引擎(SIMD-GM 引擎对任意形状可用, 兜底)
     int64_t prefixSize = AlignUp((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
     int64_t coreSumSize = AlignUp(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
     prefixOffset_ = 0;
     coreSumOffset_ = prefixSize;
     srcRowTabOffset_ = prefixSize + coreSumSize;
     OP_LOGD(context_->GetNodeName(),
-            "CalcSimtWorkspaceUserSize: largeM, prefixSize %ld, coreSumSize %ld, srcRowTabSize %ld, userSize %ld.",
-            prefixSize, coreSumSize, srcRowTabSize, prefixSize + coreSumSize + srcRowTabSize);
+            "CalcSimtWorkspaceUserSize: prefixSize %ld, coreSumSize %ld, srcRowTabSize %ld, userSize %ld.", prefixSize,
+            coreSumSize, srcRowTabSize, prefixSize + coreSumSize + srcRowTabSize);
     return prefixSize + coreSumSize + srcRowTabSize;
 }
 

@@ -563,37 +563,29 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
 - 验证：语义不变（覆盖集与地址计算等价），rowmap_sim 12108 回归全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做。
 
-## 17. 小M扫描引擎 A/B 开关（SIMD 矩阵扫描变体）— 已实施（2026-09-21）
+## 17. 前缀和三引擎 A/B 选择器 — 已实施（2026-09-21，替代 env 开关方案）
 
-PR #10057 前缀和有两套方案：GM 存放（多核扫描 + 两遍式核间合并，已集成为大 M 相位
-`prefix_simd.h`）与 UB 存放（`isCumSumInUb` 分支：每核冗余单次 SIMD 矩阵扫描驻 UB）。
-本开关把后者作为**小 M 路径的扫描引擎 A/B 变体**集成（仅换引擎，srcRowTab 下游不变，
-PR 的输入驱动消费模型另行否决）。
+三种前缀和引擎统一接口（共同契约：物化 srcRowTab，下游 CopyMain/广播特化不变），
+kernel 侧常量选择：
 
-### 17.1 机制
+```
+SIMT_PREFIX_ENGINE = 0/1/2   // simt.h, 改值重编译即切换
+  0 = SIMT warp-scan   每核冗余, 层级 warp-scans 扫描+展开单 VF 融合(原小M默认)
+  1 = SIMD 矩阵扫描→UB  每核冗余, DMA+一次性原位扫描(PR #10057 isCumSumInUb 同款)
+  2 = SIMD 矩阵扫描→GM  多核分片+两遍式核间合并(原大M默认, prefix_simd.h)
+```
 
-- **开关**：env `REPEAT_INTERLEAVE_SIMT_SCAN_ENGINE=1`（默认 0 = warp-scan），tiling 读取；
-  复用 `prefixInUb` 值编码（1 = warp-scan 默认 / **2 = SIMD 矩阵变体**），**零新 tiling 字段**，
-  默认路径 UT 序列化字节不变；研究态开关，正式 MR 前随强制 SIMT 一并移除
-- **kernel 流程**（prefixInUb==2）：repeats DMA 进 UB TQue（双缓冲，EnQue/DeQue 建 MTE2→V
-  事件序）→ `MatrixScanVf` 原位包容式矩阵双扫描（与大 M 相位同引擎，scanTmpBuf 作转置暂存）
-  → inclusive prefix 原位驻留队列缓冲 → UB 版展开 VF `ExpandSrcRowTabUb`（行 i 区间 =
-  `[i==0?0:incl[i-1], incl[i])`，用 i==0 分支替代 PR 的前置零块哨兵）→ 下游 srcRowTab/CopyMain
-  与默认引擎完全一致
-- **与默认 warp-scan 的对照**：warp-scan 免 DMA、扫描+展开单 VF 融合（3 次 syncthreads）；
-  SIMD 引擎需 DMA + 转置暂存但免层级同步——真机 A/B 定去留
-
-### 17.2 门控（tiling CalcSimtSmallMPartition）
-
-fitUb（M ≤ min(2048, threadNum) 且 warp-scan 布局 UB 预算满足）之上追加：
-`repeatDtype == DT_INT32`（矩阵引擎限定，aclnn 已统一 cast）∧ `R = yShape[axis] ≤ INT32_MAX`
-（inclusive 值域，int32）∧ 变体 UB 预算（repeats 双缓冲 + 转置暂存 ≤ 可用 UB）；
-任一不满足回落 warp-scan（prefixInUb=1）。
-
-### 17.3 验证
-
-- rowmap_sim 新增 `ExpandUbSim` 镜像（incl + i==0 分支换算），与 GM 展开表逐项等价
-  ——12108 case 全绿（smallm_sim 1720 回归过）；
-- 构建 + 打包 SUCCESS；默认路径（env 未设）行为与字节完全不变；
-- 真机 A/B：同 shape 分别以 env=0/1 跑 st（case 12 广播不经过此路径；小 M 用例 M≤128，
-  变体收益预期集中在 M 靠近 2048 的形状）。
+- **选择器机制**：普通 `if` + constexpr 常量（非 if constexpr）——三分支源码恒参与编译
+  检查（改常量不可能引入编译错误），未选分支由常量折叠消除寄存器/指令开销；
+  `PrefixEngine()` 统一裁决：选择常量 + 运行时合法性（0/1 需 prefixInUb≠0 即 M≤2048；
+  1 另需 U==int32 与 R≤INT32_MAX），不合法自动回落引擎 2（任意 M 合法，兜底）——
+  任意形状×任意选择恒安全，M>2048 用例自动跑引擎 2
+- **tiling 引擎无关化**（一次性，非开关）：workspace 恒全布局 [prefix|coreSum|srcRowTab]
+  （小M多付 ≤8KB+160B）；prefixTileNum 恒下发（CalcSimtPrefixTile 本就无条件）；
+  prefixInUb 语义回归 0/1（引擎合法性指示，不再是选择开关）
+- **引擎 1 实现要点**：repeats DMA 进 UB TQue 双缓冲（EnQue/DeQue 建 MTE2→V 事件序）→
+  MatrixScanVf 原位包容式矩阵双扫描（与引擎 2 同源引擎）→ inclusive 驻留队列缓冲 →
+  UB 版展开 ExpandSrcRowTabUb（行 i 区间 = [i==0?0:incl[i-1], incl[i])，i==0 分支替代
+  PR 的前置零块哨兵）
+- **验证**：rowmap_sim 增 ExpandUbSim 等价镜像，12108 全绿；smallm_sim 1720 回归；
+  构建+打包 SUCCESS；真机 A/B：同 shape 三次构建（常量 0/1/2）各跑一轮 st 对照
