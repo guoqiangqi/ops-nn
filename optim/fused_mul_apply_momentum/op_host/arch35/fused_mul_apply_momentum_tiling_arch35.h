@@ -46,6 +46,7 @@ private:
     std::vector<std::vector<int64_t>> normalOutputShapes_;
     int64_t rank_ = 0;
     int64_t dtypeSize_ = 4;
+    bool isEmpty_ = false;
 };
 
 } // namespace optiling

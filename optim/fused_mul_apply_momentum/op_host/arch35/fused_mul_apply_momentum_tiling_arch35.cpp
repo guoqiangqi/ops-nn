@@ -339,14 +339,10 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         }
     }
 
-    // ===== 3.5 Empty tensor check: 0-element inputs are not supported =====
+    // ===== 3.5 Empty tensor (0 elements): outputs are empty, short-circuit in RunTiling =====
     {
         auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
-        if (varShape.GetShapeSize() == 0) {
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName, "var", "shape_size 0",
-                                                      "empty tensor (0 elements) is not supported");
-            return ge::GRAPH_FAILED;
-        }
+        isEmpty_ = (varShape.GetShapeSize() == 0);
     }
 
     // ===== 4. Read output shapes (inplace: output[i] = input[i]) =====
@@ -506,6 +502,19 @@ ge::graphStatus FusedMulApplyMomentumTiling::RunTiling()
     ge::graphStatus ret = GetShapeInfo();
     if (ret != GRAPH_SUCCESS)
         return ret;
+
+    // Empty tensor (0 elements): host short-circuit, kernel has no work (total_tiles=0)
+    if (isEmpty_) {
+        auto* tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>>();
+        if (tiling == nullptr) {
+            OP_LOGE(ctx_->GetNodeName(), "tiling data is null");
+            return ge::GRAPH_FAILED;
+        }
+        *tiling = FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>{};
+        ctx_->SetTilingKey(GET_TPL_TILING_KEY(FUSED_MUL_APPLY_MOMENTUM_RANK_4));
+        ctx_->SetBlockDim(1);
+        return ge::GRAPH_SUCCESS;
+    }
 
     int64_t mapped = (rank_ <= FUSED_MUL_APPLY_MOMENTUM_RANK_4) ? FUSED_MUL_APPLY_MOMENTUM_RANK_4 :
                                                                   FUSED_MUL_APPLY_MOMENTUM_RANK_8;
