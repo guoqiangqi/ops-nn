@@ -376,8 +376,8 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
   - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
 
 <!-- end id8 -->
-- self只支持3维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
-- 不支持mat2最后两根轴其中一根轴为1，即k=1或者n=1。
+- x1只支持3维, x2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
+- 不支持x2最后两根轴其中一根轴为1，即k=1或者n=1。
 
 ## 调用示例
 
