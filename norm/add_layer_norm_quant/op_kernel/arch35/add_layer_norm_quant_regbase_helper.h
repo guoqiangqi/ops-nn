@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../../add_layer_norm/arch35/add_layer_norm_regbase_common.h"
+#include "../../add_layer_norm/arch35/add_layer_norm_regbase_finalize.h"
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddLayerNormQuantRegbase {

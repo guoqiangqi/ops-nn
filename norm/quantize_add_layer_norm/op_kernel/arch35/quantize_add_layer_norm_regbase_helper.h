@@ -24,6 +24,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../../add_layer_norm/arch35/add_layer_norm_regbase_common.h"
+#include "../../add_layer_norm/arch35/add_layer_norm_regbase_finalize.h"
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace QuantizeAddLayerNormRegbase {
@@ -146,7 +147,7 @@ __aicore__ inline void CopyGammaAndBetaToUBCommon(LocalTensor<X1_TYPE> gammaLoca
     gammaQueue.EnQue(gammaLocal);
 }
 
-template <bool INIT, typename X1_TYPE, int32_t TILING_KEY>
+template <bool INIT, typename X1_TYPE, int32_t TILING_KEY, bool BIAS_LAST = true>
 __aicore__ inline void VFWelfordParallelUpdateCommon(LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local,
                                                      LocalTensor<X1_TYPE>& biasLocal, LocalTensor<X1_TYPE>& xLocal,
                                                      LocalTensor<float>& tmpMeanLocal, LocalTensor<float>& tmpVarLocal,
@@ -163,7 +164,7 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(LocalTensor<X1_TYPE>& x1Loc
         biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
     }
 
-    AddLayerNorm::VFWelfordParallelUpdateCommon<INIT, X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+    AddLayerNorm::VFWelfordParallelUpdateCommon<INIT, X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY, BIAS_LAST>(
         x1Addr, x2Addr, biasAddr, xOutAddr, tmpMeanAddr, tmpVarAddr, calLen, loopCount, scale);
 }
 

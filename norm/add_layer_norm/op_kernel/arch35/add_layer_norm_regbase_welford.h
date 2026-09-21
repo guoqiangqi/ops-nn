@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "add_layer_norm_regbase_common.h"
+#include "add_layer_norm_regbase_finalize.h"
 
 namespace AddLayerNorm {
 template <typename X1_TYPE, typename X2_TYPE, typename GAMMA_TYPE, typename BETA_TYPE, typename BIAS_TYPE,
