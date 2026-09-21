@@ -15,7 +15,9 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 
-#include "../../../op_kernel/swiglu_group_quant.cpp"
+extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale,
+                                                         GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace,
+                                                         GM_ADDR tiling);
 
 namespace {
 class SwigluGroupQuantKernelTest : public testing::Test {
@@ -25,8 +27,7 @@ protected:
     static void TearDownTestCase() { std::cout << "SwigluGroupQuantKernelTest TearDown" << std::endl; }
 };
 
-template <uint64_t KERNEL_MODE>
-void RunKernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
+void RunKernelWithTilingKey(uint64_t tilingKey, bool outputOrigin, bool hasWeight = false)
 {
     constexpr int64_t bs = 2;
     constexpr int64_t d = 256;
@@ -76,9 +77,10 @@ void RunKernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
     tilingData->tailGFactor = 0;
     tilingData->coreNum = blockDim;
 
+    ICPU_SET_TILING_KEY(tilingKey);
     auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
                                      GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant<KERNEL_MODE>(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
+        ::swiglu_group_quant(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
     };
     ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, weight, nullptr, nullptr, y, yScale, yOrigin, workspace, tiling);
 
@@ -93,14 +95,13 @@ void RunKernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SwigluGroupQuantKernelTest, block_fp8) { RunKernelWithTilingKey<1000>(false); }
+TEST_F(SwigluGroupQuantKernelTest, block_fp8) { RunKernelWithTilingKey(1000, false); }
 
-TEST_F(SwigluGroupQuantKernelTest, block_fp8_y_origin) { RunKernelWithTilingKey<1100>(true); }
+TEST_F(SwigluGroupQuantKernelTest, block_fp8_y_origin) { RunKernelWithTilingKey(1100, true); }
 
-TEST_F(SwigluGroupQuantKernelTest, block_fp8_y_origin_weight) { RunKernelWithTilingKey<1100>(true, true); }
+TEST_F(SwigluGroupQuantKernelTest, block_fp8_y_origin_weight) { RunKernelWithTilingKey(1100, true, true); }
 
-template <uint64_t KERNEL_MODE>
-void RunMxKernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
+void RunMxKernelWithTilingKey(uint64_t tilingKey, bool outputOrigin, bool hasWeight = false)
 {
     constexpr int64_t bs = 2;
     constexpr int64_t d = 256;
@@ -151,9 +152,10 @@ void RunMxKernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
     tilingData->tailGFactor = 0;
     tilingData->coreNum = blockDim;
 
+    ICPU_SET_TILING_KEY(tilingKey);
     auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
                                      GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant<KERNEL_MODE>(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
+        ::swiglu_group_quant(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
     };
     ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, weight, nullptr, nullptr, y, yScale, yOrigin, workspace, tiling);
 
@@ -168,14 +170,13 @@ void RunMxKernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SwigluGroupQuantKernelTest, mx_fp8) { RunMxKernelWithTilingKey<2000>(false); }
+TEST_F(SwigluGroupQuantKernelTest, mx_fp8) { RunMxKernelWithTilingKey(2000, false); }
 
-TEST_F(SwigluGroupQuantKernelTest, mx_fp8_y_origin) { RunMxKernelWithTilingKey<2100>(true); }
+TEST_F(SwigluGroupQuantKernelTest, mx_fp8_y_origin) { RunMxKernelWithTilingKey(2100, true); }
 
-TEST_F(SwigluGroupQuantKernelTest, mx_fp8_y_origin_weight) { RunMxKernelWithTilingKey<2100>(true, true); }
+TEST_F(SwigluGroupQuantKernelTest, mx_fp8_y_origin_weight) { RunMxKernelWithTilingKey(2100, true, true); }
 
-template <uint64_t KERNEL_MODE>
-void RunMxFp4KernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
+void RunMxFp4KernelWithTilingKey(uint64_t tilingKey, bool outputOrigin, bool hasWeight = false)
 {
     constexpr int64_t bs = 2;
     constexpr int64_t d = 256;
@@ -227,9 +228,10 @@ void RunMxFp4KernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
     tilingData->tailGFactor = 0;
     tilingData->coreNum = blockDim;
 
+    ICPU_SET_TILING_KEY(tilingKey);
     auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
                                      GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant<KERNEL_MODE>(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
+        ::swiglu_group_quant(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
     };
     ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, weight, nullptr, nullptr, y, yScale, yOrigin, workspace, tiling);
 
@@ -244,14 +246,13 @@ void RunMxFp4KernelWithTilingKey(bool outputOrigin, bool hasWeight = false)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SwigluGroupQuantKernelTest, mx_fp4) { RunMxFp4KernelWithTilingKey<3000>(false); }
+TEST_F(SwigluGroupQuantKernelTest, mx_fp4) { RunMxFp4KernelWithTilingKey(3000, false); }
 
-TEST_F(SwigluGroupQuantKernelTest, mx_fp4_y_origin) { RunMxFp4KernelWithTilingKey<3100>(true); }
+TEST_F(SwigluGroupQuantKernelTest, mx_fp4_y_origin) { RunMxFp4KernelWithTilingKey(3100, true); }
 
-TEST_F(SwigluGroupQuantKernelTest, mx_fp4_y_origin_weight) { RunMxFp4KernelWithTilingKey<3100>(true, true); }
+TEST_F(SwigluGroupQuantKernelTest, mx_fp4_y_origin_weight) { RunMxFp4KernelWithTilingKey(3100, true, true); }
 
-template <uint64_t KERNEL_MODE>
-void RunHifp8KernelWithTilingKey(bool hasScale, bool outputOrigin)
+void RunHifp8KernelWithTilingKey(uint64_t tilingKey, bool hasScale, bool outputOrigin)
 {
     constexpr int64_t totalTokens = 4;
     constexpr int64_t dimH = 128;
@@ -296,9 +297,10 @@ void RunHifp8KernelWithTilingKey(bool hasScale, bool outputOrigin)
     tilingData->groupNum = groupNum;
     tilingData->tileLength = tileLength;
 
+    ICPU_SET_TILING_KEY(tilingKey);
     auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
                                      GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant<KERNEL_MODE>(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
+        ::swiglu_group_quant(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
     };
     ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, weight, nullptr, scale, y, yScale, yOrigin, workspace, tiling);
 
@@ -314,18 +316,17 @@ void RunHifp8KernelWithTilingKey(bool hasScale, bool outputOrigin)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SwigluGroupQuantKernelTest, hifp8_static) { RunHifp8KernelWithTilingKey<4100>(true, false); }
+TEST_F(SwigluGroupQuantKernelTest, hifp8_static) { RunHifp8KernelWithTilingKey(4100, true, false); }
 
-TEST_F(SwigluGroupQuantKernelTest, hifp8_static_output_origin) { RunHifp8KernelWithTilingKey<4100>(true, true); }
+TEST_F(SwigluGroupQuantKernelTest, hifp8_static_output_origin) { RunHifp8KernelWithTilingKey(4100, true, true); }
 
-TEST_F(SwigluGroupQuantKernelTest, hifp8_dynamic) { RunHifp8KernelWithTilingKey<4000>(false, false); }
+TEST_F(SwigluGroupQuantKernelTest, hifp8_dynamic) { RunHifp8KernelWithTilingKey(4000, false, false); }
 
-TEST_F(SwigluGroupQuantKernelTest, hifp8_dynamic_output_origin) { RunHifp8KernelWithTilingKey<4000>(false, true); }
+TEST_F(SwigluGroupQuantKernelTest, hifp8_dynamic_output_origin) { RunHifp8KernelWithTilingKey(4000, false, true); }
 
 float HostSilu(float v) { return v / (1.0f + std::exp(-v)); }
 
-template <uint64_t KERNEL_MODE>
-void RunHifp8YOriginWeightVerify(bool isDynamic)
+void RunHifp8YOriginWeightVerify(uint64_t tilingKey, bool isDynamic)
 {
     constexpr int64_t totalTokens = 4;
     constexpr int64_t dimH = 128;
@@ -389,9 +390,10 @@ void RunHifp8YOriginWeightVerify(bool isDynamic)
     tilingData->groupNum = groupNum;
     tilingData->tileLength = tileLength;
 
+    ICPU_SET_TILING_KEY(tilingKey);
     auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
                                      GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant<KERNEL_MODE>(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
+        ::swiglu_group_quant(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
     };
     ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, weight, nullptr, scale, y, yScale, yOrigin, workspace, tiling);
 
@@ -425,7 +427,7 @@ void RunHifp8YOriginWeightVerify(bool isDynamic)
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SwigluGroupQuantKernelTest, hifp8_static_y_origin_excludes_weight) { RunHifp8YOriginWeightVerify<4100>(false); }
+TEST_F(SwigluGroupQuantKernelTest, hifp8_static_y_origin_excludes_weight) { RunHifp8YOriginWeightVerify(4100, false); }
 
-TEST_F(SwigluGroupQuantKernelTest, hifp8_dynamic_y_origin_excludes_weight) { RunHifp8YOriginWeightVerify<4000>(true); }
+TEST_F(SwigluGroupQuantKernelTest, hifp8_dynamic_y_origin_excludes_weight) { RunHifp8YOriginWeightVerify(4000, true); }
 } // namespace
