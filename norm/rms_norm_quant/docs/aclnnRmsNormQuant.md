@@ -187,7 +187,7 @@ aclnnStatus aclnnRmsNormQuant(
   <!-- end id8 -->
 
   <!-- npu="950" id15 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：`scale`的shape为`[1]`或`[H]`，其中`H`为`x`的尾轴大小，`offset`的shape与`scale`相同。`gamma`和`beta`分别支持`[H]`或`[1,H]`，二者可以使用不同维度数。
+  - <term>Ascend 950PR/Ascend 950DT</term>：`scale`的shape为`[1]`或`[H]`，其中`H`为`x`的尾轴大小，`offset`的shape与`scale`相同。`gamma`和`beta`均支持`[H]`或`[1,H]`，两者的维度数不要求相同。
   <!-- end id15 -->
   <!-- npu="A3,910b,310p,310b" id16 -->
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：`scale`的shape为`[1]`。
@@ -218,18 +218,17 @@ aclnnStatus aclnnRmsNormQuant(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>输入或输出的数据类型不在支持的范围之内，输入和输出的数据类型不满足约束说明中的对应关系。</td>
     </tr>
     <tr>
       <td>输入/输出的shape关系不符合预期。</td>
     </tr>
+    <tr>
+      <td><term>Ascend 950PR/Ascend 950DT</term>：`x`、`gamma`、`beta`、`scale`、`offset`或`y`为空Tensor。</td>
+    </tr>
   </tbody></table>
-
-  <!-- npu="950" id17 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：`x`、`gamma`、`beta`、`scale`、`offset`或`y`为空Tensor时返回`161002`。二维`gamma`/`beta`的首维不为1，或`scale`长度既不为1也不等于`x`尾轴大小时，同样返回`161002`；这类用户参数错误不归类为内部空指针错误。
-  <!-- end id17 -->
 
 ## aclnnRmsNormQuant
 
