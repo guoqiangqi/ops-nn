@@ -56,6 +56,9 @@ constexpr uint64_t MAX_REPEAT_TIMES = 255;
 constexpr uint64_t RESVERD_BUFF_BYTES = 8192;
 constexpr uint64_t SYS_WORKSPACE_BYTES = static_cast<uint64_t>(16 * 1024 * 1024);
 constexpr uint32_t BATCH_MODE = 1;
+// float32 可精确表示的整数上限（2^24）。tiling ABI 与 kernel 比较在 float32 域完成，
+// vocabEndIndex 超出该值时索引比较会因舍入产生静默错误，host 侧直接拒绝。
+constexpr int64_t MAX_FLOAT_EXACT_RANGE = 1LL << 24;
 
 const static std::map<ge::DataType, matmul_tiling::DataType> DTYPE_MAP = {
     {ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16},
@@ -226,15 +229,20 @@ bool FusedLinearOnlineMaxSumTiling::GetAttrAndCheck()
 {
     auto attrs = tilingContext_->GetAttrs();
     OP_TILING_CHECK(attrs == nullptr, OP_LOGE(opName_, "Get attrs Failed."), return false);
-    vocabStartIndex_ = static_cast<float>(*(attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_START_IDX)));
-    OP_TILING_CHECK(vocabStartIndex_ < 0,
-                    OP_LOGE(opName_, "vocabStartIndex %f should not be smaller than 0.", vocabStartIndex_),
+    int64_t vocabStartIdx = *(attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_START_IDX));
+    OP_TILING_CHECK(vocabStartIdx < 0,
+                    OP_LOGE(opName_, "vocabStartIndex %ld should not be smaller than 0.", vocabStartIdx), return false);
+    int64_t vocabEndIdx = *(attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_END_IDX));
+    OP_TILING_CHECK(vocabEndIdx < vocabStartIdx,
+                    OP_LOGE(opName_, "vocabEndIndex %ld should be greater than or equal to vocabStartIndex %ld.",
+                            vocabEndIdx, vocabStartIdx),
                     return false);
-    vocabEndIndex_ = static_cast<float>(*(attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_END_IDX)));
-    OP_TILING_CHECK(vocabEndIndex_ < vocabStartIndex_,
-                    OP_LOGE(opName_, "vocabEndIndex %f should be greater than or equal to vocabStartIndex %f.",
-                            vocabEndIndex_, vocabStartIndex_),
+    OP_TILING_CHECK(vocabEndIdx > MAX_FLOAT_EXACT_RANGE,
+                    OP_LOGE(opName_, "vocabEndIndex %ld exceeds float32 exact integer range %ld.", vocabEndIdx,
+                            MAX_FLOAT_EXACT_RANGE),
                     return false);
+    vocabStartIndex_ = static_cast<float>(vocabStartIdx);
+    vocabEndIndex_ = static_cast<float>(vocabEndIdx);
     vocabParallelLogitsOutFlag_ = static_cast<uint64_t>(
         *(attrs->GetAttrPointer<bool>(ATTR_IS_VOCAB_PARALLEL_LOGITS_OUT_IDX)));
     return true;

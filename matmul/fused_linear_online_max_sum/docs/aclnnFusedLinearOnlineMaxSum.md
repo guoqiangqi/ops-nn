@@ -174,7 +174,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>vocabStartIndex</td>
       <td>输入</td>
       <td>表示分到本卡上的开始索引，公式中的vocabStartIndex。</td>
-      <td><ul><li>取值范围为[0, max(target) - 1]。</li></ul></td>
+      <td><ul><li>取值范围为[0, max(target) - 1]，且不超过16777216。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
       <td>vocabEndIndex</td>
       <td>输入</td>
       <td>表示分到本卡上的结束索引，公式中的vocabEndIndex。</td>
-      <td><ul><li>取值范围为[vocabStartIndex, min(vocabStartIndex + weight.size(0) - 1, max(target) - 1)]。</li></ul></td>
+      <td><ul><li>取值范围为[vocabStartIndex, min(vocabStartIndex + weight.size(0) - 1, max(target) - 1)]，且不超过16777216。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -389,6 +389,8 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnFusedLinearOnlineMaxSum默认确定性实现。
 
   <!-- end id8 -->
+
+- 词表索引范围说明：vocabStartIndex、vocabEndIndex均不超过16777216（2^24，float32可精确表示的整数上限）。超出该范围时aclnnFusedLinearOnlineMaxSumGetWorkspaceSize返回错误，避免内部float32比较/减法因舍入产生静默错误。
 
 ## 调用示例
 
