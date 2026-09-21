@@ -43,15 +43,19 @@ class WeightQuantBatchMatmulV2CustomMmad {
     constexpr static uint64_t C0_SIZE_W = AscendC::AuxGetC0Size<wType>();
     constexpr static uint64_t C0_SIZE_BIAS = AscendC::AuxGetC0Size<biasType>();
     constexpr static uint64_t BLOCK_CUBE_SIZE = AscendC::BLOCK_CUBE;
-    // L0A/L0B开启双缓冲，L0C单块累加
+    // L0A/L0B开启双缓冲，L0C按tiling l0cDB使能乒乓双缓冲
     constexpr static uint64_t HALF_L0A_ELEMS = 64 * 1024 / 2 / sizeof(xType);
     constexpr static uint64_t HALF_L0B_ELEMS = 64 * 1024 / 2 * W_ELEMS_PER_BYTE / sizeof(wType);
+    // L0C乒乓时单个半区的元素数（int32累加）
+    constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / 2 / sizeof(int32_t);
     // 硬事件flag id
     constexpr static uint16_t L1_MTE1_MTE2_FLAG = 0; // 0/1: A/B乒乓buffer, 2: bias
     constexpr static uint16_t L1_MTE2_MTE1_FLAG = 0; // 0/1: A/B乒乓buffer
     constexpr static uint16_t BIAS_MTE1_MTE2_FLAG = 2;
     constexpr static uint16_t L0_M_MTE1_FLAG = 3; // 2/3: L0双缓冲
     constexpr static uint16_t L0_MTE1_M_FLAG = 2; // 2/3: L0双缓冲
+    constexpr static uint16_t L0C_FIX_M_FLAG = 0; // 0/1: L0C乒乓双缓冲
+    constexpr static uint16_t L0C_M_FIX_FLAG = 0; // 0/1: L0C乒乓双缓冲
     constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0;
     constexpr static uint16_t SCALE_MTE2_FIX_FLAG = 0;
     // unitflag状态：3=最后一次累加，2=非最后一次累加，硬件自动完成M与FIX的同步
@@ -70,6 +74,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + 1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
 
@@ -80,6 +86,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + 1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
 
@@ -123,9 +131,10 @@ private:
     __aicore__ inline void CopyInA2(uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId);
     __aicore__ inline void CopyInB2(uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId);
     __aicore__ inline void CopyInBiasBt();
-    __aicore__ inline void MmadCompute(uint64_t curK0, uint64_t l0BufId, bool needBias, bool isFinalAccum);
+    __aicore__ inline void MmadCompute(uint64_t curK0, uint64_t l0BufId, uint64_t l0cBufId, bool needBias,
+                                       bool needCInit, bool isFinalAccum);
     __aicore__ inline void CopyScaleL1();
-    __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm);
+    __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId);
 
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams* tiling_ = nullptr;
     uint64_t singleM_ = 1;
@@ -142,6 +151,8 @@ private:
     uint64_t biasL1ByteOffset_ = 0;
     uint64_t l1LoopCnt_ = 0;
     uint64_t l0LoopCnt_ = 0;
+    uint64_t l0cPingPong_ = 0;  // L0C乒乓计数，每完成一个tile的搬出自增
+    bool enableL0cDb_ = false;  // L0C双缓冲使能，来自tiling l0cDB
     uint64_t quantScalar_ = 0;
     bool hasBias_ = false;
 #if __NPU_ARCH__ == 5102
@@ -203,7 +214,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
     biasBt_ = AscendC::LocalTensor<biasType>(AscendC::TPosition::C2, 0, 4 * 1024);
     l1LoopCnt_ = 0;
     l0LoopCnt_ = 0;
+    l0cPingPong_ = 0;
     hasBias_ = false;
+    // L0C双缓冲：tiling保证l0cDB==2时baseM*baseN*4B*2不超过L0C，此处再防御性校验半区容量
+    enableL0cDb_ = tiling_->l0cDB >= DOUBLE_BUFFER_NUM && baseM_ * baseN_ <= HALF_L0C_ELEMS;
 }
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
@@ -362,25 +376,28 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::MmadCompute(
-    uint64_t curK0, uint64_t l0BufId, bool needBias, bool isFinalAccum)
+    uint64_t curK0, uint64_t l0BufId, uint64_t l0cBufId, bool needBias, bool needCInit, bool isFinalAccum)
 {
     AscendC::MmadParams mmadParams;
     mmadParams.m = singleM_;
     mmadParams.n = singleN_;
     mmadParams.k = curK0;
     mmadParams.disableGemv = true;
-    // 开启unitflag：末次累加置3，硬件自动同步M->FIX，无需M_FIX显式flag
-    mmadParams.unitFlag = isFinalAccum ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
-    mmadParams.cmatrixInitVal = (l0LoopCnt_ == 0 && !needBias);
+    // L0C乒乓使能时用显式flag同步（unitFlag=0）；未使能时开启unitflag：末次累加置3，硬件自动同步M->FIX
+    mmadParams.unitFlag = enableL0cDb_ ? 0 : (isFinalAccum ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
+    // 每个tile的首个Mmad重新初始化L0C（半区），避免跨tile累加
+    mmadParams.cmatrixInitVal = (needCInit && !needBias);
 #if __NPU_ARCH__ == 5102
     mmadParams.fixShiftVal = shiftValue_;
 #endif
     if (needBias) {
         mmadParams.cmatrixSource = true;
-        AscendC::Mmad(cL0_, aL0_[l0BufId * HALF_L0A_ELEMS], bL0_[l0BufId * HALF_L0B_ELEMS], biasBt_, mmadParams);
+        AscendC::Mmad(cL0_[l0cBufId * HALF_L0C_ELEMS], aL0_[l0BufId * HALF_L0A_ELEMS],
+                      bL0_[l0BufId * HALF_L0B_ELEMS], biasBt_, mmadParams);
     } else {
         mmadParams.cmatrixSource = false;
-        AscendC::Mmad(cL0_, aL0_[l0BufId * HALF_L0A_ELEMS], bL0_[l0BufId * HALF_L0B_ELEMS], mmadParams);
+        AscendC::Mmad(cL0_[l0cBufId * HALF_L0C_ELEMS], aL0_[l0BufId * HALF_L0A_ELEMS],
+                      bL0_[l0BufId * HALF_L0B_ELEMS], mmadParams);
     }
 }
 
@@ -397,7 +414,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::FixpipeOut(
-    const AscendC::GlobalTensor<yType>& gm)
+    const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId)
 {
     AscendC::FixpipeParamsC310 fixpipeParams;
     fixpipeParams.nSize = singleN_;
@@ -426,8 +443,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
             fixpipeParams.quantPre = QuantMode_t::NoQuant;
         }
     }
-    // 开启unitflag：硬件自动同步FIX->M，下一个tile的Mmad无需等待显式flag
-    fixpipeParams.unitFlag = FINAL_ACCUMULATION;
+    // L0C乒乓使能时用显式flag同步（unitFlag=0）；未使能时开启unitflag，硬件自动同步FIX->M
+    fixpipeParams.unitFlag = enableL0cDb_ ? 0 : FINAL_ACCUMULATION;
     fixpipeParams.params = {1, 1, 1};
 #if __NPU_ARCH__ == 5102
     if constexpr (AscendC::IsSameType<xType, half>::value && AscendC::IsSameType<wType, half>::value) {
@@ -435,9 +452,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
     }
 #endif
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
-        AscendC::Fixpipe(gm, cL0_, fixpipeParams);
+        AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], fixpipeParams);
     } else {
-        AscendC::Fixpipe(gm, cL0_, scaleL1_, fixpipeParams);
+        AscendC::Fixpipe(gm, cL0_[l0cBufId * HALF_L0C_ELEMS], scaleL1_, fixpipeParams);
     }
 }
 
@@ -446,10 +463,16 @@ template <bool sync>
 __aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::Iterate(bool enPartialSum)
 {
     (void)enPartialSum;
-    // L0C复用由unitflag硬件自动同步（末次累加M->FIX、fixpipe FIX->M），无需显式flag
+    uint64_t l0cBufId = enableL0cDb_ ? (l0cPingPong_ & 1) : 0;
+    if (enableL0cDb_) {
+        // 等待两轮前GetTensorC对该半区L0C的fixpipe完成，L0C半区可复用
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + l0cBufId);
+    }
+    // 未使能L0C乒乓时，L0C复用由unitflag硬件自动同步（末次累加M->FIX、fixpipe FIX->M）
     uint64_t kL1Iter = CeilDiv(singleK_, kL1_);
     uint64_t kGmOffset = 0;
     bool biasLoaded = false;
+    bool needCInit = true;
     for (uint64_t kIter = 0; kIter < kL1Iter; ++kIter) {
         uint64_t curK = (kIter + 1 == kL1Iter) ? (singleK_ - kGmOffset) : kL1_;
         uint64_t l1BufId = l1LoopCnt_ & 1;
@@ -478,7 +501,8 @@ __aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(L0_MTE1_M_FLAG + l0BufId);
             bool isFinalAccum = (kIter + 1 == kL1Iter) && (k0Iter + 1 == kL0Iter);
-            MmadCompute(curK0, l0BufId, needBias && k0Iter == 0, isFinalAccum);
+            MmadCompute(curK0, l0BufId, l0cBufId, needBias && k0Iter == 0, needCInit, isFinalAccum);
+            needCInit = false;
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + l0BufId);
             l0LoopCnt_++;
             kL1Offset += curK0;
@@ -489,6 +513,11 @@ __aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
         kGmOffset += curK;
         biasLoaded = biasLoaded || needBias;
     }
+    if (enableL0cDb_) {
+        // 3. 等待该半区全部Mmad完成
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
+    }
     return false;
 }
 
@@ -497,15 +526,21 @@ template <bool sync>
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::GetTensorC(
     const AscendC::GlobalTensor<yType>& gm)
 {
+    uint64_t l0cBufId = enableL0cDb_ ? (l0cPingPong_ & 1) : 0;
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
         CopyScaleL1();
     }
-    FixpipeOut(gm);
+    FixpipeOut(gm, l0cBufId);
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
         // scale已被fixpipe读取，释放L1空间
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
-    // L0C复用由fixpipe unitflag硬件自动同步，无需显式SetFlag
+    if (enableL0cDb_) {
+        // 标记该半区L0C空闲，供两轮后的Iterate复用
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG + l0cBufId);
+        l0cPingPong_++;
+    }
+    // 未使能时L0C复用由fixpipe unitflag硬件自动同步，无需显式SetFlag
 }
 
 } // namespace WeightQuantBatchMatmulV2::Arch35
