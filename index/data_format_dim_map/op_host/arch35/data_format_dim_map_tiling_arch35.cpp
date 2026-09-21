@@ -94,8 +94,10 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
 
 static ge::graphStatus BuildExpandedTable(gert::TilingContext* context, int32_t expandedTable[10], int32_t& formatLen)
 {
-    const char* srcFormat = context->GetAttrs()->GetStr(0);
-    const char* dstFormat = context->GetAttrs()->GetStr(1);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const char* srcFormat = attrs->GetStr(0);
+    const char* dstFormat = attrs->GetStr(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, srcFormat);
     OP_CHECK_NULL_WITH_CONTEXT(context, dstFormat);
 
@@ -139,7 +141,12 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetInputInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetInputInfo error"),
                 return ge::GRAPH_FAILED);
 
-    // 空 tensor 短路：避免 SetBlockDim 除零，kernel 端依靠 blockLength_<=0 早返。
+    int32_t expandedTable[10] = {0};
+    int32_t formatLen = 0;
+    OP_CHECK_IF(BuildExpandedTable(context, expandedTable, formatLen) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "BuildExpandedTable error"), return ge::GRAPH_FAILED);
+
+    // 空 tensor 短路：属性/dtype/rank 校验已完成，kernel 端依靠 blockLength_<=0 早返。
     if (totalIdx == 0) {
         DataFormatDimMapTilingData* tilingZero = context->GetTilingData<DataFormatDimMapTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tilingZero);
@@ -152,13 +159,11 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    int32_t expandedTable[10] = {0};
-    int32_t formatLen = 0;
-    OP_CHECK_IF(BuildExpandedTable(context, expandedTable, formatLen) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "BuildExpandedTable error"), return ge::GRAPH_FAILED);
-
     int64_t typeSize = (dataType == ge::DT_INT64) ? 8 : 4;
     int64_t ubBlockSize = GetUbBlockSize(context);
+    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "DataFormatDimMap: ubBlockSize is %ld", static_cast<long>(ubBlockSize)),
+                return ge::GRAPH_FAILED);
+    constexpr int64_t alignElems = 32;
 
     DataFormatDimMapTilingData* tiling = context->GetTilingData<DataFormatDimMapTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -166,9 +171,12 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
-    int64_t bytesPerElement = 4 * typeSize + 4 * 4 + 1;
-    tiling->ubFactor = FloorAlign(static_cast<int64_t>(ubSize) / bytesPerElement, ubBlockSize);
+    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), alignElems);
+    // input/output 双缓冲(4*typeSize) + 4 个 float32 临时 buffer(16) + 1 字节 mask 预算
+    int64_t bytesPerElement = 4 * typeSize + 17;
+    tiling->ubFactor = FloorAlign(static_cast<int64_t>(ubSize) / bytesPerElement, alignElems);
+    OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context, "DataFormatDimMap: ubFactor is %ld", static_cast<long>(tiling->ubFactor)),
+                return ge::GRAPH_FAILED);
     tiling->formatLen = formatLen;
     for (int i = 0; i < 2 * formatLen && i < 10; i++) {
         tiling->expandedTable[i] = expandedTable[i];

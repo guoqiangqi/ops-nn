@@ -16,6 +16,9 @@
  */
 
 #include "register/op_def_registry.h"
+#include <algorithm>
+#include <limits>
+#include <set>
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -31,13 +34,11 @@ using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr size_t MAX_SUPPORTED_RANK = 8U;
 constexpr int64_t FP32_BYTE_SIZE = 4;
 constexpr int64_t FP16_BYTE_SIZE = 2;
-constexpr int64_t IO_BUF_NUM = 2;       // input + output 队列各 1 块
-constexpr int64_t TMP_BUF_FP32_NUM = 5; // FP16/BF16 路径 5 块 fp32 中间 buffer
-constexpr int64_t FP32_BUF_NUM_DB = 7;  // FP32 路径双缓冲总块数
-constexpr int64_t FP32_BUF_NUM_SB = 5;  // FP32 路径单缓冲总块数
+constexpr int64_t IO_BUF_NUM = 2; // input + output queues
+constexpr int64_t COMPARE_ALIGN_ELEMENTS = 64;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -55,7 +56,8 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is invalid: %lld", static_cast<long long>(coreNum)),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -65,27 +67,58 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
+    const auto& rawInputShape = inputX->GetStorageShape();
 
     auto outY = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
-    auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
-
-    OP_CHECK_IF(inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
-                OP_LOGE(context, "FastGeluV2: input and output shape size mismatch: x=%ld, y=%ld",
-                        inputShapeX.GetShapeSize(), outShapeY.GetShapeSize()),
+    const auto& rawOutputShape = outY->GetStorageShape();
+    OP_CHECK_IF(rawInputShape.GetDimNum() > MAX_SUPPORTED_RANK || rawOutputShape.GetDimNum() > MAX_SUPPORTED_RANK,
+                OP_LOGE(context, "FastGeluV2: rank exceeds %llu", static_cast<unsigned long long>(MAX_SUPPORTED_RANK)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(rawInputShape.GetDimNum() != rawOutputShape.GetDimNum(),
+                OP_LOGE(context, "FastGeluV2: input/output rank mismatch: x=%llu, y=%llu",
+                        static_cast<unsigned long long>(rawInputShape.GetDimNum()),
+                        static_cast<unsigned long long>(rawOutputShape.GetDimNum())),
                 return ge::GRAPH_FAILED);
 
-    totalIdx = inputShapeX.GetShapeSize();
+    totalIdx = 1;
+    for (size_t i = 0; i < rawInputShape.GetDimNum(); ++i) {
+        const int64_t inputDim = rawInputShape.GetDim(i);
+        const int64_t outputDim = rawOutputShape.GetDim(i);
+        OP_CHECK_IF(inputDim < 0 || outputDim < 0,
+                    OP_LOGE(context, "FastGeluV2: negative dimension at %llu: x=%lld, y=%lld",
+                            static_cast<unsigned long long>(i), static_cast<long long>(inputDim),
+                            static_cast<long long>(outputDim)),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDim != outputDim,
+                    OP_LOGE(context, "FastGeluV2: shape mismatch at %llu: x=%lld, y=%lld",
+                            static_cast<unsigned long long>(i), static_cast<long long>(inputDim),
+                            static_cast<long long>(outputDim)),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputDim != 0 && totalIdx > std::numeric_limits<int64_t>::max() / inputDim,
+                    OP_LOGE(context, "FastGeluV2: shape element count overflows int64"),
+                    return ge::GRAPH_FAILED);
+        totalIdx *= inputDim;
+    }
+    const auto inputShapeX = EnsureNotScalar(rawInputShape);
+    if (rawInputShape.GetDimNum() == 0) {
+        totalIdx = inputShapeX.GetShapeSize();
+    }
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
         OP_LOGE(context, "invalid dtype");
         return ge::GRAPH_FAILED;
     }
+    OP_CHECK_IF(outputDesc->GetDataType() != dataType,
+                OP_LOGE(context, "FastGeluV2: input/output dtype mismatch: x=%d, y=%d",
+                        static_cast<int32_t>(dataType), static_cast<int32_t>(outputDesc->GetDataType())),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -110,34 +143,55 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, FastGeluV2
                                         ge::DataType dataType, int64_t coreNum, uint64_t ubSize)
 {
     int64_t ubBlockSize = GetUbBlockSize(context);
-    bool useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD);
+    OP_CHECK_IF(ubBlockSize <= 0,
+                OP_LOGE(context, "FastGeluV2: invalid UB block size=%lld", static_cast<long long>(ubBlockSize)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
+                OP_LOGE(context, "FastGeluV2: UB size exceeds int64"), return ge::GRAPH_FAILED);
 
     tiling->totalNum = totalIdx;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
+    tiling->usedCoreNum = std::min(totalIdx, coreNum);
+    tiling->blockFactor = totalIdx / tiling->usedCoreNum;
+    tiling->formerCoreNum = totalIdx % tiling->usedCoreNum;
 
-    int64_t bytesPerElement;
+    int64_t singleBufferBytes;
+    int64_t doubleBufferBytes;
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
-        int64_t ioBufNum = useDoubleBuffer ? IO_BUF_NUM * 2 : IO_BUF_NUM;
-        bytesPerElement = ioBufNum * FP16_BYTE_SIZE + TMP_BUF_FP32_NUM * FP32_BYTE_SIZE;
+        singleBufferBytes = IO_BUF_NUM * FP16_BYTE_SIZE;
+        doubleBufferBytes = IO_BUF_NUM * 2 * FP16_BYTE_SIZE;
     } else {
-        bytesPerElement = (useDoubleBuffer ? FP32_BUF_NUM_DB : FP32_BUF_NUM_SB) * FP32_BYTE_SIZE;
+        singleBufferBytes = IO_BUF_NUM * FP32_BYTE_SIZE;
+        doubleBufferBytes = IO_BUF_NUM * 2 * FP32_BYTE_SIZE;
     }
-    tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), bytesPerElement), ubBlockSize);
+    const int64_t ubAlign = std::max(ubBlockSize, COMPARE_ALIGN_ELEMENTS);
+    const int64_t singleUbFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), singleBufferBytes), ubAlign);
+    const int64_t doubleUbFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize), doubleBufferBytes), ubAlign);
+    OP_CHECK_IF(singleUbFactor <= 0 || doubleUbFactor <= 0,
+                OP_LOGE(context, "FastGeluV2: UB is insufficient (ubSize=%llu, sbBytes=%lld, dbBytes=%lld)",
+                        static_cast<unsigned long long>(ubSize), static_cast<long long>(singleBufferBytes),
+                        static_cast<long long>(doubleBufferBytes)),
+                return ge::GRAPH_FAILED);
+    const bool useDoubleBuffer = tiling->blockFactor > doubleUbFactor;
+    tiling->ubFactor = useDoubleBuffer ? doubleUbFactor : singleUbFactor;
 
-    OP_CHECK_IF(
-        tiling->ubFactor <= 0,
-        OP_LOGE(context, "FastGeluV2: ubFactor is 0 (ubSize=%lu, bytesPerElement=%ld)", ubSize, bytesPerElement),
-        return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling->blockFactor <= 0, OP_LOGE(context, "FastGeluV2: blockFactor is 0"), return ge::GRAPH_FAILED);
 
-    context->SetBlockDim(CeilDiv(totalIdx, tiling->blockFactor));
-    uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), doubleBufferKey);
+    OP_CHECK_IF(context->SetBlockDim(static_cast<uint32_t>(tiling->usedCoreNum)) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "FastGeluV2: failed to set block dim"), return ge::GRAPH_FAILED);
+    const uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(dataType), doubleBufferKey);
+    OP_CHECK_IF(tilingKey == INVALID_TILING_KEY,
+                OP_LOGE(context, "FastGeluV2: failed to encode tiling key"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "FastGeluV2: failed to set tiling key"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus FastGeluV2TilingFunc(gert::TilingContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize;
     int64_t coreNum;
@@ -157,10 +211,15 @@ static ge::graphStatus FastGeluV2TilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     if (totalIdx == 0) {
+        tiling->totalNum = 0;
         tiling->blockFactor = 1;
         tiling->ubFactor = 1;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), 0U);
+        tiling->usedCoreNum = 1;
+        OP_CHECK_IF(context->SetBlockDim(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "FastGeluV2: failed to set empty block dim"), return ge::GRAPH_FAILED);
+        const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(dataType), 0U);
+        OP_CHECK_IF(tilingKey == INVALID_TILING_KEY || context->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context, "FastGeluV2: failed to set empty tiling key"), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
