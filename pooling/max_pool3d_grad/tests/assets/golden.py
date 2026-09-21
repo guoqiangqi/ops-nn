@@ -129,18 +129,10 @@ def max_pool3d_grad_golden(
         Output tensor
     """
     input_dtype = orig_x.dtype
-    if input_dtype.name == "bfloat16":
-        x = orig_x.view(np.int16).astype(np.float32)
-        y = orig_y.view(np.int16).astype(np.float32)
-        g = grads.view(np.int16).astype(np.float32)
-    elif input_dtype == np.float16:
-        x = orig_x.astype(np.float32)
-        y = orig_y.astype(np.float32)
-        g = grads.astype(np.float32)
-    else:
-        x = orig_x.astype(np.float32)
-        y = orig_y.astype(np.float32)
-        g = grads.astype(np.float32)
+    # ml_dtypes.bfloat16 直接 astype 即完成数值转换; 禁用 view(int16) 位模式口径
+    x = orig_x.astype(np.float32)
+    y = orig_y.astype(np.float32)
+    g = grads.astype(np.float32)
 
     x_shape = x.shape
     y_shape = y.shape
@@ -246,7 +238,8 @@ def max_pool3d_grad_golden(
 
     result = grad_output
     if input_dtype.name == "bfloat16":
-        return result.astype(np.float32).view(np.int16).astype(input_dtype, copy=False)
+        # ml_dtypes.bfloat16 直接转换; transpose 后的非连续数组禁用 view() 位操作
+        return result.astype(input_dtype)
     elif input_dtype == np.float16:
         return result.astype(np.float16, copy=False)
     else:
