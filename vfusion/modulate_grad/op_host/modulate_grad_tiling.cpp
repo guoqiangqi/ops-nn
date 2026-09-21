@@ -103,16 +103,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;
-    constexpr uint32_t DIM_NUM = 3;
     uint32_t has_scale = 0;
     uint32_t has_shift = 0;
     ModulateGradTiling tilingData;
     ModulateGradTilingData tiling{};
     const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
-    OP_CHECK_IF(input_shape->GetStorageShape().GetDimNum() != DIM_NUM,
-                OP_LOGE(context, "The dim num of input must be 3, got %zu", input_shape->GetStorageShape().GetDimNum()),
-                return ge::GRAPH_FAILED);
     auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
     auto shift_input = context->GetOptionalInputShape(SHIFT_INDEX);
     if (scale_input != nullptr && scale_input->GetStorageShape().GetDimNum() > 0) {
@@ -129,14 +124,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     tiling.D = D;
     tiling.has_scale = has_scale;
     tiling.has_shift = has_shift;
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     const uint32_t block_dim = ascendcPlatform.GetCoreNumAiv();
-    if (block_dim == 0) {
-        OP_LOGE(context, "totalCoreNum is 0, platform config is invalid");
-        return ge::GRAPH_FAILED;
-    }
     OP_LOGD(context, "ascendcPlatform CoreNum: %u.", block_dim);
     tiling.block_dim = block_dim;
     const bool isEmptyTensor = (B == 0 || L == 0 || D == 0);
@@ -168,7 +157,6 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
