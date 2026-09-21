@@ -682,7 +682,8 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                                                          int32_t padRight, bool loadWeight, bool firstCinPrefetched,
                                                          const ExtendParams* extendParams, GM_ADDR bias,
                                                          uint32_t groupIter, bool& needLoadBias, bool isLoadGroupMode,
-                                                         uint32_t curHo, uint32_t curWo, GM_ADDR x, uint32_t nOff, uint32_t curN)
+                                                         uint32_t curHo, uint32_t curWo, GM_ADDR x, uint32_t nOff,
+                                                         uint32_t curN)
 {
     // Load the first cin block only when it was not prefetched at the previous
     // N/chunk/batch boundary. Both paths join the same ping-pong loop below.
@@ -737,8 +738,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
     PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
     if (nOff + curN < this->actualCo_) {
         // The next N tile reuses this window before advancing M/H/W or batch.
-        PrefetchCinBlock(0, kernelHxW, curHi, hiLoadOff, curWi, wiLoadOff,
-                         (this->l1Pingpong_ + 1) % 2, false);
+        PrefetchCinBlock(0, kernelHxW, curHi, hiLoadOff, curWi, wiLoadOff, (this->l1Pingpong_ + 1) % 2, false);
     } else {
         PrefetchNextUnit(setupMOff, curM, curHo, curWo, setupWoOff, kernelHxW, loadWeight, groupIter, x);
     }
@@ -873,7 +873,8 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout, bool IsHwMode>
 __aicore__ inline void
 Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                             IsHwMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
+                             IsHwMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
+                                                      uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
                                                       const ExtendParams* extendParams,
                                                       LocalTensor<weightType>& bl1Full, bool loadWeightFirstBatch,
                                                       bool firstCinPrefetched, GM_ADDR bias, bool& needLoadBias,
@@ -937,7 +938,8 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
           bool isNHWCin, bool isNHWCout, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                     isNHWCout, IsHwMode>::ProcessMMode(uint32_t kL0, uint32_t kL0Iters,
-                                                                                       uint32_t kernelHxW, uint32_t mmadN, uint64_t hwOut,
+                                                                                       uint32_t kernelHxW,
+                                                                                       uint32_t mmadN, uint64_t hwOut,
                                                                                        GM_ADDR y,
                                                                                        const ExtendParams* extendParams,
                                                                                        LocalTensor<weightType>& bl1Full,
@@ -1001,8 +1003,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                     // prefetched by the cross-M preload at the previous chunk's last cin block.
                     ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
                                      this->orgWin_, 0, curM, mOff, 0, 0, 0, (mOff == 0 && nOff == 0),
-                                     (mOff > 0 || nOff > 0), extendParams, bias, groupIter, needLoadBias, true,
-                                     0, 0, x, nOff, curN);
+                                     (mOff > 0 || nOff > 0), extendParams, bias, groupIter, needLoadBias, true, 0, 0, x,
+                                     nOff, curN);
 
                     CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
                                   static_cast<uint32_t>(hwOut), nOff, curN);
@@ -1044,9 +1046,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                         // batches and later chunks are prefetched by PrefetchNextUnit inside
                         // ProcessCinBlocks (cross-batch / cross-M at the last cin block).
                         bool chunkPrefetched = (this->innerBatchIter_ > 0) || (mOff > 0) || nOff > 0;
-                        ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
-                                         this->orgWin_, 0, curM, mOff, 0, 0, 0, loadWeight, chunkPrefetched, extendParams,
-                                         bias, groupIter, needLoadBias, true, 0, 0, x, nOff, curN);
+                        ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom,
+                                         hiLoadOff, this->orgWin_, 0, curM, mOff, 0, 0, 0, loadWeight, chunkPrefetched,
+                                         extendParams, bias, groupIter, needLoadBias, true, 0, 0, x, nOff, curN);
 
                         CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
                                       static_cast<uint32_t>(hwOut), nOff, curN);
