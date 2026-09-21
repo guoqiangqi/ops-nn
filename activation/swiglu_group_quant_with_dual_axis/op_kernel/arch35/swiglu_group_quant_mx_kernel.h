@@ -30,6 +30,7 @@
 #include "../../inc/kernel_utils.h"
 #include "swiglu_group_quant_axis1_common.h"
 #include "swiglu_group_quant_mx_tiling_data.h"
+#include "swiglu_group_quant_flags.h"
 
 #ifndef TPL_SCALE_ALG_1
 #define TPL_SCALE_ALG_1 1
@@ -304,7 +305,8 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     dimN_ = tilingData_->dimN;
     // Both axis policies use exactly the same 768-column activation/axis-1 path.
     // Origin sharing is guaranteed by the two-dimensional host policies.
-    packed384_ = dimN_ == PACKED_COLS && (flags_ & 1U) == 0 && ((flags_ & (1U << 3)) == 0 || (flags_ & (1U << 4)) != 0);
+    packed384_ = dimN_ == PACKED_COLS && (flags_ & MX_HAS_WEIGHT) == 0 &&
+                 ((flags_ & MX_OUTPUT_ORIGIN) == 0 || (flags_ & MX_SHARE_ORIGIN) != 0);
     if (packed384_) {
         ubRowLen_ = PACKED_COLS;
         ubRowLenTail_ = PACKED_COLS;
@@ -351,12 +353,12 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         yGm2_.SetGlobalBuffer((__gm__ uint8_t*)(y2));
         mxScaleGm2_.SetGlobalBuffer((__gm__ uint8_t*)(mxScale2));
     }
-    hasWeight_ = (flags_ & (1U << 0)) != 0;
-    outputOrigin_ = (flags_ & (1U << 3)) != 0;
+    hasWeight_ = (flags_ & MX_HAS_WEIGHT) != 0;
+    outputOrigin_ = (flags_ & MX_OUTPUT_ORIGIN) != 0;
     // Origin writeback uses the common activation buffer on either axis policy.
-    shareOrigin_ = (flags_ & (1U << 4)) != 0;
+    shareOrigin_ = (flags_ & MX_SHARE_ORIGIN) != 0;
     if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
-        ownWholeGroups_ = (flags_ & (1U << 5)) != 0;
+        ownWholeGroups_ = (flags_ & MX_OWN_WHOLE_GROUPS) != 0;
     }
     if (shareOrigin_) {
         // Reserve the event so queues cannot reuse the origin-completion signal.

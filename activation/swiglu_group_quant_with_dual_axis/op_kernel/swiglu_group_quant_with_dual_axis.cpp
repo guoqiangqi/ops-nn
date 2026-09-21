@@ -29,8 +29,8 @@ __aicore__ inline SwigluGroupQuantMxTilingData MakeMxTilingData(
     mxTilingData.activateLeft = 1;
     mxTilingData.dimM = tilingData.t;
     mxTilingData.dimN = tilingData.h;
-    mxTilingData.numGroups = (tilingData.flags & (1U << 1)) != 0 ? tilingData.groupCount : 1;
-    mxTilingData.dimNBlockNum = (tilingData.h + tileCols - 1) / tileCols;
+    mxTilingData.numGroups = (tilingData.flags & MX_HAS_GROUP) != 0 ? tilingData.groupCount : 1;
+    mxTilingData.dimNBlockNum = tilingData.h / tileCols + (tilingData.h % tileCols != 0);
     mxTilingData.dimNTail = tilingData.h % tileCols == 0 ? tileCols : tilingData.h % tileCols;
     return mxTilingData;
 }
@@ -86,7 +86,7 @@ extern "C" __global__ __aicore__ void swiglu_group_quant_with_dual_axis(GM_ADDR 
     TPipe pipe;
     if (TILING_KEY_IS(3)) {
         auto mxTilingData = MakeMxTilingData(tilingData);
-        const bool hasGroup = (tilingData.flags & (1U << 1)) != 0;
+        const bool hasGroup = (tilingData.flags & MX_HAS_GROUP) != 0;
         if (mxTilingData.dimNBlockNum < mxTilingData.usedCoreNum) {
             if (hasGroup) {
                 DispatchMxQuant<TPL_MODE_ROTATE, TPL_GROUP_INDEX>(x, weight, groupIndex, y1, mxScale1, y2, mxScale2,

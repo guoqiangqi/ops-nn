@@ -263,7 +263,6 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckGroupIndexInfo()
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType xDtype,
                                                                     const gert::Shape& xStorageShape)
 {
-    (void)xStorageShape;
     const ge::DataType expectedScale = ge::DT_FLOAT8_E8M0;
     auto y1Desc = context_->GetOutputDesc(OUTPUT_INDEX_Y1);
     auto scale1Desc = context_->GetOutputDesc(OUTPUT_INDEX_MX_SCALE1);
@@ -395,7 +394,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetShapeAttrsInfoInner()
     d_ = xStorageShape.GetDim(xDimNum - 1);
     OP_CHECK_IF((d_ <= 0), OP_LOGE(context_->GetNodeName(), "input x last dim should be greater than 0, got %ld.", d_),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((d_ % 64 != 0),
+    OP_CHECK_IF((d_ % SCALE_PAIR_ELEMENTS != 0),
                 OP_LOGE(context_->GetNodeName(), "input x last dim should be divisible by 64, got %ld.", d_),
                 return ge::GRAPH_FAILED);
     splitD_ = d_ / 2;
@@ -484,15 +483,15 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
 void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
 {
     uint32_t flags = 0U;
-    flags |= hasWeight_ ? V2_HAS_WEIGHT : 0U;
-    flags |= hasGroupIndex_ ? V2_HAS_GROUP : 0U;
-    flags |= hasClampLimit_ != 0 ? V2_HAS_CLAMP : 0U;
-    flags |= outputOrigin_ != 0 ? V2_OUTPUT_ORIGIN : 0U;
+    flags |= hasWeight_ ? MX_HAS_WEIGHT : 0U;
+    flags |= hasGroupIndex_ ? MX_HAS_GROUP : 0U;
+    flags |= hasClampLimit_ != 0 ? MX_HAS_CLAMP : 0U;
+    flags |= outputOrigin_ != 0 ? MX_OUTPUT_ORIGIN : 0U;
     if (batchRows_ == bs_) {
-        flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? (1U << 4) : 0U;
+        flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
         flags |= SwigluDualAxisPolicy::OwnWholeGroups(splitD_, hasWeight_, outputOrigin_ != 0, hasGroupIndex_, g_,
                                                       usedCoreNums_) ?
-                     (1U << 5) :
+                     MX_OWN_WHOLE_GROUPS :
                      0U;
     }
 

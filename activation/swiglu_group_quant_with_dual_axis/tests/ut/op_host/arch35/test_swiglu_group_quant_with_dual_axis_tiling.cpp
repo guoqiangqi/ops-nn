@@ -64,9 +64,11 @@ void RunCase(const TilingCase& tc)
     const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
     ASSERT_NE(impl, nullptr);
 
+    std::vector<char> compileInfoBuffer(compileInfoString.begin(), compileInfoString.end());
+    compileInfoBuffer.push_back('\0');
     auto parseHolder = gert::KernelRunContextFaker()
                            .KernelIONum(2, 1)
-                           .Inputs({const_cast<char*>(compileInfoString.c_str()), &platformInfo})
+                           .Inputs({compileInfoBuffer.data(), &platformInfo})
                            .Outputs({&compileInfo})
                            .Build();
     auto* parsePlatform = parseHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
