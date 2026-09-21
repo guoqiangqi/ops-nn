@@ -107,7 +107,6 @@ public:
         this->Attr("alpha").AttrType(OPTIONAL).Float(1.0f);
         this->Attr("bias").AttrType(OPTIONAL).Float(0.0f);
 
-        this->AICore().LaunchWithZeroEleOutputTensors(true);
         OpAICoreConfig config;
         config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
