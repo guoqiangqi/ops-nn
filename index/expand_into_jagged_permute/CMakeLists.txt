@@ -1,20 +1,37 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-message(STATUS "=== Debug: start ops.index.expand_into_jagged_permute.CMakeLists.txt ")
-file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
-if(NOT ENABLE_TEST AND NOT BENCHMARK)
-    list(REMOVE_ITEM CURRENT_DIRS tests)
+set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950")
+set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
+add_all_modules_sources(OPTYPE expand_into_jagged_permute ACLNNTYPE aclnn
+    COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
+    TILING_DIR ${SUPPORT_TILING_DIR})
+
+add_kernel_sources(
+    KERNEL_SRC expand_into_jagged_permute.cpp
+    COMPUTE_UNITS ascend910b ascend910_93
+    AUTO_SYNC false)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/expand_into_jagged_permute.cpp
+    COMPUTE_UNITS ascend950
+    AUTO_SYNC false)
+
+if(UT_TEST_ALL OR OP_GRAPH_UT)
+    # Graph UT queries the registry loaded from the Host test shared library.
+    target_sources(${OPHOST_NAME}_infer_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/op_graph/expand_into_jagged_permute_graph_infer.cpp)
+    target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${PROJECT_SOURCE_DIR}/tests/ut/common/infer_datatype_context_faker.cpp)
 endif()
-foreach(SUB_DIR ${CURRENT_DIRS})
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
-        add_subdirectory(${SUB_DIR})
-    endif()
-endforeach()
+
+if((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(expand_into_jagged_permute "ascend910B1" "-DDTYPE_PERMUTE=int32_t")
+endif()
