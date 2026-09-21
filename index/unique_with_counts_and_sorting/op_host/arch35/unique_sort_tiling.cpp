@@ -742,7 +742,7 @@ ge::graphStatus PlanUniqueSort(gert::TilingContext* context, int64_t count, ge::
     }
     if (schedule == SORT_SCHID_2) {
         // Generic radix skips original-index GM buffers and borrows y for values ping-pong.
-        // Large-input metadata recomputation is planned separately by UniqueWithCountsAndSorting.
+        // Large-input values-only tiling is planned separately by UniqueWithCountsAndSorting.
         if (!FillRadixMoreCoreInfo(info)) {
             return ge::GRAPH_FAILED;
         }

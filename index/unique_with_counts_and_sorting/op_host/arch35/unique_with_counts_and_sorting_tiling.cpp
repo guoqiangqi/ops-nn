@@ -261,8 +261,13 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
         context->GetRawTilingData()->GetCapacity() < sizeof(data)) {
         return ge::GRAPH_FAILED;
     }
+    // Cache the radix byte and per-tile histogram/prefix between the two passes.
+    // Recomputing these in the scatter pass saves workspace but adds vector work on every radix round.
+    constexpr uint32_t HISTOGRAM_AND_PREFIX_BUFFERS = 2;
+    const uint64_t tileMetadataBytes = uint64_t(tiles) * BINS * sizeof(uint16_t) * HISTOGRAM_AND_PREFIX_BUFFERS;
+    const uint64_t radixBytes = Align(uint64_t(tiles) * tile, block);
     ws[0] = platform.GetLibApiWorkSpaceSize() + data.valuesBytes +
-            std::max<uint64_t>(binsBytes + histBytes, cores * CORE_COUNT_STRIDE);
+            std::max<uint64_t>(binsBytes + histBytes + tileMetadataBytes + radixBytes, cores * CORE_COUNT_STRIDE);
     std::memcpy(context->GetRawTilingData()->GetData(), &data, sizeof(data));
     context->GetRawTilingData()->SetDataSize(sizeof(data));
     context->SetBlockDim(cores);

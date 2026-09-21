@@ -50,11 +50,11 @@ extern "C" __global__ __aicore__ void unique_with_counts_and_sorting(GM_ADDR x, 
     GM_ADDR scratch = metadata + data.indicesBytes;
     if (TILING_KEY_IS(0)) {
         if constexpr (std::is_same_v<Value, float>) {
-            RunUniqueSort<UniqueSort::SortRadixMoreCore<float, int32_t, uint32_t, uint32_t, false, false, true, true>>(
+            RunUniqueSort<UniqueSort::SortRadixMoreCore<float, int32_t, uint32_t, uint32_t, false, false, false, true>>(
                 x, values, y, scratch, &data.sort, &pipe);
         }
     } else if (TILING_KEY_IS(112)) {
-        RunUniqueSort<UniqueSort::SortRadixMoreCore<Value, int32_t, Bits, uint32_t, false, false, true, true>>(
+        RunUniqueSort<UniqueSort::SortRadixMoreCore<Value, int32_t, Bits, uint32_t, false, false, false, true>>(
             x, values, y, scratch, &data.sort, &pipe);
     } else if (TILING_KEY_IS(101)) {
         RunUniqueSort<UniqueSort::SortRadixOneCore<Value, int32_t, false, false>>(x, values, y, scratch, &data.sort,
