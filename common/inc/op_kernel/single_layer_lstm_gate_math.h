@@ -22,14 +22,53 @@ __aicore__ inline uint32_t LstmGateCeilAlign(uint32_t value, uint32_t align)
     return (value + align - 1) / align * align;
 }
 
-__aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& t1,
-                                  const AscendC::LocalTensor<float>& t2, uint32_t n)
+// dst may alias poly; src and squared must be distinct scratch tensors.
+__aicore__ inline void TanhSmallVec(const AscendC::LocalTensor<float>& dst,
+                                  const AscendC::LocalTensor<float>& src,
+                                  const AscendC::LocalTensor<float>& squared,
+                                  const AscendC::LocalTensor<float>& poly, uint32_t n)
+{
+    AscendC::Mul(squared, src, src, n);
+    AscendC::Muls(poly, squared, static_cast<float>(-0.006274179), n);
+    AscendC::Adds(poly, poly, static_cast<float>(0.021071639), n);
+    AscendC::Mul(poly, poly, squared, n);
+    AscendC::Adds(poly, poly, static_cast<float>(-0.0538523), n);
+    AscendC::Mul(poly, poly, squared, n);
+    AscendC::Adds(poly, poly, static_cast<float>(0.13332586), n);
+    AscendC::Mul(poly, poly, squared, n);
+    AscendC::Adds(poly, poly, static_cast<float>(-0.33333316), n);
+    AscendC::Mul(poly, poly, squared, n);
+    AscendC::Mul(poly, poly, src, n);
+    AscendC::Add(dst, poly, src, n);
+}
+
+// Near zero, sigmoid(z) = 0.5 + 0.5 * tanh(z / 2) avoids rounding exp(-z) + 1.
+// Keep |z / 2| below 0.25, inside the existing small-x tanh polynomial domain.
+// Other lanes retain the exp/div result, including infinities and NaNs.
+constexpr float SIGMOID_CENTERED_LIMIT = 0.5f;
+__aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst,
+                                const AscendC::LocalTensor<float>& t1,
+                                const AscendC::LocalTensor<float>& t2,
+                                const AscendC::LocalTensor<float>& t3,
+                                const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
     AscendC::Muls(t1, dst, static_cast<float>(-1.0), n);
     AscendC::Exp(t1, t1, n);
     AscendC::Adds(t1, t1, static_cast<float>(1.0), n);
     AscendC::Duplicate(t2, static_cast<float>(1.0), n);
-    AscendC::Div(dst, t2, t1, n);
+    AscendC::Div(t2, t2, t1, n);
+
+    AscendC::Abs(t1, dst, n);
+    const uint32_t cmpCount = LstmGateCeilAlign(n, CMP_REPEAT_ELEMS);
+    if (cmpCount > n) {
+        AscendC::Duplicate(t1[n], static_cast<float>(0.0), cmpCount - n);
+    }
+    AscendC::Compares(msk, t1, SIGMOID_CENTERED_LIMIT, AscendC::CMPMODE::LT, cmpCount);
+    AscendC::Muls(t1, dst, static_cast<float>(0.5), n);
+    TanhSmallVec(dst, t1, t3, dst, n);
+    AscendC::Muls(dst, dst, static_cast<float>(0.5), n);
+    AscendC::Adds(dst, dst, static_cast<float>(0.5), n);
+    AscendC::Select(dst, msk, dst, t2, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
 __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
@@ -37,18 +76,7 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
                                const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk,
                                uint32_t n)
 {
-    AscendC::Mul(t1, src, src, n);
-    AscendC::Muls(t2, t1, static_cast<float>(-0.006274179), n);
-    AscendC::Adds(t2, t2, static_cast<float>(0.021071639), n);
-    AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(-0.0538523), n);
-    AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(0.13332586), n);
-    AscendC::Mul(t2, t2, t1, n);
-    AscendC::Adds(t2, t2, static_cast<float>(-0.33333316), n);
-    AscendC::Mul(t2, t2, t1, n);
-    AscendC::Mul(t2, t2, src, n);
-    AscendC::Add(t2, t2, src, n);
+    TanhSmallVec(t2, src, t1, t2, n);
     AscendC::Muls(t3, src, static_cast<float>(2.0), n);
     AscendC::Mins(t3, t3, static_cast<float>(20.0), n);
     AscendC::Exp(t3, t3, n);
@@ -70,10 +98,10 @@ __aicore__ inline void SingleLayerLstmGates(
     const AscendC::LocalTensor<float>& co, const AscendC::LocalTensor<float>& t1, const AscendC::LocalTensor<float>& t2,
     const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
-    SigmoidVec(gi, t1, t2, n);
-    SigmoidVec(gf, t1, t2, n);
+    SigmoidVec(gi, t1, t2, t3, msk, n);
+    SigmoidVec(gf, t1, t2, t3, msk, n);
     TanhVec(gg, gg, t1, t2, t3, msk, n);
-    SigmoidVec(go, t1, t2, n);
+    SigmoidVec(go, t1, t2, t3, msk, n);
     AscendC::Mul(t1, gi, gg, n);
     AscendC::Mul(cc, gf, cc, n);
     AscendC::Add(cc, cc, t1, n);
