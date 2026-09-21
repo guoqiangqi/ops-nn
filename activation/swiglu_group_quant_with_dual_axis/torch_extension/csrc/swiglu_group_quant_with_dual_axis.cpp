@@ -37,14 +37,6 @@ void CheckNpu(const at::Tensor& tensor, const char* name)
     TORCH_CHECK(tensor.defined() && torch_npu::utils::is_npu(tensor), name, " must be a defined NPU tensor");
 }
 
-c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& tensor)
-{
-    if (!tensor.has_value() || !tensor->defined()) {
-        return c10::nullopt;
-    }
-    return tensor->contiguous();
-}
-
 at::ScalarType GetOutputScalarType(aclDataType dtype)
 {
     if (dtype == ACL_FLOAT8_E5M2) {
@@ -65,18 +57,15 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     const aclDataType outputAclType = GetAclDataType(dstType);
     const auto outputScalarType = GetOutputScalarType(outputAclType);
     const auto [rows, cols] = CanonicalGeometry(x);
-    auto xContiguous = x.contiguous();
-    auto weightContiguous = ContiguousOptional(weight);
-    if (weightContiguous.has_value()) {
-        CheckNpu(*weightContiguous, "weight");
+    if (weight.has_value() && weight->defined()) {
+        CheckNpu(*weight, "weight");
     }
 
     c10::SymInt groups = 1;
     bool hasGroup = false;
-    auto groupContiguous = ContiguousOptional(groupIndex);
-    if (groupContiguous.has_value()) {
-        CheckNpu(*groupContiguous, "group_index");
-        groups = groupContiguous->sym_numel();
+    if (groupIndex.has_value() && groupIndex->defined()) {
+        CheckNpu(*groupIndex, "group_index");
+        groups = groupIndex->sym_numel();
         hasGroup = true;
     }
 
@@ -104,9 +93,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     TensorWrapper y2Wrapper{y2, outputAclType};
     TensorWrapper scale2Wrapper{mxScale2, ACL_FLOAT8_E8M0};
     TensorWrapper originWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
-    ACLNN_CMD(aclnnSwigluGroupQuantWithDualAxis, xContiguous, weightContiguous, groupContiguous, outputAclType,
-              quantMode, clampLimit, outputOrigin, alpha, bias, y1Wrapper, scale1Wrapper, y2Wrapper, scale2Wrapper,
-              originWrapper);
+    ACLNN_CMD(aclnnSwigluGroupQuantWithDualAxis, x, weight, groupIndex, outputAclType, quantMode, clampLimit,
+              outputOrigin, alpha, bias, y1Wrapper, scale1Wrapper, y2Wrapper, scale2Wrapper, originWrapper);
     return {y1, mxScale1, y2, mxScale2, yOrigin};
 }
 } // namespace cann_ops_nn::activation
