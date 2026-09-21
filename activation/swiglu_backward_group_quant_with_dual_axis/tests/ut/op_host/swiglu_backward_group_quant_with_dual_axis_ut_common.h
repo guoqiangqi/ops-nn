@@ -14,7 +14,7 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "../../../op_graph/swiglu_backward_group_quant_with_dual_axis_proto.h"
-#include "../../../op_host/swiglu_backward_group_quant_with_dual_axis_tiling.h"
+#include "../../../op_host/arch35/swiglu_backward_group_quant_with_dual_axis_tiling.h"
 
 using namespace ge;
 using namespace ut_util;
