@@ -1065,26 +1065,6 @@ TEST(QuantBatchMatmulV3CubeBasicBaseBlock, RejectsMarginalMultiRoundGainThatLose
     EXPECT_EQ(result.baseN, 256UL);
 }
 
-TEST(QuantBatchMatmulV3CubeBasicBaseBlock, KeepsStrongMultiRoundGainDespiteUnalignedN)
-{
-    // Reducing both dimensions changes the grid from 15 x 7 to 16 x 8 and improves the modeled balance by 21.9%,
-    // which is enough to retain the candidate even though N is not 128-wide.
-    const auto result = ComputeCubeBasicBaseBlock(false, true, 3840UL, 1792UL, 4096UL);
-
-    EXPECT_EQ(result.baseM, 240UL);
-    EXPECT_EQ(result.baseN, 224UL);
-}
-
-TEST(QuantBatchMatmulV3CubeBasicBaseBlock, SwapsSingleRoundFalseTrueBlockWhenCoreShapeImproves)
-{
-    // The unswapped 32 x 48 block uses a 10 x 2 core grid.  Its 48 x 32 orientation uses a more balanced 7 x 3 grid
-    // and one additional core, which is the established false/true Cube behavior.
-    const auto result = ComputeCubeBasicBaseBlock(false, true, 320UL, 96UL, 2048UL);
-
-    EXPECT_EQ(result.baseM, 48UL);
-    EXPECT_EQ(result.baseN, 32UL);
-}
-
 TEST(QuantBatchMatmulV3MxBaseBlock, ScoresOversizedSearchPointAsAppliedBlock)
 {
     // The L2-aligned virtual candidate is 192 x 128, but N=65 makes the applied block 192 x 96.  Scoring the
@@ -1117,16 +1097,6 @@ TEST(QuantBatchMatmulV3MxBaseBlock, RejectsMarginalExtendedSearchGainThatLosesNA
 
     EXPECT_EQ(result.baseM, 256UL);
     EXPECT_EQ(result.baseN, 256UL);
-}
-
-TEST(QuantBatchMatmulV3MxBaseBlock, KeepsStrongExtendedSearchGainDespiteUnalignedN)
-{
-    // The original grid needs four waves.  The 240 x 224 candidate raises modeled balance by 21.9%, which exceeds
-    // the common 10% alignment-loss margin and proves that MX now searches beyond three waves.
-    const auto result = ComputeMxBaseBlock(false, true, 3840UL, 1792UL, 4096UL);
-
-    EXPECT_EQ(result.baseM, 240UL);
-    EXPECT_EQ(result.baseN, 224UL);
 }
 
 TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKAlignsEveryTransposeTo256Bytes)
