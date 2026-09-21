@@ -221,13 +221,20 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
                 "but got %d(%s).",
                 static_cast<int32_t>(dstType), ge::TypeUtils::DataTypeToAscendString(dstType).GetString()),
         return ge::GRAPH_FAILED);
-    context->SetOutputDataType(OUTPUT_IDX_Y, dstType);
+    if (context->SetOutputDataType(OUTPUT_IDX_Y, dstType) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
-    context->SetOutputDataType(OUTPUT_IDX_Y_SCALE,
-                               isMxQuant && !isDynamicHif8Quant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT);
+    if (context->SetOutputDataType(OUTPUT_IDX_Y_SCALE,
+                                   isMxQuant && !isDynamicHif8Quant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT) !=
+        ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     auto xDtype = context->GetInputDataType(INPUT_IDX_X);
-    context->SetOutputDataType(OUTPUT_IDX_Y_ORIGIN, xDtype);
+    if (context->SetOutputDataType(OUTPUT_IDX_Y_ORIGIN, xDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     OP_LOGD(context->GetNodeName(), "End to do InferDtype4SwigluGroupQuant.");
     return GRAPH_SUCCESS;

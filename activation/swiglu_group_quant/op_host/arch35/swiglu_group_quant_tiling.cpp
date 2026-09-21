@@ -901,12 +901,11 @@ ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
     return status;
 }
 
-void SwigluGroupQuantTiling::SetTilingKey()
+ge::graphStatus SwigluGroupQuantTiling::SetTilingKey()
 {
     if (quantMode_ == BLOCK_QUANT) {
         tilingKey_ = outputOrigin_ ? BLOCK_QUANT_YORIGIN_TILING_KEY : BLOCK_QUANT_TILING_KEY;
-        context_->SetTilingKey(tilingKey_);
-        return;
+        return context_->SetTilingKey(tilingKey_);
     }
     if (quantMode_ == MX_QUANT) {
         if (isMxFp4Quant_) {
@@ -916,15 +915,13 @@ void SwigluGroupQuantTiling::SetTilingKey()
         } else {
             tilingKey_ = MX_QUANT_TILING_KEY;
         }
-        context_->SetTilingKey(tilingKey_);
-        return;
+        return context_->SetTilingKey(tilingKey_);
     }
     if (quantMode_ == MX_QUANT_V2) {
         tilingKey_ = outputOrigin_ ? MX_QUANT_V2_YORIGIN_TILING_KEY : MX_QUANT_V2_TILING_KEY;
-        context_->SetTilingKey(tilingKey_);
-        return;
+        return context_->SetTilingKey(tilingKey_);
     }
-    context_->SetTilingKey(tilingKey_);
+    return context_->SetTilingKey(tilingKey_);
 }
 
 ge::graphStatus SwigluGroupQuantTiling::DoOpTiling()
@@ -948,7 +945,9 @@ ge::graphStatus SwigluGroupQuantTiling::DoOpTiling()
     if (PostTiling() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
-    SetTilingKey();
+    if (SetTilingKey() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     OP_LOGD(context_->GetNodeName(),
             "SwigluGroupQuantTiling done: quantMode:%ld, dstType:%s, tilingKey:%lu, blockDim:%lu, "
@@ -967,9 +966,13 @@ ge::graphStatus SwigluGroupQuantTiling::GetWorkspaceSize()
 ge::graphStatus SwigluGroupQuantTiling::PostTiling()
 {
     if (hasGroupIndex_) {
-        context_->SetBlockDim(coreNum_);
+        if (context_->SetBlockDim(coreNum_) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else {
-        context_->SetBlockDim(usedCoreNums_);
+        if (context_->SetBlockDim(usedCoreNums_) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;

@@ -130,7 +130,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetWorkspaceSize()
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::PostTiling()
 {
     SetTilingData();
-    context_->SetBlockDim(usedCoreNums_);
+    if (context_->SetBlockDim(usedCoreNums_) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
@@ -528,12 +530,12 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     tilingData_.set_ubPlannedBytes(static_cast<uint64_t>(plannedUbBytes_));
 }
 
-void SwigluGroupQuantWithDualAxisTiling::SetTilingKey()
+ge::graphStatus SwigluGroupQuantWithDualAxisTiling::SetTilingKey()
 {
     // All dual-axis scenarios use the common group-owner/reference schedule. Optional weight,
     // group_index, and y_origin are handled inside key 3 without changing its numerical pipeline.
     tilingKey_ = 3;
-    context_->SetTilingKey(tilingKey_);
+    return context_->SetTilingKey(tilingKey_);
 }
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::DoOpTiling()
@@ -557,7 +559,9 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::DoOpTiling()
     if (PostTiling() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
-    SetTilingKey();
+    if (SetTilingKey() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
