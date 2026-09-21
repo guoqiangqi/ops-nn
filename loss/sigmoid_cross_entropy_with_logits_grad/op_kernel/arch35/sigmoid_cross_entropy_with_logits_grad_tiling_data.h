@@ -15,8 +15,7 @@
 
 struct SigmoidCrossEntropyWithLogitsGradTilingData {
     uint64_t totalLength = 0;
-    uint64_t blockFactor = 0; // 每核元素数（多核切分）
-    uint32_t tileNum = 0;     // 单次 UB 切分元素数
+    uint32_t tileNum = 0;
 };
 
 #endif

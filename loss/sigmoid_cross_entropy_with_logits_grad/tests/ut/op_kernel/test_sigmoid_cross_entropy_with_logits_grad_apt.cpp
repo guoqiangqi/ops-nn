@@ -50,9 +50,7 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic)
 
     SigmoidCrossEntropyWithLogitsGradTilingData*
         tilingData = reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
-    // 单核整段：block 0 处理 [0, 256)，tileNum=256 一次搬完
     tilingData->totalLength = numElements;
-    tilingData->blockFactor = numElements;
     tilingData->tileNum = 256;
 
     auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, GM_ADDR workspace,
@@ -88,10 +86,8 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_another)
 
     SigmoidCrossEntropyWithLogitsGradTilingData*
         tilingData = reinterpret_cast<SigmoidCrossEntropyWithLogitsGradTilingData*>(tiling);
-    // 双核切分：block 0 处理 [0, 128)、block 1 处理 [128, 256)，每核 1 个 tile
     tilingData->totalLength = numElements;
-    tilingData->blockFactor = numElements / 2;
-    tilingData->tileNum = 128;
+    tilingData->tileNum = 256;
 
     auto kernelFn = [](GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, GM_ADDR workspace,
                        GM_ADDR tiling) {
@@ -100,7 +96,7 @@ TEST_F(sigmoid_cross_entropy_with_logits_grad_kernel_test, fp32_basic_another)
 
     ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(kernelFn, 2, predict, target, dout, gradient, workspace, (uint8_t*)(tilingData));
+    ICPU_RUN_KF(kernelFn, 1, predict, target, dout, gradient, workspace, (uint8_t*)(tilingData));
 
     AscendC::GmFree(predict);
     AscendC::GmFree(target);
