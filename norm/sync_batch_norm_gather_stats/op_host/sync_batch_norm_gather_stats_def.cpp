@@ -65,8 +65,8 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Attr("momentum").AttrType(REQUIRED).Float();
-        this->Attr("eps").AttrType(REQUIRED).Float();
+        this->Attr("momentum").AttrType(OPTIONAL).Float(0.1);
+        this->Attr("eps").AttrType(OPTIONAL).Float(0.00001);
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
