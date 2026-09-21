@@ -2115,28 +2115,6 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                 storeGM[(size_t)sOff + r * GATES * L.hid + g * L.hid + n0],
                                 sgCur[r * n], ps);
                             AscendC::PipeBarrier<PIPE_ALL>();
-                            /* MTE2 LANDING FENCE + immediate clean: a same-address
-                             * MTE2 read orders against the MTE3 write in L2, so
-                             * the write is certainly resident when the clean
-                             * runs; the clean then makes the line GM-resident
-                             * and immune to the eviction-drops that kill young
-                             * dirty store lines within one round (431 row-zero
-                             * measured surviving NO clean placement). */
-                            AscendC::DataCopyExtParams pf;
-                            pf.blockCount = 1;
-                            pf.blockLen = 32;
-                            pf.srcStride = 0;
-                            pf.dstStride = 0;
-                            AscendC::DataCopyPad(
-                                t1, storeGM[(size_t)sOff + r * GATES * L.hid +
-                                            g * L.hid + n0],
-                                pf, AscendC::DataCopyPadExtParams<float>());
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                            CleanWsLines<float>(
-                                storeGM,
-                                static_cast<uint64_t>(sOff) + r * GATES * L.hid +
-                                    g * L.hid + n0, n);
-                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
                     }
                 }
@@ -2186,69 +2164,31 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             }
 
             if (ns == nSlabs - 1) {
-                /* LAST slab of the timestep: h_t is fully stored in hAll (every slab
-                 * wrote its column window above). PARADIGM RULE 5: the flag itself
-                 * does no flushing -- the PRODUCER (this AIV) must clean the GM
-                 * buffer it wrote BEFORE signalling, or the cube's next-round A-tile
-                 * reads see stale L2. Flush this round's hAll/cAll rows now. */
-                for (uint32_t r = 0; r < stripe.count; ++r) {
-                    CleanWsLines<T>(hAllGM,
-                                    oOff + static_cast<uint64_t>(r) * L.hid, L.hid);
-                }
-                for (uint32_t r = 0; r < stripe.count; ++r) {
-                    CleanWsLines<float>(cAllGM,
-                                        oOff + static_cast<uint64_t>(r) * L.hid,
-                                        L.hid);
-                }
-                /* DELAYED store clean: round (t-1)'s rows, one FULL round after
-                 * their writes. A barrier-then-dcci does NOT order the MTE3
-                 * data landing (measured: write read-back 1.0 at the site, the
-                 * same-round clean still left the line dirty -- the dcci had
-                 * flushed the pre-write line and the write re-dirtied it). The
-                 * re-dirtied line is then DROPPED by eviction under the next
-                 * rounds' igates streaming -- the store and igates planes share
-                 * the [T, mAll, GATES, hid] layout, so every round's xg loads
-                 * set-conflict the earliest-written store lines (the i-gate
-                 * block losses: 431 row-zero / 014 scattered preact leftovers).
-                 * One round of delay makes the clean land on certainly-written
-                 * data. The LAST round's rows stay dirty on purpose: they are
-                 * the youngest lines (minimal eviction exposure) and the
-                 * scatter-prep ENTIRE flush -- after the grid barrier has
-                 * drained every queue -- owns them. */
-                if (t > 0) {
-                    const uint64_t sOffPrev =
-                        (static_cast<uint64_t>(t - 1) * L.mAll + chunkBase +
-                         stripe.base) *
-                        GATES * L.hid;
-                    for (uint32_t r = 0; r < stripe.count; ++r) {
-                        CleanWsLines<float>(
-                            storeGM,
-                            sOffPrev + static_cast<uint64_t>(r) * GATES * L.hid,
-                            GATES * L.hid);
-                    }
+                /* LAST slab of the timestep: every slab wrote its column windows
+                 * above; flush per PARADIGM RULE 5 (reference ENTIRE form below). */
+                /* PARADIGM (lstm_loop_raw.asc, the camodel-verified reference):
+                 * the producer flushes the buffer IT writes, from ITS core,
+                 * every round, with the ENTIRE_DATA_CACHE form:
+                 *   DataCopy(hGM[...], h16, cp);
+                 *   DataCacheCleanAndInvalid<half, ENTIRE_DATA_CACHE>(hGM);
+                 * The SINGLE_CACHE_LINE per-line form never measured effective
+                 * on real hardware for this plane (see CleanWsLines note); the
+                 * reference's ENTIRE form is the verified shape. */
+                AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                                  AscendC::DcciDst::CACHELINE_OUT>(hAllGM);
+                AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                                  AscendC::DcciDst::CACHELINE_OUT>(cAllGM);
+                AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                                  AscendC::DcciDst::CACHELINE_OUT>(storeGM);
+                if (wantCo != 0) {
+                    AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                                      AscendC::DcciDst::CACHELINE_OUT>(coAllGM);
                 }
                 if (t != L.steps - 1) {
                     sh::VecSignalCube();
                 }
             }
         }
-    }
-    /* LAST round's store rows: fence the landing with a scalar read-back (a
-     * scalar read sees the MTE3 write within one barrier -- measured [SW]),
-     * then clean. Riding dirty into the scatter window measured a t=T-1
-     * line loss (026). */
-    {
-        const uint64_t sOffLast =
-            (static_cast<uint64_t>(L.steps - 1) * L.mAll + chunkBase + stripe.base) *
-            GATES * L.hid;
-        (void)storeGM.GetValue(sOffLast);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        for (uint32_t r = 0; r < stripe.count; ++r) {
-            CleanWsLines<float>(storeGM,
-                                sOffLast + static_cast<uint64_t>(r) * GATES * L.hid,
-                                GATES * L.hid);
-        }
-        AscendC::PipeBarrier<PIPE_ALL>();
     }
     }   // ck (row chunks)
 }
