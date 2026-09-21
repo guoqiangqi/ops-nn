@@ -173,6 +173,13 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
             nCnt_ = compileInfo_.aicNum / NUM_TWO;
         }
         totalMNCnt_ = mCnt_ * nCnt_;
+        if (totalMNCnt_ <= 4) {
+            if (runInfo_.baseN >= runInfo_.baseM) { // 或者比mn的大小
+                nCnt_ *= 2;
+            } else {
+                mCnt_ *= 2;
+            }
+        }
         runInfo_.baseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCnt_), BASIC_BLOCK_SIZE_16);
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCnt_), BASIC_BLOCK_SIZE_16);
         runInfo_.tailInfo.kCnt = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_);
