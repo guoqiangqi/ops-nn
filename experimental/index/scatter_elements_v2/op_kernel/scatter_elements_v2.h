@@ -277,17 +277,7 @@ public:
             if (useZeroBase != 0) {
                 ScatterElementsV2NS::PIPE_V_S();
             }
-            if constexpr (is_same<T, int32_t>::value) {
-                ScatterNoneInt32Rows(static_cast<uint32_t>(currentIndices));
-            } else {
-                for (uint64_t j = 0; j < currentIndices; ++j) {
-                    for (uint64_t k = 0; k < indicesOneTime; ++k) {
-                        auto upIndex = j * updatesOneTime + k;
-                        auto inIndex = j * inputOneTime + indices32Local.GetValue(j * indicesOneTime + k);
-                        inputLocal.SetValue(inIndex, updatesLocal.GetValue(upIndex));
-                    }
-                }
-            }
+            ScatterNoneRows(static_cast<uint32_t>(currentIndices));
             ScatterElementsV2NS::PIPE_S_MTE3();
             DataCopyPad(inputGm[inputIndex], inputLocal, inputExtParams);
         }
@@ -554,15 +544,29 @@ public:
     }
 
 private:
-    __aicore__ inline void ScatterNoneInt32Rows(uint32_t rowCount)
+    __aicore__ inline void ScatterNoneRows(uint32_t rowCount)
+    {
+        if constexpr (sizeof(T) == 1) {
+            ScatterNoneRowsTyped<uint8_t>(rowCount);
+        } else if constexpr (sizeof(T) == 2) {
+            ScatterNoneRowsTyped<uint16_t>(rowCount);
+        } else if constexpr (sizeof(T) == 4) {
+            ScatterNoneRowsTyped<uint32_t>(rowCount);
+        } else {
+            ScatterNoneRowsTyped<uint64_t>(rowCount);
+        }
+    }
+
+    template <typename V>
+    __aicore__ inline void ScatterNoneRowsTyped(uint32_t rowCount)
     {
         // The three UB allocations do not alias. Hoist their addresses out of
         // the hot loop and preload independent indices/values in groups of eight.
         // Ordered volatile stores retain last-update-wins for repeated indices;
         // this path does not assume that MaxUnpool indices are unique.
-        auto* __restrict dst = reinterpret_cast<__ubuf__ volatile int32_t*>(inputLocal.GetPhyAddr());
+        auto* __restrict dst = reinterpret_cast<__ubuf__ volatile V*>(inputLocal.GetPhyAddr());
         auto* __restrict offsets = reinterpret_cast<__ubuf__ int32_t*>(indices32Local.GetPhyAddr());
-        auto* __restrict src = reinterpret_cast<__ubuf__ int32_t*>(updatesLocal.GetPhyAddr());
+        auto* __restrict src = reinterpret_cast<__ubuf__ V*>(updatesLocal.GetPhyAddr());
         const uint32_t width = static_cast<uint32_t>(indicesOneTime);
         constexpr uint32_t UNROLL = 8;
         const uint32_t alignedWidth = width / UNROLL * UNROLL;
@@ -577,14 +581,14 @@ private:
                 const int32_t i5 = offsets[k + 5];
                 const int32_t i6 = offsets[k + 6];
                 const int32_t i7 = offsets[k + 7];
-                const int32_t v0 = src[k];
-                const int32_t v1 = src[k + 1];
-                const int32_t v2 = src[k + 2];
-                const int32_t v3 = src[k + 3];
-                const int32_t v4 = src[k + 4];
-                const int32_t v5 = src[k + 5];
-                const int32_t v6 = src[k + 6];
-                const int32_t v7 = src[k + 7];
+                const V v0 = src[k];
+                const V v1 = src[k + 1];
+                const V v2 = src[k + 2];
+                const V v3 = src[k + 3];
+                const V v4 = src[k + 4];
+                const V v5 = src[k + 5];
+                const V v6 = src[k + 6];
+                const V v7 = src[k + 7];
                 dst[i0] = v0;
                 dst[i1] = v1;
                 dst[i2] = v2;

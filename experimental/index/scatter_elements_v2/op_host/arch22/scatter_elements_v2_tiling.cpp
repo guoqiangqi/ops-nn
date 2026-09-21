@@ -82,18 +82,6 @@ const uint32_t STABLE_BUCKET_MIN_INDICES = 256;
 const uint32_t STABLE_BUCKET_MIN_INPUT_LOOPS = 8;
 const uint32_t STABLE_BUCKET_MAX_INPUT_LOOPS = 512;
 
-const uint64_t WORKSPACE_GATHER_FOUR_BY_TWO = 1;
-const uint64_t WORKSPACE_GATHER_FOUR_BY_ONE = 2;
-// The single-owner plan avoids replaying source chunks for narrow index rows.
-// The crossover was established from the max-unpool2d workspace-gather
-// benchmark: three 128-element source groups (384) and a 768-element output
-// row are the points where one owner remains faster than two destination
-// owners while keeping all four source chunks resident.
-const uint64_t WORKSPACE_SINGLE_OWNER_SOURCE_GROUP_WIDTH = 128;
-const uint64_t WORKSPACE_SINGLE_OWNER_OUTPUT_GROUP_WIDTH = 256;
-const uint64_t WORKSPACE_SINGLE_OWNER_MAX_SOURCE_WIDTH = 3 * WORKSPACE_SINGLE_OWNER_SOURCE_GROUP_WIDTH;
-const uint64_t WORKSPACE_SINGLE_OWNER_MIN_OUTPUT_WIDTH = 3 * WORKSPACE_SINGLE_OWNER_OUTPUT_GROUP_WIDTH;
-
 } // namespace
 
 namespace optiling {
@@ -116,9 +104,7 @@ static bool IsArch22DeterministicMode(const gert::TilingContext* context, const 
         return false;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    return socVersion == platform_ascendc::SocVersion::ASCEND910B ||
-           socVersion == platform_ascendc::SocVersion::ASCEND910_93;
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_2201;
 }
 
 bool IsRegbaseSocVersion4Scatter(const gert::TilingContext* context)
@@ -136,6 +122,17 @@ public:
     ge::graphStatus SetCacheOpTiling();
 
 private:
+    ge::graphStatus InitPlatform(uint32_t& coreNum);
+    ge::graphStatus InitDtypes(ge::DataType& inputDtype, ge::DataType& indicesDtype, uint32_t& inputSize,
+                               uint32_t& indicesSize);
+    ge::graphStatus InitAttributes(const int64_t*& dim, const char*& reduce);
+    ge::graphStatus InitShapes(const int64_t* dim);
+    void AdjustBufferSizes(ge::DataType inputDtype, ge::DataType indicesDtype, uint32_t& inputSize,
+                           uint32_t& indicesSize) const;
+    bool InitSmallTiling(uint32_t coreNum, uint32_t inputSize, uint32_t indicesSize, uint32_t indexDataAlign);
+    void InitTaskSplit(uint32_t coreNum, uint32_t times);
+    void InitUbSplit(uint32_t inputSize, uint32_t indicesSize);
+    void InitStableBucket(uint32_t inputSize, uint32_t indicesSize, uint32_t inputDataAlign, uint32_t indexDataAlign);
     void SetTilingData(ScatterElementsV2TilingData& tiling);
     void LogTilingData() const;
     size_t CalculateWorkspaceSize();
@@ -191,7 +188,6 @@ private:
     uint64_t inputOnePiece = 0;
     uint64_t modeFlag = 0;
     uint64_t includeSelf = 1;
-    uint64_t executionPlan = 0;
     uint64_t useStableBucket = 0;
     uint64_t lastIndicesLoop = 1;
     uint64_t lastIndicesEach = 1;
@@ -203,127 +199,151 @@ private:
     bool isDeterministic = false;
 };
 
-ge::graphStatus ScatterElementsV2Tiling::Init()
+static bool GetInputTypeInfo(ge::DataType dtype, uint32_t& typeKey, uint32_t& typeSize)
+{
+    switch (dtype) {
+        case ge::DT_FLOAT:
+            typeKey = DT_FLOAT32_TYPE;
+            typeSize = SIZE_OF_FP32;
+            return true;
+        case ge::DT_FLOAT16:
+            typeKey = DT_FLOAT16_TYPE;
+            typeSize = SIZE_OF_FP16;
+            return true;
+        case ge::DT_INT32:
+            typeKey = DT_INT32_TYPE;
+            typeSize = SIZE_OF_INT32;
+            return true;
+        case ge::DT_INT16:
+            typeKey = DT_INT16_TYPE;
+            typeSize = SIZE_OF_INT16;
+            return true;
+        case ge::DT_INT64:
+        case ge::DT_DOUBLE:
+            typeKey = dtype == ge::DT_INT64 ? DT_INT64_TYPE : DT_DOUBLE_TYPE;
+            typeSize = SIZE_OF_INT64;
+            return true;
+        case ge::DT_UINT8:
+        case ge::DT_INT8:
+            typeKey = dtype == ge::DT_UINT8 ? DT_UINT8_TYPE : DT_INT8_TYPE;
+            typeSize = SIZE_OF_UINT8;
+            return true;
+        case ge::DT_BF16:
+            typeKey = DT_BF16_TYPE;
+            typeSize = SIZE_OF_BF16;
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool GetIndexTypeInfo(ge::DataType dtype, uint32_t& typeKey, uint32_t& typeSize)
+{
+    if (dtype == ge::DT_INT32) {
+        typeKey = DT_INT32_INDEX_TYPE;
+        typeSize = SIZE_OF_INT32;
+        return true;
+    }
+    if (dtype == ge::DT_INT64) {
+        typeKey = DT_INT64_INDEX_TYPE;
+        typeSize = SIZE_OF_INT64;
+        return true;
+    }
+    return false;
+}
+
+static bool GetReductionMode(const char* reduce, int32_t& reductionMode)
+{
+    const std::pair<const char*, int32_t> modes[] = {{"none", NONE}, {"add", ADD},   {"min", MIN},
+                                                     {"max", MAX},   {"mean", MEAN}, {"mul", MUL}};
+    for (const auto& item : modes) {
+        if (strcmp(reduce, item.first) == 0) {
+            reductionMode = item.second;
+            return true;
+        }
+    }
+    return false;
+}
+
+ge::graphStatus ScatterElementsV2Tiling::InitPlatform(uint32_t& coreNum)
 {
     if (tilingContext == nullptr) {
         OP_LOGE("ScatterElementsV2", "tilingContext is nullptr.");
         return ge::GRAPH_FAILED;
     }
-
     auto compileInfo = tilingContext->GetCompileInfo<ScatterElementsV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
-    uint32_t coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
+    coreNum = static_cast<uint32_t>(compileInfo->totalCoreNum);
     if (coreNum == 0) {
         OP_LOGE(tilingContext, "coreNum must be greater than 0.");
+        return ge::GRAPH_FAILED;
+    }
+    auto attrs = tilingContext->GetAttrs();
+    if (attrs == nullptr || tilingContext->GetInputShape(INPUT_0) == nullptr ||
+        tilingContext->GetInputShape(INPUT_1) == nullptr || tilingContext->GetInputShape(INPUT_2) == nullptr ||
+        tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetInputDesc(INPUT_1) == nullptr ||
+        tilingContext->GetRawTilingData() == nullptr) {
+        OP_LOGE(tilingContext, "tilingContext inputshape or outputshape is nullptr.");
         return ge::GRAPH_FAILED;
     }
     workspaceSize = compileInfo->workspaceSize;
     auto ubSizePlatForm = compileInfo->ubSizePlatForm;
     max_ub = ubSizePlatForm / max_ub * max_ub / BUFFER_NUM;
     OP_LOGD(tilingContext, "ubSizePlatForm: %lu.", ubSizePlatForm);
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto attrs = tilingContext->GetAttrs();
-    if (attrs == nullptr || tilingContext->GetInputShape(INPUT_0) == nullptr ||
-        tilingContext->GetInputShape(INPUT_1) == nullptr || tilingContext->GetInputShape(INPUT_2) == nullptr ||
-        tilingContext->GetInputDesc(INPUT_0) == nullptr || tilingContext->GetRawTilingData() == nullptr) {
-        OP_LOGE(tilingContext, "tilingContext inputshape or outputshape is nullptr.");
-        return ge::GRAPH_FAILED;
-    }
-    auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
-    uint32_t inputSize = 0;
-    if (ge::DT_FLOAT == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_FLOAT32_TYPE;
-        inputSize = SIZE_OF_FP32;
-    } else if (ge::DT_FLOAT16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_FLOAT16_TYPE;
-        inputSize = SIZE_OF_FP16;
-    } else if (ge::DT_INT32 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT32_TYPE;
-        inputSize = SIZE_OF_INT32;
-    } else if (ge::DT_INT16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT16_TYPE;
-        inputSize = SIZE_OF_INT16;
-    } else if (ge::DT_INT64 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT64_TYPE;
-        inputSize = SIZE_OF_INT64;
-    } else if (ge::DT_DOUBLE == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_DOUBLE_TYPE;
-        inputSize = SIZE_OF_INT64;
-    } else if (ge::DT_UINT8 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_UINT8_TYPE;
-        inputSize = SIZE_OF_UINT8;
-    } else if (ge::DT_INT8 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_INT8_TYPE;
-        inputSize = SIZE_OF_INT8;
-    } else if (ge::DT_BF16 == inputDtype) {
-        tilingKey += INPUT_TYPE * DT_BF16_TYPE;
-        inputSize = SIZE_OF_BF16;
-    } else {
+ge::graphStatus ScatterElementsV2Tiling::InitDtypes(ge::DataType& inputDtype, ge::DataType& indicesDtype,
+                                                    uint32_t& inputSize, uint32_t& indicesSize)
+{
+    inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
+    uint32_t inputTypeKey = 0;
+    if (!GetInputTypeInfo(inputDtype, inputTypeKey, inputSize)) {
         OP_LOGE(tilingContext, "var only support float, float16, int32, int16, int64, double, uint8, int8, bf16.");
         return ge::GRAPH_FAILED;
     }
-    uint32_t indicesSize = 0;
-    auto indicesDtype = tilingContext->GetInputDesc(1)->GetDataType();
-    if (ge::DT_INT32 == indicesDtype) {
-        tilingKey += INDIC_TYPE * DT_INT32_INDEX_TYPE;
-        indicesSize = SIZE_OF_INT32;
-    } else if (ge::DT_INT64 == indicesDtype) {
-        tilingKey += INDIC_TYPE * DT_INT64_INDEX_TYPE;
-        indicesSize = SIZE_OF_INT64;
-    } else {
+    indicesDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
+    uint32_t indexTypeKey = 0;
+    if (!GetIndexTypeInfo(indicesDtype, indexTypeKey, indicesSize)) {
         OP_LOGE(tilingContext, "indices only support int64, int32.");
         return ge::GRAPH_FAILED;
     }
+    tilingKey += INPUT_TYPE * inputTypeKey + INDIC_TYPE * indexTypeKey;
+    return ge::GRAPH_SUCCESS;
+}
 
-    uint32_t dataAlign = 32;
-    uint32_t inputDataAlign = dataAlign / inputSize;
-    uint32_t indexDataAlign = dataAlign / indicesSize;
-
-    const int64_t* dim = (attrs->GetAttrPointer<int64_t>(0));
+ge::graphStatus ScatterElementsV2Tiling::InitAttributes(const int64_t*& dim, const char*& reduce)
+{
+    auto attrs = tilingContext->GetAttrs();
+    dim = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, dim);
-    const char* reduce = attrs->GetAttrPointer<char>(1);
+    reduce = attrs->GetAttrPointer<char>(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, reduce);
+    if (!GetReductionMode(reduce, mode)) {
+        OP_LOGE(tilingContext, "scatter_elements_v2 only support none, add, prod, min, max, mean.");
+        return ge::GRAPH_FAILED;
+    }
     isDeterministic = IsArch22DeterministicMode(tilingContext, reduce);
     const bool* includeSelfAttr = attrs->GetAttrPointer<bool>(2);
     includeSelf = includeSelfAttr == nullptr ? 1 : static_cast<uint64_t>(*includeSelfAttr);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterElementsV2Tiling::InitShapes(const int64_t* dim)
+{
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     auto inputDimNum = inputShape.GetDimNum();
-    if (strcmp(reduce, "none") == 0) {
-        mode = NONE;
-    } else if (strcmp(reduce, "add") == 0) {
-        mode = ADD;
-    } else if (strcmp(reduce, "min") == 0) {
-        mode = MIN;
-    } else if (strcmp(reduce, "max") == 0) {
-        mode = MAX;
-    } else if (strcmp(reduce, "mean") == 0) {
-        mode = MEAN;
-    } else if (strcmp(reduce, "mul") == 0) {
-        mode = MUL;
-    } else {
-        OP_LOGE(tilingContext, "scatter_elements_v2 only support none, add, prod, min, max, mean.");
-        return ge::GRAPH_FAILED;
-    }
-
-    if (inputDimNum != indicesShape.GetDimNum() ||
-        inputDimNum != tilingContext->GetInputShape(INPUT_2)->GetStorageShape().GetDimNum()) {
+    if (inputDimNum != indicesShape.GetDimNum() || inputDimNum != updatesShape.GetDimNum()) {
         OP_LOGE(tilingContext, "the dimNum of input must equal the dimNum of indices.");
         return ge::GRAPH_FAILED;
     }
-
-    if (*dim < 0) {
-        realDim = *dim + inputDimNum;
-    } else {
-        realDim = *dim;
-    }
-
+    realDim = *dim < 0 ? *dim + inputDimNum : *dim;
     if (realDim != inputDimNum - 1) {
         OP_LOGE(tilingContext, "scatter_elements_v2 not support dim != -1.");
         return ge::GRAPH_FAILED;
     }
-
     for (uint32_t i = 0; i < inputDimNum; ++i) {
         auto dimInput = inputShape.GetDim(i);
         auto dimIndices = indicesShape.GetDim(i);
@@ -341,146 +361,170 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         indicesCount *= dimIndices;
         updatesCount *= dimUpdates;
     }
-
     if (inputOneTime == 0 || indicesOneTime == 0 || updatesOneTime == 0 || inputCount == 0 || indicesCount == 0 ||
         updatesCount == 0) {
         OP_LOGE(tilingContext, "shape cannot equal 0.");
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    if (ge::DT_INT64 == indicesDtype) {
+void ScatterElementsV2Tiling::AdjustBufferSizes(ge::DataType inputDtype, ge::DataType indicesDtype, uint32_t& inputSize,
+                                                uint32_t& indicesSize) const
+{
+    if (indicesDtype == ge::DT_INT64) {
         indicesSize += SIZE_OF_INT32;
     }
-    if ((strcmp(reduce, "add") == 0 || strcmp(reduce, "mul") == 0 || strcmp(reduce, "min") == 0 ||
-         strcmp(reduce, "max") == 0 || strcmp(reduce, "mean") == 0) &&
-        (ge::DT_FLOAT16 == inputDtype || ge::DT_BF16 == inputDtype)) {
+    if (mode != NONE && (inputDtype == ge::DT_FLOAT16 || inputDtype == ge::DT_BF16)) {
         inputSize += sizeof(float) / BUFFER_NUM;
         indicesSize += sizeof(float) / BUFFER_NUM;
     }
-    if (strcmp(reduce, "add") == 0 || strcmp(reduce, "mul") == 0 || strcmp(reduce, "min") == 0 ||
-        strcmp(reduce, "max") == 0 || strcmp(reduce, "mean") == 0) {
+    if (mode != NONE) {
         inputSize += sizeof(int) / BUFFER_NUM;
     }
+}
 
-    if (isDeterministic && strcmp(reduce, "none") != 0) {
-        OP_LOGD(
-            tilingContext,
-            "ScatterElementsV2 arch22 deterministic reduction enabled, force legacy kernel and single-core schedule.");
-        coreNum = 1;
-    } else if (isDeterministic) {
-        // MaxUnpool2d uses unique indices with reduction=none. Keep the regular split so
-        // large spatial rows can use all available cores without write conflicts.
-        OP_LOGD(tilingContext, "ScatterElementsV2 arch22 deterministic none uses the regular multi-core schedule.");
-    }
-
+bool ScatterElementsV2Tiling::InitSmallTiling(uint32_t coreNum, uint32_t inputSize, uint32_t indicesSize,
+                                              uint32_t indexDataAlign)
+{
     uint32_t times = indicesCount / indicesOneTime;
     uint64_t totalSize = inputSize * (inputOneTime + updatesOneTime) + indicesSize * indicesOneTime;
-    // 小包场景，一次性可以搬入一轮尾轴，按ub上限尽可能的搬多轮，特殊处理走small分支
-    if (totalSize <= max_ub) {
-        modeFlag = SMALL_MODE;
-        max_ub = max_ub / totalSize;
-        if (times < coreNum) {
-            usedCoreNum = times;
-            indicesEach = 1;
-            indicesLoop = 1;
-            indicesLast = 1;
-        } else {
-            oneTime = (times + coreNum - 1) / coreNum;
-            usedCoreNum = (times + oneTime - 1) / oneTime;
-            indicesLoop = (oneTime + max_ub - 1) / max_ub;
-            indicesEach = indicesLoop == 1 ? oneTime : max_ub;
-            indicesLast = oneTime - (indicesLoop - 1) * indicesEach;
-
-            lastOneTime = times - oneTime * (usedCoreNum - 1);
-            lastIndicesLoop = (lastOneTime + max_ub - 1) / max_ub;
-            lastIndicesEach = lastIndicesLoop == 1 ? lastOneTime : max_ub;
-            lastIndicesLast = lastOneTime - (lastIndicesLoop - 1) * lastIndicesEach;
-        }
-        indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
-
-        OP_LOGD(tilingContext, "Tiling inited.");
-        return ge::GRAPH_SUCCESS;
+    if (totalSize > max_ub) {
+        return false;
     }
+    modeFlag = SMALL_MODE;
+    max_ub /= totalSize;
+    if (times < coreNum) {
+        usedCoreNum = times;
+        indicesEach = indicesLoop = indicesLast = 1;
+    } else {
+        oneTime = (times + coreNum - 1) / coreNum;
+        usedCoreNum = (times + oneTime - 1) / oneTime;
+        indicesLoop = (oneTime + max_ub - 1) / max_ub;
+        indicesEach = indicesLoop == 1 ? oneTime : max_ub;
+        indicesLast = oneTime - (indicesLoop - 1) * indicesEach;
+        lastOneTime = times - oneTime * (usedCoreNum - 1);
+        lastIndicesLoop = (lastOneTime + max_ub - 1) / max_ub;
+        lastIndicesEach = lastIndicesLoop == 1 ? lastOneTime : max_ub;
+        lastIndicesLast = lastOneTime - (lastIndicesLoop - 1) * lastIndicesEach;
+    }
+    indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
+    return true;
+}
 
+void ScatterElementsV2Tiling::InitTaskSplit(uint32_t coreNum, uint32_t times)
+{
+    constexpr uint32_t dataAlign = 32;
     inputOnePiece = inputOneTime;
-    if (times < coreNum) {                                          // 一个任务可以分给多个核
-        uint32_t need = (inputOneTime + dataAlign - 1) / dataAlign; // 每个核至少处理32个数，每个任务需要多少个核
-        eachPiece = coreNum / times;                                // 每个任务可用的核数
-        eachPiece = eachPiece > need ? need : eachPiece;
+    if (times < coreNum) {
+        uint32_t need = (inputOneTime + dataAlign - 1) / dataAlign;
+        eachPiece = std::min<uint64_t>(coreNum / times, need);
         eachNum = eachPiece == 1 ? 1 : 0;
         extraTaskCore = 0;
-        inputOnePiece = (inputOneTime + eachPiece - 1) / eachPiece; // 每个核需要处理的数量
-        usedCoreNum = (inputOneTime + inputOnePiece - 1) / inputOnePiece *
-                      times; // 再次根据每个核需要处理的数量重新计算需要的核数
-    } else {                 // 一个任务单独由一个核处理
-        usedCoreNum = coreNum;
-        eachNum = times / coreNum;
-        extraTaskCore = times - eachNum * coreNum;
+        inputOnePiece = (inputOneTime + eachPiece - 1) / eachPiece;
+        usedCoreNum = (inputOneTime + inputOnePiece - 1) / inputOnePiece * times;
+        return;
     }
+    usedCoreNum = coreNum;
+    eachNum = times / coreNum;
+    extraTaskCore = times - eachNum * coreNum;
+}
 
+void ScatterElementsV2Tiling::InitUbSplit(uint32_t inputSize, uint32_t indicesSize)
+{
     uint32_t indicesSum = indicesOneTime * (inputSize + indicesSize);
     uint32_t inputSum = inputOnePiece * inputSize;
-    if (inputSum + indicesSum > static_cast<uint32_t>(max_ub)) {
-        if (indicesSum < static_cast<uint32_t>(max_ub / HALF_UB)) {
-            inputEach = (max_ub - indicesSum) / inputSize;
-            inputEach = inputEach > inputOnePiece ? inputOnePiece : inputEach;
-            inputLoop = (inputOnePiece - 1) / inputEach + 1;
-            inputLast = inputOnePiece - inputEach * (inputLoop - 1);
-
-            indicesLoop = 1;
-            indicesEach = indicesLast = indicesOneTime;
-        } else if (inputSum < static_cast<uint32_t>(max_ub / HALF_UB)) {
-            indicesEach = (max_ub - inputSum) / (inputSize + indicesSize);
-            indicesEach = indicesEach > indicesOneTime ? indicesOneTime : indicesEach;
-            indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
-            indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
-
-            inputLoop = 1;
-            inputEach = inputLast = inputOnePiece;
-        } else {
-            inputEach = max_ub / (HALF_UB * inputSize);
-            inputEach = inputEach > inputOnePiece ? inputOnePiece : inputEach;
-            inputLoop = (inputOnePiece - 1) / inputEach + 1;
-            inputLast = inputOnePiece - inputEach * (inputLoop - 1);
-
-            indicesEach = max_ub / (HALF_UB * (inputSize + indicesSize));
-            indicesEach = indicesEach > indicesOneTime ? indicesOneTime : indicesEach;
-            indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
-            indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
-        }
-    } else {
+    if (inputSum + indicesSum <= static_cast<uint32_t>(max_ub)) {
         inputLoop = indicesLoop = 1;
         inputEach = inputLast = inputOnePiece;
         indicesEach = indicesLast = indicesOneTime;
+        return;
     }
+    if (indicesSum < static_cast<uint32_t>(max_ub / HALF_UB)) {
+        inputEach = std::min<uint64_t>((max_ub - indicesSum) / inputSize, inputOnePiece);
+        inputLoop = (inputOnePiece - 1) / inputEach + 1;
+        inputLast = inputOnePiece - inputEach * (inputLoop - 1);
+        indicesLoop = 1;
+        indicesEach = indicesLast = indicesOneTime;
+        return;
+    }
+    if (inputSum < static_cast<uint32_t>(max_ub / HALF_UB)) {
+        indicesEach = std::min<uint64_t>((max_ub - inputSum) / (inputSize + indicesSize), indicesOneTime);
+        indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
+        indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
+        inputLoop = 1;
+        inputEach = inputLast = inputOnePiece;
+        return;
+    }
+    inputEach = std::min<uint64_t>(max_ub / (HALF_UB * inputSize), inputOnePiece);
+    inputLoop = (inputOnePiece - 1) / inputEach + 1;
+    inputLast = inputOnePiece - inputEach * (inputLoop - 1);
+    indicesEach = std::min<uint64_t>(max_ub / (HALF_UB * (inputSize + indicesSize)), indicesOneTime);
+    indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
+    indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
+}
 
+void ScatterElementsV2Tiling::InitStableBucket(uint32_t inputSize, uint32_t indicesSize, uint32_t inputDataAlign,
+                                               uint32_t indexDataAlign)
+{
+    if (mode != NONE || inputLoop < STABLE_BUCKET_MIN_INPUT_LOOPS || inputLoop > STABLE_BUCKET_MAX_INPUT_LOOPS) {
+        return;
+    }
+    const uint64_t bucketMetaBytes = inputLoop * 2 * SIZE_OF_INT32;
+    const uint64_t fixedBytes = inputAlign * inputSize + bucketMetaBytes;
+    const uint64_t bytesPerIndex = inputSize + indicesSize + SIZE_OF_INT32;
+    if (fixedBytes >= max_ub) {
+        return;
+    }
+    uint64_t bucketIndicesEach = std::min<uint64_t>((max_ub - fixedBytes) / bytesPerIndex, indicesOneTime);
+    bucketIndicesEach = bucketIndicesEach / indexDataAlign * indexDataAlign;
+    if (bucketIndicesEach < STABLE_BUCKET_MIN_INDICES) {
+        return;
+    }
+    indicesEach = bucketIndicesEach;
+    indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
+    indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
+    indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
+    updatesAlign = ((indicesEach - 1) / inputDataAlign + 1) * inputDataAlign;
+    useStableBucket = 1;
+}
+
+ge::graphStatus ScatterElementsV2Tiling::Init()
+{
+    uint32_t coreNum = 0;
+    if (InitPlatform(coreNum) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    ge::DataType inputDtype;
+    ge::DataType indicesDtype;
+    uint32_t inputSize = 0;
+    uint32_t indicesSize = 0;
+    if (InitDtypes(inputDtype, indicesDtype, inputSize, indicesSize) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t* dim = nullptr;
+    const char* reduce = nullptr;
+    if (InitAttributes(dim, reduce) != ge::GRAPH_SUCCESS || InitShapes(dim) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    constexpr uint32_t dataAlign = 32;
+    uint32_t inputDataAlign = dataAlign / inputSize;
+    uint32_t indexDataAlign = dataAlign / indicesSize;
+    AdjustBufferSizes(inputDtype, indicesDtype, inputSize, indicesSize);
+    if (isDeterministic && mode != NONE) {
+        OP_LOGD(tilingContext, "ScatterElementsV2 arch22 deterministic reduction uses a single core.");
+        coreNum = 1;
+    }
+    if (InitSmallTiling(coreNum, inputSize, indicesSize, indexDataAlign)) {
+        OP_LOGD(tilingContext, "Tiling inited.");
+        return ge::GRAPH_SUCCESS;
+    }
+    InitTaskSplit(coreNum, indicesCount / indicesOneTime);
+    InitUbSplit(inputSize, indicesSize);
     inputAlign = ((inputEach - 1) / inputDataAlign + 1) * inputDataAlign;
     indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
     updatesAlign = ((indicesEach - 1) / inputDataAlign + 1) * inputDataAlign;
-
-    if (mode == NONE && modeFlag != SMALL_MODE && inputLoop >= STABLE_BUCKET_MIN_INPUT_LOOPS &&
-        inputLoop <= STABLE_BUCKET_MAX_INPUT_LOOPS) {
-        const uint64_t bucketMetaBytes = inputLoop * 2 * SIZE_OF_INT32;
-        const uint64_t fixedBytes = inputAlign * inputSize + bucketMetaBytes;
-        // updatesLocal, index storage (including the int64-to-int32 cast
-        // buffer when needed), and one bucket position are resident for one
-        // index element.
-        const uint64_t bytesPerIndex = inputSize + indicesSize + SIZE_OF_INT32;
-        if (fixedBytes < max_ub) {
-            uint64_t bucketIndicesEach = (max_ub - fixedBytes) / bytesPerIndex;
-            bucketIndicesEach = bucketIndicesEach > indicesOneTime ? indicesOneTime : bucketIndicesEach;
-            bucketIndicesEach = bucketIndicesEach / indexDataAlign * indexDataAlign;
-            if (bucketIndicesEach >= STABLE_BUCKET_MIN_INDICES) {
-                indicesEach = bucketIndicesEach;
-                indicesLoop = (indicesOneTime - 1) / indicesEach + 1;
-                indicesLast = indicesOneTime - indicesEach * (indicesLoop - 1);
-                indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
-                updatesAlign = ((indicesEach - 1) / inputDataAlign + 1) * inputDataAlign;
-                useStableBucket = 1;
-            }
-        }
-    }
-
+    InitStableBucket(inputSize, indicesSize, inputDataAlign, indexDataAlign);
     OP_LOGD(tilingContext, "Tiling inited.");
     return ge::GRAPH_SUCCESS;
 }
@@ -741,8 +785,6 @@ void ScatterElementsV2Tiling::SetTilingData(ScatterElementsV2TilingData& tiling)
     tiling.set_indicesDim1(indicesDim1);
     tiling.set_updatesDim0(updatesDim0);
     tiling.set_updatesDim1(updatesDim1);
-    // M carries the execution plan selected for the cache kernel.
-    tiling.set_M(executionPlan);
 }
 
 void ScatterElementsV2Tiling::LogTilingData() const
@@ -807,13 +849,6 @@ size_t ScatterElementsV2Tiling::CalculateWorkspaceSize()
 
         // 正向，x indices, updates + 反向x
         libApiworkspaceSize += VAR_LIMIT * VAR_LIMIT * sizeof(uint32_t) * SIZE_OF_FP32;
-    }
-    if (executionPlan != 0) {
-        const uint64_t sourceChunks = 4;
-        const uint64_t destinationIntervals = executionPlan == WORKSPACE_GATHER_FOUR_BY_ONE ? 1 : 2;
-        const uint64_t intervalWidth = (xDim1 + destinationIntervals - 1) / destinationIntervals;
-        const uint64_t intervalStride = (intervalWidth + 7) / 8 * 8;
-        libApiworkspaceSize += xDim0 * destinationIntervals * sourceChunks * intervalStride * sizeof(int32_t);
     }
     return libApiworkspaceSize;
 }
@@ -985,41 +1020,13 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
     // introducing a cross-core duplicate-index race.
     constexpr uint64_t kMinBucketElements = 256;
     constexpr uint64_t kMaxBucketsPerRow = 4;
-    constexpr uint64_t kWorkspaceSourceChunks = 4;
-    constexpr uint64_t kWorkspaceDestinationIntervals = 2;
-    constexpr uint64_t kWorkspaceMinOutputWidth = 512;
-    constexpr uint64_t kWorkspaceMaxOutputWidth = 8192;
-    constexpr uint64_t kWorkspaceMinSourceWidth = 64;
     const auto inputDtype = tilingContext->GetInputDesc(INPUT_0)->GetDataType();
-    const auto indicesDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     const bool nativeOutputType = inputDtype != ge::DT_BOOL && inputDtype != ge::DT_INT8 && inputDtype != ge::DT_UINT8;
-    const bool workspaceGatherType = inputDtype == ge::DT_FLOAT16 || inputDtype == ge::DT_BF16;
-    const bool workspacePlanCandidate = mode == NONE && includeSelf == 0 && updatesIsScalar == 0 &&
-                                        indicesDtype == ge::DT_INT32 && workspaceGatherType &&
-                                        indicesDim1 == updatesDim1 && indicesDim1 >= kWorkspaceMinSourceWidth &&
-                                        indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH &&
-                                        xDim1 >= kWorkspaceMinOutputWidth && xDim1 <= kWorkspaceMaxOutputWidth &&
-                                        indicesDim1 * 2 <= xDim1 && xDim0 != 0 &&
-                                        xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals <=
-                                            ascendcPlatform.GetCoreNumAiv();
-    if (workspacePlanCandidate) {
-        // For short source rows, one owner per row avoids replaying every
-        // source chunk for each destination interval. The owner still merges
-        // four position tables with vector Max, preserving ordered overwrite
-        // semantics. Wider source rows retain two destination owners so their
-        // output gather work remains parallel.
-        const bool useSingleOwner = indicesDim1 <= WORKSPACE_SINGLE_OWNER_MAX_SOURCE_WIDTH &&
-                                    xDim1 >= WORKSPACE_SINGLE_OWNER_MIN_OUTPUT_WIDTH &&
-                                    xDim0 * kWorkspaceSourceChunks <= ascendcPlatform.GetCoreNumAiv();
-        executionPlan = useSingleOwner ? WORKSPACE_GATHER_FOUR_BY_ONE : WORKSPACE_GATHER_FOUR_BY_TWO;
-        usedCoreNum = useSingleOwner ? xDim0 * kWorkspaceSourceChunks :
-                                       xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals;
-    }
     const bool outputBucketCandidate = mode == NONE && includeSelf == 0 && updatesIsScalar == 0 &&
                                        indicesDim1 == updatesDim1 && indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH &&
                                        xDim1 >= 2 * kMinBucketElements && nativeOutputType &&
                                        indicesDim1 * kMaxBucketsPerRow <= xDim1;
-    if (executionPlan == 0 && outputBucketCandidate && xDim0 != 0) {
+    if (outputBucketCandidate && xDim0 != 0) {
         uint64_t bucketCount = (xDim1 + kMinBucketElements - 1) / kMinBucketElements;
         bucketCount = std::min<uint64_t>(bucketCount, kMaxBucketsPerRow);
         bucketCount = std::min<uint64_t>(bucketCount, ascendcPlatform.GetCoreNumAiv() / xDim0);

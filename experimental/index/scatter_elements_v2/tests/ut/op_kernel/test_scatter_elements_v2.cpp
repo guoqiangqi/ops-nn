@@ -60,16 +60,17 @@ TEST_F(scatter_elements_v2_test, test_case_fp32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 32;
 
-    kernel_ut::SetupTestEnvironment("index/scatter_elements_v2/tests/ut/op_kernel/scatter_elements_v2_data",
-                                    "scatter_elements_v2_data");
-    kernel_ut::RunGenData("./scatter_elements_v2_data", {"float32"});
-    kernel_ut::RunGenTiling("./scatter_elements_v2_data", {});
+    kernel_ut::SetupTestEnvironment(
+        "experimental/index/scatter_elements_v2/tests/ut/op_kernel/scatter_elements_v2_data",
+        "scatter_elements_v2_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./scatter_elements_v2_data", {"float32"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./scatter_elements_v2_data", {}));
 
     string path = kernel_ut::GetTestWorkDir();
-    ReadFile(path + "/scatter_elements_v2_data/var.bin", var_size, var, var_size);
-    ReadFile(path + "/scatter_elements_v2_data/indices.bin", indices_size, indices, indices_size);
-    ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size);
-    ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size);
+    ASSERT_TRUE(ReadFile(path + "/scatter_elements_v2_data/var.bin", var_size, var, var_size));
+    ASSERT_TRUE(ReadFile(path + "/scatter_elements_v2_data/indices.bin", indices_size, indices, indices_size));
+    ASSERT_TRUE(ReadFile(path + "/scatter_elements_v2_data/src.bin", src_size, src, src_size));
+    ASSERT_TRUE(ReadFile(path + "/scatter_elements_v2_data/tiling.bin", tiling_data_size, tiling, tiling_data_size));
 
     ScatterElementsV2TilingData* tilingDatafromBin = reinterpret_cast<ScatterElementsV2TilingData*>(tiling);
 
