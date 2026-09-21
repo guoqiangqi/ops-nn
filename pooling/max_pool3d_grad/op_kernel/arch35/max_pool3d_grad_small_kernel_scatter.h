@@ -27,7 +27,8 @@
 using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 1024; // 4×dataCount(VReg/4)×4B=1024B,impl_scatter 四个 StoreAlign pattern 为实际最大用量;与 tiling UB_RESERVED_SIZE 同值
+constexpr uint32_t HELP_BUFFER = 1024; // 4×dataCount(VReg/4)×4B=1024B,impl_scatter 四个 StoreAlign pattern
+                                       // 为实际最大用量;与 tiling UB_RESERVED_SIZE 同值
 
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
@@ -95,7 +96,8 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Re
         AscendC::Reg::RegTensor<T1> gradRegT1;
         AscendC::Reg::RegTensor<uint16_t> parallelRegGradU16;
         AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegGradU16, (AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad, allMaskU32);
+        AscendC::Reg::Cast<uint16_t, uint32_t, castTraitU32U16>(
+            parallelRegGradU16, (AscendC::Reg::RegTensor<uint32_t>&)parallelRegGrad, allMaskU32);
         AscendC::Reg::Pack(parallelRegGradU16, (AscendC::Reg::RegTensor<int32_t>&)parallelRegGradU16);
         AscendC::Reg::DataCopyGather(gradRegT1, gradAddr, parallelRegGradU16, pregT1);
         AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)gradRegT1,
@@ -121,8 +123,7 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Re
                                           Reg::RegTensor<int32_t>& parallelRegGrad, Reg::MaskReg& pregT1,
                                           Reg::MaskReg& pregT2)
 {
-    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr,
-                               (Reg::RegTensor<uint32_t>&)parallelRegIndex,
+    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, (Reg::RegTensor<uint32_t>&)parallelRegIndex,
                                (Reg::RegTensor<uint32_t>&)parallelRegGrad, pregT1, pregT2);
 }
 
@@ -566,8 +567,8 @@ __aicore__ inline void Gen4DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t ro
 
 // 2 段: (空间组, C)。groupStride 为组间步长(元素), 例如 W 批 = wProBatchSize * cStride
 template <typename T>
-__aicore__ inline void GenInitial2DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int32_t groupStride,
-                                                int32_t cOutputActual, const DivMagic& divC)
+__aicore__ inline void GenInitial2DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int32_t groupStride, int32_t cOutputActual,
+                                                const DivMagic& divC)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> groupReg;
@@ -583,9 +584,8 @@ __aicore__ inline void GenInitial2DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int
 // 3 段: (高位组, 低位组, C)。低位组含 lowGroupCount 个组, 组步长 lowGroupStride
 template <typename T>
 __aicore__ inline void GenInitial3DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int32_t highGroupStride,
-                                                int32_t lowGroupStride, int32_t lowGroupCount,
-                                                int32_t cOutputActual, const DivMagic& divLC,
-                                                const DivMagic& divC)
+                                                int32_t lowGroupStride, int32_t lowGroupCount, int32_t cOutputActual,
+                                                const DivMagic& divLC, const DivMagic& divC)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> highReg;
@@ -607,10 +607,9 @@ __aicore__ inline void GenInitial3DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int
 
 // 4 段: (D组, H组, W组, C)。W 组数 wGroupCount, H 组数 hGroupCount
 template <typename T>
-__aicore__ inline void GenInitial4DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int32_t dGroupStride,
-                                                int32_t hGroupStride, int32_t wGroupStride, int32_t wGroupCount,
-                                                int32_t hGroupCount, int32_t cOutputActual,
-                                                const DivMagic& divHWC, const DivMagic& divWC,
+__aicore__ inline void GenInitial4DIndicesNdhwc(Reg::RegTensor<T>& indexReg, int32_t dGroupStride, int32_t hGroupStride,
+                                                int32_t wGroupStride, int32_t wGroupCount, int32_t hGroupCount,
+                                                int32_t cOutputActual, const DivMagic& divHWC, const DivMagic& divWC,
                                                 const DivMagic& divC)
 {
     AscendC::Reg::Arange(indexReg, 0);
@@ -643,9 +642,8 @@ __aicore__ inline void IndexConvNdhwcFastDiv(Reg::RegTensor<int32_t>& argmaxReg,
                                              Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW,
                                              Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
                                              int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput,
-                                             int32_t hwOutput, int32_t wInput, int32_t hwInput,
-                                             int32_t baseOffset, int32_t cOutputAligned,
-                                             Reg::RegTensor<int32_t>& cIncReg)
+                                             int32_t hwOutput, int32_t wInput, int32_t hwInput, int32_t baseOffset,
+                                             int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg)
 {
     // NDHWC: argmax 为 (d, h, w) 空间展平索引, C 由 cIncReg 提供
     // 解码用全量维度 (wInput/hwInput, argmax = d*hIn*wIn + h*wIn + w);
@@ -689,9 +687,9 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
     Reg::RegTensor<int32_t>& parallelRegIndex, Reg::RegTensor<int32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
     Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
     int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
-    int32_t baseOffset, int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg,
-    Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
-    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
+    int32_t baseOffset, int32_t cOutputAligned, Reg::RegTensor<int32_t>& cIncReg, Reg::RegTensor<int32_t>& dLowerReg,
+    Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& dUpperReg,
+    Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     // 参考 DoSingleNCNchwFastDiv, 差异: 调用 IndexConvNdhwcFastDiv 处理 NDHWC 布局
     AscendC::Reg::RegTensor<computeType> gradReg;
@@ -708,7 +706,8 @@ __aicore__ inline void DoSingleNCNdhwcFastDiv(
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
                                pregT2);
     IndexConvNdhwcFastDiv<0>(argmaxReg, dTmpReg, hTmpReg, wTmpReg, magicHWReg, shiftHW, magicWReg, shiftW,
-                             dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cIncReg);
+                             dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
+                             cOutputAligned, cIncReg);
     if constexpr (std::is_same<T2, int32_t>::value) {
         if constexpr (IS_CHECK_RANGE == 1) {
             FilterMask3D(pregT2, dTmpReg, hTmpReg, wTmpReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
@@ -733,9 +732,9 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
     int32_t dhOutputActual, int32_t wOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
     int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, const DivMagic& divC,
-    Reg::RegTensor<int32_t>& cIncReg,
-    Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
-    Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
+    Reg::RegTensor<int32_t>& cIncReg, Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg,
+    Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg,
+    Reg::RegTensor<int32_t>& wUpperReg)
 {
     // 参考 DoMulNCNcdhwFastDiv, 差异: NDHWC 的 C 是最内层, 需对 cIncReg 取模 cOutputActual
     // 注意: VEC 域内禁止除法/64 位运算, divC 必须在 __VEC_SCOPE__ 外用 PrecomputeDiv 算好传入
@@ -760,7 +759,8 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     Reg::Sub(cIncModReg, cIncReg, cIncModReg, allMask);
 
     IndexConvNdhwcFastDiv<1>(argmaxReg, dTmpReg, hTmpReg, wTmpReg, magicHWReg, shiftHW, magicWReg, shiftW,
-                             dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cIncModReg);
+                             dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
+                             cOutputAligned, cIncModReg);
 
     if constexpr (std::is_same<T2, int32_t>::value) {
         if constexpr (IS_CHECK_RANGE == 1) {

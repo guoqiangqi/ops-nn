@@ -96,19 +96,18 @@ public:
 
     // 大 kernel 正向方法
     __aicore__ inline void ForwardBigKernel(__ubuf__ TYPE_ORIG_X* inputAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx,
-                                           int64_t& curKD, int64_t& curKH, int64_t& curKW,
-                                           int64_t& curInOffset, int64_t& curOriginIndex);
-    __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW,
-                                                 int64_t curInOffset, int64_t curOriginIndex,
-                                                 int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr);
-    __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW,
-                                               int64_t curInOffset, int64_t curOriginIndex,
-                                               int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr);
-    template <bool MERGE, bool SPLITKW>
-    __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW,
+    __aicore__ inline void CalcKernelSize(int64_t highIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx, int64_t& curKD,
+                                          int64_t& curKH, int64_t& curKW, int64_t& curInOffset,
+                                          int64_t& curOriginIndex);
+    __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
                                                 int64_t curOriginIndex, int64_t bufferOffset,
                                                 __ubuf__ TYPE_ORIG_X* inputAddr);
+    __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
+                                              int64_t curOriginIndex, int64_t bufferOffset,
+                                              __ubuf__ TYPE_ORIG_X* inputAddr);
+    template <bool MERGE, bool SPLITKW>
+    __aicore__ inline void ComputeSingleArgmax(int64_t dataCount, int64_t curKW, int64_t curOriginIndex,
+                                               int64_t bufferOffset, __ubuf__ TYPE_ORIG_X* inputAddr);
 
     TPipe& pipe_;
     const Pool3DGradNCDHWTilingData& tilingData_;
@@ -281,15 +280,15 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     if (IS_PAD) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
-    
+
     // TBufPool alias: forward/backward 分时复用同一块 UB
     int64_t forwardSize = tilingData_.inputBufferSize * BUFFER_NUM;
     int64_t backwardSize = gradBufferSize_ * BUFFER_NUM + outputBufferSize_ * BUFFER_NUM;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-    
+
     pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_));
     pipe_.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_), forwardBufPool_);
-    
+
     // 大 kernel 专属变量
     isBigKernel_ = tilingData_.isBigKernel;
     if (isBigKernel_) {
@@ -663,14 +662,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
             backwardBufPool_.Reset();
             continue;
         }
-        
+
         if (isBigKernel_) {
             // === 大 kernel 正向：逐位置 MaxPool + argmax ===
             LocalTensor<TYPE_ORIG_X> inputLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
             __ubuf__ TYPE_ORIG_X* inputAddr = (__ubuf__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
-            __ubuf__ TYPE_ARGMAX* argmaxAddr = 
-                (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
-            
+            __ubuf__ TYPE_ARGMAX* argmaxAddr = (__ubuf__ TYPE_ARGMAX*)argmaxBuff_.Get<TYPE_ARGMAX>().GetPhyAddr();
+
             ForwardBigKernel(inputAddr, argmaxAddr);
             inputQue_.FreeTensor(inputLocal);
         } else {
@@ -680,7 +678,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
             ForwardCompute();
             forwardBufPool_.Reset();
         }
-        
+
         // === Backward: grad → Scatter → output ===
         InitBackwardStageBuffers();
         CopyInBackward();

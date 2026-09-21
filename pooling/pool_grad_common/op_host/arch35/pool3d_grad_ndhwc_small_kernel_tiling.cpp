@@ -24,7 +24,7 @@ static constexpr int64_t CACHE_LINE_SIZE = 128;
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
 void Pool3DGradNDHWCSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context, int64_t ubSize,
-                                                                 int64_t coreNum)
+                                                                int64_t coreNum)
 {
     baseData.vRegSize = Ops::Base::GetVRegSize(context);
     baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context);
@@ -41,8 +41,8 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.moveDataNumCacheLine = CACHE_LINE_SIZE / baseData.inputBytes;
 
     baseData.isPad = 0;
-    if (inputData->dPad != 0 || inputData->hPad != 0 || inputData->wPad != 0 ||
-        inputData->dPadBack != 0 || inputData->hPadBack != 0 || inputData->wPadBack != 0) {
+    if (inputData->dPad != 0 || inputData->hPad != 0 || inputData->wPad != 0 || inputData->dPadBack != 0 ||
+        inputData->hPadBack != 0 || inputData->wPadBack != 0) {
         baseData.isPad = 1;
     }
 
@@ -202,8 +202,8 @@ bool Pool3DGradNDHWCSmallKernelCommonTiling::TrySplitAlignC()
     splitData.hOutputInner = inputData->hStride;
     splitData.wOutputInner = inputData->wStride;
 
-    int64_t tmpCAligned = (inputData->cX < baseData.moveDataNumCacheLine) ?
-                           inputData->cX : baseData.moveDataNumCacheLine;
+    int64_t tmpCAligned = (inputData->cX < baseData.moveDataNumCacheLine) ? inputData->cX :
+                                                                            baseData.moveDataNumCacheLine;
     splitData.cOutputInner = tmpCAligned;
     if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
         int64_t left = 1;
@@ -220,7 +220,6 @@ bool Pool3DGradNDHWCSmallKernelCommonTiling::TrySplitAlignC()
             }
         }
         splitData.cOutputInner = bestSplit * baseData.moveDataNumCacheLine;
-        // 封顶 proDataNumInOneBeat，保证 kernel gather 路径 wFactor >= 1
         if (splitData.cOutputInner > baseData.proDataNumInOneBeat) {
             splitData.cOutputInner = baseData.proDataNumInOneBeat;
         }
@@ -252,8 +251,8 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::SplitUnalignDHWC()
         splitData.dOutputInner = inputData->dStride;
         splitData.hOutputInner = inputData->hStride;
         splitData.wOutputInner = inputData->wStride;
-        int64_t tmpCAligned = (inputData->cX < baseData.moveDataNumCacheLine) ?
-                               inputData->cX : baseData.moveDataNumCacheLine;
+        int64_t tmpCAligned = (inputData->cX < baseData.moveDataNumCacheLine) ? inputData->cX :
+                                                                                baseData.moveDataNumCacheLine;
         splitData.cOutputInner = tmpCAligned;
     } else {
         splitData.dOutputInner = inputData->dX;
@@ -351,9 +350,8 @@ void Pool3DGradNDHWCSmallKernelCommonTiling::DoUBTiling()
 
 void Pool3DGradNDHWCSmallKernelCommonTiling::DoBlockTiling()
 {
-    splitData.totalBaseBlockNum = splitData.nOutputOuter * splitData.cOutputOuter *
-                                  splitData.dOutputOuter * splitData.hOutputOuter *
-                                  splitData.wOutputOuter;
+    splitData.totalBaseBlockNum = splitData.nOutputOuter * splitData.cOutputOuter * splitData.dOutputOuter *
+                                  splitData.hOutputOuter * splitData.wOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
     splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
     splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
@@ -379,4 +377,4 @@ Pool3DGradNDHWCSplitInfo& Pool3DGradNDHWCSmallKernelCommonTiling::GetSplitData()
 
 Pool3DGradNDHWCBaseInfo& Pool3DGradNDHWCSmallKernelCommonTiling::GetBaseData() { return baseData; }
 
-}
+} // namespace optiling

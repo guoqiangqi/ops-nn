@@ -78,13 +78,9 @@ struct Pool3DGradNDHWCSplitInfo {
     int64_t gradBufferSize{0};
     int64_t argmaxBufferSize{0};
     int64_t totalBufferSize{0};
-    // 联调合一版: 大 kernel 分发标记——BigKernelTiling(优先级1)置1,
-    // NDHWCSmallKernelTiling(优先级2)兜底置0, SetTilingData 仅拷贝不重算
     int64_t isBigKernel{0};
 };
 
-// NDHWC 大 kernel BackwardBase 的 helpBuf_ 常驻尺寸（
-// tiling 预算须含, 与 kernel 侧 HELP_BUFFER 一致）
 constexpr int64_t NDHWC_BIG_HELP_BUF_SIZE = 5120;
 
 class Pool3DGradNDHWCSmallKernelCommonTiling {
@@ -119,6 +115,6 @@ protected:
     Pool3DGradNCDHWInputInfo* inputData;
 };
 
-}
+} // namespace optiling
 
 #endif

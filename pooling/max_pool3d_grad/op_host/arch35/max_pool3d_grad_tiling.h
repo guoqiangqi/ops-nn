@@ -67,7 +67,8 @@ protected:
 class MaxPool3DGradNCDHWTilingHelper : public Pool3DGradNCDHWSmallKernelCommonTiling {
 public:
     MaxPool3DGradNCDHWTilingHelper(Pool3DGradNCDHWInputInfo* input)
-        : Pool3DGradNCDHWSmallKernelCommonTiling(input), inputData(input) {}
+        : Pool3DGradNCDHWSmallKernelCommonTiling(input), inputData(input)
+    {}
 
     ~MaxPool3DGradNCDHWTilingHelper() override = default;
 
@@ -100,12 +101,15 @@ private:
 class MaxPool3DGradNDHWCTilingImpl : public Pool3DGradNDHWCSmallKernelCommonTiling {
 public:
     MaxPool3DGradNDHWCTilingImpl(Pool3DGradNCDHWInputInfo* input)
-        : Pool3DGradNDHWCSmallKernelCommonTiling(input), inputData(input) {}
+        : Pool3DGradNDHWCSmallKernelCommonTiling(input), inputData(input)
+    {}
     ~MaxPool3DGradNDHWCTilingImpl() override = default;
     void DoBufferCalculate();
     void SetTilingData(gert::TilingContext* context) override;
+
 protected:
     bool IsMeetUBSize() override;
+
 private:
     Pool3DGradNCDHWInputInfo* inputData;
 };
@@ -122,7 +126,7 @@ private:
     MaxPool3DGradNDHWCTilingImpl* ndhwcBase;
     Pool3DGradNDHWCTilingData* ndhwcTilingData_ = context_->GetTilingData<Pool3DGradNDHWCTilingData>();
     int64_t isCheckRange_ = 0;
-    
+
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;

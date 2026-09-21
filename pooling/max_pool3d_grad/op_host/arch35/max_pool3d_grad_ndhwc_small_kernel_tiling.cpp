@@ -30,32 +30,23 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
 
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
 
-    // 本 impl 服务小 kernel 模板（isBigKernel 恒 0，kernel 正向恒为整 tile 加载）：
-    // inputBufferSize 必须按整 tile 期望口径，禁止大 kernel 的单窗口公式，
-    // 否则 kv>=128 且非大C 的形状（大 kernel 模板拒绝后兜底到此）buffer 算小，
-    // kernel 正向加载整 tile 时 UB 越界。
-    // inputBufferSize：期望（unclamped）口径，上界 (N + (k-1)*dil*2)，覆盖重算数 N' 的 (N'-1)*s + effK
-    // （镜像 NCDHW max_pool3d_grad_small_kernel_tiling.cpp 同款公式）
     int64_t dInExpect = splitData.dOutputInner +
                         (inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation * DOUBLE_BUFFER;
     int64_t hInExpect = splitData.hOutputInner +
                         (inputData->hKernel - KERNEL_OFFSET) * inputData->hDilation * DOUBLE_BUFFER;
     int64_t wInExpect = splitData.wOutputInner +
                         (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation * DOUBLE_BUFFER;
-    splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect *
-                                wInExpect * cAligned * baseData.inputBytes;
-    // grad 按重算区间加载：[n][d'][h'][w'][cAligned]
-    splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner *
-                               wInputInner * cAligned * baseData.inputBytes;
-    splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner *
-                                 splitData.hOutputInner * splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-    // argmax dense [n][d'][h'][w'][C]，重算数口径
-    splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner *
-                                 hInputInner * wInputInner * baseData.indexBytes;
+    splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect * wInExpect * cAligned *
+                                baseData.inputBytes;
+    splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
+                               baseData.inputBytes;
+    splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
+                                 splitData.wOutputInner * cAligned * FLOAT32_SIZE;
+    splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner * hInputInner *
+                                 wInputInner * baseData.indexBytes;
 
     int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
-    int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER +
-                           splitData.outputBufferSize * DOUBLE_BUFFER;
+    int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
     int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
     splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
 
@@ -68,7 +59,6 @@ bool MaxPool3DGradNDHWCTilingImpl::IsMeetUBSize()
 {
     DoBufferCalculate();
     if (baseData.inputBytes == FLOAT16_SIZE) {
-        // fp16 gather 索引 uint16：input（正向 gather）与 grad（反向 scatter）均不得超 65535 元素
         return splitData.totalBufferSize <= baseData.availableUb &&
                splitData.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes &&
                splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
@@ -79,7 +69,7 @@ bool MaxPool3DGradNDHWCTilingImpl::IsMeetUBSize()
 void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
 {
     Pool3DGradNDHWCTilingData* tilingData = context->GetTilingData<Pool3DGradNDHWCTilingData>();
-    
+
     tilingData->base.dArgmax = inputData->dGrad;
     tilingData->base.hArgmax = inputData->hGrad;
     tilingData->base.wArgmax = inputData->wGrad;
@@ -101,7 +91,7 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->base.dilationD = inputData->dDilation;
     tilingData->base.dilationH = inputData->hDilation;
     tilingData->base.dilationW = inputData->wDilation;
-    
+
     tilingData->base.highAxisInner = splitData.nOutputInner;
     tilingData->base.highAxisTail = splitData.nOutputTail;
     tilingData->base.highAxisOuter = splitData.nOutputOuter;
@@ -124,14 +114,12 @@ void MaxPool3DGradNDHWCTilingImpl::SetTilingData(gert::TilingContext* context)
     tilingData->base.dProBatchSize = baseData.dProBatchSize;
     tilingData->base.hProBatchSize = baseData.hProBatchSize;
     tilingData->base.wProBatchSize = baseData.wProBatchSize;
-    
+
     tilingData->cDim = inputData->cX;
     tilingData->cOutputInner = splitData.cOutputInner;
     tilingData->cOutputTail = splitData.cOutputTail;
     tilingData->cOutputOuter = splitData.cOutputOuter;
     tilingData->isBigKernel = splitData.isBigKernel;
-    // 联调合一版: isBigKernel 由各 tiling 模板写入 splitData（大kernel=1/兜底=0）,
-    // 此处仅拷贝 —— 不再按 kv/C 重算（C-tile 形状会被误判成 small）
 }
 
 bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
@@ -140,42 +128,41 @@ bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
         OP_LOGW("IsCapable", "inputFormat invalid, expected NDHWC");
         return false;
     }
-    
+
     if (inputData.dDilation != 1 || inputData.hDilation != 1 || inputData.wDilation != 1) {
-        OP_LOGI("IsCapable", "dilation not supported: d=%ld, h=%ld, w=%ld", 
-                inputData.dDilation, inputData.hDilation, inputData.wDilation);
+        OP_LOGI("IsCapable", "dilation not supported: d=%ld, h=%ld, w=%ld", inputData.dDilation, inputData.hDilation,
+                inputData.wDilation);
         return false;
     }
-    
+
     int64_t inputDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     if (inputDataCount > MAX_INT32) {
         OP_LOGI("IsCapable", "inputDataCount:%ld exceeds int32, fast div not supported", inputDataCount);
         return false;
     }
-    
+
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
     if (kv >= KSIZE_THRESHOLD) {
         OP_LOGI("IsCapable", "ksize too large: %ld", kv);
         return false;
     }
-    
+
     ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
-    
-    int64_t batchSize = ndhwcBase->GetBaseData().dProBatchSize * 
-                        ndhwcBase->GetBaseData().hProBatchSize * 
+
+    int64_t batchSize = ndhwcBase->GetBaseData().dProBatchSize * ndhwcBase->GetBaseData().hProBatchSize *
                         ndhwcBase->GetBaseData().wProBatchSize;
     if (batchSize >= BATCH_LIMIT) {
         OP_LOGI("IsCapable", "batch size too large: %ld", batchSize);
         return false;
     }
-    
+
     auto& split = ndhwcBase->GetSplitData();
     split.nOutputInner = 1;
     split.dOutputInner = 1;
     split.hOutputInner = 1;
     split.wOutputInner = std::min(inputData.wX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
     split.cOutputInner = std::min(inputData.cX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
-    
+
     ndhwcBase->DoBufferCalculate();
     return split.totalBufferSize <= ndhwcBase->GetBaseData().availableUb;
 }
@@ -201,9 +188,6 @@ ge::graphStatus MaxPool3DGradNDHWCSmallKernelTiling::PostTiling()
     return ndhwcBase->PostTiling(context_, GetTilingKey());
 }
 
-// 联调合一版: NDHWC 大 kernel 由独立的 BigKernelTiling(优先级1, input切分)处理,
-// 本模板降为优先级2, 仅兜底小 kernel 路径(isBigKernel 强制 0, 防 big 分支以
-// 本 tiling 的预算公式喂 BigKernel 类造成缓冲区语义错配)
 REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNDHWCSmallKernelTiling, 2);
 
-}
+} // namespace optiling

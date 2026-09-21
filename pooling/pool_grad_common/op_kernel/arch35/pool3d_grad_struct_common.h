@@ -88,7 +88,7 @@ struct Pool3DGradNCDHWTilingData {
 
 struct Pool3DGradNDHWCTilingData {
     Pool3DGradNCDHWTilingData base;
-    
+
     int64_t cDim = 0;
     int64_t cOutputInner = 0;
     int64_t cOutputTail = 0;

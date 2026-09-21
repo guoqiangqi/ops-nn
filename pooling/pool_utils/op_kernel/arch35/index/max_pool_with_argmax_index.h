@@ -149,7 +149,7 @@ __aicore__ inline void GenGatterIndex4D(AscendC::Reg::RegTensor<T>& indexReg, T 
 
 template <typename T>
 __simd_callee__ inline void GenGatterIndex4DVF(AscendC::Reg::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D,
-                                                T num2D, T rate2D, T num1D, T rate1D = 1)
+                                               T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -184,7 +184,7 @@ __simd_callee__ inline void GenGatterIndex4DVF(AscendC::Reg::RegTensor<T>& index
 
 template <typename T>
 __simd_callee__ inline void GenGatterIndex5DVF(AscendC::Reg::RegTensor<T>& indexReg, T rate5D, T num4D, T rate4D,
-                                                T num3D, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+                                               T num3D, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
