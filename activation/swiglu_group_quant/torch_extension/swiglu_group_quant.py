@@ -94,12 +94,12 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
         return [self.resolve_source("swiglu_group_quant.cpp")]
 
     def schema(self):
-        return [
+        return (
             "swiglu_group_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, Tensor? scale=None, *, "
-            "int dst_type=291, int? quant_mode=None, int? block_size=None, bool? round_scale=None, "
+            "int dst_type=291, int quant_mode=0, int block_size=0, bool round_scale=False, "
             "float clamp_limit=-1.0, float dst_type_max=15.0, bool output_origin=False, "
-            "float alpha=1.0, float bias=0.0) -> (Tensor, Tensor, Tensor)",
-        ]
+            "float alpha=1.0, float bias=0.0) -> (Tensor, Tensor, Tensor)"
+        )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
@@ -110,35 +110,26 @@ class SwigluGroupQuantOpBuilder(OpBuilder):
             scale=None,
             *,
             dst_type=291,
-            quant_mode=None,
-            block_size=None,
-            round_scale=None,
+            quant_mode=0,
+            block_size=0,
+            round_scale=False,
             clamp_limit=-1.0,
             dst_type_max=15.0,
             output_origin=False,
             alpha=1.0,
             bias=0.0,
         ):
-            quant_mode_resolved = (
-                BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
-            )
-            use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
-            if not use_v2 and (alpha != 1.0 or bias != 0.0):
-                raise RuntimeError(
-                    "alpha/bias only support quant_mode=5, got "
-                    + str(quant_mode_resolved)
-                )
             y = x.new_empty(
-                _quant_output_shape(x, dst_type, quant_mode_resolved),
-                dtype=_quant_output_dtype(dst_type, quant_mode_resolved),
+                _quant_output_shape(x, dst_type, quant_mode),
+                dtype=_quant_output_dtype(dst_type, quant_mode),
             )
             y_scale_dtype = (
                 torch.float8_e8m0fnu
-                if quant_mode_resolved in (MX_QUANT_MODE, MX_QUANT_V2_MODE)
+                if quant_mode in (MX_QUANT_MODE, MX_QUANT_V2_MODE)
                 else torch.float32
             )
             y_scale = x.new_empty(
-                _scale_shape(x, group_index, quant_mode_resolved), dtype=y_scale_dtype
+                _scale_shape(x, group_index, quant_mode), dtype=y_scale_dtype
             )
             y_origin = x.new_empty(_swiglu_shape(x) if output_origin else [0])
             return y, y_scale, y_origin
@@ -156,17 +147,16 @@ def _swiglu_group_quant_npu(
     scale=None,
     *,
     dst_type=291,
-    quant_mode=None,
-    block_size=None,
-    round_scale=None,
+    quant_mode=0,
+    block_size=0,
+    round_scale=False,
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,
     alpha=1.0,
     bias=0.0,
 ):
-    quant_mode_resolved = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
-    use_v2 = quant_mode_resolved == MX_QUANT_V2_MODE
+    use_v2 = quant_mode == MX_QUANT_V2_MODE
     if use_v2 and (x.requires_grad or (weight is not None and weight.requires_grad)):
         raise RuntimeError(
             "SwigluGroupQuant ACLNN V2 is forward-only and does not support autograd"
@@ -199,9 +189,9 @@ def swiglu_group_quant(
     scale=None,
     *,
     dst_type=291,
-    quant_mode=None,
-    block_size=None,
-    round_scale=None,
+    quant_mode=0,
+    block_size=0,
+    round_scale=False,
     clamp_limit=-1.0,
     dst_type_max=15.0,
     output_origin=False,

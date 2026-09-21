@@ -113,9 +113,9 @@ if _TORCHAIR_AVAILABLE:
         scale: Optional[Tensor] = None,
         *,
         dst_type: int = FLOAT8_E5M2,
-        quant_mode: Optional[int] = None,
-        block_size: Optional[int] = None,
-        round_scale: Optional[bool] = None,
+        quant_mode: int = BLOCK_FP8_QUANT_MODE,
+        block_size: int = 0,
+        round_scale: bool = False,
         clamp_limit: float = -1.0,
         dst_type_max: float = 15.0,
         output_origin: bool = False,
@@ -123,24 +123,11 @@ if _TORCHAIR_AVAILABLE:
         bias: float = 0.0,
         meta_outputs: TensorSpec = None,
     ):
-        has_low_precision_weight = weight is not None and weight.dtype in (
-            DataType.DT_FLOAT16,
-            DataType.DT_BF16,
-        )
-        quant_mode = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
-        use_v2 = quant_mode == MX_QUANT_V2_MODE
-        if use_v2 and x.rank != 2:
-            raise RuntimeError("x must be a 2D tensor when quant_mode=5")
-        block_size = 0 if block_size is None else block_size
-        round_scale = False if round_scale is None else round_scale
-        if not use_v2 and (alpha != 1.0 or bias != 0.0):
+        if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE) and (
+            alpha != 1.0 or bias != 0.0
+        ):
             raise RuntimeError(
                 "alpha/bias only support quant_mode=5, got " + str(quant_mode)
-            )
-        if not use_v2 and has_low_precision_weight:
-            raise RuntimeError(
-                "float16/bfloat16 weight only supports quant_mode=5, got "
-                + str(quant_mode)
             )
         y_dtype = _resolve_dst_type(dst_type, quant_mode)
 
