@@ -531,6 +531,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim1(__g
     }
 }
 
+template <typename DATA_T, typename IDX_T, typename COMP_T, const uint32_t THREAD_USED>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim1None(__gm__ IDX_T* indices,
+                                                                                   __gm__ DATA_T* updates,
+                                                                                   __gm__ DATA_T* y, COMP_T allAxis)
+{
+    for (COMP_T i = blockIdx.x * blockDim.x + threadIdx.x; i < allAxis; i += gridDim.x * blockDim.x) {
+        y[static_cast<COMP_T>(indices[i])] = updates[i];
+    }
+}
+
 template <typename DATA_T, typename IDX_T, typename COMP_T, typename CAST_T, const uint32_t REDU, const uint16_t DIM,
           const uint32_t THREAD_USED>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim2(
@@ -1014,16 +1024,31 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
     }
     DataSyncBarrier<MemDsbT::UB>();
 
-    bool useThread1024 = false;
-    if (tilingData_->rank >= DIM_1 && tilingData_->rank <= DIM_3 && tilingData_->rank == tilingData_->dim + 1 &&
-        dataAxis_ > THREAD_SUM) {
-        useThread1024 = true;
+    constexpr bool useWideNone = TEMPLATE_V2 == 1 && REDU == REDU_NONE && sizeof(DATA_T) == sizeof(uint32_t) &&
+                                 sizeof(IDX_T) == sizeof(int64_t) && sizeof(COMP_T) == sizeof(uint32_t) &&
+                                 sizeof(CAST_T) == sizeof(uint32_t);
+    constexpr uint32_t wideThreadCount = useWideNone ? 2048 : USED_THREAD1024;
+    bool useWideThreads = false;
+    if (tilingData_->rank >= DIM_1 && tilingData_->rank <= DIM_3) {
+        if (tilingData_->rank == DIM_1) {
+            if constexpr (useWideNone) {
+                useWideThreads = true;
+            } else {
+                useWideThreads = tilingData_->rank == tilingData_->dim + 1 && dataAxis_ > THREAD_SUM;
+            }
+        } else {
+            useWideThreads = tilingData_->rank == tilingData_->dim + 1 && dataAxis_ > THREAD_SUM;
+        }
     }
 
     if (tilingData_->rank == DIM_1) {
-        if (useThread1024) {
-            asc_vf_call<SimtComputeDim1<DATA_T, IDX_T, COMP_T, CAST_T, REDU, USED_THREAD1024>>(
-                dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
+        if constexpr (useWideNone) {
+            asc_vf_call<SimtComputeDim1None<DATA_T, IDX_T, COMP_T, wideThreadCount>>(
+                dim3(wideThreadCount), (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
+                (__gm__ DATA_T*)(y_.GetPhyAddr()), allAxis_);
+        } else if (useWideThreads) {
+            asc_vf_call<SimtComputeDim1<DATA_T, IDX_T, COMP_T, CAST_T, REDU, wideThreadCount>>(
+                dim3(wideThreadCount), (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
                 (__gm__ DATA_T*)(y_.GetPhyAddr()), (__gm__ CAST_T*)(updatesWorkspaceGm_.GetPhyAddr()),
                 (__gm__ CAST_T*)(xWorkspaceGm_.GetPhyAddr()), allAxis_);
         } else {
@@ -1037,7 +1062,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
         COMP_T shift0 = 1;
         GetUintDivMagicAndShift(m0, shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
         if (tilingData_->dim == 0) {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim2<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 0, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1051,7 +1076,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
                     allAxis_, m0, shift0);
             }
         } else {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim2<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 1, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1071,7 +1096,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
         GetUintDivMagicAndShift(m_[0], shift_[0], static_cast<COMP_T>(tilingData_->indicesStride[0]));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
         if (tilingData_->dim == 0) {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim3<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 0, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1086,7 +1111,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
                     allAxis_, m_[0], shift_[0], m_[DIM_1], shift_[DIM_1]);
             }
         } else if (tilingData_->dim == 1) {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim3<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 1, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1101,7 +1126,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
                     allAxis_, m_[0], shift_[0], m_[DIM_1], shift_[DIM_1]);
             }
         } else {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim3<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 2, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
