@@ -27,11 +27,6 @@
 
 - 接口功能：融合算子，完成带可选Clamp和weight的SwiGLU反向计算，并对grad_x分别沿-1轴和-2轴进行CuBLAS算法的动态MX量化，输出FP8结果及E8M0缩放因子。
 
-- 支持场景：
-  - 非group场景：不传入groupIndexOptional和weight，返回y1Out、scale1Out、y2Out和scale2Out。
-  - group场景：传入groupIndexOptional，可选传入weight和yOrigin；传入weight时额外返回gradWeightOutOptional。
-  - 当前仅支持二维输入，x的shape为[T, 2H]，gradY的shape为[T, H]，其中x的尾轴必须为64元素对齐。
-
 - 反向计算公式：
 
   将x沿最后一维切分为a和b：
