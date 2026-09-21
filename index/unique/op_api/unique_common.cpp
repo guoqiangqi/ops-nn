@@ -25,6 +25,7 @@
 #include "opdev/data_type_utils.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 #include "op_api/level2_base.h"
 
@@ -47,6 +48,9 @@ static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_ASCEND_RE
     op::DataType::DT_INT64,  op::DataType::DT_INT32,   op::DataType::DT_INT16,  op::DataType::DT_INT8,
     op::DataType::DT_UINT64, op::DataType::DT_UINT32,  op::DataType::DT_UINT16, op::DataType::DT_UINT8,
     op::DataType::DT_BF16,   op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
+
+constexpr int64_t MIN_ELEMENTS = 1;
+constexpr int64_t MAX_ELEMENTS = int64_t{1} << 30;
 
 int64_t GetTensorElementsNum(const aclTensor* tensor)
 {
@@ -83,6 +87,27 @@ bool SupportAicore4Unique(const aclTensor* self, const std::string& opName)
     OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND_REGBASE),
              OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
     return true;
+}
+
+bool CanUseUniqueWithCountsAndSortingAicore(const aclTensor* self, const aclTensor* valueOut)
+{
+    if (!Ops::NN::AclnnUtil::IsRegbase() || self == nullptr || valueOut == nullptr) {
+        return false;
+    }
+    const auto dtype = self->GetDataType();
+    const bool supported = CheckType(dtype, XY_DTYPE_SUPPORT_LIST_ASCEND_REGBASE);
+    const int64_t elements = self->GetViewShape().GetShapeSize();
+    if (!supported || valueOut->GetDataType() != dtype || elements < MIN_ELEMENTS || elements >= MAX_ELEMENTS ||
+        !op::IsContiguous(self) || !op::IsContiguous(valueOut) || self->GetViewOffset() != 0 ||
+        valueOut->GetViewOffset() != 0 || self->GetStorageShape().GetShapeSize() != elements ||
+        valueOut->GetStorageShape().GetShapeSize() < elements) {
+        return false;
+    }
+    auto input = reinterpret_cast<uintptr_t>(self->GetData());
+    auto output = reinterpret_cast<uintptr_t>(valueOut->GetData());
+    const uint64_t bytes = static_cast<uint64_t>(elements) * op::TypeSize(dtype);
+    // Executor-managed addresses can be unresolved while building the graph.
+    return input == 0 || output == 0 || (input <= output ? output - input >= bytes : input - output >= bytes);
 }
 
 aclnnStatus FlattenAndSort(const aclTensor* selfContiguous, op::DataType indicesType, aclOpExecutor* executor,
