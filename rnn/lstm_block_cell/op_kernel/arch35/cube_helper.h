@@ -11,7 +11,7 @@
  * Shapes are runtime `uint32_t` parameters, not template arguments: bisheng constant-folds when
  * callers pass constants, and the same code then serves a dynamic-shape op later.
  *
- * MEASURED FACTS THIS HEADER ENCODES (see paradigms/rnn/references/rnn-fractal-layouts-and-cute.md)
+ * MEASURED FACTS THIS HEADER ENCODES (measured on real Ascend 950PR hardware)
  *   - the cube has exactly ONE native layout per operand: L0A = NZ, L0B = ZN, L0C = NZ
  *     (a targeted on-device measurement, 16 combinations, one winner, the other 15 structurally wrong)
  *   - therefore SplitA is a STRAIGHT COPY and SplitB must TRANSPOSE. That asymmetry is not
@@ -138,7 +138,7 @@ __aicore__ inline void CopyInFlat(const AscendC::LocalTensor<T>& l1,
  *
  * ⚠ THE FOURTH, Mmad's `m`, IS OUTSIDE WHAT THIS FUNCTION CAN SEE. `src.rows` is the number it
  * must be given -- which is why passing `src.rows` at the Mmad call reads better than a separate
- * local that merely happens to be equal today. The host-side guard is `test_budget.cpp`'s
+ * local that merely happens to be equal today. The host-side guard is the tiling-side
  * contract section.
  *
  * ⚠⚠ DO NOT "generalise" this into separate source/destination extents. They must be EQUAL; an
@@ -392,35 +392,6 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
  *
  * L0C is natively NZ; ROW_MAJOR is a transform applied on the way out -- every
  * TransformParams<...>::PARAMS is named Nz2<something>. ROW_MAJOR is the variant verified here.
- *
- * splitM=true sets dualDstCtl=0b01: the tile is split by M and each AIV receives its own half.
- *
- * ⚠ WHAT THE HARDWARE ACTUALLY DELIVERS AT ODD m, measured on real Ascend 950PR (a targeted on-device measurement, tagged
- * L0C so every element names its own logical row): each AIV gets CeilDiv(m, 2) rows, AIV k
- * starting at logical row k*CeilDiv(m,2). For odd m that means AIV0 gets ONE MORE REAL ROW than
- * AIV1, and AIV1's last delivered row is L0C PADDING carrying no valid data. `ch::DrainStripe`
- * encodes exactly this; the two must be read together. */
-constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
-
-__aicore__ inline void DrainToUB(const AscendC::LocalTensor<float>& ub,
-                                 const AscendC::LocalTensor<float>& l0c, uint32_t m, uint32_t n,
-                                 bool splitM)
-{
-    AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fp;
-    fp.nSize = n;
-    fp.srcStride = CeilAlign(m, CUBE_BLOCK);
-    fp.dstStride = n;
-    if (splitM) {
-        fp.mSize = CeilAlign(m, 2);
-        fp.dualDstCtl = 0b01;
-    } else {
-        fp.mSize = m;
-        fp.dualDstCtl = 0b00;
-        fp.subBlockId = false;
-    }
-    AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
-}
-
 /* L0C -> GM as an fp32 ND partial plane -- the K-split producer
  * drain. Verbatim the ops-nn stream-K CopyOut sk-scene form
  * (block_mmad_streamk.h:309-345): nz2ndEn=true, NoQuant,
@@ -464,18 +435,14 @@ __aicore__ inline void DrainToGM(const AscendC::GlobalTensor<float>& gm,
  * is last-writer-wins, silently. Safety comes only from the addresses being disjoint by
  * construction.
  *
- * And the invariant is sharper than "disjoint": THE WRITE-BACK PARTITION MUST BE THE SAME
- * PARTITION THE DRAIN USED. `DrainToUB(splitM=true)` hands AIV k rows [k*m/2, (k+1)*m/2); the
- * feedback must write back exactly those rows. Passing one `RowStripe` to every consumer of the
- * drain's partition makes that a shared value rather than two places that must agree.
+ * And the invariant is sharper than "disjoint": THE PARTITION MUST BE ONE SHARED VALUE. The two
+ * AIVs of a MIX block split each round's rows via `DrainStripe`; every consumer (merge, epilogue,
+ * GM store) derives its row range from the ONE `RowStripe` handed to it, rather than two places
+ * that must agree.
  *
  * What a violation looks like: a mis-computed offset puts AIV0's
  * column blocks 1..3 landed on AIV1's 0..2 -- 1008 duplicate tags, 1536 of AIV0's lost, no error
  * anywhere.
- *
- * ⚠ Related constraint, same cause: when two writers share an NZ tile by COLUMN (e.g. the cube
- * writing x into blocks [0, I/c0) while the AIVs write h into [I/c0, K/c0)), `I` must be a
- * multiple of c0 -- otherwise the two halves share a column block and collide inside it.
  * ------------------------------------------------------------------------------------------- */
 struct RowStripe {
     uint32_t base;    // first row of the shared tile that this core owns
@@ -484,7 +451,7 @@ struct RowStripe {
     CH_BOTH uint32_t End() const { return base + count; }
 };
 
-/* Rows the drain hands to ONE AIV -- the ALLOCATION bound for that core's UB planes. Distinct
+/* Rows one AIV owns under the split -- the ALLOCATION bound for that core's UB planes. Distinct
  * from `RowStripe::count`, which is how many of them carry real data: at odd m under splitM the
  * two differ by one for AIV1, and sizing a buffer by `count` would then under-allocate AIV0. */
 CH_BOTH uint32_t DrainRowsMax(uint32_t m, bool splitM)
@@ -492,24 +459,14 @@ CH_BOTH uint32_t DrainRowsMax(uint32_t m, bool splitM)
     return splitM ? CeilDiv(m, 2) : m;
 }
 
-/* The stripe `DrainToUB` hands to this AIV. `splitM` MUST match the value passed to DrainToUB;
- * that is the whole point of getting the stripe from one place.
+/* The rows of one round's tile that this AIV owns: plain CeilDiv halves -- at
+ * odd m AIV0 owns ONE MORE row than AIV1, and AIV1's last row is padding.
  *
- * ⚠⚠ THE ODD-m SPLIT IS CeilDiv, NOT m/2, AND WE SHIPPED m/2. Measured on real Ascend 950PR with a tagged
- * L0C (a targeted on-device measurement): Fixpipe gives each AIV CeilDiv(m,2) rows starting at k*CeilDiv(m,2). The
- * old `count = m/2; base = sub*count` disagreed on 7 of 12 measured (m, aiv) pairs, and the
- * failures were silent:
- *     m=65   AIV1 held logical rows 33..64 but claimed base 32 -- EVERY row off by one, and row
- *            32 processed by nobody
- *     m=63   same shape, one row of the batch dropped
- *     m=1    BOTH subcores got count = 1/2 = 0, so the kernel computed nothing at all
- * Even m was correct throughout, which is why a corpus in which every shape divides never saw it.
- *
- * ⚠ Under !splitM the drain has a SINGLE destination (subBlockId=false), so subcore 0 owns every
- * row and subcore 1 owns NONE -- count == 0. Callers must test `stripe.count`, and a kernel that
- * uses the vector->cube barrier must still let the count==0 core PARTICIPATE in every round:
- * that flag needs BOTH subcores to set or the cube hangs -- measured: skipping it stalls the partner. The same is
- * now true of AIV1 at m == 1. */
+ * ⚠ Under !splitM subcore 0 owns every row and subcore 1 owns NONE -- count
+ * == 0. Callers must test `stripe.count`, and a kernel that uses cross-core
+ * flags must still let the count==0 core PARTICIPATE in every round: the
+ * flags need BOTH subcores to set or the partner hangs. The same is true of
+ * AIV1 at m == 1. */
 CH_BOTH RowStripe DrainStripe(uint32_t m, bool splitM, uint32_t subBlockIdx)
 {
     RowStripe s;

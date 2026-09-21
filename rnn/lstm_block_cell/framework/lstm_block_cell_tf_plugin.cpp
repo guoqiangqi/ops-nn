@@ -62,12 +62,16 @@ static Status ParseLstmBlockCellByOpFn(const ge::Operator &op_src, ge::Operator 
     for (uint32_t k = 0; k < INPUT_COUNT; ++k) {
         ge::TensorDesc d = op.GetInputDesc(k);
         d.SetDataType(dt);
-        (void)op.UpdateInputDesc(k, d);
+        if (op.UpdateInputDesc(k, d) != ge::GRAPH_SUCCESS) {
+            return domi::FAILED;
+        }
     }
     for (uint32_t k = 0; k < OUTPUT_COUNT; ++k) {
         ge::TensorDesc d = op.GetOutputDesc(k);
         d.SetDataType(dt);
-        (void)op.UpdateOutputDesc(k, d);
+        if (op.UpdateOutputDesc(k, d) != ge::GRAPH_SUCCESS) {
+            return domi::FAILED;
+        }
     }
     return domi::SUCCESS;
 }
