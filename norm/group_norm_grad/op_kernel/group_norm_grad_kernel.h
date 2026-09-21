@@ -338,47 +338,28 @@ private:
             float c2 = 0;
             Mul_ReduceSum_template(temp_1_local, temp_2_local, gamma_local, C_G, c1, c2);
             for (uint64_t C_G_idx = 0; C_G_idx < this->C_G; C_G_idx++) {
-                uint64_t is_align = (C_G_idx * this->ele_num_per_channel) % this->T_per_block;
                 uint64_t gm_offset = task_idx * this->ele_num_per_group + C_G_idx * this->ele_num_per_channel;
                 gamma = gamma_local.GetValue(C_G_idx);
                 event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
                 SetFlag<HardEvent::S_V>(eventIDSToV);
-                if (is_align == 0) {
-                    uint64_t offset = C_G_idx * this->ele_num_per_channel;
-                    Adds_Muls_template(x_local[offset], x_local[offset], (this->rstd_scalar * c1),
-                                       (this->rstd_scalar * c2), this->ele_num_per_channel);
-                    WaitFlag<HardEvent::S_V>(eventIDSToV);
-                    Muls(dy_local[offset], dy_local[offset], (this->rstd_scalar * gamma), this->ele_num_per_channel);
-                    LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                    Sub(temp_hxw_local, dy_local[offset], x_local[offset], this->ele_num_per_channel);
-                    event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-                    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-                    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-                    Custom_DataCopy_Out(temp_hxw_local, gm_offset, in_tbuf_dy_T, ele_num_per_channel);
-                    temp_queue_HXW.FreeTensor(temp_hxw_local);
-                } else {
-                    uint64_t offset = floor(C_G_idx * this->ele_num_per_channel, this->T_per_block);
-                    PipeBarrier<PIPE_ALL>();
-                    Custom_DataCopy_In(x_local, offset, in_tbuf_x_T, x_gm, gm_offset, this->ele_num_per_channel);
-                    Custom_DataCopy_In(dy_local, offset, in_tbuf_dy_T, dy_gm, gm_offset, this->ele_num_per_channel);
-                    event_t eventIDMTE2ToV0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-                    SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
-                    WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
-                    Adds_Muls_template(
-                        x_local[offset], x_local[offset],
-                        (this->rstd_scalar * c1 - this->mean_scalar * this->rstd_scalar * this->rstd_scalar * c2),
-                        (this->rstd_scalar * this->rstd_scalar * c2), this->ele_num_per_channel);
-                    WaitFlag<HardEvent::S_V>(eventIDSToV);
-                    Muls(dy_local[offset], dy_local[offset], (this->rstd_scalar * gamma), this->ele_num_per_channel);
-                    LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                    Sub(temp_hxw_local, dy_local[offset], x_local[offset], this->ele_num_per_channel);
-                    PipeBarrier<PIPE_ALL>();
-                    event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-                    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-                    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
-                    Custom_DataCopy_Out(temp_hxw_local, gm_offset, in_tbuf_dy_T, ele_num_per_channel);
-                    temp_queue_HXW.FreeTensor(temp_hxw_local);
-                }
+                uint64_t offset = floor(C_G_idx * this->ele_num_per_channel, this->T_per_block);
+                PipeBarrier<PIPE_ALL>();
+                // Reload the unnormalised values.  The expanded backward formula
+                // intentionally uses x (rather than x_hat) for its cancellation order.
+                Custom_DataCopy_In(x_local, offset, in_tbuf_x_T, x_gm, gm_offset, this->ele_num_per_channel);
+                Custom_DataCopy_In(dy_local, offset, in_tbuf_dy_T, dy_gm, gm_offset, this->ele_num_per_channel);
+                event_t eventIDMTE2ToV0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+                SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
+                WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
+                WaitFlag<HardEvent::S_V>(eventIDSToV);
+                ComputeDxExpanded(x_local[offset], dy_local[offset], gamma, c1, c2, this->ele_num_per_channel);
+                LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
+                PipeBarrier<PIPE_ALL>();
+                event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+                SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+                WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+                Custom_DataCopy_Out(temp_hxw_local, gm_offset, in_tbuf_dy_T, ele_num_per_channel);
+                temp_queue_HXW.FreeTensor(temp_hxw_local);
             }
             in_queue_gamma.FreeTensor(gamma_local);
         }
@@ -449,10 +430,7 @@ private:
                 SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                 WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                 WaitFlag<HardEvent::S_V>(eventIDSToV);
-                Muls(dy_local, dy_local, gamma, this->ele_num_per_channel);
-                Adds_Muls_template(x_local, x_local, (-1.0f * (this->mean_scalar * this->rstd_scalar * c2 - c1)),
-                                   (this->rstd_scalar * c2), this->ele_num_per_channel);
-                Sub(dy_local, dy_local, x_local, this->ele_num_per_channel);
+                ComputeDxExpanded(x_local, dy_local, gamma, c1, c2, this->ele_num_per_channel);
                 in_queue_x.FreeTensor(x_local);
                 temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
                 Muls(temp_hxw_local, dy_local, (this->rstd_scalar), this->ele_num_per_channel);
@@ -576,11 +554,7 @@ private:
                 WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                 WaitFlag<HardEvent::S_V>(eventIDSToV0);
                 for (int i = 0; i < DOUBLE_BUFFER_; i++) {
-                    Muls(dy_local[i], dy_local[i], gamma[i], this->ele_num_per_channel);
-                    Adds_Muls_template(x_local[i], x_local[i],
-                                       (-1.0f * (this->mean_scalar * this->rstd_scalar * c2 - c1)),
-                                       (this->rstd_scalar * c2), this->ele_num_per_channel);
-                    Sub(dy_local[i], dy_local[i], x_local[i], this->ele_num_per_channel);
+                    ComputeDxExpanded(x_local[i], dy_local[i], gamma[i], c1, c2, this->ele_num_per_channel);
                     in_queue_x.FreeTensor(x_local[i]);
                     temp_hxw_local[i] = temp_queue_HXW.AllocTensor<float>();
                     Muls(temp_hxw_local[i], dy_local[i], this->rstd_scalar, this->ele_num_per_channel);
@@ -605,10 +579,7 @@ private:
                 SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                 WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                 WaitFlag<HardEvent::S_V>(eventIDSToV0);
-                Muls(dy_local[0], dy_local[0], gamma[0], this->ele_num_per_channel);
-                Adds_Muls_template(x_local[0], x_local[0], (-1.0f * (this->mean_scalar * this->rstd_scalar * c2 - c1)),
-                                   (this->rstd_scalar * c2), this->ele_num_per_channel);
-                Sub(dy_local[0], dy_local[0], x_local[0], this->ele_num_per_channel);
+                ComputeDxExpanded(x_local[0], dy_local[0], gamma[0], c1, c2, this->ele_num_per_channel);
                 in_queue_x.FreeTensor(x_local[0]);
                 temp_hxw_local[0] = temp_queue_HXW.AllocTensor<float>();
                 Muls(temp_hxw_local[0], dy_local[0], this->rstd_scalar, this->ele_num_per_channel);
@@ -729,10 +700,7 @@ private:
                     SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                     WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                     WaitFlag<HardEvent::S_V>(eventIDSToV);
-                    Muls(dy_local, dy_local, gamma, this->mode2_ub_capacity_ele);
-                    Adds_Muls_template(x_local, x_local, (-1.0f * (this->mean_scalar * this->rstd_scalar * c2 - c1)),
-                                       (this->rstd_scalar * c2), this->mode2_ub_capacity_ele);
-                    Sub(dy_local, dy_local, x_local, this->mode2_ub_capacity_ele);
+                    ComputeDxExpanded(x_local, dy_local, gamma, c1, c2, this->mode2_ub_capacity_ele);
                     LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
                     Muls(temp_hxw_local, dy_local, this->rstd_scalar, this->mode2_ub_capacity_ele);
                     in_queue_x.FreeTensor(x_local);
@@ -751,10 +719,7 @@ private:
                     SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                     WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
                     WaitFlag<HardEvent::S_V>(eventIDSToV);
-                    Muls(dy_local, dy_local, gamma, this->mode2_ub_tail_num);
-                    Adds_Muls_template(x_local, x_local, (-1.0f * (this->mean_scalar * this->rstd_scalar * c2 - c1)),
-                                       (this->rstd_scalar * c2), this->mode2_ub_tail_num);
-                    Sub(dy_local, dy_local, x_local, this->mode2_ub_tail_num);
+                    ComputeDxExpanded(x_local, dy_local, gamma, c1, c2, this->mode2_ub_tail_num);
                     LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
                     Muls(temp_hxw_local, dy_local, this->rstd_scalar, this->mode2_ub_tail_num);
                     in_queue_x.FreeTensor(x_local);
@@ -798,8 +763,8 @@ private:
             out_queue_dbeta.FreeTensor(temp_1_local);
             out_queue_dgamma.FreeTensor(temp_2_local);
             in_queue_gamma.FreeTensor(gamma_local);
-            Adds_Muls_template(x_local, x_local, this->rstd_scalar * sumC1, this->rstd_scalar * sumC2, this->C_G);
-            Muls(dy_local, dy_local, this->rstd_scalar, this->C_G);
+            // dy_local already contains dy * gamma; use gamma=1 for the expanded form.
+            ComputeDxExpanded(x_local, dy_local, 1.0f, sumC1, sumC2, this->C_G);
             LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
             Sub(temp_hxw_local, dy_local, x_local, this->C_G);
             in_queue_dy.FreeTensor(dy_local);
@@ -1277,6 +1242,21 @@ private:
         Adds(add_dstLocal, add_srcLocal, adds_scalarValue, calCount);
     }
 
+    // Keep the backward-input evaluation order aligned with native_group_norm_backward.
+    // The algebraically equivalent x_hat form loses the cancellation behavior expected by
+    // the reference implementation when mean/rstd and the input range are large.
+    __aicore__ inline void ComputeDxExpanded(const LocalTensor<float>& xLocal,
+                                             const LocalTensor<float>& dyLocal, float gamma, float c1, float c2,
+                                             const int32_t calCount)
+    {
+        const float c2_coeff = -c2 * this->rstd_scalar * this->rstd_scalar;
+        const float c3 = -c2_coeff * this->mean_scalar - c1 * this->rstd_scalar;
+        Muls(dyLocal, dyLocal, this->rstd_scalar * gamma, calCount);
+        Muls(xLocal, xLocal, c2_coeff, calCount);
+        Add(dyLocal, dyLocal, xLocal, calCount);
+        Adds(dyLocal, dyLocal, c3, calCount);
+    }
+
     __aicore__ inline float ReduceSum_template(const LocalTensor<float>& dstLocal, const LocalTensor<float>& srcLocal,
                                                const LocalTensor<float>& workLocal, uint32_t calCount, bool mode)
     {
@@ -1286,25 +1266,38 @@ private:
         const uint32_t STRIDE_BLOCK = 1;
         const uint8_t PROCESS_BLOCK = 8;
         if (mode && calCount > MASK) {
+            // Keep the existing 64-element fold for the aligned prefix, but
+            // reduce a non-aligned tail separately.  The old fold rounded the
+            // active length down to a multiple of MASK and silently dropped
+            // that tail.
+            const uint32_t tailCount = calCount % MASK;
+            const uint32_t alignedCount = calCount - tailCount;
+            uint32_t reduceCount = alignedCount;
             bool firstAdd = true;
-            if (calCount > MASK) {
-                for (int32_t start = MAX_LEN; start >= 1; start >>= 1) {
+            if (reduceCount >= MASK) {
+                if (reduceCount > MASK) {
+                    for (int32_t start = MAX_LEN; start >= 1; start >>= 1) {
                     const int32_t innerOffset = start * MASK;
-                    if (calCount > innerOffset && firstAdd) {
+                    if (reduceCount > innerOffset && firstAdd) {
                         Copy(dstLocal, srcLocal, MASK, start,
                              {STRIDE_BLOCK, STRIDE_BLOCK, PROCESS_BLOCK, PROCESS_BLOCK});
-                        Add<float>(dstLocal, srcLocal[innerOffset], dstLocal, calCount - innerOffset);
-                        calCount = innerOffset;
+                        Add<float>(dstLocal, srcLocal[innerOffset], dstLocal, reduceCount - innerOffset);
+                        reduceCount = innerOffset;
                         firstAdd = false;
-                    } else if (calCount > innerOffset) {
+                    } else if (reduceCount > innerOffset) {
                         Add<float, false>(
                             dstLocal, dstLocal[innerOffset], dstLocal, MASK, start,
                             {STRIDE_BLOCK, STRIDE_BLOCK, STRIDE_BLOCK, PROCESS_BLOCK, PROCESS_BLOCK, PROCESS_BLOCK});
-                        calCount = innerOffset;
+                        reduceCount = innerOffset;
                     }
+                }
                 }
                 ReduceSum<float>(dstLocal, dstLocal, workLocal, MASK);
                 temp_value = dstLocal.GetValue(0);
+            }
+            if (tailCount != 0) {
+                ReduceSum<float>(dstLocal, srcLocal[alignedCount], workLocal, tailCount);
+                temp_value += dstLocal.GetValue(0);
             }
         } else {
             ReduceSum<float>(dstLocal, srcLocal, workLocal, calCount);
@@ -1392,16 +1385,16 @@ private:
                                                 uint64_t repeatTime, uint32_t count, const LocalTensor<float>& dstLocal)
     {
         LocalTensor<float> vecInLocal = vecInQue.AllocTensor<float>();
-        // srcStride is measured in bytes. Keeping it at uint16_t truncates the
-        // row distance for large C and makes stage-2 read the wrong workspace rows.
-        DataCopyExtParams copyParams_in{
-            static_cast<uint16_t>(repeatTime),
-            static_cast<uint32_t>(count * sizeof(float)),
-            static_cast<uint32_t>((C - count) * sizeof(float)),
-            static_cast<uint32_t>((castEleNum - count) / float_per_block),
-            0};
+        // A2's stage-2 workspace rows can be hundreds of KiB apart. Although
+        // DataCopyExtParams exposes a 32-bit stride, the A2 DMA path truncates
+        // this stride internally. Copy each row independently so the transfer
+        // never depends on a large inter-row stride.
+        DataCopyExtParams copyParams_in{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
-        DataCopyPad(vecInLocal, workspace[workSpaceOffset], copyParams_in, padParams);
+        for (uint64_t row_idx = 0; row_idx < repeatTime; ++row_idx) {
+            DataCopyPad(vecInLocal[row_idx * castEleNum], workspace[workSpaceOffset + row_idx * C], copyParams_in,
+                        padParams);
+        }
         event_t eventIDMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
