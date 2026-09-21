@@ -112,7 +112,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn<TilingDataT, T>::ComputeGr
                     copyInParamsV3, padParamsFloat);
         DataCopyPad(stagingInHalf[twoBuffer * stagingStride],
                     valueGm[offsetValue + hLowPtrOffset + hStride + wLowPtrOffset], copyInParamsV3, padParamsFloat);
-        DataCopyPad(stagingInHalf[3 * stagingStride],
+        DataCopyPad(stagingInHalf[v4Id * stagingStride],
                     valueGm[offsetValue + hLowPtrOffset + hStride + wLowPtrOffset + wStride], copyInParamsV3,
                     padParamsFloat);
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -122,7 +122,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn<TilingDataT, T>::ComputeGr
                        embedDims);
         Cast<float, T>(zerosLocal[v3Id * embedDims + queryOffsetv], stagingInHalf[twoBuffer * stagingStride],
                        RoundMode::CAST_NONE, embedDims);
-        Cast<float, T>(zerosLocal[v4Id * embedDims + queryOffsetv], stagingInHalf[3 * stagingStride],
+        Cast<float, T>(zerosLocal[v4Id * embedDims + queryOffsetv], stagingInHalf[v4Id * stagingStride],
                        RoundMode::CAST_NONE, embedDims);
         SetFlag<HardEvent::V_MTE2>(eventIdStagingVToMte2);
     } else {
@@ -289,14 +289,14 @@ __aicore__ inline void KernelMultiScaleDeformableAttn<TilingDataT, T>::CastOutpu
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-        if (i % 2 == 0) {
+        if (i % twoBuffer == 0) {
             Cast<T, float>(out0, zerosLocal, RoundMode::CAST_RINT, cur);
         } else {
             Cast<T, float>(out1, zerosLocal[chunk], RoundMode::CAST_RINT, cur);
         }
         SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        if (i % 2 == 0) {
+        if (i % twoBuffer == 0) {
             DataCopyPad(outputGm[off], out0, {1, (uint32_t)(cur * sizeof(T)), 0, 0, 0});
         } else {
             DataCopyPad(outputGm[off], out1, {1, (uint32_t)(cur * sizeof(T)), 0, 0, 0});
@@ -306,7 +306,7 @@ __aicore__ inline void KernelMultiScaleDeformableAttn<TilingDataT, T>::CastOutpu
             uint64_t nextLen = (nextOff + chunk > rangeEnd) ? (rangeEnd - nextOff) : chunk;
             SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-            if ((i + 1) % 2 == 0) {
+            if ((i + 1) % twoBuffer == 0) {
                 DataCopyPad(zerosLocal, workspaceGm[nextOff], {1, (uint32_t)(nextLen * sizeof(float)), 0, 0, 0},
                             padParamsWsIn);
             } else {
