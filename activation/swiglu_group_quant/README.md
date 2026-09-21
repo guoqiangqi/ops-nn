@@ -23,7 +23,7 @@ SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支�
 - **quant_mode=1**: MX Quant（FP8 MX量化，固定32元素分组）
 - **quant_mode=2**: HiFp8 Static Quant（HiFp8静态量化）
 - **quant_mode=3**: HiFp8 Dynamic Quant（HiFp8动态量化）
-- **quant_mode=5**: MX Quant V2（使用新MX量化公式，固定32元素分组）
+- **quant_mode=5**: MX Quant V2（变体Clipped SwiGLU + CuBALS MX FP8量化，固定32元素分组）
 
 ### 计算公式
 
@@ -33,7 +33,7 @@ SwigluGroupQuant算子实现SwiGLU激活函数与分组量化融合计算。支�
 步骤一：GroupIndex处理（可选）→ 计算real_bs
 步骤二：输入切分（仅处理前real_bs行）
 步骤三：Clamp处理（可选，仅处理前real_bs行）
-步骤四：SwiGLU激活（仅处理前real_bs行）
+步骤四：SwiGLU激活 / 变体SwiGLU激活（仅处理前real_bs行）
 步骤五：Weight加权（可选，仅处理前real_bs行）
 步骤六：量化计算（仅处理前real_bs行）
 ```
@@ -99,34 +99,63 @@ $$
 </details>
 
 <details>
-<summary><strong>步骤四：SwiGLU激活</strong></summary>
+<summary><strong>步骤四：SwiGLU激活 / 变体SwiGLU激活</strong></summary>
 
-SwiGLU激活函数定义（逐元素计算）：
+### 1. 标准SwiGLU（quant_mode=0/1/2/3）
 
-$$
-\mathbf{y}_{\text{swiglu}}[n, d] = \text{Swish}(\mathbf{x}_0'[n, d]) \cdot \mathbf{x}_1'[n, d]
-$$
-
-其中Swish函数：
+逐元素计算：
 
 $$
-\text{Swish}(z) = z \cdot \sigma(z) = z \cdot \frac{1}{1 + e^{-z}}
+\mathbf{y}_{\text{origin}}[t,h]
+=\operatorname{SiLU}(\mathbf{x}_0'[t,h])\cdot\mathbf{x}_1'[t,h]
 $$
 
-**完整计算步骤分解**：
+其中：
+
+$$
+\operatorname{SiLU}(z)=z\cdot\sigma(z)=\frac{z}{1+e^{-z}}
+$$
+
+因此：
+
+$$
+\mathbf{y}_{\text{origin}}[t,h]
+=\frac{\mathbf{x}_0'[t,h]}{1+e^{-\mathbf{x}_0'[t,h]}}\cdot\mathbf{x}_1'[t,h]
+$$
+
+### 2. 变体Clipped SwiGLU（quant_mode=5）
+
+`quant_mode=5`支持`alpha`和`bias`，激活公式为：
+
+$$
+\mathbf{y}_{\text{origin}}[t,h]
+=\mathbf{x}_0'[t,h]\cdot
+\sigma\!\left(\alpha\mathbf{x}_0'[t,h]\right)\cdot
+\left(\mathbf{x}_1'[t,h]+\beta\right)
+$$
+
+其中：
+
+- $\alpha$对应属性`alpha`，默认值为$1.0$；
+- $\beta$对应属性`bias`，默认值为$0.0$；
+- Clamp在`alpha`和`bias`参与激活计算之前执行。
+
+等价的分步计算为：
 
 $$
 \begin{aligned}
-t_1[n, d] &= -\mathbf{x}_0'[n, d] \quad \text{(neg)} \\
-t_2[n, d] &= e^{t_1[n, d]} = e^{-\mathbf{x}_0'[n, d]} \quad \text{(exp)} \\
-t_3[n, d] &= t_2[n, d] + 1 = 1 + e^{-\mathbf{x}_0'[n, d]} \quad \text{(add)} \\
-t_4[n, d] &= \frac{\mathbf{x}_0'[n, d]}{t_3[n, d]} = \text{Swish}(\mathbf{x}_0'[n, d]) \quad \text{(div)} \\
-\mathbf{y}_{\text{swiglu}}[n, d] &= t_4[n, d] \cdot \mathbf{x}_1'[n, d] \quad \text{(mul)}
+t_1[t,h]&=-\alpha\mathbf{x}_0'[t,h] \\
+t_2[t,h]&=e^{t_1[t,h]} \\
+t_3[t,h]&=1+t_2[t,h] \\
+t_4[t,h]&=\frac{\mathbf{x}_0'[t,h]}{t_3[t,h]} \\
+t_5[t,h]&=\mathbf{x}_1'[t,h]+\beta \\
+\mathbf{y}_{\text{origin}}[t,h]&=t_4[t,h]\cdot t_5[t,h]
 \end{aligned}
 $$
 
-**yOrigin输出**：
-outputOrigin设置为True时，`yOrigin`输出SwiGLU的结果$\mathbf{y}_{\text{swiglu}}$。
+当$\alpha=1.0$、$\beta=0.0$时，变体公式退化为标准SwiGLU。
+
+**yOrigin输出**：当`output_origin=true`时，`yOrigin`保存上述激活结果，即**Weight加权前**的SwiGLU结果；对于`quant_mode=5`，其中已包含Clamp、`alpha`和`bias`的作用。
 
 </details>
 
@@ -408,6 +437,69 @@ $$
 
 </details>
 
+<details>
+<summary><strong>quant_mode=5 (MxQuant CuBALS)</strong></summary>
+
+**MX量化原理**：采用 **E8M0 Scale** + **FP8 Data** 的组合。
+
+**分组方式**：每 **32 元素** 为一组，不足 32 的元素补 0 参与计算：
+
+$$
+\mathbf{y} = [\mathbf{g}_0, \mathbf{g}_1, \ldots, \mathbf{g}_K], \quad \mathbf{g}_i \in \mathbb{R}^{32}
+$$
+
+**Amax计算**（CuBALS 无下限）：
+
+$$
+a_i = \max_{j=0}^{31} |\mathbf{g}_i[j]|
+$$
+
+**原始Scale计算**：
+
+$$
+s_i^{\text{raw}} = \frac{a_i}{M_{\text{fp8}}}
+$$
+
+其中 $M_{\text{fp8}}$ 取值：
+
+- FP8 E4M3FN：$M_{\text{fp8}} = 448.0$
+- FP8 E5M2：$M_{\text{fp8}} = 57344.0$
+
+**指数向上取整（CuBALS）**：从 $s_i^{\text{raw}}$ 提取无偏指数 $E_i$ 与尾数 $M_i$，
+为保证量化不溢出对指数向上取整：
+
+$$
+E_i^{*} =
+\begin{cases}
+E_i + 1, & s_i^{\text{raw}} \text{为正规数，且 } E_i < 254 \text{ 且 } M_i > 0 \\
+E_i + 1, & s_i^{\text{raw}} \text{为非正规数，且 } M_i > 0.5 \\
+E_i, & \text{否则}
+\end{cases}
+$$
+
+$$
+s_i = 2^{E_i^{*}}
+$$
+
+**E8M0 Scale编码**：$s_i$ 以无偏指数形式存入 FLOAT8_E8M0：
+
+$$
+s_i^{\text{e8m0}} = E_i^{*} + 127
+$$
+
+**全零块处理**：$a_i = 0$ 时 $s_i^{\text{e8m0}} = 0$（无 amax 下限，与双轴算子一致）。
+
+**量化计算**：
+
+$$
+\mathbf{y}_{\text{quant}}[t, j] = \text{cast\_fp8\_rint}\!\left(\mathbf{y}_{\text{weighted}}[t, j] \cdot \frac{1}{s_i}\right),
+\quad j \in \text{group } i
+$$
+
+其中 `cast_fp8_rint` 为 FP32 到 FP8 的类型转换，采用 **RINT（就近舍入）** 模式。
+
+</details>
+
 </details>
 
 ## 参数说明
@@ -532,7 +624,7 @@ $$
 
 - 确定性计算：aclnnSwigluGroupQuant默认确定性实现。
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
-- quantMode为1时，支持FP8/FP4输出，blockSize支持0或32，roundScale必须为true。
+- quantMode为1时，支持FP8输出，blockSize支持0或32，roundScale必须为true。
 - quantMode为5时，x仅支持二维[T,D]；支持FP8输出，blockSize支持0或32，roundScale必须为true；不支持groupIndex和scale。
   clampLimit必须为有限值，取-1.0表示关闭Clamp，否则必须大于0。
 - quantMode为2或3时，支持HIFP8量化输出，dstType, blockSize和roundScale不生效。输入x的维度为[T, D]或[B, S, D]，需满足以下规格约束：
@@ -552,5 +644,5 @@ $$
 |调用方式|调用样例|说明|
 |:-------|:-------|:---|
 |aclnn调用|[test_aclnn_swiglu_group_quant](./examples/test_aclnn_swiglu_group_quant.cpp)|通过[aclnnSwigluGroupQuant](./docs/aclnnSwigluGroupQuant.md)接口调用SwigluGroupQuant算子。|
-|aclnn V2调用|[test_aclnn_swiglu_group_quant_v2](./examples/test_aclnn_swiglu_group_quant_v2.cpp)|通过[aclnnSwigluGroupQuantV2](./docs/aclnnSwigluGroupQuantV2.md)接口调用mode 5，并演示可选激活原值输出。|
+|aclnn V2调用|[test_aclnn_swiglu_group_quant_v2](./examples/test_aclnn_swiglu_group_quant_v2.cpp)|通过[aclnnSwigluGroupQuantV2](./docs/aclnnSwigluGroupQuantV2.md)接口调用SwigluGroupQuant算子的 quant_mode=5。|
 |图模式调用|-|通过[算子IR](./op_graph/swiglu_group_quant_proto.h)构图方式调用SwigluGroupQuant算子。|
