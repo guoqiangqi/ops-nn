@@ -151,7 +151,21 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     const int64_t covD = (dI + kD - 1 + sD - 1) / sD;
     const int64_t covH = (hI + kH - 1 + sH - 1) / sH;
     const int64_t covW = (wI + kW - 1 + sW - 1) / sW;
-    EXPECT_EQ(tilingData->base.inputBufferSize, kv * cAligned * bytes);
+    // W-run 批量前向口径: inputBufferSize = kD×kH×((nWin-1)×sW+kW)×cAligned×bytes;
+    // nWin ∈ [1, 64/cOutputInner]（C≥64 退化为单窗口即原公式）, fp16 且 nWin>1 时 runElems ≤ 65535
+    {
+        const int64_t rows = kD * kH;
+        const int64_t runCols = tilingData->base.inputBufferSize / bytes / cAligned / rows;
+        const int64_t nWin = (runCols - kW) / sW + 1;
+        EXPECT_EQ(tilingData->base.inputBufferSize, rows * runCols * cAligned * bytes);
+        EXPECT_EQ(runCols, (nWin - 1) * sW + kW);
+        EXPECT_GE(nWin, 1);
+        const int64_t nWinLane = tilingData->cOutputInner < 64 ? 64 / tilingData->cOutputInner : 1;
+        EXPECT_LE(nWin, nWinLane);
+        if (bytes == 2 && nWin > 1) {
+            EXPECT_LE(rows * runCols * cAligned, 65535);
+        }
+    }
     EXPECT_EQ(tilingData->base.outputBufferSize, dI * hI * wI * cAligned * 4);
     if (dO == 1 && hO == 1 && wO == 1) {
         // 不切分：公共 DoBufferCalculate 口径（精确 pooled 计数）
@@ -233,7 +247,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_overlap_small_c_fp16)
     gert::StorageShape dxShape = {{1, 6, 6, 6, 32}, {1, 6, 6, 6, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 36864, 72, 32, 32, 13824, 18432, 384, 6, 1, 6, 1,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 36864, 72, 32, 32, 16128, 18432, 384, 6, 1, 6, 1,
                      2, 3);
 }
 
@@ -245,7 +259,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_overlap_stride2_fp16)
     gert::StorageShape dxShape = {{1, 6, 6, 6, 16}, {1, 6, 6, 6, 16}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 2, 2, 2, 1}, "SAME", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 2, 2, 2, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 2304, 72, 16, 16, 6912, 1152, 192, 6, 1, 6, 1, 2,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 2304, 72, 16, 16, 13824, 1152, 192, 6, 1, 6, 1, 2,
                      3);
 }
 
@@ -257,7 +271,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_multicore_n64_fp16)
     gert::StorageShape dxShape = {{64, 6, 6, 6, 32}, {64, 6, 6, 6, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 128, 64, 32, 32, 13824, 64, 27648, 1, 6, 1, 6, 1,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 128, 64, 32, 32, 16128, 64, 27648, 1, 6, 1, 6, 1,
                      6);
 }
 
@@ -281,7 +295,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_pad3_stride2_fp16)
     gert::StorageShape dxShape = {{1, 8, 8, 8, 32}, {1, 8, 8, 8, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 2, 2, 2, 1}, "CALCULATED", {3, 3, 3, 3, 3, 3});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 2, 2, 2, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 8064, 64, 32, 32, 13824, 4032, 1024, 8, 1, 8, 1,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 8064, 64, 32, 32, 18432, 4032, 1024, 8, 1, 8, 1,
                      1, 8);
 }
 
@@ -417,7 +431,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_pd_fp16)
     gert::StorageShape dxShape = {{1, 16, 6, 6, 32}, {1, 16, 6, 6, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 59136, 48, 32, 32, 13824, 29568, 1536, 16, 1, 3,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 59136, 48, 32, 32, 16128, 29568, 1536, 16, 1, 3,
                      2, 1, 6);
 }
 
@@ -428,8 +442,8 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_pd_fp32)
     gert::StorageShape dxShape = {{1, 16, 6, 6, 8}, {1, 16, 6, 6, 8}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 14784, 48, 8, 8, 6912, 14784, 384, 16, 1, 3, 2, 1,
-                     6);
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 14784, 48, 8, 8, 14976, 14784, 384, 16, 1, 3, 2,
+                     1, 6);
 }
 
 // (1,12,6,6,32) pooled=(7,1,1)：贪心 (d=12, h=6, w=1)；covD=6 covH=6 covW=11
@@ -440,7 +454,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_plane_split_off_shallow_pd)
     gert::StorageShape dxShape = {{1, 12, 6, 6, 32}, {1, 12, 6, 6, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 50688, 72, 32, 32, 13824, 25344, 768, 12, 1, 6, 1,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 50688, 72, 32, 32, 16128, 25344, 768, 12, 1, 6, 1,
                      1, 6);
 }
 
@@ -452,7 +466,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_deep_d_split_fp16)
     gert::StorageShape dxShape = {{1, 32, 6, 6, 32}, {1, 32, 6, 6, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 67584, 64, 32, 32, 13824, 33792, 2304, 32, 1, 2,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 67584, 64, 32, 32, 16128, 33792, 2304, 32, 1, 2,
                      3, 1, 6);
 }
 
@@ -478,7 +492,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_hw_split_wide_h_w_fp16)
     gert::StorageShape dxShape = {{1, 6, 24, 24, 32}, {1, 6, 24, 24, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 109824, 72, 32, 32, 13824, 54912, 6144, 1, 6, 24,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 109824, 72, 32, 32, 16128, 54912, 6144, 1, 6, 24,
                      1, 3, 8);
 }
 
@@ -490,7 +504,7 @@ TEST_F(MaxPool3DGradNdhwcBigTiling, big_kernel_tri_axis_split_fp16)
     gert::StorageShape dxShape = {{1, 16, 16, 16, 32}, {1, 16, 16, 16, 32}};
     auto attrs = MakeAttrs({1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, "CALCULATED", {0, 0, 0, 0, 0, 0});
     RunBigTilingCase(xShape, yShape, dxShape, attrs, {1, 6, 6, 6, 1}, {1, 1, 1, 1, 1}, ge::DT_FLOAT16,
-                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 112896, 128, 32, 32, 13824, 56448, 4096, 16, 1, 8,
+                     GET_TPL_TILING_KEY(TPL_INT32, 0, 1, 1, 0), true, 112896, 128, 32, 32, 16128, 56448, 4096, 16, 1, 8,
                      2, 1, 16);
 }
 

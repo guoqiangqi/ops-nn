@@ -59,6 +59,9 @@ protected:
     __aicore__ inline void CopyOut();
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void Backward();
+    // 阶段池跨阶段/跨 tile 别名区的 MTE 排空（大小 kernel 共用, 见实现处注释）
+    __aicore__ inline void VDrainToMte2();
+    __aicore__ inline void Mte3Drain();
     __aicore__ inline void BackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
 
     // 模式生成（张量级, 见实现处注释）
@@ -374,6 +377,32 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     }
     outputQue_.EnQue(yLocal);
     gradQue_.FreeTensor(gradLocal);
+}
+
+// ==================== VDrainToMte2: 前向 V loads → 反向 grad MTE2 写排序 ====================
+// 标量流跑在 V 管前头, CopyInGrad 的 MTE2 写别名区（gradBuf ⊂ inputBuf, 阶段池前后向
+// 共用同一 UB）可赶在末窗口输入 loads 之前 → V→MTE2 事件对: 闸 MTE2 管线等 V 排空
+// 后再执行后续 MTE2 写。大小 kernel 共用, 两者的 Process 均在前向后调用。
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::VDrainToMte2()
+{
+    event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+    WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+}
+
+// ==================== Mte3Drain: 本 tile CopyOut 的 MTE3 读 → 下 tile ForwardCopyIn 的 MTE2 写排序
+// ==================== 阶段池跨 tile 别名: backwardSize > forwardSize 时 inputB ⊂ outputA, 下 tile 的输入 MTE2 写与本
+// tile 输出 MTE3 读物理同区（不同 queue, 硬件 buff 协议不跨池保护）。 事件方向必须是 MTE3→MTE2（闸住 MTE2 管线）: 若用
+// MTE3_V 只闸 V 管线, MTE2 不受 约束, 其写可在 MTE3 读完成前执行 → 输出被输入复写（y 混入 x 值, D=137 族 dOut=2 行 tile
+// 精度损失 ~10%）。MTE3_MTE2 为库内权威顺序原语（kernel_tpipe_impl SoftSyncAllImpl: MTE3 copy 后 set_flag(PIPE_MTE3,
+// PIPE_MTE2) 保护后续 MTE2 写同款）。
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::Mte3Drain()
+{
+    event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+    SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
 }
 
 // ==================== 模式生成（张量级） ====================

@@ -158,10 +158,6 @@ private:
                                                       uint16_t repeatElem, int32_t hInput, int32_t wInput,
                                                       uint32_t isPad);
 
-    // 调试打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
-    __aicore__ inline void DebugPrintScalar(int64_t loopNum);
-    __aicore__ inline void DebugPrintArgmax(int64_t loopNum);
-
     // pad 物化：-inf 填充 + 有效区行拷贝进 padded calc buffer
     __simd_vf__ inline void DupCalcNegInfVf(__ubuf__ T* calcAddr, uint64_t totalElems, uint32_t vl);
     __simd_vf__ inline void CopyValidToCalcVf(__ubuf__ T* calcAddr, __ubuf__ T* srcAddr, uint32_t nActual,

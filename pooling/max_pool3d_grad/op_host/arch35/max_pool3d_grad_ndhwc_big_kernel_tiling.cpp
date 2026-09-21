@@ -31,6 +31,7 @@ namespace {
 constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 constexpr int64_t KSIZE_THRESHOLD = 4096;
 constexpr int64_t MAX_INT32 = 2147483647;
+constexpr int64_t FLOAT16_SIZE = 2;
 constexpr int64_t FLOAT32_SIZE = 4;
 // 前向 inputQue 深度 2：逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
 // 真重叠 —— 库形态同 pool_3d_big_kernel_ndhwc in/out 队列 BUFFER_NUM=2、
@@ -72,6 +73,44 @@ static bool GradIdxBoundOk(const Pool3DGradNDHWCSplitInfo& split, const Pool3DGr
 }
 
 // IsCapable 与 DoOpTiling 都经此函数（同源防双算漂移）。
+// ==================== W-run 批量前向 input 预算 ====================
+// 正向一批 DMA 装载 rows(kD×kH) × ((nWin-1)×sW+kW) 列, 向量 lane=(窗口, C),
+// kernel 元素循环内一次向量指令算 nWin 个窗口（移植自小 kernel ProcessWNDHWC 口径）。
+// nWin 从 lane 预算(64/cChunk; C≥64 时=1, 即退化单窗口) 逐级减半至预算可容纳:
+//   - fp16 且 nWin>1: 打包 gather 索引 u16 上限, runElems ≤ 65535
+//     (nWin=1 走旧逐窗路径的对齐 DataCopy, 无此约束)
+//   - totalBufferSize(含 input×2) ≤ availableUb
+// nWin=1 兜底即原单窗口口径, 调用方以 totalBufferSize 判定是否升级切分。
+static void FitBatchedInputBuffer(Pool3DGradNDHWCSplitInfo& split, const Pool3DGradNDHWCBaseInfo& baseData,
+                                  const Pool3DGradNCDHWInputInfo& inputData, int64_t cAligned, int64_t argmaxSize,
+                                  int64_t backwardSize)
+{
+    constexpr int64_t BATCH_LANE_CAP = 64;       // int32 索引 lane 上限 (vReg/4)
+    constexpr int64_t BATCH_IDX_U16_MAX = 65535; // fp16 打包 gather 索引上限
+    const int64_t rows = inputData.dKernel * inputData.hKernel;
+    const int64_t kv = rows * inputData.wKernel;
+    int64_t nWinLane = split.cOutputInner < BATCH_LANE_CAP ? BATCH_LANE_CAP / split.cOutputInner : 1;
+    for (int64_t nWin = nWinLane; nWin >= 2; nWin /= 2) {
+        const int64_t runCols = (nWin - 1) * inputData.wStride + inputData.wKernel;
+        const int64_t runElems = rows * runCols * cAligned;
+        if (baseData.inputBytes == FLOAT16_SIZE && runElems > BATCH_IDX_U16_MAX) {
+            continue;
+        }
+        split.inputBufferSize = runElems * baseData.inputBytes;
+        const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
+        const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
+        split.totalBufferSize = argmaxSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
+        if (split.totalBufferSize <= baseData.availableUb) {
+            return;
+        }
+    }
+    // nWin=1 兜底: 原单窗口口径（对齐 DataCopy 路径, 无 u16 索引约束）
+    split.inputBufferSize = kv * cAligned * baseData.inputBytes;
+    const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
+    const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
+    split.totalBufferSize = argmaxSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
+}
+
 bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
 {
     auto& split = ndhwcBase->GetSplitData();
@@ -96,17 +135,13 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
         split.wOutputInner = wX;
         // 不切分 = 整平面: buffer 自算（精确 pooled 计数）, 不依赖公共
         // DoBufferCalculate —— 联调版其公式独立演化, buffer 语义必须与
-        // 本 kernel 的绑定（单窗 fwd / grad+out 深度1）严格一致
+        // 本 kernel 的绑定（W-run 批量 fwd / grad+out 深度1）严格一致
         const int64_t pooledCnt = static_cast<int64_t>(inputData.dGrad) * inputData.hGrad * inputData.wGrad;
-        const int64_t kvLocal = static_cast<int64_t>(inputData.dKernel) * inputData.hKernel * inputData.wKernel;
-        split.inputBufferSize = kvLocal * cAligned * baseData.inputBytes;
         split.gradBufferSize = pooledCnt * cAligned * baseData.inputBytes;
         split.outputBufferSize = dX * hX * wX * cAligned * FLOAT32_SIZE;
         split.argmaxBufferSize = pooledCnt * split.cOutputInner * baseData.indexBytes;
-        const int64_t fwdSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
         const int64_t bwdSize = split.gradBufferSize + split.outputBufferSize;
-        const int64_t sharedSize = fwdSize > bwdSize ? fwdSize : bwdSize;
-        split.totalBufferSize = split.argmaxBufferSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
+        FitBatchedInputBuffer(split, baseData, inputData, cAligned, split.argmaxBufferSize, bwdSize);
         return GradIdxBoundOk(split, baseData) && split.totalBufferSize <= baseData.availableUb;
     }
 
@@ -179,16 +214,12 @@ bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
     split.argmaxBufferSize = split.nOutputInner * dInputInner * hInputInner * wInputInner * split.cOutputInner *
                              baseData.indexBytes;
 
-    // ---- 前向恒为逐窗流式：inputBufferSize = 单窗口（含 C 对齐；tiling 保证
-    //      ≥ 裁剪后最大窗，dilation 只跳元素不加元素）----
-    const int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    split.inputBufferSize = kv * cAligned * baseData.inputBytes;
-    // 记账 = 实绑: 前向 ×2(inputQue 深度 2), 反向 ×1(串行队列)
+    // ---- 前向为 W-run 批量（nWin 由预算反推, nWin=1 即原单窗口口径；
+    //      dilation 只跳元素不加元素, tiling 保证 ≥ 裁剪后最大 run）----
     const int64_t backwardSize = split.gradBufferSize + split.outputBufferSize;
-    const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
-    const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
-    // helpBuf: BackwardBase 索引/掩码初始化常驻（池外持久, 预算须含）
-    split.totalBufferSize = split.argmaxBufferSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
+    FitBatchedInputBuffer(split, baseData, inputData, cAligned, split.argmaxBufferSize, backwardSize);
+    // helpBuf: BackwardBase 索引/掩码初始化常驻（池外持久, 预算须含）——已含于
+    // FitBatchedInputBuffer 的 totalBufferSize
     return GradIdxBoundOk(split, baseData) && split.totalBufferSize <= baseData.availableUb;
 }
 

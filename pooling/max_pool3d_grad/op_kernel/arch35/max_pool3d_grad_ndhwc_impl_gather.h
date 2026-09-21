@@ -21,7 +21,6 @@
 #define MAX_POOL3D_GRAD_NDHWC_IMPL_GATHER_H
 
 #include "max_pool3d_grad_ndhwc_small_kernel.h"
-#include "max_pool3d_grad_ndhwc_impl_debug.h"
 #include "pool_utils/arch35/index/max_pool_with_argmax_index.h"
 #include "pool_utils/arch35/compute/max_pool_negative_value.h"
 
@@ -89,27 +88,27 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
         // 重算区间为空：该 tile 的 y 位置无覆盖输出窗口，直接清零
         if (dArgmaxActual_ == 0 || hArgmaxActual_ == 0 || wArgmaxActual_ == 0) {
             Base::ProcessNoArgmaxBlock();
+            // 空区间 tile 的 CopyOut(MTE3 读 outputA) 与下 tile ForwardCopyIn(MTE2 写
+            // inputB ⊂ outputA 别名区) 同样竞争, 须排空
+            Base::Mte3Drain();
             continue;
         }
 
         // === Forward: input → Gather/BigC → argmax ===
-        bool isDbgTile = (nAxisIndex_ == 0 && cAxisIndex_ == 0 && dAxisIndex_ == 2 && hAxisIndex_ == 2 &&
-                          wAxisIndex_ == 0);
         ForwardScalarCompute();
-        if (isDbgTile) {
-            DebugPrintScalar(loopNum); // 调试：标量全打印（开关见 max_pool3d_grad_ndhwc_impl_debug.h）
-        }
         ForwardCopyIn();
         Forward();
 
-        if (isDbgTile) {
-            DebugPrintArgmax(loopNum); // 调试：正反向之间 argmax 全量 + 真实坐标
-        }
+        // 前向 V loads 未排空前禁止 grad DMA 写别名区（gradBuf ⊂ inputBuf, 阶段池共用 UB）
+        Base::VDrainToMte2();
 
         // === Backward: grad → Scatter → output ===
         Base::CopyInGrad();
         Base::Backward();
         Base::CopyOut();
+        // y-tile MTE3 读排空: 下 tile ForwardCopyIn 的 MTE2 写(别名区 inputB ⊂ outputA)
+        // 须等本 tile CopyOut 的 MTE3 读完成后再执行
+        Base::Mte3Drain();
     }
 }
 
@@ -128,11 +127,13 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     int64_t dhwc = dArgmaxActual_ * hwc;
     int64_t ndhwc = nOutputActual_ * dhwc;
 
-    if (vlT2 >= DOUBLE_HEAD * ndhwc) {
+    // 降级条件: 按内层维度是否可容纳判断(部分填充由各级内部批循环 hBatch/dBatch/ncBatch 处理),
+    // 对齐 pool_3d_common 满配口径; 原条件(2×总量)使 n=1 时 MultiDep/MultiRow 不可达
+    if (dhwc <= vlT2) {
         MultiNcGather(xAddr, argmaxAddr, 0, 0, 0, 0);
-    } else if (vlT2 >= DOUBLE_HEAD * dhwc) {
+    } else if (hwc <= vlT2) {
         MultiDepGather(xAddr, argmaxAddr, 0, 0, 0, 0);
-    } else if (vlT2 >= DOUBLE_HEAD * hwc) {
+    } else if (wc <= vlT2) {
         MultiRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
     } else {
         SingleRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
