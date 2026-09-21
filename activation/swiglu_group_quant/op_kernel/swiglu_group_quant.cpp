@@ -13,8 +13,6 @@
  * \brief
  */
 
-#include "arch35/swiglu_group_quant_tiling_data.h"
-#include "arch35/swiglu_group_quant_tiling_key.h"
 #include "arch35/swiglu_group_quant_perf.h"
 #include "arch35/swiglu_mx_quant_perf.h"
 #include "arch35/swiglu_mxfp4_quant_perf.h"
@@ -110,11 +108,10 @@ __aicore__ inline void RunMxQuantExtend(GM_ADDR x, GM_ADDR weight, GM_ADDR group
     }
 }
 
-template <uint64_t KERNEL_MODE>
-__global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
-                                              GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale,
+                                                         GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace,
+                                                         GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(SwigluGroupQuantTilingData);
     if (workspace == nullptr) {
         return;
     }
@@ -125,46 +122,46 @@ __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR
     }
     TPipe pipe;
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-    if constexpr (KERNEL_MODE == BLOCK_QUANT_TILING_KEY) {
+    if (TILING_KEY_IS(BLOCK_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluGroupQuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
         op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
         op.Process();
-    } else if constexpr (KERNEL_MODE == BLOCK_QUANT_YORIGIN_TILING_KEY) {
+    } else if (TILING_KEY_IS(BLOCK_QUANT_YORIGIN_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluGroupQuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, true> op;
         op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
         op.Process();
-    } else if constexpr (KERNEL_MODE == MX_QUANT_TILING_KEY) {
+    } else if (TILING_KEY_IS(MX_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         RunMxQuant<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false>(x, weight, groupIndex, y, yScale, yOrigin, userWs,
                                                            &tilingData, &pipe);
-    } else if constexpr (KERNEL_MODE == MX_QUANT_YORIGIN_TILING_KEY) {
+    } else if (TILING_KEY_IS(MX_QUANT_YORIGIN_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         RunMxQuant<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, true>(x, weight, groupIndex, y, yScale, yOrigin, userWs,
                                                           &tilingData, &pipe);
-    } else if constexpr (KERNEL_MODE == MXFP4_QUANT_TILING_KEY) {
+    } else if (TILING_KEY_IS(MXFP4_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluMxFp4QuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, false> op;
         op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
         op.Process();
-    } else if constexpr (KERNEL_MODE == MXFP4_QUANT_YORIGIN_TILING_KEY) {
+    } else if (TILING_KEY_IS(MXFP4_QUANT_YORIGIN_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantTilingData, tilingData, tiling);
         SwigluGroupQuant::SwigluMxFp4QuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE, true> op;
         op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
         op.Process();
-    } else if constexpr (KERNEL_MODE == MX_QUANT_EXTEND_TILING_KEY) {
+    } else if (TILING_KEY_IS(MX_QUANT_EXTEND_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantMxExtendTilingData, tilingData, tiling);
         RunMxQuantExtend<DTYPE_X, DTYPE_Y>(x, weight, groupIndex, y, yScale, yOrigin, tilingData, &pipe);
-    } else if constexpr (KERNEL_MODE == MX_QUANT_EXTEND_YORIGIN_TILING_KEY) {
+    } else if (TILING_KEY_IS(MX_QUANT_EXTEND_YORIGIN_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantMxExtendTilingData, tilingData, tiling);
         RunMxQuantExtend<DTYPE_X, DTYPE_Y>(x, weight, groupIndex, y, yScale, yOrigin, tilingData, &pipe);
-    } else if constexpr (KERNEL_MODE == DYNAMIC_HIFP8_QUANT_TILING_KEY) {
+    } else if (TILING_KEY_IS(DYNAMIC_HIFP8_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantHifp8TilingData, hifp8TilingData, tiling);
         SwigluGroupQuantDynamicHifp8Ops::SwigluGroupQuantDynamicHifp8Kernel<DTYPE_X> op;
         op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &hifp8TilingData, &pipe);
         op.Process();
-    } else if constexpr (KERNEL_MODE == STATIC_HIFP8_QUANT_TILING_KEY) {
+    } else if (TILING_KEY_IS(STATIC_HIFP8_QUANT_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantHifp8TilingData, hifp8TilingData, tiling);
         SwigluGroupQuantStaticHifp8Ops::SwigluGroupQuantStaticHifp8Kernel<DTYPE_X> op;
         op.Init(x, weight, groupIndex, scale, y, yOrigin, userWs, &hifp8TilingData, &pipe);
