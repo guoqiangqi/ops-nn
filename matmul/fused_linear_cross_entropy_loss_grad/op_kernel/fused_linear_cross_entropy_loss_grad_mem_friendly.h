@@ -445,7 +445,8 @@ public:
         // 对当前cube的当前任务轮次，启动mm0。根据轮次的奇偶选择WS输出
         baseTaskEpoch = step;
         baseTaskIdx = baseTaskEpoch * tdp->aicNum + blockIdx;
-        // baseTaskIdx超越边界时，仅保留核间同步
+        // baseTaskIdx超越边界: 整个block(含其cube与2个vec)本轮无任务, cube直接返回不SetFlag
+        // (vec侧V1的越界配平保证计数屏障不因早退错位)
         if (baseTaskIdx >= baseTaskCnt) {
             return;
         }

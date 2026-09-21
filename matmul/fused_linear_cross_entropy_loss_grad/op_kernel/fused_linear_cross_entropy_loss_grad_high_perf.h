@@ -420,7 +420,7 @@ private:
             // (迭代 j-wsNum, f32 同地址 in-place)竞争, 读触发的 L2 异步 fill 覆盖
             // 写 → block 0/早期块低概率残留 f32 位模式(实测大 BT baseM=256 分支
             // 失败率最高, 坏元素集中于 block 0)。此处迭代开头插入强化flag计数屏障
-            // (含 PipeBarrier<PIPE_ALL> 排空本核 MTE2), 强制全体核完成上一迭代
+            // (PipeBarrier<PIPE_MTE2> 排空本核 MTE2 后计数), 强制全体核完成上一迭代
             // 的读之后, 本迭代才允许回拷写。
             // 注: 曾实现 IterBarrier(S 单调轮次号软件 barrier), 但其 MTE2 轮询
             // 风暴占满 pipe(执行时间 58ms→1091s)并触发设备异常, 已回退。
@@ -480,11 +480,12 @@ private:
         // mm2 part
         // FIX(跨核同步): CopyOutVecFull 在 MTE3 pipe 上写 bf16 到 softmaxHalfGM
         // (与 f32 输入同地址 in-place)，各 VEC 核完成时刻不同。mm2 的 Nd2Nz 在
-        // MTE2 pipe 上读取整个 [BT, V] 区域(含其他核负责的行)。SyncAllVecMTE3
-        // 的flag为发射语义, 无法保证全员写完。此处用强化flag计数屏障
-        // (SYNC_AIV_ONLY_ALL, 全部 AIV 核到达才放行，内部含 PipeBarrier<PIPE_ALL>)
-        // 确保 mm1 阶段所有核的 softmaxHalfGM/A1NZGMs 写入全部落地后，才开始
-        // mm2 的 Nd2Nz 读取。BT=64 不轮转无竞争，BT=8192 必须依赖此屏障。
+        // MTE2 pipe 上读取整个 [BT, V] 区域(含其他核负责的行)。历史版本此处曾用
+        // 无排空裸flag(发射语义, 不保证全员写完)与SyncAll<true>(PIPE_ALL全流水排空),
+        // 均已废弃; 现为强化flag计数屏障: PipeBarrier<PIPE_MTE3>排空本核写后计数,
+        // 全体核写落地才放行。确保 mm1 阶段所有核的 softmaxHalfGM/A1NZGMs 写入
+        // 全部落地后，才开始 mm2 的 Nd2Nz 读取。BT=64 不轮转无竞争，BT=8192 必须
+        // 依赖此屏障。
         if ASCEND_IS_AIV {
             SyncAllVecMTE3(); // 强化flag计数屏障: 等全体核mm1阶段MTE3写落地(禁用SyncAll)
         }
