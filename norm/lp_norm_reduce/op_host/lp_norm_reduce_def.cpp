@@ -83,7 +83,7 @@ public:
             .DynamicFormatFlag(false)                // 固定 ND，无动态格式转换
             .DynamicRankSupportFlag(true)            // 支持 1D–8D 可变 rank
             .DynamicShapeSupportFlag(true)           // 支持可变 shape（信息库 [-2] ND 动态口径）
-            .NeedCheckSupportFlag(false)             // 跳过框架 support check（由 aclnn 层自检）
+            .NeedCheckSupportFlag(false)             // 跳过框架 support check（host tiling 入口已全量校验 rank/dtype/shape/p/axes）
             .PrecisionReduceFlag(false)              // 禁止降精度：fp16 输入须 fp32 累加（accumulator_dtype）
             .ExtendCfgInfo("opFile.value", "lp_norm_reduce_apt");  // kernel 文件绑定：op_kernel/lp_norm_reduce_apt.cpp
         // 覆盖 Ascend950PR / Ascend950DT（spec.yaml supported_chips）

@@ -53,5 +53,4 @@
 
 | 调用方式 | 调用样例                                             | 说明                                                                                         |
 |---------|----------------------------------------------------|----------------------------------------------------------------------------------------------|
-| aclnn API | [aclnnLpNormReduce](docs/aclnnLpNormReduce.md) | 通过两段式 aclnn 接口调用 LpNormReduce 算子。 |
 | GE图模式 | [算子IR](op_graph/lp_norm_reduce_proto.h) | 通过图构建方式调用 LpNormReduce 算子。 |

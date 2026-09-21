@@ -40,7 +40,7 @@
 //     y.shape = reduce_shape(x.shape, axes 非空 ? axes : None, keepdims=keepdim)
 //     ——keepdim=false 删归约维、true 置 1；动态 -1 未知维照常透传。
 //   - V2 侧注册（op_host/lp_norm_reduce_infershape.cpp、
-//     op_graph/lp_norm_reduce_graph_infer.cpp）保持不动：aclnn / exe_graph
+//     op_graph/lp_norm_reduce_graph_infer.cpp）保持不动：exe_graph
 //     通路仍走 V2；两通道校验与推导口径一致。
 //
 // OPERATOR NAME VARIANTS:
