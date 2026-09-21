@@ -173,4 +173,24 @@ TEST(SwigluGroupQuantWithDualAxisTiling, RejectWrongScaleShape)
     tc.expected = ge::GRAPH_FAILED;
     RunCase(tc);
 }
+TEST(SwigluGroupQuantWithDualAxisTiling, RejectsNegativeWeightDimensions)
+{
+    TilingCase tc;
+    tc.hasWeight = true;
+    tc.hasGroup = true;
+    tc.weight = {{-1, -65}, {-1, -65}};
+    tc.expected = ge::GRAPH_FAILED;
+    RunCase(tc);
+}
+
+TEST(SwigluGroupQuantWithDualAxisTiling, RejectsWeightElementCountOverflow)
+{
+    TilingCase tc;
+    tc.hasWeight = true;
+    tc.hasGroup = true;
+    constexpr int64_t LARGE_DIM = int64_t{1} << 32;
+    tc.weight = {{LARGE_DIM, LARGE_DIM}, {LARGE_DIM, LARGE_DIM}};
+    tc.expected = ge::GRAPH_FAILED;
+    RunCase(tc);
+}
 } // namespace

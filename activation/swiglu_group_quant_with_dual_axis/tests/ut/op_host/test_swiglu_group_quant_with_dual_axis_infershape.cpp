@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <limits>
 #include <gtest/gtest.h>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
@@ -90,6 +91,23 @@ TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsScalarWeight)
     SetInput(op, "x", {1, 128}, ge::DT_FLOAT16);
     SetInput(op, "weight", {}, ge::DT_FLOAT);
     SetInput(op, "group_index", {1}, ge::DT_INT64);
+    EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
+}
+TEST(SwigluGroupQuantWithDualAxisInferShape, LargeRowCountDoesNotOverflowCeilDiv)
+{
+    ge::op::SwigluGroupQuantWithDualAxis op;
+    const int64_t rows = std::numeric_limits<int64_t>::max();
+    SetInput(op, "x", {rows, 128}, ge::DT_FLOAT16);
+    ASSERT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), std::vector<int64_t>({rows / 64 + 1, 64, 2}));
+}
+
+TEST(SwigluGroupQuantWithDualAxisInferShape, RejectsGroupedScaleRowOverflow)
+{
+    ge::op::SwigluGroupQuantWithDualAxis op;
+    SetInput(op, "x", {64, 128}, ge::DT_FLOAT16);
+    SetInput(op, "weight", {64}, ge::DT_FLOAT);
+    SetInput(op, "group_index", {std::numeric_limits<int64_t>::max()}, ge::DT_INT64);
     EXPECT_EQ(InferShapeTest(op, kV2RuntimeParam), ge::GRAPH_FAILED);
 }
 } // namespace

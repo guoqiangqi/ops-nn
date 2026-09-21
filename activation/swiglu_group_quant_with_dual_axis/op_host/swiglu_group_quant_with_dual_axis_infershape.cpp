@@ -31,6 +31,12 @@ bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& result)
     return true;
 }
 
+int64_t ScalePairCount(int64_t extent)
+{
+    return extent < 0 ? v2::kUnknownDim :
+                       extent / v2::kScalePairElements + (extent % v2::kScalePairElements != 0);
+}
+
 void SetYShape(gert::Shape& shape, int64_t keep, int64_t h)
 {
     shape.SetDimNum(0);
@@ -42,7 +48,7 @@ void SetScale1Shape(gert::Shape& shape, int64_t keep, int64_t h)
 {
     shape.SetDimNum(0);
     shape.AppendDim(keep);
-    shape.AppendDim(h < 0 ? v2::kUnknownDim : (h + 63) / 64);
+    shape.AppendDim(ScalePairCount(h));
     shape.AppendDim(v2::kScalePair);
 }
 
@@ -124,7 +130,7 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
         t = next;
     }
     const int64_t cut = xShape->GetDim(rank - 1);
-    OP_CHECK_IF(cut != v2::kUnknownDim && cut % 64 != 0,
+    OP_CHECK_IF(cut != v2::kUnknownDim && cut % v2::kScalePairElements != 0,
                 OP_LOGE(context->GetNodeName(), "input x last dim should be divisible by 64, got %ld.", cut),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(cut != v2::kUnknownDim && cut <= 0,
@@ -132,7 +138,7 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
                 return ge::GRAPH_FAILED);
     const int64_t h = cut == v2::kUnknownDim ? v2::kUnknownDim : cut / 2;
     OP_CHECK_IF(
-        h != v2::kUnknownDim && h < 32,
+        h != v2::kUnknownDim && h < v2::kMxBlockSize,
         OP_LOGE(context->GetNodeName(), "input x last dim should be greater than or equal to 64, got %ld.", cut),
         return ge::GRAPH_FAILED);
 
@@ -158,11 +164,11 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
         y1->SetDim(rank - 1, h);
         *y2 = *y1;
         *scale1 = *y1;
-        scale1->SetDim(rank - 1, h < 0 ? v2::kUnknownDim : (h + 63) / 64);
+        scale1->SetDim(rank - 1, ScalePairCount(h));
         scale1->AppendDim(v2::kScalePair);
         *scale2 = *y1;
         const int64_t batchRows = xShape->GetDim(rank - 2);
-        scale2->SetDim(rank - 2, batchRows < 0 ? v2::kUnknownDim : (batchRows + 63) / 64);
+        scale2->SetDim(rank - 2, ScalePairCount(batchRows));
         scale2->AppendDim(v2::kScalePair);
         if (outputOrigin) {
             *origin = *y1;
@@ -176,7 +182,15 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     SetScale1Shape(*scale1, rows, h);
     SetYShape(*y2, rows, h);
     scale2->SetDimNum(0);
-    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim : (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
+    int64_t scale2Rows = v2::kUnknownDim;
+    if (rows >= 0 && groups >= 0) {
+        const int64_t fullPairs = rows / v2::kScalePairElements;
+        OP_CHECK_IF(groups > std::numeric_limits<int64_t>::max() - fullPairs,
+                    OP_LOGE(context->GetNodeName(), "grouped mx_scale2 row count exceeds int64 range."),
+                    return ge::GRAPH_FAILED);
+        scale2Rows = fullPairs + groups;
+    }
+    scale2->AppendDim(scale2Rows);
     scale2->AppendDim(h);
     scale2->AppendDim(v2::kScalePair);
     if (outputOrigin) {
