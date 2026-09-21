@@ -34,8 +34,8 @@ __aicore__ inline void TqbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
 
     using BTypeTuple = AscendC::Std::tuple<BType, uint64_t>;
 
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+    using BlockShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
                                                                                 bLayout, AType>;
@@ -43,7 +43,7 @@ __aicore__ inline void TqbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMix<
         FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadMultiBlockTQBMMMx, NON_CONTIGUOUS_TYPE>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BTypeTuple, bLayout, OutType,
-                                                    cLayout, BiasType, AscendC::Te::NDExtLayoutPtn>;
+                                                    cLayout, BiasType, asc::te::nd_ext_layout_ptn>;
 
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueDequant<OutType, BiasType, X2ScaleType, X1ScaleType,
                                                                        float>;
@@ -84,28 +84,12 @@ __aicore__ inline void TqbmmMixTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
                         tilingData.matMulTilingData.mBaseTailSplitCnt, tilingData.matMulTilingData.nBaseTailSplitCnt,
                         tilingData.matMulTilingData.mTailMain,         tilingData.matMulTilingData.nTailMain};
 
-    params.tqbmmParams = {tilingData.aBatchDim0,
-                          tilingData.aBatchDim1,
-                          tilingData.aBatchDim2,
-                          tilingData.aBatchDim3,
-                          tilingData.bBatchDim0,
-                          tilingData.bBatchDim1,
-                          tilingData.bBatchDim2,
-                          tilingData.bBatchDim3,
-                          tilingData.cBatchDim0,
-                          tilingData.cBatchDim1,
-                          tilingData.cBatchDim2,
-                          tilingData.cBatchDim3,
-                          0,
-                          x1QuantMode,
-                          x2QuantMode,
-                          kAL1Elems,
+    params.tqbmmParams = {kAL1Elems,
                           kBL1Elems,
                           tilingData.l1BufferNum,
                           static_cast<uint32_t>(tCubeTiling.baseM),
                           static_cast<uint32_t>(tCubeTiling.baseN),
                           static_cast<uint32_t>(tCubeTiling.baseK),
-                          static_cast<uint32_t>(tCubeTiling.isBias),
                           static_cast<uint32_t>(tCubeTiling.dbL0C),
                           1};
 
