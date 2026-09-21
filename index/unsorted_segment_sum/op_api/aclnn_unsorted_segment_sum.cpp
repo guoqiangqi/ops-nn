@@ -25,6 +25,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/shape_utils.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -111,15 +112,16 @@ static aclnnStatus FillOutWithZeros(const aclTensor* out, aclOpExecutor* executo
 {
     OP_LOGI("x is an empty tensor, fill output with zeros.");
     auto outShape = out->GetViewShape();
-    auto fillDims = executor->AllocIntArray(outShape.GetDims(), outShape.GetDimNum());
-    CHECK_RET(fillDims != nullptr, ACLNN_ERR_RUNTIME_ERROR);
-    const aclTensor* fillDimTensor = executor->ConvertToTensor(fillDims, op::DataType::DT_INT64);
+    op::ShapeVector fillDims = op::ToShapeVector(outShape);
+    auto fillDimsArray = executor->AllocIntArray(fillDims.data(), outShape.GetDimNum());
+    CHECK_RET(fillDimsArray != nullptr, ACLNN_ERR_RUNTIME_ERROR);
+    const aclTensor* fillDimTensor = executor->ConvertToTensor(fillDimsArray, op::DataType::DT_INT64);
     CHECK_RET(fillDimTensor != nullptr, ACLNN_ERR_RUNTIME_ERROR);
     const aclScalar* zeroScalar = executor->AllocScalar(0);
     CHECK_RET(zeroScalar != nullptr, ACLNN_ERR_RUNTIME_ERROR);
     const aclTensor* zeroTensor = executor->ConvertToTensor(zeroScalar, out->GetDataType());
     CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_RUNTIME_ERROR);
-    const aclTensor* zeroFillTensor = l0op::Fill(fillDimTensor, zeroTensor, fillDims, executor);
+    const aclTensor* zeroFillTensor = l0op::Fill(fillDimTensor, zeroTensor, fillDimsArray, executor);
     CHECK_RET(zeroFillTensor != nullptr, ACLNN_ERR_RUNTIME_ERROR);
     CHECK_RET(l0op::ViewCopy(zeroFillTensor, out, executor) != nullptr, ACLNN_ERR_RUNTIME_ERROR);
     return ACLNN_SUCCESS;
