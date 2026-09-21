@@ -17,7 +17,11 @@
 namespace lstm_test {
 // Scoped to one planning assertion, never shared with unrelated operator tests.
 // This observes the public API -> l0 boundary, not actual device execution.
-struct GradPlanSpy {
+//
+// The op_api objects are built -fvisibility=hidden, so the out-of-line members below would
+// not leave the library the shim is compiled into. The aclnn entry points get their default
+// visibility from ACLNN_API; this type has to ask for it.
+struct __attribute__((visibility("default"))) GradPlanSpy {
     GradPlanSpy();
     ~GradPlanSpy();
     GradPlanSpy(const GradPlanSpy&) = delete;
