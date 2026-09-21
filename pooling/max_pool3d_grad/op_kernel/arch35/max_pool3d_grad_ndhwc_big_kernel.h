@@ -63,10 +63,7 @@ private:
     __aicore__ inline void ForwardBigKernel();
     // am store→gather 可见性排空
     __aicore__ inline void AmDrain();
-    // y-tile MTE3 读排空（跨 tile 别名区保护）
-    __aicore__ inline void Mte3Drain();
-    // 前向 V loads → 反向 grad MTE2 写排空（阶段池别名区保护）
-    __aicore__ inline void VDrainToMte2();
+    // MTE3/V→MTE2 排空由共享 BackwardBase 提供（impl_scatter.h）
     __aicore__ inline void CalcKernelSize(int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx, int64_t& curKD,
                                           int64_t& curKH, int64_t& curKW, int64_t& curInOffset,
                                           int64_t& curOriginIndex);
@@ -139,7 +136,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         if (dArgmaxActual_ == 0 || hArgmaxActual_ == 0 || wArgmaxActual_ == 0) {
             InitBackwardStageBuffers();
             Base::ProcessNoArgmaxBlock();
-            Mte3Drain();
+            Base::Mte3Drain();
             backwardBufPool_.Reset();
             continue;
         }
@@ -151,14 +148,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
         forwardBufPool_.Reset();
 
         // 前向 V loads 未排空前禁止 grad DMA 写别名区 —— 详见 VDrainToMte2
-        VDrainToMte2();
+        Base::VDrainToMte2();
 
         // === Backward: 四级 Scatter → y tile 直写 ===
         InitBackwardStageBuffers();
         Base::CopyInGrad();
         Base::Backward();
         Base::CopyOut();
-        Mte3Drain();
+        Base::Mte3Drain();
         backwardBufPool_.Reset();
     }
 }
@@ -395,27 +392,10 @@ __aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::
     helpLocal.SetValue(0, static_cast<INDEX_T>(sink));
 }
 
-// ==================== Mte3Drain: y-tile MTE3 读排空（跨 tile 别名区） ====================
-// 阶段池跨 tile 别名且两池 bufId 独立, 硬件 buff 协议无法跨池保护 MTE3 读完成
-// → 后续 MTE2/V 写; 参照库内 pool_3d_big_kernel_ndhwc.h 的 MTE3_V 排空
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::Mte3Drain()
-{
-    event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-    WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-}
-
-// ==================== VDrainToMte2: 前向 V loads → 反向 grad MTE2 排空 ====================
-// 标量流跑在 V 管前头, grad DMA 写别名区（自字节 outputBufferSize 起）可能赶在
-// 末窗口输入 loads 之前 → V→MTE2 事件对强制排空（与 Mte3Drain 的 MTE3 方向互补）
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBigKernel<T, INDEX_T, IS_CHECK_RANGE>::VDrainToMte2()
-{
-    event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-    WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-}
+// Mte3Drain / VDrainToMte2 由共享 BackwardBase（impl_scatter.h）提供:
+// 原 big kernel 本地实现的 Mte3Drain 用 MTE3_V 方向（只闸 V 管线）, 无法约束
+// 下 tile ForwardCopyIn 的 MTE2 写, inputB ⊂ outputA 别名区存在 MTE3 读被复写
+// 竞争 —— 与小 kernel D=137 精度案同根因, 统一走 Base 的 MTE3_MTE2 修复版。
 
 } // namespace MaxPool3DGradNDHWCNameSpace
 

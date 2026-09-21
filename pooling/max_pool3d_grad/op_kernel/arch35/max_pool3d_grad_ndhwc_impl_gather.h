@@ -88,6 +88,9 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
         // 重算区间为空：该 tile 的 y 位置无覆盖输出窗口，直接清零
         if (dArgmaxActual_ == 0 || hArgmaxActual_ == 0 || wArgmaxActual_ == 0) {
             Base::ProcessNoArgmaxBlock();
+            // 空区间 tile 的 CopyOut(MTE3 读 outputA) 与下 tile ForwardCopyIn(MTE2 写
+            // inputB ⊂ outputA 别名区) 同样竞争, 须排空
+            Base::Mte3Drain();
             continue;
         }
 
@@ -96,10 +99,16 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
         ForwardCopyIn();
         Forward();
 
+        // 前向 V loads 未排空前禁止 grad DMA 写别名区（gradBuf ⊂ inputBuf, 阶段池共用 UB）
+        Base::VDrainToMte2();
+
         // === Backward: grad → Scatter → output ===
         Base::CopyInGrad();
         Base::Backward();
         Base::CopyOut();
+        // y-tile MTE3 读排空: 下 tile ForwardCopyIn 的 MTE2 写(别名区 inputB ⊂ outputA)
+        // 须等本 tile CopyOut 的 MTE3 读完成后再执行
+        Base::Mte3Drain();
     }
 }
 
