@@ -108,10 +108,12 @@ public:
 
     __aicore__ inline void Process()
     {
+        // [cvprobe] CV派发探针: 无屏障无计算。vec核(blockIdx 0..55)向输出[64+idx]写标记100+idx;
+        // cube核printf尝试。跑毕读输出前120元素即得派发矩阵。
         if ASCEND_IS_AIV {
-            ProcessVec();
+            AscendC::printf("[cvprobe] VEC %d\n", (int)blockIdx);
         } else {
-            ProcessCube();
+            AscendC::printf("[cvprobe] CUBE %d\n", (int)blockIdx);
         }
     }
 

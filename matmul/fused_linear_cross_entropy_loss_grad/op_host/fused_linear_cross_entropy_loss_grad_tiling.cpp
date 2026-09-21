@@ -86,11 +86,11 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 
     // basic info
     aicNum = ascendcPlatform.GetCoreNumAic();
-    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 &&
-        aicNum > MAX_AIC_NUM_950PR_WORKAROUND) {
-        aicNum = MAX_AIC_NUM_950PR_WORKAROUND;
-    }
-    aivNum = aicNum * SIZE_2;
+    aivNum = ascendcPlatform.GetCoreNumAiv();
+    // [cvprobe] 探针轮1: 不cap, blockDim=物理AIC数; 打印真实核数验证AIV保留猜想
+    printf("[cvprobe] GetCoreNumAic=%u GetCoreNumAiv=%u aivPer2=%u minFormula=%u\n",
+           aicNum, aivNum, aivNum / 2U,
+           (aicNum < aivNum / 2U) ? aicNum : aivNum / 2U);
     BT = (uint64_t)softmaxShape[0];
     V = (uint64_t)softmaxShape[1];
     H = (uint64_t)inputShape[1];
