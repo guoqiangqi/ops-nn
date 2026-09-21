@@ -25,7 +25,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/fused_linear_online_max_sum.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY 1
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
