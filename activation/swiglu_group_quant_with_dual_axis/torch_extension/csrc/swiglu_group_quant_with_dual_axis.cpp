@@ -19,11 +19,17 @@
 
 namespace cann_ops_nn::activation {
 namespace {
-std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x)
+std::pair<c10::SymInt, c10::SymInt> CanonicalGeometry(const at::Tensor& x)
 {
     // Output construction below indexes both axes before entering ACLNN.
     TORCH_CHECK(x.dim() == 2, "x must be a 2D tensor");
-    return {x.size(0), x.size(1) / 2};
+    return {x.sym_size(0), x.sym_size(1) / 2};
+}
+
+c10::SymInt CeilDiv(const c10::SymInt& value, int64_t factor)
+{
+    const c10::SymInt divisor(factor);
+    return value / divisor + (value % divisor).sym_ne(0).toSymInt();
 }
 
 void CheckNpu(const at::Tensor& tensor, const char* name)
@@ -65,31 +71,33 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
         CheckNpu(*weightContiguous, "weight");
     }
 
-    int64_t groups = 1;
+    c10::SymInt groups = 1;
     bool hasGroup = false;
     auto groupContiguous = ContiguousOptional(groupIndex);
     if (groupContiguous.has_value()) {
         CheckNpu(*groupContiguous, "group_index");
-        groups = groupContiguous->numel();
+        groups = groupContiguous->sym_numel();
         hasGroup = true;
     }
 
     auto yOptions = x.options().dtype(outputScalarType);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
-    auto yShape = hasGroup ? std::vector<int64_t>{rows, cols} : x.sizes().vec();
+    auto yShape = hasGroup ? c10::SymDimVector{rows, cols} : c10::SymDimVector(x.sym_sizes());
     yShape.back() = cols;
     auto scale1Shape = yShape;
-    scale1Shape.back() = (cols + 63) / 64;
+    scale1Shape.back() = CeilDiv(cols, 64);
     scale1Shape.push_back(2);
     auto scale2Shape = yShape;
     // Avoid overflowing rows + 63 before the backend validates empty/invalid shapes.
-    scale2Shape[scale2Shape.size() - 2] = hasGroup ? rows / 64 + groups : rows / 64 + (rows % 64 != 0);
+    scale2Shape[0] = hasGroup ? rows / 64 + groups : CeilDiv(rows, 64);
     scale2Shape.push_back(2);
-    at::Tensor y1 = at::empty(yShape, yOptions);
-    at::Tensor mxScale1 = at::empty(scale1Shape, scaleOptions);
-    at::Tensor y2 = at::empty(yShape, yOptions);
-    at::Tensor mxScale2 = at::empty(scale2Shape, scaleOptions);
-    at::Tensor yOrigin = outputOrigin ? at::empty(yShape, x.options()) : at::empty({0}, x.options());
+    at::Tensor y1 = at::empty_symint(yShape, yOptions);
+    at::Tensor mxScale1 = at::empty_symint(scale1Shape, scaleOptions);
+    at::Tensor y2 = at::empty_symint(yShape, yOptions);
+    at::Tensor mxScale2 = at::empty_symint(scale2Shape, scaleOptions);
+    const c10::SymDimVector emptyShape{0};
+    at::Tensor yOrigin = outputOrigin ? at::empty_symint(yShape, x.options()) :
+                                        at::empty_symint(emptyShape, x.options());
 
     TensorWrapper y1Wrapper{y1, outputAclType};
     TensorWrapper scale1Wrapper{mxScale1, ACL_FLOAT8_E8M0};
