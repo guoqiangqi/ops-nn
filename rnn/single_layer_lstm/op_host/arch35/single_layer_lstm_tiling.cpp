@@ -10,18 +10,11 @@
 
 /*!
  * \file single_layer_lstm_tiling.cpp
- * \brief SingleLayerLstm tiling (arch35 / dav_3510).
- *
- * EVERY CAPACITY DECISION IS MADE HERE, over the same layout objects the kernel constructs
- * (SingleLayerLstmFwd::Layout via single_layer_lstm_budget.h). The kernel performs no capacity test at all. A kernel
- * that tests on device and returns when a shape does not fit leaves the caller's output buffers at whatever they
- * already held -- a result indistinguishable from a precision bug. A host refusal costs one error code and cannot be
- * mistaken for anything else.
- *
- * A REFUSAL MUST SAY WHY. The framework collapses any GRAPH_FAILED from here into one message
- * (EZ1008 / 561002 "Failed to execute tiling function"), which is identical for a shape that does
- * not fit, an attribute that is not supported, and a bug in this function. Every return path below
- * therefore logs which check failed.
+ * \brief SingleLayerLstm tiling (arch35 / dav_3510). Every capacity decision is made here, over the
+ *        same layout objects the kernel constructs; the kernel performs no capacity test at all,
+ *        because a kernel that returns when a shape does not fit leaves the caller's outputs at
+ *        whatever they held. The framework collapses any GRAPH_FAILED from here into one message
+ *        (EZ1008 / 561002), so every return path below logs which check failed.
  */
 
 #include "register/op_def_registry.h"
@@ -129,16 +122,11 @@ const char* NameOf(ge::DataType dt)
     }
 }
 
-/* Resolves the ONE width w, init_h, init_c and y share, and writes it to *inBytes. The kernel is
- * built once per dtype combination -- DTYPE_W, from the entries of
- * config/ascend950/single_layer_lstm_binary.json -- so a node whose narrow tensors disagree would
- * run a binary compiled for one of them and reinterpret the rest.
- *
- * All floating inputs and outputs share w's declared dtype. The kernel widens operands internally.
- *
- * The def's dtype lists are POSITIONAL, so the framework has already matched a combination before
- * this runs; this catches the case where it matched one that this build does not implement, and
- * says which tensor is out of step instead of leaving a shape-correct wrong answer. */
+/* Resolves the one width w, init_h, init_c and y share, and writes it to *inBytes. The kernel is
+ * built once per dtype combination -- DTYPE_W, from config/ascend950/single_layer_lstm_binary.json
+ * -- so a node whose narrow tensors disagree would run a binary compiled for one of them and
+ * reinterpret the rest. The def's dtype lists are positional, so the framework has already matched a
+ * combination; this catches the case where it matched one this build does not implement. */
 ge::graphStatus ResolveDtype(gert::TilingContext* context, uint32_t* inBytes)
 {
     *inBytes = 0;
@@ -336,21 +324,13 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    /* THE TWO EXTENTS HAVE DIFFERENT RULES, AND AT FP32 THEY COINCIDE -- which is why they used to
-     * be one check.
-     *
-     * input_size is phase A's K axis, and phase A is the only place the caller's dtype reaches the
-     * cube. C0 is 32 BYTES, so it is 8 elements at fp32 and 16 at fp16 and bf16, and I has to be a
-     * multiple of whichever applies.
-     *
-     * hidden_size is bounded by the FP32 fractal in both cases, because phase B and the whole
-     * epilogue are fp32 whatever the caller's width is: every strided UB copy there states its row
-     * pitch in 32-BYTE BLOCKS and C0F elements is exactly one block, so a pitch that is not a whole
-     * number of blocks is not expressible -- row 0 comes out right and the rest is garbage. Raising
-     * H to the narrow fractal as well would refuse shapes that run.
-     *
-     * BATCH carries no such constraint and is handled exactly in-kernel; see the tail contract in
-     * cube_helper.h. */
+    /* The two extents have different rules, and at fp32 they coincide -- which is why they used to be
+     * one check. input_size is phase A's K axis and phase A is the only place the caller's dtype
+     * reaches the cube, so with C0 at 32 bytes it is 8 elements at fp32 and 16 at the narrow dtypes.
+     * hidden_size is bounded by the fp32 fractal in both cases, because phase B and the whole
+     * epilogue are fp32 whatever the caller's width: every strided UB copy there states its row
+     * pitch in 32-byte blocks and C0F elements is exactly one. Raising H to the narrow fractal would
+     * refuse shapes that run. Batch carries no such constraint. */
     if (inputSize % SingleLayerLstmFwd::C0F != 0) {
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
                                "input_size must be a multiple of %u at every dtype (the cube reads fp32 in both "
@@ -367,21 +347,14 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    /* Batch rows are the ONLY axis the recurrence can be partitioned on -- the only one with no
-     * cross-cluster dependency. THE SPLIT NEED NOT BE EXACT: each cluster builds its own Layout
-     * from its own row count, so a short last block is self-consistent. Requiring a divisor put
-     * the whole batch on one cluster whenever B had no small factor, which is what refused
-     * B=4097 and B=2049.
-     *
-     * AND IT NEED NOT COVER THE BATCH IN ONE PASS. `rowsPerBlock` is the rows one cluster holds ON
-     * CHIP, not the rows it owns: the grid strides over the batch by blockDim * rowsPerBlock and a
-     * cluster runs the whole T-step recurrence once per block. Spreading B over MAX_CLUSTERS alone
-     * left 1024 rows per cluster at B=16384, and h_{t-1} is [rows, H] whole in L1 -- 2 MB against
-     * 512 KB. Those shapes were refused; SingleLayerLstmBudget::PickRowChunk is what makes them run.
-     *
-     * ZERO MEANS NOT EVEN ONE ROW FITS. The two feasibility tests below are then re-run at one row
-     * so the refusal names which of them failed, rather than reporting a row count nobody asked
-     * for. */
+    /* Batch rows are the only axis the recurrence can be partitioned on. The split need not be exact
+     * -- each cluster builds its own Layout from its own row count -- and requiring a divisor put
+     * the whole batch on one cluster whenever B had no small factor, which is what refused B=4097
+     * and B=2049. Nor need it cover the batch in one pass: `rowsPerBlock` is the rows one cluster
+     * holds on chip, the grid strides by blockDim * rowsPerBlock, and a cluster runs the whole
+     * T-step recurrence once per block. Spreading B over MAX_CLUSTERS alone left 1024 rows per
+     * cluster at B=16384 and a 2 MB A tile against 512 KB. Zero means not even one row fits, and the
+     * two feasibility tests are then re-run at one row so the refusal names which failed. */
     uint32_t rowsPerBlock = SingleLayerLstmBudget::PickRowChunk(batch, hidden, timeStep, inputSize, inBytes);
     if (rowsPerBlock == 0) {
         rowsPerBlock = 1;
@@ -446,14 +419,10 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
      * carry slot 0 = init_h / init_c so the backward can take h_prev / c_prev as [:-1] and h / c as
      * [1:] without a copy.
      *
-     * ACCUMULATED IN uint64 AND CHECKED, BECAUSE THE FIELDS ARE uint32. The running total is four
-     * buffers of T*B*4H and 2*(T+1)*B*H elements, and T*B*4H alone passes 4 G at T=4, B=16384,
-     * H=4096 -- a shape this operator now ACCEPTS, since the batch ceiling that used to hide the
-     * arithmetic went away with SingleLayerLstmBudget::PickRowChunk. In uint32 that wraps, every
-     * offset after it points inside another buffer, and the kernel writes the caller's outputs from
-     * whatever it finds there: a shape-correct result with wrong numbers, which is the failure this
-     * file's header says a tiling must never produce. A shape whose workspace cannot be ADDRESSED
-     * by these fields is refused instead. */
+     * Accumulated in uint64 and checked, because the fields are uint32: T*B*4H alone passes 4 G at
+     * T=4, B=16384, H=4096, a shape this operator now accepts. In uint32 that wraps, every later
+     * offset points inside another buffer, and the kernel writes the caller's outputs from whatever
+     * it finds there -- a shape-correct result with wrong numbers. Such a shape is refused. */
     uint64_t offset = 0;
     const uint64_t igElems = static_cast<uint64_t>(timeStep) * batch * SingleLayerLstmBudget::GATES * hidden;
     const uint64_t hcElems = static_cast<uint64_t>(timeStep + 1) * batch * hidden;

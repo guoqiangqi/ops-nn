@@ -11,48 +11,29 @@
 /*!
  * \file cube_helper.h
  * \brief AIC-side datapath of the dav_3510 LSTM kernels: GM -> L1 -> L0A/L0B/BT -> MMAD -> L0C -> UB.
+ *        Vector-side helpers are in vec_helper.h, split by who issues the instruction.
  *
- * Vector-side helpers live in vec_helper.h, split by WHO ISSUES the instruction, which is how the
- * kernels are structured (`if ASCEND_IS_AIC` / `if ASCEND_IS_AIV`).
+ * No TPipe, no Matmul<>, no REGIST_MATMUL_OBJ: KFC and a hand-driven MatmulImpl cannot coexist -- a
+ * kernel carrying both deadlocks (RC=124) -- and the fused L0C->UB drain these kernels rest on needs
+ * the hand-driven form. Shapes are runtime uint32_t parameters so the same code serves the
+ * dynamic-shape op; bisheng constant-folds when callers pass constants.
  *
- * No TPipe, no Matmul<>, no REGIST_MATMUL_OBJ. Buffers are named by construction and every sync is
- * an explicit typed hardware event, so nothing is implicit and nothing can be silently lost. The
- * KFC framework and a hand-driven MatmulImpl cannot coexist -- a kernel carrying both deadlocks
- * (RC=124), because the cube cannot be parked in a dispatch loop and executing a straight-line
- * program at once -- and the fused L0C->UB drain these kernels rest on requires the hand-driven
- * form. So the whole datapath is hand-driven.
+ * Measured facts this header encodes:
+ *   - one native layout per operand: L0A = NZ, L0B = ZN, L0C = NZ (16 combinations measured, one
+ *     winner). So SplitA is a straight copy and SplitB must transpose; that asymmetry is not
+ *     arbitrary and must not be cleaned up.
+ *   - C0 is type dependent: 32 bytes fixed, so 32/sizeof(T) elements. The 16x16 fractal is fp16-only;
+ *     fp32 is 16x8.
  *
- * Shapes are runtime uint32_t parameters, not template arguments: bisheng constant-folds when
- * callers pass constants, and the same code then serves the dynamic-shape op.
- *
- * MEASURED FACTS THIS HEADER ENCODES
- *   - the cube has exactly ONE native layout per operand: L0A = NZ, L0B = ZN, L0C = NZ
- *     (16 combinations measured on device, one winner, the other 15 structurally wrong)
- *   - therefore SplitA is a STRAIGHT COPY and SplitB must TRANSPOSE. That asymmetry is not
- *     arbitrary and must not be "cleaned up".
- *   - C0 is TYPE DEPENDENT: 32 BYTES fixed, so 32/sizeof(T) elements. The 16x16 fractal is an
- *     fp16-only fact; fp32 is 16x8.
- *
- * THE TAIL CONTRACT (measured; the asymmetry is not a shortcut)
- *   M  (batch)         ARBITRARY, including odd and 1. Handled entirely in-kernel by TWO separate
- *                      corrections, neither obvious: DrainStripe encodes the hardware's real
- *                      CeilDiv(m,2) split (not m/2), and MmadM floors mp.m at 2 because mp.m == 1
- *                      silently returns garbage. Beyond those, every M-direction parameter is a
- *                      blockCount -- an element count with no alignment rule.
- *   K                  ARBITRARY as far as Mmad is concerned -- mp.k is honoured exactly and pad
- *                      lanes do not contribute, so no zero-fill discipline is needed.
- *   I, H  individually MUST BE MULTIPLES OF C0<T>(). Two independent hardware reasons:
- *                      (a) two writers sharing an NZ tile by COLUMN collide inside a column block
- *                          if the boundary does not fall on a block edge (see RowStripe);
- *                      (b) every strided UB copy in the epilogue expresses its row pitch in
- *                          32-BYTE BLOCKS, and c0 elements is exactly one block.
- *                      These are MODEL CONSTANTS, so op_host refuses a non-aligned I or H rather
- *                      than constraining batch, which would be a real limitation.
- *
- * SCOPE NOTE: this is the subset of the paradigm's cube helper that the two LSTM kernels issue.
- * The cell-kernel abstractions of that helper (StepDims / PassSlots / the multi-pass ping-pong
- * budget) describe a different kernel family and are deliberately absent rather than carried
- * unused -- an unused capacity formula is a second source of truth waiting to drift.
+ * The tail contract, also measured:
+ *   M (batch)  arbitrary, including odd and 1, via two separate corrections -- DrainStripe encodes
+ *              the hardware's CeilDiv(m,2) split, and MmadM floors mp.m at 2 because mp.m == 1
+ *              silently returns garbage.
+ *   K          arbitrary: mp.k is honoured exactly and pad lanes do not contribute.
+ *   I, H       each a multiple of C0<T>(). Two hardware reasons: two writers sharing an NZ tile by
+ *              column collide inside a column block if the boundary is off a block edge, and every
+ *              strided UB copy in the epilogue expresses its row pitch in 32-byte blocks. op_host
+ *              refuses a non-aligned I or H rather than constraining batch.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_CUBE_HELPER_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_CUBE_HELPER_H
@@ -67,20 +48,15 @@
  * ThnnFusedLstmCellNS), 这里照办。 */
 namespace SingleLayerLstmCube {
 
-/* BtElems() is in onchip_budget.h, not here, so that op_host's budget can count the same L1 bytes
- * this header's LoadBiasToBT consumes. It is in scope through that include.
+/* BtElems() is in onchip_budget.h so that op_host's budget counts the same L1 bytes LoadBiasToBT
+ * consumes; it is in scope through that include.
  *
- * ---------------------------------------------------------------------------------------------
- * NzLayout -- the fractal layout as (Shape, Stride).
- *
- * Element (m, k) maps to  (k / c0) * rowsAligned * c0 + m * c0 + (k % c0).
- *
- * `rowsAligned` IS A SEPARATE FIELD FROM `rows` ON PURPOSE. It is the PARENT tile's aligned row
- * count, and it is what distinguishes "a compact tile" from "a column-block slice of a bigger
- * tile" -- two things with the SAME SHAPE and different outer strides. That distinction is exactly
- * what Nd2NzParams cannot express (it derives the column stride from nValue and never reads
- * dstNzC0Stride). Keeping it in the type makes the mistake unrepresentable.
- * ------------------------------------------------------------------------------------------- */
+ * NzLayout -- the fractal layout as (Shape, Stride). Element (m, k) maps to
+ * (k / c0) * rowsAligned * c0 + m * c0 + (k % c0). `rowsAligned` is a separate field from `rows` on
+ * purpose: it is the parent tile's aligned row count, which is what distinguishes a compact tile
+ * from a column-block slice of a bigger one -- two things with the same shape and different outer
+ * strides. Nd2NzParams cannot express that distinction, deriving the column stride from nValue and
+ * never reading dstNzC0Stride. */
 struct NzLayout {
     uint32_t rows;        // logical rows written by THIS access
     uint32_t cols;        // logical columns
@@ -152,35 +128,27 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
     AscendC::LoadData(l0a, l1, p);
 }
 
-/* L1 (NZ) -> L0B (ZN). MUST transpose: L0B's native layout is ZN, not NZ.
+/* L1 (NZ) -> L0B (ZN). Must transpose: L0B's native layout is ZN, not NZ.
  *
- * THE TWO WIDTHS NEED DIFFERENT INSTRUCTIONS, AND THE 4-BYTE ONE IS NOT A GENERALISATION.
- * A fractal is 512 BYTES, so it is 16x16 at fp16 and 16x8 at fp32 (C0 = 32/sizeof(T)). But the
- * hardware's transpose granule is 16x16 ELEMENTS either way -- so at fp32 one repeat consumes TWO
- * source fractals, and the pair it needs is the same k-block in the NEXT n-block, i.e. `kFrac`
- * fractals apart. LoadData2DParams cannot say that: the V1 forwarding constructor hardcodes
- * srcFracGap to 0 (kernel_operator_mm_impl.h:282), so it grabs the ADJACENT pair. Only
- * LoadData2dTransposeParamsV2 has the field. Measured on device: C[0][8..15] came back as
- * B[16..23][0..7] -- exactly the adjacent pair.
+ * The two widths need different instructions, and the 4-byte one is not a generalisation. A fractal
+ * is 512 bytes, so 16x16 at fp16 and 16x8 at fp32, but the hardware's transpose granule is 16x16
+ * elements either way -- at fp32 one repeat consumes two source fractals, and the pair it needs is
+ * the same k-block in the next n-block, `kFrac` fractals apart. LoadData2DParams cannot say that:
+ * the V1 forwarding constructor hardcodes srcFracGap to 0, so it grabs the adjacent pair. Measured:
+ * C[0][8..15] came back as B[16..23][0..7]. Do not unify the two branches -- the fp32 form run at
+ * fp16 scores bad=512/1024, because it asserts two fractals per repeat.
  *
- * DO NOT "unify" these two branches. The fp32 form run at fp16 scores bad=512/1024: it asserts
- * two-fractals-per-repeat, which is false at fp16. Unifying trades a broken fp32 path for a broken
- * fp16 one.
- *
- * The two gaps are FORMULAS, and both were first pinned as constants that happened to be right at
- * one shape: srcFracGap == kFrac-1 reads as 1 when kFrac == 2, and dstFracGap == nRep-1 reads as 1
- * when nRep == 2 (N == 32). Each was only separated from its constant by re-running at a second and
- * third value. A wrong gap writes one destination half outside the k-block's region, so the Mmad
- * reads L0B bytes THIS launch never wrote -- which is why the wrong settings gave three different
- * scores for one command depending on what ran before. Verified bad=0 on silicon and camodel at
+ * The two gaps are formulas, and both were first pinned as constants that happened to be right at
+ * one shape: srcFracGap == kFrac-1 reads as 1 when kFrac == 2, dstFracGap == nRep-1 reads as 1 when
+ * nRep == 2. A wrong gap writes one destination half outside the k-block's region, so the Mmad reads
+ * L0B bytes this launch never wrote -- which is why wrong settings gave three different scores for
+ * one command depending on what ran before. Verified bad=0 on silicon and camodel at
  * N = 16/32/48/64/128 and kFrac = 2/4/8.
  *
- * `parentK` IS THE SOURCE TILE'S FULL ROW COUNT, and it is a separate argument because the K axis
- * is tiled. Every SOURCE stride here counts FRACTALS ALONG K: the n-blocks of an NZ tile sit
- * CeilAlign(parentK, 16)/16 fractals apart, whatever slice of K one call happens to read. Pass 0
- * (the default) when the load covers the tile's whole K extent, which is the only case that
- * existed before K was tiled. Deriving the stride from `k` for a sub-K load reads the right rows
- * of the WRONG COLUMNS, and nothing reports it. */
+ * `parentK` is the source tile's full row count, separate because the K axis is tiled: every source
+ * stride here counts fractals along K, and the n-blocks of an NZ tile sit CeilAlign(parentK, 16)/16
+ * fractals apart whatever slice of K one call reads. Pass 0 when the load covers the whole K extent.
+ * Deriving the stride from `k` for a sub-K load reads the right rows of the wrong columns. */
 template <typename T>
 __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
                               uint32_t n, uint32_t parentK = 0)
@@ -215,34 +183,26 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
     }
 }
 
-/* ---------------------------------------------------------------------------------------------
- * A THIRD CORNER: an operand that is ALREADY TRANSPOSED IN GM. Only ONE of the two directions
- * exists on this part.
+/* A third corner: an operand already transposed in GM. Only one of the two directions exists on this
+ * part. L0A is NZ and L0B is ZN, each other's transpose, so an L1 tile that is the NZ image of a
+ * [p, q] matrix looks like it should serve four roles. It serves three:
  *
- * L0A is NZ and L0B is ZN, and those two layouts are each other's transpose, so an L1 tile that is
- * the NZ image of a [p, q] matrix looks like it should serve four roles. It serves three:
+ *   direct    (LoadData2DParamsV2)    -> L0A : A of [M=p, K=q]   SplitA         works
+ *   transpose (LoadDataWithTranspose) -> L0B : B of [K=p, N=q]   SplitB         works
+ *   direct                            -> L0B : B of [K=q, N=p]   SplitBFromNK   works
+ *   transpose                         -> L0A : A of [M=q, K=p]   -- does not work
  *
- *   direct   (LoadData2DParamsV2)    -> L0A : A of [M=p, K=q]     SplitA          works
- *   transpose(LoadDataWithTranspose) -> L0B : B of [K=p, N=q]     SplitB          works
- *   direct                           -> L0B : B of [K=q, N=p]     SplitBFromNK    works
- *   transpose                        -> L0A : A of [M=q, K=p]     -- DOES NOT WORK
- *
- * THERE IS NO SplitAFromKM, AND ONE WAS MEASURED BEFORE IT WAS BELIEVED. Writing the same
- * LoadDataWithTranspose to an L0A destination compiles, runs, raises nothing, and leaves L0A
- * UNCHANGED -- the Mmad then multiplies whatever the previous launch left there, so the product is
- * INDEPENDENT OF THE OPERANDS.
- *
- * HOW THE FIRST PROBE "PROVED" IT WORKED, because this is the trap and not the fact: the four arms
- * ran back to back over ONE set of operands. L0A survives between launches, so the arm whose
- * loader is a no-op inherited the correctly loaded tile from the arm before it and returned the
- * right answer. All four arms passed, at eight shapes. A probe whose arms share state cannot test
- * a loader at all -- the operands must be regenerated PER ARM, and that one change turned two of
- * the four arms red.
+ * There is no SplitAFromKM, and one was measured before it was believed: writing the same
+ * LoadDataWithTranspose to an L0A destination compiles, runs, raises nothing and leaves L0A
+ * unchanged, so the Mmad multiplies whatever the previous launch left there and the product is
+ * independent of the operands. The first probe "proved" it worked because its four arms ran back to
+ * back over one set of operands -- L0A survives between launches, so the arm whose loader is a no-op
+ * inherited the tile from the arm before it. Regenerating the operands per arm turned two of the
+ * four red.
  *
  * So an A operand stored [K, M] has to be re-laid-out in workspace. It cannot be done in GM -> L1
- * either: Nd2NzParams reads rows contiguously, and a column of the source is not a row of
- * anything. That is why lstm_grad materialises xh^T -- see lstm_grad_impl.h phase C.
- * ------------------------------------------------------------------------------------------- */
+ * either: Nd2NzParams reads rows contiguously, and a column of the source is not a row of anything.
+ * That is why lstm_grad materialises xh^T. */
 
 /* L1 holds the NZ image of an [n, k] matrix -> L0B, as the B operand of A[m,k] x B[k,n].
  * NO transpose: the parameters are SplitA's, with the first extent named `n`. Picking SplitB here
@@ -275,35 +235,25 @@ __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt, const
     AscendC::DataCopy(bt, l1Bias, cp);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * MMAD
- *
- * THE K TAIL IS FREE. mp.k is honoured exactly: lanes of A's last column block and rows of B's
- * last row block that lie beyond k DO NOT contribute. Measured with K=100 (6 full fp16 blocks + 4
- * real lanes): filling BOTH pads with 64.0 leaves the result BIT-IDENTICAL to a zero-filled pad,
- * against an expected contamination of 12*64*64 = 49152 per element. So no zero-fill discipline is
- * needed on the K axis, and callers may leave pad lanes dirty.
- *
- * That measurement only means anything because both pads were poisoned AT ONCE. Poisoning one side
- * while the other is zero makes every pad term 0*x and reads "no difference" whether the hardware
- * masks or not -- a probe that poisons only one side has a vacuous verdict.
- * ------------------------------------------------------------------------------------------- */
+/* MMAD. The K tail is free: mp.k is honoured exactly, and lanes of A's last column block and rows of
+ * B's last row block beyond k do not contribute. Measured with K=100 (6 full fp16 blocks + 4 real
+ * lanes): filling both pads with 64.0 leaves the result bit-identical to a zero-filled pad, against
+ * an expected contamination of 12*64*64 = 49152 per element. So callers may leave pad lanes dirty.
+ * That measurement only means anything because both pads were poisoned at once -- poisoning one side
+ * while the other is zero makes every pad term 0*x and the verdict vacuous. */
 
-/* mp.m == 1 RETURNS GARBAGE. THE M AXIS HAS A FLOOR OF 2.
+/* mp.m == 1 returns garbage: the M axis has a floor of 2.
  *
- * Measured at a production shape K=96 N=256, random operands against a CPU oracle: at m=1 the
- * plain `mp.m = m` gives 251 of 256 elements wrong with deviations of O(2) on outputs of O(0.5),
- * while `mp.m = 2` over the SAME single valid row is exact to 2.4e-07. Every other m measured --
- * 2, 3, 16, 64, 65 -- is correct untouched. So this is a degenerate case at exactly 1, NOT a
- * general "round M up to a fractal" rule.
+ * Measured at a production shape K=96 N=256 against a CPU oracle: at m=1 the plain `mp.m = m` gives
+ * 251 of 256 elements wrong, deviations of O(2) on outputs of O(0.5), while `mp.m = 2` over the same
+ * single valid row is exact to 2.4e-07. Every other m measured -- 2, 3, 16, 64, 65 -- is correct
+ * untouched, so this is a degenerate case at exactly 1, not a round-M-up rule. The extra output row
+ * is computed from whatever L0A row 1 holds and lands in L0C row 1, which the drain never reads;
+ * zeroing it is not required, pad-only and pad-plus-zero arms being bit-identical.
  *
- * The extra output row is computed from whatever L0A row 1 holds and lands in L0C row 1, which the
- * drain never reads (Fixpipe is given the REAL m). Zeroing that pad row is NOT required -- pad-only
- * and pad-plus-zero arms are bit-identical.
- *
- * BATCH 1 IS A COMMON INFERENCE-TIME SHAPE and the failure is silent. It also hid from an earlier
- * probe that measured m=1 as CORRECT -- at K=16, N=32. One fp16 column block was not enough to
- * expose it; the production K/N was. A tail probe has to run the real shape. */
+ * Batch 1 is a common inference shape and the failure is silent. It hid from an earlier probe at
+ * K=16 N=32: one fp16 column block was not enough to expose it. A tail probe has to run the real
+ * shape. */
 CH_BOTH uint32_t MmadM(uint32_t m) { return (m < 2) ? 2 : m; }
 
 /* With a bias table. Uses the 4-operand overload, which DERIVES cmatrixSource from the bias
@@ -365,19 +315,15 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c, const Asce
  * L0C -> UB
  * ------------------------------------------------------------------------------------------- */
 
-/* isToUB=true is what tells the dispatcher the destination is a UB address. The predefined CFG_NZ /
- * CFG_ROW_MAJOR / CFG_COLUMN_MAJOR all carry isToUB=false and must NOT be used here.
+/* isToUB=true tells the dispatcher the destination is a UB address; the predefined CFG_NZ /
+ * CFG_ROW_MAJOR / CFG_COLUMN_MAJOR all carry isToUB=false and must not be used here. L0C is natively
+ * NZ and ROW_MAJOR is a transform on the way out; ROW_MAJOR is the variant verified here.
+ * splitM=true sets dualDstCtl=0b01, splitting the tile by M so each AIV receives its own half.
  *
- * L0C is natively NZ; ROW_MAJOR is a transform applied on the way out. ROW_MAJOR is the variant
- * verified here.
- *
- * splitM=true sets dualDstCtl=0b01: the tile is split by M and each AIV receives its own half.
- *
- * WHAT THE HARDWARE ACTUALLY DELIVERS AT ODD m, measured with a tagged L0C so every element names
- * its own logical row: each AIV gets CeilDiv(m, 2) rows, AIV k starting at logical row
- * k*CeilDiv(m,2). For odd m that means AIV0 gets ONE MORE REAL ROW than AIV1, and AIV1's last
- * delivered row is L0C PADDING carrying no valid data. DrainStripe encodes exactly this; the two
- * must be read together. */
+ * Measured with a tagged L0C so every element names its logical row: each AIV gets CeilDiv(m, 2)
+ * rows, AIV k starting at k*CeilDiv(m,2). At odd m AIV0 gets one more real row than AIV1, and AIV1's
+ * last delivered row is L0C padding. DrainStripe encodes exactly this; the two must be read
+ * together. */
 constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
 
 /* `dstPitch` is the row pitch of the DESTINATION plane, in elements; 0 means "the same as n",
@@ -405,25 +351,20 @@ __aicore__ inline void DrainToUB(const AscendC::LocalTensor<float>& ub, const As
     AscendC::Fixpipe<float, float, CFG_ROW_MAJOR_UB>(ub, l0c, fp);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * RowStripe -- the rows of a shared tile that ONE AIV exclusively owns.
+/* RowStripe -- the rows of a shared tile that one AIV exclusively owns.
  *
- * WHY THIS IS A TYPE. L1 is a SINGLE buffer shared by the whole cluster, and both AIVs can write
- * it (copy_ubuf_to_cbuf). There is NO hardware arbitration: two AIVs writing the same address is
- * last-writer-wins, silently. Safety comes only from the addresses being disjoint by construction.
+ * L1 is a single buffer shared by the cluster and both AIVs can write it, with no hardware
+ * arbitration: two AIVs writing the same address is last-writer-wins, silently. Safety comes only
+ * from the addresses being disjoint by construction, and the invariant is sharper than disjoint --
+ * the write-back partition must be the partition the drain used. DrainToUB(splitM=true) hands AIV k
+ * rows [k*m/2, (k+1)*m/2), and the feedback must write back exactly those; passing one RowStripe to
+ * both the epilogue and FeedbackToL1 makes that a shared value rather than two places that must
+ * agree. A mis-computed offset once put AIV0's column blocks 1..3 on AIV1's 0..2: 1008 duplicate
+ * tags, 1536 of AIV0's rows lost, no error anywhere.
  *
- * And the invariant is sharper than "disjoint": THE WRITE-BACK PARTITION MUST BE THE SAME
- * PARTITION THE DRAIN USED. DrainToUB(splitM=true) hands AIV k rows [k*m/2, (k+1)*m/2); the
- * feedback must write back exactly those rows. Passing one RowStripe to both the epilogue and
- * FeedbackToL1 makes that a shared value rather than two places that must agree.
- *
- * What a violation looks like: a mis-computed offset put AIV0's column blocks 1..3 on AIV1's 0..2
- * -- 1008 duplicate tags, 1536 of AIV0's rows lost, no error anywhere.
- *
- * Related constraint, same cause: when two writers share an NZ tile by COLUMN (the cube writing x
- * into blocks [0, I/c0) while the AIVs write h into [I/c0, K/c0)), I must be a multiple of c0 --
- * otherwise the two halves share a column block and collide inside it.
- * ------------------------------------------------------------------------------------------- */
+ * Same cause: when two writers share an NZ tile by column (the cube writing x into blocks [0, I/c0)
+ * while the AIVs write h into [I/c0, K/c0)), I must be a multiple of c0 or the two halves collide
+ * inside a column block. */
 struct RowStripe {
     uint32_t base;  // first row of the shared tile that this core owns
     uint32_t count; // how many rows
@@ -436,22 +377,19 @@ struct RowStripe {
  * differ by one for AIV1, and sizing a buffer by `count` would then under-allocate AIV0. */
 CH_BOTH uint32_t DrainRowsMax(uint32_t m, bool splitM) { return splitM ? CeilDiv(m, 2) : m; }
 
-/* The stripe DrainToUB hands to this AIV. `splitM` MUST match the value passed to DrainToUB; that
- * is the whole point of getting the stripe from one place.
+/* The stripe DrainToUB hands to this AIV. `splitM` must match the value passed to DrainToUB.
  *
- * THE ODD-m SPLIT IS CeilDiv, NOT m/2. Measured with a tagged L0C: Fixpipe gives each AIV
- * CeilDiv(m,2) rows starting at k*CeilDiv(m,2). A `count = m/2; base = sub*count` disagrees on 7 of
- * 12 measured (m, aiv) pairs, and the failures are silent:
- *     m=65   AIV1 holds logical rows 33..64 but claims base 32 -- EVERY row off by one, and row 32
- *            processed by nobody
- *     m=63   same shape, one row of the batch dropped
- *     m=1    BOTH subcores get count = 1/2 = 0, so the kernel computes nothing at all
- * Even m is correct throughout, which is why a corpus in which every shape divides never sees it.
+ * The odd-m split is CeilDiv, not m/2. Measured with a tagged L0C, `count = m/2; base = sub*count`
+ * disagrees on 7 of 12 measured (m, aiv) pairs and the failures are silent: at m=65 AIV1 holds
+ * logical rows 33..64 but claims base 32, so every row is off by one and row 32 is processed by
+ * nobody; at m=63 one row of the batch is dropped; at m=1 both subcores get 0 and the kernel
+ * computes nothing. Even m is correct throughout, which is why a corpus of divisible shapes never
+ * sees it.
  *
- * Under !splitM the drain has a SINGLE destination (subBlockId=false), so subcore 0 owns every row
- * and subcore 1 owns NONE -- count == 0. Callers must test stripe.count, and a kernel that uses the
- * vector->cube barrier must still let the count==0 core PARTICIPATE in every round: that flag needs
- * BOTH subcores to set or the cube hangs. The same is true of AIV1 at m == 1. */
+ * Under !splitM the drain has a single destination, so subcore 0 owns every row and subcore 1 owns
+ * none. Callers must test stripe.count, and a kernel using the vector->cube barrier must still let
+ * the count==0 core participate in every round -- that flag needs both subcores to set or the cube
+ * hangs. The same is true of AIV1 at m == 1. */
 CH_BOTH RowStripe DrainStripe(uint32_t m, bool splitM, uint32_t subBlockIdx)
 {
     RowStripe s;

@@ -11,7 +11,7 @@
 #define SINGLE_LAYER_LSTM_GRAD_WIDE_ADAPTER_H
 #include "kernel_operator.h"
 #include "single_layer_lstm_grad_wide_workspace.h"
-#include "../../inc/single_layer_lstm_gate_math.h"
+#include "../../single_layer_lstm/arch35/single_layer_lstm_gate_math.h"
 
 namespace LstmGradWide {
 namespace Micro = AscendC::MicroAPI;

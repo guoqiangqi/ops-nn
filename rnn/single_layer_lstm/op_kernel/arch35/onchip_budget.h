@@ -12,21 +12,13 @@
  * \file onchip_budget.h
  * \brief dav_3510 on-chip capacities and the pure-scalar layout arithmetic built on them.
  *
- * WHY THIS IS A SEPARATE HEADER FROM cube_helper.h
- * -----------------------------------------------
- * op_host must compute the SAME buffer layout the kernel does, so it can refuse a shape before
- * launching rather than let the kernel overflow a buffer on chip -- the one failure mode with no
- * error message at all. But op_host is compiled by g++ while cube_helper.h includes
- * kernel_operator.h unconditionally, so a host that included cube_helper.h could not build. Two
- * copies of a capacity formula drifting apart IS that silent overflow, so the arithmetic lives
- * here instead: plain C++ with no AscendC dependency, includable by both.
+ * Separate from cube_helper.h because op_host must compute the same buffer layout the kernel does --
+ * an on-chip overflow is the one failure mode with no error message -- and op_host is compiled by
+ * g++ while cube_helper.h includes kernel_operator.h. Two copies of a capacity formula drifting
+ * apart is that silent overflow, so the arithmetic lives here: plain C++, includable by both.
+ * Nothing here may acquire an AscendC dependency.
  *
- * Nothing here may acquire an AscendC dependency. If something needs one, it belongs in
- * cube_helper.h instead.
- *
- * Shared by rnn/single_layer_lstm and rnn/lstm_grad. lstm_grad includes it through
- * ../../../single_layer_lstm/op_kernel/arch35/, the same cross-operator include rnn/dynamic_rnnv2 already uses
- * to reach rnn/dynamic_rnn -- one declaration, no second copy.
+ * Shared by rnn/single_layer_lstm and rnn/single_layer_lstm_grad through a cross-operator include.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_ONCHIP_BUDGET_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_ONCHIP_BUDGET_H
@@ -101,17 +93,11 @@ CH_BOTH constexpr uint32_t C0()
     return C0_BYTES / sizeof(T);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * Bump -- runtime layout of one on-chip buffer.
- *
- * With runtime shapes the offsets must be computed, and an offset that is one plane short ALIASES
- * TWO BUFFERS SILENTLY. A bump allocator makes that unrepresentable, and its high-water mark `cur`
- * is exactly what the capacity check needs -- so the check reads the real layout instead of a
- * re-derivation of it.
- *
- * Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides in
- * 32-byte blocks, so a tensor that does not start on that boundary shifts by a whole block.
- * ------------------------------------------------------------------------------------------- */
+/* Bump -- runtime layout of one on-chip buffer. With runtime shapes the offsets must be computed,
+ * and an offset one plane short aliases two buffers silently; a bump allocator makes that
+ * unrepresentable, and its high-water mark `cur` is what the capacity check reads, so the check sees
+ * the real layout rather than a re-derivation. Every allocation is rounded up to 32 bytes, because
+ * the DataCopy family expresses lengths and strides in 32-byte blocks. */
 struct Bump {
     uint32_t cur;
 

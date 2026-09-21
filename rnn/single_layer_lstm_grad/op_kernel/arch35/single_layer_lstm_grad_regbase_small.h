@@ -46,7 +46,7 @@
 
 #include "kernel_operator.h"
 #include "single_layer_lstm_grad_regbase_tiling_data.h"
-#include "../../inc/single_layer_lstm_gate_math.h"
+#include "../../single_layer_lstm/arch35/single_layer_lstm_gate_math.h"
 
 namespace LstmGradRegbase {
 
@@ -211,28 +211,18 @@ public:
         if (blockIdx_ >= usedCores_ || mAll_ <= 0 || hidden_ <= 0) {
             return;
         }
-        /* TWO NESTED BLOCK WALKS: THE BATCH OUTSIDE, THE SEQUENCE INSIDE.
+        /* Two nested block walks: the batch outside, the sequence inside.
          *
-         * Nothing crosses a BATCH cut -- h_t[b] depends only on h_{t-1}[b] -- so a batch block
-         * seeds its own dh / dc, runs the whole sequence, and writes its own rows of dx, dh_prev
-         * and dc_prev. It is the same axis the forward partitions on, and for the same reason.
+         * Nothing crosses a batch cut -- h_t[b] depends only on h_{t-1}[b] -- so a batch block seeds
+         * its own dh / dc, runs the whole sequence, and writes its own rows of dx, dh_prev and
+         * dc_prev. Across a time cut only dh and dc carry: dx[t] depends on dgate[t] alone, and
+         * dw / db are reductions over t. `lt` always runs T-1 down to 0 whichever direction the
+         * layer has, so blocking on it keeps one rule for both; the block's rows in GM are an actT
+         * range, which BlockActBase() is the one place to know.
          *
-         * Across a TIME cut only dh and dc carry: of the three things this kernel produces, only
-         * the recurrence is serial in time. dx[t] depends on dgate[t] alone, and dw / db are
-         * REDUCTIONS over t -- the time sum is the reduction axis, not a carried state. So a block
-         * can be staged, differentiated, and have its dx written and its dw / db added in, before
-         * the next block is staged; dh and dc ride the ping-pong buffers across the boundary
-         * exactly as they already ride it across a step.
-         *
-         * `lt` is the loop variable of ProcessChain and always runs T-1 down to 0 whichever
-         * direction the layer has, so blocking on `lt` keeps one rule for both. The block's rows in
-         * GM are an actT range, which is the same range reversed when direction is REDIRECTIONAL --
-         * BlockActBase() is the one place that knows it.
-         *
-         * dw and db are reductions over BOTH axes and accumulate into the fp32 accumulator with
-         * SetAtomicAdd after the first block. The first block overwrites its owned columns, so
-         * neither outputs nor workspace require caller-side initialization. The narrowing that
-         * follows sits outside both loops. dx is written once per row and needs no accumulation. */
+         * dw and db accumulate into the fp32 accumulator with SetAtomicAdd after the first block,
+         * which overwrites its owned columns -- so neither outputs nor workspace need caller-side
+         * initialization. dx is written once per row and needs no accumulation. */
         for (int32_t b0 = 0; b0 < batch_; b0 += bBlock_) {
             b0_ = b0;
             bCur_ = ((batch_ - b0) < bBlock_) ? (batch_ - b0) : bBlock_;
@@ -539,15 +529,12 @@ private:
             StageReplayBlock();
             return;
         }
-        /* WAIT FOR THE PREVIOUS BLOCK TO STOP READING THESE REGIONS BEFORE OVERWRITING THEM.
-         *
-         * Every plane below is re-staged per block into the same UB address, and the previous
-         * block's last reader is ProcessTail's dw[:, I:I+H] loop -- a long vector nest that reads
-         * hOff and initHOff. Nothing else orders that read against this DMA, so without this event
-         * the copy overtakes it and the tail accumulates the NEXT block's h against this block's
-         * dgate. Measured on T=4 B=1 I=8 H=8 with two blocks: dw[:, I:I+H] came out built from
-         * init_h and h[0] for steps 2 and 3, exactly the rows the following block stages, while
-         * dx, dw[:, :I], db, dh_prev and dc_prev were correct to 5e-7. */
+        /* Wait for the previous block to stop reading these regions before overwriting them. Every
+         * plane below is re-staged per block into the same UB address, and the previous block's last
+         * reader is ProcessTail's dw[:, I:I+H] loop, which nothing else orders against this DMA.
+         * Measured on T=4 B=1 I=8 H=8 with two blocks: dw[:, I:I+H] came out built from init_h and
+         * h[0] for steps 2 and 3 -- exactly the rows the following block stages -- while dx,
+         * dw[:, :I], db, dh_prev and dc_prev were correct to 5e-7. */
         PipeSync<AscendC::HardEvent::V_MTE2>();
         CopyInBlockPlane(layout_.dyOff, dyGm_, hidden_, blkA0_);
         CopyInBlockPlane(layout_.igOff, iGm_, hidden_, blkA0_);
@@ -677,34 +664,22 @@ private:
                         LoadF32<float>(cPrevBase, cPrevR, mH, static_cast<uint32_t>(b) * haF + ho);
                         Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(dhN, dhSrc + bo);
                         Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(dcN, dcSrc + bo);
-                        /* 1 - x*x, PLAINLY. TWO MORE ACCURATE FORMS WERE TRIED AND MEASURED;
-                         * neither pays here, so the cheap one stays. Do not redo this.
-                         *
-                         * The concern is real in principle: where tanh saturates, `1 - x*x`
-                         * cancels catastrophically because x*x rounds relative to 1 while the
-                         * difference is tiny. Measured at fp32 against a float64 reference over
-                         * 4000 draws, binned by the pre-activation |u| with x = tanh(u) (median
-                         * relative error of the difference):
+                        /* 1 - x*x, plainly. Two more accurate forms were measured and neither pays
+                         * here. The concern is real in principle: where tanh saturates, `1 - x*x`
+                         * cancels because x*x rounds relative to 1 while the difference is tiny.
+                         * Measured at fp32 against a float64 reference over 4000 draws, binned by
+                         * the pre-activation |u| (median relative error of the difference):
                          *
                          *   |u|          [0,1)   [1,2)   [2,3)   [3,4)   [4,6)
                          *   1-x*x       1.9e-8  7.4e-8  4.9e-7  3.6e-6  2.2e-5
                          *   (1-x)(1+x)  2.7e-8  2.4e-8  2.3e-8  2.4e-8  2.3e-8
                          *
-                         * On DEVICE, over the three shapes whose only failure is dw_hh / dw_ih
-                         * (T=228 B=1 I=49 H=27, T=12 B=1 I=123 H=117, T=140 B=1 I=46 H=25, all
-                         * float32), against the correctly rounded gradient:
-                         *   (1-x)(1+x)      better on 3 of 9 outputs, worse on 5
-                         *   1 - x*x by FMA  bit-identical on 5 of 9, better on 2, worse on 2
-                         * Both cost one operation more than this form, per element, in the
-                         * recurrence's inner loop.
-                         *
-                         * The reason is the data, not the algebra: every failing case is
-                         * `balanced`, `near_zero` or `fan_in_scaled`, whose gates sit in the
-                         * unsaturated band where the product form is 1.4x WORSE (it rounds three
-                         * times instead of twice) and the fused form changes nothing. The
-                         * saturated distributions -- `positive_bias`, `posinf_b_*` -- fail on
-                         * c_n's rmse in the FORWARD, which computes tanh but never its
-                         * derivative. Revisit only with a saturated case that fails HERE. */
+                         * On device, over the three shapes whose only failure is dw_hh / dw_ih,
+                         * (1-x)(1+x) was better on 3 of 9 outputs and worse on 5, and 1 - x*x by FMA
+                         * bit-identical on 5, better on 2, worse on 2 -- both costing one operation
+                         * more per element in the recurrence's inner loop. The reason is the data:
+                         * every failing case sits in the unsaturated band where the product form is
+                         * 1.4x worse. Revisit only with a saturated case that fails here. */
                         // dh_t, dc_t
                         Micro::Add(dht, dyR, dhN, mH);
                         Micro::Mul(tmpC, oR, dht, mH);
@@ -742,18 +717,13 @@ private:
                 }
             }
 
-            /* dh_next FOR THE FOLLOWING STEP: dh[b][:] = sum_g dgate[b][g] * w_h[g][:], WALKED IN
-             * COLUMN CHUNKS AND GATE CHUNKS WITH W_hh STREAMED IN.
-             *
-             * `acc` spans the output columns, so it is chunked for the same reason the input-column
-             * phase is, and the gate axis is its reduction axis, so the partial sums live in dhDst
-             * across gate chunks. The weight tile it reads, [gate chunk, chunkCols], is the same
-             * tile that phase stages -- so it goes into the same buffer, at the same width the
-             * budget already sized. Nothing of W_hh stays resident between chunks or between steps;
-             * that residency was O(hidden_size^2) and was the ceiling on this path.
-             *
-             * This sits outside the gate-math scope above because it issues a DMA, and a
-             * __VEC_SCOPE__ is vector-only. */
+            /* dh_next for the following step: dh[b][:] = sum_g dgate[b][g] * w_h[g][:], walked in column
+             * and gate chunks with W_hh streamed in. `acc` spans the output columns so it is chunked for
+             * the same reason the input-column phase is, and the gate axis is its reduction axis, so the
+             * partial sums live in dhDst across gate chunks. The weight tile it reads is the same
+             * [gate chunk, chunkCols] that phase stages. Nothing of W_hh stays resident between chunks
+             * or steps; that residency was O(hidden_size^2) and was the ceiling on this path. Outside
+             * the gate-math scope above because it issues a DMA, and __VEC_SCOPE__ is vector-only. */
             for (int32_t c0 = 0; c0 < hidden_; c0 += chunkCols_) {
                 const int32_t cw = ((hidden_ - c0) < chunkCols_) ? (hidden_ - c0) : chunkCols_;
                 const uint32_t cwAlign = static_cast<uint32_t>(AlignUpI64(static_cast<int64_t>(cw) * sizeof(T), 32) /
@@ -774,24 +744,18 @@ private:
                             Micro::LocalMemBar<Micro::MemType::VEC_STORE, Micro::MemType::VEC_LOAD>();
                             uint32_t maskCntW = cwU;
                             Micro::MaskReg mW = Micro::UpdateMask<float>(maskCntW);
-                            /* NEUMAIER COMPENSATED SUMMATION, NOT A PLAIN CHAIN.
+                            /* Neumaier compensated summation, not a plain chain. This is the
+                             * longest reduction in the kernel -- 4H terms, 2008 at hidden_size 502
+                             * -- and it feeds the recurrence, so every earlier step's dgate inherits
+                             * its error and through dgate so do dw and db. Measured at fp32 against
+                             * a float64 reference (30 draws, median error reduction at 2008 terms):
+                             * four interleaved partial sums 1.64x, eight 2.66x, sixteen 2.98x,
+                             * two-level blocking 3.75x, compensated summation 12.78x.
                              *
-                             * This is the longest reduction in the kernel -- 4H terms, 2008 of them
-                             * at hidden_size 502 -- and it is the one that feeds the recurrence, so
-                             * every earlier step's dgate inherits its error, and through dgate so do
-                             * dw and db. Measured at fp32 on identical data against a float64
-                             * reference (30 draws, median error reduction at 2008 terms): four
-                             * interleaved partial sums 1.64x, eight 2.66x, sixteen 2.98x, two-level
-                             * blocking 3.75x, compensated summation 12.78x. Nothing else available
-                             * here buys an order of magnitude.
-                             *
-                             * TWO TERMS PER ITERATION, WITH THE ACCUMULATOR AND ITS SUCCESSOR
-                             * SWAPPING ROLES. The textbook form ends each step with `s = t`, which
-                             * is a register-to-register move; unrolling the body twice lets the
-                             * even step accumulate s -> t and the odd step t -> s, so the move
-                             * disappears and every operation is one the rest of this file already
-                             * uses. `comp` carries the part of each addition that the accumulator
-                             * could not represent, and is subtracted from the next term. */
+                             * Two terms per iteration with the accumulator and its successor
+                             * swapping roles: the textbook form ends each step with `s = t`, and
+                             * unrolling twice lets the even step accumulate s -> t and the odd step
+                             * t -> s, so that move disappears. */
                             const uint16_t gPairs = static_cast<uint16_t>(gLoop / 2);
                             const uint16_t gTail = static_cast<uint16_t>(gLoop - gPairs * 2);
                             for (uint16_t b = 0; b < B; ++b) {
@@ -877,15 +841,11 @@ private:
         }
     }
 
-    /* dx[:, cols] and dw[:, cols] for ONE input-column chunk, walked in GATE CHUNKS.
-     *
-     * The gate axis is dx's reduction axis and dw's output axis, so cutting it carries nothing
-     * across the cut -- dx's partial sums live in dxAcc (fp32, one row per block row) and dw's
-     * chunk is complete when its rows are. Cutting it is what lets the three 4H-scaled buffers stop
-     * being the whole budget at hidden_size 512.
-     *
-     * x is staged once, for every row of the block, so the gate chunks can be walked without
-     * re-reading it; the weight chunk is what is re-staged. */
+    /* dx[:, cols] and dw[:, cols] for one input-column chunk, walked in gate chunks. The gate axis is
+     * dx's reduction axis and dw's output axis, so cutting it carries nothing across: dx's partial
+     * sums live in dxAcc and dw's chunk is complete when its rows are. That is what lets the three
+     * 4H-scaled buffers stop being the whole budget at hidden_size 512. x is staged once for every
+     * row of the block; the weight chunk is what is re-staged. */
     __aicore__ inline void ProcessOneChunk(int32_t col0, int32_t w)
     {
         const int32_t wAlign = static_cast<int32_t>(AlignUpI64(static_cast<int64_t>(w) * sizeof(T), 32) / sizeof(T));
@@ -922,22 +882,16 @@ private:
                     Micro::LocalMemBar<Micro::MemType::VEC_STORE, Micro::MemType::VEC_LOAD>();
                     uint32_t maskCntW = static_cast<uint32_t>(w);
                     Micro::MaskReg mW = Micro::UpdateMask<float>(maskCntW);
-                    /* ONE CHAIN HERE, AND THE MEASUREMENT SAYS SO.
-                     *
-                     * dx is a terminal output: nothing downstream reads it, so restructuring this
-                     * reduction changes dx's numbers and nothing else. Four interleaved partial
-                     * sums were tried and compared against this form on the SAME inputs (TTK's
-                     * 500-case backward set, --seed 20260914, so the two runs differ only in this
-                     * code): they fixed no dx failure and turned one passing case into a failing
-                     * one -- T233_B1_I45_H32 float32, dx mare 2.57 against a limit of 2.0.
-                     *
-                     * That is what a 1.6x median error reduction with a wide spread buys on a
-                     * single-element metric: measured at fp32 against a float64 reference over 30
-                     * draws of a 2008-term reduction, four partial sums cut the error 1.64x at the
-                     * median but the quartiles span 0.60x to 3.98x, so individual elements move
-                     * both ways. Where this kernel needed a real gain -- dh_next, whose error the
-                     * recurrence compounds -- it uses compensated summation instead, which is
-                     * 12.78x at the same length. See the note there. */
+                    /* One chain here, and the measurement says so. dx is a terminal output, so
+                     * restructuring this reduction changes dx's numbers and nothing else. Four
+                     * interleaved partial sums were compared against this form on the same inputs
+                     * (TTK's 500-case backward set, --seed 20260914): they fixed no dx failure and
+                     * turned one passing case into a failing one -- T233_B1_I45_H32 float32, dx mare
+                     * 2.57 against a limit of 2.0. Measured over 30 draws of a 2008-term reduction,
+                     * four partial sums cut the error 1.64x at the median but the quartiles span
+                     * 0.60x to 3.98x, so individual elements move both ways. Where a real gain was
+                     * needed -- dh_next, whose error the recurrence compounds -- compensated
+                     * summation is used instead, 12.78x at the same length. */
                     const uint16_t gPairs = static_cast<uint16_t>(gLoop / 2);
                     const uint16_t gTail = static_cast<uint16_t>(gLoop - gPairs * 2);
                     for (uint16_t mi = 0; mi < mLoop; ++mi) {
@@ -1139,15 +1093,11 @@ private:
         }
     }
 
-    /* dwAcc -> dw[gate rows, col0:col0+w], AS AN fp32 ADD INTO THE ACCUMULATOR.
-     *
-     * ATOMIC ADD, BECAUSE THE SUM IS A REDUCTION SPLIT ACROSS TIME AND BATCH BLOCKS. Column chunks
-     * belong to one core each and db is written by the last core alone, so the only accumulation
-     * here is across blocks, never across cores. The first block overwrites: AllocTensor and the
-     * public ACLNN workspace do NOT guarantee zero initialization. Later blocks atomic-add.
-     *
-     * The source pitch is chunkCols_ floats, which is what dwAcc's rows are; srcStride carries
-     * whatever that is beyond the burst's own 32-byte rounding. */
+    /* dwAcc -> dw[gate rows, col0:col0+w], as an fp32 add into the accumulator. Atomic add because
+     * the sum is a reduction split across time and batch blocks; column chunks belong to one core
+     * each and db is written by the last core alone, so the accumulation is across blocks, never
+     * across cores. The first block overwrites, because AllocTensor and the public ACLNN workspace
+     * do not guarantee zero initialization. The source pitch is chunkCols_ floats. */
     __aicore__ inline void StoreDwAcc(int32_t gRow0, int32_t col0, int32_t w, int32_t gCur)
     {
         PipeSync<AscendC::HardEvent::V_MTE3>();
@@ -1177,15 +1127,12 @@ private:
         const uint32_t haF = haF_;
         const uint32_t CW = static_cast<uint32_t>(chunkCols_);
 
-        /* dw[:, I:I+H] += h_prev(t)^T @ dgate(t), IN COLUMN CHUNKS AND GATE CHUNKS LIKE THE INPUT
-         * COLUMNS, NOT IN ONE hidden_-WIDE PASS.
-         *
-         * dwAcc's rows are chunkCols_ wide and there are only gBlock_ of them -- that is what the
-         * layout allocates. A single pass at hidden_ lanes is therefore correct only while
-         * chunkCols_ >= hidden_, and the budget breaks that exactly where hidden_ is largest:
-         * measured at I=8 H=57 fp32 the search drops chunkCols_ to 32, and dw[:, I:I+H] came out
-         * right in its first 32 columns and wrong in the rest, every row, for every input size --
-         * the accumulation had been running off the end of each row into the next. At larger 4H the
+        /* dw[:, I:I+H] += h_prev(t)^T @ dgate(t), in column and gate chunks like the input columns,
+         * not one hidden_-wide pass. dwAcc's rows are chunkCols_ wide and there are only gBlock_ of
+         * them, so a single pass at hidden_ lanes is correct only while chunkCols_ >= hidden_, and
+         * the budget breaks that exactly where hidden_ is largest: measured at I=8 H=57 fp32 the
+         * search drops chunkCols_ to 32 and dw[:, I:I+H] came out right in its first 32 columns and
+         * wrong in the rest, the accumulation having run off the end of each row. At larger 4H the
          * same overrun leaves the region and the launch ends in 507035 vector core exception
          * (T=32 B=1 I=16 H=64). */
         for (int32_t hc0 = 0; hc0 < hidden_; hc0 += chunkCols_) {
@@ -1198,19 +1145,15 @@ private:
                     const uint16_t gLoop = static_cast<uint16_t>(gCur);
                     const uint32_t slotBase = static_cast<uint32_t>(slot) * haF + static_cast<uint32_t>(g0);
                     ZeroDwAcc(hw);
-                    /* THE BLOCK'S actT RANGE, NOT THE WHOLE SEQUENCE, AND THE WHOLE RANGE IN ONE
-                     * VECTOR PASS.
-                     *
-                     * dgate and h only hold this block's rows, so walking all of T here would read
-                     * past them. Exactly one step of the block has its h_prev outside -- at the
-                     * first block that is init_h and at every later one the history row StageBlock
-                     * put in the same place -- and every other step's h_prev sits in hU at a
-                     * regular stride. Splitting the range that way lets the time sum stay in
-                     * registers, where the compensated accumulator below can carry it. A plain
-                     * running total was measured at T=32 B=1 I=16 H=64 float32 to put
-                     * dw[:, I:I+H]'s worst element at mare 2.3 against a limit of 2.0 while its
-                     * mean ratio was 0.008 -- the aggregate was never in question, one
-                     * cancellation-dominated element was. */
+                    /* The block's actT range, not the whole sequence, and the whole range in one
+                     * vector pass. dgate and h hold only this block's rows, so walking all of T
+                     * would read past them. Exactly one step has its h_prev outside -- init_h at the
+                     * first block, the history row StageBlock put in the same place at every later
+                     * one -- and every other step's h_prev sits in hU at a regular stride. Splitting
+                     * that way keeps the time sum in registers for the compensated accumulator. A
+                     * plain running total was measured at T=32 B=1 I=16 H=64 float32 to put
+                     * dw[:, I:I+H]'s worst element at mare 2.3 against a limit of 2.0 while its mean
+                     * ratio was 0.008 -- one cancellation-dominated element, not the aggregate. */
                     const int32_t ltIn0 = backward_ ? 0 : 1;
                     const int32_t ltInN = backward_ ? (blkSteps_ - 1) : blkSteps_;
                     const int32_t ltEdge = backward_ ? (blkSteps_ - 1) : 0;
@@ -1226,16 +1169,14 @@ private:
                         Micro::Duplicate(zero, 0.0f);
                         const uint16_t ltCount = static_cast<uint16_t>((ltInN > ltIn0) ? (ltInN - ltIn0) : 0);
                         for (uint16_t k = 0; k < gLoop; ++k) {
-                            /* COMPENSATED SUMMATION, and no unrolling: the compensation is what the
-                             * four interleaved partial sums here used to approximate, and it does
-                             * the job an order of magnitude better at no measurable device cost.
-                             *
-                             * THE ACCUMULATOR IS COPIED WITH AN ADD OF ZERO, not with the two-step
-                             * role swap dh_next and dw use. Those reduce over one axis and can pair
-                             * their terms; this one walks (timestep, batch row) pairs whose count is
-                             * B * ltCount plus one edge step, so a pairing would have to straddle
-                             * the inner loop. Adding +0.0 is exact for every finite value and keeps
-                             * one uniform body. */
+                            /* Compensated summation, no unrolling: the compensation is what the
+                             * four interleaved partial sums used to approximate, an order of
+                             * magnitude better at no measurable device cost. The accumulator is
+                             * copied with an add of zero rather than the two-step role swap dh_next
+                             * and dw use -- those reduce over one axis and can pair their terms,
+                             * while this walks (timestep, batch row) pairs whose count is
+                             * B * ltCount plus one edge step, so a pairing would straddle the inner
+                             * loop. Adding +0.0 is exact for every finite value. */
                             Micro::RegTensor<float> sum, nxt, comp, hRow, sc, prod, y;
                             Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum,
                                                                                dwAccU + static_cast<uint32_t>(k) * CW);
@@ -1298,15 +1239,13 @@ private:
                         Micro::MaskReg mH = Micro::UpdateMask<float>(maskCntH);
                         uint32_t ho = static_cast<uint32_t>(k) * VL_F32;
                         uint32_t slotOff = static_cast<uint32_t>(slot) * haF + ho;
-                        /* COMPENSATED SUMMATION, in the form spelled out at dh_next's reduction.
-                         *
-                         * db sums T * B rows and is the output whose magnitude grows fastest with
-                         * the shape, so it is the one where a running total loses the most. Four
-                         * interleaved partial sums were the previous form and are kept nowhere:
-                         * measured at fp32 against a float64 reference over 30 draws, they cut the
-                         * error 1.3x to 1.6x while compensation cuts it 4.2x to 12.8x over the
-                         * same lengths, and the whole-operator device time is unchanged either way
-                         * (5.42 vs 5.40 ms at T=7 B=1 input_size=512 hidden_size=502). */
+                        /* Compensated summation, as at dh_next's reduction. db sums T * B rows and
+                         * is the output whose magnitude grows fastest with the shape, so a running
+                         * total loses the most here. Four interleaved partial sums were the previous
+                         * form: measured at fp32 against a float64 reference over 30 draws they cut
+                         * the error 1.3x to 1.6x while compensation cuts it 4.2x to 12.8x over the
+                         * same lengths, at unchanged device time (5.42 vs 5.40 ms at T=7 B=1 I=512
+                         * H=502). */
                         Micro::RegTensor<float> sum, nxt, comp, r, y;
                         Micro::Duplicate(sum, 0.0f);
                         Micro::Duplicate(comp, 0.0f);

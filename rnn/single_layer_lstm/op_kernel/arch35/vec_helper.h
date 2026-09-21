@@ -20,7 +20,7 @@
 #define OPS_RNN_SINGLE_LAYER_LSTM_VEC_HELPER_H
 
 #include "kernel_operator.h"
-#include "../../inc/single_layer_lstm_gate_math.h"
+#include "single_layer_lstm_gate_math.h"
 #include "cube_helper.h" // NzLayout, RowStripe, CUBE_BLOCK, C0<T>()
 
 /* 命名空间用算子全名。它们原先叫 ch / vh / sh (cube / vector / sync helper)、fwd、proj --
@@ -30,67 +30,42 @@
  * ThnnFusedLstmCellNS), 这里照办。 */
 namespace SingleLayerLstmVec {
 
-/* ---------------------------------------------------------------------------------------------
- * Recurrence feedback: UB -> L1, placing NZ column blocks BY HAND
+/* Recurrence feedback: UB -> L1, placing NZ column blocks by hand.
  *
- * NOT DataCopy(l1, ub, Nd2NzParams). That overload builds a COMPACT NZ tile via TransND2NZ into a
- * stack buffer and then issues ONE flat contiguous burst
- * (dav_3510/kernel_operator_data_copy_impl.h:733-742), so its column-block stride is `nValue` and
- * dstNzC0Stride never reaches the addressing. It therefore cannot write into a column-block SLICE
- * of a larger NZ tile -- which is exactly what a feedback edge needs. It also asserts
- * GetTPipePtr() != nullptr, making it unusable in this no-TPipe style regardless.
+ * Not DataCopy(l1, ub, Nd2NzParams): that overload builds a compact NZ tile via TransND2NZ into a
+ * stack buffer and issues one flat contiguous burst, so its column-block stride is `nValue` and
+ * dstNzC0Stride never reaches the addressing -- it cannot write into a column-block slice of a
+ * larger NZ tile, which is exactly what a feedback edge needs. It also asserts GetTPipePtr() !=
+ * nullptr, unusable in this no-TPipe style. The flat overload goes straight to CopyUbufToCbuf, so
+ * the layout is ours to state; only the outer stride differs, which is why NzLayout keeps
+ * `rowsAligned` separate from `rows`.
  *
- * The flat overload goes straight to CopyUbufToCbuf with no TPipe and no staging, so the layout is
- * ours to state. Same shape either way; only the OUTER stride differs -- compact tile vs slice of a
- * bigger tile, which is why NzLayout keeps `rowsAligned` separate from `rows`.
+ * This is a direct hardware path only because of the SSBUF macros. DataCopyUB2L1Impl has two
+ * branches behind one API: with KFC_C310_SSBUF == 1 or __MIX_CORE_AIC_RATION__ != 1 it is
+ * CopyUbufToCbuf, one on-chip MTE3 instruction; otherwise it allocates GM, copies UB -> GM and RPCs
+ * the AIC to do GM -> L1. The kernel CMake passes -D__MIX_CORE_AIC_RATION__=2, so this takes the
+ * direct path -- drop that macro and the identical source line becomes a GM round trip.
  *
- * IS THIS A DIRECT HARDWARE PATH? Yes -- but ONLY because of the SSBUF macros. CopyUbufToCbuf
- * bottoms out in copy_ubuf_to_cbuf, a bare CCE intrinsic with no definition in the devkit, i.e. ONE
- * hardware instruction (MTE3, AIV-issued, on-chip, no GM). But DataCopyUB2L1Impl
- * (dav_3510/kernel_operator_data_copy_impl.h:579-615) has TWO branches behind that same API:
+ * Each parameter has exactly one job, because conflating two is a real bug: passing the whole tile's
+ * layout makes `srcCols` come out as K instead of H, so the loop runs 6 column blocks instead of 4
+ * with the wrong srcStride, row 0 right and every later row wrong.
  *
- *     #if KFC_C310_SSBUF == 1 || __MIX_CORE_AIC_RATION__ != 1
- *         CopyUbufToCbuf(...)                    // one instruction, on-chip
- *     #else
- *         GM_ADDR gm = GetKfcClient()->AllocUB(...);
- *         CopyUbufToGmAlignV2(gm, src, ...);     // UB -> GM
- *         ScmDataCopyND2NZMsg(dst, gm, ...);     // ... then RPC the AIC to do GM -> L1
- *     #endif
- *
- * The kernel CMake passes -D__MIX_CORE_AIC_RATION__=2, so this takes the direct path. Drop that
- * macro and this identical source line silently becomes a GM round trip plus a cross-core RPC.
- * That is a SECOND reason the macro is load-bearing, independent of the L0C->UB drain.
- *
- * PARAMETERS -- each has exactly one job, because conflating two of them is a real bug: passing the
- * whole tile's layout makes `srcCols` come out as K instead of H, so the loop runs 6 column blocks
- * instead of 4 with the wrong srcStride. Row 0 is right and every later row wrong.
- *
- *   dstTile       geometry of the WHOLE destination L1 tile (its c0 and its parent row stride)
- *   srcCols       width of the SOURCE plane in UB -- NOT dstTile.cols
+ *   dstTile       geometry of the whole destination L1 tile (its c0 and its parent row stride)
+ *   srcCols       width of the source plane in UB -- not dstTile.cols
  *   dstColBlock0  first destination NZ column block to write
- *   stripe        the row range THIS core owns, and it must be the SAME stripe the drain handed it
- *                 (SingleLayerLstmCube::DrainStripe). L1 has no write arbitration, so that identity is the only
- *                 thing keeping the two AIVs off each other's bytes.
- *   srcPitch      row pitch of the source plane, in elements. 0 means "the same as srcCols", which
- *                 is the compact case every h_t feedback uses. It is a SEPARATE parameter because a
- *                 caller may own a COLUMN RANGE of a wider plane: the W_hh^T widening reads gate g
- *                 out of a [rows, 4H] slab, so its pitch is 4H while its width is H. Deriving the
- *                 pitch from srcCols there would stride by a quarter of a row and return row 0
- *                 correct with everything after it wrong -- the same failure the note above
- *                 describes for a non-multiple pitch.
+ *   stripe        the row range this core owns, and the same stripe the drain handed it. L1 has no
+ *                 write arbitration, so that identity is the only thing keeping the AIVs apart.
+ *   srcPitch      row pitch of the source plane in elements; 0 means the same as srcCols, the
+ *                 compact case every h_t feedback uses. Separate because a caller may own a column
+ *                 range of a wider plane -- the W_hh^T widening reads gate g out of a [rows, 4H]
+ *                 slab, pitch 4H and width H.
  *
  * `src` is [stripe.count, srcPitch] row-major in UB, of which the first `srcCols` columns are read.
- *
- * `srcCols` MUST BE A MULTIPLE OF c0, AND THAT IS A HARDWARE CONSTRAINT, NOT A SHORTCUT.
- * cp.srcStride counts 32-BYTE BLOCKS, so the source plane's row pitch has to be a whole number of
- * them -- c0 elements is exactly 32 bytes, so pitch % c0 != 0 is not expressible at all. It cannot
- * be patched with a CeilDiv: a non-multiple pitch makes the stride wrong for EVERY row, not just
- * the last block, so row 0 comes out right and everything after it is garbage.
- *
- * The M axis has no such constraint (it is blockCount, an element count), which is the whole reason
- * the tail policy is asymmetric: BATCH is handled exactly in-kernel, while I and H are required to
- * be multiples of c0 by op_host. See the tail contract in cube_helper.h.
- * ------------------------------------------------------------------------------------------- */
+ * `srcCols` must be a multiple of c0: cp.srcStride counts 32-byte blocks, so a pitch that is not a
+ * whole number of them is not expressible, and a CeilDiv does not patch it -- the stride comes out
+ * wrong for every row, not just the last block. The M axis has no such constraint, which is why the
+ * tail policy is asymmetric: batch is handled exactly in-kernel while I and H are required to be
+ * multiples of c0 by op_host. */
 template <typename T>
 __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const AscendC::LocalTensor<T>& src,
                                     const SingleLayerLstmCube::NzLayout& dstTile, uint32_t srcCols,
@@ -111,28 +86,18 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const Asc
     }
 }
 
-/* ---------------------------------------------------------------------------------------------
- * THE DTYPE BOUNDARY, VECTOR SIDE.
+/* The dtype boundary, vector side. Everything this kernel computes is fp32; the caller's tensors may
+ * be fp16 or bf16, and these three helpers are the only places the vector half crosses that width.
+ * The cube crosses it differently and does not come through here.
  *
- * Everything this kernel computes is fp32. The caller's x, w, init_h, init_c and the eight outputs
- * may be fp16 or bf16 instead, and these three helpers are the only places the vector half crosses
- * that width. The CUBE crosses it differently and does not come through here: phase A hands its
- * narrow operands straight to Mmad, which accumulates into an fp32 L0C either way -- see
- * single_layer_lstm_proj_impl.h.
+ * DataCopyPad, not DataCopy, on the narrow side: its length is in bytes, so a run of `count` narrow
+ * elements need not be a whole number of 32-byte blocks. Insisting that it were would raise
+ * hidden_size's alignment rule from 8 to 16 for the narrow dtypes only.
  *
- * DataCopyPad, NOT DataCopy, on the narrow side. Its length is in BYTES, so a run of `count`
- * narrow elements need not be a whole number of 32-byte blocks. Insisting that it were would raise
- * hidden_size's alignment rule from 8 to 16 for the narrow dtypes only -- a caller-visible
- * narrowing bought for nothing, since every one of these runs is contiguous.
- *
- * THE TWO DIRECTIONS ROUND DIFFERENTLY, AND THE ASYMMETRY IS NOT AN OVERSIGHT. Widening is exact,
- * so CAST_NONE names the absence of a decision. Narrowing has to choose, and CAST_NONE there
- * TRUNCATES -- a half-ulp bias on every output, in one direction, on every timestep. CAST_RINT is
- * what the rest of rnn/ narrows with (rnn/gru_grad/op_kernel/gru_grad_vector.h:85,
- * rnn/dynamic_rnn/op_kernel/LstmFP16.cpp:87).
- *
- * At fp32 all three collapse to the plain copy they wrap and the staging planes are never touched.
- * ------------------------------------------------------------------------------------------- */
+ * The two directions round differently. Widening is exact, so CAST_NONE names the absence of a
+ * decision; narrowing has to choose, and CAST_NONE there truncates -- a half-ulp bias on every
+ * output, in one direction, on every timestep. CAST_RINT is what the rest of rnn/ narrows with. At
+ * fp32 all three collapse to the plain copy they wrap. */
 
 /* GM (caller's width) -> UB, as fp32. `stage` is scratch and is unread at fp32. */
 template <typename T>
@@ -184,18 +149,12 @@ __aicore__ inline void StoreToGm(const AscendC::GlobalTensor<T>& gm, const Ascen
     }
 }
 
-/* ---------------------------------------------------------------------------------------------
- * A COLUMN RANGE OF A [rows, pitch] BLOCK IN GM, AGAINST A COMPACT [rows, cols] PLANE IN UB.
- *
- * These exist because the vector half is tiled on the H axis: a plane it holds is `cols` wide while
- * the GM block it came from is `pitch` wide, and the two stop being the same number the moment H is
- * chunked. Every gate plane, history slot and output tile in this operator is one of these.
- *
- * cols MUST BE A MULTIPLE OF 8, which every chunk here is: nChunk is a multiple of 16 and the tail
- * is hidden_size minus a multiple of 16, with hidden_size a multiple of 8. At fp32 that makes every
- * row length and every gap a whole number of 32-byte blocks, which is what DataCopyParams states
- * them in.
- * ------------------------------------------------------------------------------------------- */
+/* A column range of a [rows, pitch] block in GM, against a compact [rows, cols] plane in UB. These
+ * exist because the vector half is tiled on the H axis: a plane it holds is `cols` wide while the GM
+ * block it came from is `pitch` wide. cols must be a multiple of 8, which every chunk here is --
+ * nChunk is a multiple of 16 and the tail is hidden_size minus a multiple of 16, hidden_size itself
+ * being a multiple of 8 -- so at fp32 every row length and gap is a whole number of 32-byte blocks,
+ * which is what DataCopyParams states them in. */
 __aicore__ inline void LoadStripe(const AscendC::LocalTensor<float>& dst, const AscendC::GlobalTensor<float>& gm,
                                   uint32_t rows, uint32_t cols, uint32_t pitch)
 {

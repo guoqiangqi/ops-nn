@@ -10,12 +10,10 @@
 
 /*!
  * \file single_layer_lstm_tiling_data.h
- * \brief TilingData for the SingleLayerLstm operator -- fp32, ascend950 (dav_3510).
- *
- * EVERY FIELD HERE IS DECIDED ON THE HOST. The kernel does no shape arithmetic beyond indexing and
- * no capacity test at all. A kernel that tests capacity on device and returns when a shape does not
- * fit leaves the caller's output buffers at whatever they already held -- a result indistinguishable
- * from a precision bug. SingleLayerLstmTilingFunc refuses instead, with a message naming which check failed.
+ * \brief TilingData for SingleLayerLstm -- fp32, ascend950 (dav_3510). Every field is decided on the
+ *        host; the kernel does no capacity test at all, because a kernel that tests on device and
+ *        returns leaves the caller's outputs at whatever they held, indistinguishable from a
+ *        precision bug. SingleLayerLstmTilingFunc refuses instead, naming which check failed.
  */
 #ifndef OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H
 #define OPS_RNN_SINGLE_LAYER_LSTM_TILING_DATA_H
@@ -29,14 +27,11 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
     uint32_t timeStep = 0;   // T
     uint32_t seqLenMax = 0;  // <= T; steps beyond it are zero-filled in every output
 
-    /* Batch rows one cluster holds ON CHIP at a time (mBlk). THE ONLY partitioning axis -- it is
-     * the only one with no cross-cluster dependency.
-     *
-     * IT IS NOT THE ROWS A CLUSTER OWNS. h_{t-1} is [rowsPerBlock, H] held whole in L1, so this
-     * number cannot grow with the batch: at B=16384 spreading over 16 clusters alone gave 1024 rows
-     * and a 2 MB A tile against L1's 512 KB, and those shapes were refused. The grid instead walks
-     * the batch in blocks of this size, striding by blockDim * rowsPerBlock, and a cluster runs the
-     * whole T-step recurrence once per block. See SingleLayerLstmBudget::PickRowChunk. */
+    /* Batch rows one cluster holds on chip at a time (mBlk) -- the only partitioning axis, being the
+     * only one with no cross-cluster dependency. It is not the rows a cluster owns: h_{t-1} is
+     * [rowsPerBlock, H] held whole in L1, so at B=16384 spreading over 16 clusters alone gave 1024
+     * rows and a 2 MB A tile against L1's 512 KB. The grid walks the batch in blocks of this size,
+     * striding by blockDim * rowsPerBlock. See SingleLayerLstmBudget::PickRowChunk. */
     uint32_t rowsPerBlock = 0;
     /* min(CeilDiv(B, rowsPerBlock), MAX_CLUSTERS) -- the number of blocks when they fit on the
      * part, and the cluster count when they do not. Every launched cluster gets at least one
@@ -79,16 +74,12 @@ struct __attribute__((aligned(8))) SingleLayerLstmTilingData {
     uint32_t offWF32 = 0;
     uint32_t offBF32 = 0;
 
-    /* PHASE A ON THE VECTOR UNITS INSTEAD OF THE CUBE. 1 selects it; 0 leaves phase A on the cube.
-     *
-     * Chosen on the host, for shapes where the cube is both wasteful and imprecise: at
-     * m = timeStep * rowsPerBlock <= PROJ_VEC_MAX_ROWS the cube's M is mostly padding, and at
-     * input_size >= PROJ_VEC_MIN_K its single fp32 accumulation chain over K costs enough rounding
-     * to show. SingleLayerLstmProj::VectorProjectDirect says what the two thresholds are for.
-     *
-     * BOTH HALVES MUST AGREE. The cube half skips phase A entirely when this is 1, so the vector
-     * half must skip the cross-core rounds too or the handshake counts diverge and the launch
-     * hangs. */
+    /* Phase A on the vector units instead of the cube: 1 selects it, 0 leaves phase A on the cube.
+     * Chosen on the host for shapes where the cube is both wasteful and imprecise -- at
+     * m = timeStep * rowsPerBlock <= PROJ_VEC_MAX_ROWS its M is mostly padding, and at
+     * input_size >= PROJ_VEC_MIN_K its single fp32 chain over K costs enough rounding to show.
+     * Both halves must agree: the cube half skips phase A entirely when this is 1, so the vector
+     * half must skip the cross-core rounds too or the launch hangs. */
     uint32_t projVec = 0;
     uint32_t projVecKTile = 0; // w rows staged in UB per burst on that path
 

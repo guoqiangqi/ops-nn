@@ -43,30 +43,21 @@ __aicore__ inline SingleLayerLstmCube::NzLayout BTileLayout(const Layout& L)
     return SingleLayerLstmCube::NzLayout(L.hid, L.n, C0F, L.hid);
 }
 
-/* ---------------------------------------------------------------------------------------------
- * THE NARROW-DTYPE PROLOGUE: every slab the cube will read, widened to fp32 in workspace, once.
+/* The narrow-dtype prologue: every slab the cube will read, widened to fp32 in workspace, once.
  *
- * WHY THE CUBE NEVER SEES A NARROW OPERAND. Mmad's two operands must share a width, and phase B is
- * fp32 so that h_{t-1} is not rounded once per timestep. Phase A used to keep the caller's width --
- * an fp16 x times an fp16 w is an exact product and L0C accumulates in fp32, so on paper widening
- * buys nothing. Measured, it buys about 4x: at fp16, feeding the cube the same values as fp32 moves
- * the operator from 92% of outputs bit-identical to the correctly rounded result to 99.9%, and the
- * worst element from 8 ulp to under 1. The paper argument is not wrong about the product; what it
- * misses is that the reduction is not the fp32 one. So both slabs are widened and phase A joins
- * phase B in computing at one width.
+ * Mmad's two operands must share a width, and phase B is fp32 so that h_{t-1} is not rounded once
+ * per timestep. Phase A used to keep the caller's width -- an fp16 x times an fp16 w is an exact
+ * product and L0C accumulates in fp32, so on paper widening buys nothing. Measured, it buys about
+ * 4x: at fp16, feeding the cube the same values as fp32 moves the operator from 92% of outputs
+ * bit-identical to the correctly rounded result to 99.9%, and the worst element from 8 ulp to under
+ * 1. The paper argument is right about the product and wrong about the reduction.
  *
- * TWO SLABS, ONE PASS, ONE BARRIER:
- *   x  [T, B, I]     phase A's A operand
- *   w  [I+H, 4H]     rows [0, I) are phase A's B operand, rows [I, I+H) are W_hh^T for phase B
- * Both are flat contiguous ranges, so one routine widens either. The copies are written
- * cooperatively by every AIV on the device and published with a single SyncAll -- one grid barrier
- * per LAUNCH, not per timestep, which is the distinction the persistence argument at the top of
- * this file rests on. One copy for the whole grid: every cluster reads all of w, so a per-cluster
- * copy would cost blockDim times the workspace.
- *
- * ROUND-ROBIN OVER FIXED-SIZE CHUNKS, so the bands are disjoint by construction and the tail lands
- * on whichever AIV draws it rather than on a designated one.
- * ------------------------------------------------------------------------------------------- */
+ * Two slabs, one pass, one barrier: x [T, B, I] is phase A's A operand, and w [I+H, 4H] holds phase
+ * A's B operand in rows [0, I) and W_hh^T in rows [I, I+H). Both are flat contiguous ranges, so one
+ * routine widens either. The copies are written cooperatively by every AIV and published with a
+ * single SyncAll -- one grid barrier per launch, not per timestep. One copy for the whole grid:
+ * every cluster reads all of w. Round-robin over fixed-size chunks, so the bands are disjoint by
+ * construction and the tail lands on whichever AIV draws it. */
 template <typename TIn>
 __aicore__ inline void WidenSlabToGm(AscendC::GlobalTensor<float> dstGM, AscendC::GlobalTensor<TIn> srcGM,
                                      uint32_t total, uint32_t aivIdx, uint32_t aivNum, const Layout& L)
@@ -169,16 +160,11 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
     const uint32_t wPitch = GATES * L.hid; // GM row pitch of the fused [H, 4H] hidden weight
     const uint32_t mAligned = SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK);
 
-    /* RESIDENT: W_hh^T reaches L1 once for the whole sequence, which is the entire point of the
-     * kernel being persistent. Gate g is the column range [g*H, (g+1)*H) of [H, 4H], so each tile
-     * is a compact [k=H, n=H] load carrying the parent's row stride.
-     *
-     * ONE PATH FOR ALL THREE DTYPES. `wRecGM` is fp32 whoever produced it, so the cube loads it
-     * itself here instead of having AIV0 lay the tiles into L1 at the narrow dtypes. That branch,
-     * and the L1 sink it needed, are gone.
-     *
-     * STREAMING: nothing is preloaded. The four [kChunk, nChunk] tiles are pulled from GM inside
-     * the loop below, once per (n-chunk, k-chunk) per timestep. */
+    /* Resident: W_hh^T reaches L1 once for the whole sequence, which is the point of the kernel being
+     * persistent. Gate g is the column range [g*H, (g+1)*H) of [H, 4H], so each tile is a compact
+     * [k=H, n=H] load carrying the parent's row stride. One path for all three dtypes, `wRecGM`
+     * being fp32 whoever produced it. Streaming: nothing is preloaded, the four [kChunk, nChunk]
+     * tiles are pulled from GM inside the loop once per (n-chunk, k-chunk) per timestep. */
     if (L.wResident) {
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<float> b1(AscendC::TPosition::B1, L.bOff[g], L.bElems);
@@ -196,33 +182,24 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
     const uint32_t bRowsAligned = SingleLayerLstmCube::CeilAlign(bParentK, SingleLayerLstmCube::CUBE_BLOCK);
 
     for (uint32_t s = 0; s < L.steps; ++s) {
-        /* N OUTSIDE, K INSIDE. The four L0C tiles are
-         * sized for ONE n-chunk, so an n-chunk must be finished before the next one starts; the
-         * whole K axis therefore runs inside it, accumulating into those same four tiles. The
-         * short-reduction partial sums stay in L0C: k-chunk 0 seeds with MmadPlain and the rest
-         * add with MmadAccum. Long reductions instead drain each independently seeded K block
-         * and compensate their fold in VectorLoop. The latter is a true change of summation
-         * order; merely changing kChunk with continued MmadAccum would not improve accuracy.
-         *
-         * The price is that SplitA is re-issued per (n-chunk, k-chunk) rather than per k-chunk.
-         * Swapping the two loops would buy that back and cost the accumulator: it would need
-         * nChunks * GATES L0C tiles live at once, which is the footprint that capped H in the first
-         * place. */
+        /* N outside, K inside. The four L0C tiles are sized for one n-chunk, so an n-chunk must be
+         * finished before the next starts and the whole K axis runs inside it, accumulating into
+         * those same tiles: k-chunk 0 seeds with MmadPlain and the rest add with MmadAccum. Long
+         * reductions instead drain each independently seeded K block and compensate their fold in
+         * VectorLoop -- a true change of summation order, which merely changing kChunk with
+         * continued MmadAccum would not be. The price is that SplitA is re-issued per
+         * (n-chunk, k-chunk); swapping the loops would need nChunks * GATES L0C tiles live at once,
+         * the footprint that capped H in the first place. */
         for (uint32_t ch = 0; ch < L.nChunks; ++ch) {
             const uint32_t nOff = ch * L.nChunk;
             const uint32_t nCur = (L.n - nOff < L.nChunk) ? (L.n - nOff) : L.nChunk;
 
-            /* ONE CROSS-CORE ROUND PER COLUMN CHUNK for short K, and one per K block within each
-             * column chunk for compensated long K. The AIVs consume the drain
-             * one chunk at a time, so their UB planes are [rowsMax, nChunk] instead of
-             * [rowsMax, H] -- which is what used to bound hidden_size once the cube stopped doing
-             * so. At hidden_size <= 128 there is exactly one chunk and this is the round the kernel
-             * always had.
-             *
-             * The wait also carries the two orderings the loop needs: at ch == 0 that h_{t-1} is
-             * complete in L1, and at every ch that the AIVs have finished reading the previous
-             * drain, so the four L0C tiles and their UB destinations are free. Its PipeBarrier is
-             * what WaitFixToM used to provide between chunks. */
+            /* One cross-core round per column chunk for short K, and one per K block within each
+             * column chunk for compensated long K. The AIVs consume the drain one chunk at a time,
+             * so their UB planes are [rowsMax, nChunk] rather than [rowsMax, H], which is what used
+             * to bound hidden_size. The wait also carries the two orderings the loop needs: at
+             * ch == 0 that h_{t-1} is complete in L1, and at every ch that the AIVs have finished
+             * reading the previous drain. */
             SingleLayerLstmSync::CubeWaitVec();
 
             /* Once per timestep when the whole [m, H] A tile fits L0A, which is the schedule that
@@ -363,16 +340,13 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
         return;
     }
 
-    /* THE CELL STATE LIVES IN cAllGM, NOT IN UB, AND THAT IS WHAT UNBOUNDS hidden_size HERE.
-     * c_t is [rowsMax, H] and is the only value the recurrence has to carry from one timestep to
-     * the next, so holding it on chip would put an H-sized plane back into a budget everything else
-     * just left. It is already written to cAllGM every step for the backward, so reading it back is
-     * one extra [rowsMax, nChunk] load per round -- next to the four gate planes this loop already
-     * reads, that is a fifth of the traffic it was going to do anyway. h_t needs no such treatment:
-     * it is recomputed from o and tanh(c_t) every step and never read back.
-     *
-     * Slot 0 of the [T+1, B, H] histories IS h_0 / c_0. Writing it here is what lets the backward
-     * take h_prev / c_prev as [:-1] and output_h / output_c as [1:] -- views, not copies. */
+    /* The cell state lives in cAllGM, not in UB, and that is what unbounds hidden_size here. c_t is
+     * [rowsMax, H] and is the only value the recurrence carries between timesteps, so holding it on
+     * chip would put an H-sized plane back into the budget. It is already written to cAllGM every
+     * step for the backward, so reading it back is one extra [rowsMax, nChunk] load per round. h_t
+     * needs no such treatment: it is recomputed from o and tanh(c_t) every step. Slot 0 of the
+     * [T+1, B, H] histories is h_0 / c_0, which is what lets the backward take h_prev / c_prev as
+     * [:-1] and output_h / output_c as [1:] -- views, not copies. */
     for (uint32_t ch = 0; ch < L.nChunks; ++ch) {
         const uint32_t nOff = ch * L.nChunk;
         const uint32_t nCur = (L.hid - nOff < L.nChunk) ? (L.hid - nOff) : L.nChunk;

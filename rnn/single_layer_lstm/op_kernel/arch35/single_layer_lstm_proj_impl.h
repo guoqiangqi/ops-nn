@@ -28,17 +28,12 @@ namespace SingleLayerLstmProj {
  * unit does not include. */
 constexpr float FLT_MAX_F = 3.40282347e+38F;
 
-/* On-chip layout for one projection chunk. Same discipline as SingleLayerLstmFwd::Layout: both cores build it from
- * the same scalars, which is how they agree on every address without exchanging any.
- *
- * Templated on the CALLER's element type, which is what x and w[0:I] occupy in L1 and L0A/L0B. The
- * host cannot instantiate this (it includes kernel_operator.h), so op_host re-derives the same
- * extents in SingleLayerLstmBudget::PickProjTiling from an element WIDTH -- the two must be read
- * together, and the width is that function's `inBytes` parameter. */
-/* NOT TEMPLATED ON THE CALLER'S WIDTH ANY MORE. Both operands reach the cube as fp32 at every
- * dtype -- the narrow slabs are widened into workspace once per launch, before this phase runs --
- * so the fractal here is the fp32 one and `input_size` keeps a multiple-of-8 rule at all three
- * dtypes rather than doubling to 16 at the narrow two. */
+/* On-chip layout for one projection chunk. Both cores build it from the same scalars, which is how
+ * they agree on every address without exchanging any. The host cannot instantiate it, so op_host
+ * re-derives the same extents in SingleLayerLstmBudget::PickProjTiling from an element width -- the
+ * two must be read together. Not templated on the caller's width: both operands reach the cube as
+ * fp32 at every dtype, the narrow slabs having been widened into workspace once per launch, so the
+ * fractal here is the fp32 one and `input_size` keeps a multiple-of-8 rule at all three dtypes. */
 struct Layout {
     static constexpr uint32_t C0IN = SingleLayerLstmCube::C0<float>();
 
@@ -82,18 +77,15 @@ struct Layout {
          * is how I=8192 H=8192 B=2 came to be refused outright rather than run by streaming A. */
         aResident = SingleLayerLstmFwd::ProjAResident(m, inSize, kChunk, nChunk);
         a1Elems = aResident ? aWhole : aChunk;
-        /* [kChunk, nChunk], NOT [kChunk, H]. THE N AXIS IS TILED HERE TOO. This tile, the L0C
-         * accumulator and the drained UB plane below were the three things in phase A that grew
-         * with hidden_size, and they are exactly what used to cap it -- at H=1024 in fp32 and, at
-         * batch 1024, at H=512 in fp16. One gate is now computed nChunk columns at a time, one
-         * cross-core round each, the same shape phase B uses.
+        /* [kChunk, nChunk], not [kChunk, H]: the N axis is tiled here too. This tile, the L0C
+         * accumulator and the drained UB plane were the three things in phase A that grew with
+         * hidden_size and capped it at H=1024 in fp32 and, at batch 1024, H=512 in fp16.
          *
-         * THE COLUMN COUNT IS ROUNDED UP TO A FRACTAL BEFORE IT IS DIVIDED INTO C0 BLOCKS. SplitB's
-         * transpose granule is 16x16 ELEMENTS, so at an N that is a multiple of 8 but not 16 it
-         * reads one column block past the live data; allocating that block is what keeps the
-         * over-read inside this tile rather than in whatever L1 holds next. Mmad's n is likewise
-         * CeilAlign(n, 16) and the drain is given the real n, so those columns are computed and
-         * never read. */
+         * The column count is rounded up to a fractal before it is divided into C0 blocks. SplitB's
+         * transpose granule is 16x16 elements, so at an N that is a multiple of 8 but not 16 it
+         * reads one column block past the live data; allocating that block keeps the over-read
+         * inside this tile. Mmad's n is likewise CeilAlign(n, 16) and the drain is given the real n,
+         * so those columns are computed and never read. */
         const uint32_t nAl = SingleLayerLstmCube::CeilAlign(nChunk, SingleLayerLstmCube::CUBE_BLOCK);
         bElems = SingleLayerLstmCube::CeilDiv(nAl, c0) *
                  SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
@@ -197,17 +189,14 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
                 const uint32_t nCur = (L.hid - nOff < L.nChunk) ? (L.hid - nOff) : L.nChunk;
                 const uint32_t wCol = g * L.hid + nOff; // column origin of this tile in w and b
 
-                /* EXACTLY nCur ELEMENTS FROM GM, NOT SingleLayerLstmCube::BtElems(nCur). The
-                 * bias-table burst is 64-byte granular, so the L1 tile and the BT slot are both
-                 * allocated at BtElems(nChunk) -- but the SOURCE is `b[4H]`, where this tile owns
-                 * only nCur floats. Using the padded count as the read length walks off the end of
-                 * `b` whenever nCur*4 < 64, i.e. nCur < 16: at H = 8 each gate would read 8 floats
-                 * past its slice and gate 3 past the tensor. nCur is a multiple of 8, so nCur*4 is
-                 * always a whole number of 32-byte blocks and the exact length is expressible.
-                 * The BT pad beyond nCur may then hold stale L1 bytes. That is harmless and not an
-                 * oversight: Mmad's n is CeilAlign(nCur, 16) to match the L0C footprint, so the pad
-                 * columns are computed but the drain is given the REAL nCur and never reads them --
-                 * the same arrangement as the M pad row that MmadM's floor of 2 produces. */
+                /* Exactly nCur elements from GM, not BtElems(nCur). The bias-table burst is
+                 * 64-byte granular so the L1 tile and BT slot are allocated at BtElems(nChunk), but
+                 * the source `b[4H]` holds only nCur floats here: using the padded count walks off
+                 * the end whenever nCur < 16 -- at H = 8 each gate would read 8 floats past its
+                 * slice and gate 3 past the tensor. nCur is a multiple of 8, so the exact length is
+                 * expressible. The BT pad beyond nCur may hold stale L1 bytes, which is harmless:
+                 * Mmad's n is CeilAlign(nCur, 16) to match the L0C footprint, and the drain is given
+                 * the real nCur. */
                 SingleLayerLstmCube::CopyInFlat<float>(bl1, bGM[wCol], nCur);
                 SingleLayerLstmSync::WaitMte2ToMte1();
                 SingleLayerLstmCube::LoadBiasToBT(bt, bl1, nCur);
@@ -355,38 +344,25 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
 
 /* ============================ Phase A on the vector units ============================
  *
- * WHY A SECOND IMPLEMENTATION OF ONE MATMUL EXISTS.
+ * The cube accumulates K in one fp32 chain whose order is fixed in hardware, so the projection's
+ * error grows as sqrt(K): measured against the correctly rounded result at batch 1, 4.55x the
+ * rounding floor at K = 64, 7.86x at 256, 13.04x at 1024, 21.48x at 1687. The order is not tunable
+ * from here -- capping the K block at 512, 256, 128 and 64 moved device time from 1.613 ms to
+ * 0.980 ms while `y` came back bit-identical, because the L0C accumulation across k blocks is the
+ * continuation of the cube's own order. Compensated (Neumaier) summation removes the growth and
+ * needs the individual products, which only the vector units see.
  *
- * The cube accumulates the K axis in one fp32 chain whose order is fixed in hardware, so the
- * projection's error grows as sqrt(K). Measured against the correctly rounded result (float64
- * rounded to fp32) at batch 1: 4.55x the rounding floor at K = 64, 7.86x at 256, 13.04x at 1024
- * and 21.48x at 1687. That order is NOT tunable from here -- capping the K block at 512, 256, 128
- * and 64 moved the device time from 1.613 ms to 0.980 ms, so the schedule genuinely changed, and
- * `y` came back BIT-IDENTICAL every time. The L0C accumulation across k blocks is exactly the
- * continuation of the cube's own order, not a second level.
+ * Offered only at small M, and only for phase A. The cube's M is padded to 16, so at m <= 8 more
+ * than half its rows are padding: at T=4 B=1 I=705 H=982 the projection reached 10 M
+ * multiply-adds/ms against 152 at B=16, so the time is the weight stream and moving the arithmetic
+ * to the vector units costs little. Above that the cube is faster and no less accurate per output
+ * element. Phase B keeps the cube: zeroing one weight matrix at a time on that shape gave 2.80e-07
+ * with W_hh zeroed and 8.23e-08 with W_ih zeroed against 3.15e-07 for the pair, so phase A carries
+ * the error -- `h` is bounded by tanh and sigmoid while `x` is not.
  *
- * Compensated (Neumaier) summation removes that growth, and it needs the individual products,
- * which only the vector units can see. Measured at fp32 against a float64 reference over 30 draws
- * of a 2008-term reduction: four interleaved partial sums cut the error 1.64x, sixteen 2.98x,
- * two-level blocking 3.75x, compensation 12.78x.
- *
- * WHY ONLY AT SMALL M, AND WHY ONLY PHASE A.
- *
- * The cube's M is padded to 16, so at m <= 8 more than half its rows are padding: measured at
- * T=4 B=1 input_size=705 hidden_size=982 the projection reached 10 M multiply-adds/ms against
- * 152 at B=16, a factor of 15 -- the time is the weight stream, not the arithmetic, and moving
- * that arithmetic to the vector units costs little. Above that the cube is both faster and, per
- * output element, no less accurate, so this path is not offered.
- *
- * Phase B (h @ W_hh^T) keeps the cube. Its error contribution was isolated on device by zeroing
- * one weight matrix at a time on T=4 B=1 I=705 H=982: with W_hh zeroed the error was 2.80e-07 and
- * with W_ih zeroed 8.23e-08, against 3.15e-07 for the pair -- phase A carries it. `h` is bounded
- * by tanh and sigmoid while `x` is not, so phase B's products are the smaller ones.
- *
- * THE TWO AIVs SPLIT THE 4H COLUMNS AND SHARE NOTHING. Each owns a half, reads the whole of x for
- * this block's rows, and writes its own columns of igates. There is no cross-core round in this
- * path at all, which is why the cube half must skip phase A whenever this one runs -- the
- * handshake counts have to stay equal. */
+ * The two AIVs split the 4H columns and share nothing: each owns a half, reads the whole of x for
+ * this block's rows and writes its own columns. There is no cross-core round in this path, which is
+ * why the cube half must skip phase A whenever it runs -- the handshake counts have to stay equal. */
 struct VecLayout {
     uint32_t mBlk, inSize, hid, batch, steps, gw, m;
     uint32_t cBase, cw, kTile, cmpCw;
@@ -426,23 +402,17 @@ struct VecLayout {
     }
 };
 
-/* igates[t, b, :] = bias + sum_k x[t, b, k] * w[k, :], for the rows of one batch block, with the
- * sum compensated AT GROUP GRANULARITY.
+/* igates[t, b, :] = bias + sum_k x[t, b, k] * w[k, :], for the rows of one batch block, with the sum
+ * compensated at group granularity. Level 1, inside a group: PROJ_VEC_NACC interleaved partial sums,
+ * one Axpy per term. Level 2, across groups: the group total goes into a Kahan accumulator, `comp`
+ * carrying what the group addition could not represent.
  *
- * Level 1, inside a group: PROJ_VEC_NACC interleaved partial sums, one Axpy per term
- * (dst += src * scalar, a single instruction -- the Muls/Sub/Add/Sub/Sub/Adds sextet it replaces
- * did the same arithmetic in six).
- * Level 2, across groups: the group total goes into a Kahan accumulator. `comp` carries what the
- * group addition could not represent and is subtracted from the next group; the final
- * `acc - comp` folds the last of it back in.
- *
- * WHY TWO LEVELS RATHER THAN COMPENSATING EVERY TERM. A plain fp32 chain rounds against its own
- * running total, so its error grows with the partial sums it passes through; cutting the chain to
- * GROUP terms and combining the pieces without loss leaves the error of the short chains. Measured
- * over 30 draws of a 2008-term reduction: four interleaved partial sums 1.64x better than one
- * chain, sixteen 2.98x, two-level blocking 3.75x, per-term compensation 12.78x. Per-term
- * compensation is the most accurate and costs six instructions where one suffices; the two-level
- * form keeps most of the accuracy at 1 + 12/PROJ_VEC_GROUP instructions per term. */
+ * Two levels rather than per-term compensation because a plain fp32 chain rounds against its own
+ * running total, so cutting the chain to GROUP terms and combining the pieces without loss leaves
+ * only the error of the short chains. Measured over 30 draws of a 2008-term reduction: four
+ * interleaved partial sums 1.64x better than one chain, sixteen 2.98x, two-level blocking 3.75x,
+ * per-term compensation 12.78x. Per-term is the most accurate and costs six instructions where one
+ * suffices; the two-level form keeps most of it at 1 + 12/PROJ_VEC_GROUP per term. */
 __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, AscendC::GlobalTensor<float> wGM,
                                            AscendC::GlobalTensor<float> bGM, AscendC::GlobalTensor<float> igGM,
                                            uint32_t blockBase, const VecLayout& V)
@@ -514,19 +484,15 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
                 AscendC::Add(tmp, acc[i * V.cw], yv, V.cw);
                 AscendC::Sub(cmp[i * V.cw], tmp, acc[i * V.cw], V.cw);
                 AscendC::Sub(cmp[i * V.cw], cmp[i * V.cw], yv, V.cw);
-                /* THE COMPENSATION MUST NOT OUTLIVE A NON-FINITE ACCUMULATOR. `cmp` is
-                 * (acc + y - acc) - y, and when acc is +-inf that first difference is inf - inf =
-                 * NaN; the NaN then reaches every later group through `y = grp - cmp` and the
-                 * closing `acc - cmp`, so the whole column comes back NaN where the cube returns
-                 * +-inf. The suite reaches this by the bias alone: b_ih or b_hh set to +-inf seeds
-                 * acc with it, and all twelve of the posinf_b_ih / neginf_b_ih / posinf_b_hh /
-                 * neginf_b_hh backward cases at T3_B5_I33_H17 failed this way the first time this
-                 * path was widened past steps * batch <= 8. posinf_x and posinf_w_ih reach it
-                 * through the products instead.
-                 *
-                 * Zeroing a non-finite compensation is not a patch over the symptom: once acc is
-                 * non-finite there is no rounding left to carry, and the correct carry IS zero.
-                 * NaN compares false, so one LT against FLT_MAX catches NaN and both infinities. */
+                /* The compensation must not outlive a non-finite accumulator. `cmp` is
+                 * (acc + y - acc) - y, and when acc is +-inf that first difference is NaN, which
+                 * then reaches every later group through `y = grp - cmp` and the closing
+                 * `acc - cmp`, so the column comes back NaN where the cube returns +-inf. The suite
+                 * reaches this through the bias alone: all twelve posinf/neginf b_ih and b_hh
+                 * backward cases at T3_B5_I33_H17 failed this way the first time the path was
+                 * widened past steps * batch <= 8. Once acc is non-finite there is no rounding left
+                 * to carry and the correct carry is zero; NaN compares false, so one LT against
+                 * FLT_MAX catches NaN and both infinities. */
                 AscendC::Abs(abv, cmp[i * V.cw], V.cw);
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Compares(msk, abv, FLT_MAX_F, AscendC::CMPMODE::LT, V.cmpCw);

@@ -23,14 +23,6 @@
 
 窄类型 `b` 支持原来的融合 bias `[4H]`，也支持按 `bias_ih`、`bias_hh` 顺序拼接的 `[8H]`。公共 ACLNN 适配使用后者，在 kernel 内拓宽后相加；`db` 始终是 `[4H]`，适配层将同一个导数分别映射回两份 bias。FP32 及 910b/910_93 的原有 bias 路径不变。
 
-TTK 用例和独立参考实现位于 `tests/st`：`golden.py`、500 条正向加反向用例、39 条接口拒绝用例。主表从冻结的正向500条逐行派生（434条训练母用例、66条推理母用例转训练黑盒补充），包括母表中的stress，不另加压力用例。拒绝用例单独统计。
-
-CSV 使用 `npu_vf_testkits.lstm_train` 入口，运行前需安装该 Python 包。NPU 反向调用 `aclnnLstmBackward → l0op::SingleLayerLstmGrad → packaged kernel`。参考使用 CPU FP64 和同声明 dtype 的 CUDA，输出为 `(y, h_n, c_n, dx, dh0, dc0, *dparams)`。
-
-输入顺序为 `(input, hx, params, dy, dh_n, dc_n, has_biases, num_layers, dropout, train, bidirectional, batch_first)`。三个上游梯度的shape分别匹配`y/h_n/c_n`，dtype与input一致；每行的范围和测试目的显式写在CSV中。所有反向行使用`train=True`。测试框架生成一次输入、转换到声明dtype，再向三方分发；CPU FP64 golden仅提升同一份输入，不重新采样。NaN/±Inf及dtype边界行必须实际生成指定值，不能替换成有限普通随机数。无内部cosine或环境变量选种子路径；旧九参数适配器不兼容，应显式报错。
-
-新反向表与旧反向500+6不是同一批数学输入，旧通过率不能迁移。CSV的remark记录母用例名、生成版本、母表SHA256、上游梯度测试义务和输出shape。正向CSV、golden和历史结果保持不变。主表生成、加载、执行必须分别核对500条；生成成功不是设备精度通过。
-
 - 算子功能：单层单向LSTM的反向传播，计算正向输入x、权重w、偏置b、初始隐藏状态initH与初始细胞状态initC的梯度。
 
 - 计算公式：

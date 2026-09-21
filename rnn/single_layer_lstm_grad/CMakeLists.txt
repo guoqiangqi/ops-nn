@@ -8,4 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE single_layer_lstm_grad ACLNNTYPE aclnn_exclude)
+# The backward replay recomputes the forward gates, so op_kernel/arch35 includes
+# single_layer_lstm's single_layer_lstm_gate_math.h. Kernel sources are compiled out of
+# build/tbe/ascendc/<op>/, where the two operators sit side by side, which is what that
+# include is relative to. Naming the dependency is what copies the forward's kernel sources
+# there when a build or a single-operator package selects only this operator.
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE single_layer_lstm_grad ACLNNTYPE aclnn_exclude DEPENDENCIES single_layer_lstm)

@@ -65,23 +65,18 @@ constexpr uint32_t VEC_PLANES = 15;
  * large enough that the estimate never over-picks. */
 constexpr uint32_t VEC_SLACK = 16U * 1024;
 
-/* ---------------------------------------------------------------------------------------------
- * THE OPERATOR'S DTYPE REACHES THE CUBE IN PHASE A ONLY.
+/* The operator's dtype reaches the cube in phase A only. x and w[0:I] go to phase A's cube at the
+ * caller's width and the cube accumulates into an fp32 L0C, so widening them on the way in would
+ * cost traffic and buy nothing.
  *
- * x and w[0:I] go to phase A's cube at the caller's width (fp32, fp16 or bf16) and the cube
- * accumulates into an fp32 L0C, so widening them on the way in would cost traffic and buy nothing:
- * an fp16 -> fp32 conversion is exact, and the products and the accumulation are fp32 either way.
+ * Phase B is fp32 unconditionally, and that is the point of this variant: Mmad's A and B operands
+ * must share a width, so the width of W_hh^T is the width h_{t-1} is fed back at, and keeping both
+ * at fp32 keeps the recurrence state exact across all T steps. The price is that a narrow W_hh^T is
+ * widened once per launch before the recurrence starts -- see `wraw` / `wcvt` below -- and that
+ * phase B's on-chip budget is counted in fp32 bytes at every dtype.
  *
- * PHASE B IS FP32 UNCONDITIONALLY, AND THAT IS THE POINT OF THIS VARIANT. Mmad's A and B operands
- * must share a width, so the width of W_hh^T is the width h_{t-1} is fed back at. Keeping both at
- * fp32 keeps the recurrence state exact across all T steps instead of rounding it once per step,
- * which is what an operand-width-follows-dtype kernel would do. The price is that a narrow W_hh^T
- * has to be widened once per launch before the recurrence starts -- see `wraw` / `wcvt` below --
- * and that phase B's on-chip budget is counted in fp32 bytes at every dtype.
- *
- * `inBytes` is the caller's element width in BYTES rather than a type, because op_host builds this
- * same Layout under g++ and cannot name `half` or `bfloat16_t`.
- * ------------------------------------------------------------------------------------------- */
+ * `inBytes` is the caller's element width in bytes rather than a type, because op_host builds this
+ * same Layout under g++ and cannot name `half` or `bfloat16_t`. */
 
 /* UB the W_hh^T widening may hold. It is a CAP, not an allocation: the staging is read in row
  * chunks and this only decides how many rows a chunk carries. Bigger means fewer chunks and more
@@ -89,17 +84,12 @@ constexpr uint32_t VEC_SLACK = 16U * 1024;
  * footprint costs nothing at all. */
 constexpr uint32_t WIDEN_STAGE_CAP = 64U * 1024;
 
-/* Elements one widening chunk carries.
- *
- * THE SINK IS ALWAYS GM AND THE CHUNK IS ALWAYS A FLAT ELEMENT RANGE. Both slabs this widens -- x
- * as [T, B, I] and the fused weight as [I+H, 4H] -- are written to workspace in the SAME row-major
- * order they were read, so a chunk is one contiguous copy and needs no row alignment. That is what
- * keeps the extents unbounded: a row of the weight is 4H elements, and at large H one row no longer
- * fits the staging budget at all, which would make a row-granular chunk impossible rather than
- * merely inefficient.
- *
- * Rounded to 64 elements so both the narrow read and the fp32 write start on a 32-byte block at
- * either width. */
+/* Elements one widening chunk carries. The sink is always GM and the chunk is always a flat element
+ * range: both slabs -- x as [T, B, I] and the fused weight as [I+H, 4H] -- are written to workspace
+ * in the same row-major order they were read, so a chunk is one contiguous copy needing no row
+ * alignment. That is what keeps the extents unbounded, since at large H one weight row no longer
+ * fits the staging budget. Rounded to 64 elements so both the narrow read and the fp32 write start
+ * on a 32-byte block at either width. */
 CH_BOTH uint32_t PickWidenElems(uint32_t inBytes)
 {
     if (inBytes == sizeof(float)) {
@@ -110,19 +100,15 @@ CH_BOTH uint32_t PickWidenElems(uint32_t inBytes)
     return (e == 0) ? 64U : e;
 }
 
-/* Does phase A's WHOLE [m, I] A tile stay in L1 for the chunk, or is one [m, kChunk] block
- * reloaded inside the k loop?
+/* Does phase A's whole [m, I] A tile stay in L1 for the chunk, or is one [m, kChunk] block reloaded
+ * inside the k loop? Resident is not "the tile fits L1": it shares L1 with the [kChunk, nChunk] B
+ * tile and the bias table, so a tile that fills L1 alone leaves no column chunk runnable, which is a
+ * refusal rather than a slow schedule. Measured at I=8192 H=8192 B=2, where [16, 8192] fp32 is
+ * exactly L1's 512 KB and the operator turned the shape away; streaming A costs one x re-read per
+ * (gate, column chunk) and runs it.
  *
- * RESIDENT IS NOT "THE TILE FITS L1". It shares L1 with the [kChunk, nChunk] B tile and the bias
- * table, so a tile that fills L1 on its own leaves no column chunk runnable at all -- which is a
- * refusal, not a slow schedule. Measured: I=8192 H=8192 B=2 puts [16, 8192] fp32 at exactly L1's
- * 512 KB, every column chunk was then rejected for want of room, and the operator turned the shape
- * away. Streaming A costs one x re-read per (gate, column chunk) and runs it.
- *
- * HOST AND KERNEL BOTH CALL THIS, AND THEY MUST. The two modes give L1 different totals, and the
- * host picked kChunk under one of them; a kernel that re-derived the other would size its Bump
- * against a budget nobody checked. SingleLayerLstmBudget::PickProjTiling and
- * SingleLayerLstmProj::Layout are the two callers. */
+ * Host and kernel both call this. The two modes give L1 different totals, and a kernel that
+ * re-derived the other would size its Bump against a budget nobody checked. */
 CH_BOTH bool ProjAResident(uint32_t m, uint32_t inSize, uint32_t kChunk, uint32_t nChunk)
 {
     if (m == 0 || inSize == 0 || kChunk == 0 || nChunk == 0) {
@@ -138,27 +124,22 @@ CH_BOTH bool ProjAResident(uint32_t m, uint32_t inSize, uint32_t kChunk, uint32_
     return (aWhole + bTile + bias) * FSZ <= SingleLayerLstmCube::CAP_L1;
 }
 
-/* ---------------------------------------------------------------------------------------------
- * THE RECURRENCE GEMM IS TILED ON BOTH K AND N, AND THE K TILING MUST NOT CHANGE THE NUMBERS.
+/* The recurrence GEMM is tiled on both K and N, and the K tiling must not change the numbers.
  *
- * Per gate the product is h[m, H] x W_hh^T[H, H]: M = m, K = H, N = H. Sending a whole gate to L0B
- * cost H*H*4 bytes, so L0B's 64 KB capped H at 128; keeping all four gates resident in L1 for the
- * sweep capped it at 176. Tiling BOTH axes removes the cap: L0A holds [m, kChunk], L0B holds
- * [kChunk, nChunk], and the weights are streamed GM -> L1 -> L0B when they no longer fit.
+ * Per gate the product is h[m, H] x W_hh^T[H, H]. Sending a whole gate to L0B cost H*H*4 bytes, so
+ * L0B's 64 KB capped H at 128, and keeping four gates resident in L1 capped it at 176. Tiling both
+ * axes removes the cap: L0A holds [m, kChunk], L0B holds [kChunk, nChunk], and the weights stream
+ * GM -> L1 -> L0B when they no longer fit.
  *
- * THE PARTIAL SUM NEVER LEAVES L0C AND NEVER NARROWS. Each (gate, n-chunk) owns one L0C tile; the
- * first k-chunk seeds it with MmadPlain and every later one adds into it with MmadAccum
- * (cmatrixSource=false, cmatrixInitVal=false -- "add into whatever L0C already holds"), and the
- * drain happens once, after the whole K axis. So the K tiling is a scheduling change and not a
- * numerical one: the same fp32 products are accumulated in the same fp32 accumulator, which is what
- * a tiled GEMM elsewhere does. Rounding a partial sum to UB or to a narrower type between chunks
- * would be a different -- and worse -- operator.
+ * The partial sum never leaves L0C and never narrows: each (gate, n-chunk) owns one L0C tile, the
+ * first k-chunk seeds it with MmadPlain and every later one adds into it with MmadAccum, and the
+ * drain happens once after the whole K axis. So the K tiling is a scheduling change, not a numerical
+ * one.
  *
- * kChunk AND nChunk ARE BOTH MULTIPLES OF CUBE_BLOCK, not of C0F. SplitB's fp32 arm drives
- * LoadDataWithTranspose, whose granule is 16x16 ELEMENTS whatever the type, so a chunk ORIGIN off
+ * kChunk and nChunk are multiples of CUBE_BLOCK, not of C0F: SplitB's fp32 arm drives
+ * LoadDataWithTranspose, whose granule is 16x16 elements whatever the type, so a chunk origin off
  * that granule faults on device -- measured at H=176, where rounding to C0F gave 88 and the launch
- * faulted while 112 and 96 ran clean. The last chunk of each axis may still be short.
- * ------------------------------------------------------------------------------------------- */
+ * faulted while 112 and 96 ran clean. The last chunk of each axis may still be short. */
 
 /* Rows of W_hh^T per Mmad. Bounded by L0A holding [m, kChunk], and balanced against nChunk so that
  * one [kChunk, nChunk] tile fills L0B rather than one axis starving the other. */
@@ -180,16 +161,12 @@ CH_BOTH uint32_t PickKChunk(uint32_t hid, uint32_t m)
     return (k > hid) ? hid : k;
 }
 
-/* Columns of one gate per Mmad -- AND PER CROSS-CORE ROUND, which is why UB bounds it too.
- *
- * Three buffers, and the third is on the other core. L0B holds [kChunk, nChunk] and the four L0C
- * accumulators hold [m, nChunk], which is the cube's side. The vector half then consumes exactly
- * this chunk per handshake, so its VEC_PLANES planes are [rowsMax, nChunk] as well -- and UB is what
- * the OLD kernel's hidden_size ceiling really was once the cube stopped scaling with H: it held the
- * whole [rowsMax, H] epilogue at once, so B=1024 was capped at H=112 while B=8 reached 2048. A
- * chunk this narrow lets every buffer stay fixed while hidden_size grows.
- *
- * `inBytes` enters only through the two narrow staging planes. */
+/* Columns of one gate per Mmad, and per cross-core round, which is why UB bounds it too. L0B holds
+ * [kChunk, nChunk] and the four L0C accumulators hold [m, nChunk]; the vector half consumes exactly
+ * this chunk per handshake, so its VEC_PLANES planes are [rowsMax, nChunk]. UB is what the old
+ * kernel's hidden_size ceiling really was once the cube stopped scaling with H: it held the whole
+ * [rowsMax, H] epilogue at once, so B=1024 was capped at H=112 while B=8 reached 2048. `inBytes`
+ * enters only through the two narrow staging planes. */
 CH_BOTH uint32_t PickNChunk(uint32_t hid, uint32_t m, uint32_t kChunk, uint32_t inBytes)
 {
     if (hid == 0 || m == 0 || kChunk == 0 || inBytes == 0) {
@@ -218,22 +195,17 @@ CH_BOTH uint32_t PickNChunk(uint32_t hid, uint32_t m, uint32_t kChunk, uint32_t 
 
 /* Rows per cluster: the batch spread over at most `maxBlocks` clusters, as evenly as it divides.
  *
- * THE SPLIT NO LONGER HAS TO BE EXACT, AND THAT IS WHAT MAKES A PRIME BATCH RUNNABLE. It used to
- * take the largest DIVISOR of B, so a batch whose only small factor is 1 or 3 landed one enormous
- * block on a single cluster: B=4097 (17 x 241) gave 4097 rows per cluster and B=2049 (3 x 683)
- * gave 683, and the per-AIV UB planes -- [rowsMax, nChunk] -- then had no chunk narrow enough to
- * fit. Those shapes were refused. Ceiling division caps rows per cluster at ceil(B/16) instead:
- * 257 and 129, both well inside the budget.
+ * The split need not be exact, which is what makes a prime batch runnable. Taking the largest
+ * divisor of B landed one enormous block on a single cluster -- B=4097 (17 x 241) gave 4097 rows,
+ * B=2049 (3 x 683) gave 683 -- and the per-AIV [rowsMax, nChunk] planes then had no chunk narrow
+ * enough to fit, so those shapes were refused. Ceiling division caps rows at ceil(B/16): 257 and 129.
  *
- * WHAT THE OLD RULE WAS PROTECTING, AND WHY IT DOES NOT NEED TO. The concern was that a short last
- * block makes SplitA's srcStride differ from the full blocks'. It does -- and that is harmless,
- * because the stride is derived from the Layout each cluster builds for ITSELF, from its OWN row
- * count. Nothing about one cluster's addressing is read by another; that independence is the same
- * property the whole single-launch design rests on. What the kernel entry must do is build the
- * Layout with `min(mBlk, B - blockBase)` rather than with mBlk, and it does.
- *
- * `maxBlocks` still caps the cluster count, so rows per cluster grows with B past 16*maxBlocks --
- * that bound is real and belongs to RecurrenceFits, not here. */
+ * The old rule was protecting against a short last block giving SplitA a different srcStride. It
+ * does, and that is harmless: the stride comes from the Layout each cluster builds for itself from
+ * its own row count, and nothing about one cluster's addressing is read by another. The kernel entry
+ * must build the Layout with `min(mBlk, B - blockBase)`, and it does. `maxBlocks` still caps the
+ * cluster count, so rows per cluster grows with B past 16*maxBlocks -- that bound belongs to
+ * RecurrenceFits. */
 CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
 {
     if (b < 2 || maxBlocks == 0) {
@@ -268,51 +240,38 @@ struct Layout {
      * same H chunks the cube does, one cross-core round each, so nothing here scales with
      * hidden_size. `plane` is assigned in the body because it depends on nChunk. */
     uint32_t rowsMax, plane;
-    /* THE RECURRENCE GEMM'S TILING. `kChunk` rows and `nChunk` columns of one gate meet in L0 per
-     * Mmad; kChunks x nChunks of them cover the gate, the last of each axis possibly short.
-     *
-     * FOUR SIZES, NOT ONE, AND THE NAMES ARE KEPT APART ON PURPOSE -- they were a single number
-     * back when a whole gate went to L0B in one piece, and that is exactly what capped H at 128.
-     *   aElems      the WHOLE [m, H] A tile, which is what the resident schedule puts in L1 and in
-     *               L0A alike. Kept as its own name because the residency test is written against
-     *               it even when the buffers end up holding a chunk instead.
+    /* The recurrence GEMM's tiling: `kChunk` rows and `nChunk` columns of one gate meet in L0 per
+     * Mmad, the last of each axis possibly short. Six sizes, kept apart because they were one number
+     * back when a whole gate went to L0B, which is what capped H at 128.
+     *   aElems      the whole [m, H] A tile; the residency test is written against it.
      *   aChunkElems one [m, kChunk] chunk of it.
-     *   aTileElems  what A actually costs in L1 and in L0A -- one of the two above, per
-     *               `aResident`. It is ONE number for BOTH buffers on purpose; see `aResident`.
-     *   bElems      the L1 region ONE GATE occupies -- the whole [H, H] when the weights are
-     *               resident for the sweep, one [kChunk, nChunk] staging tile when they are
-     *               streamed from GM.
+     *   aTileElems  what A costs in L1 and L0A -- one of the two above per `aResident`, one number
+     *               for both buffers on purpose.
+     *   bElems      the L1 region one gate occupies: the whole [H, H] when resident, one
+     *               [kChunk, nChunk] staging tile when streamed.
      *   bChunkElems the L0B tile, [kChunk, nChunk], in both modes.
-     *   cElems      one L0C accumulator, [m, nChunk]. There are GATES of them, live across the
-     *               whole K axis -- that is where the partial sums stay. */
+     *   cElems      one L0C accumulator, [m, nChunk]; there are GATES of them, live across the whole
+     *               K axis. */
     uint32_t kChunk, kChunks;
     uint32_t nChunk, nChunks;
     uint32_t aElems, aTileElems, aChunkElems, bElems, bChunkElems, cElems;
-    /* RESIDENCY IS AN OPTIMISATION, NOT THE DESIGN -- THREE TIMES OVER, AND EACH ONE DEGRADES INTO
-     * A STREAM RATHER THAN INTO A REFUSAL. That is the whole reason hidden_size has no ceiling: no
-     * buffer here has to grow with it, so a shape that outgrows a buffer changes schedule instead
-     * of being turned away.
-     *   wResident   all four gates of W_hh^T held in L1 for the whole sweep. Turns T weight reads
-     *               into one and is why the persistent form beat per-timestep launches. Needs
-     *               4*H*H*4 bytes, so it stops near H=176; past that the [kChunk, nChunk] tiles come
-     *               from GM each timestep.
-     *   aResident   h_{t-1} held whole in L1 as [m, H] AND split into L0A in one go per timestep.
-     *               Needs CeilAlign(m,16)*H*4 in each. Otherwise the cube reads [m, kChunk] out of
-     *               hAll in workspace -- where the AIVs write h_t anyway, for the backward -- and
-     *               the UB->L1 feedback is not issued at all.
+    /* Residency is an optimisation, three times over, and each degrades into a stream rather than a
+     * refusal -- which is why hidden_size has no ceiling.
+     *   wResident   all four gates of W_hh^T in L1 for the whole sweep. Turns T weight reads into
+     *               one; needs 4*H*H*4 bytes, so it stops near H=176.
+     *   aResident   h_{t-1} whole in L1 as [m, H] and split into L0A in one go per timestep; needs
+     *               CeilAlign(m,16)*H*4 in each. Otherwise the cube reads [m, kChunk] out of hAll in
+     *               workspace, where the AIVs write h_t anyway.
      *
-     * THE L1 AND L0A HALVES OF `aResident` ARE ONE FLAG, NOT TWO, AND THAT IS A CORRECTNESS
-     * CONSTRAINT RATHER THAN A SIMPLIFICATION. Splitting them gives a third mode -- A in L1 but not
-     * in L0A -- in which SplitA re-reads the L1 tile once per column chunk. By the second chunk the
-     * AIVs have already written that timestep's h_t over the leading columns of the very tile the
-     * cube is still reading h_{t-1} from, so every chunk after the first multiplies by the wrong
-     * A. Measured before the two were joined: at B=1024 H=512 fp32 the first 96 output columns (one
-     * chunk) were correct and columns 96..511 were wrong, and it reproduced with x set to zero,
-     * which is what places it in the recurrence operand rather than in the projection.
-     * Holding A whole in L0A is what makes the L1 copy safe: the cube reads all of it at chunk 0,
-     * before it signals the AIVs for the first time in that timestep, so nothing can overwrite it
-     * mid-use. The streaming path is safe for the same kind of reason and not the same one: it
-     * reads hAll SLOT s while the AIVs write slot s+1. */
+     * The L1 and L0A halves of `aResident` are one flag for correctness, not brevity. Splitting them
+     * gives a third mode -- A in L1 but not in L0A -- where SplitA re-reads the L1 tile once per
+     * column chunk, and by the second chunk the AIVs have written that timestep's h_t over the
+     * leading columns the cube still reads h_{t-1} from. Measured before they were joined: at
+     * B=1024 H=512 fp32 the first 96 output columns were correct and 96..511 wrong, reproducing with
+     * x set to zero, which places it in the recurrence operand. Holding A whole in L0A makes the L1
+     * copy safe because the cube reads all of it at chunk 0, before it first signals the AIVs. The
+     * streaming path is safe for a different reason: it reads hAll slot s while the AIVs write
+     * slot s+1. */
     bool aResident, wResident;
     uint32_t bOff[GATES], cOff[GATES], l1Bytes;
     uint32_t cub[GATES];
@@ -360,17 +319,12 @@ struct Layout {
                                     C0F; // [H, H]
         inBytes = inBytesIn;
 
-        /* Residency is decided by MEASURING the candidate layout with the same allocator that would
-         * build it, not by re-deriving its byte count. The two differ by Bump's 32-byte rounding,
-         * and a flag that disagreed with the bump by one block would put a tile past the end of L1
-         * -- an overflow with no error message, which is the failure this whole file is arranged to
-         * make unrepresentable.
-         *
-         * THE CHEAP QUESTION COMES FIRST, AND IT IS ALSO THE uint32 GUARD. One gate alone has to
-         * fit L1, which already bounds H at 362 -- so asking that first means the Bump below only
-         * ever counts numbers that cannot wrap. Bump counts bytes in uint32 and four gates come to
-         * 16*H*H bytes, which passes 4 GB near H=32768; without the guard the wrap would make
-         * `wResident` come out TRUE at an enormous H and place four tiles that never fit. */
+        /* Residency is decided by measuring the candidate layout with the same allocator that would
+         * build it, not by re-deriving its byte count: the two differ by Bump's 32-byte rounding, and
+         * a flag off by one block puts a tile past the end of L1 with no error message. The cheap
+         * question comes first and doubles as the uint32 guard -- one gate alone has to fit L1, which
+         * bounds H at 362, so the Bump below only ever counts numbers that cannot wrap (four gates
+         * are 16*H*H bytes, passing 4 GB near H=32768). */
         wResident = (static_cast<uint64_t>(bFullElems) * sizeof(float) <= SingleLayerLstmCube::CAP_L1);
         if (wResident) {
             SingleLayerLstmCube::Bump probe;
@@ -384,22 +338,14 @@ struct Layout {
         kChunk = PickKChunk(hid, m);
         nChunk = PickNChunk(hid, m, kChunk, inBytes);
 
-        /* THE STREAMING LAYOUT'S TWO TENANTS COMPETE FOR L1, AND THE ORDER OF THE TWO DECISIONS IS
-         * WHAT KEEPS IT SENSIBLE. The four [kChunk, nChunk] weight pads are a tiling choice and can
-         * be any size; the A tile is [m, H] and the whole K loop reads column ranges of it, so it
-         * is all or nothing. So A's residency is settled FIRST, against pads at their minimum of
-         * one fractal each -- and only then do the pads take whatever is left.
-         *
-         * Settling it the other way round -- shrink pads until they fit, give A up if they reach
-         * the minimum -- looks equivalent and is not: it leaves the pads AT that minimum after A
-         * has vacated, so the schedule that finally fits runs 16x16 tiles against a nearly empty
-         * L1. Measured on the layout it produced: B=1024 H=2048 came out at kChunk=nChunk=16 with
-         * L1 at 8 KB of 512.
-         *
-         * Once A streams, nothing in L1 scales with hidden_size at all: the A pad is [m, kChunk]
-         * and the weight pads are [kChunk, nChunk]. */
-        /* L0A first: A cannot stay in L1 unless it also fits L0A whole -- see the note on
-         * `aResident` above for the failure the split modes produce. */
+        /* The streaming layout's two tenants compete for L1 and the order of the decisions matters.
+         * The four [kChunk, nChunk] weight pads can be any size; the A tile is [m, H] and the whole K
+         * loop reads column ranges of it, so it is all or nothing. A's residency is settled first
+         * against pads at one fractal each, and the pads then take what is left. The other order --
+         * shrink pads until they fit, give A up at the minimum -- leaves the pads at that minimum
+         * after A has vacated: measured at B=1024 H=2048 it produced kChunk=nChunk=16 with L1 at 8 KB
+         * of 512. Once A streams, nothing in L1 scales with hidden_size. */
+        /* L0A first: A cannot stay in L1 unless it also fits L0A whole -- see `aResident` above. */
         const bool aFitsL0A = (static_cast<uint64_t>(aElems) * sizeof(float) <= SingleLayerLstmCube::CAP_L0A);
         if (!wResident && kChunk != 0 && nChunk != 0) {
             SingleLayerLstmCube::Bump minPads;
@@ -498,16 +444,10 @@ struct Layout {
         nzero = ub.TakeT<uint8_t>(plane * inBytes);
         const uint32_t recurBytes = ub.cur;
 
-        /* THE WIDENING STAGING STARTS AT UB OFFSET 0 AND OVERLAPS THE RECURRENCE PLANES ON PURPOSE.
-         * It is finished before hh / cc are seeded and never read again, exactly as phase A's L1
-         * tiles are dead before phase B loads W_hh^T -- so the budget is the MAX of the two, not
-         * their sum. Summing them would refuse shapes that in fact run. SingleLayerLstmProj::Layout
-         * already starts its own UB bump at 0 against these same planes for the same reason.
-         *
-         * The overlap is safe only because of that ordering, so it is written as a SECOND bump
-         * rather than as two offsets into the first: a plane taken from `ub` here would be live at
-         * the same time as the recurrence's, and the allocator exists to keep that distinction
-         * visible. */
+        /* The widening staging starts at UB offset 0 and overlaps the recurrence planes on purpose: it
+         * is finished before hh / cc are seeded and never read again, so the budget is the max of the
+         * two rather than their sum. Written as a second bump rather than offsets into the first, so
+         * that a plane which would be live at the same time cannot be taken from it by accident. */
         wStageElems = PickWidenElems(inBytes);
         SingleLayerLstmCube::Bump st;
         wraw = st.TakeT<uint8_t>(wStageElems * inBytes);

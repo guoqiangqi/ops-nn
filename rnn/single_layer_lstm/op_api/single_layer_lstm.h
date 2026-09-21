@@ -20,37 +20,27 @@
 
 namespace l0op {
 
-/* Whether a SingleLayerLstm node may be built for this call.
+/* Whether a SingleLayerLstm node may be built for this call. aclnn picks the L0 node while building
+ * the executor and tiling refuses at launch, where a refusal is fatal to the whole aclnnLSTM call
+ * rather than a fallback -- so everything tiling can refuse for has to be decidable here. The
+ * on-chip feasibility test comes from single_layer_lstm_budget.h, which both sides include; the
+ * dtype, attribute and alignment rules are restated here and must be kept in step with tiling.
  *
- * WHY A PREDICATE RATHER THAN JUST TRYING: aclnn picks the L0 node while BUILDING the executor, and
- * tiling refuses at LAUNCH time. A refusal after the node is already in the graph is fatal to the
- * whole aclnnLSTM call -- it is not a fallback to DynamicRNN. So everything tiling can refuse for
- * has to be decidable here, before the choice is made.
- *
- * It answers with the SAME arithmetic tiling uses: single_layer_lstm_budget.h is plain C++ and is
- * included by both, so the on-chip feasibility test cannot drift between the two. The dtype, the
- * attribute and the alignment rules are re-stated here because tiling states them in its own error
- * messages; those are the lines to keep in step when either side changes.
- *
- * `x` is [T, B, I]; `initH` is [1, B, H] or [B, H]. A null `initH` means the caller passed no hx,
- * which this operator cannot express (its init_h is REQUIRED), so the answer is false.
- *
- * `reason`, when given, receives a static string naming the rule that was broken. It is written
- * ONLY on a false answer. On ascend950 the caller REPORTS a refusal rather than quietly choosing
- * another node, so a refusal has to be able to describe itself. */
+ * `x` is [T, B, I]; `initH` is [1, B, H] or [B, H]. A null `initH` answers false: init_h is REQUIRED.
+ * `reason`, written only on a false answer, names the rule that was broken, because on ascend950 the
+ * caller reports the refusal instead of quietly choosing another node. */
 bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const char* direction,
                              const char** reason = nullptr);
 
-/* One SingleLayerLstm node. `w` is the FUSED weight [I+H, 4H] with the input rows first and the hidden rows
- * already transposed; `b` is [4H]; `initH` and `initC` are [B, H]. The eight outputs, in order:
+/* One SingleLayerLstm node. `w` is the fused weight [I+H, 4H], input rows first and hidden rows
+ * already transposed; `b` is [4H]; `initH` and `initC` are [B, H]. The eight outputs in order:
  * y, outputH, outputC, i, j, f, o, tanhc -- each [T, B, H].
  *
- * `direction` is passed through so a future reverse-direction kernel can be selected here without
- * changing the caller; the current kernel refuses anything but "UNIDIRECTIONAL" in tiling.
- * The optional logical extents describe zero-padded storage; -1 uses its physical extent.
- * Explicit values must satisfy 0 <= logicalInputSize <= I and 0 < logicalHiddenSize <= H.
- * With biasHhOptional, b and biasHhOptional are separate [4H] biases at x's dtype;
- * the kernel sums them in FP32. Without it, b is the already fused bias. */
+ * `direction` is passed through for a future reverse kernel; tiling currently refuses anything but
+ * "UNIDIRECTIONAL". The logical extents describe zero-padded storage, -1 meaning the physical
+ * extent, and must satisfy 0 <= logicalInputSize <= I and 0 < logicalHiddenSize <= H. With
+ * biasHhOptional, b and biasHhOptional are separate [4H] biases at x's dtype that the kernel sums
+ * in FP32; without it b is already fused. */
 const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
                  const aclTensor*, const aclTensor*, const aclTensor*>
 SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* initH,

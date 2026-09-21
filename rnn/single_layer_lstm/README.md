@@ -207,10 +207,6 @@ kernel 依次完成输入投影、全时间轴递推、输出散布。片上布�
 - `tests/st/golden.py`：TTK 正向参考；同目录 CSV 包含 500 条精度用例与 40 条独立拒绝用例。
 - Grad 的 API UT 在 `single_layer_lstm_grad/tests/ut/op_api`；host stub 只验证规划和契约，不能证明设备 kernel 已执行。
 
-CSV 使用 `npu_vf_testkits.lstm` 入口，运行前需安装该 Python 包。NPU 测试调用链为 `torch.ops → aclnnLSTM → l0op → packaged kernel`；golden 是 CPU FP64，CUDA 参考使用相同声明 dtype，允许 TF32，不限定 cuDNN。H=0 明确切换到 CUDA ATen 并记录提示。
-
-将 `tests/st` 作为 TTK 自定义 spec 路径。输入先按 CSV 声明 dtype 舍入，再拓宽到 FP64；拒绝用例不纳入精度分母。反向用例及参考位于 `single_layer_lstm_grad/tests/st`。
-
 ## 调用说明
 
 | 调用方式 | 接口文档 | 说明 |
