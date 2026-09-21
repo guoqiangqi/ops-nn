@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -159,7 +159,7 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL false
 #endif
 
-#if IS_BLAZE
+#if IS_BLAZE && !defined(IS_A4W4I)
 #define SUPPORT_CUBE_WITHOUT_BATCH_TILING_KEY (QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)
 #else
 #define SUPPORT_CUBE_WITHOUT_BATCH_TILING_KEY false

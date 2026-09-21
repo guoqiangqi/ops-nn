@@ -461,6 +461,24 @@ bool AdaptiveSlidingWindowTiling::AreOperandInnerAxesAligned() const
            bInnerAxisBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
 }
 
+bool AdaptiveSlidingWindowTiling::AreKInnerAxesAligned() const
+{
+    const uint64_t aKBytes = GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype);
+    const uint64_t bKBytes = GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype);
+    const bool isAInnerKAligned = inputParams_.transA || aKBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || bKBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    return isAInnerKAligned && isBInnerKAligned;
+}
+
+bool AdaptiveSlidingWindowTiling::IsKInnerKL1AlignedTo256Bytes(uint64_t kL1) const
+{
+    const uint64_t aKL1Bytes = GetSizeWithDataType(kL1, inputParams_.aDtype);
+    const uint64_t bKL1Bytes = GetSizeWithDataType(kL1, inputParams_.bDtype);
+    const bool isAInnerKAligned = inputParams_.transA || aKL1Bytes % qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || bKL1Bytes % qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+    return isAInnerKAligned && isBInnerKAligned;
+}
+
 double AdaptiveSlidingWindowTiling::EstimateMte2LoadTimeUs(const Mte2LoadEstimate& estimate, double gmBandwidthTbps,
                                                            double l2BandwidthTbps) const
 {
