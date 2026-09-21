@@ -404,8 +404,8 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         // kernel 侧按行填 NaN(Duplicate 一次、循环复用 buffer 搬出)
         constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024; // 每核活量不满 32KB 不单独开,封顶物理核数
         int64_t rows = static_cast<int64_t>(tilingParams.numM);
-        int64_t blockNum =
-            (rows * static_cast<int64_t>(sizeof(float)) + SINGLE_CORE_MIN_BYTES - 1) / SINGLE_CORE_MIN_BYTES;
+        int64_t blockNum = (rows * static_cast<int64_t>(sizeof(float)) + SINGLE_CORE_MIN_BYTES - 1) /
+                           SINGLE_CORE_MIN_BYTES;
         if (blockNum > static_cast<int64_t>(tilingParams.totalCoreNum)) {
             blockNum = static_cast<int64_t>(tilingParams.totalCoreNum);
         }
@@ -414,12 +414,12 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         }
         tilingParams.usedCoreNum = static_cast<uint64_t>(blockNum);
         tilingParams.mPerCore = static_cast<uint64_t>((rows + blockNum - 1) / blockNum);
-        tilingParams.mLastCore =
-            static_cast<uint64_t>(rows - (blockNum - 1) * static_cast<int64_t>(tilingParams.mPerCore));
+        tilingParams.mLastCore = static_cast<uint64_t>(rows -
+                                                       (blockNum - 1) * static_cast<int64_t>(tilingParams.mPerCore));
         int64_t perLoopMax = static_cast<int64_t>(tilingParams.maxUbSize) / static_cast<int64_t>(sizeof(float));
-        int64_t chunk = (perLoopMax < static_cast<int64_t>(tilingParams.mPerCore))
-                            ? perLoopMax
-                            : static_cast<int64_t>(tilingParams.mPerCore);
+        int64_t chunk = (perLoopMax < static_cast<int64_t>(tilingParams.mPerCore)) ?
+                            perLoopMax :
+                            static_cast<int64_t>(tilingParams.mPerCore);
         int64_t elemsPerBlock = static_cast<int64_t>(tilingParams.b32BlockNum);
         int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
         if (rowsPerLoop < 1) {
