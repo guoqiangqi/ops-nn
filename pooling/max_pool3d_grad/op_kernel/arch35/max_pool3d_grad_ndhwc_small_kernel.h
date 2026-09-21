@@ -35,6 +35,8 @@ public:
     using Base::argmaxBufferSize_;
     using Base::BLOCK_SIZE;
     using Base::blockIdx_;
+    using Base::vToMte2Event_;
+    using Base::mte3ToMte2Event_;
     using Base::cAligned_;
     using Base::cAxisGradOffset_;
     using Base::cAxisIndex_;
@@ -84,14 +86,10 @@ private:
                                                 int32_t hInput, int32_t wInput, uint32_t dDilation, uint32_t hDilation,
                                                 uint32_t wDilation);
     __aicore__ inline void ChunkCGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
-    __aicore__ inline void SingleRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
-                                           int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void MultiRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
-                                          int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void MultiDepGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
-                                          int64_t hIdx, int64_t wIdx);
-    __aicore__ inline void MultiNcGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx,
-                                         int64_t hIdx, int64_t wIdx);
+    __aicore__ inline void SingleRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void MultiRowGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void MultiDepGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
+    __aicore__ inline void MultiNcGather(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr);
 
     __simd_vf__ inline void ProcessWNDHWC(__ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, uint16_t repeatElem,
                                           uint16_t cChunk, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,

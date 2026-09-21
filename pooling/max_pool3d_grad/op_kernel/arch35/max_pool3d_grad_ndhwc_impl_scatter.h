@@ -103,6 +103,8 @@ protected:
 
     int64_t blockIdx_ = 0;
     int64_t curCoreProcessNum_ = 0;
+    event_t vToMte2Event_;
+    event_t mte3ToMte2Event_;
 
     // 输出 tile 位置 (5 级分解: N → C → D → H → W)
     int64_t nAxisIndex_ = 0;
@@ -361,9 +363,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
     Duplicate(yLocal, 0.f, calcCount);
     // V 域排空(Set/Wait): y 清零对 Reg 域 gather 可见
-    event_t eventIdVDrain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIdVDrain);
-    WaitFlag<HardEvent::V_MTE2>(eventIdVDrain);
+    SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
 
@@ -371,8 +372,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
                     (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
     // V 域排空(Set/Wait): 散射 store 完成后再 Cast（否则读到清零态丢梯度）
-    SetFlag<HardEvent::V_MTE2>(eventIdVDrain);
-    WaitFlag<HardEvent::V_MTE2>(eventIdVDrain);
+    SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
 
     if constexpr (std::negation<std::is_same<T, float>>::value) {
         Cast(yLocal.ReinterpretCast<T>(), yLocal, RoundMode::CAST_RINT, calcCount);
@@ -388,9 +389,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::VDrainToMte2()
 {
-    event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-    WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+    SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
 }
 
 // ==================== Mte3Drain: 本 tile CopyOut 的 MTE3 读 → 下 tile ForwardCopyIn 的 MTE2 写排序
@@ -402,9 +402,8 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::Mte3Drain()
 {
-    event_t eventIdMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
-    SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
-    WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
+    SetFlag<HardEvent::MTE3_MTE2>(mte3ToMte2Event_);
+    WaitFlag<HardEvent::MTE3_MTE2>(mte3ToMte2Event_);
 }
 
 // ==================== 模式生成（张量级） ====================

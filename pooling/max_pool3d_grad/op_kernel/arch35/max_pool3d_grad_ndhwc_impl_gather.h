@@ -23,6 +23,8 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 {
     (void)origY;
     Base::ParseTilingData(tilingData);
+    vToMte2Event_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    mte3ToMte2Event_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
 
     Base::blockIdx_ = GetBlockIdx();
     if (Base::blockIdx_ >= tilingData_.base.usedCoreNum) {
@@ -101,13 +103,13 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     if (isBigC_) {
         ChunkCGather(xAddr, argmaxAddr);
     } else if (dhwc <= vlT2) {
-        MultiNcGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+        MultiNcGather(xAddr, argmaxAddr);
     } else if (hwc <= vlT2) {
-        MultiDepGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+        MultiDepGather(xAddr, argmaxAddr);
     } else if (wc <= vlT2) {
-        MultiRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+        MultiRowGather(xAddr, argmaxAddr);
     } else {
-        SingleRowGather(xAddr, argmaxAddr, 0, 0, 0, 0);
+        SingleRowGather(xAddr, argmaxAddr);
     }
 }
 
@@ -340,13 +342,9 @@ __simd_vf__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::SingleRowGather(
-    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
     constexpr uint32_t DOUBLE_HEAD = 2;
-    (void)nIdx;
-    (void)dIdx;
-    (void)hIdx;
-    (void)wIdx;
     (void)DOUBLE_HEAD;
 
     uint16_t C = static_cast<uint16_t>(cOutputActual_);
@@ -413,13 +411,8 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::MultiRowGather(
-    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
-    (void)nIdx;
-    (void)dIdx;
-    (void)hIdx;
-    (void)wIdx;
-
     uint16_t C = static_cast<uint16_t>(cOutputActual_);
     uint16_t dKernel = tilingData_.base.dKernel;
     uint16_t hKernel = tilingData_.base.hKernel;
@@ -483,13 +476,8 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::MultiDepGather(
-    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
-    (void)nIdx;
-    (void)dIdx;
-    (void)hIdx;
-    (void)wIdx;
-
     uint16_t C = static_cast<uint16_t>(cOutputActual_);
     uint16_t dKernel = tilingData_.base.dKernel;
     uint16_t hKernel = tilingData_.base.hKernel;
@@ -553,13 +541,8 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>::MultiNcGather(
-    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr, int64_t nIdx, int64_t dIdx, int64_t hIdx, int64_t wIdx)
+    __ubuf__ T* xAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
-    (void)nIdx;
-    (void)dIdx;
-    (void)hIdx;
-    (void)wIdx;
-
     uint16_t C = static_cast<uint16_t>(cOutputActual_);
     uint16_t dKernel = tilingData_.base.dKernel;
     uint16_t hKernel = tilingData_.base.hKernel;
@@ -735,17 +718,15 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
             static_cast<uint32_t>(wInputActualPad_ * cAligned_),
             static_cast<uint32_t>(leftOffsetToInputLeft_ * cAligned_), static_cast<uint32_t>(frontOffsetToInputFront_),
             static_cast<uint32_t>(topOffsetToInputTop_), vl);
-        event_t eventIdVDrain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-        SetFlag<HardEvent::V_MTE2>(eventIdVDrain);
-        WaitFlag<HardEvent::V_MTE2>(eventIdVDrain);
+        SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+        WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
         xForwardAddr_ = calcAddr;
     }
 
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.template Get<INDEX_T>();
     Duplicate(argmaxLocal, INDEX_T(-1), argmaxBufferSize_ / sizeof(INDEX_T));
-    event_t eventIdVDrain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIdVDrain);
-    WaitFlag<HardEvent::V_MTE2>(eventIdVDrain);
+    SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
+    WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
 
     ForwardComputeTile();
 
