@@ -46,7 +46,7 @@ int64_t RoundUp(int64_t x, int64_t y) { return CeilDiv(x, y) * y; }
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t REPEAT_SIZE = 256;
 constexpr int64_t D_LIMIT = 256;
-constexpr int64_t MX_QUANT_V2_D_LIMIT = 64;
+constexpr int64_t MX_QUANT_EXTEND_D_LIMIT = 64;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t FP8_BYTES = 1;
 constexpr int64_t B16_BYTES = 2;
@@ -63,7 +63,7 @@ constexpr size_t MIN_X_DIM_NUM = 2;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t BLOCK_QUANT = 0;
 constexpr int64_t MX_QUANT = 1;
-constexpr int64_t MX_QUANT_V2 = 5;
+constexpr int64_t MX_QUANT_EXTEND = 5;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 constexpr size_t ATTR_INDEX_BLOCK_SIZE = 2;
@@ -89,9 +89,9 @@ constexpr int64_t BLOCK_QUANT_YORIGIN_TILING_KEY = 1100;
 constexpr int64_t MX_QUANT_TILING_KEY = 2000;
 constexpr int64_t MX_QUANT_YORIGIN_TILING_KEY = 2100;
 constexpr int64_t MXFP4_QUANT_TILING_KEY = 3000;
+constexpr int64_t MX_QUANT_EXTEND_TILING_KEY = 5000;
+constexpr int64_t MX_QUANT_EXTEND_YORIGIN_TILING_KEY = 5100;
 constexpr int64_t MXFP4_QUANT_YORIGIN_TILING_KEY = 3100;
-constexpr int64_t MX_QUANT_V2_TILING_KEY = 5000;
-constexpr int64_t MX_QUANT_V2_YORIGIN_TILING_KEY = 5100;
 
 int64_t ShapeElementNum(const gert::Shape& shape)
 {
@@ -152,7 +152,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetClampLimitAttr(const gert::RuntimeAtt
 {
     auto clampLimitAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
     if (clampLimitAttr != nullptr) {
-        OP_CHECK_IF(quantMode_ == MX_QUANT_V2 && !std::isfinite(*clampLimitAttr),
+        OP_CHECK_IF(quantMode_ == MX_QUANT_EXTEND && !std::isfinite(*clampLimitAttr),
                     OP_LOGE(context_->GetNodeName(), "attr clamp_limit should be finite when quant_mode is 5, got %f.",
                             *clampLimitAttr),
                     return ge::GRAPH_FAILED);
@@ -187,7 +187,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     quantMode_ = quantModeAttr == nullptr ? BLOCK_QUANT : *quantModeAttr;
     OP_CHECK_IF(
-        (quantMode_ != BLOCK_QUANT && quantMode_ != MX_QUANT && quantMode_ != MX_QUANT_V2),
+        (quantMode_ != BLOCK_QUANT && quantMode_ != MX_QUANT && quantMode_ != MX_QUANT_EXTEND),
         OP_LOGE(context_->GetNodeName(),
                 "attr quant_mode only supports 0(block_quant), 1(mx_quant) or 5(mx_quant_v2), got %ld.", quantMode_),
         return ge::GRAPH_FAILED);
@@ -199,7 +199,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 
     auto blockSizeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_BLOCK_SIZE);
     int64_t blockSize = blockSizeAttr == nullptr ? 0 : *blockSizeAttr;
-    const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2;
+    const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_EXTEND;
     int64_t expectedBlockSize = isMxQuant ? PER_MX_FP16 : PER_BLOCK_FP16;
     OP_CHECK_IF((blockSize != 0 && blockSize != expectedBlockSize),
                 OP_LOGE(context_->GetNodeName(), "attr block_size should be 0 or %ld when quant_mode is %ld, got %ld.",
@@ -234,7 +234,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     auto biasAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_BIAS);
     alpha_ = alphaAttr == nullptr ? DEFAULT_ALPHA : *alphaAttr;
     bias_ = biasAttr == nullptr ? DEFAULT_BIAS : *biasAttr;
-    if (quantMode_ == MX_QUANT_V2) {
+    if (quantMode_ == MX_QUANT_EXTEND) {
         OP_CHECK_IF(!std::isfinite(alpha_) || alpha_ <= 0.0f || !std::isfinite(bias_),
                     OP_LOGE(context_->GetNodeName(),
                             "attr alpha should be finite and greater than 0.0 and bias should be finite, got alpha %f, "
@@ -279,7 +279,7 @@ ge::graphStatus SwigluGroupQuantTiling::CheckWeightInfo()
                         return ge::GRAPH_FAILED);
             weightType_ = weightDtype;
             if (weightDtype != ge::DT_FLOAT) {
-                OP_CHECK_IF(quantMode_ != MX_QUANT_V2,
+                OP_CHECK_IF(quantMode_ != MX_QUANT_EXTEND,
                             OP_LOGE(context_->GetNodeName(),
                                     "input low-precision weight only supports quant_mode=5, got %ld.", quantMode_),
                             return ge::GRAPH_FAILED);
@@ -294,7 +294,7 @@ ge::graphStatus SwigluGroupQuantTiling::CheckGroupIndexInfo()
 {
     auto groupIndexDesc = context_->GetOptionalInputDesc(INPUT_INDEX_GROUP_INDEX);
     if (groupIndexDesc != nullptr) {
-        OP_CHECK_IF(quantMode_ == MX_QUANT_V2,
+        OP_CHECK_IF(quantMode_ == MX_QUANT_EXTEND,
                     OP_LOGE(context_->GetNodeName(), "input group_index is not supported when quant_mode is 5."),
                     return ge::GRAPH_FAILED);
         auto groupIndexDtype = groupIndexDesc->GetDataType();
@@ -337,7 +337,7 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
     auto yScaleDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y_SCALE);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleDesc);
     auto yScaleDtype = yScaleDesc->GetDataType();
-    const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_V2;
+    const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_EXTEND;
     auto expectedYScaleDtype = isMxQuant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT;
     OP_CHECK_IF((yScaleDtype != expectedYScaleDtype),
                 OP_LOGE(context_->GetNodeName(), "output y_scale dtype should be %s when quant_mode is %ld, got %s.",
@@ -489,14 +489,14 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
         OP_LOGE(context_->GetNodeName(), "Get attr failed.");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF((quantMode_ == MX_QUANT_V2 && xDimNum != MIN_X_DIM_NUM),
+    OP_CHECK_IF((quantMode_ == MX_QUANT_EXTEND && xDimNum != MIN_X_DIM_NUM),
                 OP_LOGE(context_->GetNodeName(), "input x dim num should be %zu when quant_mode is 5, got %zu.",
                         MIN_X_DIM_NUM, xDimNum),
                 return ge::GRAPH_FAILED);
     bs_ = 1;
     for (size_t i = 0; i < xDimNum - 1; i++) {
         const int64_t extent = xStorageShape.GetDim(i);
-        if (quantMode_ == MX_QUANT_V2) {
+        if (quantMode_ == MX_QUANT_EXTEND) {
             int64_t next = 0;
             OP_CHECK_IF(!CheckedMul(bs_, extent, next),
                         OP_LOGE(context_->GetNodeName(),
@@ -516,7 +516,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                         "the product of input x dims except the last one should be non-negative, but is %ld.", bs_),
                 return ge::GRAPH_FAILED);
     d_ = xStorageShape.GetDim(xDimNum - 1);
-    const int64_t dLimit = quantMode_ == MX_QUANT_V2 ? MX_QUANT_V2_D_LIMIT : D_LIMIT;
+    const int64_t dLimit = quantMode_ == MX_QUANT_EXTEND ? MX_QUANT_EXTEND_D_LIMIT : D_LIMIT;
     const bool supportsEmpty = quantMode_ == BLOCK_QUANT || quantMode_ == MX_QUANT;
     OP_CHECK_IF(((d_ == 0 && !supportsEmpty) || (d_ != 0 && (d_ < dLimit || d_ % dLimit != 0))),
                 OP_LOGE(context_->GetNodeName(),
@@ -525,7 +525,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                         dLimit, dLimit, d_),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(quantMode_ == MX_QUANT_V2 && context_->GetOptionalInputDesc(INPUT_INDEX_SCALE) != nullptr,
+    OP_CHECK_IF(quantMode_ == MX_QUANT_EXTEND && context_->GetOptionalInputDesc(INPUT_INDEX_SCALE) != nullptr,
                 OP_LOGE(context_->GetNodeName(), "input scale is not supported when quant_mode is 5."),
                 return ge::GRAPH_FAILED);
 
@@ -725,7 +725,7 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantV2OpTiling()
+ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantExtendOpTiling()
 {
     const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
     usedCoreNums_ = geometry.usedCoreNum;
@@ -798,7 +798,7 @@ void SwigluGroupQuantTiling::SetEmptyTiling()
 }
 
 template <typename TilingDataType>
-void SwigluGroupQuantTiling::SetCommonTilingData(TilingDataType& tilingData)
+void SwigluGroupQuantTiling::SetBaseTilingData(TilingDataType& tilingData)
 {
     tilingData.set_bs(bs_);
     tilingData.set_d(d_);
@@ -828,45 +828,46 @@ void SwigluGroupQuantTiling::SetCommonTilingData(TilingDataType& tilingData)
 
 void SwigluGroupQuantTiling::SetTilingData()
 {
-    if (quantMode_ == MX_QUANT_V2) {
+    if (quantMode_ == MX_QUANT_EXTEND) {
         const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
         uint32_t flags = 0U;
         flags |= hasWeight_ ? MX_HAS_WEIGHT : 0U;
         flags |= hasClampLimit_ != 0 ? MX_HAS_CLAMP : 0U;
         flags |= outputOrigin_ != 0 ? MX_OUTPUT_ORIGIN : 0U;
         flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
-        v2TilingData_.set_flags(flags);
-        v2TilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
-        v2TilingData_.set_dimM(bs_);
-        v2TilingData_.set_dimN(splitD_);
-        v2TilingData_.set_usedCoreNum(geometry.usedCoreNum);
-        v2TilingData_.set_dimNBlockNum(geometry.dimNBlockNum);
-        v2TilingData_.set_dimNTail(geometry.dimNTail);
-        v2TilingData_.set_alpha(alpha_);
-        v2TilingData_.set_bias(bias_);
-        v2TilingData_.set_clampLimit(static_cast<float>(clampLimit_));
-        return;
-    }
-    SetCommonTilingData(tilingData_);
+        mxExtendTilingData_.set_flags(flags);
+        mxExtendTilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
+        mxExtendTilingData_.set_dimM(bs_);
+        mxExtendTilingData_.set_dimN(splitD_);
+        mxExtendTilingData_.set_usedCoreNum(geometry.usedCoreNum);
+        mxExtendTilingData_.set_dimNBlockNum(geometry.dimNBlockNum);
+        mxExtendTilingData_.set_dimNTail(geometry.dimNTail);
+        mxExtendTilingData_.set_alpha(alpha_);
+        mxExtendTilingData_.set_bias(bias_);
+        mxExtendTilingData_.set_clampLimit(static_cast<float>(clampLimit_));
+    } else {
+        SetBaseTilingData(tilingData_);
 
-    OP_LOGD(context_->GetNodeName(),
-            "SwigluGroupQuantTiling shape: bs:%ld, d:%ld, splitD:%ld, scaleCol:%ld, g:%ld, hasGroupIndex:%d, "
-            "hasWeight:%d.",
-            bs_, d_, splitD_, scaleCol_, g_, static_cast<int32_t>(hasGroupIndex_), static_cast<int32_t>(hasWeight_));
-    OP_LOGD(context_->GetNodeName(),
-            "SwigluGroupQuantTiling rowTiling: rowOfFormerBlock:%ld, rowOfTailBlock:%ld, rowLoopOfFormerBlock:%ld, "
-            "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
-            rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
-            tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
-    OP_LOGD(context_->GetNodeName(),
-            "SwigluGroupQuantTiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld, clampLimit:%f, "
-            "hasClampLimit:%ld, roundScale:%ld, outputOrigin:%d.",
-            dLoop_, dFactor_, tailDFactor_, clampLimit_, hasClampLimit_, roundScale_,
-            static_cast<int32_t>(outputOrigin_));
-    OP_LOGD(context_->GetNodeName(),
-            "SwigluGroupQuantTiling groupIndexTiling: gLoop:%ld, gFactor:%ld, tailGFactor:%ld, coreNum:%ld, "
-            "ubSize:%luB.",
-            gLoop_, gFactor_, tailGFactor_, coreNum_, ubSize_);
+        OP_LOGD(context_->GetNodeName(),
+                "SwigluGroupQuantTiling shape: bs:%ld, d:%ld, splitD:%ld, scaleCol:%ld, g:%ld, hasGroupIndex:%d, "
+                "hasWeight:%d.",
+                bs_, d_, splitD_, scaleCol_, g_, static_cast<int32_t>(hasGroupIndex_),
+                static_cast<int32_t>(hasWeight_));
+        OP_LOGD(context_->GetNodeName(),
+                "SwigluGroupQuantTiling rowTiling: rowOfFormerBlock:%ld, rowOfTailBlock:%ld, rowLoopOfFormerBlock:%ld, "
+                "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
+                rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
+                tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+        OP_LOGD(context_->GetNodeName(),
+                "SwigluGroupQuantTiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld, clampLimit:%f, "
+                "hasClampLimit:%ld, roundScale:%ld, outputOrigin:%d.",
+                dLoop_, dFactor_, tailDFactor_, clampLimit_, hasClampLimit_, roundScale_,
+                static_cast<int32_t>(outputOrigin_));
+        OP_LOGD(context_->GetNodeName(),
+                "SwigluGroupQuantTiling groupIndexTiling: gLoop:%ld, gFactor:%ld, tailGFactor:%ld, coreNum:%ld, "
+                "ubSize:%luB.",
+                gLoop_, gFactor_, tailGFactor_, coreNum_, ubSize_);
+    }
 }
 
 ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
@@ -880,8 +881,8 @@ ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
         SetTilingData();
         return ge::GRAPH_SUCCESS;
     }
-    if (quantMode_ == MX_QUANT_V2) {
-        status = CalcMxQuantV2OpTiling();
+    if (quantMode_ == MX_QUANT_EXTEND) {
+        status = CalcMxQuantExtendOpTiling();
     } else if (quantMode_ == BLOCK_QUANT) {
         status = CalcBlockQuantOpTiling();
     } else if (quantMode_ == MX_QUANT) {
@@ -910,8 +911,8 @@ ge::graphStatus SwigluGroupQuantTiling::SetTilingKey()
         }
         return context_->SetTilingKey(tilingKey_);
     }
-    if (quantMode_ == MX_QUANT_V2) {
-        tilingKey_ = outputOrigin_ ? MX_QUANT_V2_YORIGIN_TILING_KEY : MX_QUANT_V2_TILING_KEY;
+    if (quantMode_ == MX_QUANT_EXTEND) {
+        tilingKey_ = outputOrigin_ ? MX_QUANT_EXTEND_YORIGIN_TILING_KEY : MX_QUANT_EXTEND_TILING_KEY;
         return context_->SetTilingKey(tilingKey_);
     }
     return context_->SetTilingKey(tilingKey_);
@@ -969,10 +970,10 @@ ge::graphStatus SwigluGroupQuantTiling::PostTiling()
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
-    if (quantMode_ == MX_QUANT_V2) {
-        v2TilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
-                                   context_->GetRawTilingData()->GetCapacity());
-        context_->GetRawTilingData()->SetDataSize(v2TilingData_.GetDataSize());
+    if (quantMode_ == MX_QUANT_EXTEND) {
+        mxExtendTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                         context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(mxExtendTilingData_.GetDataSize());
     } else {
         tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());

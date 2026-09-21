@@ -36,7 +36,7 @@ public:
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CalcOpTiling();
     ge::graphStatus CalcMxQuantOpTiling();
-    ge::graphStatus CalcMxQuantV2OpTiling();
+    ge::graphStatus CalcMxQuantExtendOpTiling();
     ge::graphStatus CalcMxFp4QuantOpTiling();
     ge::graphStatus CalcBlockQuantOpTiling();
     ge::graphStatus CalcGroupIndexTiling();
@@ -52,7 +52,7 @@ private:
     ge::graphStatus CheckGroupIndexInfo();
     ge::graphStatus CheckOutputInfo(ge::DataType xDtype, const gert::Shape& xStorageShape);
     template <typename TilingDataType>
-    void SetCommonTilingData(TilingDataType& tilingData);
+    void SetBaseTilingData(TilingDataType& tilingData);
     void InitCoreTiling();
     void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize);
     void SetFullDTiling();
@@ -67,7 +67,7 @@ private:
     gert::TilingContext* context_ = nullptr;
     uint64_t tilingKey_ = 0;
     SwigluGroupQuantTilingData tilingData_;
-    SwigluGroupQuantV2TilingData v2TilingData_;
+    SwigluGroupQuantMxExtendTilingData mxExtendTilingData_;
     uint64_t coreNum_ = 0;
     uint64_t workspaceSize_ = 0;
     uint64_t usedCoreNums_ = 0;

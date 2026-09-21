@@ -40,7 +40,7 @@ struct alignas(8) SwigluGroupQuantTilingData {
     int64_t coreNum;
 };
 
-struct alignas(8) SwigluGroupQuantV2TilingData {
+struct alignas(8) SwigluGroupQuantMxExtendTilingData {
     uint32_t flags;
     uint32_t weightType;
     int64_t dimM;
