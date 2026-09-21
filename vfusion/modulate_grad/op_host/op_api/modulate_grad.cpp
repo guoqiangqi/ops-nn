@@ -43,7 +43,7 @@ std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ModulateGrad(co
         return {};
     }
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ModulateGrad, OP_INPUT(grad_output, input, scale, shift),
-                                            OP_OUTPUT(grad_input, grad_scale, grad_shift));
+                                           OP_OUTPUT(grad_input, grad_scale, grad_shift));
     if (ret != ACLNN_SUCCESS) {
         return {};
     }

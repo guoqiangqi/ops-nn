@@ -111,8 +111,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const gert::StorageShape* input_shape = context->GetInputShape(INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
     OP_CHECK_IF(input_shape->GetStorageShape().GetDimNum() != DIM_NUM,
-                OP_LOGE(context, "The dim num of input must be 3, got %zu",
-                        input_shape->GetStorageShape().GetDimNum()),
+                OP_LOGE(context, "The dim num of input must be 3, got %zu", input_shape->GetStorageShape().GetDimNum()),
                 return ge::GRAPH_FAILED);
     auto scale_input = context->GetOptionalInputShape(SCALE_INDEX);
     auto shift_input = context->GetOptionalInputShape(SHIFT_INDEX);

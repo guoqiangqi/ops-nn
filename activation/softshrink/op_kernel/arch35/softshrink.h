@@ -126,8 +126,7 @@ __aicore__ inline void SoftShrink<T, BUFFER_MODE, NEED_UPCAST>::Init(GM_ADDR x, 
         pipe.InitBuffer(floatInBuf, ubLength_ * sizeof(COMPUTE_T));
     }
     // cmpMask 大小 = ubLength / 8 字节，向上 32B 对齐
-    int64_t maskBytes =
-        ((ubLength_ / CHAR_BIT) + BYTE_ALIGN_BYTES - 1) / BYTE_ALIGN_BYTES * BYTE_ALIGN_BYTES;
+    int64_t maskBytes = ((ubLength_ / CHAR_BIT) + BYTE_ALIGN_BYTES - 1) / BYTE_ALIGN_BYTES * BYTE_ALIGN_BYTES;
     pipe.InitBuffer(cmpMaskBuf, maskBytes);
 
     // 一次性填充 lambd / -lambd 常量

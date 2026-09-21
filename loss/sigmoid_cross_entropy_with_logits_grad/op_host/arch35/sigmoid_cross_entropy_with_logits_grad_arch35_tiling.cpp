@@ -34,11 +34,11 @@ static constexpr size_t WORKSPACE_NUM = 1;
 static constexpr size_t MAX_DIM_NUM = 8;
 
 // Tiling 常量（均具名，禁止裸用字面量）
-static constexpr int64_t TILE_ALIGN = 32;         // tile/block 元素对齐粒度（与 kernel 侧 TILE_ALIGN 一致）
-static constexpr int64_t UB_BYTES_PER_ELEM = 36;  // UB 预算上界：4 队列×2 缓冲×sizeof(T) + 5×fp32 tmp = 36 B/elem
+static constexpr int64_t TILE_ALIGN = 32;        // tile/block 元素对齐粒度（与 kernel 侧 TILE_ALIGN 一致）
+static constexpr int64_t UB_BYTES_PER_ELEM = 36; // UB 预算上界：4 队列×2 缓冲×sizeof(T) + 5×fp32 tmp = 36 B/elem
 static constexpr int64_t MIN_TILING_BITS = 32768; // 每核至少 4KB 数据量（单位 bits），避免小张量过度切核
-static constexpr int64_t FP32_DTYPE_BITS = 32;    // fp32 位宽
-static constexpr int64_t FP16_DTYPE_BITS = 16;    // fp16/bf16 位宽
+static constexpr int64_t FP32_DTYPE_BITS = 32; // fp32 位宽
+static constexpr int64_t FP16_DTYPE_BITS = 16; // fp16/bf16 位宽
 
 static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingContext* context)
 {
@@ -64,12 +64,10 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     int64_t totalElements = 1;
     for (size_t i = 0; i < predictShape.GetDimNum(); ++i) {
         int64_t dim = predictShape.GetDim(i);
-        OP_CHECK_IF(dim < 0,
-                    OP_LOGE(nodeName, "predict dim[%zu] must be non-negative, got %ld", i, dim),
+        OP_CHECK_IF(dim < 0, OP_LOGE(nodeName, "predict dim[%zu] must be non-negative, got %ld", i, dim),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(dim != 0 && totalElements > INT64_MAX / dim,
-                    OP_LOGE(nodeName, "predict shape size overflow at dim[%zu]", i),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(nodeName, "predict shape size overflow at dim[%zu]", i), return ge::GRAPH_FAILED);
         totalElements *= dim;
     }
 
@@ -141,8 +139,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(nodeName, "coreNum must be positive, got %ld", coreNum),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(nodeName, "coreNum must be positive, got %ld", coreNum), return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(nodeName, "ubSize must be positive"), return ge::GRAPH_FAILED);
@@ -168,8 +165,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
 
     // UB 预算切分 tileNum：单次搬运量与 UB 容量联动（fp16/bf16 ≈ 14KB、fp32 ≈ 20KB @ 256KB UB）
     int64_t tileNum = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize) / UB_BYTES_PER_ELEM, TILE_ALIGN);
-    OP_CHECK_IF(tileNum < TILE_ALIGN,
-                OP_LOGE(nodeName, "ubSize is too small for tiling, ubSize=%lu", ubSize),
+    OP_CHECK_IF(tileNum < TILE_ALIGN, OP_LOGE(nodeName, "ubSize is too small for tiling, ubSize=%lu", ubSize),
                 return ge::GRAPH_FAILED);
 
     // 多核切分：每核至少 4KB 数据量（防过度切核），需求核数与可用核数取小后均衡切分

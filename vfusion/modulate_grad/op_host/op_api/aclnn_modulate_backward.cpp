@@ -134,7 +134,8 @@ static bool CheckMaxDimension(const aclTensor* grad_output, const aclTensor* inp
     op::Shape inputShape = input->GetViewShape();
     size_t inputDimNum = inputShape.GetDimNum();
     if (gradoutputDimNum != MAX_SUPPORT_DIM || inputDimNum != MAX_SUPPORT_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of grad_output and input must be 3, got grad_output dim %zu, input dim %zu",
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The dimension of grad_output and input must be 3, got grad_output dim %zu, input dim %zu",
                 gradoutputDimNum, inputDimNum);
         return false;
     }
@@ -169,7 +170,8 @@ static bool CheckDimension(const aclTensor* grad_output, const aclTensor* input,
         return false;
     }
     if ((grad_scale != nullptr && scale == nullptr) || (grad_shift != nullptr && shift == nullptr)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grad_scale or grad_shift can only be provided when scale or shift is provided");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "grad_scale or grad_shift can only be provided when scale or shift is provided");
         return false;
     }
     if (grad_scale != nullptr && grad_scale->GetViewShape() != scale->GetViewShape()) {
@@ -272,7 +274,7 @@ aclnnStatus aclnnModulateBackwardGetWorkspaceSize(const aclTensor* grad_output, 
     }
 
     modulateBackWardresult = l0op::ModulateGrad(grad_outputCasted, inputCasted, scaleCasted, shiftCasted,
-                                                 uniqueExecutor.get());
+                                                uniqueExecutor.get());
     const aclTensor* grad_inputresult = std::get<0>(modulateBackWardresult);
     const aclTensor* grad_scaleresult = std::get<1>(modulateBackWardresult);
     const aclTensor* grad_shiftresult = std::get<2>(modulateBackWardresult);

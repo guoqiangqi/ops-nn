@@ -23,8 +23,8 @@ template <typename T>
 class KernelSmoothL1Loss {
     static constexpr int32_t BUFFER_NUM = 1;
     static constexpr bool NEED_CAST = !std::is_same<T, float>::value;
-    static constexpr int32_t ALIGN_BYTES = 256;    // Compare API 掩码 buffer 的 256B 对齐粒度
-    static constexpr int32_t BITS_PER_BYTE = 8;    // 掩码位宽（1 bit / 元素）
+    static constexpr int32_t ALIGN_BYTES = 256; // Compare API 掩码 buffer 的 256B 对齐粒度
+    static constexpr int32_t BITS_PER_BYTE = 8; // 掩码位宽（1 bit / 元素）
 
 public:
     __aicore__ inline KernelSmoothL1Loss() {}

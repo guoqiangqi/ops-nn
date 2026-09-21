@@ -330,7 +330,7 @@ private:
         LocalTensor<T> gradOutputLocal = gradOutputQueue_.AllocTensor<T>();
 
         DataCopyExtParams gradOutputCopyParams{static_cast<uint16_t>(currentL_), static_cast<uint32_t>(rowBytes),
-                                                static_cast<uint32_t>((LenD - lenD) * sizeof(T)), 0, 0};
+                                               static_cast<uint32_t>((LenD - lenD) * sizeof(T)), 0, 0};
         DataCopyPadExtParams<T> gradOutputCopypadParams{true, 0, rowPadElements, static_cast<T>(0)};
 
         DataCopyPad(gradOutputLocal[0], gradOutputGm_[allOffset], gradOutputCopyParams, gradOutputCopypadParams);
