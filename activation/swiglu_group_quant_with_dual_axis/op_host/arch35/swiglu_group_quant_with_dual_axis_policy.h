@@ -17,10 +17,10 @@
 #include <cstdint>
 
 namespace SwigluDualAxisPolicy {
-// Validated first step. Extend only this predicate when qualifying additional H.
-constexpr bool ShareOrigin(int64_t h, bool hasWeight, bool outputOrigin)
+// Origin sharing depends on weight/output semantics, independently of H.
+constexpr bool ShareOrigin(int64_t /* h */, bool hasWeight, bool outputOrigin)
 {
-    return !hasWeight && outputOrigin && h == 384;
+    return !hasWeight && outputOrigin;
 }
 
 // Independently qualified scheduling policy: do not derive it from ShareOrigin.

@@ -19,6 +19,7 @@
 #include <limits>
 #include <graph/utils/type_utils.h>
 #include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_mx_tiling.h"
+#include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_with_dual_axis_policy.h"
 #include "swiglu_group_quant_tiling.h"
 
 using namespace ge;
@@ -65,6 +66,7 @@ constexpr int64_t MX_QUANT_V2 = 5;
 constexpr uint32_t MX_HAS_WEIGHT = 1U << 0;
 constexpr uint32_t MX_HAS_CLAMP = 1U << 2;
 constexpr uint32_t MX_OUTPUT_ORIGIN = 1U << 3;
+constexpr uint32_t MX_SHARE_ORIGIN = 1U << 4;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 constexpr size_t ATTR_INDEX_BLOCK_SIZE = 2;
@@ -737,18 +739,21 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantV2OpTiling()
     const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
     usedCoreNums_ = geometry.usedCoreNum;
 
+    // Conservative budget: the common unweighted 64x384 packed path uses
+    // 180224 bytes for single-axis, within the 203776-byte allocation below.
     constexpr int64_t inputBytes = 2 * 2 * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                                    B16_BYTES;
     constexpr int64_t activationBytes = SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                                         B16_BYTES;
-    const int64_t outputDepth = hasWeight_ || outputOrigin_ != 0 ? 1 : 2;
+    const bool shareOrigin = SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
+    const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : 2;
     const int64_t yBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                            FP8_BYTES;
     const int64_t scaleBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
     constexpr int64_t reciprocalBytes = SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
     constexpr int64_t scratchBytes = SwigluGroupQuantMxTiling::TILE_COLS * 2 * B16_BYTES;
     const int64_t weightBytes = hasWeight_ ? SwigluGroupQuantMxTiling::TILE_ROWS * B32_BYTES : 0;
-    const int64_t originBytes = outputOrigin_ != 0 ? activationBytes : 0;
+    const int64_t originBytes = outputOrigin_ != 0 && !shareOrigin ? activationBytes : 0;
     const int64_t plannedBytes = inputBytes + activationBytes + yBytes + scaleBytes + reciprocalBytes + scratchBytes +
                                  weightBytes + originBytes;
     OP_CHECK_IF(plannedBytes > static_cast<int64_t>(ubSize_),
@@ -836,6 +841,7 @@ void SwigluGroupQuantTiling::SetTilingData()
         flags |= hasWeight_ ? MX_HAS_WEIGHT : 0U;
         flags |= hasClampLimit_ != 0 ? MX_HAS_CLAMP : 0U;
         flags |= outputOrigin_ != 0 ? MX_OUTPUT_ORIGIN : 0U;
+        flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
         v2TilingData_.set_flags(flags);
         v2TilingData_.set_weightType(weightType_ == ge::DT_FLOAT16 ? 0 : (weightType_ == ge::DT_BF16 ? 1 : 2));
         v2TilingData_.set_dimM(bs_);

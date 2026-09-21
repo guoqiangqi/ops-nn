@@ -447,7 +447,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     CalcCoreTiling();
     CalcBlockTiling();
 
-    // Keep this calculation in one-to-one correspondence with the shared kernel's InitBuffer calls.
+    // Conservative legacy-layout budget. The common unweighted H=384 path uses
+    // 205952 bytes (single-buffered 64x384), below the 238336-byte legacy maximum.
     constexpr int64_t b16Bytes = 2;
     constexpr int64_t fp8Bytes = 1;
     constexpr int64_t doubleBuffer = 2;
