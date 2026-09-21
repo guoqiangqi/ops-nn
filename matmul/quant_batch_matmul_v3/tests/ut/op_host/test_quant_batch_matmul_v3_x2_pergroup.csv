@@ -1,0 +1,16 @@
+caseName,m,k,n,groupSizeK,x2Dtype,rank,batch,transA,transB,hasBias,result,comment
+a8w8_base,128,512,256,256,INT8,2,0,0,0,0,TRUE,A8W8 baseline with a small M
+a8w8_bias,128,512,256,256,INT8,2,0,0,0,1,TRUE,bias accepted since 2026-09-17
+a8w8_transb,128,512,256,256,INT8,2,0,0,1,0,TRUE,transpose_x2: baseN aligns to the cube block instead of C0
+a8w8_transa,128,512,256,256,INT8,2,0,1,0,0,TRUE,transpose_x1: baseM aligns to a 32B line
+a8w4,128,512,256,256,INT4,2,0,0,0,0,TRUE,A8W4: C0 is 64 so baseK aligns to 64
+a8w8_batch,128,512,256,256,INT8,3,2,0,0,0,TRUE,batch on both matrices
+a8w8_k_eq_g,128,256,256,256,INT8,2,0,0,0,0,TRUE,K equals G: a single group
+a8w8_prefill_m1024,1024,512,256,256,INT8,2,0,0,0,0,TRUE,large M: the core-utilization path resizes the base block
+a8w4_prefill_m1024,1024,512,256,256,INT4,2,0,0,0,0,TRUE,same with INT4 weights
+a8w8_g640_basek_shrink,1024,1280,256,640,INT8,2,0,0,0,0,TRUE,G=640 does not divide the calculator baseK: CalcBaseK halves it
+a8w8_g4096_l1_fraction,1024,8192,256,4096,INT8,2,0,0,0,0,TRUE,one whole group exceeds L1: CalcL1StepK falls back to a factor
+a8w8_blocks_exceed_cores,2048,512,2048,256,INT8,2,0,0,0,0,TRUE,block count exceeds 16 cores: usedCoreNum is clamped and each core loops
+err_g96_not_c0_multiple,128,512,256,96,INT8,2,0,0,0,0,FALSE,G must be a multiple of 64
+err_m0,0,512,256,256,INT8,2,0,0,0,0,FALSE,M=0 rejected by the shared dimension boundary check
+err_batch0,128,512,256,256,INT8,3,0,0,0,0,FALSE,batch=0 rejected by the shared dimension boundary check
