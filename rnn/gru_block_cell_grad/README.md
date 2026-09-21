@@ -183,4 +183,4 @@ $$
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| GE图模式 | [test_geir_gru_block_cell_grad.cpp](examples/test_geir_gru_block_cell_grad.cpp) | 算子IR定义见[op_graph/gru_block_cell_grad_proto.h](op_graph/gru_block_cell_grad_proto.h)。 |
+| GE图模式 | [test_geir_gru_block_cell_grad.cpp](examples/arch35/test_geir_gru_block_cell_grad.cpp) | 算子IR定义见[op_graph/gru_block_cell_grad_proto.h](op_graph/gru_block_cell_grad_proto.h)。 |

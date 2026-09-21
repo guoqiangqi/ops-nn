@@ -84,9 +84,7 @@ bool InputShapesAreConsistent(const gert::Shape* const in[kNumInputs], const cha
 // ---------------------------------------------------------------------------
 static ge::graphStatus InferShape4GRUBlockCellGrad(gert::InferShapeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const char* node = (context->GetNodeName() != nullptr) ? context->GetNodeName() : "GRUBlockCellGrad";
 
     // 1) compile-time desc checks: dtype fp32 / format ND (inputs + outputs)

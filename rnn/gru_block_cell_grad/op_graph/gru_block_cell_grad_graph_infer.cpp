@@ -16,17 +16,15 @@ namespace ops {
 using namespace gru_block_cell_grad;
 static ge::graphStatus InferDataTypeForGRUBlockCellGrad(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const char* node = (context->GetNodeName() != nullptr) ? context->GetNodeName() : "GRUBlockCellGrad";
 
-    // 1) compile-time desc checks: dtype fp32 / format ND (inputs + outputs)
-    if (!TensorDescsAreLegal(context, node)) {
+    // Validate input descriptors before deriving output datatypes.
+    if (!InputTensorDescsAreLegal(context, node)) {
         return ge::GRAPH_FAILED;
     }
 
-    // 2) input dtypes must be float32 (10 required inputs)
+    // All ten required inputs must be float32.
     for (size_t i = 0; i < kNumInputs; ++i) {
         const ge::DataType dtype = context->GetInputDataType(i);
         if (dtype != ge::DT_FLOAT) {
@@ -35,16 +33,8 @@ static ge::graphStatus InferDataTypeForGRUBlockCellGrad(gert::InferDataTypeConte
         }
     }
 
-    // 3) declared output dtypes (pre-write holders) must be float32 when set
-    for (size_t i = 0; i < kNumOutputs; ++i) {
-        const ge::DataType dtype = context->GetOutputDataType(i);
-        if (dtype != ge::DT_UNDEFINED && dtype != ge::DT_FLOAT) {
-            OP_LOGE(node, "output %s dtype must be float32", kOutputNames[i]);
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    // 4) derive output dtypes: d_x<-x, d_h_prev/d_c_bar<-h_prev, d_r_bar_u_bar<-w_ru
+    // Derive output datatypes without reading previous output holders.
+    // Declared output constraints are checked by the GE verifier.
     if (context->SetOutputDataType(kOutDX, context->GetInputDataType(kInX)) != ge::GRAPH_SUCCESS ||
         context->SetOutputDataType(kOutDHPrev, context->GetInputDataType(kInHPrev)) != ge::GRAPH_SUCCESS ||
         context->SetOutputDataType(kOutDCBar, context->GetInputDataType(kInHPrev)) != ge::GRAPH_SUCCESS ||

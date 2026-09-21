@@ -43,7 +43,7 @@ constexpr const char* kInputNames[kNumInputs] = {"x", "h_prev", "w_ru", "w_c", "
 constexpr const char* kOutputNames[kNumOutputs] = {"d_x", "d_h_prev", "d_c_bar", "d_r_bar_u_bar"};
 
 template <typename ContextT>
-bool TensorDescsAreLegal(ContextT* context, const char* node)
+bool InputTensorDescsAreLegal(ContextT* context, const char* node)
 {
     for (size_t i = 0; i < kNumInputs; ++i) {
         const auto* desc = context->GetInputDesc(i);
@@ -59,6 +59,15 @@ bool TensorDescsAreLegal(ContextT* context, const char* node)
             OP_LOGE(node, "input %s format must be ND", kInputNames[i]);
             return false;
         }
+    }
+    return true;
+}
+
+template <typename ContextT>
+bool TensorDescsAreLegal(ContextT* context, const char* node)
+{
+    if (!InputTensorDescsAreLegal(context, node)) {
+        return false;
     }
     for (size_t i = 0; i < kNumOutputs; ++i) {
         const auto* desc = context->GetOutputDesc(i);
