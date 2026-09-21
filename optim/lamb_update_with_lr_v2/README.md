@@ -44,28 +44,28 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的x1（权重范数），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
+      <td>支持空Tensor。公式中的x1（权重范数），shape支持0-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的x2（梯度范数），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
+      <td>支持空Tensor。公式中的x2（梯度范数），shape支持0-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x3</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的x3（学习率），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
+      <td>支持空Tensor。公式中的x3（学习率），shape支持0-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x4</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的x4（update），主张量，shape需与其他输入满足broadcast关系。</td>
+      <td>支持空Tensor。公式中的x4（update），主张量，shape支持0-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -79,14 +79,14 @@
     <tr>
       <td>greater_y</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的greater_y（阈值），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
+      <td>支持空Tensor。公式中的greater_y（阈值），shape支持0-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>select_e</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的select_e（回退值），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
+      <td>支持空Tensor。公式中的select_e（回退值），shape支持0-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -102,7 +102,8 @@
 ## 约束说明
 
 - 所有输入的shape需两两满足broadcast规则（右对齐，对应维相等或为1），输出shape为全部输入的broadcast结果。
-- 所有输入及输出的维度数不超过8。
+- broadcast规则：右对齐比较，对应维相等或其中一方为1；为1的一方取另一方的值。因此空Tensor场景下维度0与1广播的结果为0，维度0与非1的n无法广播。
+- 所有输入及输出的维度数为0~8。0维（标量）等价于长度为1的1维参与广播；当全部输入均为0维时，输出的shape为(1,)。
 - 所有输入的数据类型必须一致，同为FLOAT16或同为FLOAT。
 
 ## 调用说明
