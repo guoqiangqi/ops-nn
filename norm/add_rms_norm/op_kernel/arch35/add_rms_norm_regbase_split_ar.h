@@ -84,20 +84,6 @@ __aicore__ inline void CopyPartial(__ubuf__ float* dstPtr, __ubuf__ float* srcPt
     }
 }
 
-__aicore__ inline void AddPartial(__ubuf__ float* dstPtr, __ubuf__ float* srcPtr)
-{
-    __VEC_SCOPE__
-    {
-        RegTensor<float> dstReg;
-        RegTensor<float> srcReg;
-        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
-        AscendC::MicroAPI::Add(dstReg, dstReg, srcReg, pregOne);
-        StoreAlign(dstPtr, dstReg, pregOne);
-    }
-}
-
 __aicore__ inline void ClearPartialVector(__ubuf__ float* dstPtr, uint32_t count)
 {
     uint16_t loopCount = static_cast<uint16_t>(SplitARCeilDiv(count, AR_VECTOR_LEN));
@@ -149,10 +135,6 @@ public:
         rBlockNum = tiling->rBlockNum;
         tailR = tiling->tailR;
         ubFactor = tiling->ubFactor;
-        basicBlockLoop = tiling->basicBlockLoop;
-        mainFoldCount = tiling->mainFoldCount;
-        tailBasicBlockLoop = tiling->tailBasicBlockLoop;
-        tailMainFoldCount = tiling->tailMainFoldCount;
         numRowAlign = tiling->numRowAlign;
         epsilon = tiling->epsilon;
         avgFactor = tiling->avgFactor;
@@ -179,7 +161,6 @@ public:
         uint64_t combElementCount = SplitARCeilDiv(rBlockNum * numRowAlign, VL_FP32) * VL_FP32;
         pPipe->InitBuffer(combQueue, 1, combElementCount * sizeof(float));
         pPipe->InitBuffer(partQueue, 1, numRowAlign * sizeof(float));
-        pPipe->InitBuffer(foldPartBuf, BLOCK_SIZE);
         pPipe->InitBuffer(cacheBuf, AR_RECOMPUTE_SUM_LEN * AR_CACHE_LEVEL_COUNT * sizeof(float));
         pPipe->InitBuffer(workBuf, (ubFactor + VL_FP32) * sizeof(float));
         pPipe->InitBuffer(rstdQueue, 1, numRowAlign * sizeof(float));
@@ -207,48 +188,39 @@ private:
     {
         LocalTensor<float> xFp32 = xFp32Buf.Get<float>();
         LocalTensor<float> part = partQueue.AllocTensor<float>();
-        LocalTensor<float> foldPart = foldPartBuf.Get<float>();
         LocalTensor<float> workLocal = workBuf.Get<float>();
         LocalTensor<float> cache = cacheBuf.Get<float>();
         __ubuf__ float* cachePtr = (__ubuf__ float*)cache.GetPhyAddr();
         __ubuf__ float* partPtr = (__ubuf__ float*)part.GetPhyAddr();
-        __ubuf__ float* foldPartPtr = (__ubuf__ float*)foldPart.GetPhyAddr();
         __ubuf__ float* tilePartPtr = (__ubuf__ float*)workLocal.GetPhyAddr() + ubFactor;
         LocalTensor<float> tilePart = workLocal[ubFactor];
         ClearPartialVector(partPtr, static_cast<uint32_t>(numRowAlign));
 
-        bool isTailRBlock = rBlockIdx == rBlockNum - 1;
-        uint64_t curBasicBlockLoop = isTailRBlock ? tailBasicBlockLoop : basicBlockLoop;
-        uint64_t curMainFoldCount = isTailRBlock ? tailMainFoldCount : mainFoldCount;
-        uint32_t tileTail = static_cast<uint32_t>(curRLen % ubFactor);
-        uint64_t fullTileFoldPoint = ubFactor / 2;
-        uint64_t tailTileFoldPoint = tileTail == 0 ? fullTileFoldPoint : GetReduceFoldPoint(tileTail);
+        uint64_t tileCount = SplitARCeilDiv(curRLen, ubFactor);
+        uint64_t paddedTileCount = tileCount;
+        if ((tileCount & (tileCount - 1)) != 0) {
+            paddedTileCount = GetReduceFoldPoint(tileCount) * 2;
+        }
 
         // Pass1 先遍历 A，再遍历当前行的 R tile。
         for (uint64_t row = 0; row < numRow; ++row) {
-            if (curBasicBlockLoop == 0) {
-                ProcessPass1Tile(row, 0, static_cast<uint32_t>(curRLen), tailTileFoldPoint, xFp32, tilePart, workLocal);
-            } else {
-                for (uint64_t blockIdx = 0; blockIdx < curBasicBlockLoop; ++blockIdx) {
-                    ProcessPass1Tile(row, blockIdx * ubFactor, static_cast<uint32_t>(ubFactor), fullTileFoldPoint,
-                                     xFp32, tilePart, workLocal);
-                    if (blockIdx < curMainFoldCount) {
-                        CopyPartial(foldPartPtr, tilePartPtr);
-                        ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor,
-                                         static_cast<uint32_t>(ubFactor), fullTileFoldPoint, xFp32, tilePart,
-                                         workLocal);
-                        AddPartial(tilePartPtr, foldPartPtr);
-                    } else if (blockIdx == curMainFoldCount && tileTail != 0) {
-                        CopyPartial(foldPartPtr, tilePartPtr);
-                        ProcessPass1Tile(row, (curBasicBlockLoop + blockIdx) * ubFactor, tileTail, tailTileFoldPoint,
-                                         xFp32, tilePart, workLocal);
-                        AddPartial(tilePartPtr, foldPartPtr);
-                    }
-                    UpdateCache(cachePtr, tilePartPtr, GetCacheId(blockIdx));
-                }
-                uint64_t resultCacheOffset = GetCacheId(curBasicBlockLoop - 1) * AR_RECOMPUTE_SUM_LEN;
-                CopyPartial(tilePartPtr, cachePtr + resultCacheOffset);
+            for (uint64_t tileIdx = 0; tileIdx < tileCount; ++tileIdx) {
+                uint64_t tileOffset = tileIdx * ubFactor;
+                uint32_t curTileLen = static_cast<uint32_t>(curRLen - tileOffset < ubFactor ? curRLen - tileOffset :
+                                                                                              ubFactor);
+                uint64_t foldPoint = curTileLen == ubFactor ? ubFactor / 2 : GetReduceFoldPoint(curTileLen);
+                ProcessPass1Tile(row, tileOffset, curTileLen, foldPoint, xFp32, tilePart, workLocal);
+                UpdateCache(cachePtr, tilePartPtr, GetCacheId(tileIdx));
             }
+            // 追加零 partial 到下一次幂，直接形成唯一根节点，避免额外的 cache 扫描归并。
+            if (paddedTileCount != tileCount) {
+                ClearPartialVector(tilePartPtr, static_cast<uint32_t>(AR_RECOMPUTE_SUM_LEN));
+                for (uint64_t tileIdx = tileCount; tileIdx < paddedTileCount; ++tileIdx) {
+                    UpdateCache(cachePtr, tilePartPtr, GetCacheId(tileIdx));
+                }
+            }
+            uint64_t resultCacheOffset = GetCacheId(paddedTileCount - 1) * AR_RECOMPUTE_SUM_LEN;
+            CopyPartial(tilePartPtr, cachePtr + resultCacheOffset);
             StorePartialElement(partPtr + row, tilePartPtr);
         }
         partQueue.EnQue(part);
@@ -516,7 +488,6 @@ private:
     TBuf<TPosition::VECCALC> xFp32Buf;
     TBuf<TPosition::VECCALC> workBuf;
     TQue<QuePosition::VECOUT, 1> partQueue;
-    TBuf<TPosition::VECCALC> foldPartBuf;
     TQue<QuePosition::VECIN, 1> combQueue;
     TBuf<TPosition::VECCALC> cacheBuf;
     TQue<QuePosition::VECOUT, 1> rstdQueue;
@@ -535,10 +506,6 @@ private:
     uint64_t rBlockNum;
     uint64_t tailR;
     uint64_t ubFactor;
-    uint64_t basicBlockLoop;
-    uint64_t mainFoldCount;
-    uint64_t tailBasicBlockLoop;
-    uint64_t tailMainFoldCount;
     uint64_t numRowAlign;
     float epsilon;
     float avgFactor;
