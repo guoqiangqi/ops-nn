@@ -543,16 +543,22 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
     }
 }
 
-// ho2 = 44 的两个形状。这一对是 geom9 -> geom10 两笔改动的由来，**两个方向都栽过**，
-// 所以三条测试放在一起看：
+// ho2 = 44 的两个形状。这一对是 geom9 / geom10 / geom11 三笔改动的由来，
+// **两个方向都栽过**：
 //
 //   geom8  第一趟在「chunkTotal >= aicNum」就提前返回，选出 hb=4、chunkTotal=11
 //          —— 11 个 chunk 放 8 个核上是 6 个核各干 2 个、2 个核闲着。实测 45.36us。
-//   geom9  把判据改成整除，代价函数换成「三条管线取大」，于是选了 hb=11 nwseg=2
-//          （chunkTotal 正好 8）。cube 确实从 33.3 降到 22.5，但 fixpipe 3.9 -> 11.2、
-//          mte2 5.0 -> 12.0，实测 **退到 54.40us**。取大看不见漏掉的那两项。
-//   geom10 代价函数补上 fixpipe 和权重的 GM 读，并改成求和，于是选 hb=2 nwseg=1
-//          —— 不切列，chunkTotal=22 铺满 8 个核、每核 3 个。
+//   geom9  判据改成整除、代价函数换成「三条管线取大」，于是选了 hb=11 nwseg=2。
+//          cube 从 33.3 降到 22.5，但 fixpipe 3.9 -> 11.2、mte2 5.0 -> 12.0，
+//          实测 **退到 54.40us**。取大看不见漏掉的那两项。
+//   geom10 代价函数补 fixpipe 和权重的 GM 读、改成求和，选 hb=2 nwseg=1。
+//   geom11 发现 hb=2 赢 hb=4 只赢 **0.36%**，而这个代价函数自己在 20 个形状上的
+//          meas/pred 跨度是 1.38 倍 —— 拿 ±30% 的模型去分 0.36%，正是 geom9 翻车
+//          的同一类局面。2% 并列带里改用确定性键（cpc 小优先），于是回到 hb=4，
+//          也就是**唯一上过板的那个几何**。
+//
+// **不变的判据是 nwseg == 1。** 具体的 hb 是并列带里的裁决结果，会随常数微调，
+// 但这个形状永远不该切列。
 TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
 {
     struct Case {
@@ -560,11 +566,16 @@ TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
         std::vector<int64_t> f2;
         std::vector<int64_t> y;
         int64_t cout2;
+        uint32_t hb, chunkTotal, blockDim, chunksPerCore;
     };
     // 两个都是 x[1,128,44,80]、conv1 = [36,8] stride 1，只有 conv2 的 cout 不同。
     const Case cases[] = {
-        {"bb_Conv_22.0_Conv_27.0", {36, 8, 16, 32}, {1, 128, 44, 80}, 128},
-        {"bb_Conv_32.0_Conv_37.0", {36, 16, 16, 32}, {1, 256, 44, 80}, 256},
+        // 22_27：并列带（hb=2 和 hb=4 差 0.36%）里按 cpc 小裁决 -> hb=4，
+        //        正好是实测 45.36us 的那个几何。
+        {"bb_Conv_22.0_Conv_27.0", {36, 8, 16, 32}, {1, 128, 44, 80}, 128, 4, 11, 6, 2},
+        // 32_37：hb=2 比实测过的 hb=4（60.39us）便宜 10.6%，超出并列带，
+        //        所以它是**唯一一个选了没上过板的几何**的形状。逐管外推 55.4us。
+        {"bb_Conv_32.0_Conv_37.0", {36, 16, 16, 32}, {1, 256, 44, 80}, 256, 2, 22, 8, 3},
     };
     for (const Case& c : cases) {
         Invocation iv;
@@ -584,13 +595,28 @@ TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
         // **判据本身**：这个形状不该切列。切列会把 conv2 的 nRun 从 1 变成 hb，
         // 于是 fixpipe 对每个输出通道发的 GM 写从 256 次变成 1408 次。
         EXPECT_EQ(r.data.nwseg, 1U) << c.name << "：切列在 ho2=44 上是亏的";
-        // 而且核要铺满 —— geom8 的 hb=4 只用了 6 个核。
-        EXPECT_EQ(r.data.blockDim, (uint32_t)AIC_NUM_5102) << c.name;
-        // geom10 实际选的那个（记下来，改了好看见）
-        EXPECT_EQ(r.data.hb, 2U) << c.name;
-        EXPECT_EQ(r.data.chunkTotal, 22U) << c.name;
-        EXPECT_EQ(r.data.chunksPerCore, 3U) << c.name;
+        EXPECT_EQ(r.data.hb, c.hb) << c.name;
+        EXPECT_EQ(r.data.chunkTotal, c.chunkTotal) << c.name;
+        EXPECT_EQ(r.data.blockDim, c.blockDim) << c.name;
+        EXPECT_EQ(r.data.chunksPerCore, c.chunksPerCore) << c.name;
     }
+}
+
+// 切列保证金：nwseg > 1 的候选要比最好的 nwseg == 1 便宜 20% 才进候选集，
+// **但没有合法的 nwseg == 1 时无条件放行**。后半句是 L1 的救命通道，
+// wide1790（ho2 = 1，行方向一点并行度都没有）靠的就是它。
+TEST_F(FusedConv2dTiling, column_split_still_allowed_when_rows_cannot_serve)
+{
+    // wide1790：n=1 ci=64 5x1790 cout1=64 cout2=2 3x3 strides[1,7] pads 全 0
+    S::Params p{/*n*/1, /*ci*/64, /*hi*/5, /*wi*/1790, /*cout1*/64, /*cout2*/2,
+                /*kh*/3, /*kw*/3, /*stride1*/1, /*stride2*/7,
+                /*padH1*/0, /*padW1*/0, /*padH2*/0, /*padW2*/0,
+                /*x bytes*/1, /*has dq2*/1};
+    S::Geometry g;
+    ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK);
+    EXPECT_EQ(g.ho2, 1) << "这个形状行方向只有一行，除了切列没有别的并行度";
+    EXPECT_GT(g.nwseg, 1) << "保证金把救命通道也堵了 —— 这个形状会退到单核";
+    EXPECT_EQ(g.chunkTotal, (int)AIC_NUM_5102);
 }
 
 // **把真机实测的排序钉进代价函数。**
@@ -662,10 +688,18 @@ TEST_F(FusedConv2dTiling, ho2_22_shape_keeps_six_cores_on_purpose)
     EXPECT_EQ(r.data.chunksPerCore, 2U);
 }
 
-// 代价函数在**第二趟里**必须真的是最小值 —— 也就是 PickHb 选的那个几何，在同一个
-// 滚动等级里没有别的候选的 CoreCostCycles 更小。第一趟的提前返回不受这条约束
-// （它整除时就地返回，根本不比别的候选），所以只查走到第二趟的那些形状。
-TEST_F(FusedConv2dTiling, pass_two_pick_minimises_core_cost)
+// 第二趟的契约。**geom11 起它不再是「取严格最小值」** —— 那条不变量被两条
+// 护栏有意放松了，所以这里钉的是放松之后的那个契约：
+//
+//   1. 选中的候选必须落在「可接纳最小值」的 2% 并列带内；
+//   2. 「可接纳」= 全部 nwseg == 1 的候选，加上那些比最好的 nwseg == 1 便宜
+//      >= 20% 的 nwseg > 1 候选（没有合法 nwseg == 1 时 nwseg > 1 无条件可接纳）；
+//   3. 滚动档仍是第一级键。
+//
+// 为什么要放松，见 PickHb 第二趟上面那段注释：这个代价函数在 20 个形状上的
+// meas/pred 跨度是 1.38 倍，没有能力分 2% 以内的候选；而给切列定价的两项各自
+// 只有 <= 2 个板上点，其中 fixpipe 三系数是不可辨识的。
+TEST_F(FusedConv2dTiling, pass_two_pick_stays_in_the_admissible_tie_band)
 {
     const int aic = (int)AIC_NUM_5102;
     int checked = 0;
@@ -684,10 +718,12 @@ TEST_F(FusedConv2dTiling, pass_two_pick_minimises_core_cost)
                 continue;   // 第一趟就地返回的，不在这条约束里
             }
             ++checked;
+            const int gotStage = got.w1Stage + got.w2Stage;
             const int gotBd = (aic < got.chunkTotal) ? aic : got.chunkTotal;
             const long long gotCyc =
                 S::CoreCostCycles(got, S::CeilDiv(got.chunkTotal, gotBd));
-            const int gotStage = got.w1Stage + got.w2Stage;
+            // 复算同一个滚动档里 nwseg==1 / nwseg>1 各自的最低代价
+            long long nw1Best = -1, nwgBest = -1;
             for (int nw = 1; nw <= aic; ++nw) {
                 for (int hb = 1; hb <= got.ho2; ++hb) {
                     S::Geometry alt;
@@ -695,16 +731,31 @@ TEST_F(FusedConv2dTiling, pass_two_pick_minimises_core_cost)
                         continue;
                     }
                     if (alt.w1Stage + alt.w2Stage != gotStage) {
-                        continue;   // 滚动等级是第一级键，不同级不比
+                        continue;
                     }
                     const int bd = (aic < alt.chunkTotal) ? aic : alt.chunkTotal;
                     const long long cyc =
                         S::CoreCostCycles(alt, S::CeilDiv(alt.chunkTotal, bd));
-                    EXPECT_LE(gotCyc, cyc)
-                        << c.Text() << " eb=" << eb << "：PickHb 选了 hb=" << got.hb
-                        << " nwseg=" << got.nwseg << "（" << gotCyc << " 周期），但 hb="
-                        << hb << " nwseg=" << nw << " 只要 " << cyc << " 周期";
+                    if (nw == 1) {
+                        if (nw1Best < 0 || cyc < nw1Best) { nw1Best = cyc; }
+                    } else {
+                        if (nwgBest < 0 || cyc < nwgBest) { nwgBest = cyc; }
+                    }
                 }
+            }
+            const bool nwgOk = (nwgBest >= 0) && (nw1Best < 0 || nwgBest * 5 <= nw1Best * 4);
+            long long adminMin = -1;
+            if (nw1Best >= 0) { adminMin = nw1Best; }
+            if (nwgOk && (adminMin < 0 || nwgBest < adminMin)) { adminMin = nwgBest; }
+            ASSERT_GT(adminMin, 0) << c.Text() << " eb=" << eb;
+            EXPECT_LE(gotCyc, adminMin + adminMin / 50)
+                << c.Text() << " eb=" << eb << "：PickHb 选的 hb=" << got.hb
+                << " nwseg=" << got.nwseg << " 要 " << gotCyc
+                << " 周期，超出了可接纳最小值 " << adminMin << " 的 2% 并列带";
+            if (got.nwseg > 1) {
+                EXPECT_TRUE(nwgOk)
+                    << c.Text() << " eb=" << eb << "：切了列但没过 20% 保证金（"
+                    << "nwseg>1 最低 " << nwgBest << "，nwseg==1 最低 " << nw1Best << "）";
             }
         }
     }
