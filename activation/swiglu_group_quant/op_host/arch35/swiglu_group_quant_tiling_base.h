@@ -77,7 +77,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuant, SwigluGroupQuantTilingData)
 
-BEGIN_TILING_DATA_DEF(SwigluGroupQuantV2TilingData)
+BEGIN_TILING_DATA_DEF(SwigluGroupQuantMxExtendTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, flags);
 TILING_DATA_FIELD_DEF(uint32_t, weightType);
 TILING_DATA_FIELD_DEF(int64_t, dimM);
@@ -90,9 +90,9 @@ TILING_DATA_FIELD_DEF(float, bias);
 TILING_DATA_FIELD_DEF(float, clampLimit);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5000, SwigluGroupQuantV2TilingData)
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5000, SwigluGroupQuantMxExtendTilingData)
 
-REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5100, SwigluGroupQuantV2TilingData)
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_5100, SwigluGroupQuantMxExtendTilingData)
 
 BEGIN_TILING_DATA_DEF(SwigluGroupQuantHifp8TilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTokens);
