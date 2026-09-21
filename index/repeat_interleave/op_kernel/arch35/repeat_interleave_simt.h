@@ -13,9 +13,7 @@
  * \brief RepeatInterleave SIMT kernel: 支持 rank≤4/任意 axis/任意非零 strides 的非连续视图输入
  *        无状态逐元素映射(输出全局下标 -> 输出坐标 -> srcRowTab查源行 -> stride点积)。
  *        坐标分解用魔数除法(借鉴 gather_elements: Simt::UintDiv 替代硬件整除, 魔数每核标量
- *        预计算驻 UB, 全程无符号域); axis==0 独立特化函数 CopyMainAxisZero(dim0 查表剥离,
- *        余维纯坐标) + coreOffset 烘焙进
- *        循环起点(全局编号直用)。
+ *        预计算驻 UB, 全程无符号域); coreOffset 烘焙进循环起点(全局编号直用)。
  *        三级路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/srcRowTab/全部
  *        SyncAll, 直跳主拷贝); M <= 2048 走小M快速路径(prefix 每核冗余驻留 UB, 核内层级
  *        warp-scans 扫描 + 展开单 VF 融合, 仅 1 次 SyncAll); 大 M 走 SIMD 前缀和相位
@@ -200,40 +198,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
 }
 
 /*!
- * \brief 阶段5: 主拷贝 axis=0 特化版(常见轴, st 15 用例中 12 例 dim=0), 与通用版结构独立:
- *        rank==1 时 out 即 repeat 轴坐标, 免分解直查 srcRowTab; rank>1 时 dim0(repeat 轴)查表
- *        剥离, 余维 k ∈ [1, rank-1) 恒非 repeat 轴走纯坐标路径(免 axis 谓词与 axisOne 三元),
- *        末维非 repeat 轴取余数。axisOne 语义同通用版
- */
-template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
-__simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainAxisZero(
-    __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
-    __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axisOne)
-{
-    using UDivT = SimtUDivT<IdxT>;
-    for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
-        UDivT rem = out;
-        UDivT srcOffset = 0;
-        if (rank == 1) {
-            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) * xStrides[0];
-        } else {
-            UDivT dimIdx = Simt::UintDiv(rem, outMagic[0], outShift[0]);
-            rem -= dimIdx * outStrides[0];
-            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) * xStrides[0];
-            for (uint32_t k = 1; k + 1 < rank; k++) {
-                UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
-                rem -= dimIdx * outStrides[k];
-                srcOffset += dimIdx * xStrides[k];
-            }
-            srcOffset += rem * xStrides[rank - 1];
-        }
-        yGm[out] = xGm[srcOffset];
-    }
-}
-
-/*!
- * \brief CopyMain 统一启动入口, 扁平 4 路实例选择: axisZero(2) × bound(2)。
+ * \brief CopyMain 统一启动入口, 2 路实例选择: bound(2)。
  *        axisOne 作 VF 运行时参数直传(免模板分发); bound 档必须模板实例化——LAUNCH_BOUND
  *        是编译期寄存器分配, 物理上不可运行时参数化(threads ≤ SIMT_COPY_BOUND_LOW 低档
  *        每线程寄存器 ×4, dim3 恒 ≤ 所选档, bound 为编译期上限运行时可低于)
@@ -248,25 +213,13 @@ __aicore__ inline void RepeatInterleaveLaunchCopyMain(uint32_t axisOne, uint32_t
                                                       SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis)
 {
     if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
-        if (axis == 0) {
-            asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
-                axisOne);
-        } else {
-            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
-                axis, axisOne);
-        }
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
+            dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
+            axis, axisOne);
     } else {
-        if (axis == 0) {
-            asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
-                axisOne);
-        } else {
-            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
-                axis, axisOne);
-        }
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
+            dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank,
+            axis, axisOne);
     }
 }
 template <typename T, typename U, typename IdxT>

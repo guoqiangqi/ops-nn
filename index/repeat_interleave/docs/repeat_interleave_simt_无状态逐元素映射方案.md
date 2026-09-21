@@ -546,17 +546,15 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   + CopyMainAddr 全网格改走 UintDivSim 与 RefAddr 精确除法对照——12108 case 全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做（预期计算受限形状收益最大）
 
-### 16.2 axis=0 独立特化函数 + coreOffset 循环起点（commit 2）
+### 16.2 coreOffset 循环起点（commit 2）；axis=0 特化已回退（2026-09-21）
 
-- **axis=0 特化**（gather 的 `if constexpr (AXIS == n)` 同款思路，仅取最常见轴）：
-  独立 VF 函数 `RepeatInterleaveSimtCopyMainAxisZero`（与通用版结构解耦，无 axis 形参）——
-  rank==1 时 out 即 repeat 轴坐标免分解直查 srcRowTab；rank>1 时 dim0 查表剥离，余维 k ≥ 1
-  恒非 repeat 轴走纯坐标路径（免每元素 axis 谓词与 axisOne 三元）。st 15 用例中 12 例
-  dim=0。曾用单函数 `kAxisZero` 模板参数 + `if constexpr` 内联分支，因与通用版耦合过紧
-  重构为独立函数；启动入口扁平 4 路实例选择（axisZero 2 × bound 2），
-  实例数 8/dtype（× IdxT 2）；
 - **coreOffset 烘焙进循环起点**（gather 模式）：`for (out = coreOffset + tid; out < outEnd;
   out += blockDim)`——全局编号直用于坐标分解与写出，免每元素一次 `outBase + local` 加法；
   y 基址不再烘焙核偏移（Init 简化），outEnd = outBase + coreOutNum 启动时算好；
+- **axis=0 特化（已回退）**：曾实现独立 VF 函数 `RepeatInterleaveSimtCopyMainAxisZero`
+  （rank==1 免分解直查表；rank>1 dim0 查表剥离、余维纯坐标，免每元素 axis 谓词），回退原因：
+  量化后收益仅 (rank-1)+1 条 VF 一致比较/元素（ALU 层面 ~15-20%），而 gather 拷贝核大概率
+  带宽受限、墙钟收益存疑；实例数翻倍（8/dtype）+ launch 4 路分发的代价不成立。
+  真机 A/B 若证明计算受限可重新评估；
 - 验证：语义不变（覆盖集与地址计算等价），rowmap_sim 12108 回归全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做。
