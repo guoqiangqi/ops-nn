@@ -23,7 +23,6 @@
  * 目录名 / opFile.value / kernel 文件名 / kernel 函数名仍保持 softshrink，匹配当前 kernel 入口。
  */
 #include "register/op_def_registry.h"
-#include "../op_kernel/arch35/softshrink_tiling_data.h"
 
 namespace ops {
 class SoftShrink : public OpDef {
@@ -44,7 +43,7 @@ public:
             .AutoContiguous();
 
         // lambd 作为 Attr 传递到 Tiling（PyTorch 语义默认值 0.5，aclnn 校验 >= 0）
-        this->Attr("lambd").AttrType(OPTIONAL).Float(SOFTSHRINK_DEFAULT_LAMBD);
+        this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)
