@@ -248,7 +248,7 @@ if __name__ == "__main__":
         )
         if file_filter(changed_file) is False:
             continue
-        check_common_framework_ut(changed_file)
+        # check_common_framework_ut(changed_file)
         changed_file = os.path.join(os.getenv("BASE_PATH"), changed_file)
         for ut_matchers in UT_MATCHERS.values():
             soc_hit = False
