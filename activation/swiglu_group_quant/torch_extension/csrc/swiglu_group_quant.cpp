@@ -38,14 +38,6 @@ void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char*
     }
 }
 
-c10::optional<at::Tensor> ContiguousOptional(const c10::optional<at::Tensor>& tensor)
-{
-    if (!tensor.has_value() || !tensor->defined()) {
-        return c10::nullopt;
-    }
-    return tensor->contiguous();
-}
-
 c10::SymInt CeilDiv(const c10::SymInt& value, int64_t factor)
 {
     const c10::SymInt divisor(factor);
@@ -192,13 +184,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant(
     TensorWrapper yScaleWrapper{yScale, yScaleAclType};
     TensorWrapper yOriginWrapper{yOrigin, ConvertToAclDataType(yOrigin.scalar_type())};
     if (useV2) {
-        // The dual-axis contract accepts non-contiguous tensors. Keep legacy
-        // calls untouched and normalize only the mode-5 ACLNN V2 path.
-        auto xContiguous = x.contiguous();
-        auto weightContiguous = ContiguousOptional(weight);
-        ACLNN_CMD(aclnnSwigluGroupQuantV2, xContiguous, weightContiguous, group_index, scale, yAclType,
-                  resolvedQuantMode, resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin,
-                  resolvedAlpha, resolvedBias, yWrapper, yScaleWrapper, yOriginWrapper);
+        ACLNN_CMD(aclnnSwigluGroupQuantV2, x, weight, group_index, scale, yAclType, resolvedQuantMode,
+                  resolvedBlockSize, resolvedRoundScale, clamp_limit, dst_type_max, output_origin, resolvedAlpha,
+                  resolvedBias, yWrapper, yScaleWrapper, yOriginWrapper);
     } else {
         ACLNN_CMD(aclnnSwigluGroupQuant, x, weight, group_index, scale, yAclType, resolvedQuantMode, resolvedBlockSize,
                   resolvedRoundScale, clamp_limit, dst_type_max, output_origin, yWrapper, yScaleWrapper,
