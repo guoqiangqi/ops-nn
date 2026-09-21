@@ -59,10 +59,11 @@ public:
                             : tilingData.BT_16ALIGNED * tilingData.mm1Tiling.baseM;
         // FIX(in-place丢写根修复): softmaxHalfGM 与 f32 softmax 输入同地址 in-place。
         // 若同一 64B line 先被 MTE2 读(f32 CopyIn)后很快被 MTE3 写(bf16 CopyOut),
-        // 读触发的 L2 异步 fill 会覆盖尚未稳定的写(丢写, 原始 f32 字节残留),
-        // 任何核间 barrier 均无法修复(时序方向性问题)。修复: bf16 先写中转
-        // scratch(wsNum 个 block 槽位), 延迟 wsNum 个 block(经 AIC ws 轮转门控
-        // 确证全体核已完成该 block)后再回拷到终位, 读写在时间与空间上彻底分离。
+        // 读触发的 L2 异步 fill 会覆盖尚未稳定的写(丢写, 原始 f32 字节残留)。
+        // 该竞争是同迭代即写即读的时序问题, 仅保证次数配平的同步无法修复, 需
+        // 时序/空间分离。修复: bf16 先写中转 scratch(wsNum 个 block 槽位), 延迟
+        // wsNum 个 block(经 AIC ws 轮转门控确证全体核已完成该 block)后再回拷到
+        // 终位, 读写在时间与空间上彻底分离。
         softmaxHalfScratchGM.SetGlobalBuffer(
             (__gm__ HalfType*)GetUserWorkspace(workspace) + nzGMSize * tilingData.wsNum,
             (uint64_t)(tilingData.wsNum + 1) * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize);
@@ -275,7 +276,7 @@ private:
             CrossCoreWaitFlag(flagId); // 等待workspace的上组mm搬入完毕
             hasA1NZGMTask[numNzGM] = false;
         }
-        SyncAllVecMTE2(); // 仅指令位置同步
+        SyncAllVecMTE2(); // 组间同步: 排空MTE2后计数, 放行后续MTE2读
     }
 
     __aicore__ inline void SuperviseMM1(uint32_t baseMIdx, uint8_t numNzGM)
@@ -564,7 +565,7 @@ private:
             }
         }
         // 标量UB写落地后再进入向量计算(参照CANN determine_compute_sync 的
-        // SetValue+PipeBarrier<PIPE_ALL> 模式; S_V 事件对 SetVAlue 排序无效)
+        // SetValue+PipeBarrier<PIPE_ALL> 模式; S_V 事件对 SetValue 排序无效)
         PipeBarrier<PIPE_ALL>();
         SetFlag<HardEvent::S_V>(evtIDSToV);
         WaitFlag<HardEvent::S_V>(evtIDSToV);
@@ -597,7 +598,10 @@ private:
             softmaxHalfScratchGM[(uint64_t)scratchSlot * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize +
                                  singleARowOffset * tilingData.VOut512BAlignedSize],
             softmaxHalfUB, copyParams);
-        // FIX(丢写对冲): 同上, scratch 也双写
+        // FIX(丢写对冲)[调试期手段, 待评估]: 调试期对 scratch 写入偶发丢失的
+        // 概率性对冲(同参数连写两次, 降低单次丢写显形概率), 非确定性修复。
+        // 当前已有 scratch 中转+延迟回拷+迭代边界屏障组合, 双写是否仍必要
+        // 未经单独评估(代价: MTE3 写流量翻倍), 后续可在回归通过后尝试移除。
         DataCopyPad(
             softmaxHalfScratchGM[(uint64_t)scratchSlot * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize +
                                  singleARowOffset * tilingData.VOut512BAlignedSize],
