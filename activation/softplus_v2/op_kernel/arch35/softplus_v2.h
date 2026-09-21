@@ -20,18 +20,18 @@
  *   - Empty tensor (0 elements): early return in Process/Init
  *   - Scalar input (0-dim): handled by Host Tiling EnsureNotScalar -> {1}
  *   - Non-aligned data: DataCopyPad handles non-32B alignment
- *   - beta=0: invBeta = +inf, NaN propagated via GT mask (aligned with TBE)
+ *   - beta=+0/-0: output is the corresponding signed infinity without reading x
  *   - NaN input: propagated through GT mask -> Select (aligned with TBE)
  *
  * TilingKey_0 (FP32 direct):
- *   - inQueue/outQueue(depth=2) + tmpBuf + workBuf + cmpMask + logMask
+ *   - inQueue/outQueue(depth=1) + tmpBuf + workBuf + cmpMask + logMask
  *   - Compute chain: Muls(beta*x) -> Dup+Cmp(>threshold) -> Dup(0)+Select(mask) -> Exp(e)
  *     -> accurate log1p(e)=log(1+e): Adds(1)=u -> Dup+Cmp(==1.0,mask1) -> Adds(-1)=v -> Log=log(u)
  *        -> Div(e/v)=ratio -> Mul(log(u)*ratio)=out -> Select(mask1:e,out) -> Adds(1)+Cmp(1+e==inf,mask2)
  *        -> Select(mask2:inf) -> Muls(invBeta)=softplus -> Select(threshold mask: x, softplus)
  *
  * TilingKey_1 (FP16 cast to FP32) / TilingKey_2 (BF16 cast to FP32):
- *   - in/out depth=2 at sizeof(T)=2 + castBuf(fp32) + tmpBuf(fp32) + workBuf(fp32) + cmpMask + logMask
+ *   - in/out depth=1 at sizeof(T)=2 + castBuf(fp32) + tmpBuf(fp32) + workBuf(fp32) + cmpMask + logMask
  *   - Compute chain: Cast -> Muls(beta*x) -> Dup+Cmp(>threshold) -> Dup(0)+Select(mask) -> Exp(e)
  *     -> accurate log1p (same as FP32; softplus left in workBuf) -> re-Cast(x into castBuf) -> Select -> Cast
  *   - Key probe findings applied:
@@ -61,7 +61,7 @@ using namespace AscendC;
 
 template <typename T>
 class SoftplusV2 {
-    static constexpr int32_t BUFFER_NUM = 2; // Double Buffer
+    static constexpr int32_t BUFFER_NUM = 1;
 
 public:
     __aicore__ inline SoftplusV2() {}
@@ -124,7 +124,7 @@ __aicore__ inline void SoftplusV2<T>::Init(GM_ADDR x, GM_ADDR y, const SoftplusV
 
     // Init buffers based on data type
     if constexpr (std::is_same_v<T, float>) {
-        // FP32 path: inQueue(2*tile*4) + outQueue(2*tile*4) + tmpBuf(tile*4) + workBuf(tile*4)
+        // FP32 path: inQueue(tile*4) + outQueue(tile*4) + tmpBuf(tile*4) + workBuf(tile*4)
         //            + cmpMask + logMask
         // castBuf unused on FP32 path (never Get<>-ed), left uninitialized
         pipe.InitBuffer(inQueue, BUFFER_NUM, tileLength_ * sizeof(float));
@@ -135,9 +135,9 @@ __aicore__ inline void SoftplusV2<T>::Init(GM_ADDR x, GM_ADDR y, const SoftplusV
         pipe.InitBuffer(cmpMaskBuf, cmpMaskBytes);
         pipe.InitBuffer(logMaskBuf, cmpMaskBytes);
     } else {
-        // FP16/BF16 path: inQueue(2*tile*2) + outQueue(2*tile*2) + castBuf(tile*4)
+        // FP16/BF16 path: inQueue(tile*2) + outQueue(tile*2) + castBuf(tile*4)
         //                 + tmpBuf(tile*4) + workBuf(tile*4) + cmpMask + logMask
-        // Total: 4*tile + 4*tile + 4*tile + 4*tile + 4*tile + masks = 20*tile + masks
+        // Total: 2*tile + 2*tile + 4*tile + 4*tile + 4*tile + masks = 16*tile + masks
         pipe.InitBuffer(inQueue, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe.InitBuffer(outQueue, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe.InitBuffer(castBuf, tileLength_ * sizeof(float));
@@ -158,7 +158,10 @@ __aicore__ inline void SoftplusV2<T>::CopyIn(int64_t progress, int64_t currentNu
     copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
-    AscendC::DataCopyPad(xLocal, xGm[progress * tileLength_], copyParams, {false, 0, 0, 0});
+    constexpr int64_t copyAlignElements = 32 / sizeof(T);
+    const int64_t copyAlignedCount = ((currentNum + copyAlignElements - 1) / copyAlignElements) * copyAlignElements;
+    const uint8_t rightPadding = static_cast<uint8_t>(copyAlignedCount - currentNum);
+    AscendC::DataCopyPad(xLocal, xGm[progress * tileLength_], copyParams, {rightPadding != 0, 0, rightPadding, 0});
     inQueue.EnQue(xLocal);
 }
 
@@ -188,6 +191,11 @@ __aicore__ inline void SoftplusV2<T>::ComputeFp32(AscendC::LocalTensor<float>& x
     int64_t alignedCount = ((currentNum + 63) / 64) * 64;
     uint32_t computeCount = static_cast<uint32_t>((alignedCount > tileLength_) ? tileLength_ : alignedCount);
 
+    if (beta_ == 0.0f) {
+        AscendC::Duplicate<float>(yLocal, invBeta_, computeCount);
+        return;
+    }
+
     // Step 1: tmp = beta * x
     AscendC::Muls<float>(tmp, xLocal, beta_, computeCount);
 
@@ -212,6 +220,9 @@ __aicore__ inline void SoftplusV2<T>::ComputeFp32(AscendC::LocalTensor<float>& x
     AscendC::Compare<float>(logMask, work, yLocal, AscendC::CMPMODE::EQ, computeCount); // mask1 = (u == 1.0)
 
     AscendC::Adds<float>(yLocal, work, -1.0f, computeCount); // yLocal = v = u - 1 (save before u dropped)
+
+    // Replace the zero denominator on mask1 lanes with u (exactly 1.0 there) before Div.
+    AscendC::Select<float>(yLocal, logMask, work, yLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, computeCount);
 
     AscendC::Log<float>(work, work, computeCount); // work = log_u = log(u)
 
@@ -262,6 +273,17 @@ __aicore__ inline void SoftplusV2<T>::ComputeCast(AscendC::LocalTensor<T>& xLoca
     int64_t alignedCount = ((currentNum + 63) / 64) * 64;
     uint32_t computeCount = static_cast<uint32_t>((alignedCount > tileLength_) ? tileLength_ : alignedCount);
 
+    if (beta_ == 0.0f) {
+        uint16_t infBits;
+        if constexpr (std::is_same_v<T, half>) {
+            infBits = (invBeta_ < 0.0f) ? 0xFC00U : 0x7C00U;
+        } else {
+            infBits = (invBeta_ < 0.0f) ? 0xFF80U : 0x7F80U;
+        }
+        AscendC::Duplicate<uint16_t>(yLocal.template ReinterpretCast<uint16_t>(), infBits, computeCount);
+        return;
+    }
+
     // Step 1: Cast T -> fp32
     AscendC::Cast<float, T>(castLocal, xLocal, AscendC::RoundMode::CAST_NONE, computeCount);
 
@@ -289,6 +311,10 @@ __aicore__ inline void SoftplusV2<T>::ComputeCast(AscendC::LocalTensor<T>& xLoca
     AscendC::Compare<float>(logMask, work, castLocal, AscendC::CMPMODE::EQ, computeCount); // mask1 = (u == 1.0)
 
     AscendC::Adds<float>(castLocal, work, -1.0f, computeCount); // castLocal = v = u - 1
+
+    // Replace the zero denominator on mask1 lanes with u (exactly 1.0 there) before Div.
+    AscendC::Select<float>(castLocal, logMask, work, castLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                           computeCount);
 
     AscendC::Log<float>(work, work, computeCount); // work = log_u = log(u)
 
@@ -327,6 +353,15 @@ __aicore__ inline void SoftplusV2<T>::Compute(int64_t currentNum)
 {
     AscendC::LocalTensor<T> xLocal = inQueue.template DeQue<T>();
     AscendC::LocalTensor<T> yLocal = outQueue.template AllocTensor<T>();
+
+    const int64_t alignedCount = ((currentNum + 63) / 64) * 64;
+    const int64_t initializedCount = (alignedCount > tileLength_) ? tileLength_ : alignedCount;
+    constexpr int64_t copyAlignElements = 32 / sizeof(T);
+    const int64_t copyAlignedCount = ((currentNum + copyAlignElements - 1) / copyAlignElements) * copyAlignElements;
+    if (initializedCount > copyAlignedCount) {
+        AscendC::Duplicate<T>(xLocal[copyAlignedCount], static_cast<T>(0),
+                              static_cast<uint32_t>(initializedCount - copyAlignedCount));
+    }
 
     if constexpr (std::is_same_v<T, float>) {
         ComputeFp32(xLocal, yLocal, currentNum);

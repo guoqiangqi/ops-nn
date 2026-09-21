@@ -1,20 +1,20 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * the CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "shrink.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
@@ -22,17 +22,22 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_shrink.h"
 
+#include <cmath>
+
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+// spec.yaml shape_constraints: rank(input_x) <= 8
+constexpr size_t MAX_RANK = 8;
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SAME(self, out, return false);
     return true;
 }
 
@@ -49,14 +54,28 @@ static inline bool CheckNotNull(const aclTensor* self, const aclScalar* lambd, c
 
 static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
 {
+    OP_CHECK_MAX_DIM(self, MAX_RANK, return false);
+    OP_CHECK_MAX_DIM(out, MAX_RANK, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
     return true;
 }
 static inline bool CheckLambdValue(const aclScalar* lambd)
 {
-    if (lambd->ToFloat() < 0.0f) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be greater or equal to 0, but found to be [%f].",
-                lambd->ToFloat());
+    const float lambdValue = lambd->ToFloat();
+    // NaN compares false against 0, so finiteness must be checked explicitly.
+    if (!std::isfinite(lambdValue) || lambdValue < 0.0f) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd should be a finite value greater or equal to 0, but found to be [%f].",
+                lambdValue);
+        return false;
+    }
+    return true;
+}
+
+static inline bool CheckBiasValue(const aclScalar* bias)
+{
+    const float biasValue = bias->ToFloat();
+    if (!std::isfinite(biasValue)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias should be a finite value, but found to be [%f].", biasValue);
         return false;
     }
     return true;
@@ -82,6 +101,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* lambd, co
     CHECK_RET(CheckDtypeValid(self, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckLambdValue(lambd), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBiasValue(bias), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -108,10 +128,8 @@ static aclnnStatus ExecShrinkGetWorkspaceSize(const aclTensor* self, const aclSc
     auto shrinkOutRet = l0op::Shrink(selfContiguous, lambd->ToFloat(), bias->ToFloat(), uniqueExecutor.get());
     CHECK_RET(shrinkOutRet != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto castOut = l0op::Cast(shrinkOutRet, out->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+    // out dtype has been validated to equal self dtype, so no Cast is needed.
+    auto viewCopyResult = l0op::ViewCopy(shrinkOutRet, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
