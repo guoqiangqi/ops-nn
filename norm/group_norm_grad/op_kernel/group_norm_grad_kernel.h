@@ -1390,7 +1390,7 @@ private:
                                                 uint64_t repeatTime, uint32_t count, const LocalTensor<float>& dstLocal)
     {
         LocalTensor<float> vecInLocal = vecInQue.AllocTensor<float>();
-        DataCopyExtParams copyParams_in{static_cast<uint32_t>(repeatTime),
+        DataCopyExtParams copyParams_in{static_cast<uint16_t>(repeatTime),
                                         static_cast<uint32_t>(count * sizeof(float)),
                                         static_cast<uint32_t>((C - count) * sizeof(float)),
                                         static_cast<uint32_t>((castEleNum - count) / float_per_block), 0};
