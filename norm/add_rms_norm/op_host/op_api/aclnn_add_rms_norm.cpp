@@ -125,6 +125,65 @@ static bool CheckDtypeValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutput
     return true;
 }
 
+static bool CheckTensorFormat(const aclTensor* tensor, const char* tensorName)
+{
+    if (tensor->GetStorageFormat() != op::Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The format of %s only supports ND, but got %s.", tensorName,
+                op::ToString(tensor->GetStorageFormat()).GetString());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckFormatValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t mode)
+{
+    CHECK_RET(CheckTensorFormat(inputTensor.x1, "x1"), false);
+    CHECK_RET(CheckTensorFormat(inputTensor.x2, "x2"), false);
+    CHECK_RET(CheckTensorFormat(inputTensor.gamma, "gamma"), false);
+    CHECK_RET(CheckTensorFormat(outputTensor.yOut, "yOut"), false);
+    if (mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE) {
+        CHECK_RET(CheckTensorFormat(outputTensor.rstdOut, "rstdOut"), false);
+        CHECK_RET(CheckTensorFormat(outputTensor.xOut, "xOut"), false);
+    } else if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE) {
+        CHECK_RET(CheckTensorFormat(outputTensor.xOut, "xOut"), false);
+    }
+    return true;
+}
+
+static bool CheckGammaAndRstdShape(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor,
+                                   int64_t mode)
+{
+    const op::Shape& xShape = inputTensor.x1->GetViewShape();
+    const size_t xDimNum = xShape.GetDimNum();
+    const size_t gammaDimNum = inputTensor.gamma->GetViewShape().GetDimNum();
+
+    if (mode == AddRmsNormACLNN::ADD_RMS_NORM_MODE) {
+        OP_CHECK(gammaDimNum <= xDimNum,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "The gamma tensor's rank %zu cannot be greater than the x1 tensor's rank %zu.", gammaDimNum,
+                         xDimNum),
+                 return false);
+
+        op::Shape expectedGammaShape;
+        op::Shape expectedRstdShape;
+        const size_t normStartDim = xDimNum - gammaDimNum;
+        for (size_t i = 0; i < normStartDim; ++i) {
+            expectedRstdShape.AppendDim(xShape.GetDim(i));
+        }
+        for (size_t i = normStartDim; i < xDimNum; ++i) {
+            expectedGammaShape.AppendDim(xShape.GetDim(i));
+            expectedRstdShape.AppendDim(1);
+        }
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.gamma, expectedGammaShape, return false);
+        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputTensor.rstdOut, expectedRstdShape, return false);
+        return true;
+    }
+
+    op::Shape expectedGammaShape({1, xShape.GetDim(xDimNum - 1)});
+    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputTensor.gamma, expectedGammaShape, return false);
+    return true;
+}
+
 static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t mode)
 {
     OP_CHECK_MAX_DIM(inputTensor.x1, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -154,10 +213,21 @@ static bool CheckShapeDim(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTe
     if (mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
         OP_CHECK_MAX_DIM(inputTensor.gamma, DIM_TWO, return false);
     }
+    CHECK_RET(CheckGammaAndRstdShape(inputTensor, outputTensor, mode), false);
     return true;
 }
 
-static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t& mode)
+static bool CheckAttr(double epsilon)
+{
+    OP_CHECK(
+        epsilon >= 0.0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The epsilon value must be greater than or equal to 0, but got %lf.", epsilon),
+        return false);
+    return true;
+}
+
+static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOutputTensor& outputTensor, int64_t& mode,
+                               double epsilon)
 {
     if (outputTensor.xOut != nullptr && outputTensor.rstdOut == nullptr) {
         mode = AddRmsNormACLNN::PRE_RMS_NORM_MODE; // 2个输出，prermsnorm
@@ -172,6 +242,12 @@ static aclnnStatus CheckParams(AddRmsNormInputTensor& inputTensor, AddRmsNormOut
 
     // 3. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDim(inputTensor, outputTensor, mode), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查属性值是否合法
+    CHECK_RET(CheckAttr(epsilon), ACLNN_ERR_PARAM_INVALID);
+
+    // 5. 检查输入/输出的数据格式是否合法
+    CHECK_RET(CheckFormatValid(inputTensor, outputTensor, mode), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -213,6 +289,7 @@ aclnnStatus aclnnAddRmsNormGetWorkspaceSize(const aclTensor* x1, const aclTensor
                                             double epsilon, aclTensor* yOut, aclTensor* rstdOut, aclTensor* xOut,
                                             uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnAddRmsNormGetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNorm, DFX_IN(x1, x2, gamma, epsilon), DFX_OUT(yOut, rstdOut, xOut));
 
@@ -225,7 +302,7 @@ aclnnStatus aclnnAddRmsNormGetWorkspaceSize(const aclTensor* x1, const aclTensor
     AddRmsNormACLNN::AddRmsNormOutputTensor outputTensor = {yOut, rstdOut, xOut};
 
     int64_t mode = AddRmsNormACLNN::ADD_RMS_NORM_MODE; // 0为addrmsnorm，1为preRmsNorm, 2为postRmsNorm
-    auto ret = CheckParams(inputTensorOri, outputTensor, mode);
+    auto ret = CheckParams(inputTensorOri, outputTensor, mode, epsilon);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 支持空tensor
