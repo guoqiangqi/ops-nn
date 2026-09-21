@@ -376,13 +376,13 @@ private:
     uint32_t dataPerBlock, alignedWi, classAlignedWi;
     uint32_t vecScalarOnly = 0;
     uint32_t useScalarAcc = 0;
-    LocalTensor<float> scalarComp;   // FP32 补偿数组
+    LocalTensor<float> scalarComp; // FP32 补偿数组
     uint32_t blockDim;
 
     TPipe pipe;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
-    TBuf<QuePosition::VECCALC> tmpBufRowComp;   // FP32 补偿缓冲
+    TBuf<QuePosition::VECCALC> tmpBufRowComp; // FP32 补偿缓冲
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufGradRow;
     TBuf<QuePosition::VECCALC> tmpBufOutH;
