@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-| Atlas A2 训练系列产品/Atlas 800I A2 推理产品 | √ |
+| Atlas A2系列产品 | √ |
 
 ## 功能说明
 
@@ -40,7 +40,7 @@ $$
       <td>待进行 LogsigmoidV2 计算的输入张量。</td>
       <td>FLOAT、FLOAT16</td>
       <td>ND</td>
-    </tr>  
+    </tr>
     <tr>
       <td>z</td>
       <td>输出</td>
