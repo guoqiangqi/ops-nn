@@ -33,15 +33,16 @@ __aicore__ inline void TqbmmFixpipeQuantTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM
     using BTypeTuple = AscendC::Std::tuple<BType, X2ScaleType>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueEmpty;
 
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
                                                                                 bLayout, AType>;
 
-    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleFixpipeQuant<
-        FULL_LOAD_MODE, false, Blaze::Gemm::KernelMmadMultiBlockTQBMMFixpipeQuant, NON_CONTIGUOUS_TYPE>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleFixpipeQuant<FULL_LOAD_MODE, false,
+                                                                    Blaze::Gemm::KernelMmadMultiBlockTQBMMFixpipeQuant,
+                                                                    __gm__ int32_t*, NON_CONTIGUOUS_TYPE>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BTypeTuple, bLayout, OutType,
-                                                    cLayout, float, AscendC::Te::NDExtLayoutPtn>;
+                                                    cLayout, float, asc::te::nd_ext_layout_ptn>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
@@ -60,30 +61,10 @@ __aicore__ inline void TqbmmFixpipeQuantTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM
                       tilingData.matMulTilingData.mTailCnt, tilingData.matMulTilingData.nTailCnt,
                       tilingData.matMulTilingData.mBaseTailSplitCnt, tilingData.matMulTilingData.nBaseTailSplitCnt,
                       tilingData.matMulTilingData.mTailMain, tilingData.matMulTilingData.nTailMain},
-                     {tilingData.aBatchDim0,
-                      tilingData.aBatchDim1,
-                      tilingData.aBatchDim2,
-                      tilingData.aBatchDim3,
-                      tilingData.bBatchDim0,
-                      tilingData.bBatchDim1,
-                      tilingData.bBatchDim2,
-                      tilingData.bBatchDim3,
-                      tilingData.cBatchDim0,
-                      tilingData.cBatchDim1,
-                      tilingData.cBatchDim2,
-                      tilingData.cBatchDim3,
-                      0,
-                      x1QuantMode,
-                      x2QuantMode,
-                      kAL1Elems,
-                      kBL1Elems,
-                      tilingData.l1BufferNum,
-                      static_cast<uint32_t>(tCubeTiling.baseM),
-                      static_cast<uint32_t>(tCubeTiling.baseN),
-                      static_cast<uint32_t>(tCubeTiling.baseK),
-                      static_cast<uint32_t>(tCubeTiling.isBias),
-                      static_cast<uint32_t>(tCubeTiling.dbL0C),
-                      1}};
+                     {x1QuantMode, x2QuantMode, kAL1Elems, kBL1Elems, tilingData.l1BufferNum,
+                      static_cast<uint32_t>(tCubeTiling.baseM), static_cast<uint32_t>(tCubeTiling.baseN),
+                      static_cast<uint32_t>(tCubeTiling.baseK), static_cast<uint32_t>(tCubeTiling.isBias),
+                      static_cast<uint32_t>(tCubeTiling.dbL0C), 1}};
     MatmulKernel mm;
     mm(params);
 }
