@@ -11,6 +11,7 @@
 #include "swiglu_quant_example_utils.h"
 #include "aclnnop/aclnn_swiglu_group_quant_v2.h"
 
+using SwigluExample::CheckHardwareSupport;
 using SwigluExample::Numel;
 
 int main()
@@ -20,6 +21,10 @@ int main()
         SwigluExample::Session session(status);
         try {
             session.Init(0);
+            if (!CheckHardwareSupport("SwigluGroupQuantV2")) {
+                std::cout << "\n=== Test SKIPPED (hardware not supported) ===" << std::endl;
+                return ACL_SUCCESS;
+            }
             const std::vector<int64_t> xShape{64, 128};
             const std::vector<int64_t> yShape{64, 64};
             const std::vector<int64_t> scaleShape{64, 1, 2};
