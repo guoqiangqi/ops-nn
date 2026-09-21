@@ -154,8 +154,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetClampLimitAttr(const gert::RuntimeAtt
     auto clampLimitAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
     if (clampLimitAttr != nullptr) {
         OP_CHECK_IF(quantMode_ == MX_QUANT_V2 && !std::isfinite(*clampLimitAttr),
-                    OP_LOGE(context_->GetNodeName(),
-                            "attr clamp_limit should be finite when quant_mode is 5, got %f.", *clampLimitAttr),
+                    OP_LOGE(context_->GetNodeName(), "attr clamp_limit should be finite when quant_mode is 5, got %f.",
+                            *clampLimitAttr),
                     return ge::GRAPH_FAILED);
         // DEFAULT_CLAMP_LIMIT means user did not pass clamp_limit.
         if (std::fabs(*clampLimitAttr - DEFAULT_CLAMP_LIMIT) > FLOAT_COMPARE_EPSILON) {
@@ -187,11 +187,11 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 
     auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     quantMode_ = quantModeAttr == nullptr ? BLOCK_QUANT : *quantModeAttr;
-    OP_CHECK_IF((quantMode_ != BLOCK_QUANT && quantMode_ != MX_QUANT && quantMode_ != MX_QUANT_V2),
-                OP_LOGE(context_->GetNodeName(),
-                        "attr quant_mode only supports 0(block_quant), 1(mx_quant) or 5(mx_quant_v2), got %ld.",
-                        quantMode_),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (quantMode_ != BLOCK_QUANT && quantMode_ != MX_QUANT && quantMode_ != MX_QUANT_V2),
+        OP_LOGE(context_->GetNodeName(),
+                "attr quant_mode only supports 0(block_quant), 1(mx_quant) or 5(mx_quant_v2), got %ld.", quantMode_),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (isMxFp4Quant_ && quantMode_ != MX_QUANT),
         OP_LOGE(context_->GetNodeName(),
@@ -214,8 +214,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
         roundScale_ = (*roundScaleAttr) ? 1 : 0;
     }
     OP_CHECK_IF((isMxQuant && roundScale_ != 1),
-                OP_LOGE(context_->GetNodeName(), "attr round_scale should be true when quant_mode is %ld.",
-                        quantMode_),
+                OP_LOGE(context_->GetNodeName(), "attr round_scale should be true when quant_mode is %ld.", quantMode_),
                 return ge::GRAPH_FAILED);
 
     auto outputOriginAttr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OUTPUT_ORIGIN);
@@ -253,11 +252,11 @@ ge::graphStatus SwigluGroupQuantTiling::CheckWeightInfo()
     auto weightDesc = context_->GetOptionalInputDesc(INPUT_INDEX_WEIGHT);
     if (weightDesc != nullptr) {
         auto weightDtype = weightDesc->GetDataType();
-        OP_CHECK_IF((weightDtype != ge::DT_FLOAT16 && weightDtype != ge::DT_BF16 && weightDtype != ge::DT_FLOAT),
-                    OP_LOGE(context_->GetNodeName(),
-                            "input weight dtype should be FLOAT16, BFLOAT16 or FLOAT32, got %s.",
-                            ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (weightDtype != ge::DT_FLOAT16 && weightDtype != ge::DT_BF16 && weightDtype != ge::DT_FLOAT),
+            OP_LOGE(context_->GetNodeName(), "input weight dtype should be FLOAT16, BFLOAT16 or FLOAT32, got %s.",
+                    ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str()),
+            return ge::GRAPH_FAILED);
         auto weightShape = context_->GetOptionalInputShape(INPUT_INDEX_WEIGHT);
         if (weightShape != nullptr) {
             auto weightStorageShape = weightShape->GetStorageShape();
@@ -405,8 +404,7 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
                             "output y_scale last two dims should be [%ld, %ld] when "
                             "quant_mode is %ld, got [%ld, %ld].",
                             expectedMxTailDim, MX_SCALE_ALIGN_FACTOR, quantMode_,
-                            yScaleStorageShape.GetDim(xDimNum - 1),
-                            yScaleStorageShape.GetDim(xDimNum)),
+                            yScaleStorageShape.GetDim(xDimNum - 1), yScaleStorageShape.GetDim(xDimNum)),
                     return ge::GRAPH_FAILED);
     } else {
         // [..., ceil((D/2)/128)]
@@ -487,8 +485,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF((quantMode_ == MX_QUANT_V2 && xDimNum != MIN_X_DIM_NUM),
-                OP_LOGE(context_->GetNodeName(),
-                        "input x dim num should be %zu when quant_mode is 5, got %zu.", MIN_X_DIM_NUM, xDimNum),
+                OP_LOGE(context_->GetNodeName(), "input x dim num should be %zu when quant_mode is 5, got %zu.",
+                        MIN_X_DIM_NUM, xDimNum),
                 return ge::GRAPH_FAILED);
     bs_ = 1;
     for (size_t i = 0; i < xDimNum - 1; i++) {
@@ -541,9 +539,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
     if (quantMode_ == MX_QUANT) {
         OP_CHECK_IF(
             (xDimNum > MAX_DIM_NUM - 1),
-            OP_LOGE(context_->GetNodeName(),
-                    "input x dim num should be in [%zu, %zu] when quant_mode is %ld, got %zu.", MIN_X_DIM_NUM,
-                    MAX_DIM_NUM - 1, quantMode_, xDimNum),
+            OP_LOGE(context_->GetNodeName(), "input x dim num should be in [%zu, %zu] when quant_mode is %ld, got %zu.",
+                    MIN_X_DIM_NUM, MAX_DIM_NUM - 1, quantMode_, xDimNum),
             return ge::GRAPH_FAILED);
     }
 
@@ -740,20 +737,20 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantV2OpTiling()
     const auto geometry = SwigluGroupQuantMxTiling::MakeGeometry(splitD_, static_cast<int64_t>(coreNum_));
     usedCoreNums_ = geometry.usedCoreNum;
 
-    constexpr int64_t inputBytes = 2 * 2 * SwigluGroupQuantMxTiling::TILE_ROWS *
-                                   SwigluGroupQuantMxTiling::TILE_COLS * B16_BYTES;
-    constexpr int64_t activationBytes = SwigluGroupQuantMxTiling::TILE_ROWS *
-                                        SwigluGroupQuantMxTiling::TILE_COLS * B16_BYTES;
+    constexpr int64_t inputBytes = 2 * 2 * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
+                                   B16_BYTES;
+    constexpr int64_t activationBytes = SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
+                                        B16_BYTES;
     const int64_t outputDepth = hasWeight_ || outputOrigin_ != 0 ? 1 : 2;
-    const int64_t yBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS *
-                           SwigluGroupQuantMxTiling::TILE_COLS * FP8_BYTES;
+    const int64_t yBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
+                           FP8_BYTES;
     const int64_t scaleBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
     constexpr int64_t reciprocalBytes = SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
     constexpr int64_t scratchBytes = SwigluGroupQuantMxTiling::TILE_COLS * 2 * B16_BYTES;
     const int64_t weightBytes = hasWeight_ ? SwigluGroupQuantMxTiling::TILE_ROWS * B32_BYTES : 0;
     const int64_t originBytes = outputOrigin_ != 0 ? activationBytes : 0;
-    const int64_t plannedBytes = inputBytes + activationBytes + yBytes + scaleBytes + reciprocalBytes +
-                                 scratchBytes + weightBytes + originBytes;
+    const int64_t plannedBytes = inputBytes + activationBytes + yBytes + scaleBytes + reciprocalBytes + scratchBytes +
+                                 weightBytes + originBytes;
     OP_CHECK_IF(plannedBytes > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(),
                         "quant_mode=5 planned UB bytes should not exceed available UB size, got %ld, %lu.",

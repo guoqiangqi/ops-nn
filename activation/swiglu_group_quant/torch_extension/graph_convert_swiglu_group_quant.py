@@ -49,7 +49,9 @@ def _resolve_dst_type(dst_type, quant_mode):
         DYNAMIC_HIFP8_QUANT_MODE,
         MX_QUANT_V2_MODE,
     ):
-        raise RuntimeError(f"quant_mode should be 0, 1, 2, 3 or 5, but got {quant_mode}")
+        raise RuntimeError(
+            f"quant_mode should be 0, 1, 2, 3 or 5, but got {quant_mode}"
+        )
     if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE):
         return DataType.DT_HIFLOAT8
 
@@ -121,7 +123,10 @@ if _TORCHAIR_AVAILABLE:
         bias: float = 0.0,
         meta_outputs: TensorSpec = None,
     ):
-        has_low_precision_weight = weight is not None and weight.dtype in (DataType.DT_FLOAT16, DataType.DT_BF16)
+        has_low_precision_weight = weight is not None and weight.dtype in (
+            DataType.DT_FLOAT16,
+            DataType.DT_BF16,
+        )
         quant_mode = BLOCK_FP8_QUANT_MODE if quant_mode is None else quant_mode
         use_v2 = quant_mode == MX_QUANT_V2_MODE
         if use_v2 and x.rank != 2:
@@ -133,7 +138,10 @@ if _TORCHAIR_AVAILABLE:
                 "alpha/bias only support quant_mode=5, got " + str(quant_mode)
             )
         if not use_v2 and has_low_precision_weight:
-            raise RuntimeError("float16/bfloat16 weight only supports quant_mode=5, got " + str(quant_mode))
+            raise RuntimeError(
+                "float16/bfloat16 weight only supports quant_mode=5, got "
+                + str(quant_mode)
+            )
         y_dtype = _resolve_dst_type(dst_type, quant_mode)
 
         inputs = {"x": x}

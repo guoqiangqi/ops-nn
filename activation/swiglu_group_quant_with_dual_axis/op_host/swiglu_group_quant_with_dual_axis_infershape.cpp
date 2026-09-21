@@ -93,16 +93,14 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     }
 
     const int64_t rank = static_cast<int64_t>(xShape->GetDimNum());
-    OP_CHECK_IF(rank != 2,
-                OP_LOGE(context->GetNodeName(), "input x dim num should be 2, got %ld.", rank),
+    OP_CHECK_IF(rank != 2, OP_LOGE(context->GetNodeName(), "input x dim num should be 2, got %ld.", rank),
                 return ge::GRAPH_FAILED);
 
     const gert::Shape* weightShape = context->GetOptionalInputShape(v2::WEIGHT);
     if (weightShape != nullptr) {
         const size_t weightRank = weightShape->GetDimNum();
         OP_CHECK_IF(weightRank < 1 || weightRank > 8,
-                    OP_LOGE(context->GetNodeName(), "input weight dim num should be in [1, 8], got %zu.",
-                            weightRank),
+                    OP_LOGE(context->GetNodeName(), "input weight dim num should be in [1, 8], got %zu.", weightRank),
                     return ge::GRAPH_FAILED);
     }
 
@@ -118,11 +116,11 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
                     OP_LOGE(context->GetNodeName(), "input x dim[%ld] should be greater than 0, got %ld.", i, extent),
                     return ge::GRAPH_FAILED);
         int64_t next = 0;
-        OP_CHECK_IF(!CheckedMul(t, extent, next),
-                    OP_LOGE(context->GetNodeName(),
-                            "input x shape exceeds int64 range, got dim[%ld] %ld with accumulated product %ld.", i,
-                            extent, t),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !CheckedMul(t, extent, next),
+            OP_LOGE(context->GetNodeName(),
+                    "input x shape exceeds int64 range, got dim[%ld] %ld with accumulated product %ld.", i, extent, t),
+            return ge::GRAPH_FAILED);
         t = next;
     }
     const int64_t cut = xShape->GetDim(rank - 1);
@@ -133,25 +131,25 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
                 OP_LOGE(context->GetNodeName(), "input x last dim should be greater than 0, got %ld.", cut),
                 return ge::GRAPH_FAILED);
     const int64_t h = cut == v2::kUnknownDim ? v2::kUnknownDim : cut / 2;
-    OP_CHECK_IF(h != v2::kUnknownDim && h < 32,
-                OP_LOGE(context->GetNodeName(), "input x last dim should be greater than or equal to 64, got %ld.",
-                        cut),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        h != v2::kUnknownDim && h < 32,
+        OP_LOGE(context->GetNodeName(), "input x last dim should be greater than or equal to 64, got %ld.", cut),
+        return ge::GRAPH_FAILED);
 
     const gert::Shape* groupShape = context->GetOptionalInputShape(v2::GROUP_INDEX);
     int64_t groups = 1;
     const int64_t rows = unknownT ? v2::kUnknownDim : t;
     bool hasGroup = false;
     if (groupShape != nullptr) {
-        OP_CHECK_IF(groupShape->GetDimNum() != 1,
-                    OP_LOGE(context->GetNodeName(), "input group_index dim num should be 1, got %zu.",
-                            groupShape->GetDimNum()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            groupShape->GetDimNum() != 1,
+            OP_LOGE(context->GetNodeName(), "input group_index dim num should be 1, got %zu.", groupShape->GetDimNum()),
+            return ge::GRAPH_FAILED);
         groups = groupShape->GetDim(0);
-        OP_CHECK_IF(groups == 0 || groups < v2::kUnknownDim,
-                    OP_LOGE(context->GetNodeName(), "input group_index element num should be greater than 0, got %ld.",
-                            groups),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            groups == 0 || groups < v2::kUnknownDim,
+            OP_LOGE(context->GetNodeName(), "input group_index element num should be greater than 0, got %ld.", groups),
+            return ge::GRAPH_FAILED);
         hasGroup = true;
     }
 
@@ -178,8 +176,7 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     SetScale1Shape(*scale1, rows, h);
     SetYShape(*y2, rows, h);
     scale2->SetDimNum(0);
-    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim :
-                      (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
+    scale2->AppendDim(rows < 0 || groups < 0 ? v2::kUnknownDim : (hasGroup ? rows / 64 + groups : (rows + 63) / 64));
     scale2->AppendDim(h);
     scale2->AppendDim(v2::kScalePair);
     if (outputOrigin) {
@@ -196,11 +193,11 @@ ge::graphStatus InferDtype4SwigluGroupQuantWithDualAxis(gert::InferDataTypeConte
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* dstTypeAttr = attrs->GetAttrPointer<int64_t>(v2::DST_TYPE);
     const int64_t dstTypeValue = dstTypeAttr == nullptr ? v2::kDstTypeE4M3Fn : *dstTypeAttr;
-    OP_CHECK_IF(dstTypeValue != v2::kDstTypeE4M3Fn && dstTypeValue != v2::kDstTypeE5M2,
-                OP_LOGE(context->GetNodeName(),
-                        "attr dst_type only supports %ld(FLOAT8_E5M2) or %ld(FLOAT8_E4M3FN), got %ld.",
-                        v2::kDstTypeE5M2, v2::kDstTypeE4M3Fn, dstTypeValue),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dstTypeValue != v2::kDstTypeE4M3Fn && dstTypeValue != v2::kDstTypeE5M2,
+        OP_LOGE(context->GetNodeName(), "attr dst_type only supports %ld(FLOAT8_E5M2) or %ld(FLOAT8_E4M3FN), got %ld.",
+                v2::kDstTypeE5M2, v2::kDstTypeE4M3Fn, dstTypeValue),
+        return ge::GRAPH_FAILED);
     const auto dstType = dstTypeValue == v2::kDstTypeE5M2 ? ge::DT_FLOAT8_E5M2 : ge::DT_FLOAT8_E4M3FN;
     context->SetOutputDataType(v2::Y1, dstType);
     context->SetOutputDataType(v2::MX_SCALE1, ge::DT_FLOAT8_E8M0);

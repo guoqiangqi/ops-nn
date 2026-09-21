@@ -26,7 +26,9 @@ def load_ops():
     if not torch.npu.is_available():
         pytest.skip("Ascend NPU is required")
     torch.npu.set_device(DEVICE)
-    importlib.import_module(os.environ.get("SWIGLU_TORCH_PACKAGE", "cann_ops_nn_custom"))
+    importlib.import_module(
+        os.environ.get("SWIGLU_TORCH_PACKAGE", "cann_ops_nn_custom")
+    )
 
 
 def clipped_swiglu(x, alpha=1.702, limit=7.0, bias=1.0):
@@ -51,8 +53,8 @@ def assert_grouped_scale_equal(actual, expected, ends):
     for group_end in ends:
         block_count = math.ceil((group_end - group_begin) / 32)
         pair_count = math.ceil(block_count / 2)
-        actual_group = actual_bytes[pair_offset:pair_offset + pair_count]
-        expected_group = expected_bytes[pair_offset:pair_offset + pair_count]
+        actual_group = actual_bytes[pair_offset : pair_offset + pair_count]
+        expected_group = expected_bytes[pair_offset : pair_offset + pair_count]
         assert torch.equal(actual_group[..., 0], expected_group[..., 0])
         if block_count % 2 == 0:
             assert torch.equal(actual_group[..., 1], expected_group[..., 1])
@@ -63,34 +65,58 @@ def assert_grouped_scale_equal(actual, expected, ends):
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
-@pytest.mark.parametrize("weight_dtype", [None, torch.float16, torch.bfloat16, torch.float32])
+@pytest.mark.parametrize(
+    "weight_dtype", [None, torch.float16, torch.bfloat16, torch.float32]
+)
 @pytest.mark.parametrize("rows,h,ends", [(65, 96, [17, 33, 65])])
 def test_grouped_matches_small_operator_golden(dtype, weight_dtype, rows, h, ends):
     generator = torch.Generator().manual_seed(20260920 + rows + h)
-    x = (torch.randn((rows, h * 2), generator=generator) * 3).to(dtype).to(f"npu:{DEVICE}")
+    x = (
+        (torch.randn((rows, h * 2), generator=generator) * 3)
+        .to(dtype)
+        .to(f"npu:{DEVICE}")
+    )
     group_index = torch.tensor(ends, dtype=torch.int64, device=f"npu:{DEVICE}")
     weight = None
     origin = clipped_swiglu(x)
     if weight_dtype is not None:
         weight = torch.linspace(0.1, 1.1, rows).to(weight_dtype).to(f"npu:{DEVICE}")
     actual = torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(
-        x, weight=weight, group_index=group_index, dst_type=292, quant_mode=1,
-        clamp_limit=7.0, output_origin=True, alpha=1.702, bias=1.0)
+        x,
+        weight=weight,
+        group_index=group_index,
+        dst_type=292,
+        quant_mode=1,
+        clamp_limit=7.0,
+        output_origin=True,
+        alpha=1.702,
+        bias=1.0,
+    )
 
     torch.testing.assert_close(actual[4].float(), origin.float(), rtol=1e-2, atol=1e-2)
     quant_input = actual[4]
     if weight is not None:
         quant_input = (actual[4].float() * weight.float().reshape(rows, 1)).to(x.dtype)
     expected_y1, expected_scale1 = torch_npu.npu_dynamic_mx_quant(
-        quant_input, dst_type=torch.float8_e4m3fn, scale_alg=1)
+        quant_input, dst_type=torch.float8_e4m3fn, scale_alg=1
+    )
     expected_y2, expected_scale2 = torch_npu.npu_grouped_dynamic_mx_quant(
-        quant_input, group_index, round_mode="rint", dst_type=torch.float8_e4m3fn,
-        blocksize=32, scale_alg=1)
+        quant_input,
+        group_index,
+        round_mode="rint",
+        dst_type=torch.float8_e4m3fn,
+        blocksize=32,
+        scale_alg=1,
+    )
 
     expected = (expected_y1, expected_scale1, expected_y2, expected_scale2)
     for actual_tensor, expected_tensor in zip(actual[:4], expected):
         assert actual_tensor.shape == expected_tensor.shape
-    assert torch.equal(actual[0].view(torch.uint8).cpu(), expected_y1.view(torch.uint8).cpu())
+    assert torch.equal(
+        actual[0].view(torch.uint8).cpu(), expected_y1.view(torch.uint8).cpu()
+    )
     assert_scale1_equal(actual[1], expected_scale1, rows, h)
-    assert torch.equal(actual[2].view(torch.uint8).cpu(), expected_y2.view(torch.uint8).cpu())
+    assert torch.equal(
+        actual[2].view(torch.uint8).cpu(), expected_y2.view(torch.uint8).cpu()
+    )
     assert_grouped_scale_equal(actual[3], expected_scale2, ends)

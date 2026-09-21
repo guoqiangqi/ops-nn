@@ -94,7 +94,7 @@ bool ShapeIs(const gert::Shape& shape, std::initializer_list<int64_t> dims)
 } // namespace
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetPlatformInfoCommon(gert::TilingContext* context,
-                                                                         uint64_t& coreNum, uint64_t& ubSize)
+                                                                          uint64_t& coreNum, uint64_t& ubSize)
 {
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
@@ -110,11 +110,11 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetPlatformInfoCommon(gert::
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         ubSize = ubSizePlatForm;
     }
-    OP_CHECK_IF((coreNum == 0 || ubSize == 0),
-                OP_LOGE(context->GetNodeName(),
-                        "platform coreNum and ubSize should be greater than 0, got coreNum %lu, ubSize %lu.", coreNum,
-                        ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (coreNum == 0 || ubSize == 0),
+        OP_LOGE(context->GetNodeName(),
+                "platform coreNum and ubSize should be greater than 0, got coreNum %lu, ubSize %lu.", coreNum, ubSize),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -152,8 +152,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetClampLimitAttr(const gert
     auto clampLimitAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
     clampLimit_ = clampLimitAttr == nullptr ? DEFAULT_CLAMP_LIMIT : *clampLimitAttr;
     OP_CHECK_IF((!std::isfinite(clampLimit_) || (clampLimit_ != DEFAULT_CLAMP_LIMIT && clampLimit_ <= 0.0)),
-                OP_LOGE(context_->GetNodeName(),
-                        "attr clamp_limit should be %f or greater than 0, got %f.", DEFAULT_CLAMP_LIMIT, clampLimit_),
+                OP_LOGE(context_->GetNodeName(), "attr clamp_limit should be %f or greater than 0, got %f.",
+                        DEFAULT_CLAMP_LIMIT, clampLimit_),
                 return ge::GRAPH_FAILED);
     if (clampLimit_ != DEFAULT_CLAMP_LIMIT) {
         hasClampLimit_ = 1;
@@ -206,11 +206,11 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckWeightInfo()
     auto weightDesc = context_->GetOptionalInputDesc(INPUT_INDEX_WEIGHT);
     if (weightDesc != nullptr) {
         weightDtype_ = weightDesc->GetDataType();
-        OP_CHECK_IF((weightDtype_ != ge::DT_FLOAT16 && weightDtype_ != ge::DT_BF16 && weightDtype_ != ge::DT_FLOAT),
-                    OP_LOGE(context_->GetNodeName(),
-                            "input weight dtype should be FLOAT16, BFLOAT16 or FLOAT32, got %s.",
-                            ge::TypeUtils::DataTypeToSerialString(weightDtype_).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (weightDtype_ != ge::DT_FLOAT16 && weightDtype_ != ge::DT_BF16 && weightDtype_ != ge::DT_FLOAT),
+            OP_LOGE(context_->GetNodeName(), "input weight dtype should be FLOAT16, BFLOAT16 or FLOAT32, got %s.",
+                    ge::TypeUtils::DataTypeToSerialString(weightDtype_).c_str()),
+            return ge::GRAPH_FAILED);
         auto weightShape = context_->GetOptionalInputShape(INPUT_INDEX_WEIGHT);
         OP_CHECK_NULL_WITH_CONTEXT(context_, weightShape);
         const auto weightStorageShape = weightShape->GetStorageShape();
@@ -248,17 +248,17 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckGroupIndexInfo()
                             groupIndexStorageShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
         g_ = groupIndexStorageShape.GetDim(0);
-        OP_CHECK_IF((g_ <= 0),
-                    OP_LOGE(context_->GetNodeName(),
-                            "input group_index element num should be greater than 0, got %ld.", g_),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (g_ <= 0),
+            OP_LOGE(context_->GetNodeName(), "input group_index element num should be greater than 0, got %ld.", g_),
+            return ge::GRAPH_FAILED);
         hasGroupIndex_ = true;
     }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType xDtype,
-                                                                   const gert::Shape& xStorageShape)
+                                                                    const gert::Shape& xStorageShape)
 {
     (void)xStorageShape;
     const ge::DataType expectedScale = ge::DT_FLOAT8_E8M0;
@@ -287,8 +287,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                         ge::TypeUtils::DataTypeToSerialString(scale2Desc->GetDataType()).c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((originDesc->GetDataType() != xDtype),
-                OP_LOGE(context_->GetNodeName(),
-                        "output y_origin dtype should be same as input x %s, got %s.",
+                OP_LOGE(context_->GetNodeName(), "output y_origin dtype should be same as input x %s, got %s.",
                         ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
                         ge::TypeUtils::DataTypeToSerialString(originDesc->GetDataType()).c_str()),
                 return ge::GRAPH_FAILED);
@@ -309,18 +308,18 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
         auto expectedS2 = expectedY;
         expectedS2.SetDim(rank - 2, (batchRows_ + 63) / 64);
         expectedS2.AppendDim(MX_SCALE_PAIR);
-        OP_CHECK_IF((y1 != expectedY || y2 != expectedY || s1 != expectedS1 || s2 != expectedS2 ||
-                     (outputOrigin_ != 0 ? origin != expectedY : !ShapeIs(origin, {0}))),
-                    OP_LOGE(context_->GetNodeName(),
-                            "non-group output shapes should preserve batch dimensions: expected y %s, scale1 %s, "
-                            "scale2 %s, origin %s; got y1 %s, y2 %s, scale1 %s, scale2 %s, origin %s.",
-                            Ops::Base::ToString(expectedY).c_str(), Ops::Base::ToString(expectedS1).c_str(),
-                            Ops::Base::ToString(expectedS2).c_str(),
-                            outputOrigin_ != 0 ? Ops::Base::ToString(expectedY).c_str() : "[0]",
-                            Ops::Base::ToString(y1).c_str(), Ops::Base::ToString(y2).c_str(),
-                            Ops::Base::ToString(s1).c_str(), Ops::Base::ToString(s2).c_str(),
-                            Ops::Base::ToString(origin).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (y1 != expectedY || y2 != expectedY || s1 != expectedS1 || s2 != expectedS2 ||
+             (outputOrigin_ != 0 ? origin != expectedY : !ShapeIs(origin, {0}))),
+            OP_LOGE(context_->GetNodeName(),
+                    "non-group output shapes should preserve batch dimensions: expected y %s, scale1 %s, "
+                    "scale2 %s, origin %s; got y1 %s, y2 %s, scale1 %s, scale2 %s, origin %s.",
+                    Ops::Base::ToString(expectedY).c_str(), Ops::Base::ToString(expectedS1).c_str(),
+                    Ops::Base::ToString(expectedS2).c_str(),
+                    outputOrigin_ != 0 ? Ops::Base::ToString(expectedY).c_str() : "[0]",
+                    Ops::Base::ToString(y1).c_str(), Ops::Base::ToString(y2).c_str(), Ops::Base::ToString(s1).c_str(),
+                    Ops::Base::ToString(s2).c_str(), Ops::Base::ToString(origin).c_str()),
+            return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -342,8 +341,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                 OP_LOGE(context_->GetNodeName(), "output mx_scale2 shape should be [%ld, %ld, %ld], got %s.",
                         scale2Rows, splitD_, MX_SCALE_PAIR, Ops::Base::ToString(s2).c_str()),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((!ShapeIs(origin, outputOrigin_ != 0 ? std::initializer_list<int64_t>{bs_, splitD_}
-                                                     : std::initializer_list<int64_t>{0})),
+    OP_CHECK_IF((!ShapeIs(origin, outputOrigin_ != 0 ? std::initializer_list<int64_t>{bs_, splitD_} :
+                                                       std::initializer_list<int64_t>{0})),
                 OP_LOGE(context_->GetNodeName(),
                         "output y_origin shape should be [%ld, %ld] when output_origin is true and [0] otherwise, got "
                         "%s.",
@@ -388,8 +387,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::GetShapeAttrsInfoInner()
 
     batchRows_ = xStorageShape.GetDim(xDimNum - 2);
     d_ = xStorageShape.GetDim(xDimNum - 1);
-    OP_CHECK_IF((d_ <= 0),
-                OP_LOGE(context_->GetNodeName(), "input x last dim should be greater than 0, got %ld.", d_),
+    OP_CHECK_IF((d_ <= 0), OP_LOGE(context_->GetNodeName(), "input x last dim should be greater than 0, got %ld.", d_),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((d_ % 64 != 0),
                 OP_LOGE(context_->GetNodeName(), "input x last dim should be divisible by 64, got %ld.", d_),
@@ -457,7 +455,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     const int64_t inputBytes = doubleBuffer * tileElements * b16Bytes * 2;
     const int64_t activationBytes = tileElements * b16Bytes;
     const bool shareOrigin = batchRows_ == bs_ &&
-        SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
+                             SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
     const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : doubleBuffer;
     const int64_t y1Bytes = outputDepth * tileElements * fp8Bytes;
     const int64_t y2Bytes = outputDepth * tileElements * fp8Bytes;
@@ -467,8 +465,8 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     const int64_t reciprocal2Bytes = dFactor_ * 2 * b16Bytes;
     const int64_t weightBytes = hasWeight_ ? rowFactor_ * static_cast<int64_t>(sizeof(float)) : 0;
     const int64_t originBytes = outputOrigin_ != 0 && !shareOrigin ? activationBytes : 0;
-    plannedUbBytes_ = inputBytes + activationBytes + y1Bytes + y2Bytes + scale1Bytes + scale2Bytes +
-                      reciprocal1Bytes + reciprocal2Bytes + weightBytes + originBytes + UB_GUARD_BYTES;
+    plannedUbBytes_ = inputBytes + activationBytes + y1Bytes + y2Bytes + scale1Bytes + scale2Bytes + reciprocal1Bytes +
+                      reciprocal2Bytes + weightBytes + originBytes + UB_GUARD_BYTES;
     OP_CHECK_IF(plannedUbBytes_ > static_cast<int64_t>(ubSize_),
                 OP_LOGE(context_->GetNodeName(), "planned UB bytes should not exceed available UB size, got %ld, %lu.",
                         plannedUbBytes_, ubSize_),
@@ -485,8 +483,10 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     flags |= outputOrigin_ != 0 ? V2_OUTPUT_ORIGIN : 0U;
     if (batchRows_ == bs_) {
         flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? (1U << 4) : 0U;
-        flags |= SwigluDualAxisPolicy::OwnWholeGroups(
-            splitD_, hasWeight_, outputOrigin_ != 0, hasGroupIndex_, g_, usedCoreNums_) ? (1U << 5) : 0U;
+        flags |= SwigluDualAxisPolicy::OwnWholeGroups(splitD_, hasWeight_, outputOrigin_ != 0, hasGroupIndex_, g_,
+                                                      usedCoreNums_) ?
+                     (1U << 5) :
+                     0U;
     }
 
     tilingData_.set_version(2);
@@ -503,8 +503,7 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     tilingData_.set_bias(bias_);
     tilingData_.set_clampLimit(static_cast<float>(clampLimit_));
     tilingData_.set_scale1RowBytes(2 * ((splitD_ + 63) / 64));
-    tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / 64 + g_ :
-                                  (bs_ / batchRows_) * ((batchRows_ + 63) / 64));
+    tilingData_.set_scale2PairRows(hasGroupIndex_ ? bs_ / 64 + g_ : (bs_ / batchRows_) * ((batchRows_ + 63) / 64));
     tilingData_.set_rowOfFormerBlock(rowOfFormerBlock_);
     tilingData_.set_rowOfTailBlock(rowOfTailBlock_);
     tilingData_.set_rowLoopOfFormerBlock(rowLoopOfFormerBlock_);
