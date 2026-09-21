@@ -9,13 +9,13 @@
  */
 
 /* !
- * \file batch_mat_mul_v3_iterbatch_basicapi.h
+ * \file batch_mat_mul_v3_iterbatch.h
  * \brief TensorAPI(Blaze) wrapper of the equal-batch IterBatch kernel, corresponding to the
  *        CMCT implementation in batch_mat_mul_v3_iterbatch_basicapi_cmct.h.
  */
 
-#ifndef BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_H
-#define BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_H
+#ifndef BATCH_MAT_MUL_V3_ITERBATCH_H
+#define BATCH_MAT_MUL_V3_ITERBATCH_H
 
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
@@ -53,8 +53,8 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
-    // ND_FIXPIPE_1_2(MIX)场景AIV侧ND epilogue搬出，ON_THE_FLY场景AIC直出GM
-    using BlockEpilogue = AscendC::Std::conditional_t<(L0C2OUT_MODEL == Blaze::Gemm::MatMulL0C2Out::ND_FIXPIPE_1_2),
+    // MIX(非ON_THE_FLY)场景AIV侧ND epilogue搬出，ON_THE_FLY场景AIC直出GM
+    using BlockEpilogue = AscendC::Std::conditional_t<(L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY),
                                                       Blaze::Gemm::Block::BlockEpilogueIterbatch<OutType, OutType>,
                                                       Blaze::Epilogue::Block::BlockEpilogueEmpty>;
 
@@ -78,7 +78,7 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
         {},                                                                 // epilogue params (set below for MIX mode)
         schParams};
 
-    if constexpr (L0C2OUT_MODEL == Blaze::Gemm::MatMulL0C2Out::ND_FIXPIPE_1_2) {
+    if constexpr (L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY) {
         params.epilogueParams = {cGM};
     }
 
@@ -88,4 +88,4 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
 
 } // namespace BatchMatMulV3Advanced
 
-#endif // BATCH_MAT_MUL_V3_ITERBATCH_BASICAPI_H
+#endif // BATCH_MAT_MUL_V3_ITERBATCH_H
