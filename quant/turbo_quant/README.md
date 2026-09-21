@@ -23,7 +23,23 @@ $$
 scale_i = norm_i = \sqrt{\sum_d latent_{i,d}^2 + 10^{-16}}
 $$
 
-然后使用 `norm_i` 归一化，并根据相邻 codebook 中心点的中点选择最近的 4bit 索引。相邻两个维度的索引打包到一个字节中，低 nibble 保存偶数维索引，高 nibble 保存奇数维索引。
+归一化后的元素为：
+
+$$
+u_{i,d} = latent_{i,d} / scale_i
+$$
+
+根据相邻 codebook 中心点的中点选择索引：
+
+$$
+nibble_{i,d} = \sum_{b=0}^{14} [u_{i,d} \ge (centroids_b + centroids_{b+1}) / 2]
+$$
+
+相邻两个维度的索引打包到一个字节中，低 nibble 保存偶数维索引，高 nibble 保存奇数维索引：
+
+$$
+y_{i,k} = nibble_{i,2k} \mathbin{|} (nibble_{i,2k+1} \ll 4)
+$$
 
 ## 参数说明
 
