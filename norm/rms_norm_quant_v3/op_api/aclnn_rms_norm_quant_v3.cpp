@@ -45,7 +45,7 @@ static constexpr int32_t IDX_1 = 1;
 static const std::initializer_list<op::DataType> IN_REGBASE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static const std::initializer_list<op::DataType> OUT_REGBASE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT8, op::DataType::DT_INT4, op::DataType::DT_INT32,
+    op::DataType::DT_INT8,          op::DataType::DT_INT4,        op::DataType::DT_INT32,
     op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_HIFLOAT8};
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, aclTensor* y,
@@ -120,8 +120,8 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const ac
 }
 
 static bool CheckRegbaseDtype(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
-                              const aclTensor* offset, const aclTensor* beta, const aclTensor* y,
-                              bool outputRstd, const aclTensor* rstd)
+                              const aclTensor* offset, const aclTensor* beta, const aclTensor* y, bool outputRstd,
+                              const aclTensor* rstd)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, IN_REGBASE_DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SAME(gamma, x, return false);
@@ -140,8 +140,7 @@ static bool CheckRegbaseDtype(const aclTensor* x, const aclTensor* gamma, const 
         }
     } else if (scale->GetDataType() == op::DataType::DT_FLOAT) {
         if (offset != nullptr) {
-            OP_CHECK(offset->GetDataType() == op::DataType::DT_FLOAT ||
-                         offset->GetDataType() == op::DataType::DT_INT32,
+            OP_CHECK(offset->GetDataType() == op::DataType::DT_FLOAT || offset->GetDataType() == op::DataType::DT_INT32,
                      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                              "When scale is float32, offset must be float32 or int32 for float16/bfloat16 x."),
                      return false);
@@ -149,11 +148,11 @@ static bool CheckRegbaseDtype(const aclTensor* x, const aclTensor* gamma, const 
     } else {
         OP_CHECK_DTYPE_NOT_SAME(scale, x, return false);
         if (offset != nullptr) {
-            OP_CHECK(offset->GetDataType() == scale->GetDataType() ||
-                         offset->GetDataType() == op::DataType::DT_INT8,
-                     OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                             "When scale has the same dtype as x, offset must have the same dtype as scale or be int8."),
-                     return false);
+            OP_CHECK(
+                offset->GetDataType() == scale->GetDataType() || offset->GetDataType() == op::DataType::DT_INT8,
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                        "When scale has the same dtype as x, offset must have the same dtype as scale or be int8."),
+                return false);
         }
     }
     return true;
@@ -171,16 +170,15 @@ static bool CheckRegbaseNormShape(const aclTensor* tensor, const char* tensorNam
         return false;
     }
     if ((dimNum == DIMS_TWO_NUMS && shape.GetDim(0) != 1) || shape.GetDim(dimNum - 1) != xLastDim) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of %s must be [%ld] or [1, %ld].",
-                tensorName, xLastDim, xLastDim);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of %s must be [%ld] or [1, %ld].", tensorName, xLastDim, xLastDim);
         return false;
     }
     return true;
 }
 
 static bool CheckRegbaseShape(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
-                              const aclTensor* offset, const aclTensor* beta, const aclTensor* y,
-                              bool outputRstd, const aclTensor* rstd)
+                              const aclTensor* offset, const aclTensor* beta, const aclTensor* y, bool outputRstd,
+                              const aclTensor* rstd)
 {
     // Minimum ranks and the scale rank have already been checked by CheckShapeValid.
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
@@ -188,8 +186,7 @@ static bool CheckRegbaseShape(const aclTensor* x, const aclTensor* gamma, const 
     const auto& xShape = x->GetViewShape();
     size_t lastAxis = xShape.GetDimNum() - 1;
     int64_t xLastDim = xShape.GetDim(lastAxis);
-    if (!CheckRegbaseNormShape(gamma, "gamma", xLastDim) ||
-        !CheckRegbaseNormShape(beta, "beta", xLastDim)) {
+    if (!CheckRegbaseNormShape(gamma, "gamma", xLastDim) || !CheckRegbaseNormShape(beta, "beta", xLastDim)) {
         return false;
     }
     int64_t scaleLength = scale->GetViewShape().GetDim(0);
@@ -219,7 +216,7 @@ static bool CheckRegbaseShape(const aclTensor* x, const aclTensor* gamma, const 
         const bool isScalarRstd = xShape.GetDimNum() == DIMS_ONE_NUMS && rstd->GetViewShape().IsScalar();
         OP_CHECK(isScalarRstd || rstd->GetViewShape() == expectedRstdShape,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of rstd must match x with its last dimension set to 1; "
-                                                 "a scalar rstd is also allowed for one-dimensional x."),
+                                                  "a scalar rstd is also allowed for one-dimensional x."),
                  return false);
     }
     return true;

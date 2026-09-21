@@ -30,8 +30,8 @@ protected:
 
     struct TensorCase {
         array<vector<int64_t>, 7> shapes = {{{2, 16}, {16}, {1}, {1}, {16}, {2, 16}, {2, 1}}};
-        array<aclDataType, 7> dtypes = {
-            ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16, ACL_INT8, ACL_FLOAT};
+        array<aclDataType, 7> dtypes = {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT,
+                                        ACL_FLOAT16, ACL_INT8,    ACL_FLOAT};
     };
 
     aclnnStatus RunTensorCase(const TensorCase& testCase, bool outputRstd = true)
@@ -296,8 +296,7 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_scalar_x_returns_param_invalid)
     auto yDesc = TensorDesc({1}, ACL_INT8, ACL_FORMAT_ND);
     auto rstdDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnRmsNormQuantV3,
-                        INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
+    auto ut = OP_API_UT(aclnnRmsNormQuantV3, INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
                         OUTPUT(yDesc, rstdDesc));
 
     uint64_t workspaceSize = 0;
@@ -313,8 +312,7 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_scalar_y_returns_param_invalid)
     auto yDesc = TensorDesc(std::vector<int64_t>{}, ACL_INT8, ACL_FORMAT_ND);
     auto rstdDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnRmsNormQuantV3,
-                        INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
+    auto ut = OP_API_UT(aclnnRmsNormQuantV3, INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
                         OUTPUT(yDesc, rstdDesc));
 
     uint64_t workspaceSize = 0;
@@ -436,8 +434,8 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_invalid_packed_output_shapes_return_
 TEST_F(l2_rms_norm_quant_v3_test, ascend950_invalid_tensor_dtypes_return_param_invalid)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    const array<aclDataType, 7> invalidDtypes = {
-        ACL_INT32, ACL_FLOAT, ACL_INT32, ACL_INT64, ACL_BF16, ACL_FLOAT, ACL_FLOAT16};
+    const array<aclDataType, 7> invalidDtypes = {ACL_INT32, ACL_FLOAT, ACL_INT32,  ACL_INT64,
+                                                 ACL_BF16,  ACL_FLOAT, ACL_FLOAT16};
     for (size_t tensorIndex = 0; tensorIndex < invalidDtypes.size(); ++tensorIndex) {
         SCOPED_TRACE("tensor index: " + to_string(tensorIndex));
         TensorCase testCase;
@@ -451,14 +449,9 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_invalid_quant_dtype_combinations_ret
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     // Each entry is {x dtype, scale dtype, offset dtype}; gamma and beta follow x.
     const vector<array<aclDataType, 3>> invalidCombinations = {
-        {ACL_FLOAT16, ACL_BF16, ACL_BF16},
-        {ACL_BF16, ACL_FLOAT16, ACL_FLOAT16},
-        {ACL_FLOAT, ACL_FLOAT16, ACL_FLOAT},
-        {ACL_FLOAT, ACL_FLOAT, ACL_INT32},
-        {ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16},
-        {ACL_FLOAT16, ACL_FLOAT, ACL_INT8},
-        {ACL_FLOAT16, ACL_FLOAT16, ACL_BF16},
-        {ACL_BF16, ACL_BF16, ACL_FLOAT},
+        {ACL_FLOAT16, ACL_BF16, ACL_BF16},    {ACL_BF16, ACL_FLOAT16, ACL_FLOAT16}, {ACL_FLOAT, ACL_FLOAT16, ACL_FLOAT},
+        {ACL_FLOAT, ACL_FLOAT, ACL_INT32},    {ACL_FLOAT, ACL_FLOAT, ACL_FLOAT16},  {ACL_FLOAT16, ACL_FLOAT, ACL_INT8},
+        {ACL_FLOAT16, ACL_FLOAT16, ACL_BF16}, {ACL_BF16, ACL_BF16, ACL_FLOAT},
     };
     for (const auto& dtypes : invalidCombinations) {
         SCOPED_TRACE("dtype combination: " + testing::PrintToString(dtypes));
@@ -478,9 +471,8 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_leading_one_and_quant_scale_modes_re
     for (bool gammaLeadingOne : {false, true}) {
         for (bool betaLeadingOne : {false, true}) {
             for (int64_t scaleLength : {1, 16}) {
-                SCOPED_TRACE("gamma leading one: " + to_string(gammaLeadingOne) +
-                             ", beta leading one: " + to_string(betaLeadingOne) +
-                             ", scale length: " + to_string(scaleLength));
+                SCOPED_TRACE("gamma leading one: " + to_string(gammaLeadingOne) + ", beta leading one: " +
+                             to_string(betaLeadingOne) + ", scale length: " + to_string(scaleLength));
                 TensorCase testCase;
                 testCase.shapes[1] = gammaLeadingOne ? vector<int64_t>{1, 16} : vector<int64_t>{16};
                 testCase.shapes[4] = betaLeadingOne ? vector<int64_t>{1, 16} : vector<int64_t>{16};
@@ -496,18 +488,14 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_supported_quant_dtype_combinations_r
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     const vector<array<aclDataType, 3>> supportedCombinations = {
-        {ACL_FLOAT, ACL_FLOAT, ACL_FLOAT},
-        {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16},
-        {ACL_BF16, ACL_BF16, ACL_BF16},
-        {ACL_FLOAT16, ACL_FLOAT16, ACL_INT8},
-        {ACL_BF16, ACL_BF16, ACL_INT8},
-        {ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT},
-        {ACL_BF16, ACL_FLOAT, ACL_FLOAT},
-        {ACL_FLOAT16, ACL_FLOAT, ACL_INT32},
+        {ACL_FLOAT, ACL_FLOAT, ACL_FLOAT}, {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16},
+        {ACL_BF16, ACL_BF16, ACL_BF16},    {ACL_FLOAT16, ACL_FLOAT16, ACL_INT8},
+        {ACL_BF16, ACL_BF16, ACL_INT8},    {ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT},
+        {ACL_BF16, ACL_FLOAT, ACL_FLOAT},  {ACL_FLOAT16, ACL_FLOAT, ACL_INT32},
         {ACL_BF16, ACL_FLOAT, ACL_INT32},
     };
-    const vector<aclDataType> outputDtypes = {
-        ACL_INT8, ACL_INT4, ACL_INT32, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E5M2, ACL_HIFLOAT8};
+    const vector<aclDataType> outputDtypes = {ACL_INT8,          ACL_INT4,        ACL_INT32,
+                                              ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E5M2, ACL_HIFLOAT8};
     for (const auto& dtypes : supportedCombinations) {
         for (auto outputDtype : outputDtypes) {
             SCOPED_TRACE("dtype combination: " + testing::PrintToString(dtypes) +
@@ -615,8 +603,7 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_disabled_rstd_and_optional_inputs_al
     auto gammaDesc = TensorDesc({1, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto scaleDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnRmsNormQuantV3,
-                        INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
+    auto ut = OP_API_UT(aclnnRmsNormQuantV3, INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, false),
                         OUTPUT(yDesc, nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
@@ -629,8 +616,7 @@ TEST_F(l2_rms_norm_quant_v3_test, ascend950_requested_rstd_requires_non_nullptr)
     auto gammaDesc = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto scaleDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
-    auto ut = OP_API_UT(aclnnRmsNormQuantV3,
-                        INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, true),
+    auto ut = OP_API_UT(aclnnRmsNormQuantV3, INPUT(xDesc, gammaDesc, scaleDesc, nullptr, nullptr, 1e-6, true, true),
                         OUTPUT(yDesc, nullptr));
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);

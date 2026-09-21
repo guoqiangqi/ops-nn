@@ -96,8 +96,8 @@ static bool CheckShapeBeforeReshape(const aclTensor* tensor, const char* tensorN
 {
     if (tensor != nullptr && tensor->GetViewShape().GetDimNum() == DIMS_TWO_NUMS &&
         tensor->GetViewShape().GetDim(0) != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The first dimension of 2D %s must be 1, but got %ld.",
-                tensorName, tensor->GetViewShape().GetDim(0));
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The first dimension of 2D %s must be 1, but got %ld.", tensorName,
+                tensor->GetViewShape().GetDim(0));
         return false;
     }
     return true;
@@ -180,11 +180,12 @@ static bool CheckDtypeValid(RmsNormQuantInputTensor& inputTensor, const aclTenso
                          OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if xType is float16 or bfloat16 and scaleType is not float, "
                                                           "scaleType should be equal to xType"),
                          return false);
-                OP_CHECK(inputTensor.scale->GetDataType() == inputTensor.offset->GetDataType() ||
-                             inputTensor.offset->GetDataType() == op::DataType::DT_INT8,
-                         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if xType is float16 or bfloat16 and scaleType is the same "
-                                                          "with xType, offsetType should be equal to scaleType or int8"),
-                         return false);
+                OP_CHECK(
+                    inputTensor.scale->GetDataType() == inputTensor.offset->GetDataType() ||
+                        inputTensor.offset->GetDataType() == op::DataType::DT_INT8,
+                    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if xType is float16 or bfloat16 and scaleType is the same "
+                                                     "with xType, offsetType should be equal to scaleType or int8"),
+                    return false);
             }
         }
     }
@@ -249,8 +250,10 @@ static bool CheckShapeDim(RmsNormQuantInputTensor& inputTensor, const aclTensor*
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         int64_t scaleLength = inputTensor.scale->GetViewShape().GetDim(0);
         OP_CHECK(scaleLength == 1 || scaleLength == xLastDim,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The length of scale must be 1 or x last dimension (%ld), "
-                                                 "but got %ld.", xLastDim, scaleLength),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                         "The length of scale must be 1 or x last dimension (%ld), "
+                         "but got %ld.",
+                         xLastDim, scaleLength),
                  return false);
     }
     if (gammaLastDim != xLastDim) {

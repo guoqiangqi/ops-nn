@@ -107,7 +107,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOptionalInput()
     tilingParams.hasY2 = tilingParams.hasScales2; // 没有scales2就没有y2
     if (scales2Shape == nullptr && zeroPoints2Shape != nullptr) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "zero_points2",
-                                                "scales2 is required when zero_points2 is present");
+                                                 "scales2 is required when zero_points2 is present");
         return false;
     }
     return true;

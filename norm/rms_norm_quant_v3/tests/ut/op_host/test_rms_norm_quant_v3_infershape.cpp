@@ -123,10 +123,7 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_output_rstd_false)
     }
 }
 
-TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_default_attrs)
-{
-    CheckInferDataType(ge::DT_INT8, false, true);
-}
+TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_default_attrs) { CheckInferDataType(ge::DT_INT8, false, true); }
 
 TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_m_not0_n_0_true)
 {

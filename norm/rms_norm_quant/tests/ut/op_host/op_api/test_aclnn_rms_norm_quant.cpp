@@ -40,8 +40,8 @@ protected:
         auto scaleDesc = TensorDesc(testCase.shapes[3], testCase.dtypes[3], ACL_FORMAT_ND);
         auto offsetDesc = TensorDesc(testCase.shapes[4], testCase.dtypes[4], ACL_FORMAT_ND);
         auto yDesc = TensorDesc(testCase.shapes[5], testCase.dtypes[5], ACL_FORMAT_ND);
-        auto ut = OP_API_UT(aclnnRmsNormQuant,
-                            INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc), OUTPUT());
+        auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                            OUTPUT());
         uint64_t workspaceSize = 0;
         return ut.TestGetWorkspaceSize(&workspaceSize);
     }
@@ -119,8 +119,8 @@ TEST_F(l2_rms_norm_quant_test, ascend950_rank2_scale_returns_param_invalid)
     auto offsetDesc = TensorDesc({2, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnRmsNormQuant,
-                        INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc), OUTPUT());
+    auto ut = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, gammaDesc, betaDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                        OUTPUT());
 
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
@@ -164,9 +164,8 @@ TEST_F(l2_rms_norm_quant_test, ascend950_leading_one_and_quant_scale_modes_remai
     for (bool gammaLeadingOne : {false, true}) {
         for (bool betaLeadingOne : {false, true}) {
             for (int64_t scaleLength : {1, 16}) {
-                SCOPED_TRACE("gamma leading one: " + to_string(gammaLeadingOne) +
-                             ", beta leading one: " + to_string(betaLeadingOne) +
-                             ", scale length: " + to_string(scaleLength));
+                SCOPED_TRACE("gamma leading one: " + to_string(gammaLeadingOne) + ", beta leading one: " +
+                             to_string(betaLeadingOne) + ", scale length: " + to_string(scaleLength));
                 TensorCase testCase;
                 testCase.shapes[1] = gammaLeadingOne ? vector<int64_t>{1, 16} : vector<int64_t>{16};
                 testCase.shapes[2] = betaLeadingOne ? vector<int64_t>{1, 16} : vector<int64_t>{16};
@@ -186,10 +185,10 @@ TEST_F(l2_rms_norm_quant_test, ascend950_null_gamma_and_beta_remain_param_nullpt
     auto scaleDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto offsetDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto yDesc = TensorDesc({2, 16}, ACL_INT8, ACL_FORMAT_ND);
-    auto nullGammaUt = OP_API_UT(aclnnRmsNormQuant,
-                                 INPUT(xDesc, nullptr, normDesc, scaleDesc, offsetDesc, 1e-6, yDesc), OUTPUT());
-    auto nullBetaUt = OP_API_UT(aclnnRmsNormQuant,
-                                INPUT(xDesc, normDesc, nullptr, scaleDesc, offsetDesc, 1e-6, yDesc), OUTPUT());
+    auto nullGammaUt = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, nullptr, normDesc, scaleDesc, offsetDesc, 1e-6, yDesc),
+                                 OUTPUT());
+    auto nullBetaUt = OP_API_UT(aclnnRmsNormQuant, INPUT(xDesc, normDesc, nullptr, scaleDesc, offsetDesc, 1e-6, yDesc),
+                                OUTPUT());
     uint64_t workspaceSize = 0;
     EXPECT_EQ(nullGammaUt.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
     EXPECT_EQ(nullBetaUt.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_NULLPTR);
