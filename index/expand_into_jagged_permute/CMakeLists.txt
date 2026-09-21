@@ -15,11 +15,6 @@ add_all_modules_sources(OPTYPE expand_into_jagged_permute ACLNNTYPE aclnn
     TILING_DIR ${SUPPORT_TILING_DIR})
 
 add_kernel_sources(
-    KERNEL_SRC expand_into_jagged_permute.cpp
-    COMPUTE_UNITS ascend910b ascend910_93
-    AUTO_SYNC false)
-
-add_kernel_sources(
     KERNEL_SRC arch35/expand_into_jagged_permute.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false)
