@@ -22,7 +22,21 @@ c10::SymInt Product(c10::SymIntArrayRef sizes, int64_t end)
     return result;
 }
 
-c10::SymInt CheckGroups(const c10::optional<at::Tensor>& groupIndex)
+void CheckGroupValues(const at::Tensor& groupIndex, int64_t totalRows)
+{
+    const at::Tensor groupIndexCpu = groupIndex.contiguous().cpu();
+    const auto* values = groupIndexCpu.data_ptr<int64_t>();
+    int64_t previousEndpoint = 0;
+    for (int64_t group = 0; group < groupIndexCpu.numel(); ++group) {
+        const int64_t endpoint = values[group];
+        TORCH_CHECK(endpoint > previousEndpoint && endpoint <= totalRows,
+                    "group_index must be strictly increasing and within (0, total_rows]");
+        previousEndpoint = endpoint;
+    }
+    TORCH_CHECK(previousEndpoint == totalRows, "group_index last endpoint must equal total_rows");
+}
+
+c10::SymInt CheckGroups(const c10::optional<at::Tensor>& groupIndex, const c10::SymInt& totalRows)
 {
     if (!groupIndex.has_value() || !groupIndex->defined()) {
         return 1;
@@ -31,6 +45,11 @@ c10::SymInt CheckGroups(const c10::optional<at::Tensor>& groupIndex)
     TORCH_CHECK(
         groupIndex->scalar_type() == at::kLong && groupIndex->dim() == 1 && groupIndex->sym_numel() > 0,
         "group_index must be a non-empty 1D int64 tensor");
+    // Dynamic graph mode cannot materialize totalRows or copy group_index without
+    // specializing the graph, so value validation is limited to concrete eager calls.
+    if (!totalRows.is_symbolic()) {
+        CheckGroupValues(*groupIndex, totalRows.expect_int());
+    }
     return groupIndex->sym_numel();
 }
 } // namespace
@@ -50,8 +69,8 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     CheckNpu(gradY, "grad_y");
     CheckNpu(x, "x");
     TORCH_CHECK(quantMode == QUANT_DUAL_AXIS_MX, "quant_mode must be 1");
-    TORCH_CHECK(x.dim() >= 2 && x.dim() <= 8 && gradY.dim() == x.dim(),
-                "x rank must be in [2, 8] and grad_y rank must match x");
+    TORCH_CHECK(x.dim() == 2 && gradY.dim() == 2,
+                "x and grad_y must be 2D tensors");
     TORCH_CHECK(x.scalar_type() == at::kHalf || x.scalar_type() == at::kBFloat16,
                 "x must be float16 or bfloat16");
     TORCH_CHECK(gradY.scalar_type() == x.scalar_type(), "grad_y and x must have the same dtype");
@@ -68,7 +87,7 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
                 "dst_type must be FLOAT8_E5M2(35) or FLOAT8_E4M3FN(36)");
 
     const c10::SymInt totalRows = Product(x.sym_sizes(), x.dim() - 1);
-    const c10::SymInt groups = CheckGroups(groupIndex);
+    const c10::SymInt groups = CheckGroups(groupIndex, totalRows);
     const bool hasGroup = groupIndex.has_value() && groupIndex->defined();
     const bool hasWeight = weight.has_value() && weight->defined();
     const bool hasYOrigin = yOrigin.has_value() && yOrigin->defined();
