@@ -25,25 +25,17 @@ namespace ge {
  *
  * @par Inputs:
  * @li x: Required tensor. float16 or bfloat16 for quant_mode 0/1/5; float16, bfloat16 or float32 for
- * quant_mode 2/3.
- * The rank must be in [2, 8] ([2, 7] for quant_mode 1); quant_mode 5 only supports a
- * two-dimensional [T, 2H] tensor.
- * Empty tensors are supported for quant_mode 0/1 and not supported for
- * quant_mode 2/3/5. The last dimension is split
- * into two equal parts for SwiGLU. For non-empty tensors,
- * quant_mode 5 requires the last dimension to be at least 64
- * and divisible by 64; legacy modes require it
+ * quant_mode 2/3. The rank must be in [2, 8] ([2, 7] for quant_mode 1); quant_mode 5 only supports a
+ * two-dimensional [T, 2H] tensor. Empty tensors are supported for quant_mode 0/1 and not supported for
+ * quant_mode 2/3/5. The last dimension is split into two equal parts for SwiGLU. For non-empty tensors,
+ * quant_mode 5 requires the last dimension to be at least 64 and divisible by 64; legacy modes require it
  * to be at least 256 and divisible by 256.
- * @li weight: Optional
- * float32 tensor for quant_mode 0/1/2/3 and optional float16, bfloat16 or float32 tensor
- * for quant_mode 5. Per-token
- * weight multiplied into the SwiGLU result before quantization. The rank must be
- * in [1, 8], empty tensors are
- * supported for quant_mode 0/1 and not supported for quant_mode 2/3/5, and the
- * element count must equal the product
- * of all x dims except the last one.
- * @li group_index: Optional int64 tensor. Count-mode group token numbers. It must
- * be 1D, its element values must be greater than or equal to 0, group_index cannot be an empty tensor on its own for
+ * @li weight: Optional float32 tensor for quant_mode 0/1/2/3 and optional float16, bfloat16 or float32 tensor
+ * for quant_mode 5. Per-token weight multiplied into the SwiGLU result before quantization. The rank must be
+ * in [1, 8], empty tensors are supported for quant_mode 0/1 and not supported for quant_mode 2/3/5, and the
+ * element count must equal the product of all x dims except the last one.
+ * @li group_index: Optional int64 tensor. Count-mode group token numbers. It must be 1D, its element
+ * values must be greater than or equal to 0, group_index cannot be an empty tensor on its own for
  * quant_mode 0/1, and empty tensors are not supported for quant_mode 2/3.
  * @li scale: Optional float32 tensor. Static quantization input (invScale) used by quant_mode 2. Its
  * shape must be [G] when group_index is present and [1] otherwise, and empty tensors are not supported.
@@ -63,11 +55,9 @@ namespace ge {
  * @li dst_type_max: Optional float. Maximum finite value used by quant_mode=3 scale calculation.
  * Defaults to 15.0.
  * @li output_origin: Optional bool. Writes the SwiGLU result before the weight multiplication to y_origin.
- * Defaults
- * to false.
+ * Defaults to false.
  * @li alpha: Optional float. Sigmoid input coefficient used by quant_mode 5. Defaults to 1.0.
- * @li bias:
- * Optional float. Second SwiGLU branch bias used by quant_mode 5. Defaults to 0.0.
+ * @li bias: Optional float. Second SwiGLU branch bias used by quant_mode 5. Defaults to 0.0.
  *
  * @par Outputs:
  * @li y: Quantized output tensor. The shape is the input x shape with the last dimension halved for all
