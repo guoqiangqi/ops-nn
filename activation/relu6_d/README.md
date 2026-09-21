@@ -35,7 +35,7 @@ $$
 - 输入x和输出y的shape必须相同。
 - 最高支持8维张量。
 - 支持动态shape与动态rank。
-- 空 Tensor 直接成功返回：Tiling 将 `blockNum` 设为0且不分配数据处理资源，Kernel Init/Process 均提前返回，不发起 GM 读写。
+- 空Tensor直接成功返回：Tiling将 `blockNum` 设为0且不分配数据处理资源，Kernel Init/Process均提前返回，不发起GM读写。
 - scale约束：上界阈值为`6*scale`；`scale = 0`时上界为0，输出恒为0；`scale < 0`时上界`6*scale < 0`，输出恒等于`6*scale`（均为数学上合法的边界语义）。int32下阈值按截断向零。
 
 ## 调用说明
