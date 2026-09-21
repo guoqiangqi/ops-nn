@@ -229,7 +229,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    // input attribute 拦截 （stride dilation）
+    // input attribute 支持判断 （stride dilation）
     if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
         return ge::GRAPH_FAILED;
@@ -275,7 +275,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
 bool Conv3DDXV2InnerProductTiling::CheckBasicSplitKCondition()
 {
-    // 拦截c04场景,group场景和8bit场景
+    // 判断c04场景,group场景和8bit场景，返回不支持
     if (tilingRunInfo_.enableC04Flag || (unlikely(runInfo_.groups > 1)) ||
         context_->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_INT8) {
         tilingRunInfo_.enableSplitK = 0;
@@ -1186,11 +1186,20 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+size_t Conv3DDXV2InnerProductTiling::GetSysWorkspaceSize()
+{
+    if (IsSocVersionFuse(context_)) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+        return static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
+    }
+    return 0;
+}
+
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = 0;
+    workspaces[0] = GetSysWorkspaceSize();
     // 前置transpose暂时与 kernel拆分、splitK 互斥
     if (tilingRunInfo_.enableVecTransFlag) {
         uint64_t usrSpaceSizeForVecTrans = static_cast<uint64_t>(runInfo_.dedy_cout) * runInfo_.kernel_d *
