@@ -1,123 +1,38 @@
 /**
- * =============================================================================
- * ops-nn/optim/lstm_block_cell_grad/op_kernel/arch35/lstm_block_cell_grad.h
- * =============================================================================
- * Role: Ascend C device-side kernel for LSTMBlockCellGrad on arch35
- *       (Ascend 950 / DAV_3510).  Unified template class
- *       NsLSTMBlockCellGrad::LSTMBlockCellGradKernel<T, USE_PEEPHOLE>
- *       (DevView.md「Kernel 入口分发骨架」/ Kernel.md §2), instantiated for
- *       all 4 tilingKey combinations {0, 1, 4, 5} via the TPL rows in
- *       lstm_block_cell_grad_struct.h.
+ * Ascend C device-side kernel for LSTMBlockCellGrad on arch35 (Ascend 950).
+ * Unified template class NsLSTMBlockCellGrad::LSTMBlockCellGradKernel<T,
+ * USE_PEEPHOLE>, instantiated for all 4 tilingKey combinations {0, 1, 4, 5}
+ * via the TPL rows in lstm_block_cell_grad_struct.h.
  *
- *       Task 28.1.4 (Branch-0, tilingKey=0, FP32 x use_peephole=false) — the
- *       full compute chain per docs/LstmBlockCellGrad/design/Kernel.md §9 and
- *       docs/LstmBlockCellGrad/design/branches/DESIGN-BRANCH-0.md §5:
+ * Process = empty-tensor short-circuit
+ *          -> Phase 0  peephole-output exact zero-fill (USE_PEEPHOLE=false
+ *             only, per-core cell slice)
+ *          -> Phase 1  main compute: for cTile -> for bTile double tile loop,
+ *             per-row VF1..VF5 chain, tile-level VF6 peephole accumulation
+ *             (peep=true only: cTile tiles THIS CORE'S column slice
+ *             [cStart_, cStart_+sliceLen_) and walks the FULL batch [0, B),
+ *             acc -> Cast -> direct write to the core's column slice at each
+ *             cTile round end — no workspace, no cross-core merge: each
+ *             core's accumulator chain walks rows 0..B-1 ascending = TF
+ *             serial single-chain order)
  *
- *         Process = empty-tensor short-circuit (Kernel.md §9.5)
- *                  -> Phase 0  peephole-output exact zero-fill (§9.4.1,
- *                     USE_PEEPHOLE=false only, per-core cell slice)
- *                  -> Phase 1  main compute: for cTile -> for bTile double
- *                     tile loop, per-row VF1..VF5 chain (§9.3), CopyIn/CopyOut
- *                     valid-length DataCopyPad (§9.7)
+ * Multiply/evaluation order: all gate-gradient chains are evaluated in the
+ * TF CPU functor's exact left-associative order (TF v2.21.0 lstm_ops.cc
+ * LSTMBlockCellBpropWithEigen):
+ *   dcs          = ((dig*h_grad)*o + cs_grad) + do_pre*wco
+ *   cs_prev_grad = ((dcs*f) + wci*di_pre) + wcf*df_pre
+ *   wci_grad     = sum_b(di_pre*cs_prev)   (row-ascending fp32)
+ *   wcf_grad     = sum_b(df_pre*cs_prev)   (wco_grad multiplies cs,
+ *   wco_grad     = sum_b(do_pre*cs)         NOT co)
+ * FP16 instances additionally round each intermediate op result back to
+ * fp16 in-register (RoundFp16InPlace) — reproduces the TF half kernel's
+ * true per-operator fp16 semantics, bitwise; the FP32 path is untouched
+ * (if constexpr, TF float kernel is natively fp32).
  *
- *       USE_PEEPHOLE=true instances (key 4/5) compile against the same
- *       template; their peephole-specific wiring landed with Task 28.3.4
- *       (Branch-4, tilingKey=4, FP32 x use_peephole=true) per
- *       docs/LstmBlockCellGrad/design/branches/DESIGN-BRANCH-4.md §3-§8 and
- *       was restructured by the peephole precision fix (fix/精度优化方案.md
- *       A1+B: column-sliced Phase 1 + fp16 per-add rounding):
- *
- *         Process = empty-tensor short-circuit (Kernel.md §9.5)
- *                  -> Phase 1  main compute: for cTile over THIS CORE'S column
- *                     slice [cStart_, cStart_+sliceLen_) -> for bTile over the
- *                     FULL batch [0, B), per-row VF1..VF5 chain + tile-level
- *                     VF6 PeepAccumVf (§9.3), 3 peephole vector slices + acc
- *                     zero-init per cTile round, acc -> Cast -> direct write
- *                     to the core's gmPeepOut_ column slice at each cTile
- *                     round end (PeepWriteOut — no workspace, no cross-core
- *                     merge: each core's accumulator chain walks rows 0..B-1
- *                     ascending = the golden's serial single-chain order)
- *
- *       The former [3][usedCoreNum][cellSize] workspace user segment,
- *       SyncAll barrier and Phase 2 core-order merge are REMOVED by the
- *       fix (no user workspace for any tilingKey; cross-core barrier count
- *       for peep=true drops to zero — stable_in_axis / bitwise_reproducible
- *       contract strengthened).
- *
- *       TF evaluation-order alignment (Task 28.1.7 + peephole terms, TF
- *       v2.21.0 lstm_ops.cc LSTMBlockCellBpropWithEigen):
- *         dcs          = ((dig*h_grad)*o + cs_grad) + do_pre*wco
- *         cs_prev_grad = ((dcs*f) + wci*di_pre) + wcf*df_pre
- *         wci_grad     = sum_b(di_pre*cs_prev)   (row-ascending fp32)
- *         wcf_grad     = sum_b(df_pre*cs_prev)   (wco_grad multiplies cs,
- *         wco_grad     = sum_b(do_pre*cs)         NOT co — Overview.md §3)
- *       The peephole additions follow TF's left-associative chains; the
- *       batch reduction is the TF golden's fixed-order sequential sum —
- *       row-ascending over the FULL batch on the core that owns the column
- *       (column-sliced, single chain, fix A1; deterministic, bitwise).
- *       FP16 instances additionally round each peephole PRODUCT term AND
- *       EVERY ACCUMULATOR ADD to fp16 in-register (fix B, extending the
- *       28.2.4 per-op rounding rule to the VF6 accumulation chain — the
- *       accumulator always holds fp16-exact values, so the chain-tail Cast
- *       is value-preserving; this reproduces the TF half kernel's true
- *       per-operator fp16 semantics, bitwise).
- *
- * VF chain (Kernel.md §9.3, math = spec.yaml math_semantics.formula):
- *   VF1 DoPreVf      do_pre = h_grad*co*o*(1-o)                  (eq 1)
- *   VF2 DcsVf        dig = 1-co*co (in-register); dcs = cs_grad +
- *                    h_grad*o*dig [+ do_pre*wco, peep]            (eq 1/2)
- *   VF3 GateGradVf   di_pre / dci_pre / df_pre                    (eq 3)
- *   VF4 CsPrevGradVf cs_prev_grad = dcs*f [+ wci*di_pre+wcf*df_pre] (eq 5)
- *   VF5 DicfoPostVf  dicfo = [di|dc|df|do]                        (eq 4)
- *   ZeroFillVf       +0.0 fill (Phase 0 / B==0 empty zero-fill /
- *                    fp32 accumulator init)                       (eq 6, peep=false)
- *   VF6 PeepAccumVf  accWci/Wcf/Wco += cs_prev*di/df_pre,        (eq 6 pre-body,
- *                    cs*do_pre (tile-level, rows ascending)        peep=true only)
- *   PeepOutCastVf    acc -> T chain-tail Cast (PeepWriteOut      (eq 6 tail,
- *                    staging, column-sliced direct write)          peep=true only)
- *
- * Multiply/evaluation order (Task 28.1.7 fix): all gate-gradient chains are
- * evaluated in the TF CPU functor's exact left-associative order (TF v2.21.0
- * tensorflow/core/kernels/rnn/lstm_ops.cc LSTMBlockCellBpropWithEigen):
- *   do  = ((o*(1-o))*h_grad)*co        di  = ((i*(1-i))*dcs)*ci
- *   dcs = ((dig*h_grad)*o)+cs_grad     dci = ((1-ci*ci)*dcs)*i
- *   df  = ((f*(1-f))*dcs)*cs_prev      cspg = dcs*f
- * Verified bitwise against the TF golden (case00007 dump: TF-order numpy
- * replication == golden, kernel-order == old NPU output, both 0-diff on all
- * 5 outputs); the old (h_grad*o)*dig dcs pairing was the residual dicfo
- * failure root cause (cancellation-amplified ~2-ulp association difference).
- *
- * FP16 per-op rounding (Task 28.2.4 fix): the golden for key=1/5 is TF's
- * half kernel, whose Eigen::half arithmetic computes every binary op as
- * fp32-op + round-to-nearest-even back to fp16. The FP16 chains therefore
- * round each intermediate op result back to fp16 in-register (RoundFp16InPlace
- * — Cast f32->b16 NO_SAT+CAST_RINT + exact re-widen) before feeding the next
- * op, with the work buffers staying fp32 (values fp16-exact). This reproduces
- * TF bitwise (incl. S4 mid-chain overflow -120000 -> -Inf on df_pre, and the
- * dcs cancellation tail diffs on large-batch cases) and replaces the former
- * "full-fp32 chain + chain-tail single-point rounding" numeric path; the FP32
- * path is untouched (if constexpr, TF float kernel is natively fp32).
- *
- * Synchronization (DESIGN-BRANCH-0.md §5.5 / DESIGN-BRANCH-4.md §5.5,
- * Kernel.md §9.8): single-buffer pipeline, 4 event IDs (MTE2_V / V_MTE3 /
+ * Synchronization: single-buffer pipeline, 4 event IDs (MTE2_V / V_MTE3 /
  * V_MTE2 / MTE3_V) fetched via FetchEventID, strict Set->Wait 1:1 pairing
- * over the (j, r) flattened global round sequence (global first round skips
- * Waits, global last round skips Sets; the Phase 0 tail Set is consumed by
- * round (0,0)'s MTE3_V Wait).  The peephole instances extend the same
- * discipline over the column-sliced loop: vec domain shares the in-domain
- * events (MTE2 single stream); (9) sets EVERY round (the last-batch-round
- * Set is consumed by PeepWriteOut's leading MTE3_V Wait — staging reuse of
- * the out front requires the last CopyOut's MTE3 read to be complete);
- * PeepWriteOut's tail Set serves the next cTile round's (V2) out+staging WAR
- * (MTE3 stream order).  No cross-core barrier anywhere (the former SyncAll
- * is removed by the fix — each core owns its column slice end-to-end).
- *
- * Operator name variants:
- *   - PascalCase:   LSTMBlockCellGrad
- *   - snake_case:   lstm_block_cell_grad
- *   - UPPER_SNAKE:  LSTM_BLOCK_CELL_GRAD
- *   - camelCase:    lstmBlockCellGrad
- * =============================================================================
+ * over the (j, r) flattened global round sequence; no cross-core barrier
+ * anywhere (each core owns its column slice end-to-end).
  */
 
 #ifndef LSTM_BLOCK_CELL_GRAD_KERNEL_H_
@@ -131,44 +46,40 @@ namespace NsLSTMBlockCellGrad {
 using namespace AscendC;
 
 // =============================================================================
-// Shared constants (Kernel.md §9.2; platform values via interfaces, not
-// hard-coded — VECTOR_REG_WIDTH is 256B on arch35)
+// Shared constants (platform values via interfaces, not hard-coded —
+// VECTOR_REG_WIDTH is 256B on arch35)
 // =============================================================================
 constexpr uint32_t kVlBytes = AscendC::GetVecLen();       // 256B (arch35)
 constexpr uint32_t kRepF32 = kVlBytes / sizeof(float);    // = 64: fp32 lanes per repeat
 constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
 constexpr uint32_t kBlockBytes = 32;                      // UB datablock size (32B)
 
-// Widen b16->fp32 cast trait (FP16 path chain head, Kernel.md §9.2.1;
-// FP32 path is N/A — LoadAlign passthrough, no Cast anywhere).
+// Widen b16->fp32 cast trait (FP16 path chain head; FP32 path is N/A —
+// LoadAlign passthrough, no Cast anywhere).
 constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32{
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
     AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE};
 
-// Narrow fp32->b16 cast trait (FP16 path chain tail, Kernel.md §9.2.2:
+// Narrow fp32->b16 cast trait (FP16 path chain tail:
 // CAST_RINT = round-to-nearest-even, NO_SAT = IEEE 754 overflow to +-Inf).
 constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
-// B==0 empty-tensor zero-fill fixed segment width in T elements (Kernel.md
-// §9.5: 2048 >= 256B minimum buffer for both fp32 (8KB) and fp16 (4KB)).
+// B==0 empty-tensor zero-fill fixed segment width in T elements
+// (2048 >= 256B minimum buffer for both fp32 (8KB) and fp16 (4KB)).
 constexpr uint32_t kEmptyZeroSegElems = 2048;
 
 // =============================================================================
-// Per-op fp16 rounding (Task 28.2.4, Branch-1 numeric alignment): the golden
-// is TF's half kernel (CPU lstm_ops.cc LSTMBlockCellBpropWithEigen with
-// T=Eigen::half), whose every binary op computes as fp32-op +
-// round-to-nearest-even back to fp16 (Eigen::half arithmetic =
-// half(float(a) OP float(b))). The FP16 path therefore rounds each
+// Per-op fp16 rounding: TF's half kernel computes every binary op as
+// fp32-op + round-to-nearest-even back to fp16 (Eigen::half arithmetic =
+// half(float(a) OP float(b))).  The FP16 path therefore rounds each
 // intermediate op result back to fp16 in-register (Cast f32->b16
 // NO_SAT+CAST_RINT, then exact re-widen b16->f32) before it feeds the next
-// op — bitwise-aligned to the TF golden on all 10 Branch-1 numeric cases
-// (incl. S4 mid-chain overflow: dcs*(f*(1-f)) = -120000 rounds to -Inf per-op
-// while an fp32 chain stays finite). The FP32 path keeps full fp32
-// intermediates (no rounding — the TF float kernel is natively fp32; if
-// constexpr guarded, Branch-0 unchanged). Round-trip side effects on
-// mask-outside lanes (ZEROING writes 0) are absorbed by the next masked op.
+// op.  The FP32 path keeps full fp32 intermediates (no rounding — the TF
+// float kernel is natively fp32; if constexpr guarded).  Round-trip side
+// effects on mask-outside lanes (ZEROING writes 0) are absorbed by the next
+// masked op.
 // __simd_callee__ register-level helper (same attribute category as the Cast
 // API itself) — NOT a VF entry, called inside the VF compute chains only.
 // =============================================================================
@@ -182,17 +93,16 @@ __simd_callee__ inline void RoundFp16InPlace(
 }
 
 // =============================================================================
-// VF implementations (Kernel.md §9.3 / §9.4.1 — __simd_vf__ free functions,
+// VF implementations (__simd_vf__ free functions,
 // K1: dst and all src buffers independent; loops from 0, uint16_t counters;
 // no arrays, no object members, no runtime if/else — if constexpr only)
 // =============================================================================
 
 // ============ VF1: do_pre = h_grad * co * o * (1 - o)  (eq 1) ============
 // Chain-head PreElewise: b16->fp32 widening fused at the load point (FP16).
-// Multiply order: TF-verified evaluation order, bitwise-aligned (Task 28.1.7:
-// TF v2.21.0 lstm_ops.cc LSTMBlockCellBpropWithEigen do_ = o*(1-o)*h_grad*co,
-// left-associative per element — verified bitwise against the TF golden on
-// case00007; Kernel.md §9.2.3 grouping rule 1 back-filled).
+// Multiply order: TF-verified evaluation order (TF v2.21.0 lstm_ops.cc
+// LSTMBlockCellBpropWithEigen do_ = o*(1-o)*h_grad*co, left-associative per
+// element).
 template <typename T>
 __simd_vf__ inline void DoPreVfImpl(
     __ubuf__ T* hGradUb, __ubuf__ T* coUb, __ubuf__ T* oUb,
@@ -222,9 +132,8 @@ __simd_vf__ inline void DoPreVfImpl(
             AscendC::Reg::Cast<float, T, kCastTraitB16ToF32>(oReg, b16Reg, mask);
         }
 
-        // do_pre = ((o * (1 - o)) * h_grad) * co — TF-verified evaluation
-        // order (Task 28.1.7 bitwise evidence, Kernel.md §9.2.3 rule 1).
-        // FP16: per-op round to fp16 (Task 28.2.4, TF half kernel semantics).
+        // do_pre = ((o * (1 - o)) * h_grad) * co — TF evaluation order.
+        // FP16: per-op round to fp16 (TF half kernel semantics).
         AscendC::Reg::Sub(t1Reg, oneReg, oReg, mask);       // t1 = 1 - o
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t1Reg, mask); }
         AscendC::Reg::Mul(t0Reg, oReg, t1Reg, mask);        // t0 = o * (1 - o)
@@ -240,12 +149,8 @@ __simd_vf__ inline void DoPreVfImpl(
 // ============ VF2: dig folded in-chain: dcs = cs_grad + h_grad*o*dig
 // ============ [+ do_pre*wco, use_peephole branch term]  (eq 1 dig + eq 2)
 // dig = 1 - co*co (tanh(cs) derivative, activation form) stays in registers.
-// Multiply order: TF-verified evaluation order, bitwise-aligned (Task 28.1.7:
-// TF dcs = (1-co*co)*h_grad*o + cs_grad, left-associative per element — the
-// association ((dig*h_grad)*o)+cs_grad, NOT ((h_grad*o)*dig)+cs_grad; the
-// pairing difference alone was the residual dicfo failure root cause: when
-// the dcs sum cancels (|dcs| << |h_grad*o*dig|) the ~2-ulp association
-// difference amplifies to rel-err ~1e-5..1e-2 inherited by di/dc/df).
+// Multiply order: TF evaluation order, left-associative per element — the
+// association ((dig*h_grad)*o)+cs_grad, NOT ((h_grad*o)*dig)+cs_grad.
 template <typename T, bool USE_PEEPHOLE>
 __simd_vf__ inline void DcsVfImpl(
     __ubuf__ T* csGradUb, __ubuf__ T* hGradUb, __ubuf__ T* oUb, __ubuf__ T* coUb,
@@ -288,14 +193,14 @@ __simd_vf__ inline void DcsVfImpl(
         AscendC::Reg::LoadAlign(doPreReg, doPreUb + off);   // workDoPre (fp32, VF1 output)
 
         // dig = 1 - co * co (folded into the dcs chain, not stored to UB).
-        // FP16: per-op round to fp16 (Task 28.2.4, TF half kernel semantics).
+        // FP16: per-op round to fp16 (TF half kernel semantics).
         AscendC::Reg::Mul(digReg, coReg, coReg, mask);      // dig = co^2
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(digReg, mask); }
         AscendC::Reg::Sub(digReg, oneReg, digReg, mask);    // dig = 1 - co^2
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(digReg, mask); }
 
-        // dcs = ((dig * h_grad) * o) + cs_grad (+ do_pre*wco) — TF-verified
-        // evaluation order (Task 28.1.7 bitwise evidence, §9.2.3 rule 1)
+        // dcs = ((dig * h_grad) * o) + cs_grad (+ do_pre*wco) — TF
+        // evaluation order.
         AscendC::Reg::Mul(t0Reg, digReg, hgReg, mask);      // t0 = dig * h_grad
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t0Reg, mask); }
         AscendC::Reg::Mul(t0Reg, t0Reg, oReg, mask);        // t0 = dig * h_grad * o
@@ -314,10 +219,8 @@ __simd_vf__ inline void DcsVfImpl(
 
 // ============ VF3: three gate pre-activation gradients (eq 3) ============
 // di_pre = ((i*(1-i))*dcs)*ci; dci_pre = ((1-ci*ci)*dcs)*i;
-// df_pre = ((f*(1-f))*dcs)*cs_prev — all three in TF-verified evaluation
-// order (Task 28.1.7: TF di = i*(1-i)*dcs*ci, dci = (1-ci*ci)*dcs*i,
-// df = f*(1-f)*dcs*cs_prev, left-associative per element, bitwise-verified
-// against the TF golden on case00007; Kernel.md §9.2.3 rule 1 back-filled).
+// df_pre = ((f*(1-f))*dcs)*cs_prev — all three in TF evaluation order
+// (left-associative per element).
 template <typename T>
 __simd_vf__ inline void GateGradVfImpl(
     __ubuf__ float* dcsUb, __ubuf__ T* ciUb, __ubuf__ T* iUb, __ubuf__ T* csPrevUb, __ubuf__ T* fUb,
@@ -352,8 +255,8 @@ __simd_vf__ inline void GateGradVfImpl(
             AscendC::Reg::Cast<float, T, kCastTraitB16ToF32>(fReg, b16Reg, mask);
         }
 
-        // di_pre = ((i * (1 - i)) * dcs) * ci — TF-verified order (eq 3).
-        // FP16: per-op round to fp16 (Task 28.2.4, TF half kernel semantics).
+        // di_pre = ((i * (1 - i)) * dcs) * ci — TF order (eq 3).
+        // FP16: per-op round to fp16 (TF half kernel semantics).
         AscendC::Reg::Sub(t1Reg, oneReg, iReg, mask);       // t1 = 1 - i
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t1Reg, mask); }
         AscendC::Reg::Mul(t0Reg, iReg, t1Reg, mask);        // t0 = i * (1 - i)
@@ -364,7 +267,7 @@ __simd_vf__ inline void GateGradVfImpl(
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t0Reg, mask); }
         AscendC::Reg::StoreAlign(diPreUb + off, t0Reg, mask);
 
-        // dci_pre = ((1 - ci * ci) * dcs) * i — TF-verified order (eq 3)
+        // dci_pre = ((1 - ci * ci) * dcs) * i — TF order (eq 3)
         AscendC::Reg::Mul(t1Reg, ciReg, ciReg, mask);       // t1 = ci^2
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t1Reg, mask); }
         AscendC::Reg::Sub(t1Reg, oneReg, t1Reg, mask);      // t1 = 1 - ci^2
@@ -375,7 +278,7 @@ __simd_vf__ inline void GateGradVfImpl(
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t0Reg, mask); }
         AscendC::Reg::StoreAlign(dciPreUb + off, t0Reg, mask);
 
-        // df_pre = ((f * (1 - f)) * dcs) * cs_prev — TF-verified order (eq 3)
+        // df_pre = ((f * (1 - f)) * dcs) * cs_prev — TF order (eq 3)
         AscendC::Reg::Sub(t1Reg, oneReg, fReg, mask);       // t1 = 1 - f
         if constexpr (!IsFp32) { RoundFp16InPlace<T>(t1Reg, mask); }
         AscendC::Reg::Mul(t1Reg, fReg, t1Reg, mask);        // t1 = f * (1 - f)
@@ -429,7 +332,7 @@ __simd_vf__ inline void CsPrevGradVfImpl(
         }
 
         // cs_prev_grad = dcs * f (+ wci*di_pre + wcf*df_pre).
-        // FP16: per-op round to fp16 (Task 28.2.4, TF half kernel semantics)
+        // FP16: per-op round to fp16 (TF half kernel semantics)
         // — the rounded dcs*f is already fp16-exact, so the chain-tail
         // narrowing Cast below is value-preserving (no double rounding).
         AscendC::Reg::Mul(t0Reg, dcsReg, fReg, mask);       // t0 = dcs * f
@@ -510,9 +413,9 @@ __simd_vf__ inline void DicfoPostVfImpl(
     }
 }
 
-// ============ ZeroFillVf: +0.0 fill in T dtype (Kernel.md §9.4.1) ============
+// ============ ZeroFillVf: +0.0 fill in T dtype ============
 // Phase 0 exact zeroing + B==0 empty zero-fill + fp32 accumulator init
-// (acc init belongs to the peep=true branches, Tasks 28.2.4/28.4.4).
+// (acc init belongs to the peep=true branches).
 // Note: the masked store's ZEROING mode writes 0 to the mask-outside lanes of
 // the last repeat — the destination buffer must cover the full repeat.
 template <typename T>
@@ -538,34 +441,30 @@ __simd_vf__ inline void ZeroFillVfImpl(__ubuf__ T* outUb, uint32_t segElems, uin
 }
 
 // ============ VF6: peephole tile-level accumulation (eq 6 pre-body; ============
-// ============ USE_PEEPHOLE=true only, Kernel.md §9.3) — accWci += cs_prev*di_pre;
+// ============ USE_PEEPHOLE=true only) — accWci += cs_prev*di_pre; ============
 // ============ accWcf += cs_prev*df_pre; accWco += cs*do_pre (b = 0..rowCount-1
 // ============ ascending, row-wise FP32 sequential add; wco_grad multiplies cs,
-// ============ NOT co — Overview.md semantic note 3). Segment-outer x row-inner:
+// ============ NOT co). Segment-outer x row-inner:
 // ============ the acc registers stay resident over the whole tile, no
 // ============ same-address read/write within a segment -> no LocalMemBar;
 // ============ hardware-serial across asc_vf_call. The padded columns
 // ============ [cTileCur, cTileAlign) accumulate isolated garbage that never
-// ============ reaches GM/workspace (valid-length partial write, Kernel.md §9.6).
+// ============ reaches GM (valid-length partial write).
 // ============ K1: dst (accWci/accWcf/accWco) independent of all srcs.
 // ============ TF alignment: wci_grad = sum_b(di*cs_prev) etc. — the products
 // ============ are multiplication-commutative (cs_prev*di == di*cs_prev bitwise)
 // ============ and each core's partial starts from +0.0 (0.0 + x == x exactly),
 // ============ so the flattened addition sequence matches TF's sequential sum.
-// ============ FP16 per-op term rounding + PER-ADD ACCUMULATOR ROUNDING (fix
-// ============ plan §2.4, bitwise golden alignment): the golden (TF half
-// ============ kernel) computes every peephole PRODUCT and EVERY ADDITION of
-// ============ the column sum as fp32-op + RNE round back to fp16 (Eigen::half
-// ============ semantics — same rule the main chain follows since Task
-// ============ 28.2.4). The three products round in-register to fp16
+// ============ FP16 per-op term rounding + PER-ADD ACCUMULATOR ROUNDING: the
+// ============ TF half kernel computes every peephole PRODUCT and EVERY
+// ============ ADDITION of the column sum as fp32-op + RNE round back to
+// ============ fp16 (Eigen::half semantics — same rule the main chain
+// ============ follows). The three products round in-register to fp16
 // ============ (RoundFp16InPlace) before entering the accumulator, and each
 // ============ Add result is rounded back to fp16 as well — the accumulator
 // ============ (fp32 register storage) therefore only ever holds fp16-exact
 // ============ values, so the PeepWriteOut chain-tail Cast is value-preserving
-// ============ and the written column sum is bitwise the golden's fp16 serial
-// ============ chain. The former fp32-accumulator + tail-single-round path
-// ============ (Model C) is disproven by the golden semantics probe — never
-// ============ reinstate it.
+// ============ and the written column sum is bitwise the fp16 serial chain.
 template <typename T>
 __simd_vf__ inline void PeepAccumVfImpl(
     __ubuf__ T* csPrevUb, __ubuf__ T* csUb,
@@ -600,9 +499,9 @@ __simd_vf__ inline void PeepAccumVfImpl(
             }
             AscendC::Reg::LoadAlign(tReg, diPreUb + rowOff);
             AscendC::Reg::Mul(prodReg, cspReg, tReg, mask);
-            // per-op fp16 term rounding (Task 28.4.4 — TF half-kernel term
-            // level) + per-add accumulator rounding (fix plan §2.4 — every
-            // intermediate of the chain is fp16-exact, bitwise golden).
+            // per-op fp16 term rounding + per-add accumulator rounding (TF
+            // half-kernel semantics — every intermediate of the chain is
+            // fp16-exact).
             if constexpr (!IsFp32) { RoundFp16InPlace<T>(prodReg, mask); }
             AscendC::Reg::Add(accWciReg, accWciReg, prodReg, mask);   // accWci += cs_prev*di_pre
             if constexpr (!IsFp32) { RoundFp16InPlace<T>(accWciReg, mask); }
@@ -625,12 +524,12 @@ __simd_vf__ inline void PeepAccumVfImpl(
 }
 
 // ============ PeepOutCastVf: chain-tail narrowing Cast of the three fp32 ====
-// ============ accumulators -> T staging (eq 6 tail; USE_PEEPHOLE=true only,
-// ============ fix plan §2.3). Every intermediate of the accumulation chain is
-// ============ fp16-exact (per-add rounding §2.4) / natively fp32, so this
-// ============ Cast is value-preserving — the staging slice is bitwise the
-// ============ golden's serial column sum. K1: dst (3 staging slices in the
-// ============ out front) independent of src (3 acc buffers) ✓; fp32 path is
+// ============ accumulators -> T staging (eq 6 tail; USE_PEEPHOLE=true only).
+// ============ Every intermediate of the accumulation chain is fp16-exact
+// ============ (per-add rounding) / natively fp32, so this Cast is
+// ============ value-preserving — the staging slice is the bitwise serial
+// ============ column sum. K1: dst (3 staging slices in the out front)
+// ============ independent of src (3 acc buffers); fp32 path is
 // ============ a register passthrough (no Cast anywhere).
 template <typename T>
 __simd_vf__ inline void PeepOutCastVfImpl(
@@ -678,7 +577,7 @@ __simd_vf__ inline void PeepOutCastVfImpl(
 
 // =============================================================================
 // VF call-site wrappers (__aicore__ inline; compute repeatTime then
-// asc_vf_call — style aligned with the euclidean_norm reference implementation)
+// asc_vf_call)
 // =============================================================================
 
 // Per-row VF: segElems = cTileAlign (padded row width, always a multiple of
@@ -744,7 +643,7 @@ __aicore__ inline void ZeroFillVf(__ubuf__ T* outUb, uint32_t segElems)
 
 // Tile-level VF wrapper (USE_PEEPHOLE=true only): segElems = cTileAlign
 // (padded row width, always a kRepF32 multiple -> full masks), rowStep =
-// cTileAlign, rowCount = this round's valid row count (Kernel.md §9.3).
+// cTileAlign, rowCount = this round's valid row count.
 template <typename T>
 __aicore__ inline void PeepAccumVf(__ubuf__ T* csPrevTile, __ubuf__ T* csTile,
                                    __ubuf__ float* diPreTile, __ubuf__ float* dfPreTile,
@@ -758,7 +657,7 @@ __aicore__ inline void PeepAccumVf(__ubuf__ T* csPrevTile, __ubuf__ T* csTile,
                                     rowStepU16, rowCountU16);
 }
 
-// Peep out chain-tail cast wrapper (fix plan §2.3): 3 fp32 accumulators -> 3
+// Peep out chain-tail cast wrapper: 3 fp32 accumulators -> 3
 // T staging slices in the out front; segElems = cTileCur (valid columns,
 // masked tail — staging slot width cTileAlign always covers the last repeat).
 template <typename T>
@@ -774,12 +673,11 @@ __aicore__ inline void PeepOutCastVf(__ubuf__ float* accWci, __ubuf__ float* acc
 
 // =============================================================================
 // LSTMBlockCellGradKernel<T, USE_PEEPHOLE> — unified kernel class template
-// (Kernel.md §2; per-branch orchestration per DESIGN-BRANCH-0/4.md §5)
 // =============================================================================
 
-// Tile inputs consumed per instance (Kernel.md §9.1 branch table): the
+// Tile inputs consumed per instance: the
 // USE_PEEPHOLE=false instances copy 8 (no `cs`); the true instances insert
-// `cs` at in-slot 2 to make 9 (wco_grad multiplies cs — HostTiling.md §4.2).
+// `cs` at in-slot 2 to make 9 (wco_grad multiplies cs).
 constexpr int32_t kNumDicfoBlocks = 4;   // icfo = [i|c|f|o] column blocks
 constexpr int32_t kNumPeepOutputs = 3;   // wci_grad / wcf_grad / wco_grad
 constexpr int32_t kMaxInSlots = 9;       // static array bound (peep slot count)
@@ -798,17 +696,17 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void EmptyZeroFill();     // B==0: 3x(H,) zero fill (Kernel.md §9.5)
-    __aicore__ inline void Phase0ZeroFill();    // peep=false: peep outputs exact zero (§9.4.1)
+    __aicore__ inline void EmptyZeroFill();     // B==0: 3x(H,) zero fill
+    __aicore__ inline void Phase0ZeroFill();    // peep=false: peep outputs exact zero
     __aicore__ inline void CopyInRound(int64_t bStartCur, int64_t bTileCur, int64_t cOff,
                                        int64_t cTileCur);
-    __aicore__ inline void CopyInVecRound(int64_t cOff, int64_t cTileCur);  // peep: 3 vector slices (§5.2b)
+    __aicore__ inline void CopyInVecRound(int64_t cOff, int64_t cTileCur);  // peep: 3 vector slices
     __aicore__ inline void ComputeRound(int64_t bTileCur);
     __aicore__ inline void CopyOutRound(int64_t bStartCur, int64_t bTileCur, int64_t cOff,
                                          int64_t cTileCur);
     __aicore__ inline void PeepWriteOut(int64_t cOff, int64_t cTileCur, bool issueTailSet);  // peep: acc Cast -> slice direct write
 
-    // ---- tile-domain slot map (DESIGN-BRANCH-4.md §4: three-region TBuf
+    // ---- tile-domain slot map (three-region TBuf
     //      aggregation with slot-stride bTile*cTileAlign; `cs` occupies in-slot
     //      2 only for the peephole instances, shifting f/o/ci/co/cs_grad/h_grad
     //      by one) ----
@@ -831,12 +729,12 @@ private:
     const LSTMBlockCellGradTilingData* td_ = nullptr;
     AscendC::TPipe* pipe_ = nullptr;
 
-    // ---- empty-tensor / idle flags (Kernel.md §9.5: judged only from the
+    // ---- empty-tensor / idle flags (judged only from the
     //      global shape fields batchSize/cellSize, never from the degenerate
     //      split fields) ----
     bool emptyH_ = false;   // H==0: every output is 0-dim, early return
     bool emptyB_ = false;   // B==0 (H>=1): 3x(H,) zero-fill path
-    bool idle_ = false;     // block_id >= usedCoreNum (defensive, HostTiling §5.1)
+    bool idle_ = false;     // block_id >= usedCoreNum (defensive)
 
     // ---- GM bindings ----
     AscendC::GlobalTensor<T> gmIn_[kMaxInSlots];  // slot-indexed: cs_prev/i/[cs]/f/o/ci/co/cs_grad/h_grad
@@ -847,7 +745,7 @@ private:
     AscendC::GlobalTensor<T> gmWcf_;
     AscendC::GlobalTensor<T> gmWco_;
 
-    // ---- UB buffers (DESIGN-BRANCH-0/4.md §4; single buffer, no double
+    // ---- UB buffers (single buffer, no double
     //      buffering; tile domain aggregated into 3 TBuf regions so
     //      PeepWriteOut can reuse the out front as the 3 staging slices
     //      without extra UB) ----
@@ -864,29 +762,28 @@ private:
     AscendC::TBuf<AscendC::TPosition::VECCALC> zeroSeg_;     // B==0 zero-fill only
                                                              // (kEmptyZeroSegElems x T)
 
-    // ---- event IDs (DESIGN-BRANCH-0/4.md §5.5; fetched via FetchEventID, never hard-coded) ----
+    // ---- event IDs (fetched via FetchEventID, never hard-coded) ----
     int32_t evMte2V_ = 0;   // MTE2_V: CopyIn done -> VF may read in/vec domain
     int32_t evVmte3_ = 0;   // V_MTE3:  VF done writing out/acc domain -> CopyOut / partial write
     int32_t evVmte2_ = 0;   // V_MTE2:  VF done reading in/vec domain -> next CopyIn
     int32_t evMte3v_ = 0;   // MTE3_V:  CopyOut/partial write done reading out/acc domain -> next VF
 
-    // ---- this core's partition (HostTiling.md §5.1 kernel-side mapping) ----
+    // ---- this core's partition ----
     int64_t slotElems_ = 0;     // bTile * cTileAlign (tile slot width in elements)
     int64_t bStart_ = 0;        // first batch row of this core (0 for peep=true: full batch)
     int64_t rows_ = 0;          // batch rows of this core (B for peep=true: full batch)
     int64_t batchRounds_ = 0;   // CeilDiv(rows_, bTile), computed here (not in TilingData)
     int64_t cStart_ = 0;        // cell slice start (peep=false: Phase 0 zero-fill slice;
-                                //   peep=true: this core's output column slice, fix §2.2)
+                                //   peep=true: this core's output column slice)
     int64_t sliceLen_ = 0;      // cell slice length (peep=false: may be 0 -> Phase 0 skipped;
-                                //   peep=true: >= 1 on every participating core, fix §2.2)
+                                //   peep=true: >= 1 on every participating core)
 };
 
 // -----------------------------------------------------------------------------
-// Init — GM binding + UB allocation + event IDs + partition precompute
-// (DESIGN-BRANCH-0.md §5.1 / DESIGN-BRANCH-4.md §5.1, adapted to the real
-// TPipe::InitBuffer API: the per-buffer TBufs of the design pseudocode land as
-// three aggregated regions with slot-stride indexing — aggregation exists to
-// give Phase 2 the contiguous in/out reuse fronts, DESIGN-BRANCH-4.md §4)
+// Init — GM binding + UB allocation + event IDs + partition precompute.
+// Per-buffer TBufs land as three aggregated regions with slot-stride
+// indexing — aggregation gives PeepWriteOut the contiguous in/out reuse
+// fronts.
 // -----------------------------------------------------------------------------
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
@@ -898,7 +795,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
     td_ = td;
     pipe_ = pipe;
 
-    // Empty-tensor flags (Kernel.md §9.5: only the global shape fields).
+    // Empty-tensor flags (only the global shape fields).
     emptyH_ = (td->cellSize == 0);                    // H==0: all outputs 0-dim
     emptyB_ = (!emptyH_) && (td->batchSize == 0);     // B==0 (H>=1): zero-fill path
 
@@ -925,13 +822,12 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         gmPeepOut_[1].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wcf_grad));
         gmPeepOut_[2].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wco_grad));
     }
-    // workspace is no longer consumed by any tilingKey (fix plan §2.1/§2.3:
-    // the peep column-split writes its output slices directly — no [3][K][C]
-    // user segment; only the framework-managed system segment exists).
+    // workspace is not consumed by any tilingKey (the peep column-split
+    // writes its output slices directly — no user segment; only the
+    // framework-managed system segment exists).
     (void)workspace;
     if constexpr (!USE_PEEPHOLE) {
-        // wci/wcf/wco/cs are consumed only by the USE_PEEPHOLE=true instances
-        // (DESIGN-BRANCH-0.md §8).
+        // wci/wcf/wco/cs are consumed only by the USE_PEEPHOLE=true instances.
         (void)cs;
         (void)wci;
         (void)wcf;
@@ -942,7 +838,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         return;   // Process first step early-returns; no buffer, no partition
     }
 
-    // Event IDs (§5.5; FetchEventID, never hard-coded; fetched before the
+    // Event IDs (FetchEventID, never hard-coded; fetched before the
     // emptyB_ early return because EmptyZeroFill uses evVmte3_).
     evMte2V_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
     evVmte3_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
@@ -950,15 +846,15 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
     evMte3v_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V));
 
     if (emptyB_) {
-        // B==0 zero-fill dedicated small TBuf (Kernel.md §9.5: mutually
-        // exclusive with the Phase 1 tile domain, not part of the §9.9 budget).
+        // B==0 zero-fill dedicated small TBuf (mutually
+        // exclusive with the Phase 1 tile domain, not part of the tile budget).
         pipe_->InitBuffer(zeroSeg_, static_cast<uint32_t>(kEmptyZeroSegElems * sizeof(T)));
         return;   // Process: EmptyZeroFill then return — no Phase 0/1/2
     }
 
     // Non-empty: the three-region tile domain (in: kNumInSlots x T,
     // work: 5 x fp32, out: 5 x T) + the peephole vector domain (3 vec + 3 acc,
-    // USE_PEEPHOLE only; DESIGN-BRANCH-4.md §4 budget = 19 tile + 6 vec slots).
+    // USE_PEEPHOLE only; budget = 19 tile + 6 vec slots).
     slotElems_ = td->bTile * td->cTileAlign;
     const int64_t tileBytesT = slotElems_ * static_cast<int64_t>(sizeof(T));
     const int64_t tileBytesF32 = slotElems_ * static_cast<int64_t>(sizeof(float));
@@ -976,20 +872,20 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         pipe_->InitBuffer(accWco_, accBytes);
     }
 
-    // block_id -> this core's partition (HostTiling.md §5.1 big/small core
+    // block_id -> this core's partition (big/small core
     // mapping over the SPLIT AXIS: batch rows for peep=false, cell columns
-    // for peep=true — fix plan §2.1/§2.2).
+    // for peep=true).
     const int64_t block_id = static_cast<int64_t>(GetBlockIdx());
     if (block_id >= static_cast<int64_t>(td->usedCoreNum)) {
         idle_ = true;   // out-of-range core: defensive early exit (idle core)
         return;
     }
     if constexpr (USE_PEEPHOLE) {
-        // Column-split instances (fix §2.2): this core owns the output column
+        // Column-split instances: this core owns the output column
         // slice [cStart_, cStart_+sliceLen_) (sliceLen_ >= 1 whenever C >= 1,
         // since usedCoreNum = min(coreNum, C) by the host) and walks the FULL
-        // batch [0, B) so the accumulator chain is the golden's row-ascending
-        // serial single chain.
+        // batch [0, B) so the accumulator chain is a row-ascending serial
+        // single chain.
         rows_ = td->batchSize;
         bStart_ = 0;
     } else {
@@ -1037,16 +933,14 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
 // -----------------------------------------------------------------------------
 // Process — empty-tensor short-circuit -> [Phase 0 (peep=false)] -> Phase 1
 // double tile loop -> [PeepWriteOut column-slice direct write (peep=true)]
-// (DESIGN-BRANCH-0.md / DESIGN-BRANCH-4.md §5.3, restructured by the peep
-// precision fix — fix plan §2.3; sync positions per §5.5 items (V0)-(V3),
-// (1)-(10), (P1') — strict Set->Wait 1:1 over the (j, r) flattened global
-// round sequence; no cross-core barrier anywhere: each peep core owns its
-// column slice end-to-end and the former SyncAll / Phase 2 are removed)
+// (sync positions marked (V0)-(V3), (1)-(10), (P1') — strict Set->Wait 1:1
+// over the (j, r) flattened global round sequence; no cross-core barrier:
+// each peep core owns its column slice end-to-end)
 // -----------------------------------------------------------------------------
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
 {
-    // Step 0: empty-tensor short-circuit (Kernel.md §9.5, all keys, before
+    // Step 0: empty-tensor short-circuit (all keys, before
     // any copy or compute; single core guaranteed by host usedCoreNum=1).
     if (emptyH_) {
         return;   // H==0: every output is 0-dim — no compute, no GM write
@@ -1064,8 +958,8 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
     }
 
     // Phase 0 (USE_PEEPHOLE=false only): zero this core's cell slice of the
-    // three peephole gradient outputs with exact +0.0 (§9.4.1). The peep=true
-    // instances compute these outputs instead (Phase 2).
+    // three peephole gradient outputs with exact +0.0. The peep=true
+    // instances compute these outputs instead (VF6 + PeepWriteOut).
     if constexpr (!USE_PEEPHOLE) {
         Phase0ZeroFill();
     }
@@ -1073,7 +967,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
     // Phase 1: main compute — for cTile (outer) -> for bTile (inner).
     // peep=false: cTile rounds tile the GLOBAL cell axis [0, C) (host
     // cTileNum/cTileLast); peep=true: cTile rounds tile THIS CORE'S column
-    // slice [cStart_, cStart_+sliceLen_) with the tail localized (fix §2.3).
+    // slice [cStart_, cStart_+sliceLen_) with the tail localized.
     int64_t cRoundNum = 0;
     if constexpr (USE_PEEPHOLE) {
         cRoundNum = (sliceLen_ + td_->cTile - 1) / td_->cTile;   // CeilDiv(sliceLen_, cTile)
@@ -1098,20 +992,20 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
             if (j > 0) {
                 WaitFlag<AscendC::HardEvent::V_MTE2>(evVmte2_);
             }
-            // (V1) 3 peephole vector slices (MTE2, §5.2(b)); covered by this
+            // (V1) 3 peephole vector slices (MTE2); covered by this
             //      round's first (3) Set (MTE2 single stream, earlier issue).
             CopyInVecRound(cOff, cTileCur);
             // (V2) out+acc(+staging) domain WAR (j>0): pairs the previous
             //      cTile round's (P1') tail Set — MTE3 stream order means the
             //      flag being set implies BOTH the peep slice write (staging
             //      read) and ALL earlier CopyOuts (out domain) finished
-            //      reading (§5.5 single-Set dual-domain argument; r==0 of
+            //      reading (single-Set dual-domain argument; r==0 of
             //      this round needs no (3)).
             if (j > 0) {
                 WaitFlag<AscendC::HardEvent::MTE3_V>(evMte3v_);
             }
             // (V3) accumulator zero-init (V writes acc; +0.0 exact — the
-            //      reduction's initial value, not a pad clear, §9.4.2).
+            //      reduction's initial value, not a pad clear).
             ZeroFillVf<float>(reinterpret_cast<__ubuf__ float*>(accWci_.template Get<float>().GetPhyAddr()),
                               static_cast<uint32_t>(td_->cTileAlign));
             ZeroFillVf<float>(reinterpret_cast<__ubuf__ float*>(accWcf_.template Get<float>().GetPhyAddr()),
@@ -1167,10 +1061,8 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
             //     tile-level VF6 peephole accumulation (peep only).
             ComputeRound(bTileCur);
             // (6) in(+vec)-domain WAR for the next global round's CopyIn;
-            //     issued before CopyOut so CopyIn(r+1) overlaps CopyOut(r)
-            //     (§3). Uniform over all tilingKeys — the former Phase 2
-            //     first-segment consumer is gone with the fix (no cross-core
-            //     handover anymore).
+            //     issued before CopyOut so CopyIn(r+1) overlaps CopyOut(r).
+            //     Uniform over all tilingKeys.
             if (notLastRound) {
                 SetFlag<AscendC::HardEvent::V_MTE2>(evVmte2_);
             }
@@ -1196,8 +1088,8 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
         }
         // (P1') cTile round end (this core's full-batch walk done): the three
         //       accumulators -> Cast -> direct write to this core's
-        //       gmPeepOut_ column slice [cOff, +cTileCur) (fix §2.3 — no
-        //       workspace, no cross-core merge). Tail Set serves the next
+        //       gmPeepOut_ column slice [cOff, +cTileCur) (no workspace, no
+        //       cross-core merge). Tail Set serves the next
         //       cTile round's (V2) out+staging WAR.
         if constexpr (USE_PEEPHOLE) {
             PeepWriteOut(cOff, cTileCur, j < cRoundNum - 1);
@@ -1207,11 +1099,10 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
 
 // -----------------------------------------------------------------------------
 // CopyInRound — GM -> UB, kNumInSlots isomorphic 2D tiles via DataCopyPad (MTE2)
-// (DESIGN-BRANCH-0/4.md §5.2 / Kernel.md §9.7 parameter derivation table:
-// blockCount = valid rows, blockLen = valid columns in bytes, GM srcStride =
-// row gap in bytes, UB dstStride = row gap in datablocks so that the UB row
-// pitch = cTileAlign elements; isPad=false — padded region is garbage,
-// isolated by valid-length writeback, Kernel.md §9.6)
+// (parameter derivation: blockCount = valid rows, blockLen = valid columns in
+// bytes, GM srcStride = row gap in bytes, UB dstStride = row gap in datablocks
+// so that the UB row pitch = cTileAlign elements; isPad=false — padded region
+// is garbage, isolated by valid-length writeback)
 // -----------------------------------------------------------------------------
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInRound(
@@ -1230,7 +1121,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInRound(
     copyParams.dstStride = ubRowGapBlk;                                // UB gap (datablocks)
     copyParams.rsv = 0;                                                // always explicitly 0
 
-    AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, 0};        // isPad=false (§9.6)
+    AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, 0};        // isPad=false
 
     const int64_t gmElemOff = bStartCur * td_->cellSize + cOff;
     auto inBase = inRegion_.template Get<T>();
@@ -1244,7 +1135,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInRound(
 // CopyInVecRound — GM -> UB, the 3 peephole weight vector column slices
 // (MTE2, USE_PEEPHOLE=true only, once per cTile round before the first bTile
 // round's CopyIn; row-direction data reuse — every batch row of the tile
-// reuses the same vector row, DESIGN-BRANCH-4.md §5.2(b))
+// reuses the same vector row)
 // -----------------------------------------------------------------------------
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInVecRound(
@@ -1265,7 +1156,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInVecRound(
 
 // -----------------------------------------------------------------------------
 // ComputeRound — per-row VF1..VF5 chain + tile-level VF6 peephole accumulation
-// (DESIGN-BRANCH-0/4.md §5.3; row base = tile base + b * cTileAlign;
+// (row base = tile base + b * cTileAlign;
 // segElems = cTileAlign -> full masks; the peephole vec/acc pointers are wired
 // only for the USE_PEEPHOLE=true instances — the false instances never
 // dereference them, the loads are if-constexpr-eliminated in the VF impls)
@@ -1296,7 +1187,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::ComputeRound(in
     __ubuf__ T* outDicfoDf = outBase + (kOutSlotDicfoBase + 2) * slot;
     __ubuf__ T* outDicfoDo = outBase + (kOutSlotDicfoBase + 3) * slot;
 
-    // Peephole wiring (Branch-4, Task 28.3.4): the row-reuse vectors
+    // Peephole wiring: the row-reuse vectors
     // vecWci/vecWcf/vecWco, the 9th tile input cs and the 3 fp32 accumulators.
     __ubuf__ T* inCs = nullptr;
     __ubuf__ T* wciVec = nullptr;
@@ -1332,9 +1223,9 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::ComputeRound(in
                        outDicfoDi + rowOff, outDicfoDci + rowOff, outDicfoDf + rowOff,
                        outDicfoDo + rowOff, segElems);
     }
-    // S6 / VF6 (tile-level, after the row loop; USE_PEEPHOLE=true only):
+    // VF6 (tile-level, after the row loop; USE_PEEPHOLE=true only):
     // accWci += cs_prev*di_pre; accWcf += cs_prev*df_pre; accWco += cs*do_pre
-    // — rows ascending within the tile (fixed fp32 sequential order, §9.3).
+    // — rows ascending within the tile (fixed fp32 sequential order).
     if constexpr (USE_PEEPHOLE) {
         PeepAccumVf<T>(inCsPrev, inCs, workDiPre, workDfPre, workDoPre,
                        accWci, accWcf, accWco, segElems,
@@ -1344,8 +1235,8 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::ComputeRound(in
 
 // -----------------------------------------------------------------------------
 // CopyOutRound — UB -> GM: cs_prev_grad tile + dicfo's four column blocks
-// (DESIGN-BRANCH-0/4.md §5.4; single dense valid-length path, MTE3 has no
-// padParams; padded region [cTileCur, cTileAlign) never reaches GM)
+// (single dense valid-length path, MTE3 has no padParams; padded region
+// [cTileCur, cTileAlign) never reaches GM)
 // -----------------------------------------------------------------------------
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyOutRound(
@@ -1382,10 +1273,10 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyOutRound(
 // -----------------------------------------------------------------------------
 // PeepWriteOut — (P1') cTile round end: the three fp32 accumulators -> Cast ->
 // T staging (out slots 0-2) -> direct write to this core's gmPeepOut_ column
-// slice [cOff, +cTileCur) (USE_PEEPHOLE=true only, fix plan §2.3). Each core
+// slice [cOff, +cTileCur) (USE_PEEPHOLE=true only). Each core
 // walks the FULL batch for its own columns, so the accumulator chain IS the
-// golden's row-ascending serial single chain — fp32 bitwise; fp16 bitwise via
-// the per-add rounding (fix §2.4: every intermediate fp16-exact, the
+// row-ascending serial single chain — fp32 bitwise; fp16 bitwise via
+// the per-add rounding (every intermediate fp16-exact, the
 // chain-tail Cast value-preserving).
 // Sync: leading Wait<MTE3_V> pairs this round's last (9) Set — the staging
 // slots are reused out-front storage and the last CopyOut's MTE3 read must be
@@ -1436,8 +1327,8 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::PeepWriteOut(
 }
 
 // -----------------------------------------------------------------------------
-// Phase0ZeroFill — peep=false peephole-gradient outputs exact zero-fill
-// (DESIGN-BRANCH-0.md §5.4(b) / Kernel.md §9.4.1): zero this core's cell
+// Phase0ZeroFill — peep=false peephole-gradient outputs exact zero-fill:
+// zero this core's cell
 // slice [cStart_, cStart_+sliceLen_) of wci/wcf/wco_grad with +0.0, reusing
 // the outDicfoDo slot (out slot 4) as the zeroOut buffer (mutually exclusive
 // in time with Phase 1's use of that slot). Empty slice -> skipped entirely
@@ -1486,7 +1377,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Phase0ZeroFill(
 }
 
 // -----------------------------------------------------------------------------
-// EmptyZeroFill — B==0 3x(H,) zero fill (Kernel.md §9.5): single core (host
+// EmptyZeroFill — B==0 3x(H,) zero fill: single core (host
 // guarantees usedCoreNum=1), fixed compile-time segment width, valid-length
 // MTE3 writes; only the global cellSize field is consumed (never the
 // degenerate split fields). Segment loop needs no MTE3_V pairing: every

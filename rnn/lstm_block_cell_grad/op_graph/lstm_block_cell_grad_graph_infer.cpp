@@ -1,55 +1,30 @@
 /**
- * =============================================================================
- * ops-nn/optim/lstm_block_cell_grad/op_graph/lstm_block_cell_grad_graph_infer.cpp
- * =============================================================================
- * Role: Graph-level inference function for the LSTMBlockCellGrad operator.
- *        Registers a data-type inference callback via
- *        IMPL_OP(LSTMBlockCellGrad).InferDataType (registration name = verbatim
- *        TF OpDef name, proto.md「参考源接口裁定」).  This tells the GE (Graph
- *        Engine) compiler how to deduce the output data types from the input
- *        data types during graph compilation.
- *
- * Prototype authority: docs/LstmBlockCellGrad/develop/proto.md (OpDef order)
- *   + docs/LstmBlockCellGrad/design/InferShapeDtype.md「InferDataType」.
+ * Graph-level data-type inference for the LSTMBlockCellGrad operator,
+ * registered via IMPL_OP(LSTMBlockCellGrad).InferDataType.  This tells the
+ * GE (Graph Engine) compiler how to deduce the output data types from the
+ * input data types during graph compilation.
  *
  * Derivation rule (TF type_attr T semantics — single dtype across all 21
- * tensors):
- *   all 5 outputs (cs_prev_grad / dicfo / wci_grad / wcf_grad / wco_grad)
- *   take x.dtype (first input), promoted to NO other dtype.
+ * tensors): all 5 outputs (cs_prev_grad / dicfo / wci_grad / wcf_grad /
+ * wco_grad) take x.dtype (first input), promoted to NO other dtype.
  *
- * Validation (violations → GRAPH_FAILED + ERROR log; keyword
- * dtype_not_supported — the L2 negative-path log-interception contract):
- *   - x.dtype not in {DT_FLOAT, DT_FLOAT16}        → dtype_not_supported
- *   - any of the 16 inputs' dtype != x.dtype
- *     (mixed dtype violates type_attr T)           → dtype_not_supported
- * Valid path: propagate x.dtype to all 5 outputs.
- *
- * The original sample InferDataType logic (2-input equal-dtype check) is
- * preserved in the [REF_SAMPLE] block below.
- *
- * Operator name variants:
- *   - PascalCase:   LSTMBlockCellGrad
- *   - snake_case:   lstm_block_cell_grad
- *   - UPPER_SNAKE:  LSTM_BLOCK_CELL_GRAD
- *   - camelCase:    lstmBlockCellGrad
- * =============================================================================
+ * Validation (violations → GRAPH_FAILED + ERROR log, keyword
+ * dtype_not_supported):
+ *   - x.dtype not in {DT_FLOAT, DT_FLOAT16}
+ *   - any of the 16 inputs' dtype != x.dtype (mixed dtype violates type_attr T)
  */
-
-// op_impl_registry.h: provides IMPL_OP macro, gert::InferDataTypeContext.
-#include "register/op_impl_registry.h"
 
 #include <cstdio>
 
 #include "graph/types.h"
 
-// Use GE namespace for graphStatus and GRAPH_SUCCESS.
 using namespace ge;
 
 namespace ops {
 
 namespace {
 
-// OpDef input order (proto.md §1) — index-aligned names for error messages.
+// OpDef input order — index-aligned names for error messages.
 constexpr int kNumInputs = 16;
 constexpr int kNumOutputs = 5;
 const char* const kInputNames[kNumInputs] = {
@@ -112,25 +87,3 @@ static ge::graphStatus InferDataTypeForLSTMBlockCellGrad(gert::InferDataTypeCont
 IMPL_OP(LSTMBlockCellGrad).InferDataType(InferDataTypeForLSTMBlockCellGrad);
 
 } // namespace ops
-
-// =============================================================================
-// [REF_SAMPLE] begin — original sample InferDataType logic (AddCustom-style
-// 2-input equal-dtype check).  Preserved verbatim as a comment; superseded by
-// the 16-input single-dtype propagation above.
-// -----------------------------------------------------------------------------
-// static ge::graphStatus InferDataTypeForLSTMBlockCellGrad(gert::InferDataTypeContext *context)
-// {
-//     // Retrieve both input dtypes (indices 0 = x, 1 = y).
-//     const ge::DataType xDataType = context->GetInputDataType(0);
-//     const ge::DataType yDataType = context->GetInputDataType(1);
-//
-//     if (xDataType != yDataType) {
-//         return ge::GRAPH_FAILED;
-//     }
-//
-//     // Set output 0 (z) only after all validation has succeeded.
-//     context->SetOutputDataType(0, xDataType);
-//     return ge::GRAPH_SUCCESS;
-// }
-// [REF_SAMPLE] end
-// =============================================================================

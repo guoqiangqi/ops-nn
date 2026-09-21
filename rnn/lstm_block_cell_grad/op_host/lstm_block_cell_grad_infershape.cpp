@@ -1,53 +1,34 @@
 /**
- * =============================================================================
- * ops-nn/optim/lstm_block_cell_grad/op_host/lstm_block_cell_grad_infershape.cpp
- * =============================================================================
- * Role: Shape inference function for the LSTMBlockCellGrad operator.
- *        Registers a shape inference callback via IMPL_OP_INFERSHAPE(LSTMBlockCellGrad)
- *        (registration name = verbatim TF OpDef name, proto.md「参考源接口裁定」).
+ * Shape inference for the LSTMBlockCellGrad operator, registered via
+ * IMPL_OP_INFERSHAPE(LSTMBlockCellGrad).
  *
- * Prototype authority: docs/LstmBlockCellGrad/develop/proto.md (OpDef order)
- *   + docs/LstmBlockCellGrad/design/InferShapeDtype.md (derivation rules and
- *     the shape-consistency validation table).
- *
- * Input order (OpDef / proto.md §1):
+ * Input order (OpDef):
  *   0=x 1=cs_prev 2=h_prev 3=w 4=wci 5=wcf 6=wco 7=b
  *   8=i 9=cs 10=f 11=o 12=ci 13=co 14=cs_grad 15=h_grad
  * Output order:
  *   0=cs_prev_grad 1=dicfo 2=wci_grad 3=wcf_grad 4=wco_grad
  *
- * Derivation (pure mirror, no broadcast — InferShapeDtype.md):
- *   cs_prev_grad.shape = cs_prev.shape                     → (B, C)
+ * Derivation (pure mirror, no broadcast):
+ *   cs_prev_grad.shape = cs_prev.shape                      → (B, C)
  *   dicfo.shape        = cs_prev.shape[:-1] + (w.shape[-1],) → (B, 4C)
- *   wci_grad.shape     = wci.shape                         → (C,)
- *   wcf_grad.shape     = wcf.shape                         → (C,)
- *   wco_grad.shape     = wco.shape                         → (C,)
+ *   wci_grad.shape     = wci.shape                          → (C,)
+ *   wcf_grad.shape     = wcf.shape                          → (C,)
+ *   wco_grad.shape     = wco.shape                          → (C,)
  *
- * Validation (violations → GRAPH_FAILED + ERROR log; keywords: null_input /
- * shape_mismatch — the L2 negative-path log-interception contract):
- *   - null input shape                       → null_input
- *   - rank (12 rank-2 + 4 rank-1 fixed)      → shape_mismatch
- *   - dim value < 0 and != -1                → shape_mismatch
- *   - batch dim consistency (B)              → shape_mismatch
- *   - cell dim consistency (C, incl. wci/wcf/wco length) → shape_mismatch
- *   - w.shape == (N + C, 4C)                 → shape_mismatch
- *   - b.shape[0] == w.shape[1] == 4C         → shape_mismatch
- *   -1 (unknown) dims are skipped in consistency checks and passed through in
- *   the outputs (symbolic-dim transparency); 0 (empty tensor) dims are legal
- *   and passed through unchanged (InferShapeDtype.md「边界处理」).
- *
- * The original sample InferShape logic (2-input equal-shape add semantics,
- * UNKNOWN_RANK propagation) is preserved in the [REF_SAMPLE] block below.
- *
- * Operator name variants:
- *   - PascalCase:   LSTMBlockCellGrad
- *   - snake_case:   lstm_block_cell_grad
- *   - UPPER_SNAKE:  LSTM_BLOCK_CELL_GRAD
- *   - camelCase:    lstmBlockCellGrad
- * =============================================================================
+ * Validation (violations → GRAPH_FAILED + ERROR log, keywords null_input /
+ * shape_mismatch):
+ *   - null input shape
+ *   - rank (12 rank-2 + 4 rank-1 fixed)
+ *   - dim value < 0 and != -1
+ *   - batch dim consistency (B)
+ *   - cell dim consistency (C, incl. wci/wcf/wco length)
+ *   - w.shape == (N + C, 4C)
+ *   - b.shape[0] == w.shape[1] == 4C
+ * -1 (unknown) dims are skipped in consistency checks and passed through in
+ * the outputs (symbolic-dim transparency); 0 (empty tensor) dims are legal
+ * and passed through unchanged.
  */
 
-// op_impl_registry.h: provides IMPL_OP_INFERSHAPE macro, gert::InferShapeContext.
 #include "register/op_impl_registry.h"
 
 #include <cstdint>
@@ -61,24 +42,23 @@ namespace ops {
 
 namespace {
 
-// OpDef input order (proto.md §1) — index-aligned names for error messages.
+// OpDef input order — index-aligned names for error messages.
 constexpr int kNumInputs = 16;
 constexpr int kNumOutputs = 5;
 const char* const kInputNames[kNumInputs] = {
     "x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco", "b",
     "i", "cs", "f", "o", "ci", "co", "cs_grad", "h_grad"};
 
-// Rank contract (InferShapeDtype.md validation table #1):
-// 12 inputs rank=2 (x / cs_prev / h_prev / w / i / cs / f / o / ci / co /
-// cs_grad / h_grad), 4 inputs rank=1 (wci / wcf / wco / b).
+// Rank contract: 12 inputs rank=2 (x / cs_prev / h_prev / w / i / cs / f / o /
+// ci / co / cs_grad / h_grad), 4 inputs rank=1 (wci / wcf / wco / b).
 constexpr int kRank2Inputs[] = {0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15};
 constexpr int kRank1Inputs[] = {4, 5, 6, 7};
 
 // Batch-bearing (B, ·) inputs besides x: cs_prev / h_prev / i / cs / f / o /
-// ci / co / cs_grad / h_grad (validation table #2).
+// ci / co / cs_grad / h_grad.
 constexpr int kBatchInputs[] = {1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
 
-// Cell-bearing (·, C) inputs besides cs_prev (validation table #3).
+// Cell-bearing (·, C) inputs besides cs_prev.
 constexpr int kCellInputs[] = {2, 8, 9, 10, 11, 12, 13, 14, 15};
 
 // (·, C) peephole weight vectors: wci / wcf / wco (shape[0] == C).
@@ -98,7 +78,7 @@ inline bool IsKnownDim(int64_t dim)
 /**
  * InferShapeForLSTMBlockCellGrad: GE shape inference callback.
  *
- * Valid input path → mirror-derivation stub results (InferShapeDtype.md);
+ * Valid input path → mirror-derivation stub results;
  * invalid input path → GRAPH_FAILED rejection + ERROR log (shape_mismatch /
  * null_input).
  */
@@ -261,10 +241,10 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
 
     // ---- 8. mirror-derivation results (valid input path) --------------------
     // 0-dim (empty tensors B==0 / C==0) and -1 (unknown) dims are passed
-    // through unchanged — no round-up / alignment rewrite (InferShapeDtype.md).
+    // through unchanged — no round-up / alignment rewrite.
     // Output shape pointers are null-checked symmetrically with the input
-    // side (cpp-secure 3.1/1.2; deploy review S1) — a null would mean GE
-    // failed to pre-allocate the output shape, i.e. an infrastructure fault.
+    // side — a null would mean GE failed to pre-allocate the output shape,
+    // i.e. an infrastructure fault.
     gert::Shape* csPrevGrad = context->GetOutputShape(0);
     if (csPrevGrad == nullptr) {
         std::fprintf(stderr,
@@ -309,62 +289,3 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
 IMPL_OP_INFERSHAPE(LSTMBlockCellGrad).InferShape(InferShapeForLSTMBlockCellGrad);
 
 } // namespace ops
-
-// =============================================================================
-// [REF_SAMPLE] begin — original sample InferShape logic (AddCustom-style
-// 2-input equal-shape semantics with UNKNOWN_RANK propagation).  Preserved
-// verbatim as a comment; superseded by the 16-input mirror derivation above.
-// -----------------------------------------------------------------------------
-// namespace {
-//
-// bool IsUnknownRank(const gert::Shape* shape)
-// {
-//     return shape != nullptr && shape->GetDimNum() == 1 &&
-//            shape->GetDim(0) == ge::UNKNOWN_DIM_NUM;
-// }
-//
-// } // namespace
-//
-// static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* context)
-// {
-//     const gert::Shape* xShape = context->GetInputShape(0);
-//     const gert::Shape* yShape = context->GetInputShape(1);
-//     gert::Shape* zShape = context->GetOutputShape(0);
-//     if (xShape == nullptr || yShape == nullptr || zShape == nullptr) {
-//         return GRAPH_FAILED;
-//     }
-//
-//     if (IsUnknownRank(xShape) || IsUnknownRank(yShape)) {
-//         zShape->SetDimNum(1);
-//         zShape->SetDim(0, ge::UNKNOWN_DIM_NUM);
-//         return GRAPH_SUCCESS;
-//     }
-//
-//     const size_t rank = xShape->GetDimNum();
-//     if (rank != yShape->GetDimNum()) {
-//         return GRAPH_FAILED;
-//     }
-//
-//     std::vector<int64_t> outputDims(rank);
-//     for (size_t i = 0; i < rank; ++i) {
-//         const int64_t xDim = xShape->GetDim(i);
-//         const int64_t yDim = yShape->GetDim(i);
-//         if (xDim == yDim) {
-//             outputDims[i] = xDim;
-//         } else if (xDim == ge::UNKNOWN_DIM) {
-//             outputDims[i] = yDim;
-//         } else if (yDim == ge::UNKNOWN_DIM) {
-//             outputDims[i] = xDim;
-//         } else {
-//             return GRAPH_FAILED;
-//         }
-//     }
-//
-//     zShape->SetDimNum(rank);
-//     for (size_t i = 0; i < rank; ++i) {
-//         zShape->SetDim(i, outputDims[i]);
-//     }
-//     return GRAPH_SUCCESS;
-// }
-// [REF_SAMPLE] end
-// =============================================================================

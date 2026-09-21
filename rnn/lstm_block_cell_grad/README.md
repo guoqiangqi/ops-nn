@@ -5,7 +5,7 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
@@ -13,30 +13,34 @@
 
 ## 功能说明
 
-LSTMBlockCellGrad计算TensorFlow LSTMBlockCell单元（含窥孔连接）的反向梯度：由当前时间步的cs_grad与h_grad，结合前向门控中间量i/cs/f/o/ci/co，重建上一时刻细胞状态梯度cs_prev_grad、四门拼接梯度dicfo（di、dc、df、do按input/cell/forget/output门序拼接）以及三个窥孔权重梯度wci_grad/wcf_grad/wco_grad。语义与TensorFlow tf.raw_ops.LSTMBlockCellGrad完全对齐（16输入/5输出/use_peephole属性逐项一致），通过GE图模式调用，由tf_plugin认领TF前端构图节点。
+LSTMBlockCellGrad计算TensorFlow LSTMBlockCell单元（含窥孔连接）的反向梯度：由当前时间步的cs_grad与h_grad，结合前向门控中间量i/cs/f/o/ci/co，重建上一时刻细胞状态梯度cs_prev_grad、融合门 pre-activation 梯度 dicfo（列块 [di, dc, df, do]，与前向融合权重 w 的 icfo 列序一致）以及三个窥孔权重梯度wci_grad/wcf_grad/wco_grad。语义与TensorFlow tf.raw_ops.LSTMBlockCellGrad完全对齐（16输入/5输出/use_peephole属性逐项一致），通过GE图模式调用，由tf_plugin认领TF前端构图节点。
 
 use_peephole=false时三个窥孔权重梯度输出精确全0（与TF原生行为一致）。x/h_prev/w/b不进入梯度公式——它们的梯度由调用方通过dicfo在算子外重建（矩阵乘），本算子仅参与shape契约校验。
 
-计算公式如下（门序ICFO，σ为sigmoid，⊙为逐元素乘）：
+计算公式（符号约定：$\odot$ 为逐元素乘；$\sum_{b=0}^{B-1}$ 为沿 batch 维（axis 0）求和；$i$ / $f$ / $o$ 为 sigmoid 激活、$ci$ / $co$ 为 tanh 激活；$B$ = batch、$C$ = cell、$N$ = num_inputs）：
 
 $$
-di = cs\_grad \odot co \odot (1-o^2) \odot ci \odot (1-ci^2)+h\_grad \odot o \odot (1-o^2) \odot tanh(cs)
-$$
-
-$$
-dc = h\_grad \odot o \odot (1-o^2) \odot (1-tanh(cs)^2)
+dig = 1 - co \odot co, \qquad do_{pre} = h_{grad} \odot co \odot o \odot (1 - o)
 $$
 
 $$
-df = dc \odot cs\_prev,\quad do = h\_grad \odot tanh(cs)
+dcs = cs_{grad} + h_{grad} \odot o \odot dig + \begin{cases} do_{pre} \odot wco, & \text{use\_peephole} = \text{true} \\ 0, & \text{use\_peephole} = \text{false} \end{cases}
 $$
 
 $$
-cs\_prev\_grad = dc \odot f + cs\_grad \odot (f \odot (1-f) \odot wcf)（use\_peephole=true）
+di_{pre} = dcs \odot ci \odot i \odot (1 - i), \quad dci_{pre} = dcs \odot i \odot (1 - ci \odot ci), \quad df_{pre} = dcs \odot cs_{prev} \odot f \odot (1 - f)
 $$
 
 $$
-dicfo = [di; dc; df; do]拼接,\quad wci\_grad = \sum di \odot i \odot (1-i)，wcf\_grad/wco\_grad同构
+cs_{prev\_grad} = dcs \odot f + \begin{cases} wci \odot di_{pre} + wcf \odot df_{pre}, & \text{use\_peephole} = \text{true} \\ 0, & \text{use\_peephole} = \text{false} \end{cases}
+$$
+
+$$
+dicfo = \big[\, di_{pre} \;\big|\; dci_{pre} \;\big|\; df_{pre} \;\big|\; do_{pre} \,\big]
+$$
+
+$$
+wci_{grad} = \begin{cases} \sum_{b=0}^{B-1} cs_{prev}[b,:] \odot di_{pre}[b,:], & \text{true} \\ \mathbf{0}, & \text{false} \end{cases} \quad wcf_{grad} = \begin{cases} \sum_{b=0}^{B-1} cs_{prev}[b,:] \odot df_{pre}[b,:], & \text{true} \\ \mathbf{0}, & \text{false} \end{cases} \quad wco_{grad} = \begin{cases} \sum_{b=0}^{B-1} cs[b,:] \odot do_{pre}[b,:], & \text{true} \\ \mathbf{0}, & \text{false} \end{cases}
 $$
 
 ## 参数说明

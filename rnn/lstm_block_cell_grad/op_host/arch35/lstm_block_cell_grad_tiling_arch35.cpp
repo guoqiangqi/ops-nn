@@ -1,77 +1,34 @@
 /**
- * =============================================================================
- * ops-nn/optim/lstm_block_cell_grad/op_host/arch35/lstm_block_cell_grad_tiling_arch35.cpp
- * =============================================================================
- * Role: Implementation of the host-side TilingFunc for the LSTMBlockCellGrad
- *        operator on ascend950 (arch35).  Authoritative design:
- *        docs/LstmBlockCellGrad/design/HostTiling.md (公共切分) and
- *        docs/LstmBlockCellGrad/design/BranchRoute.md (tilingKey 路由) —
- *        tilingKey = (use_peephole << 2) | dtypeIdx ∈ {0, 1, 4, 5}.
+ * Host-side TilingFunc for the LSTMBlockCellGrad operator on ascend950
+ * (arch35): tilingKey = (use_peephole << 2) | dtypeIdx ∈ {0, 1, 4, 5}.
  *
- *        Task 27: the Task 25 placeholder fill is replaced by the real
- *        partitioning math.  Flow (HostTiling.md §9, 判定顺序与 BranchRoute.md
- *        「分支优先级与互斥」一致):
- *          1. Platform query  — GetPlatformInfo() + PlatformAscendC:
- *             coreNum (GetCoreNumAiv) / ubSize (GetCoreMemSize(UB)) /
- *             cacheLineSize (Ops::Base::GetCacheLineSize), 逐项非 0 校验.
- *             NOTE: never read platform facts from GetCompileInfo — the
- *             aclnn/UT path may carry a stale or dummy CompileInfo.
- *          2. Negative validation (先行, 不路由到任何 tilingKey): ① null →
- *             ② rank (12×rank-2 + 4×rank-1) → ③ shape 契约 (icfo 布局) →
- *             ④ dtype ({FP32,FP16} 且 16 输入同 dtype).  任一失败 →
- *             GRAPH_FAILED.  空张量 (B==0/C==0) 不属于负向 (合法正向).
- *          3. Empty-tensor short-circuit (先于切分数学): B==0 || C==0 →
- *             HandleEmptyTensor 退化 TilingData (usedCoreNum=1, 切分字段
- *             退化占位 1), 跳过 UB/多核切分求解.
- *          4. tilingKey 判定: dtypeIdx = x.dtype 查 OpDef 注册组合表
- *             (float32→0 / float16→1) × use_peephole attr(索引 0, 缺省 false)
- *             → GET_TPL_TILING_KEY(dtypeIdx, usePeephole).
- *          5. 切分数学 (仅非空): ComputeCTile (cell 优先整载) → ComputeBTile
- *             (剩余预算反解) → MultiCoreSplit (大小核均衡; 切分轴随分支 —
- *             peep=false 切 batch 行、peep=true 切 cell 列, 精度修复方案
- *             §2.1) → FillAndLogTilingData (13 字段全赋值 + 全量 OP_LOGI).
- *          6. 下发 context (所有路径含空张量): SetTilingKey / SetBlockDim
- *             (usedCoreNum, 严禁 0) / SetWorkspaceSize (ws[0] = 仅系统段
- *             GetLibApiWorkSpaceSize — 精度修复后全 tilingKey 无用户段) /
- *             SetScheduleMode（精度修复后无 SyncAll，各分支均不再设置——声明无语义且构成固件触发面）.
- *
- * Contents:
- *   - Negative validation helpers (HostTiling.md §3.2)
- *   - Empty-tensor short-circuit (HostTiling.md §3.3)
- *   - UB split solvers ComputeCTile / ComputeBTile (HostTiling.md §4.2)
- *   - MultiCoreSplit (HostTiling.md §5.1)
- *   - TilingFuncLSTMBlockCellGrad: entry / orchestration (HostTiling.md §9)
- *   - TilingPrepareForLSTMBlockCellGrad: TilingParse (HostTiling.md §8)
- *   - IMPL_OP_OPTILING(LSTMBlockCellGrad).Tiling(...).TilingParse<...>(...)
- *
- * Operator name variants:
- *   - PascalCase:   LSTMBlockCellGrad  (OpType / registration name)
- *   - snake_case:   lstm_block_cell_grad
- *   - UPPER_SNAKE:  LSTM_BLOCK_CELL_GRAD
- *   - camelCase:    lstmBlockCellGrad
- * =============================================================================
+ * Flow:
+ *   1. Platform query — GetPlatformInfo() + PlatformAscendC: coreNum /
+ *      ubSize / cacheLineSize, 逐项非 0 校验.  NOTE: never read platform
+ *      facts from GetCompileInfo — the aclnn/UT path may carry a stale or
+ *      dummy CompileInfo.
+ *   2. Negative validation (先行, 不路由到任何 tilingKey): ① null → ② rank
+ *      (12×rank-2 + 4×rank-1) → ③ shape 契约 (icfo 布局) → ④ dtype
+ *      ({FP32,FP16} 且 16 输入同 dtype).  任一失败 → GRAPH_FAILED.
+ *      空张量 (B==0/C==0) 不属于负向 (合法正向).
+ *   3. Empty-tensor short-circuit (先于切分数学): B==0 || C==0 →
+ *      HandleEmptyTensor 退化 TilingData, 跳过 UB/多核切分求解.
+ *   4. tilingKey 判定: dtypeIdx = x.dtype 查 OpDef 注册组合表
+ *      (float32→0 / float16→1) × use_peephole attr → GET_TPL_TILING_KEY.
+ *   5. 切分数学 (仅非空): ComputeCTile (cell 优先整载) → ComputeBTile
+ *      (剩余预算反解) → MultiCoreSplit (大小核均衡; peep=false 切 batch 行、
+ *      peep=true 切 cell 列) → 填充 TilingData + 全量 OP_LOGI.
+ *   6. 下发 context (所有路径含空张量): SetTilingKey / SetBlockDim
+ *      (usedCoreNum, 严禁 0) / SetWorkspaceSize (仅系统段, 无用户段) /
+ *      SetScheduleMode (无跨核屏障, 不设置).
  */
 
-// lstm_block_cell_grad_tiling_data.h: LSTMBlockCellGradTilingData — the design's
-// 13-field summary struct (docs/LstmBlockCellGrad/design/TilingData.md),
-// shared with the device kernel entry (GET_TILING_DATA_WITH_STRUCT).
 #include "../../op_kernel/arch35/lstm_block_cell_grad_tiling_data.h"
-// lstm_block_cell_grad_struct.h: ASCENDC_TPL_ARGS_DECL / GET_TPL_TILING_KEY —
-// encodes tilingKey = (use_peephole << 2) | dtypeIdx (TilingKey.md 位编码).
 #include "../../op_kernel/arch35/lstm_block_cell_grad_struct.h"
-// op_def_registry.h: IMPL_OP_OPTILING registration macro (also pulls in
-// gert::TilingContext / gert::TilingParseContext).
 #include "register/op_def_registry.h"
-// log.h: OP_LOGI / OP_LOGE / OP_CHECK_NULL_WITH_CONTEXT (工程约束 §7.4:
-// 每字段 OP_LOGI 打印、OP_LOGE 含具体变量值).
 #include "op_common/log/log.h"
-// platform_util.h: Ops::Base::GetCacheLineSize (256B, 接口取值严禁写死);
-// also pulls in tiling/platform/platform_ascendc.h transitively.
 #include "op_common/op_host/util/platform_util.h"
-// platform_ascendc.h: PlatformAscendC — GetCoreNumAiv / GetCoreMemSize /
-// GetLibApiWorkSpaceSize (explicit include, HostTiling.md §4.2/§5.2).
 #include "tiling/platform/platform_ascendc.h"
-// Own header: LSTMBlockCellGradCompileInfo + function declarations.
 #include "lstm_block_cell_grad_tiling_arch35.h"
 
 #include <algorithm>
@@ -81,23 +38,22 @@ namespace optiling {
 
 namespace {
 // ---------------------------------------------------------------------------
-// Constants (HostTiling.md §3.2 / OpDef input order, LSTMBlockCellGrad_def.cpp)
+// Constants (OpDef input order, LSTMBlockCellGrad_def.cpp)
 // Input order (0 起): 0=x 1=cs_prev 2=h_prev 3=w 4=wci 5=wcf 6=wco 7=b
 //                     8=i 9=cs 10=f 11=o 12=ci 13=co 14=cs_grad 15=h_grad
 // ---------------------------------------------------------------------------
 constexpr int64_t kNumInputs = 16;
 
 // Fixed rank contract: 12 rank-2 tensor inputs + 4 rank-1 vector inputs
-// (rank violation → shape_mismatch, N1; HostTiling.md §3.2 ②).
+// (rank violation → shape_mismatch).
 constexpr int64_t kExpectedRank[kNumInputs] = {
     2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2};
 
 // (batch,cell) tensor inputs whose shape must equal (B, C) — icfo layout
-// contract (HostTiling.md §3.2 ③-1/③-2): cs_prev/h_prev/i/cs/f/o/ci/co/
-// cs_grad/h_grad.
+// contract: cs_prev/h_prev/i/cs/f/o/ci/co/cs_grad/h_grad.
 constexpr int64_t kBatchCellInputs[10] = {1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
 
-// Integer helpers (int64, HostTiling.md §4.2).
+// Integer helpers (int64).
 inline int64_t CeilDivInt(int64_t a, int64_t b)
 {
     return (a + b - 1) / b;
@@ -115,7 +71,7 @@ inline int64_t CeilAlign(int64_t v, int64_t f)
 
 // ---------------------------------------------------------------------------
 // LstmShape — the three free dims + derived icfo column width
-// (HostTiling.md §3.1: 全局 shape 提取, 无合轴).
+// （全局 shape 提取, 无合轴）.
 // ---------------------------------------------------------------------------
 struct LstmShape {
     int64_t batchSize;   // B = x.shape[0]
@@ -125,8 +81,7 @@ struct LstmShape {
 };
 
 // ExtractShapes — read B / N / C / C4 from x / cs_prev origin shapes.
-// Called after ①null + ②rank checks so GetDim(0)/GetDim(1) are in-contract
-// (HostTiling.md §3.1: rank 已由负向校验保证).
+// Called after ①null + ②rank checks so GetDim(0)/GetDim(1) are in-contract.
 void ExtractShapes(gert::TilingContext* ctx, LstmShape* s)
 {
     const auto& xShape = ctx->GetInputShape(0)->GetOriginShape();
@@ -138,8 +93,7 @@ void ExtractShapes(gert::TilingContext* ctx, LstmShape* s)
 }
 
 // ---------------------------------------------------------------------------
-// ① CheckNullInputs — any null input desc/shape pointer → null_input (N10)
-// (HostTiling.md §3.2 ①; BranchRoute.md 分支优先级第 1 步, 不路由).
+// ① CheckNullInputs — any null input desc/shape pointer → null_input.
 // ---------------------------------------------------------------------------
 ge::graphStatus CheckNullInputs(gert::TilingContext* ctx)
 {
@@ -157,8 +111,8 @@ ge::graphStatus CheckNullInputs(gert::TilingContext* ctx)
 }
 
 // ---------------------------------------------------------------------------
-// ② CheckRankContract — any 0-dim scalar or rank mismatch → shape_mismatch
-// (N1; HostTiling.md §3.2 ②).  GetDimNum() returns size_t → static_cast.
+// ② CheckRankContract — any 0-dim scalar or rank mismatch → shape_mismatch.
+//   GetDimNum() returns size_t → static_cast.
 // ---------------------------------------------------------------------------
 ge::graphStatus CheckRankContract(gert::TilingContext* ctx)
 {
@@ -174,12 +128,12 @@ ge::graphStatus CheckRankContract(gert::TilingContext* ctx)
 }
 
 // ---------------------------------------------------------------------------
-// ③ CheckShapeContract — icfo layout consistency (N2~N7; HostTiling.md §3.2 ③).
-//   ③-1 batch 维一致: 10 个 (batch,cell) 输入 shape[0] == B (N2)
-//   ③-2 cell 维一致: 上述输入 shape[1] == C (N3); wci/wcf/wco 长度 == C (N7)
-//   ③-3 w.shape == (N + C, 4*C) (N4/N6)
-//   ③-4 b.shape[0] == w.shape[1] == 4*C (N5)
-//   B/C/N 均 ≥ 0 (0 = 合法空张量, 不在此拒绝, §3.3 短路承载); 无 2 幂对齐假设.
+// ③ CheckShapeContract — icfo layout consistency.
+//   ③-1 batch 维一致: 10 个 (batch,cell) 输入 shape[0] == B
+//   ③-2 cell 维一致: 上述输入 shape[1] == C; wci/wcf/wco 长度 == C
+//   ③-3 w.shape == (N + C, 4*C)
+//   ③-4 b.shape[0] == w.shape[1] == 4*C
+//   B/C/N 均 ≥ 0 (0 = 合法空张量, 不在此拒绝, 空张量短路承载); 无 2 幂对齐假设.
 // ---------------------------------------------------------------------------
 ge::graphStatus CheckShapeContract(gert::TilingContext* ctx, const LstmShape& s)
 {
@@ -230,9 +184,8 @@ ge::graphStatus CheckShapeContract(gert::TilingContext* ctx, const LstmShape& s)
 
 // ---------------------------------------------------------------------------
 // ④ CheckDtypeSupportAndCombination — dtype must be in the OpDef registered
-// combination table {DT_FLOAT, DT_FLOAT16} (N8) and all 16 inputs share one
-// dtype (N9, 混合 dtype 违反 TF type_attr T 单一 dtype 语义)
-// (HostTiling.md §3.2 ④; no BF16 — TF 原生 allowed=[DT_HALF,DT_FLOAT] 对齐).
+// combination table {DT_FLOAT, DT_FLOAT16} and all 16 inputs share one
+// dtype (混合 dtype 违反 TF type_attr T 单一 dtype 语义); no BF16.
 // ---------------------------------------------------------------------------
 ge::graphStatus CheckDtypeSupportAndCombination(gert::TilingContext* ctx)
 {
@@ -253,9 +206,8 @@ ge::graphStatus CheckDtypeSupportAndCombination(gert::TilingContext* ctx)
 
 // ---------------------------------------------------------------------------
 // QueryDtypeIndexByOpDef — dtypeIdx = x.dtype 下标 in the OpDef registered
-// dtype combination table (.DataType({DT_FLOAT, DT_FLOAT16}) = spec.yaml
-// supported_combinations 1/2): float32→0 / float16→1 (TilingKey.md 位编码;
-// 值=下标).  Called after ④ so dtype ∈ {FP32, FP16} is guaranteed.
+// dtype combination table (.DataType({DT_FLOAT, DT_FLOAT16})): float32→0 /
+// float16→1 (值=下标).  Called after ④ so dtype ∈ {FP32, FP16} is guaranteed.
 // ---------------------------------------------------------------------------
 int64_t QueryDtypeIndexByOpDef(ge::DataType dtype)
 {
@@ -264,7 +216,7 @@ int64_t QueryDtypeIndexByOpDef(ge::DataType dtype)
 
 // ---------------------------------------------------------------------------
 // HandleEmptyTensor — empty-tensor short-circuit degenerate fill
-// (HostTiling.md §3.3; B==0 / H==0 是合法正向, 先于切分数学, 不改变路由).
+// (B==0 / H==0 是合法正向, 先于切分数学, 不改变路由).
 // batchSize/cellSize 原样透传, 切分字段退化占位 (kernel 首步短路即返回,
 // 不消费); usedCoreNum=1 (SetBlockDim(1), 严禁 0); bTile/cTile ≥ 1 避免
 // kernel 侧 0 除.
@@ -287,13 +239,12 @@ void HandleEmptyTensor(const LstmShape& s, LSTMBlockCellGradTilingData* td)
 }
 
 // ---------------------------------------------------------------------------
-// ComputeCTile — UB split Step 1 (HostTiling.md §4.2): cell 方向优先整载,
+// ComputeCTile — UB split Step 1: cell 方向优先整载,
 // bTile=1 下界情形解 cTileAlign 上界.  预算不等式:
 //   (perElem + vecOv) × cTileAlign ≤ ubAvailable
 // cAlignMax 向下取整后按 alignUnit (256B/sizeof(T)) 行步长对齐; cTile 取
 // valid 列宽 (可非对齐、非 2 幂), cTileAlign 为 padded 行步长 (双字段).
-// 返回 false 当连一块对齐行都放不下 (Ascend950: FP32 6400B / FP16 8448B,
-// 实际不可达 — 防御性校验, 范式「连一个 block 都装不下」同口径).
+// 返回 false 当连一块对齐行都放不下 (防御性校验, 实际不可达).
 // ---------------------------------------------------------------------------
 bool ComputeCTile(int64_t C, int64_t alignUnit, int64_t perElem, int64_t vecOv, int64_t ubAvailable,
                   int64_t* cTileOut, int64_t* cTileAlignOut)
@@ -310,7 +261,7 @@ bool ComputeCTile(int64_t C, int64_t alignUnit, int64_t perElem, int64_t vecOv, 
 }
 
 // ---------------------------------------------------------------------------
-// ComputeBTile — UB split Step 2 (HostTiling.md §4.2): 向量域固定段先扣除,
+// ComputeBTile — UB split Step 2: 向量域固定段先扣除,
 // 剩余预算全给 batch 方向.  batch 方向无 VF 对齐需求 (VF 长度沿 cell),
 // bTile 取 valid 值; bTileMax 防御性下界 1 (任意 B ≥ 1 可解, 禁拒跑).
 // ---------------------------------------------------------------------------
@@ -323,10 +274,9 @@ int64_t ComputeBTile(int64_t B, int64_t cTileAlign, int64_t perElem, int64_t vec
 }
 
 // ---------------------------------------------------------------------------
-// MultiCoreSplit — 切分轴大小核均衡 (HostTiling.md §5.1, 对齐范式
-// ComputeFusedALoopSplit 的大小核公式; 切分轴随分支: peep=false 传 batch 行数
-// B、peep=true 传 cell 列数 C — 精度修复方案 §2.1, TilingData 字段为双语义).
-// 仅 splitAxis ≥ 1 进入 (B==0/H==0 由 §3.3 host 短路填 usedCoreNum=1, 不达此处):
+// MultiCoreSplit — 切分轴大小核均衡 (大小核公式); 切分轴随分支:
+// peep=false 传 batch 行数 B、peep=true 传 cell 列数 C (TilingData 字段为双语义).
+// 仅 splitAxis ≥ 1 进入 (B==0/H==0 由空张量短路填 usedCoreNum=1, 不达此处):
 //   usedCoreNum  = min(coreNum, max(splitAxis, 1))   — 严禁超过物理核数
 //   smallCoreCols = splitAxis / usedCoreNum          — FloorDiv: 小核单元数
 //   bigCoreCnt    = splitAxis % usedCoreNum          — 前 bigCoreCnt 个核为大核 (可为 0)
@@ -338,7 +288,7 @@ void MultiCoreSplit(int64_t splitAxis, int64_t coreNum, LSTMBlockCellGradTilingD
     const int64_t smallCoreCols = splitAxis / usedCoreNum;  // FloorDiv: 小核单元数
     const int32_t bigCoreCnt = static_cast<int32_t>(splitAxis % usedCoreNum);
     const int64_t bigCoreCols = smallCoreCols + ((bigCoreCnt > 0) ? 1 : 0);  // CeilDiv: 大核单元数
-    td->usedCoreNum = usedCoreNum;  // = SetBlockDim 值 (TilingData.md 字段表)
+    td->usedCoreNum = usedCoreNum;  // = SetBlockDim 值
     td->bigCoreCnt = bigCoreCnt;
     td->bigCoreCols = bigCoreCols;
     td->smallCoreCols = smallCoreCols;
@@ -346,13 +296,12 @@ void MultiCoreSplit(int64_t splitAxis, int64_t coreNum, LSTMBlockCellGradTilingD
 } // namespace
 
 // ---------------------------------------------------------------------------
-// TilingFuncLSTMBlockCellGrad — tiling entry point called by the CANN runtime
-// (HostTiling.md §9 整体结构; 判定顺序 = BranchRoute.md「分支优先级与互斥」).
+// TilingFuncLSTMBlockCellGrad — tiling entry point called by the CANN runtime.
 // ---------------------------------------------------------------------------
 ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter TilingFuncLSTMBlockCellGrad");
-    // ---- Step 1: platform query (§4.2/§5; GetPlatformInfo + PlatformAscendC,
+    // ---- Step 1: platform query (GetPlatformInfo + PlatformAscendC,
     //      逐项非 0 校验; 严禁依赖 CompileInfo — aclnn/UT 通路可能携带
     //      dummy CompileInfo) ----
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
@@ -369,7 +318,7 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ---- Step 2: negative validation 先行 (§3.2; null → rank → shape 契约 →
+    // ---- Step 2: negative validation 先行 (null → rank → shape 契约 →
     //      dtype, 任一失败 return GRAPH_FAILED, 不路由到任何 tilingKey) ----
     if (CheckNullInputs(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -390,23 +339,23 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
     LSTMBlockCellGradTilingData* td = context->GetTilingData<LSTMBlockCellGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
-    // ---- Step 3: empty-tensor short-circuit (§3.3, 先于切分数学; B==0/C==0
+    // ---- Step 3: empty-tensor short-circuit (先于切分数学; B==0/C==0
     //      是合法正向, 不改变路由 — 随后照常按 dtype×use_peephole 落 key) ----
     const bool isEmpty = (shape.batchSize == 0) || (shape.cellSize == 0);
     if (isEmpty) {
         HandleEmptyTensor(shape, td);  // 退化 TilingData (usedCoreNum=1, 占位 1)
     }
 
-    // ---- Step 4: tilingKey 判定 (§7.3; def 驱动 dtype × use_peephole attr) ----
+    // ---- Step 4: tilingKey 判定 (def 驱动 dtype × use_peephole attr) ----
     const ge::DataType dtype = context->GetInputDesc(0)->GetDataType();
     const int64_t dtypeIdx = QueryDtypeIndexByOpDef(dtype);  // float32→0 / float16→1
     const auto* attrs = context->GetAttrs();                 // attr 按索引访问, 禁止按名
     const bool* peepPtr = (attrs != nullptr) ? attrs->GetAttrPointer<bool>(0) : nullptr;
     const int32_t usePeephole = (peepPtr != nullptr && *peepPtr) ? 1 : 0;  // OPTIONAL 缺省 false
 
-    // ---- Step 5: 切分数学 (§4/§5, 仅非空路径; 空张量已短路) ----
+    // ---- Step 5: 切分数学 (仅非空路径; 空张量已短路) ----
     if (!isEmpty) {
-        // dtype 分支参数 (§4.2): sizeof(T) 是唯一分支变量; 平台参数走接口获取.
+        // dtype 分支参数: sizeof(T) 是唯一分支变量; 平台参数走接口获取.
         // 预算统一按最重路径 (peephole=true) 求解, false 分支复用同一 tile 尺寸.
         const int64_t sizeofT = (dtype == ge::DT_FLOAT16) ? 2 : 4;
         const int64_t alignUnit = cacheLineSize / sizeofT;  // FP32=64 / FP16=128 元素
@@ -416,9 +365,9 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
         const int64_t vecOverhead = 3 * sizeofT + 3 * static_cast<int64_t>(sizeof(float));
         const int64_t ubAvailable = ubSize;  // 无 cacheBuf 固定段 (线性固定序合并)
 
-        // 多核切分 (§5.1) 先于 UB 切分 — 精度修复方案 §2.1: 切分轴随分支门控,
-        // peep=true 切 cell 列 (kernel 每核持有列片、走全 batch 单链累加 =
-        // golden 串行序), peep=false 仍切 batch 行; 字段为双语义
+        // 多核切分先于 UB 切分 — 切分轴随分支门控,
+        // peep=true 切 cell 列 (kernel 每核持有列片、走全 batch 单链累加),
+        // peep=false 仍切 batch 行; 字段为双语义
         // (bigCoreCols/smallCoreCols). peep=true 的 cTile 须按「每核列片」
         // 求解而非全局 C (列切分后单核 VF 行宽 = 本核列片宽, 按全局 C 求
         // tile 会造成 cTileAlign ≫ 列片的 lane 空转与 bTile 骤减).
@@ -460,7 +409,7 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
         // 注: batch 方向轮数不设字段 — kernel 由 blockIdx 现算 CeilDiv(本核行数, bTile)
     }
 
-    // ---- Step 6: 下发 context (所有路径含空张量; §7.3) ----
+    // ---- Step 6: 下发 context (所有路径含空张量) ----
     // SetTilingKey: 无条件 (含空张量) — GET_TPL_TILING_KEY = (use_peephole<<2)|dtypeIdx ∈ {0,1,4,5}
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(dtypeIdx), static_cast<uint64_t>(usePeephole));
     context->SetTilingKey(tilingKey);
@@ -468,21 +417,17 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
     // SetBlockDim: usedCoreNum (空张量恒 1, 严禁 0; ≤ 物理核数由 min 保证)
     context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
 
-    // SetWorkspaceSize (§5.2): ws[0] = 系统段. 精度修复方案 §2.1: peep=true
-    // 列切分直写输出切片, 不再追加 [3][usedCoreNum][C] FP32 用户段 (口径与
-    // peep=false 一致, 全 tilingKey 仅系统段; 旧用户段布局废除).
+    // SetWorkspaceSize: ws[0] = 系统段 (GetLibApiWorkSpaceSize).
+    // peep=true 列切分直写输出切片, 不追加用户段 (全 tilingKey 仅系统段).
     const size_t sysWorkspaceSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     const size_t usrWorkspaceBytes = 0;
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
     workspaceSizes[0] = sysWorkspaceSize + usrWorkspaceBytes;
 
-    // SetScheduleMode: 精度修复后 peep=true 无 SyncAll/跨核屏障（列切分各核
-    // 独立端到端，fix §2.3），随 SyncAll 删除而不再设置 — 与 peep=false 口径
-    // 一致（调度模式声明曾伴随 SyncAll 硬约束，屏障不存在时该声明无语义且
-    // 构成固件触发面，一并移除）。
+    // SetScheduleMode: 不设置 — 各分支无跨核屏障 (SyncAll), 声明无语义且构成固件触发面.
 
-    // ---- 全量 OP_LOGI 打印 (§7.1/§7.4: 每字段必须打印, 两条路径均打印) ----
+    // ---- 全量 OP_LOGI 打印 (每字段打印, 两条路径均打印) ----
     OP_LOGI(context->GetNodeName(),
             "shape: B=%ld, C=%ld, N=%ld, C4=%ld, dtypeIdx=%ld, usePeephole=%d, isEmpty=%d",
             td->batchSize, td->cellSize, td->numInputs, td->dicfoWidth, dtypeIdx, usePeephole,
@@ -499,9 +444,9 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
 }
 
 // ---------------------------------------------------------------------------
-// TilingPrepareForLSTMBlockCellGrad — compile-time preparation (HostTiling.md
-// §8).  Fills LSTMBlockCellGradCompileInfo with platform hardware info during
-// graph compilation.  The runtime TilingFunc does not consume this struct
+// TilingPrepareForLSTMBlockCellGrad — compile-time preparation.  Fills
+// LSTMBlockCellGradCompileInfo with platform hardware info during graph
+// compilation.  The runtime TilingFunc does not consume this struct
 // (platform facts re-queried per call, see TilingFuncLSTMBlockCellGrad).
 // ---------------------------------------------------------------------------
 ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext* context)
@@ -516,17 +461,9 @@ ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext* cont
     return ge::GRAPH_SUCCESS;
 }
 
-// =============================================================================
-// IMPL_OP_OPTILING(LSTMBlockCellGrad) — Host 侧注册 (HostTiling.md §8)
-//
-// .Tiling(TilingFuncLSTMBlockCellGrad):
-//   Registers the runtime tiling function for LSTMBlockCellGrad (verbatim TF
-//   OpType name — the UT resolves this registration via the CANN registry).
-//
-// .TilingParse<LSTMBlockCellGradCompileInfo>(TilingPrepareForLSTMBlockCellGrad):
-//   Compile-time platform info carrier (coreNum/ubSize); no
-//   TilingInputsDataDependency (HostTiling.md §2 — no value-dependent inputs).
-// =============================================================================
+// IMPL_OP_OPTILING(LSTMBlockCellGrad) — Host 侧注册: runtime tiling 函数 +
+// compile-time platform info carrier (coreNum/ubSize); 无值依赖输入, 不需要
+// TilingInputsDataDependency.
 IMPL_OP_OPTILING(LSTMBlockCellGrad)
     .Tiling(TilingFuncLSTMBlockCellGrad)
     .TilingParse<LSTMBlockCellGradCompileInfo>(TilingPrepareForLSTMBlockCellGrad);

@@ -1,56 +1,27 @@
 /**
- * =============================================================================
- * ops-nn/optim/lstm_block_cell_grad/op_kernel/arch35/lstm_block_cell_grad_tiling_data.h
- * =============================================================================
- * Role: Shared TilingData summary struct for the LSTMBlockCellGrad operator on
- *        arch35 (Ascend 950).  Authoritative definition:
- *        docs/LstmBlockCellGrad/design/TilingData.md — the struct below is a
- *        verbatim transcription of its「TilingData C++ 结构体定义」(field
- *        names / types / declaration order / comments, Task 25).
+ * Shared TilingData summary struct for the LSTMBlockCellGrad operator on
+ * arch35 (13 fields = 11 x int64_t + 2 x int32_t, in declaration order).
  *
- *        ALL 4 tilingKey branches (2 dtype x 2 use_peephole, keys {0, 1, 4,
- *        5}) share this single struct — no branch-private fields: dtype /
- *        use_peephole differences are carried by the tilingKey template
- *        parameters (lstm_block_cell_grad_struct.h), never by TilingData.
- *        Included by BOTH host tiling code (op_host/arch35/
- *        lstm_block_cell_grad_tiling_arch35.cpp, via GetTilingData<...>) and the
- *        device kernel entry (op_kernel/arch35/lstm_block_cell_grad.cpp, via
- *        GET_TILING_DATA_WITH_STRUCT), so both sides see the same layout.
+ * ALL 4 tilingKey branches (2 dtype x 2 use_peephole, keys {0, 1, 4, 5}) share
+ * this single struct — no branch-private fields: dtype / use_peephole
+ * differences are carried by the tilingKey template parameters
+ * (lstm_block_cell_grad_struct.h), never by TilingData.  Included by BOTH host
+ * tiling code and the device kernel entry (GET_TILING_DATA_WITH_STRUCT), so
+ * both sides see the same layout.
  *
- * Contents (13 fields = 11 x int64_t + 2 x int32_t, in declaration order):
- *   Global shape (dim lengths / element counts):
- *     batchSize, cellSize, numInputs, dicfoWidth
- *   Multi-core split (big/small core balancing; split AXIS depends on the
- *   branch — peep=false: batch rows, peep=true: cell columns, fix plan §2.1):
- *     usedCoreNum, bigCoreCnt (int32_t, core counts),
- *     bigCoreCols, smallCoreCols (int64_t, rows-per-core for peep=false /
- *     cols-per-core for peep=true — dual-semantics fields, tilingKey-carried)
- *   UB tiling (bTile x cTile two-dimensional tile):
- *     bTile, cTile, cTileAlign, cTileNum, cTileLast
- *
- * Memory layout note:
- *   The struct must be trivially copyable (plain int64_t / int32_t fields, no
- *   pointers, no virtual methods) because it is serialised into a raw byte
- *   buffer that is passed from host to device via global memory and
- *   deserialised on the device side by InitTilingData (memcpy of
- *   sizeof(LSTMBlockCellGradTilingData) = 96 bytes, 8-byte aligned).
- *
- * Operator name variants:
- *   - PascalCase:   LSTMBlockCellGrad
- *   - snake_case:   lstm_block_cell_grad
- *   - UPPER_SNAKE:  LSTM_BLOCK_CELL_GRAD
- *   - camelCase:    lstmBlockCellGrad
- * =============================================================================
+ * Memory layout note: the struct must be trivially copyable (plain int64_t /
+ * int32_t fields, no pointers, no virtual methods) because it is serialised
+ * into a raw byte buffer that is passed from host to device via global memory
+ * and deserialised on the device side (memcpy of
+ * sizeof(LSTMBlockCellGradTilingData) = 96 bytes, 8-byte aligned).
  */
 
-// LSTMBlockCellGrad TilingData —— lstm_block_cell_grad_tiling_data.h
-// 全 tilingKey 分支共用（dtype/use_peephole 由 tilingKey 模板参数承载，不进本结构体）
 #pragma once
 #include <cstdint>
 
 struct LSTMBlockCellGradTilingData {
     // —— 全局 shape（int64 支持动态 shape 与大 shape；B/C 允许 0——空张量正向，
-    //    由 kernel 首步短路承载，见「范式特有约束」空张量行）——
+    //    由 kernel 首步短路承载）——
     int64_t batchSize;      // B：batch 维长度（≥0 任意整数、无 2 幂对齐假设；==0 空张量正向：
                             //   (B,·) 输出 0 元素免写 + 3×(H,) 零填充；batch=1 时归约轴长 1）
     int64_t cellSize;       // C：cell 维长度（≥0 任意整数；==0 空张量正向：全输出 0 维早退；
@@ -59,12 +30,12 @@ struct LSTMBlockCellGradTilingData {
     int64_t dicfoWidth;     // C4 = 4*C：dicfo / b 列宽（icfo=[i,c,f,o] 四列块，恒为 4 的倍数）
 
     // —— 多核切分：大小核均衡（切分轴随分支：peep=false 切 batch 行、
-    //    peep=true 切 cell 列——精度修复方案 §2.1，字段为双语义，
+    //    peep=true 切 cell 列，字段为双语义，
     //    具体语义由 tilingKey 承载）——
     int32_t usedCoreNum;    // 实际参与核数 = min(AICore 数, max(peep=true ? C : B, 1))；= SetBlockDim 值；
                             //   单元素轴时为 1；空张量（B==0/H==0）host 短路填 1（严禁 0）
     int32_t bigCoreCnt;     // 前 bigCoreCnt 个核各处理 bigCoreCols 个单元（行/列），其余核处理 smallCoreCols 个
-    int64_t bigCoreCols;    // 大核单元数 = CeilDiv(splitAxis, usedCoreNum)；peep=true: cell 列数（fix §2.1）、
+    int64_t bigCoreCols;    // 大核单元数 = CeilDiv(splitAxis, usedCoreNum)；peep=true: cell 列数、
                             //   peep=false: batch 行数；splitAxis = peep=true ? C : B
     int64_t smallCoreCols;  // 小核单元数 = FloorDiv(splitAxis, usedCoreNum)；bigCoreCnt = splitAxis mod usedCoreNum
                             //   （可为 0）；peep=true: cell 列数、peep=false: batch 行数
@@ -77,7 +48,7 @@ struct LSTMBlockCellGradTilingData {
     int64_t cTileNum;       // cell 方向轮数 = CeilDiv(C, cTile)（全局一致：cell 不切核）
     int64_t cTileLast;      // cell 末轮 valid 列数 = C − (cTileNum−1)×cTile（非 2 幂 C 的尾块，< cTile 时
                             //   按 valid 长度搬运 / 输出，padded 区 garbage 隔离（恒 valid 长度写回、
-                            //   禁止额外 cell 方向清零，Kernel.md §9.6），不向接口暴露对齐）
+                            //   禁止额外 cell 方向清零），不向接口暴露对齐）
     // 注：batch 方向轮数不设字段——peep=false 各核行数不同（big/small），peep=true 全 batch 一致
-    //   （列切分，fix §2.2）；kernel 现算 CeilDiv(本核行数, bTile)
+    //   （列切分）；kernel 现算 CeilDiv(本核行数, bTile)
 };
