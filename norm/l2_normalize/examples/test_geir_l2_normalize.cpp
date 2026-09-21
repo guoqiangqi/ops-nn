@@ -44,6 +44,11 @@ using namespace ge;
 using std::string;
 using std::vector;
 
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
+
 string GetTime()
 {
     const time_t current = time(nullptr);
@@ -123,13 +128,13 @@ int main(int argc, char* argv[])
     std::vector<ge::Tensor> input;
     std::map<AscendString, AscendString> gopt = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     if (ge::GEInitialize(gopt) != SUCCESS) {
-        printf("%s - FAIL - GEInitialize failed\n", GetTime().c_str());
+        LOG_PRINT("%s - FAIL - GEInitialize failed\n", GetTime().c_str());
         return FAILED;
     }
     std::vector<Operator> inputs{}, outputs{};
     DataType dt = DT_FLOAT;
     if (CreateGraph(dt, input, inputs, outputs, graph) != SUCCESS) {
-        printf("%s - FAIL - CreateGraph failed\n", GetTime().c_str());
+        LOG_PRINT("%s - FAIL - CreateGraph failed\n", GetTime().c_str());
         GEFinalize();
         return FAILED;
     }
@@ -143,16 +148,15 @@ int main(int argc, char* argv[])
         // Destroy the session before GEFinalize while retaining one cleanup path for every outcome.
         Session session(bopt);
         if (session.AddGraph(gid, graph, gropt) != SUCCESS) {
-            std::printf("%s - FAIL - [XIR]: AddGraph failed\n", GetTime().c_str());
+            LOG_PRINT("%s - FAIL - [XIR]: AddGraph failed\n", GetTime().c_str());
             result = FAILED;
         } else if (session.RunGraph(gid, input, output) != SUCCESS) {
-            std::printf("%s - FAIL - [XIR]: RunGraph failed\n", GetTime().c_str());
+            LOG_PRINT("%s - FAIL - [XIR]: RunGraph failed\n", GetTime().c_str());
             result = FAILED;
         } else {
-            std::printf("%s - PASS - [XIR]: Session RunGraph succeeded, outputs=%zu\n", GetTime().c_str(),
-                        output.size());
+            LOG_PRINT("%s - PASS - [XIR]: Session RunGraph succeeded, outputs=%zu\n", GetTime().c_str(), output.size());
             for (size_t i = 0; i < output.size(); i++) {
-                std::printf("  output[%zu] dim=%zu\n", i, output[i].GetTensorDesc().GetShape().GetDimNum());
+                LOG_PRINT("  output[%zu] dim=%zu\n", i, output[i].GetTensorDesc().GetShape().GetDimNum());
             }
         }
     }
