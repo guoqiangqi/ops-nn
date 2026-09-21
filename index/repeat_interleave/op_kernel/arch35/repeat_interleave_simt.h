@@ -182,11 +182,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         for (uint32_t k = 0; k + 1 < rank; k++) {
             UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
             rem -= dimIdx * outStrides[k];
-            UDivT srcIdx = (k == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) : dimIdx;
-            srcOffset += srcIdx * xStrides[k];
+            if (k == axis) {
+                // repeat 轴查表换源行; M==1 广播源行恒 0, 三元短路免读未物化的 srcRowTab
+                srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) * xStrides[k];
+            } else {
+                srcOffset += dimIdx * xStrides[k];
+            }
         }
-        UDivT srcIdx = (rank - 1 == axis) ? (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) : rem;
-        srcOffset += srcIdx * xStrides[rank - 1];
+        if (rank - 1 == axis) {
+            // 末维为 repeat 轴: rem 即展开行号(免除法), 查表同上
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) * xStrides[rank - 1];
+        } else {
+            srcOffset += rem * xStrides[rank - 1];
+        }
         yGm[out] = xGm[srcOffset];
     }
 }
