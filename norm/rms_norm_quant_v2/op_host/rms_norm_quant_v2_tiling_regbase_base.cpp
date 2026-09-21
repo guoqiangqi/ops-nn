@@ -106,7 +106,8 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOptionalInput()
     }
     tilingParams.hasY2 = tilingParams.hasScales2; // 没有scales2就没有y2
     if (scales2Shape == nullptr && zeroPoints2Shape != nullptr) {
-        OP_LOGE(context_->GetNodeName(), "Scales2 is required when zero_points2 is present.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "zero_points2",
+                                                "scales2 is required when zero_points2 is present");
         return false;
     }
     return true;
@@ -703,9 +704,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling GetShapeAttrsInfo.");
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(context_->GetNodeName(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOptionalInput(),
-                OP_LOGE(context_->GetNodeName(), "Scales2 is required when zero_points2 is present."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckOptionalInput(), , return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputOutputShapeSize(), , return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(context_->GetNodeName(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
