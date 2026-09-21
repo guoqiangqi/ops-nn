@@ -116,7 +116,7 @@ TUNING_TILING_DATA_FIELD_DEF(bool, enableFullLoadTiling);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableVecTransFlag);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableSplitKernelFlag);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, tilingHkWkMode);
-TUNING_TILING_DATA_FIELD_DEF(uint64_t, usrSpaceSizeForKernelSplit);
+TUNING_TILING_DATA_FIELD_DEF(uint64_t, usrSpaceSize);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSegment);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSegmentTail);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
@@ -161,7 +161,7 @@ DECLARE_SCHEMA(
     FIELD(Conv3DBackpropInputTunerTiling, enableC04Flag), FIELD(Conv3DBackpropInputTunerTiling, enableFullLoadTiling),
     FIELD(Conv3DBackpropInputTunerTiling, enableVecTransFlag),
     FIELD(Conv3DBackpropInputTunerTiling, enableSplitKernelFlag), FIELD(Conv3DBackpropInputTunerTiling, tilingHkWkMode),
-    FIELD(Conv3DBackpropInputTunerTiling, usrSpaceSizeForKernelSplit), FIELD(Conv3DBackpropInputTunerTiling, kSegment),
+    FIELD(Conv3DBackpropInputTunerTiling, usrSpaceSize), FIELD(Conv3DBackpropInputTunerTiling, kSegment),
     FIELD(Conv3DBackpropInputTunerTiling, kSegmentTail), FIELD(Conv3DBackpropInputTunerTiling, kValueSegment),
     FIELD(Conv3DBackpropInputTunerTiling, enableSplitK), FIELD(Conv3DBackpropInputTunerTiling, useUbAccumForSplitK),
     FIELD(Conv3DBackpropInputTunerTiling, reservedParam1), FIELD(Conv3DBackpropInputTunerTiling, reservedParam2),

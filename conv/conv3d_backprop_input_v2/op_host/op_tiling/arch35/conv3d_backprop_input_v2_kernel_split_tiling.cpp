@@ -578,10 +578,10 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetWorkspaceSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = 0;
 
-    // if (isGetTilingFromRepo) {
-    //     workspaces[0] += usrSpaceSizeForKernelSplit_;
-    //     return ge::GRAPH_SUCCESS;
-    // }
+    if (isGetTilingFromRepo) {
+        workspaces[0] = usrSpaceSize;
+        return ge::GRAPH_SUCCESS;
+    }
 
     if (tilingRunInfo_.enableVecTransFlag) {
         size_t usrSpaceSizeForVecTrans = static_cast<size_t>(runInfo_.dedy_cout_g) * runInfo_.kernel_d *
@@ -924,7 +924,6 @@ void Conv3DDXV2KernelSplitTiling::TranslateTilingRunInfo(
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
     kernelSplitMode_ = tunerTiling->kernelSplitMode;
-    usrSpaceSizeForKernelSplit_ = tunerTiling->usrSpaceSizeForKernelSplit;
     tilingRunInfo_.enableC04Flag = tunerTiling->enableC04Flag;
     tilingRunInfo_.enableFullLoadTiling = tunerTiling->enableFullLoadTiling;
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
@@ -940,8 +939,7 @@ void Conv3DDXV2KernelSplitTiling::PrintTilingRunInfo()
        << " enableFullLoadTiling: " << tilingRunInfo_.enableFullLoadTiling
        << " enableVecTransFlag: " << tilingRunInfo_.enableVecTransFlag
        << " enableSplitKernelFlag: " << tilingRunInfo_.enableSplitKernelFlag
-       << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode)
-       << " usrSpaceSizeForKernelSplit: " << usrSpaceSizeForKernelSplit_;
+       << " tilingHkWkMode: " << static_cast<uint32_t>(tilingRunInfo_.tilingHkWkMode);
     OP_LOGD(opName_, "TilingRunInfo: %s", ss.str().c_str());
 }
 
