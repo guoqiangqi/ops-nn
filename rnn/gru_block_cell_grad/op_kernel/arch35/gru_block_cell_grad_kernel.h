@@ -129,17 +129,19 @@ __simd_callee__ inline void GruFiniteError(AscendC::Reg::RegTensor<T>& error, As
     AscendC::Reg::Select(error, error, zero, finite);
 }
 
-// Preserve the public GPU-order FP32 du;
-// Carry its arithmetic residual privately.
+// Correct finite public du with its arithmetic residual. Renormalize the
+// remaining low component for the streamed GEMM2 path to avoid double counting.
 template <typename T>
 __simd_vf__ inline void GruDuLowVf(__ubuf__ const T* dh, __ubuf__ const T* hp, __ubuf__ const T* up,
-                                   __ubuf__ const T* cp, __ubuf__ const T* high, __ubuf__ T* low, uint32_t elems,
+                                   __ubuf__ const T* cp, __ubuf__ T* high, __ubuf__ T* low, uint32_t elems,
                                    uint16_t repeats)
 {
     using namespace AscendC::Reg;
     RegTensor<T> d, h, u, c, one, neg, diff, ed, t, et, q, eq, g, eg, out, e;
-    MaskReg mask;
+    RegTensor<T> corrected, rest, magnitude, zero;
+    MaskReg mask, finite, hasCorrection;
     Duplicate(one, static_cast<T>(1));
+    Duplicate(zero, static_cast<T>(0));
     uint32_t remaining = elems;
     for (uint16_t i = 0; i < repeats; ++i) {
         int32_t off = i * (256 / sizeof(T));
@@ -177,7 +179,18 @@ __simd_vf__ inline void GruDuLowVf(__ubuf__ const T* dh, __ubuf__ const T* hp, _
         MulAddDst(e, eq, g, mask);
         MulAddDst(e, eq, eg, mask);
         GruFiniteError(e, mask);
-        StoreAlign(low + off, e, mask);
+        Add(corrected, out, e, mask);
+        Abs(magnitude, corrected, mask);
+        Compares<T, AscendC::CMPMODE::LE>(finite, magnitude, static_cast<T>(0x1.fffffep127f), mask);
+        Abs(magnitude, e, mask);
+        Select(magnitude, magnitude, zero, finite);
+        Compares<T, AscendC::CMPMODE::GT>(hasCorrection, magnitude, static_cast<T>(0), mask);
+        Select(corrected, corrected, out, hasCorrection);
+        GruSumError(rest, out, e, corrected, mask);
+        GruFiniteError(rest, mask);
+        Select(rest, rest, e, hasCorrection);
+        StoreAlign(high + off, corrected, mask);
+        StoreAlign(low + off, rest, mask);
     }
 }
 
@@ -232,26 +245,32 @@ __simd_vf__ inline void GruAccurateProductVf(__ubuf__ const T* partial, __ubuf__
 }
 
 // Cube partials containing nonzero subnormal products need IEEE Vector repair.
-// Keep the original Cube value for every other lane, including nonfinite-only lanes.
-// Fixed [N<=64,K<=8] UB window; no K-sized auxiliary GM allocation.
-template <typename T>
+// Keep the Cube high value; carry a finite normal-product residual separately.
+// The existing tiny-product repair is preserved and has no added residual.
+// Bounded UB window: stride 8 for GEMM1, stride 32 for GEMM2.
+// Only GEMM1 retains the original tiny-product high-value repair.
+template <typename T, uint32_t KStride = 8, bool RepairTiny = true>
 __simd_vf__ inline void GruRepairTinyPartialVf(__ubuf__ const T* weight, __ubuf__ const T* coeff, __ubuf__ T* partial,
-                                               uint32_t n, uint16_t kCount)
+                                               __ubuf__ T* partialLow, uint32_t n, uint16_t kCount)
 {
     using namespace AscendC::Reg;
     RegTensor<T> a, b, p, s, correction, y, t, tmp, magnitude, marker, small, zero, cube;
+    RegTensor<T> sumHi, sumLo, productLow, addError, sumTemp, lowTemp, hiTemp, eligible, deltaError;
     RegTensor<uint32_t> indices, broadcastIndex;
     uint32_t remaining = n;
     MaskReg mask = UpdateMask<T>(remaining);
     MaskReg full = CreateMask<uint32_t, MaskPattern::ALL>();
-    MaskReg tiny, repair;
+    MaskReg tiny, repair, finite, regular;
     Arange((RegTensor<int32_t>&)indices, static_cast<int32_t>(0));
-    Muls(indices, indices, static_cast<uint32_t>(8), full);
+    Muls(indices, indices, static_cast<uint32_t>(KStride), full);
     Duplicate(broadcastIndex, static_cast<uint32_t>(0));
     Duplicate(zero, static_cast<T>(0));
     Duplicate(s, static_cast<T>(0));
     Duplicate(correction, static_cast<T>(0));
     Duplicate(marker, static_cast<T>(0));
+    Duplicate(sumHi, static_cast<T>(0));
+    Duplicate(sumLo, static_cast<T>(0));
+    Duplicate(eligible, static_cast<T>(1));
     for (uint16_t k = 0; k < kCount; ++k) {
         Gather(a, const_cast<__ubuf__ T*>(coeff + k), broadcastIndex, mask);
         Gather(b, const_cast<__ubuf__ T*>(weight + k), indices, mask);
@@ -260,6 +279,20 @@ __simd_vf__ inline void GruRepairTinyPartialVf(__ubuf__ const T* weight, __ubuf_
         Compares<T, AscendC::CMPMODE::LT>(tiny, magnitude, static_cast<T>(0x1p-126f), mask);
         Select(small, magnitude, zero, tiny);
         Add(marker, marker, small, mask);
+        Compares<T, AscendC::CMPMODE::LE>(finite, magnitude, static_cast<T>(0x1.fffffep127f), mask);
+        Select(eligible, eligible, zero, finite);
+        Neg(productLow, p, mask);
+        MulAddDst(productLow, a, b, mask);
+        GruFiniteError(productLow, mask);
+        Add(sumTemp, sumHi, p, mask);
+        GruSumError(addError, sumHi, p, sumTemp, mask);
+        GruFiniteError(addError, mask);
+        Add(lowTemp, sumLo, productLow, mask);
+        Add(lowTemp, lowTemp, addError, mask);
+        Add(hiTemp, sumTemp, lowTemp, mask);
+        GruSumError(sumLo, sumTemp, lowTemp, hiTemp, mask);
+        GruFiniteError(sumLo, mask);
+        sumHi = hiTemp;
         Sub(y, p, correction, mask);
         Add(t, s, y, mask);
         Sub(tmp, t, s, mask);
@@ -269,41 +302,69 @@ __simd_vf__ inline void GruRepairTinyPartialVf(__ubuf__ const T* weight, __ubuf_
     }
     Compares<T, AscendC::CMPMODE::GT>(repair, marker, static_cast<T>(0), mask);
     LoadAlign(cube, partial);
-    Select(cube, s, cube, repair);
-    StoreAlign(partial, cube, mask);
+    if constexpr (RepairTiny) {
+        Select(cube, s, cube, repair);
+        StoreAlign(partial, cube, mask);
+    }
+    // No correction for original nonfinite or tiny-product lanes.
+    Select(eligible, zero, eligible, repair);
+    Abs(magnitude, cube, mask);
+    Compares<T, AscendC::CMPMODE::LE>(finite, magnitude, static_cast<T>(0x1.fffffep127f), mask);
+    Select(eligible, eligible, zero, finite);
+    Abs(magnitude, sumHi, mask);
+    Compares<T, AscendC::CMPMODE::LE>(finite, magnitude, static_cast<T>(0x1.fffffep127f), mask);
+    Select(eligible, eligible, zero, finite);
+    Neg(tmp, cube, mask);
+    Sub(y, sumHi, cube, mask);
+    GruSumError(deltaError, sumHi, tmp, y, mask);
+    Add(y, y, sumLo, mask);
+    Add(y, y, deltaError, mask);
+    GruFiniteError(y, mask);
+    Compares<T, AscendC::CMPMODE::GT>(regular, eligible, static_cast<T>(0), mask);
+    Select(y, y, zero, regular);
+    StoreAlign(partialLow, y, mask);
 }
 
 // Compensated FP32 sum of independent Cube partials. No scalar GEMM fallback.
-template <typename T>
+template <typename T, bool HasLow, bool First>
 __simd_vf__ inline void GruPartialSumVf(__ubuf__ const T* partial, __ubuf__ T* sum, __ubuf__ T* correction,
-                                        uint32_t elems, uint16_t repeats, bool first)
+                                        uint32_t elems, uint16_t repeats, __ubuf__ const T* partialLow)
 {
     constexpr int32_t VL = 256 / sizeof(T);
-    AscendC::Reg::RegTensor<T> p, s, c, y, t, tmp, magnitude, zero;
-    AscendC::Reg::MaskReg mask, infinite;
+    AscendC::Reg::RegTensor<T> p, s, c, y, t, zero, pl, error, high;
+    AscendC::Reg::MaskReg mask;
     uint32_t remaining = elems;
     AscendC::Reg::Duplicate(zero, static_cast<T>(0));
     for (uint16_t i = 0; i < repeats; ++i) {
         int32_t off = i * VL;
         mask = AscendC::Reg::UpdateMask<T>(remaining);
         AscendC::Reg::LoadAlign(p, const_cast<__ubuf__ T*>(partial + off));
-        if (first) {
+        if constexpr (HasLow || !First) {
+            if constexpr (HasLow) {
+                AscendC::Reg::LoadAlign(pl, const_cast<__ubuf__ T*>(partialLow + off));
+            } else {
+                AscendC::Reg::Duplicate(pl, static_cast<T>(0));
+            }
+            if constexpr (First) {
+                AscendC::Reg::Duplicate(s, static_cast<T>(0));
+                AscendC::Reg::Duplicate(c, static_cast<T>(0));
+            } else {
+                AscendC::Reg::LoadAlign(s, sum + off);
+                AscendC::Reg::LoadAlign(c, correction + off);
+            }
+            AscendC::Reg::Add(t, s, p, mask);
+            GruSumError(error, s, p, t, mask);
+            GruFiniteError(error, mask);
+            AscendC::Reg::Add(y, c, pl, mask);
+            AscendC::Reg::Add(y, y, error, mask);
+            AscendC::Reg::Add(high, t, y, mask);
+            GruSumError(c, t, y, high, mask);
+            GruFiniteError(c, mask);
+            AscendC::Reg::StoreAlign(sum + off, high, mask);
+            AscendC::Reg::StoreAlign(correction + off, c, mask);
+        } else if constexpr (First) {
             AscendC::Reg::StoreAlign(sum + off, p, mask);
             AscendC::Reg::StoreAlign(correction + off, zero, mask);
-        } else {
-            AscendC::Reg::LoadAlign(s, sum + off);
-            AscendC::Reg::LoadAlign(c, correction + off);
-            AscendC::Reg::Sub(y, p, c, mask);
-            AscendC::Reg::Add(t, s, y, mask);
-            AscendC::Reg::Sub(tmp, t, s, mask);
-            AscendC::Reg::Sub(c, tmp, y, mask);
-            // An infinite sum cannot have a finite correction. Avoid Inf-Inf
-            // contaminating subsequent finite additions through correction.
-            AscendC::Reg::Abs(magnitude, t, mask);
-            AscendC::Reg::Compares<T, AscendC::CMPMODE::GT>(infinite, magnitude, static_cast<T>(0x1.fffffep127f), mask);
-            AscendC::Reg::Select(c, zero, c, infinite);
-            AscendC::Reg::StoreAlign(sum + off, t, mask);
-            AscendC::Reg::StoreAlign(correction + off, c, mask);
         }
     }
 }
@@ -321,6 +382,9 @@ __simd_vf__ inline void GruDcBarVf(__ubuf__ const T* dh, __ubuf__ const T* u, __
 {
     constexpr int32_t VL = 256 / sizeof(T); // fp32: 64
     AscendC::Reg::RegTensor<T> dhReg, uReg, cReg, oneReg, tReg, dstReg, negCReg;
+    AscendC::Reg::RegTensor<T> gateReg, productLow, resultLow, correctedReg, magnitudeReg;
+    AscendC::Reg::RegTensor<T> complementLow, negUReg;
+    AscendC::Reg::MaskReg hasCorrection;
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = totalElems;
     AscendC::Reg::Duplicate(oneReg, static_cast<T>(1.0));
@@ -335,13 +399,32 @@ __simd_vf__ inline void GruDcBarVf(__ubuf__ const T* dh, __ubuf__ const T* u, __
         GruFlushSubnormal(cReg, mask);
         AscendC::Reg::Sub(tReg, oneReg, uReg, mask); // t = 1 - u        [gru_ops.h:146 u.constant(T(1))-u]
         GruFlushSubnormal(tReg, mask);
-        AscendC::Reg::Mul(tReg, dhReg, tReg, mask); // preserve tiny gate products for GEMM1
+        // TwoSum retains the rounded-away part of 1-u before multiplication.
+        AscendC::Reg::Neg(negUReg, uReg, mask);
+        GruSumError(complementLow, oneReg, negUReg, tReg, mask);
+        GruFiniteError(complementLow, mask);
+        AscendC::Reg::Mul(gateReg, dhReg, tReg, mask);
+        // Preserve the low product component before GEMM1 amplifies dc error.
+        AscendC::Reg::Neg(productLow, gateReg, mask);
+        AscendC::Reg::MulAddDst(productLow, dhReg, tReg, mask);
+        AscendC::Reg::MulAddDst(productLow, dhReg, complementLow, mask);
+        GruFiniteError(productLow, mask);
+        tReg = gateReg;
         AscendC::Reg::Neg(negCReg, cReg, mask);
         GruFlushSubnormal(negCReg, mask);
         AscendC::Reg::Duplicate(dstReg, static_cast<T>(1.0));
         AscendC::Reg::MulAddDst(dstReg, negCReg, cReg, mask); // fused 1 + (-c)*c: one rounding
         GruFlushSubnormal(dstReg, mask);
-        AscendC::Reg::Mul(dstReg, tReg, dstReg, mask); // retain IEEE subnormal d_c_bar
+        gateReg = dstReg;
+        AscendC::Reg::Mul(dstReg, tReg, gateReg, mask); // retain IEEE subnormal d_c_bar
+        AscendC::Reg::Neg(resultLow, dstReg, mask);
+        AscendC::Reg::MulAddDst(resultLow, tReg, gateReg, mask);
+        AscendC::Reg::MulAddDst(resultLow, productLow, gateReg, mask);
+        GruFiniteError(resultLow, mask);
+        AscendC::Reg::Add(correctedReg, dstReg, resultLow, mask);
+        AscendC::Reg::Abs(magnitudeReg, resultLow, mask);
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::GT>(hasCorrection, magnitudeReg, static_cast<T>(0), mask);
+        AscendC::Reg::Select(dstReg, correctedReg, dstReg, hasCorrection);
         AscendC::Reg::StoreAlign(dcBar + off, dstReg, mask);
     }
 }
@@ -729,7 +812,32 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(kEvtMte2V);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(kEvtMte2V);
                 asc_vf_call<GruRepairTinyPartialVf<T>>(SlotPtr(2), SlotPtr(3), SlotPtr(7) + row * alignedCols + no,
-                                                       static_cast<uint32_t>(nc), static_cast<uint16_t>(kValid));
+                                                       SlotPtr(5) + row * alignedCols + no, static_cast<uint32_t>(nc),
+                                                       static_cast<uint16_t>(kValid));
+            }
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    // Recover finite normal-product residuals of GEMM2 Cube partials.
+    // Extra operand DMA is bounded by [N<=64,K<=32] per existing UB slot.
+    template <int64_t WindowK>
+    __aicore__ inline void RepairGemm2Partial(int64_t rowBase, int64_t rows, int64_t weightCol, int64_t cols,
+                                              int64_t alignedCols, int64_t kOff, int64_t kValid)
+    {
+        const int64_t nStep = GruMin<int64_t>(64, (ubSlotElems_ / WindowK) & ~7);
+        for (int64_t no = 0; no < cols; no += nStep) {
+            const int64_t nc = GruMin(nStep, cols - no);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            GruCopyTileRows(Slot(2), gmWRu_, weightCol + no, nc, n2Dim_, kOff, kValid, WindowK);
+            for (int64_t row = 0; row < rows; ++row) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                GruCopyTileRows(Slot(3), gmDRuBar_, rowBase + row, 1, n2Dim_, kOff, kValid, WindowK);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(kEvtMte2V);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(kEvtMte2V);
+                asc_vf_call<GruRepairTinyPartialVf<T, WindowK, false>>(
+                    SlotPtr(2), SlotPtr(3), SlotPtr(7) + row * alignedCols + no, SlotPtr(5) + row * alignedCols + no,
+                    static_cast<uint32_t>(nc), static_cast<uint16_t>(kValid));
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -757,12 +865,28 @@ private:
             if (kTotal == cDim_) {
                 RepairTinyGemmPartial(rowBase, rows, weightCol, cols, alignedCols, part * step,
                                       GruMin(step, kTotal - part * step));
+            } else {
+                const int64_t validK = GruMin(step, kTotal - part * step);
+                if (validK <= 8) {
+                    RepairGemm2Partial<8>(rowBase, rows, weightCol, cols, alignedCols, part * step, validK);
+                } else if (validK <= 16) {
+                    RepairGemm2Partial<16>(rowBase, rows, weightCol, cols, alignedCols, part * step, validK);
+                } else {
+                    RepairGemm2Partial<32>(rowBase, rows, weightCol, cols, alignedCols, part * step, validK);
+                }
             }
             for (int64_t row = 0; row < rows; ++row) {
                 const uint32_t elems = static_cast<uint32_t>(cols);
                 const uint16_t reps = static_cast<uint16_t>((elems + kGruVlF32 - 1) / kGruVlF32);
-                asc_vf_call<GruPartialSumVf<T>>(SlotPtr(7) + row * alignedCols, SlotPtr(dstSlot) + row * alignedCols,
-                                                SlotPtr(6) + row * alignedCols, elems, reps, part == 0);
+                auto* partial = SlotPtr(7) + row * alignedCols;
+                auto* sum = SlotPtr(dstSlot) + row * alignedCols;
+                auto* correction = SlotPtr(6) + row * alignedCols;
+                auto* partialLow = SlotPtr(5) + row * alignedCols;
+                if (part == 0) {
+                    asc_vf_call<GruPartialSumVf<T, true, true>>(partial, sum, correction, elems, reps, partialLow);
+                } else {
+                    asc_vf_call<GruPartialSumVf<T, true, false>>(partial, sum, correction, elems, reps, partialLow);
+                }
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -893,11 +1017,9 @@ private:
                     asc_vf_call<GruDuBarVf<T>>(SlotPtr(0) + row * cbAlign, SlotPtr(1) + row * cbAlign,
                                                SlotPtr(2) + row * cbAlign, SlotPtr(3) + row * cbAlign,
                                                SlotPtr(4) + row * cbAlign, elems, rep);
-                    if (StreamedGemm()) {
-                        asc_vf_call<GruDuLowVf<T>>(SlotPtr(0) + row * cbAlign, SlotPtr(1) + row * cbAlign,
-                                                   SlotPtr(2) + row * cbAlign, SlotPtr(3) + row * cbAlign,
-                                                   SlotPtr(4) + row * cbAlign, SlotPtr(5) + row * cbAlign, elems, rep);
-                    }
+                    asc_vf_call<GruDuLowVf<T>>(SlotPtr(0) + row * cbAlign, SlotPtr(1) + row * cbAlign,
+                                               SlotPtr(2) + row * cbAlign, SlotPtr(3) + row * cbAlign,
+                                               SlotPtr(4) + row * cbAlign, SlotPtr(5) + row * cbAlign, elems, rep);
                 }
                 AscendC::PipeBarrier<PIPE_V>(); // VF 全部落 UB
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(kEvtVMte3);
@@ -1207,7 +1329,7 @@ private:
                     const int64_t srcCol = isDx ? n0 : (n0 - iDim_);
                     AscendC::GlobalTensor<T>& gmTmp = isDx ? gmWsB_ : gmWsD_;
                     AscendC::GlobalTensor<T>& gmWs1 = isDx ? gmWsA_ : gmWsC_;
-                    LoadGemmTile(0, gmTmp, rowBase, rowsM, segStride, srcCol, curN, curNUbAlign, n2Dim_);
+                    LoadGemmTile(0, gmTmp, rowBase, rowsM, segStride, srcCol, curN, curNUbAlign, n2Dim_, n0);
                     LoadGemmTile(1, gmWs1, rowBase, rowsM, segStride, srcCol, curN, curNUbAlign, cDim_, n0);
                     if (!segs[sg].isDx) {
                         // d_h_prev 路径：r / d_h / u 列偏移 = 本列 − I（[0, curN) 宽）
