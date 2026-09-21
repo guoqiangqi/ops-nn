@@ -198,6 +198,7 @@ public:
             dwHiddenFp32Gm_.SetGlobalBuffer(ws + off, hPad_ * threeHPad_); // M=HPad（尾行垃圾）
             off += hPad_ * threeHPad_;
             dxFp32Gm_.SetGlobalBuffer(ws + off, tb_ * I_);
+            off += tb_ * I_;
         } else {
             if (padH_) {
                 dwInputFp32Gm_.SetGlobalBuffer(ws + off, I_ * threeHPad_);
@@ -217,15 +218,30 @@ public:
             dbPartialGiGm_.SetGlobalBuffer(ws + off, dbRows * threeH_);
             off += dbRows * threeH_;
             dbPartialGhGm_.SetGlobalBuffer(ws + off, dbRows * threeH_);
+            off += dbRows * threeH_;
         }
         // K分块部分和缓冲（与host侧workspace预算严格同序）：
-        // dwInput[I,3HPad] / dwHidden[HPad,3HPad]（仅MM2/MM3可分块，见host侧注释）
+        // dwInput[I,3HPad] / dwHidden[HPad,3HPad]，后接共享补偿与递推缓冲。
         if (mmChunkMask_ & MM_CHUNK_DW_INPUT) {
             dwInputPartialGm_.SetGlobalBuffer(ws + off, I_ * threeHPad_);
             off += I_ * threeHPad_;
         }
         if (mmChunkMask_ & MM_CHUNK_DW_HIDDEN) {
             dwHiddenPartialGm_.SetGlobalBuffer(ws + off, hPad_ * threeHPad_);
+            off += hPad_ * threeHPad_;
+        }
+        int64_t correctionRows = (mmChunkMask_ & MM_CHUNK_DW_INPUT) ? I_ : 0;
+        if ((mmChunkMask_ & MM_CHUNK_DW_HIDDEN) && hPad_ > correctionRows) {
+            correctionRows = hPad_;
+        }
+        if (correctionRows > 0) {
+            weightCorrectionGm_.SetGlobalBuffer(ws + off, correctionRows * threeHPad_);
+            off += correctionRows * threeHPad_;
+        }
+        if (threeHPad_ > MM_RECURRENT_CHUNK) {
+            recurrentPartialGm_.SetGlobalBuffer(ws + off, B_ * hPad_);
+            off += B_ * hPad_;
+            recurrentCorrectionGm_.SetGlobalBuffer(ws + off, B_ * hPad_);
         }
 
         CalcMMOffsets();
@@ -1143,8 +1159,10 @@ private:
                 // dnt = gradH * (1-ua) * (1-n^2)
                 AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(rY, rOne, rX, preg);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(rNew, pNew);
-                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rX, rNew, rNew, preg);
-                AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(rX, rOne, rX, preg);
+                // Fuse 1 - n*n so that a rounded square does not lose the
+                // small derivative when the candidate gate is near +/-1.
+                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(rX, rNew, -1.0f, preg);
+                AscendC::Reg::FusedMulDstAdd(rX, rNew, rOne, preg);
                 AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rY, rY, rX, preg);
                 AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rY, rGr, rY, preg);
                 AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(pDnt, rY, preg);
@@ -1315,16 +1333,101 @@ private:
         }
     }
 
-    // dhPrevWs = dGh[t] @ w_hidden^T（K=3HPad不可分块：其恰为A/转置B的物理行距，
-    // 按块K调用会被mmlib以块长为行距错读——详见host侧tiling注释）
+    // dhPrevWs = dGh[t] @ w_hidden^T. Short projections retain the one-call path.
     __aicore__ inline void ProcessDgateMM(int64_t t)
     {
+        if (threeHPad_ > MM_RECURRENT_CHUNK) {
+            ProcessRecurrentChunks(t);
+            return;
+        }
         if (GetBlockIdx() >= dgateMMTiling_.usedCoreNum) {
             return;
         }
         dgateMM.SetTensorA(dGhGm_[t * B_ * threeHPad_ + dgateOff_.aOffset], false);
         ApplyMMTail(dgateMM, dgateMMTiling_, dgateTail_);
         dgateMM.IterateAll(dhPrevWsGm_[dgateOff_.cOffset], false);
+    }
+
+    // Each Add/Sub preserves the FP32 rounding required by compensated summation.
+    __aicore__ inline void AccumulatePartialVf(int32_t count)
+    {
+        __ubuf__ float* total = (__ubuf__ float*)ubTmp_.GetPhyAddr();
+        __ubuf__ float* partial = (__ubuf__ float*)ubTmp2_.GetPhyAddr();
+        __ubuf__ float* correction = (__ubuf__ float*)ubTmp3_.GetPhyAddr();
+        uint32_t remaining = static_cast<uint32_t>(count);
+        constexpr uint32_t lanes = AscendC::VECTOR_REG_WIDTH / FP32_BYTES;
+        uint16_t loops = (remaining + lanes - 1) / lanes;
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> sum, part, residual, adjusted, updated, zero;
+            Reg::MaskReg active, valid;
+            for (uint16_t i = 0; i < loops; ++i) {
+                active = Reg::UpdateMask<float>(remaining);
+                Reg::LoadAlign(sum, total + i * lanes);
+                Reg::LoadAlign(part, partial + i * lanes);
+                Reg::LoadAlign(residual, correction + i * lanes);
+                Reg::Sub(adjusted, part, residual, active);
+                Reg::Add(updated, sum, adjusted, active);
+                Reg::Sub(residual, updated, sum, active);
+                Reg::Sub(residual, residual, adjusted, active);
+                Reg::Compare<float, CMPMODE::EQ>(valid, residual, residual, active);
+                Reg::Duplicate(zero, 0.0f);
+                Reg::Select(residual, residual, zero, valid);
+                Reg::StoreAlign(total + i * lanes, updated, active);
+                Reg::StoreAlign(correction + i * lanes, residual, active);
+            }
+        }
+    }
+
+    __aicore__ inline void AccumulateRecurrentPartial(int64_t mLo, int64_t rows, int64_t nLo, int64_t cols, bool first)
+    {
+        for (int64_t col = 0; col < cols; col += ubLength_) {
+            int64_t len = Min(ubLength_, cols - col);
+            int64_t aligned = Ceil(len, FP32_ALIGN) * FP32_ALIGN;
+            for (int64_t row = 0; row < rows; row += ubLength_ / aligned) {
+                int64_t countRows = Min(ubLength_ / aligned, rows - row);
+                int64_t off = (mLo + row) * hPad_ + nLo + col;
+                int32_t count = static_cast<int32_t>(countRows * aligned);
+                CopyInTileF(recurrentPartialGm_, ubTmp2_, off, countRows, len, hPad_, aligned);
+                if (first) {
+                    Duplicate(ubTmp3_, 0.0f, count);
+                    CopyOutTileF(dhPrevWsGm_, ubTmp2_, off, countRows, len, hPad_, aligned);
+                } else {
+                    CopyInTileF(dhPrevWsGm_, ubTmp_, off, countRows, len, hPad_, aligned);
+                    CopyInTileF(recurrentCorrectionGm_, ubTmp3_, off, countRows, len, hPad_, aligned);
+                    AccumulatePartialVf(count);
+                    CopyOutTileF(dhPrevWsGm_, ubTmp_, off, countRows, len, hPad_, aligned);
+                }
+                CopyOutTileF(recurrentCorrectionGm_, ubTmp3_, off, countRows, len, hPad_, aligned);
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessRecurrentChunks(int64_t time)
+    {
+        bool active = GetBlockIdx() < dgateMMTiling_.usedCoreNum;
+        int64_t rows = (dgateTail_.mIdx == dgateTail_.mLoop - 1) ? dgateTail_.tailM : dgateMMTiling_.singleCoreM;
+        int64_t cols = (dgateTail_.nIdx == dgateTail_.nLoop - 1) ? dgateTail_.tailN : dgateMMTiling_.singleCoreN;
+        int64_t mLo = dgateTail_.mIdx * dgateMMTiling_.singleCoreM;
+        int64_t nLo = dgateTail_.nIdx * dgateMMTiling_.singleCoreN;
+        if (active) {
+            dgateMM.SetHF32(false, 0);
+            dgateMM.SetOrgShape(B_, hPad_, threeHPad_);
+        }
+        for (int64_t k = 0; k < threeHPad_; k += MM_RECURRENT_CHUNK) {
+            if (active) {
+                dgateMM.SetTensorA(dGhGm_[time * B_ * threeHPad_ + dgateOff_.aOffset + k], false);
+                dgateMM.SetTensorB(wHiddenFp32Gm_[dgateOff_.bOffset + k], true);
+                ApplyMMTail(dgateMM, dgateMMTiling_, dgateTail_);
+                dgateMM.IterateAll(recurrentPartialGm_[dgateOff_.cOffset], false);
+                dgateMM.End();
+            }
+            // IterateAll(false) completes this core's tile. Each core owns a
+            // disjoint output tile, so no cross-core barrier is needed here.
+            if (active) {
+                AccumulateRecurrentPartial(mLo, rows, nLo, cols, k == 0);
+            }
+        }
     }
 
     // 单tile流水版dgateMM：异步IterateAll后在等待窗口内预取下一时间步操作数。
@@ -1442,7 +1545,7 @@ private:
     // GM fp32同布局tile累加：acc[mLo..mLo+mRows, nLo..nLo+nCols] += part同区域
     // （两侧行距相同均为stride；按ubLength列块×行块经UB搬运累加）
     __aicore__ inline void AccumulateTileFp32(GlobalTensor<float>& accGm, GlobalTensor<float>& partGm, int64_t mLo,
-                                              int64_t mRows, int64_t nLo, int64_t nCols, int64_t stride)
+                                              int64_t mRows, int64_t nLo, int64_t nCols, int64_t stride, bool first)
     {
         for (int64_t c0 = 0; c0 < nCols; c0 += ubLength_) {
             int64_t cCnt = Min(ubLength_, nCols - c0);
@@ -1453,12 +1556,16 @@ private:
                 int64_t off = (mLo + r0) * stride + nLo + c0;
                 CopyInTileF(accGm, ubTmp_, off, rCnt, cCnt, stride, cAligned);
                 CopyInTileF(partGm, ubTmp2_, off, rCnt, cCnt, stride, cAligned);
-                for (int64_t rr = 0; rr < rCnt; rr++) {
-                    Add(ubTmp_[rr * cAligned], ubTmp_[rr * cAligned], ubTmp2_[rr * cAligned],
-                        static_cast<int32_t>(cAligned));
+                int32_t count = static_cast<int32_t>(rCnt * cAligned);
+                if (first) {
+                    Duplicate(ubTmp3_, 0.0f, count);
+                } else {
+                    CopyInTileF(weightCorrectionGm_, ubTmp3_, off, rCnt, cCnt, stride, cAligned);
                 }
+                AccumulatePartialVf(count);
                 PipeBarrier<PIPE_V>();
                 CopyOutTileF(accGm, ubTmp_, off, rCnt, cCnt, stride, cAligned);
+                CopyOutTileF(weightCorrectionGm_, ubTmp3_, off, rCnt, cCnt, stride, cAligned);
             }
         }
     }
@@ -1497,7 +1604,7 @@ private:
             if (k0 > 0) {
                 SyncAll();
                 if (active) {
-                    AccumulateTileFp32(cGm, partialGm, mLo, mRows, nLo, nCols, cStride);
+                    AccumulateTileFp32(cGm, partialGm, mLo, mRows, nLo, nCols, cStride, k0 == mmChunkK_);
                 }
                 SyncAll();
             }
@@ -1635,6 +1742,9 @@ private:
     GlobalTensor<float> dbPartialGhGm_;
     GlobalTensor<float> dwInputPartialGm_;
     GlobalTensor<float> dwHiddenPartialGm_;
+    GlobalTensor<float> recurrentPartialGm_;
+    GlobalTensor<float> recurrentCorrectionGm_;
+    GlobalTensor<float> weightCorrectionGm_;
 
     TBuf<TPosition::VECCALC> vbGradH_;
     TBuf<TPosition::VECCALC> vbHPrev_;

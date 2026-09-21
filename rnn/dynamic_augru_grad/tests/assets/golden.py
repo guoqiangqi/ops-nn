@@ -35,18 +35,20 @@ ops-test-kit/docs/XPU_Cross_Check.md）：
 
 __spec__ = {"dynamic_augru_grad": "DynamicAugruGradSpec"}
 
+from functools import wraps
+
 import numpy
 
 
 class DynamicAugruGradTorch:
     """AUGRU 反向 BPTT —— torch 参考实现（由 xpu-server 在 GPU/CPU 上执行）。
 
-    与 DynamicAugruGradSpec.golden 数学一致（fp32 计算、按输入 dtype 落盘），
+    与 FP64 CPU golden 使用相同的接口输入；GPU 使用 FP32 计算、按输入 dtype 落盘。
     经 third_party["torch"] 声明后用于 cross_check 三方比对 / --xpu-perf 性能采集。
     torch 延迟到 __call__ 内导入：spec 文件在本机（无 torch）也要可导入。
     """
 
-    def __call__(
+    def _compute(
         self,
         x,
         weight_input,
@@ -133,8 +135,27 @@ class DynamicAugruGradTorch:
             db_hidden = dGh.sum(dim=0)
             dx = (dGi @ w_in.T).reshape(T, B, inSize)
 
-            outs = [dw_input, dw_hidden, db_input, db_hidden, dx, dh_prev, dw_att]
+            outs = [
+                dw_input,
+                dw_hidden,
+                db_input,
+                db_hidden,
+                dx,
+                dh_prev,
+                dw_att.reshape(T, B),
+            ]
             return [o.to(out_dtype) for o in outs]
+
+    @wraps(_compute)
+    def __call__(self, *args, **kwargs):
+        import torch
+
+        previous_tf32 = torch.backends.cuda.matmul.allow_tf32
+        try:
+            torch.backends.cuda.matmul.allow_tf32 = False
+            return self._compute(*args, **kwargs)
+        finally:
+            torch.backends.cuda.matmul.allow_tf32 = previous_tf32
 
 
 class DynamicAugruGradSpec:
@@ -144,10 +165,15 @@ class DynamicAugruGradSpec:
     行索引错、最终 cell 用 mask[-1]）；掩码语义与 forward DynamicAUGRU 一致：
         grad_h_t = mask[t,b] * dh_prev + dy[t]，mask[t,b] = (t < seq_length[b])
 
-    计算恒在 fp32（kernel cube 路径同为 fp32 累加，fp16 输入边界
+    内部计算使用 FP64。普通调用按接口 dtype 输出；TTK Promote 保留 FP64
+    输出，避免比较前再次量化参考结果。
     """
 
     third_party = {"torch": DynamicAugruGradTorch}
+    tolerance = {
+        "float16": {"standard": "cross_check", "level": "L0"},
+        "float32": {"standard": "cross_check", "level": "L0"},
+    }
 
     def golden(
         x,
@@ -189,6 +215,7 @@ class DynamicAugruGradSpec:
                 seq_length,
                 mask,
                 gate_order=gate_order,
+                promoted=kwargs.get("golden_mode") == "Promote",
             )
         except Exception:
             # 异常probe降级：非法shape/dtype组合下golden数学必然失败，但转测契约要求
@@ -236,22 +263,23 @@ class DynamicAugruGradSpec:
         mask,
         *,
         gate_order="zrh",
+        promoted=False,
     ):
-        f32 = numpy.float32
-        out_dtype = x.dtype
-        x = x.astype(f32)
-        w_in = weight_input.astype(f32)
-        w_h = weight_hidden.astype(f32)
-        init_h = init_h.astype(f32)
-        h = h.astype(f32)
-        dy = dy.astype(f32)
-        dh = dh.astype(f32)
-        z = update.astype(f32)
-        u = update_att.astype(f32)
-        a = weight_att.astype(f32)
-        r = reset.astype(f32)
-        n = new.astype(f32)
-        hn = hidden_new.astype(f32)
+        compute_dtype = numpy.float64
+        out_dtype = compute_dtype if promoted else x.dtype
+        x = x.astype(compute_dtype)
+        w_in = weight_input.astype(compute_dtype)
+        w_h = weight_hidden.astype(compute_dtype)
+        init_h = init_h.astype(compute_dtype)
+        h = h.astype(compute_dtype)
+        dy = dy.astype(compute_dtype)
+        dh = dh.astype(compute_dtype)
+        z = update.astype(compute_dtype)
+        u = update_att.astype(compute_dtype)
+        a = weight_att.astype(compute_dtype)
+        r = reset.astype(compute_dtype)
+        n = new.astype(compute_dtype)
+        hn = hidden_new.astype(compute_dtype)
 
         T, B, inSize = x.shape
         H = int(h.shape[2])
@@ -263,11 +291,11 @@ class DynamicAugruGradSpec:
         n_slot = 2
 
         xr = x.reshape(tb, inSize)
-        dGi = numpy.zeros((tb, threeH), f32)
-        dGh = numpy.zeros((tb, threeH), f32)
-        hPrev = numpy.zeros((tb, H), f32)
+        dGi = numpy.zeros((tb, threeH), compute_dtype)
+        dGh = numpy.zeros((tb, threeH), compute_dtype)
+        hPrev = numpy.zeros((tb, H), compute_dtype)
         dh_prev = dh.copy()
-        dw_att = numpy.zeros((tb,), f32)
+        dw_att = numpy.zeros((tb,), compute_dtype)
         seq = None if seq_length is None else numpy.asarray(seq_length).reshape(-1)
 
         for t in range(T - 1, -1, -1):
@@ -275,9 +303,9 @@ class DynamicAugruGradSpec:
             hp = init_h if t == 0 else h[t - 1]
             hPrev[base : base + B] = hp
             if seq is not None:
-                m = (seq > t).astype(f32)[:, None]
+                m = (seq > t).astype(compute_dtype)[:, None]
             else:
-                m = numpy.ones((B, 1), f32)
+                m = numpy.ones((B, 1), compute_dtype)
             grad_h = m * dh_prev + dy[t]
             zt, ut, at, rt, nt, hnt = z[t], u[t], a[t], r[t], n[t], hn[t]
             ghn = grad_h * (hp - nt)
@@ -299,7 +327,15 @@ class DynamicAugruGradSpec:
         db_hidden = dGh.sum(axis=0)
         dx = (dGi @ w_in.T).reshape(T, B, inSize)
 
-        outs = [dw_input, dw_hidden, db_input, db_hidden, dx, dh_prev, dw_att]
+        outs = [
+            dw_input,
+            dw_hidden,
+            db_input,
+            db_hidden,
+            dx,
+            dh_prev,
+            dw_att.reshape(T, B),
+        ]
         return [o.astype(out_dtype) for o in outs]
 
     # 输入索引：x(0)..hidden_new(13), seq_length(14), mask(15)
@@ -328,14 +364,15 @@ class DynamicAugruGradSpec:
         模式固定：+inf 每11个位置、-inf 每13个（错开2）、nan每7个（再错开），保证
         失败可复现且有限值/nan/±inf混合分布。
         """
-        parts = testcase_name.split("_")
-        tag = parts[1] if len(parts) > 1 else ""
-        if tag == "multi":
+        suffix = testcase_name.removeprefix("naninf_")
+        if suffix.startswith("multi_"):
             targets = [0, 3, 7]  # x / weight_att / dy
-        elif tag in DynamicAugruGradSpec._INPUT_NAMES:
-            targets = [DynamicAugruGradSpec._INPUT_NAMES.index(tag)]
         else:
-            return
+            targets = [
+                i
+                for i, name in enumerate(DynamicAugruGradSpec._INPUT_NAMES)
+                if suffix.startswith(name + "_")
+            ]
         for i in targets:
             arr = inputs[i]
             if arr is None:

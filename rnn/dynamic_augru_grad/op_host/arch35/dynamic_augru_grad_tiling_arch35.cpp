@@ -18,6 +18,7 @@
  * bias归约切分与workspace大小。
  */
 
+#include <algorithm>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -116,20 +117,14 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
         return ge::GRAPH_SUCCESS;
     };
 
-    // K轴分块累加（精度修复）：大K单次cube累加误差随K系统性增长（K=8192实测为
-    // fp32-BLAS底线~4.6倍），按块长切K多次调用、部分和向量累加恢复底线精度。
-    // 【无K尾块设计】SetTail的K维语义按"最后一个K迭代长度"解释，实测会造成
-    // 末块越界累计（prime_h：MM3尾块227被解释为128+227=355行）——因此块长
-    // 按tb整除对齐：P=Ceil(tb,256)，chunkLen=Align16(Ceil(tb,P))，各块均为
-    // 16对齐全长，余量进tbPad清零行（贡献恒0），SetTail仅保留M/N维。
-    // 分块引入partial的GM往返流量（块数×C规模×12B），设32GB护栏：超限的
-    // 大C用例（如H≥6144的dw_hidden）本身处于抵消零点精度下界，分块无意义。
-    // 【仅MM2/MM3可分块】mmlib对ND操作数按"调用的K"推导K维行距：MM2/MM3的
-    // A(x/hPrev)转置侧行距=M、B(dGi/dGh)行距=N=3HPad，均与K无关，分块安全；
-    // MM1/MM4的K=3HPad恰是A(dGh/dGi)与转置B(w_hidden/w_input)的物理行距，
-    // 按块K调用会以块长为行距错读——除非物理重排workspace布局，代价不成比例，
-    // 暂不使能。MM2分块时x需padded副本（fp32也不再别名输入，尾块读到pad行）。
-    constexpr int64_t MM_K_CHUNK = 256;
+    // Weight gradients reduce short, aligned K blocks and merge them with Kahan
+    // summation. Zero-padded rows make every block full length; SetTail handles
+    // only M/N. MM2 also needs an x copy when padding FP32 inputs.
+    // Retain the existing traffic guard for large output matrices. Partial, sum
+    // and correction are read and sum/correction written: 20 bytes per element.
+    // Recurrent projections use a separate fixed block and explicit SetOrgShape
+    // to preserve the full physical stride of both ND operands.
+    constexpr int64_t MM_K_CHUNK = 48;
     constexpr int64_t MM_K_CHUNK_THRESHOLD = 512;
     constexpr int64_t MM_CHUNK_TRAFFIC_LIMIT = 32LL * 1024 * 1024 * 1024; // 32GB
     tiling->mmChunkK = 0;
@@ -140,11 +135,11 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
         int64_t chunkP = CeilDiv(tb, MM_K_CHUNK);
         int64_t chunkLen = CeilDiv(CeilDiv(tb, chunkP), MM_DIM_ALIGN) * MM_DIM_ALIGN;
         int64_t chunks = CeilDiv(tb, chunkLen);
-        if (chunks * iSize * threeHPad * 12 <= MM_CHUNK_TRAFFIC_LIMIT) {
+        if (chunks * iSize * threeHPad * 20 <= MM_CHUNK_TRAFFIC_LIMIT) {
             tiling->mmChunkMask |= MM_CHUNK_DW_INPUT;
             dwInputK = chunkLen;
         }
-        if (chunks * hPad * threeHPad * 12 <= MM_CHUNK_TRAFFIC_LIMIT) {
+        if (chunks * hPad * threeHPad * 20 <= MM_CHUNK_TRAFFIC_LIMIT) {
             tiling->mmChunkMask |= MM_CHUNK_DW_HIDDEN;
             dwHiddenK = chunkLen;
         }
@@ -164,6 +159,9 @@ static ge::graphStatus GetMatmulTilings(gert::TilingContext* context, DynamicAUG
                     OP_LOGE(context, "dgateMM SetCType fail."), return ge::GRAPH_FAILED);
         OP_CHECK_IF(setCommon(mm, bSize, hPad, threeHPad) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context, "dgateMM common tiling fail."), return ge::GRAPH_FAILED);
+        // Preserve the physical K stride while reducing one short K block per call.
+        OP_CHECK_IF(mm.SetShape(bSize, hPad, MM_RECURRENT_CHUNK) == -1, OP_LOGE(context, "dgateMM chunk shape fail."),
+                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(mm.GetTiling(tiling->dgateMMParam) == -1, OP_LOGE(context, "dgateMM GetTiling fail."),
                     return ge::GRAPH_FAILED);
     }
@@ -420,7 +418,8 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     tiling->ubLength = ubLength;
     // 单tile流水：fp32且每核batch行数装满单bTile、H装满单hTile时启用
     // （fp16的staging预取真机数据错乱暂不使能；多tile循环与预取缓冲生命周期冲突）
-    tiling->enablePipeline = (dataType == ge::DT_FLOAT) && (bTile >= CeilDiv(bSize, aicCoreNum)) && (hTile >= hSize);
+    tiling->enablePipeline = (dataType == ge::DT_FLOAT) && (bTile >= CeilDiv(bSize, aicCoreNum)) && (hTile >= hSize) &&
+                             (GATE_NUM * hPad == MM_RECURRENT_CHUNK);
     // db归约内联：UB余量装得下两个[3HPad]fp32累加器时启用；大H放不下则退回收尾
     // 全量重读路径。预算与kernel侧InitBuffer逐项对账：15个向量缓冲 + rowAcc/
     // rowSum/reduceTmp辅助缓冲（AUX_BUF_BYTES） + fp16暂存队列 + seq_length UB分片
@@ -494,6 +493,17 @@ static ge::graphStatus DynamicAUGRUGradTilingFunc(gert::TilingContext* context)
     }
     if (tiling->mmChunkMask & MM_CHUNK_DW_HIDDEN) {
         userWsFloats += hPad * threeHPad;
+    }
+    int64_t correctionRows = 0;
+    if (tiling->mmChunkMask & MM_CHUNK_DW_INPUT) {
+        correctionRows = iSize;
+    }
+    if (tiling->mmChunkMask & MM_CHUNK_DW_HIDDEN) {
+        correctionRows = std::max(correctionRows, hPad);
+    }
+    userWsFloats += correctionRows * threeHPad;
+    if (threeHPad > MM_RECURRENT_CHUNK) {
+        userWsFloats += 2 * bSize * hPad; // recurrent partial projection and rounding correction
     }
     int64_t userWsBytes = userWsFloats * FP32_BYTES;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());

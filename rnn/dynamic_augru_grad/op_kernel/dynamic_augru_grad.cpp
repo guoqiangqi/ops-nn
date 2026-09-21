@@ -21,10 +21,12 @@ extern "C" __global__ __aicore__ void dynamic_augru_grad(
     GM_ADDR seqLength, GM_ADDR mask, GM_ADDR dwInput, GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx,
     GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace, GM_ADDR tiling)
 {
-#ifndef __CCE_KT_TEST__
+#ifdef __CCE_KT_TEST__
+    auto tilingData = *reinterpret_cast<DynamicAUGRUGradTilingData*>(tiling);
+#else
     REGISTER_TILING_DEFAULT(DynamicAUGRUGradTilingData);
-#endif
     GET_TILING_DATA_WITH_STRUCT(DynamicAUGRUGradTilingData, tilingData, tiling);
+#endif
     NsDynamicAUGRUGrad::DynamicAUGRUGradKernel<DTYPE_X> op;
     REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.dgateMM, &tilingData.dgateMMParam, op.dwInputMM,
                       &tilingData.dwInputMMParam, op.dwHiddenMM, &tilingData.dwHiddenMMParam, op.dxMM,
