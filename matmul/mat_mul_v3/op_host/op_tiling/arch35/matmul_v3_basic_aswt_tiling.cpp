@@ -46,7 +46,10 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 {
     // 开启一致性+支持单核切K，走单核切K
-    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    if (context_->GetDeterministicLevel() > 1 && isFp32 && !args_.isHf32 && isNdFormat &&
+        (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
         OP_LOGD(args_.opName, "deterministic_level=%d, Skip do al1 full load and do splitK.",
                 context_->GetDeterministicLevel());
         return false;
@@ -92,7 +95,10 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
 {
     // 开启一致性+支持单核切K，走单核切K
-    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    if (context_->GetDeterministicLevel() > 1 && isFp32 && !args_.isHf32 && isNdFormat &&
+        (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
         OP_LOGD(args_.opName, "deterministic_level=%d, Skip do bl1 full load and do splitK.",
                 context_->GetDeterministicLevel());
         return false;
