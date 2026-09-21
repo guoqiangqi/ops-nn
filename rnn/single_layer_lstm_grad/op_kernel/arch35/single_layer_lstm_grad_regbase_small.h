@@ -121,11 +121,10 @@ class LstmGradRegbaseSmall {
 public:
     __aicore__ inline LstmGradRegbaseSmall() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR w, GM_ADDR bias, GM_ADDR initH, GM_ADDR initC, GM_ADDR h, GM_ADDR c, GM_ADDR dy,
-                                GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f, GM_ADDR o, GM_ADDR tanhct,
-                                GM_ADDR dw, GM_ADDR db, GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dcPrev,
-                                GM_ADDR workspace, const LstmGradRegbaseSmallTilingData* tiling,
-                                AscendC::TPipe* pipe)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR w, GM_ADDR bias, GM_ADDR initH, GM_ADDR initC, GM_ADDR h, GM_ADDR c,
+                                GM_ADDR dy, GM_ADDR dh, GM_ADDR dc, GM_ADDR i, GM_ADDR j, GM_ADDR f, GM_ADDR o,
+                                GM_ADDR tanhct, GM_ADDR dw, GM_ADDR db, GM_ADDR dx, GM_ADDR dhPrev, GM_ADDR dcPrev,
+                                GM_ADDR workspace, const LstmGradRegbaseSmallTilingData* tiling, AscendC::TPipe* pipe)
     {
         timeStep_ = static_cast<int32_t>(tiling->timeStep);
         batch_ = static_cast<int32_t>(tiling->batch);
@@ -199,11 +198,11 @@ public:
             dbAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(db));
         } else {
             dwAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
-            dbAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) +
-                                     static_cast<int64_t>(gates_) * cols_);
+            dbAccGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) + static_cast<int64_t>(gates_) * cols_);
             replayPlaneSize_ = static_cast<int64_t>(timeStep_) * bBlock_ * hidden_;
             replayGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace) +
-                static_cast<int64_t>(gates_) * (cols_ + 1) + blockIdx_ * REPLAY_PLANES * replayPlaneSize_);
+                                      static_cast<int64_t>(gates_) * (cols_ + 1) +
+                                      blockIdx_ * REPLAY_PLANES * replayPlaneSize_);
         }
     }
 
@@ -287,10 +286,7 @@ private:
 
     /* First actT of the current time block. Forward walks actT down with lt, so the block's lowest
      * actT IS lt0; REDIRECTIONAL walks actT up, so it is measured from the far end. */
-    __aicore__ inline int32_t BlockActBase() const
-    {
-        return backward_ ? (timeStep_ - blkLt0_ - blkSteps_) : blkLt0_;
-    }
+    __aicore__ inline int32_t BlockActBase() const { return backward_ ? (timeStep_ - blkLt0_ - blkSteps_) : blkLt0_; }
 
     /* HOW MANY BLOCK-LOCAL ROWS STARTING AT m0 ARE CONTIGUOUS IN GM.
      *
@@ -321,8 +317,8 @@ private:
     /* `gmRow0` is a ROW index into a [rows, rowElems] GM matrix; the blocking is the only thing
      * that passes anything but 0. UB rows are auto-rounded to a 32B pitch. */
     template <typename U>
-    __aicore__ inline void CopyInRows(int64_t ubOff, const AscendC::GlobalTensor<U>& gm, int64_t rows,
-                                      int64_t rowElems, int64_t gmRow0 = 0)
+    __aicore__ inline void CopyInRows(int64_t ubOff, const AscendC::GlobalTensor<U>& gm, int64_t rows, int64_t rowElems,
+                                      int64_t gmRow0 = 0)
     {
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(rows), static_cast<uint32_t>(rowElems * sizeof(U)), 0,
                                           0, 0};
@@ -332,14 +328,12 @@ private:
 
     // Reuse outStage for one narrow row. Its allocation covers both a hidden row and a column chunk.
     // Each row is widened before scratch reuse; no FP32 saved-state tensor crosses the op boundary.
-    __aicore__ inline void CopyInRowsF32(int64_t ubOff, const AscendC::GlobalTensor<T>& gm,
-                                        int64_t rows, int64_t rowElems, int64_t gmElem0,
-                                        int64_t gmPitch)
+    __aicore__ inline void CopyInRowsF32(int64_t ubOff, const AscendC::GlobalTensor<T>& gm, int64_t rows,
+                                         int64_t rowElems, int64_t gmElem0, int64_t gmPitch)
     {
         if constexpr (std::is_same<T, float>::value) {
-            AscendC::DataCopyExtParams p{static_cast<uint16_t>(rows),
-                static_cast<uint32_t>(rowElems * sizeof(T)),
-                static_cast<uint32_t>((gmPitch - rowElems) * sizeof(T)), 0, 0};
+            AscendC::DataCopyExtParams p{static_cast<uint16_t>(rows), static_cast<uint32_t>(rowElems * sizeof(T)),
+                                         static_cast<uint32_t>((gmPitch - rowElems) * sizeof(T)), 0, 0};
             AscendC::DataCopyPadExtParams<T> pad{false, 0, 0, 0};
             AscendC::DataCopyPad(UbTensor<float>(ubOff), gm[gmElem0], p, pad);
         } else {
@@ -355,7 +349,8 @@ private:
                 __local_mem__ float* dst = UbPtr<float>(ubOff + row * dstPitch);
                 const uint32_t count = static_cast<uint32_t>(rowElems);
                 const uint16_t steps = static_cast<uint16_t>((count + VL_F32 - 1) / VL_F32);
-                __VEC_SCOPE__ {
+                __VEC_SCOPE__
+                {
                     uint32_t remaining = count;
                     for (uint16_t k = 0; k < steps; ++k) {
                         Micro::MaskReg mask = Micro::UpdateMask<float>(remaining);
@@ -407,8 +402,7 @@ private:
         p.srcStride = static_cast<uint32_t>((cols_ - w) * sizeof(T));
         p.dstStride = 0; // auto 32B rounding -> wAlign pitch
         AscendC::DataCopyPadExtParams<T> pad{false, 0, 0, 0};
-        AscendC::DataCopyPad(UbTensor<T>(layout_.wChunkOff), wGm_[static_cast<int64_t>(gRow0) * cols_ + col0], p,
-                             pad);
+        AscendC::DataCopyPad(UbTensor<T>(layout_.wChunkOff), wGm_[static_cast<int64_t>(gRow0) * cols_ + col0], p, pad);
     }
 
     // Compute one affine gate row tile using FP32 products/reductions. Only the
@@ -422,7 +416,7 @@ private:
                 int64_t inputOff = layout_.initHOff + (static_cast<int64_t>(b) * haF_ + c0) * sizeof(float);
                 if (source == 0) {
                     CopyInRowsF32(layout_.xChunkOff, xGm_, 1, cw,
-                        (static_cast<int64_t>(actT) * batch_ + b0_ + b) * inputSize_ + c0, cw);
+                                  (static_cast<int64_t>(actT) * batch_ + b0_ + b) * inputSize_ + c0, cw);
                     inputOff = layout_.xChunkOff;
                 }
                 for (int32_t g0 = 0; g0 < hidden_; g0 += gBlock_) {
@@ -437,7 +431,8 @@ private:
                     const uint16_t rows = static_cast<uint16_t>(gc);
                     const uint32_t columns = cw;
                     const uint32_t gateStart = g0;
-                    __VEC_SCOPE__ {
+                    __VEC_SCOPE__
+                    {
                         Micro::MaskReg one = Micro::CreateMask<float, Micro::MaskPattern::VL1>();
                         uint32_t count = columns;
                         Micro::MaskReg mask = Micro::UpdateMask<float>(count);
@@ -449,8 +444,8 @@ private:
                             Micro::ReduceSum(partial, product, mask);
                             Micro::DataCopy<float, Micro::LoadDist::DIST_BRC_B32>(sum, gate + gateStart + g);
                             Micro::Add(sum, sum, partial, one);
-                            Micro::DataCopy<float, Micro::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                                gate + gateStart + g, sum, one);
+                            Micro::DataCopy<float, Micro::StoreDist::DIST_FIRST_ELEMENT_B32>(gate + gateStart + g, sum,
+                                                                                             one);
                         }
                     }
                 }
@@ -463,8 +458,8 @@ private:
         AscendC::PipeBarrier<PIPE_ALL>();
         CopyInRowsF32(layout_.initHOff, initHGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
         CopyInRowsF32(layout_.initCOff, initCGm_, bCur_, hidden_, static_cast<int64_t>(b0_) * hidden_, hidden_);
-        const int64_t offsets[REPLAY_PLANES] = {layout_.igOff, layout_.jgOff, layout_.fgOff,
-            layout_.ogOff, layout_.tanhOff, layout_.initCOff, layout_.initHOff};
+        const int64_t offsets[REPLAY_PLANES] = {layout_.igOff,   layout_.jgOff,    layout_.fgOff,   layout_.ogOff,
+                                                layout_.tanhOff, layout_.initCOff, layout_.initHOff};
         const int32_t slots[LSTM_GATE_NUM] = {OFFSET_I, slotJ_, slotF_, OFFSET_O};
         // Gate helpers clear comparison tails starting at n. Use the padded UB
         // row width so that address is 32B aligned; only hidden_ lanes reach GM.
@@ -479,16 +474,15 @@ private:
                     // bias callers remain supported without changing their ABI.
                     for (int32_t part = 0; part < biasComponents_; ++part) {
                         CopyInRowsF32(layout_.dbStageOff, biasGm_, 1, hidden_,
-                            static_cast<int64_t>(part) * gates_ + slots[gate] * hidden_, hidden_);
+                                      static_cast<int64_t>(part) * gates_ + slots[gate] * hidden_, hidden_);
                         AscendC::Add(dst, dst, UbTensor<float>(layout_.dbStageOff), hidden_);
                     }
                     ReplayDot(actT, b, slots[gate], offsets[gate]);
                 }
                 const int64_t stateOff = static_cast<int64_t>(b) * haF_ * sizeof(float);
                 SingleLayerLstmVec::SingleLayerLstmGates(
-                    UbTensor<float>(layout_.igOff), UbTensor<float>(layout_.fgOff),
-                    UbTensor<float>(layout_.jgOff), UbTensor<float>(layout_.ogOff),
-                    UbTensor<float>(layout_.initCOff + stateOff),
+                    UbTensor<float>(layout_.igOff), UbTensor<float>(layout_.fgOff), UbTensor<float>(layout_.jgOff),
+                    UbTensor<float>(layout_.ogOff), UbTensor<float>(layout_.initCOff + stateOff),
                     UbTensor<float>(layout_.initHOff + stateOff), UbTensor<float>(layout_.tanhOff),
                     UbTensor<float>(layout_.replayScratchOff),
                     UbTensor<float>(layout_.replayScratchOff + layout_.replayPitch),
@@ -498,8 +492,7 @@ private:
                 AscendC::DataCopyExtParams p{1, static_cast<uint32_t>(hidden_ * sizeof(float)), 0, 0, 0};
                 for (int32_t plane = 0; plane < REPLAY_PLANES; ++plane) {
                     const int64_t src = offsets[plane] + (plane >= 5 ? stateOff : 0);
-                    const int64_t dst = plane * replayPlaneSize_ +
-                        (static_cast<int64_t>(actT) * bBlock_ + b) * hidden_;
+                    const int64_t dst = plane * replayPlaneSize_ + (static_cast<int64_t>(actT) * bBlock_ + b) * hidden_;
                     AscendC::DataCopyPad(replayGm_[dst], UbTensor<float>(src), p);
                 }
                 // A following batch row reuses gate UB; a following time step
@@ -513,13 +506,12 @@ private:
     {
         AscendC::PipeBarrier<PIPE_ALL>();
         CopyInBlockPlane(layout_.dyOff, dyGm_, hidden_, blkA0_);
-        const int64_t offsets[REPLAY_PLANES] = {layout_.igOff, layout_.jgOff, layout_.fgOff,
-            layout_.ogOff, layout_.tanhOff, layout_.cOff, layout_.hOff};
+        const int64_t offsets[REPLAY_PLANES] = {layout_.igOff,   layout_.jgOff, layout_.fgOff, layout_.ogOff,
+                                                layout_.tanhOff, layout_.cOff,  layout_.hOff};
         for (int32_t plane = 0; plane < REPLAY_PLANES; ++plane) {
             for (int32_t t = 0; t < blkSteps_; ++t) {
-                CopyInRows(offsets[plane] + static_cast<int64_t>(t) * bCur_ * haF_ * sizeof(float),
-                    replayGm_, bCur_, hidden_, plane * replayPlaneSize_ / hidden_ +
-                    static_cast<int64_t>(blkA0_ + t) * bBlock_);
+                CopyInRows(offsets[plane] + static_cast<int64_t>(t) * bCur_ * haF_ * sizeof(float), replayGm_, bCur_,
+                           hidden_, plane * replayPlaneSize_ / hidden_ + static_cast<int64_t>(blkA0_ + t) * bBlock_);
             }
         }
         if (blkLt0_ == 0) {
@@ -764,8 +756,8 @@ private:
              * __VEC_SCOPE__ is vector-only. */
             for (int32_t c0 = 0; c0 < hidden_; c0 += chunkCols_) {
                 const int32_t cw = ((hidden_ - c0) < chunkCols_) ? (hidden_ - c0) : chunkCols_;
-                const uint32_t cwAlign =
-                    static_cast<uint32_t>(AlignUpI64(static_cast<int64_t>(cw) * sizeof(T), 32) / sizeof(T));
+                const uint32_t cwAlign = static_cast<uint32_t>(AlignUpI64(static_cast<int64_t>(cw) * sizeof(T), 32) /
+                                                               sizeof(T));
                 const uint32_t cwU = static_cast<uint32_t>(cw);
                 const uint32_t c0U = static_cast<uint32_t>(c0);
                 ZeroDhDst(dhDst, c0U, cwU);
@@ -866,8 +858,7 @@ private:
             Micro::RegTensor<float> z;
             Micro::Duplicate(z, 0.0f);
             for (uint16_t b = 0; b < B; ++b) {
-                Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhDst + static_cast<uint32_t>(b) * haF + c0, z,
-                                                                    mW);
+                Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dhDst + static_cast<uint32_t>(b) * haF + c0, z, mW);
             }
         }
     }
@@ -1020,8 +1011,8 @@ private:
                             Micro::Sub(comp, nxt, sum, mW);
                             Micro::Sub(comp, comp, y, mW);
                             LoadF32<float>(xChunkU, xRow, mW, static_cast<uint32_t>(mi + 1) * xAlignU);
-                            Micro::DataCopy<float, Micro::LoadDist::DIST_BRC_B32>(
-                                sc, dgateU + g0 + LSTM_GATE_NUM * haF);
+                            Micro::DataCopy<float, Micro::LoadDist::DIST_BRC_B32>(sc,
+                                                                                  dgateU + g0 + LSTM_GATE_NUM * haF);
                             Micro::Mul(prod, xRow, sc, mW);
                             Micro::Sub(y, prod, comp, mW);
                             Micro::Add(sum, nxt, y, mW);
@@ -1042,8 +1033,8 @@ private:
                             Micro::Duplicate(comp, 0.0f);
                         }
                         Micro::Sub(sum, sum, comp, mW);
-                        Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dwAccU + static_cast<uint32_t>(k) * CW,
-                                                                            sum, mW);
+                        Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dwAccU + static_cast<uint32_t>(k) * CW, sum,
+                                                                            mW);
                     }
                 }
                 StoreDwAcc(gRow0, col0, w, gCur);
@@ -1058,8 +1049,8 @@ private:
         PipeSync<AscendC::HardEvent::V_MTE2>();
         for (int32_t m0 = 0, run = 0; m0 < blkRows_; m0 += run) {
             run = GmRowRun(m0);
-            CopyInRowsF32(layout_.xChunkOff + static_cast<int64_t>(m0) * xAlign * FP32_SIZE,
-                          xGm_, run, w, BlockGmRow(m0) * inputSize_ + col0, inputSize_);
+            CopyInRowsF32(layout_.xChunkOff + static_cast<int64_t>(m0) * xAlign * FP32_SIZE, xGm_, run, w,
+                          BlockGmRow(m0) * inputSize_ + col0, inputSize_);
         }
         PipeSync<AscendC::HardEvent::MTE2_V>();
     }
@@ -1079,7 +1070,8 @@ private:
             const uint16_t rows = static_cast<uint16_t>(blkRows_);
             const uint32_t width = static_cast<uint32_t>(w);
             const uint16_t steps = static_cast<uint16_t>((width + VL_F32 - 1) / VL_F32);
-            __VEC_SCOPE__ {
+            __VEC_SCOPE__
+            {
                 for (uint16_t row = 0; row < rows; ++row) {
                     uint32_t remaining = width;
                     for (uint16_t k = 0; k < steps; ++k) {
@@ -1102,8 +1094,7 @@ private:
             p.srcStride = static_cast<uint32_t>((sourcePitch - burst) / UB_BLOCK_BYTES);
             p.dstStride = static_cast<uint32_t>((inputSize_ - w) * sizeof(T));
             AscendC::DataCopyPad(dxGm_[BlockGmRow(m0) * inputSize_ + col0],
-                                 UbTensor<T>(sourceOffset + static_cast<int64_t>(m0) * sourcePitch),
-                                 p);
+                                 UbTensor<T>(sourceOffset + static_cast<int64_t>(m0) * sourcePitch), p);
         }
     }
 
@@ -1169,8 +1160,8 @@ private:
         if (b0_ != 0 || blkLt0_ != ((timeStep_ - 1) / tBlock_) * tBlock_) {
             AscendC::SetAtomicAdd<float>();
         }
-        AscendC::DataCopyPad(dwAccGm_[static_cast<int64_t>(gRow0) * cols_ + col0],
-                             UbTensor<float>(layout_.dwAccOff), p);
+        AscendC::DataCopyPad(dwAccGm_[static_cast<int64_t>(gRow0) * cols_ + col0], UbTensor<float>(layout_.dwAccOff),
+                             p);
         AscendC::SetAtomicNone();
     }
 
@@ -1246,8 +1237,8 @@ private:
                              * the inner loop. Adding +0.0 is exact for every finite value and keeps
                              * one uniform body. */
                             Micro::RegTensor<float> sum, nxt, comp, hRow, sc, prod, y;
-                            Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(
-                                sum, dwAccU + static_cast<uint32_t>(k) * CW);
+                            Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum,
+                                                                               dwAccU + static_cast<uint32_t>(k) * CW);
                             Micro::Duplicate(comp, 0.0f);
                             for (uint16_t t = 0; t < ltCount; ++t) {
                                 int32_t lt = ltIn0 + static_cast<int32_t>(t);
@@ -1280,8 +1271,8 @@ private:
                                 Micro::Add(sum, nxt, zero, mW);
                             }
                             Micro::Sub(sum, sum, comp, mW);
-                            Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(
-                                dwAccU + static_cast<uint32_t>(k) * CW, sum, mW);
+                            Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dwAccU + static_cast<uint32_t>(k) * CW,
+                                                                                sum, mW);
                         }
                     }
                     StoreDwAcc(slot * hidden_ + g0, inputSize_ + hc0, hw, gCur);
@@ -1403,8 +1394,7 @@ private:
             }
         }
         PipeSync<AscendC::HardEvent::V_MTE3>();
-        AscendC::DataCopyExtParams p{static_cast<uint16_t>(bCur_), static_cast<uint32_t>(hidden_ * sizeof(T)), 0, 0,
-                                     0};
+        AscendC::DataCopyExtParams p{static_cast<uint16_t>(bCur_), static_cast<uint32_t>(hidden_ * sizeof(T)), 0, 0, 0};
         const int64_t rowOff = static_cast<int64_t>(b0_) * hidden_;
         AscendC::DataCopyPad(dhPrevGm_[rowOff], UbTensor<T>(dhStageOff), p);
         AscendC::DataCopyPad(dcPrevGm_[rowOff], UbTensor<T>(dcStageOff), p);
@@ -1444,8 +1434,8 @@ private:
             (void)w;
             return;
         } else {
-            const int32_t wAlign =
-                static_cast<int32_t>(AlignUpI64(static_cast<int64_t>(w) * sizeof(T), 32) / sizeof(T));
+            const int32_t wAlign = static_cast<int32_t>(AlignUpI64(static_cast<int64_t>(w) * sizeof(T), 32) /
+                                                        sizeof(T));
             const int64_t burst = AlignUpI64(static_cast<int64_t>(w) * FP32_SIZE, 32);
             for (int32_t slot = 0; slot < static_cast<int32_t>(LSTM_GATE_NUM); ++slot) {
                 for (int32_t g0 = 0; g0 < hidden_; g0 += gBlock_) {
@@ -1458,11 +1448,10 @@ private:
                         p.blockCount = static_cast<uint16_t>(gCur);
                         p.blockLen = static_cast<uint32_t>(w * FP32_SIZE);
                         p.srcStride = static_cast<uint32_t>((cols_ - w) * FP32_SIZE);
-                        p.dstStride =
-                            static_cast<uint32_t>((static_cast<int64_t>(chunkCols_) * FP32_SIZE - burst) / 32);
+                        p.dstStride = static_cast<uint32_t>((static_cast<int64_t>(chunkCols_) * FP32_SIZE - burst) /
+                                                            32);
                         AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0};
-                        AscendC::DataCopyPad(UbTensor<float>(layout_.dwAccOff), dwAccGm_[gRow0 * cols_ + col0], p,
-                                             pad);
+                        AscendC::DataCopyPad(UbTensor<float>(layout_.dwAccOff), dwAccGm_[gRow0 * cols_ + col0], p, pad);
                     }
                     PipeSync<AscendC::HardEvent::MTE2_V>();
                     NarrowDwAcc(w, wAlign, gCur);

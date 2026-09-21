@@ -367,7 +367,8 @@ static aclnnStatus ProcessOutputHC(std::tuple<const aclTensor*, const aclTensor*
                                    const char* direction, aclOpExecutor* executor)
 {
     CHECK_RET(std::get<0>(layerResult) != nullptr && std::get<5>(layerResult) != nullptr &&
-                  std::get<6>(layerResult) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                  std::get<6>(layerResult) != nullptr,
+              ACLNN_ERR_INNER_NULLPTR);
     int64_t numStep = std::get<0>(layerResult)->GetViewShape().GetDim(0);
     int64_t batch = std::get<0>(layerResult)->GetViewShape().GetDim(1);
     int64_t hidden = std::get<0>(layerResult)->GetViewShape().GetDim(2);
@@ -744,11 +745,10 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
         }
     }
 
-    OP_CHECK(
-        numLayers > 0 && numLayers <= std::numeric_limits<int64_t>::max() / MAX_PARAM_TENSORS_PER_LAYER,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive with representable parameter count, got %lld.",
-                numLayers),
-        return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(numLayers > 0 && numLayers <= std::numeric_limits<int64_t>::max() / MAX_PARAM_TENSORS_PER_LAYER,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "numLayers must be positive with representable parameter count, got %lld.", numLayers),
+             return ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -1485,8 +1485,9 @@ const aclTensor* ProcessTrainLayerForward(aclOpExecutor* executor, const op::Sha
                                                    "UNIDIRECTIONAL", bidirectional, train, layerIdx, hasBias, executor);
 
     CHECK_RET(std::get<0>(layerResultForward) != nullptr, nullptr);
-    CHECK_RET(ProcessViewCopy(layerResultForward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx,
-                             bidirectional, "UNIDIRECTIONAL", executor) == ACLNN_SUCCESS, nullptr);
+    CHECK_RET(ProcessViewCopy(layerResultForward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx, bidirectional,
+                              "UNIDIRECTIONAL", executor) == ACLNN_SUCCESS,
+              nullptr);
     CHECK_RET(ProcessOutputHC(layerResultForward, hyVector, cyVector, "UNIDIRECTIONAL", executor) == ACLNN_SUCCESS,
               nullptr);
     return std::get<0>(layerResultForward);
@@ -1529,7 +1530,8 @@ const aclTensor* ProcessTrainLayerBackward(
     auto newInput = l0op::ConcatD(tensorListInput, FEATURE_DIM, executor);
     CHECK_RET(newInput != nullptr, nullptr);
     CHECK_RET(ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, layerIdx,
-                             bidirectional, "REDIRECTIONAL", executor) == ACLNN_SUCCESS, nullptr);
+                              bidirectional, "REDIRECTIONAL", executor) == ACLNN_SUCCESS,
+              nullptr);
     CHECK_RET(ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", executor) == ACLNN_SUCCESS,
               nullptr);
     return newInput;
@@ -1759,8 +1761,8 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
     // Before IsEmpty(): I=0 still has a nonempty recurrent result. All padding
     // and conversion belongs to this production API, never to the test caller.
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        const lstm_single_layer_adapter::DenseInputs inputs = {
-            input, params, hx, numLayers, hasBias, train, bidirectional, batchFirst, dropout};
+        const lstm_single_layer_adapter::DenseInputs inputs = {input, params,        hx,         numLayers, hasBias,
+                                                               train, bidirectional, batchFirst, dropout};
         const lstm_single_layer_adapter::DenseOutputs outputs = {
             output, hy, cy, {iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut}};
         ret = lstm_single_layer_adapter::BuildSingleLayerLstm(inputs, outputs, uniqueExecutor.get());

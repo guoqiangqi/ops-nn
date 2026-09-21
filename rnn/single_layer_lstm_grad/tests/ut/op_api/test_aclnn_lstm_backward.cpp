@@ -40,8 +40,7 @@ TEST_P(LstmBackward950Plan, same_dtype_caches_and_nonempty_recurrence)
 {
     SocVersionManager soc(SocVersion::ASCEND950);
     const auto [dtype, batchFirst, inputSize] = GetParam();
-    const vector<int64_t> xShape = batchFirst ? vector<int64_t>{2, 3, inputSize} :
-                                               vector<int64_t>{3, 2, inputSize};
+    const vector<int64_t> xShape = batchFirst ? vector<int64_t>{2, 3, inputSize} : vector<int64_t>{3, 2, inputSize};
     const vector<int64_t> yShape = batchFirst ? vector<int64_t>{2, 3, 8} : vector<int64_t>{3, 2, 8};
     auto x = TensorDesc(xShape, dtype, ACL_FORMAT_NCL);
     auto state = TensorDesc({1, 2, 8}, dtype, ACL_FORMAT_NCL);
@@ -56,9 +55,9 @@ TEST_P(LstmBackward950Plan, same_dtype_caches_and_nonempty_recurrence)
     auto mask = BoolArrayDesc({true, true, true, true});
     auto dparams = TensorListDesc({wIh, wHh, bias, bias});
     auto ut = OP_API_UT(LstmBackwardPlan,
-        INPUT(x, hx, params, dy, state, state, gates, gates, gates, gates, gates, gates, gates,
-              nullptr, true, 1, 0.0, true, false, batchFirst, mask),
-        OUTPUT(x, state, state, dparams));
+                        INPUT(x, hx, params, dy, state, state, gates, gates, gates, gates, gates, gates, gates, nullptr,
+                              true, 1, 0.0, true, false, batchFirst, mask),
+                        OUTPUT(x, state, state, dparams));
     uint64_t workspaceSize = 0;
     lstm_test::GradPlanSpy spy;
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
@@ -69,9 +68,10 @@ TEST_P(LstmBackward950Plan, same_dtype_caches_and_nonempty_recurrence)
     if (dtype != ACL_FLOAT) {
         auto wideGate = TensorDesc({3, 2, 8}, ACL_FLOAT, ACL_FORMAT_NCL);
         auto wideGates = TensorListDesc({wideGate});
-        auto rejected = OP_API_UT(LstmBackwardPlan,
-            INPUT(x, hx, params, dy, state, state, wideGates, wideGates, wideGates, wideGates,
-                  wideGates, wideGates, wideGates, nullptr, true, 1, 0.0, true, false, batchFirst, mask),
+        auto rejected = OP_API_UT(
+            LstmBackwardPlan,
+            INPUT(x, hx, params, dy, state, state, wideGates, wideGates, wideGates, wideGates, wideGates, wideGates,
+                  wideGates, nullptr, true, 1, 0.0, true, false, batchFirst, mask),
             OUTPUT(x, state, state, dparams));
         EXPECT_NE(rejected.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
         EXPECT_EQ(spy.calls, 1U); // Rejected before reaching the Grad planner.
@@ -79,8 +79,8 @@ TEST_P(LstmBackward950Plan, same_dtype_caches_and_nonempty_recurrence)
 }
 
 INSTANTIATE_TEST_SUITE_P(PublicContract, LstmBackward950Plan,
-    testing::Combine(testing::Values(ACL_FLOAT, ACL_FLOAT16, ACL_BF16),
-                     testing::Bool(), testing::Values(int64_t{0}, int64_t{33})));
+                         testing::Combine(testing::Values(ACL_FLOAT, ACL_FLOAT16, ACL_BF16), testing::Bool(),
+                                          testing::Values(int64_t{0}, int64_t{33})));
 
 class LstmBackward950ZeroHidden : public testing::TestWithParam<std::tuple<aclDataType, bool>> {};
 
@@ -93,9 +93,9 @@ TEST_P(LstmBackward950ZeroHidden, returns_zero_dx_without_grad_kernel)
     constexpr int64_t inputSize = 33;
     constexpr int64_t hiddenSize = 0;
     const vector<int64_t> xShape = batchFirst ? vector<int64_t>{batch, time, inputSize} :
-                                               vector<int64_t>{time, batch, inputSize};
+                                                vector<int64_t>{time, batch, inputSize};
     const vector<int64_t> yShape = batchFirst ? vector<int64_t>{batch, time, hiddenSize} :
-                                               vector<int64_t>{time, batch, hiddenSize};
+                                                vector<int64_t>{time, batch, hiddenSize};
     auto x = TensorDesc(xShape, dtype, ACL_FORMAT_NCL);
     auto state = TensorDesc({1, batch, hiddenSize}, dtype, ACL_FORMAT_NCL);
     auto hx = TensorListDesc({state, state});
@@ -109,9 +109,9 @@ TEST_P(LstmBackward950ZeroHidden, returns_zero_dx_without_grad_kernel)
     auto mask = BoolArrayDesc({true, true, true, true});
     auto dparams = TensorListDesc({wIh, wHh, bias, bias});
     auto ut = OP_API_UT(LstmBackwardPlan,
-        INPUT(x, hx, params, dy, state, state, gates, gates, gates, gates, gates, gates, gates,
-              nullptr, true, 1, 0.0, true, false, batchFirst, mask),
-        OUTPUT(x, state, state, dparams));
+                        INPUT(x, hx, params, dy, state, state, gates, gates, gates, gates, gates, gates, gates, nullptr,
+                              true, 1, 0.0, true, false, batchFirst, mask),
+                        OUTPUT(x, state, state, dparams));
     uint64_t workspaceSize = 0;
     lstm_test::GradPlanSpy spy;
     ASSERT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
@@ -119,7 +119,7 @@ TEST_P(LstmBackward950ZeroHidden, returns_zero_dx_without_grad_kernel)
 }
 
 INSTANTIATE_TEST_SUITE_P(PublicContract, LstmBackward950ZeroHidden,
-    testing::Combine(testing::Values(ACL_FLOAT, ACL_FLOAT16, ACL_BF16), testing::Bool()));
+                         testing::Combine(testing::Values(ACL_FLOAT, ACL_FLOAT16, ACL_BF16), testing::Bool()));
 
 // 正常input场景
 TEST_F(l2_lstm_backward_test, ascend910B2_normal_float)

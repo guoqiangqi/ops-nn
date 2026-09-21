@@ -118,22 +118,24 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
 }
 
 namespace {
-using SingleLayerLstmResult = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
-                              const aclTensor*, const aclTensor*, const aclTensor*>;
+using SingleLayerLstmResult = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
+                                         const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>;
 
-const SingleLayerLstmResult LSTM_NULLPTR_INNER = SingleLayerLstmResult(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                                 nullptr);
+const SingleLayerLstmResult LSTM_NULLPTR_INNER = SingleLayerLstmResult(nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                                       nullptr, nullptr, nullptr);
 } // namespace
 
-const SingleLayerLstmResult SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* initH,
-                      const aclTensor* initC, const aclTensor* seqLengthOptional, const char* direction,
-                      const char* gateOrder, aclTensor* yOut, aclTensor* outputHOut, aclTensor* outputCOut,
-                      aclTensor* iOut, aclTensor* jOut, aclTensor* fOut, aclTensor* oOut, aclTensor* tanhcOut,
-                      aclOpExecutor* executor, int64_t logicalInputSize, int64_t logicalHiddenSize,
-                      const aclTensor* biasHhOptional)
+const SingleLayerLstmResult SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b,
+                                            const aclTensor* initH, const aclTensor* initC,
+                                            const aclTensor* seqLengthOptional, const char* direction,
+                                            const char* gateOrder, aclTensor* yOut, aclTensor* outputHOut,
+                                            aclTensor* outputCOut, aclTensor* iOut, aclTensor* jOut, aclTensor* fOut,
+                                            aclTensor* oOut, aclTensor* tanhcOut, aclOpExecutor* executor,
+                                            int64_t logicalInputSize, int64_t logicalHiddenSize,
+                                            const aclTensor* biasHhOptional)
 {
-    L0_DFX(SingleLayerLstm, x, w, b, initH, initC, seqLengthOptional, direction, gateOrder, yOut, outputHOut, outputCOut, iOut,
-           jOut, fOut, oOut, tanhcOut, logicalInputSize, logicalHiddenSize, biasHhOptional);
+    L0_DFX(SingleLayerLstm, x, w, b, initH, initC, seqLengthOptional, direction, gateOrder, yOut, outputHOut,
+           outputCOut, iOut, jOut, fOut, oOut, tanhcOut, logicalInputSize, logicalHiddenSize, biasHhOptional);
 
     /* The kernel is registered for ascend950 only. Returning the nullptr tuple here rather than
      * launching lets the caller report an unsupported-SoC error instead of the framework refusing at
@@ -150,10 +152,12 @@ const SingleLayerLstmResult SingleLayerLstm(const aclTensor* x, const aclTensor*
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SingleLayerLstm InferShape failed."),
              return LSTM_NULLPTR_INNER);
 
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(SingleLayerLstm, OP_INPUT(x, w, b, initH, initC, seqLengthOptional, biasHhOptional),
-                                           OP_OUTPUT(yOut, outputHOut, outputCOut, iOut, jOut, fOut, oOut, tanhcOut),
-                                           OP_ATTR(direction, gateOrder, logicalInputSize, logicalHiddenSize));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SingleLayerLstm ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(SingleLayerLstm,
+                                      OP_INPUT(x, w, b, initH, initC, seqLengthOptional, biasHhOptional),
+                                      OP_OUTPUT(yOut, outputHOut, outputCOut, iOut, jOut, fOut, oOut, tanhcOut),
+                                      OP_ATTR(direction, gateOrder, logicalInputSize, logicalHiddenSize));
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SingleLayerLstm ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return LSTM_NULLPTR_INNER);
 
     return SingleLayerLstmResult(yOut, outputHOut, outputCOut, iOut, jOut, fOut, oOut, tanhcOut);

@@ -261,8 +261,8 @@ CH_BOTH uint32_t RowsOfBlock(uint32_t b, uint32_t mBlk, uint32_t blockBase)
  * ------------------------------------------------------------------------------------------- */
 struct Layout {
     uint32_t b, hid, steps;
-    uint32_t mAll;           // FULL batch -- the GM row stride. Distinct from `m` on purpose.
-    uint32_t m, k, n;        // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
+    uint32_t mAll;    // FULL batch -- the GM row stride. Distinct from `m` on purpose.
+    uint32_t m, k, n; // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
     /* `rowsMax` is the batch rows one AIV owns; `plane` is ONE UB tile, [rowsMax, nChunk] padded to
      * a vector repeat. IT IS A CHUNK, NOT A ROW OF THE WHOLE PROBLEM -- the vector half walks the
      * same H chunks the cube does, one cross-core round each, so nothing here scales with
@@ -354,9 +354,10 @@ struct Layout {
           plane(0)
     {
         const uint32_t mAligned = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
-        aElems = SingleLayerLstmCube::CeilDiv(hid, C0F) * mAligned * C0F;                        // [m, H]
+        aElems = SingleLayerLstmCube::CeilDiv(hid, C0F) * mAligned * C0F; // [m, H]
         const uint32_t bFullElems = SingleLayerLstmCube::CeilDiv(n, C0F) *
-                                    SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [H, H]
+                                    SingleLayerLstmCube::CeilAlign(hid, SingleLayerLstmCube::CUBE_BLOCK) *
+                                    C0F; // [H, H]
         inBytes = inBytesIn;
 
         /* Residency is decided by MEASURING the candidate layout with the same allocator that would
@@ -413,8 +414,7 @@ struct Layout {
             for (;;) {
                 const uint32_t kAl = SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK);
                 SingleLayerLstmCube::Bump l1try;
-                l1try.TakeT<float>(aResident ? aElems
-                                             : SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F);
+                l1try.TakeT<float>(aResident ? aElems : SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F);
                 for (uint32_t g = 0; g < GATES; ++g) {
                     l1try.TakeT<float>(SingleLayerLstmCube::CeilDiv(nChunk, C0F) * kAl * C0F);
                 }
@@ -443,7 +443,7 @@ struct Layout {
         plane = SingleLayerLstmCube::CeilAlign(rowsMax * nChunk, VEC_REPEAT_ELEMS);
         kChunks = (kChunk == 0) ? 0 : SingleLayerLstmCube::CeilDiv(k, kChunk);
         nChunks = (nChunk == 0) ? 0 : SingleLayerLstmCube::CeilDiv(n, nChunk);
-        aChunkElems = SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F;                // [m, kChunk]
+        aChunkElems = SingleLayerLstmCube::CeilDiv(kChunk, C0F) * mAligned * C0F; // [m, kChunk]
         bChunkElems = SingleLayerLstmCube::CeilDiv(nChunk, C0F) *
                       SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * C0F; // [kChunk, nChunk]
         cElems = mAligned * SingleLayerLstmCube::CeilAlign(nChunk, SingleLayerLstmCube::CUBE_BLOCK);

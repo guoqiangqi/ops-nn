@@ -53,11 +53,12 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
  * the kernel sums them in FP32. Without it, b is the already fused bias. */
 const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
                  const aclTensor*, const aclTensor*, const aclTensor*>
-SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* initH, const aclTensor* initC,
-     const aclTensor* seqLengthOptional, const char* direction, const char* gateOrder, aclTensor* yOut,
-     aclTensor* outputHOut, aclTensor* outputCOut, aclTensor* iOut, aclTensor* jOut, aclTensor* fOut, aclTensor* oOut,
-     aclTensor* tanhcOut, aclOpExecutor* executor, int64_t logicalInputSize = -1, int64_t logicalHiddenSize = -1,
-     const aclTensor* biasHhOptional = nullptr);
+SingleLayerLstm(const aclTensor* x, const aclTensor* w, const aclTensor* b, const aclTensor* initH,
+                const aclTensor* initC, const aclTensor* seqLengthOptional, const char* direction,
+                const char* gateOrder, aclTensor* yOut, aclTensor* outputHOut, aclTensor* outputCOut, aclTensor* iOut,
+                aclTensor* jOut, aclTensor* fOut, aclTensor* oOut, aclTensor* tanhcOut, aclOpExecutor* executor,
+                int64_t logicalInputSize = -1, int64_t logicalHiddenSize = -1,
+                const aclTensor* biasHhOptional = nullptr);
 
 } // namespace l0op
 

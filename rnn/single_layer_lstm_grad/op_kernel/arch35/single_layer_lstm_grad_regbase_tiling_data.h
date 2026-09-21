@@ -119,10 +119,10 @@ struct LstmGradRegbaseSmallUbLayout {
      * streams in one step at a time. W_hh is NOT resident: [4H, H] is O(hidden_size^2) and was
      * what capped this path. */
     int64_t wChunkOff;
-    int64_t xChunkOff;     // block rows, fp32, pitch AlignUp(chunkCols * 4, 32) -- x is fp32, see dyOff
-    int64_t dwAccOff;      // one gate chunk x chunkCols, fp32
-    int64_t dxAccOff;      // block rows x chunkCols, fp32
-    int64_t outStageOff;   // max(block rows, gate chunk) rows, dtype T, pitch AlignUp(chunkCols*sizeof(T),32)
+    int64_t xChunkOff;   // block rows, fp32, pitch AlignUp(chunkCols * 4, 32) -- x is fp32, see dyOff
+    int64_t dwAccOff;    // one gate chunk x chunkCols, fp32
+    int64_t dxAccOff;    // block rows x chunkCols, fp32
+    int64_t outStageOff; // max(block rows, gate chunk) rows, dtype T, pitch AlignUp(chunkCols*sizeof(T),32)
     /* db's per-block partial sum, 4 rows of pitch hAlignF, fp32 -- the accumulator it is added into
      * is fp32 too, so nothing is narrowed until the very end. */
     int64_t dbStageOff;
@@ -145,8 +145,8 @@ struct LstmGradRegbaseSmallUbLayout {
      * what a caller that has not been taught about blocking gets. */
     /* `batch` here is the BATCH BLOCK, not the operator's batch -- see LstmGradRegbaseSmallTilingData
      * ::bBlock. A caller that stages the whole batch passes it and gets the same layout as before. */
-    LSTM_REGBASE_HOST_DEVICE void Fill(int64_t tBlock, int64_t batch, int64_t hidden, int64_t chunkCols,
-                                       int64_t mBlock, int64_t dtypeSize, int64_t gBlock = 0)
+    LSTM_REGBASE_HOST_DEVICE void Fill(int64_t tBlock, int64_t batch, int64_t hidden, int64_t chunkCols, int64_t mBlock,
+                                       int64_t dtypeSize, int64_t gBlock = 0)
     {
         const int64_t rows = tBlock * batch;
         const int64_t gates = GATE_NUM * hidden;

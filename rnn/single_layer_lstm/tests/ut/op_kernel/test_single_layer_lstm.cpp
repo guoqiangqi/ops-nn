@@ -58,9 +58,10 @@
 #include "../../../op_kernel/arch35/single_layer_lstm_tiling_data.h"
 
 extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
-                                           GM_ADDR seq_length, GM_ADDR bias_hh, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
-                                           GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
-                                           GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling);
+                                                        GM_ADDR seq_length, GM_ADDR bias_hh, GM_ADDR y,
+                                                        GM_ADDR output_h, GM_ADDR output_c, GM_ADDR out_i,
+                                                        GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o, GM_ADDR out_tanhc,
+                                                        GM_ADDR workspace, GM_ADDR tiling);
 
 namespace {
 
@@ -268,10 +269,9 @@ void RunShape(const Shape& s, bool fullOutputs)
     const Reference ref = ComputeReference(s, AsFloat(x), AsFloat(w), AsFloat(bias), AsFloat(initH), AsFloat(initC));
 
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(single_layer_lstm, td->blockDim, x.get(), w.get(), bias.get(), initH.get(), initC.get(), seqLength.get(),
-                static_cast<GM_ADDR>(nullptr), y.get(),
-                outH.get(), outC.get(), outI.get(), outJ.get(), outF.get(), outO.get(), outTanhc.get(), workspace.get(),
-                tiling.get());
+    ICPU_RUN_KF(single_layer_lstm, td->blockDim, x.get(), w.get(), bias.get(), initH.get(), initC.get(),
+                seqLength.get(), static_cast<GM_ADDR>(nullptr), y.get(), outH.get(), outC.get(), outI.get(), outJ.get(),
+                outF.get(), outO.get(), outTanhc.get(), workspace.get(), tiling.get());
 
     /* PHASE A. `igates` in workspace is x @ w[0:I] + b, laid out [T, B, 4H] gate-minor. Comparing it
      * element by element against the double-precision reference scores the projection on its own. */
@@ -315,7 +315,10 @@ protected:
     static void TearDownTestCase() { std::cout << "SingleLayerLstmKernel TearDown" << std::endl; }
 };
 
-TEST_F(SingleLayerLstmKernel, input_projection_matches_reference_at_a_whole_vector_repeat) { RunShape({2U, 2U, 16U, 64U}, false); }
+TEST_F(SingleLayerLstmKernel, input_projection_matches_reference_at_a_whole_vector_repeat)
+{
+    RunShape({2U, 2U, 16U, 64U}, false);
+}
 
 /* The smallest legal hidden size, which drives every padding path at once: the bias slice shorter
  * than the bias-table burst, the byte-wide mask plane, and the compare count rounded to a repeat.

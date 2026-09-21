@@ -51,8 +51,7 @@ const std::array<const aclTensor*, 5> SingleLayerLstmGrad(
         db = executor->AllocTensor(opDtype, Format::FORMAT_ND, Format::FORMAT_ND);
     } else {
         auto dbShape = b->GetViewShape();
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-            opDtype != DataType::DT_FLOAT) {
+        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && opDtype != DataType::DT_FLOAT) {
             // Both original bias components have the same derivative, [4H].
             dbShape.SetDim(0, dwShape.GetDim(0));
         }

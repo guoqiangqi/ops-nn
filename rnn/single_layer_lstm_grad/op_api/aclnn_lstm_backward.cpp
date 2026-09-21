@@ -297,7 +297,7 @@ static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* pa
 
     if (hasBias && bidirectional) {
         auto biasForward = PrepareBackwardBias((*params)[layerOffset + BIAS_INPUT_INDEX],
-                                     (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
+                                               (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
         CHECK_RET(biasForward != nullptr, nullptrRes);
         result.emplace_back(biasForward);
         // 后向权重
@@ -305,9 +305,9 @@ static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* pa
         CHECK_RET(weightBackward != nullptr, nullptrRes);
         result.emplace_back(weightBackward);
 
-        auto biasBackward = PrepareBackwardBias((*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX],
-                                      (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX],
-                                      executor);
+        auto biasBackward = PrepareBackwardBias(
+            (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_INPUT_INDEX],
+            (*params)[layerOffset + NUM_WITH_B_AND_BID / BI_DIRECTION + BIAS_HIDDEN_INDEX], executor);
         CHECK_RET(biasBackward != nullptr, nullptrRes);
         result.emplace_back(biasBackward);
     } else if (!hasBias && bidirectional) {
@@ -319,7 +319,7 @@ static FVector<const aclTensor*> GetWeightBiasFromParams(const aclTensorList* pa
         result.emplace_back(emptyTensor);
     } else if (hasBias && !bidirectional) {
         auto biasForward = PrepareBackwardBias((*params)[layerOffset + BIAS_INPUT_INDEX],
-                                     (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
+                                               (*params)[layerOffset + BIAS_HIDDEN_INDEX], executor);
         CHECK_RET(biasForward != nullptr, nullptrRes);
         result.emplace_back(biasForward);
     } else {
@@ -985,8 +985,7 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensorList* hc, con
             return false;
         }
     }
-    const TensorListItem caches[] = {{"i", i}, {"j", j}, {"f", f}, {"o", o},
-                                    {"h", h}, {"c", c}, {"tanhc", tanhc}};
+    const TensorListItem caches[] = {{"i", i}, {"j", j}, {"f", f}, {"o", o}, {"h", h}, {"c", c}, {"tanhc", tanhc}};
     for (const auto& item : caches) {
         if (!CheckTensorListDtype(item.list, item.name, baseDtype)) {
             return false;
@@ -1572,9 +1571,8 @@ static aclnnStatus ExecLstmInputBackward(const LSTMContinuousTensors* allInput, 
                                                                   bidirectional, hasBias, numLayers, executor);
     // dx is empty when I=0. CopyLstmBackwardResults deliberately skips that public output, so do
     // not schedule the same unsupported empty Transpose on the way out.
-    auto dx = batchFirst && !std::get<0>(output)->IsEmpty()
-                  ? l0op::Transpose(std::get<0>(output), perm, executor)
-                  : std::get<0>(output);
+    auto dx = batchFirst && !std::get<0>(output)->IsEmpty() ? l0op::Transpose(std::get<0>(output), perm, executor) :
+                                                              std::get<0>(output);
     CHECK_RET(dx != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     return CopyLstmBackwardResults(dx, dhPrev, dcPrev, dparamsVector, dxOut, dhPrevOut, dcPrevOut, dparamsOut,
                                    numLayers, paramNumPerLayer, executor);
@@ -1720,9 +1718,9 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
         // Do not fall through to legacy packed/dropout/empty success paths:
         // those do not implement this candidate's forward/backward contract.
         const int64_t hiddenSize = (*hx)[0]->GetViewShape().GetDim(2);
-        OP_CHECK(batchSizesOptional == nullptr && !bidirectional && dropout == 0.0 && train &&
-                     numLayers > 0 && input->GetViewShape().GetDim(batchFirst ? 1 : 0) > 0 &&
-                     input->GetViewShape().GetDim(2) >= 0 && hiddenSize >= 0,
+        OP_CHECK(batchSizesOptional == nullptr && !bidirectional && dropout == 0.0 && train && numLayers > 0 &&
+                     input->GetViewShape().GetDim(batchFirst ? 1 : 0) > 0 && input->GetViewShape().GetDim(2) >= 0 &&
+                     hiddenSize >= 0,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                          "ascend950 LSTM backward requires dense unidirectional train=True, dropout=0, "
                          "positive T and nonnegative I/H."),
@@ -1731,8 +1729,7 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
             // With no hidden features every H-dependent gradient is empty. The
             // only non-empty public result can be dx, and dy/dh/dc contribute
             // no scalar to it, so its exact value is zero for every dtype.
-            CHECK_RET(FillPublicOutputWithZero(dxOut, uniqueExecutor.get()) == ACLNN_SUCCESS,
-                      ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(FillPublicOutputWithZero(dxOut, uniqueExecutor.get()) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
             *workspaceSize = uniqueExecutor->GetWorkspaceSize();
             uniqueExecutor.ReleaseTo(executor);
             return ACLNN_SUCCESS;

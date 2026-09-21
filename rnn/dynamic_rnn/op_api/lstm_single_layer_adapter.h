@@ -82,8 +82,7 @@ inline const aclTensor* Concat(const aclTensor* a, const aclTensor* b, int64_t a
 inline const aclTensor* Wide(const aclTensor* value, aclOpExecutor* executor)
 {
     CHECK_RET(value != nullptr, nullptr);
-    return value->GetDataType() == op::DataType::DT_FLOAT ? value
-        : l0op::Cast(value, op::DataType::DT_FLOAT, executor);
+    return value->GetDataType() == op::DataType::DT_FLOAT ? value : l0op::Cast(value, op::DataType::DT_FLOAT, executor);
 }
 
 inline const aclTensor* PadAxis(const aclTensor* value, size_t axis, int64_t extent, aclOpExecutor* executor)
@@ -108,8 +107,7 @@ inline const aclTensor* Slice(const aclTensor* value, std::initializer_list<int6
     return l0op::Slice(value, offsetArray, sizeArray, executor);
 }
 
-inline const aclTensor* Transpose(const aclTensor* value, std::initializer_list<int64_t> perm,
-                                  aclOpExecutor* executor)
+inline const aclTensor* Transpose(const aclTensor* value, std::initializer_list<int64_t> perm, aclOpExecutor* executor)
 {
     CHECK_RET(value != nullptr, nullptr);
     auto* array = executor->AllocIntArray(perm.begin(), perm.size());
@@ -119,8 +117,8 @@ inline const aclTensor* Transpose(const aclTensor* value, std::initializer_list<
 
 // [4H,K] -> [Kp,4Hp]. Reshape exposes the gate axis BEFORE padding so that
 // [i,f,g,o] stays [i,f,j,o], with H live columns in each Hp-wide gate block.
-inline const aclTensor* GateWeight(const aclTensor* weight, int64_t k, int64_t kp, int64_t h,
-                                   int64_t hp, aclOpExecutor* executor)
+inline const aclTensor* GateWeight(const aclTensor* weight, int64_t k, int64_t kp, int64_t h, int64_t hp,
+                                   aclOpExecutor* executor)
 {
     CHECK_RET(weight != nullptr, nullptr);
     if (k == 0) {
@@ -138,8 +136,7 @@ inline const aclTensor* GateWeight(const aclTensor* weight, int64_t k, int64_t k
     return PadAxis(result, 0, kp, executor);
 }
 
-inline const aclTensor* Bias(const DenseInputs& in, int64_t paramIndex, int64_t h, int64_t hp,
-                            aclOpExecutor* executor)
+inline const aclTensor* Bias(const DenseInputs& in, int64_t paramIndex, int64_t h, int64_t hp, aclOpExecutor* executor)
 {
     if (!in.hasBias) {
         return Zeros({4 * hp}, in.input->GetDataType(), executor);
@@ -156,8 +153,8 @@ inline const aclTensor* Bias(const DenseInputs& in, int64_t paramIndex, int64_t 
     return result;
 }
 
-inline const aclTensor* InitialState(const DenseInputs& in, size_t index, int64_t layer,
-                                    int64_t batch, int64_t h, int64_t hp, aclOpExecutor* executor)
+inline const aclTensor* InitialState(const DenseInputs& in, size_t index, int64_t layer, int64_t batch, int64_t h,
+                                     int64_t hp, aclOpExecutor* executor)
 {
     if (in.hx == nullptr || in.hx->Size() == 0) {
         return Zeros({batch, hp}, in.input->GetDataType(), executor);
@@ -185,7 +182,8 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
     CHECK_RET(executor != nullptr && in.input != nullptr && in.params != nullptr, ACLNN_ERR_INNER_NULLPTR);
     OP_CHECK(!in.bidirectional && in.dropout == 0.0,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM currently requires unidirectional and dropout=0; "
-                     "no DynamicRNN fallback is used."), return ACLNN_ERR_PARAM_INVALID);
+                                              "no DynamicRNN fallback is used."),
+             return ACLNN_ERR_PARAM_INVALID);
     const auto& shape = in.input->GetViewShape();
     const int64_t t = shape.GetDim(in.batchFirst ? 1 : 0);
     const int64_t batch = shape.GetDim(in.batchFirst ? 0 : 1);
@@ -193,10 +191,11 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
     const int64_t h = (*in.params)[0]->GetViewShape().GetDim(0) / 4;
     const auto dtype = in.input->GetDataType();
     constexpr int64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
-    OP_CHECK(t > 0 && batch >= 0 && inputSize >= 0 && h >= 0 && in.layers > 0 &&
-                 t <= MAX_DIM && batch <= MAX_DIM && inputSize <= MAX_DIM - 7 && h <= MAX_DIM / 4 - 7,
+    OP_CHECK(t > 0 && batch >= 0 && inputSize >= 0 && h >= 0 && in.layers > 0 && t <= MAX_DIM && batch <= MAX_DIM &&
+                 inputSize <= MAX_DIM - 7 && h <= MAX_DIM / 4 - 7,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM requires positive T and nonnegative B/I/H "
-                     "with storage extents representable by the kernel tiling."), return ACLNN_ERR_PARAM_INVALID);
+                                              "with storage extents representable by the kernel tiling."),
+             return ACLNN_ERR_PARAM_INVALID);
     // B=0 or H=0 has empty public results. I=0 still has a nonempty recurrence,
     // so this branch deliberately does not use IsEmpty().
     if (batch == 0 || h == 0) {
@@ -209,10 +208,8 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
              return ACLNN_ERR_PARAM_INVALID);
     const int64_t largestIp = ip0 > hp ? ip0 : hp;
     const int64_t width = dtype == op::DataType::DT_FLOAT ? 4 : 2;
-    OP_CHECK(FitsBytes({t, batch, largestIp}, 4) &&
-                 FitsBytes({in.layers, 8, t, batch, hp}, 4) &&
-                 FitsBytes({in.layers, largestIp + hp, 4 * hp}, width) &&
-                 FitsBytes({in.layers, batch, hp}, width),
+    OP_CHECK(FitsBytes({t, batch, largestIp}, 4) && FitsBytes({in.layers, 8, t, batch, hp}, 4) &&
+                 FitsBytes({in.layers, largestIp + hp, 4 * hp}, width) && FitsBytes({in.layers, batch, hp}, width),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM tensor/storage byte product exceeds int64."),
              return ACLNN_ERR_PARAM_INVALID);
 
@@ -247,18 +244,18 @@ inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutput
         const char* refusal = nullptr;
         OP_CHECK(l0op::SingleLayerLstmSupports(layerInput, h0, "UNIDIRECTIONAL", &refusal),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM physical layer refused: %s",
-                         refusal != nullptr ? refusal : "unknown reason"), return ACLNN_ERR_PARAM_INVALID);
+                         refusal != nullptr ? refusal : "unknown reason"),
+                 return ACLNN_ERR_PARAM_INVALID);
 
         // Native operator order: y,h,c,i,j,f,o,tanhc. All outputs follow the input dtype.
         std::array<aclTensor*, 8> planes{};
         for (size_t i = 0; i < planes.size(); ++i) {
-            planes[i] = executor->AllocTensor(op::Shape{t, batch, hp},
-                dtype, op::Format::FORMAT_ND);
+            planes[i] = executor->AllocTensor(op::Shape{t, batch, hp}, dtype, op::Format::FORMAT_ND);
             CHECK_RET(planes[i] != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        const auto result = l0op::SingleLayerLstm(layerInput, weight, bias, h0, c0, nullptr,
-            "UNIDIRECTIONAL", "ifjo", planes[0], planes[1], planes[2], planes[3], planes[4],
-            planes[5], planes[6], planes[7], executor, logicalI, h, biasHh);
+        const auto result = l0op::SingleLayerLstm(layerInput, weight, bias, h0, c0, nullptr, "UNIDIRECTIONAL", "ifjo",
+                                                  planes[0], planes[1], planes[2], planes[3], planes[4], planes[5],
+                                                  planes[6], planes[7], executor, logicalI, h, biasHh);
         CHECK_RET(std::get<0>(result) != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // The next layer consumes the declared-dtype hidden output.
         layerInput = planes[1];

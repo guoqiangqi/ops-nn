@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
- * See LICENSE in the root of the repository for the full license text.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
@@ -28,16 +32,17 @@ IMPL_OP_OPTILING(SingleLayerLstmGradRegbaseUT).Tiling(GradRegbaseUnitTiling);
 namespace {
 using TensorDesc = gert::TilingContextPara::TensorDescription;
 using OpAttr = gert::TilingContextPara::OpAttr;
-struct CompileInfoStub { uint64_t workspace = 0; } compileInfo;
+struct CompileInfoStub {
+    uint64_t workspace = 0;
+} compileInfo;
 constexpr int64_t T = 3;
 constexpr int64_t B = 5;
 constexpr int64_t I = 33;
 constexpr int64_t H = 17;
 
-gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1,
-                               ge::DataType badDtype = ge::DT_FLOAT16,
-                               bool withSequence = false, bool wrongWeight = false, int64_t inputSize = I,
-                               int64_t biasComponents = 1)
+gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1, ge::DataType badDtype = ge::DT_FLOAT16,
+                                 bool withSequence = false, bool wrongWeight = false, int64_t inputSize = I,
+                                 int64_t biasComponents = 1)
 {
     const TensorDesc sequence{{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND};
     const TensorDesc state{{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND};
@@ -46,10 +51,22 @@ gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1,
     const TensorDesc weight{{{4 * H, cols}, {4 * H, cols}}, dtype, ge::FORMAT_ND};
     const TensorDesc bias{{{4 * H}, {4 * H}}, dtype, ge::FORMAT_ND};
     std::vector<TensorDesc> inputs = {
-        {{{T, B, inputSize}, {T, B, inputSize}}, dtype, ge::FORMAT_ND}, weight, bias,
+        {{{T, B, inputSize}, {T, B, inputSize}}, dtype, ge::FORMAT_ND},
+        weight,
+        bias,
         {{{}, {}}, dtype, ge::FORMAT_ND}, // unused y input
-        state, state, sequence, sequence, sequence, narrowState, narrowState,
-        sequence, sequence, sequence, sequence, sequence,
+        state,
+        state,
+        sequence,
+        sequence,
+        sequence,
+        narrowState,
+        narrowState,
+        sequence,
+        sequence,
+        sequence,
+        sequence,
+        sequence,
         {{{}, {}}, ge::DT_INT64, ge::FORMAT_ND},
     };
     if (badIndex >= 0) {
@@ -72,8 +89,8 @@ gert::TilingContextPara MakePara(ge::DataType dtype, int badIndex = -1,
         {"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
         {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>("ifjo")},
     };
-    return gert::TilingContextPara("SingleLayerLstmGradRegbaseUT", inputs, outputs, attrs,
-                                   &compileInfo, 72, 248 * 1024, 4096);
+    return gert::TilingContextPara("SingleLayerLstmGradRegbaseUT", inputs, outputs, attrs, &compileInfo, 72, 248 * 1024,
+                                   4096);
 }
 } // namespace
 
@@ -136,8 +153,7 @@ TEST_P(SingleLayerLstmGradRegbaseNarrow, declines_wrong_weight_shape)
     TilingInfo info;
     EXPECT_FALSE(ExecuteTiling(MakePara(GetParam(), -1, ge::DT_FLOAT, false, true), info));
 }
-INSTANTIATE_TEST_SUITE_P(MixedWidth, SingleLayerLstmGradRegbaseNarrow,
-                        testing::Values(ge::DT_FLOAT16, ge::DT_BF16));
+INSTANTIATE_TEST_SUITE_P(MixedWidth, SingleLayerLstmGradRegbaseNarrow, testing::Values(ge::DT_FLOAT16, ge::DT_BF16));
 
 TEST(SingleLayerLstmGradWide, private_regions_are_aligned_and_disjoint)
 {
@@ -145,15 +161,15 @@ TEST(SingleLayerLstmGradWide, private_regions_are_aligned_and_disjoint)
         for (int64_t parts : {0, 1, 2}) {
             LstmGradWide::Workspace plan;
             ASSERT_TRUE(plan.Fill(3, 5, 33, hidden, parts));
-            const uint64_t offsets[] = {plan.x, plan.w, plan.bias, plan.initH, plan.initC,
-                plan.dy, plan.dh, plan.dc, plan.cache, plan.dx, plan.dw, plan.db,
-                plan.dhPrev, plan.dcPrev, plan.legacy, plan.bytes};
-            const uint64_t counts[] = {plan.inputElements, plan.weightElements,
-                uint64_t{4} * hidden * parts, plan.stateElements, plan.stateElements,
-                plan.planeElements, plan.stateElements, plan.stateElements,
-                7 * plan.planeElements, plan.inputElements, plan.weightElements,
-                uint64_t{4} * hidden, plan.stateElements, plan.stateElements,
-                uint64_t{15} * 4 * hidden + uint64_t{20} * (33 + hidden)};
+            const uint64_t offsets[] = {plan.x,      plan.w,      plan.bias,   plan.initH, plan.initC, plan.dy,
+                                        plan.dh,     plan.dc,     plan.cache,  plan.dx,    plan.dw,    plan.db,
+                                        plan.dhPrev, plan.dcPrev, plan.legacy, plan.bytes};
+            const uint64_t counts[] = {
+                plan.inputElements, plan.weightElements, uint64_t{4} * hidden * parts,
+                plan.stateElements, plan.stateElements,  plan.planeElements,
+                plan.stateElements, plan.stateElements,  7 * plan.planeElements,
+                plan.inputElements, plan.weightElements, uint64_t{4} * hidden,
+                plan.stateElements, plan.stateElements,  uint64_t{15} * 4 * hidden + uint64_t{20} * (33 + hidden)};
             for (size_t n = 0; n < 15; ++n) {
                 EXPECT_EQ(offsets[n] % LstmGradWide::Workspace::ALIGN, 0U);
                 EXPECT_GE(offsets[n + 1] - offsets[n], counts[n] * sizeof(float));
@@ -211,19 +227,30 @@ TEST(SingleLayerLstmGradWide, framework_serialization_preserves_replay_bias_comp
             SCOPED_TRACE(parts);
             const TensorDesc state{{{1, 1, hidden}, {1, 1, hidden}}, dtype, ge::FORMAT_ND};
             const TensorDesc x{{{1, 1, input}, {1, 1, input}}, dtype, ge::FORMAT_ND};
-            const TensorDesc weight{{{4 * hidden, input + hidden}, {4 * hidden, input + hidden}},
-                                    dtype, ge::FORMAT_ND};
+            const TensorDesc weight{{{4 * hidden, input + hidden}, {4 * hidden, input + hidden}}, dtype, ge::FORMAT_ND};
             const TensorDesc bias{{{4 * hidden}, {4 * hidden}}, dtype, ge::FORMAT_ND};
-            std::vector<TensorDesc> inputs = {x, weight,
-                {{{parts * 4 * hidden}, {parts * 4 * hidden}}, dtype, ge::FORMAT_ND},
-                {{{}, {}}, dtype, ge::FORMAT_ND}, state, state, state, state, state, state,
-                state, state, state, state, state, state, {{{}, {}}, ge::DT_INT64, ge::FORMAT_ND}};
+            std::vector<TensorDesc> inputs = {x,
+                                              weight,
+                                              {{{parts * 4 * hidden}, {parts * 4 * hidden}}, dtype, ge::FORMAT_ND},
+                                              {{{}, {}}, dtype, ge::FORMAT_ND},
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              state,
+                                              {{{}, {}}, ge::DT_INT64, ge::FORMAT_ND}};
             std::vector<TensorDesc> outputs = {weight, bias, x, state, state};
-            std::vector<OpAttr> attrs = {
-                {"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
-                {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>("ifjo")}};
-            gert::TilingContextPara para("SingleLayerLstmGrad", inputs, outputs, attrs,
-                                         &compileInfo, 72, 248 * 1024, 4096);
+            std::vector<OpAttr> attrs = {{"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
+                                         {"gate_order", Ops::NN::AnyValue::CreateFrom<std::string>("ifjo")}};
+            gert::TilingContextPara para("SingleLayerLstmGrad", inputs, outputs, attrs, &compileInfo, 72, 248 * 1024,
+                                         4096);
             TilingInfo info;
             ASSERT_TRUE(ExecuteTiling(para, info));
             ASSERT_NE(info.tilingKey, 20000);
@@ -253,4 +280,4 @@ TEST_P(SingleLayerLstmGradZeroFeatures, recurrent_only_plan)
     EXPECT_EQ(plan->hiddenSize, H);
 }
 INSTANTIATE_TEST_SUITE_P(AllWidths, SingleLayerLstmGradZeroFeatures,
-                        testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16));
+                         testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16));

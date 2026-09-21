@@ -64,11 +64,11 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
     const int64_t gates4H = 4 * hidden;
     const int64_t rows = (wRows < 0) ? (i + hidden) : wRows;
     std::vector<TensorDesc> inputs = {
-        {{{t, b, i}, {t, b, i}}, dt, ge::FORMAT_ND},   // x
+        {{{t, b, i}, {t, b, i}}, dt, ge::FORMAT_ND},             // x
         {{{rows, gates4H}, {rows, gates4H}}, dt, ge::FORMAT_ND}, // w
         {{{gates4H}, {gates4H}}, biasDt == ge::DT_UNDEFINED ? dt : biasDt, ge::FORMAT_ND},
-        {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_h
-        {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND},         // init_c
+        {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND}, // init_h
+        {{{b, hidden}, {b, hidden}}, dt, ge::FORMAT_ND}, // init_c
     };
     /* seq_length is OPTIONAL, and both shapes of context matter: a graph that
      * omits it leaves the IR index uninstantiated, which is the case that must not be read with
@@ -78,7 +78,8 @@ gert::TilingContextPara MakePara(int64_t t, int64_t b, int64_t i, int64_t hidden
     }
     if (hiddenBiasSize >= 0) {
         inputs.push_back({{{hiddenBiasSize}, {hiddenBiasSize}},
-                          hiddenBiasDt == ge::DT_UNDEFINED ? dt : hiddenBiasDt, ge::FORMAT_ND});
+                          hiddenBiasDt == ge::DT_UNDEFINED ? dt : hiddenBiasDt,
+                          ge::FORMAT_ND});
     }
     std::vector<TensorDesc> outputs(8, {{{t, b, hidden}, {t, b, hidden}}, dt, ge::FORMAT_ND});
     std::vector<OpAttr> attrs = {
@@ -137,8 +138,8 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_a_supported_shape
         for (uint32_t cluster = 0; cluster < tiling->blockDim; ++cluster) {
             for (uint32_t base = cluster * tiling->rowsPerBlock; base < static_cast<uint32_t>(B);
                  base += tiling->blockDim * tiling->rowsPerBlock) {
-                const uint32_t rows =
-                    SingleLayerLstmFwd::RowsOfBlock(static_cast<uint32_t>(B), tiling->rowsPerBlock, base);
+                const uint32_t rows = SingleLayerLstmFwd::RowsOfBlock(static_cast<uint32_t>(B), tiling->rowsPerBlock,
+                                                                      base);
                 for (uint32_t r = 0; r < rows; ++r) {
                     visits[base + r] += 1U;
                 }
@@ -176,8 +177,8 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_an_instantiated_s
 TEST_F(SingleLayerLstmTiling, separate_bias_allocates_fp32_sum_for_every_dtype)
 {
     for (auto dt : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
-        auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, dt,
-                             ge::DT_UNDEFINED, -1, -1, false, 4 * H);
+        auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, dt, ge::DT_UNDEFINED, -1, -1, false,
+                             4 * H);
         TilingInfo info;
         ASSERT_TRUE(ExecuteTiling(para, info));
         ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
@@ -196,15 +197,15 @@ TEST_F(SingleLayerLstmTiling, separate_bias_allocates_fp32_sum_for_every_dtype)
 
 TEST_F(SingleLayerLstmTiling, separate_bias_refuses_wrong_shape)
 {
-    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, ge::DT_FLOAT16,
-                         ge::DT_UNDEFINED, -1, -1, false, 4 * H - 1);
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, ge::DT_FLOAT16, ge::DT_UNDEFINED, -1, -1,
+                         false, 4 * H - 1);
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
 TEST_F(SingleLayerLstmTiling, separate_bias_refuses_mixed_dtype)
 {
-    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, ge::DT_FLOAT16,
-                         ge::DT_UNDEFINED, -1, -1, false, 4 * H, ge::DT_FLOAT);
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, true, ge::DT_FLOAT16, ge::DT_UNDEFINED, -1, -1,
+                         false, 4 * H, ge::DT_FLOAT);
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
@@ -239,8 +240,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_unsupported_gate_
 
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_logical_defaults_use_physical_extents)
 {
-    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false,
-                         ge::DT_FLOAT, ge::DT_FLOAT, -1, -1, true);
+    auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT, ge::DT_FLOAT, -1, -1, true);
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
@@ -251,8 +251,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_logical_defaults_use_phys
 
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_preserves_odd_logical_extents)
 {
-    auto para = MakePara(3, 5, 40, 24, "UNIDIRECTIONAL", "ifjo", -1, false,
-                         ge::DT_BF16, ge::DT_BF16, 33, 17);
+    auto para = MakePara(3, 5, 40, 24, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_BF16, ge::DT_BF16, 33, 17);
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
@@ -265,8 +264,7 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_preserves_odd_logical_ext
 
 TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_accepts_zero_logical_input)
 {
-    auto para = MakePara(T, B, 8, H, "UNIDIRECTIONAL", "ifjo", -1, false,
-                         ge::DT_FLOAT16, ge::DT_FLOAT16, 0, H);
+    auto para = MakePara(T, B, 8, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, H);
     TilingInfo info;
     ASSERT_TRUE(ExecuteTiling(para, info));
     ASSERT_GE(info.tilingDataSize, sizeof(SingleLayerLstmTilingData));
@@ -280,8 +278,8 @@ TEST_F(SingleLayerLstmTiling, single_layer_lstm_tiling_refuses_invalid_logical_e
 {
     const int64_t invalid[][2] = {{-2, H}, {I + 1, H}, {I, -2}, {I, 0}, {I, H + 1}};
     for (const auto& dimensions : invalid) {
-        auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false,
-                             ge::DT_FLOAT, ge::DT_FLOAT, dimensions[0], dimensions[1]);
+        auto para = MakePara(T, B, I, H, "UNIDIRECTIONAL", "ifjo", -1, false, ge::DT_FLOAT, ge::DT_FLOAT, dimensions[0],
+                             dimensions[1]);
         ExecuteTestCase(para, ge::GRAPH_FAILED);
     }
 }

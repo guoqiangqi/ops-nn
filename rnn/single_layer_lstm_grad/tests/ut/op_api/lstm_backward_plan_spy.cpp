@@ -1,6 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "lstm_backward_plan_spy.h"
@@ -18,10 +22,7 @@ lstm_test::GradPlanSpy::GradPlanSpy()
     activeSpy = this;
 }
 
-lstm_test::GradPlanSpy::~GradPlanSpy()
-{
-    activeSpy = nullptr;
-}
+lstm_test::GradPlanSpy::~GradPlanSpy() { activeSpy = nullptr; }
 
 namespace l0op {
 const std::array<const aclTensor*, 5> LstmBackwardPlanGrad(
@@ -39,8 +40,8 @@ const std::array<const aclTensor*, 5> LstmBackwardPlanGrad(
         activeSpy->homogeneousInputs &= tensor != nullptr && tensor->GetDataType() == w->GetDataType();
     }
     activeSpy->biasElements = b == nullptr ? 0 : b->GetViewShape().GetShapeSize();
-    auto result = SingleLayerLstmGrad(x, w, b, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhc,
-                                    seqLength, direction, gateOrder, executor);
+    auto result = SingleLayerLstmGrad(x, w, b, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhc, seqLength,
+                                      direction, gateOrder, executor);
     if (result[1] != nullptr) {
         activeSpy->biasGradientElements = result[1]->GetViewShape().GetShapeSize();
     }

@@ -2,6 +2,9 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef SINGLE_LAYER_LSTM_GRAD_WIDE_ADAPTER_H
@@ -25,13 +28,17 @@ template <typename T>
 class Adapter {
 public:
     Workspace layout;
-    __aicore__ inline void Init(GM_ADDR workspace, int64_t time, int64_t batch, int64_t input,
-                                int64_t hidden, int64_t parts, int64_t direction, int64_t order,
-                                AscendC::TPipe* pipe)
+    __aicore__ inline void Init(GM_ADDR workspace, int64_t time, int64_t batch, int64_t input, int64_t hidden,
+                                int64_t parts, int64_t direction, int64_t order, AscendC::TPipe* pipe)
     {
         base_ = workspace;
-        t_ = time; b_ = batch; i_ = input; h_ = hidden;
-        parts_ = parts; reverse_ = direction != 0; order_ = order;
+        t_ = time;
+        b_ = batch;
+        i_ = input;
+        h_ = hidden;
+        parts_ = parts;
+        reverse_ = direction != 0;
+        order_ = order;
         pipe_ = pipe;
         layout.Fill(time, batch, input, hidden, parts);
         gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(base_));
@@ -43,8 +50,8 @@ public:
         return At(layout.cache + plane * layout.planeElements * sizeof(float));
     }
 
-    __aicore__ inline void Prepare(GM_ADDR x, GM_ADDR w, GM_ADDR bias, GM_ADDR initH, GM_ADDR initC,
-                                   GM_ADDR dy, GM_ADDR dh, GM_ADDR dc)
+    __aicore__ inline void Prepare(GM_ADDR x, GM_ADDR w, GM_ADDR bias, GM_ADDR initH, GM_ADDR initC, GM_ADDR dy,
+                                   GM_ADDR dh, GM_ADDR dc)
     {
         if (g_coreType == AscendC::AIV) {
             pipe_->InitBuffer(scratch_, SCRATCH_BYTES);
@@ -63,8 +70,7 @@ public:
         for (int64_t step = 0; step < t_; ++step) {
             if (g_coreType == AscendC::AIV) {
                 const int64_t tiles = (h_ + TILE - 1) / TILE;
-                for (int64_t task = AscendC::GetBlockIdx(); task < b_ * tiles;
-                     task += AscendC::GetBlockNum() * 2) {
+                for (int64_t task = AscendC::GetBlockIdx(); task < b_ * tiles; task += AscendC::GetBlockNum() * 2) {
                     ReplayTile(step, task / tiles, (task % tiles) * TILE);
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
@@ -129,8 +135,8 @@ private:
         }
         AscendC::GlobalTensor<T> src;
         src.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(input));
-        for (uint64_t pos = static_cast<uint64_t>(AscendC::GetBlockIdx()) * COPY_ELEMENTS;
-             pos < elements; pos += AscendC::GetBlockNum() * 2 * COPY_ELEMENTS) {
+        for (uint64_t pos = static_cast<uint64_t>(AscendC::GetBlockIdx()) * COPY_ELEMENTS; pos < elements;
+             pos += AscendC::GetBlockNum() * 2 * COPY_ELEMENTS) {
             const uint32_t n = elements - pos < COPY_ELEMENTS ? elements - pos : COPY_ELEMENTS;
             AscendC::PipeBarrier<PIPE_ALL>();
             const AscendC::DataCopyExtParams narrowCopy{1, static_cast<uint32_t>(n * sizeof(T)), 0, 0, 0};
@@ -148,14 +154,14 @@ private:
     {
         AscendC::GlobalTensor<T> dst;
         dst.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output));
-        for (uint64_t pos = static_cast<uint64_t>(AscendC::GetBlockIdx()) * COPY_ELEMENTS;
-             pos < elements; pos += AscendC::GetBlockNum() * 2 * COPY_ELEMENTS) {
+        for (uint64_t pos = static_cast<uint64_t>(AscendC::GetBlockIdx()) * COPY_ELEMENTS; pos < elements;
+             pos += AscendC::GetBlockNum() * 2 * COPY_ELEMENTS) {
             const uint32_t n = elements - pos < COPY_ELEMENTS ? elements - pos : COPY_ELEMENTS;
             AscendC::PipeBarrier<PIPE_ALL>();
             const AscendC::DataCopyExtParams floatCopy{1, n * uint32_t{sizeof(float)}, 0, 0, 0};
             const AscendC::DataCopyExtParams narrowCopy{1, static_cast<uint32_t>(n * sizeof(T)), 0, 0, 0};
-            AscendC::DataCopyPad(Local(WIDE), gm_[offset / sizeof(float) + pos],
-                                 floatCopy, AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0});
+            AscendC::DataCopyPad(Local(WIDE), gm_[offset / sizeof(float) + pos], floatCopy,
+                                 AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0});
             SyncPipe<AscendC::HardEvent::MTE2_V>();
             AscendC::Cast(Local<T>(RAW), Local(WIDE), AscendC::RoundMode::CAST_RINT, n);
             SyncPipe<AscendC::HardEvent::V_MTE3>();
@@ -170,8 +176,8 @@ private:
         AscendC::Duplicate(Local(target), 0.0f, TILE);
         SyncPipe<AscendC::HardEvent::V_MTE2>();
         const AscendC::DataCopyExtParams copy{1, n * uint32_t{sizeof(float)}, 0, 0, 0};
-        AscendC::DataCopyPad(Local(target), gm_[sourceBytes / sizeof(float)],
-                             copy, AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0});
+        AscendC::DataCopyPad(Local(target), gm_[sourceBytes / sizeof(float)], copy,
+                             AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0});
         SyncPipe<AscendC::HardEvent::MTE2_V>();
     }
 
@@ -180,8 +186,8 @@ private:
         return layout.cache + (plane * layout.planeElements + (time * b_ + batch) * h_ + col) * sizeof(float);
     }
 
-    __aicore__ inline void Dot(uint32_t gateOffset, int64_t slot, int64_t step,
-                               int64_t batch, int64_t h0, uint32_t rows)
+    __aicore__ inline void Dot(uint32_t gateOffset, int64_t slot, int64_t step, int64_t batch, int64_t h0,
+                               uint32_t rows)
     {
         const int64_t time = reverse_ ? t_ - 1 - step : step;
         for (int32_t source = 0; source < 2; ++source) {
@@ -191,22 +197,23 @@ private:
                 uint64_t input = layout.x + ((time * b_ + batch) * i_ + col) * sizeof(float);
                 if (source != 0) {
                     input = step == 0 ? layout.initH + (batch * h_ + col) * sizeof(float) :
-                        CacheOffset(6, reverse_ ? time + 1 : time - 1, batch, col);
+                                        CacheOffset(6, reverse_ ? time + 1 : time - 1, batch, col);
                 }
                 Load(INPUT, input, n);
                 SyncPipe<AscendC::HardEvent::V_MTE2>();
-                const uint64_t w = layout.w / sizeof(float) +
-                    (slot * h_ + h0) * (i_ + h_) + (source == 0 ? 0 : i_) + col;
+                const uint64_t w = layout.w / sizeof(float) + (slot * h_ + h0) * (i_ + h_) + (source == 0 ? 0 : i_) +
+                                   col;
                 const AscendC::DataCopyExtParams copy{static_cast<uint16_t>(rows), n * uint32_t{sizeof(float)},
-                    static_cast<uint32_t>((i_ + h_ - n) * sizeof(float)), 0, 0};
+                                                      static_cast<uint32_t>((i_ + h_ - n) * sizeof(float)), 0, 0};
                 AscendC::DataCopyPad(Local(WEIGHTS), gm_[w], copy,
-                                    AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0});
+                                     AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0});
                 SyncPipe<AscendC::HardEvent::MTE2_V>();
                 auto* xp = (__local_mem__ float*)Local(INPUT).GetPhyAddr();
                 auto* wp = (__local_mem__ float*)Local(WEIGHTS).GetPhyAddr();
                 auto* gp = (__local_mem__ float*)Local(gateOffset).GetPhyAddr();
                 const uint32_t pitch = (n + 7) / 8 * 8;
-                __VEC_SCOPE__ {
+                __VEC_SCOPE__
+                {
                     uint32_t count = n;
                     Micro::MaskReg mask = Micro::UpdateMask<float>(count);
                     Micro::MaskReg one = Micro::CreateMask<float, Micro::MaskPattern::VL1>();
@@ -241,18 +248,23 @@ private:
             Dot(off, slots[gate], step, batch, h0, n);
         }
         const uint64_t previousC = step == 0 ? layout.initC + (batch * h_ + h0) * sizeof(float) :
-            CacheOffset(5, reverse_ ? time + 1 : time - 1, batch, h0);
+                                               CacheOffset(5, reverse_ ? time + 1 : time - 1, batch, h0);
         Load(CELL, previousC, n);
-        SingleLayerLstmVec::SingleLayerLstmGates(Local(GATES), Local(GATES + 2 * TILE * sizeof(float)),
-            Local(GATES + TILE * sizeof(float)), Local(GATES + 3 * TILE * sizeof(float)),
-            Local(CELL), Local(HIDDEN), Local(TANHC), Local(TMP1), Local(TMP2), Local(TMP3), Local<uint8_t>(MASK), TILE);
+        SingleLayerLstmVec::SingleLayerLstmGates(
+            Local(GATES), Local(GATES + 2 * TILE * sizeof(float)), Local(GATES + TILE * sizeof(float)),
+            Local(GATES + 3 * TILE * sizeof(float)), Local(CELL), Local(HIDDEN), Local(TANHC), Local(TMP1), Local(TMP2),
+            Local(TMP3), Local<uint8_t>(MASK), TILE);
         SyncPipe<AscendC::HardEvent::V_MTE3>();
-        const uint32_t offsets[7] = {GATES, GATES + TILE * sizeof(float), GATES + 2 * TILE * sizeof(float),
-            GATES + 3 * TILE * sizeof(float), TANHC, CELL, HIDDEN};
+        const uint32_t offsets[7] = {GATES,
+                                     GATES + TILE * sizeof(float),
+                                     GATES + 2 * TILE * sizeof(float),
+                                     GATES + 3 * TILE * sizeof(float),
+                                     TANHC,
+                                     CELL,
+                                     HIDDEN};
         for (uint32_t plane = 0; plane < 7; ++plane) {
             const AscendC::DataCopyExtParams copy{1, n * uint32_t{sizeof(float)}, 0, 0, 0};
-            AscendC::DataCopyPad(gm_[CacheOffset(plane, time, batch, h0) / sizeof(float)], Local(offsets[plane]),
-                                copy);
+            AscendC::DataCopyPad(gm_[CacheOffset(plane, time, batch, h0) / sizeof(float)], Local(offsets[plane]), copy);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
     }

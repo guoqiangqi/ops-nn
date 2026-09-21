@@ -74,8 +74,8 @@ struct Layout {
         const uint32_t c0 = C0IN;
         nChunks = (nChunk == 0) ? 0 : SingleLayerLstmCube::CeilDiv(hid, nChunk);
         const uint32_t mAl = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK);
-        const uint32_t aWhole = SingleLayerLstmCube::CeilDiv(inSize, c0) * mAl * c0;   // [m, I]
-        const uint32_t aChunk = SingleLayerLstmCube::CeilDiv(kChunk, c0) * mAl * c0;   // [m, kChunk]
+        const uint32_t aWhole = SingleLayerLstmCube::CeilDiv(inSize, c0) * mAl * c0; // [m, I]
+        const uint32_t aChunk = SingleLayerLstmCube::CeilDiv(kChunk, c0) * mAl * c0; // [m, kChunk]
         /* THE B TILE AND THE BIAS TABLE SHARE L1 WITH IT, so "the tile fits L1" is not the test --
          * SingleLayerLstmFwd::ProjAResident is, and op_host calls the same function while it is
          * choosing kChunk. A tile that fills L1 on its own leaves no column chunk runnable, which
@@ -95,7 +95,8 @@ struct Layout {
          * CeilAlign(n, 16) and the drain is given the real n, so those columns are computed and
          * never read. */
         const uint32_t nAl = SingleLayerLstmCube::CeilAlign(nChunk, SingleLayerLstmCube::CUBE_BLOCK);
-        bElems = SingleLayerLstmCube::CeilDiv(nAl, c0) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        bElems = SingleLayerLstmCube::CeilDiv(nAl, c0) *
+                 SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         /* L0C is fp32 whatever the operands are, so its extent is aligned to CUBE_BLOCK on both
          * axes and does NOT follow C0IN. */
         cElems = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * nAl;
@@ -172,7 +173,7 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
      * own; the two are different axes and the old name is now taken. */
     const uint32_t tChunks = SingleLayerLstmCube::CeilDiv(L.steps, L.tChunk);
     const uint32_t kBlocks = SingleLayerLstmCube::CeilDiv(L.inSize, L.kChunk); // the last one may be short
-    const uint32_t gw = SingleLayerLstmFwd::GATES * L.hid; // row stride of w, in elements
+    const uint32_t gw = SingleLayerLstmFwd::GATES * L.hid;                     // row stride of w, in elements
 
     for (uint32_t ci = 0; ci < tChunks; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
@@ -230,8 +231,10 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<float> xGM, AscendC::Gl
                      * stride belongs to the PARENT L1 tile, which is always allocated for L.m rows.
                      * Handing it a smaller m makes it stride by the wrong amount and read the wrong
                      * rows -- silently. Mmad below is the one that gets the real extent. */
-                    const uint32_t aOff =
-                        L.aResident ? (SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK) * k0) : 0;
+                    const uint32_t aOff = L.aResident ?
+                                              (SingleLayerLstmCube::CeilAlign(L.m, SingleLayerLstmCube::CUBE_BLOCK) *
+                                               k0) :
+                                              0;
                     SingleLayerLstmCube::SplitA<float>(a2, a1[aOff], L.m, kCur);
                     /* parentK is the ALLOCATED tile height, not kCur: the source strides count
                      * fractals along K of the tile that was laid out, which is kChunk tall. */
@@ -285,7 +288,7 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
     AscendC::LocalTensor<float> yv(AscendC::TPosition::VECCALC, L.yOff, L.plane);
     AscendC::LocalTensor<float> tmp(AscendC::TPosition::VECCALC, L.tmpOff, L.plane);
     AscendC::LocalTensor<uint8_t> mask(AscendC::TPosition::VECCALC, L.maskOff,
-        L.compensated ? L.maskElems : SingleLayerLstmCube::C0_BYTES);
+                                       L.compensated ? L.maskElems : SingleLayerLstmCube::C0_BYTES);
 
     const uint32_t tChunks = SingleLayerLstmCube::CeilDiv(L.steps, L.tChunk);
     const uint32_t gw = SingleLayerLstmFwd::GATES * L.hid;
@@ -294,7 +297,8 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
         const uint32_t t0 = ci * L.tChunk;
         const uint32_t tc = (t0 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t0);
         const uint32_t mNow = tc * L.mBlk;
-        const SingleLayerLstmCube::RowStripe stripe = SingleLayerLstmCube::DrainStripe(mNow, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
+        const SingleLayerLstmCube::RowStripe stripe = SingleLayerLstmCube::DrainStripe(mNow, SingleLayerLstmFwd::SPLIT,
+                                                                                       AscendC::GetSubBlockIdx());
 
         for (uint32_t g = 0; g < SingleLayerLstmFwd::GATES; ++g) {
             for (uint32_t nc = 0; nc < L.nChunks; ++nc) {
@@ -448,8 +452,7 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
     }
     AscendC::LocalTensor<float> acc(AscendC::TPosition::VECCALC, V.accOff, V.m * V.cw);
     AscendC::LocalTensor<float> cmp(AscendC::TPosition::VECCALC, V.cmpOff, V.m * V.cw);
-    AscendC::LocalTensor<float> grp(AscendC::TPosition::VECCALC, V.grpOff,
-                                    SingleLayerLstmFwd::PROJ_VEC_NACC * V.cw);
+    AscendC::LocalTensor<float> grp(AscendC::TPosition::VECCALC, V.grpOff, SingleLayerLstmFwd::PROJ_VEC_NACC * V.cw);
     AscendC::LocalTensor<float> abv(AscendC::TPosition::VECCALC, V.absOff, V.cmpCw);
     AscendC::LocalTensor<float> zro(AscendC::TPosition::VECCALC, V.zeroOff, V.cw);
     AscendC::LocalTensor<uint8_t> msk(AscendC::TPosition::VECCALC, V.mskOff, V.cmpCw);
@@ -462,8 +465,8 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
      * order the store at the end walks as well. */
     for (uint32_t t = 0; t < V.steps; ++t) {
         for (uint32_t r = 0; r < V.mBlk; ++r) {
-            AscendC::DataCopy(xst[(t * V.mBlk + r) * V.inSize],
-                              xGM[((t * V.batch) + blockBase + r) * V.inSize], V.inSize);
+            AscendC::DataCopy(xst[(t * V.mBlk + r) * V.inSize], xGM[((t * V.batch) + blockBase + r) * V.inSize],
+                              V.inSize);
         }
     }
     for (uint32_t i = 0; i < V.m; ++i) {
@@ -486,16 +489,16 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
         AscendC::PipeBarrier<PIPE_ALL>();
         for (uint32_t i = 0; i < V.m; ++i) {
             for (uint32_t g0 = 0; g0 < kc; g0 += SingleLayerLstmFwd::PROJ_VEC_GROUP) {
-                const uint32_t gc =
-                    (kc - g0 < SingleLayerLstmFwd::PROJ_VEC_GROUP) ? (kc - g0) : SingleLayerLstmFwd::PROJ_VEC_GROUP;
+                const uint32_t gc = (kc - g0 < SingleLayerLstmFwd::PROJ_VEC_GROUP) ? (kc - g0) :
+                                                                                     SingleLayerLstmFwd::PROJ_VEC_GROUP;
                 AscendC::Duplicate(grp, static_cast<float>(0.0), SingleLayerLstmFwd::PROJ_VEC_NACC * V.cw);
                 AscendC::PipeBarrier<PIPE_V>();
                 for (uint32_t kk = 0; kk < gc; ++kk) {
                     const float xv = xst.GetValue(i * V.inSize + k0 + g0 + kk);
                     /* dst += src * scalar, one instruction. The partial sum it lands in rotates so
                      * that consecutive terms do not queue behind one another. */
-                    AscendC::Axpy(grp[(kk & (SingleLayerLstmFwd::PROJ_VEC_NACC - 1)) * V.cw],
-                                  wst[(g0 + kk) * V.cw], xv, V.cw);
+                    AscendC::Axpy(grp[(kk & (SingleLayerLstmFwd::PROJ_VEC_NACC - 1)) * V.cw], wst[(g0 + kk) * V.cw], xv,
+                                  V.cw);
                 }
                 AscendC::PipeBarrier<PIPE_V>();
                 /* Fold the interleaved partials pairwise, then hand ONE group total to the
@@ -528,8 +531,8 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Compares(msk, abv, FLT_MAX_F, AscendC::CMPMODE::LT, V.cmpCw);
                 AscendC::PipeBarrier<PIPE_V>();
-                AscendC::Select(cmp[i * V.cw], msk, cmp[i * V.cw], zro,
-                                AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, V.cw);
+                AscendC::Select(cmp[i * V.cw], msk, cmp[i * V.cw], zro, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
+                                V.cw);
                 /* Adds by zero, not a DataCopy: the copy is a move pipe and would need a barrier
                  * against the vector writes on either side of it. */
                 AscendC::Adds(acc[i * V.cw], tmp, static_cast<float>(0.0), V.cw);
@@ -541,8 +544,8 @@ __aicore__ inline void VectorProjectDirect(AscendC::GlobalTensor<float> xGM, Asc
     AscendC::PipeBarrier<PIPE_ALL>();
     for (uint32_t t = 0; t < V.steps; ++t) {
         for (uint32_t r = 0; r < V.mBlk; ++r) {
-            AscendC::DataCopy(igGM[((t * V.batch) + blockBase + r) * V.gw + V.cBase],
-                              acc[(t * V.mBlk + r) * V.cw], V.cw);
+            AscendC::DataCopy(igGM[((t * V.batch) + blockBase + r) * V.gw + V.cBase], acc[(t * V.mBlk + r) * V.cw],
+                              V.cw);
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();

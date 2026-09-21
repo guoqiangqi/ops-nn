@@ -13,10 +13,10 @@
  * \brief SingleLayerLstm tiling (arch35 / dav_3510).
  *
  * EVERY CAPACITY DECISION IS MADE HERE, over the same layout objects the kernel constructs
- * (SingleLayerLstmFwd::Layout via single_layer_lstm_budget.h). The kernel performs no capacity test at all. A kernel that tests
- * on device and returns when a shape does not fit leaves the caller's output buffers at whatever
- * they already held -- a result indistinguishable from a precision bug. A host refusal costs one
- * error code and cannot be mistaken for anything else.
+ * (SingleLayerLstmFwd::Layout via single_layer_lstm_budget.h). The kernel performs no capacity test at all. A kernel
+ * that tests on device and returns when a shape does not fit leaves the caller's output buffers at whatever they
+ * already held -- a result indistinguishable from a precision bug. A host refusal costs one error code and cannot be
+ * mistaken for anything else.
  *
  * A REFUSAL MUST SAY WHY. The framework collapses any GRAPH_FAILED from here into one message
  * (EZ1008 / 561002 "Failed to execute tiling function"), which is identical for a shape that does
@@ -436,8 +436,10 @@ static ge::graphStatus SingleLayerLstmTilingFunc(gert::TilingContext* context)
     /* Phase A on the vector units where the cube is both wasteful and imprecise. Inert (0) for
      * every other shape; see SingleLayerLstmBudget::PickVecProj. */
     uint32_t projVecKTile = 0;
-    tilingData->projVec =
-        SingleLayerLstmBudget::PickVecProj(rowsPerBlock, batch, inputSize, hidden, timeStep, &projVecKTile) ? 1U : 0U;
+    tilingData->projVec = SingleLayerLstmBudget::PickVecProj(rowsPerBlock, batch, inputSize, hidden, timeStep,
+                                                             &projVecKTile) ?
+                              1U :
+                              0U;
     tilingData->projVecKTile = projVecKTile;
 
     /* Workspace, in fp32 elements. igates is phase A's output and phase B's input; hAll and cAll
@@ -524,6 +526,8 @@ static ge::graphStatus TilingParseForSingleLayerLstm(gert::TilingParseContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SingleLayerLstm).Tiling(SingleLayerLstmTilingFunc).TilingParse<SingleLayerLstmCompileInfo>(TilingParseForSingleLayerLstm);
+IMPL_OP_OPTILING(SingleLayerLstm)
+    .Tiling(SingleLayerLstmTilingFunc)
+    .TilingParse<SingleLayerLstmCompileInfo>(TilingParseForSingleLayerLstm);
 
 } // namespace optiling

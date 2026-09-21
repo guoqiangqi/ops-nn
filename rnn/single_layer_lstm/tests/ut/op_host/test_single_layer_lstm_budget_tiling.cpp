@@ -41,12 +41,20 @@ struct Shape {
 /* The shapes the reference implementation was measured on, plus the two edge cases that exposed real
  * bugs there: B=1 (the Mmad m==1 floor and the CeilDiv row split) and T=1. */
 const Shape SHAPES[] = {
-    {8, 16, 32, 64}, {32, 64, 128, 128}, {100, 32, 256, 128}, {4, 8, 16, 32},
-    {5, 1, 16, 32},  {1, 8, 16, 64},     {6, 12, 24, 64},     {8, 8, 64, 128},
+    {8, 16, 32, 64},
+    {32, 64, 128, 128},
+    {100, 32, 256, 128},
+    {4, 8, 16, 32},
+    {5, 1, 16, 32},
+    {1, 8, 16, 64},
+    {6, 12, 24, 64},
+    {8, 8, 64, 128},
     /* Past each residency in turn, so the sweep exercises the streaming schedules and not only the
      * ones that fit whole: 512 streams the weights, 2048 at 64 rows per cluster streams h_{t-1} as
      * well, and both need phase A's N axis tiled to be accepted at all. */
-    {8, 8, 32, 512}, {4, 64, 32, 1024},  {2, 1024, 32, 2048},
+    {8, 8, 32, 512},
+    {4, 64, 32, 1024},
+    {2, 1024, 32, 2048},
 };
 
 /* Element widths the operator is built for. Phase A carries the caller's width; phase B and the
@@ -100,23 +108,28 @@ void CheckForward(uint32_t inBytes)
         const uint32_t c0 = c0In;
         const uint32_t m = tChunk * mBlk;
         const uint32_t rows = SingleLayerLstmCube::CeilDiv(mBlk, 2);
-        const uint32_t a1 = SingleLayerLstmCube::CeilDiv(s.i, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
-        const uint32_t a2 = SingleLayerLstmCube::CeilDiv(kChunk, c0) * SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t a1 = SingleLayerLstmCube::CeilDiv(s.i, c0) *
+                            SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t a2 = SingleLayerLstmCube::CeilDiv(kChunk, c0) *
+                            SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         /* nc, NOT s.h. PHASE A'S N AXIS IS TILED, so the B tile, the L0C accumulator, the bias tile
          * and the drained plane are all nChunk wide. Re-deriving them from hidden_size instead
          * would make this check pass a picker that returned a chunk too large to fit -- it would
          * simply be measuring a different kernel. */
         const uint32_t ncAl = SingleLayerLstmCube::CeilAlign(nc, SingleLayerLstmCube::CUBE_BLOCK);
-        const uint32_t bt = SingleLayerLstmCube::CeilDiv(ncAl, c0) * SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
+        const uint32_t bt = SingleLayerLstmCube::CeilDiv(ncAl, c0) *
+                            SingleLayerLstmCube::CeilAlign(kChunk, SingleLayerLstmCube::CUBE_BLOCK) * c0;
         const uint32_t cc = SingleLayerLstmCube::CeilAlign(m, SingleLayerLstmCube::CUBE_BLOCK) * ncAl;
         /* The bias tile is fp32 and sits in L1 beside the A and B tiles. It is in this sum because
          * SingleLayerLstmProj::Layout takes it; leaving it out was an under-count of BtElems(H)*4
          * bytes that only ever bites at the capacity boundary. */
         const uint32_t l1 = SingleLayerLstmCube::CeilAlign(a1 * 4U, SingleLayerLstmCube::C0_BYTES) +
                             SingleLayerLstmCube::CeilAlign(bt * 4U, SingleLayerLstmCube::C0_BYTES) +
-                            SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(nc) * 4U, SingleLayerLstmCube::C0_BYTES);
+                            SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(nc) * 4U,
+                                                           SingleLayerLstmCube::C0_BYTES);
         const uint32_t ub = SingleLayerLstmCube::CeilAlign(tChunk * rows * nc * 4U, SingleLayerLstmCube::C0_BYTES) +
-                            SingleLayerLstmCube::CeilAlign(SingleLayerLstmBudget::GATES * nc * 4U, SingleLayerLstmCube::C0_BYTES);
+                            SingleLayerLstmCube::CeilAlign(SingleLayerLstmBudget::GATES * nc * 4U,
+                                                           SingleLayerLstmCube::C0_BYTES);
         Expect(a2 * 4U <= SingleLayerLstmCube::CAP_L0A, label);
         Expect(bt * 4U <= SingleLayerLstmCube::CAP_L0B, label);
         /* THE WHOLE L0C CAP AT EVERY DTYPE. It was halved at 2-byte operands against a measured,
@@ -299,9 +312,9 @@ void CheckBlockWalk()
         uint32_t t, b, i, h;
     };
     static const Shape SHAPES[] = {
-        {1, 16384, 32, 4096},  {1, 16384, 40, 4096}, {1, 16384, 4104, 512}, {1, 8192, 40, 8192},
-        {1, 8192, 32, 512},    {3, 4097, 32, 128},   {8, 1024, 64, 1024},   {1, 2, 8192, 8192},
-        {1, 2, 16384, 4096},   {2, 2, 16, 32},       {1, 8, 4096, 16384},   {32, 64, 128, 128},
+        {1, 16384, 32, 4096}, {1, 16384, 40, 4096}, {1, 16384, 4104, 512}, {1, 8192, 40, 8192},
+        {1, 8192, 32, 512},   {3, 4097, 32, 128},   {8, 1024, 64, 1024},   {1, 2, 8192, 8192},
+        {1, 2, 16384, 4096},  {2, 2, 16, 32},       {1, 8, 4096, 16384},   {32, 64, 128, 128},
     };
     for (uint32_t inBytes : IN_BYTES) {
         for (const Shape& s : SHAPES) {
@@ -405,8 +418,7 @@ TEST_F(SingleLayerLstmBudgetTest, compensated_projection_budget_includes_all_scr
                     EXPECT_LE(ub.cur, C::CAP_UB);
                     EXPECT_LE(C::BtElems(nc) * sizeof(float), C::CAP_BT);
                     const F::Layout recurrent(batch, hidden, steps, rows, width);
-                    const uint32_t limit = F::CompensateCubeK(hidden)
-                        ? F::CUBE_SUM_K_CHUNK : F::CUBE_SUM_K_THRESHOLD;
+                    const uint32_t limit = F::CompensateCubeK(hidden) ? F::CUBE_SUM_K_CHUNK : F::CUBE_SUM_K_THRESHOLD;
                     EXPECT_LE(recurrent.kChunk, limit);
                     EXPECT_LE(recurrent.ubBytes, C::CAP_UB);
                     EXPECT_LE(recurrent.l1Bytes, C::CAP_L1);

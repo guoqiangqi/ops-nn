@@ -93,8 +93,9 @@ namespace SingleLayerLstmVec {
  * ------------------------------------------------------------------------------------------- */
 template <typename T>
 __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const AscendC::LocalTensor<T>& src,
-                                    const SingleLayerLstmCube::NzLayout& dstTile, uint32_t srcCols, uint32_t dstColBlock0,
-                                    const SingleLayerLstmCube::RowStripe& stripe, uint32_t srcPitch = 0)
+                                    const SingleLayerLstmCube::NzLayout& dstTile, uint32_t srcCols,
+                                    uint32_t dstColBlock0, const SingleLayerLstmCube::RowStripe& stripe,
+                                    uint32_t srcPitch = 0)
 {
     const uint32_t c0 = dstTile.c0;
     const uint32_t pitch = (srcPitch == 0) ? srcCols : srcPitch;
@@ -109,7 +110,6 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const Asc
         AscendC::DataCopy(l1[dstTile.ColBlock(dstColBlock0 + j) + stripe.base * c0], src[j * c0], cp);
     }
 }
-
 
 /* ---------------------------------------------------------------------------------------------
  * THE DTYPE BOUNDARY, VECTOR SIDE.
@@ -174,8 +174,7 @@ __aicore__ inline AscendC::LocalTensor<T> Narrowed(const AscendC::LocalTensor<T>
 
 /* UB (already at the caller's width) -> GM. */
 template <typename T>
-__aicore__ inline void StoreToGm(const AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& src,
-                                 uint32_t count)
+__aicore__ inline void StoreToGm(const AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& src, uint32_t count)
 {
     if constexpr (sizeof(T) == sizeof(float)) {
         AscendC::DataCopy(gm, src, count);
@@ -235,8 +234,7 @@ __aicore__ inline void StoreStripe(const AscendC::GlobalTensor<float>& gm, const
  * Same two arms, same reason -- see below. GM-side gaps are in BYTES here and UB-side gaps in
  * 32-byte blocks, which is the opposite assignment from the store; both are the hardware's. */
 template <typename T>
-__aicore__ inline void LoadStripeWidened(const AscendC::LocalTensor<float>& dst,
-                                         const AscendC::LocalTensor<T>& stage,
+__aicore__ inline void LoadStripeWidened(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<T>& stage,
                                          const AscendC::GlobalTensor<T>& gm, uint32_t rows, uint32_t cols,
                                          uint32_t pitch)
 {
@@ -275,8 +273,7 @@ __aicore__ inline void LoadStripeWidened(const AscendC::LocalTensor<float>& dst,
  * plane's own base) are aligned. Only the instruction count differs between the arms; the bytes
  * written are the same. At fp32 `Narrowed` hands back `src` itself and this is one plain store. */
 template <typename T>
-__aicore__ inline void StoreStripeNarrowed(const AscendC::GlobalTensor<T>& gm,
-                                           const AscendC::LocalTensor<T>& stage,
+__aicore__ inline void StoreStripeNarrowed(const AscendC::GlobalTensor<T>& gm, const AscendC::LocalTensor<T>& stage,
                                            const AscendC::LocalTensor<float>& src, uint32_t rows, uint32_t cols,
                                            uint32_t pitch)
 {

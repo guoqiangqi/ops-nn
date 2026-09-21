@@ -18,9 +18,10 @@ namespace SingleLayerLstmVec {
  * A nonfinite correction carries no meaningful roundoff; reset that correction
  * alone. The actual sum retains IEEE NaN/+Inf/-Inf, including Inf + -Inf. */
 __aicore__ inline void FoldCubePartial(const AscendC::LocalTensor<float>& sum,
-    const AscendC::LocalTensor<float>& correction, const AscendC::LocalTensor<float>& partial,
-    const AscendC::LocalTensor<float>& y, const AscendC::LocalTensor<float>& tmp,
-    const AscendC::LocalTensor<uint8_t>& mask, uint32_t n)
+                                       const AscendC::LocalTensor<float>& correction,
+                                       const AscendC::LocalTensor<float>& partial, const AscendC::LocalTensor<float>& y,
+                                       const AscendC::LocalTensor<float>& tmp,
+                                       const AscendC::LocalTensor<uint8_t>& mask, uint32_t n)
 {
     AscendC::Sub(y, partial, correction, n);
     AscendC::Add(tmp, sum, y, n);
@@ -35,9 +36,8 @@ __aicore__ inline void FoldCubePartial(const AscendC::LocalTensor<float>& sum,
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Compares(mask, y, 3.40282347e+38F, AscendC::CMPMODE::LT, cmpN);
     AscendC::PipeBarrier<PIPE_V>();
-    AscendC::Select(correction, mask, correction, partial,
-        AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+    AscendC::Select(correction, mask, correction, partial, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
     AscendC::Adds(sum, tmp, 0.0f, n);
 }
-}
+} // namespace SingleLayerLstmVec
 #endif

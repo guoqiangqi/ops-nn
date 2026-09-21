@@ -51,8 +51,8 @@ void CheckOutputDataTypes(ge::DataType weightType)
                       .NodeInputTd(3, weightType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, weightType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputDataTypes({&weightType, &weightType, &weightType, &weightType, &weightType})
-                      .OutputDataTypes({&outputs[0], &outputs[1], &outputs[2], &outputs[3],
-                                        &outputs[4], &outputs[5], &outputs[6], &outputs[7]})
+                      .OutputDataTypes({&outputs[0], &outputs[1], &outputs[2], &outputs[3], &outputs[4], &outputs[5],
+                                        &outputs[6], &outputs[7]})
                       .Build();
     auto* context = holder.GetContext<gert::InferDataTypeContext>();
     ASSERT_NE(context, nullptr);
@@ -64,20 +64,14 @@ void CheckOutputDataTypes(ge::DataType weightType)
 }
 } // namespace
 
-TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_fp32)
-{
-    CheckOutputDataTypes(ge::DT_FLOAT);
-}
+TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_fp32) { CheckOutputDataTypes(ge::DT_FLOAT); }
 
 TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_fp16_all_outputs)
 {
     CheckOutputDataTypes(ge::DT_FLOAT16);
 }
 
-TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_bf16_all_outputs)
-{
-    CheckOutputDataTypes(ge::DT_BF16);
-}
+TEST_F(SingleLayerLstmInfershape, single_layer_lstm_inferdtype_bf16_all_outputs) { CheckOutputDataTypes(ge::DT_BF16); }
 
 /* All eight outputs are [T, B, H]. H is read off init_h, not divided out of w's second dimension:
  * inferring it from w would make the same number arrive from two directions, and one of them could be

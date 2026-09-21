@@ -61,7 +61,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         /* Saved states have the same dtype as the inputs and y. */
-        output("y");       // [T, B, H]   the layer's result, at x's width
+        output("y");        // [T, B, H]   the layer's result, at x's width
         output("output_h"); // [T, B, H], same quantity and dtype as y
         output("output_c"); // [T, B, H]
         output("i");        // [T, B, H], sigmoid(input gate)

@@ -33,8 +33,8 @@ namespace {
 constexpr bool ENABLE_REGBASE_SMALL_PATH = true;
 
 constexpr int64_t SMALL_CHUNK_COLS = 64;
-constexpr int64_t SMALL_MIN_CHUNK_COLS = 8;  // narrowest column chunk the search will accept
-constexpr int64_t SMALL_TB_WALK_LIMIT = 8;   // above this the time search jumps instead of stepping
+constexpr int64_t SMALL_MIN_CHUNK_COLS = 8; // narrowest column chunk the search will accept
+constexpr int64_t SMALL_TB_WALK_LIMIT = 8;  // above this the time search jumps instead of stepping
 constexpr int64_t SMALL_M_BLOCK = 64;
 constexpr int64_t SMALL_MAX_CORES = 16;
 constexpr int64_t SMALL_UB_RESERVE = 16 * 1024; // TPipe meta + safety margin
@@ -124,8 +124,8 @@ bool ValidateSmallPathShapes(const gert::TilingContext* context, int64_t timeSte
         return false;
     }
     // All floating IO follow w; widening occurs only inside the kernel.
-    for (size_t idx : {IDX_X, IDX_INIT_H, IDX_INIT_C, IDX_H, IDX_C, IDX_DY,
-                       IDX_I, IDX_J, IDX_F, IDX_O, IDX_TANHC, IDX_DH, IDX_DC}) {
+    for (size_t idx :
+         {IDX_X, IDX_INIT_H, IDX_INIT_C, IDX_H, IDX_C, IDX_DY, IDX_I, IDX_J, IDX_F, IDX_O, IDX_TANHC, IDX_DH, IDX_DC}) {
         auto desc = context->GetInputDesc(idx);
         if (desc == nullptr || desc->GetDataType() != wDesc->GetDataType()) {
             return false;
@@ -324,10 +324,10 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
      * gate column, and are narrowed to the output width once at the end. At fp32 the outputs ARE
      * the accumulators and no workspace is needed; otherwise the accumulator is
      * 4H x (I + H) for dw plus 4H for db, in floats. */
-    const int64_t accFloats =
-        (dtypeSize == static_cast<int64_t>(sizeof(float)))
-            ? 0
-            : LstmGradRegbase::LstmGradRegbaseSmallUbLayout::GATE_NUM * hidden * (inputSize + hidden + 1);
+    const int64_t accFloats = (dtypeSize == static_cast<int64_t>(sizeof(float))) ?
+                                  0 :
+                                  LstmGradRegbase::LstmGradRegbaseSmallUbLayout::GATE_NUM * hidden *
+                                      (inputSize + hidden + 1);
     uint64_t replayFloats = 0;
     if (dtypeSize != static_cast<int64_t>(sizeof(float))) {
         // Each AIV owns a disjoint replay cache, reused across batch blocks.

@@ -72,9 +72,11 @@ __aicore__ inline void ScatterPlanes(const SingleLayerLstmCube::RowStripe& strip
                 if (live) {
                     SingleLayerLstmVec::LoadStripe(buf, storeGM[sOff + g * L.hid + nOff], stripe.count, nCur, gw);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    SingleLayerLstmVec::StoreStripeNarrowed<TIn>(gate[g][off + nOff], nbuf, buf, stripe.count, nCur, L.hid);
+                    SingleLayerLstmVec::StoreStripeNarrowed<TIn>(gate[g][off + nOff], nbuf, buf, stripe.count, nCur,
+                                                                 L.hid);
                 } else {
-                    SingleLayerLstmVec::StoreStripeNarrowed<TIn>(gate[g][off + nOff], nzbuf, zero, stripe.count, nCur, L.hid);
+                    SingleLayerLstmVec::StoreStripeNarrowed<TIn>(gate[g][off + nOff], nzbuf, zero, stripe.count, nCur,
+                                                                 L.hid);
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
@@ -133,9 +135,10 @@ __aicore__ inline void ClearTanhcTail(const SingleLayerLstmCube::RowStripe& stri
 
 /* The entry uses MIX_AIC_1_2; build-time SSBUF and core-ratio options must match. */
 extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM_ADDR b, GM_ADDR init_h, GM_ADDR init_c,
-                                           GM_ADDR seq_length, GM_ADDR bias_hh, GM_ADDR y, GM_ADDR output_h, GM_ADDR output_c,
-                                           GM_ADDR out_i, GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o,
-                                           GM_ADDR out_tanhc, GM_ADDR workspace, GM_ADDR tiling)
+                                                        GM_ADDR seq_length, GM_ADDR bias_hh, GM_ADDR y,
+                                                        GM_ADDR output_h, GM_ADDR output_c, GM_ADDR out_i,
+                                                        GM_ADDR out_j, GM_ADDR out_f, GM_ADDR out_o, GM_ADDR out_tanhc,
+                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(SingleLayerLstmTilingData);
@@ -228,8 +231,8 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
          * halves, which is what the handshake needs. */
         for (uint32_t base = cluster * mBlk; base < B; base += gridStride) {
             const uint32_t mThis = SingleLayerLstmFwd::RowsOfBlock(B, mBlk, base);
-            const SingleLayerLstmProj::Layout PL(mThis, tilingData.tChunk, tilingData.kChunk,
-                                                 tilingData.projNChunk, I, H, B, T);
+            const SingleLayerLstmProj::Layout PL(mThis, tilingData.tChunk, tilingData.kChunk, tilingData.projNChunk, I,
+                                                 H, B, T);
             /* sizeof(TIn) is what sizes the narrow staging planes and the W_hh^T widening chunk.
              * op_host passes the same number to SingleLayerLstmBudget::RecurrenceFits, so the shape
              * this kernel runs was accepted against THIS layout and not against a re-derivation of
@@ -259,9 +262,9 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
     }
     if ASCEND_IS_AIV {
         /* ONCE PER LAUNCH, NOT ONCE PER ROW BLOCK. The image is whole-grid: every cluster's
-         * cube reads all of w, so widening it again per block would redo the same bytes -- and the grid barrier inside would then have to be crossed a different
-         * number of times by clusters holding different block counts, which is a hang rather than
-         * an inefficiency.
+         * cube reads all of w, so widening it again per block would redo the same bytes -- and the grid barrier inside
+         * would then have to be crossed a different number of times by clusters holding different block counts, which
+         * is a hang rather than an inefficiency.
          *
          * blockDim and the cluster index come from TilingData, NOT from a Layout's b / m: the band
          * assignment partitions a flat element range by AIV index, and a short last block would
@@ -269,16 +272,16 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
          * built from the full `mBlk` for the same reason -- it is the value op_host checked, and
          * every cluster must get the same staging offsets out of it. */
         const SingleLayerLstmFwd::Layout WL(B, H, T, mBlk, static_cast<uint32_t>(sizeof(TIn)));
-        SingleLayerLstmFwd::WidenInputs<TIn>(wF32, wGM, (I + H) * SingleLayerLstmFwd::GATES * H,
-                                             xF32, xGM, T * B * I, bGM, biasGM, biasHhGM, hasBiasHh,
-                                             SingleLayerLstmFwd::GATES * H, cluster, tilingData.blockDim, WL);
+        SingleLayerLstmFwd::WidenInputs<TIn>(wF32, wGM, (I + H) * SingleLayerLstmFwd::GATES * H, xF32, xGM, T * B * I,
+                                             bGM, biasGM, biasHhGM, hasBiasHh, SingleLayerLstmFwd::GATES * H, cluster,
+                                             tilingData.blockDim, WL);
         if (sizeof(TIn) != sizeof(float) || hasBiasHh) {
             SingleLayerLstmSync::VecSignalCube();
         }
         for (uint32_t base = cluster * mBlk; base < B; base += gridStride) {
             const uint32_t mThis = SingleLayerLstmFwd::RowsOfBlock(B, mBlk, base);
-            const SingleLayerLstmProj::Layout PL(mThis, tilingData.tChunk, tilingData.kChunk,
-                                                 tilingData.projNChunk, I, H, B, T);
+            const SingleLayerLstmProj::Layout PL(mThis, tilingData.tChunk, tilingData.kChunk, tilingData.projNChunk, I,
+                                                 H, B, T);
             const SingleLayerLstmFwd::Layout L(B, H, T, mThis, static_cast<uint32_t>(sizeof(TIn)));
             if (tilingData.projVec != 0) {
                 const SingleLayerLstmProj::VecLayout VL2(mThis, I, H, B, T, tilingData.projVecKTile,
@@ -289,12 +292,11 @@ extern "C" __global__ __aicore__ void single_layer_lstm(GM_ADDR x, GM_ADDR w, GM
             }
             SingleLayerLstmProj::VectorBoundary();
 #ifndef SINGLE_LAYER_LSTM_ONLY_PHASE_A
-            const SingleLayerLstmCube::RowStripe stripe =
-                SingleLayerLstmCube::DrainStripe(L.m, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
+            const SingleLayerLstmCube::RowStripe stripe = SingleLayerLstmCube::DrainStripe(
+                L.m, SingleLayerLstmFwd::SPLIT, AscendC::GetSubBlockIdx());
             /* wantCo is 1 unconditionally: `tanhc` is a declared output, and an output nobody writes
              * returns whatever was in the caller's buffer. */
-            SingleLayerLstmFwd::VectorLoop<TIn>(stripe, base, igGM, h0GM, c0GM, hAllGM, cAllGM,
-                                                storeGM, oTanhc, 1, L);
+            SingleLayerLstmFwd::VectorLoop<TIn>(stripe, base, igGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oTanhc, 1, L);
             AscendC::PipeBarrier<PIPE_ALL>();
             ScatterPlanes<TIn>(stripe, base, hAllGM, cAllGM, storeGM, oY, oH, oC, oI, oJ, oF, oO, L,
                                tilingData.seqLenMax);

@@ -64,12 +64,11 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
     AscendC::Select(dst, msk, t2, t3, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
-__aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& gi, const AscendC::LocalTensor<float>& gf,
-                                 const AscendC::LocalTensor<float>& gg, const AscendC::LocalTensor<float>& go,
-                                 const AscendC::LocalTensor<float>& cc, const AscendC::LocalTensor<float>& hh,
-                                 const AscendC::LocalTensor<float>& co, const AscendC::LocalTensor<float>& t1,
-                                 const AscendC::LocalTensor<float>& t2, const AscendC::LocalTensor<float>& t3,
-                                 const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
+__aicore__ inline void SingleLayerLstmGates(
+    const AscendC::LocalTensor<float>& gi, const AscendC::LocalTensor<float>& gf, const AscendC::LocalTensor<float>& gg,
+    const AscendC::LocalTensor<float>& go, const AscendC::LocalTensor<float>& cc, const AscendC::LocalTensor<float>& hh,
+    const AscendC::LocalTensor<float>& co, const AscendC::LocalTensor<float>& t1, const AscendC::LocalTensor<float>& t2,
+    const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
     SigmoidVec(gi, t1, t2, n);
     SigmoidVec(gf, t1, t2, n);
@@ -82,12 +81,11 @@ __aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& g
     AscendC::Mul(hh, go, co, n);
 }
 
-__aicore__ inline void SingleLayerLstmGates(const AscendC::LocalTensor<float>& gi, const AscendC::LocalTensor<float>& gf,
-                                 const AscendC::LocalTensor<float>& gg, const AscendC::LocalTensor<float>& go,
-                                 const AscendC::LocalTensor<float>& cc, const AscendC::LocalTensor<float>& hh,
-                                 const AscendC::LocalTensor<float>& t1, const AscendC::LocalTensor<float>& t2,
-                                 const AscendC::LocalTensor<float>& t3, const AscendC::LocalTensor<uint8_t>& msk,
-                                 uint32_t n)
+__aicore__ inline void SingleLayerLstmGates(
+    const AscendC::LocalTensor<float>& gi, const AscendC::LocalTensor<float>& gf, const AscendC::LocalTensor<float>& gg,
+    const AscendC::LocalTensor<float>& go, const AscendC::LocalTensor<float>& cc, const AscendC::LocalTensor<float>& hh,
+    const AscendC::LocalTensor<float>& t1, const AscendC::LocalTensor<float>& t2, const AscendC::LocalTensor<float>& t3,
+    const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
     SingleLayerLstmGates(gi, gf, gg, go, cc, hh, hh, t1, t2, t3, msk, n);
 }

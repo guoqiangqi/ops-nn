@@ -2,6 +2,9 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef SINGLE_LAYER_LSTM_GRAD_WIDE_WORKSPACE_H
@@ -45,8 +48,7 @@ struct Workspace {
         constexpr uint64_t extentLimit = (uint64_t{1} << 31) - 1;
         if (t <= 0 || b <= 0 || i <= 0 || h <= 0 || biasParts < 0 || biasParts > 2 ||
             static_cast<uint64_t>(t) > extentLimit || static_cast<uint64_t>(b) > extentLimit ||
-            static_cast<uint64_t>(i) + h > extentLimit / FLOAT_BYTES ||
-            static_cast<uint64_t>(h) > extentLimit / 4 ||
+            static_cast<uint64_t>(i) + h > extentLimit / FLOAT_BYTES || static_cast<uint64_t>(h) > extentLimit / 4 ||
             static_cast<uint64_t>(t) * b > extentLimit) {
             return false;
         }
@@ -56,18 +58,15 @@ struct Workspace {
         inputElements = rows * i;
         weightElements = uint64_t{4} * h * (i + h);
         bytes = 0;
-        if (!Region(inputElements, x) || !Region(weightElements, w) ||
-            !Region(uint64_t{4} * h * biasParts, bias) || !Region(stateElements, initH) ||
-            !Region(stateElements, initC) || !Region(planeElements, dy) ||
-            !Region(stateElements, dh) || !Region(stateElements, dc) ||
-            !Region(PLANES * planeElements, cache) || !Region(inputElements, dx) ||
-            !Region(weightElements, dw) || !Region(uint64_t{4} * h, db) ||
+        if (!Region(inputElements, x) || !Region(weightElements, w) || !Region(uint64_t{4} * h * biasParts, bias) ||
+            !Region(stateElements, initH) || !Region(stateElements, initC) || !Region(planeElements, dy) ||
+            !Region(stateElements, dh) || !Region(stateElements, dc) || !Region(PLANES * planeElements, cache) ||
+            !Region(inputElements, dx) || !Region(weightElements, dw) || !Region(uint64_t{4} * h, db) ||
             !Region(stateElements, dhPrev) || !Region(stateElements, dcPrev)) {
             return false;
         }
         // Existing FP32 matmul kernel: dgate + dxh + xh, in that order.
-        const uint64_t legacyElements = rows * uint64_t{4} * h +
-            (rows + b) * (static_cast<uint64_t>(i) + h);
+        const uint64_t legacyElements = rows * uint64_t{4} * h + (rows + b) * (static_cast<uint64_t>(i) + h);
         return Region(legacyElements, legacy);
     }
 };

@@ -145,7 +145,7 @@ private:
     CutBatchTilingParam xhHiddenParam_;
 
     friend ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& req, void* tilingBuffer,
-                                                  size_t tilingCapacity, SingleLayerLstmGradPlanResult& result);
+                                                   size_t tilingCapacity, SingleLayerLstmGradPlanResult& result);
 };
 
 ge::graphStatus SingleLayerLstmGradTiling::GetMMDgateTiling()
@@ -620,8 +620,8 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
     const bool privateReplay = isRegbase_ && dataType != ge::DT_FLOAT;
     LstmGradWide::Workspace replay;
     OP_TILING_CHECK(privateReplay && (rnnParams_.isSeqLength ||
-                    !replay.Fill(rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize,
-                                 rnnParams_.hiddenSize, biasComponents_)),
+                                      !replay.Fill(rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize,
+                                                   rnnParams_.hiddenSize, biasComponents_)),
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Invalid private replay shape or sequence input."),
                     return ge::GRAPH_FAILED);
     inputDSize_ = dataType == ge::DT_FLOAT || privateReplay ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
@@ -634,10 +634,8 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
         workspaceSize_ = static_cast<int64_t>(replay.bytes);
         tilingData_.set_privateBiasComponents(biasComponents_);
     }
-    OP_TILING_CHECK(static_cast<uint64_t>(workspaceSize_) >
-                       std::numeric_limits<size_t>::max() - sysWorkspaceSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Workspace size overflow."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(static_cast<uint64_t>(workspaceSize_) > std::numeric_limits<size_t>::max() - sysWorkspaceSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Workspace size overflow."), return ge::GRAPH_FAILED);
     SetTilingData();
     context_->SetBlockDim(rnnParams_.sysAicCoreNum);
     context_->SetTilingKey(tilingKey_);
@@ -837,8 +835,8 @@ ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& re
     const bool privateReplay = req.isRegbase && req.elemBytes == FP32_BYTES / AIV_DOUBLE;
     LstmGradWide::Workspace replay;
     const int64_t parts = req.isBias ? req.biasComponents : 0;
-    if (privateReplay && (req.isSeqLength ||
-        !replay.Fill(req.timeStep, req.batch, req.inputSize, req.hiddenSize, parts))) {
+    if (privateReplay &&
+        (req.isSeqLength || !replay.Fill(req.timeStep, req.batch, req.inputSize, req.hiddenSize, parts))) {
         return ge::GRAPH_FAILED;
     }
     tiling.inputDSize_ = privateReplay ? FP32_BYTES : req.elemBytes;
@@ -853,8 +851,9 @@ ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& re
         tiling.workspaceSize_ = static_cast<int64_t>(replay.bytes);
         tiling.tilingData_.set_privateBiasComponents(parts);
     }
-    if (req.sysWorkspaceSize < 0 || static_cast<uint64_t>(tiling.workspaceSize_) >
-        std::numeric_limits<size_t>::max() - static_cast<uint64_t>(req.sysWorkspaceSize)) {
+    if (req.sysWorkspaceSize < 0 ||
+        static_cast<uint64_t>(tiling.workspaceSize_) >
+            std::numeric_limits<size_t>::max() - static_cast<uint64_t>(req.sysWorkspaceSize)) {
         return ge::GRAPH_FAILED;
     }
 

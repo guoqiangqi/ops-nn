@@ -29,13 +29,19 @@ namespace SingleLayerLstmFwd {
 
 /* The L1 A-tile, [mBlk, H] NZ, compact -- so `rowsAligned` is its own aligned row count.
  * H must be a multiple of C0F or the feedback's column blocks do not line up. */
-__aicore__ inline SingleLayerLstmCube::NzLayout ATileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.m, L.hid, C0F, L.m); }
+__aicore__ inline SingleLayerLstmCube::NzLayout ATileLayout(const Layout& L)
+{
+    return SingleLayerLstmCube::NzLayout(L.m, L.hid, C0F, L.m);
+}
 
 /* The L1 tile W_hh^T gate g occupies WHEN THE WEIGHTS ARE RESIDENT: [k=H, n=H] NZ, compact, fp32.
  * Shared by the cube's own fp32 load and by the AIV widening, so the two cannot disagree about
  * where a gate starts. Meaningless when they are streamed -- that mode's L1 tile is one
  * [kChunk, nChunk] staging pad, and the cube addresses it from offset 0. */
-__aicore__ inline SingleLayerLstmCube::NzLayout BTileLayout(const Layout& L) { return SingleLayerLstmCube::NzLayout(L.hid, L.n, C0F, L.hid); }
+__aicore__ inline SingleLayerLstmCube::NzLayout BTileLayout(const Layout& L)
+{
+    return SingleLayerLstmCube::NzLayout(L.hid, L.n, C0F, L.hid);
+}
 
 /* ---------------------------------------------------------------------------------------------
  * THE NARROW-DTYPE PROLOGUE: every slab the cube will read, widened to fp32 in workspace, once.
@@ -88,8 +94,8 @@ __aicore__ inline void WidenSlabToGm(AscendC::GlobalTensor<float> dstGM, AscendC
 
 template <typename TIn>
 __aicore__ inline void PrepareBias(AscendC::GlobalTensor<float> dstGM, AscendC::GlobalTensor<TIn> inputGM,
-                                  AscendC::GlobalTensor<TIn> hiddenGM, bool hasHiddenBias, uint32_t total,
-                                  uint32_t aivIdx, uint32_t aivNum, const Layout& L)
+                                   AscendC::GlobalTensor<TIn> hiddenGM, bool hasHiddenBias, uint32_t total,
+                                   uint32_t aivIdx, uint32_t aivNum, const Layout& L)
 {
     // Reuse recurrence scratch before phase A; no additional UB allocation is needed.
     AscendC::LocalTensor<TIn> raw(AscendC::TPosition::VECCALC, L.nbuf, L.plane);
@@ -118,12 +124,11 @@ __aicore__ inline void PrepareBias(AscendC::GlobalTensor<float> dstGM, AscendC::
  * count, and the row split is ragged, so neither the hardware query nor L.b / L.m gives a band
  * assignment every cluster agrees on. A disagreement leaves chunks of the image unwritten. */
 template <typename TIn>
-__aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> wF32, AscendC::GlobalTensor<TIn> wGM,
-                                   uint32_t wElems, AscendC::GlobalTensor<float> xF32,
-                                   AscendC::GlobalTensor<TIn> xGM, uint32_t xElems,
+__aicore__ inline void WidenInputs(AscendC::GlobalTensor<float> wF32, AscendC::GlobalTensor<TIn> wGM, uint32_t wElems,
+                                   AscendC::GlobalTensor<float> xF32, AscendC::GlobalTensor<TIn> xGM, uint32_t xElems,
                                    AscendC::GlobalTensor<float> bF32, AscendC::GlobalTensor<TIn> bGM,
-                                   AscendC::GlobalTensor<TIn> biasHhGM, bool hasBiasHh,
-                                   uint32_t bElems, uint32_t cluster, uint32_t blockDim, const Layout& L)
+                                   AscendC::GlobalTensor<TIn> biasHhGM, bool hasBiasHh, uint32_t bElems,
+                                   uint32_t cluster, uint32_t blockDim, const Layout& L)
 {
     const uint32_t aivNum = blockDim * (SPLIT ? 2U : 1U);
     const uint32_t aivIdx = SPLIT ? (cluster * 2U + AscendC::GetSubBlockIdx()) : cluster;
@@ -191,7 +196,6 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
     const uint32_t bRowsAligned = SingleLayerLstmCube::CeilAlign(bParentK, SingleLayerLstmCube::CUBE_BLOCK);
 
     for (uint32_t s = 0; s < L.steps; ++s) {
-
         /* N OUTSIDE, K INSIDE. The four L0C tiles are
          * sized for ONE n-chunk, so an n-chunk must be finished before the next one starts; the
          * whole K axis therefore runs inside it, accumulating into those same four tiles. The
@@ -318,8 +322,8 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<float> wRecGM, AscendC::Gl
  * POST-activation, which is exactly what lstm_grad reads back.
  * ------------------------------------------------------------------------------------------- */
 template <typename TIn>
-__aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase, AscendC::GlobalTensor<float> igGM,
-                                  AscendC::GlobalTensor<TIn> h0GM,
+__aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, uint32_t blockBase,
+                                  AscendC::GlobalTensor<float> igGM, AscendC::GlobalTensor<TIn> h0GM,
                                   AscendC::GlobalTensor<TIn> c0GM, AscendC::GlobalTensor<float> hAllGM,
                                   AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
                                   AscendC::GlobalTensor<TIn> coGM, uint32_t wantCo, const Layout& L)
@@ -483,8 +487,7 @@ __aicore__ inline void VectorLoop(const SingleLayerLstmCube::RowStripe& stripe, 
              * caller uses is a cost that should be asked for. The scalar branch is free next to the
              * store it guards. */
             if (wantCo != 0) {
-                SingleLayerLstmVec::StoreStripeNarrowed<TIn>(
-                    coGM[cOff + nOff], nstage, co, stripe.count, nCur, L.hid);
+                SingleLayerLstmVec::StoreStripeNarrowed<TIn>(coGM[cOff + nOff], nstage, co, stripe.count, nCur, L.hid);
             }
 
             /* h_t for the NEXT round's cube. On the last round nobody consumes it, which is

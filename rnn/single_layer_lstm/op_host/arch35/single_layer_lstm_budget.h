@@ -127,8 +127,7 @@ constexpr uint64_t PROJ_VEC_MAX_W_BYTES = 32ULL * 1024 * 1024;
 constexpr uint32_t PROJ_VEC_MIN_KTILE = 8;
 constexpr uint32_t PROJ_VEC_MAX_KTILE = 256;
 
-inline bool PickVecProj(uint32_t mBlk, uint32_t batch, uint32_t inSize, uint32_t hid, uint32_t steps,
-                        uint32_t* kTile)
+inline bool PickVecProj(uint32_t mBlk, uint32_t batch, uint32_t inSize, uint32_t hid, uint32_t steps, uint32_t* kTile)
 {
     constexpr uint32_t FSZ = static_cast<uint32_t>(sizeof(float));
     *kTile = 0;
@@ -173,8 +172,8 @@ inline bool PickVecProj(uint32_t mBlk, uint32_t batch, uint32_t inSize, uint32_t
      * compare repeats. The list must track SingleLayerLstmProj::VecLayout -- the kernel asks for
      * what that struct computes, and a host that under-counts hands it a plan that does not fit. */
     const uint32_t cmpCw = SingleLayerLstmCube::CeilAlign(cw, SingleLayerLstmCube::CMP_REPEAT_ELEMS);
-    const uint32_t fixed = region(m * cw) * 2 + region(SingleLayerLstmFwd::PROJ_VEC_NACC * cw) +
-                           region(cw) * 3 + region(cmpCw) +
+    const uint32_t fixed = region(m * cw) * 2 + region(SingleLayerLstmFwd::PROJ_VEC_NACC * cw) + region(cw) * 3 +
+                           region(cmpCw) +
                            SingleLayerLstmCube::CeilAlign(
                                SingleLayerLstmCube::CeilAlign(cmpCw, SingleLayerLstmCube::C0_BYTES),
                                SingleLayerLstmCube::C0_BYTES) +
@@ -311,8 +310,7 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
              * Sizing this against the whole [m, I] tile instead is what refused I=8192 H=8192 B=2:
              * that tile is exactly L1's 512 KB, every k block was rejected here before any column
              * chunk was tried, and the operator turned a shape away that streams A perfectly well. */
-            const uint32_t a1Bytes =
-                SingleLayerLstmCube::CeilAlign(a2Elems * FSZ, SingleLayerLstmCube::C0_BYTES);
+            const uint32_t a1Bytes = SingleLayerLstmCube::CeilAlign(a2Elems * FSZ, SingleLayerLstmCube::C0_BYTES);
             if (a1Bytes >= SingleLayerLstmCube::CAP_L1) {
                 continue;
             }
@@ -342,9 +340,10 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
              * that has to fit. */
             while (n >= SingleLayerLstmCube::CUBE_BLOCK) {
                 const uint32_t bElems = SingleLayerLstmCube::CeilDiv(n, c0) * kAl * c0;
-                const uint32_t l1Bytes =
-                    a1Bytes + SingleLayerLstmCube::CeilAlign(bElems * FSZ, SingleLayerLstmCube::C0_BYTES) +
-                    SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(n) * FSZ, SingleLayerLstmCube::C0_BYTES);
+                const uint32_t l1Bytes = a1Bytes +
+                                         SingleLayerLstmCube::CeilAlign(bElems * FSZ, SingleLayerLstmCube::C0_BYTES) +
+                                         SingleLayerLstmCube::CeilAlign(SingleLayerLstmCube::BtElems(n) * FSZ,
+                                                                        SingleLayerLstmCube::C0_BYTES);
                 if (l1Bytes <= SingleLayerLstmCube::CAP_L1) {
                     break;
                 }
