@@ -9,3 +9,8 @@
 # ----------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE thnn_fused_lstm_cell_grad ACLNNTYPE aclnn_exclude)
+
+add_kernel_sources(
+    KERNEL_SRC thnn_fused_lstm_cell_grad.cpp
+    COMPUTE_UNITS ascend910b ascend910_93 ascend950
+)
