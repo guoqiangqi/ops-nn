@@ -14,9 +14,9 @@
 
 namespace QuantBatchMatmul {
 // GroupedMatmul ScaleB NZ: [batch..., N1, ceil(K/64), 16, 2].
-// The logical view remains [batch..., ceil(K/64), N, 2].
+// Logical view: [batch..., Kg, N, 2] for NN; [batch..., N, Kg, 2] for NT.
 template <typename Shape>
-inline bool CheckMxScaleNzShape(const Shape& view, const Shape& storage, int64_t n, int64_t k)
+inline bool CheckMxScaleNzShape(const Shape& view, const Shape& storage, int64_t n, int64_t k, bool transposeB = false)
 {
     if (n <= 0 || k <= 0 || view.GetDimNum() < 3 || view.GetDimNum() > 7 ||
         storage.GetDimNum() != view.GetDimNum() + 1) {
@@ -30,7 +30,8 @@ inline bool CheckMxScaleNzShape(const Shape& view, const Shape& storage, int64_t
     }
     const int64_t kg = k / 64 + (k % 64 != 0);
     const int64_t n1 = n / 16 + (n % 16 != 0);
-    return view.GetDim(batchDims) == kg && view.GetDim(batchDims + 1) == n &&
+    return view.GetDim(batchDims) == (transposeB ? n : kg) &&
+           view.GetDim(batchDims + 1) == (transposeB ? kg : n) &&
            view.GetDim(batchDims + 2) == 2 && storage.GetDim(batchDims) == n1 &&
            storage.GetDim(batchDims + 1) == kg && storage.GetDim(batchDims + 2) == 16 &&
            storage.GetDim(batchDims + 3) == 2;
