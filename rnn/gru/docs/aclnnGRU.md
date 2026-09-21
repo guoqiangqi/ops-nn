@@ -214,7 +214,7 @@ aclnnStatus aclnnGRU(
       <td>batchFirst（bool）</td>
       <td>输入</td>
       <td>表示输入和输出的batch维度是否在第一维。</td>
-      <td>batchFirst为True时，input和output的shape为(B, T, I)和(B, T, D*H)；为False时，shape为(T, B, I)和(T, B, D*H)。batchFirst仅在定长模式（batchSizes为空指针）下生效；不定长模式下该参数被忽略。</td>
+      <td>batchFirst为True时，input和output的shape为(B, T, I)和(B, T, D*H)；为False时，shape为(T, B, I)和(T, B, D*H)。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -233,8 +233,8 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>hy（aclTensor*）</td>
       <td>输出</td>
-      <td>表示各层各方向的最终隐状态（共L*D组，沿第0维排布），对应各层最后时刻的 $h_t$。</td>
-      <td>shape为[numLayers * D, batch_size, hidden_size]。不定长模式下batch_size以hy实际shape为准（须大于0）。</td>
+      <td>表示最后一层所有方向的最终隐状态，对应公式中最后时刻的 $h_t$。</td>
+      <td>shape为[numLayers * D, batch_size, hidden_size]。</td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>3</td>
