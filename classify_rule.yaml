@@ -39,6 +39,7 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/group_norm_v2/op_host/arch35/group_norm_v2_tiling_arch35.cpp
                 - ops/ops-nn/norm/layer_norm_v3/op_host/arch35/layer_norm_v3_tiling_arch35.cpp
                 - ops/ops-nn/norm/layer_norm_v3/op_host/arch35/layer_norm_v3_tiling_base.cpp
+                - ops/ops-nn/norm/layer_norm_v3/op_host/arch35/layer_norm_v3_welford_tiling.cpp
                 - ops/ops-nn/norm/layer_norm_v3/CMakeLists.txt
                 - ops/ops-nn/norm/lp_norm_v2/op_host/arch35/lp_norm_v2_tiling_arch35.cpp
                 - ops/ops-nn/norm/lp_norm_v2/op_host/arch35/lp_norm_v2_tiling_arch35.h
@@ -95,6 +96,7 @@ HPTG1@ops-nn:
                 - ops/ops-nn/norm/add_layer_norm_quant/op_host/config/ascend950/
                 - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/arch35/
                 - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.h
+                - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_tiling_arch35.cpp
                 - ops/ops-nn/norm/add_rms_norm/op_kernel/arch35/
                 - ops/ops-nn/common/src/framework/unique_onnx_plugin.cpp
                 - ops/ops-nn/index/broadcast_gradient_args/op_api/
@@ -563,7 +565,9 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/softmax_cross_entropy_with_logits/op_api/
         - ops/ops-nn/activation/softmax_grad/op_api/
         - ops/ops-nn/activation/softmax_v2/op_api/
+        - ops/ops-nn/activation/softmax_v2/op_host/arch35/softmax_v2_tiling.h
         - ops/ops-nn/activation/softplus_v2/op_api/
+        - ops/ops-nn/activation/softplus/op_host/arch35/softplus_tiling_arch35.cpp
         - ops/ops-nn/activation/softplus_v2_grad/op_api/
         - ops/ops-nn/activation/softplus_v2_grad/op_graph/
         - ops/ops-nn/activation/softplus_v2_grad/op_host/softplus_v2_grad_def.cpp
@@ -1432,6 +1436,9 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_full_reduce.h
         - ops/ops-nn/norm/batch_norm_v3/op_kernel/batch_norm_v3_welford.h
         - ops/ops-nn/norm/batch_norm/CMakeLists.txt
+        - ops/ops-nn/norm/batch_norm/op_host/arch35/batch_norm_tiling.h
+        - ops/ops-nn/norm/batch_norm/op_host/arch35/batch_norm_tiling_rar_block_split_r_arch35.cpp
+        - ops/ops-nn/norm/batch_norm/op_host/arch35/batch_norm_tiling_block_split_r_arch35.cpp
         - ops/ops-nn/norm/bn_training_reduce/
         - ops/ops-nn/norm/deep_norm/
         - ops/ops-nn/norm/deep_norm_grad/
@@ -2039,6 +2046,7 @@ VC1@ops-nn:
         - ops/ops-nn/quant/ascend_quant_v2/op_host/ascend_quant_v2_regbase_tiling.cpp
         - ops/ops-nn/quant/ascend_quant_v2/op_host/ascend_quant_v2_regbase_tiling.h
         - ops/ops-nn/quant/ascend_quant_v2/op_host/ascend_quant_v2_tiling.h
+        - ops/ops-nn/quant/ascend_quant_v2/op_host/ascend_quant_v2_tiling.cpp
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/arch35/
         - ops/ops-nn/quant/ascend_quant_v2/op_kernel/ascend_quant_v2_apt.cpp
         - ops/ops-nn/quant/dynamic_block_quant/op_graph/
