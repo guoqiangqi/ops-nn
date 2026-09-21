@@ -133,9 +133,9 @@ bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& 
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
                  FormatString("%ld,%ld", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
                  FormatString(
-                     "(in_dim + pad_dim * 2) should be greater than or equal to "
-                     "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, weight_shape=%d, dilation=%d",
-                     inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], weightShape[dimIdx],
+                     "(in_dim + pad_dim * 2 - output_padding) should be greater than or equal to "
+                     "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, output_padding= %d,weight_shape=%d, dilation=%d",
+                     inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], outputPad, weightShape[dimIdx],
                      (*params.dilation)[dimOrder])),
              return false);
     return true;
@@ -526,7 +526,13 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                      "when transposed=true, the value of outputPadding must be greater than or equal to 0"),
                  return false);
         if (inputDim == CONV3DINPUTDIM) {
+            OP_LOGD(ACLNN_CONVOLUTION_BACKWARD_NAME,
+                    "outputPadding check: inputDim=%zu, outputPaddingSize=%zu, strideSize=%zu, dilationSize=%zu",
+                    inputDim, params_.outputPadding->Size(), params_.stride->Size(), params_.dilation->Size());
             for (uint64_t i = 0; i < params_.outputPadding->Size(); ++i) {
+                OP_LOGD(ACLNN_CONVOLUTION_BACKWARD_NAME,
+                        "outputPadding check: i=%lu, outputPadding=%ld, stride=%ld, dilation=%ld", i,
+                        (*params_.outputPadding)[i], (*params_.stride)[i], (*params_.dilation)[i]);
                 OP_CHECK((*params_.outputPadding)[i] < (*params_.stride)[i] ||
                              (*params_.outputPadding)[i] < (*params_.dilation)[i],
                          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
