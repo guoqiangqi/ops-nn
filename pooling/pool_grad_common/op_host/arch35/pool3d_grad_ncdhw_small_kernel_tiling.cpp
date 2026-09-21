@@ -126,11 +126,11 @@ bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignD()
                                &Pool3DGradNCDHWSplitInfo::wOutputInner, inputData->wX);
 }
 
-bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::* axisInner,
+bool Pool3DGradNCDHWSmallKernelCommonTiling::TrySplitAlignedAxis(int64_t Pool3DGradNCDHWSplitInfo::*axisInner,
                                                                  int64_t axisX, int64_t axisStride,
-                                                                 int64_t Pool3DGradNCDHWSplitInfo::* otherInnerA,
+                                                                 int64_t Pool3DGradNCDHWSplitInfo::*otherInnerA,
                                                                  int64_t otherValA,
-                                                                 int64_t Pool3DGradNCDHWSplitInfo::* otherInnerB,
+                                                                 int64_t Pool3DGradNCDHWSplitInfo::*otherInnerB,
                                                                  int64_t otherValB)
 {
     splitData.highAxisInner = 1;
@@ -310,7 +310,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::PrintSplitData() const
     info << "splitData.gradBufferSize: " << splitData.gradBufferSize << std::endl;
     info << "splitData.argmaxBufferSize: " << splitData.argmaxBufferSize << std::endl;
     info << "splitData.totalBufferSize: " << splitData.totalBufferSize << std::endl;
-
+    info << "splitData.isBigKernel: " << splitData.isBigKernel << std::endl;
     OP_LOGI("MaxPool3DGradNCDHWSmallKernel", "%s", info.str().c_str());
 }
 
@@ -361,6 +361,7 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* 
     tilingData->dProBatchSize = baseData.dProBatchSize;
     tilingData->hProBatchSize = baseData.hProBatchSize;
     tilingData->wProBatchSize = baseData.wProBatchSize;
+    tilingData->isBigKernel = splitData.isBigKernel;
 }
 
 ge::graphStatus Pool3DGradNCDHWSmallKernelCommonTiling::DoOpTiling(gert::TilingContext* context)

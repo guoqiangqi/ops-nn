@@ -83,7 +83,6 @@ struct Pool3DGradNCDHWTilingData {
     int64_t padHBack = 0;
     int64_t padWBack = 0;
     int64_t isBigKernel = 0;
-    int64_t totalBufferSize = 0;
 };
 
 struct Pool3DGradNDHWCTilingData {
