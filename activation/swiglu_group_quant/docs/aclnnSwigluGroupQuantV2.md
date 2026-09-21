@@ -249,9 +249,6 @@ aclnnStatus aclnnSwigluGroupQuantV2(
   aclrtStream    stream)
 ```
 
-> 与 V1 相比，本接口在 `outputOrigin` 之后新增 `alpha`、`bias` 两个入参，
-> 其余参数的位置和含义与 `aclnnSwigluGroupQuant` 一致。
-
 ## aclnnSwigluGroupQuantV2GetWorkspaceSize
 
 - **参数说明：**
@@ -596,10 +593,6 @@ inline int64_t Numel(const std::vector<int64_t>& shape)
     return size;
 }
 
-// The MX V2 path and the dual-axis operator only ship an Ascend950 kernel, so
-// running their aclnn calls on another SOC fails inside tiling. Report a skip
-// instead of a false failure. An unavailable SOC name keeps the legacy
-// behaviour of running the example.
 inline bool CheckHardwareSupport(const char* operatorName)
 {
     const char* socName = aclrtGetSocName();
@@ -616,8 +609,6 @@ inline bool CheckHardwareSupport(const char* operatorName)
     return false;
 }
 
-// Owns every acquired resource until stream work has finished. API void pointers
-// stay inside this wrapper; callers receive only borrowed tensor descriptors.
 class Session {
 public:
     explicit Session(int& status) : status_(status) {}
@@ -681,7 +672,6 @@ public:
         }
         const size_t bytes = host.size() * sizeof(T);
         std::vector<int64_t> strides(shape.size(), 1);
-        // Numel validated every positive dimension and the total product above.
         for (size_t i = shape.size(); i > 1; --i) {
             strides[i - 2] = strides[i - 1] * shape[i - 1];
         }
@@ -699,7 +689,6 @@ public:
 
     aclOpExecutor* PrepareExecutor()
     {
-        // Keep ownership explicit; a repeatable executor is destroyed by Session.
         Check(aclSetAclOpExecutorRepeatable(executor_), "aclSetAclOpExecutorRepeatable");
         return executor_;
     }
@@ -714,7 +703,6 @@ public:
 
     aclrtStream StreamForLaunch()
     {
-        // Even a failed launch may have submitted work; synchronize before freeing.
         pending_ = true;
         return stream_;
     }
