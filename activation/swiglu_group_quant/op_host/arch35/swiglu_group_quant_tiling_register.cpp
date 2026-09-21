@@ -38,12 +38,10 @@ ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupQuant", "Tiling context is null"), return ge::GRAPH_FAILED);
 
-    // Block FP8, legacy MX and MX V2 share the same scheduling class. Their numerical
-    // paths are selected by independent tiling keys; HiFP8 keeps its own tiling class.
     auto* attrs = context->GetAttrs();
     int64_t quantMode = BLOCK_QUANT;
     if (attrs != nullptr) {
-        const auto* quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
+        auto quantModeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
         if (quantModeAttr != nullptr) {
             quantMode = *quantModeAttr;
         }
