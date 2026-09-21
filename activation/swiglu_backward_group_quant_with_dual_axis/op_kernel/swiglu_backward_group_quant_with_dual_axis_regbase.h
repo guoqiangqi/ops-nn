@@ -394,6 +394,11 @@ SwigluGroupQuantBackwardMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex
             LocalTensor<uint8_t> mxScale2 = mxScaleQueue2_.template AllocTensor<uint8_t>();
             LocalTensor<uint8_t> y1 = outQueue1_.template AllocTensor<uint8_t>();
             LocalTensor<uint8_t> y2 = outQueue2_.template AllocTensor<uint8_t>();
+            Duplicate(mxScale1, static_cast<uint8_t>(0), mxScale1.GetSize());
+            Duplicate(mxScale2, static_cast<uint8_t>(0), mxScale2.GetSize());
+            Duplicate(y1, static_cast<uint8_t>(0), y1.GetSize());
+            Duplicate(y2, static_cast<uint8_t>(0), y2.GetSize());
+            PipeBarrier<PIPE_V>();
             LocalTensor<uint16_t> scale1Reciprocal = mxScale1ReciprocalBuf_.template Get<uint16_t>();
             LocalTensor<uint16_t> scale2Reciprocal = mxScale2ReciprocalBuf_.template Get<uint16_t>();
             auto y1Addr = (__ubuf__ uint8_t*)y1.GetPhyAddr();
