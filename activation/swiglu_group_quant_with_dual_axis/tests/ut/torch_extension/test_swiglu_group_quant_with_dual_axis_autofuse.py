@@ -82,10 +82,14 @@ def test_dispatcher_schema_defaults_to_mode_one():
     assert "int quant_mode=1" in schema
 
 
-def test_retired_mode_five_is_rejected_by_meta():
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+def test_retired_mode_five_is_rejected_by_backend():
     _load_package()
-    x = torch.empty((4, 256), dtype=torch.float16, device="meta")
-    with pytest.raises(RuntimeError, match="quant_mode must be 1"):
+    x = torch.empty((4, 256), dtype=torch.float16, device="npu")
+    with pytest.raises(
+        RuntimeError,
+        match=r"(?s)call aclnnSwigluGroupQuantWithDualAxis failed, detail:.*quant_mode",
+    ):
         _forward(x, 5)
 
 
@@ -101,12 +105,14 @@ def test_meta_accepts_all_weight_types(weight_dtype):
     assert tuple(outputs[0].shape) == (3, 128)
 
 
-def test_meta_rejects_weight_without_group_index():
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+def test_backend_rejects_weight_without_group_index():
     _load_package()
-    x = torch.empty((3, 256), dtype=torch.float16, device="meta")
-    weight = torch.empty((3,), dtype=torch.float16, device="meta")
+    x = torch.empty((3, 256), dtype=torch.float16, device="npu")
+    weight = torch.empty((3,), dtype=torch.float16, device="npu")
     with pytest.raises(
-        RuntimeError, match="weight is only supported when group_index is provided"
+        RuntimeError,
+        match=r"(?s)call aclnnSwigluGroupQuantWithDualAxis failed, detail:.*group_index.*weight",
     ):
         torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, weight)
 
@@ -232,3 +238,23 @@ def test_meta_rejects_rank_greater_than_two(shape):
     x = torch.empty(shape, dtype=torch.bfloat16, device="meta")
     with pytest.raises(RuntimeError, match="2D tensor"):
         _forward(x)
+
+
+@pytest.mark.skipif(not _npu_available(), reason="requires an Ascend NPU")
+@pytest.mark.parametrize(
+    "kwargs, error_field",
+    [
+        ({"alpha": 0.0}, "alpha"),
+        ({"alpha": float("nan")}, "alpha"),
+        ({"bias": float("inf")}, "bias"),
+        ({"clamp_limit": 0.0}, "clamp_limit"),
+    ],
+)
+def test_backend_rejects_invalid_numeric_attributes(kwargs, error_field):
+    _load_package()
+    x = torch.zeros((4, 256), dtype=torch.float16, device="npu")
+    with pytest.raises(
+        RuntimeError,
+        match=rf"(?s)call aclnnSwigluGroupQuantWithDualAxis failed, detail:.*{error_field}",
+    ):
+        torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis(x, **kwargs)

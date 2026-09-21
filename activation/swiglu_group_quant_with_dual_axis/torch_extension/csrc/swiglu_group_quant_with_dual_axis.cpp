@@ -13,38 +13,17 @@
  * \brief Torch binding of the forward-only SwigluGroupQuantWithDualAxis operator.
  */
 
-#include <cmath>
-#include <limits>
 #include <vector>
 #include <torch/extension.h>
 #include "aclnn_common.h"
 
 namespace cann_ops_nn::activation {
 namespace {
-constexpr int64_t kMxQuantMode = 1;
-constexpr int64_t kMaxRank = 8;
-
-int64_t CheckedMul(int64_t lhs, int64_t rhs)
-{
-    TORCH_CHECK(lhs > 0 && rhs > 0 && lhs <= std::numeric_limits<int64_t>::max() / rhs,
-                "canonical shape exceeds int64");
-    return lhs * rhs;
-}
-
 std::pair<int64_t, int64_t> CanonicalGeometry(const at::Tensor& x)
 {
+    // Output construction below indexes both axes before entering ACLNN.
     TORCH_CHECK(x.dim() == 2, "x must be a 2D tensor");
-    int64_t rows = 1;
-    for (int64_t i = 0; i < x.dim(); ++i) {
-        TORCH_CHECK(x.size(i) > 0, "x dimensions must be positive");
-        if (i + 1 < x.dim()) {
-            rows = CheckedMul(rows, x.size(i));
-        }
-    }
-    TORCH_CHECK(x.size(-1) % 64 == 0, "x split dimension must be divisible by 64");
-    const int64_t cols = x.size(-1) / 2;
-    TORCH_CHECK(cols >= 32, "H must be at least 32");
-    return {rows, cols};
+    return {x.size(0), x.size(1) / 2};
 }
 
 void CheckNpu(const at::Tensor& tensor, const char* name)
@@ -77,14 +56,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     CheckNpu(x, "x");
     TORCH_CHECK(!x.requires_grad() && (!weight.has_value() || !weight->defined() || !weight->requires_grad()),
                 "swiglu_group_quant_with_dual_axis is forward-only and does not support autograd");
-    TORCH_CHECK(x.scalar_type() == at::ScalarType::Half || x.scalar_type() == at::ScalarType::BFloat16,
-                "x must be float16 or bfloat16");
-    TORCH_CHECK(quantMode == kMxQuantMode, "quant_mode must be 1");
-    TORCH_CHECK(std::isfinite(alpha) && alpha > 0.0 && std::isfinite(bias),
-                "alpha must be positive and alpha/bias must be finite");
-    TORCH_CHECK(std::isfinite(clampLimit) && (clampLimit == -1.0 || clampLimit > 0.0),
-                "clamp_limit must be -1 or positive");
-
     const aclDataType outputAclType = GetAclDataType(dstType);
     const auto outputScalarType = GetOutputScalarType(outputAclType);
     const auto [rows, cols] = CanonicalGeometry(x);
@@ -92,13 +63,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     auto weightContiguous = ContiguousOptional(weight);
     if (weightContiguous.has_value()) {
         CheckNpu(*weightContiguous, "weight");
-        const auto weightType = weightContiguous->scalar_type();
-        TORCH_CHECK(weightContiguous->dim() >= 1 && weightContiguous->dim() <= kMaxRank,
-                    "weight rank must be in [1,8]");
-        TORCH_CHECK((weightType == at::ScalarType::Half || weightType == at::ScalarType::BFloat16 ||
-                     weightType == at::ScalarType::Float) &&
-                        weightContiguous->numel() == rows,
-                    "weight must be float16, bfloat16 or float32 with T elements");
     }
 
     int64_t groups = 1;
@@ -106,13 +70,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     auto groupContiguous = ContiguousOptional(groupIndex);
     if (groupContiguous.has_value()) {
         CheckNpu(*groupContiguous, "group_index");
-        TORCH_CHECK(groupContiguous->scalar_type() == at::ScalarType::Long && groupContiguous->dim() == 1 &&
-                        groupContiguous->numel() > 0,
-                    "group_index must be a non-empty int64 vector");
         groups = groupContiguous->numel();
         hasGroup = true;
     }
-    TORCH_CHECK(!weightContiguous.has_value() || hasGroup, "weight is only supported when group_index is provided");
 
     auto yOptions = x.options().dtype(outputScalarType);
     auto scaleOptions = x.options().dtype(at::ScalarType::Float8_e8m0fnu);
@@ -122,7 +82,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
     scale1Shape.back() = (cols + 63) / 64;
     scale1Shape.push_back(2);
     auto scale2Shape = yShape;
-    scale2Shape[scale2Shape.size() - 2] = hasGroup ? rows / 64 + groups : (x.size(-2) + 63) / 64;
+    // Avoid overflowing rows + 63 before the backend validates empty/invalid shapes.
+    scale2Shape[scale2Shape.size() - 2] = hasGroup ? rows / 64 + groups : rows / 64 + (rows % 64 != 0);
     scale2Shape.push_back(2);
     at::Tensor y1 = at::empty(yShape, yOptions);
     at::Tensor mxScale1 = at::empty(scale1Shape, scaleOptions);
