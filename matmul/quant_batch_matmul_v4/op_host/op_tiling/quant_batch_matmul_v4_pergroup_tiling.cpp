@@ -220,7 +220,7 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeDtype()
         return false);
     OP_TILING_CHECK(
         inputParams_.bDtype != ge::DT_INT4,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input dtype of x2 should be int4, actual dtype is %s",
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Inputs dtype of x2 should be int4, actual dtype is %s",
                                         ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
         return false);
     OP_TILING_CHECK(inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
