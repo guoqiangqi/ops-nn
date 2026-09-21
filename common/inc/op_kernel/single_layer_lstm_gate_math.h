@@ -23,10 +23,9 @@ __aicore__ inline uint32_t LstmGateCeilAlign(uint32_t value, uint32_t align)
 }
 
 // dst may alias poly; src and squared must be distinct scratch tensors.
-__aicore__ inline void TanhSmallVec(const AscendC::LocalTensor<float>& dst,
-                                  const AscendC::LocalTensor<float>& src,
-                                  const AscendC::LocalTensor<float>& squared,
-                                  const AscendC::LocalTensor<float>& poly, uint32_t n)
+__aicore__ inline void TanhSmallVec(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
+                                    const AscendC::LocalTensor<float>& squared, const AscendC::LocalTensor<float>& poly,
+                                    uint32_t n)
 {
     AscendC::Mul(squared, src, src, n);
     AscendC::Muls(poly, squared, static_cast<float>(-0.006274179), n);
@@ -46,11 +45,9 @@ __aicore__ inline void TanhSmallVec(const AscendC::LocalTensor<float>& dst,
 // Keep |z / 2| below 0.25, inside the existing small-x tanh polynomial domain.
 // Other lanes retain the exp/div result, including infinities and NaNs.
 constexpr float SIGMOID_CENTERED_LIMIT = 0.5f;
-__aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst,
-                                const AscendC::LocalTensor<float>& t1,
-                                const AscendC::LocalTensor<float>& t2,
-                                const AscendC::LocalTensor<float>& t3,
-                                const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
+__aicore__ inline void SigmoidVec(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& t1,
+                                  const AscendC::LocalTensor<float>& t2, const AscendC::LocalTensor<float>& t3,
+                                  const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
 {
     AscendC::Muls(t1, dst, static_cast<float>(-1.0), n);
     AscendC::Exp(t1, t1, n);
