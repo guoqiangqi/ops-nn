@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&Ascend 950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -79,12 +79,9 @@ swiglu_group_dual_quant_backward(
 
 ## 约束说明
 
-- grad_y、x必须是NPU Tensor，且dtype必须一致；仅支持FP16和BF16。
-- 仅支持二维输入；x.shape[-1] == 2 * grad_y.shape[-1]，且x.shape[-1] % 64 == 0。
-- group_index必须是非空一维INT64 NPU Tensor，采用cumsum模式：
-  0 < group_index[0] < ... < group_index[-1] == T。
-- weight和y_origin必须同时传入；传入weight时必须同时传入group_index。
-- weight支持FP16、BF16和FP32，shape为[T]；y_origin的shape和dtype必须与grad_y一致。
+- 该接口支持单算子模式和TorchAir图模式调用。
+- 非group场景不传入group_index、weight和y_origin；group场景必须传入group_index。
+- weight和y_origin必须同时传入；传入weight时同时返回grad_weight。
 - 非连续Tensor可以传入，接口内部会转换为连续Tensor；不支持空Tensor。
 - 不支持interleaved、dim、block_size等参数。
 - quant_mode仅支持1；dst_type仅支持35和36；clamp_limit必须为-1或大于0；alpha必须大于0。
@@ -93,9 +90,11 @@ swiglu_group_dual_quant_backward(
 
 默认支持确定性计算。
 
-## 调用说明
+## 调用示例
 
-- 单算子模式调用：
+### 单算子模式调用
+
+#### group场景
 
 ```python
 import torch
@@ -125,9 +124,17 @@ y1, scale1, y2, scale2, grad_weight = (
 )
 ```
 
-- 非group模式调用：
+#### 非group场景
 
 ```python
+import torch
+import torch_npu
+from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
+
+torch.npu.set_device(0)
+grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
+x = torch.randn(10240, 6144, dtype=torch.float16).npu()
+
 y1, scale1, y2, scale2 = swiglu_group_dual_quant_backward(
     grad_y,
     x,
@@ -137,13 +144,18 @@ y1, scale1, y2, scale2 = swiglu_group_dual_quant_backward(
 )
 ```
 
-- TorchAir图模式调用：
+### TorchAir图模式调用
 
 ```python
 import torch
 import torchair
 import torch_npu
 from cann_ops_nn_custom.ops.activation.swiglu_backward_group_quant_with_dual_axis import swiglu_group_dual_quant_backward
+
+torch.npu.set_device(0)
+grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
+x = torch.randn(10240, 6144, dtype=torch.float16).npu()
+group_index = torch.tensor([2560, 5120, 7680, 10240], dtype=torch.int64).npu()
 
 class Model(torch.nn.Module):
     def forward(self, grad_y, x, group_index):

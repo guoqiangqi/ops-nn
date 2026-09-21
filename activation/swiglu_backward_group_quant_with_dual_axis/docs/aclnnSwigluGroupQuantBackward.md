@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&Ascend 950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -241,7 +241,7 @@ aclnnStatus aclnnSwigluGroupQuantBackward(
       <td>alpha（double）</td>
       <td>输入</td>
       <td>SwiGLU变体的alpha系数。</td>
-      <td>必须大于0，常用值为1.702。</td>
+      <td>alpha系数，取值必须大于0。</td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -251,7 +251,7 @@ aclnnStatus aclnnSwigluGroupQuantBackward(
       <td>bias（double）</td>
       <td>输入</td>
       <td>SwiGLU变体的bias系数。</td>
-      <td>当前默认值为0。</td>
+      <td>bias系数。</td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -412,7 +412,7 @@ aclnnStatus aclnnSwigluGroupQuantBackward(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>由第一段接口获取的workspace大小。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnSwigluGroupQuantBackwardGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -433,30 +433,8 @@ aclnnStatus aclnnSwigluGroupQuantBackward(
 
 ## 约束说明
 
-- 输入输出约束：
-  - 仅支持二维输入，x为[T, 2H]，gradY/yOrigin为[T, H]。
-  - x与gradY的数据类型必须一致，仅支持FLOAT16和BFLOAT16。
-  - x的最后一维必须为64的整数倍；不支持空Tensor。
-  - 支持非连续Tensor，接口内部会按ND格式转为连续Tensor后计算。
-- groupIndex约束：
-  - 采用cumsum模式，不是count模式。
-  - 必须为非空一维INT64 Tensor，满足严格递增，且最后一个值等于T。
-  - 不传groupIndex时为非group场景；weight和yOrigin必须同时传入，且必须同时传入groupIndex。
-- weight约束：
-  - weight shape为[T]，支持FLOAT16、BFLOAT16和FLOAT。
-  - yOrigin shape为[T, H]，数据类型与x一致。
-  - 传入weight时才计算gradWeight，gradWeight shape为[T]且数据类型与weight一致。
-- 属性约束：
-  - clampLimit必须为-1.0或大于0；alpha必须大于0。
-  - quantMode仅支持1；dstType仅支持35和36。
-  - 不支持interleaved、dim、blockSize等额外参数。
-- 输出约束：
-  - y1Out/y2Out的数据类型由dstType决定。
-  - scale1Out/scale2Out的数据类型为FLOAT8_E8M0。
-  - scale2Out的group布局必须与groupIndex的cumsum边界一致。
-
-- 确定性计算：
-  - aclnnSwigluGroupQuantBackward默认确定性实现。
+- aclnnSwigluGroupQuantBackward默认确定性实现。
+- aclnnSwigluGroupQuantBackward默认非Batch一致性实现，不支持通过aclrtSetSysParamOpt开启Batch一致性。
 
 ## 调用示例
 
