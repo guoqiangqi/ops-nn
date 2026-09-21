@@ -16,11 +16,6 @@ namespace {
 constexpr int64_t FP8_E5M2 = 35;
 constexpr int64_t FP8_E4M3FN = 36;
 
-void CheckNpu(const at::Tensor& tensor, const char* name)
-{
-    TORCH_CHECK(tensor.defined() && torch_npu::utils::is_npu(tensor), name, " must be an NPU tensor");
-}
-
 c10::SymInt Product(c10::SymIntArrayRef sizes, int64_t end)
 {
     c10::SymInt result = 1;
@@ -49,7 +44,6 @@ c10::SymInt CheckGroups(const c10::optional<at::Tensor>& groupIndex, const c10::
     if (!groupIndex.has_value() || !groupIndex->defined()) {
         return 1;
     }
-    CheckNpu(*groupIndex, "group_index");
     TORCH_CHECK(
         groupIndex->scalar_type() == at::kLong && groupIndex->dim() == 1 && groupIndex->sym_numel() > 0,
         "group_index must be a non-empty 1D int64 tensor");
@@ -74,8 +68,6 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     int64_t quantMode,
     int64_t dstType)
 {
-    CheckNpu(gradY, "grad_y");
-    CheckNpu(x, "x");
     // Host tiling validates dtype, shape and attribute ranges. Keep only the rank
     // guard required to construct the -2-axis output shape below.
     TORCH_CHECK(x.dim() >= 2, "x must have at least 2 dimensions");
@@ -84,13 +76,6 @@ std::vector<at::Tensor> swiglu_group_dual_quant_backward(
     const c10::SymInt groups = CheckGroups(groupIndex, totalRows);
     const bool hasGroup = groupIndex.has_value() && groupIndex->defined();
     const bool hasWeight = weight.has_value() && weight->defined();
-    const bool hasYOrigin = yOrigin.has_value() && yOrigin->defined();
-    TORCH_CHECK(hasWeight == hasYOrigin, "weight and y_origin must be provided together");
-
-    if (hasWeight) {
-        CheckNpu(*weight, "weight");
-        CheckNpu(*yOrigin, "y_origin");
-    }
 
     const bool useE5M2 = dstType == FP8_E5M2;
     const auto fp8Type = useE5M2 ? at::ScalarType::Float8_e5m2 : at::ScalarType::Float8_e4m3fn;
