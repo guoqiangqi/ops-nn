@@ -21,6 +21,7 @@
 #include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_mx_tiling.h"
 #include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_with_dual_axis_policy.h"
 #include "swiglu_group_quant_tiling.h"
+#include "../../../swiglu_group_quant_with_dual_axis/op_kernel/arch35/swiglu_group_quant_flags.h"
 
 using namespace ge;
 namespace optiling {
@@ -63,10 +64,6 @@ constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t BLOCK_QUANT = 0;
 constexpr int64_t MX_QUANT = 1;
 constexpr int64_t MX_QUANT_V2 = 5;
-constexpr uint32_t MX_HAS_WEIGHT = 1U << 0;
-constexpr uint32_t MX_HAS_CLAMP = 1U << 2;
-constexpr uint32_t MX_OUTPUT_ORIGIN = 1U << 3;
-constexpr uint32_t MX_SHARE_ORIGIN = 1U << 4;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 constexpr size_t ATTR_INDEX_BLOCK_SIZE = 2;
@@ -598,13 +595,6 @@ void SwigluGroupQuantTiling::InitCoreTiling()
     rowOfTailBlock_ = bs_ - (usedCoreNums_ - 1) * rowOfFormerBlock_;
 }
 
-void SwigluGroupQuantTiling::SetFullDTiling()
-{
-    dLoop_ = 1;
-    dFactor_ = splitD_;
-    tailDFactor_ = dFactor_;
-}
-
 void SwigluGroupQuantTiling::SetSplitDTiling()
 {
     scaleCol_ = CeilDiv(splitD_, splitFactor_);
@@ -677,13 +667,9 @@ int64_t SwigluGroupQuantTiling::CalcMxFp4QuantTotalSize(int64_t rowFactor, int64
 void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize)
 {
     rowFactor_ = rowOnceLoop;
-    // The shared route-1 VF consumes one 256-byte B16 vector at a time. Mode 5
-    // pads H=32/64/96 to one 128-element UB row, while keeping the valid column
-    // count in tailDFactor_. Legacy modes keep their original storage geometry.
-    const int64_t fullStorageD = quantMode_ == MX_QUANT_V2 ? RoundUp(splitD_, dStep) : splitD_;
-    if ((this->*calcTotalSize)(rowOnceLoop, fullStorageD) <= static_cast<int64_t>(ubSize_)) {
+    if ((this->*calcTotalSize)(rowOnceLoop, splitD_) <= static_cast<int64_t>(ubSize_)) {
         dLoop_ = 1;
-        dFactor_ = fullStorageD;
+        dFactor_ = splitD_;
         tailDFactor_ = splitD_;
     } else {
         int64_t base = 1;
@@ -691,7 +677,7 @@ void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_
         dFactor_ = dStep;
         while (base <= maxBase) {
             int64_t tryDFactor = base * dStep;
-            if (tryDFactor > splitD_ && quantMode_ != MX_QUANT_V2) {
+            if (tryDFactor > splitD_) {
                 tryDFactor = splitD_;
             }
             if ((this->*calcTotalSize)(rowOnceLoop, tryDFactor) > static_cast<int64_t>(ubSize_)) {
@@ -741,17 +727,19 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxQuantV2OpTiling()
 
     // Conservative budget: the common unweighted 64x384 packed path uses
     // 180224 bytes for single-axis, within the 203776-byte allocation below.
-    constexpr int64_t inputBytes = 2 * 2 * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
-                                   B16_BYTES;
+    constexpr int64_t activationInputs = 2;
+    constexpr int64_t scalePair = 2;
+    constexpr int64_t inputBytes = DOUBLE_BUFFER * activationInputs * SwigluGroupQuantMxTiling::TILE_ROWS *
+                                   SwigluGroupQuantMxTiling::TILE_COLS * B16_BYTES;
     constexpr int64_t activationBytes = SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                                         B16_BYTES;
     const bool shareOrigin = SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
-    const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : 2;
+    const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : DOUBLE_BUFFER;
     const int64_t yBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * SwigluGroupQuantMxTiling::TILE_COLS *
                            FP8_BYTES;
     const int64_t scaleBytes = outputDepth * SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
     constexpr int64_t reciprocalBytes = SwigluGroupQuantMxTiling::TILE_ROWS * BLOCK_SIZE;
-    constexpr int64_t scratchBytes = SwigluGroupQuantMxTiling::TILE_COLS * 2 * B16_BYTES;
+    constexpr int64_t scratchBytes = SwigluGroupQuantMxTiling::TILE_COLS * scalePair * B16_BYTES;
     const int64_t weightBytes = hasWeight_ ? SwigluGroupQuantMxTiling::TILE_ROWS * B32_BYTES : 0;
     const int64_t originBytes = outputOrigin_ != 0 && !shareOrigin ? activationBytes : 0;
     const int64_t plannedBytes = inputBytes + activationBytes + yBytes + scaleBytes + reciprocalBytes + scratchBytes +

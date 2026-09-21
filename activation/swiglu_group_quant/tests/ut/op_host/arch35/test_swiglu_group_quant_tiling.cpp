@@ -99,10 +99,11 @@ void ExecuteTilingCase(const TilingCase& tc)
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
 
+    std::vector<char> compileInfoBuffer(compileInfoString.begin(), compileInfoString.end());
+    compileInfoBuffer.push_back('\0');
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs(
-                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs({compileInfoBuffer.data(), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 

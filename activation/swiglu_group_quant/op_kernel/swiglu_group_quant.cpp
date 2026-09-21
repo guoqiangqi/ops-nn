@@ -73,7 +73,7 @@ __aicore__ inline void DispatchMxQuantV2Shared(GM_ADDR x, GM_ADDR weight, GM_ADD
                                                GM_ADDR yOrigin, SwigluGroupQuantMxTilingData* sharedTiling,
                                                const SwigluGroupQuantV2TilingData& tilingData, TPipe* pipe)
 {
-    const bool hasClamp = (tilingData.flags & (1U << 2)) != 0;
+    const bool hasClamp = (tilingData.flags & MX_HAS_CLAMP) != 0;
     const bool hasAttrs = hasClamp || tilingData.alpha != 1.0F || tilingData.bias != 0.0F;
     if (!hasAttrs) {
         RunMxQuantV2Shared<xDtype, yDtype, mode, false, false>(x, weight, groupIndex, y, yScale, yOrigin, sharedTiling,
