@@ -36,7 +36,12 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
     static constexpr bool B8_SUPPORTED = AscendC::IsSameType<DTYPE_WEIGHT, int8_t>::value ||
                                          AscendC::IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value ||
                                          AscendC::IsSameType<DTYPE_WEIGHT, hifloat8_t>::value;
-    static constexpr auto ANTIQUANT_TYPE = static_cast<Blaze::Gemm::QuantType>(AntiquantType);
+    static_assert(
+        AntiquantType == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR || AntiquantType == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL,
+        "Blaze B8 supports only per-tensor/per-channel antiquantization");
+    static constexpr Blaze::Gemm::QuantMode ANTIQUANT_TYPE = AntiquantType == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR ?
+                                                                 Blaze::Gemm::QuantMode::PERTENSOR_MODE :
+                                                                 Blaze::Gemm::QuantMode::PERCHANNEL_MODE;
 
     static_assert(X_SUPPORTED && Y_SUPPORTED, "Blaze B8 supports only FP16/BF16 X and Y");
     static_assert(AscendC::IsSameType<DTYPE_X, DTYPE_Y>::value, "Blaze B8 requires X and Y to have the same type");
@@ -45,9 +50,6 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
                   "Blaze B8 requires antiquant scale/offset type to match X");
     static_assert(!TransA, "Blaze B8 supports only TransA=false");
     static_assert(!IsWeightNz, "Blaze B8 supports only ND weight");
-    static_assert(
-        ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_TENSOR || ANTIQUANT_TYPE == Blaze::Gemm::QuantType::PER_CHANNEL,
-        "Blaze B8 supports only per-tensor/per-channel antiquantization");
 
     static constexpr uint64_t AIV_PER_AIC = 2;
     static constexpr uint32_t DOUBLE_BUFFER_COUNT = 2;
