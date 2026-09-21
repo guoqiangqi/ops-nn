@@ -6,8 +6,6 @@
 
 融合前：
 
-融合前：
-
 ![](../../../docs/zh/figures/conv3d_backprop_filter_to_v2_fusion_pass_1.png)
 
 融合后：
