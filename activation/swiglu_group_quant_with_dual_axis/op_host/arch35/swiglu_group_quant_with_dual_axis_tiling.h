@@ -17,7 +17,7 @@
 #define OPS_NN_SWIGLU_GROUP_QUANT_WITH_DUAL_AXIS_TILING_H
 
 #include <cstdint>
-#include <vector>
+#include "../../op_kernel/arch35/swiglu_group_quant_flags.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "register/op_def_registry.h"
@@ -72,17 +72,14 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuantWithDualAxis, SwigluGroupQuantWithDualAxisTilingData)
 
-enum SwigluGroupQuantWithDualAxisFlag : uint32_t {
-    V2_HAS_WEIGHT = 1U << 0,
-    V2_HAS_GROUP = 1U << 1,
-    V2_HAS_CLAMP = 1U << 2,
-    V2_OUTPUT_ORIGIN = 1U << 3,
-};
-
 class SwigluGroupQuantWithDualAxisTiling {
 public:
+    // Borrows the framework context only for the synchronous Tiling entry call.
+    // Instances must not escape that call or outlive the context.
     explicit SwigluGroupQuantWithDualAxisTiling(gert::TilingContext* context) : context_(context) {}
     ~SwigluGroupQuantWithDualAxisTiling() = default;
+    SwigluGroupQuantWithDualAxisTiling(const SwigluGroupQuantWithDualAxisTiling&) = delete;
+    SwigluGroupQuantWithDualAxisTiling& operator=(const SwigluGroupQuantWithDualAxisTiling&) = delete;
 
     ge::graphStatus DoOpTiling();
 
