@@ -460,8 +460,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CalcOpTiling()
     const int64_t tileElements = rowFactor_ * dFactor_;
     const int64_t inputBytes = doubleBuffer * tileElements * b16Bytes * 2;
     const int64_t activationBytes = tileElements * b16Bytes;
-    const bool shareOrigin = batchRows_ == bs_ &&
-                             SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0);
+    const bool shareOrigin = batchRows_ == bs_ && SwigluDualAxisPolicy::ShareOrigin(hasWeight_, outputOrigin_ != 0);
     const int64_t outputDepth = (hasWeight_ || outputOrigin_ != 0) && !shareOrigin ? 1 : doubleBuffer;
     const int64_t y1Bytes = outputDepth * tileElements * fp8Bytes;
     const int64_t y2Bytes = outputDepth * tileElements * fp8Bytes;
@@ -488,7 +487,7 @@ void SwigluGroupQuantWithDualAxisTiling::SetTilingData()
     flags |= hasClampLimit_ != 0 ? MX_HAS_CLAMP : 0U;
     flags |= outputOrigin_ != 0 ? MX_OUTPUT_ORIGIN : 0U;
     if (batchRows_ == bs_) {
-        flags |= SwigluDualAxisPolicy::ShareOrigin(splitD_, hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
+        flags |= SwigluDualAxisPolicy::ShareOrigin(hasWeight_, outputOrigin_ != 0) ? MX_SHARE_ORIGIN : 0U;
         flags |= SwigluDualAxisPolicy::OwnWholeGroups(splitD_, hasWeight_, outputOrigin_ != 0, hasGroupIndex_, g_,
                                                       usedCoreNums_) ?
                      MX_OWN_WHOLE_GROUPS :
