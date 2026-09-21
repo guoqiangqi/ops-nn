@@ -33,8 +33,7 @@ bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& result)
 
 int64_t ScalePairCount(int64_t extent)
 {
-    return extent < 0 ? v2::kUnknownDim :
-                       extent / v2::kScalePairElements + (extent % v2::kScalePairElements != 0);
+    return extent < 0 ? v2::kUnknownDim : extent / v2::kScalePairElements + (extent % v2::kScalePairElements != 0);
 }
 
 void SetYShape(gert::Shape& shape, int64_t keep, int64_t h)
