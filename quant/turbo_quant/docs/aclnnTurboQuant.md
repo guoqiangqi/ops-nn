@@ -45,8 +45,6 @@ $$
 y_{i,k} = nibble_{i,2k} | (nibble_{i,2k+1} \ll 4)
 $$
 
-`y` 的逻辑索引宽度为 4bit。由于 ACLNN/CANN Tensor 没有 `UINT4` 数据类型，物理输出 dtype 为 `UINT8`，每个字节保存两个索引，低 nibble 在前。当前仅支持 `headDim=512`，因此输出 shape 为 `[numTokens, 256]`；`scale` 的 shape 为 `[numTokens]`、dtype 为 `FLOAT16`。
-
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用 `aclnnTurboQuantGetWorkspaceSize` 获取 workspace 大小和执行器，再调用 `aclnnTurboQuant` 执行计算。
 
 ## 函数原型
@@ -109,12 +107,7 @@ aclnnStatus aclnnTurboQuant(
 
 ## 约束说明
 
-- `latent` 仅支持 FLOAT32；FLOAT16 和 BFLOAT16 不支持。
-- `centroids` 固定为 FLOAT32、1D `[16]`，并且必须按升序排列；不会自动排序。
-- 当前仅支持 `headDim=512`，`numTokens` 不得超过 UINT32 Tiling 字段的最大值。
-- 输出 `y` 为物理 UINT8，而不是 UINT4；每个字节存储两个逻辑 4bit 索引。
 - 算子默认提供确定性计算。
-- 正常模型输入的 L2 norm 通常远小于 `65504`。算子不会裁剪超范围值；极端输入转换到 FLOAT16 后可能得到 `+INF`，此时读取侧无法仅凭 `scale` 还原原始幅值。
 
 ## 调用示例
 

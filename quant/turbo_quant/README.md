@@ -25,8 +25,6 @@ $$
 
 然后使用 `norm_i` 归一化，并根据相邻 codebook 中心点的中点选择最近的 4bit 索引。相邻两个维度的索引打包到一个字节中，低 nibble 保存偶数维索引，高 nibble 保存奇数维索引。
 
-`y` 的逻辑元素是 4bit 索引，但 ACLNN/CANN Tensor 没有可直接输出的 `UINT4` 数据类型，因此物理存储类型为 `UINT8`；`y` 的最后一维为 `headDim / 2`。`scale` 使用 `FLOAT16` 存储。
-
 ## 参数说明
 
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 | 维度(shape) |
@@ -38,11 +36,6 @@ $$
 
 ## 约束说明
 
-- `latent` 仅支持 FLOAT32；不支持 FLOAT16 和 BFLOAT16。
-- `centroids` 固定为 FLOAT32、1D `[16]` Tensor，不要求与 `latent` 使用相同 dtype。
-- 当前仅支持 `headDim = 512`，`numTokens` 不得超过 Tiling 数据使用的 UINT32 范围。
-- `centroids` 必须按升序排列，算子内部不会重新排序。
-- 正常模型输入的 L2 norm 通常远小于 FLOAT16 最大有限值 `65504`；但算子不对 `latent` 数值范围做校验或裁剪。极端输入可能使 `scale` 转换为 `+INF`，读取侧无法仅凭该 scale 还原原始幅值。
 - 算子默认提供确定性计算。
 
 ## 调用说明

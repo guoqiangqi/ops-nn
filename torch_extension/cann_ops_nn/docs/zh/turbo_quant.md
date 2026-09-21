@@ -25,8 +25,6 @@
 
 `turbo_quant` 将 MLA 的 KV latent 按 token 归一化后量化为 4bit codebook 索引，并返回每个 token 的 L2 norm。输入 `latent` 应已完成 signed Hadamard 旋转，但不能预先归一化。
 
-输出 `y` 的逻辑元素为 4bit 索引，低 nibble 在前；由于 Tensor 没有 `torch.uint4`，实际 dtype 为 `torch.uint8`，shape 为 `[numTokens, 256]`。输出 `scale` 的 dtype 为 `torch.float16`，shape 为 `[numTokens]`。
-
 ## 函数原型
 
 ```python
@@ -61,12 +59,8 @@ torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
 
 ## 约束说明
 
-- `latent` 仅支持 `torch.float32`；不支持 `torch.float16` 和 `torch.bfloat16`。
-- `centroids` 固定为 `torch.float32`、1D `[16]`，不要求与 `latent` dtype 对齐；调用方必须保证其按升序排列。
-- 当前仅支持 `headDim=512`，`numTokens` 不得超过 UINT32 Tiling 字段的最大值。
 - 输入和输出必须位于 NPU；不支持非连续 Tensor。
 - 算子默认提供确定性计算。
-- 正常模型输入的 L2 norm 通常远小于 `65504`。算子不对输入范围做裁剪，极端输入可能使 `scale` 转换为 `+INF`。
 
 ## 确定性说明
 
