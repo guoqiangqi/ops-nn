@@ -57,10 +57,12 @@ __global__ __aicore__ void augru_grad_ut_entry(GM_ADDR x, GM_ADDR weightInput, G
                                                GM_ADDR dwHidden, GM_ADDR dbInput, GM_ADDR dbHidden, GM_ADDR dx,
                                                GM_ADDR dhPrev, GM_ADDR dwAtt, GM_ADDR workspace, GM_ADDR tiling)
 {
-#ifndef __CCE_KT_TEST__
+#ifdef __CCE_KT_TEST__
+    auto tilingData = *reinterpret_cast<DynamicAUGRUGradTilingData*>(tiling);
+#else
     REGISTER_TILING_DEFAULT(DynamicAUGRUGradTilingData);
-#endif
     GET_TILING_DATA_WITH_STRUCT(DynamicAUGRUGradTilingData, tilingData, tiling);
+#endif
     NsDynamicAUGRUGrad::DynamicAUGRUGradKernel<T> op;
     REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.dgateMM, &tilingData.dgateMMParam, op.dwInputMM,
                       &tilingData.dwInputMMParam, op.dwHiddenMM, &tilingData.dwHiddenMMParam, op.dxMM,
@@ -149,7 +151,9 @@ static void InitTiling(uint8_t* tilingBuf, int64_t t, int64_t b, int64_t iSize, 
     int64_t hPad = (hSize + 15) / 16 * 16;
     int64_t threeHPad = GATE_NUM * hPad;
     // MM维度与host侧GetMatmulTilings一致（padded维）
-    InitTCubeTiling(&tiling->dgateMMParam, b, hPad, threeHPad);
+    InitTCubeTiling(&tiling->dgateMMParam, b, hPad, MM_RECURRENT_CHUNK);
+    tiling->dgateMMParam.Ka = threeHPad;
+    tiling->dgateMMParam.Kb = threeHPad;
     InitTCubeTiling(&tiling->dwInputMMParam, iSize, threeHPad, tb);
     InitTCubeTiling(&tiling->dwHiddenMMParam, hPad, threeHPad, tb);
     InitTCubeTiling(&tiling->dxMMParam, tb, iSize, threeHPad);
@@ -168,7 +172,7 @@ static void InitTiling(uint8_t* tilingBuf, int64_t t, int64_t b, int64_t iSize, 
     // bias归约：按FP32_ALIGN列切分
     tiling->singleCoreReduceN = 8;
     tiling->enableDbInline = enableDbInline;
-    tiling->enablePipeline = enablePipeline;
+    tiling->enablePipeline = enablePipeline && threeHPad == MM_RECURRENT_CHUNK;
 }
 
 // CPU golden：完整AUGRU反向BPTT
@@ -459,12 +463,15 @@ static void RunKernelCase(int64_t T, int64_t B, int64_t I, int64_t H, bool withS
         wsFloats += hPadT * threeHPadT + I * threeHPadT; // 权重padded副本(wHidden含尾行)
     }
     if (sizeof(DT) == 2) {
-        wsFloats += tb * I + I * threeHPadT + hPadT * threeHPadT + tb * I; // x/dwIn/dwHid/dx中转
+        wsFloats += tbPadT * I + I * threeHPadT + hPadT * threeHPadT + tb * I; // x/dwIn/dwHid/dx中转
     } else if (hPadT != H) {
         wsFloats += I * threeHPadT + hPadT * threeHPadT; // dw系列padded中转
     }
     if (dbInline) {
         wsFloats += 2 * static_cast<int64_t>(blockDim) * threeH; // dbPartialGi/Gh[blockDim,3H]
+    }
+    if (threeHPadT > MM_RECURRENT_CHUNK) {
+        wsFloats += 2 * B * hPadT;
     }
     size_t wsElems = wsFloats;
     uint8_t* wsBuf = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(wsElems * sizeof(float)));

@@ -25,6 +25,8 @@ constexpr int64_t DYNAMIC_AUGRU_GRAD_GATE_RZH = 1;
 
 // matmul M/N/K维最小对齐粒度：HPad/tbPad按此对齐（host与kernel两侧共用）
 constexpr int64_t MM_DIM_ALIGN = 16;
+// 3 * HPad is divisible by this length, so recurrent projections have no K tail.
+constexpr int64_t MM_RECURRENT_CHUNK = 3 * MM_DIM_ALIGN;
 
 // matmul K轴分块累加掩码：大K单次cube累加误差随K系统性增长（T=1隔离实测：
 // K=96≈fp32-BLAS底线，K=1024约1.5倍，K=8192约4.6倍），按mmChunkK分块多次

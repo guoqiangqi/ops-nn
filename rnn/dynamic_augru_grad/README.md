@@ -116,3 +116,29 @@ bash build.sh --run_example dynamic_augru_grad graph --soc=ascend950
 bash build.sh -u --ophost --soc=ascend950 --ops=dynamic_augru_grad
 bash build.sh -u --opkernel --soc=ascend950 --ops=dynamic_augru_grad
 ```
+
+## 三方精度回归
+
+`tests/assets/golden.py` 使用 FP64 CPU Golden 和关闭 TF32 的 FP32 Torch 参考。
+普通 Golden 调用按接口 dtype 输出，TTK Promote 模式保留 FP64 结果。
+FP16、FP32 均按实际输出 dtype 的 `cross_check / L0` 标准比较七个输出。
+
+在 TTK 仓库内，配置 GPU endpoint 并加载当前自定义算子包后执行：
+
+```bash
+python -m ttk kernel \
+  -i ${OPS_NN_ROOT}/rnn/dynamic_augru_grad/tests/st/arch35/ttk_kernel_dynamic_augru_grad_precision.csv \
+  --plugin ${OPS_NN_ROOT}/rnn/dynamic_augru_grad/tests/assets/golden.py \
+  -d false -b release --compare cross_check --provider torch \
+  --config xpu.conf.yaml --seed 20260921 --single-log \
+  --dump in,out,golden --dump-on-fail -o precision_result.csv
+```
+
+该 CSV 包含长隐藏维及非对齐长归约的四条回归用例。定位时保存输入 dump，
+修复前后通过 `manual_input_binaries` 回放同一输入；仅固定随机种子不能跨
+输入生成器版本保证输入一致。检查结果中的实际标准、阈值及逐输出指标。
+
+Kernel 在原有计算路径中融合 `1 - new * new`，对递推矩阵乘使用短 K 分块，
+并以 Kahan 合并递推及已启用分块的权重梯度部分和。递推分块保留完整 ND
+物理行距；补偿缓冲纳入 Host workspace 预算。分块会增加矩阵乘调用和搬运，
+性能比较应固定设备、预热和采样设置，单独记录精度修复的性能代价。

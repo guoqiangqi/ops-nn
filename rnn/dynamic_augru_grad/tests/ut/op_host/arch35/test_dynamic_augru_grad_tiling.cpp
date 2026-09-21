@@ -338,12 +338,14 @@ TEST_F(DynamicAUGRUGradTilingTest, tiling_db_inline_boundary)
     EXPECT_EQ(ret.tilingData.enableDbInline, 0);
 }
 
-// 单tile流水开关：fp32单tile开启，fp16暂不使能，多tile关闭
+// Only a single recurrent K block can overlap prefetch with the projection.
 TEST_F(DynamicAUGRUGradTilingTest, tiling_pipeline_switch)
 {
     AugruTilingResult ret;
-    RunTilingCase(8, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
+    RunTilingCase(8, 4, 16, 16, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
     EXPECT_EQ(ret.tilingData.enablePipeline, 1);
+    RunTilingCase(8, 4, 16, 32, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
+    EXPECT_EQ(ret.tilingData.enablePipeline, 0);
     RunTilingCase(8, 4, 16, 32, ge::DT_FLOAT16, true, "zrh", ge::GRAPH_SUCCESS, &ret);
     EXPECT_EQ(ret.tilingData.enablePipeline, 0);
     RunTilingCase(8, 4, 16, 4096, ge::DT_FLOAT, true, "zrh", ge::GRAPH_SUCCESS, &ret);
