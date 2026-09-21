@@ -29,29 +29,66 @@
 
 ## 参数说明
 
-|参数名|输入/输出/属性|描述|数据类型|数据格式|
-|-----|-----------|----|---------|------|
-|x|输入|表示被归一化的输入特征张量，即公式中的`x`。|FLOAT16、FLOAT32|ND|
-|y|输出|表示L2归一化结果张量，即公式中的`y`，shape和数据类型与`x`一致。|FLOAT16、FLOAT32|ND|
-|axis|可选属性|表示归一化轴列表，即公式中的`axis`，支持多轴联合归约与负索引折算，默认值为`{}`；省略或传入空列表时不做跨元素归约，逐元素计算。|LIST_INT|-|
-|eps|可选属性|表示平方和的下限，即公式中的`eps`，默认值为1e-4。|FLOAT|-|
+<table style="table-layout: fixed; width: 1005px"><colgroup>
+  <col style="width: 170px">
+  <col style="width: 170px">
+  <col style="width: 352px">
+  <col style="width: 213px">
+  <col style="width: 100px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出/属性</th>
+      <th>描述</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>x</td>
+      <td>输入</td>
+      <td>表示被归一化的输入特征张量，即公式中的`x`。</td>
+      <td>FLOAT16、FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>y</td>
+      <td>输出</td>
+      <td>表示L2归一化结果张量，即公式中的`y`，shape和数据类型与`x`一致。</td>
+      <td>FLOAT16、FLOAT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>axis</td>
+      <td>可选属性</td>
+      <td>表示归一化轴列表，即公式中的`axis`，支持多轴联合归约与负索引折算，默认值为`{}`；省略或传入空列表时不做跨元素归约，逐元素计算。</td>
+      <td>LIST_INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>eps</td>
+      <td>可选属性</td>
+      <td>表示平方和的下限，即公式中的`eps`，默认值为1e-4。</td>
+      <td>FLOAT</td>
+      <td>-</td>
+    </tr>
+  </tbody></table>
 
 ### 产品差异说明
 
-- <term>Ascend 950PR/Ascend 950DT</term>支持aclnn API和GE图模式调用，本仓库提供对应的Ascend 950实现。
-- 其他支持产品通过GE图模式调用，由CANN存量实现提供能力，不提供本算子新增的aclnn接口。
+- 各支持产品均通过GE图模式调用L2Normalize算子；<term>Ascend 950PR/Ascend 950DT</term>由本仓库提供Ascend 950实现，其他产品由CANN存量实现提供能力。
 
 ## 约束说明
 
 - `x`、`y`仅支持FLOAT16、FLOAT32（数据类型一致），数据格式仅支持ND，维度为1-8，`y.shape = x.shape`，不支持0维标量输入。
 - `axis`省略或为空列表时不归约，此时逐元素计算`y = x / sqrt(max(x * x, eps))`；非空时每个元素的取值范围为`[-rank(x), rank(x))`，支持负索引折算，折算到同一维的重复项按一个归约轴处理。
-- 支持空Tensor（某维为0时输出为同维空Tensor）、动态shape（-1维）与非连续Tensor。aclnn接口不支持某维长度大于1且stride为0的重叠输出view。
+- 支持空Tensor（某维为0时输出为同维空Tensor）、动态shape（某维为-1）、未知维度数（shape的dims含-2，由图编译阶段推导实际rank）与非连续Tensor。
+- 本算子为非原地实现，执行后输入`x`保持不变；调用方应保证`y`与`x`底层内存不重叠。
 - FLOAT16输入在算子内部提升为FLOAT32计算后回转FLOAT16输出。
-- 本算子默认确定性实现。
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                             | 说明                                                                                         |
-|---------|----------------------------------------------------|----------------------------------------------------------------------------------------------|
-| aclnn API | - | 通过[aclnnL2Normalize](docs/aclnnL2Normalize.md)接口调用L2Normalize算子。 |
-| GE图模式 | [test_geir_l2_normalize](examples/test_geir_l2_normalize.cpp) | 通过[公共算子IR](../../common/inc/op_graph/op_nn_proto_extend.h)构图方式调用L2Normalize算子。 |
+| 调用方式 | 调用样例 | 说明 | 支持产品 |
+|---------|----|------|---------|
+| GE图模式 | [test_geir_l2_normalize](examples/test_geir_l2_normalize.cpp) | 通过[公共算子IR](../../common/inc/op_graph/op_nn_proto_extend.h)构图方式调用L2Normalize算子。 | 全部支持产品 |
