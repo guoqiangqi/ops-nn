@@ -68,8 +68,24 @@ def assert_grouped_scale_equal(actual, expected, ends):
 @pytest.mark.parametrize(
     "weight_dtype", [None, torch.float16, torch.bfloat16, torch.float32]
 )
-@pytest.mark.parametrize("rows,h,ends", [(65, 96, [17, 33, 65])])
-def test_grouped_matches_small_operator_golden(dtype, weight_dtype, rows, h, ends):
+@pytest.mark.parametrize(
+    "rows,h,ends",
+    [
+        (65, 96, [17, 33, 65]),
+        (64, 32, [64]),
+        (64, 64, [64]),
+        (64, 96, [64]),
+        (64, 160, [64]),
+        (64, 224, [64]),
+        (33, 96, [1, 17, 33]),
+        (65, 288, [17, 33, 65]),
+        (65, 384, [17, 33, 65]),
+    ],
+)
+@pytest.mark.parametrize("dst_type", [291, 292])
+def test_grouped_matches_small_operator_golden(
+    dtype, weight_dtype, rows, h, ends, dst_type=292
+):
     generator = torch.Generator().manual_seed(20260920 + rows + h)
     x = (
         (torch.randn((rows, h * 2), generator=generator) * 3)
@@ -85,7 +101,7 @@ def test_grouped_matches_small_operator_golden(dtype, weight_dtype, rows, h, end
         x,
         weight=weight,
         group_index=group_index,
-        dst_type=292,
+        dst_type=dst_type,
         quant_mode=1,
         clamp_limit=7.0,
         output_origin=True,
@@ -97,14 +113,17 @@ def test_grouped_matches_small_operator_golden(dtype, weight_dtype, rows, h, end
     quant_input = actual[4]
     if weight is not None:
         quant_input = (actual[4].float() * weight.float().reshape(rows, 1)).to(x.dtype)
+    quant_dtype = torch.float8_e5m2 if dst_type == 291 else torch.float8_e4m3fn
     expected_y1, expected_scale1 = torch_npu.npu_dynamic_mx_quant(
-        quant_input, dst_type=torch.float8_e4m3fn, scale_alg=1
+        quant_input, dst_type=quant_dtype, scale_alg=1
     )
     expected_y2, expected_scale2 = torch_npu.npu_grouped_dynamic_mx_quant(
         quant_input,
-        group_index,
+        group_index.to(
+            torch.int32
+        ),  # Reference V2 API requires INT32; fused input remains INT64.
         round_mode="rint",
-        dst_type=torch.float8_e4m3fn,
+        dst_type=quant_dtype,
         blocksize=32,
         scale_alg=1,
     )
