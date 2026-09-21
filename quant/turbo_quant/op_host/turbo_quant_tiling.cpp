@@ -34,7 +34,8 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, centroidsDesc);
 
     if (latentDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "latent dtype must be float32; float16 and bfloat16 are unsupported, but got %d",
+        OP_LOGE(context->GetNodeName(),
+                "latent dtype must be float32; float16 and bfloat16 are unsupported, but got %d",
                 latentDesc->GetDataType());
         return ge::GRAPH_FAILED;
     }

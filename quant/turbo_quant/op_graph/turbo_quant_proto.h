@@ -26,8 +26,9 @@ namespace ge {
 * read side can reconstruct the original magnitude.
 
 * @par Inputs:
-- latent: A 2D tensor of type float32 with shape [numTokens, headDim]. Float16 and bfloat16 inputs are not supported. The rotation into the quantization
-*   basis (signed Hadamard) is expected to have been applied already; the tensor must NOT be normalized.
+- latent: A 2D tensor of type float32 with shape [numTokens, headDim]. Float16 and bfloat16 inputs are not
+*   supported. The rotation into the quantization basis (signed Hadamard) is expected to have been applied already;
+*   the tensor must NOT be normalized.
 *   Only headDim = 512 is supported.
 - centroids: A tensor of type float32 holding exactly 16 elements, sorted in ascending order.
 

@@ -29,8 +29,7 @@ constexpr int64_t TQ_N_CENT = 16;
 constexpr int64_t TQ_ELEMENTS_PER_BYTE = 2;
 // UB buffers are aligned to this size for efficient vector access.
 constexpr int64_t TQ_SLOT_ALIGN = 64;
-// Only the MLA kv_lora_rank used in production is enabled for now. The whole implementation is
-// written against headDim, so widening this list is a validation exercise, not a rewrite.
+// The current production path uses the MLA kv_lora_rank of 512.
 constexpr int64_t TQ_SUPPORTED_HEAD_DIM = 512;
 
 // The codebook scan is a chain of narrow vector instructions whose fixed issue cost dominates, so the

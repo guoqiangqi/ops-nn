@@ -145,10 +145,6 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
 
-    LOG_PRINT("tensor handles: latent=%p centroids=%p y=%p scale=%p, device buffers: latent=%p centroids=%p y=%p scale=%p\n",
-              static_cast<void*>(latent), static_cast<void*>(centroids), static_cast<void*>(y),
-              static_cast<void*>(scale), latentDeviceAddr, centroidsDeviceAddr, yDeviceAddr, scaleDeviceAddr);
-
     // 调用aclnnTurboQuant第一段接口
     ret = aclnnTurboQuantGetWorkspaceSize(latent, centroids, y, scale, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTurboQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
@@ -169,7 +165,8 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧；
+    //    需要根据具体API的接口定义修改
     PrintOutResult(yShape, &yDeviceAddr);
 
     // 6. 释放aclTensor，需要根据具体API的接口定义修改

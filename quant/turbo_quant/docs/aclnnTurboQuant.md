@@ -107,7 +107,8 @@ aclnnStatus aclnnTurboQuant(
 
 ## 约束说明
 
-- 算子默认提供确定性计算。
+- 确定性计算：
+  - aclnnTurboQuant默认确定性实现。
 
 ## 调用示例
 

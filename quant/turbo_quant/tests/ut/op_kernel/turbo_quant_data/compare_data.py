@@ -52,6 +52,10 @@ def main():
     exp_norm = exp_scale.reshape(-1)
     FP16_MAX = np.float16(65504.0)
 
+    if got_norm.size != exp_norm.size:
+        print(f"[FAILED] scale size mismatch: got {got_norm.size}, expected {exp_norm.size}")
+        sys.exit(1)
+
     bad = []
     for i, (g, e) in enumerate(zip(got_norm, exp_norm)):
         if np.isfinite(e):
