@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -599,7 +600,32 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::SetTilingData()
     basicTiling.innerBatch = 1;
     tilingData_->batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
     tilingData_->batchX3 = static_cast<uint32_t>(matmulInfoPtr_->batchY3);
+    PrintTilingDataJson();
     return ge::GRAPH_SUCCESS;
+}
+
+// 以 JSON 格式打印 WqbmmV2AswTilingData 全部字段，便于 tiling 结果核对
+void WeightQuantBatchMatmulV2TilingAswCmct::PrintTilingDataJson() const
+{
+    const auto& basicTiling = tilingData_->matMulTilingData;
+    std::ostringstream oss;
+    oss << "{\"matMulTilingData\":{" << "\"usedCoreNum\":" << basicTiling.usedCoreNum << ",\"m\":" << basicTiling.m
+        << ",\"n\":" << basicTiling.n << ",\"k\":" << basicTiling.k << ",\"mL1\":" << basicTiling.mL1
+        << ",\"nL1\":" << basicTiling.nL1 << ",\"kL1\":" << basicTiling.kL1 << ",\"baseM\":" << basicTiling.baseM
+        << ",\"baseN\":" << basicTiling.baseN << ",\"baseK\":" << basicTiling.baseK
+        << ",\"skSingleCoreK\":" << basicTiling.skSingleCoreK << ",\"mTailCnt\":" << basicTiling.mTailCnt
+        << ",\"nTailCnt\":" << basicTiling.nTailCnt << ",\"mBaseTailSplitCnt\":" << basicTiling.mBaseTailSplitCnt
+        << ",\"nBaseTailSplitCnt\":" << basicTiling.nBaseTailSplitCnt << ",\"mTailMain\":" << basicTiling.mTailMain
+        << ",\"nTailMain\":" << basicTiling.nTailMain
+        << ",\"shiftValue\":" << static_cast<uint32_t>(basicTiling.shiftValue)
+        << ",\"l1BufferNum\":" << static_cast<uint32_t>(basicTiling.l1BufferNum)
+        << ",\"l0cDB\":" << static_cast<uint32_t>(basicTiling.l0cDB)
+        << ",\"ubDB\":" << static_cast<uint32_t>(basicTiling.ubDB)
+        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(basicTiling.l2CacheDisable)
+        << ",\"sliceM\":" << basicTiling.sliceM << ",\"srcNdStride\":" << basicTiling.srcNdStride
+        << ",\"innerBatch\":" << basicTiling.innerBatch << "}"
+        << ",\"batchDimAll\":" << tilingData_->batchDimAll << ",\"batchX3\":" << tilingData_->batchX3 << "}";
+    OP_LOGI(opName_, "WqbmmV2AswTilingData: %s", oss.str().c_str());
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::DoLibApiTiling()
