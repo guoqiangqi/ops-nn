@@ -486,7 +486,7 @@ __aicore__ inline void InitL0Tque(Intf* self)
     self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
 }
 
-// UB→L1B 场景须严格保持主线 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧分配），
+// UB→L1B 场景须严格保持原始 InitBuffer 调用顺序（b1UbPing/Pong 先于 AIC 侧分配），
 // 否则 AIV/AIC 两侧 B1 地址错位引发精度问题
 template <class Intf>
 __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32_t aMatrixByteSize,
