@@ -173,11 +173,11 @@ template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    IdxT coreOffset, IdxT batchNum, uint32_t rank, uint32_t axis, uint32_t axisOne)
+    IdxT coreOffset, IdxT batchEnd, uint32_t rank, uint32_t axis, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
-    UDivT batchEnd = static_cast<UDivT>(batchNum);
-    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < batchEnd; out += blockDim.x) {
+    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < static_cast<UDivT>(batchEnd);
+         out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
         for (uint32_t k = 0; k + 1 < rank; k++) {
@@ -202,11 +202,11 @@ template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainAxisZero(
     __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    IdxT coreOffset, IdxT batchNum, uint32_t rank, uint32_t axisOne)
+    IdxT coreOffset, IdxT batchEnd, uint32_t rank, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
-    UDivT batchEnd = static_cast<UDivT>(batchNum);
-    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < batchEnd; out += blockDim.x) {
+    for (UDivT out = static_cast<UDivT>(coreOffset) + threadIdx.x; out < static_cast<UDivT>(batchEnd);
+         out += blockDim.x) {
         UDivT rem = out;
         UDivT srcOffset = 0;
         if (rank == 1) {
@@ -236,26 +236,26 @@ template <typename T, typename IdxT>
 __aicore__ inline void RepeatInterleaveLaunchCopyMain(
     uint32_t axisOne, uint32_t threads, __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm,
     __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift,
-    __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset, IdxT batchNum, uint32_t rank, uint32_t axis)
+    __ubuf__ SimtUDivT<IdxT>* xStrides, IdxT coreOffset, IdxT batchEnd, uint32_t rank, uint32_t axis)
 {
     if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
         if (axis == 0) {
             asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchNum,
+                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchEnd,
                 rank, axisOne);
         } else {
             asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchNum,
+                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchEnd,
                 rank, axis, axisOne);
         }
     } else {
         if (axis == 0) {
             asc_vf_call<RepeatInterleaveSimtCopyMainAxisZero<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchNum,
+                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchEnd,
                 rank, axisOne);
         } else {
             asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchNum,
+                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, batchEnd,
                 rank, axis, axisOne);
         }
     }

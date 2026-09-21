@@ -555,8 +555,8 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   dim=0。曾用单函数 `kAxisZero` 模板参数 + `if constexpr` 内联分支，因与通用版耦合过紧
   重构为独立函数；启动入口扁平 4 路实例选择（axisZero 2 × bound 2），
   实例数 8/dtype（× IdxT 2）；
-- **coreOffset 烘焙进循环起点**（gather 模式）：`for (out = coreOffset + tid; out < batchNum;
+- **coreOffset 烘焙进循环起点**（gather 模式）：`for (out = coreOffset + tid; out < batchEnd;
   out += blockDim)`——全局编号直用于坐标分解与写出，免每元素一次 `outBase + local` 加法；
-  y 基址不再烘焙核偏移（Init 简化），batchNum = outBase + coreOutNum 启动时算好；
+  y 基址不再烘焙核偏移（Init 简化），batchEnd = outBase + coreOutNum 启动时算好；
 - 验证：语义不变（覆盖集与地址计算等价），rowmap_sim 12108 回归全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做。
