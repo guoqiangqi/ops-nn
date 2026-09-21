@@ -1105,6 +1105,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
     kernelSplitMode_ = tunerTiling->kernelSplitMode;
+    usrSpaceSize = tunerTiling->usrSpaceSize;
     tilingRunInfo_.enableC04Flag = tunerTiling->enableC04Flag;
     tilingRunInfo_.enableFullLoadTiling = tunerTiling->enableFullLoadTiling;
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;
@@ -1170,8 +1171,13 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    // 框架预留16M
+// 框架预留16M
     workspaces[0] = static_cast<size_t>(WORKSIZE);
+
+    if (isGetTilingFromRepo) {
+        workspaces[0] = usrSpaceSize;
+        return ge::GRAPH_SUCCESS;
+    }
     // 前置transpose暂时与 kernel拆分、splitK 互斥
     if (tilingRunInfo_.enableVecTransFlag) {
         uint64_t usrSpaceSizeForVecTrans = static_cast<uint64_t>(runInfo_.dedy_cout) * runInfo_.kernel_d *
