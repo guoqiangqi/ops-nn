@@ -40,6 +40,10 @@ const int64_t DEFAULT_REDUCE_N_LIMIT = 128;
 const int64_t DEFAULT_COPY_FACTOR_FP32 = 4;
 const int64_t DEFAULT_COPY_FACTOR_FP16 = 6;
 const int64_t DEFAULT_ELEMENTS_PER_PART = 4096;
+//  dgateMM 归一化阈值：K 可按 32 元素整除时 tiling 库允许 K 组驻留调度；否则驻留深度超过
+//  流式调度深度时归一化为流式（depthA1/depthB1），避免 A-tile 超 AIC L1 窗口
+const int64_t DGATE_MM_K_RESIDENT_ALIGN = 32;
+const int64_t DGATE_MM_STREAMING_DEPTH = 2;
 
 const int64_t INPUT_X = 0, INPUT_WI = 1, INPUT_WH = 2, INPUT_H0 = 3;
 const int64_t INPUT_H = 4, INPUT_R = 5, INPUT_Z = 6, INPUT_N = 7, INPUT_HN = 8, INPUT_DY = 9, INPUT_DH = 10,
@@ -349,10 +353,11 @@ void GruGradTiling::GetDgateMMTiling(matmul_tiling::DataType mmDataType)
     //  Ascend950 下 dgateMM 为"小 M × 巨大 K"形态，KSteps 为合数时 tiling 库走 K 组驻留调度
     //  （stepKa>1），A-tile 超 AIC L1 窗口 → MTE2 越界。仅当 depthA1>2 且 K 非 32 整除时
     //  归一化为流式调度（depthA1/depthB1=2）。正常 K 驻留配置（K 可被 32 整除）不受影响。
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_) && tilingData_.dgateMMParam.depthA1 > 2 &&
-        (tilingData_.dgateMMParam.Ka % 32) != 0) {
-        tilingData_.dgateMMParam.depthA1 = 2;
-        tilingData_.dgateMMParam.depthB1 = 2;
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_) &&
+        tilingData_.dgateMMParam.depthA1 > DGATE_MM_STREAMING_DEPTH &&
+        (tilingData_.dgateMMParam.Ka % DGATE_MM_K_RESIDENT_ALIGN) != 0) {
+        tilingData_.dgateMMParam.depthA1 = DGATE_MM_STREAMING_DEPTH;
+        tilingData_.dgateMMParam.depthB1 = DGATE_MM_STREAMING_DEPTH;
     }
 }
 
