@@ -156,7 +156,8 @@ ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
     bool isSortDetermDtype = (reduction_ == REDUCTION_ADD &&
                               SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end()) ||
                              (reduction_ == REDUCTION_NONE &&
-                              (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                              (dtype_ == ge::DT_FLOAT || dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16 ||
+                               dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
                                dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
     if (context_->GetDeterministic() && isSortDetermDtype) {
         isSortDeterministic_ = 1;
@@ -164,12 +165,10 @@ ge::graphStatus ScatterElementsTiling::GetShapeAttrsInfo()
 
     indicesTotalNum_ = allAxis_;
     int64_t maxElem = std::max(dataAxis_, updatesAxis_);
-    keySize_ = (maxElem <= MAX_INT16_NUM)    ? KEY_SIZE_INT16 :
-               (maxElem <= MAX_UINT32_COUNT) ? KEY_SIZE_UINT32 :
-                                               KEY_SIZE_INT64;
-    keyDtype_ = (keySize_ == KEY_SIZE_INT16)  ? ge::DT_INT16 :
-                (keySize_ == KEY_SIZE_UINT32) ? ge::DT_UINT32 :
-                                                ge::DT_INT64;
+    keySize_ = (maxElem <= MAX_INT16_NUM) ? KEY_SIZE_INT16 :
+               (maxElem <= MAX_UINT32_COUNT) ? KEY_SIZE_UINT32 : KEY_SIZE_INT64;
+    keyDtype_ = (keySize_ == KEY_SIZE_INT16) ? ge::DT_INT16 :
+                (keySize_ == KEY_SIZE_UINT32) ? ge::DT_UINT32 : ge::DT_INT64;
     countMode_ = SortLib::IsInt32Safe(indicesTotalNum_) ? COUNT_MODE_INT32 : COUNT_MODE_INT64;
     permSize_ = (countMode_ == COUNT_MODE_INT32) ? PERM_SIZE_INT32 : PERM_SIZE_INT64;
     return ge::GRAPH_SUCCESS;
@@ -467,7 +466,8 @@ bool ScatterElementsTiling::IsSortTemplateAdmitted(int64_t aAxisCoreNum) const
 {
     bool sortDtypeOk = SCAT_ELE_SORT_DETERM_DTYPE.find(dtype_) != SCAT_ELE_SORT_DETERM_DTYPE.end() ||
                        (reduction_ == REDUCTION_NONE &&
-                        (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                        (dtype_ == ge::DT_FLOAT || dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16 ||
+                         dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
                          dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
     if (!sortDtypeOk || !IsScatterAxisDominant()) {
         return false;
@@ -557,10 +557,10 @@ ge::graphStatus ScatterElementsTiling::DoOpTiling()
 
     if (isSortDeterministic_ && IsSortTemplateAdmitted(indicesUsedCoreNum_)) {
         isSortDeterm_ = true;
-        sortR_ = SortLib::SortTilingCompute(indicesTotalNum_, totalCoreNum_,
-                                            static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
-                                            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_),
-                                            countMode_ == COUNT_MODE_INT32, keyDtype_);
+        sortR_ = SortLib::SortTilingCompute(
+            indicesTotalNum_, totalCoreNum_, static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
+            static_cast<uint32_t>(keySize_), static_cast<uint32_t>(permSize_), countMode_ == COUNT_MODE_INT32,
+            keyDtype_);
         if (sortR_.errCode != SortLib::SORT_TILING_OK) {
             isSortDeterm_ = false;
             sortR_ = SortLib::SortTilingResult{};
