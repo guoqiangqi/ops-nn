@@ -44,7 +44,8 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 }
 
 RuntimeTilingResult RunRuntimeTiling(int64_t time, int64_t batch, int64_t input, int64_t hidden,
-                                   uint32_t cubeCores = 32, ge::DataType stateType = ge::DT_FLOAT)
+                                   uint32_t cubeCores = 32, ge::DataType stateType = ge::DT_FLOAT,
+                                   uint32_t sequenceMode = 1)
 {
     auto xShape = MakeShape({time, batch, input});
     auto weightInputShape = MakeShape({input, 3 * hidden});
@@ -52,7 +53,7 @@ RuntimeTilingResult RunRuntimeTiling(int64_t time, int64_t batch, int64_t input,
     auto weightAttentionShape = MakeShape({time, batch});
     auto biasInputShape = MakeShape({3 * hidden});
     auto biasHiddenShape = MakeShape({3 * hidden});
-    auto sequenceLengthShape = MakeShape({batch});
+    auto sequenceLengthShape = sequenceMode == 2 ? MakeShape({time, batch, hidden}) : MakeShape({batch});
     auto initHShape = MakeShape({1, batch, hidden});
     std::vector<gert::StorageShape> outputShapes(7, MakeShape({time, batch, hidden}));
     std::vector<gert::StorageShape*> outputShapePointers;
@@ -98,7 +99,8 @@ RuntimeTilingResult RunRuntimeTiling(int64_t time, int64_t batch, int64_t input,
                       .NodeIoNum(8, 7)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&xShape, &weightInputShape, &weightHiddenShape, &weightAttentionShape,
-                                    &biasInputShape, &biasHiddenShape, &sequenceLengthShape, &initHShape})
+                                    &biasInputShape, &biasHiddenShape,
+                                    sequenceMode == 0 ? nullptr : &sequenceLengthShape, &initHShape})
                       .OutputShapes(outputShapePointers)
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
@@ -108,7 +110,8 @@ RuntimeTilingResult RunRuntimeTiling(int64_t time, int64_t batch, int64_t input,
                       .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, stateType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(5, stateType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, sequenceMode == 2 ? ge::DT_FLOAT16 : ge::DT_INT32,
+                                   ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(7, stateType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, stateType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, stateType, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -189,12 +192,12 @@ TEST(DynamicAUGRUTiling, scales_regbase_parallelism_at_runtime_batch_boundaries)
     ASSERT_EQ(longSequence.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(smallBatch.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(largeBatch.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(shortSequence.blocks, 28U);
-    EXPECT_EQ(longSequence.blocks, 28U);
-    EXPECT_EQ(smallBatch.blocks, 4U);
-    EXPECT_EQ(largeBatch.blocks, 28U);
+    EXPECT_EQ(shortSequence.blocks, 16U);
+    EXPECT_EQ(longSequence.blocks, 16U);
+    EXPECT_EQ(smallBatch.blocks, 15U);
+    EXPECT_EQ(largeBatch.blocks, 32U);
     ASSERT_EQ(wideRecurrent.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(wideRecurrent.blocks, 28U);
+    EXPECT_EQ(wideRecurrent.blocks, 32U);
 }
 
 TEST(DynamicAUGRUTiling, bounds_regbase_launch_for_all_shapes)
@@ -207,7 +210,7 @@ TEST(DynamicAUGRUTiling, bounds_regbase_launch_for_all_shapes)
     ASSERT_EQ(wideShape.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(limitedHardware.blocks, 6U);
     EXPECT_EQ(tinyState.blocks, 1U);
-    EXPECT_EQ(wideShape.blocks, 28U);
+    EXPECT_EQ(wideShape.blocks, 32U);
 }
 
 TEST(DynamicAUGRUTiling, dtype_profiles_share_algorithm_keys)
@@ -217,7 +220,27 @@ TEST(DynamicAUGRUTiling, dtype_profiles_share_algorithm_keys)
         const auto wideShape = RunRuntimeTiling(5, 1, 5, 769, 32, dtype);
         ASSERT_EQ(fast.status, ge::GRAPH_SUCCESS);
         ASSERT_EQ(wideShape.status, ge::GRAPH_SUCCESS);
-        EXPECT_EQ(fast.key, 1001U);
-        EXPECT_EQ(wideShape.key, 1001U);
+        EXPECT_EQ(fast.key, 1U);
+        EXPECT_EQ(wideShape.key, 1U);
+    }
+}
+
+TEST(DynamicAUGRUTiling, does_not_launch_empty_batch_tasks)
+{
+    const auto oneBatch = RunRuntimeTiling(2, 1, 33, 8192);
+    const auto fewBatches = RunRuntimeTiling(2, 5, 33, 1024);
+    ASSERT_EQ(oneBatch.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(fewBatches.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(oneBatch.blocks, 1U);
+    EXPECT_EQ(fewBatches.blocks, 2U);
+    EXPECT_EQ(RunRuntimeTiling(2, 128, 33, 128, 0).status, ge::GRAPH_FAILED);
+}
+
+TEST(DynamicAUGRUTiling, selects_all_sequence_templates)
+{
+    for (uint32_t mode : {0U, 1U, 2U}) {
+        const auto result = RunRuntimeTiling(3, 2, 5, 7, 32, ge::DT_FLOAT, mode);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.key, mode);
     }
 }

@@ -14,6 +14,7 @@
 #include "dynamic_augru_base.h"
 
 namespace DynamicAUGRU {
-using DynamicAUGRUFP32Output = DynamicAUGRUBase<float>;
+template <uint32_t SequenceMode>
+using DynamicAUGRUFP32Output = DynamicAUGRUBase<float, SequenceMode>;
 }  // namespace DynamicAUGRU
 #endif  // OPS_RNN_DYNAMIC_AUGRU_OP_KERNEL_ARCH35_DYNAMIC_AUGRU_FP32_OUTPUT_H_

@@ -18,6 +18,7 @@
 #include <limits>
 #include <string>
 #include "dynamic_augru_tiling_arch35.h"
+#include "../../op_kernel/arch35/dynamic_augru_tiling_key.h"
 #include "op_common/log/log.h"
 #include "tiling/tiling_api.h"
 
@@ -25,6 +26,7 @@
 #define OPS_CHECK_NULL_WITH_CONTEXT(context, pointer) \
   do {                                                 \
     if ((pointer) == nullptr) {                        \
+      OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Required pointer %s is null.", #pointer); \
       return ge::GRAPH_FAILED;                         \
     }                                                  \
   } while (0)
@@ -59,7 +61,16 @@ constexpr size_t kOutputY = 0;
 constexpr size_t kOutputNum = 7;
 constexpr uint64_t kWorkspaceAlignment = 512;
 constexpr uint64_t kSystemWorkspaceSize = 32UL * 1024UL * 1024UL;
-constexpr uint64_t kTilingKeyBase = 1000;
+constexpr uint64_t kProjectionBufferCount = 3;
+constexpr uint64_t kFp32BufferCount = 10;
+constexpr uint64_t kStateBufferCount = 2;
+constexpr uint64_t kHalfBufferCount = 2;
+constexpr uint64_t kUbBudgetNumerator = 3;
+constexpr uint64_t kUbBudgetDenominator = 4;
+constexpr uint32_t kVectorScratchBytes = 16U * 1024U;
+constexpr uint64_t kMinParallelStateElements = 4096;
+constexpr uint64_t kTargetStateElementsPerCore = 1024;
+constexpr uint32_t kTargetBatchRowsPerCore = 4;
 
 uint64_t AlignUp(uint64_t value, uint64_t alignment) {
   return alignment == 0 ? value : (value + alignment - 1) / alignment * alignment;
@@ -110,7 +121,10 @@ ge::graphStatus CheckAttributes(gert::TilingContext *context, DynamicAUGRUGateOr
   const char *invalidAttribute = InvalidDynamicAUGRUAttribute(values);
   OP_TILING_CHECK(invalidAttribute != nullptr,
                   VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                      "Unsupported DynamicAUGRU attribute for arch35: %s.", invalidAttribute),
+                      "Unsupported DynamicAUGRU attribute for arch35: %s. Supported values: "
+                      "direction=UNIDIRECTIONAL, cell_depth=1, keep_prob=1, cell_clip=-1, num_proj=0, "
+                      "time_major=true, activation=tanh, gate_order=zrh/rzh, reset_after=true, is_training=true/false.",
+                      invalidAttribute),
                   return ge::GRAPH_FAILED);
   gateOrder = values.gateOrder == "zrh" ? DynamicAUGRUGateOrder::ZRH : DynamicAUGRUGateOrder::RZH;
   return ge::GRAPH_SUCCESS;
@@ -128,6 +142,8 @@ ge::graphStatus ConfigureMatmul(gert::TilingContext *context, DynamicAUGRUTiling
                    matmul_tiling::DataType::DT_FLOAT16);
   inputMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                    matmul_tiling::DataType::DT_FLOAT);
+  // The outer kernel partitions batch rows. Each task owns one Cube and
+  // generates a local Matmul tile; SetDim(1) is not the kernel launch count.
   inputMM.SetDim(1);
   inputMM.SetOrgShape(inputRows, 3 * hiddenSize, inputSize);
   inputMM.SetShape(inputRows, 3 * hiddenSize, inputSize);
@@ -172,10 +188,16 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   const gert::StorageShape *wiStorage = context->GetInputShape(kWeightInput);
   const gert::StorageShape *whStorage = context->GetInputShape(kWeightHidden);
   const gert::StorageShape *attStorage = context->GetInputShape(kWeightAttention);
+  OPS_CHECK_NULL_WITH_CONTEXT(context, xStorage);
+  OPS_CHECK_NULL_WITH_CONTEXT(context, wiStorage);
+  OPS_CHECK_NULL_WITH_CONTEXT(context, whStorage);
+  OPS_CHECK_NULL_WITH_CONTEXT(context, attStorage);
   OP_TILING_CHECK(!CheckShape(xStorage, 3) || !CheckShape(wiStorage, 2) ||
                       !CheckShape(whStorage, 2) || !CheckShape(attStorage, 2),
                   VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                      "x/weight_input/weight_hidden/weight_att ranks must be 3/2/2/2."),
+                      "x/weight_input/weight_hidden/weight_att ranks must be 3/2/2/2; got %zu/%zu/%zu/%zu.",
+                      xStorage->GetStorageShape().GetDimNum(), wiStorage->GetStorageShape().GetDimNum(),
+                      whStorage->GetStorageShape().GetDimNum(), attStorage->GetStorageShape().GetDimNum()),
                   return ge::GRAPH_FAILED);
 
   const gert::Shape &x = xStorage->GetStorageShape();
@@ -188,13 +210,18 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   const int64_t hiddenSize = wh.GetDim(0);
   OP_TILING_CHECK(time <= 0 || batch <= 0 || inputSize <= 0 || hiddenSize <= 0,
                   VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                      "Runtime T/B/I/H must all be positive."),
+                      "Runtime T/B/I/H must all be positive; got T=%ld B=%ld I=%ld H=%ld.",
+                      time, batch, inputSize, hiddenSize),
                   return ge::GRAPH_FAILED);
   OP_TILING_CHECK(IsKnownAndDifferent(wi.GetDim(0), inputSize) || wi.GetDim(1) != 3 * hiddenSize ||
                       wh.GetDim(1) != 3 * hiddenSize || IsKnownAndDifferent(att.GetDim(0), time) ||
                       IsKnownAndDifferent(att.GetDim(1), batch),
                   VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                      "DynamicAUGRU input shapes are inconsistent."),
+                      "Input shape mismatch: x=[%ld,%ld,%ld], weight_input=[%ld,%ld] (expected [%ld,%ld]), "
+                      "weight_hidden=[%ld,%ld] (expected [%ld,%ld]), weight_att=[%ld,%ld] (expected [%ld,%ld]).",
+                      time, batch, inputSize, wi.GetDim(0), wi.GetDim(1), inputSize, 3 * hiddenSize,
+                      wh.GetDim(0), wh.GetDim(1), hiddenSize, 3 * hiddenSize,
+                      att.GetDim(0), att.GetDim(1), time, batch),
                   return ge::GRAPH_FAILED);
 
   const auto *xDesc = context->GetInputDesc(kX);
@@ -321,7 +348,7 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   // Three aligned hidden-projection buffers: partial, sum, and Kahan residual.
   uint64_t hiddenProjectionWorkspaceBytes = 0;
   OP_TILING_CHECK(hiddenProjectionBytes > std::numeric_limits<uint64_t>::max() - (kWorkspaceAlignment - 1) ||
-                      !CheckedMul(AlignUp(hiddenProjectionBytes, kWorkspaceAlignment), 3,
+                      !CheckedMul(AlignUp(hiddenProjectionBytes, kWorkspaceAlignment), kProjectionBufferCount,
                                   hiddenProjectionWorkspaceBytes) ||
                       hiddenProjectionOffset > std::numeric_limits<uint64_t>::max() - hiddenProjectionWorkspaceBytes,
                   VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Hidden projection workspace overflow."),
@@ -332,17 +359,25 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   const uint64_t userWorkspaceSize = AlignUp(weightHiddenFp32Offset + hiddenWeightBytes + biasHiddenBytes,
                                               kWorkspaceAlignment);
 
-  // Regbase recurrent projections parallelize independent batch rows.
-  // Large batches need the wider launch even for short sequences; retain
-  // the smaller launch for small states and batch intervals.
-  const uint32_t coreLimit = batch >= 128 ? 28U : 4U;
-  const uint32_t availableCores = std::min(coreLimit, std::min(compileInfo->aicCoreNum, compileInfo->aivCoreNum));
-  const uint32_t usedCores = stateElements >= 4096 && batch >= 4 ? availableCores : 1U;
+  const uint32_t availableCores = std::min(compileInfo->aicCoreNum, compileInfo->aivCoreNum);
+  OP_TILING_CHECK(availableCores == 0,
+                  VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
+                      "No paired Cube/Vector cores: AIC=%u AIV=%u.",
+                      compileInfo->aicCoreNum, compileInfo->aivCoreNum),
+                  return ge::GRAPH_FAILED);
+  // Keep tiny states on one task to amortize launch/synchronization overhead.
+  // Otherwise scale with independent batch rows and state work, bounded by
+  // the actual platform resources. Time steps cannot be split across tasks.
+  const uint64_t batchTasks = (batch + kTargetBatchRowsPerCore - 1) / kTargetBatchRowsPerCore;
+  const uint64_t stateTasks = std::max<uint64_t>(1, stateElements / kTargetStateElementsPerCore);
+  const uint32_t usedCores = stateElements < kMinParallelStateElements ? 1U :
+      static_cast<uint32_t>(std::min<uint64_t>(availableCores, std::min(batchTasks, stateTasks)));
 
   const uint64_t fp32VectorElements = std::max<uint64_t>(1, compileInfo->vectorLength / sizeof(float));
   const uint64_t stateBytes = stateType == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
-  const uint64_t bytesPerElement = 10 * sizeof(float) + 2 * stateBytes + 2 * sizeof(uint16_t);
-  uint64_t tileHidden = (compileInfo->ubSize * 3 / 4) / bytesPerElement;
+  const uint64_t bytesPerElement = kFp32BufferCount * sizeof(float) + kStateBufferCount * stateBytes +
+                                   kHalfBufferCount * sizeof(uint16_t);
+  uint64_t tileHidden = (compileInfo->ubSize * kUbBudgetNumerator / kUbBudgetDenominator) / bytesPerElement;
   tileHidden = std::max<uint64_t>(fp32VectorElements, tileHidden / fp32VectorElements * fp32VectorElements);
   tileHidden = std::min<uint64_t>(tileHidden,
                                   AlignUp(static_cast<uint64_t>(hiddenSize), fp32VectorElements));
@@ -389,14 +424,14 @@ ge::graphStatus Tiling4DynamicAUGRUArch35(gert::TilingContext *context,
   workspaceSizes[0] = kSystemWorkspaceSize + userWorkspaceSize;
   context->SetBlockDim(usedCores);
   // Cube's vector buffers use tileHidden * bytesPerElement bytes. Reserving
-  // the entire UB would leave no shared space for the fused SIMT pointwise VF.
-  context->SetLocalMemorySize(static_cast<uint32_t>(tileHidden * bytesPerElement + 16384U));
-  context->SetTilingKey(kTilingKeyBase + static_cast<uint32_t>(sequenceMode));
+  // the entire UB would leave no shared space for the regbase pointwise VF.
+  context->SetLocalMemorySize(static_cast<uint32_t>(tileHidden * bytesPerElement + kVectorScratchBytes));
+  ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(sequenceMode));
 
   OP_LOGI(context->GetNodeName(),
-          "DynamicAUGRU arch35 tiling: T=%ld B=%ld I=%ld H=%ld seqMode=%u tileH=%lu workspace=%lu.",
+          "DynamicAUGRU arch35 tiling: T=%ld B=%ld I=%ld H=%ld seqMode=%u tileH=%lu workspace=%lu cores=%u/%u.",
           time, batch, inputSize, hiddenSize, static_cast<uint32_t>(sequenceMode), tileHidden,
-          userWorkspaceSize);
+          userWorkspaceSize, usedCores, availableCores);
   return ge::GRAPH_SUCCESS;
 }
 

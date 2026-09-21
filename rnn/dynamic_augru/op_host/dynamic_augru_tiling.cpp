@@ -14,6 +14,7 @@
  */
 
 #include "dynamic_augru_tiling.h"
+#include "op_common/log/log.h"
 #include "arch35/dynamic_augru_tiling_arch35.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -59,10 +60,12 @@ ge::graphStatus TilingPrepare4DynamicAUGRU(gert::TilingParseContext *context) {
   }
   auto compileInfo = context->GetCompiledInfo<DynamicAUGRUCompileInfo>();
   if (compileInfo == nullptr) {
+    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "DynamicAUGRU compile info is null during platform parsing.");
     return ge::GRAPH_FAILED;
   }
   auto platformInfo = context->GetPlatformInfo();
   if (platformInfo == nullptr) {
+    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "DynamicAUGRU platform info is null.");
     return ge::GRAPH_FAILED;
   }
   auto platform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -76,6 +79,10 @@ ge::graphStatus TilingPrepare4DynamicAUGRU(gert::TilingParseContext *context) {
 
   if (!compileInfo->isArch35 || compileInfo->aicCoreNum == 0 || compileInfo->aivCoreNum == 0 ||
       compileInfo->ubSize == 0 || compileInfo->blockSize == 0 || compileInfo->vectorLength == 0) {
+    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+        "Expected Ascend950 with nonzero resources; arch35=%d AIC=%u AIV=%u UB=%lu block=%lu vector=%u.",
+        compileInfo->isArch35, compileInfo->aicCoreNum, compileInfo->aivCoreNum,
+        compileInfo->ubSize, compileInfo->blockSize, compileInfo->vectorLength);
     return ge::GRAPH_FAILED;
   }
   return ge::GRAPH_SUCCESS;
@@ -87,6 +94,7 @@ ge::graphStatus Tiling4DynamicAUGRU(gert::TilingContext *context) {
   }
   auto compileInfo = context->GetCompileInfo<DynamicAUGRUCompileInfo>();
   if (compileInfo == nullptr) {
+    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "DynamicAUGRU compile info is null during runtime tiling.");
     return ge::GRAPH_FAILED;
   }
   // Only the configured arch35 target is currently supported. Extend dispatch here when migrating 910B/910C.

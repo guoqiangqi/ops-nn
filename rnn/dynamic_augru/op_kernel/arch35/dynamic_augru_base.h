@@ -14,6 +14,7 @@
 #include <type_traits>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "dynamic_augru_tiling_data.h"
 #include "lib/matmul_intf.h"
 
 namespace DynamicAUGRU {
@@ -140,7 +141,7 @@ __simd_vf__ inline void UpdateStateVF(
   }
 }
 
-template <typename StateT>
+template <typename StateT, uint32_t SequenceMode>
 class DynamicAUGRUBase {
  public:
   TPipe pipe;
@@ -180,9 +181,9 @@ class DynamicAUGRUBase {
     if (tilingData_->hasBiasHidden != 0U) {
       biasHiddenGm_.SetGlobalBuffer(reinterpret_cast<__gm__ StateT *>(biasHidden));
     }
-    if (tilingData_->sequenceMode == kSequenceLength) {
+    if constexpr (SequenceMode == kSequenceLength) {
       sequenceLengthGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(sequenceLength));
-    } else if (tilingData_->sequenceMode == kSequenceMask) {
+    } else if constexpr (SequenceMode == kSequenceMask) {
       sequenceMaskGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half *>(sequenceLength));
     }
     if (tilingData_->hasInitH != 0U) {
@@ -413,7 +414,7 @@ class DynamicAUGRUBase {
     for (int64_t b = batchStart_; b < batchEnd_; ++b) {
       const float attention = static_cast<float>(attentionGm_.GetValue(timeIndex * tilingData_->batchSize + b));
       bool batchValid = true;
-      if (tilingData_->sequenceMode == kSequenceLength) {
+      if constexpr (SequenceMode == kSequenceLength) {
         batchValid = timeIndex < static_cast<int64_t>(sequenceLengthGm_.GetValue(b));
       }
       for (int64_t h = 0; h < hidden; h += tilingData_->tileHidden) {
@@ -463,9 +464,9 @@ class DynamicAUGRUBase {
                       (__ubuf__ float *)hPrev.GetPhyAddr(),
                       (__ubuf__ float *)candidate.GetPhyAddr(), 1.0F - attention, count);
 
-        if (tilingData_->sequenceMode == kSequenceLength && !batchValid) {
+        if (SequenceMode == kSequenceLength && !batchValid) {
           Adds(result, hPrev, 0.0F, count);
-        } else if (tilingData_->sequenceMode == kSequenceMask) {
+        } else if (SequenceMode == kSequenceMask) {
           const int64_t maskOffset = (timeIndex * tilingData_->batchSize + b) * hidden + h;
           CopyIn(halfInOut, sequenceMaskGm_[maskOffset], count);
           MTE2ToVSync();

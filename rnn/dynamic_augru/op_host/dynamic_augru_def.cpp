@@ -115,7 +115,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "dynamic_augru_apt");
+            .ExtendCfgInfo("opFile.value", "dynamic_augru");
 
         this->AICore().AddConfig("ascend950", aicore_config);
     }
