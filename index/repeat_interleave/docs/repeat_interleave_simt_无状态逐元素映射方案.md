@@ -537,7 +537,7 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
   魔数由 `GetUintDivMagicAndShift` 标量代码每核计算一次（仅 k+1&lt;rank 的维参与除法）；
   该参考算子作为已发布调优实现选择 UintDiv，是"3510 整除昂贵"的最强旁证
 - **实现**：分解全程切无符号域 `SimtUDivT<IdxT>`（被除数/坐标/偏移恒非负）；
-  outDecompTab UB 缓冲 12 槽布局 `[strides:4][magic:4][shift:4]`；魔数经局部变量中转写入
+  outStrides/outMagic/outShift 三张 UB 表分立（步长表 + 快除参数表）；魔数经局部变量中转写入
   （LocalTensor operator() 返回代理类型无法直接绑 `T&`——gather 用成员数组同因）
 - **约束**（已核实）：UintDiv/magic 仅 unsigned（非负域 ✓）；32 位路径 divisor ≤ INT32_MAX
   由 key 301 门控天然保证（totalOutSize ≤ INT32_MAX ⟹ outStrides ≤ INT32_MAX）

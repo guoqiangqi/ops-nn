@@ -183,7 +183,7 @@
     <ul class="steps">
       <li>outBase = coreIdx × former 作主拷贝 <b>coreOffset</b> 直传 VF（y 基址不再烘焙偏移，全局编号直写）<span class="ln">k:299</span></li>
       <li>workspace 三指针：prefix / coreSum / srcRowTab（大M：[prefix (M+1)×4B][coreSum 核数×4B][srcRowTab R×4B]；<span class="tag bcast">M==1</span>用户区归零，指针算出但不解引用）</li>
-      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:324</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:328</span>（outDecompTab 缓冲 12 槽 [strides|magic|shift]，无符号域 UDivT）</li>
+      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:324</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:328</span>（outStrides/outMagic/outShift 三表分立，无符号域 UDivT）</li>
       <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:332</span>；<span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:340</span>；<span class="tag bigM">大M</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:346</span></li>
     </ul>
   </div>
