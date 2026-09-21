@@ -12,28 +12,33 @@
 
 import sys
 import numpy as np
-import ml_dtypes
+import torch
+import tensorflow as tf
 
 
 def gen_golden_data_simple(dtype):
-    rng = np.random.default_rng(0)
-    shape = (128, 59)
-    var = rng.standard_normal(shape, dtype=np.float32)
-    indices = rng.integers(0, 59, shape, dtype=np.int64)
-    src = rng.standard_normal(shape, dtype=np.float32)
+    var = torch.randn(128, 59).numpy()
+    indices = torch.randint(0, 59, (128, 59)).numpy()
+    src = torch.randn(128, 59).numpy()
 
     if dtype == "float16":
+        var = torch.randn(128, 59).numpy()
+        indices = torch.randint(0, 59, (128, 59)).numpy()
+        src = torch.randn(128, 59).numpy()
         var = var.astype(np.float16)
         src = src.astype(np.float16)
 
     if dtype == "bfloat16":
-        var = var.astype(ml_dtypes.bfloat16)
-        src = src.astype(ml_dtypes.bfloat16)
+        var = torch.randn(128, 59).numpy()
+        indices = torch.randint(0, 59, (128, 59)).numpy()
+        src = torch.randn(128, 59).numpy()
+        var = var.astype(tf.bfloat16.as_numpy_dtype)
+        src = src.astype(tf.bfloat16.as_numpy_dtype)
 
     if dtype == "int32":
-        var = rng.standard_normal((4, 5), dtype=np.float32)
-        indices = rng.integers(0, 5, (4, 1), dtype=np.int64)
-        src = rng.standard_normal((4, 3), dtype=np.float32)
+        var = torch.randn(4, 5).numpy()
+        indices = torch.randint(0, 5, (4, 1)).numpy()
+        src = torch.randn(4, 3).numpy()
         var = var.astype(np.int32)
         src = src.astype(np.int32)
 

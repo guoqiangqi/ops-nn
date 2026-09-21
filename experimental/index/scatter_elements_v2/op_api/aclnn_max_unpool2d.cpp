@@ -11,6 +11,7 @@
 #include "aclnn_max_unpool2d.h"
 #include "aclnn_kernels/contiguous.h"
 #include "scatter_elements.h"
+#include "level0/zero_op.h"
 #include "aclnn_kernels/reshape.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -157,60 +158,6 @@ const aclIntArray* CalcMaxUnpool2dInputNewShape(int64_t dimN, int64_t dimC, int6
     return executor->AllocIntArray(newShape.data(), newShape.size());
 }
 
-struct MaxUnpool2dDims {
-    int64_t n = 1;
-    int64_t c = 0;
-    int64_t h = 0;
-    int64_t w = 0;
-    int64_t outH = 0;
-    int64_t outW = 0;
-};
-
-static MaxUnpool2dDims GetMaxUnpool2dDims(const aclTensor* self, const aclIntArray* outputSize)
-{
-    const auto& shape = self->GetViewShape();
-    MaxUnpool2dDims dims = {
-        1, shape.GetDim(DIM_ZERO), shape.GetDim(DIM_ONE), shape.GetDim(DIM_TWO), (*outputSize)[0], (*outputSize)[1]};
-    if (shape.GetDimNum() == NCHW_DIM_NUM) {
-        dims = {shape.GetDim(DIM_ZERO),  shape.GetDim(DIM_ONE), shape.GetDim(DIM_TWO),
-                shape.GetDim(DIM_THREE), (*outputSize)[0],      (*outputSize)[1]};
-    }
-    return dims;
-}
-
-static aclnnStatus BuildMaxUnpool2dGraph(const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize,
-                                         aclTensor* out, aclOpExecutor* executor)
-{
-    const auto dims = GetMaxUnpool2dDims(self, outputSize);
-    auto selfContiguous = l0op::Contiguous(self, executor);
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto indicesContiguous = l0op::Contiguous(indices, executor);
-    CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto outContiguous = l0op::Contiguous(out, executor);
-    CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto inputShape = CalcMaxUnpool2dInputNewShape(dims.n, dims.c, dims.h, dims.w, executor);
-    CHECK_RET(inputShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto outputShape = CalcMaxUnpool2dInputNewShape(dims.n, dims.c, dims.outH, dims.outW, executor);
-    CHECK_RET(outputShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto selfReshape = l0op::Reshape(selfContiguous, inputShape, executor);
-    CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto indicesReshape = l0op::Reshape(indicesContiguous, inputShape, executor);
-    CHECK_RET(indicesReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto outReshape = l0op::Reshape(outContiguous, outputShape, executor);
-    CHECK_RET(outReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    static const std::string reduction = "none";
-    auto scatterResult = l0op::ScatterElements(outReshape, indicesReshape, selfReshape, AXIS, reduction, executor,
-                                               false);
-    CHECK_RET(scatterResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto result = l0op::Reshape(scatterResult, out->GetViewShape(), executor);
-    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(l0op::ViewCopy(result, out, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    return ACLNN_SUCCESS;
-}
-
 aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTensor* indices,
                                              const aclIntArray* outputSize, aclTensor* out, uint64_t* workspaceSize,
                                              aclOpExecutor** executor)
@@ -234,8 +181,66 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
         return ACLNN_SUCCESS;
     }
 
-    CHECK_RET(BuildMaxUnpool2dGraph(self, indices, outputSize, out, uniqueExecutor.get()) == ACLNN_SUCCESS,
-              ACLNN_ERR_INNER_NULLPTR);
+    size_t selfDimNum = self->GetViewShape().GetDimNum();
+    int64_t outH = (*outputSize)[0];
+    int64_t outW = (*outputSize)[1];
+    int64_t dimN = 1;
+    int64_t dimC = self->GetViewShape().GetDim(DIM_ZERO);
+    int64_t dimH = self->GetViewShape().GetDim(DIM_ONE);
+    int64_t dimW = self->GetViewShape().GetDim(DIM_TWO);
+
+    if (selfDimNum == NCHW_DIM_NUM) {
+        dimN = self->GetViewShape().GetDim(DIM_ZERO);
+        dimC = self->GetViewShape().GetDim(DIM_ONE);
+        dimH = self->GetViewShape().GetDim(DIM_TWO);
+        dimW = self->GetViewShape().GetDim(DIM_THREE);
+    }
+
+    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
+    CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
+    CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclIntArray* inputNewShapeArray = CalcMaxUnpool2dInputNewShape(dimN, dimC, dimH, dimW, uniqueExecutor.get());
+    CHECK_RET(inputNewShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclIntArray* outNewShapeArray = CalcMaxUnpool2dInputNewShape(dimN, dimC, outH, outW, uniqueExecutor.get());
+    CHECK_RET(outNewShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto selfReshape = l0op::Reshape(selfContiguous, inputNewShapeArray, uniqueExecutor.get());
+    CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto indicesReshape = l0op::Reshape(indicesContiguous, inputNewShapeArray, uniqueExecutor.get());
+    CHECK_RET(indicesReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto outReshape = l0op::Reshape(outContiguous, outNewShapeArray, uniqueExecutor.get());
+    CHECK_RET(outReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    static const std::string reductionCurr = "none";
+    // INT32 last-axis cache tiling is intentionally disabled below because
+    // its aggregation layout is not deterministic yet. Keep its explicit
+    // zero base; other dtypes use the fused include_self=false contract.
+    const aclTensor* scatterInput = outReshape;
+    bool includeSelf = false;
+    if (self->GetDataType() == op::DataType::DT_INT32) {
+        scatterInput = l0op::ZerosLike(outReshape, uniqueExecutor.get());
+        CHECK_RET(scatterInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        includeSelf = true;
+    }
+    auto scatterRes = l0op::ScatterElements(scatterInput, indicesReshape, selfReshape, AXIS, reductionCurr,
+                                            uniqueExecutor.get(), includeSelf);
+    CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto outReshape2 = l0op::Reshape(scatterRes, out->GetViewShape(), uniqueExecutor.get());
+    CHECK_RET(outReshape2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyResult = l0op::ViewCopy(outReshape2, out, uniqueExecutor.get());
+    CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
