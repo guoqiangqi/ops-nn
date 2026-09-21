@@ -433,7 +433,7 @@ private:
                 ComputeDxExpanded(x_local, dy_local, gamma, c1, c2, this->ele_num_per_channel);
                 in_queue_x.FreeTensor(x_local);
                 temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                Muls(temp_hxw_local, dy_local, (this->rstd_scalar), this->ele_num_per_channel);
+                Muls(temp_hxw_local, dy_local, 1.0f, this->ele_num_per_channel);
                 in_queue_dy.FreeTensor(dy_local);
                 event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
                 SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -557,7 +557,7 @@ private:
                     ComputeDxExpanded(x_local[i], dy_local[i], gamma[i], c1, c2, this->ele_num_per_channel);
                     in_queue_x.FreeTensor(x_local[i]);
                     temp_hxw_local[i] = temp_queue_HXW.AllocTensor<float>();
-                    Muls(temp_hxw_local[i], dy_local[i], this->rstd_scalar, this->ele_num_per_channel);
+                    Muls(temp_hxw_local[i], dy_local[i], 1.0f, this->ele_num_per_channel);
                     in_queue_dy.FreeTensor(dy_local[i]);
                     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
                     SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -582,7 +582,7 @@ private:
                 ComputeDxExpanded(x_local[0], dy_local[0], gamma[0], c1, c2, this->ele_num_per_channel);
                 in_queue_x.FreeTensor(x_local[0]);
                 temp_hxw_local[0] = temp_queue_HXW.AllocTensor<float>();
-                Muls(temp_hxw_local[0], dy_local[0], this->rstd_scalar, this->ele_num_per_channel);
+                Muls(temp_hxw_local[0], dy_local[0], 1.0f, this->ele_num_per_channel);
                 in_queue_dy.FreeTensor(dy_local[0]);
                 event_t eventIDVToMTE30 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
                 SetFlag<HardEvent::V_MTE3>(eventIDVToMTE30);
@@ -702,7 +702,7 @@ private:
                     WaitFlag<HardEvent::S_V>(eventIDSToV);
                     ComputeDxExpanded(x_local, dy_local, gamma, c1, c2, this->mode2_ub_capacity_ele);
                     LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                    Muls(temp_hxw_local, dy_local, this->rstd_scalar, this->mode2_ub_capacity_ele);
+                    Muls(temp_hxw_local, dy_local, 1.0f, this->mode2_ub_capacity_ele);
                     in_queue_x.FreeTensor(x_local);
                     in_queue_dy.FreeTensor(dy_local);
                     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -721,7 +721,7 @@ private:
                     WaitFlag<HardEvent::S_V>(eventIDSToV);
                     ComputeDxExpanded(x_local, dy_local, gamma, c1, c2, this->mode2_ub_tail_num);
                     LocalTensor<float> temp_hxw_local = temp_queue_HXW.AllocTensor<float>();
-                    Muls(temp_hxw_local, dy_local, this->rstd_scalar, this->mode2_ub_tail_num);
+                    Muls(temp_hxw_local, dy_local, 1.0f, this->mode2_ub_tail_num);
                     in_queue_x.FreeTensor(x_local);
                     in_queue_dy.FreeTensor(dy_local);
                     event_t eventIDVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
