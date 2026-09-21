@@ -204,8 +204,10 @@ TEST_F(FusedConv2dKernelTest, int8_all_shapes_bitexact)
     AscendC::SetKernelMode(KernelMode::AIC_MODE);
     int ran = 0;
     for (const G::Case& c : G::AllCases()) {
-        S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+        S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                     c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 1};
+        p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+        p.kw2 = c.kw2;
         p.hasQuantScale1 = 1;
         p.hasQuantScale2 = 1;
         S::Geometry g;
@@ -293,9 +295,11 @@ TEST_F(FusedConv2dKernelTest, s8f16_all_shapes_bitexact)
     for (const G::Case& c : G::AllCases()) {
         // 最后那个 1 是 hasDeqScale2：这条通路要在 L1 末尾多留一段反量化表，
         // 所以它必须在 PickHb 之前就设上，不然算出来的 L1 地址表少一段。
-        S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+        S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                     c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 1,
                     /*hasDeqScale2*/ 1};
+        p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+        p.kw2 = c.kw2;
         p.hasQuantScale1 = 1;
         S::Geometry g;
         const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
@@ -376,8 +380,10 @@ TEST_F(FusedConv2dKernelTest, fp16_all_shapes_plumbing)
               << "=====================================================================" << std::endl;
     int ran = 0;
     for (const G::Case& c : G::AllCases()) {
-        S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+        S::Params p{c.n, c.ci,      c.hi,      c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                     c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 2};
+        p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+        p.kw2 = c.kw2;
         S::Geometry g;
         const int rc = S::PickHb(p, 8, L1_BUDGET_SIM, g);
         ASSERT_EQ(rc, S::RJ_OK) << c.Text() << " —— 用例表里的形状必须都成立: " << S::RejectText(rc);
@@ -443,7 +449,7 @@ TEST_F(FusedConv2dKernelTest, a16w8_target_shape_plumbing)
     const G::Case c{"A16W8 target", 1, 32, 352, 640, 64, 64, 3, 3, 2, 2,
                     1, 1, 1, 1, true, true};
     S::Params p{/*n*/1, /*ci*/32, /*hi*/352, /*wi*/640, /*cout1*/64, /*cout2*/64,
-                /*kh*/3, /*kw*/3, /*stride1*/2, /*stride2*/2,
+                /*kh1*/3, /*kw1*/3, /*stride1*/2, /*stride2*/2,
                 /*padH1*/1, /*padW1*/1, /*padH2*/1, /*padW2*/1,
                 /*x bytes*/2, /*has dq2*/1, /*weight bytes*/1, /*mid bytes*/1,
                 /*bias bytes*/4, /*has q1*/1};
@@ -514,8 +520,10 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
 {
     AscendC::SetKernelMode(KernelMode::AIC_MODE);
     const G::Case& c = G::AllCases()[2]; // 3x3 基准 s1/2
-    S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+    S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                 c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, /*elemBytes*/ 2};
+    p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+    p.kw2 = c.kw2;
     S::Geometry g;
     ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, g), S::RJ_OK);
 
@@ -569,8 +577,10 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
 {
     for (const G::Case& c : G::AllCases()) {
         for (int eb = 1; eb <= 2; ++eb) {
-            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+            p.kw2 = c.kw2;
             S::Geometry host;
             ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, host), S::RJ_OK) << c.Text() << " eb=" << eb;
             // 同一组 Params + 同一个 (hb, nwseg) + **同一个 L1 预算** 必须推出同一份几何。
@@ -655,9 +665,9 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
                 EXPECT_LE(bd.aMid + bd.midReal, host.ho1) << c.Text() << " chunk " << ch;
                 // 「子图卷出来的宽度」恒等式。写错一头，img2col 就会从下一行取数，
                 // 而那种错在 golden 上是一片乱数，很难倒推回是这里。
-                EXPECT_EQ((bd.wSub + bd.padL2 + bd.padR2 - p.kw) / p.stride2 + 1, bd.outCols)
+                EXPECT_EQ((bd.wSub + bd.padL2 + bd.padR2 - S::Kw2(p)) / p.stride2 + 1, bd.outCols)
                     << c.Text() << " chunk " << ch << " conv2 的子图宽度不符";
-                EXPECT_EQ((bd.wIn + bd.padL1 + bd.padR1 - p.kw) / p.stride1 + 1, bd.wSub)
+                EXPECT_EQ((bd.wIn + bd.padL1 + bd.padR1 - p.kw1) / p.stride1 + 1, bd.wSub)
                     << c.Text() << " chunk " << ch << " conv1 的子图宽度不符";
                 EXPECT_EQ(bd.rowsPerRun * bd.nRun, host.hb) << c.Text() << " chunk " << ch;
                 EXPECT_EQ(bd.mRun, bd.rowsPerRun * bd.outCols) << c.Text() << " chunk " << ch;
@@ -714,7 +724,7 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
 TEST_F(FusedConv2dKernelTest, wide1790_streams_channels_without_extra_conv1_work)
 {
     S::Params p{/*n*/ 1, /*ci*/ 64, /*hi*/ 5, /*wi*/ 1790, /*cout1*/ 64, /*cout2*/ 2,
-                /*kh*/ 3, /*kw*/ 3, /*stride1*/ 1, /*stride2*/ 7,
+                /*kh1*/ 3, /*kw1*/ 3, /*stride1*/ 1, /*stride2*/ 7,
                 /*padH1*/ 0, /*padW1*/ 0, /*padH2*/ 0, /*padW2*/ 0,
                 /*elemBytes*/ 1, /*hasDeqScale2*/ 1};
     p.hasQuantScale1 = 1;

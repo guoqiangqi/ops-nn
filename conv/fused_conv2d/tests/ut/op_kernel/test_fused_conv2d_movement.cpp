@@ -90,7 +90,7 @@ inline S::Params ProbeParams()
     S::Params p;
     p.n = 1; p.ci = 32; p.hi = 288; p.wi = 112;
     p.cout1 = 64; p.cout2 = 96;
-    p.kh = 3; p.kw = 3;
+    p.kh1 = 3; p.kw1 = 3;   // kh2/kw2 留 0 = 沿用，探针形状两层同核
     p.stride1 = 1; p.stride2 = 2;
     p.padH1 = 1; p.padW1 = 1; p.padH2 = 1; p.padW2 = 1;
     p.elemBytes = (int)sizeof(K::FmT);
@@ -156,7 +156,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_im2col(GM_ADDR x, GM_ADDR out)
 
     for (int g = 0; g < TILES1; ++g) {
         // padT = 1：L1 顶上有一行 pad，和真 kernel 的 chunk 0 同构。
-        L12L0A_IMG2COL(l0a, fm, G_.xRows, G_.p.wi, G_.p.ci, G_.p.kh, G_.p.kw, G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride1, G_.p.stride1,
+        L12L0A_IMG2COL(l0a, fm, G_.xRows, G_.p.wi, G_.p.ci, G_.p.kh1, G_.p.kw1, G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride1, G_.p.stride1,
                           1, 1, g * G_.tileK1, 0, G_.tileK1, MPROBE);
         PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
@@ -519,14 +519,14 @@ TEST_F(FusedConv2dMovement, dn2nz_and_im2col_layout)
                 for (int hy = 0; hy < 4; ++hy) {
                     int c1, kh, kw, c0;
                     if (hyps[hy].c1Outer) {
-                        c1 = k / (G_.p.kh * G_.p.kw * G_.c0);
-                        const int rem = k % (G_.p.kh * G_.p.kw * G_.c0);
-                        kh = rem / (G_.p.kw * G_.c0);
-                        kw = (rem / G_.c0) % G_.p.kw;
+                        c1 = k / (G_.p.kh1 * G_.p.kw1 * G_.c0);
+                        const int rem = k % (G_.p.kh1 * G_.p.kw1 * G_.c0);
+                        kh = rem / (G_.p.kw1 * G_.c0);
+                        kw = (rem / G_.c0) % G_.p.kw1;
                         c0 = k % G_.c0;
                     } else {
-                        kh = k / (G_.p.kw * C1 * G_.c0);
-                        kw = (k / (C1 * G_.c0)) % G_.p.kw;
+                        kh = k / (G_.p.kw1 * C1 * G_.c0);
+                        kw = (k / (C1 * G_.c0)) % G_.p.kw1;
                         c1 = (k / G_.c0) % C1;
                         c0 = k % G_.c0;
                     }
@@ -756,7 +756,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_fixpipe(GM_ADDR accIn, GM_ADDR 
 #endif
 
     // conv2 的 im2col：channelSize = COUT1 = 64，C1 = 4 条 strip。
-    L12L0A_IMG2COL(l0a, mid, G_.midRows, G_.wo1, G_.p.cout1, G_.p.kh, G_.p.kw, G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride2, G_.p.stride2,
+    L12L0A_IMG2COL(l0a, mid, G_.midRows, G_.wo1, G_.p.cout1, S::Kh2(G_.p), S::Kw2(G_.p), G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride2, G_.p.stride2,
                    1, 1, 0, 0, G_.tileK2, FX_M);
     PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
@@ -837,10 +837,10 @@ TEST_F(FusedConv2dMovement, fixpipe_to_mid_then_conv2_im2col)
             const int ow = m % G_.wo2;
             for (int c0i = 0; c0i < G_.c0; ++c0i) {
                 const int k = frac * G_.c0 + c0i;
-                const int c1 = k / (G_.p.kh * G_.p.kw * G_.c0);
-                const int rem = k % (G_.p.kh * G_.p.kw * G_.c0);
-                const int kh = rem / (G_.p.kw * G_.c0);
-                const int kw = (rem / G_.c0) % G_.p.kw;
+                const int c1 = k / (S::Kh2(G_.p) * S::Kw2(G_.p) * G_.c0);
+                const int rem = k % (S::Kh2(G_.p) * S::Kw2(G_.p) * G_.c0);
+                const int kh = rem / (S::Kw2(G_.p) * G_.c0);
+                const int kw = (rem / G_.c0) % S::Kw2(G_.p);
                 const int c0 = k % G_.c0;
                 const int ci = c1 * G_.c0 + c0;
                 const int ih = oh * G_.p.stride2 + kh - 1; // padT = 1

@@ -117,7 +117,7 @@ struct TilingBlob {
     uint32_t relu1, relu2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 72 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 74 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -166,8 +166,9 @@ Invocation FromCase(const G::Case& c, int elemBytes)
     iv.x = {c.n, c.ci, c.hi, c.wi};
     // FRACTAL_Z 的 N 维是 **ceil**(cout/16)，不是 cout/16 —— cout2 可以是 2，
     // 整除会算出 0 维，tiling 直接判形状不合法。
-    iv.f1 = {(int64_t)(c.ci / c0) * c.kh * c.kw, (c.cout1 + 15) / 16, 16, c0};
-    iv.f2 = {(int64_t)(c.cout1 / c0) * c.kh * c.kw, (c.cout2 + 15) / 16, 16, c0};
+    // 两层的 K 维各按自己的核算 —— filter1 是 conv1 的，filter2 是 conv2 的。
+    iv.f1 = {(int64_t)(c.ci / c0) * c.kh1 * c.kw1, (c.cout1 + 15) / 16, 16, c0};
+    iv.f2 = {(int64_t)(c.cout1 / c0) * c.Kh2() * c.Kw2(), (c.cout2 + 15) / 16, 16, c0};
     iv.y = {c.n, c.cout2, c.Ho2(), c.Wo2()};
     iv.bias1Len = c.cout1;
     iv.bias2Len = c.cout2;
@@ -179,7 +180,13 @@ Invocation FromCase(const G::Case& c, int elemBytes)
     iv.biasDtype = (elemBytes == 2) ? ge::DT_FLOAT16 : ge::DT_INT32;
     iv.hasQ1 = elemBytes == 1;
     iv.hasQ2 = elemBytes == 1;
-    iv.kernelSize = {c.kh, c.kw};
+    // 两层同核时发**长度 2**（老调用方的写法），不同核时发长度 4。这样两条
+    // 解析分支都有形状覆盖到 —— 只发长度 4 的话，长度 2 那条兼容路径就没人走了。
+    if (c.kh1 == c.Kh2() && c.kw1 == c.Kw2()) {
+        iv.kernelSize = {c.kh1, c.kw1};
+    } else {
+        iv.kernelSize = {c.kh1, c.kw1, c.Kh2(), c.Kw2()};
+    }
     iv.strides = {c.stride1, c.stride2};
     iv.pads = {c.padH1, c.padW1, c.padH2, c.padW2};
     return iv;
@@ -410,8 +417,10 @@ TEST_F(FusedConv2dTiling, accepts_every_generalised_shape)
                 << "序列化出来的字节数比 kernel UT 那份镜像多了不止补齐量 —— 两边字段对不上了";
 
             // tiling 只做一个决定：hb。它必须和共用头在同样的输入下算出来的一样。
-            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+            p.kw2 = c.kw2;
             p.hasQuantScale1 = eb == 1 ? 1 : 0;
             p.hasQuantScale2 = eb == 1 ? 1 : 0;
             S::Geometry g;
@@ -424,8 +433,10 @@ TEST_F(FusedConv2dTiling, accepts_every_generalised_shape)
             EXPECT_EQ(r.data.cin, (uint32_t)c.ci) << c.Text();
             EXPECT_EQ(r.data.cout1, (uint32_t)c.cout1) << c.Text();
             EXPECT_EQ(r.data.cout2, (uint32_t)c.cout2) << c.Text();
-            EXPECT_EQ(r.data.kh, (uint32_t)c.kh) << c.Text();
-            EXPECT_EQ(r.data.kw, (uint32_t)c.kw) << c.Text();
+            EXPECT_EQ(r.data.kh1, (uint32_t)c.kh1) << c.Text();
+            EXPECT_EQ(r.data.kw1, (uint32_t)c.kw1) << c.Text();
+            EXPECT_EQ(r.data.kh2, (uint32_t)c.Kh2()) << c.Text();
+            EXPECT_EQ(r.data.kw2, (uint32_t)c.Kw2()) << c.Text();
             EXPECT_EQ(r.data.padH1, (uint32_t)c.padH1) << c.Text();
             EXPECT_EQ(r.data.padW2, (uint32_t)c.padW2) << c.Text();
             EXPECT_EQ(r.data.hasBias1, c.bias ? 1U : 0U) << c.Text();
@@ -437,7 +448,7 @@ TEST_F(FusedConv2dTiling, accepts_every_generalised_shape)
             ++n;
         }
     }
-    EXPECT_GE(n, 40) << "28 个形状 x 2 条通路";
+    EXPECT_GE(n, 94) << "47 个形状 x 2 条通路";
     std::cout << "tiling 接受了 " << n << " 组（形状 x dtype）" << std::endl;
 }
 
@@ -455,8 +466,10 @@ TEST_F(FusedConv2dTiling, flat_geometry_round_trips)
             const TilingResult r = RunTiling(iv);
             ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.Text() << " eb=" << eb;
 
-            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+            p.kw2 = c.kw2;
             p.hasQuantScale1 = eb == 1 ? 1 : 0;
             p.hasQuantScale2 = eb == 1 ? 1 : 0;
             S::Geometry g;
@@ -609,7 +622,7 @@ TEST_F(FusedConv2dTiling, column_split_still_allowed_when_rows_cannot_serve)
 {
     // wide1790：n=1 ci=64 5x1790 cout1=64 cout2=2 3x3 strides[1,7] pads 全 0
     S::Params p{/*n*/1, /*ci*/64, /*hi*/5, /*wi*/1790, /*cout1*/64, /*cout2*/2,
-                /*kh*/3, /*kw*/3, /*stride1*/1, /*stride2*/7,
+                /*kh1*/3, /*kw1*/3, /*stride1*/1, /*stride2*/7,
                 /*padH1*/0, /*padW1*/0, /*padH2*/0, /*padW2*/0,
                 /*x bytes*/1, /*has dq2*/1};
     S::Geometry g;
@@ -632,7 +645,7 @@ TEST_F(FusedConv2dTiling, column_split_still_allowed_when_rows_cannot_serve)
 TEST_F(FusedConv2dTiling, cost_function_matches_measured_ranking)
 {
     S::Params p{/*n*/1, /*ci*/128, /*hi*/44, /*wi*/80, /*cout1*/128, /*cout2*/128,
-                /*kh*/3, /*kw*/3, /*stride1*/1, /*stride2*/1,
+                /*kh1*/3, /*kw1*/3, /*stride1*/1, /*stride2*/1,
                 /*padH1*/1, /*padW1*/1, /*padH2*/1, /*padW2*/1,
                 /*x bytes*/2, /*has dq2*/1, /*weight bytes*/1, /*mid bytes*/1,
                 /*bias bytes*/4, /*has q1*/1};
@@ -705,8 +718,10 @@ TEST_F(FusedConv2dTiling, pass_two_pick_stays_in_the_admissible_tie_band)
     int checked = 0;
     for (const G::Case& c : G::AllCases()) {
         for (int eb = 1; eb <= 2; ++eb) {
-            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+            S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                         c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+            p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+            p.kw2 = c.kw2;
             p.hasQuantScale1 = eb == 1 ? 1 : 0;
             p.hasQuantScale2 = eb == 1 ? 1 : 0;
             S::Geometry got;
@@ -770,7 +785,7 @@ TEST_F(FusedConv2dTiling, a16w8_target_shape_uses_mixed_precision_geometry)
     ASSERT_GE(r.rawSize, sizeof(TilingBlob));
 
     S::Params p{/*n*/1, /*ci*/32, /*hi*/352, /*wi*/640, /*cout1*/64, /*cout2*/64,
-                /*kh*/3, /*kw*/3, /*stride1*/2, /*stride2*/2,
+                /*kh1*/3, /*kw1*/3, /*stride1*/2, /*stride2*/2,
                 /*padH1*/1, /*padW1*/1, /*padH2*/1, /*padW2*/1,
                 /*x bytes*/2, /*has dq2*/1, /*weight bytes*/1, /*mid bytes*/1,
                 /*bias bytes*/4, /*has q1*/1};
@@ -880,8 +895,10 @@ TEST_F(FusedConv2dTiling, attributes_are_all_optional_and_default_to_the_old_fix
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.fixedShift1, 42U);
     EXPECT_EQ(r.data.fixedShift2, 42U);
-    EXPECT_EQ(r.data.kh, 3U);
-    EXPECT_EQ(r.data.kw, 3U);
+    EXPECT_EQ(r.data.kh1, 3U);
+    EXPECT_EQ(r.data.kw1, 3U);
+    EXPECT_EQ(r.data.kh2, 3U);
+    EXPECT_EQ(r.data.kw2, 3U);
     EXPECT_EQ(r.data.stride1, 1U);
     EXPECT_EQ(r.data.stride2, 2U);
     EXPECT_EQ(r.data.padH1, 1U);
@@ -901,6 +918,103 @@ TEST_F(FusedConv2dTiling, pads_accepts_length_two)
     EXPECT_EQ(r.data.padW1, 1U);
     EXPECT_EQ(r.data.padH2, 1U);
     EXPECT_EQ(r.data.padW2, 1U);
+}
+
+// kernel_size 允许长度 4 = [kh1, kw1, kh2, kw2]，两层各一个核。
+//
+// 长度 2 那条兼容路径仍然要走通，而且**长度 4 的两半相等时必须和长度 2 逐字段
+// 相同** —— 否则「老调用方不用改」这句话就是空的。
+TEST_F(FusedConv2dTiling, kernel_size_accepts_length_four_for_two_different_kernels)
+{
+    // conv1 1x1 无 pad，conv2 3x3 pad 1 —— 两层的核、pad 全不一样。
+    G::Case c{"1x1>3x3", 1, 32, 64, 64, 64, 96, /*kh1*/1, /*kw1*/1,
+              /*s1*/1, /*s2*/1, /*pH1*/0, /*pW1*/0, /*pH2*/1, /*pW2*/1,
+              /*bias*/true, /*relu*/true, /*kh2*/3, /*kw2*/3};
+    const Invocation iv = FromCase(c, 1);
+    ASSERT_EQ(iv.kernelSize.size(), 4U) << "FromCase 该发长度 4 了";
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.Text();
+    EXPECT_EQ(r.data.kh1, 1U);
+    EXPECT_EQ(r.data.kw1, 1U);
+    EXPECT_EQ(r.data.kh2, 3U);
+    EXPECT_EQ(r.data.kw2, 3U);
+    // 两层的输出尺寸各按自己的核算。conv1 1x1 无 pad 不缩，conv2 3x3 pad 1 不缩。
+    EXPECT_EQ(r.data.ho1, 64U);
+    EXPECT_EQ(r.data.wo1, 64U);
+    EXPECT_EQ(r.data.ho2, 64U);
+    EXPECT_EQ(r.data.wo2, 64U);
+    // 矩阵乘的 K：conv1 只有一个抽头，conv2 有九个。**写串了这两个数会对调。**
+    EXPECT_EQ(r.data.k1, 32U * 1U * 1U);
+    EXPECT_EQ(r.data.k2, 64U * 3U * 3U);
+
+    // 长度 4 但两半相等 == 长度 2。逐字段比，不只比成功。
+    Invocation two = BaseFp16();
+    two.kernelSize = {3, 3};
+    Invocation four = BaseFp16();
+    four.kernelSize = {3, 3, 3, 3};
+    const TilingResult r2 = RunTiling(two);
+    const TilingResult r4 = RunTiling(four);
+    ASSERT_EQ(r2.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(r4.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r2.rawSize, r4.rawSize);
+    EXPECT_EQ(0, std::memcmp(&r2.data, &r4.data, sizeof(TilingBlob)))
+        << "kernel_size 写成 [3,3] 和 [3,3,3,3] 推出来的几何不一样";
+}
+
+// **哪一个窗口用哪一层的核。** 这是两层核分开之后唯一真正会写错的地方，而写错的
+// 后果是静默错数：窗口少一行就少算一圈，多一行就读到上一个 band 的残留。
+//
+// 四个公式各自归属哪一层：
+//   midRows = stride2*(hb-1) + kh2      一个 band 要几行 mid  —— **conv2**
+//   xRows   = stride1*(midRows-1) + kh1 要灌几行 x            —— **conv1**
+//   wSubMax = (wseg-1)*stride2 + kw2                          —— **conv2**
+//   wInMax  = (wSubMax-1)*stride1 + kw1                       —— **conv1**
+//
+// 下面两个形状都是**故意挑的**：把 kh1 和 kh2 对调之后，midRows 和 xRows 至少有
+// 一个会变。只验「和自己算的一样」是验不出对调的（那会两边一起错）。
+TEST_F(FusedConv2dTiling, mixed_kernel_windows_use_the_right_layer)
+{
+    {
+        // conv1 1x1 / conv2 3x3。conv1 没有 halo：xRows == midRows。
+        S::Params p{/*n*/1, /*ci*/128, /*hi*/44, /*wi*/80, /*cout1*/128, /*cout2*/128,
+                    /*kh1*/1, /*kw1*/1, /*stride1*/1, /*stride2*/1,
+                    /*padH1*/0, /*padW1*/0, /*padH2*/1, /*padW2*/1, /*x bytes*/2};
+        p.kh2 = 3;
+        p.kw2 = 3;
+        S::Geometry g;
+        ASSERT_EQ(S::DeriveWith(p, /*hb*/2, /*nwseg*/1, L1_BUDGET_BOARD, g), S::RJ_OK);
+        EXPECT_EQ(g.ho1, 44);
+        EXPECT_EQ(g.wo1, 80);
+        EXPECT_EQ(g.ho2, 44);
+        EXPECT_EQ(g.wo2, 80);
+        EXPECT_EQ(g.midRows, 4) << "midRows 该用 conv2 的 kh2=3（1*(2-1)+3）";
+        EXPECT_EQ(g.xRows, 4) << "xRows 该用 conv1 的 kh1=1（1*(4-1)+1）";
+        EXPECT_EQ(g.wSubMax, 80) << "wSubMax 该用 conv2 的 kw2";
+        EXPECT_EQ(g.wInMax, 80) << "wInMax 该用 conv1 的 kw1";
+        EXPECT_EQ(g.k1, 128 * 1 * 1);
+        EXPECT_EQ(g.k2, 128 * 3 * 3);
+        // 这条是全 fp16 通路，权重的 C0 是 16（32 字节 / 2 字节），不是 32。
+        // FRACTAL_Z 的 K 维 = (通道 / weightC0) * 本层的 kh * kw。
+        EXPECT_EQ(g.weightC0, 16);
+        EXPECT_EQ(g.fz1K, (128 / 16) * 1 * 1);
+        EXPECT_EQ(g.fz2K, (128 / 16) * 3 * 3);
+    }
+    {
+        // 反过来：conv1 3x3 / conv2 1x1。conv2 没有 halo：midRows == hb。
+        S::Params p{/*n*/1, /*ci*/32, /*hi*/32, /*wi*/32, /*cout1*/32, /*cout2*/32,
+                    /*kh1*/3, /*kw1*/3, /*stride1*/1, /*stride2*/1,
+                    /*padH1*/1, /*padW1*/1, /*padH2*/0, /*padW2*/0, /*x bytes*/1};
+        p.kh2 = 1;
+        p.kw2 = 1;
+        S::Geometry g;
+        ASSERT_EQ(S::DeriveWith(p, /*hb*/4, /*nwseg*/1, L1_BUDGET_BOARD, g), S::RJ_OK);
+        EXPECT_EQ(g.ho1, 32);
+        EXPECT_EQ(g.ho2, 32);
+        EXPECT_EQ(g.midRows, 4) << "conv2 是 1x1，一个 band 只要 hb 行 mid";
+        EXPECT_EQ(g.xRows, 6) << "conv1 是 3x3，4 行 mid 要 6 行 x（1*(4-1)+3）";
+        EXPECT_EQ(g.k1, 32 * 3 * 3);
+        EXPECT_EQ(g.k2, 32 * 1 * 1);
+    }
 }
 
 // ===========================================================================
@@ -967,8 +1081,10 @@ TEST_F(FusedConv2dTiling, rejects_shape_that_does_not_fit_l1)
     Invocation iv = FromCase(c, 2);
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
     // 共用头必须给出同样的判断 —— 两边分家的话 tiling 会放行 kernel 排不下的几何。
-    S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+    S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                 c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, 2};
+    p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+    p.kw2 = c.kw2;
     S::Geometry g;
     EXPECT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_L1);
 }
@@ -988,8 +1104,10 @@ TEST_F(FusedConv2dTiling, accepts_huge_weights_by_streaming_them)
 {
     G::Case c{"huge weights", 1, 512, 128, 128, 512, 512, 7, 7, 1, 1, 3, 3, 3, 3, true, true};
     for (int eb = 1; eb <= 2; ++eb) {
-        S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh, c.kw,
+        S::Params p{c.n,       c.ci,      c.hi,    c.wi,    c.cout1, c.cout2, c.kh1, c.kw1,
                     c.stride1, c.stride2, c.padH1, c.padW1, c.padH2, c.padW2, eb};
+        p.kh2 = c.kh2;   // 0 = 沿用 conv1 的 kh1/kw1（Case 和 Params 同一条约定）
+        p.kw2 = c.kw2;
         S::Geometry g;
         ASSERT_EQ(S::PickHb(p, AIC_NUM_5102, L1_BUDGET_BOARD, g), S::RJ_OK) << "eb=" << eb;
         // 必须是靠滚动成立的，不是靠别的什么 —— 两套权重都得是滚动的。

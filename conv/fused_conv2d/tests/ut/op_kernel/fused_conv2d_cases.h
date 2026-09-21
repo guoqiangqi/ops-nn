@@ -14,6 +14,7 @@
  *     harness，那边不需要 CPU golden 逐点比。
  *  4. **覆盖每一个会改变代码路径的维度：**
  *       kernel      1x1 / 2x2 / 3x3 / 5x5 / 7x7 / 1x3 / 3x1 / 3x5
+ *       两层不同核  1x1>3x3、3x3>1x1、5x5>1x1、1x3>3x1、3x3>5x5
  *       stride      1/1、1/2、2/1、2/2
  *       pad         0、1、2、3，以及 H 和 W 不同值、两个卷积不同值
  *       batch       1 和 2（chunkTotal = n * nchunk 的那条路）
@@ -39,7 +40,8 @@ namespace fc2d_golden {
 inline const std::vector<Case>& AllCases()
 {
     static const std::vector<Case> kCases = {
-        //  name                n   ci  hi  wi  cout1 cout2  kh kw  s1 s2  pH1 pW1 pH2 pW2  bias  relu
+        // 末尾两列 kh2/kw2 是**conv2 的核**，留空（= 0）表示沿用 conv1 的 kh1/kw1。
+        //  name                n   ci  hi  wi  cout1 cout2 kh1 kw1 s1 s2  pH1 pW1 pH2 pW2  bias  relu  kh2 kw2
         {"1x1 最小",            1,  32, 16, 16,   32,   16,  1, 1,  1, 1,   0,  0,  0,  0,  true,  true},
         {"1x1 s1/2",            1,  64, 32, 32,   64,   32,  1, 1,  1, 2,   0,  0,  0,  0,  false, true},
         {"3x3 基准 s1/2",       1,  32, 16, 16,   32,   16,  3, 3,  1, 2,   1,  1,  1,  1,  true,  true},
@@ -161,6 +163,30 @@ inline const std::vector<Case>& AllCases()
         //                       只从 GM 读一遍，和整套常驻的前缀等价）
         {"5x5 w2 段滚动",       1, 32,  8,   8, 128, 192,  5, 5,  2, 1,   2,  2,  2,  2,  false, true},
         {"5x5 w1+w2 段滚动",    1, 64,  8,  12, 256, 192,  5, 5,  2, 2,   2,  2,  2,  2,  true,  true},
+        // ---- 两层 kernel 大小**不同**的一组。
+        //
+        // 以前整个算子只有一对 kh/kw，1x1 接 3x3 这种组合根本表达不出来。分开之后
+        // 每一处「窗口跨度」都要认准是哪一层的：
+        //   midRows = stride2*(hb-1) + kh2      conv2 的窗口决定一个 band 要几行 mid
+        //   xRows   = stride1*(midRows-1) + kh1 conv1 的窗口决定要灌几行 x
+        //   wSubMax = (wseg-1)*stride2 + kw2    列方向同理，一层一个核
+        //   k1 = Ci*kh1*kw1     k2 = Cout1*kh2*kw2
+        // 写错任何一处的后果都是**静默错数**（窗口少一行 = 少算一圈，多一行 = 读到
+        // 上一个 band 的残留），所以这一组每个方向都要有：
+        //
+        //   1x1>3x3   conv1 无 halo，重复计算全部来自 conv2 —— 这是最想要的组合
+        //   3x3>1x1   反过来：midRows == hb，wSubMax == wseg，band 之间没有重叠
+        //   5x5>1x1   conv1 的窗口比 conv2 大得多，xRows 和 midRows 差 4 行
+        //   1x3>3x1   两层都非方，而且**转了 90 度** —— H 和 W 四个核两两不同，
+        //             kh/kw 写串（拿 conv1 的 kw 去算 conv2 的列窗口）必然露馅
+        //   3x3>5x5   conv2 的核更大，k2 = 32*25 = 800，tileK2 / L0B 走另一支
+        {"1x1>3x3",             1,  32, 16, 16,   32,   32,  1, 1,  1, 1,   0,  0,  1,  1,  true,  true,  3, 3},
+        {"1x1>3x3 s1/2",        1,  64, 32, 32,   64,   32,  1, 1,  1, 2,   0,  0,  1,  1,  false, true,  3, 3},
+        {"3x3>1x1",             1,  32, 16, 16,   32,   32,  3, 3,  1, 1,   1,  1,  0,  0,  true,  true,  1, 1},
+        {"3x3>1x1 s2/1",        1,  32, 32, 32,   32,   48,  3, 3,  2, 1,   1,  1,  0,  0,  false, true,  1, 1},
+        {"5x5>1x1",             1,  32, 16, 16,   32,   16,  5, 5,  1, 1,   2,  2,  0,  0,  true,  true,  1, 1},
+        {"1x3>3x1 转 90 度",    1,  32, 32, 32,   32,   32,  1, 3,  1, 1,   0,  1,  1,  0,  true,  true,  3, 1},
+        {"3x3>5x5",             1,  32, 16, 16,   32,   32,  3, 3,  1, 1,   1,  1,  2,  2,  false, true,  5, 5},
     };
     return kCases;
 }

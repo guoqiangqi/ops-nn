@@ -55,7 +55,7 @@ constexpr size_t ATTR_FIXED_SHIFT1 = 0;
 constexpr size_t ATTR_FIXED_SHIFT2 = 1;
 constexpr size_t ATTR_RELU1 = 2;
 constexpr size_t ATTR_RELU2 = 3;
-constexpr size_t ATTR_KERNEL_SIZE = 4; // [kh, kw]
+constexpr size_t ATTR_KERNEL_SIZE = 4; // [kh, kw] 或 [kh1, kw1, kh2, kw2]
 constexpr size_t ATTR_STRIDES = 5;     // [stride1, stride2]
 constexpr size_t ATTR_PADS = 6;        // [p1,p2] 或 [padH1,padW1,padH2,padW2]
 constexpr size_t ATTR_A16W8_SHIFT1 = 7;
@@ -95,6 +95,33 @@ void ReadPads(const gert::RuntimeAttrs* attrs, int& ph1, int& pw1, int& ph2, int
     } else if (v->GetSize() >= 2) {
         ph1 = pw1 = static_cast<int>(q[0]);
         ph2 = pw2 = static_cast<int>(q[1]);
+    }
+}
+
+// kernel_size 接受两种长度，和 pads 是同一条约定：
+//   2 -> [kh, kw]                  两个卷积同一个 kernel 大小（老调用方）
+//   4 -> [kh1, kw1, kh2, kw2]      两层分开给
+// 长度 4 是为了 1x1 接 3x3 这一类组合。它对这个算子特别划算：conv1 的窗口只有
+// 一行一列时 band 之间没有 halo，重复计算全部来自 conv2。
+void ReadKernelSize(const gert::RuntimeAttrs* attrs, int& kh1, int& kw1, int& kh2, int& kw2)
+{
+    kh1 = 3; kw1 = 3; kh2 = 3; kw2 = 3;
+    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_KERNEL_SIZE) {
+        return;
+    }
+    const auto* v = attrs->GetListInt(ATTR_KERNEL_SIZE);
+    if (v == nullptr) {
+        return;
+    }
+    const int64_t* q = v->GetData();
+    if (v->GetSize() >= 4) {
+        kh1 = static_cast<int>(q[0]);
+        kw1 = static_cast<int>(q[1]);
+        kh2 = static_cast<int>(q[2]);
+        kw2 = static_cast<int>(q[3]);
+    } else if (v->GetSize() >= 2) {
+        kh1 = kh2 = static_cast<int>(q[0]);
+        kw1 = kw2 = static_cast<int>(q[1]);
     }
 }
 
@@ -256,9 +283,9 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const bool relu2 = (r2 == nullptr) ? true : *r2;
     // 卷积超参。缺省值就是这个算子上一版写死的那一套（3x3，stride 1/2，pad 1/1），
     // 所以不传属性的老调用方行为完全不变。
-    int kh = 0, kw = 0, stride1 = 0, stride2 = 0;
+    int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;
     int padH1 = 0, padW1 = 0, padH2 = 0, padW2 = 0;
-    ListInt2(attrs, ATTR_KERNEL_SIZE, 3, 3, kh, kw);
+    ReadKernelSize(attrs, kh1, kw1, kh2, kw2);
     ListInt2(attrs, ATTR_STRIDES, 1, 2, stride1, stride2);
     ReadPads(attrs, padH1, padW1, padH2, padW2);
 
@@ -286,8 +313,10 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     p.wi = static_cast<int>(DimOr(xShape, 3));
     p.cout1 = static_cast<int>(cout1);
     p.cout2 = static_cast<int>(cout2);
-    p.kh = kh;
-    p.kw = kw;
+    p.kh1 = kh1;
+    p.kw1 = kw1;
+    p.kh2 = kh2;
+    p.kw2 = kw2;
     p.stride1 = stride1;
     p.stride2 = stride2;
     p.padH1 = padH1;
@@ -314,10 +343,11 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     if (rc != S::RJ_OK) {
         OP_LOGE(context->GetNodeName(),
             "fused_conv2d[%s]: 这个形状服务不了 —— %s。"
-            "x=[%d,%d,%d,%d] cout1=%d cout2=%d k=%dx%d stride=%d/%d pad=%d,%d/%d,%d elemBytes=%d，"
+            "x=[%d,%d,%d,%d] cout1=%d cout2=%d k=%dx%d/%dx%d stride=%d/%d pad=%d,%d/%d,%d elemBytes=%d，"
             "L1 预算 %d 字节。"
             "这个算子要求 conv1 的一个 band 连同两套权重全部装进 L1（中间结果不落 GM）。",
-            FC2D_GEOM_REV, S::RejectText(rc), p.n, p.ci, p.hi, p.wi, p.cout1, p.cout2, p.kh, p.kw,
+            FC2D_GEOM_REV, S::RejectText(rc), p.n, p.ci, p.hi, p.wi, p.cout1, p.cout2, p.kh1, p.kw1,
+            S::Kh2(p), S::Kw2(p),
             p.stride1, p.stride2,
             p.padH1, p.padW1, p.padH2, p.padW2, p.elemBytes, l1Budget);
         return ge::GRAPH_FAILED;
@@ -431,13 +461,13 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
         return ge::GRAPH_FAILED;
     }
     auto attrs = context->GetAttrs();
-    int kh = 0, kw = 0, stride1 = 0, stride2 = 0;
+    int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;
     int padH1 = 0, padW1 = 0, padH2 = 0, padW2 = 0;
-    ListInt2(attrs, ATTR_KERNEL_SIZE, 3, 3, kh, kw);
+    ReadKernelSize(attrs, kh1, kw1, kh2, kw2);
     ListInt2(attrs, ATTR_STRIDES, 1, 2, stride1, stride2);
     ReadPads(attrs, padH1, padW1, padH2, padW2);
-    if (kh <= 0 || kw <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 || padW1 < 0 || padH2 < 0 ||
-        padW2 < 0) {
+    if (kh1 <= 0 || kw1 <= 0 || kh2 <= 0 || kw2 <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 ||
+        padW1 < 0 || padH2 < 0 || padW2 < 0) {
         return ge::GRAPH_FAILED;
     }
 
@@ -445,13 +475,13 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     const int64_t hi = xShape->GetDim(2);
     const int64_t wi = xShape->GetDim(3);
     const int64_t cout2 = f2Shape->GetDim(1) * 16;
-    const int64_t ho1 = (hi + 2 * padH1 - kh) / stride1 + 1;
-    const int64_t wo1 = (wi + 2 * padW1 - kw) / stride1 + 1;
+    const int64_t ho1 = (hi + 2 * padH1 - kh1) / stride1 + 1;
+    const int64_t wo1 = (wi + 2 * padW1 - kw1) / stride1 + 1;
     if (ho1 <= 0 || wo1 <= 0) {
         return ge::GRAPH_FAILED;
     }
-    const int64_t ho2 = (ho1 + 2 * padH2 - kh) / stride2 + 1;
-    const int64_t wo2 = (wo1 + 2 * padW2 - kw) / stride2 + 1;
+    const int64_t ho2 = (ho1 + 2 * padH2 - kh2) / stride2 + 1;
+    const int64_t wo2 = (wo1 + 2 * padW2 - kw2) / stride2 + 1;
     if (ho2 <= 0 || wo2 <= 0) {
         return ge::GRAPH_FAILED;
     }
