@@ -157,6 +157,7 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int8_t> x2TransposedHostData(32 * 32, 1);
     std::vector<int32_t> biasHostData(32, 1);
     std::vector<float> scaleHostData(32, 1);
+    std::vector<uint64_t> quantParamHostData(scaleHostData.size(), 0);
     std::vector<float> offsetHostData(32, 1);
     std::vector<uint16_t> outHostData(5 * 32, 1); // 实际上是float16半精度方式
     // 创建x1 aclTensor
@@ -182,7 +183,7 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建quantParam aclTensor
-    ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+    ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> quantParamTensorPtr(quantParam, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);

@@ -130,6 +130,7 @@ int TestSmallCase(int32_t deviceId, aclrtStream& stream, int64_t M, int64_t N, i
     std::vector<int8_t> x2HostData(K * N, 1);
     std::vector<int32_t> biasHostData(N, 1);
     std::vector<float> scaleHostData(N, 1.0f);
+    std::vector<uint64_t> quantParamHostData(scaleHostData.size(), 0);
     std::vector<float> offsetHostData(N, 1.0f);
     std::vector<uint16_t> outHostData(M * N, 0);
 
@@ -149,7 +150,7 @@ int TestSmallCase(int32_t deviceId, aclrtStream& stream, int64_t M, int64_t N, i
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> scaleTensorPtr(scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
 
-    ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+    ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> quantParamTensorPtr(quantParam, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);

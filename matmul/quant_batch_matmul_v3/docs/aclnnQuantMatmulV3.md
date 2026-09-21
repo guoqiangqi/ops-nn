@@ -789,6 +789,7 @@ aclnnStatus aclnnQuantMatmulV3(
       std::vector<int8_t> x2HostData = {1, 1, 1, 1, 1, 1};
       std::vector<int32_t> biasHostData = {1, 1, 1};
       std::vector<float> scaleHostData = {1, 1, 1};
+      std::vector<uint64_t> quantParamHostData(scaleHostData.size(), 0);
       std::vector<float> offsetHostData = {1, 1, 1};
       std::vector<uint16_t> outHostData = {1, 1, 1, 1, 1, 1, 1, 1,
                                           1, 1, 1, 1, 1, 1, 1};  // 实际上是float16半精度方式
@@ -808,7 +809,7 @@ aclnnStatus aclnnQuantMatmulV3(
       std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建quantParam aclTensor
-      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
                                                                                         aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
@@ -1044,6 +1045,7 @@ aclnnStatus aclnnQuantMatmulV3(
       std::vector<int8_t> x2Int4PackHostData(n * k / 2, 1);
       std::vector<int32_t> biasHostData(n, 1);
       std::vector<float> scaleHostData(n, 1);
+      std::vector<uint64_t> quantParamHostData(scaleHostData.size(), 0);
       std::vector<uint16_t> outHostData(m * n, 1);
 
       // 创建x1 aclTensor
@@ -1069,7 +1071,7 @@ aclnnStatus aclnnQuantMatmulV3(
       std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建quantParam aclTensor
-      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
                                                                                         aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
@@ -1331,6 +1333,7 @@ aclnnStatus aclnnQuantMatmulV3(
       std::vector<int8_t> x2TransposedHostData = {1, 1, 1, 1, 1, 1};
       std::vector<int32_t> biasHostData = {1, 1, 1};
       std::vector<float> scaleHostData = {1, 1, 1};
+      std::vector<uint64_t> quantParamHostData(scaleHostData.size(), 0);
       std::vector<float> offsetHostData = {1, 1, 1};
       std::vector<uint16_t> outHostData = {1, 1, 1, 1, 1, 1, 1, 1,
                                           1, 1, 1, 1, 1, 1, 1};  // 实际上是float16半精度方式
@@ -1357,7 +1360,7 @@ aclnnStatus aclnnQuantMatmulV3(
       std::unique_ptr<void, aclError (*)(void *)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建quantParam aclTensor
-      ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+      ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor *)> quantParamTensorPtr(quantParam,
                                                                                         aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void *)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);

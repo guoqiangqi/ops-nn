@@ -129,6 +129,7 @@ int aclnnQuantMatmulV4Test(int32_t deviceId, aclrtStream& stream)
     std::vector<int8_t> x2Int4PackHostData(n * k / 2, 1);
     std::vector<int32_t> biasHostData(n, 1);
     std::vector<float> scaleHostData(n, 1);
+    std::vector<uint64_t> quantParamHostData(scaleHostData.size(), 0);
     std::vector<uint16_t> outHostData(m * n, 1);
 
     // 创建x1 aclTensor
@@ -152,7 +153,7 @@ int aclnnQuantMatmulV4Test(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> scaleDeviceAddrPtr(scaleDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建quantParam aclTensor
-    ret = CreateAclTensor(scaleHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
+    ret = CreateAclTensor(quantParamHostData, scaleShape, &quantParamDeviceAddr, aclDataType::ACL_UINT64, &quantParam);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> quantParamTensorPtr(quantParam, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> quantParamDeviceAddrPtr(quantParamDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
