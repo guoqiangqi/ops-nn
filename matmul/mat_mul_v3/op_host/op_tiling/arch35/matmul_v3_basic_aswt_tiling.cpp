@@ -45,6 +45,12 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
 
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 {
+    // 开启一致性+支持单核切K，走单核切K
+    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+        OP_LOGD(args_.opName, "deterministic_level=%d, Skip do al1 full load and do splitK.",
+                context_->GetDeterministicLevel());
+        return false;
+    }
     // 非连续slice不支持全载
     if (isSlice_) {
         return false;
@@ -85,13 +91,19 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
 {
+    // 开启一致性+支持单核切K，走单核切K
+    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+        OP_LOGD(args_.opName, "deterministic_level=%d, Skip do bl1 full load and do splitK.",
+                context_->GetDeterministicLevel());
+        return false;
+    }
     // 非连续slice不支持全载
     if (isSlice_) {
         return false;
     }
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
-        OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
+        OP_LOGD(args_.opName, "The shape already cubebound, no need do bl1 full load.");
         return false;
     }
     // 不支持搬运量无减少
