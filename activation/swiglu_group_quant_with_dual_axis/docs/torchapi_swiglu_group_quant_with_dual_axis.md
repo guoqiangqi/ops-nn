@@ -2,51 +2,171 @@
 
 ## 产品支持情况
 
-仅支持Ascend 950PR/Ascend 950DT。
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
-融合Clipped-SwiGLU、可选weight与两个方向的MX FP8量化。第一路与`swiglu_group_quant(..., quant_mode=5)`
-保持字节级一致；第二路按group cumsum边界沿行方向量化。
+- 接口功能：
+
+  融合 Clipped-SwiGLU 激活、可选逐 token `weight` 乘法与**两个方向**的 MX FP8 量化，
+  一次调用返回五路结果。底层封装 `aclnnSwigluGroupQuantWithDualAxis`。
+
+- 计算流程：
+
+  1. 将 `x` 的最后一维前后均分为 `A`、`B` 两部分，计算变体 SwiGLU：
+     `F = clamp(A, max=limit) * sigmoid(alpha * clamp(A, max=limit)) * (clamp(B, -limit, limit) + bias)`。
+  2. 当 `weight` 非空时，逐 token 乘以 `weight` 并舍入回 `x` 的 dtype，得到量化输入 `u`；否则 `u = F`。
+  3. 第一路沿末维（-1 轴）量化：每个 token 行内每 32 个元素共享一个尺度，输出 `y1`、`mx_scale1`。
+  4. 第二路沿行方向（-2 轴）量化：`group_index` 非空时按分组边界，组内每 32 行、每列共享一个尺度；
+     `group_index` 为空时按全体行成块，输出 `y2`、`mx_scale2`。
+  5. 当 `output_origin=True` 时，额外返回乘 weight 前的激活 `y_origin`；否则返回 shape 为 `[0]` 的占位 Tensor。
+
+> 第一路的量化数值与 `swiglu_group_quant(..., quant_mode=5)` **逐字节一致**（两者复用同一 MX kernel），
+> 因此训练侧（本接口）与推理侧（单轴 `quant_mode=5`）的第一路结果对齐。
 
 ## 函数原型
 
 ```python
 cann_ops_nn.swiglu_group_quant_with_dual_axis(
-    x, weight=None, group_index=None, *, dst_type=292,
-    quant_mode=1, clamp_limit=-1.0, output_origin=False,
-    alpha=1.0, bias=0.0
-) -> (y1, mx_scale1, y2, mx_scale2, y_origin)
+    x,
+    weight=None,
+    group_index=None,
+    *,
+    dst_type=292,
+    quant_mode=1,
+    clamp_limit=-1.0,
+    output_origin=False,
+    alpha=1.0,
+    bias=0.0,
+) -> (Tensor, Tensor, Tensor, Tensor, Tensor)
 ```
 
 ## 参数说明
 
-| 参数 | 类型 | 说明 |
-| --- | --- | --- |
-| x | Tensor | 二维`[T,2H]`，torch.float16或torch.bfloat16，NPU Tensor。 |
-| weight | Tensor，可选 | 仅group场景支持，T个元素，dtype为float16/bfloat16/float32。 |
-| group_index | Tensor，可选 | INT64一维非空cumsum边界；元素非负、非递减，末项等于T，重复端点允许；不传表示non-group。 |
-| dst_type | int | 291为float8_e5m2，292为float8_e4m3fn。 |
-| quant_mode | int | 仅支持1。 |
-| clamp_limit | float | `-1.0`关闭Clamp，否则为有限正数。 |
-| output_origin | bool | 是否返回乘weight前激活。 |
-| alpha | float | Sigmoid缩放，有限正数。 |
-| bias | float | 第二分支偏置，有限数。 |
+| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
+| --- | --- | --- | --- | --- | --- |
+| `x` | Tensor | 必选 | SwiGLU 输入，最后一维前后均分为 A、B 两部分。支持非连续 Tensor。 | `torch.float16`、`torch.bfloat16` | 2 维 `[T, 2H]`，`2H >= 64` 且能被 64 整除 |
+| `weight` | Tensor | 可选 | 逐 token 权重；非空时乘到激活结果上，加权后舍入回 `x` 的 dtype 再量化。**仅 group 场景支持**。支持非连续 Tensor。 | `torch.float16`、`torch.bfloat16`、`torch.float32` | 1-8 维，元素个数等于 `T` |
+| `group_index` | Tensor | 可选 | **累积组端索引（cumsum 语义，元素值本身即组端行索引）**，仅用于第二路分组量化，不承担输出截断。元素非负、非递减、末元素等于 `T`；相邻相等表示空组。不传表示 non-group。支持非连续 Tensor。 | `torch.int64` | 1 维 `[G]`，非空 |
+| `dst_type` | int | 可选 | 目标量化类型的 torch dtype 编码：`291` 表示 `float8_e5m2`，`292` 表示 `float8_e4m3fn`。默认 `292`。 | - | - |
+| `quant_mode` | int | 可选 | 量化模式，**仅支持 `1`**（双轴 MX FP8）。 | - | - |
+| `clamp_limit` | float | 可选 | Clipped-SwiGLU 的 clamp 门限，默认 `-1.0` 表示不启用；启用时必须为有限正数。 | - | - |
+| `output_origin` | bool | 可选 | 是否返回乘 weight 前的激活 `y_origin`，默认 `False`。 | - | - |
+| `alpha` | float | 可选 | Sigmoid 输入缩放系数，默认 `1.0`，必须为有限正数。 | - | - |
+| `bias` | float | 可选 | 线性分支偏置，默认 `0.0`，必须为有限数。 | - | - |
 
-输出Shape见[算子README](../README.md)。算子仅前向，不支持autograd；支持eager和TorchAir图模式。
+## 返回值说明
 
-## 调用示例
+| 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
+| --- | --- | --- | --- | --- |
+| `y1` | Tensor | 第一路（-1 轴）量化输出。 | 与 `dst_type` 一致（`float8_e5m2` / `float8_e4m3fn`） | `[T, H]` |
+| `mx_scale1` | Tensor | 第一路量化尺度；最后一维每 2 个 scale 成对存放，未使用位置填 0。 | `torch.float8_e8m0fnu` | `[T, ceil(ceil(H/32)/2), 2]` |
+| `y2` | Tensor | 第二路（-2 轴）量化输出。 | 与 `dst_type` 一致 | `[T, H]` |
+| `mx_scale2` | Tensor | 第二路量化尺度；每两行 scale 交织存放于最后一维，未使用的预留槽位填 0、无初始化契约。 | `torch.float8_e8m0fnu` | group：`[floor(T/64) + G, H, 2]`；non-group：`[ceil(T/64), H, 2]` |
+| `y_origin` | Tensor | 乘 weight 前的激活（含 clamp/alpha/bias 效果）。 | 与 `x` 一致 | `output_origin=True` 时为 `[T, H]`，否则为 `[0]` 占位 |
 
-```python
-import torch
-import torch_npu
-import cann_ops_nn
+其中 `H = x.shape[-1] / 2`，`G = group_index.numel()`。
 
-x = torch.randn((128, 768), dtype=torch.bfloat16, device="npu")
-group_index = torch.tensor([32, 64, 96, 128], dtype=torch.int64, device="npu")
-y1, s1, y2, s2, origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
-    x, group_index=group_index, dst_type=292, clamp_limit=7.0,
-    output_origin=True, alpha=1.702, bias=1.0)
-```
+## 约束说明
 
-`group_index` 的元素值在设备执行时校验，不拷回主机同步检查。非法值会触发设备执行异常，可能在后续 `torch.npu.synchronize()` 时才报告；失败后所有输出均不可使用。
+- 该接口支持单算子模式和 TorchAir 图模式调用。
+- `x`、`weight`、`group_index` 需为 NPU Tensor；可选 Tensor 可以传 `None`。
+- `x` 仅支持二维 `[T, 2H]`，`T > 0`，`2H >= 64` 且能被 64 整除。
+- `quant_mode` 仅支持 `1`；`dst_type` 仅支持 `291`（`float8_e5m2`）与 `292`（`float8_e4m3fn`）。
+- `weight` 仅在提供 `group_index` 时允许，元素数必须等于 `T`；non-group 场景传 `weight` 将被拒绝。
+- `group_index` 的元素值在设备执行时校验：非法值（负值、递减、越界、末元素不等于 `T`）
+  会触发设备执行异常，异步调用可能在后续 `torch.npu.synchronize()` 时才报告失败；
+  失败后所有输出均不可使用。参数校验阶段只校验 dtype、维数与元素个数，不保证元素值合法。
+- `clamp_limit = -1.0` 关闭 Clamp，否则必须为有限正数；`alpha` 必须为有限正数，`bias` 必须有限。
+- 该接口仅支持前向，不支持 autograd。
+- 默认支持确定性计算。
+- `x`、`weight`、`group_index` 均支持非连续 Tensor。
+
+## 确定性计算
+
+默认支持确定性计算。
+
+## 调用说明
+
+- 单算子模式调用：
+
+  ```python
+  import torch
+  import torch_npu
+  import cann_ops_nn
+
+  x = torch.randn(8, 512, dtype=torch.float16).npu()
+  y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
+      x,
+      dst_type=292,
+      clamp_limit=7.0,
+      alpha=1.702,
+      bias=1.0,
+      output_origin=True,
+  )
+  ```
+
+- group 场景（提供累积组端索引与逐 token 权重）：
+
+  ```python
+  import torch
+  import torch_npu
+  import cann_ops_nn
+
+  x = torch.randn(128, 768, dtype=torch.bfloat16).npu()
+  group_index = torch.tensor([32, 64, 96, 128], dtype=torch.int64).npu()
+  weight = torch.rand(128, dtype=torch.float32).npu()
+
+  y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
+      x,
+      weight=weight,
+      group_index=group_index,
+      dst_type=292,
+      clamp_limit=7.0,
+      alpha=1.702,
+      bias=1.0,
+  )
+  ```
+
+- 图模式（torchair）调用：
+
+  ```python
+  import torch
+  import torch_npu
+  import torchair
+  import cann_ops_nn
+
+  class Model(torch.nn.Module):
+      def forward(self, x, group_index):
+          y1, mx_scale1, y2, mx_scale2, _ = cann_ops_nn.swiglu_group_quant_with_dual_axis(
+              x,
+              group_index=group_index,
+              dst_type=292,
+              clamp_limit=7.0,
+              alpha=1.702,
+              bias=1.0,
+          )
+          return y1, mx_scale1, y2, mx_scale2
+
+  model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
+  x = torch.randn(128, 768, dtype=torch.bfloat16).npu()
+  group_index = torch.tensor([32, 64, 96, 128], dtype=torch.int64).npu()
+  y1, mx_scale1, y2, mx_scale2 = model(x, group_index)
+  ```
