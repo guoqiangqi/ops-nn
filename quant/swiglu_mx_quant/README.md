@@ -89,7 +89,7 @@
     <tr>
       <td>activate_dim</td>
       <td>属性</td>
-      <td>SwiGLU的分割维度，取值范围为[-1, -2]。</td>
+      <td>SwiGLU的分割维度，取值范围为[-1, -2, xDim-2, xDim-1]（xDim为输入x的维度，即最后两维）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -138,7 +138,7 @@
     <tr>
       <td>axis</td>
       <td>属性</td>
-      <td>量化轴，沿此维度进行分块量化，取值范围为[-1, -2]。</td>
+      <td>量化轴，沿此维度进行分块量化，取值范围为[-1, -2, xDim-2, xDim-1]（xDim为输入x的维度，即最后两维）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -175,7 +175,7 @@
 ## 约束说明
 
 - 输入x支持2-7维张量，在activate_dim指定维度上的尺寸必须能被2整除。
-- activate_dim和axis的值必须为-1或-2。
+- activate_dim和axis必须取输入x的最后两维，取值范围为[-1, -2, xDim-2, xDim-1]（xDim为输入x的维度）。
 - activate_dim为-2时，swiglu_mode必须为0。
 - swiglu_mode为2或3时，axis必须为-1。
 - 当activate_dim = -2 或者axis = -2, group_index存在时，输入x必须为2维。
