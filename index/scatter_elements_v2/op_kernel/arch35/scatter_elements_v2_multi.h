@@ -537,17 +537,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim2(
     __gm__ IDX_T* indices, __gm__ DATA_T* updates, __gm__ DATA_T* y, __gm__ CAST_T* updatesWorkspaceGm,
     __gm__ CAST_T* xWorkspaceGm, __ubuf__ uint64_t* TilingUint64Ub, COMP_T allAxis, COMP_T m0, COMP_T shift0)
 {
-    COMP_T dataStride[TILING_ARRAY_LEN] = {};
-    COMP_T indicesStride[TILING_ARRAY_LEN] = {};
-    COMP_T updatesStride[TILING_ARRAY_LEN] = {};
-    for (uint32_t i = 0; i < TILING_DATA_UINT64_NUM; i++) {
-        if (i < TILING_ARRAY_LEN) {
-            dataStride[i] = TilingUint64Ub[i];
-        } else if (i < TWO_TILING_ARRAY_LEN) {
-            indicesStride[i - TILING_ARRAY_LEN] = TilingUint64Ub[i];
-        } else if (i < THREE_TILING_ARRAY_LEN) {
-            updatesStride[i - TWO_TILING_ARRAY_LEN] = TilingUint64Ub[i];
-        }
+    // Only rank - 1 strides participate in offset calculation.
+    COMP_T dataStride[DIM_1] = {};
+    COMP_T indicesStride[DIM_1] = {};
+    COMP_T updatesStride[DIM_1] = {};
+    for (uint32_t i = 0; i < DIM_1; i++) {
+        dataStride[i] = static_cast<COMP_T>(TilingUint64Ub[i]);
+        indicesStride[i] = static_cast<COMP_T>(TilingUint64Ub[TILING_ARRAY_LEN + i]);
+        updatesStride[i] = static_cast<COMP_T>(TilingUint64Ub[TWO_TILING_ARRAY_LEN + i]);
     }
 
     for (COMP_T i = blockIdx.x * blockDim.x + threadIdx.x; i < allAxis; i += gridDim.x * blockDim.x) {
@@ -572,17 +569,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_USED) inline void SimtComputeDim3(
     __gm__ CAST_T* xWorkspaceGm, __ubuf__ uint64_t* TilingUint64Ub, COMP_T allAxis, COMP_T m0, COMP_T shift0, COMP_T m1,
     COMP_T shift1)
 {
-    COMP_T dataStride[TILING_ARRAY_LEN] = {};
-    COMP_T indicesStride[TILING_ARRAY_LEN] = {};
-    COMP_T updatesStride[TILING_ARRAY_LEN] = {};
-    for (uint32_t i = 0; i < TILING_DATA_UINT64_NUM; i++) {
-        if (i < TILING_ARRAY_LEN) {
-            dataStride[i] = TilingUint64Ub[i];
-        } else if (i < TWO_TILING_ARRAY_LEN) {
-            indicesStride[i - TILING_ARRAY_LEN] = TilingUint64Ub[i];
-        } else if (i < THREE_TILING_ARRAY_LEN) {
-            updatesStride[i - TWO_TILING_ARRAY_LEN] = TilingUint64Ub[i];
-        }
+    // Only rank - 1 strides participate in offset calculation.
+    COMP_T dataStride[DIM_2] = {};
+    COMP_T indicesStride[DIM_2] = {};
+    COMP_T updatesStride[DIM_2] = {};
+    for (uint32_t i = 0; i < DIM_2; i++) {
+        dataStride[i] = static_cast<COMP_T>(TilingUint64Ub[i]);
+        indicesStride[i] = static_cast<COMP_T>(TilingUint64Ub[TILING_ARRAY_LEN + i]);
+        updatesStride[i] = static_cast<COMP_T>(TilingUint64Ub[TWO_TILING_ARRAY_LEN + i]);
     }
 
     for (COMP_T i = blockIdx.x * blockDim.x + threadIdx.x; i < allAxis; i += gridDim.x * blockDim.x) {
@@ -1014,16 +1008,31 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
     }
     DataSyncBarrier<MemDsbT::UB>();
 
-    bool useThread1024 = false;
-    if (tilingData_->rank >= DIM_1 && tilingData_->rank <= DIM_3 && tilingData_->rank == tilingData_->dim + 1 &&
-        dataAxis_ > THREAD_SUM) {
-        useThread1024 = true;
+    // Limit the wider launch to the verified 32-bit payload/offset path.
+    // 64-bit offsets spill registers at 2048 threads in the rank-2/3 kernels.
+    // Keep the launch bound and runtime thread count identical.
+    constexpr bool useWideNone = TEMPLATE_V2 == 1 && REDU == REDU_NONE &&
+                                 sizeof(DATA_T) == sizeof(uint32_t) && sizeof(IDX_T) == sizeof(int64_t) &&
+                                 sizeof(COMP_T) == sizeof(uint32_t);
+    constexpr uint32_t wideThreadCount = useWideNone ? 2048 : USED_THREAD1024;
+    bool useWideThreads = false;
+    if (tilingData_->rank >= DIM_1 && tilingData_->rank <= DIM_3) {
+        if (tilingData_->rank == DIM_1) {
+            if constexpr (useWideNone) {
+                useWideThreads = true;
+            } else {
+                useWideThreads = tilingData_->rank == tilingData_->dim + 1 && dataAxis_ > THREAD_SUM;
+            }
+        } else {
+            // Keep the existing 512/1024 policy for rank-2 and rank-3 kernels.
+            useWideThreads = tilingData_->rank == tilingData_->dim + 1 && dataAxis_ > THREAD_SUM;
+        }
     }
 
     if (tilingData_->rank == DIM_1) {
-        if (useThread1024) {
-            asc_vf_call<SimtComputeDim1<DATA_T, IDX_T, COMP_T, CAST_T, REDU, USED_THREAD1024>>(
-                dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
+        if (useWideThreads) {
+            asc_vf_call<SimtComputeDim1<DATA_T, IDX_T, COMP_T, CAST_T, REDU, wideThreadCount>>(
+                dim3(wideThreadCount), (__gm__ IDX_T*)(indices_.GetPhyAddr()), (__gm__ DATA_T*)(updates_.GetPhyAddr()),
                 (__gm__ DATA_T*)(y_.GetPhyAddr()), (__gm__ CAST_T*)(updatesWorkspaceGm_.GetPhyAddr()),
                 (__gm__ CAST_T*)(xWorkspaceGm_.GetPhyAddr()), allAxis_);
         } else {
@@ -1037,7 +1046,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
         COMP_T shift0 = 1;
         GetUintDivMagicAndShift(m0, shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
         if (tilingData_->dim == 0) {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim2<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 0, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1051,7 +1060,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
                     allAxis_, m0, shift0);
             }
         } else {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim2<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 1, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1071,7 +1080,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
         GetUintDivMagicAndShift(m_[0], shift_[0], static_cast<COMP_T>(tilingData_->indicesStride[0]));
         GetUintDivMagicAndShift(m_[DIM_1], shift_[DIM_1], static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
         if (tilingData_->dim == 0) {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim3<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 0, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1086,7 +1095,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
                     allAxis_, m_[0], shift_[0], m_[DIM_1], shift_[DIM_1]);
             }
         } else if (tilingData_->dim == 1) {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim3<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 1, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
@@ -1101,7 +1110,7 @@ __aicore__ inline void KernelScatterElements<DATA_T, IDX_T, COMP_T, CAST_T, REDU
                     allAxis_, m_[0], shift_[0], m_[DIM_1], shift_[DIM_1]);
             }
         } else {
-            if (useThread1024) {
+            if (useWideThreads) {
                 asc_vf_call<SimtComputeDim3<DATA_T, IDX_T, COMP_T, CAST_T, REDU, 2, USED_THREAD1024>>(
                     dim3(USED_THREAD1024), (__gm__ IDX_T*)(indices_.GetPhyAddr()),
                     (__gm__ DATA_T*)(updates_.GetPhyAddr()), (__gm__ DATA_T*)(y_.GetPhyAddr()),
