@@ -32,6 +32,9 @@ constexpr int64_t MAX_ELEMENTS = int64_t{1} << 30;
 // UC writes three 9-element shape records for values and the two private placeholder outputs.
 constexpr int64_t SHAPE_STORAGE_ELEMENTS = 27;
 constexpr uint32_t CORE_COUNT_STRIDE = 128;
+// Keep shared radix metadata aligned when the value count has a partial DMA block.
+// Adjacent tiles update histogram/lookback flags independently.
+constexpr uint32_t WORKSPACE_REGION_ALIGNMENT = 512;
 constexpr uint32_t INDEX_QUEUE_ALIGNMENT_SCALE = 2;
 uint64_t DivUp(uint64_t value, uint64_t divisor) { return (value + divisor - 1) / divisor; }
 uint64_t Align(uint64_t value, uint64_t alignment) { return DivUp(value, alignment) * alignment; }
@@ -63,10 +66,10 @@ ge::graphStatus TilingGenericUnique(gert::TilingContext* context, int64_t count,
     }
     UniqueWithCountsAndSortingTilingData data{};
     data.sort = plan.tiling;
-    data.valuesBytes = Align(uint64_t(count) * elementBytes, block);
+    data.valuesBytes = Align(uint64_t(count) * elementBytes, WORKSPACE_REGION_ALIGNMENT);
     // The final output is dead until UC. Use its capacity for temporary indices if it is wide enough.
     data.indicesBytes = plan.needsIndices && elementBytes < sizeof(int32_t) ?
-                            Align(uint64_t(count) * sizeof(int32_t), block) :
+                            Align(uint64_t(count) * sizeof(int32_t), WORKSPACE_REGION_ALIGNMENT) :
                             0;
     auto& unique = data.unique;
     cores = plan.cores;
@@ -224,7 +227,7 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     sort.keyParams1 = DivUp(allBins, sort.keyParams4);
     uint64_t binsBytes = Align(uint64_t(sort.keyParams1) * sort.keyParams4 * sizeof(uint32_t), block);
     uint64_t histBytes = Align(uint64_t(sort.keyParams3) * sort.keyParams2 * sort.keyParams0 * sizeof(uint32_t), block);
-    data.valuesBytes = Align(uint64_t(count) * elementBytes, block);
+    data.valuesBytes = Align(uint64_t(count) * elementBytes, WORKSPACE_REGION_ALIGNMENT);
     auto& unique = data.unique;
     unique.totalSize = count;
     const uint64_t singleUcBytes = Align(uint64_t(count) * elementBytes, block) * 2 +

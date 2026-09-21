@@ -743,9 +743,8 @@ ge::graphStatus PlanUniqueSort(gert::TilingContext* context, int64_t count, ge::
     if (schedule == SORT_SCHID_2) {
         // Generic radix skips original-index GM buffers and borrows y for values ping-pong.
         // Large-input values-only tiling is planned separately by UniqueWithCountsAndSorting.
-        if (!FillRadixMoreCoreInfo(info)) {
-            return ge::GRAPH_FAILED;
-        }
+        // SetRadixMoreCoreTiling already populated the plan and deducted SIMT_UB.
+        // Replanning here would reserve SIMT_UB twice and repeat the Sort workspace queries.
         const uint64_t values = Ops::Base::CeilAlign(uint64_t(count) * info.dtypeSize, uint64_t(info.blockUbSize));
         const uint64_t indices = Ops::Base::CeilAlign(uint64_t(count) * info.unsortedDimParallel * sizeof(int32_t),
                                                       uint64_t(info.blockUbSize));
