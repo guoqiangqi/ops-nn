@@ -432,6 +432,13 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
 {
     LocalTensor<typename Intf::SrcBT> useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
 
+    const uint32_t cinG = self->ctx.tiling_->cinG;
+    const uint64_t hkWk = self->ctx.tiling_->hkWk;
+    const uint32_t wk = self->ctx.tiling_->wk;
+    const uint32_t c0 = self->ctx.tiling_->c0;
+    const uint64_t dkHkWk = self->ctx.tiling_->dkHkWk;
+    const uint32_t cout = self->ctx.tiling_->cout;
+
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
     uint32_t curCoutIdx = 0;
@@ -446,21 +453,18 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
         if (self->ctx.tiling_->loadB1FractalZ == 1) {
             // A16W8: the preceding TransData has already transposed C/N in-group,
             // GM format [N1][DHW][C1][C0][N0]
-            const uint64_t physicalCinG = AlignUp16(self->ctx.tiling_->cinG);
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk * physicalCinG +
-                                           (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               physicalCinG * self->ctx.tiling_->c0 +
-                                           curCinIdx * self->ctx.tiling_->c0;
+            const uint64_t physicalCinG = AlignUp16(cinG);
+            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * hkWk * physicalCinG +
+                                           (self->ctx.curHkIdx_ * wk + self->ctx.curWkIdx_) * physicalCinG * c0 +
+                                           curCinIdx * c0;
             LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
             self->ctx.inQueL1B_.EnQue(useB1Buf);
             return;
         }
     }
     if (self->ctx.tiling_->enableVecTrans) {
-        uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(self->ctx.tiling_->cinG) *
-                                           self->ctx.tiling_->dkHkWk +
-                                       curCinIdx +
-                                       curDkIdx * self->ctx.tiling_->hkWk * AlignUp16(self->ctx.tiling_->cinG);
+        uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * AlignUp16(cinG) * dkHkWk + curCinIdx +
+                                       curDkIdx * hkWk * AlignUp16(cinG);
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
             LoadToB1Nd2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else {
@@ -468,31 +472,22 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
         }
     } else {
         if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->cinG *
-                                               self->ctx.tiling_->dkHkWk +
-                                           curCinIdx * self->ctx.tiling_->dkHkWk + curDkIdx * self->ctx.tiling_->hkWk +
-                                           self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_;
+            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * cinG * dkHkWk + curCinIdx * dkHkWk +
+                                           curDkIdx * hkWk + self->ctx.curHkIdx_ * wk + self->ctx.curWkIdx_;
             LoadGmDataToB1ForDn2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::DHWCN) {
-            uint64_t out2B1SrcAddrOffset = curCoutIdx + static_cast<uint64_t>(curCinIdx) * self->ctx.tiling_->cout +
-                                           (curDkIdx * self->ctx.tiling_->hkWk +
-                                            self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               self->ctx.tiling_->cinG * self->ctx.tiling_->cout;
+            uint64_t out2B1SrcAddrOffset = curCoutIdx + static_cast<uint64_t>(curCinIdx) * cout +
+                                           (curDkIdx * hkWk + self->ctx.curHkIdx_ * wk + self->ctx.curWkIdx_) * cinG *
+                                               cout;
             LoadGmDataToB1DHWCN2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else if constexpr (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::FRACTALZ) {
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->hkWk *
-                                               AlignUp16(self->ctx.tiling_->cinG) +
-                                           (self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               self->ctx.tiling_->cinG * self->ctx.tiling_->c0 +
-                                           curCinIdx * self->ctx.tiling_->c0;
+            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * hkWk * AlignUp16(cinG) +
+                                           (self->ctx.curHkIdx_ * wk + self->ctx.curWkIdx_) * cinG * c0 +
+                                           curCinIdx * c0;
             LoadGmDataToB1ForFz(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         } else { // NDHWC
-            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * self->ctx.tiling_->cinG *
-                                               self->ctx.tiling_->dkHkWk +
-                                           curCinIdx +
-                                           (curDkIdx * self->ctx.tiling_->hkWk +
-                                            self->ctx.curHkIdx_ * self->ctx.tiling_->wk + self->ctx.curWkIdx_) *
-                                               self->ctx.tiling_->cinG;
+            uint64_t out2B1SrcAddrOffset = static_cast<uint64_t>(curCoutIdx) * cinG * dkHkWk + curCinIdx +
+                                           (curDkIdx * hkWk + self->ctx.curHkIdx_ * wk + self->ctx.curWkIdx_) * cinG;
             LoadGmDataToB1ForNd2Nz<Intf, ksCoutFullLoad>(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
         }
     }

@@ -484,14 +484,17 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
     const uint32_t strideD = self->ctx.tiling_->strideD;
     const int64_t strideDMulDout = self->ctx.tiling_->dout * strideD;
     const bool strideDgtOne = strideD > 1;
-    for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
-         curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
+    const uint32_t singleIterateDk = self->ctx.tiling_->singleIterateDk;
+    const uint32_t padFront = self->ctx.tiling_->padFront;
+    const uint32_t dilationD = self->ctx.tiling_->dilationD;
+    const uint32_t curDkIdx = self->ctx.curDkIdx_;
+    const uint32_t curDinIdx = self->ctx.curDinIdx_;
+    for (uint64_t curInnerKdIdx = curDkIdx; curInnerKdIdx < curDkIdx + singleIterateDk; curInnerKdIdx++) {
         if (EnableVecGroupEnlarge(self)) {
             self->ctx.groupIterIdx_ = 0;
         }
 
-        int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront -
-                       curInnerKdIdx * self->ctx.tiling_->dilationD;
+        int64_t dTmp = curDinIdx + padFront - curInnerKdIdx * dilationD;
         if (dTmp < 0 || (strideDgtOne && (dTmp % strideD > 0)) || dTmp >= strideDMulDout) {
             continue;
         }
