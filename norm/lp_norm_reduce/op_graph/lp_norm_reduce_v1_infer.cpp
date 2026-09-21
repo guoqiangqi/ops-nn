@@ -142,13 +142,15 @@ IMPLEMT_INFERFUNC(LpNormReduce, InferShapeAndCheckLpNormReduceV1) {
     (void)op.GetAttr("axes", axes);
     (void)op.GetAttr("keepdim", keepdim);
 
-    // ── 校验 p 值域 [0, 2147483647] ∪ {-2147483648}（±inf 整型哨兵特例）──
-    OP_CHECK_IF(p != INF_NEG_SENTINEL && (p < 0 || p > INF_POS_SENTINEL),
+    // ── 校验 p 值域（批 b-1 对齐 canndev 公共契约：p >= 0 完整非负 int64；
+    //    2147483647 保留 +inf 哨兵、-2147483648 为 -inf 哨兵）──
+    OP_CHECK_IF(p < 0 && p != INF_NEG_SENTINEL,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "p", std::to_string(p),
-                    "p must be in [0, 2147483647] or -2147483648 (-inf sentinel)"),
+                    "p must be non-negative (full int64) or -2147483648 (-inf sentinel)"),
                 return GRAPH_FAILED);
 
-    // ── axes 归一校验：空 → 全部维度；负轴 +rank；越界 / 重复拒绝 ──
+    // ── axes 归一校验：空 → 全部维度；负轴 +rank；越界拒绝；
+    //    重复轴首次出现去重（批 b-2 对齐 canndev/changwei，与 V2 infershape 同口径）──
     std::set<int64_t> reduceSet;
     if (axes.empty()) {
         for (int64_t i = 0; i < rank; i++) {
@@ -163,10 +165,7 @@ IMPLEMT_INFERFUNC(LpNormReduce, InferShapeAndCheckLpNormReduceV1) {
                                 ", " + std::to_string(rank) + ")"),
                         return GRAPH_FAILED);
             const int64_t norm = (v < 0) ? (v + rank) : v;
-            OP_CHECK_IF(reduceSet.insert(norm).second == false,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "axes", std::to_string(norm),
-                            "duplicate axis in axes (input idx=" + std::to_string(i) + ")"),
-                        return GRAPH_FAILED);
+            (void)reduceSet.insert(norm);           // 重复轴静默去重（首次出现生效）
         }
     }
 
