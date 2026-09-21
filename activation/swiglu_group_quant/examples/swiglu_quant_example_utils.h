@@ -12,6 +12,7 @@
 #define SWIGLU_QUANT_EXAMPLE_UTILS_H
 
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -31,6 +32,26 @@ inline int64_t Numel(const std::vector<int64_t>& shape)
         size *= dim;
     }
     return size;
+}
+
+// The MX V2 path and the dual-axis operator only ship an Ascend950 kernel, so
+// running their aclnn calls on another SOC fails inside tiling. Report a skip
+// instead of a false failure. An unavailable SOC name keeps the legacy
+// behaviour of running the example.
+inline bool CheckHardwareSupport(const char* operatorName)
+{
+    const char* socName = aclrtGetSocName();
+    if (socName == nullptr) {
+        std::cout << "Warning: cannot get SOC name, skip hardware check" << std::endl;
+        return true;
+    }
+    std::cout << "Current SOC: " << socName << std::endl;
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+        return true;
+    }
+    std::cout << "Warning: " << operatorName << " only supports Ascend950, current SOC '" << socName
+              << "' is not supported. Skip test." << std::endl;
+    return false;
 }
 
 // Owns every acquired resource until stream work has finished. API void pointers
