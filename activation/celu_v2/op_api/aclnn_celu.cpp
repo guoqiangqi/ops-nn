@@ -24,6 +24,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
+#include <cmath>
 
 using namespace op;
 #ifdef __cplusplus
@@ -89,9 +90,9 @@ static inline bool CheckShape(const aclTensor* self, const aclTensor* out)
 
 static inline bool CheckAttributeValue(const aclScalar* alpha)
 {
-    // 当alpha为0时，报错
-    if (!(alpha->ToFloat() > 0 || alpha->ToFloat() < 0)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha cannot be 0 for CELU.");
+    const float alphaValue = alpha->ToFloat();
+    if (!std::isfinite(alphaValue) || alphaValue == 0.0f) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha must be finite and nonzero for CELU.");
         return false;
     }
 

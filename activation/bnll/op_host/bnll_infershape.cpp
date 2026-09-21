@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -21,15 +21,33 @@ namespace ops {
 
 static ge::graphStatus InferShape4BNLL(gert::InferShapeContext* context)
 {
-    const gert::Shape* inputShape = context->GetInputShape(0);
-    if (inputShape == nullptr) {
+    if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
+    const gert::Shape* inputShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+
     gert::Shape* outputShape = context->GetOutputShape(0);
-    if (outputShape == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+
+    const auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+
+    const auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+
+    const ge::DataType inputDtype = inputDesc->GetDataType();
+    OP_CHECK_IF(inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_FLOAT,
+                OP_LOGE(context->GetNodeName(), "[InferShape] BNLL only supports float16/float32, got input dtype %d",
+                        static_cast<int>(inputDtype)),
+                return ge::GRAPH_FAILED);
+
+    const ge::DataType outputDtype = outputDesc->GetDataType();
+    OP_CHECK_IF(outputDtype != inputDtype,
+                OP_LOGE(context->GetNodeName(), "[InferShape] BNLL output dtype %d must be same as input dtype %d",
+                        static_cast<int>(outputDtype), static_cast<int>(inputDtype)),
+                return ge::GRAPH_FAILED);
 
     *outputShape = *inputShape;
     OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s", Ops::Base::ToString(*outputShape).c_str());

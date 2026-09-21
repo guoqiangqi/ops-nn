@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,56 +27,104 @@ protected:
     static void TearDownTestCase() { std::cout << "BNLL Proto Test TearDown" << std::endl; }
 };
 
-TEST_F(BNLLProtoTest, infershape_1d_fp32)
+static void BNLLInferShapeTestCase(gert::Shape& xShape, ge::DataType inputDtype, ge::DataType outputDtype,
+                                   ge::graphStatus expectedStatus, gert::Shape* expectedShape = nullptr)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
 
-    gert::Shape x_shape = {128};
-    gert::Shape output_shape = {};
+    gert::Shape outputShape = {};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1, 1})
-                      .InputShapes({&x_shape})
-                      .OutputShapes({&output_shape})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, outputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), expectedStatus);
+    if (expectedStatus == ge::GRAPH_SUCCESS && expectedShape != nullptr) {
+        auto actualShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+        ASSERT_NE(actualShape, nullptr);
+        EXPECT_EQ(actualShape->GetDimNum(), expectedShape->GetDimNum());
+        for (size_t i = 0; i < expectedShape->GetDimNum(); ++i) {
+            EXPECT_EQ(actualShape->GetDim(i), expectedShape->GetDim(i)) << "dim=" << i;
+        }
+    }
+}
+
+TEST_F(BNLLProtoTest, infershape_1d_fp32)
+{
+    gert::Shape xShape = {128};
+    gert::Shape expected = {128};
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, &expected);
 }
 
 TEST_F(BNLLProtoTest, infershape_2d_fp16)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    gert::Shape xShape = {8, 16};
+    gert::Shape expected = {8, 16};
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, &expected);
+}
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL")->infer_shape;
+TEST_F(BNLLProtoTest, infershape_scalar)
+{
+    gert::Shape xShape = {};
+    gert::Shape expected = {};
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, &expected);
+}
 
-    gert::Shape x_shape = {8, 16};
-    gert::Shape output_shape = {};
+TEST_F(BNLLProtoTest, infershape_empty_tensor)
+{
+    gert::Shape xShape = {2, 0, 5};
+    gert::Shape expected = {2, 0, 5};
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, &expected);
+}
 
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&x_shape})
-                      .OutputShapes({&output_shape})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
+TEST_F(BNLLProtoTest, infershape_rank8)
+{
+    gert::Shape xShape = {2, 2, 2, 2, 2, 2, 2, 2};
+    gert::Shape expected = {2, 2, 2, 2, 2, 2, 2, 2};
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, &expected);
+}
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+TEST_F(BNLLProtoTest, infershape_rejects_unsupported_dtype)
+{
+    gert::Shape xShape = {64};
+    BNLLInferShapeTestCase(xShape, ge::DT_INT32, ge::DT_INT32, ge::GRAPH_FAILED);
+    BNLLInferShapeTestCase(xShape, ge::DT_BF16, ge::DT_BF16, ge::GRAPH_FAILED);
+    BNLLInferShapeTestCase(xShape, ge::DT_DOUBLE, ge::DT_DOUBLE, ge::GRAPH_FAILED);
+}
+
+TEST_F(BNLLProtoTest, infershape_rejects_dtype_mismatch)
+{
+    gert::Shape xShape = {64};
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+    BNLLInferShapeTestCase(xShape, ge::DT_FLOAT16, ge::DT_FLOAT, ge::GRAPH_FAILED);
+}
+
+TEST_F(BNLLProtoTest, inferdtype_output_same_as_input)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL"), nullptr);
+    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL")->infer_datatype;
+    ASSERT_NE(dataTypeFunc, nullptr);
+
+    for (ge::DataType dtype : {ge::DT_FLOAT, ge::DT_FLOAT16}) {
+        ge::DataType inputRef = dtype;
+        ge::DataType outputRef = dtype;
+        auto contextHolder = gert::InferDataTypeContextFaker()
+                                 .IrInputNum(1)
+                                 .NodeIoNum(1, 1)
+                                 .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                                 .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                                 .InputDataTypes({&inputRef})
+                                 .OutputDataTypes({&outputRef})
+                                 .Build();
+        auto context = contextHolder.GetContext<gert::InferDataTypeContext>();
+        EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
+        ASSERT_NE(context, nullptr);
+        EXPECT_EQ(context->GetOutputDataType(0), inputRef);
+    }
 }

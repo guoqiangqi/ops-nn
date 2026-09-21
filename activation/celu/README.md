@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- **算子功能**：Celu（Continuously Differentiable Exponential Linear Unit）是一种连续可微的激活函数，对正输入按系数线性缩放，对负输入返回指数衰减曲线，兼容ONNX的Celu算子。
+- **算子功能**：Celu（Continuously Differentiable Exponential Linear Unit）是一种连续可微的激活函数，对正输入按系数线性缩放，对负输入返回指数衰减曲线；当`alpha1 == alpha2`且`alpha3 == 1`时与ONNX的Celu算子兼容。
 - **计算公式**：
 
   $$
@@ -24,7 +24,7 @@
   $$
 
   其中：
-  - 当`x >= 0`时，输出为线性缩放`alpha3 * x`（默认`alpha3=1`时即恒等`y=x`，与ONNX Celu一致）
+  - 当`x >= 0`时，输出为线性缩放`alpha3 * x`（`alpha1 == alpha2`且`alpha3 == 1`时与ONNX Celu一致）
   - 当`x < 0`时，输出为指数衰减形式`alpha1 * (exp(x / alpha2) - 1)`
 - **精度保护**：针对`exp`操作的溢出风险，对负区输入执行Mins截断保护（FP16截断阈值为11.0，FP32截断阈值为87.0），防止指数运算溢出。
 
