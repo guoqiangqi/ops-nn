@@ -80,6 +80,17 @@ constexpr uint32_t VF_LEN_B16 = platform::GetVRegSize() / sizeof(half);
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t DOUBLE_BLOCK_SIZE = 64;
 constexpr int64_t ONCE_ROW_LEN = 256;
+constexpr int64_t PACKED_COLS = 384;
+constexpr int64_t PACKED_ROWS = 64;
+// The shared 64x384 tile uses single-buffered I/O. The last 128-column
+// axis-2 vector load has an allocated 128-element suffix, never a UB overread.
+constexpr int64_t PACKED_SINGLE_UB_BYTES = 7 * PACKED_ROWS * PACKED_COLS +
+    2 * (PACKED_ROWS * PACKED_COLS / ONCE_ROW_LEN) * platform::GetUbBlockSize() +
+    4 * PACKED_COLS + 2 * platform::GetVRegSize();
+constexpr int64_t PACKED_DUAL_UB_BYTES = PACKED_SINGLE_UB_BYTES + PACKED_ROWS * PACKED_COLS +
+    2 * platform::GetVRegSize() + (PACKED_COLS / VF_LEN_FP32 - 1) * DIGIT_TWO * VF_LEN_FP32;
+static_assert(PACKED_SINGLE_UB_BYTES <= 203776, "Packed UB exceeds the host budget");
+static_assert(PACKED_DUAL_UB_BYTES <= 238336, "Packed dual-axis UB exceeds the host budget");
 constexpr int64_t UB_BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr uint32_t SCALE1_RECIPROCAL_ROW_ELEMS = UB_BLOCK_SIZE / sizeof(uint16_t);
 // DAV_3510 BrcbCommonImpl advances a DIST_E2B_B16 source by this many elements.
@@ -189,8 +200,9 @@ private:
     __aicore__ inline void ComputeSwiglu(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* actAddr,
                                          __ubuf__ xDtype* gateAddr, __ubuf__ xDtype* swigluOutAddr,
                                          uint32_t alignDim1Out);
+    template <bool packedTile = false>
     __aicore__ inline void ComputeSwigluFullTile(__ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
-                                                 __ubuf__ xDtype* swigluOutAddr);
+                                                 __ubuf__ xDtype* swigluOutAddr, uint16_t rows = DOUBLE_BLOCK_SIZE);
     template <typename weightDtype, bool hasWeight, bool outputOrigin>
     __aicore__ inline void ApplyWeightAndSaveOrigin(const LocalTensor<xDtype>& activation,
                                                     const LocalTensor<xDtype>& origin,
@@ -199,6 +211,7 @@ private:
                                                    const LocalTensor<xDtype>& origin,
                                                    const LocalTensor<uint8_t>& weight, uint16_t rows);
     __aicore__ inline void PadZeroM(__ubuf__ xDtype* swigluOutAddr, uint32_t num);
+    template <bool compactScale = false>
     __aicore__ inline void ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                               __ubuf__ uint8_t* y1Addr, __ubuf__ uint8_t* mxScale1Addr,
                                               __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
@@ -213,8 +226,11 @@ private:
         Reg::RegTensor<uint32_t>& invMax, Reg::RegTensor<uint32_t>& manMaskReg, Reg::RegTensor<uint32_t>& expMaskReg,
         Reg::RegTensor<uint32_t>& zero32Reg, Reg::RegTensor<uint32_t>& scaleBiasReg, Reg::RegTensor<uint32_t>& nan32Reg,
         Reg::RegTensor<uint32_t>& fp8Nan32Reg, Reg::MaskReg& maskAll, Reg::MaskReg& maskAll32, Reg::MaskReg& maskB16);
+    template <uint16_t validCols = ONCE_ROW_LEN>
     __aicore__ inline void ComputeY2ToFP8(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                           __ubuf__ uint16_t* mxScale2ReciprocalAddr, __ubuf__ uint8_t* y2Addr);
+    __aicore__ inline void ComputePackedSecondAxis(__ubuf__ xDtype* activation,
+        __ubuf__ uint16_t* reciprocal, __ubuf__ uint8_t* scale, __ubuf__ uint8_t* output);
     __aicore__ inline void CopyOut(int64_t yOffset, int64_t scale1OutOffset, int64_t scale2OutOffset,
                                    int64_t blockCount, int64_t blockCountAlign, int64_t dataLen, int64_t dataLenAlign);
 
@@ -247,9 +263,10 @@ private:
 
     // base variables
     int64_t blockIdx_ = 0;
-    int64_t ubRowLen_ = 0;        // blockW = 256
+    bool packed384_ = false;
+    int64_t ubRowLen_ = 0;        // 256 normally; 384 for packed tiles
     int64_t ubRowLenTail_ = 0;    // dimNTail
-    int64_t ubRowCount_ = 0;      // splitBlockH = 64
+    int64_t ubRowCount_ = 0;      // 64 real rows for either axis policy
                                   // MX block size, fixed
     int64_t dimNeg1ScaleNum_ = 0; // ceil(dimN / blockSize)
     uint32_t invDtypeMax_ = 0;
@@ -284,6 +301,15 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     ubRowCount_ = DOUBLE_BLOCK_SIZE; // 固定64
     activateLeft_ = tilingData_->activateLeft;
     dimN_ = tilingData_->dimN;
+    // Both axis policies use exactly the same 768-column activation/axis-1 path.
+    // Origin sharing is guaranteed by the two-dimensional host policies.
+    packed384_ = dimN_ == PACKED_COLS && (flags_ & 1U) == 0 &&
+                 ((flags_ & (1U << 3)) == 0 || (flags_ & (1U << 4)) != 0);
+    if (packed384_) {
+        ubRowLen_ = PACKED_COLS;
+        ubRowLenTail_ = PACKED_COLS;
+        ubRowCount_ = PACKED_ROWS;
+    }
 
     static_assert(scaleAlg == TPL_SCALE_ALG_1, "The shared MX kernel only supports CuBLAS MX scale");
     static_assert(IsSameType<y1Dtype, fp8_e4m3fn_t>::value || IsSameType<y1Dtype, fp8_e5m2_t>::value,
@@ -327,8 +353,9 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     }
     hasWeight_ = (flags_ & (1U << 0)) != 0;
     outputOrigin_ = (flags_ & (1U << 3)) != 0;
+    // Origin writeback uses the common activation buffer on either axis policy.
+    shareOrigin_ = (flags_ & (1U << 4)) != 0;
     if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
-        shareOrigin_ = (flags_ & (1U << 4)) != 0;
         ownWholeGroups_ = (flags_ & (1U << 5)) != 0;
     }
     if (shareOrigin_) {
@@ -345,19 +372,23 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     inHalfSize_ = ubRowLen_ * ubRowCount_;
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
 
-    constexpr int64_t mxScale2BufferSize = CUBLAS_SCALE2_BUFFER_BYTES;
+    const int64_t mxScale2BufferSize = packed384_ ?
+        CUBLAS_SCALE2_ONE_STORE_BYTES + (PACKED_COLS / VF_LEN_FP32 - 1) * CUBLAS_SCALE2_STORE_STRIDE_BYTES :
+        CUBLAS_SCALE2_BUFFER_BYTES;
 
     // axis=-1 scale buffer
-    int64_t mxScale1BufferSize = ubRowCount_ * UB_BLOCK_SIZE;
+    int64_t mxScale1BufferSize = (packed384_ ? ubRowCount_ * ubRowLen_ / ONCE_ROW_LEN : ubRowCount_) * UB_BLOCK_SIZE;
 
     // axis=-2 1/scale (xDtype sized for bf16 reciprocal storage)
-    int64_t tmpScale2BufferSize = ubRowLen_ * DIGIT_TWO * static_cast<int64_t>(sizeof(xDtype));
+    int64_t tmpScale2BufferSize = (ubRowLen_ * DIGIT_TWO + (packed384_ ? VF_LEN_B16 : 0)) *
+                                  static_cast<int64_t>(sizeof(xDtype));
 
     // Allocate buffers with double buffering (DB_BUFFER=2)
     // inQueue_ holds left + right halves in a single buffer (2 * inBufferSize_)
-    pipe_->InitBuffer(inQueue_, DB_BUFFER, inBufferSize * DIGIT_TWO);
-    pipe_->InitBuffer(swigluBuf_, inBufferSize);
-    const uint32_t outputQueueDepth = (hasWeight_ || outputOrigin_) && !shareOrigin_ ? 1U : DB_BUFFER;
+    pipe_->InitBuffer(inQueue_, DB_BUFFER, packed384_ ? inBufferSize : inBufferSize * DIGIT_TWO);
+    pipe_->InitBuffer(swigluBuf_, inBufferSize + (packed384_ ? platform::GetVRegSize() : 0));
+    const uint32_t outputQueueDepth = packed384_ || ((hasWeight_ || outputOrigin_) && !shareOrigin_) ?
+                                         1U : DB_BUFFER;
     pipe_->InitBuffer(outQueue1_, outputQueueDepth, inHalfSize_);
     pipe_->InitBuffer(mxScaleQueue1_, outputQueueDepth, mxScale1BufferSize);
     if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
@@ -394,7 +425,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     int64_t dimM = tilingData_->dimM;
     // Scale column count per row: ceil(dimN / blockSize)
     dimNeg1ScaleNum_ = (ops::CeilDiv(dimN_, DOUBLE_BLOCK_SIZE)) * DIGIT_TWO;
-    int64_t dimNBlockNum = tilingData_->dimNBlockNum;
+    int64_t dimNBlockNum = packed384_ ? 1 : tilingData_->dimNBlockNum;
     int64_t totalCoreNum = tilingData_->usedCoreNum; // kernel 侧 usedCoreNum 即 totalCoreNum
     if (blockIdx_ >= totalCoreNum) {
         return;
@@ -487,27 +518,54 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
             int64_t absRowStart = groupStart + rowBlockIdx * ubRowCount_;
             int64_t colOffset = colBlockIdx * ubRowLen_;
             // ---- CopyIn + SwiGLU ----
-            CopyInSwiglu(absRowStart, colOffset, calcRow, calcCol);
-
-            LocalTensor<xDtype> xLocal = inQueue_.template DeQue<xDtype>();
             LocalTensor<xDtype> swigluLocal = swigluBuf_.template Get<xDtype>();
-
-            auto actAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
-            auto gateAddr = (__ubuf__ xDtype*)xLocal[inHalfSize_].GetPhyAddr();
-            if (activateLeft_ == 0) {
-                actAddr = (__ubuf__ xDtype*)xLocal[inHalfSize_].GetPhyAddr();
-                gateAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
-            }
             auto swigluAddr = (__ubuf__ xDtype*)swigluLocal.GetPhyAddr();
             uint32_t alignDim1OutAlgin = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
             uint32_t calcPadRowAlgin = ops::CeilDiv(calcRow, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
-            if (calcCol == ubRowLen_ && calcRow == ubRowCount_) {
-                ComputeSwigluFullTile(actAddr, gateAddr, swigluAddr);
+            if (packed384_) {
+                // Two 32-row input buffers overlap DMA and activation without increasing UB.
+                // Single and dual axis use this identical schedule and 64-row activation layout.
+                if (i == 0) {
+                    CopyInSwiglu(absRowStart, 0, calcRow < BLOCK_SIZE ? calcRow : BLOCK_SIZE, ubRowLen_);
+                }
+                for (int64_t row = 0; row < calcRow; row += BLOCK_SIZE) {
+                    LocalTensor<xDtype> xLocal = inQueue_.template DeQue<xDtype>();
+                    if (row + BLOCK_SIZE < calcRow) {
+                        CopyInSwiglu(absRowStart + BLOCK_SIZE, 0, calcRow - BLOCK_SIZE, ubRowLen_);
+                    } else if (i + 1 < loopPerCoreG) {
+                        const int64_t nextRowBlock = rowBlockIdx + 1;
+                        const int64_t nextRows = nextRowBlock == dimMSplitG - 1 ? dimMTailG : ubRowCount_;
+                        CopyInSwiglu(groupStart + nextRowBlock * ubRowCount_, 0,
+                                     nextRows < BLOCK_SIZE ? nextRows : BLOCK_SIZE, ubRowLen_);
+                    }
+                    auto actAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+                    auto gateAddr = actAddr + ubRowLen_;
+                    if (activateLeft_ == 0) {
+                        gateAddr = actAddr;
+                        actAddr += ubRowLen_;
+                    }
+                    const uint16_t rows = static_cast<uint16_t>(calcRow - row < BLOCK_SIZE ?
+                                                               calcRow - row : BLOCK_SIZE);
+                    ComputeSwigluFullTile<true>(actAddr, gateAddr, swigluAddr + row * ubRowLen_, rows);
+                    inQueue_.template FreeTensor(xLocal);
+                }
             } else {
-                ComputeSwiglu(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow), actAddr, gateAddr,
-                              swigluAddr, alignDim1OutAlgin);
+                CopyInSwiglu(absRowStart, colOffset, calcRow, calcCol);
+                LocalTensor<xDtype> xLocal = inQueue_.template DeQue<xDtype>();
+                auto actAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+                auto gateAddr = (__ubuf__ xDtype*)xLocal[inHalfSize_].GetPhyAddr();
+                if (activateLeft_ == 0) {
+                    actAddr = (__ubuf__ xDtype*)xLocal[inHalfSize_].GetPhyAddr();
+                    gateAddr = (__ubuf__ xDtype*)xLocal.GetPhyAddr();
+                }
+                if (calcCol == ubRowLen_ && calcRow == ubRowCount_) {
+                    ComputeSwigluFullTile<false>(actAddr, gateAddr, swigluAddr);
+                } else {
+                    ComputeSwiglu(static_cast<uint16_t>(calcCol), static_cast<uint16_t>(calcRow), actAddr, gateAddr,
+                                  swigluAddr, alignDim1OutAlgin);
+                }
+                inQueue_.template FreeTensor(xLocal);
             }
-            inQueue_.template FreeTensor(xLocal);
             if (calcRow % DOUBLE_BLOCK_SIZE != 0) {
                 uint32_t calcPadRow = calcPadRowAlgin - calcRow;
                 uint32_t allNumZero = calcPadRow * ubRowLen_;
@@ -547,6 +605,11 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
                     static_cast<uint16_t>(calcRow), static_cast<uint32_t>(calcCol * sizeof(xDtype)),
                     static_cast<uint32_t>((ubRowLen_ - calcCol) * sizeof(xDtype) / UB_BLOCK_SIZE),
                     static_cast<uint32_t>((dimN_ - calcCol) * sizeof(xDtype)), 0};
+                if (packed384_) {
+                    originParams.blockCount = 1;
+                    originParams.blockLen = calcRow * calcCol * sizeof(xDtype);
+                    originParams.dstStride = 0;
+                }
                 DataCopyPad(yOriginGm_[absRowStart * dimN_ + colOffset], swigluLocal, originParams);
                 SetFlag<HardEvent::MTE3_V>(originDone_);
             }
@@ -573,15 +636,26 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
 
             int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
 
-            ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(calcPadRowAlgin), swigluAddr,
-                               y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+            const uint16_t quantCols = packed384_ ? ONCE_ROW_LEN : ubRowLen_;
+            const uint16_t quantRows = packed384_ ? calcPadRowAlgin * ubRowLen_ / ONCE_ROW_LEN : calcPadRowAlgin;
+            if (packed384_) {
+                ComputeScaleCuBLAS<true>(quantCols, quantRows, swigluAddr,
+                                        y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+            } else {
+                ComputeScaleCuBLAS<false>(quantCols, quantRows, swigluAddr,
+                                         y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+            }
 
             if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
-                for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
-                    int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
-                    int64_t r2Off = blk * ubRowLen_;
-                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                   swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + sOff);
+                if (packed384_) {
+                    ComputePackedSecondAxis(swigluAddr, ms2RecipAddr, ms2Addr, y2Addr);
+                } else {
+                    for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 32 real rows per axis-2 group
+                        int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
+                        int64_t r2Off = blk * ubRowLen_;
+                        ComputeY2ToFP8<>(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                       swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + sOff);
+                    }
                 }
             }
             mxScaleQueue1_.template EnQue(mxScale1);
@@ -609,7 +683,8 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
 // ============================================================================
 // CopyInSwiglu — load left and right halves of x into a single inQueue_ buffer
 // x layout: [M, 2N] where left = x[row, 0..N-1], right = x[row, N..2N-1]
-// Buffer layout: [0, inHalfSize_) = left half, [inHalfSize_, 2*inHalfSize_) = right half
+// Default layout: [0, inHalfSize_) = left half, [inHalfSize_, 2*inHalfSize_) = right half
+// Packed tiles retain the contiguous GM [rows, 2N] layout instead.
 // NO padding applied here — zero-padding is done in ComputeSwiglu via masking.
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
@@ -623,6 +698,15 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     int64_t xRowStride = DIGIT_TWO * dimN_; // total columns in x (2N)
 
     LocalTensor<xDtype> xLocal = inQueue_.template AllocTensor<xDtype>();
+
+    if (packed384_) {
+        // Whole rows are contiguous in GM; keep [left, right] interleaved in UB.
+        DataCopyExtParams packedCopy = {1, static_cast<uint32_t>(calcRow * xRowStride * sizeof(xDtype)), 0, 0, 0};
+        DataCopyPadExtParams<xDtype> packedPad = {false, 0, 0, 0};
+        DataCopyPad(xLocal, xGm_[absRowStart * xRowStride], packedCopy, packedPad);
+        inQueue_.EnQue(xLocal);
+        return;
+    }
 
     DataCopyExtParams copyParams = {0, 0, 0, 0, 0};
     DataCopyPadExtParams<xDtype> padParams = {false, 0, 0, 0};
@@ -647,7 +731,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
 //
 // actAddr:      activation input (left or right half based on activateLeft)
 // gateAddr:     gate input (the other half)
-// swigluOutAddr: output buffer (aligned to ubRowLen_ = blockW = 256)
+// swigluOutAddr: output buffer with row stride ubRowLen_ (256, or packed 384)
 //
 // Zero-padding of tail columns is done via masking (zero-mode), NOT in CopyIn.
 // ============================================================================
@@ -768,17 +852,19 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
     }
 }
 
-// 64 x 256 full-tile path: fixed bounds remove runtime tail-mask setup while
+// Fixed-column activation paths remove runtime tail-mask setup while
 // preserving the common path's SwiGLU arithmetic and output layout.
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+template <bool packedTile>
 __aicore__ inline void
 SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp,
                          SecondAxisPolicy>::ComputeSwigluFullTile(__ubuf__ xDtype* actAddr, __ubuf__ xDtype* gateAddr,
-                                                                  __ubuf__ xDtype* swigluOutAddr)
+                                                                  __ubuf__ xDtype* swigluOutAddr, uint16_t rows)
 {
-    constexpr uint16_t fullTileRows = static_cast<uint16_t>(DOUBLE_BLOCK_SIZE);
-    constexpr uint32_t fullTileCols = static_cast<uint32_t>(ONCE_ROW_LEN);
+    const uint16_t fullTileRows = packedTile ? rows : static_cast<uint16_t>(DOUBLE_BLOCK_SIZE);
+    constexpr uint32_t fullTileCols = packedTile ? PACKED_COLS : ONCE_ROW_LEN;
+    constexpr uint32_t inputRowStride = packedTile ? DIGIT_TWO * fullTileCols : fullTileCols;
     static_assert(fullTileCols % VF_LEN_FP32 == 0,
                   "The full-tile column count must contain an integral number of vector registers");
     constexpr uint16_t fullTileVfs = static_cast<uint16_t>(fullTileCols / VF_LEN_FP32);
@@ -802,7 +888,7 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
 
         for (uint16_t row = 0; row < fullTileRows; row++) {
             for (uint16_t vf = 0; vf < fullTileVfs; vf++) {
-                Reg::AddrReg srcOffset = Reg::CreateAddrReg<xDtype>(row, fullTileCols, vf, VF_LEN_FP32);
+                Reg::AddrReg srcOffset = Reg::CreateAddrReg<xDtype>(row, inputRowStride, vf, VF_LEN_FP32);
                 Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(vregAct, actAddr, srcOffset);
                 Reg::LoadAlign<xDtype, Reg::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr, srcOffset);
                 Reg::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
@@ -997,6 +1083,7 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+template <bool compactScale>
 __aicore__ inline void
 SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp,
                          SecondAxisPolicy>::ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount,
@@ -1040,7 +1127,7 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
         Reg::UnalignReg ureg;
 
         Reg::Duplicate(absMask, ABS_MASK_FOR_16BIT);
-        if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS && !compactScale) {
             Reg::Duplicate(scale2Slot0Part0, static_cast<uint16_t>(0));
             Reg::Duplicate(scale2Slot0Part1, static_cast<uint16_t>(0));
             Reg::Duplicate(scale2Slot1Part0, static_cast<uint16_t>(0));
@@ -1059,7 +1146,7 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(tempMaxAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
-            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS && !compactScale) {
                 Reg::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, maskAll);
                 Reg::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, maskAll);
             }
@@ -1073,12 +1160,17 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
             Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1, maskAll);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(tempMaxAddr, absMaxDim1, ureg,
                                                                             dataLen / BLOCK_SIZE);
-            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+            if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS && !compactScale) {
                 Reg::Max(scale2Slot1Part0, scale2Slot1Part0, x0Abs, maskAll);
                 Reg::Max(scale2Slot1Part1, scale2Slot1Part1, x1Abs, maskAll);
             }
         }
         Reg::StoreUnAlignPost(tempMaxAddr, ureg, 0);
+        if constexpr (compactScale) {
+            // Packed tails can contain only three virtual rows: maxima stores
+            // must finish before phase 2 reads the same UB, regardless of latency.
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        }
 
         Reg::Duplicate(invMax, localInvDtypeMax);
 
@@ -1099,11 +1191,18 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
             Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(scale8Reg, scale16);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(recip16Reg, halfScale);
 
+            if constexpr (compactScale) {
+                Reg::MaskReg compactMask = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL64>();
+                Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(
+                    mxScale1Addr, scale8Reg, VF_LEN_FP32, compactMask);
+            }
             for (uint16_t k = 0; k < 8; k++) {
-                Reg::Arange(extractIdx, static_cast<int8_t>(k * 8));
-                Reg::Gather(scale8Row, scale8Reg, (Reg::RegTensor<uint8_t>&)extractIdx);
-                Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, scale8Row, UB_BLOCK_SIZE,
-                                                                             maskReduceB8);
+                if constexpr (!compactScale) {
+                    Reg::Arange(extractIdx, static_cast<int8_t>(k * 8));
+                    Reg::Gather(scale8Row, scale8Reg, (Reg::RegTensor<uint8_t>&)extractIdx);
+                    Reg::StoreAlign<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(
+                        mxScale1Addr, scale8Row, UB_BLOCK_SIZE, maskReduceB8);
+                }
                 Reg::Arange(extractIdx, static_cast<int8_t>(k * 16));
                 Reg::Gather((Reg::RegTensor<uint8_t>&)recip16Row, (Reg::RegTensor<uint8_t>&)recip16Reg,
                             (Reg::RegTensor<uint8_t>&)extractIdx);
@@ -1112,6 +1211,10 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
             }
         }
 
+        if constexpr (compactScale) {
+            // The quantizer consumes reciprocals written by phase 2.
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        }
         // Generate y1 immediately after scale1 while staying in the same vector scope.
         Reg::MaskReg maskAllB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
         Reg::RegTensor<uint16_t> scaleForMulFP16;
@@ -1166,7 +1269,7 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
                 y1Addr, (Reg::RegTensor<uint8_t>&)x0ZeroFP8, dataLen, maskAllB8);
         }
 
-        if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+        if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS && !compactScale) {
             // Reuse the temporary area for the normal axis=-2 maxima output.
             Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(mxScale2ReciprocalAddr, scale2Slot0Part0,
                                                                       scale2Slot0Part1, maskAll);
@@ -1176,15 +1279,68 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
             }
         }
     }
-    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS) {
+    if constexpr (SecondAxisPolicy::ENABLE_SECOND_AXIS && !compactScale) {
         ComputeScaleCuBLASSecondLast(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
     }
 }
+// Axis 2 is appended after the identical packed activation/axis-1 computation.
+// Its 32-row groups stay in the real [64,384] layout, never the virtual [96,256] layout.
+template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
+          uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+__aicore__ inline void
+SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp, SecondAxisPolicy>::
+ComputePackedSecondAxis(__ubuf__ xDtype* activation, __ubuf__ uint16_t* reciprocal,
+                        __ubuf__ uint8_t* scale, __ubuf__ uint8_t* output)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<xDtype> even;
+        Reg::RegTensor<xDtype> odd;
+        Reg::RegTensor<uint16_t> evenAbs;
+        Reg::RegTensor<uint16_t> oddAbs;
+        Reg::RegTensor<uint16_t> evenMax;
+        Reg::RegTensor<uint16_t> oddMax;
+        Reg::RegTensor<uint16_t> absMask;
+        Reg::MaskReg mask = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        Reg::Duplicate(absMask, ABS_MASK_FOR_16BIT);
+        for (uint16_t slot = 0; slot < static_cast<uint16_t>(DIGIT_TWO); ++slot) {
+            for (uint16_t part = 0; part < static_cast<uint16_t>(DIGIT_TWO); ++part) {
+                Reg::Duplicate(evenMax, static_cast<uint16_t>(0));
+                Reg::Duplicate(oddMax, static_cast<uint16_t>(0));
+                for (uint16_t row = 0; row < static_cast<uint16_t>(BLOCK_SIZE); ++row) {
+                    __ubuf__ xDtype* cursor = activation + (slot * BLOCK_SIZE + row) * PACKED_COLS +
+                                              part * ONCE_ROW_LEN;
+                    Reg::LoadAlign<xDtype, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
+                        even, odd, cursor, ONCE_ROW_LEN);
+                    Reg::And(evenAbs, (Reg::RegTensor<uint16_t>&)even, absMask, mask);
+                    Reg::And(oddAbs, (Reg::RegTensor<uint16_t>&)odd, absMask, mask);
+                    Reg::Max(evenMax, evenMax, evenAbs, mask);
+                    Reg::Max(oddMax, oddMax, oddAbs, mask);
+                }
+                // The last vector's unused half overlaps the next slot, which is
+                // produced later, or the allocated suffix after the final slot.
+                Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_INTLV_B16>(
+                    reciprocal + slot * PACKED_COLS + part * ONCE_ROW_LEN, evenMax, oddMax, mask);
+            }
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    ComputeScaleCuBLASSecondLast(PACKED_COLS, invDtypeMax_, reciprocal, scale);
+    for (uint16_t slot = 0; slot < static_cast<uint16_t>(DIGIT_TWO); ++slot) {
+        const uint32_t rowOffset = slot * BLOCK_SIZE * PACKED_COLS;
+        ComputeY2ToFP8<256>(256, BLOCK_SIZE, activation + rowOffset,
+                           reciprocal + slot * PACKED_COLS, output + rowOffset);
+        ComputeY2ToFP8<128>(128, BLOCK_SIZE, activation + rowOffset + ONCE_ROW_LEN,
+                           reciprocal + slot * PACKED_COLS + ONCE_ROW_LEN, output + rowOffset + ONCE_ROW_LEN);
+    }
+}
+
 // ============================================================================
 // ComputeY2ToFP8 — quantize SwiGLU result to FP8 along axis=-2
 // ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
+template <uint16_t validCols>
 __aicore__ inline void
 SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs, hasClamp,
                          SecondAxisPolicy>::ComputeY2ToFP8(uint16_t dataLen, uint16_t blockCount,
@@ -1215,6 +1371,9 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
         Reg::RegTensor<y1Dtype> yOddFP8Layout3;
 
         Reg::MaskReg maskB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+        if constexpr (validCols == 128) {
+            maskB8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::VL128>();
+        }
         Reg::MaskReg maskB16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg maskB32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
@@ -1298,6 +1457,11 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     dstStride = static_cast<uint32_t>((dimN_ - dataLen) * sizeof(uint8_t));
 
     DataCopyExtParams yCopyOutParams = {outBurst, outBlockLen, srcStride, dstStride, 0};
+    if (packed384_) {
+        yCopyOutParams.blockCount = 1;
+        yCopyOutParams.blockLen = blockCount * dataLen;
+        yCopyOutParams.dstStride = 0;
+    }
 
     // axis=-1 scale output: shape [M, ceil(N/blockSize)]
     uint32_t scale1OutLen = dataLenAlign / BLOCK_SIZE;
@@ -1306,6 +1470,13 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         outBurst, static_cast<uint32_t>(scale1OutLen * sizeof(uint8_t)), static_cast<uint32_t>(0),
         static_cast<uint32_t>(ops::CeilAlign(dimN_, DOUBLE_BLOCK_SIZE) / BLOCK_SIZE - scale1OutLen),
         static_cast<uint32_t>(0)};
+
+    if (packed384_) {
+        // Packed scale batches are contiguous, matching the original [M, 12] tensor.
+        scale1CopyOutParams.blockCount = 1;
+        scale1CopyOutParams.blockLen = blockCount * PACKED_COLS / BLOCK_SIZE;
+        scale1CopyOutParams.dstStride = 0;
+    }
 
     // Dequeue and copy y1
     LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();
