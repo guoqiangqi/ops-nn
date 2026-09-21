@@ -179,11 +179,16 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
     double l2BW = GetL2BW(platformInfo);
     double singleCoreComputePower = GetCoreFreq(platformInfo) * NUM_EIGHT;
     uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
+    // A/weight/输出的dtype可能不一致（fp16/bf16 vs int8/int4），bound公式按各自dtype的字节数加权
+    double aDtypeBytes = static_cast<double>(GetSizeWithDataType(NUM_TWO, matmulInfoPtr_->aDtype)) / NUM_TWO;
+    double bDtypeBytes = static_cast<double>(GetSizeWithDataType(NUM_TWO, matmulInfoPtr_->bDtype)) / NUM_TWO;
+    double cDtypeBytes = static_cast<double>(GetSizeWithDataType(NUM_TWO, matmulInfoPtr_->cDtype)) / NUM_TWO;
     uint64_t mSize = matmulInfoPtr_->mSize;
     uint64_t nSize = matmulInfoPtr_->nSize;
     uint64_t kSize = matmulInfoPtr_->kSize;
     // balanceRateEdge用于判断是否取得最优解，进行减枝, 默认0.9
-    double cubeMemRatio = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
+    // 单MAC的输入流量：(m*k*aBytes + n*k*bBytes) / (m*n*k) = aBytes/n + bBytes/m
+    double cubeMemRatio = aDtypeBytes / static_cast<double>(nSize) + bDtypeBytes / static_cast<double>(mSize);
     double computePower = singleCoreComputePower * compileInfoPtr_->aicNum;
 
     // 切K场景，要求输出size同时小于L0C和UB
@@ -206,12 +211,16 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
         static_cast<uint64_t>(CUBE_BLOCK),
         std::min(ops::CeilAlign(nSize, static_cast<uint64_t>(CUBE_BLOCK)),
                  ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / baseMBest, static_cast<uint64_t>(CUBE_BLOCK))));
-    double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
+    // 单base块的输入流量/计算量：(baseM*baseK*aBytes + baseN*baseK*bBytes) / (baseM*baseN*baseK)
+    double cubeBoundParamBest = bDtypeBytes / baseMBest + aDtypeBytes / baseNBest;
     bool isMemoryBound = cubeBoundParamBest > runInfo_.cubeBoundEdge;
     uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;
 
     // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
-    double fixpBoundEdge = (static_cast<double>(mSize) * nSize * hbmBW) / ((mSize + nSize) * l2BW);
+    // 输出搬出时间(m*n*cBytes/l2BW) > 输入加载时间(k*(m*aBytes + n*bBytes)/hbmBW)时处于fixp bound
+    double fixpBoundEdge = (static_cast<double>(mSize) * nSize * cDtypeBytes * hbmBW) /
+                           ((static_cast<double>(mSize) * aDtypeBytes + static_cast<double>(nSize) * bDtypeBytes) *
+                            l2BW);
     uint64_t baseMAlignUnit = matmulInfoPtr_->transA ? innerAlignUnit / aDtypeSize : CUBE_BLOCK;
     uint64_t baseNAlignUnit = (static_cast<double>(kSize) < fixpBoundEdge) ?
                                   GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->bDtype) :
@@ -228,7 +237,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
     runInfo_.baseN = std::max(
         static_cast<uint64_t>(CUBE_BLOCK),
         std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / runInfo_.baseM, baseNAlignUnit)));
-    runInfo_.cubeBoundParam = (1.0 / runInfo_.baseM) + (1.0 / runInfo_.baseN);
+    runInfo_.cubeBoundParam = bDtypeBytes / runInfo_.baseM + aDtypeBytes / runInfo_.baseN;
     runInfo_.cubeBoundEdge = runInfo_.cubeBoundEdge * CUBE_BOUND_RATIO;
     double balanceRate = GetBalanceRateWithTail(runInfo_.baseM, runInfo_.baseN);
 
@@ -236,7 +245,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
         uint64_t curMaxBaseN = std::min(maxBaseN,
                                         ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / curBaseM, baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
-            double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
+            double curCubeBoundParam = bDtypeBytes / curBaseM + aDtypeBytes / curBaseN;
             double curBalanceRate = GetBalanceRateWithTail(curBaseM, curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             bool skipCond = balanceRate >= BALANCE_RATE_EDGE && curCubeBoundParam > runInfo_.cubeBoundParam &&
