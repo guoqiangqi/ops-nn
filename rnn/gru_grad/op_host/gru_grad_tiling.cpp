@@ -40,8 +40,6 @@ const int64_t DEFAULT_REDUCE_N_LIMIT = 128;
 const int64_t DEFAULT_COPY_FACTOR_FP32 = 4;
 const int64_t DEFAULT_COPY_FACTOR_FP16 = 6;
 const int64_t DEFAULT_ELEMENTS_PER_PART = 4096;
-//  dgateMM 归一化阈值：K 可按 32 元素整除时 tiling 库允许 K 组驻留调度；否则驻留深度超过
-//  流式调度深度时归一化为流式（depthA1/depthB1），避免 A-tile 超 AIC L1 窗口
 const int64_t DGATE_MM_K_RESIDENT_ALIGN = 32;
 const int64_t DGATE_MM_STREAMING_DEPTH = 2;
 
