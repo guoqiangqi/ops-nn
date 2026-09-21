@@ -55,6 +55,7 @@ private:
     void SetCommonTilingData(TilingDataType& tilingData);
     void InitCoreTiling();
     void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize);
+    void SetFullDTiling();
     void SetSplitDTiling();
     void SetRowLoopTiling();
     int64_t AddWeightSize(int64_t totalSize, int64_t rowFactor) const;

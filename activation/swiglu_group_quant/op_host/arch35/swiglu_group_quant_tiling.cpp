@@ -595,6 +595,13 @@ void SwigluGroupQuantTiling::InitCoreTiling()
     rowOfTailBlock_ = bs_ - (usedCoreNums_ - 1) * rowOfFormerBlock_;
 }
 
+void SwigluGroupQuantTiling::SetFullDTiling()
+{
+    dLoop_ = 1;
+    dFactor_ = splitD_;
+    tailDFactor_ = dFactor_;
+}
+
 void SwigluGroupQuantTiling::SetSplitDTiling()
 {
     scaleCol_ = CeilDiv(splitD_, splitFactor_);
@@ -668,9 +675,7 @@ void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_
 {
     rowFactor_ = rowOnceLoop;
     if ((this->*calcTotalSize)(rowOnceLoop, splitD_) <= static_cast<int64_t>(ubSize_)) {
-        dLoop_ = 1;
-        dFactor_ = splitD_;
-        tailDFactor_ = splitD_;
+        SetFullDTiling();
     } else {
         int64_t base = 1;
         int64_t maxBase = CeilDiv(splitD_, dStep);
@@ -692,7 +697,7 @@ void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_
         SetSplitDTiling();
     }
 
-    if (dLoop_ == 1) {
+    if (dFactor_ == splitD_) {
         int64_t lo = 1;
         int64_t hi = rowOfFormerBlock_;
         while (lo < hi) {
