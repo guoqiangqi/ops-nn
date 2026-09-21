@@ -54,18 +54,21 @@ public:
         blockNum_ = tilingData->blockNum;
         useNesterov_ = tilingData->useNesterov;
 
-        // 标量 GetValue 读取（lr/momentum 固定 FP32）
-        GlobalTensor<float> lrGm;
-        lrGm.SetGlobalBuffer((__gm__ float*)lr, 1);
-        lrValue_ = lrGm.GetValue(0);
+        // 标量读取：DataCopyPad GM→UB 搬运 + MTE2_S 同步 + LocalTensor GetValue（禁止 GlobalTensor::GetValue）
+        scalarBuf_.SetGlobalBuffer((__gm__ float*)lr, 1);
+        DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
+        int32_t mte2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(mte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(mte2ToS);
+        lrValue_ = scalarLocal_.GetValue(0);
 
-        GlobalTensor<float> momGm;
-        momGm.SetGlobalBuffer((__gm__ float*)momentum, 1);
-        momentumValue_ = momGm.GetValue(0);
-        // 确保 Scalar 侧 GetValue 完成后再进入后续 V 流水线（Muls 使用 lrValue_/momentumValue_）
-        int32_t eventID = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventID);
-        WaitFlag<HardEvent::S_V>(eventID);
+        // momentum 标量读取（同 lr 模式，复用 scalar TBuf）
+        scalarBuf_.SetGlobalBuffer((__gm__ float*)momentum, 1);
+        DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
+        int32_t mte2ToS2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(mte2ToS2);
+        WaitFlag<HardEvent::MTE2_S>(mte2ToS2);
+        momentumValue_ = scalarLocal_.GetValue(0);
 
         // 核间切分
         uint32_t blockIdx = GetBlockIdx();
@@ -96,6 +99,7 @@ public:
         accumInGM_.SetGlobalBuffer((__gm__ T*)accum + startIdx, blockLength_);
 
         InitUBBuffers();
+        scalarLocal_ = scalarUbBuf_.Get<float>();
         // 用 momentum 标量填充 momTensor（Fma 要求 src 为 LocalTensor）
         momTensor_ = momTensorBuf_.Get<float>();
         Duplicate(momTensor_, momentumValue_, chunkSize_);
@@ -126,10 +130,14 @@ private:
         // 输出 Queue（VECOUT，存原始 dtype T）
         pipe_.InitBuffer(outVarQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
         pipe_.InitBuffer(outAccumQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
-        // FP32 nesterov scratch（复用为 negLrGrad buffer）
-        pipe_.InitBuffer(nesterovBuf_, chunkSize_ * sizeof(float));
+        // FP32 nesterov scratch（仅 Nesterov 模式需要，标准模式省去该 UB 占用）
+        if (useNesterov_ != 0) {
+            pipe_.InitBuffer(nesterovBuf_, chunkSize_ * sizeof(float));
+        }
         // momentum 标量广播为 tensor（Fma 要求 src 为 LocalTensor）
         pipe_.InitBuffer(momTensorBuf_, chunkSize_ * sizeof(float));
+        // 标量 GM→UB 暂存（lr/momentum 顺序复用）
+        pipe_.InitBuffer(scalarUbBuf_, 32);
         // FP16 路径：独立 FP32 TBuf（Cast 目标）
         if constexpr (!std::is_same_v<T, float>) {
             pipe_.InitBuffer(varF32Buf_, chunkSize_ * sizeof(float));
@@ -303,6 +311,9 @@ private:
 
     // momentum 标量广播为 tensor（Fma 优化用）
     TBuf<TPosition::VECCALC> momTensorBuf_;
+    TBuf<TPosition::VECCALC> scalarUbBuf_;
+    GlobalTensor<float> scalarBuf_;
+    LocalTensor<float> scalarLocal_;
     LocalTensor<float> momTensor_;
 
     // FP16 路径：独立 FP32 TBuf（Cast 目标）
