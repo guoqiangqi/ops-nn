@@ -50,6 +50,7 @@ __aicore__ inline void RunMxQuantExtendShared(GM_ADDR x, GM_ADDR weight, GM_ADDR
                                               GM_ADDR yOrigin, SwigluGroupQuantMxTilingData* sharedTiling,
                                               const SwigluGroupQuantMxExtendTilingData& tilingData, TPipe* pipe)
 {
+    // Reuse the dual-axis kernel's axis-1 path so single-axis y/yScale remain identical to dual-axis y1/mxScale1.
     SwigluGroupQuantMx::SwigluGroupQuantMxKernel<xDtype, yDtype, mode, AscendC::RoundMode::CAST_RINT, TPL_SCALE_ALG_1,
                                                  TPL_NO_GROUP_INDEX, hasAttrs, hasClamp,
                                                  SwigluGroupQuantMx::SingleAxisPolicy>

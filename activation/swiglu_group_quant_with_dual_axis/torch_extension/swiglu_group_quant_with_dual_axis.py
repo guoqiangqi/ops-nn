@@ -25,7 +25,6 @@ def _geometry(x):
     rank = x.dim()
     if rank != 2:
         raise RuntimeError("x must be a 2D tensor")
-    # Keep only the rank guard needed by output shape construction.
     return x.shape[0], x.shape[1] // 2
 
 

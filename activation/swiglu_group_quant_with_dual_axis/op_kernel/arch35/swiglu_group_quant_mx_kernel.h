@@ -310,9 +310,7 @@ private:
     int64_t oneBlockCountB16_ = UB_BLOCK_SIZE / sizeof(xDtype);
 };
 
-// ============================================================================
 // InitParams — cache tiling parameters, set dtype constants
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs,
@@ -344,9 +342,7 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     }
 }
 
-// ============================================================================
 // Init — set up GlobalTensors, allocate UB buffers
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs,
@@ -361,7 +357,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
 
     InitParams();
 
-    // Set up Global Memory tensors
     xGm_.SetGlobalBuffer((__gm__ xDtype*)(x));
     if constexpr (isGroupIdx == static_cast<uint64_t>(1)) {
         groupIndexGm_.SetGlobalBuffer((__gm__ int64_t*)(groupIndex));
@@ -429,14 +424,12 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     }
 }
 
-// ============================================================================
 // Process — outer loop over groups; two core-distribution scenarios:
 //   Scenario 1 (nSplitNum < usedCoreNum): groups rotate across core ranges.
 //     Each group's blocks are assigned starting from a rotating core offset.
 //     e.g. group0: core 0..31, group1: core 32..63, group2: core 0..31, ...
 //   Scenario 2 (nSplitNum >= usedCoreNum): each group distributes all its
 //     blocks across all usedCoreNum cores (same as dynamic_mx_quant_with_dual_axis).
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs,
@@ -493,7 +486,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         // Compute scale2 row offset: each group's scale2 occupies 2 rows in GM
         int64_t scale2GmRowOffset = (groupStart / DOUBLE_BLOCK_SIZE + g) * DIGIT_TWO;
 
-        // Per-group block count
         int64_t dimMSplitG = ops::CeilDiv(groupRows, ubRowCount_);
         int64_t blockCountG = dimMSplitG * dimNBlockNum; // 每个group的所有块个数
 
@@ -543,7 +535,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
             }
         }
 
-        // Tail sizes for this group
         int64_t dimMTailG = groupRows % ubRowCount_ == 0 ? ubRowCount_ : groupRows % ubRowCount_;
 
         // Process assigned blocks (same as dynamic_mx_quant_with_dual_axis::Process)
@@ -556,7 +547,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
             int64_t calcRow = (rowBlockIdx == dimMSplitG - 1) ? dimMTailG : ubRowCount_;
             int64_t absRowStart = groupStart + rowBlockIdx * ubRowCount_;
             int64_t colOffset = colBlockIdx * ubRowLen_;
-            // ---- CopyIn + SwiGLU ----
             LocalTensor<xDtype> swigluLocal = swigluBuf_.template Get<xDtype>();
             auto swigluAddr = (__ubuf__ xDtype*)swigluLocal.GetPhyAddr();
             uint32_t alignDim1OutAlgin = ops::CeilDiv(calcCol, DOUBLE_BLOCK_SIZE) * DOUBLE_BLOCK_SIZE;
@@ -652,7 +642,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
                 outQueue2_.template EnQue(y2);
             }
 
-            // ---- CopyOut with GM offsets ----
             int64_t yGmOffset = absRowStart * dimN_ + colOffset;
             int64_t scale1GmOffset = absRowStart * dimNeg1ScaleNum_ + colOffset / BLOCK_SIZE;
             int64_t scale2RowIdx = scale2GmRowOffset + rowBlockIdx * ubRowCount_ / BLOCK_SIZE;
@@ -764,13 +753,11 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
     }
 }
 
-// ============================================================================
 // CopyInSwiglu — load left and right halves of x into a single inQueue_ buffer
 // x layout: [M, 2N] where left = x[row, 0..N-1], right = x[row, N..2N-1]
 // Default layout: [0, inHalfSize_) = left half, [inHalfSize_, 2*inHalfSize_) = right half
 // Packed tiles retain the contiguous GM [rows, 2N] layout instead.
 // NO padding applied here — zero-padding is done in ComputeSwiglu via masking.
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs,
@@ -809,7 +796,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
     inQueue_.template EnQue(xLocal);
 }
 
-// ============================================================================
 // ComputeSwiglu — SwiGLU activation: output = SiLU(act) * gate
 // SiLU(x) = x / (1 + exp(-x))
 //
@@ -818,7 +804,6 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
 // swigluOutAddr: output buffer with row stride ubRowLen_ (256, or packed 384)
 //
 // Zero-padding of tail columns is done via masking (zero-mode), NOT in CopyIn.
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void
@@ -1172,11 +1157,9 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
     }
 }
 
-// ============================================================================
 // ComputeScaleCuBLAS — CUBLAS (scaleAlg=1) scale computation for both axes
 // Uses absolute value max + FP32 multiply by 1/dtype_max + mantissa rounding
 // Only supported for FP8 output types
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 template <bool packedAxis1>
@@ -1432,9 +1415,6 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
     }
 }
 
-// ============================================================================
-// ComputeY2ToFP8 — quantize SwiGLU result to FP8 along axis=-2
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 template <uint16_t validCols>
@@ -1530,9 +1510,6 @@ SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx,
     }
 }
 
-// ============================================================================
-// CopyOut — transfer y1, y2, scale1, scale2 from UB back to GM
-// ============================================================================
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx, bool hasAttrs, bool hasClamp, typename SecondAxisPolicy>
 __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx, hasAttrs,
@@ -1574,12 +1551,10 @@ __aicore__ inline void SwigluGroupQuantMxKernel<xDtype, y1Dtype, mode, roundMode
         scale1CopyOutParams.dstStride = 0;
     }
 
-    // Dequeue and copy y1
     LocalTensor<uint8_t> y1Local = outQueue1_.template DeQue<uint8_t>();
     DataCopyPad(yGm1_[yOffset], y1Local, yCopyOutParams);
     outQueue1_.FreeTensor(y1Local);
 
-    // Dequeue and copy scale1 (axis=-1)
     LocalTensor<uint8_t> mxScale1Local = mxScaleQueue1_.template DeQue<uint8_t>();
     DataCopyPad(mxScaleGm1_[scale1OutOffset], mxScale1Local, scale1CopyOutParams);
     mxScaleQueue1_.FreeTensor(mxScale1Local);
