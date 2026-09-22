@@ -54,22 +54,6 @@ public:
         blockNum_ = tilingData->blockNum;
         useNesterov_ = tilingData->useNesterov;
 
-        // 标量读取：DataCopyPad GM→UB 搬运 + MTE2_S 同步 + LocalTensor GetValue（禁止 GlobalTensor::GetValue）
-        scalarBuf_.SetGlobalBuffer((__gm__ float*)lr, 1);
-        DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
-        int32_t mte2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(mte2ToS);
-        WaitFlag<HardEvent::MTE2_S>(mte2ToS);
-        lrValue_ = scalarLocal_.GetValue(0);
-
-        // momentum 标量读取（同 lr 模式，复用 scalar TBuf）
-        scalarBuf_.SetGlobalBuffer((__gm__ float*)momentum, 1);
-        DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
-        int32_t mte2ToS2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(mte2ToS2);
-        WaitFlag<HardEvent::MTE2_S>(mte2ToS2);
-        momentumValue_ = scalarLocal_.GetValue(0);
-
         // 核间切分
         uint32_t blockIdx = GetBlockIdx();
         if (blockIdx >= blockNum_) {
@@ -100,6 +84,23 @@ public:
 
         InitUBBuffers();
         scalarLocal_ = scalarUbBuf_.Get<float>();
+
+        // 标量读取：DataCopyPad GM→UB 搬运 + MTE2_S 同步 + LocalTensor GetValue（禁止 GlobalTensor::GetValue）
+        scalarBuf_.SetGlobalBuffer((__gm__ float*)lr, 1);
+        DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
+        int32_t mte2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(mte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(mte2ToS);
+        lrValue_ = scalarLocal_.GetValue(0);
+
+        // momentum 标量读取（同 lr 模式，复用 scalar TBuf）
+        scalarBuf_.SetGlobalBuffer((__gm__ float*)momentum, 1);
+        DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
+        int32_t mte2ToS2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(mte2ToS2);
+        WaitFlag<HardEvent::MTE2_S>(mte2ToS2);
+        momentumValue_ = scalarLocal_.GetValue(0);
+
         // 用 momentum 标量填充 momTensor（Fma 要求 src 为 LocalTensor）
         momTensor_ = momTensorBuf_.Get<float>();
         Duplicate(momTensor_, momentumValue_, chunkSize_);

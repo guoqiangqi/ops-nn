@@ -23,9 +23,9 @@
  *   - CopyIn → Compute → CopyOut 三级分离，EnQue/DeQue 自动同步
  *   - CopyOut 同时写输出 GM 和输入 GM（inplace 语义）
  *
- * UB Buffer 占用（BUFFER_NUM=2 double buffer）：
- *   FP32: 3 VECIN×2buf×4B + 2 VECOUT×2buf×4B + 1 nesterov TBuf×4B = 44 B/elem
- *   FP16: 3 VECIN×2buf×2B + 2 VECOUT×2buf×2B + 1 nesterov TBuf×4B + 4 FP32 TBuf×4B = 40 B/elem
+ * UB Buffer 占用（BUFFER_NUM=2 double buffer，含 momTensorBuf 4B/elem）：
+ *   FP32: 3 VECIN×2buf×4B + 2 VECOUT×2buf×4B + 1 nesterov TBuf×4B + 1 momTensor TBuf×4B = 48 B/elem
+ *   FP16: 3 VECIN×2buf×2B + 2 VECOUT×2buf×2B + 1 nesterov TBuf×4B + 1 momTensor TBuf×4B + 4 FP32 TBuf×4B = 44 B/elem
  */
 
 #include "register/op_def_registry.h"
