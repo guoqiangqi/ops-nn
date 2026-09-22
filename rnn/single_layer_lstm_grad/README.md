@@ -196,7 +196,7 @@ $$
 以下为内部l0op算子`SingleLayerLstmGrad`的参数，公共接口参见`aclnnLstmBackward`的参数列表。
 `T`为序列长度，`B`为batch大小，`I`为输入特征数，`H`为隐藏状态特征数。
 
-所有浮点输入、保存状态及梯度输出使用同一dtype：950系列支持FLOAT（FP32）、FLOAT16（FP16）、BFLOAT16（BF16）；A2/A3系列仅支持FLOAT、FLOAT16。
+所有浮点输入、保存状态及梯度输出使用同一dtype。
 
 <table>
   <thead>
@@ -207,154 +207,154 @@ $$
     <td>x</td>
     <td>输入</td>
     <td>输入序列，shape为<code>[T, B, I]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>w</td>
     <td>输入</td>
     <td>融合权重，shape为<code>[4H, I+H]</code>；列方向先输入权重<code>W_ih</code>，后循环权重<code>W_hh</code>，行方向门序由<code>gate_order</code>指定。使用<code>ifjo</code>门序时，与正向SingleLayerLstm的权重互为转置；使用<code>ijfo</code>时还需交换候选状态和遗忘门对应的行块。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>b</td>
     <td>可选输入</td>
     <td>融合偏置，通常为<code>[4H]</code>。950系列的FLOAT16/BFLOAT16还支持<code>[8H]</code>：依次存放两份原始<code>bias_ih</code>、<code>bias_hh</code>，在kernel内部拓宽后相加。省略表示无偏置。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>y</td>
     <td>可选输入</td>
     <td>正向主输出，shape为<code>[T, B, H]</code>。当前公共<code>aclnnLstmBackward</code>适配传空，隐藏状态由<code>h</code>提供。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>init_h</td>
     <td>输入</td>
     <td>正向初始隐藏状态，shape为<code>[1, B, H]</code>；不同于SingleLayerLstm正向内部输入的<code>[B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>init_c</td>
     <td>输入</td>
     <td>正向初始细胞状态，shape为<code>[1, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>h</td>
     <td>输入</td>
     <td>正向保存的每个时间步隐藏状态，shape为<code>[T, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>c</td>
     <td>输入</td>
     <td>正向保存的每个时间步细胞状态，shape为<code>[T, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dy</td>
     <td>输入</td>
     <td>对整段正向输出序列的上游梯度，shape为<code>[T, B, H]</code>。与<code>dh</code>是独立输入，两者在对应时间步累加。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dh</td>
     <td>输入</td>
     <td>对该方向末端隐藏状态的上游梯度，shape为<code>[1, B, H]</code>。不需要此梯度时传同shape的零张量，不可省略。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dc</td>
     <td>输入</td>
     <td>对该方向末端细胞状态的上游梯度，shape为<code>[1, B, H]</code>。不需要此梯度时传同shape的零张量，不可省略。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>i</td>
     <td>输入</td>
     <td>正向保存的输入门sigmoid激活值，shape为<code>[T, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>j</td>
     <td>输入</td>
     <td>正向保存的候选细胞状态tanh激活值（公式中的g），shape为<code>[T, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>f</td>
     <td>输入</td>
     <td>正向保存的遗忘门sigmoid激活值，shape为<code>[T, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>o</td>
     <td>输入</td>
     <td>正向保存的输出门sigmoid激活值，shape为<code>[T, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>tanhct</td>
     <td>输入</td>
     <td>正向保存的<code>tanh(c)</code>，shape为<code>[T, B, H]</code>；对应SingleLayerLstm的输出<code>tanhc</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>seq_length</td>
     <td>可选输入</td>
     <td>逐时间步的有效位置掩码，shape为<code>[T, B, H]</code>，有效位置为1、无效位置为0。950系列的FLOAT16/BFLOAT16路径不支持传入该掩码；非packed公共调用传空。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dw</td>
     <td>输出</td>
     <td>融合权重梯度，shape为<code>[4H, I+H]</code>；布局、门序与<code>w</code>一致。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>db</td>
     <td>输出</td>
     <td>有偏置时为融合偏置梯度，shape为<code>[4H]</code>。即使<code>b</code>为<code>[8H]</code>，也只输出一份<code>[4H]</code>；两份原始bias的导数相同，由公共适配分别返回。无偏置时l0op分配占位输出，不作为有效偏置梯度读取。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dx</td>
     <td>输出</td>
     <td>输入序列梯度，shape为<code>[T, B, I]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dh_prev</td>
     <td>输出</td>
     <td>初始隐藏状态<code>init_h</code>的梯度，shape为<code>[1, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>dc_prev</td>
     <td>输出</td>
     <td>初始细胞状态<code>init_c</code>的梯度，shape为<code>[1, B, H]</code>。</td>
-    <td>FLOAT、FLOAT16、BFLOAT16（仅950系列）</td>
+    <td>FLOAT、FLOAT16、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -376,10 +376,11 @@ $$
 
 ## 约束说明
 
+- 950系列支持FLOAT（FP32）、FLOAT16（FP16）、BFLOAT16（BF16）；A2/A3系列支持FLOAT、FLOAT16。
 - 本算子处理单层、单方向、time-first的内部张量。多层、batch-first转换、各层/方向梯度拆分由公共ACLNN适配负责；调用本算子时须按参数表提供内部shape。
 - `x/w/init_h/init_c`、三个上游梯度和七类保存状态必须来自同一个正向配置。950系列窄类型路径会重算状态，保存状态输入仍为必需项，dtype须与输入一致。
 - 内部要求`T > 0、B > 0、H > 0`。950系列的regbase路径支持`I = 0`递推；共用matmul路径要求`I > 0`。公共API的`H = 0`行为由适配层处理。
-- 950系列的FLOAT16/BFLOAT16不支持`seq_length`掩码；该参数要求逐元素掩码，与正向的INT64长度标量不同。BF16及双bias的`[8H]`形式仅适用于950系列。
+- 950系列的FLOAT16/BFLOAT16不支持`seq_length`掩码；该参数要求逐元素掩码，与正向的INT64长度标量不同。双bias的`[8H]`形式仅适用于950系列。
 - 是否可以生成tiling还取决于shape、片上空间及workspace大小；不支持的组合会返回错误。
 
 ## 调用说明

@@ -41,7 +41,210 @@
 | cOut | c | 每个时间步的细胞状态 |
 | tanhCOut | tanhc | 每个时间步的tanh(cell) |
 
-单层递推公式见[SingleLayerLstmGrad](../README.md#功能说明)。多层反向由最后一层向第一层传播，每层同时接收其末端dh/dc。
+多层反向由最后一层向第一层传播，每层同时接收其末端dh/dc。以下给出单层递推公式，内部算子说明参见[SingleLayerLstmGrad](../README.md#功能说明)。
+
+<details>
+<summary>单层LSTM反向传播计算公式</summary>
+
+以下用标量$L$表示上文的$S$。将同一门的输入权重和循环权重按列拼接为$\mathbf{W}_*$，将两份偏置相加为$\mathbf{b}_*$。
+
+**前向传播公式**
+
+| 组件 | 公式 |
+|------|------|
+| 输入拼接 | $\mathbf{z}_t = \begin{bmatrix} \mathbf{x}_t \\ \mathbf{h}_{t-1} \end{bmatrix}$ |
+| 遗忘门 | $\mathbf{f}_t = \sigma(\mathbf{W}_f \mathbf{z}_t + \mathbf{b}_f)$ |
+| 输入门 | $\mathbf{i}_t = \sigma(\mathbf{W}_i \mathbf{z}_t + \mathbf{b}_i)$ |
+| 候选状态 | $\mathbf{g}_t = \tanh(\mathbf{W}_g \mathbf{z}_t + \mathbf{b}_g)$ |
+| 输出门 | $\mathbf{o}_t = \sigma(\mathbf{W}_o \mathbf{z}_t + \mathbf{b}_o)$ |
+| 细胞状态 | $\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t$ |
+| 隐藏状态 | $\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{c}_t)$ |
+
+其中：
+
+- $\sigma$是sigmoid函数
+- $\odot$表示逐元素乘法(Hadamard product)
+- $W_*$是可学习的权重矩阵
+- $b_*$是可学习的偏置项
+
+**反向传播变量定义**
+
+- 总损失：标量$L$；调用方分别提供输出序列、末端隐藏状态和末端细胞状态的上游梯度`dy`、`dh`、`dc`。
+- 隐藏状态梯度：$\delta\mathbf{h}_t = \frac{\partial L}{\partial \mathbf{h}_t}$
+- 细胞状态梯度：$\delta\mathbf{c}_t = \frac{\partial L}{\partial \mathbf{c}_t}$
+
+**反向传播算法（时间步$t \rightarrow t-1$）**
+
+**初始化**
+
+$$
+\delta\mathbf{h}_{\text{next}} = \mathrm{dh}, \quad \delta\mathbf{c}_{\text{next}} = \mathrm{dc}
+$$
+
+以下以单层单向LSTM的单个batch样本为例，向量采用列向量，时间步从0编号；`hx`中的`h_0/c_0`提供第0步之前的状态。`I`为输入特征数，`H`为隐藏状态特征数。`dh/dc`在公式中省略shape为1的首维。权重和偏置梯度从零开始累加，并对所有batch样本求和。
+
+按$t = T - 1, T - 2, \ldots, 0$的顺序，对每个时间步执行以下步骤：
+
+1. **当前隐藏状态梯度**
+
+   $$
+   \delta\mathbf{h}_t = \mathrm{dy}_t + \delta\mathbf{h}_{\text{next}}
+   $$
+
+2. **当前细胞状态梯度**
+
+   $$
+   \delta\mathbf{c}_t = \delta\mathbf{h}_t \odot \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t)) + \delta\mathbf{c}_{\text{next}}
+   $$
+
+3. **门控梯度计算**
+
+   $$
+   \delta\mathbf{o}_t = \delta\mathbf{h}_t \odot \tanh(\mathbf{c}_t) \odot \mathbf{o}_t \odot (1 - \mathbf{o}_t)
+   $$
+
+   $$
+   \delta\mathbf{g}_t = \delta\mathbf{c}_t \odot \mathbf{i}_t \odot (1 - \mathbf{g}_t^2)
+   $$
+
+   $$
+   \delta\mathbf{i}_t = \delta\mathbf{c}_t \odot \mathbf{g}_t \odot \mathbf{i}_t \odot (1 - \mathbf{i}_t)
+   $$
+
+   $$
+   \delta\mathbf{f}_t = \delta\mathbf{c}_t \odot \mathbf{c}_{t-1} \odot \mathbf{f}_t \odot (1 - \mathbf{f}_t)
+   $$
+
+4. **参数梯度累加**
+
+   $$
+   \frac{\partial L}{\partial \mathbf{W}_f} \mathrel{+}= \delta\mathbf{f}_t \mathbf{z}_t^\top
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{b}_f} \mathrel{+}= \delta\mathbf{f}_t
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{W}_i} \mathrel{+}= \delta\mathbf{i}_t \mathbf{z}_t^\top
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{b}_i} \mathrel{+}= \delta\mathbf{i}_t
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{W}_g} \mathrel{+}= \delta\mathbf{g}_t \mathbf{z}_t^\top
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{b}_g} \mathrel{+}= \delta\mathbf{g}_t
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{W}_o} \mathrel{+}= \delta\mathbf{o}_t \mathbf{z}_t^\top
+   $$
+
+   $$
+   \frac{\partial L}{\partial \mathbf{b}_o} \mathrel{+}= \delta\mathbf{o}_t
+   $$
+
+5. **传播到前一时刻**
+
+   $$
+   \delta\mathbf{z}_t = \mathbf{W}_f^\top \delta\mathbf{f}_t + \mathbf{W}_i^\top \delta\mathbf{i}_t + \mathbf{W}_g^\top \delta\mathbf{g}_t + \mathbf{W}_o^\top \delta\mathbf{o}_t
+   $$
+
+   $$
+   \delta\mathbf{x}_t = \delta\mathbf{z}_t[0:I], \quad
+   \delta\mathbf{h}_{\text{prev}} = \delta\mathbf{z}_t[I:I+H]
+   $$
+
+   $$
+   \delta\mathbf{c}_{\text{prev}} = \delta\mathbf{c}_t \odot \mathbf{f}_t
+   $$
+
+6. **更新传播变量**
+
+   $$
+   \delta\mathbf{h}_{\text{next}} \leftarrow \delta\mathbf{h}_{\text{prev}}
+   $$
+
+   $$
+   \delta\mathbf{c}_{\text{next}} \leftarrow \delta\mathbf{c}_{\text{prev}}
+   $$
+
+**梯度计算原理**
+
+**细胞状态梯度推导**
+
+对于$0 \le t < T-1$，将下一时间步的细胞状态梯度展开为：
+
+$$
+\delta\mathbf{c}_t = \delta\mathbf{h}_t \odot \mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t)) + \delta\mathbf{c}_{t+1} \odot \mathbf{f}_{t+1}
+$$
+
+其中，固定其余计算图输入时，两条直接连接的局部Jacobian为：
+
+$$
+\frac{\partial \mathbf{h}_t}{\partial \mathbf{c}_t} = \operatorname{diag}\bigl(\mathbf{o}_t \odot (1 - \tanh^2(\mathbf{c}_t))\bigr)
+$$
+
+$$
+\frac{\partial \mathbf{c}_{t+1}}{\partial \mathbf{c}_t} = \operatorname{diag}(\mathbf{f}_{t+1})
+$$
+
+**遗忘门梯度推导**
+
+$$
+\delta\mathbf{f}_t = \frac{\partial L}{\partial \mathbf{a}_f^t} = \delta\mathbf{c}_t \odot \mathbf{c}_{t-1} \odot \mathbf{f}_t \odot (1 - \mathbf{f}_t)
+$$
+
+**参数梯度推导**
+
+$$
+\frac{\partial L}{\partial \mathbf{W}_f} = \sum_{t=0}^{T-1} \delta\mathbf{f}_t \mathbf{z}_t^\top
+$$
+
+**LSTM梯度流动特性**
+**细胞状态直接连接的梯度（固定门值，不含经隐藏状态反馈的其他路径）**
+
+$$
+\frac{\partial \mathbf{c}_t}{\partial \mathbf{c}_s} = \prod_{k=s+1}^{t} \operatorname{diag}(\mathbf{f}_k), \quad 0 \le s < t < T
+$$
+
+门控梯度$\delta\mathbf{i}_t$、$\delta\mathbf{f}_t$、$\delta\mathbf{g}_t$和$\delta\mathbf{o}_t$均指相应激活函数输入的梯度。循环结束后，$\delta\mathbf{h}_{\text{next}}$和$\delta\mathbf{c}_{\text{next}}$分别对应初始状态梯度。融合权重梯度按输入和循环部分拆回两份参数梯度；两份原始偏置的梯度均等于融合偏置梯度。
+
+</details>
+
+<details>
+<summary>多层LSTMBackward反向传播</summary>
+
+在多层LSTM网络中，第$l$层的输入序列为第$l-1$层的隐藏状态序列。以下说明层间梯度传递，单层内部的门控及时间递推见上文。设：
+
+- $\mathbf{h}^{(l)}$：第$l$层的隐藏状态序列，$l = 1, 2, \dots, N$，其中$N$为总层数；$\mathbf{h}^{(0)}$表示原始输入序列。
+- $L$：损失函数。
+- $\frac{\partial L}{\partial \mathbf{h}^{(l)}}$：损失函数对第$l$层隐藏状态序列的梯度。
+
+**核心传播公式**
+
+梯度从顶层$l = N$向底层$l = 1$传播。仅考虑经隐藏状态序列传递的路径，将序列展平为列向量后，其梯度贡献由链式法则给出：
+
+$$
+\left.\frac{\partial L}{\partial \mathbf{h}^{(l-1)}}\right|_{\mathbf{h}^{(l)}} =
+\left(\frac{\partial \mathbf{h}^{(l)}}{\partial \mathbf{h}^{(l-1)}}\right)^\top
+\frac{\partial L}{\partial \mathbf{h}^{(l)}}
+$$
+
+其中：
+
+- $\frac{\partial L}{\partial \mathbf{h}^{(l)}}$：当前层的输出序列梯度，顶层由调用方的dy提供，其余层由上层反向传播得到。
+- $\frac{\partial \mathbf{h}^{(l)}}{\partial \mathbf{h}^{(l-1)}}$：第$l$层隐藏状态序列对第$l-1$层隐藏状态序列的Jacobian矩阵。
+- 转置后的Jacobian与列梯度相乘，得到沿该路径传给下层的梯度贡献。
+
+每层还分别接收调用方提供的该层末端隐藏状态梯度dh和末端细胞状态梯度dc，并按单层递推公式累加其贡献。第$l$层反向计算得到的输入梯度dx，作为第$l-1$层反向计算的输出序列上游梯度dy；第1层的dx作为公共dxOut返回。各层初始状态梯度和参数梯度按接口规定的顺序汇总。
+
+</details>
 
 ## 函数原型
 
@@ -75,7 +278,7 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
   aclTensor           *dcPrevOut,
   aclTensorList       *dparamsOut,
   uint64_t            *workspaceSize,
-  aclOpExecutor       **executor);
+  aclOpExecutor       **executor)
 ```
 
 ```cpp
@@ -83,14 +286,14 @@ aclnnStatus aclnnLstmBackward(
   void            *workspace,
   uint64_t        workspaceSize,
   aclOpExecutor   *executor,
-  aclrtStream     stream);
+  aclrtStream     stream)
 ```
 
 ## aclnnLstmBackwardGetWorkspaceSize
 
 - **参数说明：**
 
-  表中BFLOAT16仅适用于[约束说明](#约束说明)中的950系列非packed输入路径。D为方向数，num_layers对应numLayers，cur_input_size为首层input_size、后续层D * hidden_size。
+  D为方向数，num_layers对应numLayers，cur_input_size为首层input_size、后续层D * hidden_size。
 
   <table style="table-layout: fixed; width: 1565px"><colgroup>
   <col style="width: 149px">
@@ -119,7 +322,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM的定长输入序列，对应公式中的x。</td>
       <td>batch_size表示序列组数；time_step表示时间维度；input_size表示输入的特征数量。</td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL（非packed）；ND（变长）</td>
       <td><ul>
       <li>若传入有效batchSizesOptional，为[time_step * batch_size, input_size]</li>
@@ -131,7 +334,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM每层的初始hidden和cell状态。对应0时刻的h(t-1)与c(t-1)。</td>
       <td><ul><li>列表长度为2，包含h_0和c_0。</li><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>hx及其两个成员为必需输入；正向省略hx时，反向需提供对应的零初始状态。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>列表内每个tensor shape为[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -142,7 +345,7 @@ aclnnStatus aclnnLstmBackward(
       <td>LSTM每层的权重和偏置张量列表，对应公式中的w与b。</td>
       <td><ul><li>bidirectional为True时D = 2，否则D = 1。列表长度为D * numLayers * (hasBias ? 4 : 2)。</li><li>当bidirectional和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
       <li>hasBias为False时无bias项；bidirectional为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td><ul><li>weight_ih：[4*hidden_size, cur_input_size]</li><li>weight_hh：[4*hidden_size, hidden_size]</li><li>bias_ih：[4*hidden_size]</li><li>bias_hh：[4*hidden_size]</li></ul></td>
       <td>√</td>
@@ -152,7 +355,7 @@ aclnnStatus aclnnLstmBackward(
       <td>可选输入</td>
       <td>正向输出序列output的上游梯度，包含最后一层每个时间步的贡献。</td>
       <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</li><li>非packed路径可传nullptr，表示该上游梯度为0。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL（非packed）；ND（变长）</td>
       <td><ul>
       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size * D]</li>
@@ -164,7 +367,7 @@ aclnnStatus aclnnLstmBackward(
       <td>可选输入</td>
       <td>正向hy的上游梯度，作用于每层、每个方向遍历结束时的隐藏状态。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>非packed路径可传nullptr，表示该上游梯度为0。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
@@ -174,7 +377,7 @@ aclnnStatus aclnnLstmBackward(
       <td>可选输入</td>
       <td>正向cy的上游梯度，作用于每层、每个方向遍历结束时的细胞状态。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>非packed路径可传nullptr，表示该上游梯度为0。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
       <td>√</td>
@@ -184,7 +387,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层输出的输入门的激活值。对应公式中的i。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -194,7 +397,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层输出的候选cell状态的激活值。对应公式中的g。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -204,7 +407,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层遗忘门的激活值。对应公式中的f。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -214,7 +417,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层输出门的激活值。对应公式中的o。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -224,7 +427,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层的隐藏hidden状态。对应公式中的h。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -234,7 +437,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层每个时间步的cell状态。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -244,7 +447,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入</td>
       <td>LSTM正向中每层每个时间步的cell状态经过tanh激活函数后的输出。</td>
       <td><ul><li>列表长度为D * num_layers。</li><li>多层双向时tensor间按先双向后多层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[time_step, batch_size, hidden_size]</td>
       <td>√</td>
@@ -334,7 +537,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>输入input上的梯度，对应公式中的δx。</td>
       <td><ul><li>shape与input一致。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL（非packed）；ND（变长）</td>
       <td>-</td>
       <td>√</td>
@@ -344,7 +547,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>LSTM每层初始hidden的梯度，对应t=0时的δh_prev。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -354,7 +557,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>LSTM每层初始cell的梯度，对应t=0时的δc_prev。</td>
       <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[D * num_layers, batch_size, hidden_size]</td>
       <td>√</td>
@@ -364,7 +567,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输出</td>
       <td>权重和偏置的梯度张量列表。对应公式中的δw和δb。</td>
       <td><ul><li>列表长度为D * numLayers * (hasBias ? 4 : 2)。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
-      <td>FLOAT32、FLOAT16；BFLOAT16（仅950系列非packed输入）</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td><ul><li>dweight_ih：[4*hidden_size, cur_input_size]</li><li>dweight_hh：[4*hidden_size, hidden_size]</li><li>dbias_ih、dbias_hh分别为[4*hidden_size]；hasBias=False时无bias梯度项</li></ul></td>
       <td>√</td>
@@ -479,7 +682,7 @@ aclnnStatus aclnnLstmBackward(
 - 确定性说明：aclnnLstmBackward默认确定性实现。
 
 - 非packed输入指batchSizesOptional=nullptr，input为完整三维张量[time_step, batch_size, input_size]或[batch_size, time_step, input_size]，由batchFirst决定。每条序列均计算完整的time_step步；补零不会被自动识别为无效时间步。支持非连续张量。
-- FLOAT32、FLOAT16、BFLOAT16分别对应ACL_FLOAT、ACL_FLOAT16、ACL_BF16。同一次调用的浮点输入、保存状态及输出必须与input使用相同dtype。batchSizesOptional使用INT64。
+- FLOAT32、FLOAT16、BFLOAT16分别对应ACL_FLOAT、ACL_FLOAT16、ACL_BF16。BFLOAT16仅适用于950系列非packed输入路径。同一次调用的浮点输入、保存状态及输出必须与input使用相同dtype。batchSizesOptional使用INT64。
 - 格式要求与dtype要求独立：非packed输入的input、dy、dxOut使用NCL；hx、dh/dc、七类保存状态、dhPrevOut/dcPrevOut使用NCL；params/dparamsOut使用ND。既有变长路径的input、dy、dxOut及batchSizesOptional使用ND。这里NCL是aclTensor描述符的格式要求，逻辑shape按参数表及batchFirst解释。
 
 - dy、dh、dc由调用方分别提供；非packed路径中传入nullptr表示对应上游梯度为零。
