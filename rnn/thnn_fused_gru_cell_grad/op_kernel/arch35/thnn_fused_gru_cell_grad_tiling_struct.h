@@ -41,7 +41,7 @@ struct ThnnFusedGruCellGradTilingData {
     int32_t rSplitIdx = 0;                      // UB 内被切分的 R 轴下标（恒 1：B）
     int64_t aUbFactor = 0;                      // valid：A(H) 维单 chunk 元素数（逐元素主链 tile 宽）
     int64_t rUbFactor = 0;                      // valid：R(B) 维单 chunk 元素数（逐元素主链 tile 高）
-    int64_t rUbFactorAlign = 0;                 // padded：R 维 UB 行 stride（本算子恒 = rUbFactor：尾轴为 A，R 行无需额外对齐）
+    int64_t rUbFactorAlign = 0;                 // padded：R 维 padded 大小（ReduceSum srcShape[0]；恒 = rUbFactor：尾轴为 A 无需额外对齐）
     int64_t innerAProdAlign = 0;                // padded：含最内 burst-tail A 的 CeilAlign
     int64_t innerRProdAlign = 0;                // padded：含最内 burst-tail R 的 CeilAlign
 
@@ -51,7 +51,7 @@ struct ThnnFusedGruCellGradTilingData {
     // ─── UB buffer 字节数 ───
     int64_t preBufSize = 0;                     // pre 阶段单份 buffer 大小（含 R 维，maxDtypeSize = max(sizeof(D_T), sizeof(fp32))，blocksize 对齐）
     int64_t postBufSize = 0;                    // post 阶段单份 buffer 大小（不含 R 维；六段 bias 归约结果暂存）
-    int64_t cacheBufUbSize = 0;                 // 固定 16 * 1024（base 核内 R 二分缓存树专用 buffer）
+    int64_t cacheBufUbSize = 0;                 // 固定 16 * 1024（base/group 核内 R 二分缓存树 buffer）
 
     // ─── group 模板 ───
     int64_t rGroupCnt = 0;                      // Phase 1 分组数 = Phase 2 workspace R 维大小（base 不读）
