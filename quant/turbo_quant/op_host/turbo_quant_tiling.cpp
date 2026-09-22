@@ -15,6 +15,10 @@
 #include "turbo_quant_tiling.h"
 
 #include <limits>
+#include <string>
+
+#include "graph/utils/type_utils.h"
+#include "util/shape_util.h"
 
 namespace optiling {
 constexpr size_t TQ_LATENT_DIM_NUM = 2;
@@ -34,45 +38,47 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, centroidsDesc);
 
     if (latentDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(),
-                "latent dtype must be float32; float16 and bfloat16 are unsupported, but got %d",
-                latentDesc->GetDataType());
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "latent",
+                                  ge::TypeUtils::DataTypeToSerialString(latentDesc->GetDataType()).c_str(), "DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
     if (centroidsDesc->GetDataType() != ge::DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "centroids dtype must be float32, but got %d", centroidsDesc->GetDataType());
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "centroids",
+                                  ge::TypeUtils::DataTypeToSerialString(centroidsDesc->GetDataType()).c_str(),
+                                  "DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
 
     const gert::Shape& latent = latentShape->GetStorageShape();
     if (latent.GetDimNum() != TQ_LATENT_DIM_NUM) {
-        OP_LOGE(context->GetNodeName(), "latent must be 2-dimensional [numTokens, headDim], but got %zu-d",
-                latent.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "latent", std::to_string(latent.GetDimNum()).c_str(),
+                                     std::to_string(TQ_LATENT_DIM_NUM).c_str());
         return ge::GRAPH_FAILED;
     }
 
     int64_t numTokens = latent.GetDim(TQ_DIM_TOKEN);
     int64_t headDim = latent.GetDim(TQ_DIM_HEAD);
     if (numTokens < 0) {
-        OP_LOGE(context->GetNodeName(), "numTokens must be non-negative, but got %ld", numTokens);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "numTokens", std::to_string(numTokens).c_str(),
+                                  "non-negative");
         return ge::GRAPH_FAILED;
     }
     if (headDim != TQ_SUPPORTED_HEAD_DIM) {
-        OP_LOGE(context->GetNodeName(), "headDim only supports %ld for now, but got %ld", TQ_SUPPORTED_HEAD_DIM,
-                headDim);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "headDim", std::to_string(headDim).c_str(),
+                                  std::to_string(TQ_SUPPORTED_HEAD_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
 
     const gert::Shape& centroids = centroidsShape->GetStorageShape();
     if (centroids.GetDimNum() != 1 || centroids.GetDim(0) != TQ_N_CENT) {
-        OP_LOGE(context->GetNodeName(), "centroids must have shape [%ld], but got rank %zu and %ld elements", TQ_N_CENT,
-                centroids.GetDimNum(), centroids.GetShapeSize());
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "centroids", Ops::Base::ToString(centroids).c_str(),
+                                  ("[" + std::to_string(TQ_N_CENT) + "]").c_str());
         return ge::GRAPH_FAILED;
     }
 
     if (numTokens > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
-        OP_LOGE(context->GetNodeName(), "numTokens exceeds uint32 tiling limit (%u), but got %ld",
-                std::numeric_limits<uint32_t>::max(), numTokens);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "numTokens", std::to_string(numTokens).c_str(),
+                                  std::to_string(std::numeric_limits<uint32_t>::max()).c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -92,6 +98,11 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
     int64_t packedBytes = headDim / TQ_ELEMENTS_PER_BYTE;
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    if (ubSize == 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize", std::to_string(ubSize).c_str(),
+                                              "failed to query the UB size");
+        return ge::GRAPH_FAILED;
+    }
     int64_t budget = static_cast<int64_t>(ubSize) - TqFixedBytes(headDim) - TQ_UB_RESERVE;
     int64_t bytesPerToken = TqBytesPerToken(headDim, packedBytes);
     int64_t maxByUb = (budget > 0 && bytesPerToken > 0) ? budget / bytesPerToken : 1;
@@ -116,8 +127,9 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
     tilingData.set_tokensPerBatch(static_cast<uint32_t>(tokensPerBatch));
 
     if (tilingData.GetDataSize() > context->GetRawTilingData()->GetCapacity()) {
-        OP_LOGE(context->GetNodeName(), "tiling data size %zu exceeds capacity %zu", tilingData.GetDataSize(),
-                context->GetRawTilingData()->GetCapacity());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "tilingData", std::to_string(tilingData.GetDataSize()).c_str(),
+            ("exceeds the tiling capacity " + std::to_string(context->GetRawTilingData()->GetCapacity())).c_str());
         return ge::GRAPH_FAILED;
     }
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());

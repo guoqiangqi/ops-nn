@@ -12,6 +12,8 @@
  * \file turbo_quant_infershape.cpp
  * \brief
  */
+#include <string>
+
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
@@ -42,20 +44,21 @@ static ge::graphStatus InferShapeForTurboQuant(gert::InferShapeContext* context)
     }
 
     if (latentShape->GetDimNum() != TQ_LATENT_DIM_NUM) {
-        OP_LOGE(context->GetNodeName(), "latent must be 2-dimensional [numTokens, headDim], but got %zu-d",
-                latentShape->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "latent", std::to_string(latentShape->GetDimNum()).c_str(),
+                                     std::to_string(TQ_LATENT_DIM_NUM).c_str());
         return ge::GRAPH_FAILED;
     }
 
     int64_t numTokens = latentShape->GetDim(TQ_DIM_TOKEN);
     int64_t headDim = latentShape->GetDim(TQ_DIM_HEAD);
     if (numTokens < TQ_UNKNOWN_DIM) {
-        OP_LOGE(context->GetNodeName(), "numTokens must be non-negative or unknown (-1), but got %ld", numTokens);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "numTokens", std::to_string(numTokens).c_str(),
+                                  "non-negative or -1");
         return ge::GRAPH_FAILED;
     }
     if (headDim != TQ_UNKNOWN_DIM && headDim != optiling::TQ_SUPPORTED_HEAD_DIM) {
-        OP_LOGE(context->GetNodeName(), "headDim only supports %ld for now, but got %ld",
-                optiling::TQ_SUPPORTED_HEAD_DIM, headDim);
+        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "headDim", std::to_string(headDim).c_str(),
+                                  std::to_string(optiling::TQ_SUPPORTED_HEAD_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
 
