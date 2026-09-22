@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0.
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <cmath>
@@ -32,8 +37,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum = platform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "CeluV2 requires at least one AIV core."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "CeluV2 requires at least one AIV core."), return ge::GRAPH_FAILED);
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0 || ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
                 OP_LOGE(context, "CeluV2 has an invalid UB size."), return ge::GRAPH_FAILED);
@@ -47,8 +51,7 @@ static ge::graphStatus ValidateShape(gert::TilingContext* context, const gert::S
     totalNum = 1;
     for (size_t i = 0; i < rank; ++i) {
         const int64_t dim = shape.GetDim(i);
-        OP_CHECK_IF(dim < 0, OP_LOGE(context, "CeluV2 input dimension %zu is negative.", i),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(dim < 0, OP_LOGE(context, "CeluV2 input dimension %zu is negative.", i), return ge::GRAPH_FAILED);
         if (dim == 0) {
             totalNum = 0;
             continue;
@@ -69,8 +72,8 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, int64_t& t
     OP_CHECK_NULL_WITH_CONTEXT(context, input);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
     const auto& inputShape = input->GetStorageShape();
-    OP_CHECK_IF(inputShape != output->GetStorageShape(),
-                OP_LOGE(context, "CeluV2 input and output shapes must match."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShape != output->GetStorageShape(), OP_LOGE(context, "CeluV2 input and output shapes must match."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateShape(context, inputShape, totalNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "CeluV2 input shape validation failed."), return ge::GRAPH_FAILED);
 
@@ -95,8 +98,8 @@ static ge::graphStatus GetAlpha(gert::TilingContext* context, float& alpha)
             alpha = *value;
         }
     }
-    OP_CHECK_IF(!std::isfinite(alpha) || alpha == 0.0f,
-                OP_LOGE(context, "CeluV2 alpha must be finite and nonzero."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!std::isfinite(alpha) || alpha == 0.0f, OP_LOGE(context, "CeluV2 alpha must be finite and nonzero."),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -124,10 +127,10 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetShapeAndDtype(context, totalNum, dtype) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "Failed to get CeluV2 shape or dtype."), return ge::GRAPH_FAILED);
     float alpha = 1.0f;
-    OP_CHECK_IF(GetAlpha(context, alpha) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Failed to get CeluV2 alpha."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Failed to set CeluV2 workspace."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetAlpha(context, alpha) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to get CeluV2 alpha."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to set CeluV2 workspace."),
+                return ge::GRAPH_FAILED);
 
     auto* tiling = context->GetTilingData<CeluV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -165,13 +168,12 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     tiling->blockRemainder = totalNum % usedCoreNum;
 
     const int64_t availableUb = static_cast<int64_t>(ubSize) - UB_RESERVED_BYTES;
-    OP_CHECK_IF(availableUb <= 0, OP_LOGE(context, "CeluV2 available UB is not positive."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(availableUb <= 0, OP_LOGE(context, "CeluV2 available UB is not positive."), return ge::GRAPH_FAILED);
     const int64_t bytesPerElement = BUFFER_NUM * static_cast<int64_t>(typeSize);
     const int64_t alignElements = (256 / static_cast<int64_t>(sizeof(float)) >
-                                   BLOCK_SIZE / static_cast<int64_t>(typeSize))
-                                      ? 256 / static_cast<int64_t>(sizeof(float))
-                                      : BLOCK_SIZE / static_cast<int64_t>(typeSize);
+                                   BLOCK_SIZE / static_cast<int64_t>(typeSize)) ?
+                                      256 / static_cast<int64_t>(sizeof(float)) :
+                                      BLOCK_SIZE / static_cast<int64_t>(typeSize);
     int64_t tileDataNum = (availableUb / bytesPerElement / alignElements) * alignElements;
     const int64_t maxBlockNum = tiling->blockFactor + (tiling->blockRemainder > 0 ? 1 : 0);
     if (tileDataNum > maxBlockNum) {

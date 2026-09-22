@@ -85,8 +85,8 @@ protected:
 
 // blockDim 个核按 blockFactor 连续切分：tiling 语义与 host 侧 BNLLTilingFunc 保持一致。
 template <typename T, int BUFFER_MODE>
-void RunCase(const std::string& name, const std::string& dtype, int64_t count, uint32_t blockDim,
-             int64_t blockFactor, int64_t ubFactor, const std::string& scenario = "random")
+void RunCase(const std::string& name, const std::string& dtype, int64_t count, uint32_t blockDim, int64_t blockFactor,
+             int64_t ubFactor, const std::string& scenario = "random")
 {
     kernel_ut::SetupTestEnvironment("activation/bnll/tests/ut/op_kernel/bnll_data", "bnll_data");
     ASSERT_TRUE(kernel_ut::RunGenData("./bnll_data", {name, dtype, std::to_string(count), scenario}));
@@ -127,10 +127,7 @@ void RunCase(const std::string& name, const std::string& dtype, int64_t count, u
 } // namespace
 
 // FP32 单缓冲：单次拷入拷出
-TEST_F(BNLLKernelTest, Fp32SingleBufferBasic)
-{
-    RunCase<float, 0>("fp32_single_basic", "float32", 256, 1, 256, 256);
-}
+TEST_F(BNLLKernelTest, Fp32SingleBufferBasic) { RunCase<float, 0>("fp32_single_basic", "float32", 256, 1, 256, 256); }
 
 // FP32 单缓冲 + 非对齐尾块：131 = 64 + 64 + 3
 TEST_F(BNLLKernelTest, Fp32SingleBufferNonAlignedTail)
@@ -139,22 +136,13 @@ TEST_F(BNLLKernelTest, Fp32SingleBufferNonAlignedTail)
 }
 
 // FP32 双缓冲：2048 元素分 4 次 UB 循环
-TEST_F(BNLLKernelTest, Fp32DoubleBufferTiled)
-{
-    RunCase<float, 1>("fp32_double_tiled", "float32", 2048, 1, 2048, 512);
-}
+TEST_F(BNLLKernelTest, Fp32DoubleBufferTiled) { RunCase<float, 1>("fp32_double_tiled", "float32", 2048, 1, 2048, 512); }
 
 // FP32 多核：4 核各处理 65 元素，末核截断为 62，每核内 64+1 尾块
-TEST_F(BNLLKernelTest, Fp32SingleBufferMulticore)
-{
-    RunCase<float, 0>("fp32_multicore", "float32", 257, 4, 65, 64);
-}
+TEST_F(BNLLKernelTest, Fp32SingleBufferMulticore) { RunCase<float, 0>("fp32_multicore", "float32", 257, 4, 65, 64); }
 
 // FP16 单缓冲：Cast 升 FP32 计算、CAST_ROUND 回写
-TEST_F(BNLLKernelTest, Fp16SingleBufferBasic)
-{
-    RunCase<half, 0>("fp16_single_basic", "float16", 256, 1, 256, 256);
-}
+TEST_F(BNLLKernelTest, Fp16SingleBufferBasic) { RunCase<half, 0>("fp16_single_basic", "float16", 256, 1, 256, 256); }
 
 // FP16 双缓冲 + 非对齐尾块：133 = 64 + 64 + 5
 TEST_F(BNLLKernelTest, Fp16DoubleBufferNonAlignedTail)
@@ -163,16 +151,10 @@ TEST_F(BNLLKernelTest, Fp16DoubleBufferNonAlignedTail)
 }
 
 // FP16 多核 + 双缓冲：4 核各 129 元素，末核截断为 128
-TEST_F(BNLLKernelTest, Fp16DoubleBufferMulticore)
-{
-    RunCase<half, 1>("fp16_multicore", "float16", 515, 4, 129, 64);
-}
+TEST_F(BNLLKernelTest, Fp16DoubleBufferMulticore) { RunCase<half, 1>("fp16_multicore", "float16", 515, 4, 129, 64); }
 
 // FP32 特殊值：NaN / ±Inf / ±0 / 阈值与极值语义断言
-TEST_F(BNLLKernelTest, Fp32SpecialValues)
-{
-    RunCase<float, 0>("fp32_special", "float32", 64, 1, 64, 64, "special");
-}
+TEST_F(BNLLKernelTest, Fp32SpecialValues) { RunCase<float, 0>("fp32_special", "float32", 64, 1, 64, 64, "special"); }
 
 // FP16 特殊值：-Inf/±0/有限极值在 Cast 路径下的语义断言。
 // NaN/+Inf 因 CPU mock 的 fp32->fp16 Cast 饱和与真机不一致（真机保留，已由 TTK
@@ -183,7 +165,4 @@ TEST_F(BNLLKernelTest, Fp16SpecialValues)
 }
 
 // FP32 大 shape：65536 元素、8 核、双缓冲多循环
-TEST_F(BNLLKernelTest, Fp32DoubleBufferLargeShape)
-{
-    RunCase<float, 1>("fp32_large", "float32", 65536, 8, 8192, 4096);
-}
+TEST_F(BNLLKernelTest, Fp32DoubleBufferLargeShape) { RunCase<float, 1>("fp32_large", "float32", 65536, 8, 8192, 4096); }

@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0.
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef CELU_V2_H
@@ -18,16 +23,14 @@ using namespace AscendC;
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t FP32_LANES = 256 / sizeof(float);
 constexpr float KAHAN_LIMIT = 0.5f;
-constexpr AscendC::Reg::CastTrait CAST_TO_FLOAT = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-constexpr AscendC::Reg::CastTrait CAST_FROM_FLOAT = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CAST_TO_FLOAT = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                   AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait CAST_FROM_FLOAT = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
 
 template <typename T>
-__simd_vf__ inline void CeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t count, float alpha,
-                                 uint16_t repeatTimes)
+__simd_vf__ inline void CeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t count, float alpha, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> inputNative, outputNative;
     AscendC::Reg::RegTensor<float> input, alphaReg, zeroReg, oneReg, u, expU, naive, logExp;
@@ -70,8 +73,7 @@ __simd_vf__ inline void CeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t coun
             AscendC::Reg::StoreAlign(dst + offset, output, activeMask);
         } else {
             AscendC::Reg::Cast<T, float, CAST_FROM_FLOAT>(outputNative, output, activeMask);
-            AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, outputNative,
-                                                                                activeMask);
+            AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, outputNative, activeMask);
         }
     }
 }

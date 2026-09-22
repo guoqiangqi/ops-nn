@@ -1,9 +1,8 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details.
- * You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -42,17 +41,17 @@ std::string BuildCompileInfoString()
         "BT_SIZE": 0, "load3d_constraints": "1",
         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
         "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-        "UB_SIZE": )" + std::to_string(FAKE_UB_SIZE) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+        "UB_SIZE": )" +
+           std::to_string(FAKE_UB_SIZE) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": )" +
-        std::to_string(FAKE_CORE_NUM) + R"(
+           std::to_string(FAKE_CORE_NUM) + R"(
       }
     })";
 }
 
 void CeluTilingTestCase(std::initializer_list<int64_t> inputShape, std::initializer_list<int64_t> outputShape,
-                        ge::DataType dtype, float alpha1, float alpha2, float alpha3,
-                        ge::graphStatus expectedStatus, uint32_t expectedBlockDim = 0,
-                        int64_t expectedTotalNum = 0, int64_t expectedBlockFactor = 0)
+                        ge::DataType dtype, float alpha1, float alpha2, float alpha3, ge::graphStatus expectedStatus,
+                        uint32_t expectedBlockDim = 0, int64_t expectedTotalNum = 0, int64_t expectedBlockFactor = 0)
 {
     gert::StorageShape input = {inputShape, inputShape};
     gert::StorageShape output = {outputShape, outputShape};
@@ -75,8 +74,8 @@ void CeluTilingTestCase(std::initializer_list<int64_t> inputShape, std::initiali
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(1, 1)
-                            .Inputs({const_cast<char*>(compileInfoString.c_str()),
-                                     reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 
@@ -84,8 +83,8 @@ void CeluTilingTestCase(std::initializer_list<int64_t> inputShape, std::initiali
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 

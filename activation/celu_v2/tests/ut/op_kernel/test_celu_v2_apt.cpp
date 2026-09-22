@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0.
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <cmath>
@@ -67,8 +72,7 @@ template <typename T>
 void AssertGolden(const std::vector<T>& actual, const std::vector<T>& golden)
 {
     ASSERT_EQ(actual.size(), golden.size());
-    const float tolerance = std::is_same_v<T, float> ? 1e-4f :
-                            (std::is_same_v<T, bfloat16_t> ? 4e-3f : 1e-3f);
+    const float tolerance = std::is_same_v<T, float> ? 1e-4f : (std::is_same_v<T, bfloat16_t> ? 4e-3f : 1e-3f);
     for (size_t i = 0; i < actual.size(); ++i) {
         const float actualValue = ToFloat(actual[i]);
         const float goldenValue = ToFloat(golden[i]);
@@ -77,8 +81,7 @@ void AssertGolden(const std::vector<T>& actual, const std::vector<T>& golden)
         } else if (std::isinf(goldenValue)) {
             EXPECT_EQ(actualValue, goldenValue) << "index=" << i;
         } else {
-            EXPECT_NEAR(actualValue, goldenValue,
-                        tolerance + tolerance * std::fabs(goldenValue)) << "index=" << i;
+            EXPECT_NEAR(actualValue, goldenValue, tolerance + tolerance * std::fabs(goldenValue)) << "index=" << i;
         }
     }
 }
@@ -91,8 +94,7 @@ void RunCase(const std::string& name, const std::string& dtype, int64_t count, f
     ASSERT_GT(blockDim, 0U);
     ASSERT_GT(tileLength, 0);
     kernel_ut::SetupTestEnvironment("activation/celu_v2/tests/ut/op_kernel/celu_v2_data", "celu_v2_data");
-    ASSERT_TRUE(kernel_ut::RunGenData("./celu_v2_data",
-                                      {name, dtype, std::to_string(count), std::to_string(alpha)}));
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_v2_data", {name, dtype, std::to_string(count), std::to_string(alpha)}));
     const std::string path = kernel_ut::GetTestWorkDir() + "/celu_v2_data/";
     const size_t bytes = static_cast<size_t>(count) * sizeof(T);
     GmBuffer xBase(static_cast<uint8_t*>(AscendC::GmAlloc(bytes + 2 * GUARD_BYTES)));
@@ -119,9 +121,7 @@ void RunCase(const std::string& name, const std::string& dtype, int64_t count, f
     tilingData->tileDataNum = tileLength;
     tilingData->alpha = alpha;
 
-    auto kernel = [](GM_ADDR xAddr, GM_ADDR yAddr, GM_ADDR ws, GM_ADDR td) {
-        RunCeluV2<T>(xAddr, yAddr, ws, td);
-    };
+    auto kernel = [](GM_ADDR xAddr, GM_ADDR yAddr, GM_ADDR ws, GM_ADDR td) { RunCeluV2<T>(xAddr, yAddr, ws, td); };
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(kernel, blockDim, x, y, workspace.get(), tiling.get());
@@ -154,14 +154,8 @@ TEST_F(CeluV2KernelTest, Bf16SmallAlphaExercisesOuterGuard)
     RunCase<bfloat16_t>("bf16_outer_guard", "bfloat16", 131, 0.001f, 1, 64);
 }
 
-TEST_F(CeluV2KernelTest, Fp32NegativeAlpha)
-{
-    RunCase<float>("fp32_negative_alpha", "float32", 67, -1.0f, 1, 64);
-}
+TEST_F(CeluV2KernelTest, Fp32NegativeAlpha) { RunCase<float>("fp32_negative_alpha", "float32", 67, -1.0f, 1, 64); }
 
-TEST_F(CeluV2KernelTest, Fp32SpecialValuesAndSignedZero)
-{
-    RunCase<float>("fp32_special", "float32", 73, 1.0f, 1, 64);
-}
+TEST_F(CeluV2KernelTest, Fp32SpecialValuesAndSignedZero) { RunCase<float>("fp32_special", "float32", 73, 1.0f, 1, 64); }
 
 } // namespace

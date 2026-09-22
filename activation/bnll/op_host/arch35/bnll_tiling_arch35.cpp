@@ -81,16 +81,14 @@ static ge::graphStatus GetShapeDtypeInfo(gert::TilingContext* context, int64_t& 
 
     for (size_t i = 0; i < inputStorageShape.GetDimNum(); ++i) {
         OP_CHECK_IF(inputStorageShape.GetDim(i) < 0,
-                    OP_LOGE(context, "BNLL: negative input dimension at %llu: %lld",
-                            static_cast<unsigned long long>(i),
+                    OP_LOGE(context, "BNLL: negative input dimension at %llu: %lld", static_cast<unsigned long long>(i),
                             static_cast<long long>(inputStorageShape.GetDim(i))),
                     return ge::GRAPH_FAILED);
     }
     for (size_t i = 0; i < outputStorageShape.GetDimNum(); ++i) {
         OP_CHECK_IF(outputStorageShape.GetDim(i) < 0,
                     OP_LOGE(context, "BNLL: negative output dimension at %llu: %lld",
-                            static_cast<unsigned long long>(i),
-                            static_cast<long long>(outputStorageShape.GetDim(i))),
+                            static_cast<unsigned long long>(i), static_cast<long long>(outputStorageShape.GetDim(i))),
                     return ge::GRAPH_FAILED);
     }
 
@@ -98,13 +96,12 @@ static ge::graphStatus GetShapeDtypeInfo(gert::TilingContext* context, int64_t& 
     // 归一化再比较，保证语义 shape（含元素个数）完全一致。
     const gert::Shape inputShapeX = EnsureNotScalar(inputStorageShape);
     const gert::Shape outputShapeY = EnsureNotScalar(outputStorageShape);
-    OP_CHECK_IF(inputShapeX != outputShapeY,
-                OP_LOGE(context, "BNLL: input/output shapes must be identical"),
+    OP_CHECK_IF(inputShapeX != outputShapeY, OP_LOGE(context, "BNLL: input/output shapes must be identical"),
                 return ge::GRAPH_FAILED);
 
     totalIdx = inputShapeX.GetShapeSize();
-    OP_CHECK_IF(totalIdx == gert::Shape::kInvalidDimValue,
-                OP_LOGE(context, "BNLL: input shape size overflows int64"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalIdx == gert::Shape::kInvalidDimValue, OP_LOGE(context, "BNLL: input shape size overflows int64"),
+                return ge::GRAPH_FAILED);
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT};
     auto inputDesc = context->GetInputDesc(0);
@@ -134,16 +131,17 @@ static ge::graphStatus ComputeUbFactor(gert::TilingContext* context, uint64_t ub
                                        int64_t& ubFactor)
 {
     int64_t ubBlockSize = GetUbBlockSize(context);
-    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "BNLL: invalid UB block size: %lld",
-                                          static_cast<long long>(ubBlockSize)),
+    OP_CHECK_IF(ubBlockSize <= 0,
+                OP_LOGE(context, "BNLL: invalid UB block size: %lld", static_cast<long long>(ubBlockSize)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
                 OP_LOGE(context, "BNLL: UB size exceeds int64"), return ge::GRAPH_FAILED);
     const int64_t bufferNum = useDoubleBuffer ? BUFFER_NUM_DB : BUFFER_NUM_SB;
     const int64_t alignUnit = (ubBlockSize > COMPARE_ALIGN_ELEMENTS) ? ubBlockSize : COMPARE_ALIGN_ELEMENTS;
     ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / COMPUTE_TYPE_SIZE, bufferNum), alignUnit);
-    OP_CHECK_IF(ubFactor <= 0, OP_LOGE(context, "BNLL: UB is insufficient (ubSize=%llu, bufferNum=%lld)",
-                                       static_cast<unsigned long long>(ubSize), static_cast<long long>(bufferNum)),
+    OP_CHECK_IF(ubFactor <= 0,
+                OP_LOGE(context, "BNLL: UB is insufficient (ubSize=%llu, bufferNum=%lld)",
+                        static_cast<unsigned long long>(ubSize), static_cast<long long>(bufferNum)),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -153,8 +151,8 @@ static ge::graphStatus SetTilingKeyByDtypeAndBuffer(gert::TilingContext* context
 {
     const uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(dataType), doubleBufferKey);
-    OP_CHECK_IF(tilingKey == INVALID_TILING_KEY,
-                OP_LOGE(context, "BNLL: failed to encode tiling key"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingKey == INVALID_TILING_KEY, OP_LOGE(context, "BNLL: failed to encode tiling key"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "BNLL: failed to set tiling key"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

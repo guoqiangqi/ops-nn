@@ -65,9 +65,9 @@ struct BNLLTilingResult {
 };
 
 static BNLLTilingResult BNLLTilingTestCase(std::initializer_list<int64_t> inputShape,
-                                            std::initializer_list<int64_t> outputShape, ge::DataType inputDtype,
-                                            ge::DataType outputDtype,
-                                            const char* compileInfoString = BNLL_DEFAULT_COMPILE_INFO)
+                                           std::initializer_list<int64_t> outputShape, ge::DataType inputDtype,
+                                           ge::DataType outputDtype,
+                                           const char* compileInfoString = BNLL_DEFAULT_COMPILE_INFO)
 {
     BNLLTilingResult result;
     gert::StorageShape input = {inputShape, inputShape};
@@ -127,7 +127,7 @@ static BNLLTilingResult BNLLTilingTestCase(std::initializer_list<int64_t> inputS
 }
 
 static BNLLTilingResult BNLLTilingTestCase(std::initializer_list<int64_t> shape, ge::DataType dtype,
-                                            const char* compileInfoString = BNLL_DEFAULT_COMPILE_INFO)
+                                           const char* compileInfoString = BNLL_DEFAULT_COMPILE_INFO)
 {
     return BNLLTilingTestCase(shape, shape, dtype, dtype, compileInfoString);
 }

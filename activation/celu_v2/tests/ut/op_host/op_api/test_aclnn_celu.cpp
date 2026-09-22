@@ -476,9 +476,9 @@ TEST_F(l2_celu_test, l2_celu_abnormal_alpha_0)
 
 TEST_F(l2_celu_test, l2_celu_abnormal_alpha_non_finite_and_negative_zero)
 {
-    const std::array<float, 4> invalidAlpha = {
-        -0.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
-        -std::numeric_limits<float>::infinity()};
+    const std::array<float, 4> invalidAlpha = {-0.0f, std::numeric_limits<float>::quiet_NaN(),
+                                               std::numeric_limits<float>::infinity(),
+                                               -std::numeric_limits<float>::infinity()};
     for (float alpha : invalidAlpha) {
         auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
         auto alphaDesc = ScalarDesc(alpha);
