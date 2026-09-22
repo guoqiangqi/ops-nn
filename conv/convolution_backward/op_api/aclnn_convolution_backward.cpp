@@ -2499,6 +2499,7 @@ static bool IsGreaterL2Cache(const ConvolutionBackwardInputTensor& inputTensor, 
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
                                                inputTensor.input->GetViewShape();
     op::Shape weightShape = inputTensor.weight->GetViewShape();
+    int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
     int64_t dInDim = inputShape.GetDim(NCDHW_D_DIM);
@@ -2514,9 +2515,10 @@ static bool IsGreaterL2Cache(const ConvolutionBackwardInputTensor& inputTensor, 
     }
     const int64_t l2CacheSize = static_cast<int64_t>(GetL2CacheSize());
     OP_LOGD("L2Cache size from platform: %ld", l2CacheSize);
-    // 是否是超大shape, 超过l2cache进行拦截
-    if ((m * k + k * n + n * m) * typeSize > l2CacheSize) {
-        OP_LOGD("Original ConvBackpropInput can not convert to Matmul, m = %ld, k = %ld, n = %ld", m, k, n);
+    // 是否是超大shape, 超过l2cache进行拦截, batch>1时数据量需乘以batch
+    if (batchDim * (m * k + k * n + n * m) * typeSize > l2CacheSize) {
+        OP_LOGD("Original ConvBackpropInput can not convert to Matmul, batch = %ld, m = %ld, k = %ld, n = %ld",
+                batchDim, m, k, n);
         return true;
     }
     return false;
@@ -2575,10 +2577,6 @@ static bool IsW1B1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor
 
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
                                                inputTensor.input->GetViewShape();
-    // 本规格仅限batch = 1
-    if (inputShape.GetDim(NCDHW_N_DIM) != 1) {
-        return false;
-    }
     // Din, Hin, Win不能同时为1
     if (inputShape.GetDim(NCDHW_D_DIM) == 1 && inputShape.GetDim(NCDHW_H_DIM) == 1 &&
         inputShape.GetDim(NCDHW_W_DIM) == 1) {
@@ -2587,10 +2585,10 @@ static bool IsW1B1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor
     return true;
 }
 
-static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor,
-                                 const ConvolutionBackwardParams& params)
+static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor,
+                               const ConvolutionBackwardParams& params)
 {
-    OP_LOGD("Enter IsW1B1FmNDxTransToMm");
+    OP_LOGD("Enter IsW1FmNDxTransToMm");
     // only support  ASCEND950
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
@@ -2611,9 +2609,9 @@ static bool IsW1B1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTens
         return false;
     }
     OP_LOGD("Original ConvBackpropInput can convert to Matmul, "
-            "from [w.shape(Cout, Cin, 1, 1, 1), Dy.shape(1, Cout, Dout=Din, Hout=Hin, Wout=Win), Dx.shape(1, Cin, Din, "
-            "Hin, Win)] "
-            "to [a.shape(Cout, Cin), b.shape(Cout, Din*Hin*Win), c.shape(Cin, Din*Win*Hin)].");
+            "from [w.shape(Cout, Cin, 1, 1, 1), Dy.shape(N, Cout, Dout=Din, Hout=Hin, Wout=Win), Dx.shape(N, Cin, "
+            "Din, Hin, Win)] "
+            "to [a.shape(Cin, Cout), b.shape(N, Cout, Din*Hin*Win), c.shape(N, Cin, Din*Win*Hin)].");
     return true;
 }
 
@@ -2733,11 +2731,11 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     return Dw1x1TransToMmMode::BATCH_N;
 }
 
-static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor& inputTensor,
-                                          ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
-                                          aclOpExecutor* executor)
+static aclnnStatus CalculateW1FmNDxByMm(ConvolutionBackwardInputTensor& inputTensor,
+                                        ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
+                                        aclOpExecutor* executor)
 {
-    OP_LOGD("Enter CalculateW1B1FmNDxByMm");
+    OP_LOGD("Enter CalculateW1FmNDxByMm");
     auto wTensor = inputTensor.weight;
     op::Shape weightShape = wTensor->GetViewShape();
     auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
@@ -2746,35 +2744,51 @@ static aclnnStatus CalculateW1B1FmNDxByMm(ConvolutionBackwardInputTensor& inputT
     OP_LOGD("gradOutTensor is: %s", gradOutTensor->ToString().GetString());
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+    int64_t nOutDim = gradOutShape.GetDim(NCDHW_N_DIM);
     int64_t dOutDim = gradOutShape.GetDim(NCDHW_D_DIM);
     int64_t hOutDim = gradOutShape.GetDim(NCDHW_H_DIM);
     int64_t wOutDim = gradOutShape.GetDim(NCDHW_W_DIM);
-    // Weight: reshape from(Cout, Cin, 1, 1, 1) to(Cout, Cin)
-    op::Shape tmpShape = op::Shape({cOutDim, cInDim});
-    auto mat1ForMm = executor->CreateView(wTensor, tmpShape, wTensor->GetViewOffset());
-    OP_CHECK_NULL(mat1ForMm, return ACLNN_ERR_INNER_NULLPTR);
-    op::Strides mat1ViewStride = op::Strides({mat1ForMm->GetViewStrides()[1], mat1ForMm->GetViewStrides()[0]});
-    mat1ForMm->SetStorageFormat(Format::FORMAT_ND);
-    mat1ForMm->SetOriginalFormat(Format::FORMAT_ND);
-    tmpShape = op::Shape({cInDim, cOutDim});
-    mat1ForMm->SetViewShape(tmpShape);
-    mat1ForMm->SetViewFormat(Format::FORMAT_ND);
-    mat1ForMm->SetViewStrides(mat1ViewStride);
-    OP_LOGD("mat1ForMm is: %s", mat1ForMm->ToString().GetString());
+    const aclTensor* matmulOut = nullptr;
+    if (nOutDim == 1) {
+        // Weight: reshape from(Cout, Cin, 1, 1, 1) to(Cout, Cin)
+        op::Shape tmpShape = op::Shape({cOutDim, cInDim});
+        auto mat1ForMm = executor->CreateView(wTensor, tmpShape, wTensor->GetViewOffset());
+        OP_CHECK_NULL(mat1ForMm, return ACLNN_ERR_INNER_NULLPTR);
+        op::Strides mat1ViewStride = op::Strides({mat1ForMm->GetViewStrides()[1], mat1ForMm->GetViewStrides()[0]});
+        mat1ForMm->SetStorageFormat(Format::FORMAT_ND);
+        mat1ForMm->SetOriginalFormat(Format::FORMAT_ND);
+        tmpShape = op::Shape({cInDim, cOutDim});
+        mat1ForMm->SetViewShape(tmpShape);
+        mat1ForMm->SetViewFormat(Format::FORMAT_ND);
+        mat1ForMm->SetViewStrides(mat1ViewStride);
+        OP_LOGD("mat1ForMm is: %s", mat1ForMm->ToString().GetString());
 
-    // Dy: reshape from(1, Cout, Dout, Hout, Wout) to(Cout, Dout*Hout*Wout)
-    FVector<int64_t> mat2ShapeVec = {cOutDim, dOutDim * hOutDim * wOutDim};
-    aclIntArray* mat2ShapeArray = executor->AllocIntArray(mat2ShapeVec.data(), mat2ShapeVec.size());
-    OP_CHECK_NULL(mat2ShapeArray, return ACLNN_ERR_INNER_NULLPTR);
-    auto mat2ForMm = l0op::Reshape(gradOutTensor, mat2ShapeArray, executor);
-    OP_CHECK_NULL(mat2ForMm, return ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGD("mat2ForMm is: %s", mat2ForMm->ToString().GetString());
+        // Dy: reshape from(1, Cout, Dout, Hout, Wout) to(Cout, Dout*Hout*Wout)
+        FVector<int64_t> mat2ShapeVec = {cOutDim, dOutDim * hOutDim * wOutDim};
+        aclIntArray* mat2ShapeArray = executor->AllocIntArray(mat2ShapeVec.data(), mat2ShapeVec.size());
+        OP_CHECK_NULL(mat2ShapeArray, return ACLNN_ERR_INNER_NULLPTR);
+        auto mat2ForMm = l0op::Reshape(gradOutTensor, mat2ShapeArray, executor);
+        OP_CHECK_NULL(mat2ForMm, return ACLNN_ERR_INNER_NULLPTR);
+        OP_LOGD("mat2ForMm is: %s", mat2ForMm->ToString().GetString());
 
-    auto matmulOut = ExecMmOp(mat1ForMm, mat2ForMm, nullptr, params.cubeMathType, executor);
+        matmulOut = ExecMmOp(mat1ForMm, mat2ForMm, nullptr, params.cubeMathType, executor);
+    } else {
+        // batch>1: Dy内存布局为(N, Cout, D, H, W)，无法零拷贝拼出(Cout, N*DHW)的2D矩阵，
+        // 改用batch维广播的bmm: Weight[1, Cout, Cin](转置) x Dy[N, Cout, D*H*W] -> Dx[N, Cin, D*H*W]
+        auto mat1ForBmm = ViewWithShapeAndReformatND(wTensor, {1, cOutDim, cInDim}, executor);
+        OP_CHECK_NULL(mat1ForBmm, return ACLNN_ERR_INNER_NULLPTR);
+        auto mat2ForBmm = ViewWithShapeAndReformatND(gradOutTensor, {nOutDim, cOutDim, dOutDim * hOutDim * wOutDim},
+                                                     executor);
+        OP_CHECK_NULL(mat2ForBmm, return ACLNN_ERR_INNER_NULLPTR);
+        auto mmOutForBmm = ViewWithShapeAndReformatND(outputTensor.gradInput,
+                                                      {nOutDim, cInDim, dOutDim * hOutDim * wOutDim}, executor);
+        OP_CHECK_NULL(mmOutForBmm, return ACLNN_ERR_INNER_NULLPTR);
+        matmulOut = ExecBatchMatmulOp(mat1ForBmm, mat2ForBmm, mmOutForBmm, true, false, params.cubeMathType, executor);
+    }
     OP_CHECK_NULL(matmulOut, return ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("matmulOut is: %s", matmulOut->ToString().GetString());
-    // Dx: reshape from(Cin, Din*Win*Hin) to(1, Cin, Din=Dout, Hin=Hout, Win=Wout)
-    tmpShape = op::Shape({1, cInDim, dOutDim, hOutDim, wOutDim});
+    // Dx: reshape from(N, Cin, Din*Win*Hin) to(N, Cin, Din=Dout, Hin=Hout, Win=Wout)
+    op::Shape tmpShape = op::Shape({nOutDim, cInDim, dOutDim, hOutDim, wOutDim});
     auto* gradInputND = ViewWithShape(matmulOut, tmpShape, executor);
     OP_CHECK_NULL(gradInputND, return ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("gradInputND is: %s", gradInputND->ToString().GetString());
@@ -2790,17 +2804,17 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
 {
     OP_LOGD("Enter CalculateConv3DBackwardByMatmulImpl");
     // 是否满足新的条件
-    bool w1B1FmNDxTransToMmFlag = IsW1B1FmNDxTransToMm(inputTensor, params); // 判定条件函数
+    bool w1FmNDxTransToMmFlag = IsW1FmNDxTransToMm(inputTensor, params); // 判定条件函数
     auto dw1x1Mode = GetDw1x1TransToMmMode(inputTensor, params);
     auto conv2MmMode = GetConv3DBp2MmMode(inputTensor, params);
-    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1B1FmNDxTransToMmFlag &&
+    if (conv2MmMode == Conv3DBp2MmMode::CONV3D_BP_NO_MM && !w1FmNDxTransToMmFlag &&
         dw1x1Mode == Dw1x1TransToMmMode::NONE) {
         return ACLNN_SUCCESS;
     }
     if ((*params.outputMask)[0]) {
-        if (w1B1FmNDxTransToMmFlag) {
+        if (w1FmNDxTransToMmFlag) {
             // 新的adapt逻辑
-            auto status = CalculateW1B1FmNDxByMm(inputTensor, outputTensor, params, executor);
+            auto status = CalculateW1FmNDxByMm(inputTensor, outputTensor, params, executor);
             CHECK_RET(status == ACLNN_SUCCESS, status);
             conv3DBp2MatmulMask[0] = true;
         } else {
