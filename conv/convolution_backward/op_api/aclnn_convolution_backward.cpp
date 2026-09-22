@@ -2633,7 +2633,7 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
     // fp32输入时容易性能劣化，回退到dw计算路径(降精度/HF32模式除外)
     if (CalcPromoteType(inputTensor) == DataType::DT_FLOAT && params.cubeMathType != ALLOW_FP32_DOWN_PRECISION &&
         params.cubeMathType != USE_HF32) {
-        OP_LOGD("Dw1x1TransToMm return NONE: only support fp16/bf16 or down-precision fp32 input");
+        OP_LOGD("Dw1x1TransToMm return NONE: not support fp32 input");
         return Dw1x1TransToMmMode::NONE;
     }
     // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径
