@@ -5,11 +5,11 @@
 | 产品 | 是否支持 |
 |:-----|:-------:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | √ |
-| <term>Atlas 推理系列产品</term> | √ |
-| <term>Atlas 训练系列产品</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | × |
+| <term>Atlas 训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -84,10 +84,10 @@
 - var、m、v、grad 四个 Tensor 的 shape 和数据类型必须完全一致。
 - lr、beta1、beta2、epsilon、max_grad_norm、global_grad_norm、weight_decay、step_size 为标量（shape [1]），数据类型必须与 Tensor 的数据类型一致。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16，以保证长期训练中矩估计的精度。
-- adam 模式下，若提供 max_grad_norm 和 global_grad_norm，则进行梯度裁剪：clip_coeff = min(1.0, max_grad_norm / global_grad_norm)。
+- adam 模式下，若提供 max_grad_norm 且满足 max_grad_norm > 0、global_grad_norm > 1，则进行梯度裁剪：clip_coeff = 1 / global_grad_norm（global_grad_norm < 1e-10 时内置置为 1.0）。
 - mbart_adam 模式下，若未提供 step_size，则使用 lr 作为 step_size。
 - 算子默认确定性实现，相同输入产生相同输出。
-- 不支持空 Tensor（0 元素）。
+- 空 Tensor（var 元素数为 0）时直接返回，不执行计算。
 - Tensor rank 范围 0~8。
 - 动态 shape 支持情况：Kernel 模式支持 -1/-2（未知维度）；GEIR 模式不支持 -1/-2，因为 canndev 内置 infershape 无法将未知维度正确传播到 inplace 输出。
 

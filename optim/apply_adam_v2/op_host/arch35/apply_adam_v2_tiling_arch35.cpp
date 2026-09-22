@@ -513,8 +513,10 @@ static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     uint64_t coreNum = ap.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context->GetNodeName(), "ubSize is 0"), return ge::GRAPH_FAILED);
 
     // Read adam_mode attribute (default "adam" → flag=0)
     int64_t adamModeFlag = 0;

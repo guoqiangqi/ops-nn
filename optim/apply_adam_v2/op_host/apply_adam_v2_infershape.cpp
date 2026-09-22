@@ -57,10 +57,8 @@ static bool InputShapeCheck(const gert::InferShapeContext* context, const gert::
 
 static bool InputOneShapeCheck(gert::InferShapeContext* context, const gert::Shape* beta1Shape)
 {
-    std::vector<int64_t> inputList1 = {
-        LR_IDX, BETA_2_IDX, EPSILON_IDX, MAX_GRAD_NORM_IDX, GLOBAL_GRAD_NORM_IDX, WEIGHT_DECAY_IDX};
-    std::vector<std::string> inputNameList1 = {"lr",          "beta2", "epsilon", "max_grad_norm", "global_grad_norm",
-                                               "weight_decay"};
+    std::vector<int64_t> inputList1 = {LR_IDX, BETA_2_IDX, EPSILON_IDX, GLOBAL_GRAD_NORM_IDX, WEIGHT_DECAY_IDX};
+    std::vector<std::string> inputNameList1 = {"lr", "beta2", "epsilon", "global_grad_norm", "weight_decay"};
 
     auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
@@ -71,8 +69,14 @@ static bool InputOneShapeCheck(gert::InferShapeContext* context, const gert::Sha
     OP_LOGD(OP_NAME, "Get adam mode successfully.");
     if ((adamPtr != nullptr) && (strcmp(adamPtr, "mbart_adam") == 0)) {
         OP_LOGD(context->GetNodeName(), "get adam mode as mbart_adam");
-        inputList1.push_back(STEP_SIZE_IDX);
-        inputNameList1.push_back("step_size");
+        if (context->GetOptionalInputShape(STEP_SIZE_IDX) != nullptr) {
+            inputList1.push_back(STEP_SIZE_IDX);
+            inputNameList1.push_back("step_size");
+        }
+    }
+    if (context->GetOptionalInputShape(MAX_GRAD_NORM_IDX) != nullptr) {
+        inputList1.push_back(MAX_GRAD_NORM_IDX);
+        inputNameList1.push_back("max_grad_norm");
     }
     for (size_t i = 0; i < inputList1.size(); i++) {
         const gert::Shape* input1Shape = context->GetInputShape(inputList1[i]);
