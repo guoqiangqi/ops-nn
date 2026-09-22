@@ -30,6 +30,22 @@ const int32_t FORMAT_POS = 4;
 const int32_t GLOBAL_POOLING_POS = 5;
 const int32_t CEIL_POS = 6;
 const uint32_t WS_SYS_SIZE = 16U * 1024U * 1024U;
+
+// Ascend950 上 kernel wrapper 由工具链无条件生成 `usrWorkspace = workspace + RESERVED_WORKSPACE(16MB)`，
+// 该 16MB 即 Host 预留的系统区。MaxPoolV3/MaxPoolV2 的 arch35 模板不绑定、不读写 workspace，
+// 故 Ascend950 上返回 0；其余 SoC（含同属 DAV_3510 的 Ascend350）维持原有 16MB 预留，行为不变。
+static uint32_t GetMaxPoolV3SysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ? 0U : WS_SYS_SIZE;
+}
 static const int32_t MP_MAX_2D_DIM_ZERO = 0;
 static const int32_t MP_MAX_2D_DIM_ONE = 1;
 static const int32_t MP_MAX_2D_DIM_TWO = 2;
@@ -537,7 +553,9 @@ uint64_t MaxPoolV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），故 Ascend950 上不预留系统 workspace；
+    // 其余 SoC（含同属 DAV_3510 的 Ascend350）保持原有 16MB 预留不变。
+    uint32_t sysWorkspace = GetMaxPoolV3SysWorkspaceSize(context_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;

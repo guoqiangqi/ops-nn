@@ -26,8 +26,26 @@ const int STRIDE_POS = 1;
 const int PADDING_POS = 2;
 const int DILATION_POS = 3;
 const int CEIL_POS = 4;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
+const size_t WS_SYS_SIZE = 16UL * 1024UL * 1024UL;
 static const gert::Shape g_vec_1_shape = {1};
+
+// Ascend950 上 kernel wrapper 由工具链无条件生成 `usrWorkspace = workspace + RESERVED_WORKSPACE(16MB)`，
+// 该 16MB 即 Host 预留的系统区。MaxPool3DWithArgmaxV2 的 arch35 模板（KsizeOne/NcTranspose/Gather/SIMT）
+// 不绑定、不读写 workspace，故 Ascend950 上返回 0。
+// 本基类同时被 legacy 非 regbase 模板（NoSplit/SplitD/SplitH/SplitW/BigKernel/NoExpandIndices）继承，
+// 其在 ascend910b/ascend910_93/kirinx90/kirin9030 上运行，必须维持原有 16MB 预留，行为不变。
+static size_t GetMaxPool3DWithArgmaxV2SysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ? 0UL : WS_SYS_SIZE;
+}
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
@@ -148,10 +166,12 @@ uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950/arch35 的 KsizeOne/NcTranspose/Gather/SIMT 模板 kernel 不绑定、不读写 workspace（业务区为 0），
+    // 故 Ascend950 上不预留系统 workspace；其余 SoC 走 legacy 模板，保持原有 16MB 预留不变。
+    // 注：BigKernelRegbase(TilingKey 611110) 与 HugeKernel 覆写了本函数并保留 16MB + 业务区，不受此处影响。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    currentWorkspace[0] = GetMaxPool3DWithArgmaxV2SysWorkspaceSize(context_);
 
     return ge::GRAPH_SUCCESS;
 }

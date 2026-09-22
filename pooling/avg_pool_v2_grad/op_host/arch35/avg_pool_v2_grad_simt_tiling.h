@@ -35,7 +35,6 @@ constexpr int64_t PAD_WR_DIM = 3;
 constexpr int64_t MAX_THREAD_NUM = 1024;
 
 constexpr int64_t DCACHE_SIZE = 128 * 1024;
-constexpr int64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 
 class AvgPoolV2GradTilingSIMT : public Ops::NN::Optiling::TilingBaseClass {
 public:

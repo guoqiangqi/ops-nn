@@ -27,7 +27,9 @@ template <uint64_t KERNEL_MODE = TPL_SIMT_KERNEL, uint64_t FORMAT = TPL_NCHW_FOR
 __global__ __aicore__ void max_pool_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y, GM_ADDR workspace,
                                          GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // NCHW 大/小核模板不使用 workspace，Host 侧已将系统 workspace 置 0，运行时会下发 workspace == nullptr，
+    // 因此不能再以 workspace 为空作为提前返回条件；SIMT 模板仍预留 argmax 业务区 + 系统区，指针必不为空。
+    if (g_coreType == AIC) {
         return;
     }
 

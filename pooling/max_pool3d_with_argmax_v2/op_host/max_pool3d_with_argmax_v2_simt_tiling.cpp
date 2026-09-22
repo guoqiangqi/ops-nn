@@ -256,10 +256,10 @@ uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
 
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetWorkspaceSize()
 {
-    auto sys_workspace = SYS_WORKSPACE_SIZE;
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），不预留系统 workspace。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

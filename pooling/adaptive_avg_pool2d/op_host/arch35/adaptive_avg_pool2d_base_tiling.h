@@ -49,7 +49,6 @@ constexpr int64_t DTYPE_INT64 = 9;
 constexpr int64_t ONE_DIM = 1;
 constexpr int64_t NONE_DIM = 0;
 constexpr int64_t OUTPUT_IDX_SHAPE = 0;
-constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 constexpr uint64_t TILING_DOUBLE = 2;
 constexpr uint64_t TILING_TRANS_ADDR_LEN = 16;

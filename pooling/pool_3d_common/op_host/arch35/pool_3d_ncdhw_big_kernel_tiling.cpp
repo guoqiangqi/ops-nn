@@ -99,7 +99,9 @@ uint64_t Pool3DNcdhwBigKernelTiling::GetTilingKey() const { return POOL_3D_TILIN
 
 ge::graphStatus Pool3DNcdhwBigKernelTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），故 Ascend950 上不预留系统 workspace；
+    // 其余 SoC（含同属 DAV_3510 的 Ascend350）保持原有 16MB 预留不变。
+    uint32_t sysWorkspace = GetPool3dSysWorkspaceSize(context_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;

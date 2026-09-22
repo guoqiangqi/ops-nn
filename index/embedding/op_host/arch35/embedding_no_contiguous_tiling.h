@@ -105,7 +105,10 @@ protected:
     void DumpTilingInfo() override;
 
 private:
-    static constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（embedding.cpp:41 的 workspace 形参全程未被引用，
+    // 各分支仅 op.Init(x, indices, y)），业务区为 0，故不预留系统 workspace。
+    // 本算子 op_def 仅注册 ascend950（embedding_def.cpp:87），不影响其他 SoC。
+    static constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 0UL;
     static constexpr int64_t SMALL_CASE_THREAD_NUM = 128;
     static constexpr int64_t NUM_TWO = 2;
 

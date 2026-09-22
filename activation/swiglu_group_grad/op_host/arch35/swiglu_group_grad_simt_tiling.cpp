@@ -19,7 +19,10 @@
 
 namespace optiling {
 
-constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
+// Ascend950/arch35 SIMT kernel 不绑定、不读写 workspace（swiglu_group_grad_simt.h:577 的 Init 形参未被引用），
+// 业务区为 0，故不预留系统 workspace，与同算子 RegBase 模板（swiglu_group_grad_regbase_tiling.cpp:27）保持一致。
+// 本算子 op_def 仅注册 ascend950（swiglu_group_grad_def.cpp:89），不影响其他 SoC。
+constexpr int64_t WS_SYS_SIZE = 0;
 
 // Keep these two boundaries identical to the dedicated branch in
 // swiglu_group_grad_simt.h and to the RegBase IsCapable() rejection.
