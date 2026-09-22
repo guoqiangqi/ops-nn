@@ -45,16 +45,6 @@ public:
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
         this->Attr("op_code").AttrType(REQUIRED).Int();
-
-        OpAICoreConfig aicoreConfig950;
-        aicoreConfig950.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "foreach_binary_op");
-        this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };
 
