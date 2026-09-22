@@ -55,27 +55,27 @@ def _output_shapes(rows, cols, groups, has_group, output_origin, x_shape=None):
 def _check_forward_only(x, weight):
     if x.requires_grad or (weight is not None and weight.requires_grad):
         raise RuntimeError(
-            "swiglu_group_quant_with_dual_axis is forward-only and does not support autograd"
+            "swiglu_group_dual_quant is forward-only and does not support autograd"
         )
 
 
-class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
+class SwigluGroupDualQuantOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("swiglu_group_quant_with_dual_axis")
+        super().__init__("swiglu_group_dual_quant")
 
     def sources(self):
-        return [self.resolve_source("swiglu_group_quant_with_dual_axis.cpp")]
+        return [self.resolve_source("swiglu_group_dual_quant.cpp")]
 
     def schema(self):
         return (
-            "swiglu_group_quant_with_dual_axis(Tensor x, Tensor? weight=None, Tensor? group_index=None, *, "
+            "swiglu_group_dual_quant(Tensor x, Tensor? weight=None, Tensor? group_index=None, *, "
             "int dst_type=292, int quant_mode=1, float clamp_limit=-1.0, bool output_origin=False, "
             "float alpha=1.0, float bias=0.0) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"
         )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def swiglu_group_quant_with_dual_axis_meta(
+        def swiglu_group_dual_quant_meta(
             x,
             weight=None,
             group_index=None,
@@ -107,12 +107,12 @@ class SwigluGroupQuantWithDualAxisOpBuilder(OpBuilder):
             )
 
 
-builder = SwigluGroupQuantWithDualAxisOpBuilder()
+builder = SwigluGroupDualQuantOpBuilder()
 builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def _swiglu_group_quant_with_dual_axis_npu(
+def _swiglu_group_dual_quant_npu(
     x,
     weight=None,
     group_index=None,
@@ -125,7 +125,7 @@ def _swiglu_group_quant_with_dual_axis_npu(
     bias=0.0,
 ):
     _check_forward_only(x, weight)
-    outputs = builder.load().swiglu_group_quant_with_dual_axis(
+    outputs = builder.load().swiglu_group_dual_quant(
         x,
         weight,
         group_index,
@@ -139,7 +139,7 @@ def _swiglu_group_quant_with_dual_axis_npu(
     return tuple(output.detach() for output in outputs)
 
 
-def swiglu_group_quant_with_dual_axis(
+def swiglu_group_dual_quant(
     x,
     weight=None,
     group_index=None,
@@ -153,7 +153,7 @@ def swiglu_group_quant_with_dual_axis(
 ):
     """Fused Clipped-SwiGLU followed by two-axis MX quantization."""
     _check_forward_only(x, weight)
-    return torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default(
+    return torch.ops.cann_ops_nn.swiglu_group_dual_quant.default(
         x,
         weight,
         group_index,
