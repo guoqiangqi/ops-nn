@@ -71,24 +71,6 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
       message(STATUS "ops-tensor submodule update")
     endif()
   endif()
-  # 本地兼容性修正（登记 2026-09-20）：外层 tag a60ed405 钉住的 inner tensor_api
-  # cb692506e 与已装 CANN 9.0.0 不兼容——asc_simd.h 依赖树内不存在的
-  # utils/base/helpers.h；其 impl/utils 引用 9.1+ 才有的 get_shmem_sz intrinsic；
-  # c_api 头族与 kernel_operator.h 产生 adv_api ReduceType 重定义。回退 inner 到
-  # ba06e5833（feature/tensor_api_from_9.0.0 分支尖端：无 helpers.h 悬空依赖、无
-  # debug_bus 9.1+ intrinsic、张量原子层 API 齐全——CANN 9.0.0 匹配版）。SHA 已
-  # fetch 进本地对象库（离线稳定）。
-  execute_process(
-    COMMAND git checkout ba06e5833
-    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}/include/tensor_api
-    RESULT_VARIABLE TENSOR_API_COMPAT_RESULT
-    OUTPUT_QUIET ERROR_QUIET
-  )
-  if(TENSOR_API_COMPAT_RESULT EQUAL 0)
-    message(STATUS "tensor_api pinned to ba06e5833 (CANN 9.0.0 compatibility)")
-  else()
-    message(WARNING "tensor_api compat checkout failed; staying at pinned revision")
-  endif()
   get_filename_component(TENSOR_API
                          ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
 else()
@@ -130,7 +112,7 @@ else()
     message(FATAL_ERROR "[ThirdPartyLib][ops-tensor] Git submodule update failed: ${SUBMODULE_ERROR}")
   else()
     message(STATUS "[ThirdPartyLib][ops-tensor] Git submodule update")
-  endif()
-  get_filename_component(TENSOR_API
+    get_filename_component(TENSOR_API
                          ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
+  endif()
 endif()
