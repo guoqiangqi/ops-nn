@@ -20,47 +20,71 @@
 
 namespace ge {
 
+/* The operator has seven outputs, all [T, B, H]: i, cs, f, o, ci, co, h. */
+constexpr int NUM_OUTPUTS = 7;
+
 static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
 {
     const gert::Shape* x = context->GetInputShape(1);
     const gert::Shape* csPrev = context->GetInputShape(2);
     if (x == nullptr || csPrev == nullptr) {
+        OP_LOGE(context->GetNodeName(), "[BlockLstm] x/cs_prev shape is missing from the context.");
         return GRAPH_FAILED;
     }
     const size_t xr = x->GetDimNum();
     const size_t cr = csPrev->GetDimNum();
-    /* Unknown-rank inputs (dynamic -2, TF parity): the output rank is an op
-     * contract ([T, B, H], always 3), so even an unknown-rank input yields a
-     * rank-3 answer with unknown dims -- GE re-invokes InferShape after the
-     * runtime shape binding fills the real values. An underdetermined shape
-     * is NOT a graph error (mirrors TF); only a KNOWN wrong rank is. */
-    const bool xUnknownRank = (xr == 0U) || (xr == 1U && x->GetDim(0) == -2);
-    const bool csUnknownRank = (cr == 0U) || (cr == 1U && csPrev->GetDim(0) == -2);
+
+    /* Scalar inputs are not part of the contract (x is [T,B,I] rank 3) -- reject
+     * them rather than treat rank 0 as an unknown rank. */
+    if (xr == 0U || cr == 0U) {
+        OP_LOGE(context->GetNodeName(),
+                "[BlockLstm] scalar input is not supported: x rank(%zu), cs_prev rank(%zu).", xr, cr);
+        return GRAPH_FAILED;
+    }
+
+    /* Unknown-rank (-2) inputs: the output dims cannot be determined until the
+     * runtime shape binding supplies concrete values. Propagate UNKNOWN RANK to
+     * the outputs (not a fabricated concrete shape); GE re-invokes InferShape
+     * after the binding. */
+    const bool xUnknownRank = (xr == 1U && x->GetDim(0) == -2);
+    const bool csUnknownRank = (cr == 1U && csPrev->GetDim(0) == -2);
     if (xUnknownRank || csUnknownRank) {
-        for (size_t k = 0; k < 7; ++k) {
+        for (int k = 0; k < NUM_OUTPUTS; ++k) {
             gert::Shape* out = context->GetOutputShape(k);
             if (out == nullptr) {
+                OP_LOGE(context->GetNodeName(), "[BlockLstm] output %d shape is missing.", k);
                 return GRAPH_FAILED;
             }
-            out->SetDimNum(3);
-            out->SetDim(0, -1);
-            out->SetDim(1, -1);
-            out->SetDim(2, -1);
+            out->SetDimNum(1);
+            out->SetDim(0, -2);
         }
         return GRAPH_SUCCESS;
     }
-    if (xr != 3 || cr != 2) {
+
+    if (xr != 3U || cr != 2U) {
+        OP_LOGE(context->GetNodeName(),
+                "[BlockLstm] x must be 3-D [T,B,I] and cs_prev 2-D [B,H], got x rank(%zu), cs_prev rank(%zu).",
+                xr, cr);
         return GRAPH_FAILED;
     }
-    for (size_t k = 0; k < 7; ++k) {
+    /* Zero extents are propagated here as zero-element output shapes, but they are
+     * NOT a supported execution case for this op: the tiling rejects any zero dim
+     * (block_lstm_tiling.cpp, "dims out of range"), so the kernel never runs and GE
+     * hands back empty outputs. InferShape stays a pure shape propagator -- input
+     * validity is the tiling's call. (block_lstm_grad differs: its tiling checks
+     * `< 0`, so it does accept zero extents.) */
+    for (int k = 0; k < NUM_OUTPUTS; ++k) {
         gert::Shape* out = context->GetOutputShape(k);
         if (out == nullptr) {
+            OP_LOGE(context->GetNodeName(), "[BlockLstm] output %d shape is missing.", k);
             return GRAPH_FAILED;
         }
         out->SetDimNum(3);
-        out->SetDim(0, x->GetDim(0));
-        out->SetDim(1, x->GetDim(1));
-        out->SetDim(2, csPrev->GetDim(1));
+        /* Unknown DIMs (-1) copy through unchanged; the runtime shape binding
+         * re-invokes InferShape with concrete values. */
+        out->SetDim(0, x->GetDim(0));      // T
+        out->SetDim(1, x->GetDim(1));      // B
+        out->SetDim(2, csPrev->GetDim(1)); // H
     }
     return GRAPH_SUCCESS;
 }
