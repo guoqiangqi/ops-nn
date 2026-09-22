@@ -73,14 +73,5 @@ static ge::graphStatus InferShapeForTurboQuant(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForTurboQuant(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "Begin to do InferDataTypeForTurboQuant");
-    context->SetOutputDataType(0, ge::DT_UINT8);
-    context->SetOutputDataType(1, ge::DT_FLOAT16);
-    OP_LOGD(context, "End to do InferDataTypeForTurboQuant");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(TurboQuant).InferShape(InferShapeForTurboQuant).InferDataType(InferDataTypeForTurboQuant);
+IMPL_OP_INFERSHAPE(TurboQuant).InferShape(InferShapeForTurboQuant);
 } // namespace ops
