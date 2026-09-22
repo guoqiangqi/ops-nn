@@ -69,6 +69,18 @@ if(UT_TEST_ALL OR OP_API_UT)
           gtest
           -Wl,--no-whole-archive
           platform
+          -Wl,--no-as-needed
+          metadef
+          c_sec
+          mmpa
+          error_manager
+          exe_graph
+          graph_base
+          dlog
+          unified_dlog
+          acl_rt
+          dl
+          -Wl,--as-needed
           register
           opp_registry
           rt2_registry
