@@ -109,10 +109,8 @@ public:
     __aicore__ inline void ProcessVec()
     {
 
-        // FIX(丢update): 原 GM 标量读改写路径(S-pipe)在 GM 上做 f32 读改写,
-        // 与其他核的 f32 CopyIn(MTE2) 在同 line 上竞争, 读触发的 L2 异步 fill
-        // 会覆盖 S-pipe 写(丢update, ~43% 目标位更新丢失)。update 移入 UB 内
-        // 计算(参照 mem_friendly 分支 UpdateV1 模式), 彻底消除该 GM 写竞争。
+        // FIX(丢update): update 在 UB 内计算——GM 标量读改写与 MTE2 搬入存在
+        // L2 fill 竞争(~43%丢失), 且 GM 路径在 A5 实测不可用(NO_OUTPUT)。
         SyncAllVecMTE3(); // vec前同步
 
         // mul & cast & pad
@@ -309,12 +307,8 @@ private:
 
         uint32_t epochCnt = tilingData.epochCnt;    // 处理当前singleA所需轮数
         int64_t realM = tilingData.mm1Tiling.baseM; // 当前singleA的行数
-        // mm1 part (循环扩展 wsNum 个 drain 迭代: 完成最后 wsNum 个 block 的
-        // softmaxHalf 回拷; drain 迭代只做门控等待与回拷, 不做搬入/计算/搬出)
-        uint32_t aivCnt = tilingData.btPerEpochTotal / tilingData.btPerEpochSingle;
-        if (aivCnt == 0) {
-            aivCnt = 1;
-        }
+        // mm1 part (循环扩展 wsNum 个 drain 迭代: 消费末尾门控flag, 回拷已移除;
+        // drain 迭代只做门控等待, 不做搬入/计算/搬出)
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm1BaseMCnt + tilingData.wsNum; baseMIdx++) {
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
             if (baseMIdx >= tilingData.wsNum) {
@@ -323,7 +317,7 @@ private:
                 TogetherWaitingNzGM(numNzGM, mmSingleAReadFlagId);
             }
             if (baseMIdx >= tilingData.mm1BaseMCnt) {
-                continue; // drain 迭代: 回拷完成, 跳过正常工作
+                continue; // drain 迭代: 仅门控等待, 跳过正常工作
             }
             if (baseMIdx == tilingData.mm1BaseMCnt - 1) {
                 epochCnt = tilingData.lastEpochCnt;

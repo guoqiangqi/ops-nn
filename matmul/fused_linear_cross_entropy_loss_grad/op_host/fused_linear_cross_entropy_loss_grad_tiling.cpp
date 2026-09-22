@@ -23,11 +23,6 @@
 
 namespace optiling {
 
-// 950PR driver 已知问题 workaround(全卡复现, 上报CANN待driver修复后可移除):
-// 1) blockDim=28 动态调度系统性不派发第28块(块27);
-// 2) 部分卡存在固定坏核(dev5核12/13, dev6核11/12/13)未被driver屏蔽;
-// 两者都会使等全员的跨核/AIV barrier 永久死锁, 故核数封顶27。
-
 static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 {
     FusedLinearCrossEntropyLossGradHighPerfTilingData tiling;
@@ -295,11 +290,10 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 
     // tiling设定
     context->SetBlockDim(aicNum);
-    // kernel 使用全核flag计数屏障(全平台统一): 要求全部launch核共驻(计数到齐才放行), 950须声明batch模式。
-    // 事实依据: 950的stream模式满占用时会扣核(实测blockDim=28仅派发54/56 AIV); batch声明后28块全派发(探针实证)。
+    // kernel 使用全核flag计数屏障, 要求launch核共驻, 950须声明batch模式
+    // (stream满占用会扣核致计数不齐挂死; 详见 CLEANUP_LEDGER)。
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-        // 910b保持stream: 历史上flag计数屏障在910b stream下验证通过(bf16 200/200等, 旧形态)。
-        // 注意: 当前统一版(计数屏障+配平)未在910b实测; 若910b观测到派发不全/屏障挂死, 需同样声明batch并回归。
+        // 910b 保持stream(历史验证通过; 当前统一版未在910b实测)
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
                     return ge::GRAPH_FAILED);
@@ -581,11 +575,10 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
 
     // tiling设定
     context->SetBlockDim(aicNum);
-    // kernel 使用全核flag计数屏障(全平台统一): 要求全部launch核共驻(计数到齐才放行), 950须声明batch模式。
-    // 事实依据: 950的stream模式满占用时会扣核(实测blockDim=28仅派发54/56 AIV); batch声明后28块全派发(探针实证)。
+    // kernel 使用全核flag计数屏障, 要求launch核共驻, 950须声明batch模式
+    // (stream满占用会扣核致计数不齐挂死; 详见 CLEANUP_LEDGER)。
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-        // 910b保持stream: 历史上flag计数屏障在910b stream下验证通过(bf16 200/200等, 旧形态)。
-        // 注意: 当前统一版(计数屏障+配平)未在910b实测; 若910b观测到派发不全/屏障挂死, 需同样声明batch并回归。
+        // 910b 保持stream(历史验证通过; 当前统一版未在910b实测)
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
                     return ge::GRAPH_FAILED);
