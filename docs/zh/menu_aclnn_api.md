@@ -413,7 +413,7 @@
 - [aclnnSwigluGroupGrad](../../activation/swiglu_group_grad/docs/aclnnSwigluGroupGrad.md)
 - [aclnnSwigluGroupQuant](../../activation/swiglu_group_quant/docs/aclnnSwigluGroupQuant.md)
 - [aclnnSwigluGroupQuantGrad](../../activation/swiglu_group_quant_grad/docs/aclnnSwigluGroupQuantGrad.md)
-- [aclnnSwigluGroupQuantBackward](../../activation/swiglu_backward_group_quant_with_dual_axis/docs/aclnnSwigluGroupQuantBackward.md)
+- [aclnnSwigluGroupDualQuantBackward](../../activation/swiglu_group_dual_quant_backward/docs/aclnnSwigluGroupDualQuantBackward.md)
 - [aclnnSwigluMxQuant](../../quant/swiglu_mx_quant/docs/aclnnSwigluMxQuant.md)
 - [aclnnSituMxQuant](../../quant/situ_mx_quant/docs/aclnnSituMxQuant.md)
 - [aclnnSwigluMxQuantWithDualAxis](../../quant/swiglu_mx_quant_with_dual_axis/docs/aclnnSwigluMxQuantWithDualAxis.md)
