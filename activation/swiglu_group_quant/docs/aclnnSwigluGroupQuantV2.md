@@ -329,7 +329,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>quantMode（int64_t）</td>
       <td>输入</td>
       <td>量化模式。</td>
-      <td><ul><li><b>本接口仅支持取值5（mx_quant_v2）</b>。</li><li>取值0/1/2/3请使用 <a href="aclnnSwigluGroupQuant.md">aclnnSwigluGroupQuant</a>。</li></ul></td>
+      <td><ul><li>支持取值0、1、2、3、5。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -379,7 +379,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>outputOrigin（bool）</td>
       <td>输入</td>
       <td>是否输出weight加权前的SwiGLU结果。</td>
-      <td><ul><li>true表示输出yOrigin，为false时yOrigin输出无效。</li><li><b>V2支持true</b>（V1仅在MX模式下支持）。</li></ul></td>
+      <td><ul><li>true表示输出yOrigin，为false时yOrigin输出无效。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -550,7 +550,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
 ## 约束说明
 
 - 确定性计算：aclnnSwigluGroupQuantV2默认确定性实现。
-- **量化模式**：仅支持`quantMode=5`；`dstType`支持35（FLOAT8_E5M2）与36（FLOAT8_E4M3FN）。
+- **量化模式**：支持`quantMode=0/1/2/3/5`；`dstType`支持35（FLOAT8_E5M2）与36（FLOAT8_E4M3FN）。
 - **输入形状**：`x`必须为二维`[T, D]`，`T > 0`，`D >= 64`且`D % 64 == 0`。
 - **blockSize**支持0或32；**roundScale**必须为true。
 - **不支持** `groupIndexOptional`（分组截断）与`scaleOptional`（静态量化），二者必须传`nullptr`。
