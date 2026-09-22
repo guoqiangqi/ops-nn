@@ -46,7 +46,7 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 定义scheduler类型
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerIterBatch<ProblemShape>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulIterBatch<ProblemShape>;
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulIterBatch<L0C2OUT_MODEL>;
