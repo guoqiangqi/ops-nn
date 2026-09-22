@@ -17,6 +17,22 @@
 #include <limits>
 #include <cstring>
 
+TEST(SingleLayerLstmGradRegbaseLayout, BiasCompensationSurvivesOtherPhases)
+{
+    for (int64_t dtypeSize : {2, 4}) {
+        for (int64_t hidden : {17, 32, 48, 97, 512}) {
+            LstmGradRegbase::LstmGradRegbaseSmallUbLayout layout;
+            layout.Fill(3, 5, hidden, 64, 15, dtypeSize);
+            const int64_t biasBytes = LstmGradRegbase::AlignUpI64(4 * layout.hAlignF * 4, 64);
+            EXPECT_EQ(layout.dbCompOff, layout.dbStageOff + biasBytes);
+            EXPECT_EQ(layout.smallStageOff, layout.dbCompOff + biasBytes);
+            EXPECT_EQ(layout.dbCompOff % 64, 0);
+            EXPECT_LT(layout.outStageOff, layout.dbStageOff);
+            EXPECT_GT(layout.totalBytes, layout.smallStageOff);
+        }
+    }
+}
+
 // Exercise the production small-path planner without invoking the legacy path.
 // A declined plan is exposed as failure only by this test registration.
 namespace optiling {

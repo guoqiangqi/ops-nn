@@ -220,9 +220,9 @@ public:
          * layer has, so blocking on it keeps one rule for both; the block's rows in GM are an actT
          * range, which BlockActBase() is the one place to know.
          *
-         * dw and db accumulate into the fp32 accumulator with SetAtomicAdd after the first block,
-         * which overwrites its owned columns -- so neither outputs nor workspace need caller-side
-         * initialization. dx is written once per row and needs no accumulation. */
+         * dw accumulates into fp32 GM after the first block. The bias owner keeps its compensated
+         * sum in UB across both walks and writes db once. No caller-side initialization is needed.
+         * dx is written once per row and needs no accumulation. */
         for (int32_t b0 = 0; b0 < batch_; b0 += bBlock_) {
             b0_ = b0;
             bCur_ = ((batch_ - b0) < bBlock_) ? (batch_ - b0) : bBlock_;
@@ -1224,7 +1224,10 @@ private:
         // db[slot*H : slot*H+H] += sum_m dgate[m][slot][:]
         if (isBias_) {
             __local_mem__ float* dbStage = UbPtr<float>(layout_.dbStageOff);
-            const uint16_t mLoop = static_cast<uint16_t>(blkRows_); // this block's rows; db adds across blocks
+            __local_mem__ float* dbComp = UbPtr<float>(layout_.dbCompOff);
+            const bool firstBlock = b0_ == 0 && blkLt0_ == ((timeStep_ - 1) / tBlock_) * tBlock_;
+            const bool lastBlock = b0_ + bCur_ == batch_ && blkLt0_ == 0;
+            const uint16_t mLoop = static_cast<uint16_t>(blkRows_);
             const uint16_t hSteps = static_cast<uint16_t>((hidden_ + VL_F32 - 1) / VL_F32);
             /* The previous block's db copy reads this same staging buffer, and these stores would
              * otherwise overtake it -- the write-after-read counterpart of the MTE3_V that
@@ -1239,16 +1242,17 @@ private:
                         Micro::MaskReg mH = Micro::UpdateMask<float>(maskCntH);
                         uint32_t ho = static_cast<uint32_t>(k) * VL_F32;
                         uint32_t slotOff = static_cast<uint32_t>(slot) * haF + ho;
-                        /* Compensated summation, as at dh_next's reduction. db sums T * B rows and
-                         * is the output whose magnitude grows fastest with the shape, so a running
-                         * total loses the most here. Four interleaved partial sums were the previous
-                         * form: measured at fp32 against a float64 reference over 30 draws they cut
-                         * the error 1.3x to 1.6x while compensation cuts it 4.2x to 12.8x over the
-                         * same lengths, at unchanged device time (5.42 vs 5.40 ms at T=7 B=1 I=512
-                         * H=502). */
-                        Micro::RegTensor<float> sum, nxt, comp, r, y;
-                        Micro::Duplicate(sum, 0.0f);
-                        Micro::Duplicate(comp, 0.0f);
+                        // Carry the residual across time and batch blocks. Rounding each partial
+                        // sum before an atomic GM add discards the block-local compensation.
+                        Micro::RegTensor<float> sum, nxt, comp, r, y, zero;
+                        Micro::Duplicate(zero, 0.0f);
+                        if (firstBlock) {
+                            Micro::Duplicate(sum, 0.0f);
+                            Micro::Duplicate(comp, 0.0f);
+                        } else {
+                            Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(sum, dbStage + slotOff);
+                            Micro::DataCopy<float, Micro::LoadDist::DIST_NORM>(comp, dbComp + slotOff);
+                        }
                         const uint16_t mPairs = static_cast<uint16_t>(mLoop / 2);
                         const uint16_t mTail = static_cast<uint16_t>(mLoop - mPairs * 2);
                         for (uint16_t q = 0; q < mPairs; ++q) {
@@ -1273,24 +1277,22 @@ private:
                             Micro::Add(nxt, sum, y, mH);
                             Micro::Sub(comp, nxt, sum, mH);
                             Micro::Sub(comp, comp, y, mH);
-                            Micro::Sub(sum, nxt, comp, mH);
-                            Micro::Duplicate(comp, 0.0f);
+                            Micro::Add(sum, nxt, zero, mH);
                         }
-                        Micro::Sub(sum, sum, comp, mH);
+                        if (lastBlock) {
+                            Micro::Sub(sum, sum, comp, mH);
+                        }
                         Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dbStage + slotOff, sum, mH);
+                        Micro::DataCopy<float, Micro::StoreDist::DIST_NORM>(dbComp + slotOff, comp, mH);
                     }
                 }
             }
-            PipeSync<AscendC::HardEvent::V_MTE3>();
-            /* srcStride 0: dbStage's pitch is hAlignF floats, which IS AlignUp(H * 4, 32) -- the
-             * burst's own 32-byte rounding -- so the rows already follow one another. */
-            AscendC::DataCopyExtParams p{static_cast<uint16_t>(LSTM_GATE_NUM),
-                                         static_cast<uint32_t>(hidden_ * FP32_SIZE), 0, 0, 0};
-            if (b0_ != 0 || blkLt0_ != ((timeStep_ - 1) / tBlock_) * tBlock_) {
-                AscendC::SetAtomicAdd<float>(); // fp32 accumulator -- see StoreDwAcc
+            if (lastBlock) {
+                PipeSync<AscendC::HardEvent::V_MTE3>();
+                AscendC::DataCopyExtParams p{static_cast<uint16_t>(LSTM_GATE_NUM),
+                                             static_cast<uint32_t>(hidden_ * FP32_SIZE), 0, 0, 0};
+                AscendC::DataCopyPad(dbAccGm_[0], UbTensor<float>(layout_.dbStageOff), p);
             }
-            AscendC::DataCopyPad(dbAccGm_[0], UbTensor<float>(layout_.dbStageOff), p);
-            AscendC::SetAtomicNone();
         }
     }
 

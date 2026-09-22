@@ -123,9 +123,9 @@ struct LstmGradRegbaseSmallUbLayout {
     int64_t dwAccOff;    // one gate chunk x chunkCols, fp32
     int64_t dxAccOff;    // block rows x chunkCols, fp32
     int64_t outStageOff; // max(block rows, gate chunk) rows, dtype T, pitch AlignUp(chunkCols*sizeof(T),32)
-    /* db's per-block partial sum, 4 rows of pitch hAlignF, fp32 -- the accumulator it is added into
-     * is fp32 too, so nothing is narrowed until the very end. */
+    // Persistent bias sum and rounding residual, each 4 rows of pitch hAlignF.
     int64_t dbStageOff;
+    int64_t dbCompOff;
     int64_t smallStageOff; // 2*B rows of pitch hAlignT, dtype T (dh_prev | dc_prev)
     int64_t totalBytes;
     int64_t replayScratchOff; // aliases dgate before backward; three padded FP32 temporaries
@@ -231,6 +231,8 @@ struct LstmGradRegbaseSmallUbLayout {
         off += AlignUpI64((outByChunk > outByDb) ? outByChunk : outByDb, REGION_ALIGN);
         (void)mBlock;
         dbStageOff = off;
+        off += AlignUpI64(GATE_NUM * hAlignF * FP32_BYTES, REGION_ALIGN);
+        dbCompOff = off;
         off += AlignUpI64(GATE_NUM * hAlignF * FP32_BYTES, REGION_ALIGN);
         smallStageOff = off;
         off += AlignUpI64(PREV_STATE_NUM * batch * hAlignT * dtypeSize, REGION_ALIGN);
