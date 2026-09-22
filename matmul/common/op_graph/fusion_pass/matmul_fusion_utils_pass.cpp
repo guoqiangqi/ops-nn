@@ -121,7 +121,8 @@ bool IsNpuArch2201Series(const PlatformInfo& platformInfo)
     return platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_2201);
 }
 
-bool IsNpuArch3510Series(const PlatformInfo& platformInfo)
+// 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
+bool IsNpuArch3510Series()
 {
     static const std::set<std::string> arch35SocList = {"Ascend950", "Ascend350"};
     fe::PlatformInfo platformInfo;
@@ -134,7 +135,7 @@ bool IsNpuArch3510Series(const PlatformInfo& platformInfo)
 
 bool IsAlwaysUseMatMulV3(const PlatformInfo& platformInfo)
 {
-    return IsSupportL12BtBf16(platformInfo) || IsNpuArch3510Series(platformInfo) ||
+    return IsSupportL12BtBf16(platformInfo) || IsNpuArch3510Series() ||
            (IsNpuArch2201Series(platformInfo) && mm_v3_cfg::IsForceMatMulV3Switch());
 }
 
