@@ -39,17 +39,15 @@
  */
 #include "kernel_operator.h"
 #include "lstm_block_cell_tiling.h"
-#include "lstm_block_cell_struct.h"   // TPL declarations (ASCENDC_TPL_ARGS_DECL / SEL)
-#include "proj_impl.h"                // K-split cube projection (CubeProjectKS)
-#include "lstm_vec_vf.h"              // AIV compute (VectorCellKS, BiasPrepass)
+#include "lstm_block_cell_struct.h" // TPL declarations (ASCENDC_TPL_ARGS_DECL / SEL)
+#include "proj_impl.h"              // K-split cube projection (CubeProjectKS)
+#include "lstm_vec_vf.h"            // AIV compute (VectorCellKS, BiasPrepass)
 
 template <uint32_t DTYPE>
-__global__ __aicore__ void lstm_block_cell(
-    GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w,
-    GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR b,
-    GM_ADDR out_i, GM_ADDR out_cs, GM_ADDR out_f, GM_ADDR out_o,
-    GM_ADDR out_ci, GM_ADDR out_co, GM_ADDR out_h,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
+                                           GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR out_i, GM_ADDR out_cs,
+                                           GM_ADDR out_f, GM_ADDR out_o, GM_ADDR out_ci, GM_ADDR out_co, GM_ADDR out_h,
+                                           GM_ADDR workspace, GM_ADDR tiling)
 {
     /* REGISTER_TILING_DEFAULT: 向运行时/构建系统注册默认 TilingData 结构体
      * （tiling buffer 容量 = sizeof(LstmBlockCellTilingData)，经
@@ -59,7 +57,7 @@ __global__ __aicore__ void lstm_block_cell(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     AscendC::InitSocState();
 
-    using T = DTYPE_X;   // float / half, injected by the build system
+    using T = DTYPE_X; // float / half, injected by the build system
 
     /* ── Tiling acquisition — MUST go through the framework macro, NOT a raw
      * pointer. The build force-includes a generated tiling_data.h that
@@ -75,7 +73,7 @@ __global__ __aicore__ void lstm_block_cell(
      *     graph-mode 100% crash on static-compile graphs. */
     GET_TILING_DATA_WITH_STRUCT(LstmBlockCellTilingData, tdv, tiling);
     const LstmBlockCellTilingData* tdp = &tdv;
-    (void)tiling;   // static expansion ignores the (nullptr) arg
+    (void)tiling; // static expansion ignores the (nullptr) arg
 
     const uint32_t B = tdp->batch;
     const uint32_t I = tdp->inputSize;
@@ -111,7 +109,7 @@ __global__ __aicore__ void lstm_block_cell(
         cluster = AscendC::GetBlockIdx();
     }
     const uint32_t mIdx = cluster / sk;
-    const uint32_t kIdx = cluster % sk;   // KS: segment residue; AIV: nTile residue
+    const uint32_t kIdx = cluster % sk; // KS: segment residue; AIV: nTile residue
     const uint32_t spanBase = mIdx * clusterSpan;
     const uint32_t spanEnd = (spanBase + clusterSpan < B) ? (spanBase + clusterSpan) : B;
     const uint32_t rounds = ch::CeilDiv(spanEnd - spanBase, burst);
@@ -124,7 +122,7 @@ __global__ __aicore__ void lstm_block_cell(
     AscendC::GlobalTensor<T> xGM, wGM, h0GM, csPrevGM, wciGM, wcfGM, wcoGM, bGM;
     AscendC::GlobalTensor<T> oI, oCs, oF, oO, oCi, oCo, oH;
     AscendC::GlobalTensor<float> wsGM;
-    AscendC::GlobalTensor<float> partGM;   // KS: fp32 partial planes
+    AscendC::GlobalTensor<float> partGM; // KS: fp32 partial planes
     xGM.SetGlobalBuffer((__gm__ T*)x);
     wGM.SetGlobalBuffer((__gm__ T*)w);
     h0GM.SetGlobalBuffer((__gm__ T*)h_prev);
@@ -168,9 +166,8 @@ __global__ __aicore__ void lstm_block_cell(
         for (uint32_t r = 0; r < rounds; ++r) {
             const uint32_t base = spanBase + r * burst;
             const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
-            proj::CubeProjectKS<T>(xGM, h0GM, wGM, wsGM, partGM,
-                                   mIdx, kIdx, r, base, mThis, L,
-                                   sk, S, tdp->ksSegWidth, roundsMax);
+            proj::CubeProjectKS<T>(xGM, h0GM, wGM, wsGM, partGM, mIdx, kIdx, r, base, mThis, L, sk, S, tdp->ksSegWidth,
+                                   roundsMax);
         }
         sh::CubeSignalKsDone();
         AscendC::PipeBarrier<PIPE_ALL>();
@@ -184,11 +181,8 @@ __global__ __aicore__ void lstm_block_cell(
         const uint32_t base = spanBase + r * burst;
         const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
         const ch::RowStripe stripe = ch::DrainStripe(mThis, fwd::SPLIT, AscendC::GetSubBlockIdx());
-        lstm_vf::VectorCellKS<T>(stripe, base, mIdx, kIdx, r, partGM,
-                                 csPrevGM, wciGM, wcfGM, wcoGM,
-                                 oI, oCs, oF, oO, oCi, oCo, oH,
-                                 L, sk, S, roundsMax,
-                                 forgetBias, cellClip, usePeephole);
+        lstm_vf::VectorCellKS<T>(stripe, base, mIdx, kIdx, r, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO,
+                                 oCi, oCo, oH, L, sk, S, roundsMax, forgetBias, cellClip, usePeephole);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }

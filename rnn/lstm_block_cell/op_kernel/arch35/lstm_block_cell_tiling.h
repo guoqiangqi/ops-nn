@@ -62,7 +62,7 @@
 #include <cstdint>
 
 // —— 常量（single-step LSTMBlockCell, dav_3510）——
-constexpr uint32_t LSTM_BLOCK_CELL_GATES = 4;          // 四门 i, ci, f, o（ICFO）
+constexpr uint32_t LSTM_BLOCK_CELL_GATES = 4; // 四门 i, ci, f, o（ICFO）
 
 struct LstmBlockCellTilingData {
     // —— TPL dispatch（def 驱动 dtype：host 读 x.dtype → key，runtime 选 sub-kernel）——
@@ -70,43 +70,43 @@ struct LstmBlockCellTilingData {
     uint32_t tilingKey;
 
     // —— 问题规模（host 从 x/cs_prev/w shape 读取）——
-    uint32_t batch;           // B（x.shape[0]）
-    uint32_t inputSize;       // I（x.shape[1]）
-    uint32_t hiddenSize;      // H（cs_prev.shape[1]）
+    uint32_t batch;      // B（x.shape[0]）
+    uint32_t inputSize;  // I（x.shape[1]）
+    uint32_t hiddenSize; // H（cs_prev.shape[1]）
 
     // —— M 切分（batch 轴，ceil-div，末块 ragged 由 kernel 处理）——
-    uint32_t rowsPerBlock;    // mBlkBurst：单轮最大行数（on-chip 平面按它计价）；单轮模式 = 行段跨度
-    uint32_t blockDim;        // cluster 数 = min(AIC 核数, CeilDiv(B, mBlkBurst))，<= AIC 核数
+    uint32_t rowsPerBlock; // mBlkBurst：单轮最大行数（on-chip 平面按它计价）；单轮模式 = 行段跨度
+    uint32_t blockDim;     // cluster 数 = min(AIC 核数, CeilDiv(B, mBlkBurst))，<= AIC 核数
     uint32_t rowsPerClusterTotal; // cluster 行段跨度 = CeilDiv(B, blockDim)；多轮模式 > rowsPerBlock，
-                               // cluster 内 CeilDiv(spanRows, rowsPerBlock) 轮消化（多轮无容量拒绝设计）
+                                  // cluster 内 CeilDiv(spanRows, rowsPerBlock) 轮消化（多轮无容量拒绝设计）
 
     // —— N 切分（H 轴）：nTiles = CeilDiv(H, nBlk)，末块 ragged ——
-    uint32_t nBlk;            // N-tile 宽度，16 的倍数
+    uint32_t nBlk; // N-tile 宽度，16 的倍数
 
     // —— K 切分：两个 segment（x: I，h: H）各按 kChunk 分块，尾块 ragged ——
-    uint32_t kChunk;          // K-tile 深度，C0<T> 的倍数
+    uint32_t kChunk; // K-tile 深度，C0<T> 的倍数
 
     // —— L0C 并发累加器槽数（1/2/4）：4 = 一个 nTile 的四门同攒 ——
     uint32_t slots;
 
     // —— Attributes (ALL supported, NO refusal for any value) ——
-    float forgetBias;         // added to f gate logit BEFORE sigmoid (TF default 1.0)
-    float cellClip;           // clip cs to [-cellClip, cellClip]; 0 = no clip (TF default 3.0)
-    uint32_t usePeephole;     // 0=false, 1=true
+    float forgetBias;     // added to f gate logit BEFORE sigmoid (TF default 1.0)
+    float cellClip;       // clip cs to [-cellClip, cellClip]; 0 = no clip (TF default 3.0)
+    uint32_t usePeephole; // 0=false, 1=true
 
     // —— Workspace: fp32 padded bias [4, CeilAlign(H,16)]，AIV 预处理填充
     //    （fp16: b 升精 fp32；fp32: 原值 + 行垫零）。AIC 的 BT 切片全部
     //    从此 workspace 读取 —— 切片起点/长度天然 32B 对齐，AIC 侧无 ragged 拷贝。
-    uint32_t offBiasF32;      // fp32 元素偏移 = sysWs/sizeof(float)，跳过系统保留区（workspace 布局：[系统保留区][用户区]）
+    uint32_t offBiasF32; // fp32 元素偏移 = sysWs/sizeof(float)，跳过系统保留区（workspace 布局：[系统保留区][用户区]）
 
     // —— K-split 切分（host TilingFunc 按默认策略填写）——
     //    K=I+H 切 S 段（段宽 W 为 host 侧 K 分档定型值，与核数解耦），段 s 由
     //    (mIdx*SK + s%SK) 号 AIC 核计算，partials fp32 落 GM workspace，
     //    AIV 以 Kahan 补偿归并（fp16 在合并后单次 round half）。
-    uint32_t ksCores;         // SK：每个 M-strip 协作的 AIC 核数
-    uint32_t ksStrips;        // Ms'：M-strip 数（blockDim = Ms' * SK）
-    uint32_t ksSegWidth;      // W：段宽（元素，host 侧定型值；kernel 侧只消费，不再重派生）
-    uint32_t offPartials;     // partials 区 fp32 元素偏移（offBiasF32 + 4*Hpad 之后）
+    uint32_t ksCores;     // SK：每个 M-strip 协作的 AIC 核数
+    uint32_t ksStrips;    // Ms'：M-strip 数（blockDim = Ms' * SK）
+    uint32_t ksSegWidth;  // W：段宽（元素，host 侧定型值；kernel 侧只消费，不再重派生）
+    uint32_t offPartials; // partials 区 fp32 元素偏移（offBiasF32 + 4*Hpad 之后）
 };
 
-#endif   // LSTM_BLOCK_CELL_TILING_H
+#endif // LSTM_BLOCK_CELL_TILING_H

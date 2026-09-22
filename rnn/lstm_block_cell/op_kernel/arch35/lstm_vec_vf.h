@@ -79,7 +79,7 @@
 #include "kernel_operator.h"
 #include <cfloat>
 #include "cube_helper.h"
-#include "vec_helper.h"        // vh::TanhVec
+#include "vec_helper.h" // vh::TanhVec
 #include "sync_helper.h"
 #include "../fwd_layout.h"
 
@@ -89,8 +89,8 @@ namespace lstm_vf {
  * VF Sigmoid:  dst = 1 / (1 + exp(-x))
  * ---------------------------------------------------------------------------------------------- */
 template <typename T>
-__simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr,
-                                   uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count, uint32_t oneRepeatSize,
+                                  uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> regX, regDenom, regOne;
     AscendC::Reg::MaskReg mask;
@@ -111,10 +111,11 @@ __simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr,
 }
 
 template <typename T>
-__aicore__ inline void SigmoidVecVF(const AscendC::LocalTensor<T>& dst,
-                                     const AscendC::LocalTensor<T>& src, uint32_t n)
+__aicore__ inline void SigmoidVecVF(const AscendC::LocalTensor<T>& dst, const AscendC::LocalTensor<T>& src, uint32_t n)
 {
-    if (n == 0) { return; }
+    if (n == 0) {
+        return;
+    }
     __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
     __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
     constexpr uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
@@ -168,30 +169,30 @@ __aicore__ inline void SigmoidVecVF(const AscendC::LocalTensor<T>& dst,
  * legal) and the gap go negative, which the API allows
  * (srcStride >= -blockLen). */
 template <typename T>
-__aicore__ inline void PadLoadRows(const AscendC::LocalTensor<T>& dst,
-                                   const AscendC::GlobalTensor<T>& src,
-                                   uint32_t rows, uint32_t n, uint32_t nPadElems,
-                                   int64_t srcGapBytes)
+__aicore__ inline void PadLoadRows(const AscendC::LocalTensor<T>& dst, const AscendC::GlobalTensor<T>& src,
+                                   uint32_t rows, uint32_t n, uint32_t nPadElems, int64_t srcGapBytes)
 {
-    constexpr uint32_t MIN_BURST = 32;   // bytes; hardware minimum burst
-    constexpr uint32_t MAX_PAD   = 32;   // bytes; hardware maximum right padding
+    constexpr uint32_t MIN_BURST = 32; // bytes; hardware minimum burst
+    constexpr uint32_t MAX_PAD = 32;   // bytes; hardware maximum right padding
     const uint32_t es = static_cast<uint32_t>(sizeof(T));
-    const uint32_t totalB = nPadElems * es;               // required pitch, 32B-aligned by NGRAN
+    const uint32_t totalB = nPadElems * es; // required pitch, 32B-aligned by NGRAN
     uint32_t burst = n * es;
-    if (burst < MIN_BURST) { burst = MIN_BURST; }
+    if (burst < MIN_BURST) {
+        burst = MIN_BURST;
+    }
     /* Right pad: the multiple of es that rounds the burst up to 32B (0..32-es);
      * take a FULL 32B of zero fill when the pitch has that much room, so the
      * pad lanes keep the old zero fill wherever nothing must change. The rest
      * of the pitch is the UB inter-block gap (dstStride, 32B units). */
     const uint32_t p0 = (MIN_BURST - (burst % MIN_BURST)) % MIN_BURST;
-    const uint32_t padB = (p0 == 0 && totalB - burst >= MAX_PAD) ? MAX_PAD : p0;   // 0 .. 32 bytes
-    const uint32_t gapB = totalB - burst - padB;          // pitch slack -> cp.dstStride*32
-    const uint32_t overElems = burst / es - n;            // GM over-read lanes (only when n*es < 32)
+    const uint32_t padB = (p0 == 0 && totalB - burst >= MAX_PAD) ? MAX_PAD : p0; // 0 .. 32 bytes
+    const uint32_t gapB = totalB - burst - padB;                                 // pitch slack -> cp.dstStride*32
+    const uint32_t overElems = burst / es - n; // GM over-read lanes (only when n*es < 32)
     AscendC::DataCopyExtParams cp;
     cp.blockCount = static_cast<uint16_t>(rows);
-    cp.blockLen = burst;                                            // BYTES (pad mode: 1B granule)
+    cp.blockLen = burst; // BYTES (pad mode: 1B granule)
     cp.srcStride = srcGapBytes - static_cast<int64_t>(overElems) * static_cast<int64_t>(es);
-    cp.dstStride = static_cast<int64_t>(gapB / 32);                 // UB gap, 32B blocks
+    cp.dstStride = static_cast<int64_t>(gapB / 32); // UB gap, 32B blocks
     cp.rsv = 0;
     AscendC::DataCopyPadExtParams<T> pp(true, 0, static_cast<uint8_t>(padB / es), static_cast<T>(0));
     AscendC::DataCopyPad<T>(dst, src, cp, pp);
@@ -199,9 +200,8 @@ __aicore__ inline void PadLoadRows(const AscendC::LocalTensor<T>& dst,
 
 /* GM -> UB, ONE row of n elements padded right to nPadElems. */
 template <typename T>
-__aicore__ inline void PadLoadRow(const AscendC::LocalTensor<T>& dst,
-                                  const AscendC::GlobalTensor<T>& src,
-                                  uint32_t n, uint32_t nPadElems)
+__aicore__ inline void PadLoadRow(const AscendC::LocalTensor<T>& dst, const AscendC::GlobalTensor<T>& src, uint32_t n,
+                                  uint32_t nPadElems)
 {
     PadLoadRows<T>(dst, src, 1, n, nPadElems, 0);
 }
@@ -209,16 +209,14 @@ __aicore__ inline void PadLoadRow(const AscendC::LocalTensor<T>& dst,
 /* UB -> GM, blockCount rows of n elements, UB row pitch nPadElems, GM row gap
  * dstGapBytes. Only the n real columns per row leave the chip. */
 template <typename T>
-__aicore__ inline void PadStoreRows(const AscendC::GlobalTensor<T>& dst,
-                                    const AscendC::LocalTensor<T>& src,
-                                    uint32_t rows, uint32_t n, uint32_t nPadElems,
-                                    uint32_t dstGapBytes)
+__aicore__ inline void PadStoreRows(const AscendC::GlobalTensor<T>& dst, const AscendC::LocalTensor<T>& src,
+                                    uint32_t rows, uint32_t n, uint32_t nPadElems, uint32_t dstGapBytes)
 {
     AscendC::DataCopyExtParams cp;
     cp.blockCount = static_cast<uint16_t>(rows);
-    cp.blockLen = n * sizeof(T);                                   // BYTES
-    cp.srcStride = static_cast<int64_t>((nPadElems - n) * sizeof(T) / 32);   // UB gap, 32B blocks
-    cp.dstStride = static_cast<int64_t>(dstGapBytes);              // GM gap after each burst, BYTES
+    cp.blockLen = n * sizeof(T);                                           // BYTES
+    cp.srcStride = static_cast<int64_t>((nPadElems - n) * sizeof(T) / 32); // UB gap, 32B blocks
+    cp.dstStride = static_cast<int64_t>(dstGapBytes);                      // GM gap after each burst, BYTES
     cp.rsv = 0;
     AscendC::DataCopyPad<T>(dst, src, cp);
 }
@@ -228,11 +226,9 @@ __aicore__ inline void PadStoreRows(const AscendC::GlobalTensor<T>& dst,
  * `scratchRow` must hold >= width elements. PER-ROW on purpose -- see the
  * header note; a flat Mul would read the weight plane's stale rows.
  * ------------------------------------------------------------------------------------------- */
-__aicore__ inline void PeepholeAddRows(const AscendC::LocalTensor<float>& gate,
-                                       const AscendC::LocalTensor<float>& w,
+__aicore__ inline void PeepholeAddRows(const AscendC::LocalTensor<float>& gate, const AscendC::LocalTensor<float>& w,
                                        const AscendC::LocalTensor<float>& src,
-                                       const AscendC::LocalTensor<float>& scratchRow,
-                                       uint32_t rows, uint32_t width)
+                                       const AscendC::LocalTensor<float>& scratchRow, uint32_t rows, uint32_t width)
 {
     for (uint32_t r = 0; r < rows; ++r) {
         const uint32_t off = r * width;
@@ -253,8 +249,7 @@ __aicore__ inline void PeepholeAddRows(const AscendC::LocalTensor<float>& gate,
 
 /* plane[0, work) <- round_to_half(plane): fp32 -> half (RNE) -> fp32. */
 template <typename T>
-__aicore__ inline void RoundHalfPlane(const AscendC::LocalTensor<float>& plane,
-                                      const AscendC::LocalTensor<T>& halfBuf,
+__aicore__ inline void RoundHalfPlane(const AscendC::LocalTensor<float>& plane, const AscendC::LocalTensor<T>& halfBuf,
                                       uint32_t work)
 {
     if constexpr (sizeof(T) == 2) {
@@ -284,11 +279,10 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
                                         const AscendC::LocalTensor<float>& scratch,
                                         const AscendC::LocalTensor<float>& clipBuf,
                                         const AscendC::LocalTensor<uint8_t>& msk,
-                                        const AscendC::LocalTensor<T>& halfBuf,
-                                        uint32_t work)
+                                        const AscendC::LocalTensor<T>& halfBuf, uint32_t work)
 {
     if constexpr (sizeof(T) == 2) {
-        AscendC::Exp(dst, dst, work);                       /* fp32 exp */
+        AscendC::Exp(dst, dst, work); /* fp32 exp */
         AscendC::PipeBarrier<PIPE_V>();
         /* inf -> 65504, NaN 原样保留（三缓冲 Select：dst 与两个源均不别名，
          * 本仓登记过 Select dst==src0 别名损坏，见 MergePairKS 注释） */
@@ -297,13 +291,13 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
         AscendC::Select(scratch, msk, clipBuf, dst, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
         AscendC::DataCopy(dst, scratch, work);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(dst, halfBuf, work);                 /* e = RNE(exp) */
-        AscendC::Adds(scratch, dst, 1.0f, work);            /* 1+e, exact fp32 */
+        RoundHalfPlane(dst, halfBuf, work);      /* e = RNE(exp) */
+        AscendC::Adds(scratch, dst, 1.0f, work); /* 1+e, exact fp32 */
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(scratch, halfBuf, work);             /* d = RNE(1+e) */
-        AscendC::Div(dst, dst, scratch, work);              /* fp32 e/d */
+        RoundHalfPlane(scratch, halfBuf, work); /* d = RNE(1+e) */
+        AscendC::Div(dst, dst, scratch, work);  /* fp32 e/d */
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(dst, halfBuf, work);                 /* s = RNE(e/d) */
+        RoundHalfPlane(dst, halfBuf, work); /* s = RNE(e/d) */
     }
 }
 
@@ -312,20 +306,18 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
  * operands are exact, so each RoundHalfPlane is exactly the half op's RNE. */
 template <typename T>
 __aicore__ inline void PeepholeAddRowsHalf(const AscendC::LocalTensor<float>& gate,
-                                           const AscendC::LocalTensor<float>& w,
-                                           const AscendC::LocalTensor<float>& src,
+                                           const AscendC::LocalTensor<float>& w, const AscendC::LocalTensor<float>& src,
                                            const AscendC::LocalTensor<float>& scratchRow,
-                                           const AscendC::LocalTensor<T>& halfBuf,
-                                           uint32_t rows, uint32_t width)
+                                           const AscendC::LocalTensor<T>& halfBuf, uint32_t rows, uint32_t width)
 {
     for (uint32_t r = 0; r < rows; ++r) {
         const uint32_t off = r * width;
         AscendC::Mul(scratchRow, w, src[off], width);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(scratchRow, halfBuf, width);        /* RNE(w * src) */
+        RoundHalfPlane(scratchRow, halfBuf, width); /* RNE(w * src) */
         AscendC::Add(gate[off], gate[off], scratchRow, width);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(gate[off], halfBuf, width);         /* RNE(gate + peep) */
+        RoundHalfPlane(gate[off], halfBuf, width); /* RNE(gate + peep) */
     }
     AscendC::PipeBarrier<PIPE_V>();
 }
@@ -345,21 +337,14 @@ __aicore__ inline void PeepholeAddRowsHalf(const AscendC::LocalTensor<float>& ga
  *            buffer the load/store boundary casts use, reused sequentially).
  * ------------------------------------------------------------------------------------------- */
 template <typename T = float>
-__aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
-                                     const AscendC::LocalTensor<float>& gci,
-                                     const AscendC::LocalTensor<float>& gf,
-                                     const AscendC::LocalTensor<float>& go,
-                                     const AscendC::LocalTensor<float>& cc,
-                                     const AscendC::LocalTensor<float>& t1,
-                                     const AscendC::LocalTensor<float>& t2,
-                                     const AscendC::LocalTensor<float>& t3,
-                                     const AscendC::LocalTensor<uint8_t>& msk,
-                                     const AscendC::LocalTensor<float>& wci,
-                                     const AscendC::LocalTensor<float>& wcf,
-                                     const AscendC::LocalTensor<float>& wco,
-                                     [[maybe_unused]] const AscendC::LocalTensor<T>& halfBuf,
-                                     uint32_t rows, uint32_t width,
-                                     float forgetBias, float cellClip, bool usePeephole)
+__aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, const AscendC::LocalTensor<float>& gci,
+                                     const AscendC::LocalTensor<float>& gf, const AscendC::LocalTensor<float>& go,
+                                     const AscendC::LocalTensor<float>& cc, const AscendC::LocalTensor<float>& t1,
+                                     const AscendC::LocalTensor<float>& t2, const AscendC::LocalTensor<float>& t3,
+                                     const AscendC::LocalTensor<uint8_t>& msk, const AscendC::LocalTensor<float>& wci,
+                                     const AscendC::LocalTensor<float>& wcf, const AscendC::LocalTensor<float>& wco,
+                                     [[maybe_unused]] const AscendC::LocalTensor<T>& halfBuf, uint32_t rows,
+                                     uint32_t width, float forgetBias, float cellClip, bool usePeephole)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     const uint32_t work = rows * width;
@@ -390,7 +375,7 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
         AscendC::PipeBarrier<PIPE_V>();
         vh::TanhVec(gci, gci, t1, msk, work);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(gci, halfBuf, work);      /* ci = RNE(tanh) */
+        RoundHalfPlane(gci, halfBuf, work); /* ci = RNE(tanh) */
         AscendC::PipeBarrier<PIPE_V>();
         SigmoidEigenHalf<T>(gf, t2, t3, msk, halfBuf, work);
         AscendC::PipeBarrier<PIPE_V>();
@@ -400,13 +385,13 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
          * operands are exact, so each round is the half op's RNE. */
         AscendC::Mul(t1, gci, gi, work);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(t1, halfBuf, work);       /* RNE(ci * i) */
+        RoundHalfPlane(t1, halfBuf, work); /* RNE(ci * i) */
         AscendC::Mul(cc, gf, cc, work);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(cc, halfBuf, work);       /* RNE(f * cs_prev) */
+        RoundHalfPlane(cc, halfBuf, work); /* RNE(f * cs_prev) */
         AscendC::Add(cc, cc, t1, work);
         AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(cc, halfBuf, work);       /* cs = RNE(t1 + t2) */
+        RoundHalfPlane(cc, halfBuf, work); /* cs = RNE(t1 + t2) */
 
         /* cell_clip: TF clips against T(cell_clip) (a HALF scalar); cs is
          * already half-valued so the clamp introduces no new rounding.
@@ -472,22 +457,17 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi,
 /* Store one fp32 plane's n real columns per row to a [B, H] GM output,
  * casting fp32 -> T first when T is a 2-byte type. */
 template <typename T>
-__aicore__ inline void StorePlane(AscendC::GlobalTensor<T>& dstGM,
-                                  const AscendC::LocalTensor<T>& halfBuf,
-                                  const AscendC::LocalTensor<float>& srcPlane,
-                                  uint32_t gmRowOff, uint32_t colOff,
-                                  uint32_t rows, uint32_t n, uint32_t nPad, uint32_t hid,
-                                  uint32_t work)
+__aicore__ inline void StorePlane(AscendC::GlobalTensor<T>& dstGM, const AscendC::LocalTensor<T>& halfBuf,
+                                  const AscendC::LocalTensor<float>& srcPlane, uint32_t gmRowOff, uint32_t colOff,
+                                  uint32_t rows, uint32_t n, uint32_t nPad, uint32_t hid, uint32_t work)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     if constexpr (isHalf) {
         AscendC::Cast(halfBuf, srcPlane, AscendC::RoundMode::CAST_RINT, work);
         AscendC::PipeBarrier<PIPE_ALL>();
-        PadStoreRows<T>(dstGM[gmRowOff + colOff], halfBuf, rows, n, nPad,
-                        (hid - n) * sizeof(T));
+        PadStoreRows<T>(dstGM[gmRowOff + colOff], halfBuf, rows, n, nPad, (hid - n) * sizeof(T));
     } else {
-        PadStoreRows<T>(dstGM[gmRowOff + colOff], srcPlane, rows, n, nPad,
-                        (hid - n) * sizeof(T));
+        PadStoreRows<T>(dstGM[gmRowOff + colOff], srcPlane, rows, n, nPad, (hid - n) * sizeof(T));
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
@@ -504,8 +484,7 @@ __aicore__ inline void StorePlane(AscendC::GlobalTensor<T>& dstGM,
  * so it does not need zeroing.
  * ------------------------------------------------------------------------------------------- */
 template <typename T = float>
-__aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM,
-                                   AscendC::GlobalTensor<float> wsGM,
+__aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM, AscendC::GlobalTensor<float> wsGM,
                                    const fwd::Layout<T>& L)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
@@ -557,24 +536,20 @@ __aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM,
  * block_epilogue_streamk Run form: non-pad ext params, {false,0,0,0}).
  * ------------------------------------------------------------------------------------------- */
 template <typename T>
-__aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
-                                   const AscendC::LocalTensor<float>& scratch,
-                                   const AscendC::LocalTensor<float>& y,
-                                   const AscendC::LocalTensor<float>& comp,
-                                   const AscendC::LocalTensor<float>& tTmp,
-                                   const AscendC::LocalTensor<uint8_t>& msk,
+__aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const AscendC::LocalTensor<float>& scratch,
+                                   const AscendC::LocalTensor<float>& y, const AscendC::LocalTensor<float>& comp,
+                                   const AscendC::LocalTensor<float>& tTmp, const AscendC::LocalTensor<uint8_t>& msk,
                                    const AscendC::LocalTensor<T>& halfBuf,
-                                   const AscendC::GlobalTensor<float>& partPairGM,
-                                   uint32_t stripeBase, uint32_t count, uint32_t nPad,
-                                   uint32_t planePitch, uint32_t S)
+                                   const AscendC::GlobalTensor<float>& partPairGM, uint32_t stripeBase, uint32_t count,
+                                   uint32_t nPad, uint32_t planePitch, uint32_t S)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     const uint32_t work = count * nPad;
     AscendC::DataCopyExtParams cp;
     cp.blockCount = static_cast<uint16_t>(count);
-    cp.blockLen = nPad * sizeof(float);        // >= 64B, 32B-aligned (nPad % 16 == 0)
-    cp.srcStride = 0;                          // partial rows are contiguous
-    cp.dstStride = 0;                          // acc/scratch rows are contiguous
+    cp.blockLen = nPad * sizeof(float); // >= 64B, 32B-aligned (nPad % 16 == 0)
+    cp.srcStride = 0;                   // partial rows are contiguous
+    cp.dstStride = 0;                   // acc/scratch rows are contiguous
     cp.rsv = 0;
     AscendC::DataCopyPadExtParams<float> pp(false, 0, 0, 0.0f);
 
@@ -597,35 +572,35 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
              * y==0.0 -- exact for every value except the -0.0 -> +0.0
              * normalization, which every downstream consumer (== / mare /
              * cross_check) treats as equal. */
-            AscendC::Duplicate(comp, 0.0f, work);                     /* c = 0 */
+            AscendC::Duplicate(comp, 0.0f, work); /* c = 0 */
             for (uint32_t s = 1; s < S; ++s) {
-                AscendC::DataCopyPad<float>(scratch,
-                                            partPairGM[static_cast<uint64_t>(s) * planePitch +
-                                                       static_cast<uint64_t>(stripeBase) * nPad],
-                                            cp, pp);
+                AscendC::DataCopyPad<float>(
+                    scratch,
+                    partPairGM[static_cast<uint64_t>(s) * planePitch + static_cast<uint64_t>(stripeBase) * nPad], cp,
+                    pp);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::Sub(y, scratch, comp, work);                 /* y = p_s - c */
-                AscendC::Add(tTmp, acc, y, work);                     /* t = acc + y */
-                AscendC::Sub(comp, tTmp, acc, work);                  /* c' = t - acc */
-                AscendC::Sub(comp, comp, y, work);                    /* c = c' - y */
-                AscendC::Add(acc, acc, y, work);                      /* acc = t (bitwise) */
+                AscendC::Sub(y, scratch, comp, work); /* y = p_s - c */
+                AscendC::Add(tTmp, acc, y, work);     /* t = acc + y */
+                AscendC::Sub(comp, tTmp, acc, work);  /* c' = t - acc */
+                AscendC::Sub(comp, comp, y, work);    /* c = c' - y */
+                AscendC::Add(acc, acc, y, work);      /* acc = t (bitwise) */
                 /* GuardFinite. Select does NOT tolerate dst==src0
                  * aliasing (measured: mare 1947 corruption); stage through
                  * tTmp (dead after the c computation). scratch (p_s) is dead
                  * after the Sub above -- |c| rides it. */
                 AscendC::Abs(scratch, comp, work);
                 AscendC::Compares(msk, scratch, (float)FLT_MAX, AscendC::CMPMODE::LT, work);
-                AscendC::Duplicate(y, 0.0f, work);                    /* y = 0 */
+                AscendC::Duplicate(y, 0.0f, work); /* y = 0 */
                 AscendC::Select(tTmp, msk, comp, y, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
-                AscendC::Add(comp, tTmp, y, work);                    /* c = guarded tTmp (+0) */
+                AscendC::Add(comp, tTmp, y, work); /* c = guarded tTmp (+0) */
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::Sub(acc, acc, comp, work);                       /* result = acc - c */
+            AscendC::Sub(acc, acc, comp, work); /* result = acc - c */
             AscendC::PipeBarrier<PIPE_V>();
         }
     }
     if constexpr (isHalf) {
-        RoundHalfPlane<T>(acc, halfBuf, work);          /* chain point #1 */
+        RoundHalfPlane<T>(acc, halfBuf, work); /* chain point #1 */
     }
 }
 
@@ -640,23 +615,15 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc,
  * o / stores); the gate planes come from the merged GM partials.
  * ------------------------------------------------------------------------------------------- */
 template <typename T = float>
-__aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockBase,
-                                    uint32_t mIdx, uint32_t q, uint32_t round,
-                                    AscendC::GlobalTensor<float> partGM,
-                                    AscendC::GlobalTensor<T> csPrevGM,
-                                    AscendC::GlobalTensor<T> wciGM,
-                                    AscendC::GlobalTensor<T> wcfGM,
-                                    AscendC::GlobalTensor<T> wcoGM,
-                                    AscendC::GlobalTensor<T> outI,
-                                    AscendC::GlobalTensor<T> outCs,
-                                    AscendC::GlobalTensor<T> outF,
-                                    AscendC::GlobalTensor<T> outO,
-                                    AscendC::GlobalTensor<T> outCi,
-                                    AscendC::GlobalTensor<T> outCo,
-                                    AscendC::GlobalTensor<T> outH,
-                                    const fwd::Layout<T>& L,
-                                    uint32_t sk, uint32_t S, uint32_t roundsPerStrip,
-                                    float forgetBias, float cellClip, bool usePeephole)
+__aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockBase, uint32_t mIdx, uint32_t q,
+                                    uint32_t round, AscendC::GlobalTensor<float> partGM,
+                                    AscendC::GlobalTensor<T> csPrevGM, AscendC::GlobalTensor<T> wciGM,
+                                    AscendC::GlobalTensor<T> wcfGM, AscendC::GlobalTensor<T> wcoGM,
+                                    AscendC::GlobalTensor<T> outI, AscendC::GlobalTensor<T> outCs,
+                                    AscendC::GlobalTensor<T> outF, AscendC::GlobalTensor<T> outO,
+                                    AscendC::GlobalTensor<T> outCi, AscendC::GlobalTensor<T> outCo,
+                                    AscendC::GlobalTensor<T> outH, const fwd::Layout<T>& L, uint32_t sk, uint32_t S,
+                                    uint32_t roundsPerStrip, float forgetBias, float cellClip, bool usePeephole)
 {
     constexpr bool isHalf = (sizeof(T) == 2);
     const uint32_t count = stripe.count;
@@ -675,12 +642,14 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
     AscendC::LocalTensor<float> wcf(AscendC::TPosition::VECCALC, L.wcf, L.nBlk);
     AscendC::LocalTensor<float> wco(AscendC::TPosition::VECCALC, L.wco, L.nBlk);
     AscendC::LocalTensor<T> halfBuf(AscendC::TPosition::VECCALC, L.halfBuf, L.rowsMax * L.nBlk);
-    AscendC::LocalTensor<float>* gateWork[fwd::GATES] = { &gi, &gci, &gf, &go };
+    AscendC::LocalTensor<float>* gateWork[fwd::GATES] = {&gi, &gci, &gf, &go};
 
-    const uint32_t rowOff = (blockBase + stripe.base) * L.hid;   // this AIV's first GM row, in H units
+    const uint32_t rowOff = (blockBase + stripe.base) * L.hid; // this AIV's first GM row, in H units
 
     for (uint32_t j = 0; j < L.nTiles; ++j) {
-        if (j % sk != q) { continue; }          // this cluster's nTiles
+        if (j % sk != q) {
+            continue;
+        } // this cluster's nTiles
         const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
         const uint32_t nPad = fwd::NPad(n);
         const uint32_t work = count * nPad;
@@ -689,26 +658,23 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
         if (count > 0) {
             for (uint32_t g = 0; g < fwd::GATES; ++g) {
                 const uint32_t p = j * fwd::GATES + g;
-                const uint64_t off = fwd::KsPartialOff(mIdx, round, p, 0, roundsPerStrip, S,
-                                                       L.hid, L.nBlk, L.mBlk);
-                MergePairKS<T>(*gateWork[g], t1, t2, t3, cc, msk, halfBuf, partGM[off],
-                               stripe.base, count, nPad, L.mBlk * nPad, S);
+                const uint64_t off = fwd::KsPartialOff(mIdx, round, p, 0, roundsPerStrip, S, L.hid, L.nBlk, L.mBlk);
+                MergePairKS<T>(*gateWork[g], t1, t2, t3, cc, msk, halfBuf, partGM[off], stripe.base, count, nPad,
+                               L.mBlk * nPad, S);
             }
         }
 
         if (count > 0) {
             /* ---- epilogue for nTile j: the production block, verbatim ---- */
-            const uint32_t colOff = j * L.nBlk;                   // in H units
+            const uint32_t colOff = j * L.nBlk; // in H units
 
             /* cs_prev rows: GM [rowOff, rowOff+count) x cols [colOff, colOff+n). */
             if constexpr (isHalf) {
-                PadLoadRows<T>(halfBuf, csPrevGM[rowOff + colOff], count, n, nPad,
-                               (L.hid - n) * sizeof(T));
+                PadLoadRows<T>(halfBuf, csPrevGM[rowOff + colOff], count, n, nPad, (L.hid - n) * sizeof(T));
                 AscendC::PipeBarrier<PIPE_ALL>();
                 AscendC::Cast(cc, halfBuf, AscendC::RoundMode::CAST_NONE, work);
             } else {
-                PadLoadRows<T>(cc, csPrevGM[rowOff + colOff], count, n, nPad,
-                               (L.hid - n) * sizeof(T));
+                PadLoadRows<T>(cc, csPrevGM[rowOff + colOff], count, n, nPad, (L.hid - n) * sizeof(T));
             }
             AscendC::PipeBarrier<PIPE_ALL>();
 
@@ -735,8 +701,8 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
             }
 
             /* ICFO activation up to the clipped cs (the o logit stays RAW). */
-            LstmCellGates<T>(gi, gci, gf, go, cc, t1, t2, t3, msk, wci, wcf, wco,
-                             halfBuf, count, nPad, forgetBias, cellClip, usePeephole);
+            LstmCellGates<T>(gi, gci, gf, go, cc, t1, t2, t3, msk, wci, wcf, wco, halfBuf, count, nPad, forgetBias,
+                             cellClip, usePeephole);
             AscendC::PipeBarrier<PIPE_ALL>();
 
             /* Stores in TF output order; co reuses gci, h reuses gf. */
@@ -775,6 +741,6 @@ __aicore__ inline void VectorCellKS(const ch::RowStripe& stripe, uint32_t blockB
     }
 }
 
-}   // namespace lstm_vf
+} // namespace lstm_vf
 
-#endif   // LSTM_VEC_VF_H
+#endif // LSTM_VEC_VF_H

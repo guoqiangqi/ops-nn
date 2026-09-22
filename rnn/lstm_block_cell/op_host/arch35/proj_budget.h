@@ -69,12 +69,11 @@ namespace detail {
  * fits L0C / BT / UB / L0A / L0B / L1, or false. `why` keeps naming the first
  * buffer that ran out, for the refusal message. */
 template <typename TOp>
-inline bool ScanNTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t c0T,
-                      uint32_t& nBlkOut, uint32_t& kChunkOut, uint32_t& slotsOut,
-                      const char*& why)
+inline bool ScanNTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t c0T, uint32_t& nBlkOut,
+                      uint32_t& kChunkOut, uint32_t& slotsOut, const char*& why)
 {
     for (uint32_t nBlk = fwd::NBLK_MAX; nBlk >= fwd::NBLK_MIN; nBlk -= fwd::NGRAN) {
-        const fwd::Layout<TOp> L(B, I, H, mBlk, nBlk, c0T, 1);   // probe (kChunk fixed below)
+        const fwd::Layout<TOp> L(B, I, H, mBlk, nBlk, c0T, 1); // probe (kChunk fixed below)
 
         // ---- L0C: accumulator slots ----
         uint32_t slots = 0;
@@ -128,7 +127,7 @@ inline bool ScanNTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_
     return false;
 }
 
-}   // namespace detail
+} // namespace detail
 
 /* The picked tile + how it was constrained. `why` names the first buffer that
  * ran out when ok == false, for the refusal message. `rowsPerClusterTotal'
@@ -162,7 +161,7 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
     for (uint32_t mBlk = ch::CeilDiv(B, maxBlocks); mBlk <= B; ++mBlk) {
         const uint32_t blockDim = ch::CeilDiv(B, mBlk);
         if (blockDim > maxBlocks) {
-            continue;   // cannot happen for the first candidate, kept for safety
+            continue; // cannot happen for the first candidate, kept for safety
         }
         // Monotone precheck: UB grows with mBlk at every nBlk; if even NBLK_MIN
         // overflows, no larger mBlk can fit either -- stop the whole scan.
@@ -182,7 +181,7 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
             tc.kChunk = kChunk;
             tc.slots = slots;
             tc.blockDim = blockDim;
-            tc.rowsPerClusterTotal = mBlk;   // single round: the span IS the burst
+            tc.rowsPerClusterTotal = mBlk; // single round: the span IS the burst
             tc.why = nullptr;
             return tc;
         }
@@ -221,11 +220,11 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
             if (detail::ScanNTile<TOp>(B, I, H, mBlk, c0T, nBlk, kChunk, slots, tc.why)) {
                 const uint32_t want = ch::CeilDiv(B, mBlk);
                 tc.ok = true;
-                tc.mBlk = mBlk;                                   // per-round burst
+                tc.mBlk = mBlk; // per-round burst
                 tc.nBlk = nBlk;
                 tc.kChunk = kChunk;
                 tc.slots = slots;
-                tc.blockDim = (maxBlocks < want) ? maxBlocks : want;   // = maxBlocks
+                tc.blockDim = (maxBlocks < want) ? maxBlocks : want; // = maxBlocks
                 tc.rowsPerClusterTotal = ch::CeilDiv(B, tc.blockDim);
                 tc.why = nullptr;
                 return tc;
@@ -242,23 +241,18 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
  * builds -- rather than re-deriving its extents. Kept for the TilingUT, which
  * cross-checks PickTile's answer against every capacity independently. */
 template <typename TOp>
-inline bool TileFits(uint32_t B, uint32_t I, uint32_t H,
-                     uint32_t mBlk, uint32_t nBlk, uint32_t kChunk, uint32_t slots)
+inline bool TileFits(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t nBlk, uint32_t kChunk, uint32_t slots)
 {
-    if (mBlk == 0 || nBlk == 0 || kChunk == 0 || slots == 0 || slots > GATES ||
-        nBlk % fwd::NGRAN != 0 || nBlk > fwd::NBLK_MAX ||
-        ch::CeilDiv(B, mBlk) * mBlk < B || kChunk % (ch::C0_BYTES / sizeof(TOp)) != 0) {
+    if (mBlk == 0 || nBlk == 0 || kChunk == 0 || slots == 0 || slots > GATES || nBlk % fwd::NGRAN != 0 ||
+        nBlk > fwd::NBLK_MAX || ch::CeilDiv(B, mBlk) * mBlk < B || kChunk % (ch::C0_BYTES / sizeof(TOp)) != 0) {
         return false;
     }
     const fwd::Layout<TOp> L(B, I, H, mBlk, nBlk, kChunk, slots);
-    return slots * L.cSlotElems * sizeof(float) <= ch::CAP_L0C
-        && slots * L.btSlotBytes <= ch::CAP_BT
-        && L.aElems * sizeof(TOp) <= ch::CAP_L0A
-        && L.bElems * sizeof(TOp) <= ch::CAP_L0B
-        && L.l1Bytes <= ch::CAP_L1
-        && L.ubBytes <= ch::CAP_UB;
+    return slots * L.cSlotElems * sizeof(float) <= ch::CAP_L0C && slots * L.btSlotBytes <= ch::CAP_BT &&
+           L.aElems * sizeof(TOp) <= ch::CAP_L0A && L.bElems * sizeof(TOp) <= ch::CAP_L0B && L.l1Bytes <= ch::CAP_L1 &&
+           L.ubBytes <= ch::CAP_UB;
 }
 
-}   // namespace proj
+} // namespace proj
 
-#endif   // PROJ_BUDGET_H
+#endif // PROJ_BUDGET_H

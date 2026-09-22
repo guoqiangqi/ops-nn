@@ -78,20 +78,17 @@ namespace ch {
  * type makes the mistake unrepresentable.
  * ------------------------------------------------------------------------------------------- */
 struct NzLayout {
-    uint32_t rows;          // logical rows written by THIS access
-    uint32_t cols;          // logical columns
-    uint32_t c0;            // elements per fractal column-block = 32 / sizeof(T)
-    uint32_t rowsAligned;   // the PARENT tile's aligned rows -- the outer stride
+    uint32_t rows;        // logical rows written by THIS access
+    uint32_t cols;        // logical columns
+    uint32_t c0;          // elements per fractal column-block = 32 / sizeof(T)
+    uint32_t rowsAligned; // the PARENT tile's aligned rows -- the outer stride
 
     HOST_DEVICE NzLayout(uint32_t r, uint32_t c, uint32_t c0In, uint32_t parentRows)
         : rows(r), cols(c), c0(c0In), rowsAligned(CeilAlign(parentRows, CUBE_BLOCK))
     {}
 
     // element offset, in elements
-    HOST_DEVICE uint32_t At(uint32_t m, uint32_t k) const
-    {
-        return (k / c0) * rowsAligned * c0 + m * c0 + (k % c0);
-    }
+    HOST_DEVICE uint32_t At(uint32_t m, uint32_t k) const { return (k / c0) * rowsAligned * c0 + m * c0 + (k % c0); }
     // start of column-block kb, in elements
     HOST_DEVICE uint32_t ColBlock(uint32_t kb) const { return kb * rowsAligned * c0; }
     HOST_DEVICE uint32_t NumColBlocks() const { return CeilDiv(cols, c0); }
@@ -104,9 +101,8 @@ struct NzLayout {
 /* ND [rows, cols] in GM -> NZ tile in L1. `parentRows` is normally just `rows`; pass a larger
  * value when this access fills part of a taller tile. */
 template <typename T>
-__aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1,
-                                   const AscendC::GlobalTensor<T>& gm, uint32_t rows, uint32_t cols,
-                                   uint32_t srcRowStride, uint32_t parentRows)
+__aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1, const AscendC::GlobalTensor<T>& gm, uint32_t rows,
+                                   uint32_t cols, uint32_t srcRowStride, uint32_t parentRows)
 {
     AscendC::Nd2NzParams p;
     p.ndNum = 1;
@@ -123,8 +119,7 @@ __aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1,
 /* Flat byte copy GM -> L1, no layout reinterpretation. Used for bias rows, and by probes that
  * need L1 to contain exactly what the host laid out. */
 template <typename T>
-__aicore__ inline void CopyInFlat(const AscendC::LocalTensor<T>& l1,
-                                  const AscendC::GlobalTensor<T>& gm, uint32_t elems)
+__aicore__ inline void CopyInFlat(const AscendC::LocalTensor<T>& l1, const AscendC::GlobalTensor<T>& gm, uint32_t elems)
 {
     AscendC::DataCopyParams cp;
     cp.blockCount = 1;
@@ -185,8 +180,8 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
  * source fractals, and the pair it needs is the same k-block in the NEXT n-block, i.e. `parentFrac`
  * fractals apart. `LoadData2DParams` cannot say that: the V1 forwarding constructor hardcodes
  * srcFracGap to 0 (kernel_operator_mm_impl.h:282), so it grabs the ADJACENT pair. Only
- * LoadData2dTransposeParamsV2 has the field. Measured on real Ascend 950PR (a targeted on-device measurement, tagged readout):
- * C[0][8..15] came back as B[16..23][0..7] -- exactly the adjacent pair.
+ * LoadData2dTransposeParamsV2 has the field. Measured on real Ascend 950PR (a targeted on-device measurement, tagged
+ * readout): C[0][8..15] came back as B[16..23][0..7] -- exactly the adjacent pair.
  *
  * ⚠ DO NOT "unify" these two branches. The fp32 form run at fp16 scores bad=512/1024: it asserts
  * two-fractals-per-repeat, which is false at fp16. Unifying trades a broken fp32 path for a broken
@@ -208,27 +203,25 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
  * Using kFrac here instead caused every n-block except the first to read pad/garbage data from
  * the wrong k-rows — ~1.0 max-abs error at T=0 on L0_021 (fp16, I=3971, kChunk=128, actualK=3). */
 template <typename T>
-__aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1,
-                               uint32_t k, uint32_t n, uint32_t parentRows = 0)
+__aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
+                              uint32_t n, uint32_t parentRows = 0)
 {
     const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);
     const uint32_t nRep = CeilDiv(n, CUBE_BLOCK);
     const uint32_t dstOffset = nRep * CUBE_BLOCK * CUBE_BLOCK;
-    const uint32_t srcOffset = CUBE_BLOCK * C0<T>();   // one fractal, 512B for every T
+    const uint32_t srcOffset = CUBE_BLOCK * C0<T>(); // one fractal, 512B for every T
     /* parentFrac = k-fractals per n-block in the PARENT L1 tile. Defaults to kFrac
      * (recurrence: parentRows == k → parentFrac == kFrac). Caller overrides for
      * ragged K-tail (input projection: parentRows == kChunk ≠ k). */
-    const uint32_t parentFrac = (parentRows != 0)
-        ? (CeilAlign(parentRows, CUBE_BLOCK) / CUBE_BLOCK)
-        : kFrac;
+    const uint32_t parentFrac = (parentRows != 0) ? (CeilAlign(parentRows, CUBE_BLOCK) / CUBE_BLOCK) : kFrac;
     if constexpr (sizeof(T) == 4) {
         AscendC::LoadData2dTransposeParamsV2 p;
         p.startIndex = 0;
         p.repeatTimes = (uint8_t)nRep;
-        p.srcStride = 2 * parentFrac;     // a repeat eats two 512B units, so step by two n-blocks
+        p.srcStride = 2 * parentFrac; // a repeat eats two 512B units, so step by two n-blocks
         p.dstGap = 0;
-        p.dstFracGap = nRep - 1;     // its two destination halves are nRep-1 units apart
-        p.srcFracGap = parentFrac - 1;    // ... and its two SOURCE fractals parentFrac-1, not adjacent
+        p.dstFracGap = nRep - 1;       // its two destination halves are nRep-1 units apart
+        p.srcFracGap = parentFrac - 1; // ... and its two SOURCE fractals parentFrac-1, not adjacent
         p.addrMode = 0;
         for (uint32_t i = 0; i < kFrac; ++i) {
             AscendC::LoadDataWithTranspose(l0b[i * dstOffset], l1[i * srcOffset], p);
@@ -268,8 +261,8 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
  * table broadcasts one bias row over all M rows in hardware, so the "replicate bias across baseM
  * rows in UB" block of a 310P kernel gets DELETED, not translated.
  * ⚠ `copy_cbuf_to_bt` asserts blockLen is EVEN for 4-byte types. */
-__aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt,
-                                    const AscendC::LocalTensor<float>& l1Bias, uint32_t n)
+__aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt, const AscendC::LocalTensor<float>& l1Bias,
+                                    uint32_t n)
 {
     AscendC::DataCopyParams cp;
     cp.blockCount = 1;
@@ -283,10 +276,10 @@ __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt,
  * MMAD
  *
  * ⚠ THE K TAIL IS FREE. `mp.k` is honoured exactly: lanes of A's last column block and rows of B's
- * last row block that lie beyond k DO NOT contribute. Measured on real Ascend 950PR (a targeted on-device measurement, K=100 =
- * 6 full fp16 blocks + 4 real lanes): filling BOTH pads with 64.0 leaves the result BIT-IDENTICAL
- * to a zero-filled pad, against an expected contamination of 12*64*64 = 49152 per element. So no
- * zero-fill discipline is needed on the K axis, and callers may leave pad lanes dirty.
+ * last row block that lie beyond k DO NOT contribute. Measured on real Ascend 950PR (a targeted on-device measurement,
+ * K=100 = 6 full fp16 blocks + 4 real lanes): filling BOTH pads with 64.0 leaves the result BIT-IDENTICAL to a
+ * zero-filled pad, against an expected contamination of 12*64*64 = 49152 per element. So no zero-fill discipline is
+ * needed on the K axis, and callers may leave pad lanes dirty.
  *
  * ⚠ That measurement only means anything because both pads were poisoned AT ONCE. Poisoning one
  * side while the other is zero makes every pad term 0*x and reads "no difference" whether the
@@ -296,11 +289,10 @@ __aicore__ inline void LoadBiasToBT(const AscendC::LocalTensor<float>& bt,
 
 /* ⚠⚠ mp.m == 1 RETURNS GARBAGE. THE M AXIS HAS A FLOOR OF 2.
  *
- * Measured on real Ascend 950PR (a targeted on-device measurement, production shape K=96 N=256, random operands against a CPU
- * oracle): at m=1 the shipped `mp.m = m` gives 251 of 256 elements wrong with deviations of O(2)
- * on outputs of O(0.5), while `mp.m = 2` over the SAME single valid row is exact to 2.4e-07. Every
- * other m measured -- 2, 3, 16, 64, 65 -- is correct untouched. So this is a degenerate case at
- * exactly 1, NOT a general "round M up to a fractal" rule.
+ * Measured on real Ascend 950PR (a targeted on-device measurement, production shape K=96 N=256, random operands against
+ * a CPU oracle): at m=1 the shipped `mp.m = m` gives 251 of 256 elements wrong with deviations of O(2) on outputs of
+ * O(0.5), while `mp.m = 2` over the SAME single valid row is exact to 2.4e-07. Every other m measured -- 2, 3, 16, 64,
+ * 65 -- is correct untouched. So this is a degenerate case at exactly 1, NOT a general "round M up to a fractal" rule.
  *
  * The extra output row is computed from whatever L0A row 1 holds and lands in L0C row 1, which the
  * drain never reads (Fixpipe is given the REAL m). Zeroing that pad row is NOT required -- the
@@ -319,14 +311,12 @@ HOST_DEVICE uint32_t MmadM(uint32_t m) { return (m < 2) ? 2 : m; }
  * ⚠ cmatrixInitVal must be false: MmadCal computes `cmatrixInitVal && !isBias`, and a true value
  * discards the seed. */
 template <typename TC, typename TA, typename TB>
-__aicore__ inline void MmadBias(const AscendC::LocalTensor<TC>& l0c,
-                                const AscendC::LocalTensor<TA>& l0a,
-                                const AscendC::LocalTensor<TB>& l0b,
-                                const AscendC::LocalTensor<float>& bt, uint32_t m, uint32_t n,
-                                uint32_t k)
+__aicore__ inline void MmadBias(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
+                                const AscendC::LocalTensor<TB>& l0b, const AscendC::LocalTensor<float>& bt, uint32_t m,
+                                uint32_t n, uint32_t k)
 {
     AscendC::MmadParams mp;
-    mp.m = MmadM(m);   // floor of 2 -- see the note above; m=1 is silently wrong
+    mp.m = MmadM(m); // floor of 2 -- see the note above; m=1 is silently wrong
     /* ⚠ CUBE_BLOCK (16 ELEMENTS), not C0_BYTES (32 BYTES). The old code aligned an ELEMENT count to
      * 32 -- the exact units confusion flagged at the top of this header -- and got away with it
      * only because every N the corpus ran (256, 192, 64, 32) is already a multiple of 32. The
@@ -347,13 +337,11 @@ __aicore__ inline void MmadBias(const AscendC::LocalTensor<TC>& l0c,
 
 /* Without bias: L0C is initialised from the product alone. */
 template <typename TC, typename TA, typename TB>
-__aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c,
-                                 const AscendC::LocalTensor<TA>& l0a,
-                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n,
-                                 uint32_t k)
+__aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
+                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k)
 {
     AscendC::MmadParams mp;
-    mp.m = MmadM(m);   // floor of 2 -- see the note above; m=1 is silently wrong
+    mp.m = MmadM(m); // floor of 2 -- see the note above; m=1 is silently wrong
     /* ⚠ CUBE_BLOCK (16 ELEMENTS), not C0_BYTES (32 BYTES). The old code aligned an ELEMENT count to
      * 32 -- the exact units confusion flagged at the top of this header -- and got away with it
      * only because every N the corpus ran (256, 192, 64, 32) is already a multiple of 32. The
@@ -376,10 +364,8 @@ __aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c,
  * ⚠ The three differ only in two boolean fields, and picking the wrong one is not a build error --
  * it silently keeps only the last k block, or adds the bias once per block instead of once. */
 template <typename TC, typename TA, typename TB>
-__aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
-                                 const AscendC::LocalTensor<TA>& l0a,
-                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n,
-                                 uint32_t k)
+__aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
+                                 const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k)
 {
     AscendC::MmadParams mp;
     mp.m = MmadM(m);
@@ -423,18 +409,17 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
  * The 0/0 form is the vendor's own no-pairing mode (its enableL0cPingPong_
  * path) and matches the production UB drain (FixpipeParamsArch3510 default);
  * M->FIX ordering comes from the explicit WaitMToFix fence before the drain. */
-__aicore__ inline void DrainToGM(const AscendC::GlobalTensor<float>& gm,
-                                 const AscendC::LocalTensor<float>& l0c,
+__aicore__ inline void DrainToGM(const AscendC::GlobalTensor<float>& gm, const AscendC::LocalTensor<float>& l0c,
                                  uint32_t m, uint32_t n)
 {
     AscendC::DataCopyCO12DstParams p;
-    p.nSize = static_cast<uint16_t>(n);                    // columns (nPad)
-    p.mSize = static_cast<uint16_t>(m);                    // rows (ragged mThis)
-    p.dstStride = n;                                       // GM row pitch, elements
+    p.nSize = static_cast<uint16_t>(n);                            // columns (nPad)
+    p.mSize = static_cast<uint16_t>(m);                            // rows (ragged mThis)
+    p.dstStride = n;                                               // GM row pitch, elements
     p.srcStride = static_cast<uint16_t>(CeilAlign(m, CUBE_BLOCK)); // L0C m pitch
-    p.quantPre = QuantMode_t::NoQuant;                     // fp32 out, no cast
+    p.quantPre = QuantMode_t::NoQuant;                             // fp32 out, no cast
     p.nz2ndEn = true;
-    p.unitFlag = 0;                                        // no cube->fix pairing (see above)
+    p.unitFlag = 0; // no cube->fix pairing (see above)
     AscendC::SetFixpipeNz2ndFlag(1, 1, 1);
     AscendC::DataCopy(gm, l0c, p);
 }
@@ -457,8 +442,8 @@ __aicore__ inline void DrainToGM(const AscendC::GlobalTensor<float>& gm,
  * anywhere.
  * ------------------------------------------------------------------------------------------- */
 struct RowStripe {
-    uint32_t base;    // first row of the shared tile that this core owns
-    uint32_t count;   // how many rows
+    uint32_t base;  // first row of the shared tile that this core owns
+    uint32_t count; // how many rows
 
     HOST_DEVICE uint32_t End() const { return base + count; }
 };
@@ -466,10 +451,7 @@ struct RowStripe {
 /* Rows one AIV owns under the split -- the ALLOCATION bound for that core's UB planes. Distinct
  * from `RowStripe::count`, which is how many of them carry real data: at odd m under splitM the
  * two differ by one for AIV1, and sizing a buffer by `count` would then under-allocate AIV0. */
-HOST_DEVICE uint32_t DrainRowsMax(uint32_t m, bool splitM)
-{
-    return splitM ? CeilDiv(m, 2) : m;
-}
+HOST_DEVICE uint32_t DrainRowsMax(uint32_t m, bool splitM) { return splitM ? CeilDiv(m, 2) : m; }
 
 /* The rows of one round's tile that this AIV owns: plain CeilDiv halves -- at
  * odd m AIV0 owns ONE MORE row than AIV1, and AIV1's last row is padding.
@@ -494,6 +476,6 @@ HOST_DEVICE RowStripe DrainStripe(uint32_t m, bool splitM, uint32_t subBlockIdx)
     return s;
 }
 
-}   // namespace ch
+} // namespace ch
 
-#endif   // CUBE_HELPER_H
+#endif // CUBE_HELPER_H
