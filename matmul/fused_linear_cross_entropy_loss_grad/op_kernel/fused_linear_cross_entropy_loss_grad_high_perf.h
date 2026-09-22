@@ -172,7 +172,7 @@ private:
             CrossCoreWaitFlag(flagId); // 等待workspace的上组mm搬入完毕
             hasA1NZGMTask[numNzGM] = false;
         }
-        SyncAllVecMTE2(); // 组间同步: 排空MTE2后计数, 放行后续MTE2读
+        SyncAllVecMTE2(); // 仅指令位置同步
     }
 
     __aicore__ inline void SuperviseMM1(uint32_t baseMIdx, uint8_t numNzGM)
