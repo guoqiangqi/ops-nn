@@ -1,13 +1,23 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * Ascend C device-side kernel for LSTMBlockCellGrad on arch35 (Ascend 950).
  * Unified template class NsLSTMBlockCellGrad::LSTMBlockCellGradKernel<T,
  * USE_PEEPHOLE>, instantiated for all 4 tilingKey combinations {0, 1, 4, 5}
  * via the TPL rows in lstm_block_cell_grad_struct.h.
  *
  * Process = empty-tensor short-circuit
- *          -> Phase 0  peephole-output exact zero-fill (USE_PEEPHOLE=false
- *             only, per-core cell slice)
- *          -> Phase 1  main compute: for cTile -> for bTile double tile loop,
+ *          -> peephole-output exact zero-fill (USE_PEEPHOLE=false only,
+ *             per-core cell slice, via Phase0ZeroFill)
+ *          -> main compute: for cTile -> for bTile double tile loop,
  *             per-row VF1..VF5 chain, tile-level VF6 peephole accumulation
  *             (peep=true only: cTile tiles THIS CORE'S column slice
  *             [cStart_, cStart_+sliceLen_) and walks the FULL batch [0, B),
@@ -49,10 +59,10 @@ using namespace AscendC;
 // Shared constants (platform values via interfaces, not hard-coded —
 // VECTOR_REG_WIDTH is 256B on arch35)
 // =============================================================================
-constexpr uint32_t kVlBytes = AscendC::GetVecLen();       // 256B (arch35)
-constexpr uint32_t kRepF32 = kVlBytes / sizeof(float);    // = 64: fp32 lanes per repeat
-constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
-constexpr uint32_t kBlockBytes = 32;                      // UB datablock size (32B)
+constexpr uint32_t VL_BYTES = AscendC::GetVecLen();       // 256B (arch35)
+constexpr uint32_t REP_F32 = VL_BYTES / sizeof(float);    // = 64: fp32 lanes per repeat
+constexpr uint16_t REP_F32_U = static_cast<uint16_t>(REP_F32);
+constexpr uint32_t BLOCK_BYTES = 32;                      // UB datablock size (32B)
 
 // Widen b16->fp32 cast trait (FP16 path chain head; FP32 path is N/A —
 // LoadAlign passthrough, no Cast anywhere).
@@ -68,7 +78,7 @@ constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{
 
 // B==0 empty-tensor zero-fill fixed segment width in T elements
 // (2048 >= 256B minimum buffer for both fp32 (8KB) and fp16 (4KB)).
-constexpr uint32_t kEmptyZeroSegElems = 2048;
+constexpr uint32_t EMPTY_ZERO_SEG_ELEMS = 2048;
 
 // =============================================================================
 // Per-op fp16 rounding: TF's half kernel computes every binary op as
@@ -85,7 +95,7 @@ constexpr uint32_t kEmptyZeroSegElems = 2048;
 // =============================================================================
 template <typename T>
 __simd_callee__ inline void RoundFp16InPlace(
-    AscendC::Reg::RegTensor<float>& val, AscendC::Reg::MaskReg& mask)
+    AscendC::Reg::RegTensor<float> &val, AscendC::Reg::MaskReg &mask)
 {
     AscendC::Reg::RegTensor<T> b16Reg;
     AscendC::Reg::Cast<T, float, kCastTraitF32ToB16>(b16Reg, val, mask);
@@ -105,17 +115,22 @@ __simd_callee__ inline void RoundFp16InPlace(
 // element).
 template <typename T>
 __simd_vf__ inline void DoPreVfImpl(
-    __ubuf__ T* hGradUb, __ubuf__ T* coUb, __ubuf__ T* oUb,
-    __ubuf__ float* doPreUb, uint32_t segElems, uint16_t repeatTime)
+    __ubuf__ T *hGradUb, __ubuf__ T *coUb, __ubuf__ T *oUb,
+    __ubuf__ float *doPreUb, uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
-    AscendC::Reg::RegTensor<float> hgReg, coReg, oReg, t0Reg, t1Reg, oneReg;
+    AscendC::Reg::RegTensor<float> hgReg;
+    AscendC::Reg::RegTensor<float> coReg;
+    AscendC::Reg::RegTensor<float> oReg;
+    AscendC::Reg::RegTensor<float> t0Reg;
+    AscendC::Reg::RegTensor<float> t1Reg;
+    AscendC::Reg::RegTensor<float> oneReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::Duplicate(oneReg, 1.0f);                  // 1 (minuend of 1 - a)
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);  // auto-decrements VL
 
         if constexpr (IsFp32) {                             // FP32: passthrough
@@ -153,18 +168,26 @@ __simd_vf__ inline void DoPreVfImpl(
 // association ((dig*h_grad)*o)+cs_grad, NOT ((h_grad*o)*dig)+cs_grad.
 template <typename T, bool USE_PEEPHOLE>
 __simd_vf__ inline void DcsVfImpl(
-    __ubuf__ T* csGradUb, __ubuf__ T* hGradUb, __ubuf__ T* oUb, __ubuf__ T* coUb,
-    __ubuf__ float* doPreUb, __ubuf__ T* wcoUb,
-    __ubuf__ float* dcsUb, uint32_t segElems, uint16_t repeatTime)
+    __ubuf__ T *csGradUb, __ubuf__ T *hGradUb, __ubuf__ T *oUb, __ubuf__ T *coUb,
+    __ubuf__ float *doPreUb, __ubuf__ T *wcoUb,
+    __ubuf__ float *dcsUb, uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
-    AscendC::Reg::RegTensor<float> cgReg, hgReg, oReg, coReg, wcoReg, doPreReg, digReg, t0Reg, oneReg;
+    AscendC::Reg::RegTensor<float> cgReg;
+    AscendC::Reg::RegTensor<float> hgReg;
+    AscendC::Reg::RegTensor<float> oReg;
+    AscendC::Reg::RegTensor<float> coReg;
+    AscendC::Reg::RegTensor<float> wcoReg;
+    AscendC::Reg::RegTensor<float> doPreReg;
+    AscendC::Reg::RegTensor<float> digReg;
+    AscendC::Reg::RegTensor<float> t0Reg;
+    AscendC::Reg::RegTensor<float> oneReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::Duplicate(oneReg, 1.0f);
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
 
         if constexpr (IsFp32) {
@@ -223,18 +246,25 @@ __simd_vf__ inline void DcsVfImpl(
 // (left-associative per element).
 template <typename T>
 __simd_vf__ inline void GateGradVfImpl(
-    __ubuf__ float* dcsUb, __ubuf__ T* ciUb, __ubuf__ T* iUb, __ubuf__ T* csPrevUb, __ubuf__ T* fUb,
-    __ubuf__ float* diPreUb, __ubuf__ float* dciPreUb, __ubuf__ float* dfPreUb,
+    __ubuf__ float *dcsUb, __ubuf__ T *ciUb, __ubuf__ T *iUb, __ubuf__ T *csPrevUb, __ubuf__ T *fUb,
+    __ubuf__ float *diPreUb, __ubuf__ float *dciPreUb, __ubuf__ float *dfPreUb,
     uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
-    AscendC::Reg::RegTensor<float> dcsReg, ciReg, iReg, cspReg, fReg, t0Reg, t1Reg, oneReg;
+    AscendC::Reg::RegTensor<float> dcsReg;
+    AscendC::Reg::RegTensor<float> ciReg;
+    AscendC::Reg::RegTensor<float> iReg;
+    AscendC::Reg::RegTensor<float> cspReg;
+    AscendC::Reg::RegTensor<float> fReg;
+    AscendC::Reg::RegTensor<float> t0Reg;
+    AscendC::Reg::RegTensor<float> t1Reg;
+    AscendC::Reg::RegTensor<float> oneReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::Duplicate(oneReg, 1.0f);
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
 
         AscendC::Reg::LoadAlign(dcsReg, dcsUb + off);       // workDcs (fp32, VF2 output)
@@ -295,17 +325,24 @@ __simd_vf__ inline void GateGradVfImpl(
 // Compute + chain-tail narrowing Cast fused in one asc_vf_call (FP16).
 template <typename T, bool USE_PEEPHOLE>
 __simd_vf__ inline void CsPrevGradVfImpl(
-    __ubuf__ float* dcsUb, __ubuf__ float* diPreUb, __ubuf__ float* dfPreUb,
-    __ubuf__ T* fUb, __ubuf__ T* wciUb, __ubuf__ T* wcfUb,
-    __ubuf__ T* outUb, uint32_t segElems, uint16_t repeatTime)
+    __ubuf__ float *dcsUb, __ubuf__ float *diPreUb, __ubuf__ float *dfPreUb,
+    __ubuf__ T *fUb, __ubuf__ T *wciUb, __ubuf__ T *wcfUb,
+    __ubuf__ T *outUb, uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
-    AscendC::Reg::RegTensor<float> dcsReg, diReg, dfReg, fReg, wciReg, wcfReg, t0Reg, t1Reg;
+    AscendC::Reg::RegTensor<float> dcsReg;
+    AscendC::Reg::RegTensor<float> diReg;
+    AscendC::Reg::RegTensor<float> dfReg;
+    AscendC::Reg::RegTensor<float> fReg;
+    AscendC::Reg::RegTensor<float> wciReg;
+    AscendC::Reg::RegTensor<float> wcfReg;
+    AscendC::Reg::RegTensor<float> t0Reg;
+    AscendC::Reg::RegTensor<float> t1Reg;
     AscendC::Reg::MaskReg mask;
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
 
         AscendC::Reg::LoadAlign(dcsReg, dcsUb + off);       // workDcs (fp32)
@@ -362,8 +399,8 @@ __simd_vf__ inline void CsPrevGradVfImpl(
 // [di | dc | df | do] -> T (icfo column order). FP32: passthrough, no Cast.
 template <typename T>
 __simd_vf__ inline void DicfoPostVfImpl(
-    __ubuf__ float* diPreUb, __ubuf__ float* dciPreUb, __ubuf__ float* dfPreUb, __ubuf__ float* doPreUb,
-    __ubuf__ T* outDiUb, __ubuf__ T* outDciUb, __ubuf__ T* outDfUb, __ubuf__ T* outDoUb,
+    __ubuf__ float *diPreUb, __ubuf__ float *dciPreUb, __ubuf__ float *dfPreUb, __ubuf__ float *doPreUb,
+    __ubuf__ T *outDiUb, __ubuf__ T *outDciUb, __ubuf__ T *outDfUb, __ubuf__ T *outDoUb,
     uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
@@ -372,7 +409,7 @@ __simd_vf__ inline void DicfoPostVfImpl(
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
 
         AscendC::Reg::LoadAlign(f32Reg, diPreUb + off);     // di column (workDiPre)
@@ -414,12 +451,12 @@ __simd_vf__ inline void DicfoPostVfImpl(
 }
 
 // ============ ZeroFillVf: +0.0 fill in T dtype ============
-// Phase 0 exact zeroing + B==0 empty zero-fill + fp32 accumulator init
+// Peephole-output exact zeroing + B==0 empty zero-fill + fp32 accumulator init
 // (acc init belongs to the peep=true branches).
 // Note: the masked store's ZEROING mode writes 0 to the mask-outside lanes of
 // the last repeat — the destination buffer must cover the full repeat.
 template <typename T>
-__simd_vf__ inline void ZeroFillVfImpl(__ubuf__ T* outUb, uint32_t segElems, uint16_t repeatTime)
+__simd_vf__ inline void ZeroFillVfImpl(__ubuf__ T *outUb, uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
     AscendC::Reg::RegTensor<float> zeroReg;
@@ -428,7 +465,7 @@ __simd_vf__ inline void ZeroFillVfImpl(__ubuf__ T* outUb, uint32_t segElems, uin
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         if constexpr (IsFp32) {
             AscendC::Reg::StoreAlign(reinterpret_cast<__ubuf__ float*>(outUb) + off, zeroReg, mask);
@@ -467,18 +504,24 @@ __simd_vf__ inline void ZeroFillVfImpl(__ubuf__ T* outUb, uint32_t segElems, uin
 // ============ and the written column sum is bitwise the fp16 serial chain.
 template <typename T>
 __simd_vf__ inline void PeepAccumVfImpl(
-    __ubuf__ T* csPrevUb, __ubuf__ T* csUb,
-    __ubuf__ float* diPreUb, __ubuf__ float* dfPreUb, __ubuf__ float* doPreUb,
-    __ubuf__ float* accWciUb, __ubuf__ float* accWcfUb, __ubuf__ float* accWcoUb,
+    __ubuf__ T *csPrevUb, __ubuf__ T *csUb,
+    __ubuf__ float *diPreUb, __ubuf__ float *dfPreUb, __ubuf__ float *doPreUb,
+    __ubuf__ float *accWciUb, __ubuf__ float *accWcfUb, __ubuf__ float *accWcoUb,
     uint32_t segElems, uint16_t repeatTime, uint16_t rowStepU16, uint16_t rowCountU16)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
-    AscendC::Reg::RegTensor<float> accWciReg, accWcfReg, accWcoReg, cspReg, csReg, tReg, prodReg;
+    AscendC::Reg::RegTensor<float> accWciReg;
+    AscendC::Reg::RegTensor<float> accWcfReg;
+    AscendC::Reg::RegTensor<float> accWcoReg;
+    AscendC::Reg::RegTensor<float> cspReg;
+    AscendC::Reg::RegTensor<float> csReg;
+    AscendC::Reg::RegTensor<float> tReg;
+    AscendC::Reg::RegTensor<float> prodReg;
     AscendC::Reg::RegTensor<T> b16Reg;
     AscendC::Reg::MaskReg mask;
 
-    for (uint16_t i = 0; i < repeatTime; ++i) {             // segment outer (kRepF32 lanes)
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+    for (uint16_t i = 0; i < repeatTime; ++i) {             // segment outer (REP_F32 lanes)
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         uint32_t remaining = segElems;
         mask = AscendC::Reg::UpdateMask<float>(remaining);
 
@@ -533,8 +576,8 @@ __simd_vf__ inline void PeepAccumVfImpl(
 // ============ a register passthrough (no Cast anywhere).
 template <typename T>
 __simd_vf__ inline void PeepOutCastVfImpl(
-    __ubuf__ float* accWciUb, __ubuf__ float* accWcfUb, __ubuf__ float* accWcoUb,
-    __ubuf__ T* outWciUb, __ubuf__ T* outWcfUb, __ubuf__ T* outWcoUb,
+    __ubuf__ float *accWciUb, __ubuf__ float *accWcfUb, __ubuf__ float *accWcoUb,
+    __ubuf__ T *outWciUb, __ubuf__ T *outWcfUb, __ubuf__ T *outWcoUb,
     uint32_t segElems, uint16_t repeatTime)
 {
     constexpr bool IsFp32 = std::is_same_v<T, float>;
@@ -543,7 +586,7 @@ __simd_vf__ inline void PeepOutCastVfImpl(
     uint32_t remaining = segElems;
 
     for (uint16_t i = 0; i < repeatTime; ++i) {
-        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(REP_F32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
 
         AscendC::Reg::LoadAlign(f32Reg, accWciUb + off);
@@ -581,77 +624,77 @@ __simd_vf__ inline void PeepOutCastVfImpl(
 // =============================================================================
 
 // Per-row VF: segElems = cTileAlign (padded row width, always a multiple of
-// kRepF32 -> masks are always full; row base = tile base + b * cTileAlign).
+// REP_F32 -> masks are always full; row base = tile base + b * cTileAlign).
 template <typename T>
-__aicore__ inline void DoPreVf(__ubuf__ T* hGradRow, __ubuf__ T* coRow, __ubuf__ T* oRow,
-                               __ubuf__ float* doPreRow, uint32_t segElems)
+__aicore__ inline void DoPreVf(__ubuf__ T *hGradRow, __ubuf__ T *coRow, __ubuf__ T *oRow,
+                               __ubuf__ float *doPreRow, uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<DoPreVfImpl<T>>(hGradRow, coRow, oRow, doPreRow, segElems, repeatTime);
 }
 
 template <typename T, bool USE_PEEPHOLE>
-__aicore__ inline void DcsVf(__ubuf__ T* csGradRow, __ubuf__ T* hGradRow, __ubuf__ T* oRow,
-                             __ubuf__ T* coRow, __ubuf__ float* doPreRow, __ubuf__ T* wcoVec,
-                             __ubuf__ float* dcsRow, uint32_t segElems)
+__aicore__ inline void DcsVf(__ubuf__ T *csGradRow, __ubuf__ T *hGradRow, __ubuf__ T *oRow,
+                             __ubuf__ T *coRow, __ubuf__ float *doPreRow, __ubuf__ T *wcoVec,
+                             __ubuf__ float *dcsRow, uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<DcsVfImpl<T, USE_PEEPHOLE>>(csGradRow, hGradRow, oRow, coRow, doPreRow, wcoVec,
                                             dcsRow, segElems, repeatTime);
 }
 
 template <typename T>
-__aicore__ inline void GateGradVf(__ubuf__ float* dcsRow, __ubuf__ T* ciRow, __ubuf__ T* iRow,
-                                  __ubuf__ T* csPrevRow, __ubuf__ T* fRow,
-                                  __ubuf__ float* diPreRow, __ubuf__ float* dciPreRow,
-                                  __ubuf__ float* dfPreRow, uint32_t segElems)
+__aicore__ inline void GateGradVf(__ubuf__ float *dcsRow, __ubuf__ T *ciRow, __ubuf__ T *iRow,
+                                  __ubuf__ T *csPrevRow, __ubuf__ T *fRow,
+                                  __ubuf__ float *diPreRow, __ubuf__ float *dciPreRow,
+                                  __ubuf__ float *dfPreRow, uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<GateGradVfImpl<T>>(dcsRow, ciRow, iRow, csPrevRow, fRow,
                                    diPreRow, dciPreRow, dfPreRow, segElems, repeatTime);
 }
 
 template <typename T, bool USE_PEEPHOLE>
-__aicore__ inline void CsPrevGradVf(__ubuf__ float* dcsRow, __ubuf__ float* diPreRow,
-                                    __ubuf__ float* dfPreRow, __ubuf__ T* fRow,
-                                    __ubuf__ T* wciVec, __ubuf__ T* wcfVec,
-                                    __ubuf__ T* outRow, uint32_t segElems)
+__aicore__ inline void CsPrevGradVf(__ubuf__ float *dcsRow, __ubuf__ float *diPreRow,
+                                    __ubuf__ float *dfPreRow, __ubuf__ T *fRow,
+                                    __ubuf__ T *wciVec, __ubuf__ T *wcfVec,
+                                    __ubuf__ T *outRow, uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<CsPrevGradVfImpl<T, USE_PEEPHOLE>>(dcsRow, diPreRow, dfPreRow, fRow, wciVec, wcfVec,
                                                    outRow, segElems, repeatTime);
 }
 
 template <typename T>
-__aicore__ inline void DicfoPostVf(__ubuf__ float* diPreRow, __ubuf__ float* dciPreRow,
-                                   __ubuf__ float* dfPreRow, __ubuf__ float* doPreRow,
-                                   __ubuf__ T* outDiRow, __ubuf__ T* outDciRow,
-                                   __ubuf__ T* outDfRow, __ubuf__ T* outDoRow, uint32_t segElems)
+__aicore__ inline void DicfoPostVf(__ubuf__ float *diPreRow, __ubuf__ float *dciPreRow,
+                                   __ubuf__ float *dfPreRow, __ubuf__ float *doPreRow,
+                                   __ubuf__ T *outDiRow, __ubuf__ T *outDciRow,
+                                   __ubuf__ T *outDfRow, __ubuf__ T *outDoRow, uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<DicfoPostVfImpl<T>>(diPreRow, dciPreRow, dfPreRow, doPreRow,
                                     outDiRow, outDciRow, outDfRow, outDoRow, segElems, repeatTime);
 }
 
-// Zero-fill wrapper (outUb width >= CeilAlign(segElems, kRepF32) T elements).
+// Zero-fill wrapper (outUb width >= CeilAlign(segElems, REP_F32) T elements).
 template <typename T>
-__aicore__ inline void ZeroFillVf(__ubuf__ T* outUb, uint32_t segElems)
+__aicore__ inline void ZeroFillVf(__ubuf__ T *outUb, uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<ZeroFillVfImpl<T>>(outUb, segElems, repeatTime);
 }
 
 // Tile-level VF wrapper (USE_PEEPHOLE=true only): segElems = cTileAlign
-// (padded row width, always a kRepF32 multiple -> full masks), rowStep =
+// (padded row width, always a REP_F32 multiple -> full masks), rowStep =
 // cTileAlign, rowCount = this round's valid row count.
 template <typename T>
-__aicore__ inline void PeepAccumVf(__ubuf__ T* csPrevTile, __ubuf__ T* csTile,
-                                   __ubuf__ float* diPreTile, __ubuf__ float* dfPreTile,
-                                   __ubuf__ float* doPreTile, __ubuf__ float* accWci,
-                                   __ubuf__ float* accWcf, __ubuf__ float* accWco,
+__aicore__ inline void PeepAccumVf(__ubuf__ T *csPrevTile, __ubuf__ T *csTile,
+                                   __ubuf__ float *diPreTile, __ubuf__ float *dfPreTile,
+                                   __ubuf__ float *doPreTile, __ubuf__ float *accWci,
+                                   __ubuf__ float *accWcf, __ubuf__ float *accWco,
                                    uint32_t segElems, uint16_t rowStepU16, uint16_t rowCountU16)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<PeepAccumVfImpl<T>>(csPrevTile, csTile, diPreTile, dfPreTile, doPreTile,
                                     accWci, accWcf, accWco, segElems, repeatTime,
                                     rowStepU16, rowCountU16);
@@ -661,12 +704,12 @@ __aicore__ inline void PeepAccumVf(__ubuf__ T* csPrevTile, __ubuf__ T* csTile,
 // T staging slices in the out front; segElems = cTileCur (valid columns,
 // masked tail — staging slot width cTileAlign always covers the last repeat).
 template <typename T>
-__aicore__ inline void PeepOutCastVf(__ubuf__ float* accWci, __ubuf__ float* accWcf,
-                                     __ubuf__ float* accWco, __ubuf__ T* outWci,
-                                     __ubuf__ T* outWcf, __ubuf__ T* outWco,
+__aicore__ inline void PeepOutCastVf(__ubuf__ float *accWci, __ubuf__ float *accWcf,
+                                     __ubuf__ float *accWco, __ubuf__ T *outWci,
+                                     __ubuf__ T *outWcf, __ubuf__ T *outWco,
                                      uint32_t segElems)
 {
-    const uint16_t repeatTime = static_cast<uint16_t>((segElems + kRepF32U - 1) / kRepF32U);
+    const uint16_t repeatTime = static_cast<uint16_t>((segElems + REP_F32_U - 1) / REP_F32_U);
     asc_vf_call<PeepOutCastVfImpl<T>>(accWci, accWcf, accWco, outWci, outWcf, outWco,
                                       segElems, repeatTime);
 }
@@ -678,20 +721,22 @@ __aicore__ inline void PeepOutCastVf(__ubuf__ float* accWci, __ubuf__ float* acc
 // Tile inputs consumed per instance: the
 // USE_PEEPHOLE=false instances copy 8 (no `cs`); the true instances insert
 // `cs` at in-slot 2 to make 9 (wco_grad multiplies cs).
-constexpr int32_t kNumDicfoBlocks = 4;   // icfo = [i|c|f|o] column blocks
-constexpr int32_t kNumPeepOutputs = 3;   // wci_grad / wcf_grad / wco_grad
-constexpr int32_t kMaxInSlots = 9;       // static array bound (peep slot count)
+constexpr int32_t NUM_DICFO_BLOCKS = 4;   // icfo = [i|c|f|o] column blocks
+constexpr int32_t NUM_PEEP_OUTPUTS = 3;   // wci_grad / wcf_grad / wco_grad
+constexpr int32_t MAX_IN_SLOTS = 9;       // static array bound (peep slot count)
 
 template <typename T, bool USE_PEEPHOLE>
 class LSTMBlockCellGradKernel {
 public:
     __aicore__ inline LSTMBlockCellGradKernel() = default;
 
+    // GM_ADDR 形参沿用 OpDef 张量名（snake_case, 与 REG_OP/INPUT 逐字对应,
+    // tf_plugin 按名/按位映射依赖该拼写）; 类内自声明变量遵循小驼峰.
     __aicore__ inline void Init(
         GM_ADDR cs_prev, GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR i, GM_ADDR cs,
         GM_ADDR f, GM_ADDR o, GM_ADDR ci, GM_ADDR co, GM_ADDR cs_grad, GM_ADDR h_grad,
         GM_ADDR cs_prev_grad, GM_ADDR dicfo, GM_ADDR wci_grad, GM_ADDR wcf_grad, GM_ADDR wco_grad,
-        GM_ADDR workspace, const LSTMBlockCellGradTilingData* td, AscendC::TPipe* pipe);
+        GM_ADDR workspace, const LSTMBlockCellGradTilingData *td, AscendC::TPipe *pipe);
 
     __aicore__ inline void Process();
 
@@ -704,43 +749,51 @@ private:
     __aicore__ inline void ComputeRound(int64_t bTileCur);
     __aicore__ inline void CopyOutRound(int64_t bStartCur, int64_t bTileCur, int64_t cOff,
                                          int64_t cTileCur);
-    __aicore__ inline void PeepWriteOut(int64_t cOff, int64_t cTileCur, bool issueTailSet);  // peep: acc Cast -> slice direct write
+    // peep=true: acc Cast -> column-slice direct write
+    __aicore__ inline void PeepWriteOut(int64_t cOff, int64_t cTileCur, bool issueTailSet);
 
     // ---- tile-domain slot map (three-region TBuf
     //      aggregation with slot-stride bTile*cTileAlign; `cs` occupies in-slot
     //      2 only for the peephole instances, shifting f/o/ci/co/cs_grad/h_grad
     //      by one) ----
-    static constexpr int32_t kSlotCsPrev = 0;
-    static constexpr int32_t kSlotI = 1;
-    static constexpr int32_t kSlotCs = 2;                       // USE_PEEPHOLE only
-    static constexpr int32_t kSlotF = USE_PEEPHOLE ? 3 : 2;
-    static constexpr int32_t kSlotO = USE_PEEPHOLE ? 4 : 3;
-    static constexpr int32_t kSlotCi = USE_PEEPHOLE ? 5 : 4;
-    static constexpr int32_t kSlotCo = USE_PEEPHOLE ? 6 : 5;
-    static constexpr int32_t kSlotCsGrad = USE_PEEPHOLE ? 7 : 6;
-    static constexpr int32_t kSlotHGrad = USE_PEEPHOLE ? 8 : 7;
-    static constexpr int32_t kNumInSlots = USE_PEEPHOLE ? 9 : 8;
-    static constexpr int32_t kNumWorkSlots = 5;                 // DoPre/Dcs/DiPre/DciPre/DfPre
-    static constexpr int32_t kNumOutSlots = 5;                  // CsPrevGrad + dicfo di/dc/df/do
-    static constexpr int32_t kOutSlotCsPrevGrad = 0;
-    static constexpr int32_t kOutSlotDicfoBase = 1;             // +g, g = 0..3 (icfo order)
+    static constexpr int32_t SLOT_CS_PREV = 0;
+    static constexpr int32_t SLOT_I = 1;
+    static constexpr int32_t SLOT_CS = 2;                       // USE_PEEPHOLE only
+    static constexpr int32_t SLOT_F = USE_PEEPHOLE ? 3 : 2;
+    static constexpr int32_t SLOT_O = USE_PEEPHOLE ? 4 : 3;
+    static constexpr int32_t SLOT_CI = USE_PEEPHOLE ? 5 : 4;
+    static constexpr int32_t SLOT_CO = USE_PEEPHOLE ? 6 : 5;
+    static constexpr int32_t SLOT_CS_GRAD = USE_PEEPHOLE ? 7 : 6;
+    static constexpr int32_t SLOT_H_GRAD = USE_PEEPHOLE ? 8 : 7;
+    static constexpr int32_t NUM_IN_SLOTS = USE_PEEPHOLE ? 9 : 8;
+    static constexpr int32_t NUM_WORK_SLOTS = 5;                 // DoPre/Dcs/DiPre/DciPre/DfPre
+    static constexpr int32_t NUM_OUT_SLOTS = 5;                  // CsPrevGrad + dicfo di/dc/df/do
+    static constexpr int32_t OUT_SLOT_CS_PREV_GRAD = 0;
+    static constexpr int32_t OUT_SLOT_DICFO_BASE = 1;             // +g, g = 0..3 (icfo order)
+
+    // ---- work-domain slot map (fp32 intermediates, slot stride = slotElems_) ----
+    static constexpr int32_t WORK_SLOT_DO_PRE = 0;
+    static constexpr int32_t WORK_SLOT_DCS = 1;
+    static constexpr int32_t WORK_SLOT_DI_PRE = 2;
+    static constexpr int32_t WORK_SLOT_DCI_PRE = 3;
+    static constexpr int32_t WORK_SLOT_DF_PRE = 4;
 
     // ---- tiling data / pipe ----
-    const LSTMBlockCellGradTilingData* td_ = nullptr;
-    AscendC::TPipe* pipe_ = nullptr;
+    const LSTMBlockCellGradTilingData *td_ = nullptr;
+    AscendC::TPipe *pipe_ = nullptr;
 
     // ---- empty-tensor / idle flags (judged only from the
     //      global shape fields batchSize/cellSize, never from the degenerate
     //      split fields) ----
     bool emptyH_ = false;   // H==0: every output is 0-dim, early return
     bool emptyB_ = false;   // B==0 (H>=1): 3x(H,) zero-fill path
-    bool idle_ = false;     // block_id >= usedCoreNum (defensive)
+    bool idle_ = false;     // blockId >= usedCoreNum (defensive)
 
     // ---- GM bindings ----
-    AscendC::GlobalTensor<T> gmIn_[kMaxInSlots];  // slot-indexed: cs_prev/i/[cs]/f/o/ci/co/cs_grad/h_grad
+    AscendC::GlobalTensor<T> gmIn_[MAX_IN_SLOTS];  // slot-indexed: cs_prev/i/[cs]/f/o/ci/co/cs_grad/h_grad
     AscendC::GlobalTensor<T> gmCsPrevGrad_;
     AscendC::GlobalTensor<T> gmDicfo_;
-    AscendC::GlobalTensor<T> gmPeepOut_[kNumPeepOutputs];   // wci_grad / wcf_grad / wco_grad
+    AscendC::GlobalTensor<T> gmPeepOut_[NUM_PEEP_OUTPUTS];   // wci_grad / wcf_grad / wco_grad
     AscendC::GlobalTensor<T> gmWci_;            // peephole weight vectors (cell,) — peep only
     AscendC::GlobalTensor<T> gmWcf_;
     AscendC::GlobalTensor<T> gmWco_;
@@ -749,7 +802,7 @@ private:
     //      buffering; tile domain aggregated into 3 TBuf regions so
     //      PeepWriteOut can reuse the out front as the 3 staging slices
     //      without extra UB) ----
-    AscendC::TBuf<AscendC::TPosition::VECCALC> inRegion_;    // kNumInSlots x T tile inputs
+    AscendC::TBuf<AscendC::TPosition::VECCALC> inRegion_;    // NUM_IN_SLOTS x T tile inputs
     AscendC::TBuf<AscendC::TPosition::VECCALC> workRegion_;  // 5 x fp32 intermediates
                                                              // (cross-asc_vf_call boundary)
     AscendC::TBuf<AscendC::TPosition::VECCALC> outRegion_;   // CsPrevGrad + 4 dicfo blocks (T)
@@ -760,7 +813,7 @@ private:
     AscendC::TBuf<AscendC::TPosition::VECCALC> accWcf_;      //   (resident across bTile rounds)
     AscendC::TBuf<AscendC::TPosition::VECCALC> accWco_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> zeroSeg_;     // B==0 zero-fill only
-                                                             // (kEmptyZeroSegElems x T)
+                                                             // (EMPTY_ZERO_SEG_ELEMS x T)
 
     // ---- event IDs (fetched via FetchEventID, never hard-coded) ----
     int32_t evMte2V_ = 0;   // MTE2_V: CopyIn done -> VF may read in/vec domain
@@ -773,9 +826,9 @@ private:
     int64_t bStart_ = 0;        // first batch row of this core (0 for peep=true: full batch)
     int64_t rows_ = 0;          // batch rows of this core (B for peep=true: full batch)
     int64_t batchRounds_ = 0;   // CeilDiv(rows_, bTile), computed here (not in TilingData)
-    int64_t cStart_ = 0;        // cell slice start (peep=false: Phase 0 zero-fill slice;
+    int64_t cStart_ = 0;        // cell slice start (peep=false: peephole zero-fill slice;
                                 //   peep=true: this core's output column slice)
-    int64_t sliceLen_ = 0;      // cell slice length (peep=false: may be 0 -> Phase 0 skipped;
+    int64_t sliceLen_ = 0;      // cell slice length (peep=false: may be 0 -> zero-fill skipped;
                                 //   peep=true: >= 1 on every participating core)
 };
 
@@ -790,7 +843,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
     GM_ADDR cs_prev, GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR i, GM_ADDR cs,
     GM_ADDR f, GM_ADDR o, GM_ADDR ci, GM_ADDR co, GM_ADDR cs_grad, GM_ADDR h_grad,
     GM_ADDR cs_prev_grad, GM_ADDR dicfo, GM_ADDR wci_grad, GM_ADDR wcf_grad, GM_ADDR wco_grad,
-    GM_ADDR workspace, const LSTMBlockCellGradTilingData* td, AscendC::TPipe* pipe)
+    GM_ADDR workspace, const LSTMBlockCellGradTilingData *td, AscendC::TPipe *pipe)
 {
     td_ = td;
     pipe_ = pipe;
@@ -802,23 +855,24 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
     // GM bindings (the 8 common (batch,cell) inputs + 5 outputs; slot-indexed
     // with `cs` at in-slot 2 for the peephole instances).
     if (!emptyH_) {
-        gmIn_[kSlotCsPrev].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs_prev));
-        gmIn_[kSlotI].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(i));
+        gmIn_[SLOT_CS_PREV].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs_prev));
+        gmIn_[SLOT_I].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(i));
         if constexpr (USE_PEEPHOLE) {
-            gmIn_[kSlotCs].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs));   // wco_grad multiplies cs
+            gmIn_[SLOT_CS].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs));   // wco_grad multiplies cs
             gmWci_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wci));          // 3 peephole weight vectors
             gmWcf_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wcf));
             gmWco_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wco));
         }
-        gmIn_[kSlotF].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(f));
-        gmIn_[kSlotO].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(o));
-        gmIn_[kSlotCi].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(ci));
-        gmIn_[kSlotCo].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(co));
-        gmIn_[kSlotCsGrad].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs_grad));
-        gmIn_[kSlotHGrad].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(h_grad));
+        gmIn_[SLOT_F].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(f));
+        gmIn_[SLOT_O].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(o));
+        gmIn_[SLOT_CI].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(ci));
+        gmIn_[SLOT_CO].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(co));
+        gmIn_[SLOT_CS_GRAD].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs_grad));
+        gmIn_[SLOT_H_GRAD].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(h_grad));
         gmCsPrevGrad_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(cs_prev_grad));
         gmDicfo_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dicfo));
-        gmPeepOut_[0].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wci_grad));  // use_peephole=false 时首步写精确 0 / peep=true 列切分直接写本核列片
+        // use_peephole=false 时首步写精确 0 / peep=true 列切分直接写本核列片
+        gmPeepOut_[0].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wci_grad));
         gmPeepOut_[1].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wcf_grad));
         gmPeepOut_[2].SetGlobalBuffer(reinterpret_cast<__gm__ T*>(wco_grad));
     }
@@ -838,29 +892,29 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         return;   // Process first step early-returns; no buffer, no partition
     }
 
-    // Event IDs (FetchEventID, never hard-coded; fetched before the
-    // emptyB_ early return because EmptyZeroFill uses evVmte3_).
-    evMte2V_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-    evVmte3_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-    evVmte2_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
-    evMte3v_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V));
+    // Event IDs (fetched via the pipe's FetchEventID, never hard-coded; fetched
+    // before the emptyB_ early return because EmptyZeroFill uses evVmte3_).
+    evMte2V_ = static_cast<int32_t>(pipe_->FetchEventID(AscendC::HardEvent::MTE2_V));
+    evVmte3_ = static_cast<int32_t>(pipe_->FetchEventID(AscendC::HardEvent::V_MTE3));
+    evVmte2_ = static_cast<int32_t>(pipe_->FetchEventID(AscendC::HardEvent::V_MTE2));
+    evMte3v_ = static_cast<int32_t>(pipe_->FetchEventID(AscendC::HardEvent::MTE3_V));
 
     if (emptyB_) {
         // B==0 zero-fill dedicated small TBuf (mutually
-        // exclusive with the Phase 1 tile domain, not part of the tile budget).
-        pipe_->InitBuffer(zeroSeg_, static_cast<uint32_t>(kEmptyZeroSegElems * sizeof(T)));
-        return;   // Process: EmptyZeroFill then return — no Phase 0/1/2
+        // exclusive with the main-compute tile domain, not part of the tile budget).
+        pipe_->InitBuffer(zeroSeg_, static_cast<uint32_t>(EMPTY_ZERO_SEG_ELEMS * sizeof(T)));
+        return;   // Process: EmptyZeroFill then return — no zero-fill, no tile loop
     }
 
-    // Non-empty: the three-region tile domain (in: kNumInSlots x T,
+    // Non-empty: the three-region tile domain (in: NUM_IN_SLOTS x T,
     // work: 5 x fp32, out: 5 x T) + the peephole vector domain (3 vec + 3 acc,
     // USE_PEEPHOLE only; budget = 19 tile + 6 vec slots).
     slotElems_ = td->bTile * td->cTileAlign;
     const int64_t tileBytesT = slotElems_ * static_cast<int64_t>(sizeof(T));
     const int64_t tileBytesF32 = slotElems_ * static_cast<int64_t>(sizeof(float));
-    pipe_->InitBuffer(inRegion_, static_cast<uint32_t>(kNumInSlots) * static_cast<uint32_t>(tileBytesT));
-    pipe_->InitBuffer(workRegion_, static_cast<uint32_t>(kNumWorkSlots) * static_cast<uint32_t>(tileBytesF32));
-    pipe_->InitBuffer(outRegion_, static_cast<uint32_t>(kNumOutSlots) * static_cast<uint32_t>(tileBytesT));
+    pipe_->InitBuffer(inRegion_, static_cast<uint32_t>(NUM_IN_SLOTS) * static_cast<uint32_t>(tileBytesT));
+    pipe_->InitBuffer(workRegion_, static_cast<uint32_t>(NUM_WORK_SLOTS) * static_cast<uint32_t>(tileBytesF32));
+    pipe_->InitBuffer(outRegion_, static_cast<uint32_t>(NUM_OUT_SLOTS) * static_cast<uint32_t>(tileBytesT));
     if constexpr (USE_PEEPHOLE) {
         const uint32_t vecBytes = static_cast<uint32_t>(td->cTileAlign * sizeof(T));
         const uint32_t accBytes = static_cast<uint32_t>(td->cTileAlign * sizeof(float));
@@ -872,11 +926,11 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         pipe_->InitBuffer(accWco_, accBytes);
     }
 
-    // block_id -> this core's partition (big/small core
+    // blockId -> this core's partition (big/small core
     // mapping over the SPLIT AXIS: batch rows for peep=false, cell columns
     // for peep=true).
-    const int64_t block_id = static_cast<int64_t>(GetBlockIdx());
-    if (block_id >= static_cast<int64_t>(td->usedCoreNum)) {
+    const int64_t blockId = static_cast<int64_t>(GetBlockIdx());
+    if (blockId >= static_cast<int64_t>(td->usedCoreNum)) {
         idle_ = true;   // out-of-range core: defensive early exit (idle core)
         return;
     }
@@ -890,29 +944,29 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         bStart_ = 0;
     } else {
         // Batch-split instances: this core's batch range [bStart_, bStart_+rows_).
-        if (block_id < static_cast<int64_t>(td->bigCoreCnt)) {
+        if (blockId < static_cast<int64_t>(td->bigCoreCnt)) {
             rows_ = td->bigCoreCols;
-            bStart_ = block_id * td->bigCoreCols;
+            bStart_ = blockId * td->bigCoreCols;
         } else {
             rows_ = td->smallCoreCols;
-            bStart_ = static_cast<int64_t>(td->bigCoreCnt) * td->bigCoreCols
-                    + (block_id - static_cast<int64_t>(td->bigCoreCnt)) * td->smallCoreCols;
+            bStart_ = static_cast<int64_t>(td->bigCoreCnt) * td->bigCoreCols +
+                    (blockId - static_cast<int64_t>(td->bigCoreCnt)) * td->smallCoreCols;
         }
     }
     batchRounds_ = (rows_ + td->bTile - 1) / td->bTile;   // batch rounds, computed here
 
     // Cell slice derivation (big/small balanced over the split axis; slice
     // boundaries have no alignment constraint; peep=false: sliceLen_==0 ->
-    // Phase 0 skipped entirely, blockLen must never be 0; peep=true: this
+    // zero-fill skipped entirely, blockLen must never be 0; peep=true: this
     // core's output column slice, read back from the host's column split).
     if constexpr (USE_PEEPHOLE) {
-        if (block_id < static_cast<int64_t>(td->bigCoreCnt)) {
+        if (blockId < static_cast<int64_t>(td->bigCoreCnt)) {
             sliceLen_ = td->bigCoreCols;
-            cStart_ = block_id * td->bigCoreCols;
+            cStart_ = blockId * td->bigCoreCols;
         } else {
             sliceLen_ = td->smallCoreCols;
-            cStart_ = static_cast<int64_t>(td->bigCoreCnt) * td->bigCoreCols
-                    + (block_id - static_cast<int64_t>(td->bigCoreCnt)) * td->smallCoreCols;
+            cStart_ = static_cast<int64_t>(td->bigCoreCnt) * td->bigCoreCols +
+                    (blockId - static_cast<int64_t>(td->bigCoreCnt)) * td->smallCoreCols;
         }
     } else {
         const int64_t C = td->cellSize;
@@ -920,19 +974,19 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
         const int64_t sliceSmall = C / K;
         const int64_t sliceBigCnt = C % K;
         const int64_t sliceBig = sliceSmall + ((sliceBigCnt > 0) ? 1 : 0);
-        if (block_id < sliceBigCnt) {
+        if (blockId < sliceBigCnt) {
             sliceLen_ = sliceBig;
-            cStart_ = block_id * sliceBig;
+            cStart_ = blockId * sliceBig;
         } else {
             sliceLen_ = sliceSmall;
-            cStart_ = sliceBigCnt * sliceBig + (block_id - sliceBigCnt) * sliceSmall;
+            cStart_ = sliceBigCnt * sliceBig + (blockId - sliceBigCnt) * sliceSmall;
         }
     }
 }
 
 // -----------------------------------------------------------------------------
-// Process — empty-tensor short-circuit -> [Phase 0 (peep=false)] -> Phase 1
-// double tile loop -> [PeepWriteOut column-slice direct write (peep=true)]
+// Process — empty-tensor short-circuit -> [peephole-output zero-fill
+// (peep=false)] -> main double tile loop -> [PeepWriteOut column-slice direct write (peep=true)]
 // (sync positions marked (V0)-(V3), (1)-(10), (P1') — strict Set->Wait 1:1
 // over the (j, r) flattened global round sequence; no cross-core barrier:
 // each peep core owns its column slice end-to-end)
@@ -940,7 +994,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Init(
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
 {
-    // Step 0: empty-tensor short-circuit (all keys, before
+    // Empty-tensor short-circuit (all keys, before
     // any copy or compute; single core guaranteed by host usedCoreNum=1).
     if (emptyH_) {
         return;   // H==0: every output is 0-dim — no compute, no GM write
@@ -949,7 +1003,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
         // B==0: (0,H)/(0,4H) outputs are 0-element (nothing to write) +
         // 3x(H,) zero fill (empty sum = zero vector; same implementation
         // path as the peep=false "exact all-zero" contract). Short-circuit
-        // precedes Phase 1 — no compute rounds, no slice write.
+        // precedes the main compute — no compute rounds, no slice write.
         EmptyZeroFill();
         return;
     }
@@ -957,14 +1011,14 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
         return;
     }
 
-    // Phase 0 (USE_PEEPHOLE=false only): zero this core's cell slice of the
+    // Peephole-output zero-fill (USE_PEEPHOLE=false only): zero this core's cell slice of the
     // three peephole gradient outputs with exact +0.0. The peep=true
     // instances compute these outputs instead (VF6 + PeepWriteOut).
     if constexpr (!USE_PEEPHOLE) {
         Phase0ZeroFill();
     }
 
-    // Phase 1: main compute — for cTile (outer) -> for bTile (inner).
+    // Main compute — for cTile (outer) -> for bTile (inner).
     // peep=false: cTile rounds tile the GLOBAL cell axis [0, C) (host
     // cTileNum/cTileLast); peep=true: cTile rounds tile THIS CORE'S column
     // slice [cStart_, cStart_+sliceLen_) with the tail localized.
@@ -1039,9 +1093,9 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
             SetFlag<AscendC::HardEvent::MTE2_V>(evMte2V_);
             // (3) out-domain WAR: rounds after the global first pair the
             //     previous round's (9); round (j==0, r==0) pairs this core's
-            //     Phase 0 tail Set (only when Phase 0 ran, i.e. sliceLen_ > 0;
+            //     zero-fill tail Set (only when the zero-fill ran, i.e. sliceLen_ > 0;
             //     otherwise the outDicfoDo slot is first-written by this
-            //     round's VF — no Wait). The peep instances have no Phase 0;
+            //     round's VF — no Wait). The peep instances have no zero-fill;
             //     their (j>0, r==0) case is covered by (V2) instead.
             if constexpr (!USE_PEEPHOLE) {
                 if (j > 0 || r > 0) {
@@ -1098,7 +1152,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Process()
 }
 
 // -----------------------------------------------------------------------------
-// CopyInRound — GM -> UB, kNumInSlots isomorphic 2D tiles via DataCopyPad (MTE2)
+// CopyInRound — GM -> UB, NUM_IN_SLOTS isomorphic 2D tiles via DataCopyPad (MTE2)
 // (parameter derivation: blockCount = valid rows, blockLen = valid columns in
 // bytes, GM srcStride = row gap in bytes, UB dstStride = row gap in datablocks
 // so that the UB row pitch = cTileAlign elements; isPad=false — padded region
@@ -1110,9 +1164,9 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInRound(
 {
     const int64_t dtBytes = static_cast<int64_t>(sizeof(T));
     const int64_t blkBytes = cTileCur * dtBytes;                       // valid row bytes
-    const int64_t blkAligned = (blkBytes + kBlockBytes - 1) / kBlockBytes * kBlockBytes;
-    const int64_t ubRowGapBlk = (static_cast<int64_t>(td_->cTileAlign) * dtBytes - blkAligned)
-                              / kBlockBytes;                           // UB gap (datablock units)
+    const int64_t blkAligned = (blkBytes + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES;
+    const int64_t ubRowGapBlk = (static_cast<int64_t>(td_->cTileAlign) * dtBytes - blkAligned) /
+                              BLOCK_BYTES;                           // UB gap (datablock units)
 
     AscendC::DataCopyExtParams copyParams;
     copyParams.blockCount = static_cast<uint16_t>(bTileCur);           // valid rows (batch tail)
@@ -1125,7 +1179,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInRound(
 
     const int64_t gmElemOff = bStartCur * td_->cellSize + cOff;
     auto inBase = inRegion_.template Get<T>();
-    for (int32_t k = 0; k < kNumInSlots; ++k) {
+    for (int32_t k = 0; k < NUM_IN_SLOTS; ++k) {
         AscendC::DataCopyPad(inBase[static_cast<int64_t>(k) * slotElems_], gmIn_[k][gmElemOff],
                              copyParams, padParams);
     }
@@ -1164,40 +1218,40 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyInVecRound(
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::ComputeRound(int64_t bTileCur)
 {
-    __ubuf__ T* inBase = reinterpret_cast<__ubuf__ T*>(inRegion_.template Get<T>().GetPhyAddr());
-    __ubuf__ float* workBase = reinterpret_cast<__ubuf__ float*>(workRegion_.template Get<float>().GetPhyAddr());
-    __ubuf__ T* outBase = reinterpret_cast<__ubuf__ T*>(outRegion_.template Get<T>().GetPhyAddr());
+    __ubuf__ T *inBase = reinterpret_cast<__ubuf__ T*>(inRegion_.template Get<T>().GetPhyAddr());
+    __ubuf__ float *workBase = reinterpret_cast<__ubuf__ float*>(workRegion_.template Get<float>().GetPhyAddr());
+    __ubuf__ T *outBase = reinterpret_cast<__ubuf__ T*>(outRegion_.template Get<T>().GetPhyAddr());
     const int32_t slot = static_cast<int32_t>(slotElems_);
-    __ubuf__ T* inCsPrev = inBase + kSlotCsPrev * slot;
-    __ubuf__ T* inI = inBase + kSlotI * slot;
-    __ubuf__ T* inF = inBase + kSlotF * slot;
-    __ubuf__ T* inO = inBase + kSlotO * slot;
-    __ubuf__ T* inCi = inBase + kSlotCi * slot;
-    __ubuf__ T* inCo = inBase + kSlotCo * slot;
-    __ubuf__ T* inCsGrad = inBase + kSlotCsGrad * slot;
-    __ubuf__ T* inHGrad = inBase + kSlotHGrad * slot;
-    __ubuf__ float* workDoPre = workBase;
-    __ubuf__ float* workDcs = workBase + slot;
-    __ubuf__ float* workDiPre = workBase + 2 * slot;
-    __ubuf__ float* workDciPre = workBase + 3 * slot;
-    __ubuf__ float* workDfPre = workBase + 4 * slot;
-    __ubuf__ T* outCsPrevGrad = outBase + kOutSlotCsPrevGrad * slot;
-    __ubuf__ T* outDicfoDi = outBase + (kOutSlotDicfoBase + 0) * slot;
-    __ubuf__ T* outDicfoDci = outBase + (kOutSlotDicfoBase + 1) * slot;
-    __ubuf__ T* outDicfoDf = outBase + (kOutSlotDicfoBase + 2) * slot;
-    __ubuf__ T* outDicfoDo = outBase + (kOutSlotDicfoBase + 3) * slot;
+    __ubuf__ T *inCsPrev = inBase + SLOT_CS_PREV * slot;
+    __ubuf__ T *inI = inBase + SLOT_I * slot;
+    __ubuf__ T *inF = inBase + SLOT_F * slot;
+    __ubuf__ T *inO = inBase + SLOT_O * slot;
+    __ubuf__ T *inCi = inBase + SLOT_CI * slot;
+    __ubuf__ T *inCo = inBase + SLOT_CO * slot;
+    __ubuf__ T *inCsGrad = inBase + SLOT_CS_GRAD * slot;
+    __ubuf__ T *inHGrad = inBase + SLOT_H_GRAD * slot;
+    __ubuf__ float *workDoPre = workBase + WORK_SLOT_DO_PRE * slot;
+    __ubuf__ float *workDcs = workBase + WORK_SLOT_DCS * slot;
+    __ubuf__ float *workDiPre = workBase + WORK_SLOT_DI_PRE * slot;
+    __ubuf__ float *workDciPre = workBase + WORK_SLOT_DCI_PRE * slot;
+    __ubuf__ float *workDfPre = workBase + WORK_SLOT_DF_PRE * slot;
+    __ubuf__ T *outCsPrevGrad = outBase + OUT_SLOT_CS_PREV_GRAD * slot;
+    __ubuf__ T *outDicfoDi = outBase + (OUT_SLOT_DICFO_BASE + 0) * slot;
+    __ubuf__ T *outDicfoDci = outBase + (OUT_SLOT_DICFO_BASE + 1) * slot;
+    __ubuf__ T *outDicfoDf = outBase + (OUT_SLOT_DICFO_BASE + 2) * slot;
+    __ubuf__ T *outDicfoDo = outBase + (OUT_SLOT_DICFO_BASE + 3) * slot;
 
     // Peephole wiring: the row-reuse vectors
     // vecWci/vecWcf/vecWco, the 9th tile input cs and the 3 fp32 accumulators.
-    __ubuf__ T* inCs = nullptr;
-    __ubuf__ T* wciVec = nullptr;
-    __ubuf__ T* wcfVec = nullptr;
-    __ubuf__ T* wcoVec = nullptr;
-    __ubuf__ float* accWci = nullptr;
-    __ubuf__ float* accWcf = nullptr;
-    __ubuf__ float* accWco = nullptr;
+    __ubuf__ T *inCs = nullptr;
+    __ubuf__ T *wciVec = nullptr;
+    __ubuf__ T *wcfVec = nullptr;
+    __ubuf__ T *wcoVec = nullptr;
+    __ubuf__ float *accWci = nullptr;
+    __ubuf__ float *accWcf = nullptr;
+    __ubuf__ float *accWco = nullptr;
     if constexpr (USE_PEEPHOLE) {
-        inCs = inBase + kSlotCs * slot;
+        inCs = inBase + SLOT_CS * slot;
         wciVec = reinterpret_cast<__ubuf__ T*>(vecWci_.template Get<T>().GetPhyAddr());
         wcfVec = reinterpret_cast<__ubuf__ T*>(vecWcf_.template Get<T>().GetPhyAddr());
         wcoVec = reinterpret_cast<__ubuf__ T*>(vecWco_.template Get<T>().GetPhyAddr());
@@ -1244,9 +1298,9 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyOutRound(
 {
     const int64_t dtBytes = static_cast<int64_t>(sizeof(T));
     const int64_t blkBytes = cTileCur * dtBytes;
-    const int64_t blkAligned = (blkBytes + kBlockBytes - 1) / kBlockBytes * kBlockBytes;
-    const int64_t ubRowGapBlk = (static_cast<int64_t>(td_->cTileAlign) * dtBytes - blkAligned)
-                              / kBlockBytes;
+    const int64_t blkAligned = (blkBytes + BLOCK_BYTES - 1) / BLOCK_BYTES * BLOCK_BYTES;
+    const int64_t ubRowGapBlk = (static_cast<int64_t>(td_->cTileAlign) * dtBytes - blkAligned) /
+                              BLOCK_BYTES;
     auto outBase = outRegion_.template Get<T>();
 
     // (c) cs_prev_grad tile: UB out slot 0 -> GM (row pitch C)
@@ -1257,16 +1311,16 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::CopyOutRound(
     ext.dstStride = (td_->cellSize - cTileCur) * dtBytes;              // GM row gap (bytes)
     ext.rsv = 0;
     AscendC::DataCopyPad(gmCsPrevGrad_[bStartCur * td_->cellSize + cOff],
-                         outBase[kOutSlotCsPrevGrad * slotElems_], ext);
+                         outBase[OUT_SLOT_CS_PREV_GRAD * slotElems_], ext);
 
     // (d) dicfo column blocks g = 0..3 (di|dc|df|do): same block geometry,
     //     GM row pitch 4C, column-block base offset g*C within each row.
     AscendC::DataCopyExtParams dExt = ext;
     dExt.dstStride = (td_->dicfoWidth - cTileCur) * dtBytes;           // GM row gap (row pitch 4C)
-    for (int32_t g = 0; g < kNumDicfoBlocks; ++g) {
+    for (int32_t g = 0; g < NUM_DICFO_BLOCKS; ++g) {
         AscendC::DataCopyPad(
             gmDicfo_[bStartCur * td_->dicfoWidth + static_cast<int64_t>(g) * td_->cellSize + cOff],
-            outBase[(kOutSlotDicfoBase + g) * slotElems_], dExt);
+            outBase[(OUT_SLOT_DICFO_BASE + g) * slotElems_], dExt);
     }
 }
 
@@ -1288,14 +1342,14 @@ template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::PeepWriteOut(
     int64_t cOff, int64_t cTileCur, bool issueTailSet)
 {
-    __ubuf__ float* accWci = reinterpret_cast<__ubuf__ float*>(accWci_.template Get<float>().GetPhyAddr());
-    __ubuf__ float* accWcf = reinterpret_cast<__ubuf__ float*>(accWcf_.template Get<float>().GetPhyAddr());
-    __ubuf__ float* accWco = reinterpret_cast<__ubuf__ float*>(accWco_.template Get<float>().GetPhyAddr());
-    __ubuf__ T* outBase = reinterpret_cast<__ubuf__ T*>(outRegion_.template Get<T>().GetPhyAddr());
+    __ubuf__ float *accWci = reinterpret_cast<__ubuf__ float*>(accWci_.template Get<float>().GetPhyAddr());
+    __ubuf__ float *accWcf = reinterpret_cast<__ubuf__ float*>(accWcf_.template Get<float>().GetPhyAddr());
+    __ubuf__ float *accWco = reinterpret_cast<__ubuf__ float*>(accWco_.template Get<float>().GetPhyAddr());
+    __ubuf__ T *outBase = reinterpret_cast<__ubuf__ T*>(outRegion_.template Get<T>().GetPhyAddr());
     const int32_t slot = static_cast<int32_t>(slotElems_);
-    __ubuf__ T* stageWci = outBase + kOutSlotCsPrevGrad * slot;          // out slot 0
-    __ubuf__ T* stageWcf = outBase + (kOutSlotDicfoBase + 0) * slot;     // out slot 1
-    __ubuf__ T* stageWco = outBase + (kOutSlotDicfoBase + 1) * slot;     // out slot 2
+    __ubuf__ T *stageWci = outBase + OUT_SLOT_CS_PREV_GRAD * slot;          // out slot 0
+    __ubuf__ T *stageWcf = outBase + (OUT_SLOT_DICFO_BASE + 0) * slot;     // out slot 1
+    __ubuf__ T *stageWco = outBase + (OUT_SLOT_DICFO_BASE + 1) * slot;     // out slot 2
 
     // Staging WAR: last CopyOut's MTE3 read of out slots done (pairs this
     // round's last (9) Set) before the Cast overwrites slots 0-2.
@@ -1314,11 +1368,11 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::PeepWriteOut(
     ext.rsv = 0;
     auto outT = outRegion_.template Get<T>();
     AscendC::DataCopyPad(gmPeepOut_[0][cOff],
-                         outT[static_cast<int64_t>(kOutSlotCsPrevGrad) * slotElems_], ext);
+                         outT[static_cast<int64_t>(OUT_SLOT_CS_PREV_GRAD) * slotElems_], ext);
     AscendC::DataCopyPad(gmPeepOut_[1][cOff],
-                         outT[static_cast<int64_t>(kOutSlotDicfoBase) * slotElems_], ext);
+                         outT[static_cast<int64_t>(OUT_SLOT_DICFO_BASE) * slotElems_], ext);
     AscendC::DataCopyPad(gmPeepOut_[2][cOff],
-                         outT[static_cast<int64_t>(kOutSlotDicfoBase + 1) * slotElems_], ext);
+                         outT[static_cast<int64_t>(OUT_SLOT_DICFO_BASE + 1) * slotElems_], ext);
     // out front (and, via MTE3 stream order, the acc domain) WAR for the next
     // cTile round's (V2)/(V3); no consumer on the last round -> no Set.
     if (issueTailSet) {
@@ -1331,7 +1385,7 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::PeepWriteOut(
 // zero this core's cell
 // slice [cStart_, cStart_+sliceLen_) of wci/wcf/wco_grad with +0.0, reusing
 // the outDicfoDo slot (out slot 4) as the zeroOut buffer (mutually exclusive
-// in time with Phase 1's use of that slot). Empty slice -> skipped entirely
+// in time with the main compute's use of that slot). Empty slice -> skipped entirely
 // (blockLen must never be 0). The tail Set<MTE3_V> is consumed by round (0,0)'s (3).
 // -----------------------------------------------------------------------------
 template <typename T, bool USE_PEEPHOLE>
@@ -1342,8 +1396,8 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Phase0ZeroFill(
     }
     const int64_t chunkW = td_->bTile * td_->cTileAlign;   // slot width in elements
     auto outBase = outRegion_.template Get<T>();
-    __ubuf__ T* zeroOut = reinterpret_cast<__ubuf__ T*>(outBase.GetPhyAddr())
-                        + (kOutSlotDicfoBase + 3) * static_cast<int32_t>(slotElems_);
+    __ubuf__ T *zeroOut = reinterpret_cast<__ubuf__ T*>(outBase.GetPhyAddr()) +
+                        (OUT_SLOT_DICFO_BASE + 3) * static_cast<int32_t>(slotElems_);
     const int64_t dtBytes = static_cast<int64_t>(sizeof(T));
 
     for (int64_t off = 0; off < sliceLen_; off += chunkW) {
@@ -1365,12 +1419,12 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Phase0ZeroFill(
         ext.srcStride = 0;
         ext.dstStride = 0;
         ext.rsv = 0;
-        for (int32_t t = 0; t < kNumPeepOutputs; ++t) {
+        for (int32_t t = 0; t < NUM_PEEP_OUTPUTS; ++t) {
             AscendC::DataCopyPad(gmPeepOut_[t][cStart_ + off],
-                                 outBase[(kOutSlotDicfoBase + 3) * slotElems_], ext);
+                                 outBase[(OUT_SLOT_DICFO_BASE + 3) * slotElems_], ext);
         }
         // MTE3 finished reading the zeroOut slot (consumed by the next chunk's
-        // Wait or by Phase 1 round (0,0)'s (3) — this core's Phase 0 being
+        // Wait or by the main compute's round (0,0)'s (3) — this core's zero-fill being
         // non-empty is exactly the condition for that Wait to execute).
         SetFlag<AscendC::HardEvent::MTE3_V>(evMte3v_);
     }
@@ -1387,15 +1441,15 @@ __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::Phase0ZeroFill(
 template <typename T, bool USE_PEEPHOLE>
 __aicore__ inline void LSTMBlockCellGradKernel<T, USE_PEEPHOLE>::EmptyZeroFill()
 {
-    __ubuf__ T* zeroSeg = reinterpret_cast<__ubuf__ T*>(zeroSeg_.template Get<T>().GetPhyAddr());
+    __ubuf__ T *zeroSeg = reinterpret_cast<__ubuf__ T*>(zeroSeg_.template Get<T>().GetPhyAddr());
     const int64_t dtBytes = static_cast<int64_t>(sizeof(T));
 
-    for (int32_t t = 0; t < kNumPeepOutputs; ++t) {   // wci_grad / wcf_grad / wco_grad
-        for (int64_t cOff = 0; cOff < td_->cellSize; cOff += kEmptyZeroSegElems) {
+    for (int32_t t = 0; t < NUM_PEEP_OUTPUTS; ++t) {   // wci_grad / wcf_grad / wco_grad
+        for (int64_t cOff = 0; cOff < td_->cellSize; cOff += EMPTY_ZERO_SEG_ELEMS) {
             const int64_t left = td_->cellSize - cOff;
-            const int64_t segLen = (static_cast<int64_t>(kEmptyZeroSegElems) < left)
-                                      ? static_cast<int64_t>(kEmptyZeroSegElems)
-                                      : left;          // tail segment valid width
+            const int64_t segLen = (static_cast<int64_t>(EMPTY_ZERO_SEG_ELEMS) < left) ?
+                                      static_cast<int64_t>(EMPTY_ZERO_SEG_ELEMS) :
+                                      left;          // tail segment valid width
             ZeroFillVf<T>(zeroSeg, static_cast<uint32_t>(segLen));
             SetFlag<AscendC::HardEvent::V_MTE3>(evVmte3_);
             WaitFlag<AscendC::HardEvent::V_MTE3>(evVmte3_);

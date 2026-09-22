@@ -13,11 +13,11 @@
 
 ## 功能说明
 
-LSTMBlockCellGrad计算TensorFlow LSTMBlockCell单元（含窥孔连接）的反向梯度：由当前时间步的cs_grad与h_grad，结合前向门控中间量i/cs/f/o/ci/co，重建上一时刻细胞状态梯度cs_prev_grad、融合门 pre-activation 梯度 dicfo（列块 [di, dc, df, do]，与前向融合权重 w 的 icfo 列序一致）以及三个窥孔权重梯度wci_grad/wcf_grad/wco_grad。语义与TensorFlow tf.raw_ops.LSTMBlockCellGrad完全对齐（16输入/5输出/use_peephole属性逐项一致），通过GE图模式调用，由tf_plugin认领TF前端构图节点。
+LSTMBlockCellGrad计算TensorFlow LSTMBlockCell单元（含窥孔连接）的反向梯度：由当前时间步的cs_grad与h_grad，结合前向门控中间量i/cs/f/o/ci/co，重建上一时刻细胞状态梯度cs_prev_grad、融合门pre-activation梯度dicfo（列块[di, dc, df, do]，与前向融合权重w的icfo列序一致）以及三个窥孔权重梯度wci_grad/wcf_grad/wco_grad。语义与TensorFlow tf.raw_ops.LSTMBlockCellGrad完全对齐（16输入/5输出/use_peephole属性逐项一致），通过GE图模式调用，由tf_plugin认领TF前端构图节点。
 
 use_peephole=false时三个窥孔权重梯度输出精确全0（与TF原生行为一致）。x/h_prev/w/b不进入梯度公式——它们的梯度由调用方通过dicfo在算子外重建（矩阵乘），本算子仅参与shape契约校验。
 
-计算公式（符号约定：$\odot$ 为逐元素乘；$\sum_{b=0}^{B-1}$ 为沿 batch 维（axis 0）求和；$i$ / $f$ / $o$ 为 sigmoid 激活、$ci$ / $co$ 为 tanh 激活；$B$ = batch、$C$ = cell、$N$ = num_inputs）：
+计算公式（符号约定：$\odot$ 为逐元素乘；$\sum_{b=0}^{B-1}$ 为沿batch维（axis 0）求和；$i$ / $f$ / $o$ 为sigmoid激活、$ci$ / $co$ 为tanh激活；$B$ = batch、$C$ = cell、$N$ = num_inputs）：
 
 $$
 dig = 1 - co \odot co, \qquad do_{pre} = h_{grad} \odot co \odot o \odot (1 - o)

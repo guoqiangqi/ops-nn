@@ -1,4 +1,14 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * Shape inference for the LSTMBlockCellGrad operator, registered via
  * IMPL_OP_INFERSHAPE(LSTMBlockCellGrad).
  *
@@ -43,34 +53,37 @@ namespace ops {
 namespace {
 
 // OpDef input order — index-aligned names for error messages.
-constexpr int kNumInputs = 16;
-constexpr int kNumOutputs = 5;
-const char* const kInputNames[kNumInputs] = {
+constexpr int NUM_INPUTS = 16;
+constexpr int NUM_OUTPUTS = 5;
+const char *const INPUT_NAMES[NUM_INPUTS] = {
     "x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco", "b",
     "i", "cs", "f", "o", "ci", "co", "cs_grad", "h_grad"};
 
 // Rank contract: 12 inputs rank=2 (x / cs_prev / h_prev / w / i / cs / f / o /
 // ci / co / cs_grad / h_grad), 4 inputs rank=1 (wci / wcf / wco / b).
-constexpr int kRank2Inputs[] = {0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15};
-constexpr int kRank1Inputs[] = {4, 5, 6, 7};
+constexpr int RANK2_INPUTS[] = {0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15};
+constexpr int RANK1_INPUTS[] = {4, 5, 6, 7};
 
 // Batch-bearing (B, ·) inputs besides x: cs_prev / h_prev / i / cs / f / o /
 // ci / co / cs_grad / h_grad.
-constexpr int kBatchInputs[] = {1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
+constexpr int BATCH_INPUTS[] = {1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
 
 // Cell-bearing (·, C) inputs besides cs_prev.
-constexpr int kCellInputs[] = {2, 8, 9, 10, 11, 12, 13, 14, 15};
+constexpr int CELL_INPUTS[] = {2, 8, 9, 10, 11, 12, 13, 14, 15};
 
 // (·, C) peephole weight vectors: wci / wcf / wco (shape[0] == C).
-constexpr int kPeepholeInputs[] = {4, 5, 6};
+constexpr int PEEPHOLE_INPUTS[] = {4, 5, 6};
 
 // Unknown dim (symbolic -1, skipped in consistency checks, passed through).
-constexpr int64_t kUnknownDim = -1;
+constexpr int64_t UNKNOWN_DIM = -1;
+
+// icfo 列块数 (i/c/f/o 四列块; 与 kernel 侧 NUM_DICFO_BLOCKS 同源).
+constexpr int64_t DICFO_COL_BLOCKS = 4;
 
 // True when the dim participates in a consistency check (known, non-symbolic).
 inline bool IsKnownDim(int64_t dim)
 {
-    return dim != kUnknownDim;
+    return dim != UNKNOWN_DIM;
 }
 
 } // namespace
@@ -82,52 +95,52 @@ inline bool IsKnownDim(int64_t dim)
  * invalid input path → GRAPH_FAILED rejection + ERROR log (shape_mismatch /
  * null_input).
  */
-static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext *context)
 {
-    // ---- 1. null input shapes → null_input --------------------------------
-    const gert::Shape* in[kNumInputs] = {nullptr};
-    for (int idx = 0; idx < kNumInputs; ++idx) {
+    // ---- null input shapes → null_input --------------------------------
+    const gert::Shape *in[NUM_INPUTS] = {nullptr};
+    for (int idx = 0; idx < NUM_INPUTS; ++idx) {
         in[idx] = context->GetInputShape(idx);
         if (in[idx] == nullptr) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] null_input: input '%s' (index %d) "
                 "has no shape on the InferShape context\n",
-                kInputNames[idx], idx);
+                INPUT_NAMES[idx], idx);
             return GRAPH_FAILED;
         }
     }
 
-    // ---- 2. dim value sanity: >= 0 or symbolic -1 --------------------------
-    for (int idx = 0; idx < kNumInputs; ++idx) {
+    // ---- dim value sanity: >= 0 or symbolic -1 --------------------------
+    for (int idx = 0; idx < NUM_INPUTS; ++idx) {
         const size_t dimNum = in[idx]->GetDimNum();
         for (size_t d = 0; d < dimNum; ++d) {
             const int64_t dim = in[idx]->GetDim(d);
-            if (dim < 0 && dim != kUnknownDim) {
+            if (dim < 0 && dim != UNKNOWN_DIM) {
                 std::fprintf(stderr,
                     "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: input '%s' (index %d) "
                     "dim[%zu] = %lld is neither >= 0 nor the unknown dim -1\n",
-                    kInputNames[idx], idx, d, static_cast<long long>(dim));
+                    INPUT_NAMES[idx], idx, d, static_cast<long long>(dim));
                 return GRAPH_FAILED;
             }
         }
     }
 
-    // ---- 3. rank contract: 12 rank-2 + 4 rank-1 ----------------------------
-    for (int idx : kRank2Inputs) {
+    // ---- rank contract: 12 rank-2 + 4 rank-1 ----------------------------
+    for (int idx : RANK2_INPUTS) {
         if (in[idx]->GetDimNum() != 2) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: input '%s' (index %d) "
                 "must be rank 2, got rank %zu\n",
-                kInputNames[idx], idx, in[idx]->GetDimNum());
+                INPUT_NAMES[idx], idx, in[idx]->GetDimNum());
             return GRAPH_FAILED;
         }
     }
-    for (int idx : kRank1Inputs) {
+    for (int idx : RANK1_INPUTS) {
         if (in[idx]->GetDimNum() != 1) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: input '%s' (index %d) "
                 "must be rank 1, got rank %zu\n",
-                kInputNames[idx], idx, in[idx]->GetDimNum());
+                INPUT_NAMES[idx], idx, in[idx]->GetDimNum());
             return GRAPH_FAILED;
         }
     }
@@ -137,44 +150,44 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
     const int64_t numInputsDim = in[0]->GetDim(1);
     const int64_t cellDim = in[1]->GetDim(1);
 
-    // ---- 4. batch dim consistency (B) --------------------------------------
-    for (int idx : kBatchInputs) {
+    // ---- batch dim consistency (B) --------------------------------------
+    for (int idx : BATCH_INPUTS) {
         const int64_t other = in[idx]->GetDim(0);
         if (IsKnownDim(batchDim) && IsKnownDim(other) && batchDim != other) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: batch dim mismatch — "
                 "x.shape[0] = %lld but '%s' (index %d).shape[0] = %lld\n",
-                static_cast<long long>(batchDim), kInputNames[idx], idx,
+                static_cast<long long>(batchDim), INPUT_NAMES[idx], idx,
                 static_cast<long long>(other));
             return GRAPH_FAILED;
         }
     }
 
-    // ---- 5. cell dim consistency (C, incl. wci/wcf/wco lengths) ------------
-    for (int idx : kCellInputs) {
+    // ---- cell dim consistency (C, incl. wci/wcf/wco lengths) ------------
+    for (int idx : CELL_INPUTS) {
         const int64_t other = in[idx]->GetDim(1);
         if (IsKnownDim(cellDim) && IsKnownDim(other) && cellDim != other) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: cell dim mismatch — "
                 "cs_prev.shape[1] = %lld but '%s' (index %d).shape[1] = %lld\n",
-                static_cast<long long>(cellDim), kInputNames[idx], idx,
+                static_cast<long long>(cellDim), INPUT_NAMES[idx], idx,
                 static_cast<long long>(other));
             return GRAPH_FAILED;
         }
     }
-    for (int idx : kPeepholeInputs) {
+    for (int idx : PEEPHOLE_INPUTS) {
         const int64_t other = in[idx]->GetDim(0);
         if (IsKnownDim(cellDim) && IsKnownDim(other) && cellDim != other) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: peephole weight length != cell — "
                 "cs_prev.shape[1] = %lld but '%s' (index %d).shape[0] = %lld\n",
-                static_cast<long long>(cellDim), kInputNames[idx], idx,
+                static_cast<long long>(cellDim), INPUT_NAMES[idx], idx,
                 static_cast<long long>(other));
             return GRAPH_FAILED;
         }
     }
 
-    // ---- 6. w.shape == (N + C, 4C) (icfo column block) ---------------------
+    // ---- w.shape == (N + C, 4C) (icfo column block) ---------------------
     const int64_t wRows = in[3]->GetDim(0);
     const int64_t wCols = in[3]->GetDim(1);
     if (IsKnownDim(numInputsDim) && IsKnownDim(cellDim) && IsKnownDim(wRows)) {
@@ -196,14 +209,14 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
         }
     }
     if (IsKnownDim(cellDim) && IsKnownDim(wCols)) {
-        if (cellDim > INT64_MAX / 4) {
+        if (cellDim > INT64_MAX / DICFO_COL_BLOCKS) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: 4 * cs_prev.shape[1] "
                 "(%lld) exceeds int64 range\n",
                 static_cast<long long>(cellDim));
             return GRAPH_FAILED;
         }
-        const int64_t expectedCols = 4 * cellDim;
+        const int64_t expectedCols = DICFO_COL_BLOCKS * cellDim;
         if (wCols != expectedCols) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: w.shape[1] = %lld, "
@@ -213,7 +226,7 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
         }
     }
 
-    // ---- 7. b.shape[0] == w.shape[1] == 4C ----------------------------------
+    // ---- b.shape[0] == w.shape[1] == 4C ----------------------------------
     const int64_t bLen = in[7]->GetDim(0);
     if (IsKnownDim(wCols) && IsKnownDim(bLen) && bLen != wCols) {
         std::fprintf(stderr,
@@ -222,14 +235,14 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
             static_cast<long long>(bLen), static_cast<long long>(wCols));
         return GRAPH_FAILED;
     } else if (!IsKnownDim(wCols) && IsKnownDim(cellDim) && IsKnownDim(bLen)) {
-        if (cellDim > INT64_MAX / 4) {
+        if (cellDim > INT64_MAX / DICFO_COL_BLOCKS) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: 4 * cs_prev.shape[1] "
                 "(%lld) exceeds int64 range\n",
                 static_cast<long long>(cellDim));
             return GRAPH_FAILED;
         }
-        const int64_t expectedLen = 4 * cellDim;
+        const int64_t expectedLen = DICFO_COL_BLOCKS * cellDim;
         if (bLen != expectedLen) {
             std::fprintf(stderr,
                 "[ERROR][LSTMBlockCellGrad][InferShape] shape_mismatch: b.shape[0] = %lld, "
@@ -239,13 +252,13 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
         }
     }
 
-    // ---- 8. mirror-derivation results (valid input path) --------------------
+    // ---- mirror-derivation results (valid input path) --------------------
     // 0-dim (empty tensors B==0 / C==0) and -1 (unknown) dims are passed
     // through unchanged — no round-up / alignment rewrite.
     // Output shape pointers are null-checked symmetrically with the input
     // side — a null would mean GE failed to pre-allocate the output shape,
     // i.e. an infrastructure fault.
-    gert::Shape* csPrevGrad = context->GetOutputShape(0);
+    gert::Shape *csPrevGrad = context->GetOutputShape(0);
     if (csPrevGrad == nullptr) {
         std::fprintf(stderr,
                      "[ERROR][LSTMBlockCellGrad][InferShape] null_output_shape: output 0 (cs_prev_grad)\n");
@@ -255,7 +268,7 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
     csPrevGrad->AppendDim(in[1]->GetDim(0));   // batch (0 / -1 passed through)
     csPrevGrad->AppendDim(in[1]->GetDim(1));   // cell
 
-    gert::Shape* dicfo = context->GetOutputShape(1);
+    gert::Shape *dicfo = context->GetOutputShape(1);
     if (dicfo == nullptr) {
         std::fprintf(stderr,
                      "[ERROR][LSTMBlockCellGrad][InferShape] null_output_shape: output 1 (dicfo)\n");
@@ -266,8 +279,8 @@ static ge::graphStatus InferShapeForLSTMBlockCellGrad(gert::InferShapeContext* c
     dicfo->AppendDim(in[3]->GetDim(1));        // 4*cell (w last dim, icfo)
 
     const int peepholeIdx[] = {4, 5, 6};       // wci / wcf / wco → outputs 2/3/4
-    for (int outIdx = 2; outIdx < kNumOutputs; ++outIdx) {
-        gert::Shape* peepGrad = context->GetOutputShape(outIdx);
+    for (int outIdx = 2; outIdx < NUM_OUTPUTS; ++outIdx) {
+        gert::Shape *peepGrad = context->GetOutputShape(outIdx);
         if (peepGrad == nullptr) {
             std::fprintf(stderr,
                          "[ERROR][LSTMBlockCellGrad][InferShape] null_output_shape: output %d (peephole grad)\n",

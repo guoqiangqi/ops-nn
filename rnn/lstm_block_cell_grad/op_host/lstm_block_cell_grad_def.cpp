@@ -1,4 +1,14 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * Operator definition for LSTMBlockCellGrad (verbatim TF OpDef name).
  * Registers the operator's metadata (inputs, outputs, attr, supported
  * dtypes/formats, AICore configuration) with the CANN operator definition
@@ -26,7 +36,7 @@ namespace ops {
  */
 class LSTMBlockCellGrad : public OpDef {
 public:
-    explicit LSTMBlockCellGrad(const char* name) : OpDef(name)
+    explicit LSTMBlockCellGrad(const char *name) : OpDef(name)
     {
         // --- Input declarations: 16 inputs, all REQUIRED ---
         this->Input("x")
@@ -150,7 +160,8 @@ public:
             .DynamicShapeSupportFlag(true)              // batch dim variable (incl. B==0 empty tensors)
             .NeedCheckSupportFlag(false)                // GEIR execution framework self-checks dtype/format/arch
             .PrecisionReduceFlag(false)                 // output dtype contract bound to input dtype, no auto reduce
-            .ExtendCfgInfo("opFile.value", "lstm_block_cell_grad") // kernel entry file (matches CMakeLists KERNEL_SRC arch35/lstm_block_cell_grad.cpp)
+            // kernel entry file (matches CMakeLists KERNEL_SRC arch35/lstm_block_cell_grad.cpp)
+            .ExtendCfgInfo("opFile.value", "lstm_block_cell_grad")
             // opInterface binds the kernel ENTRY FUNCTION name: the default
             // derivation would snake-case the OpType into "lstm_block_cell_grad"
             // and the generated wrapper would then fail to find the PascalCase

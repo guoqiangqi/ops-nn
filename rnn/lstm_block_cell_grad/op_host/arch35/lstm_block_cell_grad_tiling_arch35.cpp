@@ -1,4 +1,14 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * Host-side TilingFunc for the LSTMBlockCellGrad operator on ascend950
  * (arch35): tilingKey = (use_peephole << 2) | dtypeIdx ∈ {0, 1, 4, 5}.
  *
@@ -27,6 +37,7 @@
 #include "../../op_kernel/arch35/lstm_block_cell_grad_struct.h"
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "lstm_block_cell_grad_tiling_arch35.h"
@@ -36,38 +47,43 @@
 
 namespace optiling {
 
+using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
+using Ops::Base::FloorAlign;
+
 namespace {
 // ---------------------------------------------------------------------------
 // Constants (OpDef input order, LSTMBlockCellGrad_def.cpp)
 // Input order (0 起): 0=x 1=cs_prev 2=h_prev 3=w 4=wci 5=wcf 6=wco 7=b
 //                     8=i 9=cs 10=f 11=o 12=ci 13=co 14=cs_grad 15=h_grad
 // ---------------------------------------------------------------------------
-constexpr int64_t kNumInputs = 16;
+constexpr int64_t NUM_INPUTS = 16;
 
 // Fixed rank contract: 12 rank-2 tensor inputs + 4 rank-1 vector inputs
 // (rank violation → shape_mismatch).
-constexpr int64_t kExpectedRank[kNumInputs] = {
+constexpr int64_t EXPECTED_RANK[NUM_INPUTS] = {
     2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2};
 
 // (batch,cell) tensor inputs whose shape must equal (B, C) — icfo layout
 // contract: cs_prev/h_prev/i/cs/f/o/ci/co/cs_grad/h_grad.
-constexpr int64_t kBatchCellInputs[10] = {1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
+constexpr int64_t BATCH_CELL_INPUTS[10] = {1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
 
-// Integer helpers (int64).
-inline int64_t CeilDivInt(int64_t a, int64_t b)
-{
-    return (a + b - 1) / b;
-}
+// UB 预算模型槽位数 (peep=true 最重路径; 与 kernel 侧 NUM_IN_SLOTS /
+// NUM_OUT_SLOTS / NUM_WORK_SLOTS / NUM_PEEP_OUTPUTS 构成跨文件数值契约,
+// kernel 槽位变更时须同步).
+constexpr int64_t BUDGET_TILE_IN_SLOTS = 9;    // tile 域输入槽 (peep=true 含 cs)
+constexpr int64_t BUDGET_TILE_OUT_SLOTS = 5;   // tile 域输出槽 (cs_prev_grad + dicfo 4 列块)
+constexpr int64_t BUDGET_WORK_SLOTS_F32 = 5;   // fp32 暂存槽 (DoPre/Dcs/DiPre/DciPre/DfPre)
+constexpr int64_t BUDGET_PEEP_VEC_SLOTS = 3;   // 窥孔向量槽 (wci/wcf/wco)
+constexpr int64_t BUDGET_PEEP_ACC_SLOTS = 3;   // fp32 累加器槽 (accWci/Wcf/Wco)
 
-inline int64_t FloorAlign(int64_t v, int64_t f)
-{
-    return (v / f) * f;
-}
+// icfo 列块数 (i/c/f/o 四列块; 与 kernel 侧 NUM_DICFO_BLOCKS 同源).
+constexpr int64_t DICFO_COL_BLOCKS = 4;
 
-inline int64_t CeilAlign(int64_t v, int64_t f)
-{
-    return CeilDivInt(v, f) * f;
-}
+// 元素字节数 (host 侧无 half 类型可见性, 以命名常量表意; FP32/FP16 为本算子
+// 仅有的两个 dtype).
+constexpr int64_t SIZEOF_FP16 = 2;
+constexpr int64_t SIZEOF_FP32 = 4;
 
 // ---------------------------------------------------------------------------
 // LstmShape — the three free dims + derived icfo column width
@@ -82,28 +98,35 @@ struct LstmShape {
 
 // ExtractShapes — read B / N / C / C4 from x / cs_prev origin shapes.
 // Called after ①null + ②rank checks so GetDim(0)/GetDim(1) are in-contract.
-void ExtractShapes(gert::TilingContext* ctx, LstmShape* s)
+ge::graphStatus ExtractShapes(gert::TilingContext *ctx, LstmShape *s)
 {
-    const auto& xShape = ctx->GetInputShape(0)->GetOriginShape();
-    const auto& csShape = ctx->GetInputShape(1)->GetOriginShape();
+    const gert::StorageShape *xShapePtr = ctx->GetInputShape(0);
+    const gert::StorageShape *csShapePtr = ctx->GetInputShape(1);
+    if (xShapePtr == nullptr || csShapePtr == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto &xShape = xShapePtr->GetOriginShape();
+    const auto &csShape = csShapePtr->GetOriginShape();
     s->batchSize = xShape.GetDim(0);
     s->numInputs = xShape.GetDim(1);
     s->cellSize = csShape.GetDim(1);
-    s->dicfoWidth = 4 * s->cellSize;  // 恒为 4 的倍数 (icfo 列块)
+    s->dicfoWidth = DICFO_COL_BLOCKS * s->cellSize;  // 恒为 4 的倍数 (icfo 列块)
+    return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
 // ① CheckNullInputs — any null input desc/shape pointer → null_input.
 // ---------------------------------------------------------------------------
-ge::graphStatus CheckNullInputs(gert::TilingContext* ctx)
+ge::graphStatus CheckNullInputs(gert::TilingContext *ctx)
 {
-    for (int64_t i = 0; i < kNumInputs; i++) {
+    const char *nodeName = (ctx->GetNodeName() == nullptr) ? "" : ctx->GetNodeName();
+    for (int64_t i = 0; i < NUM_INPUTS; i++) {
         if (ctx->GetInputDesc(static_cast<size_t>(i)) == nullptr) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] desc is nullptr (null_input)", i);
+            OP_LOGE(nodeName, "input[%ld] desc is nullptr (null_input)", i);
             return ge::GRAPH_FAILED;
         }
         if (ctx->GetInputShape(static_cast<size_t>(i)) == nullptr) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] shape is nullptr (null_input)", i);
+            OP_LOGE(nodeName, "input[%ld] shape is nullptr (null_input)", i);
             return ge::GRAPH_FAILED;
         }
     }
@@ -114,14 +137,50 @@ ge::graphStatus CheckNullInputs(gert::TilingContext* ctx)
 // ② CheckRankContract — any 0-dim scalar or rank mismatch → shape_mismatch.
 //   GetDimNum() returns size_t → static_cast.
 // ---------------------------------------------------------------------------
-ge::graphStatus CheckRankContract(gert::TilingContext* ctx)
+ge::graphStatus CheckRankContract(gert::TilingContext *ctx)
 {
-    for (int64_t i = 0; i < kNumInputs; i++) {
-        const size_t dimNum = ctx->GetInputShape(static_cast<size_t>(i))->GetOriginShape().GetDimNum();
-        if (static_cast<int64_t>(dimNum) != kExpectedRank[i]) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] rank %lu != expected %ld: rank must be 2 (12 tensor inputs) or 1 (wci/wcf/wco/b)",
-                    i, static_cast<unsigned long>(dimNum), kExpectedRank[i]);
+    const char *nodeName = (ctx->GetNodeName() == nullptr) ? "" : ctx->GetNodeName();
+    for (int64_t i = 0; i < NUM_INPUTS; i++) {
+        const gert::StorageShape *inShape = ctx->GetInputShape(static_cast<size_t>(i));
+        if (inShape == nullptr) {
+            OP_LOGE(nodeName, "input[%ld] shape is nullptr (null_input)", i);
             return ge::GRAPH_FAILED;
+        }
+        const size_t dimNum = inShape->GetOriginShape().GetDimNum();
+        if (static_cast<int64_t>(dimNum) != EXPECTED_RANK[i]) {
+            OP_LOGE(nodeName, "input[%ld] rank %lu != expected %ld: rank must be"
+                    " 2 (12 tensor inputs) or 1 (wci/wcf/wco/b)",
+                    i, static_cast<unsigned long>(dimNum), EXPECTED_RANK[i]);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------
+// ②.5 CheckDimValues — 逐维值合法性: dim ≥ 0 或符号维 -1 (拒绝其余负值,
+//   与 infershape 的维度值校验同口径, Tiling 侧自防御).  注意: 本算子切分
+//   数学不支持符号维, 锚点维取 -1 由 ExtractShapes 调用方拒绝 (B/C/N 进入
+//   切分算术与循环边界, -1 会产出非法 TilingData).
+// ---------------------------------------------------------------------------
+ge::graphStatus CheckDimValues(gert::TilingContext *ctx)
+{
+    const char *nodeName = (ctx->GetNodeName() == nullptr) ? "" : ctx->GetNodeName();
+    for (int64_t i = 0; i < NUM_INPUTS; i++) {
+        const gert::StorageShape *inShape = ctx->GetInputShape(static_cast<size_t>(i));
+        if (inShape == nullptr) {
+            OP_LOGE(nodeName, "input[%ld] shape is nullptr (null_input)", i);
+            return ge::GRAPH_FAILED;
+        }
+        const gert::Shape &shape = inShape->GetOriginShape();
+        const size_t dimNum = shape.GetDimNum();
+        for (size_t d = 0; d < dimNum; ++d) {
+            const int64_t dim = shape.GetDim(d);
+            if (dim < 0 && dim != -1) {
+                OP_LOGE(nodeName, "input[%ld] dim[%zu]=%lld is neither >= 0 nor the unknown dim -1 (shape_mismatch)",
+                        i, d, static_cast<long long>(dim));
+                return ge::GRAPH_FAILED;
+            }
         }
     }
     return ge::GRAPH_SUCCESS;
@@ -133,50 +192,77 @@ ge::graphStatus CheckRankContract(gert::TilingContext* ctx)
 //   ③-2 cell 维一致: 上述输入 shape[1] == C; wci/wcf/wco 长度 == C
 //   ③-3 w.shape == (N + C, 4*C)
 //   ③-4 b.shape[0] == w.shape[1] == 4*C
-//   B/C/N 均 ≥ 0 (0 = 合法空张量, 不在此拒绝, 空张量短路承载); 无 2 幂对齐假设.
+//   B/C/N 均 ≥ 0 (0 = 合法空张量, 不在此拒绝, 空张量短路承载; 符号维 -1
+//   由调用方拒绝, 其余负值由 CheckDimValues 拒绝); 无 2 幂对齐假设.
 // ---------------------------------------------------------------------------
-ge::graphStatus CheckShapeContract(gert::TilingContext* ctx, const LstmShape& s)
+ge::graphStatus CheckShapeContract(gert::TilingContext *ctx, const LstmShape &s)
 {
+    const char *nodeName = (ctx->GetNodeName() == nullptr) ? "" : ctx->GetNodeName();
     const int64_t B = s.batchSize;
     const int64_t C = s.cellSize;
     const int64_t N = s.numInputs;
     const int64_t C4 = s.dicfoWidth;
 
     // ③-1 batch dim of the (batch,cell) tensor inputs
-    for (int64_t i : kBatchCellInputs) {
-        const int64_t dim0 = ctx->GetInputShape(static_cast<size_t>(i))->GetOriginShape().GetDim(0);
+    for (int64_t i : BATCH_CELL_INPUTS) {
+        const gert::StorageShape *inShape = ctx->GetInputShape(static_cast<size_t>(i));
+        if (inShape == nullptr) {
+            OP_LOGE(nodeName, "input[%ld] shape is nullptr (null_input)", i);
+            return ge::GRAPH_FAILED;
+        }
+        const int64_t dim0 = inShape->GetOriginShape().GetDim(0);
         if (dim0 != B) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] shape[0]=%ld != batch=%ld (batch dim mismatch)", i, dim0, B);
+            OP_LOGE(nodeName, "input[%ld] shape[0]=%ld != batch=%ld (batch dim mismatch)", i, dim0, B);
             return ge::GRAPH_FAILED;
         }
     }
     // ③-2 cell dim of the (batch,cell) tensor inputs
-    for (int64_t i : kBatchCellInputs) {
-        const int64_t dim1 = ctx->GetInputShape(static_cast<size_t>(i))->GetOriginShape().GetDim(1);
+    for (int64_t i : BATCH_CELL_INPUTS) {
+        const gert::StorageShape *inShape = ctx->GetInputShape(static_cast<size_t>(i));
+        if (inShape == nullptr) {
+            OP_LOGE(nodeName, "input[%ld] shape is nullptr (null_input)", i);
+            return ge::GRAPH_FAILED;
+        }
+        const int64_t dim1 = inShape->GetOriginShape().GetDim(1);
         if (dim1 != C) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] shape[1]=%ld != cell=%ld (cell dim mismatch)", i, dim1, C);
+            OP_LOGE(nodeName, "input[%ld] shape[1]=%ld != cell=%ld (cell dim mismatch)", i, dim1, C);
             return ge::GRAPH_FAILED;
         }
     }
     // ③-2 peephole vector lengths == C (wci/wcf/wco)
     for (int64_t i : {int64_t(4), int64_t(5), int64_t(6)}) {
-        const int64_t dim0 = ctx->GetInputShape(static_cast<size_t>(i))->GetOriginShape().GetDim(0);
+        const gert::StorageShape *inShape = ctx->GetInputShape(static_cast<size_t>(i));
+        if (inShape == nullptr) {
+            OP_LOGE(nodeName, "input[%ld] shape is nullptr (null_input)", i);
+            return ge::GRAPH_FAILED;
+        }
+        const int64_t dim0 = inShape->GetOriginShape().GetDim(0);
         if (dim0 != C) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] shape[0]=%ld != cell=%ld (wci/wcf/wco length mismatch)", i, dim0, C);
+            OP_LOGE(nodeName, "input[%ld] shape[0]=%ld != cell=%ld (wci/wcf/wco length mismatch)", i, dim0, C);
             return ge::GRAPH_FAILED;
         }
     }
     // ③-3 w.shape == (N + C, 4*C) — rows = num_inputs + cell, cols = 4*cell
-    const auto& wShape = ctx->GetInputShape(3)->GetOriginShape();
+    const gert::StorageShape *wShapePtr = ctx->GetInputShape(3);
+    if (wShapePtr == nullptr) {
+        OP_LOGE(nodeName, "input[3] shape is nullptr (null_input)");
+        return ge::GRAPH_FAILED;
+    }
+    const auto &wShape = wShapePtr->GetOriginShape();
     if (wShape.GetDim(0) != N + C || wShape.GetDim(1) != C4) {
-        OP_LOGE(ctx->GetNodeName(), "w shape (%ld,%ld) != (num_inputs+cell, 4*cell)=(%ld,%ld)",
+        OP_LOGE(nodeName, "w shape (%ld,%ld) != (num_inputs+cell, 4*cell)=(%ld,%ld)",
                 wShape.GetDim(0), wShape.GetDim(1), N + C, C4);
         return ge::GRAPH_FAILED;
     }
     // ③-4 b.shape[0] == 4*C
-    const int64_t bLen = ctx->GetInputShape(7)->GetOriginShape().GetDim(0);
+    const gert::StorageShape *bShapePtr = ctx->GetInputShape(7);
+    if (bShapePtr == nullptr) {
+        OP_LOGE(nodeName, "input[7] shape is nullptr (null_input)");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t bLen = bShapePtr->GetOriginShape().GetDim(0);
     if (bLen != C4) {
-        OP_LOGE(ctx->GetNodeName(), "b shape[0]=%ld != 4*cell=%ld", bLen, C4);
+        OP_LOGE(nodeName, "b shape[0]=%ld != 4*cell=%ld", bLen, C4);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -187,17 +273,28 @@ ge::graphStatus CheckShapeContract(gert::TilingContext* ctx, const LstmShape& s)
 // combination table {DT_FLOAT, DT_FLOAT16} and all 16 inputs share one
 // dtype (混合 dtype 违反 TF type_attr T 单一 dtype 语义); no BF16.
 // ---------------------------------------------------------------------------
-ge::graphStatus CheckDtypeSupportAndCombination(gert::TilingContext* ctx)
+ge::graphStatus CheckDtypeSupportAndCombination(gert::TilingContext *ctx)
 {
-    const ge::DataType first = ctx->GetInputDesc(0)->GetDataType();  // x.dtype 为准
+    const char *nodeName = (ctx->GetNodeName() == nullptr) ? "" : ctx->GetNodeName();
+    const gert::CompileTimeTensorDesc *firstDesc = ctx->GetInputDesc(0);
+    if (firstDesc == nullptr) {
+        OP_LOGE(nodeName, "input[0] desc is nullptr (null_input)");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType first = firstDesc->GetDataType();  // x.dtype 为准
     if (first != ge::DT_FLOAT && first != ge::DT_FLOAT16) {
-        OP_LOGE(ctx->GetNodeName(), "input[0] dtype=%d not supported (must be DT_FLOAT/DT_FLOAT16)",
+        OP_LOGE(nodeName, "input[0] dtype=%d not supported (must be DT_FLOAT/DT_FLOAT16)",
                 static_cast<int>(first));
         return ge::GRAPH_FAILED;
     }
-    for (int64_t i = 1; i < kNumInputs; i++) {
-        if (ctx->GetInputDesc(static_cast<size_t>(i))->GetDataType() != first) {
-            OP_LOGE(ctx->GetNodeName(), "input[%ld] dtype mixed (all 16 inputs must share x dtype)", i);
+    for (int64_t i = 1; i < NUM_INPUTS; i++) {
+        const gert::CompileTimeTensorDesc *desc = ctx->GetInputDesc(static_cast<size_t>(i));
+        if (desc == nullptr) {
+            OP_LOGE(nodeName, "input[%ld] desc is nullptr (null_input)", i);
+            return ge::GRAPH_FAILED;
+        }
+        if (desc->GetDataType() != first) {
+            OP_LOGE(nodeName, "input[%ld] dtype mixed (all 16 inputs must share x dtype)", i);
             return ge::GRAPH_FAILED;
         }
     }
@@ -221,7 +318,7 @@ int64_t QueryDtypeIndexByOpDef(ge::DataType dtype)
 // 不消费); usedCoreNum=1 (SetBlockDim(1), 严禁 0); bTile/cTile ≥ 1 避免
 // kernel 侧 0 除.
 // ---------------------------------------------------------------------------
-void HandleEmptyTensor(const LstmShape& s, LSTMBlockCellGradTilingData* td)
+void HandleEmptyTensor(const LstmShape &s, LSTMBlockCellGradTilingData *td)
 {
     td->batchSize = s.batchSize;  // 原样透传 0 (或正常 B 值, H==0 场景 B 任意 ≥0)
     td->cellSize = s.cellSize;    // 原样透传 0 (或正常 H 值)
@@ -239,7 +336,7 @@ void HandleEmptyTensor(const LstmShape& s, LSTMBlockCellGradTilingData* td)
 }
 
 // ---------------------------------------------------------------------------
-// ComputeCTile — UB split Step 1: cell 方向优先整载,
+// ComputeCTile — UB split 求解一: cell 方向优先整载,
 // bTile=1 下界情形解 cTileAlign 上界.  预算不等式:
 //   (perElem + vecOv) × cTileAlign ≤ ubAvailable
 // cAlignMax 向下取整后按 alignUnit (256B/sizeof(T)) 行步长对齐; cTile 取
@@ -247,7 +344,7 @@ void HandleEmptyTensor(const LstmShape& s, LSTMBlockCellGradTilingData* td)
 // 返回 false 当连一块对齐行都放不下 (防御性校验, 实际不可达).
 // ---------------------------------------------------------------------------
 bool ComputeCTile(int64_t C, int64_t alignUnit, int64_t perElem, int64_t vecOv, int64_t ubAvailable,
-                  int64_t* cTileOut, int64_t* cTileAlignOut)
+                  int64_t *cTileOut, int64_t *cTileAlignOut)
 {
     const int64_t cAlignMax = ubAvailable / (perElem + vecOv);  // 向下取整
     const int64_t cAlign = FloorAlign(cAlignMax, alignUnit);    // 行步长 256B 对齐
@@ -261,16 +358,22 @@ bool ComputeCTile(int64_t C, int64_t alignUnit, int64_t perElem, int64_t vecOv, 
 }
 
 // ---------------------------------------------------------------------------
-// ComputeBTile — UB split Step 2: 向量域固定段先扣除,
+// ComputeBTile — UB split 求解二: 向量域固定段先扣除,
 // 剩余预算全给 batch 方向.  batch 方向无 VF 对齐需求 (VF 长度沿 cell),
 // bTile 取 valid 值; bTileMax 防御性下界 1 (任意 B ≥ 1 可解, 禁拒跑).
+// bTile 同时受 MAX_STRIDED_2D_BLOCK_COUNT 钳制: bTile 直通 kernel 侧
+// CopyInRound/CopyOutRound 的 DataCopyExtParams.blockCount, DAV_3510 实测
+// strided 2D 搬运 (srcStride>0 或 dstStride>0) 的 blockCount 存在约 29-32
+// 行隐式硬件上限, 超限行静默丢弃为零 (官方标称 4095 仅覆盖非跳步场景).
+// 此处按保守值统一钳制 (跳步/非跳步均生效), 上板实测确认精确上限后可细化.
 // ---------------------------------------------------------------------------
 int64_t ComputeBTile(int64_t B, int64_t cTileAlign, int64_t perElem, int64_t vecOv, int64_t ubAvailable)
 {
+    constexpr int64_t MAX_STRIDED_2D_BLOCK_COUNT = 32;
     const int64_t remain = ubAvailable - vecOv * cTileAlign;  // 向量域固定段先扣除
     int64_t bTileMax = remain / (perElem * cTileAlign);       // 向下取整
     bTileMax = std::max(bTileMax, static_cast<int64_t>(1));   // 防御性下界
-    return std::min(B, bTileMax);                             // valid 行数, 无对齐需求
+    return std::min(std::min(B, bTileMax), MAX_STRIDED_2D_BLOCK_COUNT);
 }
 
 // ---------------------------------------------------------------------------
@@ -282,7 +385,7 @@ int64_t ComputeBTile(int64_t B, int64_t cTileAlign, int64_t perElem, int64_t vec
 //   bigCoreCnt    = splitAxis % usedCoreNum          — 前 bigCoreCnt 个核为大核 (可为 0)
 //   bigCoreCols   = smallCoreCols + (bigCoreCnt > 0 ? 1 : 0)  — CeilDiv
 // ---------------------------------------------------------------------------
-void MultiCoreSplit(int64_t splitAxis, int64_t coreNum, LSTMBlockCellGradTilingData* td)
+void MultiCoreSplit(int64_t splitAxis, int64_t coreNum, LSTMBlockCellGradTilingData *td)
 {
     const int32_t usedCoreNum = static_cast<int32_t>(std::min(coreNum, std::max(splitAxis, static_cast<int64_t>(1))));
     const int64_t smallCoreCols = splitAxis / usedCoreNum;  // FloorDiv: 小核单元数
@@ -298,13 +401,14 @@ void MultiCoreSplit(int64_t splitAxis, int64_t coreNum, LSTMBlockCellGradTilingD
 // ---------------------------------------------------------------------------
 // TilingFuncLSTMBlockCellGrad — tiling entry point called by the CANN runtime.
 // ---------------------------------------------------------------------------
-ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
+ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext *context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter TilingFuncLSTMBlockCellGrad");
-    // ---- Step 1: platform query (GetPlatformInfo + PlatformAscendC,
+    const char *nodeName = (context->GetNodeName() == nullptr) ? "" : context->GetNodeName();
+    OP_LOGI(nodeName, "Enter TilingFuncLSTMBlockCellGrad");
+    // ---- Platform query (GetPlatformInfo + PlatformAscendC,
     //      逐项非 0 校验; 严禁依赖 CompileInfo — aclnn/UT 通路可能携带
     //      dummy CompileInfo) ----
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     platform_ascendc::PlatformAscendC ascendcPlatform(platformInfo);
     const int64_t coreNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
@@ -313,12 +417,12 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
     const int64_t ubSize = static_cast<int64_t>(ubSizeU64);
     const int64_t cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));  // 256B 接口取值
     if (coreNum == 0 || ubSize == 0 || cacheLineSize == 0) {
-        OP_LOGE(context->GetNodeName(), "invalid platform info: coreNum=%ld, ubSize=%ld, cacheLineSize=%ld",
+        OP_LOGE(nodeName, "invalid platform info: coreNum=%ld, ubSize=%ld, cacheLineSize=%ld",
                 coreNum, ubSize, cacheLineSize);
         return ge::GRAPH_FAILED;
     }
 
-    // ---- Step 2: negative validation 先行 (null → rank → shape 契约 →
+    // ---- Negative validation 先行 (null → rank → dim 值 → shape 契约 →
     //      dtype, 任一失败 return GRAPH_FAILED, 不路由到任何 tilingKey) ----
     if (CheckNullInputs(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -326,8 +430,22 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
     if (CheckRankContract(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    if (CheckDimValues(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     LstmShape shape{};
-    ExtractShapes(context, &shape);  // rank 契约已保证 GetDim(0)/GetDim(1) 合法
+    if (ExtractShapes(context, &shape) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(nodeName, "extract shapes failed: input shape is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+    // 本算子切分数学不支持符号维: 锚点维 B/C/N 取 -1 (unknown) 时
+    // isEmpty==0 误判非空, 负值流入 MultiCoreSplit/ComputeBTile 会产出
+    // 非法 TilingData (bTile<0 → kernel 侧越界与负步长死循环), 显式拒跑.
+    if (shape.batchSize < 0 || shape.cellSize < 0 || shape.numInputs < 0) {
+        OP_LOGE(nodeName, "symbolic dim (-1) not supported by tiling: B=%ld, N=%ld, C=%ld",
+                shape.batchSize, shape.numInputs, shape.cellSize);
+        return ge::GRAPH_FAILED;
+    }
     if (CheckShapeContract(context, shape) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -336,33 +454,49 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
     }
 
     // TilingData buffer (13-field summary struct, all 4 tilingKey 分支共用)
-    LSTMBlockCellGradTilingData* td = context->GetTilingData<LSTMBlockCellGradTilingData>();
+    LSTMBlockCellGradTilingData *td = context->GetTilingData<LSTMBlockCellGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
-    // ---- Step 3: empty-tensor short-circuit (先于切分数学; B==0/C==0
+    // ---- Empty-tensor short-circuit (先于切分数学; B==0/C==0
     //      是合法正向, 不改变路由 — 随后照常按 dtype×use_peephole 落 key) ----
     const bool isEmpty = (shape.batchSize == 0) || (shape.cellSize == 0);
     if (isEmpty) {
         HandleEmptyTensor(shape, td);  // 退化 TilingData (usedCoreNum=1, 占位 1)
     }
 
-    // ---- Step 4: tilingKey 判定 (def 驱动 dtype × use_peephole attr) ----
-    const ge::DataType dtype = context->GetInputDesc(0)->GetDataType();
+    // ---- tilingKey 判定 (def 驱动 dtype × use_peephole attr) ----
+    const gert::CompileTimeTensorDesc *xDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    const ge::DataType dtype = xDesc->GetDataType();
     const int64_t dtypeIdx = QueryDtypeIndexByOpDef(dtype);  // float32→0 / float16→1
-    const auto* attrs = context->GetAttrs();                 // attr 按索引访问, 禁止按名
-    const bool* peepPtr = (attrs != nullptr) ? attrs->GetAttrPointer<bool>(0) : nullptr;
+    const int64_t sizeofT = (dtype == ge::DT_FLOAT16) ? SIZEOF_FP16 : SIZEOF_FP32;
+
+    // GM 行距 uint32 值域校验: DataCopyExtParams 的 srcStride/dstStride 为
+    // uint32_t 字段, 行距字节 (cellSize|dicfoWidth)×sizeof(T) 超过 2^32-1 时
+    // int64 表达式隐式窄化回绕 → 搬运行距静默错误, 显式拒跑 (dicfoWidth=4C
+    // 为更严约束, 两处同查保持语义直观).
+    const int64_t maxStrideElems = static_cast<int64_t>(UINT32_MAX) / sizeofT;
+    if (shape.cellSize > maxStrideElems || shape.dicfoWidth > maxStrideElems) {
+        OP_LOGE(nodeName, "cell dim exceeds uint32 GM stride domain: C=%ld, C4=%ld, max=%ld elems",
+                shape.cellSize, shape.dicfoWidth, maxStrideElems);
+        return ge::GRAPH_FAILED;
+    }
+
+    const auto *attrs = context->GetAttrs();                 // attr 按索引访问, 禁止按名
+    const bool *peepPtr = (attrs != nullptr) ? attrs->GetAttrPointer<bool>(0) : nullptr;
     const int32_t usePeephole = (peepPtr != nullptr && *peepPtr) ? 1 : 0;  // OPTIONAL 缺省 false
 
-    // ---- Step 5: 切分数学 (仅非空路径; 空张量已短路) ----
+    // ---- 切分数学 (仅非空路径; 空张量已短路) ----
     if (!isEmpty) {
-        // dtype 分支参数: sizeof(T) 是唯一分支变量; 平台参数走接口获取.
+        // dtype 分支参数: sizeofT 已由 dtype 求得; 平台参数走接口获取.
         // 预算统一按最重路径 (peephole=true) 求解, false 分支复用同一 tile 尺寸.
-        const int64_t sizeofT = (dtype == ge::DT_FLOAT16) ? 2 : 4;
         const int64_t alignUnit = cacheLineSize / sizeofT;  // FP32=64 / FP16=128 元素
         // tile 域: 9 入(T) + 5 出(T) + 5 FP32 暂存 → 每元素字节
-        const int64_t perElem = 14 * sizeofT + 5 * static_cast<int64_t>(sizeof(float));
+        const int64_t perElem = (BUDGET_TILE_IN_SLOTS + BUDGET_TILE_OUT_SLOTS) * sizeofT +
+                                BUDGET_WORK_SLOTS_F32 * static_cast<int64_t>(sizeof(float));
         // 向量域: 3 窥孔向量(T) + 3 FP32 累加器 → 每列开销
-        const int64_t vecOverhead = 3 * sizeofT + 3 * static_cast<int64_t>(sizeof(float));
+        const int64_t vecOverhead = BUDGET_PEEP_VEC_SLOTS * sizeofT +
+                                    BUDGET_PEEP_ACC_SLOTS * static_cast<int64_t>(sizeof(float));
         const int64_t ubAvailable = ubSize;  // 无 cacheBuf 固定段 (线性固定序合并)
 
         // 多核切分先于 UB 切分 — 切分轴随分支门控,
@@ -376,15 +510,15 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
         // cTile 求解轴: peep=true = 每核列片宽 (取大核片 CeilDiv(C, usedCoreNum)
         // 为代表, 小核片更短、kernel 现算 CeilDiv(本核片, cTile) 局部轮数);
         // peep=false = 全局 C (核内 cTile 分轮).
-        const int64_t cTileAxis = (usePeephole == 1)
-            ? ((static_cast<int64_t>(td->bigCoreCnt) > 0) ? td->bigCoreCols : td->smallCoreCols)
-            : shape.cellSize;
+        const int64_t cTileAxis = (usePeephole == 1) ?
+            ((static_cast<int64_t>(td->bigCoreCnt) > 0) ? td->bigCoreCols : td->smallCoreCols) :
+            shape.cellSize;
 
         int64_t cTile = 0;
         int64_t cTileAlign = 0;
         if (!ComputeCTile(cTileAxis, alignUnit, perElem, vecOverhead, ubAvailable, &cTile, &cTileAlign)) {
-            OP_LOGE(context->GetNodeName(),
-                    "UB budget cannot hold one aligned row: dtypeIdx=%ld, alignUnit=%ld, perElem=%ld, vecOverhead=%ld, ub=%ld",
+            OP_LOGE(nodeName, "UB budget cannot hold one aligned row: dtypeIdx=%ld,"
+                    " alignUnit=%ld, perElem=%ld, vecOverhead=%ld, ub=%ld",
                     dtypeIdx, alignUnit, perElem, vecOverhead, ubAvailable);
             return ge::GRAPH_FAILED;
         }
@@ -400,16 +534,16 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
         if (usePeephole == 1) {
             // peep=true: 轮数字段按大核列片计 (kernel 由本核 sliceLen_ 现算,
             // 此处为 TilingData 完整性与日志口径).
-            td->cTileNum = CeilDivInt(td->bigCoreCols, cTile);
+            td->cTileNum = CeilDiv(td->bigCoreCols, cTile);
             td->cTileLast = td->bigCoreCols - (td->cTileNum - 1) * cTile;
         } else {
-            td->cTileNum = CeilDivInt(shape.cellSize, cTile);  // cell 方向轮数 (全局一致)
+            td->cTileNum = CeilDiv(shape.cellSize, cTile);  // cell 方向轮数 (全局一致)
             td->cTileLast = shape.cellSize - (td->cTileNum - 1) * cTile;  // 末轮 valid 列数
         }
         // 注: batch 方向轮数不设字段 — kernel 由 blockIdx 现算 CeilDiv(本核行数, bTile)
     }
 
-    // ---- Step 6: 下发 context (所有路径含空张量) ----
+    // ---- 下发 context (所有路径含空张量) ----
     // SetTilingKey: 无条件 (含空张量) — GET_TPL_TILING_KEY = (use_peephole<<2)|dtypeIdx ∈ {0,1,4,5}
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(dtypeIdx), static_cast<uint64_t>(usePeephole));
     context->SetTilingKey(tilingKey);
@@ -421,22 +555,22 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
     // peep=true 列切分直写输出切片, 不追加用户段 (全 tilingKey 仅系统段).
     const size_t sysWorkspaceSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     const size_t usrWorkspaceBytes = 0;
-    size_t* workspaceSizes = context->GetWorkspaceSizes(1);
+    size_t *workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
     workspaceSizes[0] = sysWorkspaceSize + usrWorkspaceBytes;
 
     // SetScheduleMode: 不设置 — 各分支无跨核屏障 (SyncAll), 声明无语义且构成固件触发面.
 
     // ---- 全量 OP_LOGI 打印 (每字段打印, 两条路径均打印) ----
-    OP_LOGI(context->GetNodeName(),
+    OP_LOGI(nodeName,
             "shape: B=%ld, C=%ld, N=%ld, C4=%ld, dtypeIdx=%ld, usePeephole=%d, isEmpty=%d",
             td->batchSize, td->cellSize, td->numInputs, td->dicfoWidth, dtypeIdx, usePeephole,
             isEmpty ? 1 : 0);
-    OP_LOGI(context->GetNodeName(), "multicore: usedCoreNum=%d, bigCoreCnt=%d, bigCoreCols=%ld, smallCoreCols=%ld",
+    OP_LOGI(nodeName, "multicore: usedCoreNum=%d, bigCoreCnt=%d, bigCoreCols=%ld, smallCoreCols=%ld",
             td->usedCoreNum, td->bigCoreCnt, td->bigCoreCols, td->smallCoreCols);
-    OP_LOGI(context->GetNodeName(), "tile: bTile=%ld, cTile=%ld, cTileAlign=%ld, cTileNum=%ld, cTileLast=%ld",
+    OP_LOGI(nodeName, "tile: bTile=%ld, cTile=%ld, cTileAlign=%ld, cTileNum=%ld, cTileLast=%ld",
             td->bTile, td->cTile, td->cTileAlign, td->cTileNum, td->cTileLast);
-    OP_LOGI(context->GetNodeName(), "tilingKey=%lu, blockDim=%d, workspace0=%lu (sys=%lu, usr=%lu)",
+    OP_LOGI(nodeName, "tilingKey=%lu, blockDim=%d, workspace0=%lu (sys=%lu, usr=%lu)",
             static_cast<unsigned long>(tilingKey), td->usedCoreNum,
             static_cast<unsigned long>(workspaceSizes[0]), static_cast<unsigned long>(sysWorkspaceSize),
             static_cast<unsigned long>(usrWorkspaceBytes));
@@ -449,9 +583,9 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context)
 // compilation.  The runtime TilingFunc does not consume this struct
 // (platform facts re-queried per call, see TilingFuncLSTMBlockCellGrad).
 // ---------------------------------------------------------------------------
-ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext *context)
 {
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
     auto compileInfo = context->GetCompiledInfo<LSTMBlockCellGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);

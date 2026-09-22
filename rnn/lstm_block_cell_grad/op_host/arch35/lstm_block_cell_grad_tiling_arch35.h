@@ -1,4 +1,14 @@
 /**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/**
  * Header for the host-side tiling of the LSTMBlockCellGrad operator on the
  * ascend950 (arch35) platform.  Contains the LSTMBlockCellGradCompileInfo
  * struct (TilingParse carrier: coreNum / ubSize) and the declarations of the
@@ -52,7 +62,7 @@ struct LSTMBlockCellGradCompileInfo {
  *   supported — no tilingKey routing) or on invalid platform info /
  *   unsolvable UB budget (defensive).
  */
-ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context);
+ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext *context);
 
 /**
  * TilingPrepareForLSTMBlockCellGrad: compile-time preparation callback
@@ -64,7 +74,7 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context);
  * Returns:
  *   ge::GRAPH_SUCCESS on success, ge::GRAPH_FAILED on null context members.
  */
-ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext* context);
+ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext *context);
 
 } // namespace optiling
 
