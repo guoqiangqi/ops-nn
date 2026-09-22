@@ -51,7 +51,7 @@
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_syrk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
-#include "blaze/gemm/block/block_scheduler_syrk.h"
+#include "blaze/gemm/block/block_scheduler_matmul_syrk.h"
 #include "blaze/gemm/kernel/kernel_matmul_syrk.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "gemm_syrk_tiling_data.h"
