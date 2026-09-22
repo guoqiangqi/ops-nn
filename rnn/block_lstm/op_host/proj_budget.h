@@ -108,7 +108,10 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, uint32_t dtypeSize = 4)
 {
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
-    if (H == 0 || mBlk == 0 || B % mBlk != 0) {
+    /* B need NOT be a multiple of mBlk: the split is ragged and the host pads the batch up to
+     * blockDim*mBlk (pad-to-divisible), so every cluster still owns exactly mBlk rows. Nothing
+     * below reads B anyway -- the on-chip extents are all built from m=mBlk. */
+    if (H == 0 || mBlk == 0) {
         return false;
     }
     /* H is the PADDED extent here (caller passes padH). The Layout math itself is

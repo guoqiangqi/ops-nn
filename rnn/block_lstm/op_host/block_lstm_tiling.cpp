@@ -12,7 +12,9 @@
 
 namespace optiling {
 
-struct BlockLstmCompileInfo {};
+struct BlockLstmCompileInfo {
+    int64_t coreNumAic = 0;   // probed in TilingParse; caps the ragged batch split
+};
 
 #define BLSTM_REFUSE(why)                                                                          \
     do {                                                                                           \
@@ -278,39 +280,53 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * The dtype therefore travels in TilingData::isFp16, and the kernel entry
      * dispatches the template instantiation from it. */
 
-    uint32_t mBlk = fwd::PickRowsPerBlock(B, blv2::MAX_CLUSTERS);
-    if (mBlk == 0 || B % mBlk != 0) {
-        BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
+    /* GRID UPPER BOUND = the PROBED AIC count minus one. The hardware cross-core grid barrier
+     * (SyncAll -> ffts_cross_core_sync) needs every cluster resident AND one core spare, so a
+     * FULLY packed grid deadlocks -- block_lstm_grad measured exactly that on this 957x part:
+     * blockDim 27 clean, 28 hangs (28 AIC / 56 AIV).
+     *
+     * This also explains the old OQ-4 "resident 32-block hang" that MAX_CLUSTERS=32 plus the
+     * 16-block workaround were papering over: 32 clusters on a 28-AIC device can never all be
+     * resident, so the clusters still waiting to launch never arrive at the barrier and the
+     * launched ones spin forever (measured: T=2/B=64/I=96/H=32 blockDim=32 stalls in fp16 AND
+     * fp32, peep on/off; B=256/H=257/fp16 mBlk=8/blockDim=32 spins AIC at 100% for 300s+;
+     * blockDim<=13 always clean). The bound is a property of the DEVICE, so it is probed, not
+     * hardcoded -- regbase arch35-rnn-tiling-strategy 1.1. */
+    uint32_t aicNum = 0;
+    const auto* ci = context->GetCompileInfo<BlockLstmCompileInfo>();
+    if (ci != nullptr && ci->coreNumAic > 0) {
+        aicNum = static_cast<uint32_t>(ci->coreNumAic);
     }
-    /* ⚠ RESIDENT 32-BLOCK HANG (OQ-4, rnn-paradigm skill): 32-block MIX
-     * configs hang intermittently on real 950 silicon -- cross-kernel,
-     * undetermined, workaround "cap the core count at ~16". Measured here:
-     * (T=2,B=64,I=96,H=32) resident, blockDim=32, fp16 AND fp32, peep on/off,
-     * all 5 variants stall (task never completes, 1800s proc-timeout);
-     * blockDim<=13 all clean; the SLAB path at 32 blocks is validated
-     * (B=16384, H>=256, 2026-09-05), so only the resident pick is capped:
-     * prefer a <=16-block split whenever it keeps the resident loop, else
-     * keep the original pick (wave/slab rides the proven 32-block configs). */
-    {
-        uint32_t tChunk16 = 0, kChunk16 = 0;
-        uint32_t mWave16 = 0, ktA16 = 0, ntA16 = 0;
-        uint32_t rc16 = 0, hs16 = 0, ktB16 = 0;
-        const uint32_t mBlk16 = fwd::PickRowsPerBlock(B, 16);
-        /* 2026-09-16: the cap now covers the wave/slab paths too. Measured:
-         * B=256/H=257/fp16 picks mBlk=8/blockDim=32 on the SLAB path and hangs
-         * on device (AIC 100% spin, 300s+); B=8 (blockDim=4) passes and the only
-         * "validated 32-block slab" record is B=16384/mBlk=512 -- small-mBlk
-         * 32-block slabs were never exercised. Switch to a <=16-block split
-         * whenever EITHER the resident pickers OR the wave/slab pickers accept
-         * the 16-block row count. */
-        if (mBlk16 >= 2 && B % mBlk16 == 0 &&
-            ((blv2::RecurrenceFits(B, padH, T, mBlk16, dtypeSize) &&
-              blv2::PickProjTiling(mBlk16, padI, padH, T, &tChunk16, &kChunk16, dtypeSize)) ||
-             (blv2::PickProjWave(mBlk16, padI, padH, dtypeSize, &mWave16, &ktA16, &ntA16) &&
-              blv2::PickRecurWave(mBlk16, padH, dtypeSize, &rc16, &hs16, &ktB16)))) {
-            mBlk = mBlk16;
-        }
+    const uint32_t hangSafeCores =
+        (aicNum > 1) ? (aicNum - 1) : ((aicNum == 1) ? 1 : blv2::MAX_CLUSTERS);
+    /* RAGGED batch split (arch35-rnn-tiling-strategy 1.1 "host 手算"): every cluster owns the
+     * SAME mBlk rows and blockDim = ceil(B/mBlk) exactly covers B. Two invariants fall out:
+     *   - NO idle cluster. An empty cluster takes the entry's `blockBase >= B` early return and
+     *     never reaches the three grid barriers, hanging every other cluster forever. That is why
+     *     blockDim is ceil(B/mBlk) and NOT min(B, cap) -- the latter over-provisions whenever
+     *     B < cap*mBlk.
+     *   - mBlk stays CONSTANT across clusters. Shrinking it for the tail would change SplitA's
+     *     srcStride and break the parent-vs-child NZ stride.
+     * So the batch is PADDED up to paddedB = blockDim*mBlk (pad-to-divisible): phase 0 zero-fills
+     * the [B, paddedB) tail of every batch-strided WS plane, GM reads clamp their source row at
+     * B-1, and the scatter clamps its GM writes at B. Identical contract to block_lstm_grad.
+     * The old exact-division pick could not do this at all -- B=129 has only the divisors
+     * 1/3/43/129, so it was stuck at 3 clusters (10.7% of the machine) no matter the cap. */
+    uint32_t mBlk = (B + hangSafeCores - 1) / hangSafeCores;   // ceil(B / cap)
+    /* ⚠ FLOOR mBlk AT 2 -- the invariant the old PickRowsPerBlock guaranteed ("leaves at least 2
+     * rows, one per AIV under SplitM"). SPLIT halves a cluster's rows across its two AIVs, so
+     * mBlk==1 hands AIV1 an empty stripe: it only rides the V2C/C2V barriers while AIV0 does all
+     * the work. That is half the vector side idle for one extra cluster, and it drags the drain's
+     * odd-m edge case into every small-batch shape. Only B==1 genuinely needs mBlk==1. Raising
+     * mBlk can only LOWER blockDim, so the hangSafe bound above still holds. */
+    if (mBlk < 2 && B >= 2) {
+        mBlk = 2;
     }
+    if (mBlk == 0) {
+        BLSTM_REFUSE("no rows-per-cluster for this batch");
+    }
+    const uint32_t blockDim = (B + mBlk - 1) / mBlk;                 // ceil(B/mBlk): no idle cluster
+    const uint32_t paddedB = blockDim * mBlk;                        // WS batch axis, >= B
     /* v1.1 wave tiling. Preference order:
      *  1. The v1.0 resident pickers -- keep the PROVEN loops for every shape they
      *     accept (the whole historical corpus rides them).
@@ -378,7 +394,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
-    td->blockDim = B / mBlk;
+    td->blockDim = blockDim;   // RAGGED: ceil(B/mBlk), no idle cluster (see the split above)
     td->tChunk = tChunk;
     td->kChunk = kChunk;
     if (!td->tiledA) {
@@ -427,7 +443,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      *      The off FIELDS are u64 too, so the only remaining bound is the device
      *      HBM (reported as an allocation failure, not a silent wrap). */
     uint64_t off = 0;
-    td->offPadX = off;   off += static_cast<size_t>(T * B * padI * dtypeSize);
+    /* Every BATCH-STRIDED plane below is sized by paddedB (= blockDim*mBlk), not B: each cluster
+     * owns a full mBlk rows and the tail cluster's rows [B, paddedB) are real, zero-filled WS
+     * slots. The size_t cast is on the FIRST factor -- the u32 product wrapped at H=16384 (v1.2).
+     * padW/padB are not batch-strided and keep their own extents. */
+    td->offPadX = off;   off += static_cast<size_t>(T) * paddedB * padI * dtypeSize;
     /* ⚠ v1.2: the padW / padB regions are only RESERVED when the direct flags can't
      * serve the aligned operand. Under wDirect the kernel reads the user w straight
      * (and never touches padWGM), so reserving the padded copy would waste ~4.30GB
@@ -438,8 +458,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (!td->wDirect) { off += static_cast<size_t>(padI + padH) * fwd::GATES * padH * dtypeSize; }
     td->offPadB = off;
     if (!td->bDirect) { off += static_cast<size_t>(fwd::GATES * padH * dtypeSize); }
-    td->offIgates = off; off += static_cast<size_t>(T * B * fwd::GATES * padH * 4);
-    td->offHAll   = off; off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
+    td->offIgates = off; off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * 4;
+    td->offHAll   = off; off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
     /* ⚠ cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is
      * stored/reloaded once per timestep on the VECTOR side only, and a fp16
      * round-trip there injects 2x 2^-11 relative error per step that compounds
@@ -447,9 +467,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * ratio 2.24 over the 2.0 line; the cube never reads cAll so an fp32 plane
      * costs only workspace, not a mixed-dtype mmad). The scatter casts once at
      * the output boundary, identical to today's final quantization. */
-    td->offCAll   = off; off += static_cast<size_t>(T + 1) * B * padH * 4;
-    td->offStore  = off; off += static_cast<size_t>(T * B * fwd::GATES * padH * dtypeSize);
-    td->offCo     = off; off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
+    td->offCAll   = off; off += static_cast<size_t>(T + 1) * paddedB * padH * 4;
+    td->offStore  = off; off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * dtypeSize;
+    td->offCo     = off; off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
 
     /* v1.2: fields are u64 now -- the only real bound left is the device HBM, which
      * the runtime reports as an allocation failure, not a silent wrap. */
@@ -491,6 +511,22 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
 static ge::graphStatus TilingParse(gert::TilingParseContext* context)
 {
+    /* Probe the AIC core count once per host process; TilingFunc reads it to cap the ragged
+     * batch split, so the grid never exceeds what the device can hold resident. Regbase
+     * arch35-rnn-tiling-strategy 1.1: the physical core count must be QUERIED, never
+     * hardcoded -- this device reports 28 AIC while the paradigm's dav_3510 note says 36. */
+    auto* ci = context->GetCompiledInfo<BlockLstmCompileInfo>();
+    if (ci == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto* platform = context->GetPlatformInfo();
+    if (platform != nullptr) {
+        platform_ascendc::PlatformAscendC plat(platform);
+        ci->coreNumAic = plat.GetCoreNumAic();
+    } else {
+        auto* manager = platform_ascendc::PlatformAscendCManager::GetInstance();
+        ci->coreNumAic = manager->GetCoreNumAic();
+    }
     return ge::GRAPH_SUCCESS;
 }
 

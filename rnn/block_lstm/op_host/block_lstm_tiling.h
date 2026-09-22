@@ -147,8 +147,9 @@ CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
  * address without exchanging any.
  * ------------------------------------------------------------------------------------------- */
 struct Layout {
-    uint32_t b, hid, steps;
-    uint32_t mAll;             // FULL batch -- GM row stride. Distinct from `m` on purpose.
+    uint32_t b, hid, steps;    // b = REAL batch: GM row stride and the clamp bound for reads
+    uint32_t mAll;             // PADDED batch (blockDim*mBlk) -- WS plane row stride. Distinct
+                               // from both `b` and `m` on purpose.
     uint32_t m, k, n;          // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
     uint32_t kTot;             // A-tile K extent: 2*hid for fp16 (split-A dual capture), hid else
     uint32_t rowsMax, plane;   // per-AIV allocation
@@ -166,8 +167,12 @@ struct Layout {
      * from the batch. blockDim=1 was measured first on the backward and cost 666 us against the
      * 268 us of per-step launches it replaced, because it used 1 of 36 clusters. Removing launches
      * does not pay if it also removes the machine.
-     * ⚠ mBlk MUST divide the batch exactly: a ragged tail would make SplitA's srcStride differ
-     * between the full blocks and the last one. The host picks a divisor instead. */
+     * ⚠ mBlk MUST stay CONSTANT across clusters: a runtime shrink for the tail cluster would make
+     * SplitA's srcStride differ between the full blocks and the last one, and break the
+     * parent-vs-child NZ stride. It does NOT have to divide the batch -- the host pads the batch up
+     * to mAll = blockDim*mBlk (pad-to-divisible), phase 0 zero-fills the [b, mAll) tail of every
+     * batch-strided WS plane, GM reads clamp their source row at b-1, and the scatter clamps its GM
+     * writes at b. Same contract as block_lstm_grad. */
     /* dtypeSize personalises the L1 (cube-side) footprint to the OPERAND dtype (4 = fp32,
      * 2 = fp16). The host passes it from the input desc; the kernel passes sizeof(T).
      * This ctor is where the old two-TU scheme's macro C0F/ELEM_SZ used to live -- a
@@ -180,8 +185,8 @@ struct Layout {
      * is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane: the
      * Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
     CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
-                   uint32_t dtypeSize = sizeof(float))
-        : b(bIn), hid(hIn), steps(tIn), mAll(bIn), m(mBlk), k(hIn), n(hIn),
+                   uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0)
+        : b(bIn), hid(hIn), steps(tIn), mAll(mAllIn ? mAllIn : bIn), m(mBlk), k(hIn), n(hIn),
           kTot((dtypeSize == 2) ? 2 * hIn : hIn),
           rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
           plane((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn)
@@ -253,7 +258,9 @@ struct Layout {
  *   - the B operand streams: L1 holds only the [kTile, hSlab] block in flight; the
  *     W_hh residency of the v1.0 loop is exactly what capped H at 4*H^2*esz <= L1. */
 struct SlabLayout {
-    uint32_t m, mAll, hid, steps, hSlab, kTile;
+    uint32_t m, mAll, b, hid, steps, hSlab, kTile;
+                                  // mAll = PADDED batch (WS plane stride); b = REAL batch, the
+                                  // clamp bound for GM reads and the true h_prev/cs_prev extent.
     uint32_t rowsMax;             // per-AIV rows (SPLIT halves the cluster's m)
     uint32_t nSlabs;              // CeilDiv(hid, hSlab)
     uint32_t slab;                // one slab plane in fp32 elements (rowsMax * hSlab)
@@ -277,8 +284,9 @@ struct SlabLayout {
     uint32_t ubBytes;
 
     CH_BOTH SlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint32_t hsIn, uint32_t ktIn,
-                       uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0)
-        : m(mIn), mAll(mAllIn ? mAllIn : mIn), hid(hIn), steps(tIn), hSlab(hsIn), kTile(ktIn),
+                       uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0, uint32_t bIn = 0)
+        : m(mIn), mAll(mAllIn ? mAllIn : mIn), b(bIn ? bIn : (mAllIn ? mAllIn : mIn)),
+          hid(hIn), steps(tIn), hSlab(hsIn), kTile(ktIn),
           rowsMax(SPLIT ? ch::CeilDiv(mIn, 2) : mIn),
           nSlabs(ch::CeilDiv(hIn, hsIn)),
           slab((SPLIT ? ch::CeilDiv(mIn, 2) : mIn) * hsIn),

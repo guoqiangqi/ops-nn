@@ -1739,7 +1739,6 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     const uint32_t workReal = stripe.count * hidReal;    // REAL elements in a GM row-block
     const uint32_t gRow = blockBase + stripe.base;    // GLOBAL row this AIV starts at
     const uint32_t rowOff = gRow * L.hid;             // padded WS row stride
-    const uint32_t rowOffReal = gRow * hidReal;       // REAL GM row stride
     const NzLayout aLay = ATileLayout<T>(L);
 
     AscendC::LocalTensor<float> wciUB(AscendC::TPosition::VECCALC, L.wci, L.hid);
@@ -1769,16 +1768,21 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
          * slide (odda::ReadRowUnaligned); fp16 stages through tBufT then Casts, fp32 lands
          * directly. The plane is pre-zeroed so clamped/unread pad columns stay 0. */
         const bool oddH = !odda::RowsAligned(hidReal, sizeof(T));
-        const uint64_t hTensEnd = static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
+        const uint64_t hTensEnd = static_cast<uint64_t>(L.b) * hidReal * sizeof(T);   // REAL batch
         if (oddH) {
             AscendC::Duplicate<T>(t2.template ReinterpretCast<T>(), static_cast<T>(0),
                                   L.plane * 2);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
         for (uint32_t r = 0; r < stripe.count; ++r) {
+            /* PAD-TO-DIVISIBLE overhang: the tail cluster's stripe reaches past the real batch and
+             * h_prev/cs_prev have no padded GM slots to read. Re-read the LAST real row instead --
+             * the state it seeds belongs to a padding row, which the scatter drops (its GM writes
+             * clamp at B), so the duplicate never reaches an output. */
+            const uint32_t offR = ((gRow + r < L.b) ? (gRow + r) : (L.b - 1)) * hidReal;
             if constexpr (sizeof(T) == 2) {
                 if (oddH) {
-                    odda::ReadRowUnaligned<T>(h0GM, (rowOffReal + r * hidReal) * sizeof(T),
+                    odda::ReadRowUnaligned<T>(h0GM, offR * sizeof(T),
                                               hidReal, hTensEnd, tBufT,
                                               t1.template ReinterpretCast<T>(),
                                               t2.template ReinterpretCast<T>());
@@ -1790,7 +1794,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                     pe.blockLen = hidReal * sizeof(T);
                     pe.srcStride = 0;
                     pe.dstStride = 0;
-                    AscendC::DataCopyPad(tBufT, h0GM[rowOffReal + r * hidReal], pe,
+                    AscendC::DataCopyPad(tBufT, h0GM[offR], pe,
                                          AscendC::DataCopyPadExtParams<T>(true, 0, 0,
                                                                          static_cast<T>(0)));
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -1799,7 +1803,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                 AscendC::PipeBarrier<PIPE_ALL>();
             } else {
                 if (oddH) {
-                    odda::ReadRowUnaligned<T>(h0GM, (rowOffReal + r * hidReal) * sizeof(T),
+                    odda::ReadRowUnaligned<T>(h0GM, offR * sizeof(T),
                                               hidReal, hTensEnd, hh[r * L.hid],
                                               tBufT, t2.template ReinterpretCast<T>());
                 } else {
@@ -1808,7 +1812,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                     pe.blockLen = hidReal * sizeof(T);
                     pe.srcStride = 0;
                     pe.dstStride = 0;
-                    AscendC::DataCopyPad(hh[r * L.hid], h0GM[rowOffReal + r * hidReal], pe,
+                    AscendC::DataCopyPad(hh[r * L.hid], h0GM[offR], pe,
                                          AscendC::DataCopyPadExtParams<T>(true, 0, 0,
                                                                          static_cast<T>(0)));
                 }
@@ -1816,9 +1820,10 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
             }
         }
         for (uint32_t r = 0; r < stripe.count; ++r) {
+            const uint32_t offR = ((gRow + r < L.b) ? (gRow + r) : (L.b - 1)) * hidReal;
             if constexpr (sizeof(T) == 2) {
                 if (oddH) {
-                    odda::ReadRowUnaligned<T>(c0GM, (rowOffReal + r * hidReal) * sizeof(T),
+                    odda::ReadRowUnaligned<T>(c0GM, offR * sizeof(T),
                                               hidReal, hTensEnd, tBufT,
                                               t1.template ReinterpretCast<T>(),
                                               t2.template ReinterpretCast<T>());
@@ -1830,7 +1835,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                     pe.blockLen = hidReal * sizeof(T);
                     pe.srcStride = 0;
                     pe.dstStride = 0;
-                    AscendC::DataCopyPad(tBufT, c0GM[rowOffReal + r * hidReal], pe,
+                    AscendC::DataCopyPad(tBufT, c0GM[offR], pe,
                                          AscendC::DataCopyPadExtParams<T>(true, 0, 0,
                                                                          static_cast<T>(0)));
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -1839,7 +1844,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                 AscendC::PipeBarrier<PIPE_ALL>();
             } else {
                 if (oddH) {
-                    odda::ReadRowUnaligned<T>(c0GM, (rowOffReal + r * hidReal) * sizeof(T),
+                    odda::ReadRowUnaligned<T>(c0GM, offR * sizeof(T),
                                               hidReal, hTensEnd, cc[r * L.hid],
                                               tBufT, t2.template ReinterpretCast<T>());
                 } else {
@@ -1848,7 +1853,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                     pe.blockLen = hidReal * sizeof(T);
                     pe.srcStride = 0;
                     pe.dstStride = 0;
-                    AscendC::DataCopyPad(cc[r * L.hid], c0GM[rowOffReal + r * hidReal], pe,
+                    AscendC::DataCopyPad(cc[r * L.hid], c0GM[offR], pe,
                                          AscendC::DataCopyPadExtParams<T>(true, 0, 0,
                                                                          static_cast<T>(0)));
                 }
@@ -2307,7 +2312,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
          * ReadRowUnaligned (earlier slabs' windows are 32B-aligned DataCopyPad, which
          * carries no clamp), which is why the damage was invisible on aligned shapes
          * and on small B (single chunk). */
-        const uint64_t hTensEnd = static_cast<uint64_t>(L.mAll) * hidReal * sizeof(T);
+        const uint64_t hTensEnd = static_cast<uint64_t>(L.b) * hidReal * sizeof(T);   // REAL batch
         const uint32_t rowOff = (chunkBase + stripe.base) * L.hid;
         AscendC::Duplicate<float>(ccS, 0.0f, L.slab);
         AscendC::Duplicate<float>(hh, 0.0f, L.slab);
@@ -2341,7 +2346,11 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
             pw.srcStride = 0;
             pw.dstStride = 0;
             for (uint32_t r = 0; r < stripe.count; ++r) {
-                const uint32_t gRowReal = (chunkBase + stripe.base + r) * hidReal;
+                /* PAD-TO-DIVISIBLE overhang: clamp the GM source row at the REAL batch -- the tail
+                 * cluster's chunk reaches past B and h_prev/cs_prev have no padded slots to read.
+                 * The state this seeds belongs to a padding row, which the scatter drops. */
+                const uint32_t gRow = chunkBase + stripe.base + r;
+                const uint32_t gRowReal = ((gRow < L.b) ? gRow : (L.b - 1)) * hidReal;
                 /* h_0 slab -> hAll slot 0 (staged through cc/hh? no: fp16 stages
                  * through tBufT; fp32 lands straight in the fp32 planes, then ONE
                  * T-typed slice store per row). */
@@ -2842,6 +2851,9 @@ namespace proj {
  * reads of x/w/b, which keep the true strides and zero-fill the pad columns. */
 struct Layout {
     uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
+    uint32_t wsBatch;                 // PADDED batch (blockDim*mBlk): stride of the WS planes.
+                                      // `batch` is the stride of xSrc, which is the REAL B under
+                                      // xDirect and wsBatch otherwise -- they are NOT the same.
     uint32_t m;                       // rows in one chunk = tChunk * mBlk
     uint32_t a1Elems, bElems, cElems;
     uint32_t rowsMax, plane;
@@ -2851,8 +2863,9 @@ struct Layout {
 
     __aicore__ inline Layout(uint32_t mBlkIn, uint32_t tcIn, uint32_t kcIn, uint32_t iIn,
                              uint32_t hIn, uint32_t bIn, uint32_t tIn,
-                             uint32_t dtypeSize = sizeof(float))
+                             uint32_t dtypeSize = sizeof(float), uint32_t wsBatchIn = 0)
         : mBlk(mBlkIn), tChunk(tcIn), kChunk(kcIn), inSize(iIn), hid(hIn), batch(bIn), steps(tIn),
+          wsBatch(wsBatchIn ? wsBatchIn : bIn),
           m(tcIn * mBlkIn)
     {
         const uint32_t c0 = ch::C0_BYTES / dtypeSize;
@@ -2914,8 +2927,14 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<T> xGM,
              * Writing r*tChunk here (a ROW count used as an ELEMENT offset) overlaps every batch
              * row onto the first 1/c0 of its slot: it builds fine, runs fine, and the projection
              * comes out wrong by O(1). */
+            /* PAD-TO-DIVISIBLE overhang: the tail cluster owns rows up to blockBase+mBlk-1 but x
+             * only has L.batch of them (L.batch is the REAL B under xDirect; under the padded WS
+             * copy it is padBatch and the [B, padBatch) rows already exist, zero-filled, so this
+             * never fires there). Re-read the last real row instead of running off the end -- the
+             * projection it feeds is discarded, because the scatter clamps its GM writes at B. */
+            const uint32_t srcRow = (blockBase + r < L.batch) ? (blockBase + r) : (L.batch - 1);
             ch::CopyInNd2Nz<T>(a1[r * L.tChunk * (ch::C0_BYTES / sizeof(T))],
-                                   xGM[(t0 * L.batch + blockBase + r) * L.inSize],
+                                   xGM[(t0 * L.batch + srcRow) * L.inSize],
                                    tc, L.inSize, L.batch * L.inSize, L.m);
         }
         sh::WaitMte2ToMte1();
@@ -2990,7 +3009,7 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
                 if (t >= tc || r >= L.mBlk) {
                     continue;                                 // L0C padding at odd m
                 }
-                AscendC::DataCopy(igGM[(static_cast<uint64_t>(t0 + t) * L.batch + blockBase + r) * gw + g * L.hid],
+                AscendC::DataCopy(igGM[(static_cast<uint64_t>(t0 + t) * L.wsBatch + blockBase + r) * gw + g * L.hid],
                                   cub[i * L.hid], L.hid);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -3277,10 +3296,18 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM,
 }
 
 /* Wave Phase A vector half: scatter each drained [m, nTile] gate block into
- * igates[t, row, g*hid + n0 : +n]. Same V2C/C2V discipline as the resident version. */
+ * igates[t, row, g*hid + n0 : +n]. Same V2C/C2V discipline as the resident version.
+ *
+ * ⚠ `batch` MUST be the very same value the cube half (CubeProjectWaves) receives. It drives the
+ * wave loop's `gmRow0 >= batch` break, the `m` clamp AND therefore DrainStripe(m)'s row->AIV
+ * mapping. Giving the two halves different values desynchronises them: either the wave counts
+ * differ (every later V2C/C2V round is then off by one, so the vector drains the wrong L0C tile)
+ * or the stripes differ (real rows read a neighbour's slot). Both show up as whole-output garbage,
+ * not as a single bad padding row. `wsBatch` is separate because it is only the igates plane's
+ * row pitch (the PADDED batch), which the cube side never touches. */
 __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
                                           uint32_t blockBase, uint32_t batch, uint32_t steps,
-                                          uint32_t mBlk, const WaveLayout& L)
+                                          uint32_t mBlk, const WaveLayout& L, uint32_t wsBatch)
 {
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff[0],
                                     ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
@@ -3331,7 +3358,7 @@ __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM,
                          * last REAL column (col 1024) came out garbage on every gate.
                          * Full slabs have n == nTile and are unchanged. */
                         AscendC::DataCopy(
-                            igGM[((size_t)t * batch + gr) * gw + g * L.hid + n0],
+                            igGM[((size_t)t * wsBatch + gr) * gw + g * L.hid + n0],
                             cubG[i * n], n);
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
