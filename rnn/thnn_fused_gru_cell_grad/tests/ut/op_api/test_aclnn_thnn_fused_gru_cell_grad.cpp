@@ -29,14 +29,6 @@ class l2_thnn_fused_gru_cell_grad_test : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "l2_thnn_fused_gru_cell_grad_test SetUp" << std::endl; }
 
-    // 平台守卫：UT 框架（ut_main 以 dummy soc 初始化 FE 平台）下 arch 解析为 2201，
-    // 本算子 ascend950(DAV_3510)-only 的 IsRegbase 门控会拒绝正向路径——门控拒绝行为
-    // 由 unsupported_soc 用例真实覆盖；正向路径仅在平台解析为 3510 的环境执行。
-    static bool RegbaseReady()
-    {
-        return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
-    }
-
     static void TearDownTestCase() { std::cout << "l2_thnn_fused_gru_cell_grad_test TearDown" << std::endl; }
 };
 
@@ -60,9 +52,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_normal_float_has_bias)
                         OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                                gradHiddenBiasOut));
 
-    if (!RegbaseReady()) {
-        GTEST_SKIP() << "UT dummy platform (arch=2201); 3510-only positive path requires regbase env";
-    }
+    // stub 平台切至 ascend950(3510)（op_api UT 框架正规机制，RAII 作用域结束自动还原）
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
@@ -88,9 +79,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_normal_float16_has_bias)
                         OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                                gradHiddenBiasOut));
 
-    if (!RegbaseReady()) {
-        GTEST_SKIP() << "UT dummy platform (arch=2201); 3510-only positive path requires regbase env";
-    }
+    // stub 平台切至 ascend950(3510)（op_api UT 框架正规机制，RAII 作用域结束自动还原）
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
@@ -116,9 +106,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_normal_bfloat16_no_bias)
                         OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                                gradHiddenBiasOut));
 
-    if (!RegbaseReady()) {
-        GTEST_SKIP() << "UT dummy platform (arch=2201); 3510-only positive path requires regbase env";
-    }
+    // stub 平台切至 ascend950(3510)（op_api UT 框架正规机制，RAII 作用域结束自动还原）
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
@@ -144,9 +133,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_empty_batch_has_bias)
                         OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                                gradHiddenBiasOut));
 
-    if (!RegbaseReady()) {
-        GTEST_SKIP() << "UT dummy platform (arch=2201); 3510-only positive path requires regbase env";
-    }
+    // stub 平台切至 ascend950(3510)（op_api UT 框架正规机制，RAII 作用域结束自动还原）
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
@@ -172,9 +160,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_empty_hidden_no_bias)
                         OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                                gradHiddenBiasOut));
 
-    if (!RegbaseReady()) {
-        GTEST_SKIP() << "UT dummy platform (arch=2201); 3510-only positive path requires regbase env";
-    }
+    // stub 平台切至 ascend950(3510)（op_api UT 框架正规机制，RAII 作用域结束自动还原）
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
@@ -204,9 +191,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_non_contiguous_input)
                         OUTPUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                                gradHiddenBiasOut));
 
-    if (!RegbaseReady()) {
-        GTEST_SKIP() << "UT dummy platform (arch=2201); 3510-only positive path requires regbase env";
-    }
+    // stub 平台切至 ascend950(3510)（op_api UT 框架正规机制，RAII 作用域结束自动还原）
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
@@ -340,9 +326,8 @@ TEST_F(l2_thnn_fused_gru_cell_grad_test, ascend950_dtype_mismatch_invalid)
 // 门控拒绝：非 ascend950 soc（UT dummy 平台 arch=2201）应被 IsRegbase 门控拒绝
 TEST_F(l2_thnn_fused_gru_cell_grad_test, unsupported_soc_rejected_by_gate)
 {
-    if (RegbaseReady()) {
-        GTEST_SKIP() << "current env resolves DAV_3510; gate-reject path unreachable";
-    }
+    // stub 平台显式切至 2201（非 3510），验证 IsRegbase 门控拒绝
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
     vector<int64_t> grad_hy_shape = {4, 8};
     vector<int64_t> storage_shape = {4, 40};
     vector<int64_t> gates_shape = {4, 24};
