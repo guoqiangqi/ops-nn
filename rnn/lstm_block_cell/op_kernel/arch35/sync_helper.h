@@ -15,10 +15,9 @@
  * WHY THIS IS ITS OWN HEADER, against the "split by who issues it" rule the other headers follow:
  *
  *   A HANDSHAKE IS A PROTOCOL, AND A PROTOCOL HAS TWO ENDS. The thing that goes wrong is not one
- *   side or the other -- it is the PAIRING. A dedicated cross-core measurement pins the pairing rule, because the three plausible
- *   pairings do not all work (1 set : 1 consume deadlocks, 2 : 2 deadlocks, 2 : 1 runs). Putting
- *   the two ends in two different files would separate exactly the thing that must be read
- *   together.
+ *   side or the other -- it is the PAIRING. A dedicated cross-core measurement pins the pairing rule, because the three
+ * plausible pairings do not all work (1 set : 1 consume deadlocks, 2 : 2 deadlocks, 2 : 1 runs). Putting the two ends
+ * in two different files would separate exactly the thing that must be read together.
  *
  * So cube_helper.h and vec_helper.h are pure dataflow, and every ordering question lives here.
  *
@@ -66,10 +65,10 @@ __aicore__ inline void PipeWait(event_t id = EVENT_ID0)
     AscendC::WaitFlag<E>(id);
 }
 
-__aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); }  // GM->L1 before L1->L0
-__aicore__ inline void WaitMte1ToM()    { PipeWait<AscendC::HardEvent::MTE1_M>(); }     // L1->L0/BT before Mmad
-__aicore__ inline void WaitMToFix()     { PipeWait<AscendC::HardEvent::M_FIX>(); }      // Mmad before the drain
-__aicore__ inline void WaitFixToM()     { PipeWait<AscendC::HardEvent::FIX_M>(); }      // drain read before reusing L0C
+__aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); } // GM->L1 before L1->L0
+__aicore__ inline void WaitMte1ToM() { PipeWait<AscendC::HardEvent::MTE1_M>(); }       // L1->L0/BT before Mmad
+__aicore__ inline void WaitMToFix() { PipeWait<AscendC::HardEvent::M_FIX>(); }         // Mmad before the drain
+__aicore__ inline void WaitFixToM() { PipeWait<AscendC::HardEvent::FIX_M>(); }         // drain read before reusing L0C
 
 /* ---------------------------------------------------------------------------------------------
  * Cross-core. Both ends of each protocol are adjacent ON PURPOSE.
@@ -99,7 +98,7 @@ __aicore__ inline void WaitFixToM()     { PipeWait<AscendC::HardEvent::FIX_M>();
  * into the NEXT launch and makes its wait return early -- every protocol below
  * keeps one set + one wait per flag slot per launch.
  * ------------------------------------------------------------------------------------------- */
-constexpr uint16_t INTRA_NUM = 16;   // dav_c310 subBlock flag offset (AIV0: 0..15, AIV1: 16..31)
+constexpr uint16_t INTRA_NUM = 16; // dav_c310 subBlock flag offset (AIV0: 0..15, AIV1: 16..31)
 
 /* ---------------------------------------------------------------------------------------------
  * Bias prepass (AIV -> cube): the fp32 padded bias workspace is filled (AIV pre-pass).
@@ -110,10 +109,7 @@ constexpr uint16_t INTRA_NUM = 16;   // dav_c310 subBlock flag offset (AIV0: 0..
  * ------------------------------------------------------------------------------------------- */
 constexpr uint16_t V2C_PREPASS = 7;
 
-__aicore__ inline void VecSignalPrepass()
-{
-    AscendC::CrossCoreSetFlag<0x4, PIPE_MTE3>(V2C_PREPASS);
-}
+__aicore__ inline void VecSignalPrepass() { AscendC::CrossCoreSetFlag<0x4, PIPE_MTE3>(V2C_PREPASS); }
 __aicore__ inline void CubeWaitPrepass()
 {
     /* ⚠ PIPE_MTE2, NOT PIPE_M. This wait guards the
@@ -143,7 +139,7 @@ __aicore__ inline void CubeWaitPrepass()
  * SyncAll -- the exact vendor form). After SyncAll() returns, EVERY cluster's
  * partials are GM-visible to every AIV.
  * ------------------------------------------------------------------------------------------- */
-constexpr uint16_t KS_DONE = 8;   // distinct from V2C_PREPASS; 16 logical ids total
+constexpr uint16_t KS_DONE = 8; // distinct from V2C_PREPASS; 16 logical ids total
 
 /* AIC: my LAST partial drain is on the FIX queue -- this set rides PIPE_FIX,
  * so it is delivered only after every GM write of the phase is complete. */
@@ -153,11 +149,8 @@ __aicore__ inline void CubeSignalKsDone()
     AscendC::CrossCoreSetFlag<0x4, PIPE_FIX>(KS_DONE + INTRA_NUM);
 }
 /* AIV: my AIC's partials are in GM. Call BEFORE AscendC::SyncAll(). */
-__aicore__ inline void VecWaitKsDone()
-{
-    AscendC::CrossCoreWaitFlag<0x4, PIPE_MTE3>(KS_DONE);
-}
+__aicore__ inline void VecWaitKsDone() { AscendC::CrossCoreWaitFlag<0x4, PIPE_MTE3>(KS_DONE); }
 
-}   // namespace sh
+} // namespace sh
 
-#endif   // SYNC_HELPER_H
+#endif // SYNC_HELPER_H

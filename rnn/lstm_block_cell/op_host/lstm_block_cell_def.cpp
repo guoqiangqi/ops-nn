@@ -52,25 +52,25 @@ public:
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
-        in("x");            // [B, I]
-        in("cs_prev");      // [B, H]
-        in("h_prev");       // [B, H]
-        in("w");            // [I+H, 4H]
+        in("x");       // [B, I]
+        in("cs_prev"); // [B, H]
+        in("h_prev");  // [B, H]
+        in("w");       // [I+H, 4H]
         // wci/wcf/wco 声明为 REQUIRED 而非 OPTIONAL：TF 始终传入（use_peephole
         // 关闭时为零填充，不会缺席）；若声明为 OPTIONAL，CANN 输入列表将比 TF
         // 的位置更短，而 TF 插件的 AutoMappingFn 按位置匹配输入。
-        in("wci");          // [H]
-        in("wcf");          // [H]
-        in("wco");          // [H]
-        in("b");            // [4H]
+        in("wci"); // [H]
+        in("wcf"); // [H]
+        in("wco"); // [H]
+        in("b");   // [4H]
 
-        out("i");           // [B, H]
-        out("cs");          // [B, H]
-        out("f");           // [B, H]
-        out("o");           // [B, H]
-        out("ci");          // [B, H]
-        out("co");          // [B, H]
-        out("h");           // [B, H]
+        out("i");  // [B, H]
+        out("cs"); // [B, H]
+        out("f");  // [B, H]
+        out("o");  // [B, H]
+        out("ci"); // [B, H]
+        out("co"); // [B, H]
+        out("h");  // [B, H]
 
         // 3 个属性全部支持，任意取值均不拒绝
         this->Attr("forget_bias").AttrType(OPTIONAL).Float(1.0);

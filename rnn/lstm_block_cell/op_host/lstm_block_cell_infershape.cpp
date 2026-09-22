@@ -57,7 +57,7 @@ static ge::graphStatus InferShapeForLstmBlockCell(gert::InferShapeContext* conte
 {
     using namespace lstm_infershape;
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    const gert::Shape* x = context->GetInputShape(0);     // x [B, I]
+    const gert::Shape* x = context->GetInputShape(0);      // x [B, I]
     const gert::Shape* csPrev = context->GetInputShape(1); // cs_prev [B, H]
     OP_CHECK_NULL_WITH_CONTEXT(context, x);
     OP_CHECK_NULL_WITH_CONTEXT(context, csPrev);
@@ -82,8 +82,8 @@ static ge::graphStatus InferShapeForLstmBlockCell(gert::InferShapeContext* conte
         gert::Shape* out = context->GetOutputShape(k);
         OP_CHECK_NULL_WITH_CONTEXT(context, out);
         out->SetDimNum(2);
-        out->SetDim(0, x->GetDim(0));       // B
-        out->SetDim(1, csPrev->GetDim(1));  // H
+        out->SetDim(0, x->GetDim(0));      // B
+        out->SetDim(1, csPrev->GetDim(1)); // H
     }
     return GRAPH_SUCCESS;
 }

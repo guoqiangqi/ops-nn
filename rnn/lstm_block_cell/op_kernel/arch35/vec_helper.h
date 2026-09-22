@@ -74,12 +74,13 @@ namespace vh {
  * (PIPE_V-only op on dav_3510); the fences around the vendor call are PIPE_V --
  * both the copy and the vendor compute ride the V pipe, whose in-order interlock
  * the chain discipline above already relies on. */
-__aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst,
-                               const AscendC::LocalTensor<float>& src,
-                               const AscendC::LocalTensor<float>& t1,
-                               const AscendC::LocalTensor<uint8_t>& msk, uint32_t n)
+__aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
+                               const AscendC::LocalTensor<float>& t1, const AscendC::LocalTensor<uint8_t>& msk,
+                               uint32_t n)
 {
-    if (n == 0) { return; }
+    if (n == 0) {
+        return;
+    }
     AscendC::DataCopy(t1, src, n);
     /* ⚠ PIPE_ALL（非 PIPE_V）：vendor Tanh 的内部实现含 VF 域 store，
      * VF 写对后续 MTE3/V 读需全量 barrier 才可见（仓内实测登记：PIPE_V
@@ -90,6 +91,6 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst,
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
-}   // namespace vh
+} // namespace vh
 
-#endif   // VEC_HELPER_H
+#endif // VEC_HELPER_H

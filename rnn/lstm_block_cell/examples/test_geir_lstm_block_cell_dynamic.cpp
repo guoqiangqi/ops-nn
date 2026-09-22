@@ -276,9 +276,9 @@ std::string ShapesToJson(const std::vector<std::vector<int64_t>>& ss)
 std::vector<std::vector<int64_t>> CaseShapes(const LstmCase& cs)
 {
     const int64_t K = cs.inputSize + cs.hiddenSize;
-    return {{cs.batch, cs.inputSize}, {cs.batch, cs.hiddenSize},   {cs.batch, cs.hiddenSize},
-            {K, GATE_NUM * cs.hiddenSize}, {cs.hiddenSize},        {cs.hiddenSize},
-            {cs.hiddenSize},               {GATE_NUM * cs.hiddenSize}};
+    return {
+        {cs.batch, cs.inputSize}, {cs.batch, cs.hiddenSize}, {cs.batch, cs.hiddenSize}, {K, GATE_NUM * cs.hiddenSize},
+        {cs.hiddenSize},          {cs.hiddenSize},           {cs.hiddenSize},           {GATE_NUM * cs.hiddenSize}};
 }
 
 // ---------------------------------------------------------------------------
@@ -363,7 +363,7 @@ bool RunAndVerifyCase(ge::Session* session, uint32_t graphId, const LstmCase& cs
 
     bool allPass = true;
     static const char* kNames[7] = {"i", "cs", "f", "o", "ci", "co", "h"};
-    const std::vector<float>* want[7] = {&golden.i, &golden.cs, &golden.f, &golden.o,
+    const std::vector<float>* want[7] = {&golden.i,  &golden.cs, &golden.f, &golden.o,
                                          &golden.ci, &golden.co, &golden.h};
     const int64_t n = cs.batch * cs.hiddenSize;
     for (int k = 0; k < 7; ++k) {
@@ -448,8 +448,8 @@ static int RunRankProbe(ge::Session* session)
 {
     printf("Scenario supplementary_rank_probe, declared shape "
            "[[-2],[-1,-1],[-1,-1],[-1,-1],[-1],[-1],[-1],[-1]]\n");
-    const std::vector<std::vector<int64_t>> declaredShapes = {
-        {-2}, {-1, -1}, {-1, -1}, {-1, -1}, {-1}, {-1}, {-1}, {-1}};
+    const std::vector<std::vector<int64_t>> declaredShapes = {{-2}, {-1, -1}, {-1, -1}, {-1, -1},
+                                                              {-1}, {-1},     {-1},     {-1}};
     Graph graph("lstm_block_cell_unknown_rank_probe_graph");
     std::vector<ge::Operator> inputs;
     std::vector<ge::Operator> outputs;
@@ -505,13 +505,13 @@ int main(int argc, char* argv[])
         const std::vector<LstmCase> cases = {{4, 16, 8}, {2, 32, 16}, {8, 8, 8}};
 
         // Scenario 1: unknown dim -1 (all dims declared -1, rank fixed by contract)
-        const std::vector<std::vector<int64_t>> declMinus1 = {
-            {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1}, {-1}, {-1}, {-1}};
+        const std::vector<std::vector<int64_t>> declMinus1 = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1},
+                                                              {-1},     {-1},     {-1},     {-1}};
         rc |= RunScenario(session, "unknown_dim_minus_1", 1001, declMinus1, cases);
 
         // Scenario 2: unknown rank -2 (x declared exactly [-2], other inputs -1 dims)
-        const std::vector<std::vector<int64_t>> declMinus2 = {
-            {-2}, {-1, -1}, {-1, -1}, {-1, -1}, {-1}, {-1}, {-1}, {-1}};
+        const std::vector<std::vector<int64_t>> declMinus2 = {{-2}, {-1, -1}, {-1, -1}, {-1, -1},
+                                                              {-1}, {-1},     {-1},     {-1}};
         rc |= RunScenario(session, "unknown_rank_minus_2", 2002, declMinus2, cases);
 
         // Scenario 3: supplementary rank probe (constraint-conflict evidence, see RunRankProbe)

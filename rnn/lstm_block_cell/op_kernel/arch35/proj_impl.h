@@ -75,18 +75,14 @@ namespace proj {
  * in exactly one partial (s == 0).
  * ------------------------------------------------------------------------------------------- */
 template <typename T = float>
-__aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM,
-                                     AscendC::GlobalTensor<T> h0GM,
-                                     AscendC::GlobalTensor<T> wGM,
-                                     AscendC::GlobalTensor<float> wsGM,
-                                     AscendC::GlobalTensor<float> partGM,
-                                     uint32_t mIdx, uint32_t kIdx, uint32_t round,
-                                     uint32_t blockBase, uint32_t mThis,
-                                     const fwd::Layout<T>& L, uint32_t sk, uint32_t S, uint32_t W,
-                                     uint32_t roundsPerStrip)
+__aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTensor<T> h0GM,
+                                     AscendC::GlobalTensor<T> wGM, AscendC::GlobalTensor<float> wsGM,
+                                     AscendC::GlobalTensor<float> partGM, uint32_t mIdx, uint32_t kIdx, uint32_t round,
+                                     uint32_t blockBase, uint32_t mThis, const fwd::Layout<T>& L, uint32_t sk,
+                                     uint32_t S, uint32_t W, uint32_t roundsPerStrip)
 {
     const uint32_t c0T = ch::C0<T>();
-    const uint32_t gw = fwd::GATES * L.hid;                 // w row stride, elements
+    const uint32_t gw = fwd::GATES * L.hid; // w row stride, elements
     const uint32_t Hpad = fwd::NPad(L.hid);
     const uint32_t pairs = L.nTiles * fwd::GATES;
     const uint32_t K = L.inSize + L.hid;
@@ -131,16 +127,16 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM,
                 const uint32_t rowStride = isX ? L.inSize : L.hid;
 
                 for (uint32_t kk = 0; kk < rowCount; kk += L.kChunk) {
-                    const uint32_t ak = a + kk;                       // concat k of this block
+                    const uint32_t ak = a + kk; // concat k of this block
                     const uint32_t actualK = (L.kChunk < rowCount - kk) ? L.kChunk : (rowCount - kk);
-                    const bool firstKb = (ak == k0);                  // segment's first k-block
+                    const bool firstKb = (ak == k0); // segment's first k-block
 
                     /* --- A tile [mThis, actualK] from this operand --- */
                     if (isX) {
                         ch::CopyInNd2Nz<T>(a1, xGM[blockBase * L.inSize + ak], mThis, actualK, rowStride, mThis);
                     } else {
-                        ch::CopyInNd2Nz<T>(a1, h0GM[blockBase * L.hid + (ak - L.inSize)],
-                                           mThis, actualK, rowStride, mThis);
+                        ch::CopyInNd2Nz<T>(a1, h0GM[blockBase * L.hid + (ak - L.inSize)], mThis, actualK, rowStride,
+                                           mThis);
                     }
                     sh::WaitMte2ToMte1();
                     const ch::NzLayout aLay(mThis, actualK, c0T, mThis);
@@ -206,7 +202,7 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM,
                             const uint32_t gN = pN % fwd::GATES;
                             nNext = (L.nBlk < L.hid - jN * L.nBlk) ? L.nBlk : (L.hid - jN * L.nBlk);
                             const uint32_t wOffN = ak * gw + gN * L.hid + jN * L.nBlk;
-                            ch::CopyInNd2Nz<T>(b1, wGM[wOffN], actualK, nNext, gw, L.kChunk);   /* prefetch */
+                            ch::CopyInNd2Nz<T>(b1, wGM[wOffN], actualK, nNext, gw, L.kChunk); /* prefetch */
                         }
                         if (firstKb) {
                             if (kIdx == 0 && seg == 0) {
@@ -217,12 +213,12 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM,
                         } else {
                             ch::MmadAccum(c[s], a2, b2, mThis, n, actualK);
                         }
-                        sh::PipeWait<AscendC::HardEvent::M_MTE1>();      /* b2 rewritable */
+                        sh::PipeWait<AscendC::HardEvent::M_MTE1>(); /* b2 rewritable */
                         if (s + 1 < grpSize) {
-                            sh::WaitMte2ToMte1();                        /* prefetch landed */
+                            sh::WaitMte2ToMte1(); /* prefetch landed */
                             ch::SplitB<T>(b2, b1, actualK, nNext, L.kChunk);
-                            sh::WaitMte1ToM();                           /* b2 = B_{s+1} */
-                            sh::PipeWait<AscendC::HardEvent::MTE1_MTE2>();   /* b1 free */
+                            sh::WaitMte1ToM();                             /* b2 = B_{s+1} */
+                            sh::PipeWait<AscendC::HardEvent::MTE1_MTE2>(); /* b1 free */
                         }
                     }
                 }
@@ -236,8 +232,7 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM,
                 const uint32_t j = p / fwd::GATES;
                 const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
                 const uint32_t nPad = fwd::NPad(n);
-                const uint64_t off = fwd::KsPartialOff(mIdx, round, p, seg, roundsPerStrip, S,
-                                                       L.hid, L.nBlk, L.mBlk);
+                const uint64_t off = fwd::KsPartialOff(mIdx, round, p, seg, roundsPerStrip, S, L.hid, L.nBlk, L.mBlk);
                 ch::DrainToGM(partGM[off], c[s], mThis, nPad);
             }
             /* ⚠ FIX->M only, not PIPE_ALL: the next segment's first hazard is
@@ -251,6 +246,6 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM,
     }
 }
 
-}   // namespace proj
+} // namespace proj
 
-#endif   // PROJ_IMPL_H
+#endif // PROJ_IMPL_H

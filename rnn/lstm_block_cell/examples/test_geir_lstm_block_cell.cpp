@@ -51,10 +51,10 @@ namespace {
         }                                                                  \
     } while (0)
 
-constexpr int64_t BATCH = 4;        // batch
-constexpr int64_t INPUT_SIZE = 8;   // inputSize
-constexpr int64_t HIDDEN_SIZE = 8;  // hiddenSize
-constexpr int64_t GATE_NUM = 4;     // i, ci, f, o
+constexpr int64_t BATCH = 4;       // batch
+constexpr int64_t INPUT_SIZE = 8;  // inputSize
+constexpr int64_t HIDDEN_SIZE = 8; // hiddenSize
+constexpr int64_t GATE_NUM = 4;    // i, ci, f, o
 constexpr int64_t K_DIM = INPUT_SIZE + HIDDEN_SIZE;
 // 属性取非默认值以覆盖属性透传链路（golden 同步使用）
 constexpr double FORGET_BIAS = 1.5;
@@ -253,10 +253,10 @@ int CreateStaticGraph(std::vector<ge::Tensor>& feeds, std::vector<ge::Operator>&
     auto lstmCellOp = op::LstmBlockCell("lstm_block_cell");
 
     const std::pair<const char*, std::vector<int64_t>> descs[8] = {
-        {"x", {BATCH, INPUT_SIZE}},          {"cs_prev", {BATCH, HIDDEN_SIZE}},
-        {"h_prev", {BATCH, HIDDEN_SIZE}},    {"w", {K_DIM, GATE_NUM * HIDDEN_SIZE}},
-        {"wci", {HIDDEN_SIZE}},              {"wcf", {HIDDEN_SIZE}},
-        {"wco", {HIDDEN_SIZE}},              {"b", {GATE_NUM * HIDDEN_SIZE}},
+        {"x", {BATCH, INPUT_SIZE}},       {"cs_prev", {BATCH, HIDDEN_SIZE}},
+        {"h_prev", {BATCH, HIDDEN_SIZE}}, {"w", {K_DIM, GATE_NUM * HIDDEN_SIZE}},
+        {"wci", {HIDDEN_SIZE}},           {"wcf", {HIDDEN_SIZE}},
+        {"wco", {HIDDEN_SIZE}},           {"b", {GATE_NUM * HIDDEN_SIZE}},
     };
     const std::vector<float>* bufs[8] = {&in.x, &in.csPrev, &in.hPrev, &in.w, &in.wci, &in.wcf, &in.wco, &in.b};
 
@@ -349,7 +349,7 @@ int main()
     bool allPass = true;
     CHECK_RET(output.size() == 7, "expect 7 outputs (i,cs,f,o,ci,co,h)");
     static const char* kNames[7] = {"i", "cs", "f", "o", "ci", "co", "h"};
-    const std::vector<float>* want[7] = {&golden.i, &golden.cs, &golden.f, &golden.o,
+    const std::vector<float>* want[7] = {&golden.i,  &golden.cs, &golden.f, &golden.o,
                                          &golden.ci, &golden.co, &golden.h};
     const int64_t n = BATCH * HIDDEN_SIZE;
     for (int k = 0; k < 7; ++k) {
