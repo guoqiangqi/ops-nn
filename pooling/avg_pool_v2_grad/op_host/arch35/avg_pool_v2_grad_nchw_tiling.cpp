@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <array>
 #include "avg_pool_v2_grad_nchw_tiling.h"
 #include "../../../pool_grad_common/op_host/arch35/pool_grad_tiling_split_helper.h"
 
@@ -26,7 +27,50 @@ static constexpr uint64_t FORMAT_NCHW = 0;
 static constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 static constexpr int64_t VL_FACTOR = 4;
 static constexpr int64_t DOUBLE = 2;
-static constexpr int64_t BANK_FACTOR = 128;
+// The UB has 16 banks, with one bank selected for every 8-byte word.
+// For the 64-lane float compute vector, four accesses per bank are the
+// unavoidable minimum. Count same-bank lane pairs and expand the residue
+// period only when either gather/scatter exceeds that minimum.
+static constexpr int64_t UB_BANK_COUNT = 16;
+static constexpr int64_t UB_BANK_BYTES = 8;
+
+static int64_t BankConflictPairs(int64_t laneStepBytes, int64_t laneCount)
+{
+    std::array<int64_t, UB_BANK_COUNT> bankHits{};
+    for (int64_t lane = 0; lane < laneCount; ++lane) {
+        const int64_t bank = (lane * laneStepBytes / UB_BANK_BYTES) % UB_BANK_COUNT;
+        ++bankHits[bank];
+    }
+    int64_t pairs = 0;
+    for (const int64_t hits : bankHits) {
+        pairs += hits * (hits - 1) / 2;
+    }
+    return pairs;
+}
+
+static int64_t MinimumBankConflictPairs(int64_t laneCount)
+{
+    const int64_t full = laneCount / UB_BANK_COUNT;
+    const int64_t remainder = laneCount % UB_BANK_COUNT;
+    const int64_t lowPairs = full * (full - 1) / 2;
+    const int64_t highPairs = (full + 1) * full / 2;
+    return (UB_BANK_COUNT - remainder) * lowPairs + remainder * highPairs;
+}
+
+static bool HasExcessiveBankConflict(int64_t wProBatchSize, int64_t inputBytes, int64_t wStride, int64_t vRegSize)
+{
+    if (inputBytes <= 0 || vRegSize <= 0) {
+        return false;
+    }
+    // The kernel uses float32 compute vectors for both input gather and
+    // output gather/scatter, including the fp16/bf16 input path.
+    const int64_t laneCount = vRegSize / static_cast<int64_t>(sizeof(float));
+    const int64_t gradLaneStep = wProBatchSize * inputBytes;
+    const int64_t outputLaneStep = wProBatchSize * wStride * static_cast<int64_t>(sizeof(float));
+    const int64_t minimumPairs = MinimumBankConflictPairs(laneCount);
+    return BankConflictPairs(gradLaneStep, laneCount) > minimumPairs ||
+           BankConflictPairs(outputLaneStep, laneCount) > minimumPairs;
+}
 
 void AvgPoolV2GradCommonNCHWTiling::InitializationVars()
 {
@@ -53,6 +97,15 @@ void AvgPoolV2GradCommonNCHWTiling::InitializationVars()
     baseData.hProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.kernelSize[H_DIM], inputData.stride[H_DIM]);
     baseData.wProBatchSize = PoolGradTiling::CalcProBatchSize(inputData.kernelSize[W_DIM], inputData.stride[W_DIM]);
     baseData.isOverlap = (baseData.wProBatchSize != 1 || baseData.hProBatchSize != 1) ? 1 : 0;
+
+    if (HasExcessiveBankConflict(baseData.wProBatchSize, baseData.inputBytes, inputData.stride[W_DIM],
+                                 baseData.vRegSize) &&
+        baseData.wProBatchSize < MAX_INPUT_ELEMENTS) {
+        const int64_t originalWProBatchSize = baseData.wProBatchSize;
+        ++baseData.wProBatchSize;
+        OP_LOGI(context_->GetNodeName(), "bank conflict: expand wProBatchSize from %ld to %ld.", originalWProBatchSize,
+                baseData.wProBatchSize);
+    }
 }
 
 bool AvgPoolV2GradCommonNCHWTiling::IsCapable()
@@ -321,9 +374,8 @@ ge::graphStatus AvgPoolV2GradCommonNCHWTiling::DoOpTiling()
                 allGatherCnt, hBatchCnt, wBatchCnt, splitData.highAxisInner),
             return ge::GRAPH_PARAM_INVALID);
     }
-    bool bankConfilictGrad = (baseData.wProBatchSize * baseData.inputBytes) % BANK_FACTOR == 0;
-    bool bankConfilictOut = (baseData.wProBatchSize * inputData.stride[W_DIM] * sizeof(float)) % BANK_FACTOR == 0;
-    OP_CHECK_IF(bankConfilictGrad || bankConfilictOut,
+    OP_CHECK_IF(HasExcessiveBankConflict(baseData.wProBatchSize, baseData.inputBytes, inputData.stride[W_DIM],
+                                         baseData.vRegSize),
                 OP_LOGI(context_->GetNodeName(), "nchw template is not capable because of bank Conflict."),
                 return ge::GRAPH_PARAM_INVALID);
 
