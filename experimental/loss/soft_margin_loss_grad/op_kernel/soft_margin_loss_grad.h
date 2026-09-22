@@ -20,8 +20,6 @@
 #include "soft_margin_loss_grad_tiling_data.h"
 #include "soft_margin_loss_grad_tiling_key.h"
 
-#include "kernel_operator.h"
-
 namespace NsSoftMarginLossGrad {
 
 using namespace AscendC;
@@ -41,9 +39,9 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int32_t progress);
-    __aicore__ inline void CopyOut(int32_t progress);
-    __aicore__ inline void Compute(int32_t progress);
+    __aicore__ inline void CopyIn(uint64_t progress);
+    __aicore__ inline void CopyOut(uint64_t progress);
+    __aicore__ inline void Compute(uint64_t progress);
 
 private:
     AscendC::TPipe pipe;
@@ -110,7 +108,7 @@ __aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::Init(GM_ADDR x, GM_ADDR
 }
 
 template <typename TYPE_X>
-__aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::CopyIn(int32_t progress)
+__aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::CopyIn(uint64_t progress)
 {
     AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.AllocTensor<TYPE_X>();
     AscendC::LocalTensor<TYPE_X> yLocal = inQueueY.AllocTensor<TYPE_X>();
@@ -124,7 +122,7 @@ __aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::CopyIn(int32_t progress
 }
 
 template <typename TYPE_X>
-__aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::CopyOut(int32_t progress)
+__aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::CopyOut(uint64_t progress)
 {
     AscendC::LocalTensor<TYPE_X> outLocal = outQueueOut.DeQue<TYPE_X>();
     AscendC::DataCopy(outGm[progress * this->tileDataNum], outLocal, this->processDataNum);
@@ -132,7 +130,7 @@ __aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::CopyOut(int32_t progres
 }
 
 template <typename TYPE_X>
-__aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::Compute(int32_t progress)
+__aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::Compute(uint64_t progress)
 {
     if constexpr (std::is_same_v<TYPE_X, half> || std::is_same_v<TYPE_X, bfloat16_t>) {
         AscendC::LocalTensor<TYPE_X> xLocal = inQueueX.DeQue<TYPE_X>();
@@ -187,9 +185,9 @@ __aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::Compute(int32_t progres
 template <typename TYPE_X>
 __aicore__ inline void KernelSoftMarginLossGrad<TYPE_X>::Process()
 {
-    int32_t loopCount = this->tileNum;
+    uint64_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
-    for (int32_t i = 0; i < loopCount - 1; i++) {
+    for (uint64_t i = 0; i < loopCount - 1; i++) {
         CopyIn(i);
         Compute(i);
         CopyOut(i);

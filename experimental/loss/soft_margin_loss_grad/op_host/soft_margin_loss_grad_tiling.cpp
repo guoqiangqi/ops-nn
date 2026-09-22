@@ -180,6 +180,10 @@ static ge::graphStatus SoftMarginLossGradTilingFunc(gert::TilingContext* context
             reduction = attrS;
         }
     }
+    if (reduction != "none" && reduction != "mean" && reduction != "sum") {
+        OP_LOGE(context, "reduction attr must be none/mean/sum, but got %s.", reduction.c_str());
+        return ge::GRAPH_FAILED;
+    }
     float cof = 1.0f;
     if (reduction == "mean" && inputNum > 0) {
         cof = 1.0f / static_cast<float>(inputNum);

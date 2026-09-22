@@ -14,27 +14,22 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "infershape_broadcast_util.h"
 
 using namespace ge;
+using namespace Ops::Base;
 
 namespace ops {
-static constexpr int64_t IDX_0 = 0;
+constexpr size_t INPUT_NUM = 3;
 
 static ge::graphStatus InferShapeSoftMarginLossGrad(gert::InferShapeContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSoftMarginLossGrad");
 
-    // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(InferShape4Broadcast(context, INPUT_NUM) != GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "InferShape4Broadcast failed"), return ge::GRAPH_FAILED);
 
-    // get output shapes
-    gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    // 填充输出shape大小
-    *yShape = *xShape;
     OP_LOGD(context->GetNodeName(), "End to do InferShapeSoftMarginLossGrad");
     return GRAPH_SUCCESS;
 }
