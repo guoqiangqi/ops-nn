@@ -35,8 +35,6 @@ public:
     using Base::argmaxBufferSize_;
     using Base::BLOCK_SIZE;
     using Base::blockIdx_;
-    using Base::vToMte2Event_;
-    using Base::mte3ToMte2Event_;
     using Base::cAligned_;
     using Base::cAxisGradOffset_;
     using Base::cAxisIndex_;
@@ -56,12 +54,14 @@ public:
     using Base::hAxisIndex_;
     using Base::hOutputActual_;
     using Base::isPad_;
+    using Base::mte3ToMte2Event_;
     using Base::nAxisIndex_;
     using Base::nOutputActual_;
     using Base::outputQue_;
     using Base::tilingData_;
     using Base::V_REG_SIZE;
     using Base::vlT2_;
+    using Base::vToMte2Event_;
     using Base::wArgmaxActual_;
     using Base::wArgmaxActualEnd_;
     using Base::wArgmaxActualStart_;
