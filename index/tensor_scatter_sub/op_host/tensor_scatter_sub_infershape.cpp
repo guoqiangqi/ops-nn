@@ -53,15 +53,18 @@ static ge::graphStatus InferShapeTensorScatterSub(gert::InferShapeContext* conte
 
     // indices.rank >= 1
     OP_CHECK_IF(indicesShape->GetDimNum() < static_cast<size_t>(INDICES_MIN_RANK),
-                OP_LOGE(context->GetNodeName(), "indices rank must be at least 1, got %zu", indicesShape->GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "indices",
+                                             (std::to_string(indicesShape->GetDimNum()) + "D").c_str(), "at least 1D"),
                 return ge::GRAPH_FAILED);
 
     // x.rank >= indices.shape[-1] (skip when indices last dim is unknown (-1))
     int64_t indicesLastDim = indicesShape->GetDim(indicesShape->GetDimNum() - 1);
-    OP_CHECK_IF(indicesLastDim >= 0 && xShape->GetDimNum() < static_cast<size_t>(indicesLastDim),
-                OP_LOGE(context->GetNodeName(), "x rank %zu must be greater than or equal to indices last dim %ld",
-                        xShape->GetDimNum(), indicesLastDim),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesLastDim >= 0 && xShape->GetDimNum() < static_cast<size_t>(indicesLastDim),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", (std::to_string(xShape->GetDimNum()) + "D").c_str(),
+            ("x rank must be greater than or equal to indices last dim " + std::to_string(indicesLastDim)).c_str()),
+        return ge::GRAPH_FAILED);
 
     // y.shape = x.shape (pass-through)
     *yShape = *xShape;

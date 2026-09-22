@@ -57,7 +57,8 @@ static ge::graphStatus ValidateDtype(gert::TilingContext* context)
     ge::DataType xDtype = xDesc->GetDataType();
     OP_CHECK_IF(xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT && xDtype != ge::DT_INT32 && xDtype != ge::DT_INT8 &&
                     xDtype != ge::DT_UINT8,
-                OP_LOGE(context, "x dtype must be float16/float32/int32/int8/uint8, got %d", xDtype),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", std::to_string(xDtype).c_str(),
+                                          "float16, float32, int32, int8, uint8"),
                 return ge::GRAPH_FAILED);
 
     // SE "参数约束"小节单参数约束: indices dtype ∈ {int32, int64}
@@ -65,13 +66,17 @@ static ge::graphStatus ValidateDtype(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     ge::DataType indicesDtype = indicesDesc->GetDataType();
     OP_CHECK_IF(indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64,
-                OP_LOGE(context, "indices dtype must be int32/int64, got %d", indicesDtype), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "indices", std::to_string(indicesDtype).c_str(),
+                                          "int32, int64"),
+                return ge::GRAPH_FAILED);
 
     // SE "参数约束"小节跨参数约束: x.dtype == updates.dtype
     auto updatesDesc = context->GetInputDesc(kUpdatesIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
     OP_CHECK_IF(updatesDesc->GetDataType() != xDtype,
-                OP_LOGE(context, "updates dtype must match x dtype, got %d vs %d", updatesDesc->GetDataType(), xDtype),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "updates", std::to_string(updatesDesc->GetDataType()).c_str(),
+                    ("updates dtype must match x dtype " + std::to_string(xDtype)).c_str()),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -101,19 +106,27 @@ static ge::graphStatus ValidateShape(gert::TilingContext* context)
 
     // SE "参数约束"小节单参数约束: x rank 1D ~ 8D
     OP_CHECK_IF(xRank < X_MIN_RANK || xRank > MAX_VAR_RANK,
-                OP_LOGE(context, "x rank must be in [1, %d], got %ld", MAX_VAR_RANK, xRank), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", (std::to_string(xRank) + "D").c_str(),
+                                             ("1D~" + std::to_string(MAX_VAR_RANK) + "D").c_str()),
+                return ge::GRAPH_FAILED);
 
     // SE "参数约束"小节单参数约束: indices rank >= 1
     OP_CHECK_IF(indicesRank < INDICES_MIN_RANK,
-                OP_LOGE(context, "indices rank must be at least 1, got %ld", indicesRank), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "indices",
+                                             (std::to_string(indicesRank) + "D").c_str(), "at least 1D"),
+                return ge::GRAPH_FAILED);
 
     // SE "参数约束"小节跨参数约束: indices.shape[-1] <= x.rank (and K >= 1 when static)
     int64_t indicesLastDim = indicesShape.GetDim(indicesRank - 1);
     OP_CHECK_IF(
         indicesLastDim > xRank,
-        OP_LOGE(context, "x rank %ld must be greater than or equal to indices last dim %ld", xRank, indicesLastDim),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", (std::to_string(xRank) + "D").c_str(),
+            ("x rank must be greater than or equal to indices last dim " + std::to_string(indicesLastDim)).c_str()),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesLastDim == 0, OP_LOGE(context, "indices last dim must be at least 1, got 0"),
+    OP_CHECK_IF(indicesLastDim == 0,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", "last dim 0",
+                                                         "indices last dim must be at least 1"),
                 return ge::GRAPH_FAILED);
 
     // dynamic shape: indices last dim unknown, skip updates shape consistency check
@@ -152,7 +165,12 @@ static ge::graphStatus ValidateShape(gert::TilingContext* context)
         shapeMatch = DimMatch(updatesShape.GetDim(indicesRank - 1 + i), xShape.GetDim(indicesLastDim + i));
     }
     OP_CHECK_IF(!shapeMatch,
-                OP_LOGE(context, "The shape of updates must be indices.shape[:-1] + x.shape[indices.shape[-1]:]"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "updates", Ops::Base::ToString(updatesShape).c_str(),
+                    ("The shape of updates must be indices.shape[:-1] + x.shape[indices.shape[-1]:], "
+                     "indices.shape = " +
+                     Ops::Base::ToString(indicesShape) + ", x.shape = " + Ops::Base::ToString(xShape))
+                        .c_str()),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
