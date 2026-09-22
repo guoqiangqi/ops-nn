@@ -67,6 +67,14 @@ makeself
 tbetoolkits-*.log
 *_result.csv
 
+# TTK / 端到端验证工程的运行产物（用例 CSV 与 golden 插件是源资产，须跟踪；
+# 结果与日志属运行输出，归档到仓外 log/，不入仓）
+result_*.csv
+smoke*.csv
+*_result_dyn.csv
+ttk.conf.yaml
+tests/**/logs/
+
 # local build package
 single/
 scripts/ci/tmp/
