@@ -150,6 +150,16 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
         return ret;
     }
 
+    // Clamp the K-axis L1 pipeline depth before deriving the row budgets: the
+    // ASW stepKa (tuned for generic matmul) inflates the kL1 window
+    // (baseK * stepKa) and squeezes the symmetric-block row budget below the
+    // single-round block on long-k cases (e.g. m=n=512, k=4096 with
+    // baseK=128/stepKa=6 caps l1BlockMax at 80, forcing two waves). The cost
+    // model evaluates kIters at a depth of at most SYRK_MAX_K_L1_STAGES
+    // anyway, so clamping here unlocks the row budget without adding any k
+    // iteration; the kernel consumes the clamped kL1 via tilingData.
+    runInfo_.stepKa = std::min<uint64_t>(runInfo_.stepKa, SYRK_MAX_K_L1_STAGES);
+
     // Symmetric square caps from the hardware budgets and the ASW basic runInfo.
     const uint64_t mAlign = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     const uint64_t nAlign = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
