@@ -9,6 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .gemm_syrk import gemm_syrk
-from .graph_convert_gemm_syrk import convert_gemm_syrk
 
-__all__ = ["gemm_syrk", "convert_gemm_syrk"]
+__all__ = ["gemm_syrk"]
