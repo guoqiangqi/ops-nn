@@ -406,20 +406,13 @@ public:
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-        // flag计数屏障(全平台统一): 排空本核MTE3(写落地)后计数, 等全体核到位。
-        // 950依赖tiling的SetScheduleMode(1)保障launch核共驻(派发不全时计数屏障会死锁)。
-        PipeBarrier<PIPE_MTE3>();
         CrossCoreSetFlag<0, PIPE_MTE3>(VecMTE3FlagId);
         CrossCoreWaitFlag(VecMTE3FlagId);
     }
 
     __aicore__ inline void SyncGroupVecMTE2()
     {
-        // flag计数屏障(全平台统一): 排空本核MTE2(读完成)后计数, 等全体核到位。
-        // 注: A5的mode1(V_SUBCORES_SYNC)子组模式与A2/A3语义不同且SetSyncBaseAddr为no-op,
-        // 统一用mode0全核计数(与SyncAllVecMTE3同构, 语义更强保正确)。
-        PipeBarrier<PIPE_MTE2>();
-        CrossCoreSetFlag<0, PIPE_MTE2>(VecMTE2FlagId);
+        CrossCoreSetFlag<1, PIPE_MTE2>(VecMTE2FlagId);
         CrossCoreWaitFlag(VecMTE2FlagId);
     }
 
@@ -445,8 +438,7 @@ public:
         // 对当前cube的当前任务轮次，启动mm0。根据轮次的奇偶选择WS输出
         baseTaskEpoch = step;
         baseTaskIdx = baseTaskEpoch * tdp->aicNum + blockIdx;
-        // baseTaskIdx超越边界: 整个block(含其cube与2个vec)本轮无任务, cube直接返回不SetFlag
-        // (vec侧V1的越界配平保证计数屏障不因早退错位)
+        // baseTaskIdx超越边界时，仅保留核间同步
         if (baseTaskIdx >= baseTaskCnt) {
             return;
         }
@@ -570,12 +562,6 @@ public:
         baseTaskIdx = baseTaskEpoch * tdp->aicNum + aicBlockIdx;
         if (baseTaskIdx >= baseTaskCnt) {
             SyncAllVecMTE3();
-            // 越界早退路径必须与in-range路径配平每step的flag计数屏障次数
-            // (in-range: SyncAllVecMTE3 + SyncGroupVecMTE2)。计数屏障要求每轮
-            // 各核到达次数一致; 末轮V1的in/out-range成员分裂时若次数不配平,
-            // 落后核额外的SyncGroupVecMTE2轮次会与领先核的后续轮次错位合并,
-            // 最终ProcessFinalCast的屏障等不到全体到达 → 多核挂死。
-            SyncGroupVecMTE2();
             return;
         }
         iterator1.getAtIndex(baseTaskIdx, baseTaskRowIdx, baseTaskColIdx);

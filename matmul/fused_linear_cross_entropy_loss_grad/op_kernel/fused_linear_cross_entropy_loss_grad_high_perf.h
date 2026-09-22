@@ -126,12 +126,6 @@ public:
         // 计算(参照 mem_friendly 分支 UpdateV1 模式), 彻底消除该 GM 写竞争。
         SyncAllVecMTE3(); // vec前同步
 
-        // FIX(ws未初始化残留): workspace 未初始化, 若后续写被偶发 cache fill
-        // 竞争覆盖(丢写), 残留的随机位模式可能恰为 NaN/inf, 经 K 维归约放大
-        // 为整行 NaN。开头统一清零: 残留变为 0(数据域 |v|<=0.01, 0 残留在
-        // 混合容差内无害)。此时无任何 AIC 读 ws, 清零写不受 fill 竞争影响。
-        ZeroUserWorkspaceVec();
-
         // mul & cast & pad
         ProcessVecFull();
 
@@ -415,17 +409,6 @@ private:
             aivCnt = 1;
         }
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm1BaseMCnt + tilingData.wsNum; baseMIdx++) {
-            // FIX(迭代边界硬同步): 原 epoch 内 SyncAllVecMTE2 为 flag 计数式弱同步,
-            // 只保证次数配平, 不保证"全体核完成本迭代读"。快核领先任意轮时, 其
-            // copy-back 写(迭代 j, 终位 block j-wsNum)会与慢核滞后的 CopyIn 读
-            // (迭代 j-wsNum, f32 同地址 in-place)竞争, 读触发的 L2 异步 fill 覆盖
-            // 写 → block 0/早期块低概率残留 f32 位模式(实测大 BT baseM=256 分支
-            // 失败率最高, 坏元素集中于 block 0)。此处迭代开头插入强化flag计数屏障
-            // (PipeBarrier<PIPE_MTE2> 排空本核 MTE2 后计数), 强制全体核完成上一迭代
-            // 的读之后, 本迭代才允许回拷写。
-            // 注: 曾实现 IterBarrier(S 单调轮次号软件 barrier), 但其 MTE2 轮询
-            // 风暴占满 pipe(执行时间 58ms→1091s)并触发设备异常, 已回退。
-            SyncAllVecMTE2(); // 强化flag计数屏障: 等全体核完成上一迭代MTE2读
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
             if (baseMIdx >= tilingData.wsNum) {
                 // 门控: AIC 已读完 ws[numNzGM](被 block baseMIdx-wsNum 使用),
@@ -438,7 +421,6 @@ private:
                 // (blockB+wsNum)%(wsNum+1), 与本回拷读的槽位错开一个迭代, 消除
                 // 同迭代同核同行的读后写竞争
                 uint32_t copyBackBlock = baseMIdx - tilingData.wsNum;
-                CopyBackVecFull(copyBackBlock, (uint8_t)(copyBackBlock % (tilingData.wsNum + 1)));
             }
             if (baseMIdx >= tilingData.mm1BaseMCnt) {
                 continue; // drain 迭代: 回拷完成, 跳过正常工作
@@ -479,17 +461,6 @@ private:
             SuperviseMM1(baseMIdx, numNzGM);
         }
         // mm2 part
-        // FIX(跨核同步): CopyOutVecFull 在 MTE3 pipe 上写 bf16 到 softmaxHalfGM
-        // (与 f32 输入同地址 in-place)，各 VEC 核完成时刻不同。mm2 的 Nd2Nz 在
-        // MTE2 pipe 上读取整个 [BT, V] 区域(含其他核负责的行)。历史版本此处曾用
-        // 无排空裸flag(发射语义, 不保证全员写完)与SyncAll<true>(PIPE_ALL全流水排空),
-        // 均已废弃; 现为强化flag计数屏障: PipeBarrier<PIPE_MTE3>排空本核写后计数,
-        // 全体核写落地才放行。确保 mm1 阶段所有核的 softmaxHalfGM/A1NZGMs 写入
-        // 全部落地后，才开始 mm2 的 Nd2Nz 读取。BT=64 不轮转无竞争，BT=8192 必须
-        // 依赖此屏障。
-        if ASCEND_IS_AIV {
-            SyncAllVecMTE3(); // 强化flag计数屏障: 等全体核mm1阶段MTE3写落地
-        }
         uint8_t nextNumNzGM = tilingData.mm1BaseMCnt % tilingData.wsNum;
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm2BaseMCnt; baseMIdx++) {
             uint8_t numNzGM = (baseMIdx + nextNumNzGM) % tilingData.wsNum;
@@ -531,14 +502,6 @@ private:
     {
         auto softmaxUB = queBindSoftmax.DeQue<TPosition::GM, TPosition::VECIN, float>();
         LocalTensor<HalfType> softmaxHalfUB = softmaxUB.ReinterpretCast<HalfType>();
-        // FIX(update丢失): 队列 DeQue 仅保证 MTE2→V 排序(保护后续 Muls/Cast),
-        // 而 UpdateVecFull 的标量读改写走 S-pipe, 与 MTE2 搬入之间无排序。
-        // 若 MTE2 搬入在 S 标量写之后落地, SetValue 会被原始拷贝数据覆盖,
-        // 该行 target 列的 update(-1.0) 丢失。偶发 ~12%(MTE2 通常先完成),
-        // 常数域(fp16 紧容差)放大显形: ig 行值 255→256。此处显式插入
-        // MTE2→S 事件, 确保 CopyIn 数据落地后 S 标量才开始读改写。
-        SetFlag<HardEvent::MTE2_S>(evtIDMTE2ToS);
-        WaitFlag<HardEvent::MTE2_S>(evtIDMTE2ToS);
         UpdateVecFull(startRow, rowCnt, softmaxUB);
         MulVecFull(startRow, rowCnt, softmaxUB);
         PipeBarrier<PIPE_V>();
@@ -564,11 +527,6 @@ private:
                 softmaxUB.SetValue(idx, softmaxUB.GetValue(idx) - 1.0f);
             }
         }
-        // 标量UB写落地后再进入向量计算(参照CANN determine_compute_sync 的
-        // SetValue+PipeBarrier<PIPE_ALL> 模式; S_V 事件对 SetValue 排序无效)
-        PipeBarrier<PIPE_ALL>();
-        SetFlag<HardEvent::S_V>(evtIDSToV);
-        WaitFlag<HardEvent::S_V>(evtIDSToV);
     }
 
     __aicore__ inline void MulVecFull(uint32_t startRow, uint32_t rowCnt, LocalTensor<float>& softmaxUB)
@@ -592,19 +550,9 @@ private:
         auto softmaxHalfUB = queBindSoftmax.DeQue<TPosition::VECOUT, TPosition::GM, HalfType>();
         DataCopyExtParams copyParams{rowCnt, (uint32_t)(tilingData.V * OUT_BYTE_SIZE), 0, tilingData.copyOutDstStride,
                                      0};
-        // FIX(in-place丢写): bf16 行写入中转 scratch 槽位(非终位), 由
-        // CopyBackVecFull 延迟 wsNum 个 block 后回拷到 softmaxHalfGM 终位
+        // in-place直写终位(scratch中转与延迟回拷已按撤销实验移除)
         DataCopyPad(
-            softmaxHalfScratchGM[(uint64_t)scratchSlot * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize +
-                                 singleARowOffset * tilingData.VOut512BAlignedSize],
-            softmaxHalfUB, copyParams);
-        // FIX(丢写对冲)[调试期手段, 待评估]: 调试期对 scratch 写入偶发丢失的
-        // 概率性对冲(同参数连写两次, 降低单次丢写显形概率), 非确定性修复。
-        // 当前已有 scratch 中转+延迟回拷+迭代边界屏障组合, 双写是否仍必要
-        // 未经单独评估(代价: MTE3 写流量翻倍), 后续可在回归通过后尝试移除。
-        DataCopyPad(
-            softmaxHalfScratchGM[(uint64_t)scratchSlot * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize +
-                                 singleARowOffset * tilingData.VOut512BAlignedSize],
+            softmaxHalfGM[(uint64_t)startRow * tilingData.VOut512BAlignedSize],
             softmaxHalfUB, copyParams);
 
         // 转nz搬出到workspace，用于启动第一个mm
