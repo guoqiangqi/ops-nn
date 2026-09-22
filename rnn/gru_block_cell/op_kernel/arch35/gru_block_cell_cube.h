@@ -26,7 +26,6 @@
 // Te 承载布局推导（NZ/ZN/ND 分形参数与「跨步==extent」不变量）、splitM 的
 // dualDstCtl trait、字节精确搬运；本层只保留算子几何（槽偏移、窗口、种子模式）。
 // Te 原子发射的仍是 MTE2/MTE1/M/FIX 管指令，与 gbc::sync:: 定向事件配对兼容。
-// 唯一裸路：gbc::vector::FeedbackToL1——Te ub_to_l1 无 ND→NZ 路由。
 // ===========================================================================
 namespace gbc {
 namespace cube {
@@ -61,8 +60,8 @@ __aicore__ inline auto NdPitchLayout(uint32_t rows, uint32_t cols, uint32_t rowP
                                                                                                                stride);
 }
 
-// fp32 NZ 帧布局（c0=8；rowsAligned=CeilAlign(rows,16) 由布局代数承载——原
-// gbc::layout::NzLayout 公式 (k/c0)*rowsAligned*c0 + m*c0 + k%c0 与 Te NZ 帧逐项一致）
+// fp32 NZ 帧布局（c0=8；rowsAligned=CeilAlign(rows,16) 由布局代数承载——
+// (k/c0)*rowsAligned*c0 + m*c0 + k%c0 与 Te NZ 帧逐项一致）
 __aicore__ inline auto NzLayoutF(uint32_t rows, uint32_t cols)
 {
     return AscendC::Te::MakeFrameLayout<AscendC::Te::NZLayoutPtn, AscendC::Te::LayoutTraitDefault<float>>(rows, cols);
@@ -224,8 +223,7 @@ __aicore__ inline void DrainToUB(uint32_t ubOff, uint32_t colOff, uint32_t width
 
 // ---------------------------------------------------------------------------
 // cube 通路全部走 AscendC::Te 张量原子层（CopyInNd2Nz / CopyInBiasPad / SplitA /
-// SplitB / LoadBiasToBT / Mmad / DrainToUB）。gbc::vector::FeedbackToL1 为唯一手摆循环——
-// Te ub_to_l1 无 ND→NZ 路由（底层 DataCopyUB2L1ND2NZImpl 存在但未暴露）。
+// SplitB / LoadBiasToBT / Mmad / DrainToUB），无裸路手摆循环。
 } // namespace cube
 } // namespace gbc
 

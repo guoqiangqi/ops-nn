@@ -11,16 +11,17 @@
 #ifndef GRU_BLOCK_CELL_VECTOR_H
 #define GRU_BLOCK_CELL_VECTOR_H
 
-// AIV 侧激活与回灌（namespace gru_block_cell::vector）+ VF 主链函数。
+// AIV 侧激活（namespace gru_block_cell::vector）+ VF 主链函数。
 // σ/tanh 走 HL 链（regbase VF 无 Sigmoid/Tanh）；tanh 为分段补偿实现；饱和 clamp
 // 用 Select 而非 Mins（Mins 的 minNum 语义吞 NaN，破坏 NaN 逐元素传播契约）。
-// FeedbackToL1 为唯一裸路：Te ub_to_l1 无 ND→NZ 路由。
+// （原 UB→L1 回灌 FeedbackToL1 已随 h⊙r 改走 GM workspace 而删除——kernel 通路
+// 自此无裸路，全部经 AscendC::Te 原子层。）
 
 #include "kernel_operator.h"
 #include "gru_block_cell_layout.h"
 
 // ===========================================================================
-// gbc::vector:: — AIV 侧：激活 / 回灌（NaN 语义加固；VF 主链 + 手摆 UB→L1 回灌）
+// gbc::vector:: — AIV 侧激活（NaN 语义加固）+ VF 主链
 // ===========================================================================
 namespace gbc {
 namespace vector {
@@ -83,8 +84,10 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
 // 回灌 UB → L1：按列块手摆 NZ（⚠ 不能用 DataCopy(l1, ub, Nd2NzParams)——该重载
 // 先经 stack buffer 中转再单次连续 burst，dstNzC0Stride 不进寻址，只能产紧凑
 // tile，写不进大 tile 的列块切片；扁平重载直落 CopyUbufToCbuf，布局自述）。
-// srcCols（Hp）必须 8 对齐——srcStride 以 32B 块计，行距非整块不可表达（硬约束）。
-// dstColBlock0=0：h⊙r 独占 tile（K 按 I/H 边界分段后无需列块偏移）。
+// srcCols 为本列片宽 w（必须 8 对齐——srcStride 以 32B 块计，行距非整块不可表达）；
+// UB 源平面行距即 w（列片紧凑排布，见 kernel.h DATAFLOW NOTES #1），故
+// srcStride = w/c0 − 1 恰好跳过本行其余列块。
+// dstColBlock0 = s/c0：列片外提后回灌只写 aH 的 [s, s+w) 列块区间。
 // ---------------------------------------------------------------------------
 __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<float>& l1, const AscendC::LocalTensor<float>& src,
                                     const gbc::layout::NzLayout& dstTile, uint32_t srcCols, uint32_t dstColBlock0,
@@ -104,6 +107,7 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<float>& l1, const
 
 } // namespace vector
 } // namespace gbc
+
 // ===========================================================================
 // VF 函数 — 逐元素主链（__simd_vf__ + asc_vf_call，工作流硬约束）
 // 两处均按 的代数形态：reset_before 乘 / Sub-Mul-Add 三步 blend。

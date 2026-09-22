@@ -26,6 +26,7 @@
 #include "gru_block_cell_tiling_arch35.h"                        // GruBlockCellCompileInfo
 
 #include <algorithm>
+#include <cstdint>
 
 namespace optiling {
 
@@ -37,15 +38,10 @@ namespace gru_block_cell {
 // 输入数量（x/hPrev/wRu/wC/bRu/bC，均 REQUIRED）
 constexpr size_t INPUT_NUM = 6;
 constexpr size_t OUTPUT_NUM = 4;
-// M 分形 16 对齐
-constexpr int64_t ALIGN_M = 16;
-// Mmad baseN=16 对齐：H<16 小 N pad（运行时参数不进 tilingKey）
-// 每核行数下限（M 分形保底 16 行，H 无上限机理的兜底）
+// 每核行数下限（M 分形保底 16 行；亦为多核切分的行种子 sM）
 constexpr int64_t MIN_ROWS_PER_CORE = 16;
 // fp32 元素字节数
 constexpr int64_t BYTES_PER_FP32 = 4;
-// 激活平面数（r/u/hr/hp/t1 共 5 个 [sM,H] plane，S5-S6 峰值）
-constexpr int64_t ACT_PLANE_NUM = 5;
 // [V6] 片上容量上限（dav_3510，kernel 侧 CAP_L0C/UB_AVAIL 同源；int64_t
 // 承载，if 比较与 OP_LOGE %ld 实参两处复用，保证占位符类型逐位一致）
 // AIV UB 取 3510 官方 TOTAL_UB_SIZE=248KB（物理 256KB−8KB TMP 预留；kernel 侧
@@ -218,20 +214,37 @@ static bool CheckShapeAndGetDims(gert::TilingContext* context, int64_t& batchSiz
 }
 
 // ---------------------------------------------------------------------------
-// ComputeLayoutDecision — 片上布局决策的唯一实现（kernel 侧无对应公式）。约束依据：
-// - mChunk：UB 预算反推，口径 = GRU_TIL_STATIC_PLANES（须与 CheckLayoutCapacity
-//   同源同值，分叉会导致 UB 闲置或误拒）。只切 M 维 → 数值与块数无关。
-//   L0A 钳位 880 行：实测 mChunk=1024 触发 LOAD2D WRITE_OVERFLOW，(55,64] 分形域未表征。
-// - nL0c/sliced：mAligned×nAl ≤ L0C 即单片，超出按 nL0c 列片循环。⚠ 不止大 H
-//   触发：nAl 小但 mChunk 大时同样列片（H=1024/mChunk=880 → nL0c=73）。
-// - nSlice/kc：nSlice 先钳 min(nAl,1024)——NZ 分形行对齐 16 使 L0B 占用下限为
-//   nAl×16，nAl>1024 必超 64KB；kc 按片宽反推（≥16）。
+// ComputeLayoutDecision — 片上布局决策的唯一实现（kernel 侧无对应公式）。
+//
+// 结构：列片（nL0c）为最外层循环、split-K 组为内层，故 UB 只需容纳当前列片的
+// GRU_TIL_STATIC_PLANES 个 [rowsMax, nL0c] 平面；A 操作数按 K 组现搬进 aK 槽
+// （[mChunk, kgMax]），h⊙r 经 GM workspace 中转（pass0 写出、pass1 读回）。
+// 三者共同把 mChunk 从「Hp 的函数」解耦为「UB×L0C 联合预算的函数」。
+//
+// - mChunk × nL0c：联合预算。UB 侧 8×CeilDiv(mChunk,2)×nL0c×4 + msk ≤ ubAvail；
+//   L0C 侧 CeilAlign(mChunk,16)×nL0c×4 ≤ l0cSize。
+// - 择优：在可行域内按 HBM 流量模型取最小者。模型（W=wRu+wC=3·K·Hp·4，
+//   Afull=一次完整 A 流=B·K·4，K=I+H）：
+//       traffic(mChunk) = nChunks·W + 2·nTiles·Afull + 7·B·H·4
+//       nChunks = cores·CeilDiv(rowsPerCore, mChunk)   （权重重灌次数）
+//       nTiles  = CeilDiv(Hp, nL0c)                    （A 操作数重读次数）
+//   第一项随 mChunk 单调降、第二项随 nL0c 单调降，而 mChunk·nL0c 受 UB 定值约束
+//   ⇒ 存在内点最优（解析解 mChunk≈√(3P/2)，P=UB 预算积；与 shape 无关）。
+//   直接枚举 mChunk ∈ [1, min(rowsPerCore, 880)] 取最小，避免解析解的取整偏差。
+// - L0A 钳位 880 行：实测 mChunk=1024 触发 LOAD2D WRITE_OVERFLOW，(55,64] 分形域未表征。
+// - nSlice/kc：nSlice = min(nL0c, l0b/(4·16))；kc 由 L0B 反推后再受组宽 kgMax 钳位
+//   （组内 K 不超过 kgMax，更大的 kc 只是白占 L1）。
 // - cGroups/kg（split-K 精度分组）：fp32 L0C 顺序累加噪声 rms 随 K 线性（实测
 //   K=512/1024/2048 → 2.2/3.6/6.0e-7），会击穿近零输出的 atol=1e-6（c 直接超差；
 //   r/u 经 σ 压缩后以 2.4e-7 级残差经 h⊙r 回流进 c 成主导项）。组宽取 16（评估过
 //   64：rms≈1.1e-7@K=2048 仅 9σ 贴线）；kg 须 16 对齐（SplitA 列块偏移需 k/8 整数）；
 //   x/h 段各自从 0 起分组（K 融合边界 k0−I 在 I 非 8 倍时不可表达）；组间由 AIV
 //   Neumaier 补偿合并 → rms/√P。
+//   ⚠ 组宽是**精度契约**而非调优旋钮：实测（B=64 I=620 H=6144，fp64 golden，
+//   example 输入分布）max_abs 随组宽单调恶化 —— kg=16 → 2.1e-7、kg=256 → 6.5e-6、
+//   kg=∞（单组）→ 3.5e-5；kg≥64 起 example 的 atol=1e-6 判据即开始超差。性能侧
+//   组宽只占 ~6%（kg=16→∞ 于 B=16384/H=6144 为 4430→4157ms，因主瓶颈是权重重灌），
+//   故维持 16 不动。
 // ---------------------------------------------------------------------------
 // PlatformCaps — 决策与容量验算共用的平台口径。取值三级：① 在线查询
 // GetPlatformInfo() ② 编译期快照 GruBlockCellCompileInfo ③ GRU_TIL_* 常量兜底；
@@ -240,6 +253,7 @@ struct PlatformCaps {
     int64_t coreNum; // AIC 核数（blockDim 口径）
     int64_t ubSize;  // AIV UB 字节
     int64_t l1Size;  // L1/CBUF 字节
+    int64_t l0aSize; // L0A 字节
     int64_t l0bSize; // L0B 字节
     int64_t l0cSize; // L0C/CO1 字节
 };
@@ -260,44 +274,31 @@ struct LayoutDecision {
     int64_t kgH;
 };
 
-static LayoutDecision ComputeLayoutDecision(int64_t inputSize, int64_t hiddenSize, int64_t rowsPerCore,
-                                            const PlatformCaps& caps)
+// UB 可容纳的列片宽（给定 mChunk）：8 平面 × rowsMax × nL0c × 4B + msk ≤ ubAvail。
+// msk = CeilAlign(rowsMax·nL0c/8, 32) 字节 ⇒ 精确判据
+//   32·rowsMax·nT + rowsMax·nT/8 + 32 ≤ ubAvail
+// 反解得 nT ≤ 8·(ubAvail−32)/(257·rowsMax)（该式为可行域的**充分上界**，与
+// CheckLayoutCapacity 的逐项精确复算同口径、不会放过越界值）。返回 16 对齐值
+// （N 分形），不足 16 返回 0。
+static int64_t UbTileCap(int64_t mChunk, int64_t ubAvail)
+{
+    const int64_t rowsMax = gru_block_cell::CeilDiv(mChunk, 2);
+    if (rowsMax <= 0 || ubAvail <= 32) {
+        return 0;
+    }
+    const int64_t denom = rowsMax *
+                          (GRU_TIL_STATIC_PLANES * gru_block_cell::BYTES_PER_FP32 * GRU_TIL_BITS_PER_BYTE + 1);
+    return gru_block_cell::AlignDown(8 * (ubAvail - 32) / denom, GRU_TIL_CUBE_BLOCK);
+}
+
+static LayoutDecision ComputeLayoutDecision(int64_t batchSize, int64_t inputSize, int64_t hiddenSize,
+                                            int64_t rowsPerCore, const PlatformCaps& caps)
 {
     LayoutDecision d;
     d.padHidden = gru_block_cell::AlignUp(hiddenSize, GRU_TIL_C0F);   // ≥ 8（H ≥ 1）
     d.nAl = gru_block_cell::AlignUp(d.padHidden, GRU_TIL_CUBE_BLOCK); // L0C N 分形对齐
-    // mChunk：UB 预算反推（GRU_TIL_STATIC_PLANES 宽口径，与 CheckLayoutCapacity
-    // 同源）+ L0A 880 钳位。perRow = 8 平面 × Hp × 4B + msk 摊销 Hp/8；
-    // splitM 下每 AIV 持 CeilDiv(mChunk,2) 行，故 mChunk = 2 × budget。
-    const int64_t perRowBytes = GRU_TIL_STATIC_PLANES * d.padHidden * gru_block_cell::BYTES_PER_FP32 +
-                                d.padHidden / GRU_TIL_BITS_PER_BYTE;
-    int64_t budget = (caps.ubSize > GRU_TIL_UB_RESERVE + perRowBytes) ?
-                         (caps.ubSize - GRU_TIL_UB_RESERVE) / perRowBytes :
-                         1;
-    if (budget < 1) {
-        budget = 1;
-    }
-    d.mChunk = std::min(rowsPerCore, 2 * budget);
-    d.mChunk = std::min(d.mChunk, GRU_TIL_CAP_L0A_ROWS);
-    if (d.mChunk < 1) {
-        d.mChunk = 1; // B=1 / rowsTail=1 兜底
-    }
-    // nL0c/sliced：L0C 满幅判定
-    const int64_t mAligned = gru_block_cell::AlignUp(d.mChunk, GRU_TIL_CUBE_BLOCK);
-    if (mAligned * d.nAl <= caps.l0cSize / gru_block_cell::BYTES_PER_FP32) {
-        d.nL0c = d.nAl;
-    } else {
-        d.nL0c = caps.l0cSize / gru_block_cell::BYTES_PER_FP32 / mAligned; // 16 整除
-    }
-    d.sliced = (d.nAl > d.nL0c);
-    // nSlice/kc：B-tile [kc, nSlice] 同驻 L0B 与 L1
-    d.nSlice = std::min(d.nAl, caps.l0bSize / (gru_block_cell::BYTES_PER_FP32 * GRU_TIL_CUBE_BLOCK));
-    const int64_t kcCap = caps.l0bSize / (gru_block_cell::BYTES_PER_FP32 * d.nSlice);
-    d.kc = (kcCap / GRU_TIL_CUBE_BLOCK) * GRU_TIL_CUBE_BLOCK;
-    if (d.kc < GRU_TIL_CUBE_BLOCK) {
-        d.kc = GRU_TIL_CUBE_BLOCK;
-    }
-    // cGroups：split-K 精度分组
+
+    // ---- split-K 精度分组（组宽是精度契约，见函数头 ⚠）----
     d.cGroupsX = gru_block_cell::CeilDiv(inputSize, GRU_TIL_C_GROUP_ROWS);
     if (d.cGroupsX < 1) {
         d.cGroupsX = 1;
@@ -311,44 +312,125 @@ static LayoutDecision ComputeLayoutDecision(int64_t inputSize, int64_t hiddenSiz
     d.kgH = gru_block_cell::AlignUp(gru_block_cell::CeilDiv(hiddenSize, d.cGroupsH), GRU_TIL_CUBE_BLOCK);
     d.cGroupsH = gru_block_cell::CeilDiv(hiddenSize, d.kgH);
     d.cGroups = d.cGroupsX + d.cGroupsH; // ≥ 2（I/H 各至少 1 组）
+    const int64_t kgMax = std::max(d.kgX, d.kgH);
+
+    // ---- mChunk × nL0c 联合择优（HBM 流量模型）----
+    const int64_t ubAvail = caps.ubSize - GRU_TIL_UB_RESERVE;
+    const int64_t l0cElems = caps.l0cSize / gru_block_cell::BYTES_PER_FP32;
+    // mChunk 上界三取小：每核行数、L0A 行界（880，LOAD2D 实测表征界）、以及
+    // **L1 的 aH 全幅回灌槽**——pass1 的 h 段 Mmad 需要整幅 A，aH 不可 K 分片，
+    // 故 CeilAlign(mChunk,16)×(Hp+kgMax)×4 必须与 b 槽(L0B)、bias 槽共存于 L1。
+    // 这一项是大 H 下 mChunk 的真实上界（H=6144 → 16 行）。
+    const int64_t l1ForA = caps.l1Size - caps.l0bSize - gru_block_cell::AlignUp(d.nAl * 4, 64);
+    const int64_t perRowL1 = (d.padHidden + kgMax) * gru_block_cell::BYTES_PER_FP32;
+    const int64_t mL1Cap = (l1ForA > 0 && perRowL1 > 0) ?
+                               gru_block_cell::AlignDown(l1ForA / perRowL1, GRU_TIL_CUBE_BLOCK) :
+                               0;
+    const int64_t mCap = std::max<int64_t>(1, std::min({rowsPerCore, GRU_TIL_CAP_L0A_ROWS, std::max(mL1Cap, 1L)}));
+    const int64_t kDim = inputSize + hiddenSize;
+    const int64_t weightBytes = 3 * kDim * d.padHidden * gru_block_cell::BYTES_PER_FP32; // wRu + wC
+    const int64_t aStreamBytes = batchSize * kDim * gru_block_cell::BYTES_PER_FP32;      // 一次完整 A 流
+    const int64_t actBytes = 7 * batchSize * hiddenSize * gru_block_cell::BYTES_PER_FP32;
+    const int64_t cores = std::max<int64_t>(1, caps.coreNum);
+
+    int64_t bestM = 0;
+    int64_t bestN = 0;
+    int64_t bestCost = INT64_MAX;
+    // 候选 mChunk 取 16 的倍数（M 分形对齐，cube M 向满利用）；rowsPerCore < 16 时
+    // 只能整块承载全部行（B 极小 / 尾核），退化为单候选 mCap。
+    const int64_t mcStep = GRU_TIL_CUBE_BLOCK;
+    const int64_t mcFirst = (mCap < mcStep) ? mCap : mcStep;
+    for (int64_t mc = mcFirst; mc <= mCap; mc += mcStep) {
+        const int64_t mAligned = gru_block_cell::AlignUp(mc, GRU_TIL_CUBE_BLOCK);
+        int64_t nt = std::min(UbTileCap(mc, ubAvail), l0cElems / mAligned);
+        nt = gru_block_cell::AlignDown(std::min(nt, d.nAl), GRU_TIL_CUBE_BLOCK);
+        if (nt < GRU_TIL_CUBE_BLOCK) {
+            continue; // 该 mChunk 下 UB/L0C 容不下一个 N 分形
+        }
+        const int64_t nChunks = cores * gru_block_cell::CeilDiv(gru_block_cell::CeilDiv(batchSize, cores), mc);
+        const int64_t nTiles = gru_block_cell::CeilDiv(d.padHidden, nt);
+        const int64_t cost = nChunks * weightBytes + 2 * nTiles * aStreamBytes + actBytes;
+        if (cost < bestCost) {
+            bestCost = cost;
+            bestM = mc;
+            bestN = nt;
+        }
+        if (mc == mCap) {
+            break; // mCap 非 16 倍数时的末候选
+        }
+    }
+    if (bestN < GRU_TIL_CUBE_BLOCK) {
+        // 兜底：候选域内无可行解（ubAvail 极小），退到最小 M/N 分形，由
+        // CheckLayoutCapacity 做最终裁决（不可行则干净拒绝）。
+        bestM = std::min<int64_t>(mCap, GRU_TIL_CUBE_BLOCK);
+        bestN = std::min(d.nAl, GRU_TIL_CUBE_BLOCK);
+    }
+    d.mChunk = bestM;
+    d.nL0c = bestN;
+    d.sliced = (d.nAl > d.nL0c);
+
+    // ---- nSlice/kc：B-tile [kc, nSlice] 同驻 L0B 与 L1 ----
+    d.nSlice = std::min(d.nL0c, caps.l0bSize / (gru_block_cell::BYTES_PER_FP32 * GRU_TIL_CUBE_BLOCK));
+    if (d.nSlice < GRU_TIL_CUBE_BLOCK) {
+        d.nSlice = GRU_TIL_CUBE_BLOCK;
+    }
+    // kc 三道界：L0B 的 [kc, nSlice] 片、L0A 的 [mChunk, kc] 片（SplitA 落点）、
+    // 以及组宽 kgMax（组内 K 不会超过一个组）。⚠ 原式只算了 L0B，kg 上调后
+    // kc 跟着涨会击穿 L0A（64KB）→ 设备域越界。
+    const int64_t kcCapB = caps.l0bSize / (gru_block_cell::BYTES_PER_FP32 * d.nSlice);
+    const int64_t kcCapA = caps.l0aSize /
+                           (gru_block_cell::BYTES_PER_FP32 * gru_block_cell::AlignUp(d.mChunk, GRU_TIL_CUBE_BLOCK));
+    d.kc = std::min({gru_block_cell::AlignDown(std::min(kcCapB, kcCapA), GRU_TIL_CUBE_BLOCK), kgMax});
+    if (d.kc < GRU_TIL_CUBE_BLOCK) {
+        d.kc = GRU_TIL_CUBE_BLOCK;
+    }
     return d;
 }
 
 // ---------------------------------------------------------------------------
 // CheckLayoutCapacity — 以 ComputeLayoutDecision 的**真实决策值**做后置容量验算
-// （不能用极限口径建模：sliced 布局、mChunk>2 时 aH 随 CeilAlign(mChunk,16) 增大、
-// nAl≤1024 的列片触发都会使建模失真）。超界即设备域越界（EZ9999），此处前置
-// 干净拒绝（GRAPH_FAILED）。两道界：
-// - L1（最紧，决定支持域 Hp ≤ 6896）：aX 流式槽 + aH 全幅回灌槽（[mChunk,Hp]，
-//   H 向不可分片——Mmad 需整幅 A）+ b 片驻槽 + bias（sliced 共享槽 / 否则全宽×3）。
-// - UB（per AIV）：GRU_TIL_STATIC_PLANES(8) 个全宽平面 + msk，与 kernel Bump 分配
-//   逐项对应。⚠ 8 是**含 t1/t2 scratch 的总宽口径**，不可再叠加 scratch 项
-//   （曾双重计数导致 H=6896 误拒：算出 276704 而真实足迹 221536）。
-//   UT 以独立复算断言本项，防口径再分叉。
+// （不能用极限口径建模）。超界即设备域越界（EZ9999），此处前置干净拒绝
+// （GRAPH_FAILED）。两道界：
+// - L1（最紧，决定 mChunk 上界与支持域 Hp ≤ 6896）：aK 流式槽 [mChunk, kgMax]
+//   （x / hPrev 按 K 组现搬）+ aH **全幅**回灌槽 [mChunk, Hp]（pass1 的 h 段 Mmad
+//   需整幅 A，H 向不可分片）+ b 片驻槽 [kc, nSlice] + bias 列片共享槽。
+// - UB（per AIV）：GRU_TIL_STATIC_PLANES(8) 个 [rowsMax, nL0c] 列片平面 + msk，
+//   与 kernel Bump 分配逐项对应。⚠ 8 是**含 t1/t2 scratch 的总宽口径**，不可再
+//   叠加 scratch 项。UT 以独立复算断言本项，防口径再分叉。
 // ---------------------------------------------------------------------------
 static bool CheckLayoutCapacity(gert::TilingContext* context, const LayoutDecision& d, const PlatformCaps& caps)
 {
     const int64_t btAlign = 64;
-    const int64_t aXBytes = gru_block_cell::CeilDiv(d.kgX, GRU_TIL_C0F) *
-                            gru_block_cell::AlignUp(d.mChunk, GRU_TIL_CUBE_BLOCK) * GRU_TIL_C0F *
+    const int64_t kgMax = std::max(d.kgX, d.kgH);
+    const int64_t mAligned = gru_block_cell::AlignUp(d.mChunk, GRU_TIL_CUBE_BLOCK);
+    const int64_t aKBytes = gru_block_cell::CeilDiv(kgMax, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F *
                             gru_block_cell::BYTES_PER_FP32;
-    const int64_t aHBytes = gru_block_cell::CeilDiv(d.padHidden, GRU_TIL_C0F) *
-                            gru_block_cell::AlignUp(d.mChunk, GRU_TIL_CUBE_BLOCK) * GRU_TIL_C0F *
+    const int64_t aHBytes = gru_block_cell::CeilDiv(d.padHidden, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F *
                             gru_block_cell::BYTES_PER_FP32;
-    const int64_t bBytes = caps.l0bSize;
-    const int64_t biasBytes = d.sliced ? gru_block_cell::AlignUp(d.nL0c * gru_block_cell::BYTES_PER_FP32, btAlign) :
-                                         3 * gru_block_cell::AlignUp(d.nAl * gru_block_cell::BYTES_PER_FP32, btAlign);
-    const int64_t l1Bytes = aXBytes + aHBytes + bBytes + biasBytes;
+    const int64_t bBytes = (d.nSlice / GRU_TIL_C0F) * gru_block_cell::AlignUp(d.kc, GRU_TIL_CUBE_BLOCK) * GRU_TIL_C0F *
+                           gru_block_cell::BYTES_PER_FP32;
+    const int64_t biasBytes = gru_block_cell::AlignUp(d.nL0c * gru_block_cell::BYTES_PER_FP32, btAlign);
+    const int64_t l1Bytes = aKBytes + aHBytes + bBytes + biasBytes;
     const int64_t rowsMax = (d.mChunk + 1) / 2;
-    const int64_t planeElems = rowsMax * d.padHidden;
+    const int64_t planeElems = rowsMax * d.nL0c;
     const int64_t mskBytes = gru_block_cell::CeilDiv(planeElems, GRU_TIL_BITS_PER_BYTE) * 1; // 1 bit/元素
     const int64_t mskBytesAligned = gru_block_cell::AlignUp(mskBytes, 32);                   // Bump 32B 对齐
     const int64_t ubBytes = GRU_TIL_STATIC_PLANES * planeElems * gru_block_cell::BYTES_PER_FP32 + mskBytesAligned;
-    if (l1Bytes > caps.l1Size || ubBytes > caps.ubSize - GRU_TIL_UB_RESERVE) {
+    const int64_t l0cBytes = mAligned * d.nL0c * gru_block_cell::BYTES_PER_FP32;
+    // L0A 承载 SplitA 的 [mChunk, kcNow] NZ 片（kcNow ≤ kc，**与组宽 kg 无关**——
+    // aK 槽整组驻 L1，但每次只切 kc 列进 L0A）；L0B 承载 SplitB 的 [kc, nSlice] ZN 片。
+    const int64_t l0aBytes = gru_block_cell::CeilDiv(d.kc, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F *
+                             gru_block_cell::BYTES_PER_FP32;
+    const int64_t l0bBytes = gru_block_cell::CeilDiv(d.nSlice, GRU_TIL_C0F) *
+                             gru_block_cell::AlignUp(d.kc, GRU_TIL_CUBE_BLOCK) * GRU_TIL_C0F *
+                             gru_block_cell::BYTES_PER_FP32;
+    if (l1Bytes > caps.l1Size || ubBytes > caps.ubSize - GRU_TIL_UB_RESERVE || l0cBytes > caps.l0cSize ||
+        l0aBytes > caps.l0aSize || l0bBytes > caps.l0bSize) {
         OP_LOGE(context->GetNodeName(),
-                "layout capacity exceeded: L1=%ld (cap %ld) UB=%ld (cap %ld); on-chip domain caps Hp at 6896 "
-                "(aH full-width feedback tile, no-GM-workspace), beyond requires design ruling",
-                l1Bytes, caps.l1Size, ubBytes, caps.ubSize - GRU_TIL_UB_RESERVE);
+                "layout capacity exceeded: L1=%ld (cap %ld) UB=%ld (cap %ld) L0C=%ld (cap %ld) L0A=%ld (cap %ld) "
+                "L0B=%ld (cap %ld); mChunk=%ld nL0c=%ld kc=%ld kgX=%ld kgH=%ld",
+                l1Bytes, caps.l1Size, ubBytes, caps.ubSize - GRU_TIL_UB_RESERVE, l0cBytes, caps.l0cSize, l0aBytes,
+                caps.l0aSize, l0bBytes, caps.l0bSize, d.mChunk, d.nL0c, d.kc, d.kgX, d.kgH);
         return false;
     }
     return true;
@@ -367,6 +449,7 @@ static bool ReadPlatformCaps(gert::TilingContext* context, PlatformCaps& caps)
     caps.coreNum = 0; // 核数无常量兜底——必须来自①或②（blockDim 不可臆测）
     caps.ubSize = GRU_TIL_AIV_UB;
     caps.l1Size = GRU_TIL_CAP_L1;
+    caps.l0aSize = GRU_TIL_CAP_L0A;
     caps.l0bSize = GRU_TIL_CAP_L0B;
     caps.l0cSize = GRU_TIL_CAP_L0C;
 
@@ -381,6 +464,9 @@ static bool ReadPlatformCaps(gert::TilingContext* context, PlatformCaps& caps)
         }
         if (compileInfo->l1Size > 0) {
             caps.l1Size = static_cast<int64_t>(compileInfo->l1Size);
+        }
+        if (compileInfo->l0aSize > 0) {
+            caps.l0aSize = static_cast<int64_t>(compileInfo->l0aSize);
         }
         if (compileInfo->l0bSize > 0) {
             caps.l0bSize = static_cast<int64_t>(compileInfo->l0bSize);
@@ -409,6 +495,11 @@ static bool ReadPlatformCaps(gert::TilingContext* context, PlatformCaps& caps)
             caps.l1Size = static_cast<int64_t>(v);
         }
         v = 0;
+        platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, v);
+        if (v > 0) {
+            caps.l0aSize = static_cast<int64_t>(v);
+        }
+        v = 0;
         platform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, v);
         if (v > 0) {
             caps.l0bSize = static_cast<int64_t>(v);
@@ -425,25 +516,21 @@ static bool ReadPlatformCaps(gert::TilingContext* context, PlatformCaps& caps)
                 "platform coreNum unavailable (online query and compileInfo both missing); cannot derive blockDim");
         return false;
     }
-    OP_LOGI(context->GetNodeName(), "[GruBlockCell] caps coreNum=%ld ub=%ld l1=%ld l0b=%ld l0c=%ld", caps.coreNum,
-            caps.ubSize, caps.l1Size, caps.l0bSize, caps.l0cSize);
+    OP_LOGI(context->GetNodeName(), "[GruBlockCell] caps coreNum=%ld ub=%ld l1=%ld l0a=%ld l0b=%ld l0c=%ld",
+            caps.coreNum, caps.ubSize, caps.l1Size, caps.l0aSize, caps.l0bSize, caps.l0cSize);
     return true;
 }
 
 // ---------------------------------------------------------------------------
-// ComputeRowsPerCoreByUbBudget — UB 预算反推每核行数 sM（fp32 唯一路径）
+// RowsPerCoreSeed — 多核切分的行种子 sM（fp32 唯一路径）
 //
-// perRowBytes = (ruBar drain 2H + cBar drain H + 5 激活平面 H) × fp32 字节
-// = 32H（峰值工作集）
-// sM = max(16, min(B, AlignDown(ubSize / perRowBytes, 16)))
-// （M 分形 16 对齐 + 16 行下限；H 增大 → sM 自动缩小，H 无上限的机理）
+// 列片外提后 UB 足迹与 H 解耦（8 个 [rowsMax, nL0c] 平面），单核能承载的行数不再
+// 由 H 决定，故 sM 退化为常量 M 分形下限：B ≥ cores×16 时走商余分核（全核启用、
+// 核间差 ≤1 行），否则满行切（coresUsed=CeilDiv(B,16)）。原「32H 字节/行」的 UB
+// 反推公式已随全幅平面布局一并删除——它把大 H 的 sM 压到 16 行、进而把 mChunk 压到
+// 2，是权重重灌（B/mChunk 次全量 wRu+wC）的根因。
 // ---------------------------------------------------------------------------
-static int64_t ComputeRowsPerCoreByUbBudget(int64_t batchSize, int64_t hiddenSize, int64_t ubSize)
-{
-    const int64_t perRowBytes = (2 * hiddenSize + hiddenSize + ACT_PLANE_NUM * hiddenSize) * BYTES_PER_FP32; // = 32H
-    const int64_t sMub = AlignDown(ubSize / perRowBytes, ALIGN_M);
-    return std::max(MIN_ROWS_PER_CORE, std::min(batchSize, sMub));
-}
+static int64_t RowsPerCoreSeed(int64_t batchSize) { return std::min(batchSize, MIN_ROWS_PER_CORE); }
 
 // ---------------------------------------------------------------------------
 // MultiCoreSplitRows — batch 行多核切分（块间零跨核栅栏）。两种编码：
@@ -550,16 +637,15 @@ static ge::graphStatus TilingFuncGruBlockCell(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ---- UB 预算反推每核行数 sM ----
-    const int64_t sM = gru_block_cell::ComputeRowsPerCoreByUbBudget(batchSize, hiddenSize, caps.ubSize);
+    // ---- 多核切分行种子 sM（列片外提后与 H 解耦，恒为 M 分形下限）----
+    const int64_t sM = gru_block_cell::RowsPerCoreSeed(batchSize);
 
     // ---- batch 行多核切分（rowsPerCore = sM；超核钳位见
     // MultiCoreSplitRows 注释；尾核 / B=1 单核）----
     const gru_block_cell::RowSplit split = gru_block_cell::MultiCoreSplitRows(batchSize, sM, caps.coreNum);
 
-    // ---- T1：片上布局决策（唯一计算点，公式原样平移自原 kernel Layout）+
-    // 决策值容量验算（L1 最紧界 ⇒ 支持域 Hp≤6896；UB 按实际分配模型）----
-    const gru_block_cell::LayoutDecision d = gru_block_cell::ComputeLayoutDecision(inputSize, hiddenSize,
+    // ---- 片上布局决策（唯一计算点）+ 决策值容量验算 ----
+    const gru_block_cell::LayoutDecision d = gru_block_cell::ComputeLayoutDecision(batchSize, inputSize, hiddenSize,
                                                                                    split.rowsPerCore, caps);
     if (!gru_block_cell::CheckLayoutCapacity(context, d, caps)) {
         return ge::GRAPH_FAILED;
@@ -643,6 +729,7 @@ ge::graphStatus TilingPrepareForGruBlockCell(gert::TilingParseContext* context)
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     // 容量快照一并落盘，供运行期 GetPlatformInfo() 不可用时回退
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo->l1Size);
+    ap.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo->l0aSize);
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo->l0bSize);
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo->l0cSize);
     return ge::GRAPH_SUCCESS;

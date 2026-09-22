@@ -21,6 +21,7 @@ struct GruBlockCellCompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
     uint64_t l1Size;
+    uint64_t l0aSize;
     uint64_t l0bSize;
     uint64_t l0cSize;
 };

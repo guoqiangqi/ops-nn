@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED on an "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -25,6 +25,7 @@ constexpr int64_t GRU_TIL_C0F = 8;            // fp32 C0 元素（32B）
 constexpr int64_t GRU_TIL_CUBE_BLOCK = 16;    // M/N 分形边长（元素）
 constexpr int64_t GRU_TIL_UB_RESERVE = 1024;  // UB 预留对齐余量（字节）
 constexpr int64_t GRU_TIL_CAP_L0A_ROWS = 880; // L0A A-tile 行界（LOAD2D 实测表征界，非容量查询值）
+constexpr int64_t GRU_TIL_CAP_L0A = 64 * 1024;
 constexpr int64_t GRU_TIL_CAP_L0B = 64 * 1024;
 // 以下四项仅为平台查询失败时的兜底；正常路径取 GetCoreMemSize 在线值。
 // ⚠ L0C 实测存在口径分歧：host GetCoreMemSize(L0_C) 返回 131072，而 kernel 侧
@@ -34,10 +35,15 @@ constexpr int64_t GRU_TIL_CAP_L0C = 256 * 1024;
 constexpr int64_t GRU_TIL_CAP_L1 = 512 * 1024;
 constexpr int64_t GRU_TIL_AIV_UB = 253952;   // = AscendC::TOTAL_UB_SIZE（3510）
 constexpr int64_t GRU_TIL_C_GROUP_ROWS = 16; // split-K 组宽目标（精度策略）
-// UB 静态足迹总宽口径：6 独立全宽平面 + t1/t2 两个全宽 scratch（t3≡rAcc、hp≡t1
-// 等别名不占额外槽）。mChunk 预算与 CheckLayoutCapacity 验算**共用此单一真值**。
+// UB 静态足迹总宽口径：6 独立平面 + t1/t2 两个 scratch（t3≡rAcc、hp≡t1 等别名不占
+// 额外槽）。mChunk 预算与 CheckLayoutCapacity 验算**共用此单一真值**。
+// ⚠ 平面宽为 **列片宽 nL0c**（非全幅 Hp）——列片外提为最外层循环后，UB 只需容纳
+// 当前列片的 8 个 [rowsMax, nL0c] 平面，这是 mChunk 能脱离 Hp 的关键（见 kernel.h
+// DATAFLOW NOTES #5/#7）。
 constexpr int64_t GRU_TIL_STATIC_PLANES = 8;
 constexpr int64_t GRU_TIL_BITS_PER_BYTE = 8;
+// mChunk 下限（M 分形保底；低于此值 cube M 向利用率过低）
+constexpr int64_t GRU_TIL_MIN_MCHUNK = 16;
 
 struct GruBlockCellTilingData {
     int64_t batchSize = 0;  // B
@@ -53,11 +59,11 @@ struct GruBlockCellTilingData {
     // 片上布局决策（host 唯一计算，kernel 只读）
     int64_t padHidden = 0; // Hp = CeilAlign(H,8)：drain/平面宽
     int64_t nAl = 0;       // CeilAlign(Hp,16)：L0C / B-tile 的 N 分形范围
-    int64_t nSlice = 0;    // L0B 单 tile N 宽上限（fp32：min(nAl,1024)）
-    int64_t kc = 0;        // K 分块行数（L0B 预算反推，16 倍数）
-    int64_t nL0c = 0;      // L0C 单片 N 宽（nAl>nL0c 时按列片循环）
-    int64_t sliced = 0;    // nAl > nL0c：列片路径（bias 共享槽 + 片循环 + 按片 drain）
-    int64_t mChunk = 0;    // 单块行数（UB 预算反推 + L0A 行界钳位，≤ rowsPerCore）
+    int64_t nSlice = 0;    // L0B 单 tile N 宽上限（= min(nL0c, l0b/(4*16))）
+    int64_t kc = 0;        // K 分块行数（L0B 预算反推并受组宽钳位，16 倍数）
+    int64_t nL0c = 0;      // 列片宽（L0C 片 = UB 平面宽 = drain 会合宽）
+    int64_t sliced = 0;    // nAl > nL0c：多列片（bias 走共享槽按片现搬）
+    int64_t mChunk = 0;    // 单块行数（UB×L0C 联合预算 + HBM 流量模型择优）
     int64_t cGroups = 0;   // split-K 总组数 = cGroupsX + CeilDiv(H,kgH)
     int64_t cGroupsX = 0;  // x 段组数
     int64_t kgX = 0;       // x 段组宽（16 对齐）

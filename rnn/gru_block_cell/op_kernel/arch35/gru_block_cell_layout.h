@@ -12,8 +12,8 @@
 #define GRU_BLOCK_CELL_LAYOUT_H
 
 // 布局算术与片上分配器（namespace gru_block_cell::layout）。
-// 常量 / CeilDiv·CeilAlign·MinU / Bump（32B 对齐的片上偏移分配器）/
-// NzLayout（NZ 帧几何）/ RowStripe·DrainStripe（splitM 半区行分派）。
+// 常量 / CeilDiv·CeilAlign·MinU·MaxU / Bump（32B 对齐的片上偏移分配器）/
+// RowStripe·DrainStripe（splitM 半区行分派）/ FinFinalize（Neumaier 收尾）。
 // 决策量本身来自 host TilingData，本层只做纯算术推导。
 
 #include <cstdint>
@@ -46,6 +46,7 @@ constexpr uint32_t DRAIN_CHUNK = 2048; // L0C→UB drain 列宽分块（fixpipe 
 __aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 __aicore__ inline uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 __aicore__ inline uint32_t MinU(uint32_t a, uint32_t b) { return (a < b) ? a : b; }
+__aicore__ inline uint32_t MaxU(uint32_t a, uint32_t b) { return (a > b) ? a : b; }
 
 // ---------------------------------------------------------------------------
 // Bump — 单一 on-chip buffer 的运行期布局器（每笔分配对齐 32B；DataCopy 族以
@@ -70,7 +71,7 @@ struct Bump {
 // ---------------------------------------------------------------------------
 // NzLayout — NZ 分形布局（(m,k) → (k/c0)*rowsAligned*c0 + m*c0 + k%c0）。
 // rowsAligned 是**父 tile**的对齐行数（外层步长），与 rows 分立：紧凑 tile 与
-// 大 tile 的列块切片同形不同步长（ 门平面抽取 stride 陷阱同源）。
+// 大 tile 的列块切片同形不同步长（门平面抽取 stride 陷阱同源）。
 // ---------------------------------------------------------------------------
 struct NzLayout {
     uint32_t rows;
