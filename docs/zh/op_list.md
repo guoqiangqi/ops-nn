@@ -969,7 +969,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_a_cos_inplace/README.md">foreach_a_cos_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -989,7 +988,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_add_list_inplace/README.md">foreach_add_list_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1139,7 +1137,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_div_list_inplace/README.md">foreach_div_list_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1239,7 +1236,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_log_inplace/README.md">foreach_log_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1349,7 +1345,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_mul_list_inplace/README.md">foreach_mul_list_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1369,7 +1364,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_mul_scalar_inplace/README.md">foreach_mul_scalar_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1539,7 +1533,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_sub_list_inplace/README.md">foreach_sub_list_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1559,7 +1552,6 @@
   </tr>
   <tr>
     <td>foreach</td>
-    <td><a href="../../foreach/foreach_sub_scalar_inplace/README.md">foreach_sub_scalar_inplace</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>

@@ -9,5 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(batch_norm_ext2 "ascend950pr_9599" "-DDTYPE_INPUT_X=float -DDTYPE_INPUT_SCALE=float" norm_common)
+    AddOpTestCase(batch_norm_ext2 "ascend350_355e" "-DDTYPE_INPUT_X=float -DDTYPE_INPUT_SCALE=float" norm_common)
 endif()
