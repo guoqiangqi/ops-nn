@@ -540,17 +540,28 @@ private:
     // per row + DataCopyPad rightPad. The tail [rLen+rightPad, rUbFactorAlign)
     // holds stale data from a previous chunk's PreElewiseVf output.
     //
-    // For large shapes (rLen typically 8-aligned), StoreAlign at offset
-    // rLen is 32B-aligned → safe. For small shapes (rLen not 8-aligned),
-    // VL padding ensures buffer is large enough for the LoadAlign access.
+    // StoreAlign requires a 32B-aligned destination start, but rLen (the valid
+    // R count of the last partial chunk) is not necessarily a multiple of
+    // 8 fp32 elements. The zeroing start is therefore aligned up to the next
+    // 32B boundary below.
     // ══════════════════════════════════════════════════════════════════════
     __aicore__ inline void ZeroRowTailVf(int32_t tmpBufIdx, int64_t rLen)
     {
         if (rLen >= rUbFactorAlign_)
             return;
 
-        int64_t tailStart = rLen;
-        int64_t tailCount = rUbFactorAlign_ - rLen;
+        // StoreAlign requires a 32B-aligned destination start. Align the
+        // zeroing start up to the next 32B boundary: [rLen, tailStart) is
+        // already zero -- DataCopyPad rightPad zeroes it on copy-in, and
+        // PreElewiseVf keeps it zero (|0|^p == 0) -- so skipping those
+        // elements does not change any valid data.
+        static constexpr int64_t VF_BLK_F32 =
+            VF_BLK_SIZE / static_cast<int64_t>(sizeof(float)); // 8 fp32 per 32B
+        int64_t tailStart = (rLen + VF_BLK_F32 - 1) / VF_BLK_F32 * VF_BLK_F32;
+        if (tailStart >= rUbFactorAlign_) {
+            return;
+        }
+        int64_t tailCount = rUbFactorAlign_ - tailStart;
         int64_t rowStride = rUbFactorAlign_; // fp32 elements per row
         int64_t rowCnt = aUbFactorAlign_;    // number of rows (padded)
 
