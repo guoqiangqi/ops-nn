@@ -14,7 +14,7 @@
  * \file in_training_reduce_grad_infershape.cpp
  * \brief INTrainingReduceGrad 算子形状推导实现
  *
- * pd_x.shape = x.shape（直接拷贝，对齐 canndev runtime CopyShapeInput2OutputWithIdx）
+ * pd_x.shape = dy.shape（直接拷贝，对齐 spec.yaml shape_rule / DESIGN §3.1）
  */
 
 #include "register/op_impl_registry.h"
@@ -27,9 +27,9 @@ namespace ops {
 
 static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* context)
 {
-    constexpr size_t INPUT_INDEX_X = 1;
+    constexpr size_t INPUT_INDEX_DY = 0;
     constexpr size_t OUTPUT_INDEX_PD_X = 0;
-    auto inShape = context->GetInputShape(INPUT_INDEX_X);
+    auto inShape = context->GetInputShape(INPUT_INDEX_DY);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     auto outShape = context->GetOutputShape(OUTPUT_INDEX_PD_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);

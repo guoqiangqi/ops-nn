@@ -359,7 +359,6 @@ private:
                     static_cast<int32_t>(pdxDesc->GetDataType()), static_cast<int32_t>(dyDtype));
             return ge::GRAPH_FAILED;
         }
-        dyDtype_ = dyDtype;
         return ge::GRAPH_SUCCESS;
     }
 
@@ -548,7 +547,6 @@ private:
     std::vector<int64_t> maxBroShape_;
     std::vector<std::vector<int64_t>> normalInputShapes_;
     std::vector<std::vector<int64_t>> normalOutputShapes_;
-    ge::DataType dyDtype_ = ge::DT_FLOAT;
     int64_t format_ = 0;
     int64_t rank_ = 0;
     uint64_t coreNum_ = 0;

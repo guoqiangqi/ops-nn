@@ -14,8 +14,8 @@
  * \file in_training_reduce_grad_graph_infer.cpp
  * \brief INTrainingReduceGrad 算子图层数据类型推导
  *
- * 对齐 canndev reduce_ops.cc INTrainingReduceGradInferShape：
- *   pd_x.dtype = x.dtype（input index 1）
+ * 对齐 spec.yaml dtype_rule（pd_x.dtype = dy.dtype）+ 异常类 dtype 校验：
+ *   1. dy ∈ {fp16, fp32}；2. x == dy；3. variance/mean/res_gamma/res_beta/gamma 均为 fp32
  */
 
 #include "register/op_impl_registry.h"
@@ -27,15 +27,32 @@ namespace ops {
 // ---------------------------------------------------------------------------
 // InferDataTypeForINTrainingReduceGrad(context) — data type inference callback
 //
-// Aligned with canndev reduce_ops.cc INTrainingReduceGradInferShape:
-//   pd_x.dtype = x.dtype (input index 1).
+// 校验失败返回 GRAPH_FAILED（不推导输出 dtype），任一校验点与 tiling 侧
+// ValidateDtype 保持一致：
+//   1. dy dtype 白名单 {float16, float32}
+//   2. x dtype 与 dy 一致
+//   3. variance/mean/res_gamma/res_beta/gamma 必须全部 float32
+//   4. pd_x.dtype = dy.dtype（spec outputs.pd_x.dtype_rule，无 promotion）
 //
 // ---------------------------------------------------------------------------
 // [REF_SAMPLE]
 static ge::graphStatus InferDataTypeForINTrainingReduceGrad(gert::InferDataTypeContext* context)
 {
-    const ge::DataType xDataType = context->GetInputDataType(1);
-    context->SetOutputDataType(0, xDataType);
+    const ge::DataType dyDtype = context->GetInputDataType(0);
+    if (dyDtype != ge::DT_FLOAT16 && dyDtype != ge::DT_FLOAT) {
+        return ge::GRAPH_FAILED;
+    }
+    if (context->GetInputDataType(1) != dyDtype) {
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 2U; i < 7U; ++i) {
+        if (context->GetInputDataType(i) != ge::DT_FLOAT) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (context->SetOutputDataType(0, dyDtype) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
