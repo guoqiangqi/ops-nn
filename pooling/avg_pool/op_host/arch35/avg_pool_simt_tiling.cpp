@@ -63,7 +63,12 @@ uint64_t PoolSimtTiling::GetTilingKey() const
 
 ge::graphStatus PoolSimtTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    auto platformPtr = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    uint32_t sysWorkspace = (sysWorkspaceSize <= 0) ? WS_SYS_SIZE : sysWorkspaceSize;
+    OP_LOGI("SIMTTILING", "sysWorkspace is :%u", sysWorkspace);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
