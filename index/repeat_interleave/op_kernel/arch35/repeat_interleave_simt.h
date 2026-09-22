@@ -13,17 +13,14 @@
  * \brief RepeatInterleave SIMT kernel: 支持 rank≤4/任意 axis/任意非零 strides 的非连续视图输入
  *        无状态逐元素映射(输出全局下标 -> 输出坐标 -> srcRowTab查源行 -> stride点积)。
  *        坐标分解用魔数除法(借鉴 gather_elements: Simt::UintDiv 替代硬件整除, 魔数每核标量
- *        预计算驻 UB, 全程无符号域); coreOffset 烘焙进循环起点(全局编号直用);
- *        表版主拷贝 rank×axis 编译期特化(10 组合, 轴维谓词 if constexpr 折叠, LaunchAxis 阶梯分发)。
- *        四级路由: repeat 轴之后存在"源地址连续段"(行连续子块视图的稠密后缀)时走连续段批量主拷贝
- *        (每 warp 认领 chunk, 按段分解一次源基址 + 段内宽字节拷贝, 逐元素标量 → 按段批量);
- *        M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/srcRowTab/全部
- *        SyncAll, 直跳无表广播特化主拷贝 CopyMainBroadcast: Init 将 xStrides[axis] 置零,
- *        轴维贡献恒 0, rank==1 退化纯填充); M > 1 前缀和引擎由 SIMT_PREFIX_ENGINE 常量选择
+ *        预计算驻 UB, 全程无符号域); coreOffset 烘焙进循环起点(全局编号直用)。
+ *        主拷贝为单一通用 VF: rank/axis/M==1 全运行时(广播退化以 axisOne 三元承接), 无组合特化。
+ *        路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/srcRowTab/全部
+ *        SyncAll, 直落主拷贝); M > 1 前缀和引擎由 SIMT_PREFIX_ENGINE 常量选择
  *        (0=warp-scan / 1=SIMD-UB / 2=SIMD-GM, 0/1 仅 M≤2048 可用且自动回落 2, 详见常量处注释),
  *        三引擎下游共用 srcRowTab 物化 + gather 拷贝; prefixTileNum 恒下发, workspace 恒全布局。
- *        线程/bound: 各相位线程数按工作量自适应(scan/expand 按 M, copy 按本核 coreOutNum, 均 warp
- *        对齐封顶 2048); CopyMain 按 threads≤512 选低 LAUNCH_BOUND 档实例化(每线程寄存器 ×4)。
+ *        线程: 各相位线程数按工作量自适应(scan/expand 按 M, copy 按本核 coreOutNum, 均 warp
+ *        对齐封顶 2048)。
  *        索引宽度: R/M ≤ INT32_MAX 恒成立(srcRowTab int32), 扫描/展开路径全部 32 位;
  *        仅主拷贝的输出编号/坐标/地址经模板 IdxT 选宽(tiling key 301=int32/302=int64,
  *        由输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 决定)。
@@ -58,11 +55,6 @@ constexpr uint32_t SIMT_THREAD_NUM_MAX = 2048;
 constexpr uint32_t SIMT_MAX_DIM_NUM = 4;
 // warp 宽度(与编译器内置 warpSize=32 一致, ballot 为 32 位亦印证)
 constexpr uint32_t SIMT_WARP_SIZE = 32;
-// CopyMain 寄存器分档 bound: 每线程寄存器预算 = 寄存器文件 / bound, 启用线程数 ≤ 低档值时
-// 选低 bound 实例化(每线程寄存器 ×(2048/低档值)), 档位阈值待真机扫描调优
-constexpr uint32_t SIMT_COPY_BOUND_LOW = 512;
-// 连续段批量主拷贝的段长下限(字节): 段太短时"按段分解 + 宽拷"摊不薄开销, 保持逐元素主拷贝
-constexpr uint32_t SIMT_CONTIG_SEG_MIN_BYTES = 64;
 
 // 前缀和引擎 A/B 选择(研究态, 正式 MR 前移除): 改值重编译即切换 —— 普通 if 常量折叠消除未选
 // 分支开销, 三分支源码均保留编译检查。引擎 0/1 需 M ≤ 2048(prefixInUb 门控)且各有限定,
@@ -189,77 +181,23 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 }
 
 /*!
- * \brief 阶段5: 主拷贝表版(M>1, rank×axis 编译期特化)。coreOffset 烘焙进循环起点(gather 模式),
+ * \brief 阶段5: 主拷贝(通用版: rank/axis/M==1 全部运行时)。coreOffset 烘焙进循环起点(gather 模式),
  *        全局编号 out 直用于坐标分解(魔数除法 Simt::UintDiv 替代硬件整除, 魔数每核标量预计算驻 UB)
- *        与写出; repeat 轴查 srcRowTab 得源行, 输入地址 = Σ_{k≠axis} dimIdx[k]*xStrides[k] +
- *        i*xStrides[axis]。前 rank-1 维逐维 if constexpr 手动展开(≤3 轮): 轴维谓词编译期折叠,
- *        免运行时 k==axis 比较; 末维 rem 即坐标(免除法)。rank==1 简并: 分解全灭, 直查表。
- *        M==1 由启动入口分流至无表广播特化 CopyMainBroadcast, 本函数恒有表可查。
+ *        与写出。每元素三步:
+ *        ① 行主序坐标分解: 前 rank-1 维逐维 rem/stride 得 dimIdx(魔数快除), 末维 rem 即坐标(免除法);
+ *        ② repeat 轴坐标查 srcRowTab 换源行, 非 repeat 轴坐标输出=输入直用;
+ *        ③ stride 点积得源偏移, yGm[out] = xGm[srcOffset]。
+ *        M==1 广播退化: 源行恒 0, axisOne 运行时参数三元短路保证 srcRowTab(未物化)不被读取。
  *        IdxT: tiling 按输出元素总数/x 视图跨度是否 ≤ INT32_MAX 选 int32(key 301)/int64(key 302)
  * \param outStrides 输出各维步长表(UB, 无符号域 UDivT, 分解全程)
  * \param outMagic/outShift 魔数除法参数表(UB), 由 outStrides[k] 经 GetUintDivMagicAndShift
  *        每核标量预计算一次; Simt::UintDiv = umulhi+add+shift 替代硬件整除
- * \param kRank/kAxis 输出维数与 repeat 轴(tiling 门控 rank ≤ 4, axis < rank), 启动入口 LaunchAxis
- *        阶梯按运行时值分发到对应实例
- * \param kBound LAUNCH_BOUND 分档: 编译期寄存器预算按本档分配, 运行时 dim3 线程数须 ≤ 本档
  */
-template <typename T, typename IdxT, uint32_t kRank, uint32_t kAxis, uint32_t kBound = SIMT_THREAD_NUM_MAX>
-__simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMain(
+template <typename T, typename IdxT>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopyMain(
     __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd)
-{
-    using UDivT = SimtUDivT<IdxT>;
-    for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
-        UDivT rem = out;
-        UDivT srcOffset = 0;
-        if constexpr (kRank > 1) {
-            UDivT dimIdx = Simt::UintDiv(rem, outMagic[0], outShift[0]);
-            rem -= dimIdx * outStrides[0];
-            if constexpr (kAxis == 0) {
-                srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[0]; // repeat 轴查表换源行
-            } else {
-                srcOffset += dimIdx * xStrides[0];
-            }
-        }
-        if constexpr (kRank > 2) {
-            UDivT dimIdx = Simt::UintDiv(rem, outMagic[1], outShift[1]);
-            rem -= dimIdx * outStrides[1];
-            if constexpr (kAxis == 1) {
-                srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[1];
-            } else {
-                srcOffset += dimIdx * xStrides[1];
-            }
-        }
-        if constexpr (kRank > 3) {
-            UDivT dimIdx = Simt::UintDiv(rem, outMagic[2], outShift[2]);
-            rem -= dimIdx * outStrides[2];
-            if constexpr (kAxis == 2) {
-                srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[2];
-            } else {
-                srcOffset += dimIdx * xStrides[2];
-            }
-        }
-        if constexpr (kAxis == kRank - 1) {
-            srcOffset += static_cast<UDivT>(srcRowTab[rem]) * xStrides[kRank - 1]; // 末维为 repeat 轴
-        } else {
-            srcOffset += rem * xStrides[kRank - 1];
-        }
-        yGm[out] = xGm[srcOffset];
-    }
-}
-
-/*!
- * \brief 阶段5: 主拷贝 M==1 广播特化版(独立 VF, 启动入口按 axisOne 分流)。repeat 轴唯一源行
- *        恒 0, Init 已将 xStrides[axis] 置零——轴维贡献 dimIdx*0 自动归零, 全程无表无谓词:
- *        srcRowTab 不进签名(未物化表结构上不可达), axis/axisOne 形参皆免。
- *        rank==1 时退化为纯填充 y[out] = x[0](rem*0 恒 0)
- */
-template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
-__simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainBroadcast(
-    __gm__ T* xGm, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic,
-    __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides, SimtUDivT<IdxT> coreOffset,
-    SimtUDivT<IdxT> outEnd, uint32_t rank)
+    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis, uint32_t axisOne)
 {
     using UDivT = SimtUDivT<IdxT>;
     for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
@@ -268,284 +206,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopy
         for (uint32_t k = 0; k + 1 < rank; k++) {
             UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
             rem -= dimIdx * outStrides[k];
-            srcOffset += dimIdx * xStrides[k]; // axis 维零步长, 贡献恒 0
+            if (k == axis) {
+                // repeat 轴查表换源行; M==1 广播源行恒 0, 三元短路免读未物化的 srcRowTab
+                srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[dimIdx])) * xStrides[k];
+            } else {
+                srcOffset += dimIdx * xStrides[k];
+            }
         }
-        srcOffset += rem * xStrides[rank - 1]; // axis==末维时同理由零步长兜住
+        if (rank - 1 == axis) {
+            srcOffset += (axisOne != 0 ? 0 : static_cast<UDivT>(srcRowTab[rem])) * xStrides[rank - 1];
+        } else {
+            srcOffset += rem * xStrides[rank - 1];
+        }
         yGm[out] = xGm[srcOffset];
     }
 }
 
-// 宽拷贝宽度 -> 无符号整数类型(16B=uint4, 8B=uint2, 4B=uint32, 2B=uint16, 1B=uint8)
-template <uint32_t kWidthBytes>
-struct SimtWideUIntT;
-template <>
-struct SimtWideUIntT<16> {
-    using Type = uint4;
-};
-template <>
-struct SimtWideUIntT<8> {
-    using Type = uint2;
-};
-template <>
-struct SimtWideUIntT<4> {
-    using Type = unsigned int;
-};
-template <>
-struct SimtWideUIntT<2> {
-    using Type = unsigned short;
-};
-template <>
-struct SimtWideUIntT<1> {
-    using Type = unsigned char;
-};
-
-/*!
- * \brief 单次宽拷贝: 读走 L1 可缓存(源行可能被重复展开复用), 写绕过 L1(输出流式, 不占缓存);
- *        调用方保证两地址均按 kWidthBytes 对齐
- */
-template <uint32_t kWidthBytes>
-__simt_callee__ inline void CopyWideBytes(__gm__ uint8_t* dst, __gm__ uint8_t* src)
-{
-    using WideT = typename SimtWideUIntT<kWidthBytes>::Type;
-    asc_stcg(reinterpret_cast<__gm__ WideT*>(dst), asc_ldca(reinterpret_cast<__gm__ WideT*>(src)));
-}
-
-/*!
- * \brief 已对齐部分的宽拷贝: 每 lane kWidthBytes 字节, 整 warp 轮(32×kWidthBytes 字节/轮);
- *        尾部不足一轮的部分每 lane 一档宽拷(连续覆盖), 最后不足一档的字节逐字节收尾
- */
-template <uint32_t kWidthBytes>
-__simt_callee__ inline void CopyContigSegAligned(__gm__ uint8_t* dst, __gm__ uint8_t* src, uint32_t byteNum,
-                                                 uint32_t lane)
-{
-    uint32_t roundNum = byteNum / (SIMT_WARP_SIZE * kWidthBytes);
-    for (uint32_t r = 0; r < roundNum; r++) {
-        uint32_t off = r * SIMT_WARP_SIZE * kWidthBytes + lane * kWidthBytes;
-        CopyWideBytes<kWidthBytes>(dst + off, src + off);
-    }
-    uint32_t tailBegin = roundNum * SIMT_WARP_SIZE * kWidthBytes;
-    uint32_t wideTailNum = (byteNum - tailBegin) / kWidthBytes * kWidthBytes;
-    uint32_t laneOff = lane * kWidthBytes;
-    if (laneOff < wideTailNum) {
-        CopyWideBytes<kWidthBytes>(dst + tailBegin + laneOff, src + tailBegin + laneOff);
-    }
-    for (uint32_t b = tailBegin + wideTailNum + lane; b < byteNum; b += SIMT_WARP_SIZE) {
-        dst[b] = src[b];
-    }
-}
-
-/*!
- * \brief 连续段批量字节拷贝: 源/目的同步逐字节前进, 按 16/8/4/2/1 字节阶梯选"两地址可同时对齐"
- *        的最大宽度; 头部逐字节对齐 → 主体整 warp 宽拷 → 尾部收尾。纯字节搬运与 dtype 无关
- *        (元素只在地址步进意义上存在), 全 warp 协作(lane ∈ [0,32))
- * \param elemNum 本次拷贝元素数(≤ 每 warp 一轮元素数, 恒远小于 2^32, 字节数不溢出)
- */
-template <typename T>
-__simt_callee__ inline void CopyContigSegBytes(__gm__ T* dstPtr, __gm__ T* srcPtr, uint32_t elemNum, uint32_t lane)
-{
-    uint32_t byteNum = elemNum * static_cast<uint32_t>(sizeof(T));
-    __gm__ uint8_t* dst = reinterpret_cast<__gm__ uint8_t*>(dstPtr);
-    __gm__ uint8_t* src = reinterpret_cast<__gm__ uint8_t*>(srcPtr);
-    // 宽度选择: 地址差决定两地址能否同时按 16/8/4/2 字节对齐(元素地址至少按元素大小对齐)
-    uint64_t addrDiff = reinterpret_cast<uint64_t>(src) - reinterpret_cast<uint64_t>(dst);
-    uint32_t width = 1;
-    if ((addrDiff & 0xF) == 0) {
-        width = 16;
-    } else if ((addrDiff & 0x7) == 0) {
-        width = 8;
-    } else if ((addrDiff & 0x3) == 0) {
-        width = 4;
-    } else if ((addrDiff & 0x1) == 0) {
-        width = 2;
-    }
-    // 头部: 逐字节搬到目的地址按 width 对齐(至多 width-1 字节)
-    uint32_t headNum = (width - static_cast<uint32_t>(reinterpret_cast<uint64_t>(dst) & (width - 1))) & (width - 1);
-    if (headNum > byteNum) {
-        headNum = byteNum;
-    }
-    if (lane < headNum) {
-        dst[lane] = src[lane];
-    }
-    dst += headNum;
-    src += headNum;
-    byteNum -= headNum;
-    switch (width) {
-        case 16:
-            CopyContigSegAligned<16>(dst, src, byteNum, lane);
-            break;
-        case 8:
-            CopyContigSegAligned<8>(dst, src, byteNum, lane);
-            break;
-        case 4:
-            CopyContigSegAligned<4>(dst, src, byteNum, lane);
-            break;
-        case 2:
-            CopyContigSegAligned<2>(dst, src, byteNum, lane);
-            break;
-        default:
-            CopyContigSegAligned<1>(dst, src, byteNum, lane);
-            break;
-    }
-}
-
-/*!
- * \brief 连续段内一段的批量拷贝: 对段内起始输出下标做一次坐标分解(全部维, repeat 轴查 srcRowTab),
- *        段内后续元素的源地址逐元素 +1, 故只需一次分解 + 一段字节宽拷。
- *        注: 分解必须用元素下标(而非段号), 段空间的步长 = outStrides/段长
- */
-template <typename T, typename IdxT>
-__simt_callee__ inline void CopyContigSegPart(__gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm,
-                                              __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic,
-                                              __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-                                              SimtUDivT<IdxT> outIdx, uint32_t elemNum, uint32_t rank, uint32_t axis,
-                                              uint32_t lane)
-{
-    using UDivT = SimtUDivT<IdxT>;
-    UDivT rem = outIdx;
-    UDivT srcOffset = 0;
-    for (uint32_t dim = 0; dim + 1 < rank; dim++) {
-        UDivT dimIdx = Simt::UintDiv(rem, outMagic[dim], outShift[dim]);
-        rem -= dimIdx * outStrides[dim];
-        if (dim == axis) {
-            srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[dim]; // repeat 轴查表换源行
-        } else {
-            srcOffset += dimIdx * xStrides[dim];
-        }
-    }
-    if (rank - 1 == axis) {
-        srcOffset += static_cast<UDivT>(srcRowTab[rem]) * xStrides[rank - 1];
-    } else {
-        srcOffset += rem * xStrides[rank - 1];
-    }
-    CopyContigSegBytes<T>(yGm + outIdx, xGm + srcOffset, elemNum, lane);
-}
-
-/*!
- * \brief 阶段5: 主拷贝连续段批量版(M>1 且存在源地址连续的段)。repeat 轴之后若存在"输入视图
- *        按行主序连续"的后缀维, 该后缀构成连续段(段内源地址逐元素 +1): 每 warp 认领 chunk
- *        (chunk ≤ 段长, 至多跨 1 个段边界), 每段只做一次坐标分解, 段内按字节宽拷。
- *        段长不足 SIMT_CONTIG_SEG_MIN_BYTES 或无连续段时由启动入口回退逐元素表版。
- *        行连续子块视图(storage 中切一块, 尾轴 > 64B)的主拷贝由此从"每元素标量"变"按段批量"。
- */
-template <typename T, typename IdxT, uint32_t kBound = SIMT_THREAD_NUM_MAX>
-__simt_vf__ __aicore__ LAUNCH_BOUND(kBound) inline void RepeatInterleaveSimtCopyMainContigSeg(
-    __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
-    __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    SimtUDivT<IdxT> contigSegElemNum, SimtUDivT<IdxT> contigSegMagic, SimtUDivT<IdxT> contigSegShift,
-    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis)
-{
-    using UDivT = SimtUDivT<IdxT>;
-    uint32_t lane = threadIdx.x & (SIMT_WARP_SIZE - 1);
-    uint32_t warpId = threadIdx.x / SIMT_WARP_SIZE;
-    uint32_t warpNum = (blockDim.x + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-    // 每 warp 一轮最多 32 × (16B / 元素大小) 个元素; 段更短时按段长取, 保证 chunk 至多跨 1 段
-    uint32_t segChunkElemNum = SIMT_WARP_SIZE * (16 / static_cast<uint32_t>(sizeof(T)));
-    if (static_cast<UDivT>(segChunkElemNum) > contigSegElemNum) {
-        segChunkElemNum = static_cast<uint32_t>(contigSegElemNum);
-    }
-    UDivT chunkNum = (outEnd - coreOffset + segChunkElemNum - 1) / segChunkElemNum;
-    for (UDivT chunk = warpId; chunk < chunkNum; chunk += warpNum) {
-        UDivT chunkBegin = coreOffset + chunk * segChunkElemNum;
-        UDivT chunkEnd = chunkBegin + segChunkElemNum;
-        if (chunkEnd > outEnd) {
-            chunkEnd = outEnd;
-        }
-        // chunk 内最多拷贝到本连续段末尾(段内源地址连续, 跨段则拆成两段分别分解)
-        UDivT segInnerOff = chunkBegin - Simt::UintDiv(chunkBegin, contigSegMagic, contigSegShift) * contigSegElemNum;
-        uint32_t copyElemNum = static_cast<uint32_t>(chunkEnd - chunkBegin);
-        UDivT segRemainNum = contigSegElemNum - segInnerOff;
-        if (static_cast<UDivT>(copyElemNum) > segRemainNum) {
-            copyElemNum = static_cast<uint32_t>(segRemainNum);
-        }
-        CopyContigSegPart<T, IdxT>(xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, chunkBegin,
-                                   copyElemNum, rank, axis, lane);
-        UDivT nextBegin = chunkBegin + copyElemNum;
-        if (nextBegin < chunkEnd) {
-            // 本 chunk 跨段边界: 后半段属下一段(chunk ≤ 段长, 至多跨 1 段)
-            CopyContigSegPart<T, IdxT>(xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, nextBegin,
-                                       static_cast<uint32_t>(chunkEnd - nextBegin), rank, axis, lane);
-        }
-    }
-}
-
-/*!
- * \brief rank×axis 编译期分发阶梯: axis == kTry 时按 bound 两档启动 CopyMain<kRank, kTry>,
- *        否则编译期递归 kTry-1; 门控保证 axis < kRank, 阶梯必命中(kTry==0 为末档, 递归终止)
- */
-template <uint32_t kRank, uint32_t kTry, typename T, typename IdxT>
-__aicore__ inline void RepeatInterleaveLaunchAxis(
-    uint32_t axis, uint32_t threads, __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm,
-    __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift,
-    __ubuf__ SimtUDivT<IdxT>* xStrides, SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd)
-{
-    if (axis == kTry) {
-        if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
-            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kRank, kTry, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd);
-        } else {
-            asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT, kRank, kTry, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd);
-        }
-        return;
-    }
-    if constexpr (kTry > 0) {
-        RepeatInterleaveLaunchAxis<kRank, kTry - 1, T, IdxT>(axis, threads, xGm, srcRowTab, yGm, outStrides, outMagic,
-                                                             outShift, xStrides, coreOffset, outEnd);
-    }
-}
-
-/*!
- * \brief CopyMain 统一启动入口: 广播(M==1, axis/rank 无关)直发; 连续段批量(存在源地址连续段时)
- *        直发; 表版按 rank 平铺四档进入 LaunchAxis 阶梯, axis 编译期特化(10 组合 × bound 2 档)。
- *        M==1 分流至无表广播特化(Init 将 xStrides[axis] 置零, 消 axis/axisOne 与谓词化 load);
- *        连续段批量在 repeat 轴之后存在"源地址连续段"时启用(段长 0 表示不启用, 回落逐元素表版);
- *        bound 档必须模板实例化——LAUNCH_BOUND 是编译期寄存器分配, 物理上不可运行时参数化
- *        (threads ≤ SIMT_COPY_BOUND_LOW 低档每线程寄存器 ×4, dim3 恒 ≤ 所选档,
- *        bound 为编译期上限运行时可低于)
- */
-template <typename T, typename IdxT>
-__aicore__ inline void RepeatInterleaveLaunchCopyMain(
-    uint32_t axisOne, uint32_t threads, __gm__ T* xGm, __gm__ int32_t* srcRowTab, __gm__ T* yGm,
-    __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift,
-    __ubuf__ SimtUDivT<IdxT>* xStrides, SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank,
-    uint32_t axis, SimtUDivT<IdxT> contigSegElemNum, SimtUDivT<IdxT> contigSegMagic, SimtUDivT<IdxT> contigSegShift)
-{
-    if (axisOne != 0) {
-        if (threads <= SIMT_COPY_BOUND_LOW) { // 每核处理元素小于512则启用512个线程即可
-            asc_vf_call<RepeatInterleaveSimtCopyMainBroadcast<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank);
-        } else {
-            asc_vf_call<RepeatInterleaveSimtCopyMainBroadcast<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, yGm, outStrides, outMagic, outShift, xStrides, coreOffset, outEnd, rank);
-        }
-        return;
-    }
-    if (contigSegElemNum != 0) { // 连续段批量: 段长 0 表示无连续段/段太短, 回落逐元素表版
-        if (threads <= SIMT_COPY_BOUND_LOW) {
-            asc_vf_call<RepeatInterleaveSimtCopyMainContigSeg<T, IdxT, SIMT_COPY_BOUND_LOW>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, contigSegElemNum,
-                contigSegMagic, contigSegShift, coreOffset, outEnd, rank, axis);
-        } else {
-            asc_vf_call<RepeatInterleaveSimtCopyMainContigSeg<T, IdxT, SIMT_THREAD_NUM_MAX>>(
-                dim3(threads), xGm, srcRowTab, yGm, outStrides, outMagic, outShift, xStrides, contigSegElemNum,
-                contigSegMagic, contigSegShift, coreOffset, outEnd, rank, axis);
-        }
-        return;
-    }
-    if (rank == 4) {
-        RepeatInterleaveLaunchAxis<4, 3, T, IdxT>(axis, threads, xGm, srcRowTab, yGm, outStrides, outMagic, outShift,
-                                                  xStrides, coreOffset, outEnd);
-    } else if (rank == 3) {
-        RepeatInterleaveLaunchAxis<3, 2, T, IdxT>(axis, threads, xGm, srcRowTab, yGm, outStrides, outMagic, outShift,
-                                                  xStrides, coreOffset, outEnd);
-    } else if (rank == 2) {
-        RepeatInterleaveLaunchAxis<2, 1, T, IdxT>(axis, threads, xGm, srcRowTab, yGm, outStrides, outMagic, outShift,
-                                                  xStrides, coreOffset, outEnd);
-    } else {
-        RepeatInterleaveLaunchAxis<1, 0, T, IdxT>(axis, threads, xGm, srcRowTab, yGm, outStrides, outMagic, outShift,
-                                                  xStrides, coreOffset, outEnd);
-    }
-}
 template <typename T, typename U, typename IdxT>
 class RepeatInterleaveSimtImpl {
 public:
@@ -567,7 +243,6 @@ private:
         return 2;
     }
     __aicore__ inline void ScanSmallMSimd();
-    __aicore__ inline void CalcContigSegCopyInfo();
 
 private:
     TPipe& pipe_;
@@ -598,10 +273,6 @@ private:
     IdxT outBase_ = 0;
     uint32_t rank_ = 0;
     uint32_t axis_ = 0;
-    // 连续段批量主拷贝: 段元素数(0 = 不启用)与段长快除参数(段边界划分用)
-    SimtUDivT<IdxT> contigSegElemNum_ = 0;
-    SimtUDivT<IdxT> contigSegMagic_ = 0;
-    SimtUDivT<IdxT> contigSegShift_ = 0;
 };
 
 template <typename T, typename U, typename IdxT>
@@ -647,10 +318,6 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
         outMagicLocal(k) = magic;
         outShiftLocal(k) = shift;
     }
-    if (tilingData_.repeatAxisSize == 1) {
-        // M==1 广播: repeat 轴源行恒 0, xStrides[axis] 置零使广播主拷贝轴维贡献恒 0(免表免谓词)
-        xStrideLocal(tilingData_.axis) = 0;
-    }
     DataSyncBarrier<MemDsbT::UB>();
     outStridesUb_ = (__ubuf__ UDivT*)(outStrideLocal.GetPhyAddr());
     outMagicUb_ = (__ubuf__ UDivT*)(outMagicLocal.GetPhyAddr());
@@ -661,8 +328,6 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
         // M==1 广播退化: 无前缀和/srcRowTab 机制, 不初始化任何 prefix 相位缓冲
         return;
     }
-    // 连续段批量主拷贝识别(仅依赖 tiling 下发的 strides/维数, 无新 tiling 字段)
-    CalcContigSegCopyInfo();
     // 前缀和引擎按 PrefixEngine() 裁决分配相位缓冲(workspace 恒全布局, 三引擎任意形状可用)
     uint32_t prefixEngine = PrefixEngine();
     if (prefixEngine == 0) {
@@ -683,41 +348,6 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
         cumSum_.Init((__gm__ U*)(repeatsGm_.GetPhyAddr()), reinterpret_cast<__gm__ int32_t*>(prefixAddr_),
                      reinterpret_cast<__gm__ int32_t*>(userWs + tilingData_.coreSumOffset));
     }
-}
-
-/*!
- * \brief 连续段批量主拷贝识别: repeat 轴之后找最长的"输入视图按行主序连续"的后缀维, 该后缀构成
- *        一个连续段(段内源地址逐元素 +1, 主拷贝可按段批量宽拷)。主拷贝对每段起始输出下标做
- *        一次元素坐标分解(含 repeat 轴查 srcRowTab), 段内元素地址天然 +1 不再重算;
- *        无连续段或段长不足 SIMT_CONTIG_SEG_MIN_BYTES 时保持逐元素表版。
- *        例: 视图 [a,b,C] strides [B*C, C, 1]、axis=0 → 段长 b*C。
- */
-template <typename T, typename U, typename IdxT>
-__aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::CalcContigSegCopyInfo()
-{
-    uint32_t rank = tilingData_.rank;
-    uint32_t axis = tilingData_.axis;
-    uint32_t segStartDim = rank; // 连续段起始维; 初值 rank 表示无连续段
-    int64_t segElemNum = 1;      // 连续段元素数 = 段内各维大小之积(循环退出时的稠密步长)
-    // 只需考察 repeat 轴之后的维度: repeat 轴在段外(段内不做重复展开, 段内源地址恒 +1)
-    for (int32_t dim = static_cast<int32_t>(rank) - 1; dim > static_cast<int32_t>(axis); dim--) {
-        // 输出第 dim 维大小(非 repeat 轴维与输入同维; 行主序 strides 相邻比即维长)
-        int64_t dimSize = tilingData_.outStrides[dim - 1] / tilingData_.outStrides[dim];
-        if (dimSize == 1) { // 大小为 1 的维恒连续, 不影响段长
-            segStartDim = static_cast<uint32_t>(dim);
-            continue;
-        }
-        if (tilingData_.xStrides[dim] != segElemNum) {
-            break; // 该维源地址不连续, 连续段从下一维开始
-        }
-        segElemNum *= dimSize;
-        segStartDim = static_cast<uint32_t>(dim);
-    }
-    if (segStartDim >= rank || segElemNum * static_cast<int64_t>(sizeof(T)) < SIMT_CONTIG_SEG_MIN_BYTES) {
-        return; // 无连续段或段太短: 保持逐元素主拷贝
-    }
-    contigSegElemNum_ = static_cast<SimtUDivT<IdxT>>(segElemNum);
-    GetUintDivMagicAndShift(contigSegMagic_, contigSegShift_, contigSegElemNum_);
 }
 
 template <typename T, typename U, typename IdxT>
@@ -795,19 +425,19 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
         SyncAll();
     }
     // M==1 广播退化路径: prefix 恒 [0,R]/全部输出行源行恒 0, 跳过前缀和与 srcRowTab 全部机制直落主拷贝,
-    // 核间零依赖免 SyncAll; 启动入口分流至无表广播特化(Init 将 xStrides[axis] 置零, 轴维贡献恒 0)
+    // 核间零依赖免 SyncAll; 主拷贝内 axisOne 运行时参数三元短路, srcRowTab(未物化)不被读取
     IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
                                                  static_cast<IdxT>(tilingData_.formerCoreOutNum);
     if (coreOutNum > 0) {
-        // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048); axisOne/bound 分档经统一启动入口分发
+        // 主拷贝线程数按本核输出量缩放(warp 对齐, 封顶 2048)
         IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
         uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
         __gm__ T* xAddr = (__gm__ T*)(xGm_.GetPhyAddr());
         __gm__ T* yAddr = (__gm__ T*)(yGm_.GetPhyAddr());
-        RepeatInterleaveLaunchCopyMain<T, IdxT>(
-            repeatAxisSize == 1, copyThreads, xAddr, srcRowTabAddr_, yAddr, outStridesUb_, outMagicUb_, outShiftUb_,
-            xStridesUb_, static_cast<SimtUDivT<IdxT>>(outBase_), static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum),
-            rank_, axis_, contigSegElemNum_, contigSegMagic_, contigSegShift_);
+        asc_vf_call<RepeatInterleaveSimtCopyMain<T, IdxT>>(
+            dim3(copyThreads), xAddr, srcRowTabAddr_, yAddr, outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_,
+            static_cast<SimtUDivT<IdxT>>(outBase_), static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_,
+            repeatAxisSize == 1);
     }
 }
 } // namespace RepeatInterleave
