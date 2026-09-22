@@ -3970,6 +3970,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/l2_normalize/README.md">l2_normalize</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>沿指定轴计算输入张量的L2归一化，输出shape和数据类型与输入一致。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/l2_normalize_grad/README.md">l2_normalize_grad</a></td>
     <td>✓</td>
     <td>✓</td>
