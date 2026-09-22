@@ -317,7 +317,6 @@ function(gen_cust_proto_symbol)
     cust_proto
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
     ge_compiler
-    ascendcl
     )
 
   add_dependencies(cust_proto build_es_math build_es_nn)
