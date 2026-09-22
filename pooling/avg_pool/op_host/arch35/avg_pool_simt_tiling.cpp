@@ -63,7 +63,12 @@ uint64_t PoolSimtTiling::GetTilingKey() const
 
 ge::graphStatus PoolSimtTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    auto platformPtr = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    uint32_t sysWorkspace = (sysWorkspaceSize <= 0) ? WS_SYS_SIZE : sysWorkspaceSize;
+    OP_LOGI("SIMTTILING", "sysWorkspace is :%u", sysWorkspace);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
@@ -73,7 +78,19 @@ ge::graphStatus PoolSimtTiling::GetWorkspaceSize()
 
 ge::graphStatus PoolSimtTiling::PostTiling()
 {
-    context_->SetBlockDim(coreNum);
+    OP_LOGI("SIMTTILING", "coreNum is :%u", coreNum);
+    uint64_t blockDim = coreNum;
+    const char* envStr = std::getenv("AVG_POOL_SIMT_BLOCK_DIM");
+    if (envStr != nullptr && envStr[0] != '\0') {
+        char* end = nullptr;
+        long val = std::strtol(envStr, &end, 10);
+        if (end != envStr && val > 0) {
+            blockDim = static_cast<uint64_t>(val);
+            OP_LOGI(context_, "SIMT blockDim forces by env to %lu (platform coreNum=%lu)", blockDim, coreNum);
+        }
+    }
+
+    context_->SetBlockDim(blockDim);
     return ge::GRAPH_SUCCESS;
 }
 
