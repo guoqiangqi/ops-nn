@@ -28,9 +28,9 @@ constexpr int32_t VEC_BLOCK_BYTES = 32;
 constexpr int32_t DATACOPY_PAD_MAX_ELEMS = 255;
 } // namespace
 
-// FP32 向量快路径每元素 UB 字节（rowAcc/prod/gradRow/outH/rowComp 各 4B，与 tiling 口径一致）
+// FP32 向量行每元素 UB 字节：rowAcc/prod/gradRow/outH/rowComp 共 5 块 × 4B（与 tiling 一致）
 constexpr uint64_t FP32_VEC_ROW_BYTES = 20ULL;
-// 内核侧保守 UB 上限（910B/910_93 UB=192KB，tiling 侧预算为其一半）
+// 内核侧 FP32 行缓冲 UB 上限（远小于 910B/910_93 的 tiling 预算 UB/2 = 96KB）
 constexpr uint64_t FP32_ROW_UB_LIMIT = 64ULL * 1024ULL;
 
 template <typename T>
@@ -156,7 +156,7 @@ private:
             return false;
         }
         if constexpr (!std::is_same<T, float>::value) {
-            // BF16/FP16 维持既有约束（不改其原有走位与数值）
+            // BF16/FP16 维持既有 32B 填充约束
             if (static_cast<int64_t>(padLDx) * sizeof(T) > VEC_BLOCK_BYTES) {
                 return false;
             }
@@ -168,16 +168,14 @@ private:
         return alignedWi <= 0xFFFFU;
     }
 
-    // DataCopyPad 单侧填充按字节计上限为 32B 时，右填充的最大值（int64，避免无符号回绕）
+    // 单侧填充上限 32B 对应的右填充最大值（int64 运算，避免无符号回绕）
     __aicore__ inline int64_t Fp32RightPadMax() const
     {
         return static_cast<int64_t>(gradInW) - static_cast<int64_t>(gradOutW) +
                (static_cast<int64_t>(kernelW) - 1) * static_cast<int64_t>(dilationW) - static_cast<int64_t>(padLDx);
     }
 
-    // 原（严格）FP32 谓词是否不放行：FP32 的 W 维错位由 DataCopyPad 单侧填充构造，
-    // 左右填充按字节计都不能超过 32B。放行 → 既有 ComputeRowBf16VecPlain（逐字节不变）；
-    // 不放行且 UB 允许 → ComputeRowBf16Vec（对齐基址错位 + 按 dh 分块两级累加）。
+    // FP32 的 W 维错位由 DataCopyPad 单侧填充构造，单侧不得超过 32B；超限即原谓词不放行
     __aicore__ inline bool Fp32PadExceedsVecLimit() const
     {
         if (static_cast<int64_t>(padLDx) * static_cast<int64_t>(sizeof(float)) > VEC_BLOCK_BYTES) {
@@ -187,8 +185,7 @@ private:
         return rightPadMax > 0 && rightPadMax * static_cast<int64_t>(sizeof(float)) > VEC_BLOCK_BYTES;
     }
 
-    // FP32 专用向量行谓词：放宽后的条件成立，且「要么原严格构造合法、要么分块路径可用」，
-    // 保证任何被本谓词放行的 FP32 用例都有一条合法的行构造实现（不会落到非法的 DataCopyPad 填充）。
+    // FP32 向量行谓词：放行者必有一条合法构造——要么原严格构造合法，要么分块路径可用
     __aicore__ inline bool CanUseFp32VecRow() const
     {
         if (!CanUseBf16VecRow()) {
@@ -197,7 +194,7 @@ private:
         return !Fp32PadExceedsVecLimit() || UseDhBlockedAcc();
     }
 
-    // 大 pad FP32 是否走分块累加路径
+    // 大 pad FP32：单侧填充超 32B 且分块两级累加的 UB 放得下
     __aicore__ inline bool UseDhBlockedAcc() const
     {
         if constexpr (!std::is_same<T, float>::value) {
@@ -335,9 +332,8 @@ private:
         }
     }
 
-    // 大 pad FP32 专用 tap：W 维错位用「32B 对齐基址 + 余量左填 + 到 32B 边界的有界右填」构造
-    // （单侧填充恒 < 32B），累加用普通 Add（长链漂移由行级「按 dh 分块」两级累加压制）。
-    // 仅被 ComputeRowBf16Vec（大 pad 分支）使用，与既有 AccumulateBf16Tap 完全独立。
+    // 大 pad FP32 专用 tap：W 维错位改用「32B 对齐基址 + 有界左右填充」（单侧恒 < 32B）。
+    // 仅被 ComputeRowBf16Vec 的大 pad 分支使用，与 AccumulateBf16Tap 独立。
     __aicore__ inline void AccumulateBf16TapBlocked(uint64_t goRowBase, uint32_t dw, float wv,
                                                     LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
                                                     LocalTensor<T>& gradRow)

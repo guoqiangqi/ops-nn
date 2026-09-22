@@ -243,10 +243,10 @@ void Conv3DDXV2VecTiling::CalcFp32UbBudget(uint64_t ubSize)
 {
     auto& dx = tilingData_.conv3DDxTiling;
     const uint64_t ubBudget = ubSize / UB_BUDGET_DIVISOR;
-    // FP32 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
-    //   向量快路径（CanUseBf16VecRow 同款条件）行缓冲 rowAcc/prod/gradRow/outH = alignedWi*16B；
-    //   strideW>1 或 pad 超限时降级 ComputeRowScalarAcc，只需 rowAcc/outH = alignedWi*8B；
-    //   weightDilated 按 dilatedHk*alignedDilatedW*4B。超限降级为纯标量 ComputeRow。
+    // FP32 行缓冲 UB 预算（与 kernel InitBuffer 口径一致）：
+    //   向量快路径行缓冲 rowAcc/prod/gradRow/outH/rowComp = alignedWi*20B；
+    //   降级 ComputeRowScalarAcc 只需 rowAcc/outH = alignedWi*8B；
+    //   再加 weightDilated（dilatedHk*alignedDilatedW*4B）。超限则降级为纯标量 ComputeRow。
     if (vecDtype_ == ge::DT_FLOAT) {
         const uint32_t alignedWi = ((static_cast<uint32_t>(dx.wi) + dx.dataPerBlock - 1) / dx.dataPerBlock) *
                                    dx.dataPerBlock;

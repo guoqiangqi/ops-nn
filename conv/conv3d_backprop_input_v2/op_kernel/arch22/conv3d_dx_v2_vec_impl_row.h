@@ -122,7 +122,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
             if (UseDhBlockedAcc()) {
                 ComputeRowBf16Vec(r);      // 大 pad：对齐基址错位 + 按 dh 分块两级累加
             } else {
-                ComputeRowBf16VecPlain(r); // 其余：HEAD 原实现，逐字节不变
+                ComputeRowBf16VecPlain(r); // 其余：沿用原实现
             }
         } else {
             ComputeRowScalarAcc(r);
@@ -376,8 +376,8 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
     WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
 }
 
-// FP32：按 useDhBlockedAcc 分派——大 pad 走「对齐基址错位 + 按 dh 分块两级累加」，
-// 其余走与 ComputeRowBf16VecPlain 完全等价的 Kahan 路径（同一函数内的分支，保证常规数值口径）。
+// 大 pad FP32 专用（仅由 ProcessRow 在 UseDhBlockedAcc() 为真时调用）：
+// 按 dh 分块两级累加——dh 内累到 rowAcc，每 dh 折进行级桶，行末折回
 template <typename T>
 __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(uint64_t r)
 {
@@ -393,7 +393,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
         Duplicate(rowAcc, 0.0f, alignedWi);
-        dhBlocked = UseDhBlockedAcc() ? 1U : 0U;
+        dhBlocked = UseDhBlockedAcc() ? 1U : 0U; // 本函数只在大 pad 分支被调用，此处恒为 1
         if (dhBlocked != 0) {
             Duplicate(outH, static_cast<T>(0), alignedWi); // 行级累加桶清零
         } else {
@@ -439,8 +439,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
     }
 }
 
-// 大 pad FP32 专用：dh/dw tap 累加（AccumulateBf16TapBlocked），每 dh 结束后把该 dh 的 partial sum
-// 折进行级累加桶（复用 outH），并清空 rowAcc 供下一 dh 复用。与常规路径完全独立。
+// 大 pad FP32 专用：dh/dw tap 累加，每 dh 结束把 partial sum 折进行级桶（复用 outH）并清空 rowAcc
 template <typename T>
 __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateBf16VecRowTapsBlocked(
     uint64_t goPlaneBase, uint32_t hi, LocalTensor<float>& rowAcc, LocalTensor<float>& prod, LocalTensor<T>& gradRow,
