@@ -166,12 +166,14 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitH(Intf* self, uint32_
 
     uint64_t srcGmOffset = 0;
     uint32_t dstB1Offset = 0;
+    const uint64_t srcGmStride = static_cast<uint64_t>(self->ctx.tiling_->wk) * self->ctx.tiling_->strideH;
+    const uint32_t dstB1Stride = self->ctx.splitWkList_[self->ctx.splitIndex_] *
+                                 (dn2NzParams.dstNzNStride << self->ctx.tiling_->c0BitsB);
     // 当cout不全载时，在load2B1阶段完成子kernel重排，splitHk在外部循环
     for (uint32_t i = 0; i < self->ctx.splitHkList_[self->ctx.splitIndex_]; i++) {
         DataCopy(useB1Buf[dstB1Offset], self->ctx.weightGlobal_[out2B1SrcAddrOffset + srcGmOffset], dn2NzParams);
-        srcGmOffset += static_cast<uint64_t>(self->ctx.tiling_->wk) * self->ctx.tiling_->strideH;
-        dstB1Offset += self->ctx.splitWkList_[self->ctx.splitIndex_] *
-                       (dn2NzParams.dstNzNStride << self->ctx.tiling_->c0BitsB);
+        srcGmOffset += srcGmStride; // 常量步长，预计算避免循环内乘法
+        dstB1Offset += dstB1Stride;
     }
 }
 
@@ -314,11 +316,13 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf* self, uint32_t curCinSi
 
     uint64_t srcGmOffset = 0;
     uint32_t dstB1Offset = 0;
+    const uint64_t srcGmStride = static_cast<uint64_t>(self->ctx.tiling_->wk) * cinOffset * self->ctx.tiling_->strideH;
+    const uint32_t dstB1Stride = self->ctx.splitWkList_[self->ctx.splitIndex_] * dn2NzParams.dstNzMatrixStride;
     // 当cout不全载时，在load2B1阶段完成子kernel重排，splitHk在外部循环
     for (uint32_t i = 0; i < self->ctx.splitHkList_[self->ctx.splitIndex_]; i++) {
         DataCopy(useB1Buf[dstB1Offset], self->ctx.weightGlobal_[out2B1SrcAddrOffset + srcGmOffset], dn2NzParams);
-        srcGmOffset += static_cast<uint64_t>(self->ctx.tiling_->wk) * cinOffset * self->ctx.tiling_->strideH;
-        dstB1Offset += self->ctx.splitWkList_[self->ctx.splitIndex_] * dn2NzParams.dstNzMatrixStride;
+        srcGmOffset += srcGmStride; // 常量步长，预计算避免循环内乘法
+        dstB1Offset += dstB1Stride;
     }
 }
 
