@@ -5596,7 +5596,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>LSTM单步cell前向计算，融合投影GEMM与ICFO四门激活，输出i/cs/f/o/ci/co/h七个[B, H]张量。</td>
+    <td>LSTM单步cell前向计算，融合投影GEMM与ICFO四门激活，输出i/cs/f/o/ci/co/h七个[B, H]张量。仅支持float32/float16与ND格式，GEIR-only交付。</td>
   </tr>
   <tr>
     <td>index</td>

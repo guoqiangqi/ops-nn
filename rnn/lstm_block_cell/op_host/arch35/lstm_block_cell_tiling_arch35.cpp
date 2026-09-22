@@ -22,7 +22,7 @@
 //   2. 拒绝预检（rank / 零维 / w 形状 / 维度上界）
 //   3. def 驱动 dtype：x.dtype -> tilingKey {0,1} + 操作数类型
 //   4. PickTile（M/N/K tile 搜索，on-chip 预算约束，与 kernel 共享同一
-//      layout 公式：op_host/proj_budget.h -> fwd_layout.h -> onchip_budget.h）
+//      layout 公式：op_host/arch35/proj_budget.h -> fwd_layout.h -> onchip_budget.h）
 //   5. 填充 TilingData + workspace（fp32 padded bias [4, CeilAlign(H,16)]）
 //   6. SetBlockDim + SetScheduleMode + SetTilingKey
 //
@@ -35,7 +35,6 @@
 // =============================================================================
 
 #include "register/op_def_registry.h"
-#include "register/tilingdata_base.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/lstm_block_cell_tiling.h"
@@ -48,19 +47,6 @@
 
 namespace optiling {
 
-// ---------------------------------------------------------------------------
-// TilingData 注册
-//
-// 框架按已注册的 TilingDef 为 tiling buffer 分配容量，而非按 TilingFunc
-// 实际转型的结构体。未注册时容量只有数字节，sizeof(T) 超出后
-// GetTilingData<T>() 返回 nullptr，症状是 EZ1008 / 561002。此处以一个与
-// 真实结构体等长的字节数组字段注册，保证 buffer 足够大。
-// ---------------------------------------------------------------------------
-BEGIN_TILING_DATA_DEF(LstmBlockCellTilingDataRaw)
-    TILING_DATA_FIELD_DEF_ARR(uint8_t, sizeof(LstmBlockCellTilingData), raw);
-END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(LstmBlockCell, LstmBlockCellTilingDataRaw)
-
 namespace {
 
 // 维度上界（无符号窄化防线）：B/I/H 以 int64 读取并校验后再转 uint32。
@@ -71,17 +57,28 @@ constexpr int64_t DIM_MAX = 1LL << 24;
 // ---------------------------------------------------------------------------
 // K-split 默认策略（精度调优定型值）
 //
-// fp32（key=0）：SK=12 个协作核按 M-strip 分工；段宽 W 按问题规模 K=I+H 分档：
+// 两个解耦的旋钮：
+//   SK（协作核数）= 并行度旋钮：AIC 核数的一半（blockDim = strips × SK <=
+//   核数，SK 取半保证 strips >= 2 恒可用满全部核）。段数不足以喂满协作核时
+//   收缩 SK（每核至少 1 段），而不是放宽 W。
+//   W（段宽）= 精度旋钮：只按问题规模 K=I+H 分档（常规档 160/64；小 K 域按
+//   KS_SMALL_K_SEGMENTS 段均分），与核数无关 —— 分段边界（即数值）不随平台
+//   核数查询值漂移，同一 shape 在不同核数机器上一致。
+//
+// fp32（key=0）段宽 W 按问题规模 K=I+H 分档：
 //   - K <= 4096（常规 LSTM 形状）：W=160，段内串行链最短路径的实测最优；
 //   - 4096 < K <= 32768：W=64，部分和幅值随 K 增长，需要更细分段控制
 //     段内串行链噪声，使其与三方树状归约同级；
 //   - K > 32768（超高投影维）：W=160，该域在粗分段下精度已达标，而细分段
 //     的段数（K=87k 时约 1370 段）会使 AIV 归并与 AIC 段循环串行化。
-// fp16（key=1）：SK=2、W=0（偶分）：half 链仅在合并后舍入一次，细分段无
-// 精度收益，只会重掷 half 边界舍入的运气。
+// fp16（key=1）：SK=2、W=0（偶分，W=ceil(K/2)）：half 链仅在合并后舍入一次，
+// 细分段无精度收益，只会重掷 half 边界舍入的运气；段数恒为 2，SK 封顶 2，
+// 剩余并行度全部交给 M-strip。
 // ---------------------------------------------------------------------------
-constexpr uint32_t KS_SK_FP32 = 12;
 constexpr uint32_t KS_SK_FP16 = 2;
+// 小 K 域段数目标（精度定型值，与核数无关）：K 较小时按此段数均分（W=ceil(K/12)），
+// 短串行链 + Kahan 归并在极值场景下比长链更稳（FILL/ORT 极值用例实测）。
+constexpr uint32_t KS_SMALL_K_SEGMENTS = 12;
 constexpr uint32_t KS_W_DEFAULT = 160;
 constexpr uint32_t KS_W_MID = 64;
 constexpr uint32_t KS_W_THRESHOLD_MID = 4096;
@@ -108,12 +105,14 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     const gert::StorageShape* wcfS = context->GetInputShape(5);  // wcf [H]
     const gert::StorageShape* wcoS = context->GetInputShape(6);  // wco [H]
     const gert::StorageShape* bs = context->GetInputShape(7);    // b  [4H]
-    if (xs == nullptr || cs == nullptr || hs == nullptr || ws == nullptr ||
-        wciS == nullptr || wcfS == nullptr || wcoS == nullptr || bs == nullptr) {
-        OP_LOGE(context->GetNodeName(), "input shape is null: x=%p cs_prev=%p h_prev=%p w=%p wci=%p wcf=%p wco=%p b=%p",
-                xs, cs, hs, ws, wciS, wcfS, wcoS, bs);
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, xs);
+    OP_CHECK_NULL_WITH_CONTEXT(context, cs);
+    OP_CHECK_NULL_WITH_CONTEXT(context, hs);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wciS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wcfS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wcoS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, bs);
 
     // ===== Rank 校验 =====
     if (xs->GetStorageShape().GetDimNum() != 2 || cs->GetStorageShape().GetDimNum() != 2 ||
@@ -178,14 +177,13 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     float cellClipVal = 3.0f;
     bool usePeepholeVal = false;
     auto* attrs = context->GetAttrs();
-    if (attrs != nullptr) {
-        const float* fb = attrs->GetAttrPointer<float>(0);    // forget_bias
-        const float* cc = attrs->GetAttrPointer<float>(1);    // cell_clip
-        const bool* up = attrs->GetAttrPointer<bool>(2);      // use_peephole
-        if (fb != nullptr) { forgetBiasVal = *fb; }
-        if (cc != nullptr) { cellClipVal = *cc; }
-        if (up != nullptr) { usePeepholeVal = *up; }
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const float* fb = attrs->GetAttrPointer<float>(0);    // forget_bias
+    const float* cc = attrs->GetAttrPointer<float>(1);    // cell_clip
+    const bool* up = attrs->GetAttrPointer<bool>(2);      // use_peephole
+    if (fb != nullptr) { forgetBiasVal = *fb; }
+    if (cc != nullptr) { cellClipVal = *cc; }
+    if (up != nullptr) { usePeepholeVal = *up; }
 
     // ===== def 驱动 dtype：x.dtype -> tilingKey + 操作数类型 =====
     const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(0);
@@ -228,11 +226,11 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     // ===== Tile 搜索（操作数位宽感知）=====
     // fp16 以 uint16_t 作为位宽代理：PickTile 的算术只读 sizeof(TOp)（2 字节，
     // 与 half 相同）；bisheng 专属的 half 类型不能出现在本 g++ 编译单元。
-    blv2::TileChoice tc;
+    proj::TileChoice tc;
     if (key == 0) {
-        tc = blv2::PickTile<float>(B, I, H, maxBlocks);
+        tc = proj::PickTile<float>(B, I, H, maxBlocks);
     } else {
-        tc = blv2::PickTile<uint16_t>(B, I, H, maxBlocks);
+        tc = proj::PickTile<uint16_t>(B, I, H, maxBlocks);
     }
     if (!tc.ok) {
         OP_LOGE(context->GetNodeName(), "tile search refused: %s (B=%u I=%u H=%u blocks=%u)",
@@ -252,7 +250,7 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     uint32_t ksW = 0;
     if (key == 0) {            // fp32
         const uint32_t K = I + H;
-        ksSk = KS_SK_FP32;
+        ksSk = maxBlocks / 2;   // K 轴并行度 = 核数一半（strips 至少 2 才能用满全部核）
         ksW = (K > KS_W_THRESHOLD_LARGE) ? KS_W_DEFAULT :
               ((K > KS_W_THRESHOLD_MID) ? KS_W_MID : KS_W_DEFAULT);
     } else {                   // fp16
@@ -289,8 +287,14 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         if (ksSk < 1) { ksSk = 1; }
         if (ksSk > maxBlocks) { ksSk = maxBlocks; }
         const uint32_t K = I + H;
-        const uint32_t W = fwd::KsSegWidth(K, ksSk, ksW);
+        // W（段宽）是精度旋钮，只按 K 分档：常规档 160/64，小 K 域（ceil(K/12) < 档位值）
+        // 按 KS_SMALL_K_SEGMENTS 段均分。W 与 SK（核数）解耦 —— 分段边界即数值，
+        // 不随平台核数查询值漂移；反饥饿改为收缩协作核数而不是放宽 W。
+        const uint32_t even = ch::CeilDiv(K, KS_SMALL_K_SEGMENTS);
+        const uint32_t W = (ksW == 0) ? ch::CeilDiv(K, ksSk)
+                                      : ((ksW < even) ? ksW : even);
         const uint32_t S = ch::CeilDiv(K, W);
+        if (ksSk > S) { ksSk = S; }   // 段数不足以喂满协作核时收缩 SK（每核至少 1 段），W 不动
         // M-strip 数：至多 ceil(AIC/SK) 使每个 strip 都有 SK 个协作核；不超过
         // PickTile 的 blockDim（tile 的片上平面按该 burst 计价，更宽的跨度只
         // 是多跑几轮）。空 strip 防护：每个 mIdx 必须拥有 >= 1 行，否则已启动
