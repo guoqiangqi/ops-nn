@@ -891,7 +891,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t>& batchRecord,
     if (biasDimNum == 1) {
         OP_CHECK(
             biasFirstDim == x2NDim_,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName_, "bias", std::to_string(biasFirstDim).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName_, "bias", "[" + std::to_string(biasFirstDim) + "]",
                                                   FormatString("the shape of bias must be [%ld]", x2NDim_).c_str()),
             return false);
         return true;
