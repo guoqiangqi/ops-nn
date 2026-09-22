@@ -501,15 +501,14 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
                                     GM_ADDR tiling)
 {
 #if defined(WQBMMV2_BLAZE_B8_AVAILABLE)
-    static constexpr bool ANTIQUANT_SUPPORTED =
-        AntiquantType == static_cast<int>(Cmct::Gemm::QuantType::PER_TENSOR) ||
-        AntiquantType == static_cast<int>(Cmct::Gemm::QuantType::PER_CHANNEL);
-    static constexpr bool USE_BLAZE =
-        ANTIQUANT_SUPPORTED &&
-        (IsSameType<DTYPE_X, half>::value || IsSameType<DTYPE_X, bfloat16_t>::value) &&
-        (IsSameType<DTYPE_WEIGHT, int8_t>::value || IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value ||
-         IsSameType<DTYPE_WEIGHT, hifloat8_t>::value) &&
-        (IsSameType<DTYPE_Y, half>::value || IsSameType<DTYPE_Y, bfloat16_t>::value);
+    static constexpr bool ANTIQUANT_SUPPORTED = AntiquantType == static_cast<int>(Cmct::Gemm::QuantType::PER_TENSOR) ||
+                                                AntiquantType == static_cast<int>(Cmct::Gemm::QuantType::PER_CHANNEL);
+    static constexpr bool USE_BLAZE = ANTIQUANT_SUPPORTED &&
+                                      (IsSameType<DTYPE_X, half>::value || IsSameType<DTYPE_X, bfloat16_t>::value) &&
+                                      (IsSameType<DTYPE_WEIGHT, int8_t>::value ||
+                                       IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value ||
+                                       IsSameType<DTYPE_WEIGHT, hifloat8_t>::value) &&
+                                      (IsSameType<DTYPE_Y, half>::value || IsSameType<DTYPE_Y, bfloat16_t>::value);
 
     if constexpr (USE_BLAZE) {
         InvokeBlazeB8Kernel<TemplateCustom, TransA, TransB, AntiquantType, HasAntiquantOffset, IsBiasFp32, IsWeightNz>(

@@ -73,8 +73,6 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
                                                    USE_1024_BYTE_ROW ? UB_ROW_BYTES_1024 :
                                                                        UB_ROW_BYTES_256;
     static constexpr uint32_t UB_MTE2_BUF_NUM = USE_DOUBLE_BUFFER ? DOUBLE_BUFFER_COUNT : QUADRUPLE_BUFFER_COUNT;
-    static_assert(UB_MTE2_BUF_NUM == DOUBLE_BUFFER_COUNT || UB_MTE2_BUF_NUM == QUADRUPLE_BUFFER_COUNT,
-                  "Blaze B8 requires 2 or 4 UB buffers");
 
     using DispatchPolicy = Blaze::Gemm::MatmulWithWeightAntiquant<AIV_PER_AIC, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM,
                                                                   ANTIQUANT_TYPE, HasAntiquantOffset>;
@@ -138,9 +136,9 @@ __aicore__ inline void InvokeBlazeB8Kernel(GM_ADDR x, GM_ADDR weight, GM_ADDR an
     params.prologueParams = prologueParams;
     params.schedulerParams = schedulerParams;
 
-    (void)quantScale;
-    (void)quantOffset;
-    (void)workspace;
+    (void)quantScale;  // FP16/BF16 output does not require output quantization.
+    (void)quantOffset; // FP16/BF16 output does not require output quantization.
+    (void)workspace;   // No additional GM workspace is required.
     Kernel kernel;
     kernel(params);
 }
