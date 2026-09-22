@@ -21,5 +21,11 @@ add_kernel_sources(
     KERNEL_SRC arch35/gru_block_cell.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
-    OPTIONS "--cce-simd-vf-fusion=true" "-mllvm -cce-aicore-dcci-before-kernel-end=false"
+    # ENABLE_CV_COMM_VIA_SSBUF + __MIX_CORE_AIC_RATION__=2 是"成为 1:2 MIX kernel"的
+    # 一部分（断言 AIC:AIV==2，与入口 KERNEL_TYPE_MIX_AIC_1_2 绑定同一真值源），
+    # 不是调优旋钮：缺失时 UB->L1 回灌经 kernel_utils.h 的
+    # `#if ENABLE_CV_COMM_VIA_SSBUF != 0 && __MIX_CORE_AIC_RATION__ != 1` 门
+    # 依赖"未定义宏取 0"的预处理巧合走对路径，CANN 版本一变即静默错数
+    # （范式卡 arch35-rnn-mix-op-packaging §2 实测：不带宏 bad=26949/32768）。
+    OPTIONS "--cce-simd-vf-fusion=true" "-mllvm -cce-aicore-dcci-before-kernel-end=false" "-DENABLE_CV_COMM_VIA_SSBUF=1" "-D__MIX_CORE_AIC_RATION__=2" "-DTC_PRINTF_ENABLE=0"
 )
