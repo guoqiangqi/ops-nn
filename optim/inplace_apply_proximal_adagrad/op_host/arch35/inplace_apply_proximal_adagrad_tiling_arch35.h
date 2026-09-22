@@ -12,14 +12,9 @@
 #ifndef INPLACE_APPLY_PROXIMAL_ADAGRAD_TILING_ARCH35_H_
 #define INPLACE_APPLY_PROXIMAL_ADAGRAD_TILING_ARCH35_H_
 
-#include <cstdint>
-
 namespace optiling {
 
-struct InplaceApplyProximalAdagradCompileInfo {
-    uint64_t ubSize = 0;
-    uint64_t coreNum = 0;
-};
+struct InplaceApplyProximalAdagradCompileInfo {};
 
 } // namespace optiling
 

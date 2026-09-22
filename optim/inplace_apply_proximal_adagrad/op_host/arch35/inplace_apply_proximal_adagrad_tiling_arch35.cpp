@@ -29,6 +29,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "optim/inplace_apply_proximal_adagrad/op_kernel/arch35/inplace_apply_proximal_adagrad_tiling_data.h"
+#include "inplace_apply_proximal_adagrad_tiling_arch35.h"
 
 namespace optiling {
 
@@ -60,9 +61,15 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coreNum == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "coreNum", "0", "coreNum must be greater than 0"),
+        return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubSize == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize", "0", "ubSize must be greater than 0"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -98,26 +105,27 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
 
     auto varFormat = inputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(varFormat != ge::FORMAT_ND,
-                OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat)),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(opName, "var", std::to_string(static_cast<int32_t>(varFormat)),
+                                                       "var format must be ND"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16 && dataType != ge::DT_BF16,
-                OP_LOGE(context,
-                        "InplaceApplyProximalAdagrad: only float32 / float16 / "
-                        "bfloat16 are supported, got %d",
-                        static_cast<int>(dataType)),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "var", std::to_string(static_cast<int>(dataType)),
+                                                      "only float32 / float16 / bfloat16 are supported"),
                 return ge::GRAPH_FAILED);
 
     auto accumDesc = context->GetInputDesc(IDX_ACCUM);
     OP_CHECK_NULL_WITH_CONTEXT(context, accumDesc);
     if (accumDesc->GetDataType() != dataType) {
-        OP_LOGE(opName, "accum dtype must match var");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            opName, "accum", std::to_string(static_cast<int>(accumDesc->GetDataType())), "accum dtype must match var");
         return ge::GRAPH_FAILED;
     }
     auto gradDesc = context->GetInputDesc(IDX_GRAD);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradDesc);
     if (gradDesc->GetDataType() != dataType) {
-        OP_LOGE(opName, "grad dtype must match var");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "grad", std::to_string(static_cast<int>(gradDesc->GetDataType())),
+                                              "grad dtype must match var");
         return ge::GRAPH_FAILED;
     }
 
@@ -125,7 +133,9 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
         auto scalarDesc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarDesc);
         if (scalarDesc->GetDataType() != dataType) {
-            OP_LOGE(opName, "lr/l1/l2 dtype must match var");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "lr/l1/l2",
+                                                  std::to_string(static_cast<int>(scalarDesc->GetDataType())),
+                                                  "lr/l1/l2 dtype must match var");
             return ge::GRAPH_FAILED;
         }
         auto scalarShape = context->GetInputShape(i);
@@ -153,7 +163,11 @@ static ge::graphStatus ComputeMultiCoreSplit(gert::TilingContext* context, int64
                                              int64_t& blockFactor, int64_t& usedCoreNum, int64_t& ubBlockSize)
 {
     ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "invalid ubBlockSize=%ld", ubBlockSize), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubBlockSize <= 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubBlockSize", std::to_string(ubBlockSize),
+                                              "ubBlockSize must be greater than 0"),
+        return ge::GRAPH_FAILED);
 
     blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
     usedCoreNum = CeilDiv(totalElements, blockFactor);
@@ -167,7 +181,9 @@ static ge::graphStatus ComputeUbSplit(gert::TilingContext* context, uint64_t ubS
     int64_t perElemBytes = SIZE_FP32;
 
     int64_t ubCapacityElem = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / perElemBytes, ubBufCount), ubBlockSize);
-    OP_CHECK_IF(ubCapacityElem <= 0, OP_LOGE(context, "UB too small: ubCapacityElem=%ld", ubCapacityElem),
+    OP_CHECK_IF(ubCapacityElem <= 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubCapacityElem",
+                                                      std::to_string(ubCapacityElem), "UB too small"),
                 return ge::GRAPH_FAILED);
 
     ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem) ? TILE_ELEM_NUM_TARGET : ubCapacityElem;
@@ -241,8 +257,6 @@ static ge::graphStatus TilingParseForInplaceApplyProximalAdagrad([[maybe_unused]
 {
     return ge::GRAPH_SUCCESS;
 }
-
-struct InplaceApplyProximalAdagradCompileInfo {};
 
 IMPL_OP_OPTILING(InplaceApplyProximalAdagrad)
     .Tiling(InplaceApplyProximalAdagradTilingFunc)
