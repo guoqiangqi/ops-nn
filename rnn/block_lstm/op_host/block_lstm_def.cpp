@@ -18,54 +18,10 @@
  * gate_order="icfo" -> TF BlockLSTM (V1): forget_bias defaults 1.0, cell_clip defaults 3.0
  * gate_order="ifco" -> TF BlockLSTMV2 (V2): forget_bias defaults 0.0, cell_clip defaults 0.0
  *
- * InferShape/InferDataType are in block_lstm_infershape.cpp (collected by build
- * system into proto .so for GEIR/GE FE loading).
+ * InferShape/InferDataType are registered once via IMPL_OP: InferShape in
+ * op_host/block_lstm_infershape.cpp, InferDataType in op_graph/block_lstm_graph_infer.cpp.
  */
 #include "register/op_def_registry.h"
-#include "exe_graph/runtime/infer_shape_context.h"
-#include "graph/operator.h"
-
-namespace ge {
-
-static ge::graphStatus InferShape4BlockLstmDef(gert::InferShapeContext* context)
-{
-    const gert::Shape* x = context->GetInputShape(1);
-    const gert::Shape* csPrev = context->GetInputShape(2);
-    if (x == nullptr || csPrev == nullptr || x->GetDimNum() != 3 || csPrev->GetDimNum() != 2) {
-        return GRAPH_FAILED;
-    }
-    for (size_t k = 0; k < 7; ++k) {
-        gert::Shape* out = context->GetOutputShape(k);
-        if (out == nullptr) {
-            return GRAPH_FAILED;
-        }
-        out->SetDimNum(3);
-        out->SetDim(0, x->GetDim(0));
-        out->SetDim(1, x->GetDim(1));
-        out->SetDim(2, csPrev->GetDim(1));
-    }
-    return GRAPH_SUCCESS;
-}
-
-static ge::graphStatus InferDataType4BlockLstmDef(gert::InferDataTypeContext* context)
-{
-    /* Strict dtype uniformity (interface contract, 2026-09-15 decision):
-     * mirror of op_graph/block_lstm_graph_infer.cpp -- all float operands
-     * (x..b, indices 1..8) must share x's dtype; GE would otherwise insert an
-     * implicit Cast and silently accept mixed inputs. */
-    const auto dt = context->GetInputDataType(1);
-    for (size_t k = 2; k <= 8; ++k) {
-        if (context->GetInputDataType(k) != dt) {
-            return GRAPH_FAILED;
-        }
-    }
-    for (size_t k = 0; k < 7; ++k) {
-        context->SetOutputDataType(k, dt);
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-}   // namespace ge
 
 namespace ops {
 
@@ -115,8 +71,6 @@ public:
         this->Attr("cell_clip").AttrType(OPTIONAL).Float(0.0);
         this->Attr("use_peephole").AttrType(OPTIONAL).Bool(false);
         this->Attr("gate_order").AttrType(OPTIONAL).String("ifco");
-
-        this->SetInferShape(ge::InferShape4BlockLstmDef).SetInferDataType(ge::InferDataType4BlockLstmDef);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
