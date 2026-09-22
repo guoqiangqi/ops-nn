@@ -120,7 +120,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
             ComputeRow(r);
         } else if (CanUseFp32VecRow()) {
             if (UseDhBlockedAcc()) {
-                ComputeRowBf16Vec(r);      // 大 pad：对齐基址错位 + 按 dh 分块两级累加
+                ComputeRowBf16Vec(r); // 大 pad：对齐基址错位 + 按 dh 分块两级累加
             } else {
                 ComputeRowBf16VecPlain(r); // 其余：沿用原实现
             }
@@ -405,8 +405,8 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
         for (uint32_t co = coStart; co < coEnd; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
-                    const int32_t di = static_cast<int32_t>(doIdx) * strideD +
-                                       static_cast<int32_t>(dk) * dilationD - padFront;
+                    const int32_t di = static_cast<int32_t>(doIdx) * strideD + static_cast<int32_t>(dk) * dilationD -
+                                       padFront;
                     if (di != static_cast<int32_t>(diRow)) {
                         continue;
                     }
@@ -463,7 +463,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateBf16VecRow
         Duplicate(rowAcc, 0.0f, alignedWi);
     }
 }
-
 
 // BF16 strided-W：按相位分解向量化，rowAcc 紧凑类缓冲全程 fp32，行末单次 CAST_RINT
 template <typename T>

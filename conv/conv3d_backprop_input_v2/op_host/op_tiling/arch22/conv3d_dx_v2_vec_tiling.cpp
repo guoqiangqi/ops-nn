@@ -257,7 +257,8 @@ void Conv3DDXV2VecTiling::CalcFp32UbBudget(uint64_t ubSize)
                                dx.dilatedWk <= static_cast<uint32_t>(DATACOPY_PAD_MAX_ELEMS) && dx.wi > 0 &&
                                dx.wo > 0 && static_cast<int64_t>(dx.padLDx) * sizeof(float) <= BYTE_BLOCK &&
                                (rightPadMax <= 0 || rightPadMax * sizeof(float) <= BYTE_BLOCK) && alignedWi <= 0xFFFFU;
-        uint64_t fp32UbNeed = static_cast<uint64_t>(alignedWi) * (canVecRow ? FP32_VEC_ROW_BYTES : SCALAR_ACC_ROW_BYTES) +
+        uint64_t fp32UbNeed = static_cast<uint64_t>(alignedWi) *
+                                  (canVecRow ? FP32_VEC_ROW_BYTES : SCALAR_ACC_ROW_BYTES) +
                               static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(float);
         if (fp32UbNeed > ubBudget) {
             OP_LOGI(opName_,

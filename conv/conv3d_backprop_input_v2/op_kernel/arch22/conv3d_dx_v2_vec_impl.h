@@ -446,8 +446,8 @@ private:
                                                     LocalTensor<float>& prod, LocalTensor<T>& gradRow,
                                                     LocalTensor<T>& weightDilated);
     __aicore__ inline void AccumulateBf16VecRowTapsBlocked(uint64_t goPlaneBase, uint32_t hi,
-                                                          LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
-                                                          LocalTensor<T>& gradRow, LocalTensor<T>& weightDilated);
+                                                           LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
+                                                           LocalTensor<T>& gradRow, LocalTensor<T>& weightDilated);
     __aicore__ inline void AccumulateBf16VecStridedTaps(uint32_t ciLocal, uint32_t coStart, uint32_t coEnd, uint32_t n,
                                                         uint32_t diRow, uint32_t hi, uint32_t kMax, uint32_t kAligned,
                                                         int32_t dw0, int32_t c0, uint32_t sW,
