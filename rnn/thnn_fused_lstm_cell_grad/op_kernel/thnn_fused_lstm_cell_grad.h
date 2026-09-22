@@ -42,9 +42,11 @@ constexpr int64_t MAX_COPY_LINES = 4095;
 // ~2e-8 绝对误差地板，经 dgo=(dhy·tanh·o·(1-o)) 与 grad_c=(dhy·o·(1-tanh²)+dc)
 // 两条路径进入小值带输出；多项式分支近零相对误差有界（~1e-9），消除该地板。
 // 编译期 if constexpr 分派（tanh_c310_impl.h），无需临时 buffer。
-// 芯片隔离：SUBSECTION_COMPENSATION 仅 A5（c310 系）支持——CANN adv_api/math/
-// tanh.h 只在 c310 架构提供 TanhConfig 模板重载；A2/A3（__NPU_ARCH__=2201，
-// 含 ascend910b/ascend910_93）走默认 Tanh。条件与 tanh.h 的 c310 分派一致。
+// 芯片隔离：SUBSECTION_COMPENSATION 仅 c310 核系支持——CANN adv_api/math/
+// tanh.h 只在 c310 架构提供 TanhConfig 模板重载。c310 系成员（NpuArch）：
+// 3510=Ascend950 系列（A5，950DT/950PR）、3003=KirinX90、3113=Kirin9030、
+// 5102=预留（无量产 ini）；A2/A3（__NPU_ARCH__=2201，ascend910b/ascend910_93）
+// 走默认 Tanh。隔离条件与 tanh.h 的 c310 分派逐字一致。
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || \
     __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define TANH_HIGHPREC_ENABLED 1
