@@ -1,7 +1,5 @@
 # TurboQuant
 
-源码路径：[quant/turbo_quant](https://gitcode.com/cann/ops-nn/tree/master/quant/turbo_quant)
-
 ## 产品支持情况
 
 | 产品 | 是否支持 |
@@ -15,9 +13,9 @@
 
 ## 功能说明
 
-TurboQuant 将 MLA 的 KV latent 按 token 归一化后量化为 4bit codebook 索引，并单独输出每个 token 的 L2 norm `scale`。输入 `latent` 应已完成 signed Hadamard 旋转，但不能预先归一化。
+TurboQuant将MLA的KV latent按token归一化后量化为4bit codebook索引，并单独输出每个token的L2 norm `scale`。输入`latent`应已完成signed Hadamard旋转，但不能预先归一化。
 
-对第 `i` 个 token，算子先计算：
+对第`i`个token，算子先计算：
 
 $$
 scale_i = norm_i = \sqrt{\sum_d latent_{i,d}^2 + 10^{-16}}
@@ -29,13 +27,13 @@ $$
 u_{i,d} = latent_{i,d} / scale_i
 $$
 
-根据相邻 codebook 中心点的中点选择索引：
+根据相邻codebook中心点的中点选择索引：
 
 $$
 nibble_{i,d} = \sum_{b=0}^{14} [u_{i,d} \ge (centroids_b + centroids_{b+1}) / 2]
 $$
 
-相邻两个维度的索引打包到一个字节中，低 nibble 保存偶数维索引，高 nibble 保存奇数维索引：
+相邻两个维度的索引打包到一个字节中，低nibble保存偶数维索引，高nibble保存奇数维索引：
 
 $$
 y_{i,k} = nibble_{i,2k} \mathbin{|} (nibble_{i,2k+1} \ll 4)
@@ -45,10 +43,10 @@ $$
 
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| latent | 输入 | 已完成 signed Hadamard 旋转、未归一化的 KV latent | FLOAT32 | ND | `[numTokens, 512]` |
-| centroids | 输入 | 按升序排列的 16 个 Lloyd-Max codebook 中心点 | FLOAT32 | ND | `[16]` |
-| y | 输出 | 两个 4bit 索引打包后的量化结果，低 nibble 在前 | UINT8 | ND | `[numTokens, 256]` |
-| scale | 输出 | 每个 token 的 L2 norm | FLOAT16 | ND | `[numTokens]` |
+| latent | 输入 | 已完成signed Hadamard旋转、未归一化的KV latent | FLOAT32 | ND | `[numTokens, 512]` |
+| centroids | 输入 | 按升序排列的16个Lloyd-Max codebook中心点 | FLOAT32 | ND | `[16]` |
+| y | 输出 | 两个4bit索引打包后的量化结果，低nibble在前 | UINT8 | ND | `[numTokens, 256]` |
+| scale | 输出 | 每个token的L2 norm | FLOAT16 | ND | `[numTokens]` |
 
 ## 约束说明
 

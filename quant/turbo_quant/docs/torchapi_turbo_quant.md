@@ -23,29 +23,29 @@
 
 ## 功能说明
 
-- 接口功能：`turbo_quant` 将 MLA 的 KV latent 按 token 归一化后量化为 4bit codebook 索引，并返回每个 token 的 L2 norm。输入 `latent` 应已完成 signed Hadamard 旋转，但不能预先归一化。底层封装 aclnnTurboQuant。
+- 接口功能：`turbo_quant`将MLA的KV latent按token归一化后量化为4bit codebook索引，并返回每个token的L2 norm。输入`latent`应已完成signed Hadamard旋转，但不能预先归一化。底层封装aclnnTurboQuant。
 
 - 计算公式：
 
-  1. 计算每个 token 的 L2 norm：
+  1. 计算每个token的L2 norm：
 
     $$
     scale_i = norm_i = \sqrt{\sum_d latent_{i,d}^2 + 10^{-16}}
     $$
 
-  2. 使用 `norm_i` 归一化：
+  2. 使用`norm_i`归一化：
 
     $$
     u_{i,d} = latent_{i,d} / scale_i
     $$
 
-  3. 根据相邻 codebook 中心点的中点选择最近的 4bit 索引：
+  3. 根据相邻codebook中心点的中点选择最近的4bit索引：
 
     $$
     nibble_{i,d} = \sum_{b=0}^{14} [u_{i,d} \ge (centroids_b + centroids_{b+1}) / 2]
     $$
 
-  4. 相邻两个维度的索引打包到一个字节中，低 nibble 保存偶数维索引，高 nibble 保存奇数维索引：
+  4. 相邻两个维度的索引打包到一个字节中，低nibble保存偶数维索引，高nibble保存奇数维索引：
 
     $$
     y_{i,k} = nibble_{i,2k} \mathbin{|} (nibble_{i,2k+1} \ll 4)
@@ -60,7 +60,7 @@ cann_ops_nn.turbo_quant(
 ) -> (Tensor, Tensor)
 ```
 
-也可以直接使用已注册的 PyTorch 算子：
+也可以直接使用已注册的PyTorch算子：
 
 ```python
 torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
@@ -70,19 +70,19 @@ torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| latent | Tensor | 必选 | 输入 latent，对应公式中的 `latent`。必须已完成 signed Hadamard 旋转，且未归一化。 | float32 | `[numTokens, 512]` |
-| centroids | Tensor | 必选 | 按升序排列的 16 个 Lloyd-Max codebook 中心点，对应公式中的 `centroids`。 | float32 | `[16]` |
+| latent | Tensor | 必选 | 输入latent，对应公式中的`latent`。必须已完成signed Hadamard旋转，且未归一化。 | float32 | `[numTokens, 512]` |
+| centroids | Tensor | 必选 | 按升序排列的16个Lloyd-Max codebook中心点，对应公式中的`centroids`。 | float32 | `[16]` |
 
 ## 返回值说明
 
 | 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| y | Tensor | 必选 | 两个 4bit 索引打包后的量化结果，对应公式中的 `y`，低 nibble 在前。 | uint8 | `[numTokens, 256]` |
-| scale | Tensor | 必选 | 每个 token 的 L2 norm，对应公式中的 `scale`。 | float16 | `[numTokens]` |
+| y | Tensor | 必选 | 两个4bit索引打包后的量化结果，对应公式中的`y`，低nibble在前。 | uint8 | `[numTokens, 256]` |
+| scale | Tensor | 必选 | 每个token的L2 norm，对应公式中的`scale`。 | float16 | `[numTokens]` |
 
 ## 约束说明
 
-- 输入和输出必须位于 NPU，不支持非连续 Tensor。
+- 输入和输出必须位于NPU，不支持非连续Tensor。
 - 该接口支持训练、推理场景下使用。
 - 该接口仅支持单算子模式调用，不支持TorchAir图模式调用。
 
@@ -99,9 +99,9 @@ torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
     import torch_npu
     import cann_ops_nn
 
-    # latent 需已完成 signed Hadamard 旋转，且未归一化
+    # latent需已完成signed Hadamard旋转，且未归一化
     latent = torch.randn((2, 512), dtype=torch.float32).npu()
-    # centroids 必须为升序排列的 16 个中心点
+    # centroids必须为升序排列的16个中心点
     centroids = torch.linspace(-1.0, 1.0, 16, dtype=torch.float32).npu()
     y, scale = cann_ops_nn.turbo_quant(latent, centroids)
     print("y:============", y.shape, y.cpu())
