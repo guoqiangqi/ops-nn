@@ -466,6 +466,12 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::CopyOutGradX(LocalTensor<float>&
         DataCopyPad(gradXGm[gmOffset0], x0TLocalTensor, outCopyParams);
         DataCopyPad(gradXGm[gmOffset1], x1TLocalTensor, outCopyParams);
     }
+    // 搬出完成后补齐 MTE3→MTE2 反向同步：xQueue 的 buffer 会被下一轮 CopyInX 以 MTE2
+    // 覆盖同一 UB 地址，必须先等待本轮 MTE3 读完成，避免 WAR 竞争（issue #6112）。
+    event_t mte3ToMte2 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
+    SetFlag<HardEvent::MTE3_MTE2>(mte3ToMte2);
+    WaitFlag<HardEvent::MTE3_MTE2>(mte3ToMte2);
+    GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE2>(mte3ToMte2);
     GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
 }
 
