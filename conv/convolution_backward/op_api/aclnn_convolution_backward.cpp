@@ -3770,8 +3770,9 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     inputTensor.weight = weightContiguous;
 
     // 检查conv3ddw确定性计算
-    if ((*outputMask)[1] && (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
-                             (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && Ops::NN::AclnnUtil::IsRegbase(npuArch)))) {
+    if ((*outputMask)[1] &&
+        (input->GetViewShape().GetDimNum() == CONV3DINPUTDIM ||
+         (input->GetViewShape().GetDimNum() == CONV2DINPUTDIM && Ops::NN::AclnnUtil::IsRegbase(npuArch)))) {
         int64_t deterministicValue = 0;
         aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
         if (aclRet != ACL_SUCCESS) {
