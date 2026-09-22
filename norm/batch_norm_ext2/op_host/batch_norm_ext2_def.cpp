@@ -93,7 +93,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "batch_norm_ext2");
 
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("mc62", aicoreConfig);
     }
 };
 
