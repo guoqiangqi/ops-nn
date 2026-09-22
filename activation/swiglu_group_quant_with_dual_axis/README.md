@@ -15,18 +15,18 @@
 
 ### 接口功能
 
-该算子融合 Clipped-SwiGLU、可选逐行 weight 乘法以及**两个方向**的 MX FP8 量化，一次调用输出五路结果：
+该算子融合Clipped-SwiGLU、可选逐行weight乘法以及**两个方向**的MX FP8量化，一次调用输出五路结果：
 
-- `y1`、`mxScale1`：沿最后一维（-1 轴）量化，每个 token 行内每 32 个元素共享一个尺度。
-- `y2`、`mxScale2`：沿行方向（-2 轴）量化；group 场景按 `group_index` 的分组边界，组内每 32 行、每列共享一个尺度；non-group 场景按全体行成块。
-- `yOrigin`：可选的乘 weight 前激活结果。
+- `y1`、`mxScale1`：沿最后一维（-1轴）量化，每个token行内每32个元素共享一个尺度。
+- `y2`、`mxScale2`：沿行方向（-2轴）量化；group场景按`group_index`的分组边界，组内每32行、每列共享一个尺度；non-group场景按全体行成块。
+- `yOrigin`：可选的乘weight前激活结果。
 
-第一路的量化数值与单轴算子 `SwigluGroupQuant` 的 `quantMode=5` **逐字节一致**（两者复用同一 MX kernel），
-因此训练侧（本算子）与推理侧（单轴 `quantMode=5`）的第一路结果对齐。
+第一路的量化数值与单轴算子`SwigluGroupQuant`的`quantMode=5` **逐字节一致**（两者复用同一MX kernel），
+因此训练侧（本算子）与推理侧（单轴`quantMode=5`）的第一路结果对齐。
 
 ### 计算公式
 
-Clipped-SwiGLU 激活可统一写为：
+Clipped-SwiGLU激活可统一写为：
 
 $$
 A'[t,h] =
@@ -52,9 +52,9 @@ $$
 其中：
 
 - $A = x[:, :H]$、$B = x[:, H:]$，$H = D/2$
-- $L$ 为 `clampLimit`，仅支持 `-1.0`（关闭 Clamp）或有限正数
-- $\alpha$ 为 `alpha`，$\beta$ 为 `bias`
-- $\sigma(z) = \dfrac{1}{1 + e^{-z}}$ 为 Sigmoid
+- $L$ 为`clampLimit`，仅支持`-1.0`（关闭Clamp）或有限正数
+- $\alpha$ 为`alpha`，$\beta$ 为`bias`
+- $\sigma(z) = \dfrac{1}{1 + e^{-z}}$ 为Sigmoid
 
 **基础计算流程**
 
@@ -84,7 +84,7 @@ $$
 <details>
 <summary><strong>步骤二：Clamp处理（可选）</strong></summary>
 
-当 `clampLimit > 0` 时：
+当`clampLimit > 0`时：
 
 $$
 A'[t, h] = \min(A[t, h], L)
@@ -94,9 +94,9 @@ $$
 B'[t, h] = \min(\max(B[t, h], -L), L)
 $$
 
-当 `clampLimit = -1.0` 时不启用 Clamp，此时 $A'=A$、$B'=B$。
+当`clampLimit = -1.0`时不启用Clamp，此时 $A'=A$、$B'=B$。
 
-**Clamp 语义**：门控分支 $A$ 仅做上界截断，即 $A' \in (-\infty, L]$；线性分支 $B$ 做对称截断，即 $B' \in [-L, L]$。
+**Clamp语义**：门控分支 $A$ 仅做上界截断，即 $A' \in (-\infty, L]$；线性分支 $B$ 做对称截断，即 $B' \in [-L, L]$。
 
 </details>
 
@@ -107,44 +107,44 @@ $$
 F[t, h] = A'[t, h] \cdot \sigma\!\left(\alpha \cdot A'[t, h]\right) \cdot \left(B'[t, h] + \beta\right)
 $$
 
-当 $\alpha = 1.0$、$\beta = 0.0$ 且 `clampLimit = -1.0`（关闭 Clamp）时，计算退化为标准 SwiGLU。激活在 FP32 精度下计算，
-最终结果舍入到输入 dtype（记为 $R_T(\cdot)$）：
+当 $\alpha = 1.0$、$\beta = 0.0$ 且`clampLimit = -1.0`（关闭Clamp）时，计算退化为标准SwiGLU。激活在FP32精度下计算，
+最终结果舍入到输入dtype（记为 $R_T(\cdot)$）：
 
 $$
 \text{yOrigin} = R_T(F)
 $$
 
-`output_origin=true` 时输出该值（不含 weight 影响），可直接用于反向计算 `grad_weight`。
+`output_origin=true`时输出该值（不含weight影响），可直接用于反向计算`grad_weight`。
 
 </details>
 
 <details>
 <summary><strong>步骤四：Weight加权（可选）</strong></summary>
 
-当提供 `weight` 时：
+当提供`weight`时：
 
 $$
 u[t, h] = R_T\!\left(R_T(F[t, h]) \cdot w[t]\right)
 $$
 
-`weight` 缺省时 $u = R_T(F)$。$u$ 即两个量化分支共用的量化输入，在 `x.dtype`（FP16/BF16）下物化。
+`weight`缺省时 $u = R_T(F)$。$u$ 即两个量化分支共用的量化输入，在`x.dtype`（FP16/BF16）下物化。
 
 </details>
 
 <details>
 <summary><strong>步骤五：双轴MX FP8量化</strong></summary>
 
-两路量化均遵循 CuBALS（`scaleAlg=1`）尺度算法，块大小固定为 32。
-量化前先计算块内绝对值最大值，再映射到目标 FP8 类型的可表示范围：
+两路量化均遵循CuBALS（`scaleAlg=1`）尺度算法，块大小固定为32。
+量化前先计算块内绝对值最大值，再映射到目标FP8类型的可表示范围：
 
 $$
 s^{raw} = \frac{amax}{Amax(DType)}
 $$
 
-其中 $Amax(DType)$：FP8_E4M3FN 为 $448.0$，FP8_E5M2 为 $57344.0$。
+其中 $Amax(DType)$：FP8_E4M3FN为 $448.0$，FP8_E5M2为 $57344.0$。
 
-对于有限非零的 $s^{raw}$，将其按 FP32 位模式解释。记 $E_b$ 为 FP32 的 **8 bit 偏置指数域**（biased exponent），
-$m \in [0,1)$ 为尾数域对应的小数部分。CuBALS 对指数执行向上取整：
+对于有限非零的 $s^{raw}$，将其按FP32位模式解释。记 $E_b$ 为FP32的**8 bit偏置指数域**（biased exponent），
+$m \in [0,1)$ 为尾数域对应的小数部分。CuBALS对指数执行向上取整：
 
 $$
 E_b^{*} =
@@ -155,19 +155,19 @@ E_b, & \text{否则}
 \end{cases}
 $$
 
-E8M0 直接保存该偏置指数编码：
+E8M0直接保存该偏置指数编码：
 
 $$
 mxScale = E_b^{*}, \qquad s = 2^{E_b^{*}-127}
 $$
 
-块内数据按 $d = Q8(u / s)$ 量化，FP32→FP8 采用 **RINT（就近舍入）**。
-若块内 $amax = 0$（全零块），则 `mxScale = 0`；未使用的 scale padding/预留位置不属于有效结果，调用方不应依赖其值。
+块内数据按 $d = Q8(u / s)$ 量化，FP32→FP8采用**RINT（就近舍入）**。
+若块内 $amax = 0$（全零块），则`mxScale = 0`；未使用的scale padding/预留位置不属于有效结果，调用方不应依赖其值。
 
 <details>
-<summary><strong>第一路（-1 轴，`y1` / `mxScale1`）</strong></summary>
+<summary><strong>第一路（-1轴，`y1` / `mxScale1`）</strong></summary>
 
-每个 token 行的行内，沿末维每 32 个元素成块，各行独立计算尺度：
+每个token行的行内，沿末维每32个元素成块，各行独立计算尺度：
 
 $$
 amax[t, c] = \max_{i=0}^{31} |u[t, 32c + i]|
@@ -177,15 +177,15 @@ $$
 mxScale1[t, c] = \text{CuBALS}(amax[t, c]), \qquad y1[t, j] = Q8\!\left(\frac{u[t, j]}{s[t, \lfloor j/32 \rfloor]}\right)
 $$
 
-`mxScale1` 物理排布为 `[T, ceil(ceil(H/32)/2), 2]`，最后一维最多存放同一行相邻的 2 个 32-element block scale。若最后一个 pair 未填满，未使用位置无有效值保证，调用方不应读取或依赖其内容。
+`mxScale1`物理排布为`[T, ceil(ceil(H/32)/2), 2]`，最后一维最多存放同一行相邻的2个32-element block scale。若最后一个pair未填满，未使用位置无有效值保证，调用方不应读取或依赖其内容。
 
 </details>
 
 <details>
-<summary><strong>第二路（-2 轴，`y2` / `mxScale2`）</strong></summary>
+<summary><strong>第二路（-2轴，`y2` / `mxScale2`）</strong></summary>
 
-**group 场景**：按 `group_index` 给出的分组边界，组内每 32 行成块，同一列共享一个尺度，
-块不跨组；组末不足 32 行时仅在尺度计算的临时块内按 0 补齐，不产生额外的 `y2` 有效行：
+**group场景**：按`group_index`给出的分组边界，组内每32行成块，同一列共享一个尺度，
+块不跨组；组末不足32行时仅在尺度计算的临时块内按0补齐，不产生额外的`y2`有效行：
 
 $$
 amax[g, b, j] = \max_{0 \le i < \min(32,\ e_g-e_{g-1}-32b)} |u[e_{g-1} + 32b + i,\ j]|
@@ -195,11 +195,11 @@ $$
 y2[t, j] = Q8\!\left(\frac{u[t, j]}{s\big[g(t),\ \lfloor (t - e_{g(t)-1})/32 \rfloor,\ j\big]}\right)
 $$
 
-**non-group 场景**：退化为全体行按 32 行成块，每列独立求尺度。
+**non-group场景**：退化为全体行按32行成块，每列独立求尺度。
 
-`mxScale2` 的物理 shape 为：group 场景 `[floor(T/64) + G, H, 2]`，non-group 场景 `[ceil(T/64), H, 2]`。
-最后一维的 `slot0/slot1` 最多对应两个相邻的 32-row block scale。group 场景为保持分组边界会保留额外的物理位置；
-空组、奇数个 32-row block 的尾部以及其他未使用的预留位置均无有效值保证，调用方不应读取或依赖其内容。
+`mxScale2`的物理shape为：group场景`[floor(T/64) + G, H, 2]`，non-group场景`[ceil(T/64), H, 2]`。
+最后一维的`slot0/slot1`最多对应两个相邻的32-row block scale。group场景为保持分组边界会保留额外的物理位置；
+空组、奇数个32-row block的尾部以及其他未使用的预留位置均无有效值保证，调用方不应读取或依赖其内容。
 
 </details>
 
@@ -325,17 +325,17 @@ $$
 
 ## 约束说明
 
-- `x` 仅支持二维 `[T, 2H]`、FLOAT16 或 BFLOAT16，非空，`2H >= 64` 且能被 64 整除。
-- `quant_mode` 仅支持 `1`；`dst_type` 仅支持 FLOAT8_E4M3FN（默认）与 FLOAT8_E5M2。
-- `weight` 仅在提供 `group_index` 时允许，元素数必须等于 `T`；non-group 场景传 `weight` 将被拒绝。
-- `group_index` 为累积组端索引，元素值在**设备侧**执行时校验：非法值（负值、递减、越界、末元素不等于 `T`）
+- `x`仅支持二维`[T, 2H]`、FLOAT16或BFLOAT16，非空，`2H >= 64`且能被64整除。
+- `quant_mode`仅支持`1`；`dst_type`仅支持FLOAT8_E4M3FN（默认）与FLOAT8_E5M2。
+- `weight`仅在提供`group_index`时允许，元素数必须等于`T`；non-group场景传`weight`将被拒绝。
+- `group_index`为累积组端索引，元素值在**设备侧**执行时校验：非法值（负值、递减、越界、末元素不等于`T`）
   会触发设备执行异常，异步调用可能在后续流同步时才报告失败；失败后所有输出均不可使用。
-  `GetWorkspaceSize` 阶段只校验 dtype、维数与元素个数，不保证元素值合法。
-- `clamp_limit = -1.0` 关闭 Clamp，否则必须为有限正数；`alpha` 必须为有限正数，`bias` 必须有限。
-- 仅前向，不支持 autograd。
+  `GetWorkspaceSize`阶段只校验dtype、维数与元素个数，不保证元素值合法。
+- `clamp_limit = -1.0`关闭Clamp，否则必须为有限正数；`alpha`必须为有限正数，`bias`必须有限。
+- 仅前向，不支持autograd。
 - 默认支持确定性计算。
-- `x`、`weight`、`group_index` 均支持非连续 Tensor（内部自动转连续）。
-- 输出中 `H = D/2 = x.shape[-1]/2`，`G = group_index.numel()`；`mxScale1`、`mxScale2` 中未使用的 padding 或预留位置无有效值保证，调用方不应依赖其内容。
+- `x`、`weight`、`group_index`均支持非连续Tensor（内部自动转连续）。
+- 输出中`H = D/2 = x.shape[-1]/2`，`G = group_index.numel()`；`mxScale1`、`mxScale2`中未使用的padding或预留位置无有效值保证，调用方不应依赖其内容。
 
 ## 调用说明
 
