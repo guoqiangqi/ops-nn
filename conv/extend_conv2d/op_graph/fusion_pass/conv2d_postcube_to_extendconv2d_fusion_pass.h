@@ -19,7 +19,6 @@
 #include "cube_utils/cube_utils.h"
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "ge/compliant_node_builder.h"
-#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/soc_spec.h"
 
