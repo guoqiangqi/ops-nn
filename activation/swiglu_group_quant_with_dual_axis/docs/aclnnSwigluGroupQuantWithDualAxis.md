@@ -219,7 +219,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>clampLimit（double）</td>
       <td>输入</td>
       <td>Clipped-SwiGLU的clamp门限（公式中的L）。</td>
-      <td><ul><li>默认 -1.0表示不启用clamp。</li><li>启用时必须为有限正数。</li></ul></td>
+      <td><ul><li>-1.0表示不启用clamp。</li><li>启用时必须为有限正数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -239,7 +239,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>alpha（double）</td>
       <td>输入</td>
       <td>变体SwiGLU的silu缩放系数。</td>
-      <td><ul><li>默认1.0，此时激活项为A'·sigmoid(A')。</li><li>必须为有限正数。</li></ul></td>
+      <td><ul><li>必须为有限正数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -249,7 +249,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>bias（double）</td>
       <td>输入</td>
       <td>变体SwiGLU的线性分支偏置。</td>
-      <td><ul><li>默认0.0（无偏移）。</li><li>必须为有限数。</li></ul></td>
+      <td><ul><li>必须为有限数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
