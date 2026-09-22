@@ -428,13 +428,7 @@ private:
         if (value == 0) {
             return 0;
         }
-        if (value <= 2) {
-            return 1;
-        }
-        if (value <= 4) {
-            return 2;
-        }
-        const uint64_t power = 63U - AscendC::ScalarCountLeadingZero(value - 1U);
+        const uint64_t power = 63U - AscendC::ScalarCountLeadingZero(value);
         return static_cast<uint64_t>(1) << power;
     }
 

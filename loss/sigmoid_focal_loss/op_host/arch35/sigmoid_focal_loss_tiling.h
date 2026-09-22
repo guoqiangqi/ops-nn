@@ -70,18 +70,6 @@ struct SigmoidFocalLossBranch1TilingInputs {
     float alpha = 0.0F;
 };
 
-struct SigmoidFocalLossBranch2TilingInputs {
-    int64_t totalElements = 0;
-    int32_t reductionMode = REDUCTION_NONE;
-    int32_t hasWeight = 0;
-    float gamma = 0.0F;
-    float alpha = 0.0F;
-    uint32_t availableCoreNum = 0;
-    uint64_t ubSize = 0;
-    uint64_t blockSize = 0;
-    uint64_t dtypeBytes = 0;
-};
-
 struct SigmoidFocalLossBranch3TilingInputs {
     int64_t totalElements = 0;
     int32_t reductionMode = REDUCTION_NONE;
@@ -113,10 +101,6 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
 
 // Computes the empty EleWise route without entering UB or multicore splitting.
 void ComputeBranch1Tiling(const SigmoidFocalLossBranch1TilingInputs& inputs, SigmoidFocalLossTilingData& output,
-                          uint64_t& tilingKey, uint32_t& blockDim, uint64_t& userWorkspaceBytes);
-
-// Computes the non-empty All Reduce normal split. Group-only fields remain zero.
-void ComputeBranch2Tiling(const SigmoidFocalLossBranch2TilingInputs& inputs, SigmoidFocalLossTilingData& output,
                           uint64_t& tilingKey, uint32_t& blockDim, uint64_t& userWorkspaceBytes);
 
 // Computes EMPTY_R before non-empty Reduction splitting or Group routing.
