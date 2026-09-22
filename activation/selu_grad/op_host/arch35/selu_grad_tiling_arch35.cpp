@@ -20,6 +20,7 @@
  * gradients、outputs 和 y 的 shape 必须完全一致。
  */
 
+#include <string>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -42,6 +43,16 @@ constexpr size_t WORKSPACE_NUM = 1;
 constexpr int64_t SELECT_UB_RESERVE = 8192;    // Select 8K 预留
 constexpr int64_t DEFAULT_BYTES_PER_ELEM = 40; // 默认每元素 UB 字节数（兜底）
 constexpr size_t MAX_SUPPORTED_RANK = 8;
+
+static ge::graphStatus CheckRank(gert::TilingContext* context, const gert::Shape& shape, const char* inputName)
+{
+    const size_t dimNum = shape.GetDimNum();
+    OP_CHECK_IF(dimNum == 0 || dimNum > MAX_SUPPORTED_RANK,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), inputName,
+                                                         std::to_string(dimNum).c_str(), "rank must be in [1, 8]"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
 // 获取平台信息
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
@@ -71,12 +82,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
     auto yShape = outputY->GetStorageShape();
 
-    OP_CHECK_IF(gradShape.GetDimNum() == 0 || gradShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "gradients rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(outShape.GetDimNum() == 0 || outShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "outputs rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(yShape.GetDimNum() == 0 || yShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "y rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+    if (CheckRank(context, gradShape, "gradients") != ge::GRAPH_SUCCESS ||
+        CheckRank(context, outShape, "outputs") != ge::GRAPH_SUCCESS ||
+        CheckRank(context, yShape, "y") != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     OP_CHECK_IF(gradShape != outShape || gradShape != yShape,
                 OP_LOGE(context, "gradients, outputs and y must have the same shape"), return ge::GRAPH_FAILED);
