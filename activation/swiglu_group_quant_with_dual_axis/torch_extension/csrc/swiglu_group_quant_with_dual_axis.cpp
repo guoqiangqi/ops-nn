@@ -29,7 +29,8 @@ std::pair<c10::SymInt, c10::SymInt> CanonicalGeometry(const at::Tensor& x)
 c10::SymInt CeilDiv(const c10::SymInt& value, int64_t factor)
 {
     const c10::SymInt divisor(factor);
-    return value / divisor + (value % divisor).sym_ne(0).toSymInt();
+    const c10::SymInt remainder = value % divisor;
+    return value / divisor + (remainder + c10::SymInt(factor - 1)) / divisor;
 }
 
 void CheckNpu(const at::Tensor& tensor, const char* name)
