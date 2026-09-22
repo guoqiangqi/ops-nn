@@ -34,15 +34,21 @@ TTK 第5轮回调修复（golden 二次对齐标杆 _tf_scatter_nd_sub_any_k）�
   tf.Tensor 出，不做类型转换），Torch 实现删除
 - 参数名按本算子 def.cpp：x/indices/updates，无 use_locking，out-of-place
 
-保留的两项环境约束差异（相对标杆，禁止改动）：
-- 超大 tensor 兜底：x 元素数 > 2^31 时保留分块 numpy 串行实现
-  （本环境 cgroup 内存限额 ~6-13GB，纯 TF 多份全量拷贝必 OOM，已实测；
-  TF 对 int32 indices 亦有 "params_shape[0] too large for int32 indexing"
-  上限）；numpy 兜底语义与 TF 逐条 slice 减法一致
+保留的环境约束差异（相对标杆，禁止改动）：
 - 容差保持现状：float 仅声明 rtol/atol（无 standard），int 显式
   binary_equal；禁止引入 cross_check/mix_tolerance（本环境无 XPU
   endpoint，cross_check 会阻塞全部 float 用例；二者均为 harness
   PROMOTE_GOLDEN_TOKENS，会触发 golden 升精度路径）
+
+第6轮回调（golden 去 numpy 计算）：
+- 超大 tensor（x 元素数 > 2^31）兜底路径由分块 numpy 改为纯 TF 分块
+  实现 _tf_chunked_tensor_scatter_sub：按 slice 分块（每块 4096 条），
+  每块直接调用 _tf_scatter_nd_sub_any_k（k<=5 走
+  tf.tensor_scatter_nd_sub，k>5 走 TF stride 展平）顺序累减，块间
+  顺序 = 输入顺序，确定性串行语义不变
+- numpy 仅用于输入适配（ascontiguousarray/shape 判断/reshape 元数据）
+  与最终 .numpy() 输出转换，全 golden 不再用 numpy 做任何减法/累加
+  等数值计算
 
 容差策略（值保持 SE §5.5）：
 - float16: rtol=1e-3/atol=1e-8；float32: rtol=1e-4/atol=1e-8
@@ -65,13 +71,15 @@ __spec__ = {
     "tensor_scatter_sub": "TensorScatterSubTestSpec",
 }
 
-# TF int32 索引上限 / 超大 tensor 阈值：x 元素数 > 2^31 时 TF 报
-# "params_shape[0] too large for int32 indexing"；同时该量级下 TF 多份
-# 全量拷贝在本环境 cgroup 内存限额下必 OOM，走分块 numpy 兜底
+# 超大 tensor 阈值：x 元素数 > 2^31 时单次 tf.tensor_scatter_nd_sub
+# 对全量 updates 一次性实例化内存不可控，走分块 TF 兜底（每块 4096 条
+# slice 顺序累减，峰值内存 ≈ 2×sizeof(x)）
 _TF_INT32_INDEX_LIMIT = 2**31
 # tf.tensor_scatter_nd_sub 的 K = indices.shape[-1] 实例化上限。
 # 标杆环境注释 k<=7；本环境 TF 2.21 实测 k<=5，以实测为准
 _TF_MAX_K = 5
+# 超大 tensor 分块兜底每块处理的 slice 条数
+_CHUNK_SLICES = 4096
 
 
 def _tf_scatter_nd_sub_any_k(x, indices, updates):
@@ -106,52 +114,40 @@ def _tf_scatter_nd_sub_any_k(x, indices, updates):
     return tf.reshape(out, x_shape)
 
 
-def _np_tensor_scatter_sub(x, indices, updates, chunk_slices=4096):
-    """Numpy 等价实现（与 tf.tensor_scatter_nd_sub CPU 串行语义完全一致）。
+def _tf_chunked_tensor_scatter_sub(x, indices, updates, chunk_slices=_CHUNK_SLICES):
+    """超大 tensor 纯 TF 分块兜底（x 元素数 > 2^31）。
 
-    兜底路径（仅限超大 tensor：x 元素数 > 2^31，本环境 cgroup 内存限额下
-    纯 TF 多份全量拷贝必 OOM，且 TF int32 索引存在 2^31 上限）：
-    - 语义：y = copy(x)；按 indices 逐条将 updates 对应 slice 从 y 中减去；
-      重复索引按输入顺序串行累减（确定性，与 SE §5.2 一致）
+    语义与 tf.tensor_scatter_nd_sub 完全一致：y = copy(x)；按 indices
+    逐条将 updates 对应 slice 从 y 中减去；重复索引按输入顺序串行累减
+    （确定性，与 SE §5.2 一致）。
+
+    - 分块策略：按 chunk_slices 条 slice 为一块，每块直接调用
+      _tf_scatter_nd_sub_any_k（k<=5 走 tf.tensor_scatter_nd_sub，
+      k>5 走 TF stride 展平，均为纯 TF 计算）顺序累减；块间顺序 =
+      输入顺序，确定性串行语义不变
     - 无 K（indices.shape[-1]）上限，支持任意维度（含 8D）
-    - int32 indices 支持 x 元素数 > 2^31 的超大 tensor
-    - 内存友好：仅 x + y 两份全量数据，无 TF 多份拷贝/升精度中间变量
-    - 超大 tensor 分块策略：按 chunk_slices 条 slice 为一块流式处理，
-      每块结束释放索引/updates 视图并 gc.collect()，全程无额外全量
-      中间张量，单条 golden 峰值内存 ≈ 2×sizeof(x)。
+    - 内存友好：全程仅持有 numpy 输入 x 与 TF 输出载体 y 两份全量
+      数据；每块的索引/updates 临时张量处理完立即 del +
+      gc.collect() 释放，无全量中间张量堆积，单条 golden 峰值内存
+      ≈ 2×sizeof(x)（TF 输出载体 out-of-place 更新瞬时两份 y）
+    - numpy 仅用于输入适配（shape 判断/reshape 元数据），减法/累加
+      全部由 TF 完成；输出由调用方经 .numpy() 一次性转换
     """
-    y = np.array(x, copy=True)  # 唯一一次全量拷贝（golden 输出，不可原地改 x）
-    if y.size == 0 or indices.size == 0:
-        return y
+    y = tf.constant(x)  # 唯一一份全量 TF 拷贝（输出载体，不原地改 x）
     k = indices.shape[-1]
     idx = indices.reshape(-1, k)
     num_slices = idx.shape[0]
-    slice_size = int(np.prod(x.shape[k:], dtype=np.int64)) if x.shape[k:] else 1
-    strides = [1] * x.ndim
-    for i in range(x.ndim - 2, -1, -1):
-        strides[i] = strides[i + 1] * x.shape[i + 1]
-    y_flat = y.reshape(-1)
-    # 按块流式累减：每块仅持有 (chunk, k) 索引与 (chunk, slice_size)
-    # updates 两个视图，处理完立即释放，避免超大用例中间结果堆积
+    slice_shape = tuple(x.shape[k:])
+    slice_size = int(np.prod(slice_shape, dtype=np.int64)) if slice_shape else 1
+    upd2d = updates.reshape(num_slices, slice_size)
     for start in range(0, num_slices, chunk_slices):
         end = min(start + chunk_slices, num_slices)
-        idx_blk = idx[start:end]
-        upd_blk = updates.reshape(num_slices, slice_size)[start:end]
-        for s in range(idx_blk.shape[0]):
-            offset = 0
-            out_of_bounds = False
-            for j in range(k):
-                v = int(idx_blk[s, j])
-                if v < 0 or v >= x.shape[j]:
-                    out_of_bounds = True
-                    break
-                offset += v * strides[j]
-            if out_of_bounds or offset + slice_size > y.size:
-                continue
-            y_flat[offset : offset + slice_size] -= upd_blk[s]
+        idx_blk = tf.constant(idx[start:end])
+        upd_blk = tf.constant(upd2d[start:end].reshape((end - start,) + slice_shape))
+        y = _tf_scatter_nd_sub_any_k(y, idx_blk, upd_blk)
         del idx_blk, upd_blk
         gc.collect()
-    del idx, y_flat
+    del idx, upd2d
     gc.collect()
     return y
 
@@ -161,10 +157,12 @@ class TensorScatterSubTestSpec:
 
     Kernel/GEIR golden 输入为 numpy.ndarray。主路径使用
     _tf_scatter_nd_sub_any_k（对齐 ScatterNdSub 标杆 golden 的同款
-    实现：rank-1 indices 规整 + K>5 stride 展平，全程 TF）；仅超大
-    tensor（x 元素数 > 2^31）走 numpy 分块兜底，语义与 TF 逐条
-    slice 减法一致。third_party 为 tf provider（tensor 进 tensor 出，
-    不做类型转换）。
+    实现：rank-1 indices 规整 + K>5 stride 展平，全程 TF）；超大
+    tensor（x 元素数 > 2^31）走纯 TF 分块兜底
+    _tf_chunked_tensor_scatter_sub（每块 4096 条 slice 顺序调用
+    _tf_scatter_nd_sub_any_k 累减），语义与 TF 逐条 slice 减法一致。
+    全 golden 仅用 TF 做数值计算，numpy 只做输入适配与输出转换。
+    third_party 为 tf provider（tensor 进 tensor 出，不做类型转换）。
     """
 
     def golden(x, indices, updates, **kwargs):
@@ -192,12 +190,14 @@ class TensorScatterSubTestSpec:
         ):
             updates = updates.reshape(expected)
 
-        # numpy 兜底：仅限超大 tensor（x 元素数 > 2^31，本环境 cgroup
-        # 内存限额下纯 TF 多份全量拷贝必 OOM；同时覆盖 int32 indices 的
-        # TF 2^31 索引上限）。K>5 已由 _tf_scatter_nd_sub_any_k 的
-        # stride 展平路径覆盖，不再走 numpy。
+        # 超大 tensor 兜底：x 元素数 > 2^31 时走纯 TF 分块实现
+        # _tf_chunked_tensor_scatter_sub（每块 4096 条 slice 顺序调用
+        # _tf_scatter_nd_sub_any_k 累减；K>5 由块内 stride 展平路径
+        # 覆盖）。全程 TF 数值计算，numpy 仅做输入适配与 .numpy()
+        # 输出转换。
         if x.size > _TF_INT32_INDEX_LIMIT:
-            return [_np_tensor_scatter_sub(x, indices, updates)]
+            out = _tf_chunked_tensor_scatter_sub(x, indices, updates)
+            return [out.numpy()]
 
         # TF 主路径（_tf_scatter_nd_sub_any_k，与标杆同款实现）
         out = _tf_scatter_nd_sub_any_k(
