@@ -45,14 +45,12 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner * hInputInner *
                                  wInputInner * baseData.indexBytes;
 
-    int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
+    int64_t calcSize = baseData.isPad ? splitData.inputBufferSize : 0;
+    int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + calcSize;
     int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
     int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-    splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
-
-    if (baseData.isPad) {
-        splitData.totalBufferSize += splitData.inputBufferSize;
-    }
+    // helpBuf_ 为池外常驻缓冲(设备端 HELP_BUFFER), 需计入 UB 预算
+    splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize + NDHWC_HELP_BUF_SIZE;
 }
 
 bool MaxPool3DGradNDHWCTilingImpl::IsMeetUBSize()
@@ -136,7 +134,7 @@ bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
     }
 
     int64_t inputDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    if (inputDataCount > MAX_INT32) {
+    if (inputDataCount > INT32_MAX) {
         OP_LOGI("IsCapable", "inputDataCount:%ld exceeds int32, fast div not supported", inputDataCount);
         return false;
     }

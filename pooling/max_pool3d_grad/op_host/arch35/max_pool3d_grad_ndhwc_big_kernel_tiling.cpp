@@ -30,7 +30,6 @@ namespace optiling {
 namespace {
 constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 constexpr int64_t KSIZE_THRESHOLD = 4096;
-constexpr int64_t MAX_INT32 = 2147483647;
 constexpr int64_t FLOAT16_SIZE = 2;
 constexpr int64_t FLOAT32_SIZE = 4;
 // 前向 inputQue 深度 2：逐窗流式循环（barrier 已删）MTE(窗N+1)∥VEC(窗N)
@@ -95,7 +94,7 @@ static void FitBatchedInputBuffer(Pool3DGradNDHWCSplitInfo& split, const Pool3DG
         split.inputBufferSize = runElems * baseData.inputBytes;
         const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
         const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
-        split.totalBufferSize = argmaxSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
+        split.totalBufferSize = argmaxSize + sharedSize + NDHWC_HELP_BUF_SIZE;
         if (split.totalBufferSize <= baseData.availableUb) {
             return;
         }
@@ -104,7 +103,7 @@ static void FitBatchedInputBuffer(Pool3DGradNDHWCSplitInfo& split, const Pool3DG
     split.inputBufferSize = kv * cAligned * baseData.inputBytes;
     const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
     const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
-    split.totalBufferSize = argmaxSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
+    split.totalBufferSize = argmaxSize + sharedSize + NDHWC_HELP_BUF_SIZE;
 }
 
 bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
@@ -229,7 +228,7 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
     }
 
     int64_t inputDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    if (inputDataCount > MAX_INT32) {
+    if (inputDataCount > INT32_MAX) {
         OP_LOGI("IsCapable", "inputDataCount:%ld exceeds int32, fast div not supported", inputDataCount);
         return false;
     }

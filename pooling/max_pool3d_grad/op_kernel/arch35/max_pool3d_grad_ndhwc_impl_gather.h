@@ -42,11 +42,9 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
 
     pipe_.InitBuffer(Base::argmaxBuff_, tilingData_.base.argmaxBufferSize);
     pipe_.InitBuffer(Base::helpBuf_, HELP_BUFFER);
-    if (Base::isPad_) {
-        pipe_.InitBuffer(inputCalcBuff_, tilingData_.base.inputBufferSize);
-    }
 
-    int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM;
+    int64_t calcSize = Base::isPad_ ? tilingData_.base.inputBufferSize : 0;
+    int64_t forwardSize = tilingData_.base.inputBufferSize * BUFFER_NUM + calcSize;
     int64_t backwardSize = tilingData_.base.gradBufferSize * BUFFER_NUM +
                            tilingData_.base.outputBufferSize * BUFFER_NUM;
     totalStageBufferSize_ = (forwardSize > backwardSize) ? forwardSize : backwardSize;
@@ -54,6 +52,9 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
     pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_));
     pipe_.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize_), forwardBufPool_);
     forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    if (Base::isPad_) {
+        forwardBufPool_.InitBuffer(inputCalcBuff_, static_cast<uint32_t>(tilingData_.base.inputBufferSize));
+    }
     backwardBufPool_.InitBuffer(Base::gradQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.gradBufferSize));
     backwardBufPool_.InitBuffer(Base::outputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.base.outputBufferSize));
 }

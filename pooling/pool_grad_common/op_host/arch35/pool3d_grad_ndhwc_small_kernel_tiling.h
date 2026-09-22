@@ -81,7 +81,7 @@ struct Pool3DGradNDHWCSplitInfo {
     int64_t isBigKernel{0};
 };
 
-constexpr int64_t NDHWC_BIG_HELP_BUF_SIZE = 5120;
+constexpr int64_t NDHWC_HELP_BUF_SIZE = 5120;
 
 class Pool3DGradNDHWCSmallKernelCommonTiling {
 public:
