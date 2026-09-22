@@ -88,7 +88,6 @@ struct Mvnv2TilingInputs {
     int64_t ubSize;
     int64_t blockSize;
     int64_t cacheLineSize;
-    int64_t vectorSize;
     double eps;
 };
 
@@ -389,7 +388,6 @@ static Mvnv2TilingInputs MakeInputs(int64_t n, int64_t c, int64_t h, int64_t w, 
     in.ubSize = 196608;
     in.blockSize = 32;
     in.cacheLineSize = 512;
-    in.vectorSize = 256;
     in.eps = eps;
     return in;
 }

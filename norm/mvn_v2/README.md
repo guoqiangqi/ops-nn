@@ -7,9 +7,9 @@
 | Ascend 950PR/Ascend 950DT | √ |
 | Atlas A3 训练系列产品/Atlas A3 推理系列产品 | √ |
 | Atlas A2 训练系列产品/Atlas A2 推理系列产品 | √ |
-| Atlas 200I/500 A2 推理产品 | × |
-| Atlas 推理系列产品 | × |
-| Atlas 训练系列产品 | × |
+| Atlas 200I/500 A2 推理产品 | √ |
+| Atlas 推理系列产品 | √ |
+| Atlas 训练系列产品 | √ |
 
 ## 功能说明
 
@@ -28,11 +28,13 @@ $$
 | x | 输入 | ND输入张量，对应公式中x。 | FLOAT16、FLOAT | ND |
 | y | 输出 | 归一化输出张量，shape与dtype均与x相同，对应公式中y。 | FLOAT16、FLOAT | ND |
 | eps | 可选属性 | 防除零小常数，加在std上（std + eps），默认1e-9。 | FLOAT | - |
-| axes | 可选属性 | 规约轴列表，元素须在[0, rank(x))内，默认取[0, 2, 3]中的有效轴。 | INT64 | - |
+| axes | 可选属性 | 规约轴列表，元素须在[0, rank(x))内，默认取[0, 2, 3]中的有效轴。 | ListInt | - |
 
 ## 约束说明
 
 - 输入x支持1-D至8-D ND张量。
+- 支持动态Shape与动态Rank，tiling阶段按实际shape做多核切分。
+- 支持非连续存储输入，内部自动转换为连续张量（AutoContiguous）。
 - axes元素须在[0, rank(x))内，越界会被tiling阶段拒绝。
 - 空Tensor输入直接返回同shape的空Tensor输出，不执行kernel计算。
 - 数据类型仅支持FLOAT16与FLOAT，输出数据类型与输入一致。

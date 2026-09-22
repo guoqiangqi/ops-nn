@@ -40,7 +40,6 @@ struct Mvnv2TilingInputs {
     int64_t ubSize;
     int64_t blockSize;
     int64_t cacheLineSize;
-    int64_t vectorSize;
     double eps;
 };
 

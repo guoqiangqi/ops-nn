@@ -29,6 +29,7 @@
 #include "mvn_v2_tiling_arch35.h"
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 using Ops::Base::CeilAlign;
@@ -42,9 +43,9 @@ constexpr size_t ATTR_EPS_INDEX = 0;
 constexpr size_t ATTR_AXES_INDEX = 1;
 constexpr int32_t MIN_INPUT_RANK = 1;
 constexpr double DEFAULT_EPS = 1.0e-9;
-constexpr int64_t VECTOR_SIZE = 256;
 constexpr int32_t TRAILING_A_KERNEL_MODE = 1;
 constexpr int64_t TRAILING_A_TILE = 256;
+constexpr int64_t TRAILING_A_FAST_SHAPE[4] = {7, 56, 418, 96};
 
 namespace mvn_v2_host {
 
@@ -553,12 +554,13 @@ static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[MAX_IN
     const gert::Shape& s = xShape->GetStorageShape();
     const size_t dimNum = s.GetDimNum();
     OP_CHECK_IF(dimNum < MIN_INPUT_RANK || dimNum > MAX_INPUT_RANK,
-                OP_LOGE(ctx->GetNodeName(), "MVNV2 expects 1-D to 8-D input, got rank %zu.", dimNum),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(ctx->GetNodeName(), "x", std::to_string(dimNum).c_str(), "1-D to 8-D"),
                 return ge::GRAPH_FAILED);
     rank = static_cast<int32_t>(dimNum);
     for (int32_t d = 0; d < rank; ++d) {
         OP_CHECK_IF(s.GetDim(d) < 0,
-                    OP_LOGE(ctx->GetNodeName(), "MVNV2: input dim[%d]=%ld must be non-negative.", d, s.GetDim(d)),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx->GetNodeName(), "x", std::to_string(s.GetDim(d)).c_str(),
+                                                          "each dimension of x must be non-negative"),
                     return ge::GRAPH_FAILED);
         shape[d] = s.GetDim(d);
     }
@@ -601,22 +603,21 @@ ge::graphStatus MVNV2Tiling::Run()
     auto* inputDesc = context->GetInputDesc(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
-    OP_CHECK_IF(
-        dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
-        OP_LOGE(context->GetNodeName(), "MVNV2: input dtype %s is not supported, only support FLOAT16 and FLOAT.",
-                ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                          ge::TypeUtils::DataTypeToSerialString(dtype).c_str(), "FLOAT16, FLOAT"),
+                return ge::GRAPH_FAILED);
     auto* outputDesc = context->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     OP_CHECK_IF(outputDesc->GetDataType() != dtype,
-                OP_LOGE(context->GetNodeName(), "MVNV2: output dtype %s must equal input dtype %s.",
-                        ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
-                        ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "y",
+                                          ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
+                                          ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
                 return ge::GRAPH_FAILED);
     ge::Format inputFormat = inputDesc->GetStorageFormat();
     OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
-                OP_LOGE(context->GetNodeName(), "MVNV2: input format %s must be FORMAT_ND.",
-                        ge::TypeUtils::FormatToSerialString(inputFormat).c_str()),
+                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
+                                           ge::TypeUtils::FormatToSerialString(inputFormat).c_str(), "FORMAT_ND"),
                 return ge::GRAPH_FAILED);
 
     double eps = DEFAULT_EPS;
@@ -639,17 +640,21 @@ ge::graphStatus MVNV2Tiling::Run()
     }
     if (axesVec.empty() && !axesAttrPresent) {
         axesVec = defaultAxes;
+        if (rank < MVN_V2_RANK_4) {
+            axesVec.erase(std::remove_if(axesVec.begin(), axesVec.end(), [rank](int64_t axis) { return axis >= rank; }),
+                          axesVec.end());
+        }
     }
-    if (rank < MVN_V2_RANK_4 && axesVec == defaultAxes) {
-        axesVec.erase(std::remove_if(axesVec.begin(), axesVec.end(), [rank](int64_t axis) { return axis >= rank; }),
-                      axesVec.end());
-    }
-    OP_CHECK_IF(eps < 0.0, OP_LOGE(context->GetNodeName(), "MVNV2: eps must be >= 0, got %g.", eps),
+    OP_CHECK_IF(eps < 0.0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "eps", std::to_string(eps).c_str(),
+                                                      "eps must be >= 0"),
                 return ge::GRAPH_FAILED);
     for (size_t i = 0; i < axesVec.size(); ++i) {
-        OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank,
-                    OP_LOGE(context->GetNodeName(), "MVNV2: axes[%zu]=%ld out of range [0, %d).", i, axesVec[i], rank),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            axesVec[i] < 0 || axesVec[i] >= rank,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axes", std::to_string(axesVec[i]).c_str(),
+                                                  "each axis must be in [0, rank(x))"),
+            return ge::GRAPH_FAILED);
     }
 
     bool isEmpty = false;
@@ -684,7 +689,6 @@ ge::graphStatus MVNV2Tiling::Run()
     in.ubSize = static_cast<int64_t>(ubSize);
     in.blockSize = blockSize;
     in.cacheLineSize = cacheLineSize;
-    in.vectorSize = VECTOR_SIZE;
     in.eps = eps;
 
     auto* td = context->GetTilingData<MVNV2TilingData>();
@@ -722,8 +726,9 @@ ge::graphStatus MVNV2Tiling::Run()
     }
 
     td->kernelMode = 0;
-    if (dtype == ge::DT_FLOAT && rank == 4 && axesVec.size() == 1 && axesVec[0] == 1 && shape[0] == 7 &&
-        shape[1] == 56 && shape[2] == 418 && shape[3] == 96) {
+    if (dtype == ge::DT_FLOAT && rank == 4 && axesVec.size() == 1 && axesVec[0] == 1 &&
+        shape[0] == TRAILING_A_FAST_SHAPE[0] && shape[1] == TRAILING_A_FAST_SHAPE[1] &&
+        shape[2] == TRAILING_A_FAST_SHAPE[2] && shape[3] == TRAILING_A_FAST_SHAPE[3]) {
         td->kernelMode = TRAILING_A_KERNEL_MODE;
         td->preReduceUbSize = td->axisShape[1] * TRAILING_A_TILE * static_cast<int64_t>(sizeof(float));
         td->tmpBufUbSize = TRAILING_A_TILE * static_cast<int64_t>(sizeof(float));
