@@ -213,7 +213,10 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     wsNum = ((aicNum * SIZE_2 - 1U - 1U) / mm1BaseNCnt + 1U) + 1U;
     wsNum = std::min(wsNum, std::max(mm1BaseMCnt, mm2BaseMCnt));
 
-    userWorkspaceSize = std::max(VOut32BAlignedSize, BT_16ALIGNED) * baseM * wsNum; // A1NZ区(NZ转换轮转组), scratch中转区已移除
+    userWorkspaceSize = std::max(VOut32BAlignedSize, BT_16ALIGNED) * baseM *
+                        wsNum; // 用于存放左矩阵nd2nz的结果，多块用以保证vec在处理时没有cube空闲
+
+    tiling.set_userWorkspaceSize(userWorkspaceSize);
 
     // validation
     // bt

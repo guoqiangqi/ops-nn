@@ -127,6 +127,7 @@ struct FusedLinearCrossEntropyLossGradHighPerfTilingData {
     uint32_t mm2BaseLastVecId;
     uint32_t mm2LastBaseK;
     uint32_t wsNum;
+    uint64_t userWorkspaceSize;
 };
 
 #define DTYPE_INPUT bfloat16_t
