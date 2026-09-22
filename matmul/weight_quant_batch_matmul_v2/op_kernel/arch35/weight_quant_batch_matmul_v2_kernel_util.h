@@ -38,7 +38,7 @@ __aicore__ inline void SetL2CacheHintHelper(wqbmmv2_tiling::L2CacheMode l2CacheD
 #endif
 }
 
-// ASW kernel 使用平铺 tiling 结构，iterbatch kernel 使用嵌套结构，通过重载兼容两种取 isBias 的方式
+// ASW kernel 的 isBias 为顶层字段，iterbatch kernel 的 isBias 位于嵌套的 matmulTiling 内，通过重载兼容两种取值方式
 template <typename TilingT>
 __aicore__ inline int32_t GetTilingIsBias(const TilingT* tiling)
 {
