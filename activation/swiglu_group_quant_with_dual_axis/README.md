@@ -342,5 +342,4 @@ $$
 |调用方式|调用样例|说明|
 |:-------|:-------|:---|
 |aclnn调用|[test_aclnn_swiglu_group_quant_with_dual_axis](./examples/test_aclnn_swiglu_group_quant_with_dual_axis.cpp)|通过[aclnnSwigluGroupQuantWithDualAxis](./docs/aclnnSwigluGroupQuantWithDualAxis.md)接口调用SwigluGroupQuantWithDualAxis算子。|
-|Torch调用|-|通过[Torch API 文档](./docs/torchapi_swiglu_group_quant_with_dual_axis.md)中的`cann_ops_nn.swiglu_group_quant_with_dual_axis`接口调用SwigluGroupQuantWithDualAxis算子。|
 |图模式调用|-|通过[算子IR](./op_graph/swiglu_group_quant_with_dual_axis_proto.h)构图方式调用SwigluGroupQuantWithDualAxis算子。|
