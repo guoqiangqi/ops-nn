@@ -1,7 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This file is licensed under the CANN Open Software License Agreement Version 2.0.
- * See LICENSE in the root of the software repository for details.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License")
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef SCATTER_ELEMENTS_V2_LOW_MEMORY_POLICY_H
 #define SCATTER_ELEMENTS_V2_LOW_MEMORY_POLICY_H
@@ -21,7 +25,7 @@ constexpr uint64_t MIN_ELEMENTS = 10000000;
 
 template <typename Shape>
 constexpr bool IsBoundedFirstAxisShape(const Shape& data, const Shape& indices, const Shape& updates, int64_t axis,
-                                      uint64_t coreNum)
+                                       uint64_t coreNum)
 {
     const auto rank = data.GetDimNum();
     if (coreNum == 0 || rank < 2 || rank > 8 || indices.GetDimNum() != rank || updates.GetDimNum() != rank ||

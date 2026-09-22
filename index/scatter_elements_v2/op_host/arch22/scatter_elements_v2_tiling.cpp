@@ -771,11 +771,12 @@ bool ScatterElementsV2Tiling::CheckCacheOpXDim1Limit(const gert::Shape& inputSha
     auto platform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
     const auto includeSelfAttr = tilingContext->GetAttrs()->GetAttrPointer<bool>(2);
     bool boundedFirstAxis = platform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND910B &&
-        inputDtype == ge::DT_FLOAT && tilingContext->GetInputDesc(INPUT_1)->GetDataType() == ge::DT_INT64 &&
-        tilingContext->GetInputDesc(INPUT_2)->GetDataType() == ge::DT_FLOAT && reduce != nullptr &&
-        strcmp(reduce, "add") == 0 && (includeSelfAttr == nullptr || *includeSelfAttr) &&
-        ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(inputShape, indicesShape, updatesShape, savedRealDim,
-                                                          platform.GetCoreNumAiv());
+                            inputDtype == ge::DT_FLOAT &&
+                            tilingContext->GetInputDesc(INPUT_1)->GetDataType() == ge::DT_INT64 &&
+                            tilingContext->GetInputDesc(INPUT_2)->GetDataType() == ge::DT_FLOAT && reduce != nullptr &&
+                            strcmp(reduce, "add") == 0 && (includeSelfAttr == nullptr || *includeSelfAttr) &&
+                            ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(inputShape, indicesShape, updatesShape,
+                                                                                savedRealDim, platform.GetCoreNumAiv());
     const uint64_t scatterRowLength = boundedFirstAxis ? xDim0 : xDim1;
     bool supported = scatterRowLength <= maxXDim1;
     if (!supported) {

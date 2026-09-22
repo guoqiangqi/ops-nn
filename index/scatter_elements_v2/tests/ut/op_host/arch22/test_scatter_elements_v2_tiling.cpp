@@ -172,8 +172,8 @@ TEST_F(ScatterElementsV2Tiling, first_axis_sum_large_columns_fit_post_transpose_
     for (const int64_t n : {511, 512}) {
         gert::StorageShape shape = {{n, n, n}, {n, n, n}};
         for (const int64_t axis : {0, -3}) {
-            auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT,
-                                                         shape, shape, shape, axis, "add", 0);
+            auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape, shape, shape,
+                                                         axis, "add", 0);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(result.tilingKey, 120U);
             EXPECT_GT(result.blockDim, 1U);

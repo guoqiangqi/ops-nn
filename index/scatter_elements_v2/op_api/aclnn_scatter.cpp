@@ -840,12 +840,11 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
         out->GetDataType() == op::DataType::DT_FLOAT && index->GetDataType() == op::DataType::DT_INT64 &&
         self->GetData() == out->GetData() && self->GetViewOffset() == out->GetViewOffset() &&
         self->GetViewShape() == out->GetViewShape() && op::IsContiguous(self) && op::IsContiguous(index) &&
-        op::IsContiguous(src) && op::IsContiguous(out) &&
-        IsBoundedLowMemoryLayout(self) && IsBoundedLowMemoryLayout(index) &&
-        IsBoundedLowMemoryLayout(src) && IsBoundedLowMemoryLayout(out) &&
-        ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(
-            self->GetViewShape(), index->GetViewShape(), src->GetViewShape(), dim,
-            GetCurrentPlatformInfo().GetVectorCoreNum())) {
+        op::IsContiguous(src) && op::IsContiguous(out) && IsBoundedLowMemoryLayout(self) &&
+        IsBoundedLowMemoryLayout(index) && IsBoundedLowMemoryLayout(src) && IsBoundedLowMemoryLayout(out) &&
+        ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(self->GetViewShape(), index->GetViewShape(),
+                                                            src->GetViewShape(), dim,
+                                                            GetCurrentPlatformInfo().GetVectorCoreNum())) {
         auto uniqueExecutor = CREATE_EXECUTOR();
         CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
         auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
