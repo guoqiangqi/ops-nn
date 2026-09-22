@@ -9,6 +9,10 @@
 
 add_kernel_sources(
     KERNEL_SRC bn_infer.cpp
+<<<<<<< ours
     COMPUTE_UNITS ascend950
+=======
+    COMPUTE_UNITS ascend350
+>>>>>>> theirs
     AUTO_SYNC false
 )

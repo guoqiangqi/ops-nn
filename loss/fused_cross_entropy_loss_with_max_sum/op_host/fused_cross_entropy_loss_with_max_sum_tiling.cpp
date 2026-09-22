@@ -194,10 +194,6 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
 
 ge::graphStatus TilingFusedCrossEntropyLossWithMaxSum(gert::TilingContext* context)
 {
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        OP_LOGD(context, "enter TilingFusedCrossEntropyLossWithMaxSumRegbase");
-        return TilingFusedCrossEntropyLossWithMaxSumRegbase(context);
-    }
     FusedCrossEntropyLossWithMaxSumTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "tiling init fail");

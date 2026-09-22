@@ -10,8 +10,3 @@ add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93 ascend310p
     AUTO_SYNC false
 )
-add_kernel_sources(
-    KERNEL_SRC arch35/deep_norm_grad.cpp
-    COMPUTE_UNITS ascend950
-    AUTO_SYNC false
-)
