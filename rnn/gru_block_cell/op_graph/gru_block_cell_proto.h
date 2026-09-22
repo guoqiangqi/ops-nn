@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License).
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -34,7 +34,8 @@ namespace ge {
  *
  *@attention Constraints:
  * *All six inputs and four outputs must be DT_FLOAT and FORMAT_ND.*
- * *x/hPrev/wRu/wC are rank-2; bRu/bC are rank-1 (or rank-2 with dim0==1 broadcast view).*
+ * *x/hPrev/wRu/wC are rank-2; bRu/bC must be rank-1 (rank-2 [1,N] size-1 broadcast view
+ * is rejected at the tiling stage -- see README constraints).*
  * *wRu is the merged gate weight [I+H, 2H] with column order r|u; wC is [I+H, H].*
  *
  *@par Inputs:
@@ -43,8 +44,8 @@ namespace ge {
  *@li wRu: A Tensor of type DT_FLOAT. Merged reset/update gate weight, shape [I+H, 2H] (rows: x block then h block;
  *columns: r block then u block).
  *@li wC: A Tensor of type DT_FLOAT. Merged candidate weight, shape [I+H, H].
- *@li bRu: A Tensor of type DT_FLOAT. Merged gate bias, shape [2H] (also accepts [1, 2H] size-1 broadcast view).
- *@li bC: A Tensor of type DT_FLOAT. Candidate bias, shape [H] (also accepts [1, H] size-1 broadcast view).
+ *@li bRu: A Tensor of type DT_FLOAT. Merged gate bias, shape [2H], rank-1 ([1, 2H] broadcast view rejected).
+ *@li bC: A Tensor of type DT_FLOAT. Candidate bias, shape [H], rank-1 ([1, H] broadcast view rejected).
  *
  *@par Outputs:
  *@li r: A Tensor of type DT_FLOAT. Reset gate activation, shape [B, H].

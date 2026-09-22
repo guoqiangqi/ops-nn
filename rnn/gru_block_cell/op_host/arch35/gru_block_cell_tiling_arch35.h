@@ -1,75 +1,28 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED on an "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-// =============================================================================
-// gru_block_cell_package/op_host/arch35/gru_block_cell_tiling_arch35.h
-// =============================================================================
-//
-// ROLE: Tiling compile-time info header for arch35 (Ascend 950 series).
-//   This header defines the GruBlockCellCompileInfo struct that is used during
-//   tiling preparation. The struct carries platform information (core count,
-//   UB size) from the TilingPrepareForGruBlockCell function to the tiling
-//   runtime. This info is read-only during tiling and is set during the
-//   graph compilation phase.
-//
-//   The arch35 directory indicates this is for the daVinci arch 3.5 which
-//   corresponds to the Ascend 950 series NPU.
-//
-// CONTENTS:
-//   - GruBlockCellCompileInfo struct — compile-time platform info carrier
-//
-// OPERATOR NAME VARIANTS:
-//   PascalCase   : GruBlockCell   — struct name prefix
-//   snake_case   : gru_block_cell  — filename
-//   UPPER_SNAKE  : GRU_BLOCK_CELL  — header guard (used here)
-//
-// NAME REPLACEMENT RULES (to create FooBar operator):
-//   GruBlockCellCompileInfo → FooBarCompileInfo     (struct name)
-//   GRU_BLOCK_CELL → FOO_BAR                         (header guard)
-//   gru_block_cell → foo_bar                         (filename)
-//   arch35 → appropriate arch directory for target hardware
-//   optiling namespace: keep (standard CANN tiling namespace)
-//
-// =============================================================================
-
 #ifndef OPS_RNN_GRU_BLOCK_CELL_TILING_ARCH35_H
 #define OPS_RNN_GRU_BLOCK_CELL_TILING_ARCH35_H
 
-// 注：GruBlockCellTilingData 结构体定义于
-//   op_kernel/arch35/gru_block_cell_tiling_struct.h（host tiling 与 device
-//   kernel 共享同一 POD 布局），由唯一包含者 gru_block_cell_tiling_arch35.cpp
-//   直接包含——本头文件正文仅定义 GruBlockCellCompileInfo，不引用该结构体，
-//   不引入对 op_kernel 内部结构的编译依赖。
-
 namespace optiling {
 
-// ---------------------------------------------------------------------------
-// GruBlockCellCompileInfo — platform information for tiling compile phase
-//
-// This struct is populated by TilingPrepareForGruBlockCell() with platform
-// hardware information (number of AIV cores, UB memory size). It is then
-// passed to the tiling function so it can make decisions about data
-// partitioning and parallelism.
-//
-// Fields:
-//   coreNum — number of available AIV (AI Vector) cores on the NPU
-//   ubSize  — size of Unified Buffer (UB) in bytes per core
-//             UB is the fast on-chip memory used for kernel computation
-//
-// To create FooBar: rename to FooBarCompileInfo.
-//   Most operators need the same fields (coreNum, ubSize).
-//   Add fields here if your operator needs additional compile-time info.
-// ---------------------------------------------------------------------------
+// 编译期平台快照：TilingPrepare 期查询落盘，运行期 GetPlatformInfo() 不可用时回退。
+// coreNum 为 AIC 核数（MIX 1:2 下 blockDim 以 AIC 块为单位，勿用 AIV 数——2× 会
+// 超配物理 cluster 触发跨核握手停摆）。其余为字节数。
+// L0A 行界（880）不在此列：它是 LOAD2D 实测表征界，非容量查询值。
 struct GruBlockCellCompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
+    uint64_t l1Size;
+    uint64_t l0bSize;
+    uint64_t l0cSize;
 };
 
 } // namespace optiling
