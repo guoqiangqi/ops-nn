@@ -136,19 +136,16 @@ private:
 
     __aicore__ inline void SyncAllVecMTE2()
     {
-        // flag计数屏障(全平台统一): 先排空本核MTE2(读完成)再计数广播,
-        // 等全体核到位。较SyncAll<true>(PIPE_ALL全流水排空)只排空MTE2, 保留V/FIX计算流。
-        // 950依赖tiling的SetScheduleMode(1)保障launch核共驻: 历史"flag计数屏障24+核死锁"
-        // 根因即stream模式派发不全(计数到不齐), 已由batch调度声明修复。
-        PipeBarrier<PIPE_MTE2>();
+        // 裸flag计数屏障(全平台原始形态): set+wait计数到齐放行, 950依赖tiling的
+        // SetScheduleMode(1)保障launch核共驻(否则stream模式派发不全致计数不齐挂死)。
+        // 注: PipeBarrier强化(排空后计数)经E5撤销实验证实在当前数据流下非必要, 已移除。
         CrossCoreSetFlag<0, PIPE_MTE2>(VecSyncMTE2FlagId);
         CrossCoreWaitFlag(VecSyncMTE2FlagId);
     }
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-        // flag计数屏障(全平台统一): 排空本核MTE3(写落地)后计数, 等全体核到位。
-        PipeBarrier<PIPE_MTE3>();
+        // 裸flag计数屏障(全平台原始形态), 语义同上(MTE3写完成维度)。
         CrossCoreSetFlag<0, PIPE_MTE3>(VecSyncMTE3FlagId);
         CrossCoreWaitFlag(VecSyncMTE3FlagId);
     }
