@@ -52,4 +52,4 @@ public:
     }
 };
 OP_ADD(SoftplusGrad);
-}  // namespace ops
+} // namespace ops
