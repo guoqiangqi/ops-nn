@@ -718,8 +718,6 @@ __aicore__ inline void MaxPool3DGradNDHWCSmallKernel<T, INDEX_T, IS_CHECK_RANGE>
             static_cast<uint32_t>(wInputActualPad_ * cAligned_),
             static_cast<uint32_t>(leftOffsetToInputLeft_ * cAligned_), static_cast<uint32_t>(frontOffsetToInputFront_),
             static_cast<uint32_t>(topOffsetToInputTop_), vl);
-        SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
-        WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
         xForwardAddr_ = calcAddr;
     }
 
