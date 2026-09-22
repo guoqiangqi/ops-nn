@@ -59,18 +59,13 @@ static ge::graphStatus InferShapeForLstmBlockCell(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const gert::Shape* x = context->GetInputShape(0);     // x [B, I]
     const gert::Shape* csPrev = context->GetInputShape(1); // cs_prev [B, H]
-    if (x == nullptr || csPrev == nullptr) {
-        OP_LOGE(context->GetNodeName(), "input shape is null: x=%p, cs_prev=%p", x, csPrev);
-        return GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, x);
+    OP_CHECK_NULL_WITH_CONTEXT(context, csPrev);
     // 未知 rank：传播到全部输出，不在推导层拒绝（执行期由 TilingFunc 兜底校验）
     if (IsUnknownRank(x) || IsUnknownRank(csPrev)) {
         for (size_t k = 0; k < OUTPUT_NUM; ++k) {
             gert::Shape* out = context->GetOutputShape(k);
-            if (out == nullptr) {
-                OP_LOGE(context->GetNodeName(), "output shape is null, index %zu", k);
-                return GRAPH_FAILED;
-            }
+            OP_CHECK_NULL_WITH_CONTEXT(context, out);
             out->SetDimNum(1);
             out->SetDim(0, UNKNOWN_RANK_DIM);
         }
@@ -85,10 +80,7 @@ static ge::graphStatus InferShapeForLstmBlockCell(gert::InferShapeContext* conte
     }
     for (size_t k = 0; k < OUTPUT_NUM; ++k) {
         gert::Shape* out = context->GetOutputShape(k);
-        if (out == nullptr) {
-            OP_LOGE(context->GetNodeName(), "output shape is null, index %zu", k);
-            return GRAPH_FAILED;
-        }
+        OP_CHECK_NULL_WITH_CONTEXT(context, out);
         out->SetDimNum(2);
         out->SetDim(0, x->GetDim(0));       // B
         out->SetDim(1, csPrev->GetDim(1));  // H

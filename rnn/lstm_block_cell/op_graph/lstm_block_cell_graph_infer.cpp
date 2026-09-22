@@ -15,7 +15,7 @@
  * \brief LstmBlockCell 图模式 InferDataType 推导实现与注册。
  *
  * 输出 dtype 契约：7 个输出与输入 x 同 dtype；全部数据输入（x..b 共 8 个）
- * 必须同一 dtype，不一致为图级拒绝（输出置 DT_UNDEFINED 并返回 GRAPH_FAILED）。
+ * 必须同一 dtype，不一致为图级拒绝（直接返回 GRAPH_FAILED，不配置输出）。
  *
  * InferShape 的推导与注册见 op_host/lstm_block_cell_infershape.cpp
  * （IMPL_OP_INFERSHAPE 分离注册，同一注册面）。
@@ -51,9 +51,6 @@ static ge::graphStatus InferDataTypeForLstmBlockCell(gert::InferDataTypeContext*
         if (context->GetInputDataType(k) != dt) {
             OP_LOGE(context->GetNodeName(), "dtype mismatch: input %zu dtype %d differs from x dtype %d",
                     k, static_cast<int32_t>(context->GetInputDataType(k)), static_cast<int32_t>(dt));
-            for (size_t out = 0; out < OUTPUT_NUM; ++out) {
-                context->SetOutputDataType(out, ge::DT_UNDEFINED);
-            }
             return ge::GRAPH_FAILED;
         }
     }
