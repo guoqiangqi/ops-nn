@@ -196,7 +196,7 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
                                !args_.isHf32);
     bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
     if (isSplitSinglecoreK && !basicApi) {
-        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(runInfo_.singleCoreK);
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, runInfo_.singleCoreK);
     }
     uint64_t baseKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize :
                                                                    BASIC_BLOCK_SIZE_16;
