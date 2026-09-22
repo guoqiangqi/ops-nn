@@ -797,6 +797,9 @@ bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
     if (runInfo_.batch_n != 1) {
         return false;
     }
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510) {
+        return false;
+    }
     const auto* outputBackpropDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
     const auto* filterDesc = context_->GetInputDesc(FILTER_INDEX);
     const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
