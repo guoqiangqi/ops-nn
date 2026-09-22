@@ -138,7 +138,6 @@ bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool 
     td->hiddenSize = H;
     td->padI = padI;
     td->padH = padH;
-    td->isFp16 = isFp16 ? 1 : 0;
     td->timeStep = T;
     td->seqLenMax = T;
     td->rowsPerBlock = mBlk;

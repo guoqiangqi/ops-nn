@@ -16,24 +16,17 @@
  *   phase B   the whole T-step recurrence        (forward loop)
  *   phase C   scatter into the seven TF planes
  *
- * V1+V2 unified via gate_order attribute: "icfo" (V1) / "ifco" (V2).
+ * V1+V2 unified via the gate_order attribute: "icfo" (V1) / "ifco" (V2).
  * Supports peephole, forget_bias, cell_clip.
  *
- * SINGLE TU, TWO DTYPES, RUNTIME DISPATCH -- the layer_norm_v3 / dynamic_rnn style.
- * The dtype rides in TilingData::isFp16 (NOT the tiling key: the binary pipeline
- * compiles both dtype variants through one wrapper, so a dtype-dependent key would
- * stamp the wrong symbols); this entry decodes it and instantiates
- * block_lstm_impl<T> exactly once per dtype.
- *
- * WORKSPACE OFFSETS ARE BYTES, and the igates region is ALWAYS fp32 (no fp16
- * round-trip of the x-side pre-activations). See TilingFunc.
- *
- * ODD-SHAPE GM ACCESS (Scheme A): every MTE burst's GM start must be 32B-aligned,
- * and every VECTOR instruction's operand base must be 32B-aligned. Odd I/H break both
- * rules for naive per-row access, so phase 0 reads via aligned chunks + scalar slides
- * (odda::ReadRowUnaligned) and phase C writes via a global 32B-segment scatter whose
- * sources are the aligned WS planes (odda / ScatterPlanes below). Aligned shapes take
- * the historical fast paths unchanged.
+ * INVARIANT: one .o per dtype, compile-time dispatch -- the entry instantiates
+ * block_lstm_impl<DTYPE_X> from the macro the binary pipeline injects per variant. There is no
+ * runtime dtype field and no tiling key (a dtype-dependent key would stamp the wrong symbols).
+ * INVARIANT: workspace offsets are BYTES, and the igates region is ALWAYS fp32.
+ * INVARIANT: every MTE burst's GM start and every VECTOR operand base must be 32B-aligned. Odd
+ * I/H break that for naive per-row access, so phase 0 reads via aligned chunks + scalar slides
+ * (odda::ReadRowUnaligned) and phase C writes via a global 32B-segment scatter (odda /
+ * ScatterPlanes). Aligned shapes take the fast paths.
  */
 #include "block_lstm_impl.h"
 
@@ -805,15 +798,10 @@ extern "C" __global__ __aicore__ void block_lstm(
     GET_TILING_DATA_WITH_STRUCT(BlockLstmTilingData, tdp, tiling);
     AscendC::InitSocState();
 
-    /* The dtype rides in TilingData::isFp16 (NOT the tiling key). This dispatch is the
-     * ONLY dtype decision point; both template instantiations live in this single TU. */
-    if (tdp.isFp16 != 0) {
-        block_lstm_impl<half>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
-                              out_i, out_cs, out_f, out_o, out_ci, out_co, out_h,
-                              workspace, tiling);
-    } else {
-        block_lstm_impl<float>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
-                               out_i, out_cs, out_f, out_o, out_ci, out_co, out_h,
-                               workspace, tiling);
-    }
+    /* Compile-time I/O dtype: the binary pipeline builds one .o per dtype variant and injects
+     * that variant's input types as DTYPE_<NAME> defines (DTYPE_X = float / half). The compute
+     * chain is ALWAYS fp32; only the I/O type follows the variant. */
+    block_lstm_impl<DTYPE_X>(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
+                             out_i, out_cs, out_f, out_o, out_ci, out_co, out_h,
+                             workspace, tiling);
 }

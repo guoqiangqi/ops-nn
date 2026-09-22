@@ -332,7 +332,6 @@ struct BlockLstmTilingData {
     uint32_t hiddenSize;   // H (REAL)
     uint32_t padI;         // I rounded up to C0F -- the extent every on-chip NZ tile uses
     uint32_t padH;         // H rounded up to C0F -- ditto
-    uint32_t isFp16;       // 1 = fp16 operands, 0 = fp32: the kernel entry's template selector
     uint32_t timeStep;     // T
     uint32_t seqLenMax;    // <= T
 

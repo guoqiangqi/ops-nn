@@ -304,8 +304,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      *  2. Large constant keys (10000001) are zeroed on the binary-build path anyway.
      *  3. With no key set, BOTH the binary build and the runtime default to key 0 and
      *     stamp/resolve the same symbol base_0 -- consistent by construction.
-     * The dtype therefore travels in TilingData::isFp16, and the kernel entry
-     * dispatches the template instantiation from it. */
+     * The dtype is therefore NOT carried in the tiling data at all: the binary pipeline builds one
+     * .o per dtype variant and injects DTYPE_X, which the kernel entry uses directly. */
 
     /* GRID UPPER BOUND = the PROBED AIC count minus one. The hardware cross-core grid barrier
      * (SyncAll -> ffts_cross_core_sync) needs every cluster resident AND one core spare, so a
@@ -425,7 +425,6 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->hiddenSize = H;
     td->padI = padI;
     td->padH = padH;
-    td->isFp16 = (dtypeSize == 2) ? 1 : 0;
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
