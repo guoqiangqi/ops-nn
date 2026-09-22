@@ -12,14 +12,68 @@
  * \file test_turbo_quant_infershape.cpp
  * \brief
  */
-#include <gtest/gtest.h>
+#include <iostream>
 #include <vector>
-#include "ut_op_common.h"
-#include "infershape_test_util.h"
-#include "log/log.h"
-#include "../../../op_graph/turbo_quant_proto.h"
 
-using namespace ge;
+#include <gtest/gtest.h>
+
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "infershape_test_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_common.h"
+#include "ut_op_util.h"
+
+namespace {
+constexpr int64_t TQ_N_CENT = 16;
+
+// gert::StorageShape has no constructor taking a std::vector, so the dims are appended one by one.
+void AppendShape(gert::StorageShape& shape, const std::vector<int64_t>& dims)
+{
+    for (const int64_t dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+}
+
+void RunInferShape(const std::vector<int64_t>& latentDims, const std::vector<int64_t>& expectYDims,
+                   const std::vector<int64_t>& expectScaleDims, ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
+{
+    gert::StorageShape latentShape;
+    gert::StorageShape centShape;
+    gert::StorageShape yShape;
+    gert::StorageShape scaleShape;
+    AppendShape(latentShape, latentDims);
+    AppendShape(centShape, {TQ_N_CENT});
+
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("TurboQuant")
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&latentShape, &centShape})
+                      .OutputShapes({&yShape, &scaleShape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("TurboQuant");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(opImpl->infer_shape(context), expectedStatus);
+    if (expectedStatus != ge::GRAPH_SUCCESS) {
+        return;
+    }
+    // y stores headDim / 2 packed bytes; scale stores one fp16 norm per token.
+    ASSERT_NE(context->GetOutputShape(0), nullptr);
+    ASSERT_NE(context->GetOutputShape(1), nullptr);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(0)), expectYDims);
+    EXPECT_EQ(ut_util::ToVector(*context->GetOutputShape(1)), expectScaleDims);
+}
+} // namespace
 
 class TurboQuantInferShapeTest : public testing::Test {
 protected:
@@ -28,35 +82,6 @@ protected:
     static void TearDownTestCase() { std::cout << "turbo_quant infershape TearDown" << std::endl; }
 };
 
-static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vector<int64_t>& expectYDims,
-                          const std::vector<int64_t>& expectScaleDims,
-                          ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS)
-{
-    ge::op::TurboQuant op;
-
-    ge::TensorDesc latentDesc;
-    ge::Shape latentShape(latentDims);
-    latentDesc.SetDataType(ge::DT_FLOAT);
-    latentDesc.SetShape(latentShape);
-    latentDesc.SetOriginShape(latentShape);
-    op.UpdateInputDesc("latent", latentDesc);
-
-    ge::TensorDesc centDesc;
-    ge::Shape centShape({16});
-    centDesc.SetDataType(ge::DT_FLOAT);
-    centDesc.SetShape(centShape);
-    centDesc.SetOriginShape(centShape);
-    op.UpdateInputDesc("centroids", centDesc);
-
-    Runtime2TestParam param;
-    EXPECT_EQ(InferShapeTest(op, param), expectedStatus);
-    if (expectedStatus == ge::GRAPH_SUCCESS) {
-        EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expectYDims);
-        EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expectScaleDims);
-    }
-}
-
-// y stores headDim / 2 packed bytes; scale stores one fp16 norm per token.
 TEST_F(TurboQuantInferShapeTest, head_dim_512) { RunInferShape({128, 512}, {128, 256}, {128}); }
 
 TEST_F(TurboQuantInferShapeTest, single_token) { RunInferShape({1, 512}, {1, 256}, {1}); }
@@ -74,24 +99,4 @@ TEST_F(TurboQuantInferShapeTest, dynamic_token_dim) { RunInferShape({-1, 512}, {
 
 TEST_F(TurboQuantInferShapeTest, dynamic_head_dim) { RunInferShape({8, -1}, {8, -1}, {8}); }
 
-TEST_F(TurboQuantInferShapeTest, invalid_rank)
-{
-    ge::op::TurboQuant op;
-
-    ge::TensorDesc latentDesc;
-    ge::Shape latentShape({4, 8, 512});
-    latentDesc.SetDataType(ge::DT_FLOAT);
-    latentDesc.SetShape(latentShape);
-    latentDesc.SetOriginShape(latentShape);
-    op.UpdateInputDesc("latent", latentDesc);
-
-    ge::TensorDesc centDesc;
-    ge::Shape centShape({16});
-    centDesc.SetDataType(ge::DT_FLOAT);
-    centDesc.SetShape(centShape);
-    centDesc.SetOriginShape(centShape);
-    op.UpdateInputDesc("centroids", centDesc);
-
-    Runtime2TestParam param;
-    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
-}
+TEST_F(TurboQuantInferShapeTest, invalid_rank) { RunInferShape({4, 8, 512}, {}, {}, ge::GRAPH_FAILED); }

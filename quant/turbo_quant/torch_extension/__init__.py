@@ -9,8 +9,5 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .turbo_quant import turbo_quant
-from .graph_convert_turbo_quant import (
-    convert_turbo_quant,
-)
 
-__all__ = ["turbo_quant", "convert_turbo_quant"]
+__all__ = ["turbo_quant"]
