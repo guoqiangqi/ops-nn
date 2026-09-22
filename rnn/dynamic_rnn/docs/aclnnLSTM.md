@@ -1,14 +1,5 @@
 # aclnnLSTM
 
-## Ascend950 稠密训练缓存约定
-
-本实现的非 packed、单方向、dropout=0 路径中，input、params、hx、y/hy/cy 保持调用者
-声明的 FLOAT/FLOAT16/BFLOAT16。训练的七个保存输出列表 i/j/f/o/h/c/tanhc 必须统一使用
-input 的类型；不允许以 FLOAT 缓存代替 FLOAT16/BFLOAT16 状态。内部 SingleLayerLstm
-也采用同类型浮点 IO，仅 kernel 内部计算和临时 workspace 使用 FP32。
-
-此缓存约定不修改其他产品或 packed 接口。仅调用 `train=True` 不代表已执行反向。
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -29,6 +20,22 @@ input 的类型；不允许以 FLOAT 缓存代替 FLOAT16/BFLOAT16 状态。内�
 <!-- npu="910" id6 -->
 - <term>Atlas 训练系列产品</term>：支持
 <!-- end id6 -->
+
+## 平台与数据类型
+
+非 packed 输入指batchSizes=nullptr，input为完整三维张量[time_step, batch_size, input_size]或[batch_size, time_step, input_size]，由batchFirst决定。每条序列均计算完整的time_step步；补零不会被自动识别为无效时间步。这里的“非 packed”不表示权重非稀疏，也不要求张量连续存储。
+
+下表约束公共接口的浮点张量，包括input、params、hx、output、hy、cy，以及train=True时的七个保存输出列表。FLOAT32对应ACL_FLOAT，FLOAT16对应ACL_FLOAT16，BFLOAT16对应ACL_BF16。
+
+| 产品与输入路径 | 支持的浮点数据类型 | 路径说明 |
+| --- | --- | --- |
+| Ascend 950PR/Ascend 950DT，非 packed 输入（batchSizes=nullptr） | FLOAT32、FLOAT16、BFLOAT16 | 由SingleLayerLstm逐层计算；单向、dropout=0 |
+| Ascend 950PR/Ascend 950DT，batchSizes非空 | FLOAT32、FLOAT16；不支持BFLOAT16 | 使用既有变长输入路径，不进入本次新增的非 packed SingleLayerLstm适配 |
+| Atlas A2/A3训练与推理系列、Atlas训练系列、Atlas推理系列，既有输入路径 | FLOAT32、FLOAT16；不支持BFLOAT16 | 不扩大这些产品原有的数据类型范围 |
+
+同一次调用的上述浮点张量必须与input数据类型一致。BFLOAT16支持不能从950 非 packed 路径推广到其他产品或变长路径；batchSizes为INT64，不属于浮点类型一致性要求。
+
+950 非 packed 正向接受ND及NCL等非私有格式。若保存状态后续直接交给aclnnLstmBackward，应按该接口要求为三维输入、初始状态及七类保存状态使用NCL描述符，权重和偏置使用ND；这不改变逻辑shape或batchFirst语义。正向接受ND不代表反向也接受ND三维描述符，详见[反向接口格式要求](../../single_layer_lstm_grad/docs/aclnnLstmBackward.md#平台与数据类型)。
 
 ## 功能说明
 
@@ -98,6 +105,8 @@ aclnnStatus aclnnLSTM(
 
 - **参数说明：**
 
+  表中BFLOAT16仅适用于上表的Ascend 950 非 packed 路径。记D为方向数（bidirectional=True时为2，否则为1），num_layers对应numLayers；batch_size与是否启用bias无关。
+
   <table style="undefined;table-layout: fixed; width: 1570px"><colgroup>
   <col style="width: 134px">
   <col style="width: 121px">
@@ -140,27 +149,27 @@ aclnnStatus aclnnLSTM(
           </li>
       </ul>
       </td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
-      <td>3</td>
+      <td>非 packed 输入为3；batchSizes非空时为2</td>
       <td>√</td>
     </tr>
       <tr>
-      <td> params</td>
+      <td>params</td>
       <td>输入</td>
       <td>表示LSTM运算中的权重和偏置张量列表。</td>
   <td>
   <ul>
-    <p>列表长度计算公式：<strong>2 * D * B * num_layers</strong></p>
+    <p>列表长度计算公式：<strong>D * numLayers * (hasBias ? 4 : 2)</strong></p>
     <ul>
     <li>num_layers：对应参数numLayers，表示LSTM层数；</li>
-    <li>D：bidirection=True时D=2，否则D=1；</li>
-    <li>B：has_biases=True时B=2，否则B=1。</li>
+    <li>D：bidirectional=True时D=2，否则D=1；</li>
+    <li>hasBias=True时每层每方向含两份权重和两份bias；False时仅含两份权重。</li>
     </ul>
 
-    <p><strong>特殊场景（bidirection=True且has_biases=True）：</strong></p>
+    <p><strong>特殊场景（bidirectional=True且hasBias=True）：</strong></p>
     <p style="padding-left: 20px;">
-      参数排布：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]
+      第0层参数排布：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]；后续层依次追加。单向时无reverse项，无bias时省略两份bias。
     </p>
 
     <p><strong>核心参数说明（以第0层为例）：</strong></p>
@@ -174,7 +183,7 @@ aclnnStatus aclnnLSTM(
     </ul>
     </ul>
   </td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>/</td>
       <td>√</td>
@@ -183,8 +192,8 @@ aclnnStatus aclnnLSTM(
       <td>hx</td>
       <td>可选输入</td>
       <td>表示LSTM运算中的初始hidden和cell状态列表。</td>
-      <td>列表长度为2，列表中每个shape支持三维（D * num_layers, batch_size, hidden_size），若输入为空，则表示输入的初始hidden和cell状态为0。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>非空状态列表按[h_0, c_0]排列，每个shape为（D * num_layers, batch_size, hidden_size），不受batchFirst影响。非 packed 路径允许hx为nullptr或长度为0的列表，此时初始状态为0。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>/</td>
       <td>√</td>
@@ -213,7 +222,7 @@ aclnnStatus aclnnLSTM(
       <td>numLayers</td>
       <td>输入</td>
       <td>表示LSTM层数。</td>
-      <td>/</td>
+      <td>必须大于0；非 packed 路径还要求层数及参数数量的计算不溢出INT64。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>/</td>
@@ -223,7 +232,7 @@ aclnnStatus aclnnLSTM(
       <td>dropout</td>
       <td>输入</td>
       <td>表示随机掩码的概率。</td>
-      <td>当前不支持该功能</td>
+      <td>当前不支持dropout计算；Ascend 950 非 packed 路径必须传0.0，其他值返回ACLNN_ERR_PARAM_INVALID。</td>
       <td>DOUBLE</td>
       <td>ND</td>
       <td>1</td>
@@ -233,7 +242,7 @@ aclnnStatus aclnnLSTM(
       <td>train</td>
       <td>输入</td>
       <td>表示是否是训练模式。</td>
-      <td>其中train = True时，在计算前向LSTM时会保存中间结果用于反向传播，train = False的时候，前向计算过程不保存中间结果。</td>
+      <td>train=True时，调用方必须提供七个保存输出列表；train=False时不写这些列表，非 packed 路径可传nullptr。本接口只执行正向，train=True并不执行反向。</td>
       <td>BOOL</td>
       <td>ND</td>
       <td>/</td>
@@ -243,7 +252,7 @@ aclnnStatus aclnnLSTM(
       <td>bidirectional</td>
       <td>输入</td>
       <td>表示是否是双向。</td>
-      <td>/</td>
+      <td>Ascend 950 非 packed 路径仅支持False；True返回ACLNN_ERR_PARAM_INVALID，不回落到DynamicRNN。</td>
       <td>BOOL</td>
       <td>ND</td>
       <td>/</td>
@@ -252,8 +261,8 @@ aclnnStatus aclnnLSTM(
        <tr>
       <td>batchFirst</td>
       <td>输入</td>
-      <td>表示输入数据格式是否是Batch在第一轴（B, T, H）。</td>
-      <td>/</td>
+      <td>表示input和output的batch维度是否在第一轴。</td>
+      <td>不改变hx、hy、cy及七个保存输出列表的维度顺序。</td>
       <td>BOOL</td>
       <td>ND</td>
       <td>/</td>
@@ -264,7 +273,7 @@ aclnnStatus aclnnLSTM(
       <td>输出</td>
       <td>表示LSTM运算中最后一层每个时间步的输出结果。</td>
       <td><ul><li>若batchSizes传入空指针：<br>当batchFirst=False时shape支持三维（time_step, batch_size, D * hidden_size），否则支持三维（batch_size, time_step, D * hidden_size）。</li><li>若传入有效batchSizes：<br>shape应为(time_step, batch_size, D * hidden_size)。</li></ul></td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -274,7 +283,7 @@ aclnnStatus aclnnLSTM(
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的隐藏层（公式（7）的输出）。</td>
       <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -284,27 +293,7 @@ aclnnStatus aclnnLSTM(
       <td>输出</td>
       <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
       <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
-      <td>FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>3</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>hy</td>
-      <td>输出</td>
-      <td>表示进行LSTM运算中每层最后一个时间步的隐藏层（公式（7）的输出）。</td>
-      <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
-      <td>FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>3</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>cy</td>
-      <td>输出</td>
-      <td>表示进行LSTM运算中每层最后一个时间步的Cell状态（公式（5）的输出）。</td>
-      <td>shape支持三维（D * num_layers, batch_size, hidden_size）</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -313,8 +302,8 @@ aclnnStatus aclnnLSTM(
       <td>iOut</td>
       <td>输出</td>
       <td>表示LSTM运算中每层输入门的激活值（sigmoid输出，公式（2）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -323,8 +312,8 @@ aclnnStatus aclnnLSTM(
       <td>jOut</td>
       <td>输出</td>
       <td>表示LSTM运算中每层的候选cell状态（tanh输出，公式（4）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -333,8 +322,8 @@ aclnnStatus aclnnLSTM(
       <td>fOut</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层遗忘门的激活值（sigmoid输出，公式（1）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -343,8 +332,8 @@ aclnnStatus aclnnLSTM(
       <td>oOut</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层输出门的激活值（sigmoid输出，公式（3）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
       <td>3</td>
       <td>√</td>
@@ -353,30 +342,30 @@ aclnnStatus aclnnLSTM(
       <td>hOut</td>
       <td>输出</td>
       <td>表示进行LSTM运算中每层的隐藏层（公式（7）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
-      <td>/</td>
+      <td>3</td>
       <td>√</td>
     </tr>
       <tr>
       <td>cOut</td>
       <td>输出</td>
-      <td>表示进行LSTM运算中每层的最终Cell状态（公式（5）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>表示进行LSTM运算中每层每个时间步的Cell状态（公式（5）的输出）。</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
-      <td>/</td>
+      <td>3</td>
       <td>√</td>
     </tr>
       <tr>
       <td>tanhCOut</td>
       <td>输出</td>
-      <td>表示进行LSTM运算中每层最终cell状态经过tanh激活函数后的输出（公式（6）的输出）。</td>
-      <td>列表长度为D * num_layers，列表中每个shape支持三维（time_step, batch_size, hidden_size），当train=False时，无输出值。</td>
-      <td>FLOAT16、FLOAT32</td>
+      <td>表示进行LSTM运算中每层每个时间步的cell状态经过tanh激活函数后的输出（公式（6）的输出）。</td>
+      <td>train=True时为必选输出列表，长度为D * num_layers；每个张量shape为（time_step, batch_size, hidden_size），与input同dtype，始终为time-first。train=False时不写入，非 packed 路径可传nullptr。</td>
+      <td>FLOAT16、FLOAT32；BFLOAT16（仅Ascend 950 非 packed 输入）</td>
       <td>ND</td>
-      <td>/</td>
+      <td>3</td>
       <td>√</td>
     </tr>
 
@@ -426,8 +415,8 @@ aclnnStatus aclnnLSTM(
         <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="12">161002</td>
+        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="6">161002</td>
         <td>如果传入参数为aclTensor或aclTensorList，数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -437,7 +426,13 @@ aclnnStatus aclnnLSTM(
         <td>如果传入参数类型为aclTensor或aclTensorList，shape不满足对应的shape要求。</td>
       </tr>
       <tr>
-        <td>numLayers不满足>0。</td>
+        <td>numLayers不大于0，或非 packed 路径的层数/参数数量计算溢出。</td>
+      </tr>
+      <tr>
+        <td>Ascend 950 非 packed 路径的bidirectional不为False、dropout不为0.0或time_step不为正。</td>
+      </tr>
+      <tr>
+        <td>Ascend 950 非 packed 路径的逻辑维度、补齐后的物理维度、张量存储大小或片上资源需求超出实现支持范围。</td>
       </tr>
     </tbody>
     </table>
@@ -489,7 +484,13 @@ aclnnStatus aclnnLSTM(
 
 - 确定性计算：
   - aclnnLSTM默认确定性实现。
-- 所有支持FLOAT16、FLOAT32类型的输入和输出，它们的数据类型需要保持一致。
+- 数据类型必须满足“平台与数据类型”中的组合；同次调用的浮点输入、输出与保存状态保持同一dtype。
+- Ascend 950 非 packed 路径：
+  - 支持多层、hasBias=True/False、batchFirst=True/False和train=True/False；要求bidirectional=False、dropout=0。
+  - time_step必须大于0；batch_size、input_size、hidden_size允许为0。batch_size=0或hidden_size=0时公共输出为空，不启动SingleLayerLstm；input_size=0但batch_size和hidden_size非零时仍计算循环状态和bias贡献，不能作为空计算跳过。
+  - 调用方按逻辑shape提供张量，不要求input_size/hidden_size为8的倍数；物理补齐及输出裁剪由ACLNN完成。补齐后的维度、存储大小及片上资源需求仍须通过实现检查，不承诺任意大shape均可执行。
+  - train=True时七类保存状态使用input的dtype。FP16/BF16输入不能改用FP32跨正反向缓存；内部SingleLayerLstm浮点IO也保持该dtype，仅kernel内部计算和临时workspace使用FP32。
+- 若需反向，在正向完成后另行调用[aclnnLstmBackward](../../single_layer_lstm_grad/docs/aclnnLstmBackward.md)。保存列表按iOut→i、jOut→g、fOut→f、oOut→o、hOut→h、cOut→c、tanhCOut→tanhc传入；同时提供output、hy、cy各自的上游梯度。正反向输入、参数、初始状态及属性须对应同一次计算。
 
 ## 调用示例
 
