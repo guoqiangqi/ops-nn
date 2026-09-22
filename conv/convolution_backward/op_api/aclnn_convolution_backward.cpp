@@ -2596,9 +2596,9 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
         return Dw1x1TransToMmMode::BATCH_1;
     }
-    // fp32输入时BMM+ReduceSum相对默认卷积反向路径无收益，回退默认卷积反向路径
+    // fp32输入时容易性能劣化，回退到dw计算路径
     if (CalcPromoteType(inputTensor) == DataType::DT_FLOAT) {
-        OP_LOGD("Dw1x1TransToMm return NONE: fp32 input falls back to conv backward path");
+        OP_LOGD("Dw1x1TransToMm return NONE: only support fp16/bf16 input");
         return Dw1x1TransToMmMode::NONE;
     }
     // N*Co*Cin过大时ReduceSum开销显著，跳过batchN matmul路径
@@ -2608,9 +2608,9 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         OP_LOGD("Dw1x1TransToMm return NONE: ReduceSum input size exceeds threshold");
         return Dw1x1TransToMmMode::NONE;
     }
-    // Co非16对齐时matmul的M轴尾块占比高，cube与fixpipe效率劣化，回退默认卷积反向路径
+    // Co非16对齐时容易性能劣化，回退到dw计算路径
     if (cOutDim % DW1X1_MM_COUT_ALIGN != 0) {
-        OP_LOGD("Dw1x1TransToMm return NONE: cOutDim %ld is not %ld-aligned", cOutDim, DW1X1_MM_COUT_ALIGN);
+        OP_LOGD("Dw1x1TransToMm return NONE: only support 16-aligned cOutDim");
         return Dw1x1TransToMmMode::NONE;
     }
     OP_LOGD("Dw1x1TransToMm return BATCH_N: batch=%ld, 1x1 dw trans to batch matmul", batchDim);
