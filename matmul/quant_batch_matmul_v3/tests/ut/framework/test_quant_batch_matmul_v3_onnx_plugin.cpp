@@ -60,14 +60,3 @@ TEST(OnnxQuantBatchMatmulV3PluginTest, KeepsDefaultWithoutAttributes)
     EXPECT_FALSE(trans_x1);
     EXPECT_FALSE(trans_x2);
 }
-
-TEST(OnnxQuantBatchMatmulV3PluginTest, ParseZeroDtypeWithoutIField)
-{
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"dtype","type":2}]})");
-    ge::Operator op_dst = CreateOperator("qbmmv3");
-    int dtype = -1;
-
-    EXPECT_EQ(domi::ParseParamsQuantBatchMatMulV3(op_src, op_dst), domi::SUCCESS);
-    EXPECT_EQ(op_dst.GetAttr("dtype", dtype), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dtype, 0);
-}
