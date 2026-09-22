@@ -22,7 +22,7 @@
 
 namespace domi {
 
-static Status ParseParamsBlockLstmGradV1(const ge::Operator &src, ge::Operator &dst)
+static Status ParseParamsBlockLstmGradV1(const ge::Operator& src, ge::Operator& dst)
 {
     if (AutoMappingByOpFn(src, dst) != SUCCESS) {
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
@@ -32,7 +32,7 @@ static Status ParseParamsBlockLstmGradV1(const ge::Operator &src, ge::Operator &
     return SUCCESS;
 }
 
-static Status ParseParamsBlockLstmGradV2(const ge::Operator &src, ge::Operator &dst)
+static Status ParseParamsBlockLstmGradV2(const ge::Operator& src, ge::Operator& dst)
 {
     if (AutoMappingByOpFn(src, dst) != SUCCESS) {
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");

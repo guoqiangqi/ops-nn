@@ -40,18 +40,20 @@ using std::vector;
 
 static uint32_t GetDataTypeSize(DataType dt)
 {
-    if (dt == ge::DT_FLOAT) return 4;
-    if (dt == ge::DT_INT64) return 8;
+    if (dt == ge::DT_FLOAT)
+        return 4;
+    if (dt == ge::DT_INT64)
+        return 8;
     return 1;
 }
 
-static int32_t GenRandomFloat(vector<int64_t>& shapes, Tensor& tensor, TensorDesc& desc,
-                              float scale, int seed)
+static int32_t GenRandomFloat(vector<int64_t>& shapes, Tensor& tensor, TensorDesc& desc, float scale, int seed)
 {
     desc.SetRealDimCnt(shapes.size());
     desc.SetFormat(FORMAT_ND);
     size_t size = 1;
-    for (auto d : shapes) size *= (size_t)d;
+    for (auto d : shapes)
+        size *= (size_t)d;
     uint32_t data_len = size * sizeof(float);
     float* buf = new float[size];
     srand(seed);
@@ -61,13 +63,13 @@ static int32_t GenRandomFloat(vector<int64_t>& shapes, Tensor& tensor, TensorDes
     return SUCCESS;
 }
 
-static int32_t GenZeroData(vector<int64_t>& shapes, Tensor& tensor, TensorDesc& desc,
-                           DataType dt)
+static int32_t GenZeroData(vector<int64_t>& shapes, Tensor& tensor, TensorDesc& desc, DataType dt)
 {
     desc.SetRealDimCnt(shapes.size());
     desc.SetFormat(FORMAT_ND);
     size_t size = 1;
-    for (auto d : shapes) size *= (size_t)d;
+    for (auto d : shapes)
+        size *= (size_t)d;
     uint32_t data_len = size * GetDataTypeSize(dt);
     uint8_t* buf = new uint8_t[data_len];
     memset(buf, 0, data_len);
@@ -90,60 +92,60 @@ int T = 4, B = 4, I_sz = 16, H = 32;
 op::BlockLstmGrad block_lstm_grad_op("test_geir_block_lstm_grad");
 Graph* g_graph = nullptr;
 
-#define ADD_CONST_INPUT(name, dtype, shape, genfn)                                   \
-    do {                                                                              \
-        vector<int64_t> _shp = shape;                                                 \
-        auto _op = op::Const("const_" #name);                                         \
-        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype);             \
-        _desc.SetPlacement(ge::kPlacementHost);                                       \
-        Tensor _tensor;                                                               \
-        genfn;                                                                        \
-        _op.SetAttr("value", _tensor);                                                \
-        _op.update_output_desc_y(_desc);                                              \
-        g_graph->AddOp(_op);                                                          \
-        block_lstm_grad_op.set_input_##name(_op);                                     \
-        block_lstm_grad_op.update_input_desc_##name(_desc);                           \
-    } while(0)
+#define ADD_CONST_INPUT(name, dtype, shape, genfn)                        \
+    do {                                                                  \
+        vector<int64_t> _shp = shape;                                     \
+        auto _op = op::Const("const_" #name);                             \
+        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype); \
+        _desc.SetPlacement(ge::kPlacementHost);                           \
+        Tensor _tensor;                                                   \
+        genfn;                                                            \
+        _op.SetAttr("value", _tensor);                                    \
+        _op.update_output_desc_y(_desc);                                  \
+        g_graph->AddOp(_op);                                              \
+        block_lstm_grad_op.set_input_##name(_op);                         \
+        block_lstm_grad_op.update_input_desc_##name(_desc);               \
+    } while (0)
 
-#define ADD_DATA_INPUT(name, dtype, shape, scale, seed)                               \
-    do {                                                                              \
-        vector<int64_t> _shp = shape;                                                 \
-        auto _data = op::Data("data_" #name);                                         \
-        _data.set_attr_index(0);                                                      \
-        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype);             \
-        _desc.SetPlacement(ge::kPlacementHost);                                       \
-        _desc.SetFormat(FORMAT_ND);                                                   \
-        Tensor _tensor;                                                               \
-        GenRandomFloat(_shp, _tensor, _desc, scale, seed);                            \
-        _data.update_input_desc_x(_desc);                                             \
-        input_tensors.push_back(_tensor);                                             \
-        g_graph->AddOp(_data);                                                        \
-        block_lstm_grad_op.set_input_##name(_data);                                   \
-        input_ops.push_back(_data);                                                   \
-    } while(0)
+#define ADD_DATA_INPUT(name, dtype, shape, scale, seed)                   \
+    do {                                                                  \
+        vector<int64_t> _shp = shape;                                     \
+        auto _data = op::Data("data_" #name);                             \
+        _data.set_attr_index(0);                                          \
+        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype); \
+        _desc.SetPlacement(ge::kPlacementHost);                           \
+        _desc.SetFormat(FORMAT_ND);                                       \
+        Tensor _tensor;                                                   \
+        GenRandomFloat(_shp, _tensor, _desc, scale, seed);                \
+        _data.update_input_desc_x(_desc);                                 \
+        input_tensors.push_back(_tensor);                                 \
+        g_graph->AddOp(_data);                                            \
+        block_lstm_grad_op.set_input_##name(_data);                       \
+        input_ops.push_back(_data);                                       \
+    } while (0)
 
-#define ADD_ZERO_INPUT(name, dtype, shape)                                            \
-    do {                                                                              \
-        vector<int64_t> _shp = shape;                                                 \
-        auto _data = op::Data("data_" #name);                                         \
-        _data.set_attr_index(0);                                                      \
-        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype);             \
-        _desc.SetPlacement(ge::kPlacementHost);                                       \
-        _desc.SetFormat(FORMAT_ND);                                                   \
-        Tensor _tensor;                                                               \
-        GenZeroData(_shp, _tensor, _desc, dtype);                                     \
-        _data.update_input_desc_x(_desc);                                             \
-        input_tensors.push_back(_tensor);                                             \
-        g_graph->AddOp(_data);                                                        \
-        block_lstm_grad_op.set_input_##name(_data);                                   \
-        input_ops.push_back(_data);                                                   \
-    } while(0)
+#define ADD_ZERO_INPUT(name, dtype, shape)                                \
+    do {                                                                  \
+        vector<int64_t> _shp = shape;                                     \
+        auto _data = op::Data("data_" #name);                             \
+        _data.set_attr_index(0);                                          \
+        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype); \
+        _desc.SetPlacement(ge::kPlacementHost);                           \
+        _desc.SetFormat(FORMAT_ND);                                       \
+        Tensor _tensor;                                                   \
+        GenZeroData(_shp, _tensor, _desc, dtype);                         \
+        _data.update_input_desc_x(_desc);                                 \
+        input_tensors.push_back(_tensor);                                 \
+        g_graph->AddOp(_data);                                            \
+        block_lstm_grad_op.set_input_##name(_data);                       \
+        input_ops.push_back(_data);                                       \
+    } while (0)
 
-#define ADD_OUTPUT(name, dtype, shape)                                                \
-    do {                                                                              \
-        TensorDesc _desc = TensorDesc(ge::Shape(shape), FORMAT_ND, dtype);            \
-        block_lstm_grad_op.update_output_desc_##name(_desc);                          \
-    } while(0)
+#define ADD_OUTPUT(name, dtype, shape)                                     \
+    do {                                                                   \
+        TensorDesc _desc = TensorDesc(ge::Shape(shape), FORMAT_ND, dtype); \
+        block_lstm_grad_op.update_output_desc_##name(_desc);               \
+    } while (0)
 
 int main(int argc, char* argv[])
 {
@@ -162,8 +164,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> input_ops;
     std::vector<Operator> output_ops;
 
-    std::map<AscendString, AscendString> global_options = {
-        {"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
+    std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
         printf("GEInitialize failed\n");
@@ -178,8 +179,7 @@ int main(int argc, char* argv[])
     vector<int64_t> h_shape = {H};
     vector<int64_t> out_shape = {T, B, H};
 
-    ADD_CONST_INPUT(seq_len_max, DT_INT64, slm_shape,
-                    GenScalarInt64((int64_t)T, _tensor, _desc));
+    ADD_CONST_INPUT(seq_len_max, DT_INT64, slm_shape, GenScalarInt64((int64_t)T, _tensor, _desc));
     ADD_DATA_INPUT(x, DT_FLOAT, x_shape, 1.0f, 200);
     ADD_DATA_INPUT(cs_prev, DT_FLOAT, prev_shape, 0.1f, 201);
     ADD_DATA_INPUT(h_prev, DT_FLOAT, prev_shape, 0.1f, 202);
@@ -242,14 +242,15 @@ int main(int argc, char* argv[])
     }
 
     printf("RunGraph success, output count=%zu\n", output.size());
-    const char* out_names[8] = {"x_grad", "cs_prev_grad", "h_prev_grad", "w_grad",
-                                "wci_grad", "wcf_grad", "wco_grad", "b_grad"};
+    const char* out_names[8] = {"x_grad",   "cs_prev_grad", "h_prev_grad", "w_grad",
+                                "wci_grad", "wcf_grad",     "wco_grad",    "b_grad"};
     for (size_t i = 0; i < output.size() && i < 8; ++i) {
         int64_t sz = output[i].GetTensorDesc().GetShape().GetShapeSize();
         float* data = (float*)output[i].GetData();
         float mx = 0.0f;
         for (int64_t j = 0; j < sz; ++j)
-            if (std::abs(data[j]) > mx) mx = std::abs(data[j]);
+            if (std::abs(data[j]) > mx)
+                mx = std::abs(data[j]);
         printf("  output[%zu] %s: shape_size=%ld max_abs=%f\n", i, out_names[i], sz, mx);
     }
 
