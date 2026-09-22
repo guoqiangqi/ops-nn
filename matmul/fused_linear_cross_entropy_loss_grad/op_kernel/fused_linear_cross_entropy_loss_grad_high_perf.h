@@ -67,6 +67,12 @@ public:
             mm2ProcessingBaseBlockIdx = ctrlBlockIdx;
 
             if (btThisCore) {
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+                // A5: GM 标量读改写路径不可用, update 移入 UB(见 UpdateVecFull), 仅需 mask 位图
+                targetMaskForUpdateGM.SetGlobalBuffer(
+                    (__gm__ TargetMaskType*)target_mask,
+                    tilingData.targetMaskSize); // false就将-1，true就pass。取全长，便于uint8时偏移计算
+#else
                 // softmax update
                 softmaxForUpdateGM.SetGlobalBuffer((__gm__ float*)softmax + tilingData.V * btOffset,
                                                    tilingData.V * btThisCore);
@@ -76,11 +82,14 @@ public:
                 maskedTarget1dForUpdateGM.SetGlobalBuffer((__gm__ MaskedTargetType*)masked_target + btOffset,
                                                           btThisCore); // 列索引
                 pipe.InitBuffer(updateBuf, SIZE_32);
+#endif
             }
 
             // mul & cast
             softmaxGM.SetGlobalBuffer((__gm__ float*)softmax, tilingData.BT * tilingData.V);
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
             maskedTargetFullGM.SetGlobalBuffer((__gm__ MaskedTargetType*)masked_target, tilingData.BT);
+#endif
             gradOutputGM.SetGlobalBuffer((__gm__ float*)grad_output, tilingData.BT);
             pipe.InitBuffer(queBindSoftmax, BUFFER_NUM, tilingData.quebindSoftmaxByteSize);
         } else {
@@ -106,13 +115,25 @@ public:
 
     __aicore__ inline void ProcessVec()
     {
-
-        // update 在 UB 内计算(见 UpdateVecFull): GM 标量读改写路径在 A5 实测不可用。
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+        // A5: update 在 UB 内计算(见 UpdateVecFull), GM 标量读改写路径在 A5 实测不可用。
         SyncAllVecMTE3(); // vec前同步
+#else
+        InitSyncVec();
+
+        // softmax update
+        if (btThisCore) {
+            ProcessUpdate();
+        }
+        SyncAllVecMTE3(); // vec前同步，确保update都已完成
+#endif
 
         // mul & cast & pad
         ProcessVecFull();
 
+#if !defined(__NPU_ARCH__) || __NPU_ARCH__ != 3510
+        CloseSyncVec();
+#endif
         pipe.Destroy();
     }
 
@@ -127,6 +148,22 @@ public:
     }
 
 private:
+#if !defined(__NPU_ARCH__) || __NPU_ARCH__ != 3510
+    __aicore__ inline void InitSyncVec()
+    {
+        evtIDMTE3ToS = GetTPipePtr()->AllocEventID<HardEvent::MTE3_S>();
+        evtIDSToMTE3 = GetTPipePtr()->AllocEventID<HardEvent::S_MTE3>();
+        evtIDVToMTE3 = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
+    }
+
+    __aicore__ inline void CloseSyncVec()
+    {
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_S>(evtIDMTE3ToS);
+        GetTPipePtr()->ReleaseEventID<HardEvent::S_MTE3>(evtIDSToMTE3);
+        GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(evtIDVToMTE3);
+    }
+#endif
+
     __aicore__ inline void InitSyncCube() { evtIDFixToMTE2 = GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>(); }
 
     __aicore__ inline void CloseSyncCube() { GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(evtIDFixToMTE2); }
@@ -161,6 +198,32 @@ private:
         return (cachedByte >> bitOffset) & 0x01;
     }
 
+#if !defined(__NPU_ARCH__) || __NPU_ARCH__ != 3510
+    __aicore__ inline void ProcessUpdate()
+    {
+        auto updateUB = updateBuf.Get<float>();
+        for (uint64_t i = 0; i < btThisCore; i++) {
+            bool targetMask;
+            uint64_t btIdx = i + btOffset;
+            if constexpr (std::is_same_v<DTYPE_TARGET_MASK, uint8_t>) {
+                targetMask = GetBoolFromUint8Tensor(btIdx);
+            } else {
+                targetMask = targetMaskForUpdateGM.GetValue(btIdx);
+            }
+            if (!targetMask) {
+                auto maskedTarget1d = maskedTarget1dForUpdateGM.GetValue(i);
+                auto idx = tilingData.V * i + maskedTarget1d;
+                SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
+                WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
+                updateUB.SetValue(0, softmaxForUpdateGM.GetValue(idx) - 1.0f);
+                SetFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
+                WaitFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
+                DataCopyExtParams copyParams{1, IN_BYTE_SIZE, 0, 0, 0};
+                DataCopyPad(softmaxForUpdateGM[idx], updateUB, copyParams);
+            }
+        }
+    }
+#endif
 
     __aicore__ inline void TogetherWaitingNzGM(uint8_t numNzGM, uint16_t flagId)
     {
@@ -300,18 +363,25 @@ private:
 
         uint32_t epochCnt = tilingData.epochCnt;    // 处理当前singleA所需轮数
         int64_t realM = tilingData.mm1Tiling.baseM; // 当前singleA的行数
-        // mm1 part (循环扩展 wsNum 个 drain 迭代: 消费末尾门控flag;
-        // drain 迭代只做门控等待, 不做搬入/计算/搬出)
+        // mm1 part
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+        // (A5: 循环扩展 wsNum 个 drain 迭代以消费末尾门控flag; drain 迭代只做门控等待,
+        //  不做搬入/计算/搬出)
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm1BaseMCnt + tilingData.wsNum; baseMIdx++) {
+#else
+        for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm1BaseMCnt; baseMIdx++) {
+#endif
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
             if (baseMIdx >= tilingData.wsNum) {
                 // 门控: AIC 已读完 ws[numNzGM](被 block baseMIdx-wsNum 使用),
                 // 等价于确证全体核已完成 block baseMIdx-wsNum 的全部搬入与搬出
                 TogetherWaitingNzGM(numNzGM, mmSingleAReadFlagId);
             }
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
             if (baseMIdx >= tilingData.mm1BaseMCnt) {
                 continue; // drain 迭代: 仅门控等待, 跳过正常工作
             }
+#endif
             if (baseMIdx == tilingData.mm1BaseMCnt - 1) {
                 epochCnt = tilingData.lastEpochCnt;
                 realM = tilingData.mm1TailM;
@@ -387,13 +457,16 @@ private:
     {
         auto softmaxUB = queBindSoftmax.DeQue<TPosition::GM, TPosition::VECIN, float>();
         LocalTensor<HalfType> softmaxHalfUB = softmaxUB.ReinterpretCast<HalfType>();
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
         UpdateVecFull(startRow, rowCnt, softmaxUB);
+#endif
         MulVecFull(startRow, rowCnt, softmaxUB);
         PipeBarrier<PIPE_V>();
         CastVecFull(rowCnt, softmaxUB, softmaxHalfUB);
         queBindSoftmax.EnQue<TPosition::VECOUT, TPosition::GM, HalfType>(softmaxHalfUB);
     }
 
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
     __aicore__ inline void UpdateVecFull(uint32_t startRow, uint32_t rowCnt, LocalTensor<float>& softmaxUB)
     {
         // update: target_mask 为 false 的行, 在 target 列减 1.0(GM标量读改写在A5不可用,移入UB)
@@ -412,6 +485,7 @@ private:
             }
         }
     }
+#endif
 
     __aicore__ inline void MulVecFull(uint32_t startRow, uint32_t rowCnt, LocalTensor<float>& softmaxUB)
     {
@@ -493,17 +567,27 @@ private:
 public:
     TPipe pipe;
     TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_NUM> queBindSoftmax;
+#if !defined(__NPU_ARCH__) || __NPU_ARCH__ != 3510
     TBuf<TPosition::VECCALC> updateBuf;
+    TEventID evtIDMTE3ToS;           // S等搬出
+    TEventID evtIDSToMTE3;           // 搬出等S
+    TEventID evtIDVToMTE3;           // 搬出等计算
+#endif
     TEventID evtIDFixToMTE2;         // 搬入等搬出
     GlobalTensor<HalfType> inputGM;  // [BT, H]
     GlobalTensor<HalfType> weightGM; // [V, H]
     GlobalTensor<float> softmaxGM;   // [BT, V]
+#if !defined(__NPU_ARCH__) || __NPU_ARCH__ != 3510
     GlobalTensor<float> softmaxForUpdateGM;
+#endif
     GlobalTensor<HalfType> softmaxHalfGM;       // [BT, V]
     GlobalTensor<HalfType> A1NZGMs[MAX_WS_NUM]; // [baseM, max(VOut32BAlignedSize, BT)]
     GlobalTensor<TargetMaskType> targetMaskForUpdateGM;
+#if !defined(__NPU_ARCH__) || __NPU_ARCH__ != 3510
     GlobalTensor<MaskedTargetType> maskedTarget1dForUpdateGM;
+#else
     GlobalTensor<MaskedTargetType> maskedTargetFullGM; // 全量视图, 供UB内update按全局行号读取
+#endif
     GlobalTensor<float> gradOutputGM; // [BT]
     GlobalTensor<HalfType> gradInputGM;
     GlobalTensor<HalfType> gradWeightGM;
