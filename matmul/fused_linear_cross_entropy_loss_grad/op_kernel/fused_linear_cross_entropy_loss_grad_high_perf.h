@@ -57,8 +57,6 @@ public:
         auto nzGMSize = tilingData.VOut32BAlignedSize > tilingData.BT_16ALIGNED
                             ? tilingData.VOut32BAlignedSize * tilingData.mm1Tiling.baseM
                             : tilingData.BT_16ALIGNED * tilingData.mm1Tiling.baseM;
-        // in-place 直写终位: bf16 CopyOut 与 f32 CopyIn 同地址直写(撤销实验E9实证可行,
-        // scratch 中转+延迟回拷方案已移除, 详见 CLEANUP_LEDGER 与 commit a99f5d582)
         for (uint32_t i = 0; i < tilingData.wsNum; i++) {
             A1NZGMs[i].SetGlobalBuffer((__gm__ HalfType*)GetUserWorkspace(workspace) + i * nzGMSize, nzGMSize);
             hasA1NZGMTask[i] = false;
@@ -109,8 +107,7 @@ public:
     __aicore__ inline void ProcessVec()
     {
 
-        // FIX(丢update): update 在 UB 内计算——GM 标量读改写与 MTE2 搬入存在
-        // L2 fill 竞争(~43%丢失), 且 GM 路径在 A5 实测不可用(NO_OUTPUT)。
+        // FIX(丢update): update 在 UB 内计算(GM 标量读改写路径在 A5 实测 NO_OUTPUT 不可用)。
         SyncAllVecMTE3(); // vec前同步
 
         // mul & cast & pad
