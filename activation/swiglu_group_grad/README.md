@@ -4,12 +4,12 @@
 
 |产品      | 是否支持 |
 |:----------------------------|:-----------:|
-|<term>Ascend 950PR/Ascend 950DT</term>|      √     |
-|<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>|      ×     |
-|<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>|      ×     |
-|<term>Atlas 200I/500 A2 推理产品</term>|      ×     |
-|<term>Atlas 推理系列产品</term>|      ×     |
-|<term>Atlas 训练系列产品</term>|      ×     |
+|<term>Ascend 950PR&950DT系列产品</term>|      √     |
+|<term>Atlas A3系列产品</term>|      ×     |
+|<term>Atlas A2系列产品</term>|      ×     |
+|<term>Atlas 200I/500 A2推理产品</term>|      ×     |
+|<term>Atlas推理系列产品</term>|      ×     |
+|<term>Atlas训练系列产品</term>|      ×     |
 
 ## 功能说明
 
@@ -26,7 +26,11 @@
 
   $$grad\_weight = \Sigma(grad\_y \cdot y\_origin) \text{ along hidden dim}$$
 
-  其中I为开区间指示函数（边界值时mask=0），m_r为group_index mask，w_t为weight的broadcast。
+  当提供group_index时，仅前trunc行的权重梯度有效，其余行置0：
+
+  $$grad\_weight[t] = grad\_weight[t] \cdot I(t < trunc)$$
+
+  其中I为开区间指示函数（边界值时mask=0），trunc为group_index各分组token数之和，m_r为group_index mask（即I(t < trunc)），w_t为weight的broadcast。
 
   **约束**：weight和y_origin必须同时提供或同时为空；成对提供时计算grad_weight。
 

@@ -28,7 +28,8 @@ namespace Conv {
 namespace Conv2dToConv2dV2Fusion {
 const std::string FUSION_NAME = "Conv2dToConv2dV2FusionPass";
 
-const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}};
+const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
+                                                         {"Ascend350", NpuArch::DAV_3510}};
 
 const ge::AscendString FIXED_SHIFT_VALUE = "fixed_shift_value";
 constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT_A16W16 = 42;

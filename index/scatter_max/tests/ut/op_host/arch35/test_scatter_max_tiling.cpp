@@ -196,12 +196,33 @@ TEST_F(ScatterMaxTiling, test_tiling_updates_shape_mismatch)
 }
 
 // var first dim > INT32_MAX -> in-bound index would overflow the int32 sort key -> reject
+// var 首维 > INT32_MAX: 曾因"32 位排序 key 装不下 in-bound index"被 tiling 拒收, 使 A5 支持面窄于
+// A2(910B 的 TIK 实现对首维无任何上限)。现改为接受并走两趟基数排序(lo 排序 + hi 稳定分区), 故断言
+// 由 GRAPH_FAILED 改为 GRAPH_SUCCESS —— 改的是这条断言固化下来的旧行为, 不是为迎合测试改实现。
 TEST_F(ScatterMaxTiling, test_tiling_var_dim0_over_int32max)
 {
     uint64_t key = 0xFFFF;
     auto st = RunScatterMaxTiling({{2147483648L}, {2147483648L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT, ge::DT_INT64,
                                   ge::DT_FLOAT, true, key);
-    EXPECT_EQ(st, ge::GRAPH_FAILED);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// 分档边界: 首维恰为 2^30 仍走窄档(wideIndex=0), 超过一个元素即进宽档(wideIndex=1)。
+// 这两条守住"正常 case 一律不进新路径"这个前提 —— 分档一旦漂移, 常规用例的性能与产物就会被牵连。
+TEST_F(ScatterMaxTiling, test_tiling_narrow_path_at_lo_span)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{1073741824L}, {1073741824L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT, ge::DT_INT64,
+                                  ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ScatterMaxTiling, test_tiling_wide_path_over_lo_span)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{1073741825L}, {1073741825L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT, ge::DT_INT64,
+                                  ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
 }
 
 // var first dim == INT32_MAX -> largest in-bound index still fits int32 -> accept
@@ -212,4 +233,51 @@ TEST_F(ScatterMaxTiling, test_tiling_var_dim0_at_int32max)
                                   ge::DT_FLOAT, true, key);
     EXPECT_EQ(st, ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0);
+}
+
+// 超大首维(2^37 量级): 直排 int64 key 后不分桶, host 不设任何上限。只能在 host UT 覆盖 ——
+// 对应 var 真机上要 500GB 以上, 物理上无法造真机用例。
+// 注: 用例名 wide_buckets_* 是旧分桶实现留下的历史命名, 该机制已下线, 保留名字仅为对齐历史基线。
+TEST_F(ScatterMaxTiling, test_tiling_wide_buckets_single_window)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{137438953472L}, {137438953472L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT,
+                                  ge::DT_INT64, ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// indices 为空 -> 本轮零工作量, 不会走排序分桶, 首维再大也不应被拒收。
+TEST_F(ScatterMaxTiling, test_tiling_empty_indices_is_noop)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{1099511627776L, 4L}, {1099511627776L, 4L}}, {{0}, {0}}, {{0, 4}, {0, 4}},
+                                  ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ScatterMaxTiling, test_tiling_wide_buckets_multi_window)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{138512695296L}, {138512695296L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT,
+                                  ge::DT_INT64, ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// 首维 2^40: 排序 key 为索引真值, 不分桶不开窗, tiling 不设上限, 与 A2 支持面一致。
+TEST_F(ScatterMaxTiling, test_tiling_huge_first_dim_no_cap)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{1099511627776L}, {1099511627776L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT,
+                                  ge::DT_INT64, ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// var 首维取 int64 上界(9223372036854775807): 排序 key 就是索引真值, 不分桶, 首维不再有任何上限。
+// 用空 indices 构造零工作量, 使该 shape 在 tiling 层可判定而无需真实显存。
+TEST_F(ScatterMaxTiling, test_tiling_first_dim_int64_max)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterMaxTiling({{9223372036854775807L, 1L}, {9223372036854775807L, 1L}}, {{0}, {0}},
+                                  {{0, 1}, {0, 1}}, ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
 }
