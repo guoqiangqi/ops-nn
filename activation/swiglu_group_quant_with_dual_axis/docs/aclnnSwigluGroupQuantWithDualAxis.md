@@ -30,19 +30,19 @@
 
 ### 接口功能
 
-融合 Clipped-SwiGLU、可选逐行 weight 乘法以及**两个方向**的 MX FP8 量化，一次调用输出五路结果：
+融合Clipped-SwiGLU、可选逐行weight乘法以及**两个方向**的MX FP8量化，一次调用输出五路结果：
 
-- `y1Out`、`mxScale1Out`：沿最后一维（-1 轴）量化，每个 token 行内每 32 个元素共享一个尺度。
-- `y2Out`、`mxScale2Out`：沿行方向（-2 轴）量化；提供 `groupIndexOptional` 时按分组边界、
-  组内每 32 行且每列共享一个尺度；不提供时按全体行成块。
-- `yOriginOut`：可选的乘 weight 前激活结果。
+- `y1Out`、`mxScale1Out`：沿最后一维（-1轴）量化，每个token行内每32个元素共享一个尺度。
+- `y2Out`、`mxScale2Out`：沿行方向（-2轴）量化；提供`groupIndexOptional`时按分组边界、
+  组内每32行且每列共享一个尺度；不提供时按全体行成块。
+- `yOriginOut`：可选的乘weight前激活结果。
 
-`groupIndexOptional` 使用 **cumsum（累积组端索引）** 语义；`weightOptional` 仅允许在 group 场景使用。
-第一路的量化数值与单轴算子 `aclnnSwigluGroupQuant`（`quantMode=5`）逐字节一致。
+`groupIndexOptional`使用**cumsum（累积组端索引）**语义；`weightOptional`仅允许在group场景使用。
+第一路的量化数值与单轴算子`aclnnSwigluGroupQuant`（`quantMode=5`）逐字节一致。
 
 ### 计算公式
 
-Clipped-SwiGLU 激活可统一写为：
+Clipped-SwiGLU激活可统一写为：
 
 $$
 A' =
@@ -61,30 +61,30 @@ $$
 F = A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)
 $$
 
-其中 $A = x[:, :H]$、$B = x[:, H:]$、$H = D/2$，$L$ 为 `clampLimit`，$\alpha$ 为 `alpha`，$\beta$ 为 `bias`；$L=-1$ 表示关闭 Clamp。
+其中 $A = x[:, :H]$、$B = x[:, H:]$、$H = D/2$，$L$ 为`clampLimit`，$\alpha$ 为`alpha`，$\beta$ 为`bias`；$L=-1$ 表示关闭Clamp。
 
 <details>
-<summary><strong>阶段一：Clipped-SwiGLU 激活</strong></summary>
+<summary><strong>阶段一：Clipped-SwiGLU激活</strong></summary>
 
-1. **切分**（仅沿末维 -1 轴前后切分）：$A = x[:,\ :H]$，$B = x[:,\ H:]$
-2. **Clamp**（在 SiLU 之前，`clampLimit > 0` 时生效）：
+1. **切分**（仅沿末维 -1轴前后切分）：$A = x[:,\ :H]$，$B = x[:,\ H:]$
+2. **Clamp**（在SiLU之前，`clampLimit > 0`时生效）：
    $A' = \min(A, L)$，即仅对门控分支做上界截断；$B' = \min(\max(B, -L), L)$，即对线性分支做对称截断。
-   `clampLimit = -1.0` 时 $A'=A$、$B'=B$。
-3. **变体 SwiGLU**：$F = A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$。
-   当 `alpha=1.0`、`bias=0.0` 且 `clampLimit=-1.0` 时退化为标准 SwiGLU。
-4. **逐 token 加权**（`weightOptional` 非空时）：$u = R_T(R_T(F) \cdot w[t])$；
-   `weight` 缺省时 $u = R_T(F)$。$R_T(\cdot)$ 表示舍入到输入 dtype，$u$ 即量化输入。
+   `clampLimit = -1.0`时 $A'=A$、$B'=B$。
+3. **变体SwiGLU**：$F = A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$。
+   当`alpha=1.0`、`bias=0.0`且`clampLimit=-1.0`时退化为标准SwiGLU。
+4. **逐token加权**（`weightOptional`非空时）：$u = R_T(R_T(F) \cdot w[t])$；
+   `weight`缺省时 $u = R_T(F)$。$R_T(\cdot)$ 表示舍入到输入dtype，$u$ 即量化输入。
 
 </details>
 
 <details>
-<summary><strong>阶段二：两路 MX FP8 量化（CuBALS，块大小 32）</strong></summary>
+<summary><strong>阶段二：两路MX FP8量化（CuBALS，块大小32）</strong></summary>
 
-两路均采用 CuBALS（`scaleAlg=1`）尺度算法，块大小固定为 32。块内绝对值最大值
-$amax$ 映射到目标类型可表示范围 $s^{raw} = amax / Amax(DType)$（E4M3FN 为 448，E5M2 为 57344）。
+两路均采用CuBALS（`scaleAlg=1`）尺度算法，块大小固定为32。块内绝对值最大值
+$amax$ 映射到目标类型可表示范围 $s^{raw} = amax / Amax(DType)$（E4M3FN为448，E5M2为57344）。
 
-对于有限非零的 $s^{raw}$，将其按 FP32 位模式解释。记 $E_b$ 为 FP32 的 **8 bit 偏置指数域**，
-$m \in [0,1)$ 为尾数域对应的小数部分，则 CuBALS 的指数取整规则为：
+对于有限非零的 $s^{raw}$，将其按FP32位模式解释。记 $E_b$ 为FP32的**8 bit偏置指数域**，
+$m \in [0,1)$ 为尾数域对应的小数部分，则CuBALS的指数取整规则为：
 
 $$
 E_b^{*} =
@@ -95,18 +95,18 @@ E_b, & \text{否则}
 \end{cases}
 $$
 
-E8M0 直接保存该偏置指数编码：
+E8M0直接保存该偏置指数编码：
 
 $$
 mxScale = E_b^{*}, \qquad s = 2^{E_b^{*}-127}
 $$
 
-块内数据 $d = Q8(u / s)$，FP32→FP8 采用 **RINT（就近舍入）**；全零块 `mxScale = 0`。
-未使用的 scale padding/预留位置不属于有效结果，调用方不应依赖其值。
+块内数据 $d = Q8(u / s)$，FP32→FP8采用**RINT（就近舍入）**；全零块`mxScale = 0`。
+未使用的scale padding/预留位置不属于有效结果，调用方不应依赖其值。
 
-- **第一路（-1 轴）**：`[T, H]` 内每行独立、行内每 32 元素成块。
-- **第二路（-2 轴）**：group 场景按 `groupIndexOptional` 累积组端索引分组，组内每 32 行成块、
-  每列独立尺度、块不跨组；组末不足 32 行时仅在尺度计算的临时块内按 0 补齐。non-group 场景按全体行成块。
+- **第一路（-1轴）**：`[T, H]`内每行独立、行内每32元素成块。
+- **第二路（-2轴）**：group场景按`groupIndexOptional`累积组端索引分组，组内每32行成块、
+  每列独立尺度、块不跨组；组末不足32行时仅在尺度计算的临时块内按0补齐。non-group场景按全体行成块。
 
 </details>
 
@@ -172,7 +172,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>SwiGLU输入。</td>
-      <td><ul><li>shape为[T, D]（D = 2H）。</li><li>D 须为偶数、<b>64 元素对齐</b>且 H ≥ 32（即 D ≥ 64）。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>shape为[T, D]（D = 2H）。</li><li>D须为偶数、<b>64元素对齐</b>且H ≥ 32（即D ≥ 64）。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -181,8 +181,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>weightOptional（aclTensor*）</td>
       <td>输入（可选）</td>
-      <td>逐 token 权重，用于 Clipped-SwiGLU 输出的加权计算。</td>
-      <td><ul><li>可选参数，不支持空Tensor。</li><li><b>仅当提供 groupIndexOptional 时允许</b>，non-group 场景传非空将被拒绝。</li><li>元素个数需等于合轴行数 T。</li></ul></td>
+      <td>逐token权重，用于Clipped-SwiGLU输出的加权计算。</td>
+      <td><ul><li>可选参数，不支持空Tensor。</li><li><b>仅当提供groupIndexOptional时允许</b>，non-group场景传非空将被拒绝。</li><li>元素个数需等于合轴行数T。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
@@ -191,8 +191,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入（可选）</td>
-      <td><b>累积组端索引（cumsum 语义，元素值本身即组端行索引）</b>，仅用于第二路分组量化。</td>
-      <td><ul><li>可选参数，不支持空Tensor。</li><li>NULL 缺省 = 退化为 non-group，第二路按全体行成块。</li><li>不为空时须 INT64、1 维 [G]，元素 ≥ 0 且<b>非递减</b>、末元素等于 T。</li><li>相邻元素相等表示空组，不产块。</li><li><b>不承担输出截断</b>：激活与第一路始终处理全部 T 行。</li><li>元素值在设备侧校验，详见“约束说明”。</li></ul></td>
+      <td><b>累积组端索引（cumsum语义，元素值本身即组端行索引）</b>，仅用于第二路分组量化。</td>
+      <td><ul><li>可选参数，不支持空Tensor。</li><li>NULL缺省 = 退化为non-group，第二路按全体行成块。</li><li>不为空时须INT64、1维 [G]，元素 ≥ 0且<b>非递减</b>、末元素等于T。</li><li>相邻元素相等表示空组，不产块。</li><li><b>不承担输出截断</b>：激活与第一路始终处理全部T行。</li><li>元素值在设备侧校验，详见“约束说明”。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -212,7 +212,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>quantMode（int64_t）</td>
       <td>输入</td>
       <td>量化模式。</td>
-      <td><ul><li><b>仅支持 1</b>（双轴 MX FP8）。</li></ul></td>
+      <td><ul><li><b>仅支持1</b>（双轴MX FP8）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -221,8 +221,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>clampLimit（double）</td>
       <td>输入</td>
-      <td>Clipped-SwiGLU 的 clamp 门限（公式中的 L）。</td>
-      <td><ul><li>默认 -1.0 表示不启用 clamp。</li><li>启用时必须为有限正数。</li></ul></td>
+      <td>Clipped-SwiGLU的clamp门限（公式中的L）。</td>
+      <td><ul><li>默认 -1.0表示不启用clamp。</li><li>启用时必须为有限正数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -231,8 +231,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>outputOrigin（bool）</td>
       <td>输入</td>
-      <td>是否额外输出乘 weight 前的激活 y_origin。</td>
-      <td><ul><li>true 时 yOriginOut 为 [T, H] 的量化前激活（供训练反向缓存中间结果）。</li><li>false 时 yOriginOut 为 [0] 占位，内容无效。</li></ul></td>
+      <td>是否额外输出乘weight前的激活y_origin。</td>
+      <td><ul><li>true时yOriginOut为 [T, H] 的量化前激活（供训练反向缓存中间结果）。</li><li>false时yOriginOut为 [0] 占位，内容无效。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -241,8 +241,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>alpha（double）</td>
       <td>输入</td>
-      <td>变体 SwiGLU 的 silu 缩放系数。</td>
-      <td><ul><li>默认 1.0，此时激活项为 A'·sigmoid(A')。</li><li>必须为有限正数。</li></ul></td>
+      <td>变体SwiGLU的silu缩放系数。</td>
+      <td><ul><li>默认1.0，此时激活项为A'·sigmoid(A')。</li><li>必须为有限正数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -251,8 +251,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>bias（double）</td>
       <td>输入</td>
-      <td>变体 SwiGLU 的线性分支偏置。</td>
-      <td><ul><li>默认 0.0（无偏移）。</li><li>必须为有限数。</li></ul></td>
+      <td>变体SwiGLU的线性分支偏置。</td>
+      <td><ul><li>默认0.0（无偏移）。</li><li>必须为有限数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -261,8 +261,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
-      <td>第一路（-1 轴）量化输出。</td>
-      <td><ul><li>shape为[T, H]。</li><li>数据类型需与 dstType 一致。</li></ul></td>
+      <td>第一路（-1轴）量化输出。</td>
+      <td><ul><li>shape为[T, H]。</li><li>数据类型需与dstType一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2</td>
@@ -272,7 +272,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>mxScale1Out（aclTensor*）</td>
       <td>输出</td>
       <td>第一路量化尺度。</td>
-      <td><ul><li>shape为[T, ceil(ceil(H/32)/2), 2]。</li><li>最后一维最多存放相邻的 2 个 32-element block scale；未使用的 padding 位置无有效值保证，调用方不应依赖其内容。</li></ul></td>
+      <td><ul><li>shape为[T, ceil(ceil(H/32)/2), 2]。</li><li>最后一维最多存放相邻的2个32-element block scale；未使用的padding位置无有效值保证，调用方不应依赖其内容。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -281,8 +281,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
-      <td>第二路（-2 轴）量化输出。</td>
-      <td><ul><li>shape为[T, H]。</li><li>数据类型需与 dstType 一致。</li></ul></td>
+      <td>第二路（-2轴）量化输出。</td>
+      <td><ul><li>shape为[T, H]。</li><li>数据类型需与dstType一致。</li></ul></td>
       <td>FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>2</td>
@@ -292,7 +292,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>mxScale2Out（aclTensor*）</td>
       <td>输出</td>
       <td>第二路量化尺度。</td>
-      <td><ul><li>shape为 [floor(T/64) + G, H, 2]（group）或 [ceil(T/64), H, 2]（non-group），G 为 groupIndexOptional 的元素个数。</li><li>最后一维 slot0/slot1 最多对应两个相邻的 32-row block scale；group 场景可能包含为分组边界保留的物理位置，未使用的预留槽位无有效值保证，调用方不应依赖其内容。</li></ul></td>
+      <td><ul><li>shape为 [floor(T/64) + G, H, 2]（group）或 [ceil(T/64), H, 2]（non-group），G为groupIndexOptional的元素个数。</li><li>最后一维slot0/slot1最多对应两个相邻的32-row block scale；group场景可能包含为分组边界保留的物理位置，未使用的预留槽位无有效值保证，调用方不应依赖其内容。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -301,8 +301,8 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>yOriginOut（aclTensor*）</td>
       <td>输出</td>
-      <td>乘 weight 前的激活结果（含 clamp/alpha/bias 效果）。</td>
-      <td><ul><li>outputOrigin 为 true 时 shape 为 [T, H]，数据类型与 x 一致；false 时为 [0] 占位。</li><li>不支持空指针。</li></ul></td>
+      <td>乘weight前的激活结果（含clamp/alpha/bias效果）。</td>
+      <td><ul><li>outputOrigin为true时shape为 [T, H]，数据类型与x一致；false时为 [0] 占位。</li><li>不支持空指针。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2（outputOrigin=true）/ 1（outputOrigin=false）</td>
@@ -352,7 +352,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、y1Out、mxScale1Out、y2Out、mxScale2Out、yOriginOut、workspaceSize 或 executor 存在空指针。</td>
+      <td>x、y1Out、mxScale1Out、y2Out、mxScale2Out、yOriginOut、workspaceSize或executor存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -360,21 +360,21 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>输入或输出的数据类型不在支持范围内。</td>
     </tr>
     <tr>
-      <td>输入或输出的 shape 不满足约束（例如 x 非二维、D 未按 64 对齐）。</td>
+      <td>输入或输出的shape不满足约束（例如x非二维、D未按64对齐）。</td>
     </tr>
     <tr>
-      <td>dstType 或 quantMode 不符合支持的值。</td>
+      <td>dstType或quantMode不符合支持的值。</td>
     </tr>
     <tr>
-      <td>clampLimit、alpha 或 bias 取值非法（非有限、alpha 非正等）。</td>
+      <td>clampLimit、alpha或bias取值非法（非有限、alpha非正等）。</td>
     </tr>
     <tr>
-      <td>weightOptional 与 groupIndexOptional 的组合不合法（non-group 传 weight）。</td>
+      <td>weightOptional与groupIndexOptional的组合不合法（non-group传weight）。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
-      <td>tiling 阶段失败，例如 weight 元素数与 T 不匹配、groupIndexOptional 维数或元素个数非法。</td>
+      <td>tiling阶段失败，例如weight元素数与T不匹配、groupIndexOptional维数或元素个数非法。</td>
     </tr>
   </tbody></table>
 
@@ -422,16 +422,16 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
 
 ## 约束说明
 
-- `x` 仅支持二维 `[T, 2H]`、FLOAT16 或 BFLOAT16，非空，`2H >= 64` 且能被 64 整除。
-- `quantMode` 仅支持 `1`；`dstType` 仅支持 FLOAT8_E4M3FN（默认）与 FLOAT8_E5M2。
-- `weightOptional` 仅在提供 `groupIndexOptional` 时允许，元素数必须等于 `T`；non-group 场景传 `weight` 将被拒绝。
-- `groupIndexOptional` 的元素值在**设备执行时**校验：非法值（负值、递减、越界、末元素不等于 `T`）
+- `x`仅支持二维`[T, 2H]`、FLOAT16或BFLOAT16，非空，`2H >= 64`且能被64整除。
+- `quantMode`仅支持`1`；`dstType`仅支持FLOAT8_E4M3FN（默认）与FLOAT8_E5M2。
+- `weightOptional`仅在提供`groupIndexOptional`时允许，元素数必须等于`T`；non-group场景传`weight`将被拒绝。
+- `groupIndexOptional`的元素值在**设备执行时**校验：非法值（负值、递减、越界、末元素不等于`T`）
   触发设备执行异常；异步调用可能在后续流同步时才报告失败，失败后所有输出均不可使用。
-  `GetWorkspaceSize` 阶段只校验元数据（dtype、维数、元素个数非零），不保证元素值合法。
-- `outputOrigin` 为 true/false 均支持：true 时 `yOriginOut` 为 `[T, H]`，false 时为 `[0]` 占位。
-- 第一路的量化数值与单轴算子 `aclnnSwigluGroupQuant`（`quantMode=5`）逐字节一致。
+  `GetWorkspaceSize`阶段只校验元数据（dtype、维数、元素个数非零），不保证元素值合法。
+- `outputOrigin`为true/false均支持：true时`yOriginOut`为`[T, H]`，false时为`[0]`占位。
+- 第一路的量化数值与单轴算子`aclnnSwigluGroupQuant`（`quantMode=5`）逐字节一致。
 - 默认支持确定性计算；仅支持前向。
-- `x`、`weightOptional`、`groupIndexOptional` 均支持非连续 Tensor。
+- `x`、`weightOptional`、`groupIndexOptional`均支持非连续Tensor。
 
 ## 调用示例
 
