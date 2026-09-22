@@ -1765,27 +1765,9 @@ void Conv3DDXV2InnerProductTiling::CloseL0PingPong(L0TilingParams& l0Params)
 void Conv3DDXV2InnerProductTiling::InitLocalWBaseMNK(L0TilingParams& l0Params)
 {
     // 局部 A1 窗口解除了整行 W 的 L1 限制，M 块取满足 L0A/L0C 的最大值。
-    // depthwise 保持 N 为单个 C0，完整 Kw 维度由 stepKa/stepKb 承载；分组
-    // 1D shape 加宽 N 以减少每轮 W 扫描的 A1 窗口加载次数（orderN 下 B1
-    // 常驻，A1 重载次数随 n 块数缩放）。多块加宽已验证与整行提供者数值
-    // 等价：历史上的精度失败实为 L0C 溢出（由下方钳制修复）叠加
-    // bf16-vs-fp32-golden 容差假阳性（基线路径同样失败）。
-    uint64_t widenedBaseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
-    // 调试旋钮（本地实验用，不随产品发布）：强制 localW 的 baseN，
-    // 用于暴露多块 N 布局做 kernel 侧调试。
-    const char* simBaseN = std::getenv("OPSNN_SIM_LW_BASEN");
-    if (simBaseN != nullptr) {
-        const int32_t forced = std::atoi(simBaseN);
-        if (forced > 0) {
-            widenedBaseN = std::min(widenedBaseN, static_cast<uint64_t>(forced));
-        }
-    }
+    const uint64_t widenedBaseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
     l0Params.baseM = MAX_BASE_MN;
     l0Params.baseN = static_cast<uint32_t>(std::min(widenedBaseN, static_cast<uint64_t>(LOCAL_W_BASE_N_CAP)));
-    // AdjustBaseMNCommon 只在 small-N/small-M 收缩蹦床路径上重导 L0C 预算，
-    // 两项均为初始值时该路径不会触发，加宽的 N 块会静默溢出 L0C
-    // （baseM*baseN*FP32，表现为精度失败）。此处直接施加 L0C 预算钳制，
-    // 按 n0 对齐，并假定 UpdateL0CBufferMode 可关闭 L0C pingpong。
     uint32_t l0cMaxNum = platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT);
     uint32_t maxL0CBaseM = std::max(l0cMaxNum / l0Params.baseN / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
     l0Params.baseM = std::min(l0Params.baseM, maxL0CBaseM);

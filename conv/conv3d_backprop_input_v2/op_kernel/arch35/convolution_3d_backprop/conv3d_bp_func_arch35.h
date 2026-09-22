@@ -160,7 +160,6 @@ __aicore__ inline void InitFullLoadFlag(Intf* self)
         return;
     }
     if (UseLocalWWindow<Intf>(self)) {
-        // 窗口化 A1 载荷在此同样短路，两个 full-load 标志保持关闭。
         self->ctx.isB1FullLoadFlag_ = false;
         self->ctx.isA1FullLoadFlag_ = false;
         return;
@@ -614,8 +613,6 @@ static __aicore__ inline void UpdateLocalWLoadInfo(Intf* self, uint64_t globalMS
     int64_t lastWo = (clippedEnd + strideW - 1) / strideW;
     firstWo = firstWo < wo ? firstWo : wo - 1;
     lastWo = lastWo <= wo ? lastWo : wo;
-    // 提供者门槛要求有效 Kw >= strideW，因此每个非空 M 块至少与一个
-    // 真实展开 W 点相交。
     lastWo = lastWo > firstWo ? lastWo : firstWo + 1;
 
     const int64_t realWo = lastWo - firstWo;
@@ -876,8 +873,6 @@ struct Init {
 #endif
         // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
         self->ctx.tiling_ = &(tiling);
-        // 通用 GM-to-L1 key 载荷的 localW 运行时门控位：enableLocalW
-        // 由 host tiling 写入。
         self->ctx.isLocalW_ = self->ctx.tiling_->enableLocalW == 1;
         self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {
