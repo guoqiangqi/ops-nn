@@ -1,0 +1,19 @@
+{
+  "soc_version": "MC62CM12AA",
+  "server_b": {
+    "host": "7.207.180.95",
+    "user": "root",
+    "port": 22,
+    "directory": "/root/afc_v47_5102",
+    "password": "",
+    "password_env": "AFC_REMOTE_PASSWORD",
+    "device": 0
+  },
+  "case": {
+    "k": 4096,
+    "m": 256,
+    "planes": 2,
+    "activation_bits": 8,
+    "seed": 0
+  }
+}
