@@ -344,22 +344,3 @@ $$
 |aclnn调用|[test_aclnn_swiglu_group_quant_with_dual_axis](./examples/test_aclnn_swiglu_group_quant_with_dual_axis.cpp)|通过[aclnnSwigluGroupQuantWithDualAxis](./docs/aclnnSwigluGroupQuantWithDualAxis.md)接口调用SwigluGroupQuantWithDualAxis算子。|
 |Torch调用|-|通过[Torch API 文档](./docs/torchapi_swiglu_group_quant_with_dual_axis.md)中的`cann_ops_nn.swiglu_group_quant_with_dual_axis`接口调用SwigluGroupQuantWithDualAxis算子。|
 |图模式调用|-|通过[算子IR](./op_graph/swiglu_group_quant_with_dual_axis_proto.h)构图方式调用SwigluGroupQuantWithDualAxis算子。|
-
-```python
-import torch
-import torch_npu
-import cann_ops_nn
-
-x = torch.randn((128, 768), dtype=torch.bfloat16, device="npu")
-group_index = torch.tensor([32, 64, 96, 128], dtype=torch.int64, device="npu")
-
-y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
-    x,
-    group_index=group_index,
-    dst_type=292,          # float8_e4m3fn
-    clamp_limit=7.0,
-    output_origin=True,
-    alpha=1.702,
-    bias=1.0,
-)
-```
