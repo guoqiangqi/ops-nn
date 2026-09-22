@@ -89,7 +89,7 @@ static void CheckFormat(const aclTensor* self, const aclTensor* index, const acl
     ge::Format outStorageFormat = out->GetStorageFormat();
     if (selfStorageFormat == ge::Format::FORMAT_FRACTAL_NZ || indexStorageFormat == ge::Format::FORMAT_FRACTAL_NZ ||
         outStorageFormat == ge::Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("aclnnGatherV2 doesn't support format NZ.");
+        OP_LOGW("aclnnGatherV2 doesn't support format NZ.蓝区开发");
     }
 }
 
