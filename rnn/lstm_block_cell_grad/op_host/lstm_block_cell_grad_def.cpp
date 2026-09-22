@@ -36,7 +36,7 @@ namespace ops {
  */
 class LSTMBlockCellGrad : public OpDef {
 public:
-    explicit LSTMBlockCellGrad(const char *name) : OpDef(name)
+    explicit LSTMBlockCellGrad(const char* name) : OpDef(name)
     {
         // --- Input declarations: 16 inputs, all REQUIRED ---
         this->Input("x")
@@ -154,12 +154,13 @@ public:
 
         // --- AICore configuration ---
         OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)    // single static-shape kernel, TilingData-driven
-            .DynamicFormatFlag(false)                   // fixed ND, no dynamic format conversion
-            .DynamicRankSupportFlag(false)              // rank fixed (12 rank-2 + 4 rank-1 inputs)
-            .DynamicShapeSupportFlag(true)              // batch dim variable (incl. B==0 empty tensors)
-            .NeedCheckSupportFlag(false)                // GEIR execution framework self-checks dtype/format/arch
-            .PrecisionReduceFlag(false)                 // output dtype contract bound to input dtype, no auto reduce
+        aiCoreConfig
+            .DynamicCompileStaticFlag(true) // single static-shape kernel, TilingData-driven
+            .DynamicFormatFlag(false)       // fixed ND, no dynamic format conversion
+            .DynamicRankSupportFlag(false)  // rank fixed (12 rank-2 + 4 rank-1 inputs)
+            .DynamicShapeSupportFlag(true)  // batch dim variable (incl. B==0 empty tensors)
+            .NeedCheckSupportFlag(false)    // GEIR execution framework self-checks dtype/format/arch
+            .PrecisionReduceFlag(false)     // output dtype contract bound to input dtype, no auto reduce
             // kernel entry file (matches CMakeLists KERNEL_SRC arch35/lstm_block_cell_grad.cpp)
             .ExtendCfgInfo("opFile.value", "lstm_block_cell_grad")
             // opInterface binds the kernel ENTRY FUNCTION name: the default

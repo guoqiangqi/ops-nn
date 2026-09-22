@@ -39,9 +39,8 @@ namespace {
 // OpDef input order — index-aligned names for error messages.
 constexpr int NUM_INPUTS = 16;
 constexpr int NUM_OUTPUTS = 5;
-const char *const INPUT_NAMES[NUM_INPUTS] = {
-    "x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco", "b",
-    "i", "cs", "f", "o", "ci", "co", "cs_grad", "h_grad"};
+const char* const INPUT_NAMES[NUM_INPUTS] = {"x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco",     "b",
+                                             "i", "cs",      "f",      "o", "ci",  "co",  "cs_grad", "h_grad"};
 
 } // namespace
 
@@ -57,16 +56,16 @@ const char *const INPUT_NAMES[NUM_INPUTS] = {
  *   ge::GRAPH_FAILED + ERROR log (dtype_not_supported) for an unsupported
  *   x.dtype or a mixed-dtype input set.
  */
-static ge::graphStatus InferDataTypeForLSTMBlockCellGrad(gert::InferDataTypeContext *context)
+static ge::graphStatus InferDataTypeForLSTMBlockCellGrad(gert::InferDataTypeContext* context)
 {
     const ge::DataType xDataType = context->GetInputDataType(0);
 
     // ---- x.dtype must be in the OpDef-registered set {float32, float16} --
     if (xDataType != ge::DT_FLOAT && xDataType != ge::DT_FLOAT16) {
         std::fprintf(stderr,
-            "[ERROR][LSTMBlockCellGrad][InferDataType] dtype_not_supported: x.dtype = %d "
-            "(input 'x', index 0); supported dtypes are {float32, float16}\n",
-            static_cast<int>(xDataType));
+                     "[ERROR][LSTMBlockCellGrad][InferDataType] dtype_not_supported: x.dtype = %d "
+                     "(input 'x', index 0); supported dtypes are {float32, float16}\n",
+                     static_cast<int>(xDataType));
         return ge::GRAPH_FAILED;
     }
 
@@ -75,10 +74,10 @@ static ge::graphStatus InferDataTypeForLSTMBlockCellGrad(gert::InferDataTypeCont
         const ge::DataType other = context->GetInputDataType(idx);
         if (other != xDataType) {
             std::fprintf(stderr,
-                "[ERROR][LSTMBlockCellGrad][InferDataType] dtype_not_supported: mixed input dtype — "
-                "x.dtype = %d but '%s' (index %d).dtype = %d; all 16 inputs must share x.dtype "
-                "(type_attr T)\n",
-                static_cast<int>(xDataType), INPUT_NAMES[idx], idx, static_cast<int>(other));
+                         "[ERROR][LSTMBlockCellGrad][InferDataType] dtype_not_supported: mixed input dtype — "
+                         "x.dtype = %d but '%s' (index %d).dtype = %d; all 16 inputs must share x.dtype "
+                         "(type_attr T)\n",
+                         static_cast<int>(xDataType), INPUT_NAMES[idx], idx, static_cast<int>(other));
             return ge::GRAPH_FAILED;
         }
     }

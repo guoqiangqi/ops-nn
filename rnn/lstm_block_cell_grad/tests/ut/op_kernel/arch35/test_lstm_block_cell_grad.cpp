@@ -27,7 +27,7 @@ using namespace std;
 namespace {
 // 复刻 host 侧切分数学（TilingFuncLSTMBlockCellGrad），按用例参数填充 13 字段 TilingData。
 // B==0 或 C==0 时走 HandleEmptyTensor 退化填值。
-void FillTilingData(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, LSTMBlockCellGradTilingData *td)
+void FillTilingData(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, LSTMBlockCellGradTilingData* td)
 {
     td->batchSize = B;
     td->cellSize = C;
@@ -46,7 +46,7 @@ void FillTilingData(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, LSTMB
         return;
     }
     const int64_t sizeofT = fp16 ? 2 : 4;
-    const int64_t alignUnit = 256 / sizeofT;               // FP32=64 / FP16=128
+    const int64_t alignUnit = 256 / sizeofT; // FP32=64 / FP16=128
     const int64_t perElem = 14 * sizeofT + 5 * sizeof(float);
     const int64_t vecOv = 3 * sizeofT + 3 * sizeof(float);
     const int64_t ub = 253952;
@@ -95,34 +95,34 @@ void LstmBlockCellGradKernelCase(GM_ADDR cs_prev, GM_ADDR wci, GM_ADDR wcf, GM_A
                                  GM_ADDR cs_prev_grad, GM_ADDR dicfo, GM_ADDR wci_grad, GM_ADDR wcf_grad,
                                  GM_ADDR wco_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
-    const LSTMBlockCellGradTilingData *td = reinterpret_cast<const LSTMBlockCellGradTilingData *>(tiling);
+    const LSTMBlockCellGradTilingData* td = reinterpret_cast<const LSTMBlockCellGradTilingData*>(tiling);
     NsLSTMBlockCellGrad::LSTMBlockCellGradKernel<T, PEEP> op;
     AscendC::TPipe pipe;
-    op.Init(cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad,
-            cs_prev_grad, dicfo, wci_grad, wcf_grad, wco_grad, workspace, td, &pipe);
+    op.Init(cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad, cs_prev_grad, dicfo, wci_grad, wcf_grad,
+            wco_grad, workspace, td, &pipe);
     op.Process();
 }
 
 // wrapper 参数序的 GM 缓冲束：12 输入 + 5 输出 + workspace + tiling
 struct KernelBuffers {
-    uint8_t *in[12];      // cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad
-    uint8_t *out[5];      // cs_prev_grad, dicfo, wci_grad, wcf_grad, wco_grad
-    uint8_t *workspace;
-    uint8_t *tiling;
+    uint8_t* in[12]; // cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad
+    uint8_t* out[5]; // cs_prev_grad, dicfo, wci_grad, wcf_grad, wco_grad
+    uint8_t* workspace;
+    uint8_t* tiling;
 };
 
 // 确定性输入填充：FP32 值域 [-2, 2]；FP16 以 0.5/-0.5/1.0 位模式（有界 → 输出必有限）
-void FillInput(uint8_t *buf, size_t elemNum, bool fp16, uint32_t seed)
+void FillInput(uint8_t* buf, size_t elemNum, bool fp16, uint32_t seed)
 {
     if (fp16) {
-        uint16_t *p = reinterpret_cast<uint16_t *>(buf);
-        const uint16_t patterns[3] = {0x3800, 0xBC00, 0x3C00};  // 0.5 / -0.5 / 1.0
+        uint16_t* p = reinterpret_cast<uint16_t*>(buf);
+        const uint16_t patterns[3] = {0x3800, 0xBC00, 0x3C00}; // 0.5 / -0.5 / 1.0
         for (size_t i = 0; i < elemNum; ++i) {
             p[i] = patterns[(i + seed) % 3];
         }
         return;
     }
-    float *p = reinterpret_cast<float *>(buf);
+    float* p = reinterpret_cast<float*>(buf);
     std::mt19937 rng(seed);
     std::uniform_real_distribution<float> dist(-2.0f, 2.0f);
     for (size_t i = 0; i < elemNum; ++i) {
@@ -148,42 +148,41 @@ void RunKernelCase(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, bool a
 {
     const int64_t sizeofT = fp16 ? 2 : 4;
     const int64_t bcElems = B * C;
-    const int64_t xElems = B * N;   // x 不入梯度公式，无缓冲
+    const int64_t xElems = B * N; // x 不入梯度公式，无缓冲
     (void)xElems;
-    const int64_t wElems = (N + C) * 4 * C;  // w/b 同上，不消费
+    const int64_t wElems = (N + C) * 4 * C; // w/b 同上，不消费
     (void)wElems;
     const int64_t cElems = C;
     const int64_t out0Elems = bcElems;
     const int64_t out1Elems = B * 4 * C;
 
     KernelBuffers bufs;
-    bufs.in[0] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(bcElems * sizeofT)));  // cs_prev
-    bufs.in[1] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));   // wci
-    bufs.in[2] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));   // wcf
-    bufs.in[3] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));   // wco
-    for (int i = 4; i < 12; ++i) {                                          // i..h_grad（8 个 (B,C)）
-        bufs.in[i] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(bcElems * sizeofT)));
+    bufs.in[0] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(bcElems * sizeofT))); // cs_prev
+    bufs.in[1] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));  // wci
+    bufs.in[2] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));  // wcf
+    bufs.in[3] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));  // wco
+    for (int i = 4; i < 12; ++i) { // i..h_grad（8 个 (B,C)）
+        bufs.in[i] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(bcElems * sizeofT)));
     }
-    bufs.out[0] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(out0Elems * sizeofT)));
-    bufs.out[1] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(out1Elems * sizeofT)));
+    bufs.out[0] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(out0Elems * sizeofT)));
+    bufs.out[1] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(out1Elems * sizeofT)));
     for (int o = 2; o < 5; ++o) {
-        bufs.out[o] = static_cast<uint8_t *>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));
+        bufs.out[o] = static_cast<uint8_t*>(AscendC::GmAlloc(static_cast<size_t>(cElems * sizeofT)));
     }
-    bufs.workspace = static_cast<uint8_t *>(AscendC::GmAlloc(16 * 1024));
-    bufs.tiling = static_cast<uint8_t *>(AscendC::GmAlloc(sizeof(LSTMBlockCellGradTilingData)));
+    bufs.workspace = static_cast<uint8_t*>(AscendC::GmAlloc(16 * 1024));
+    bufs.tiling = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(LSTMBlockCellGradTilingData)));
     ASSERT_NE(bufs.tiling, nullptr);
 
-    auto *td = reinterpret_cast<LSTMBlockCellGradTilingData *>(bufs.tiling);
+    auto* td = reinterpret_cast<LSTMBlockCellGradTilingData*>(bufs.tiling);
     FillTilingData(B, C, N, fp16, peep, td);
-    const uint32_t blockDim = (blockDimOverride > 0) ? blockDimOverride
-                                                     : static_cast<uint32_t>(td->usedCoreNum);
+    const uint32_t blockDim = (blockDimOverride > 0) ? blockDimOverride : static_cast<uint32_t>(td->usedCoreNum);
 
     // 输入填充（确定性）
-    FillInput(bufs.in[0], static_cast<size_t>(bcElems), fp16, 101);  // cs_prev
-    FillInput(bufs.in[1], static_cast<size_t>(cElems), fp16, 105);   // wci
-    FillInput(bufs.in[2], static_cast<size_t>(cElems), fp16, 106);   // wcf
-    FillInput(bufs.in[3], static_cast<size_t>(cElems), fp16, 107);   // wco
-    for (int i = 4; i < 12; ++i) {                                   // i..h_grad
+    FillInput(bufs.in[0], static_cast<size_t>(bcElems), fp16, 101); // cs_prev
+    FillInput(bufs.in[1], static_cast<size_t>(cElems), fp16, 105);  // wci
+    FillInput(bufs.in[2], static_cast<size_t>(cElems), fp16, 106);  // wcf
+    FillInput(bufs.in[3], static_cast<size_t>(cElems), fp16, 107);  // wco
+    for (int i = 4; i < 12; ++i) {                                  // i..h_grad
         FillInput(bufs.in[i], static_cast<size_t>(bcElems), fp16, 110 + static_cast<uint32_t>(i));
     }
 
@@ -196,16 +195,13 @@ void RunKernelCase(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, bool a
                                                     csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace, tiling);
         } else if (fp16) {
             LstmBlockCellGradKernelCase<half, false>(csPrev, wci, wcf, wco, i, cs, f, o, ci, co, csGrad, hGrad,
-                                                     csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace,
-                                                     tiling);
+                                                     csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace, tiling);
         } else if (peep) {
             LstmBlockCellGradKernelCase<float, true>(csPrev, wci, wcf, wco, i, cs, f, o, ci, co, csGrad, hGrad,
-                                                     csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace,
-                                                     tiling);
+                                                     csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace, tiling);
         } else {
             LstmBlockCellGradKernelCase<float, false>(csPrev, wci, wcf, wco, i, cs, f, o, ci, co, csGrad, hGrad,
-                                                      csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace,
-                                                      tiling);
+                                                      csPrevGrad, dicfo, wciGrad, wcfGrad, wcoGrad, workspace, tiling);
         }
     };
 
@@ -226,17 +222,16 @@ void RunKernelCase(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, bool a
     } else if (C > 0) {
         // peep=true：全部输出有限
         for (int o = 0; o < 5; ++o) {
-            const size_t bytes = (o == 0) ? static_cast<size_t>(out0Elems * sizeofT)
-                                          : (o == 1) ? static_cast<size_t>(out1Elems * sizeofT)
-                                                     : peepBytes;
+            const size_t bytes = (o == 0) ? static_cast<size_t>(out0Elems * sizeofT) :
+                                 (o == 1) ? static_cast<size_t>(out1Elems * sizeofT) :
+                                            peepBytes;
             if (fp16) {
-                const uint16_t *p = reinterpret_cast<const uint16_t *>(bufs.out[o]);
+                const uint16_t* p = reinterpret_cast<const uint16_t*>(bufs.out[o]);
                 for (size_t i = 0; i < bytes / 2; ++i) {
-                    ASSERT_TRUE((p[i] & 0x7C00) != 0x7C00)
-                        << "unexpected NaN/Inf: out" << o << " idx " << i;
+                    ASSERT_TRUE((p[i] & 0x7C00) != 0x7C00) << "unexpected NaN/Inf: out" << o << " idx " << i;
                 }
             } else {
-                const float *p = reinterpret_cast<const float *>(bufs.out[o]);
+                const float* p = reinterpret_cast<const float*>(bufs.out[o]);
                 for (size_t i = 0; i < bytes / 4; ++i) {
                     ASSERT_TRUE(std::isfinite(p[i])) << "unexpected NaN/Inf: out" << o << " idx " << i;
                 }
@@ -256,56 +251,29 @@ void RunKernelCase(int64_t B, int64_t C, int64_t N, bool fp16, bool peep, bool a
 } // namespace
 
 // peep=false：窥孔梯度输出精确全 0（TF 原生行为不变量）
-TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_peep_false_zero_grads)
-{
-    RunKernelCase(8, 4, 3, false, false, true);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_peep_false_zero_grads) { RunKernelCase(8, 4, 3, false, false, true); }
 
-TEST_F(LstmBlockCellGradKernelTest, kernel_fp16_peep_false_zero_grads)
-{
-    RunKernelCase(8, 4, 3, true, false, true);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_fp16_peep_false_zero_grads) { RunKernelCase(8, 4, 3, true, false, true); }
 
 // peep=true：列切分 + VF6 累加 + PeepWriteOut 全链仿真执行、输出有限
-TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_peep_true_finite)
-{
-    RunKernelCase(8, 4, 3, false, true, false);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_peep_true_finite) { RunKernelCase(8, 4, 3, false, true, false); }
 
-TEST_F(LstmBlockCellGradKernelTest, kernel_fp16_peep_true_finite)
-{
-    RunKernelCase(8, 4, 3, true, true, false);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_fp16_peep_true_finite) { RunKernelCase(8, 4, 3, true, true, false); }
 
 // 空张量 B=0：3x(H,) 精确零填充
-TEST_F(LstmBlockCellGradKernelTest, kernel_empty_batch_zero_fill)
-{
-    RunKernelCase(0, 4, 3, false, false, true);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_empty_batch_zero_fill) { RunKernelCase(0, 4, 3, false, false, true); }
 
 // 空张量 C=0：全输出 0 维早退（仅验证仿真可正常执行）
-TEST_F(LstmBlockCellGradKernelTest, kernel_empty_cell_early_return)
-{
-    RunKernelCase(8, 0, 3, false, false, false);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_empty_cell_early_return) { RunKernelCase(8, 0, 3, false, false, false); }
 
 // 多核：B=64 行切分 16 核（bTile=32 钳制生效的两轮场景）
-TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_multicore_batch_split)
-{
-    RunKernelCase(64, 16, 3, false, false, true);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_multicore_batch_split) { RunKernelCase(64, 16, 3, false, false, true); }
 
 // idle 核防御：blockDim 超出 usedCoreNum，多余核早退且不破坏正确核的输出
-TEST_F(LstmBlockCellGradKernelTest, kernel_idle_core_defensive)
-{
-    RunKernelCase(8, 4, 3, false, false, true, 9);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_idle_core_defensive) { RunKernelCase(8, 4, 3, false, false, true, 9); }
 
 // peep=false 多轮列切分：C=4000 > cAlign(2496) → cTileNum=2、cTileLast=1504
-TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_multi_round_columns)
-{
-    RunKernelCase(2, 4000, 3, false, false, true);
-}
+TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_multi_round_columns) { RunKernelCase(2, 4000, 3, false, false, true); }
 
 // peep=true 多轮列切分：C=160000 → 每核列片 2500 > cAlign(2496) → cTileNum=2
 TEST_F(LstmBlockCellGradKernelTest, kernel_fp32_peep_multi_round_columns)

@@ -21,9 +21,9 @@
  */
 
 #include "kernel_operator.h"
-#include "lstm_block_cell_grad_struct.h"       // TPL DECL/SEL — tilingKey {0,1,4,5} instances
-#include "lstm_block_cell_grad.h"       // unified kernel class template
-#include "lstm_block_cell_grad_tiling_data.h"  // 13-field TilingData summary struct
+#include "lstm_block_cell_grad_struct.h"      // TPL DECL/SEL — tilingKey {0,1,4,5} instances
+#include "lstm_block_cell_grad.h"             // unified kernel class template
+#include "lstm_block_cell_grad_tiling_data.h" // 13-field TilingData summary struct
 
 /**
  * LSTMBlockCellGrad: tilingKey-templated kernel entry.
@@ -34,13 +34,11 @@
  *   USE_PEEPHOLE — the use_peephole attr (bit[2])
  */
 template <int32_t DTYPE, bool USE_PEEPHOLE>
-__global__ __aicore__ void LSTMBlockCellGrad(
-    GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w,
-    GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR b,
-    GM_ADDR i, GM_ADDR cs, GM_ADDR f, GM_ADDR o, GM_ADDR ci, GM_ADDR co,
-    GM_ADDR cs_grad, GM_ADDR h_grad,
-    GM_ADDR cs_prev_grad, GM_ADDR dicfo, GM_ADDR wci_grad, GM_ADDR wcf_grad, GM_ADDR wco_grad,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void LSTMBlockCellGrad(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
+                                             GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR i, GM_ADDR cs, GM_ADDR f,
+                                             GM_ADDR o, GM_ADDR ci, GM_ADDR co, GM_ADDR cs_grad, GM_ADDR h_grad,
+                                             GM_ADDR cs_prev_grad, GM_ADDR dicfo, GM_ADDR wci_grad, GM_ADDR wcf_grad,
+                                             GM_ADDR wco_grad, GM_ADDR workspace, GM_ADDR tiling)
 {
     // REGISTER_NONE_TILING must precede GET_TILING_DATA_WITH_STRUCT (the macro
     // resolves the struct type name).
@@ -57,15 +55,15 @@ __global__ __aicore__ void LSTMBlockCellGrad(
     // TPL template parameters -> kernel instance mapping: the DTYPE segment
     // resolves to the C++ dtype at compile time, USE_PEEPHOLE to bool; no
     // runtime dtype/attr branching inside the kernel body.
-    if constexpr (DTYPE == LSTM_BLOCK_CELL_GRAD_DTYPE_FP32) {          // float32 -> key 0/4
+    if constexpr (DTYPE == LSTM_BLOCK_CELL_GRAD_DTYPE_FP32) { // float32 -> key 0/4
         NsLSTMBlockCellGrad::LSTMBlockCellGradKernel<float, USE_PEEPHOLE> op;
-        op.Init(cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad,
-                cs_prev_grad, dicfo, wci_grad, wcf_grad, wco_grad, workspace, &tilingData, &pipe);
+        op.Init(cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad, cs_prev_grad, dicfo, wci_grad, wcf_grad,
+                wco_grad, workspace, &tilingData, &pipe);
         op.Process();
-    } else if constexpr (DTYPE == LSTM_BLOCK_CELL_GRAD_DTYPE_FP16) {   // float16 -> key 1/5
+    } else if constexpr (DTYPE == LSTM_BLOCK_CELL_GRAD_DTYPE_FP16) { // float16 -> key 1/5
         NsLSTMBlockCellGrad::LSTMBlockCellGradKernel<half, USE_PEEPHOLE> op;
-        op.Init(cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad,
-                cs_prev_grad, dicfo, wci_grad, wcf_grad, wco_grad, workspace, &tilingData, &pipe);
+        op.Init(cs_prev, wci, wcf, wco, i, cs, f, o, ci, co, cs_grad, h_grad, cs_prev_grad, dicfo, wci_grad, wcf_grad,
+                wco_grad, workspace, &tilingData, &pipe);
         op.Process();
     }
     // bfloat16 / fp64 / integer dtypes are rejected by the host-side dtype

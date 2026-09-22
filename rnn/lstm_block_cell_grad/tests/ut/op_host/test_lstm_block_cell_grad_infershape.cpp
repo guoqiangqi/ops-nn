@@ -40,41 +40,37 @@ struct InferShapes {
     int64_t N;
 };
 
-InferShapes NormalShape()
-{
-    return {2, 4, 3};
-}
+InferShapes NormalShape() { return {2, 4, 3}; }
 
-std::vector<gert::Shape> MakeInputShapes(const InferShapes &s)
+std::vector<gert::Shape> MakeInputShapes(const InferShapes& s)
 {
     std::vector<gert::Shape> v;
-    v.push_back(gert::Shape({s.B, s.N}));          // 0 x
-    v.push_back(gert::Shape({s.B, s.C}));          // 1 cs_prev
-    v.push_back(gert::Shape({s.B, s.C}));          // 2 h_prev
-    v.push_back(gert::Shape({s.N + s.C, 4 * s.C}));  // 3 w
-    v.push_back(gert::Shape({s.C}));               // 4 wci
-    v.push_back(gert::Shape({s.C}));               // 5 wcf
-    v.push_back(gert::Shape({s.C}));               // 6 wco
-    v.push_back(gert::Shape({4 * s.C}));           // 7 b
+    v.push_back(gert::Shape({s.B, s.N}));           // 0 x
+    v.push_back(gert::Shape({s.B, s.C}));           // 1 cs_prev
+    v.push_back(gert::Shape({s.B, s.C}));           // 2 h_prev
+    v.push_back(gert::Shape({s.N + s.C, 4 * s.C})); // 3 w
+    v.push_back(gert::Shape({s.C}));                // 4 wci
+    v.push_back(gert::Shape({s.C}));                // 5 wcf
+    v.push_back(gert::Shape({s.C}));                // 6 wco
+    v.push_back(gert::Shape({4 * s.C}));            // 7 b
     for (int i = 8; i < 16; ++i) {
-        v.push_back(gert::Shape({s.B, s.C}));      // 8..15
+        v.push_back(gert::Shape({s.B, s.C})); // 8..15
     }
     return v;
 }
 
-ge::graphStatus RunInferShape(std::vector<gert::Shape> &inShapes,
-                              std::vector<gert::Shape> &outShapes)
+ge::graphStatus RunInferShape(std::vector<gert::Shape>& inShapes, std::vector<gert::Shape>& outShapes)
 {
     std::vector<gert::Shape> placeholder(outShapes.size());
     for (size_t i = 0; i < outShapes.size(); ++i) {
         placeholder[i] = gert::Shape();
     }
-    std::vector<gert::Shape *> inPtrs;
-    std::vector<gert::Shape *> outPtrs;
-    for (auto &sh : inShapes) {
+    std::vector<gert::Shape*> inPtrs;
+    std::vector<gert::Shape*> outPtrs;
+    for (auto& sh : inShapes) {
         inPtrs.push_back(&sh);
     }
-    for (auto &sh : placeholder) {
+    for (auto& sh : placeholder) {
         outPtrs.push_back(&sh);
     }
 
@@ -83,10 +79,10 @@ ge::graphStatus RunInferShape(std::vector<gert::Shape> &inShapes,
 
     gert::InferShapeContextFaker builder;
     builder.SetOpType("LSTMBlockCellGrad")
-           .NodeIoNum(inShapes.size(), outShapes.size())
-           .IrInstanceNum(std::vector<uint32_t>(inShapes.size(), 1))
-           .InputShapes(inPtrs)
-           .OutputShapes(outPtrs);
+        .NodeIoNum(inShapes.size(), outShapes.size())
+        .IrInstanceNum(std::vector<uint32_t>(inShapes.size(), 1))
+        .InputShapes(inPtrs)
+        .OutputShapes(outPtrs);
     for (size_t i = 0; i < inShapes.size(); ++i) {
         builder.NodeInputTd(static_cast<int32_t>(i), ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
     }
@@ -97,9 +93,9 @@ ge::graphStatus RunInferShape(std::vector<gert::Shape> &inShapes,
 
     ge::graphStatus status = inferShapeFunc(holder.GetContext<gert::InferShapeContext>());
     if (status == ge::GRAPH_SUCCESS) {
-        auto *ctx = holder.GetContext<gert::InferShapeContext>();
+        auto* ctx = holder.GetContext<gert::InferShapeContext>();
         for (size_t i = 0; i < outShapes.size(); ++i) {
-            const gert::Shape *out = ctx->GetOutputShape(static_cast<int32_t>(i));
+            const gert::Shape* out = ctx->GetOutputShape(static_cast<int32_t>(i));
             EXPECT_NE(out, nullptr);
             if (out != nullptr) {
                 outShapes[i] = *out;
@@ -169,7 +165,7 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_unknown_dim_passthrough)
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_rank_mismatch)
 {
     auto in = MakeInputShapes(NormalShape());
-    in[0] = gert::Shape({2, 4, 3});  // x 应为 rank-2
+    in[0] = gert::Shape({2, 4, 3}); // x 应为 rank-2
     std::vector<gert::Shape> outs(5);
     EXPECT_EQ(RunInferShape(in, outs), ge::GRAPH_FAILED);
 }
@@ -187,7 +183,7 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_dim_illegal)
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_batch_mismatch)
 {
     auto in = MakeInputShapes(NormalShape());
-    in[2] = gert::Shape({3, 4});  // h_prev batch=3 != x batch=2
+    in[2] = gert::Shape({3, 4}); // h_prev batch=3 != x batch=2
     std::vector<gert::Shape> outs(5);
     EXPECT_EQ(RunInferShape(in, outs), ge::GRAPH_FAILED);
 }
@@ -196,7 +192,7 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_batch_mismatch)
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_cell_mismatch)
 {
     auto in = MakeInputShapes(NormalShape());
-    in[8] = gert::Shape({2, 5});  // i cell=5 != cs_prev cell=4
+    in[8] = gert::Shape({2, 5}); // i cell=5 != cs_prev cell=4
     std::vector<gert::Shape> outs(5);
     EXPECT_EQ(RunInferShape(in, outs), ge::GRAPH_FAILED);
 }
@@ -205,7 +201,7 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_cell_mismatch)
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_peephole_len_mismatch)
 {
     auto in = MakeInputShapes(NormalShape());
-    in[4] = gert::Shape({3});  // wci len=3 != C=4
+    in[4] = gert::Shape({3}); // wci len=3 != C=4
     std::vector<gert::Shape> outs(5);
     EXPECT_EQ(RunInferShape(in, outs), ge::GRAPH_FAILED);
 }
@@ -214,7 +210,7 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_peephole_len_mismatch)
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_w_shape_mismatch)
 {
     auto in = MakeInputShapes(NormalShape());
-    in[3] = gert::Shape({10, 16});  // 应为 (5, 16)
+    in[3] = gert::Shape({10, 16}); // 应为 (5, 16)
     std::vector<gert::Shape> outs(5);
     EXPECT_EQ(RunInferShape(in, outs), ge::GRAPH_FAILED);
 }
@@ -223,7 +219,7 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_w_shape_mismatch)
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_b_len_mismatch)
 {
     auto in = MakeInputShapes(NormalShape());
-    in[7] = gert::Shape({8});  // 应为 16
+    in[7] = gert::Shape({8}); // 应为 16
     std::vector<gert::Shape> outs(5);
     EXPECT_EQ(RunInferShape(in, outs), ge::GRAPH_FAILED);
 }
@@ -231,16 +227,16 @@ TEST_F(LstmBlockCellGradInferShapeTest, infershape_b_len_mismatch)
 // 4C 溢出 int64：cellDim > INT64_MAX / 4（w 列宽不计算 4C，避免测试自身溢出）
 TEST_F(LstmBlockCellGradInferShapeTest, infershape_cell_overflow)
 {
-    const int64_t C = 4611686018427387904LL;  // C = INT64_MAX/2 → 4C 溢出
+    const int64_t C = 4611686018427387904LL; // C = INT64_MAX/2 → 4C 溢出
     std::vector<gert::Shape> in;
-    in.push_back(gert::Shape({2, 1}));        // x
-    in.push_back(gert::Shape({2, C}));        // cs_prev
-    in.push_back(gert::Shape({2, C}));        // h_prev
-    in.push_back(gert::Shape({3, 1}));        // w（4C 不可表示，占位）
-    in.push_back(gert::Shape({C}));           // wci
-    in.push_back(gert::Shape({C}));           // wcf
-    in.push_back(gert::Shape({C}));           // wco
-    in.push_back(gert::Shape({1}));           // b
+    in.push_back(gert::Shape({2, 1})); // x
+    in.push_back(gert::Shape({2, C})); // cs_prev
+    in.push_back(gert::Shape({2, C})); // h_prev
+    in.push_back(gert::Shape({3, 1})); // w（4C 不可表示，占位）
+    in.push_back(gert::Shape({C}));    // wci
+    in.push_back(gert::Shape({C}));    // wcf
+    in.push_back(gert::Shape({C}));    // wco
+    in.push_back(gert::Shape({1}));    // b
     for (int i = 8; i < 16; ++i) {
         in.push_back(gert::Shape({2, C}));
     }

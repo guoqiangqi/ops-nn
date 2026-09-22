@@ -42,8 +42,8 @@ namespace optiling {
  *   ubSize  — size of the Unified Buffer (UB) in bytes per core
  */
 struct LSTMBlockCellGradCompileInfo {
-    uint64_t coreNum;  // AIV core count
-    uint64_t ubSize;   // UB bytes per core
+    uint64_t coreNum; // AIV core count
+    uint64_t ubSize;  // UB bytes per core
 };
 
 /**
@@ -62,7 +62,7 @@ struct LSTMBlockCellGradCompileInfo {
  *   supported — no tilingKey routing) or on invalid platform info /
  *   unsolvable UB budget (defensive).
  */
-ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext *context);
+ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext* context);
 
 /**
  * TilingPrepareForLSTMBlockCellGrad: compile-time preparation callback
@@ -74,7 +74,7 @@ ge::graphStatus TilingFuncLSTMBlockCellGrad(gert::TilingContext *context);
  * Returns:
  *   ge::GRAPH_SUCCESS on success, ge::GRAPH_FAILED on null context members.
  */
-ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext *context);
+ge::graphStatus TilingPrepareForLSTMBlockCellGrad(gert::TilingParseContext* context);
 
 } // namespace optiling
 

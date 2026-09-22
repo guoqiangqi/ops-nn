@@ -32,17 +32,14 @@ protected:
 namespace {
 
 // InferDataType 只消费 dtype（shape 仅占位）：16 输入同 dtype、5 输出承接 x.dtype
-ge::graphStatus RunInferDataType(ge::DataType dtype, const std::vector<ge::DataType> &overrideDtypes,
-                                 std::vector<ge::DataType> &outDtypes)
+ge::graphStatus RunInferDataType(ge::DataType dtype, const std::vector<ge::DataType>& overrideDtypes,
+                                 std::vector<ge::DataType>& outDtypes)
 {
-    auto inferDataTypeFunc =
-        gert::OpImplRegistry::GetInstance().GetOpImpl("LSTMBlockCellGrad")->infer_datatype;
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LSTMBlockCellGrad")->infer_datatype;
     EXPECT_NE(inferDataTypeFunc, nullptr);
 
     gert::InferDataTypeContextFaker builder;
-    builder.SetOpType("LSTMBlockCellGrad")
-           .NodeIoNum(16, 5)
-           .IrInstanceNum(std::vector<uint32_t>(16, 1));
+    builder.SetOpType("LSTMBlockCellGrad").NodeIoNum(16, 5).IrInstanceNum(std::vector<uint32_t>(16, 1));
     for (int32_t i = 0; i < 16; ++i) {
         ge::DataType dt = (i < static_cast<int32_t>(overrideDtypes.size())) ? overrideDtypes[i] : dtype;
         builder.NodeInputTd(i, dt, ge::FORMAT_ND, ge::FORMAT_ND);
@@ -54,7 +51,7 @@ ge::graphStatus RunInferDataType(ge::DataType dtype, const std::vector<ge::DataT
 
     ge::graphStatus status = inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>());
     if (status == ge::GRAPH_SUCCESS) {
-        auto *ctx = holder.GetContext<gert::InferDataTypeContext>();
+        auto* ctx = holder.GetContext<gert::InferDataTypeContext>();
         for (int32_t i = 0; i < 5; ++i) {
             outDtypes[i] = ctx->GetOutputDataType(i);
         }

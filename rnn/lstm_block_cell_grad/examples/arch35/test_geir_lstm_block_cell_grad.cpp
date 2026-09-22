@@ -47,9 +47,9 @@
 
 using namespace ge;
 
-static const int64_t B = 2;   // batch
-static const int64_t N = 3;   // num_inputs
-static const int64_t C = 4;   // cell
+static const int64_t B = 2; // batch
+static const int64_t N = 3; // num_inputs
+static const int64_t C = 4; // cell
 
 ge::Tensor MakeFp32Tensor(const std::vector<float>& data, const std::vector<int64_t>& shape)
 {
@@ -95,27 +95,26 @@ GeirOutput RunGeir(bool use_peephole)
     const std::vector<int64_t> c4 = {4 * C};
 
     std::vector<std::vector<float>> host(16);
-    host[0] = GenValues(B * N, -1.0f, 1.0f, 101);      // x
-    host[1] = GenValues(B * C, -1.0f, 1.0f, 102);      // cs_prev
-    host[2] = GenValues(B * C, -0.5f, 0.5f, 103);      // h_prev
-    host[3] = GenValues((N + C) * 4 * C, -0.5f, 0.5f, 104);  // w
-    host[4] = GenValues(C, -0.5f, 0.5f, 105);          // wci
-    host[5] = GenValues(C, -0.5f, 0.5f, 106);          // wcf
-    host[6] = GenValues(C, -0.5f, 0.5f, 107);          // wco
-    host[7] = GenValues(4 * C, -0.5f, 0.5f, 108);      // b
-    host[8] = GenValues(B * C, 0.05f, 0.95f, 109);     // i
-    host[9] = GenValues(B * C, -2.0f, 2.0f, 110);      // cs
-    host[10] = GenValues(B * C, 0.05f, 0.95f, 111);    // f
-    host[11] = GenValues(B * C, 0.05f, 0.95f, 112);    // o
-    host[12] = GenValues(B * C, -0.99f, 0.99f, 113);   // ci
-    host[13] = GenValues(B * C, -0.99f, 0.99f, 114);   // co
-    host[14] = GenValues(B * C, -2.0f, 2.0f, 115);     // cs_grad
-    host[15] = GenValues(B * C, -2.0f, 2.0f, 116);     // h_grad
+    host[0] = GenValues(B * N, -1.0f, 1.0f, 101);           // x
+    host[1] = GenValues(B * C, -1.0f, 1.0f, 102);           // cs_prev
+    host[2] = GenValues(B * C, -0.5f, 0.5f, 103);           // h_prev
+    host[3] = GenValues((N + C) * 4 * C, -0.5f, 0.5f, 104); // w
+    host[4] = GenValues(C, -0.5f, 0.5f, 105);               // wci
+    host[5] = GenValues(C, -0.5f, 0.5f, 106);               // wcf
+    host[6] = GenValues(C, -0.5f, 0.5f, 107);               // wco
+    host[7] = GenValues(4 * C, -0.5f, 0.5f, 108);           // b
+    host[8] = GenValues(B * C, 0.05f, 0.95f, 109);          // i
+    host[9] = GenValues(B * C, -2.0f, 2.0f, 110);           // cs
+    host[10] = GenValues(B * C, 0.05f, 0.95f, 111);         // f
+    host[11] = GenValues(B * C, 0.05f, 0.95f, 112);         // o
+    host[12] = GenValues(B * C, -0.99f, 0.99f, 113);        // ci
+    host[13] = GenValues(B * C, -0.99f, 0.99f, 114);        // co
+    host[14] = GenValues(B * C, -2.0f, 2.0f, 115);          // cs_grad
+    host[15] = GenValues(B * C, -2.0f, 2.0f, 116);          // h_grad
 
-    std::vector<std::vector<int64_t>> in_shapes = {bnc, bc, bc, nc, c1, c1, c1, c4,
-                                                   bc, bc, bc, bc, bc, bc, bc, bc};
-    const char* in_names[16] = {"x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco", "b",
-                                "i", "cs", "f", "o", "ci", "co", "cs_grad", "h_grad"};
+    std::vector<std::vector<int64_t>> in_shapes = {bnc, bc, bc, nc, c1, c1, c1, c4, bc, bc, bc, bc, bc, bc, bc, bc};
+    const char* in_names[16] = {"x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco",     "b",
+                                "i", "cs",      "f",      "o", "ci",  "co",  "cs_grad", "h_grad"};
 
     std::vector<op::Data> data_ops;
     std::vector<ge::Tensor> input_tensors;
@@ -234,9 +233,8 @@ bool CheckFinite(const std::vector<float>& v)
 bool RunOneCase(const std::string& case_name, bool use_peephole)
 {
     LOG_PRINT("\n----------------------------------------");
-    LOG_PRINT("[%s] B=%lld N=%lld C=%lld use_peephole=%s", case_name.c_str(),
-              static_cast<long long>(B), static_cast<long long>(N), static_cast<long long>(C),
-              use_peephole ? "true" : "false");
+    LOG_PRINT("[%s] B=%lld N=%lld C=%lld use_peephole=%s", case_name.c_str(), static_cast<long long>(B),
+              static_cast<long long>(N), static_cast<long long>(C), use_peephole ? "true" : "false");
     LOG_PRINT("----------------------------------------");
 
     GeirOutput out = RunGeir(use_peephole);
@@ -248,14 +246,13 @@ bool RunOneCase(const std::string& case_name, bool use_peephole)
     // 1. 输出个数与形状
     bool shape_ok = out.shapes[0].size() == 2 && out.shapes[0][0] == B && out.shapes[0][1] == C &&
                     out.shapes[1].size() == 2 && out.shapes[1][0] == B && out.shapes[1][1] == 4 * C &&
-                    out.shapes[2].size() == 1 && out.shapes[2][0] == C &&
-                    out.shapes[3].size() == 1 && out.shapes[3][0] == C &&
-                    out.shapes[4].size() == 1 && out.shapes[4][0] == C;
+                    out.shapes[2].size() == 1 && out.shapes[2][0] == C && out.shapes[3].size() == 1 &&
+                    out.shapes[3][0] == C && out.shapes[4].size() == 1 && out.shapes[4][0] == C;
     LOG_PRINT("[%s] shapes: %s", case_name.c_str(), shape_ok ? "OK" : "MISMATCH");
 
     // 2. 有限性
-    bool finite_ok = CheckFinite(out.cs_prev_grad) && CheckFinite(out.dicfo) &&
-                     CheckFinite(out.wci_grad) && CheckFinite(out.wcf_grad) && CheckFinite(out.wco_grad);
+    bool finite_ok = CheckFinite(out.cs_prev_grad) && CheckFinite(out.dicfo) && CheckFinite(out.wci_grad) &&
+                     CheckFinite(out.wcf_grad) && CheckFinite(out.wco_grad);
     LOG_PRINT("[%s] finite: %s (cs_prev_grad=%zu dicfo=%zu peep=%zu each)", case_name.c_str(),
               finite_ok ? "OK" : "NAN_INF", out.cs_prev_grad.size(), out.dicfo.size(), out.wci_grad.size());
 

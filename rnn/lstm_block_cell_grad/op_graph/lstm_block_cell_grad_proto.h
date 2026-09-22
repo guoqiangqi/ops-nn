@@ -30,17 +30,22 @@
 namespace ge {
 
 /**
- *@brief Computes the LSTM cell backward gradients of "LSTMBlockCell" with peephole connections: cs_prev_grad, dicfo and the three peephole-weight grads.
+ *@brief Computes the LSTM cell backward gradients of "LSTMBlockCell" with peephole connections: cs_prev_grad, dicfo and
+ *the three peephole-weight grads.
  *@attention Constraints:
  * All 16 inputs must share the same dtype (DT_FLOAT16 or DT_FLOAT); violations are rejected at GEIR execution.
  *@par Inputs:
  *@li x: The cell inputs. A 2-D Tensor of shape (batch, num_inputs). Type: DT_FLOAT16/DT_FLOAT.
- *@li cs_prev: Value of the cell state at the previous time step. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
+ *@li cs_prev: Value of the cell state at the previous time step. A 2-D Tensor of shape (batch, cell). Type:
+ *DT_FLOAT16/DT_FLOAT.
  *@li h_prev: Output of the previous time step. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
  *@li w: The weight matrix. A 2-D Tensor of shape (num_inputs+cell, 4*cell). Type: DT_FLOAT16/DT_FLOAT.
- *@li wci: The weight matrix for the peephole connection of the input gate. A 1-D Tensor of shape (cell,). Type: DT_FLOAT16/DT_FLOAT.
- *@li wcf: The weight matrix for the peephole connection of the forget gate. A 1-D Tensor of shape (cell,). Type: DT_FLOAT16/DT_FLOAT.
- *@li wco: The weight matrix for the peephole connection of the output gate. A 1-D Tensor of shape (cell,). Type: DT_FLOAT16/DT_FLOAT.
+ *@li wci: The weight matrix for the peephole connection of the input gate. A 1-D Tensor of shape (cell,). Type:
+ *DT_FLOAT16/DT_FLOAT.
+ *@li wcf: The weight matrix for the peephole connection of the forget gate. A 1-D Tensor of shape (cell,). Type:
+ *DT_FLOAT16/DT_FLOAT.
+ *@li wco: The weight matrix for the peephole connection of the output gate. A 1-D Tensor of shape (cell,). Type:
+ *DT_FLOAT16/DT_FLOAT.
  *@li b: The bias vector. A 1-D Tensor of shape (4*cell,). Type: DT_FLOAT16/DT_FLOAT.
  *@li i: The input gate. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
  *@li cs: The cell state before the tanh. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
@@ -51,13 +56,18 @@ namespace ge {
  *@li cs_grad: The current time step's gradient of cs. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
  *@li h_grad: The current time step's gradient of h. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
  *@par Attributes:
- *@li use_peephole: Whether the diagonal peephole connections are used. Bool, default false. When false, the three peephole-weight gradients are exactly zero.
+ *@li use_peephole: Whether the diagonal peephole connections are used. Bool, default false. When false, the three
+ *peephole-weight gradients are exactly zero.
  *@par Outputs:
  *@li cs_prev_grad: The gradient of cs_prev. A 2-D Tensor of shape (batch, cell). Type: DT_FLOAT16/DT_FLOAT.
- *@li dicfo: The concatenation of the four gate gradients (di, dc, df, do). A 2-D Tensor of shape (batch, 4*cell). Type: DT_FLOAT16/DT_FLOAT.
- *@li wci_grad: The gradient of the input-gate peephole weight. A 1-D Tensor of shape (cell,). Type: DT_FLOAT16/DT_FLOAT.
- *@li wcf_grad: The gradient of the forget-gate peephole weight. A 1-D Tensor of shape (cell,). Type: DT_FLOAT16/DT_FLOAT.
- *@li wco_grad: The gradient of the output-gate peephole weight. A 1-D Tensor of shape (cell,). Type: DT_FLOAT16/DT_FLOAT.
+ *@li dicfo: The concatenation of the four gate gradients (di, dc, df, do). A 2-D Tensor of shape (batch, 4*cell). Type:
+ *DT_FLOAT16/DT_FLOAT.
+ *@li wci_grad: The gradient of the input-gate peephole weight. A 1-D Tensor of shape (cell,). Type:
+ *DT_FLOAT16/DT_FLOAT.
+ *@li wcf_grad: The gradient of the forget-gate peephole weight. A 1-D Tensor of shape (cell,). Type:
+ *DT_FLOAT16/DT_FLOAT.
+ *@li wco_grad: The gradient of the output-gate peephole weight. A 1-D Tensor of shape (cell,). Type:
+ *DT_FLOAT16/DT_FLOAT.
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator LSTMBlockCellGrad.
  */
@@ -65,28 +75,28 @@ namespace ge {
 #define OPS_PROTO_DEF_LSTMBLOCKCELLGRAD
 REG_OP(LSTMBlockCellGrad)
     // ---- 16 inputs (order = TF OpDef input_arg order) ----
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))                   // (batch, num_inputs)
-    .INPUT(cs_prev, TensorType({DT_FLOAT16, DT_FLOAT}))             // (batch, cell)
-    .INPUT(h_prev, TensorType({DT_FLOAT16, DT_FLOAT}))              // (batch, cell)
-    .INPUT(w, TensorType({DT_FLOAT16, DT_FLOAT}))                   // (num_inputs+cell, 4*cell)
-    .INPUT(wci, TensorType({DT_FLOAT16, DT_FLOAT}))                 // (cell,)
-    .INPUT(wcf, TensorType({DT_FLOAT16, DT_FLOAT}))                 // (cell,)
-    .INPUT(wco, TensorType({DT_FLOAT16, DT_FLOAT}))                 // (cell,)
-    .INPUT(b, TensorType({DT_FLOAT16, DT_FLOAT}))                   // (4*cell,)
-    .INPUT(i, TensorType({DT_FLOAT16, DT_FLOAT}))                   // (batch, cell)
-    .INPUT(cs, TensorType({DT_FLOAT16, DT_FLOAT}))                  // (batch, cell)
-    .INPUT(f, TensorType({DT_FLOAT16, DT_FLOAT}))                   // (batch, cell)
-    .INPUT(o, TensorType({DT_FLOAT16, DT_FLOAT}))                   // (batch, cell)
-    .INPUT(ci, TensorType({DT_FLOAT16, DT_FLOAT}))                  // (batch, cell)
-    .INPUT(co, TensorType({DT_FLOAT16, DT_FLOAT}))                  // (batch, cell)
-    .INPUT(cs_grad, TensorType({DT_FLOAT16, DT_FLOAT}))             // (batch, cell)
-    .INPUT(h_grad, TensorType({DT_FLOAT16, DT_FLOAT}))              // (batch, cell)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))       // (batch, num_inputs)
+    .INPUT(cs_prev, TensorType({DT_FLOAT16, DT_FLOAT})) // (batch, cell)
+    .INPUT(h_prev, TensorType({DT_FLOAT16, DT_FLOAT}))  // (batch, cell)
+    .INPUT(w, TensorType({DT_FLOAT16, DT_FLOAT}))       // (num_inputs+cell, 4*cell)
+    .INPUT(wci, TensorType({DT_FLOAT16, DT_FLOAT}))     // (cell,)
+    .INPUT(wcf, TensorType({DT_FLOAT16, DT_FLOAT}))     // (cell,)
+    .INPUT(wco, TensorType({DT_FLOAT16, DT_FLOAT}))     // (cell,)
+    .INPUT(b, TensorType({DT_FLOAT16, DT_FLOAT}))       // (4*cell,)
+    .INPUT(i, TensorType({DT_FLOAT16, DT_FLOAT}))       // (batch, cell)
+    .INPUT(cs, TensorType({DT_FLOAT16, DT_FLOAT}))      // (batch, cell)
+    .INPUT(f, TensorType({DT_FLOAT16, DT_FLOAT}))       // (batch, cell)
+    .INPUT(o, TensorType({DT_FLOAT16, DT_FLOAT}))       // (batch, cell)
+    .INPUT(ci, TensorType({DT_FLOAT16, DT_FLOAT}))      // (batch, cell)
+    .INPUT(co, TensorType({DT_FLOAT16, DT_FLOAT}))      // (batch, cell)
+    .INPUT(cs_grad, TensorType({DT_FLOAT16, DT_FLOAT})) // (batch, cell)
+    .INPUT(h_grad, TensorType({DT_FLOAT16, DT_FLOAT}))  // (batch, cell)
     // ---- 5 outputs (order = TF OpDef output_arg order) ----
-    .OUTPUT(cs_prev_grad, TensorType({DT_FLOAT16, DT_FLOAT}))       // (batch, cell)
-    .OUTPUT(dicfo, TensorType({DT_FLOAT16, DT_FLOAT}))              // (batch, 4*cell)
-    .OUTPUT(wci_grad, TensorType({DT_FLOAT16, DT_FLOAT}))           // (cell,)
-    .OUTPUT(wcf_grad, TensorType({DT_FLOAT16, DT_FLOAT}))           // (cell,)
-    .OUTPUT(wco_grad, TensorType({DT_FLOAT16, DT_FLOAT}))           // (cell,)
+    .OUTPUT(cs_prev_grad, TensorType({DT_FLOAT16, DT_FLOAT})) // (batch, cell)
+    .OUTPUT(dicfo, TensorType({DT_FLOAT16, DT_FLOAT}))        // (batch, 4*cell)
+    .OUTPUT(wci_grad, TensorType({DT_FLOAT16, DT_FLOAT}))     // (cell,)
+    .OUTPUT(wcf_grad, TensorType({DT_FLOAT16, DT_FLOAT}))     // (cell,)
+    .OUTPUT(wco_grad, TensorType({DT_FLOAT16, DT_FLOAT}))     // (cell,)
     // ---- the single bool attr ----
     .ATTR(use_peephole, Bool, false)
     .OP_END_FACTORY_REG(LSTMBlockCellGrad)

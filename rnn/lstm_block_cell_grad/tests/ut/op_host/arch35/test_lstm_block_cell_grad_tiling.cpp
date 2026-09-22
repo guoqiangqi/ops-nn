@@ -55,33 +55,30 @@ struct OpShapes {
     int64_t N;
 };
 
-OpShapes NormalShape()
-{
-    return {8, 4, 3};
-}
+OpShapes NormalShape() { return {8, 4, 3}; }
 
-std::vector<gert::StorageShape> MakeShapes(const OpShapes &s)
+std::vector<gert::StorageShape> MakeShapes(const OpShapes& s)
 {
     std::vector<gert::StorageShape> v;
-    v.push_back(gert::StorageShape({s.B, s.N}, {s.B, s.N}));          // 0 x
-    v.push_back(gert::StorageShape({s.B, s.C}, {s.B, s.C}));          // 1 cs_prev
-    v.push_back(gert::StorageShape({s.B, s.C}, {s.B, s.C}));          // 2 h_prev
-    v.push_back(gert::StorageShape({s.N + s.C, 4 * s.C}, {s.N + s.C, 4 * s.C}));  // 3 w
-    v.push_back(gert::StorageShape({s.C}, {s.C}));                    // 4 wci
-    v.push_back(gert::StorageShape({s.C}, {s.C}));                    // 5 wcf
-    v.push_back(gert::StorageShape({s.C}, {s.C}));                    // 6 wco
-    v.push_back(gert::StorageShape({4 * s.C}, {4 * s.C}));            // 7 b
+    v.push_back(gert::StorageShape({s.B, s.N}, {s.B, s.N}));                     // 0 x
+    v.push_back(gert::StorageShape({s.B, s.C}, {s.B, s.C}));                     // 1 cs_prev
+    v.push_back(gert::StorageShape({s.B, s.C}, {s.B, s.C}));                     // 2 h_prev
+    v.push_back(gert::StorageShape({s.N + s.C, 4 * s.C}, {s.N + s.C, 4 * s.C})); // 3 w
+    v.push_back(gert::StorageShape({s.C}, {s.C}));                               // 4 wci
+    v.push_back(gert::StorageShape({s.C}, {s.C}));                               // 5 wcf
+    v.push_back(gert::StorageShape({s.C}, {s.C}));                               // 6 wco
+    v.push_back(gert::StorageShape({4 * s.C}, {4 * s.C}));                       // 7 b
     for (int i = 8; i < 16; ++i) {
-        v.push_back(gert::StorageShape({s.B, s.C}, {s.B, s.C}));      // 8..15
+        v.push_back(gert::StorageShape({s.B, s.C}, {s.B, s.C})); // 8..15
     }
     return v;
 }
 
 // 拉取注册的 tiling/tiling_parse 并执行。omitLastInput=true 时仅提供 15 个输入
 // 以触发 ① null_input 分支。成功时经出参返回 tilingKey 与 TilingData。
-ge::graphStatus RunTiling(const OpShapes &s, ge::DataType dtype, bool usePeephole, bool withAttrs,
-                          bool omitLastInput, uint64_t *keyOut, const LSTMBlockCellGradTilingData **tdOut,
-                          const std::function<void(std::vector<gert::StorageShape> &)> &shapeMutator = {})
+ge::graphStatus RunTiling(const OpShapes& s, ge::DataType dtype, bool usePeephole, bool withAttrs, bool omitLastInput,
+                          uint64_t* keyOut, const LSTMBlockCellGradTilingData** tdOut,
+                          const std::function<void(std::vector<gert::StorageShape>&)>& shapeMutator = {})
 {
     auto shapes = MakeShapes(s);
     if (shapeMutator) {
@@ -117,37 +114,36 @@ ge::graphStatus RunTiling(const OpShapes &s, ge::DataType dtype, bool usePeephol
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(1, 1)
-                            .Inputs({const_cast<char *>(compileInfoString.c_str()),
-                                     reinterpret_cast<void *>(&platformInfo)})
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
     EXPECT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                            socVersionInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
     EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     auto param = gert::TilingData::CreateCap(4096);
     EXPECT_NE(param, nullptr);
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector *>(workspaceSizeHolder.get());
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
 
-    std::vector<gert::StorageShape *> inShapePtrs;
-    std::vector<gert::StorageShape *> outShapePtrs = {&out0, &out1, &outPeep, &outPeep, &outPeep};
+    std::vector<gert::StorageShape*> inShapePtrs;
+    std::vector<gert::StorageShape*> outShapePtrs = {&out0, &out1, &outPeep, &outPeep, &outPeep};
     for (size_t i = 0; i < inputNum; ++i) {
         inShapePtrs.push_back(&shapes[i]);
     }
 
     gert::TilingContextFaker builder;
     builder.SetOpType("LSTMBlockCellGrad")
-           .NodeIoNum(inputNum, 5)
-           .IrInstanceNum(std::vector<uint32_t>(inputNum, 1))
-           .InputShapes(inShapePtrs)
-           .OutputShapes(outShapePtrs)
-           .CompileInfo(&compileInfo)
-           .PlatformInfo(reinterpret_cast<char *>(&platformInfo));
+        .NodeIoNum(inputNum, 5)
+        .IrInstanceNum(std::vector<uint32_t>(inputNum, 1))
+        .InputShapes(inShapePtrs)
+        .OutputShapes(outShapePtrs)
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo));
     for (size_t i = 0; i < inputNum; ++i) {
         builder.NodeInputTd(static_cast<int32_t>(i), dtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
@@ -160,7 +156,7 @@ ge::graphStatus RunTiling(const OpShapes &s, ge::DataType dtype, bool usePeephol
     builder.TilingData(param.get()).Workspace(wsSize);
     auto holder = builder.Build();
 
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     EXPECT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -173,7 +169,7 @@ ge::graphStatus RunTiling(const OpShapes &s, ge::DataType dtype, bool usePeephol
         *keyOut = tilingContext->GetTilingKey();
     }
     if (status == ge::GRAPH_SUCCESS && tdOut != nullptr) {
-        *tdOut = reinterpret_cast<const LSTMBlockCellGradTilingData *>(tilingContext->GetRawTilingData()->GetData());
+        *tdOut = reinterpret_cast<const LSTMBlockCellGradTilingData*>(tilingContext->GetRawTilingData()->GetData());
     }
     return status;
 }
@@ -222,7 +218,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_attrs_null_default_false)
 // FP32 peep=false：B 行切分、bTile 受 32 钳制前即 8、cTile=C=4、cTileAlign 对齐 64 元素
 TEST_F(LstmBlockCellGradTilingTest, tiling_fields_fp32_peep_false)
 {
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->batchSize, 8);
@@ -243,7 +239,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_fields_fp32_peep_false)
 // FP16：对齐单元 128 元素（cTileAlign=128）
 TEST_F(LstmBlockCellGradTilingTest, tiling_fields_fp16_peep_false)
 {
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT16, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->cTile, 4);
@@ -255,7 +251,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_fields_fp16_peep_false)
 // peep=true：切分轴切换为 cell 列（C=4 → 4 核列切分，cTile=每核列片=1）
 TEST_F(LstmBlockCellGradTilingTest, tiling_fields_fp32_peep_true)
 {
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, true, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->usedCoreNum, 4);
@@ -272,7 +268,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_fields_fp32_peep_true)
 TEST_F(LstmBlockCellGradTilingTest, tiling_btile_clamp_large_batch)
 {
     OpShapes big{4096, 4, 3};
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(big, ge::DT_FLOAT, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->batchSize, 4096);
@@ -285,7 +281,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_btile_clamp_large_batch)
 TEST_F(LstmBlockCellGradTilingTest, tiling_empty_batch)
 {
     OpShapes emptyB{0, 4, 3};
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(emptyB, ge::DT_FLOAT, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->batchSize, 0);
@@ -299,7 +295,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_empty_batch)
 TEST_F(LstmBlockCellGradTilingTest, tiling_empty_cell)
 {
     OpShapes emptyC{8, 0, 3};
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(emptyC, ge::DT_FLOAT, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->cellSize, 0);
@@ -342,17 +338,15 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_symbolic_batch_rejected)
 // ③-1 batch 维不一致：h_prev.shape[0]=3 与其余输入的 B=8 不一致
 TEST_F(LstmBlockCellGradTilingTest, tiling_batch_mismatch)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[2] = gert::StorageShape({3, 4}, {3, 4}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[2] = gert::StorageShape({3, 4}, {3, 4}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // ③-3 w.shape 违例：w.shape[0]=8 != N + C = 9
 TEST_F(LstmBlockCellGradTilingTest, tiling_w_shape_mismatch)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[3] = gert::StorageShape({8, 16}, {8, 16}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[3] = gert::StorageShape({8, 16}, {8, 16}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // uint32 GM 步长值域：C 超过 UINT32_MAX/sizeof(T) → 拒跑（防 srcStride/dstStride 窄化回绕）
@@ -365,48 +359,43 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_stride_domain_overflow)
 // ② rank 违例：x 给成 rank-3（12 个 rank-2 输入的契约）
 TEST_F(LstmBlockCellGradTilingTest, tiling_rank_mismatch_x)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[0] = gert::StorageShape({2, 4, 3}, {2, 4, 3}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[0] = gert::StorageShape({2, 4, 3}, {2, 4, 3}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // ② rank 违例：wci 给成 rank-2（4 个 rank-1 输入的契约）
 TEST_F(LstmBlockCellGradTilingTest, tiling_rank_mismatch_wci)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[4] = gert::StorageShape({4, 1}, {4, 1}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[4] = gert::StorageShape({4, 1}, {4, 1}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // ③-2 cell 维不一致：i.shape[1]=5 != C=4
 TEST_F(LstmBlockCellGradTilingTest, tiling_cell_mismatch)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[8] = gert::StorageShape({8, 5}, {8, 5}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[8] = gert::StorageShape({8, 5}, {8, 5}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // ③-2 窥孔权重长度 != C：wci.shape[0]=3
 TEST_F(LstmBlockCellGradTilingTest, tiling_peephole_len_mismatch)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[4] = gert::StorageShape({3}, {3}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[4] = gert::StorageShape({3}, {3}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // ③-4 b 长度违例：b.shape[0]=8 != 4C=16
 TEST_F(LstmBlockCellGradTilingTest, tiling_b_len_mismatch)
 {
-    auto mutate = [](std::vector<gert::StorageShape> &shapes) { shapes[7] = gert::StorageShape({8}, {8}); };
-    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate),
-              ge::GRAPH_FAILED);
+    auto mutate = [](std::vector<gert::StorageShape>& shapes) { shapes[7] = gert::StorageShape({8}, {8}); };
+    EXPECT_EQ(RunTiling(NormalShape(), ge::DT_FLOAT, false, true, false, nullptr, nullptr, mutate), ge::GRAPH_FAILED);
 }
 
 // 大小核不均：B=70 切 64 核 → bigCoreCnt=6、bigCoreCols=2、smallCoreCols=1、bTile=32
 TEST_F(LstmBlockCellGradTilingTest, tiling_fields_uneven_core_split)
 {
     OpShapes uneven{70, 4, 3};
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(uneven, ge::DT_FLOAT, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->usedCoreNum, 64);
@@ -420,7 +409,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_fields_uneven_core_split)
 TEST_F(LstmBlockCellGradTilingTest, tiling_fields_ctile_num_multi_round)
 {
     OpShapes wideC{2, 7000, 3};
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(wideC, ge::DT_FLOAT, false, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->cTile, 2496);
@@ -433,14 +422,13 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_fields_ctile_num_multi_round)
 TEST_F(LstmBlockCellGradTilingTest, tiling_fields_peep_ctile_num_multi_round)
 {
     OpShapes wideC{2, 300000, 3};
-    const LSTMBlockCellGradTilingData *td = nullptr;
+    const LSTMBlockCellGradTilingData* td = nullptr;
     ASSERT_EQ(RunTiling(wideC, ge::DT_FLOAT, true, true, false, nullptr, &td), ge::GRAPH_SUCCESS);
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->usedCoreNum, 64);
     EXPECT_EQ(td->bigCoreCols, (300000 + 63) / 64);
     EXPECT_GT(td->cTileNum, 1);
-    EXPECT_EQ(td->cTileLast,
-              td->bigCoreCols - (td->cTileNum - 1) * td->cTile);
+    EXPECT_EQ(td->cTileLast, td->bigCoreCols - (td->cTileNum - 1) * td->cTile);
 }
 
 // ④ dtype 不支持：BF16
@@ -478,22 +466,22 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_dtype_mixed_rejected)
 
     auto param = gert::TilingData::CreateCap(4096);
     auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto wsSize = reinterpret_cast<gert::ContinuousVector *>(workspaceSizeHolder.get());
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
 
-    std::vector<gert::StorageShape *> inPtrs;
-    for (auto &sh : shapes) {
+    std::vector<gert::StorageShape*> inPtrs;
+    for (auto& sh : shapes) {
         inPtrs.push_back(&sh);
     }
-    std::vector<gert::StorageShape *> outPtrs = {&out0, &out1, &outPeep, &outPeep, &outPeep};
+    std::vector<gert::StorageShape*> outPtrs = {&out0, &out1, &outPeep, &outPeep, &outPeep};
 
     gert::TilingContextFaker builder;
     builder.SetOpType("LSTMBlockCellGrad")
-           .NodeIoNum(16, 5)
-           .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-           .InputShapes(inPtrs)
-           .OutputShapes(outPtrs)
-           .CompileInfo(&compileInfo)
-           .PlatformInfo(reinterpret_cast<char *>(&platformInfo));
+        .NodeIoNum(16, 5)
+        .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+        .InputShapes(inPtrs)
+        .OutputShapes(outPtrs)
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo));
     for (int32_t i = 0; i < 16; ++i) {
         // input 3（w）给 FP16，其余 FP32 → 混合 dtype
         builder.NodeInputTd(i, i == 3 ? ge::DT_FLOAT16 : ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
@@ -506,7 +494,7 @@ TEST_F(LstmBlockCellGradTilingTest, tiling_dtype_mixed_rejected)
         .Workspace(wsSize);
     auto holder = builder.Build();
 
-    gert::TilingContext *tilingContext = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
