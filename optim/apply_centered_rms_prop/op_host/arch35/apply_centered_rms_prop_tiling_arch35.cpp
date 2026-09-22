@@ -19,8 +19,9 @@
  *   fp32:      9 T-queues (4B) + 7 FP32 queues (4B) = 36+28 = 64 B/elem
  *              (FP32 queues are allocated but unused for fp32 path; simplifies kernel code)
  */
-#include <string>
+#include <array>
 #include <cmath>
+#include <string>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
@@ -47,6 +48,8 @@ constexpr size_t WORKSPACE_NUM = 1;
 //   FP32 queues:       varF32, mgF32, msF32, momF32, gradF32, tmp1, tmp2 = 7
 constexpr int64_t T_QUEUE_COUNT = 9; // 5 input + 4 output
 constexpr int64_t FP32_QUEUE_COUNT = 7;
+constexpr std::array<int32_t, 4> ND_INPUT_INDICES = {1, 2, 3, 8};     // mg, ms, mom, grad
+constexpr std::array<int32_t, 4> SCALAR_INPUT_INDICES = {4, 5, 6, 7}; // lr, rho, momentum, epsilon
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -82,7 +85,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto varDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     *dataType = varDesc->GetDataType();
-    for (int idx : {1, 2, 3, 8}) { // mg=1, ms=2, mom=3, grad=8
+    for (int idx : ND_INPUT_INDICES) {
         auto inputShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
         auto shape = EnsureNotScalar(inputShape->GetStorageShape());
@@ -121,7 +124,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                     return ge::GRAPH_FAILED);
     }
 
-    for (int idx : {4, 5, 6, 7}) {
+    for (int idx : SCALAR_INPUT_INDICES) {
         auto scalarShape = context->GetInputShape(idx);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
         OP_CHECK_IF(scalarShape->GetStorageShape().GetDimNum() != 0,
