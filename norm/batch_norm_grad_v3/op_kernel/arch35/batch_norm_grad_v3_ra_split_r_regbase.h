@@ -141,7 +141,7 @@ private:
     // fused-single 与 fused-pair 的 UB 布局完全一致，仅 dy/x 输入 que 的深度不同(inBufNum)：
     // single 双缓冲驻留 1 个 tile，pair 需 4 buffer 同时驻留 2 个 tile。
     // 【重要】任何这里的 buffer 增删/大小改动，必须同步 host GetTilingKey() 的 fusedCommonUb/inBuf 合计
-    // UB 兜底估算，否则兜底会失真、放过它本要拒绝的 NO_OUTPUT。
+    // UB 兜底估算，否则兜底会失真、放过它本要拦截的 NO_OUTPUT。
     __aicore__ inline void FusedInitBuffer(const int32_t inBufNum)
     {
         int64_t rDimSize = currLoopFactor_ * aFactorAlign_;
@@ -771,12 +771,14 @@ private:
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
+                    // 对齐 CUDA native fused: correction = (dy - proj) - gm, 分离减先减 proj (native cuh:438)
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
-                    Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
                     Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
+                    Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, reciprocal, pMask);
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
