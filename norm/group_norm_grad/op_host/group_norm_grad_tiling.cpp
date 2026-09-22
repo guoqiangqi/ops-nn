@@ -276,8 +276,7 @@ ge::graphStatus GroupNormGradTiling::ComputeAllocUBStage2(uint64_t coreBatchCoun
                     return ge::GRAPH_FAILED);
     tilingParams->coreBatchPartsTailRepeat = (coreBatchCounts % tilingParams->coreBatchParts == 0) ?
                                                  tilingParams->coreBatchParts :
-                                                 static_cast<uint32_t>(coreBatchCounts %
-                                                                       tilingParams->coreBatchParts);
+                                                 static_cast<uint32_t>(coreBatchCounts % tilingParams->coreBatchParts);
     tilingParams->repeatTime4Stage2 = DivCeil(coreBatchCounts, tilingParams->coreBatchParts);
     return ge::GRAPH_SUCCESS;
 }
@@ -297,14 +296,13 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
         usrWorkspaceSize = WORKSPACE_COPIES * static_cast<int64_t>(tilingParams->workSpaceSize) * FLOAT_DTYPE_BYTES;
         if (dtypeStr == ge::DT_FLOAT) {
             // task ReduceSum
-            tilingParams->castEleNum = static_cast<uint32_t>(Ceil(
-                DivCeil(tilingParams->c, tilingParams->coreNumUsed / SPLIT_COUNT), STEP_SIZE));
+            tilingParams->castEleNum = static_cast<uint32_t>(
+                Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed / SPLIT_COUNT), STEP_SIZE));
             tilingParams->stage2CoreUsed = static_cast<uint32_t>(DivCeil(tilingParams->c, tilingParams->castEleNum));
             tilingParams->tailCastNum = (tilingParams->stage2CoreUsed == 1) ?
                                             static_cast<uint32_t>(tilingParams->c) :
-                                            static_cast<uint32_t>(
-                                                tilingParams->c -
-                                                (tilingParams->stage2CoreUsed - 1) * tilingParams->castEleNum);
+                                            static_cast<uint32_t>(tilingParams->c - (tilingParams->stage2CoreUsed - 1) *
+                                                                                        tilingParams->castEleNum);
             // UB allocation
             availableSpace = availableSpace > tilingParams->castEleNum * FLOAT_DTYPE_BYTES ?
                                  availableSpace - tilingParams->castEleNum * FLOAT_DTYPE_BYTES :
@@ -315,14 +313,13 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
                             return ge::GRAPH_FAILED);
         } else {
             // task ReduceSum and Cast
-            tilingParams->castEleNum =
-                static_cast<uint32_t>(Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE));
+            tilingParams->castEleNum = static_cast<uint32_t>(
+                Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE));
             tilingParams->stage2CoreUsed = static_cast<uint32_t>(DivCeil(tilingParams->c, tilingParams->castEleNum));
             tilingParams->tailCastNum = (tilingParams->stage2CoreUsed == 1) ?
                                             static_cast<uint32_t>(tilingParams->c) :
-                                            static_cast<uint32_t>(
-                                                tilingParams->c -
-                                                (tilingParams->stage2CoreUsed - 1) * tilingParams->castEleNum);
+                                            static_cast<uint32_t>(tilingParams->c - (tilingParams->stage2CoreUsed - 1) *
+                                                                                        tilingParams->castEleNum);
             // UB allocation
             availableSpace = availableSpace - tilingParams->castEleNum * (FLOAT_DTYPE_BYTES + FLOAT16_DTYPE_BYTES);
             coreBatchCounts = DivCeil(tilingParams->n, SPLIT_COUNT);
@@ -336,16 +333,15 @@ ge::graphStatus GroupNormGradTiling::CalStage2TilingInfo(uint64_t UB_size, ge::D
             usrWorkspaceSize = 0;
         } else {
             // task Cast
-            tilingParams->castEleNum =
-                static_cast<uint32_t>(Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE));
+            tilingParams->castEleNum = static_cast<uint32_t>(
+                Ceil(DivCeil(tilingParams->c, tilingParams->coreNumUsed), STEP_SIZE));
             tilingParams->workSpaceSize = tilingParams->c;
             usrWorkspaceSize = WORKSPACE_COPIES * static_cast<int64_t>(tilingParams->workSpaceSize) * FLOAT_DTYPE_BYTES;
             tilingParams->stage2CoreUsed = static_cast<uint32_t>(DivCeil(tilingParams->c, tilingParams->castEleNum));
             tilingParams->tailCastNum = (tilingParams->stage2CoreUsed == 1) ?
                                             static_cast<uint32_t>(tilingParams->c) :
-                                            static_cast<uint32_t>(
-                                                tilingParams->c -
-                                                (tilingParams->stage2CoreUsed - 1) * tilingParams->castEleNum);
+                                            static_cast<uint32_t>(tilingParams->c - (tilingParams->stage2CoreUsed - 1) *
+                                                                                        tilingParams->castEleNum);
         }
     }
     currentWorkSpace[0] = sysWorkspaceSize + usrWorkspaceSize;
@@ -357,24 +353,24 @@ ge::graphStatus GroupNormGradTiling::CalStage1TilingInfo(uint32_t reserveSpace)
     uint64_t unalignedExtraSpace = (tilingParams->hxw % EIGHT_BLOCK == 0 || tilingParams->channelPerGroup == 1) ?
                                        0 :
                                        static_cast<uint64_t>(UB_COPIES_2) * Ceil(tilingParams->hxw, elePerBlock) *
-                                       FLOAT_DTYPE_BYTES;
+                                           FLOAT_DTYPE_BYTES;
     // Prevent wrapping errors in uint32 subtraction
-    tilingParams->mode0UbCapGNum =
-        (static_cast<uint64_t>(compileInfo->ubSizePlatForm) <
-         static_cast<uint64_t>(reserveSpace) + unalignedExtraSpace) ?
-            0 :
-            static_cast<uint32_t>((compileInfo->ubSizePlatForm - static_cast<int64_t>(reserveSpace) -
-                                   static_cast<int64_t>(unalignedExtraSpace)) /
-                                  (Ceil(static_cast<int64_t>(tilingParams->channelPerGroup * tilingParams->hxw),
-                                        elePerBlock) *
-                                   static_cast<int64_t>(dtypeBytes) * UB_COPIES_1));
+    tilingParams->mode0UbCapGNum = (static_cast<uint64_t>(compileInfo->ubSizePlatForm) <
+                                    static_cast<uint64_t>(reserveSpace) + unalignedExtraSpace) ?
+                                       0 :
+                                       static_cast<uint32_t>(
+                                           (compileInfo->ubSizePlatForm - static_cast<int64_t>(reserveSpace) -
+                                            static_cast<int64_t>(unalignedExtraSpace)) /
+                                           (Ceil(
+                                                static_cast<int64_t>(tilingParams->channelPerGroup * tilingParams->hxw),
+                                                elePerBlock) *
+                                            static_cast<int64_t>(dtypeBytes) * UB_COPIES_1));
     tilingParams->mode1UbCapCNum = static_cast<uint32_t>(
         (compileInfo->ubSizePlatForm - reserveSpace) /
         (Ceil(tilingParams->hxw, elePerBlock) * dtypeBytes * UB_COPIES_1));
     if (tilingParams->mode1UbCapCNum > 0) {
-        tilingParams->mode1UbIterCNum = static_cast<uint32_t>(Ceil(tilingParams->channelPerGroup,
-                                                                   tilingParams->mode1UbCapCNum) /
-                                                              tilingParams->mode1UbCapCNum);
+        tilingParams->mode1UbIterCNum = static_cast<uint32_t>(
+            Ceil(tilingParams->channelPerGroup, tilingParams->mode1UbCapCNum) / tilingParams->mode1UbCapCNum);
         tilingParams->mode1UbTailCNum = (tilingParams->mode1UbIterCNum * tilingParams->mode1UbCapCNum -
                                              tilingParams->channelPerGroup ==
                                          0) ?
@@ -398,17 +394,15 @@ ge::graphStatus GroupNormGradTiling::CalStage1TilingInfo(uint32_t reserveSpace)
         OP_TILING_CHECK(tilingParams->mode2UbCapacityEle == 0,
                         OP_LOGE(tilingContext->GetNodeName(), "tilingParams->mode2UbCapacityEle should not be zero!"),
                         return ge::GRAPH_FAILED);
-        tilingParams->mode2UbIterationNum = static_cast<uint32_t>(Ceil(tilingParams->hxw,
-                                                                       tilingParams->mode2UbCapacityEle) /
-                                                                  tilingParams->mode2UbCapacityEle);
+        tilingParams->mode2UbIterationNum = static_cast<uint32_t>(
+            Ceil(tilingParams->hxw, tilingParams->mode2UbCapacityEle) / tilingParams->mode2UbCapacityEle);
         tilingParams->mode2UbTailNum = (tilingParams->hxw -
                                             tilingParams->mode2UbIterationNum * tilingParams->mode2UbCapacityEle ==
                                         0) ?
                                            tilingParams->mode2UbCapacityEle :
-                                           static_cast<uint32_t>(
-                                               tilingParams->hxw -
-                                               (tilingParams->mode2UbIterationNum - 1) *
-                                                   tilingParams->mode2UbCapacityEle);
+                                           static_cast<uint32_t>(tilingParams->hxw -
+                                                                 (tilingParams->mode2UbIterationNum - 1) *
+                                                                     tilingParams->mode2UbCapacityEle);
     }
     return ge::GRAPH_SUCCESS;
 }
