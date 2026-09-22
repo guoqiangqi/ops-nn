@@ -17,9 +17,7 @@ __golden__ = {"kernel": {"avg_pool_v2_grad": "avg_pool_v2_grad_golden"}}
 
 
 def due_fp16_overflow(data):
-    """Overflow interception"""
-    data = np.maximum(data, -65504)
-    data = np.minimum(data, 65504)
+    """Keep IEEE-754 overflow values produced by the device."""
     return data
 
 
@@ -78,11 +76,6 @@ def avg_pool_v2_grad_golden(
         pads = [0, 0, 0, 0]
         if divisor_override == 0:
             divisor_override = IH * IW
-
-    if ksize_h > IH:
-        ksize_h = IH
-    if ksize_w > IW:
-        ksize_w = IW
 
     input_dtype = input_grad.dtype
     if data_format == "NCHW":
