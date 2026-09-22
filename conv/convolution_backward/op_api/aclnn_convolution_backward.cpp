@@ -2596,8 +2596,8 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
         OP_LOGD("Dw1x1TransToMm return BATCH_1: batch=1, 1x1 dw trans to matmul");
         return Dw1x1TransToMmMode::BATCH_1;
     }
-    // fp32输入时容易性能劣化，回退到dw计算路径
-    if (CalcPromoteType(inputTensor) == DataType::DT_FLOAT) {
+    // fp32输入时容易性能劣化，回退到dw计算路径(HF32模式除外)
+    if (CalcPromoteType(inputTensor) == DataType::DT_FLOAT && params.cubeMathType != USE_HF32) {
         OP_LOGD("Dw1x1TransToMm return NONE: only support fp16/bf16 input");
         return Dw1x1TransToMmMode::NONE;
     }
