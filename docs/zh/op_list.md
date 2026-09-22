@@ -4870,16 +4870,6 @@
   </tr>
   <tr>
     <td>rnn</td>
-    <td><a href="../../rnn/block_lstm/README.md">block_lstm</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实现统一的TF BlockLSTM（V1+V2）前向计算。在T个时间步上计算LSTM的细胞状态和隐状态，同时输出每个时间步的输入门、遗忘门、候选状态和输出门。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
     <td><a href="../../rnn/block_lstm_grad/README.md">block_lstm_grad</a></td>
     <td>✓</td>
     <td>✓</td>
