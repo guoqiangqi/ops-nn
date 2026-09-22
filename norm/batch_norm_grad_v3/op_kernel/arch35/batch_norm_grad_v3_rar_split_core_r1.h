@@ -616,6 +616,7 @@ public:
                         MaskReg pregMask;
 
                         RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
+                        RegTensor<float> regGs, regGm;
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -623,6 +624,10 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
+                            // 对齐 CUDA native fused: grad_scale = fl(rstd*gamma) 预合并(源码序 invstd 在前),
+                            // gm = dbeta*(1/N) (native cuh:429)
+                            Mul(regGs, regRstd, regGamma, pregMaskAll);
+                            Muls(regGm, regDbetaTmp, hRecipVal_, pregMaskAll);
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -633,14 +638,15 @@ public:
                                     LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
                                     LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
 
+                                    // 对齐 CUDA native fused: correction = (dy - proj) - gm, 分离减先减 proj;
+                                    // dx = correction * grad_scale (预合并, native cuh:438)
                                     Sub(regX, regX, regMean, pregMask);
                                     Mul(regX, regX, regRstd, pregMask);
                                     Mul(regX, regX, regDgammaTmp, pregMask);
-                                    Add(regX, regX, regDbetaTmp, pregMask);
                                     Muls(regX, regX, hRecipVal_, pregMask);
                                     Sub(regX, regDy, regX, pregMask);
-                                    Mul(regX, regX, regGamma, pregMask);
-                                    Mul(regX, regX, regRstd, pregMask);
+                                    Sub(regX, regX, regGm, pregMask);
+                                    Mul(regX, regX, regGs, pregMask);
 
                                     StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
                                 }

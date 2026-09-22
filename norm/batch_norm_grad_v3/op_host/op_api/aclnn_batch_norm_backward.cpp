@@ -21,6 +21,7 @@
 #include "level0/add.h"
 #include "level0/sub.h"
 #include "level0/pow.h"
+#include "level0/fill.h"
 #include "level0/div.h"
 #include "level0/unsqueeze.h"
 #include "aclnn/aclnn_base.h"
@@ -476,10 +477,10 @@ aclnnStatus BatchNormBackwardProc(const aclTensor* gradOut, const aclTensor* inp
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus PrepareBackwardDefaultParams(const aclTensor* input, const aclTensor*& weight,
-                                                const aclTensor*& runningMean, const aclTensor*& runningVar,
-                                                const aclTensor*& saveMean, const aclTensor*& saveInvstd,
-                                                aclOpExecutor* executor)
+aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
+                              const aclTensor* runningMean, const aclTensor* runningVar, const aclTensor* saveMean,
+                              const aclTensor* saveInvstd, bool training, float eps, aclTensor** gradInput,
+                              aclTensor** gradWeight, aclTensor** gradBias, aclOpExecutor* executor)
 {
     // batch norm backward: prepare default values for optional tensors
     size_t batchNormDimC = input->GetViewShape()[1];
@@ -504,16 +505,6 @@ static aclnnStatus PrepareBackwardDefaultParams(const aclTensor* input, const ac
         CHECK_RET(saveInvstd != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    return ACLNN_SUCCESS;
-}
-
-aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
-                              const aclTensor* runningMean, const aclTensor* runningVar, const aclTensor* saveMean,
-                              const aclTensor* saveInvstd, bool training, float eps, aclTensor** gradInput,
-                              aclTensor** gradWeight, aclTensor** gradBias, aclOpExecutor* executor)
-{
-    auto prepRet = PrepareBackwardDefaultParams(input, weight, runningMean, runningVar, saveMean, saveInvstd, executor);
-    CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     size_t dimNum = input->GetViewShape().GetDimNum();
     auto batchNormGradOutPre = gradOut;
     auto batchNormInputPre = input;
@@ -551,6 +542,7 @@ aclnnStatus BatchNormBackward(const aclTensor* gradOut, const aclTensor* input, 
     }
     return ACLNN_SUCCESS;
 }
+
 static aclnnStatus ComputeGradWeight(const aclIntArray* reduceDim, const aclTensor* gradOutCasted,
                                      const aclTensor* inputCasted, const aclTensor* meanCasted,
                                      const aclTensor* varCasted, const float eps, aclTensor** gradWeight,
@@ -656,22 +648,19 @@ static aclnnStatus CalcGradWeightGradBias(const aclTensor* gradOut, const aclTen
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus PrepareRegbaseGradCasts(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
-                                           const aclTensor* runningMean, const aclTensor* runningVar,
-                                           const aclTensor* saveMean, const aclTensor* saveInvstd,
-                                           aclOpExecutor* executor, const aclTensor*& gradOutContiguous,
-                                           const aclTensor*& inputContiguous, const aclTensor*& weightContiguous,
-                                           const aclTensor*& runningMeanContiguous,
-                                           const aclTensor*& runningVarContiguous, const aclTensor*& saveMeanCast,
-                                           const aclTensor*& saveInvstdCast)
+aclnnStatus BatchNormBackwardProcRegbase(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
+                                         const aclTensor* runningMean, const aclTensor* runningVar,
+                                         const aclTensor* saveMean, const aclTensor* saveInvstd, bool training,
+                                         float eps, const aclBoolArray* outputMask, aclTensor** gradInput,
+                                         aclTensor** gradWeight, aclTensor** gradBias, aclOpExecutor* executor)
 {
-    gradOutContiguous = l0op::Contiguous(gradOut, executor);
+    auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
     CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    inputContiguous = l0op::Contiguous(input, executor);
+    auto inputContiguous = l0op::Contiguous(input, executor);
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    weightContiguous = l0op::Contiguous(weight, executor);
+    auto weightContiguous = l0op::Contiguous(weight, executor);
     CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (gradOutContiguous->GetDataType() == op::DataType::DT_FLOAT) {
@@ -679,10 +668,10 @@ static aclnnStatus PrepareRegbaseGradCasts(const aclTensor* gradOut, const aclTe
         CHECK_RET(weightContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    runningMeanContiguous = l0op::Contiguous(runningMean, executor);
+    auto runningMeanContiguous = l0op::Contiguous(runningMean, executor);
     CHECK_RET(runningMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    runningVarContiguous = l0op::Contiguous(runningVar, executor);
+    auto runningVarContiguous = l0op::Contiguous(runningVar, executor);
     CHECK_RET(runningVarContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (gradOutContiguous->GetDataType() == op::DataType::DT_FLOAT ||
@@ -701,7 +690,7 @@ static aclnnStatus PrepareRegbaseGradCasts(const aclTensor* gradOut, const aclTe
         saveMeanTmp->SetDataType(op::DataType::DT_FLOAT);
         saveMeanContiguous = saveMeanTmp;
     }
-    saveMeanCast = l0op::Cast(saveMeanContiguous, op::DataType::DT_FLOAT, executor);
+    auto saveMeanCast = l0op::Cast(saveMeanContiguous, op::DataType::DT_FLOAT, executor);
     CHECK_RET(saveMeanCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto saveInvstdContiguous = l0op::Contiguous(saveInvstd, executor);
@@ -713,29 +702,9 @@ static aclnnStatus PrepareRegbaseGradCasts(const aclTensor* gradOut, const aclTe
         saveInvstdTmp->SetDataType(op::DataType::DT_FLOAT);
         saveInvstdContiguous = saveInvstdTmp;
     }
-    saveInvstdCast = l0op::Cast(saveInvstdContiguous, op::DataType::DT_FLOAT, executor);
+    auto saveInvstdCast = l0op::Cast(saveInvstdContiguous, op::DataType::DT_FLOAT, executor);
     CHECK_RET(saveInvstdCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    return ACLNN_SUCCESS;
-}
-
-aclnnStatus BatchNormBackwardProcRegbase(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
-                                         const aclTensor* runningMean, const aclTensor* runningVar,
-                                         const aclTensor* saveMean, const aclTensor* saveInvstd, bool training,
-                                         float eps, const aclBoolArray* outputMask, aclTensor** gradInput,
-                                         aclTensor** gradWeight, aclTensor** gradBias, aclOpExecutor* executor)
-{
-    const aclTensor* gradOutContiguous = nullptr;
-    const aclTensor* inputContiguous = nullptr;
-    const aclTensor* weightContiguous = nullptr;
-    const aclTensor* runningMeanContiguous = nullptr;
-    const aclTensor* runningVarContiguous = nullptr;
-    const aclTensor* saveMeanCast = nullptr;
-    const aclTensor* saveInvstdCast = nullptr;
-    auto prepRet = PrepareRegbaseGradCasts(gradOut, input, weight, runningMean, runningVar, saveMean, saveInvstd,
-                                           executor, gradOutContiguous, inputContiguous, weightContiguous,
-                                           runningMeanContiguous, runningVarContiguous, saveMeanCast, saveInvstdCast);
-    CHECK_RET(prepRet == ACLNN_SUCCESS, prepRet);
     std::array<aclTensor*, BN_GRAD_V3_RESULT_CNT> grad = l0op::BatchNormGradV3(
         gradOutContiguous, inputContiguous, weightContiguous, runningMeanContiguous, runningVarContiguous, saveMeanCast,
         saveInvstdCast, training, eps, executor);
@@ -756,6 +725,7 @@ aclnnStatus BatchNormBackwardProcRegbase(const aclTensor* gradOut, const aclTens
 
     return ACLNN_SUCCESS;
 }
+
 aclnnStatus BatchNormBackwardRegbase(const aclTensor* gradOut, const aclTensor* input, const aclTensor* weight,
                                      const aclTensor* runningMean, const aclTensor* runningVar,
                                      const aclTensor* saveMean, const aclTensor* saveInvstd, bool training, float eps,
@@ -834,6 +804,29 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
     CHECK_RET(CheckInputNotNull(gradOut, input), ACLNN_ERR_PARAM_NULLPTR);
 
     if (input->IsEmpty() || gradOut->IsEmpty()) {
+        // 对齐 CUDA native 的 H=0 行为（空归约上的梯度为 0）：显式清零 gradWeight/gradBias，
+        // 消除短路时输出为调用前 device 内存残留被读回的未定义行为（gradInput 与输入同
+        // shape 必为空 tensor，无需清零）。数学依据：空集上的 Σ = 0。
+        auto fillZero = [&batchNormUniqueExecutor](aclTensor* dst) -> bool {
+            if (dst == nullptr || dst->IsEmpty()) {
+                return true;
+            }
+            aclScalar* scalarZero = batchNormUniqueExecutor->AllocScalar(0);
+            auto zeroTensor = batchNormUniqueExecutor->ConvertToTensor(scalarZero, dst->GetDataType());
+            if (zeroTensor == nullptr) {
+                return false;
+            }
+            auto viewShape = dst->GetViewShape();
+            std::vector<int64_t> dims;
+            for (int64_t i = 0; i < viewShape.GetDimNum(); ++i) {
+                dims.push_back(viewShape.GetDim(i));
+            }
+            auto outShape = aclCreateIntArray(dims.data(), dims.size());
+            auto filled = l0op::Fill(zeroTensor, zeroTensor, outShape, batchNormUniqueExecutor.get());
+            return l0op::ViewCopy(filled, dst, batchNormUniqueExecutor.get()) != nullptr;
+        };
+        CHECK_RET(fillZero(gradWeight), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(fillZero(gradBias), ACLNN_ERR_INNER_NULLPTR);
         *workspaceSize = 0UL;
         batchNormUniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
