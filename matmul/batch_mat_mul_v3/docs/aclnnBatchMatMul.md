@@ -265,6 +265,12 @@ aclnnStatus aclnnBatchMatMul(
   - 当self和mat2的数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
 
 <!-- end id11 -->
+<!-- npu="A3,910b" id12 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：BatchMatMul/BatchMatMulV2 与 BatchMatMulV3 的路由支持通过环境变量控制，全量切 V3 开关默认关闭。
+  - 未设置或未开启 `ASCEND_MATMUL_FORCE_V3` 时，按原有白名单与启发式条件选择走 BatchMatMul/BatchMatMulV2 或 BatchMatMulV3。
+  - 设置 `ASCEND_MATMUL_FORCE_V3` 为 `1`、`true`、`on` 或 `yes`（大小写不敏感）后，符合条件的 BatchMatMul/BatchMatMulV2 全量切换为 BatchMatMulV3。
+  - 全量开关关闭时，可通过 `ASCEND_MATMUL_V3_WHITELIST_PATH` 指定额外白名单 JSON 文件，将自定义 shape 加入白名单，命中后走 BatchMatMulV3。JSON 按路径缓存，路径不变时不重复读取文件。BatchMatMul 条目格式为 `[bA0, bA1, bA2, bA3, bB0, bB1, bB2, bB3, m, k, n, adjX1, adjX2, hasBias, dtypeFlag]`，batch 维不足 4 维时高维补 `1`；`dtypeFlag` 为 `0` 表示 FLOAT32，为 `1` 表示 FLOAT16/BFLOAT16。例如 shape `[2, 8, 8] x [2, 8, 8]`、不转置、无 bias、FLOAT16 对应 `{"batch_matmul": [[1, 1, 1, 2, 1, 1, 1, 2, 8, 8, 8, 0, 0, 0, 1]]}`。
+<!-- end id12 -->
 
 ## 调用示例
 

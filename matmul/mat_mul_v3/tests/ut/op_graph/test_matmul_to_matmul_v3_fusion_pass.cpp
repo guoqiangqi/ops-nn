@@ -9,6 +9,8 @@
  */
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -328,11 +330,29 @@ TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform310PFp16Fail)
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BDefaultNotForceAllMatMulV2ToV3)
+{
+    SetPlatformInfo910B1();
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
+    unsetenv("ASCEND_MATMUL_V3_WHITELIST_PATH");
+
+    auto graph = BuildMatMulLikeGraph("ascend910BDefaultNotForceAllMatMulV2ToV3", "MatMulV2", {16, 32}, {32, 16},
+                                      {16, 16}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 1);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 0);
+}
+
 TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllMatMulV2ToV3)
 {
     SetPlatformInfo910B1();
+    setenv("ASCEND_MATMUL_FORCE_V3", "1", 1);
 
-    // 非白名单小 shape，原先 A2 不会切 V3；现在应强制切 V3
     auto graph = BuildMatMulLikeGraph("ascend910BForceAllMatMulV2ToV3", "MatMulV2", {16, 32}, {32, 16}, {16, 16},
                                       DT_FLOAT16, false, false);
 
@@ -340,6 +360,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllMatMulV2ToV3)
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
@@ -348,6 +369,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllMatMulV2ToV3)
 TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllMatMulV2ToV3)
 {
     SetPlatformInfo910_93();
+    setenv("ASCEND_MATMUL_FORCE_V3", "1", 1);
 
     auto graph = BuildMatMulLikeGraph("ascend910_93ForceAllMatMulV2ToV3", "MatMulV2", {8, 8}, {8, 8}, {8, 8},
                                       DT_FLOAT16, false, false);
@@ -356,6 +378,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllMatMulV2ToV3)
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
@@ -364,6 +387,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllMatMulV2ToV3)
 TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllBatchMatMulV2ToV3)
 {
     SetPlatformInfo910B1();
+    setenv("ASCEND_MATMUL_FORCE_V3", "1", 1);
 
     auto graph = BuildMatMulLikeGraph("ascend910BForceAllBatchMatMulV2ToV3", "BatchMatMulV2", {2, 8, 8}, {2, 8, 8},
                                       {2, 8, 8}, DT_FLOAT16, false, false);
@@ -372,6 +396,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllBatchMatMulV2ToV3)
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
@@ -380,6 +405,7 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BForceAllBatchMatMulV2ToV3)
 TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllBatchMatMulV2ToV3)
 {
     SetPlatformInfo910_93();
+    setenv("ASCEND_MATMUL_FORCE_V3", "1", 1);
 
     auto graph = BuildMatMulLikeGraph("ascend910_93ForceAllBatchMatMulV2ToV3", "BatchMatMulV2", {2, 8, 8}, {2, 8, 8},
                                       {2, 8, 8}, DT_FLOAT16, false, false);
@@ -388,6 +414,55 @@ TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93ForceAllBatchMatMulV2ToV3)
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BJsonWhiteListMatMulV2ToV3)
+{
+    SetPlatformInfo910B1();
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
+    const char* jsonPath = "/tmp/mm_v3_extra_whitelist.json";
+    FILE* fp = fopen(jsonPath, "w");
+    ASSERT_NE(fp, nullptr);
+    fputs("{\"matmul\":[[16,32,16,0,0,0,1]]}", fp);
+    fclose(fp);
+    setenv("ASCEND_MATMUL_V3_WHITELIST_PATH", jsonPath, 1);
+
+    auto graph = BuildMatMulLikeGraph("ascend910BJsonWhiteListMatMulV2ToV3", "MatMulV2", {16, 32}, {32, 16}, {16, 16},
+                                      DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    unsetenv("ASCEND_MATMUL_V3_WHITELIST_PATH");
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910BJsonWhiteListBatchMatMulV2ToV3)
+{
+    SetPlatformInfo910B1();
+    unsetenv("ASCEND_MATMUL_FORCE_V3");
+    const char* jsonPath = "/tmp/mm_v3_extra_whitelist_bmm.json";
+    FILE* fp = fopen(jsonPath, "w");
+    ASSERT_NE(fp, nullptr);
+    fputs("{\"batch_matmul\":[[1,1,1,2,1,1,1,2,8,8,8,0,0,0,1]]}", fp);
+    fclose(fp);
+    setenv("ASCEND_MATMUL_V3_WHITELIST_PATH", jsonPath, 1);
+
+    auto graph = BuildMatMulLikeGraph("ascend910BJsonWhiteListBatchMatMulV2ToV3", "BatchMatMulV2", {2, 8, 8}, {2, 8, 8},
+                                      {2, 8, 8}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    unsetenv("ASCEND_MATMUL_V3_WHITELIST_PATH");
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
