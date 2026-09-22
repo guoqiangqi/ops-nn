@@ -27,20 +27,20 @@
 
 ### 接口功能
 
-`aclnnSwigluGroupQuantV2` 是 [aclnnSwigluGroupQuant](aclnnSwigluGroupQuant.md) 的 V2 接口，
-对应 **`quantMode=5`（mx_quant_v2）** 这一独立量化模式，在 V1 的 MX 量化基础上新增：
+`aclnnSwigluGroupQuantV2`是 [aclnnSwigluGroupQuant](aclnnSwigluGroupQuant.md) 的V2接口，
+对应**`quantMode=5`（mx_quant_v2）**这一独立量化模式，在V1的MX量化基础上新增：
 
-- 新增 `alpha`、`bias` 两个属性，支持变体 ClippedSwiGLU 激活
+- 新增`alpha`、`bias`两个属性，支持变体ClippedSwiGLU激活
   $A' \cdot \sigma(\alpha \cdot A') \cdot (B' + \beta)$；
-- `weightOptional` 的数据类型由 FLOAT32 扩展为 **FLOAT16、BFLOAT16、FLOAT32**；
-- 量化尺度采用 **CuBALS**（`scale_alg=1`，无 amax 下限），与双轴算子
-  `swiglu_group_quant_with_dual_axis` 的第 1 路共享同一 MX kernel，
-  因此训练（双轴）与推理（单轴 `quantMode=5`）的第 1 路量化数值保持一致。
+- `weightOptional`的数据类型由FLOAT32扩展为**FLOAT16、BFLOAT16、FLOAT32**；
+- 量化尺度采用**CuBALS**（`scale_alg=1`，无amax下限），与双轴算子
+  `swiglu_group_quant_with_dual_axis`的第1路共享同一MX kernel，
+  因此训练（双轴）与推理（单轴`quantMode=5`）的第1路量化数值保持一致。
 
-> **与 V1 的关系**：`quantMode=5` 是独立模式，不由 V1 的参数组合推导。
-> V1 的 `quantMode=0/1/2/3` 走 `aclnnSwigluGroupQuant`；只有 `quantMode=5` 走本接口。
-> `alpha=1.0`、`bias=0.0` 且 weight 为 FLOAT32（或不传）时，本接口的激活与
-> V1 的 `quantMode=1` 一致，但量化尺度编码不同（见“量化计算”）。
+> **与V1的关系**：`quantMode=5`是独立模式，不由V1的参数组合推导。
+> V1的`quantMode=0/1/2/3`走`aclnnSwigluGroupQuant`；只有`quantMode=5`走本接口。
+> `alpha=1.0`、`bias=0.0`且weight为FLOAT32（或不传）时，本接口的激活与
+> V1的`quantMode=1`一致，但量化尺度编码不同（见“量化计算”）。
 
 ### 计算公式
 
@@ -54,8 +54,8 @@
 步骤五：MX FP8量化（CuBALS）
 ```
 
-> `quantMode=5` 不支持 `group_index` 与 `scale`，因此无分组截断与静态量化步骤；
-> 输入 `x` 必须为二维，全部 `T` 行参与计算。
+> `quantMode=5`不支持`group_index`与`scale`，因此无分组截断与静态量化步骤；
+> 输入`x`必须为二维，全部`T`行参与计算。
 
 <details>
 <summary><strong>步骤一：输入切分</strong></summary>
@@ -75,7 +75,7 @@ $$
 <details>
 <summary><strong>步骤二：Clamp处理（可选）</strong></summary>
 
-当 `clampLimit > 0` 时，对输入进行限制：
+当`clampLimit > 0`时，对输入进行限制：
 
 $$
 \mathbf{x}_0'[t, h] = \min(\mathbf{x}_0[t, h], c)
@@ -85,11 +85,11 @@ $$
 \mathbf{x}_1'[t, h] = \min(\max(\mathbf{x}_1[t, h], -c), c)
 $$
 
-其中 $c$ 为 `clampLimit`。`clampLimit = -1.0` 时不启用。
+其中 $c$ 为`clampLimit`。`clampLimit = -1.0`时不启用。
 
 **Clamp的作用**：
 
-- $\mathbf{x}_0$（门控分支）限制为正值范围 $[0, c]$，防止 sigmoid 梯度消失
+- $\mathbf{x}_0$（门控分支）限制为正值范围 $[0, c]$，防止sigmoid梯度消失
 - $\mathbf{x}_1$（线性分支）限制为对称范围 $[-c, c]$，防止数值溢出
 
 </details>
@@ -97,7 +97,7 @@ $$
 <details>
 <summary><strong>步骤三：变体SwiGLU激活</strong></summary>
 
-激活函数（逐元素计算），带 `alpha`、`bias` 的变体形式：
+激活函数（逐元素计算），带`alpha`、`bias`的变体形式：
 
 $$
 \mathbf{y}_{\text{swiglu}}[t, h] = \mathbf{x}_0'[t, h] \cdot \sigma\!\left(\alpha \cdot \mathbf{x}_0'[t, h]\right) \cdot \left(\mathbf{x}_1'[t, h] + \beta\right)
@@ -105,11 +105,11 @@ $$
 
 其中：
 
-- $\alpha$ 为 `alpha`，默认 $1.0$
-- $\beta$ 为 `bias`，默认 $0.0$
-- $\sigma(z) = \dfrac{1}{1 + e^{-z}}$ 为 Sigmoid 函数
+- $\alpha$ 为`alpha`，默认 $1.0$
+- $\beta$ 为`bias`，默认 $0.0$
+- $\sigma(z) = \dfrac{1}{1 + e^{-z}}$ 为Sigmoid函数
 
-当 $\alpha = 1.0$、$\beta = 0.0$ 时退化为标准 SwiGLU：
+当 $\alpha = 1.0$、$\beta = 0.0$ 时退化为标准SwiGLU：
 
 $$
 \mathbf{y}_{\text{swiglu}}[t, h] = \text{Swish}(\mathbf{x}_0'[t, h]) \cdot \mathbf{x}_1'[t, h],
@@ -131,39 +131,39 @@ $$
 
 **yOrigin输出**：
 
-`outputOrigin` 设置为 True 时，`yOrigin` 输出 SwiGLU 的结果 $\mathbf{y}_{\text{swiglu}}$
-（**weight 加权前**，但已包含 clamp、alpha、bias 的作用），可直接用于反向计算 `grad_weight`。
+`outputOrigin`设置为True时，`yOrigin`输出SwiGLU的结果 $\mathbf{y}_{\text{swiglu}}$
+（**weight加权前**，但已包含clamp、alpha、bias的作用），可直接用于反向计算`grad_weight`。
 
 </details>
 
 <details>
 <summary><strong>步骤四：Weight加权（可选）</strong></summary>
 
-当提供 `weight` 时，对 SwiGLU 输出进行加权：
+当提供`weight`时，对SwiGLU输出进行加权：
 
 $$
 \mathbf{y}_{\text{weighted}}[t, h] = \mathbf{y}_{\text{swiglu}}[t, h] \cdot w[t]
 $$
 
-其中 $w[t]$ 为第 $t$ 个 token 的 weight 值，可按 FLOAT16、BFLOAT16、FLOAT32 传入，
-参与计算时按 FP32 精度处理。
+其中 $w[t]$ 为第 $t$ 个token的weight值，可按FLOAT16、BFLOAT16、FLOAT32传入，
+参与计算时按FP32精度处理。
 
-**MoE场景**：weight 来自专家路由器的 softmax 输出，表示该 token 对当前专家的权重。
+**MoE场景**：weight来自专家路由器的softmax输出，表示该token对当前专家的权重。
 
 </details>
 
 <details>
 <summary><strong>步骤五：MX FP8量化（CuBALS）</strong></summary>
 
-**MX量化原理**：采用 **E8M0 Scale** + **FP8 Data** 的组合。
+**MX量化原理**：采用**E8M0 Scale** + **FP8 Data**的组合。
 
-**分组方式**：每 **32 元素** 为一组，不足 32 的元素补 0 参与计算：
+**分组方式**：每**32元素**为一组，不足32的元素补0参与计算：
 
 $$
 \mathbf{y} = [\mathbf{g}_0, \mathbf{g}_1, \ldots, \mathbf{g}_K], \quad \mathbf{g}_i \in \mathbb{R}^{32}
 $$
 
-**Amax计算**（CuBALS 无下限）：
+**Amax计算**（CuBALS无下限）：
 
 $$
 a_i = \max_{j=0}^{31} |\mathbf{g}_i[j]|
@@ -196,13 +196,13 @@ $$
 s_i = 2^{E_i^{*}}
 $$
 
-**E8M0 Scale编码**：$s_i$ 以无偏指数形式存入 FLOAT8_E8M0：
+**E8M0 Scale编码**：$s_i$ 以无偏指数形式存入FLOAT8_E8M0：
 
 $$
 s_i^{\text{e8m0}} = E_i^{*} + 127
 $$
 
-**全零块处理**：$a_i = 0$ 时 $s_i^{\text{e8m0}} = 0$（无 amax 下限，与双轴算子一致）。
+**全零块处理**：$a_i = 0$ 时 $s_i^{\text{e8m0}} = 0$（无amax下限，与双轴算子一致）。
 
 **量化计算**：
 
@@ -211,7 +211,7 @@ $$
 \quad j \in \text{group } i
 $$
 
-其中 `cast_fp8_rint` 为 FP32 到 FP8 的类型转换，采用 **RINT（就近舍入）** 模式。
+其中`cast_fp8_rint`为FP32到FP8的类型转换，采用**RINT（就近舍入）**模式。
 
 </details>
 
@@ -299,7 +299,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>分组索引。</td>
-      <td><ul><li><b>quantMode=5 不支持，必须传 nullptr。</b></li></ul></td>
+      <td><ul><li><b>quantMode=5不支持，必须传nullptr。</b></li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -309,7 +309,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>scaleOptional（aclTensor*）</td>
       <td>输入（可选）</td>
       <td>静态量化invScale。</td>
-      <td><ul><li><b>quantMode=5 不支持，必须传 nullptr。</b></li></ul></td>
+      <td><ul><li><b>quantMode=5不支持，必须传nullptr。</b></li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1</td>
@@ -550,19 +550,19 @@ aclnnStatus aclnnSwigluGroupQuantV2(
 ## 约束说明
 
 - 确定性计算：aclnnSwigluGroupQuantV2默认确定性实现。
-- **量化模式**：仅支持 `quantMode=5`；`dstType` 支持35（FLOAT8_E5M2）与36（FLOAT8_E4M3FN）。
-- **输入形状**：`x` 必须为二维 `[T, D]`，`T > 0`，`D >= 64` 且 `D % 64 == 0`。
-- **blockSize** 支持0或32；**roundScale** 必须为true。
-- **不支持** `groupIndexOptional`（分组截断）与 `scaleOptional`（静态量化），二者必须传 `nullptr`。
-- **weightOptional** 支持 FLOAT16、BFLOAT16、FLOAT32，元素数为 `T`。
-- **`yOriginOut` 语义**：输出的是 weight 加权前的 SwiGLU 激活结果（含 clamp、alpha、bias 的作用），
-  与 `weight` 取值无关，可直接用于反向计算 `grad_weight`。
-- **尺度算法**：固定 CuBALS（`scale_alg=1`），无 amax 下限；全零块的 scale 编码为0。
-  该算法与双轴算子 `swiglu_group_quant_with_dual_axis` 的第 1 路复用同一 kernel，
-  保证训练与推理的第 1 路量化数值一致。
-- **与V1的差异**：`quantMode=5` 只在本接口支持；`aclnnSwigluGroupQuant` 的
-  `quantMode=1` 保留了原有的 scale 编码（amax 下限 $10^{-4}$），二者在同一输入下的
-  量化 scale 可能不同（全零块及 amax 极小的块）。
+- **量化模式**：仅支持`quantMode=5`；`dstType`支持35（FLOAT8_E5M2）与36（FLOAT8_E4M3FN）。
+- **输入形状**：`x`必须为二维`[T, D]`，`T > 0`，`D >= 64`且`D % 64 == 0`。
+- **blockSize**支持0或32；**roundScale**必须为true。
+- **不支持** `groupIndexOptional`（分组截断）与`scaleOptional`（静态量化），二者必须传`nullptr`。
+- **weightOptional**支持FLOAT16、BFLOAT16、FLOAT32，元素数为`T`。
+- **`yOriginOut`语义**：输出的是weight加权前的SwiGLU激活结果（含clamp、alpha、bias的作用），
+  与`weight`取值无关，可直接用于反向计算`grad_weight`。
+- **尺度算法**：固定CuBALS（`scale_alg=1`），无amax下限；全零块的scale编码为0。
+  该算法与双轴算子`swiglu_group_quant_with_dual_axis`的第1路复用同一kernel，
+  保证训练与推理的第1路量化数值一致。
+- **与V1的差异**：`quantMode=5`只在本接口支持；`aclnnSwigluGroupQuant`的
+  `quantMode=1`保留了原有的scale编码（amax下限 $10^{-4}$），二者在同一输入下的
+  量化scale可能不同（全零块及amax极小的块）。
 
 ## 调用示例
 

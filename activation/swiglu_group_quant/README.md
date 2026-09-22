@@ -79,7 +79,7 @@ $$
 <details>
 <summary><strong>步骤三：Clamp处理（可选）</strong></summary>
 
-当 `clamp_limit > 0` 时，对输入进行限制：
+当`clamp_limit > 0`时，对输入进行限制：
 
 $$
 \mathbf{x}_0'[n, d] = \min(\mathbf{x}_0[n, d], c)
@@ -227,13 +227,13 @@ $$
 
 **Scale输出与InvScale计算**：
 
-当 `round_scale=false` 时：
+当`round_scale=false`时：
 
 $$
 s_i = s_i^{\text{raw}}, \quad \text{InvScale}_i = \frac{M_{\text{fp8}}}{\hat{a}_i} = \frac{1}{s_i}
 $$
 
-当 `round_scale=true` 时，将scale向上取整到2的幂：
+当`round_scale=true`时，将scale向上取整到2的幂：
 
 $$
 e_i = \lceil \log_2(s_i^{\text{raw}}) \rceil
@@ -265,7 +265,7 @@ $$
 \mathbf{y}_{\text{quant}}[n, j] = \text{cast\_fp8\_rint}(\mathbf{y}_{\text{cast\_in}}[n, j])
 $$
 
-其中 `cast_fp8_rint` 为FP32到FP8的类型转换，采用**RINT（就近舍入）**模式。
+其中`cast_fp8_rint`为FP32到FP8的类型转换，采用**RINT（就近舍入）**模式。
 
 </details>
 
@@ -440,15 +440,15 @@ $$
 <details>
 <summary><strong>quant_mode=5 (MxQuant CuBALS)</strong></summary>
 
-**MX量化原理**：采用 **E8M0 Scale** + **FP8 Data** 的组合。
+**MX量化原理**：采用**E8M0 Scale** + **FP8 Data**的组合。
 
-**分组方式**：每 **32 元素** 为一组，不足 32 的元素补 0 参与计算：
+**分组方式**：每**32元素**为一组，不足32的元素补0参与计算：
 
 $$
 \mathbf{y} = [\mathbf{g}_0, \mathbf{g}_1, \ldots, \mathbf{g}_K], \quad \mathbf{g}_i \in \mathbb{R}^{32}
 $$
 
-**Amax计算**（CuBALS 无下限）：
+**Amax计算**（CuBALS无下限）：
 
 $$
 a_i = \max_{j=0}^{31} |\mathbf{g}_i[j]|
@@ -481,13 +481,13 @@ $$
 s_i = 2^{E_i^{*}}
 $$
 
-**E8M0 Scale编码**：$s_i$ 以无偏指数形式存入 FLOAT8_E8M0：
+**E8M0 Scale编码**：$s_i$ 以无偏指数形式存入FLOAT8_E8M0：
 
 $$
 s_i^{\text{e8m0}} = E_i^{*} + 127
 $$
 
-**全零块处理**：$a_i = 0$ 时 $s_i^{\text{e8m0}} = 0$（无 amax 下限，与双轴算子一致）。
+**全零块处理**：$a_i = 0$ 时 $s_i^{\text{e8m0}} = 0$（无amax下限，与双轴算子一致）。
 
 **量化计算**：
 
@@ -496,7 +496,7 @@ $$
 \quad j \in \text{group } i
 $$
 
-其中 `cast_fp8_rint` 为 FP32 到 FP8 的类型转换，采用 **RINT（就近舍入）** 模式。
+其中`cast_fp8_rint`为FP32到FP8的类型转换，采用**RINT（就近舍入）**模式。
 
 </details>
 
@@ -644,5 +644,5 @@ $$
 |调用方式|调用样例|说明|
 |:-------|:-------|:---|
 |aclnn调用|[test_aclnn_swiglu_group_quant](./examples/test_aclnn_swiglu_group_quant.cpp)|通过[aclnnSwigluGroupQuant](./docs/aclnnSwigluGroupQuant.md)接口调用SwigluGroupQuant算子。|
-|aclnn V2调用|[test_aclnn_swiglu_group_quant_v2](./examples/test_aclnn_swiglu_group_quant_v2.cpp)|通过[aclnnSwigluGroupQuantV2](./docs/aclnnSwigluGroupQuantV2.md)接口调用SwigluGroupQuant算子的 quant_mode=5。|
+|aclnn V2调用|[test_aclnn_swiglu_group_quant_v2](./examples/test_aclnn_swiglu_group_quant_v2.cpp)|通过[aclnnSwigluGroupQuantV2](./docs/aclnnSwigluGroupQuantV2.md)接口调用SwigluGroupQuant算子的quant_mode=5。|
 |图模式调用|-|通过[算子IR](./op_graph/swiglu_group_quant_proto.h)构图方式调用SwigluGroupQuant算子。|
