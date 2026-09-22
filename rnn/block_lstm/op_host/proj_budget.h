@@ -1,22 +1,20 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 /*!
  * \file proj_budget.h
  * \brief Phase A (input projection) on-chip budget: the time chunk and the K block.
  *
- * Its own header so `TilingFunc` and a host-side test can call THE SAME function. A tiling that
- * hands back a chunk one step too large overflows L0A/L0B/L0C on chip with no error anywhere -- so
- * "it looked right" is not an acceptable level of assurance for this arithmetic. `test_budget.cpp`
- * checks it against the capacities independently, including the shapes that must be REFUSED.
- *
- * Plain C++ (fwd_layout.h -> onchip_budget.h, no AscendC), so it builds under g++ with op_host.
- *
- *   L1  : 512 KB  per AIV          CAP_L1
- *   L0A :  64 KB                   CAP_L0A
- *   L0B :  64 KB                   CAP_L0B
- *   L0C :  64 KB                   CAP_L0C
- *   UB  : 256 KB  per AIV          CAP_UB
- *
- * The fractal is always 512 BYTES: 16x8 at fp32, 16x16 at fp16. dtypeSize (2 or 4) lets the
- * same budget math serve both data types.
+ * Its own header so TilingFunc and a host-side test call THE SAME function; capacities come from
+ * ch::CAP_* in block_lstm_tiling.h. Plain C++ (no AscendC), so it builds under g++ with op_host.
+ * The fractal is always 512 BYTES (16x8 at fp32, 16x16 at fp16); dtypeSize (2 or 4) lets one
+ * budget serve both data types.
  */
 #ifndef PROJ_BUDGET_H
 #define PROJ_BUDGET_H
@@ -28,13 +26,11 @@ namespace blv2 {
 constexpr uint32_t MAX_CLUSTERS = 32;
 
 /* Phase A: does the input projection ([x, h_prev] @ W) fit, and how to tile it?
- *
- * The projection GEMM is [m, I+H] x [I+H, 4H], run tile-by-tile (tile = [m, kChunk] x [kChunk, H]).
- * `m` grows with tChunk: one timestep adds one row per batch-in-cluster. We need the largest tChunk
+ * The projection GEMM is [m, I+H] x [I+H, 4H], run tile-by-tile ([m, kChunk] x [kChunk, H]).
+ * `m` grows with tChunk: one timestep adds one row per batch-in-cluster. Pick the largest tChunk
  * that fits and divides T, and the largest kChunk that fits and divides I.
- *
- * Sets *tChunk and *kChunk and returns true, or returns false -- in which case the caller must
- * REFUSE. Clamping to something that does not fit is the failure this whole file exists to avoid.
+ * Returns false when nothing fits -- the caller MUST refuse; clamping to an oversized chunk is a
+ * silent on-chip overflow.
  */
 inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_t steps,
                            uint32_t* tChunk, uint32_t* kChunk, uint32_t dtypeSize = 4)
@@ -46,13 +42,11 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     if (mBlk == 0 || inSize == 0 || hid == 0 || steps == 0) {
         return false;
     }
-    /* ⚠ THE C0 GATE IS GONE: callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0),
-     * padH = CeilAlign(H, c0)) -- see block_lstm_tiling.cpp. The budget arithmetic below was
-     * already CeilDiv-based and therefore pad-correct; the old `inSize % c0` refusal moved
-     * into the caller, which now pads instead of refusing (TF parity: BlockLSTM accepts any
-     * I/H). `kChunk` must still DIVIDE padI exactly -- a ragged K tail would need a second
-     * addressing path in the innermost loop. The last K block simply runs with a dirty tail:
-     * Mmad honours mp.k exactly and pad lanes do not contribute (measured, cube_helper.h). */
+    /* Callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0), padH = CeilAlign(H, c0)), so the
+     * budget arithmetic below is pad-correct and there is no `inSize % c0` refusal here.
+     * INVARIANT: kChunk must DIVIDE padI exactly -- a ragged K tail would need a second addressing
+     * path in the innermost loop. The last K block runs with a dirty tail, which is safe because
+     * Mmad honours mp.k exactly and pad lanes do not contribute. */
 
     // Largest K block whose [kChunk, H] B tile fits L0B, subject to dividing padI exactly.
     uint32_t kb = 0;
@@ -74,7 +68,7 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 
     const uint32_t rows = fwd::SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk;   // rows one AIV drains
 
-    /* ⚠ tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
+    /* tChunk must DIVIDE T exactly. The A tile lays row r's timesteps at NZ rows
      * [r*tChunk, r*tChunk + tc), so a short last chunk leaves GAPS between the batch rows -- the
      * M extent stops being tc*mBlk and the Fixpipe split stops matching. Restricting to divisors
      * removes the partial chunk instead of adding a second addressing path for it. */
@@ -150,7 +144,7 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
     }
     /* N slab from padH DOWN: the first (widest) slab that yields a feasible (m, k) wins --
      * fewest slabs means fewest drain rounds.
-     * ⚠ nt TOP AT 64 (isolation-verified envelope, 2026-09-03): wave is clean iff
+     * nt TOP AT 64 (isolation-verified envelope, 2026-09-03): wave is clean iff
      * (r0 == 1, any nt <= 64, ns <= 2) or (r0 >= 2, nt <= 32, ns == 1). Traps:
      * r0>=2 x (ns>=2 or nt>32); m=256 x nt>32; nt=96 at m=128. The NS-INTERACTION
      * GUARD in block_lstm_tiling.cpp enforces the r0>=2 arm; this cap keeps the
@@ -162,7 +156,7 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
     for (uint32_t nt = ntTop; nt >= c0; nt -= c0) {
         const uint32_t colBlocks = ch::CeilDiv(nt, c0);
         /* K bound from L0B: [kTile, nTile] NZ tile = colBlocks * CeilAlign(k,16) * c0 * esz.
-         * ⚠ HALF the physical L0B: at a full 64 KB tile (H=64/c0=8/kt=256 measures exactly
+         * HALF the physical L0B: at a full 64 KB tile (H=64/c0=8/kt=256 measures exactly
          * 64 KB) the wave path corrupts data on device -- the ZN image the SplitB writes
          * needs headroom the arithmetic does not show. Halving is the measured-safe bound;
          * v1.0 never hit this because its own gate rejected such kChunk outright. */
@@ -185,7 +179,7 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
             uint32_t mCapA = (ch::CAP_L0A / esz) / (ch::CeilDiv(kt, c0) * c0);
             uint32_t m = mBlk < (mCapA < mCapC ? mCapA : mCapC)
                                    ? mBlk : (mCapA < mCapC ? mCapA : mCapC);
-            /* ⚠ mWave CAP AT 128 (restored): mWave=256 traps the AIC at B=8192
+            /* mWave CAP AT 128 (restored): mWave=256 traps the AIC at B=8192
              * across every slab config tested (hs=64/ck=4 and hs=32/ck=2/ns=2 both
              * NO_OUTPUT with W(256,1,64)), while W(128,1,64)+S(2,1,64) passes
              * (iso2_B4k_H64). The old cap was right; subBlockId fixed only the

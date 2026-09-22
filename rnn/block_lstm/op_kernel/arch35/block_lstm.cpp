@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 /*!
  * \file block_lstm.cpp
  * \brief Kernel entry for unified TF BlockLSTM (V1+V2) -- forward, one launch.
@@ -10,16 +19,16 @@
  * V1+V2 unified via gate_order attribute: "icfo" (V1) / "ifco" (V2).
  * Supports peephole, forget_bias, cell_clip.
  *
- * ⚠ SINGLE TU, TWO DTYPES, RUNTIME DISPATCH -- the layer_norm_v3 / dynamic_rnn style.
+ * SINGLE TU, TWO DTYPES, RUNTIME DISPATCH -- the layer_norm_v3 / dynamic_rnn style.
  * The dtype rides in TilingData::isFp16 (NOT the tiling key: the binary pipeline
  * compiles both dtype variants through one wrapper, so a dtype-dependent key would
  * stamp the wrong symbols); this entry decodes it and instantiates
  * block_lstm_impl<T> exactly once per dtype.
  *
- * ⚠ WORKSPACE OFFSETS ARE BYTES, and the igates region is ALWAYS fp32 (no fp16
+ * WORKSPACE OFFSETS ARE BYTES, and the igates region is ALWAYS fp32 (no fp16
  * round-trip of the x-side pre-activations). See TilingFunc.
  *
- * ⚠ ODD-SHAPE GM ACCESS (Scheme A): every MTE burst's GM start must be 32B-aligned,
+ * ODD-SHAPE GM ACCESS (Scheme A): every MTE burst's GM start must be 32B-aligned,
  * and every VECTOR instruction's operand base must be 32B-aligned. Odd I/H break both
  * rules for naive per-row access, so phase 0 reads via aligned chunks + scalar slides
  * (odda::ReadRowUnaligned) and phase C writes via a global 32B-segment scatter whose
@@ -56,7 +65,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
 /* Phase 0: restage x [T,B,I] -> ws[offPadX] as [T,B,padI], w [I+H,4H] -> ws[offPadW] as
  * [padI+padH, 4*padH], b [4H] -> ws[offPadB] as [4*padH], all tails ZERO-filled.
  *
- * ⚠ ODD I / ODD 4H: per-row GM reads would base at (t*B+r)*I*esz / row*4H*esz -- NOT
+ * ODD I / ODD 4H: per-row GM reads would base at (t*B+r)*I*esz / row*4H*esz -- NOT
  * 32B-aligned. Those rows go through odda::ReadRowUnaligned (aligned chunk + element-
  * aligned scalar slide). All staging regions are disjoint (a vector op whose dst
  * overlaps a src is undefined). Aligned rows keep the plain DataCopyPad path. */
@@ -194,7 +203,7 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                                                                          static_cast<T>(0)));
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                /* ⚠⚠ PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at
+                /* PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at
                  * padW offsets [g*padH, (g+1)*padH) -- a PADDED per-gate layout. The raw
                  * w row is FLAT ([g0's H | g1's H | g2's H | g3's H], no gaps): a flat
                  * copy misaligns every gate but the first (gate3 even lands entirely in
@@ -310,7 +319,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      uint32_t hidReal, uint32_t blockDim)
 {
     (void)blockDim;
-    /* ⚠ v1.2: the staging lived at L.t1 -- the RESIDENT Layout's byte offset, which
+    /* v1.2: the staging lived at L.t1 -- the RESIDENT Layout's byte offset, which
      * is 11 full-width planes deep (44*H bytes at rowsMax=1). Plus its own plane
      * size (4*H) the write END sat at 48*H bytes, which crosses the 256KB PHYSICAL
      * UB (the 248KB CAP_UB is the design cap) at H > 5461 -- H=5456 ends at 261,888
@@ -351,7 +360,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             const uint32_t rowsPer = (rowsOut + workers - 1) / workers;
             const uint32_t rBeg2 = workerId * rowsPer;
             const uint32_t rEnd2 = (rBeg2 + rowsPer < rowsOut) ? (rBeg2 + rowsPer) : rowsOut;
-            /* ⚠ v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old
+            /* v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old
              * [rowsMax, hid] image grew with BOTH mBlk and H (256*H fp32 at B=16384,
              * 3.7MB at H=3584) and overflowed the 256KB physical UB long before any
              * recurrence tile did (measured 2026-09-04, H=5504: 48*H bytes of
@@ -651,7 +660,7 @@ __aicore__ inline void block_lstm_impl(
     /* SlabLayout ctor takes the CHUNK row count (rowChunkB) -- under tiledB the
      * recurrence runs in row chunks of rowChunkB and the loop body iterates chunks
      * around a per-chunk layout. Under !tiledB the field is 0 and SL is unused. */
-    /* ⚠ mAll = padBatch: the slab loop's WS addressing strides by the PADDED batch per
+    /* mAll = padBatch: the slab loop's WS addressing strides by the PADDED batch per
      * timestep (see VectorLoopSlab's sOff/oOff note). */
     const fwd::SlabLayout SL(tdp.tiledB ? tdp.rowChunkB : mBlk, padH, Tsteps,
                              tdp.tiledB ? tdp.hSlabB : padH,
@@ -729,12 +738,12 @@ __aicore__ inline void block_lstm_impl(
         AscendC::SyncAll<true>();
     }
     if ASCEND_IS_AIV {
-        /* ⚠ seq_len_max is read from the RUNTIME INPUT TENSOR, not TilingData: the
+        /* seq_len_max is read from the RUNTIME INPUT TENSOR, not TilingData: the
          * tiling-side GetInputTensor(0)->GetData() read does not see device-side input
          * data in every launch path (measured: TTK dyn compilation left it at the T
          * default while the real input held 37 -- every dead-step output then carried
          * live values). A scalar GM load works in every path; clamp to [0, T].
-         * ⚠ FALLBACK TO TilingData.seqLenMax: under GEIR the seq_len_max input is fed
+         * FALLBACK TO TilingData.seqLenMax: under GEIR the seq_len_max input is fed
          * as a kPlacementHost Const node -- the DEVICE-side GM read lands on
          * garbage/unmapped memory and the clamp rejects it (measured: seq_lt_narrow,
          * slm=2, T=4 -- outputs at t=2,3 carried live values). The tiling pass DOES
@@ -761,7 +770,7 @@ __aicore__ inline void block_lstm_impl(
         }
         AscendC::GlobalTensor<T> coAllGM;
         coAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCo));
-        /* ⚠ slab mode needs the CHUNK-relative stripe (SL.m = rowChunkB), not the
+        /* slab mode needs the CHUNK-relative stripe (SL.m = rowChunkB), not the
          * cluster's full mBlk: the slab planes are [rowChunkB, ...] and a full-mBlk
          * stripe would read past every plane (timeout/trap on device). */
         const ch::RowStripe stripe = ch::DrainStripe(

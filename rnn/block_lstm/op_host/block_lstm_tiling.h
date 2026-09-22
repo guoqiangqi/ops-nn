@@ -1,3 +1,12 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 /*!
  * \file block_lstm_tiling.h
  * \brief TilingData + on-chip budget + forward Layout. Ascend 950PR (dav_3510).
@@ -9,23 +18,13 @@
 
 #include <cstdint>
 
-/* onchip_budget.h -- the on-chip capacities and the pure-scalar layout arithmetic built on them.
+/* onchip_budget.h -- on-chip capacities and the pure-scalar layout arithmetic built on them.
  *
- * WHY THIS IS A SEPARATE HEADER FROM cube_helper.h
- * -----------------------------------------------
- * The host has to compute the SAME buffer layout the kernel does, so it can refuse a shape before
- * launching rather than let the kernel overflow a buffer on chip -- the one failure mode with no
- * error message at all. `CH_BOTH` (below) already lets one definition serve both passes of a
- * bisheng-compiled `.asc`.
- *
- * ⚠ But an operator's `op_host` is compiled by **g++**, not by bisheng, and cube_helper.h includes
- * `kernel_operator.h` unconditionally. So a host that lives outside the `.asc` cannot reach that
- * arithmetic at all, and would have to keep its own copy -- which is precisely the drift this
- * mechanism exists to prevent. Everything in this file is plain C++ with no AscendC dependency, so
- * BOTH kinds of host can include it.
- *
- * Nothing here may acquire an AscendC dependency. If something needs one, it belongs in
- * cube_helper.h instead.
+ * The host must compute the SAME buffer layout the kernel does, so it can refuse a shape before
+ * launch instead of letting the kernel overflow a buffer on chip (the one failure mode with no
+ * error message anywhere). An operator's op_host is compiled by g++, not bisheng, and
+ * cube_helper.h includes kernel_operator.h unconditionally -- so nothing here may acquire an
+ * AscendC dependency. Anything that needs one belongs in cube_helper.h instead.
  */
 
 
@@ -33,7 +32,7 @@
 #define CH_NAMESPACE_DEFINED
 namespace ch {
 
-/* ⚠ HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
+/* HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
  *
  * bisheng compiles each .asc TWICE -- a device pass with __CCE_AICORE__ defined, then a host pass.
  * A plain function is implicitly __host__ and CANNOT be called from a __global__ __aicore__ body
@@ -47,14 +46,14 @@ namespace ch {
 #endif
 
 constexpr uint32_t CUBE_BLOCK = 16;     // the M-side fractal edge -- NOT type dependent
-constexpr uint32_t C0_BYTES = 32;       // ⚠ BYTES. AscendC also has a `C0_SIZE = 16` in
+constexpr uint32_t C0_BYTES = 32;       // BYTES. AscendC also has a `C0_SIZE = 16` in
                                         // matmul_tiling_base.h which is in ELEMENTS and assumes
                                         // a 2-byte type. Always annotate the unit.
 constexpr uint32_t BT_ALIGN = 64;       // bias-table burst granularity
 
 /* On-chip capacities for dav_3510, from the toolkit's own header rather than from memory:
  * $ASCEND_HOME_PATH/<arch>/include/pto/common/buffer_limits.hpp, PTO_NPU_ARCH_A5 branch.
- * ⚠ L0C is 256KB on Ascend 950PR but only 128KB on A2/A3 -- one more thing that does not port backwards. */
+ * L0C is 256KB on Ascend 950PR but only 128KB on A2/A3 -- one more thing that does not port backwards. */
 constexpr uint32_t CAP_L1 = 512 * 1024;
 constexpr uint32_t CAP_L0A = 64 * 1024;
 constexpr uint32_t CAP_L0B = 64 * 1024;
@@ -78,7 +77,7 @@ CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
  * high-water mark `cur` is exactly what the capacity check needs -- so the check reads the real
  * layout instead of a re-derivation of it.
  *
- * ⚠ Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
+ * Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
  * in 32-byte blocks, so a tensor that does not start on that boundary shifts by a whole block.
  * ------------------------------------------------------------------------------------------- */
 struct Bump {
@@ -108,7 +107,7 @@ struct Bump {
  * the same layout the kernel will use and REFUSE a shape that does not fit, instead of launching a
  * kernel that overflows a buffer on chip. Only onchip_budget.h is needed for that -- no AscendC.
  *
- * ⚠ The `fits` decision must read THIS layout, never a re-derivation of it. Two copies of a
+ * The `fits` decision must read THIS layout, never a re-derivation of it. Two copies of a
  * capacity formula drifting apart is a silent on-chip overflow, the one failure mode that produces
  * no error message anywhere.
  */
@@ -163,27 +162,20 @@ struct Layout {
                              // fp32 data still being read).
     uint32_t wci, wcf, wco;  // peephole weights [H], loaded once (fp32 chain planes)
 
-    /* ⚠ `mBlk` is the rows ONE CLUSTER owns, and every on-chip extent below is built from it, not
-     * from the batch. blockDim=1 was measured first on the backward and cost 666 us against the
-     * 268 us of per-step launches it replaced, because it used 1 of 36 clusters. Removing launches
-     * does not pay if it also removes the machine.
-     * ⚠ mBlk MUST stay CONSTANT across clusters: a runtime shrink for the tail cluster would make
-     * SplitA's srcStride differ between the full blocks and the last one, and break the
-     * parent-vs-child NZ stride. It does NOT have to divide the batch -- the host pads the batch up
+    /* `mBlk` is the rows ONE CLUSTER owns; every on-chip extent below is built from it, not from
+     * the batch.
+     * INVARIANT: mBlk MUST stay CONSTANT across clusters -- a runtime shrink for the tail cluster
+     * would make SplitA's srcStride differ between the full blocks and the last one, and break the
+     * parent-vs-child NZ stride. It does NOT have to divide the batch: the host pads the batch up
      * to mAll = blockDim*mBlk (pad-to-divisible), phase 0 zero-fills the [b, mAll) tail of every
      * batch-strided WS plane, GM reads clamp their source row at b-1, and the scatter clamps its GM
-     * writes at b. Same contract as block_lstm_grad. */
-    /* dtypeSize personalises the L1 (cube-side) footprint to the OPERAND dtype (4 = fp32,
-     * 2 = fp16). The host passes it from the input desc; the kernel passes sizeof(T).
-     * This ctor is where the old two-TU scheme's macro C0F/ELEM_SZ used to live -- a
-     * macro that silently evaluated to the FP32 pair in the HOST compilation unit
-     * regardless of the kernel TU's dtype, mis-sizing every fp16 layout. */
-    /* THE VECTOR CHAIN IS ALWAYS FP32 (repo convention: bidirection_lstm fp16 and
-     * dynamic_rnn LstmFP16 compute gates/state in fp32 and cast only at the GM
-     * boundary). L0C already accumulates fp32; the main-loop drain lands un-quantized
-     * (ch::DrainToF32), so dualDstCtl's M-split applies to BOTH dtypes and rowsMax
-     * is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane: the
-     * Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
+     * writes at b.
+     * dtypeSize personalises the L1 (cube-side) footprint to the OPERAND dtype (4 = fp32,
+     * 2 = fp16): the host passes it from the input desc, the kernel passes sizeof(T).
+     * INVARIANT: the vector chain is ALWAYS fp32 and casts only at the GM boundary. L0C accumulates
+     * fp32 and the drain lands un-quantized (ch::DrainToF32), so dualDstCtl's M-split applies to
+     * both dtypes and rowsMax is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane:
+     * the Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
     CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
                    uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0)
         : b(bIn), hid(hIn), steps(tIn), mAll(mAllIn ? mAllIn : bIn), m(mBlk), k(hIn), n(hIn),
@@ -193,10 +185,8 @@ struct Layout {
     {
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;   // fractal width IN ELEMENTS
         const uint32_t esz = dtypeSize;                  // operand dtype: L1 / tBuf only
-        /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual),
-         * giving the feedback matmul fp32-grade precision (the plain single capture
-         * leaves a 2^-11 relative error per step that explodes at near-cancellation
-         * cs points -- measured as mare 479-2159 vs the fp32 golden). */
+        /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual) so the
+         * feedback matmul keeps fp32-grade precision; kTot is 2*hid for that reason. */
         aElems = ch::CeilDiv(kTot, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;  // [m, kTot]
         bElems = ch::CeilDiv(n, c0f) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * c0f;   // [H, H] per gate
         cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
@@ -359,13 +349,13 @@ struct BlockLstmTilingData {
     uint32_t gateOrder;    // 0=IFCO (V2), 1=ICFO (V1)
 
     // Workspace offsets in BYTES from the start of the user area.
-    // ⚠ igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
+    // igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
     // strided UB copies that read/write these planes express their pitch in
     // 32-byte blocks, so the workspace adopts the padded extent. The seven GM
     // outputs keep the REAL H -- the scatter tail-blocks them down on the way out.
-    // ⚠ offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
+    // offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
     // round-trip of the x-side pre-activations; see TilingFunc).
-    // ⚠ v1.2: u64 -- a u32 field capped any single op's scratch at 4.29GB and made
+    // v1.2: u64 -- a u32 field capped any single op's scratch at 4.29GB and made
     // shapes the competitor serves trivially (B*H large enough that the B- or
     // H-strided planes pass 2^32 bytes) refuse with a workspace error. Both sides
     // of the launch compile from this header, so the widening is ABI-consistent;
