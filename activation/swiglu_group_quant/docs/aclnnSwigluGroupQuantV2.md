@@ -108,8 +108,8 @@ $$
 
 其中：
 
-- $\alpha$ 为`alpha`，默认 $1.0$
-- $\beta$ 为`bias`，默认 $0.0$
+- $\alpha$ 为`alpha`
+- $\beta$ 为`bias`
 - $\sigma(z) = \dfrac{1}{1 + e^{-z}}$ 为Sigmoid函数
 
 当 $\alpha = 1.0$、$\beta = 0.0$ 时退化为标准SwiGLU：
@@ -372,7 +372,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>dstTypeMax（double）</td>
       <td>输入</td>
       <td>目标量化类型的最大有限值。</td>
-      <td><ul><li>quantMode为5时该参数不生效，默认15.0。</li></ul></td>
+      <td><ul><li>quantMode为5时该参数不生效。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -392,7 +392,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>alpha（double）</td>
       <td>输入</td>
       <td><b>V2新增。</b>SwiGLU激活中Sigmoid输入的缩放系数。</td>
-      <td><ul><li>默认值为1.0，表示不缩放，退化为标准SwiGLU。</li><li>需为有限正数（alpha &gt; 0）。</li></ul></td>
+      <td><ul><li>需为有限正数（alpha &gt; 0）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -402,7 +402,7 @@ aclnnStatus aclnnSwigluGroupQuantV2(
       <td>bias（double）</td>
       <td>输入</td>
       <td><b>V2新增。</b>SwiGLU激活中线性分支的偏置。</td>
-      <td><ul><li>默认值为0.0，表示无偏移。</li><li>需为有限数。</li></ul></td>
+      <td><ul><li>需为有限数。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
