@@ -30,7 +30,7 @@ constexpr int32_t SLOT_GATES_HID = 3;    // 隐藏门梯度 tile 复用释放槽
 
 // ===========================================================================
 // class ThnnFusedGruCellGradBaseKernel<D_T> —— base 模板 kernel 类
-//   入口分发见 thnn_fused_gru_cell_grad_apt.cpp（tilingKey=0 路径）
+//   入口分发见 thnn_fused_gru_cell_grad.cpp（tilingKey=0 路径）
 // ===========================================================================
 template <typename D_T>
 class ThnnFusedGruCellGradBaseKernel {
