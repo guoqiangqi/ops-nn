@@ -231,7 +231,7 @@ TEST_F(l2_softplus_backward_test, Ascend910B2_normal_bf16_nd)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_softplus_backward_test, normal_gradOut_float_self_int32_nd)
+TEST_F(l2_softplus_backward_test, gradOut_float_self_int32_invalid_dtype)
 {
     auto gradOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
     auto selfDesc = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND);
@@ -243,7 +243,7 @@ TEST_F(l2_softplus_backward_test, normal_gradOut_float_self_int32_nd)
 
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_softplus_backward_test, normal_self_discontiguous)

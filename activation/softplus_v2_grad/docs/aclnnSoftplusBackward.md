@@ -7,11 +7,11 @@
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- npu="A5" id2 -->
+- <term>Atlas A5 训练系列产品/Atlas A5 推理系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
@@ -20,7 +20,7 @@
 - <term>Atlas 推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas 训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -89,8 +89,8 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>输入的梯度。公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同。</li><li>shape需要与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>，且Broadcast后shape与self的shape相等。</li></ul></td>
-      <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同（本接口不支持广播，广播能力仅 kernel/GEIR 通路支持）。</li></ul></td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -100,7 +100,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>输入</td>
       <td>输入数据。公式中的self。</td>
       <td><ul><li>支持空Tensor。</li><li>softplus的正向输入值。</li><li>shape需要与gradOutput、gradInput相同。</li></ul></td>
-      <td>INT8、INT16、INT32、INT64、UINT8、BOOL、FLOAT16、FLOAT、DOUBLE、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>输出</td>
       <td>公式中的gradInput。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput、self相同。</li><li>gradInput的shape和数据类型与self的相同。</li></ul></td>
-      <td>FLOAT、FLOAT16、DOUBLE、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -157,10 +157,6 @@ aclnnStatus aclnnSoftplusBackward(
     </tr>
     </tbody>
   </table>
-
-   <!-- npu="910" id7 -->
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
-   <!-- end id7 -->
 
 - **返回值**：
 
