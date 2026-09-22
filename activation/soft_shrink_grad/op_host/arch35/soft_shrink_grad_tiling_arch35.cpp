@@ -102,27 +102,30 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     // Rank validation: contract supports 0D-8D (proto.h: "within the range of 0D to 8D")
     constexpr size_t MAX_SUPPORTED_RANK = 8;
     OP_CHECK_IF(inputGrad->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "SoftShrinkGrad: input_grad rank=%zu exceeds max supported 8",
-                        inputGrad->GetStorageShape().GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "input_grad",
+                                             std::to_string(inputGrad->GetStorageShape().GetDimNum()) + "D", "0-8D"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "SoftShrinkGrad: input_x rank=%zu exceeds max supported 8",
-                        inputX->GetStorageShape().GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "input_x",
+                                             std::to_string(inputX->GetStorageShape().GetDimNum()) + "D", "0-8D"),
                 return ge::GRAPH_FAILED);
 
     // Shape validation: rank consistency
     OP_CHECK_IF(inputShapeGrad.GetDimNum() != inputShapeX.GetDimNum(),
-                OP_LOGE(context, "SoftShrinkGrad: input_grad and input_x rank mismatch: grad=%zu, x=%zu",
-                        inputShapeGrad.GetDimNum(), inputShapeX.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "input_grad, input_x",
+                    std::to_string(inputShapeGrad.GetDimNum()) + "D, " + std::to_string(inputShapeX.GetDimNum()) + "D",
+                    "The ranks of input_grad and input_x must be the same"),
                 return ge::GRAPH_FAILED);
 
     // Shape validation: per-dimension consistency
     for (size_t i = 0; i < inputShapeGrad.GetDimNum(); ++i) {
-        OP_CHECK_IF(
-            inputShapeGrad.GetDim(i) != inputShapeX.GetDim(i),
-            OP_LOGE(context, "SoftShrinkGrad: input_grad and input_x shape mismatch at dim %zu: grad=%ld, x=%ld", i,
-                    inputShapeGrad.GetDim(i), inputShapeX.GetDim(i)),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(inputShapeGrad.GetDim(i) != inputShapeX.GetDim(i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "input_grad, input_x",
+                        std::to_string(inputShapeGrad.GetDim(i)) + ", " + std::to_string(inputShapeX.GetDim(i)),
+                        "The shapes of input_grad and input_x must be the same"),
+                    return ge::GRAPH_FAILED);
     }
 
     *totalIdx = inputShapeGrad.GetShapeSize();
@@ -134,7 +137,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "SoftShrinkGrad: unsupported input_grad dtype=%d", static_cast<int>(*dataType)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "input_grad",
+                                          std::to_string(static_cast<int>(*dataType)), "float16, float32, bfloat16"),
                 return ge::GRAPH_FAILED);
 
     // dtype validation: input_x and consistency
@@ -142,11 +146,14 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDescX);
     ge::DataType dataTypeX = inputDescX->GetDataType();
     OP_CHECK_IF(supportedDtype.count(dataTypeX) == 0,
-                OP_LOGE(context, "SoftShrinkGrad: unsupported input_x dtype=%d", static_cast<int>(dataTypeX)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "input_x",
+                                          std::to_string(static_cast<int>(dataTypeX)), "float16, float32, bfloat16"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(*dataType != dataTypeX,
-                OP_LOGE(context, "SoftShrinkGrad: input_grad and input_x dtype mismatch: grad=%d, x=%d",
-                        static_cast<int>(*dataType), static_cast<int>(dataTypeX)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "input_grad, input_x",
+                    std::to_string(static_cast<int>(*dataType)) + ", " + std::to_string(static_cast<int>(dataTypeX)),
+                    "The dtypes of input_grad and input_x must be the same"),
                 return ge::GRAPH_FAILED);
 
     // Get lambd attribute
@@ -158,7 +165,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     }
 
     OP_CHECK_IF(std::isnan(*lambd) || *lambd < 0.0f,
-                OP_LOGE(context, "SoftShrinkGrad: lambd must not be NaN and must be >= 0, got %f", *lambd),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "lambd", std::to_string(*lambd),
+                                                      "lambd must not be NaN and must be >= 0"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

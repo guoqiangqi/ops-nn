@@ -100,7 +100,7 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>反向传播的上游梯度，公式中的gradOutput。</td>
-      <td><ul><li>不能传入空指针，支持空Tensor。</li><li>shape与self满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>数据类型可以与self不同；不同时内部转换为FLOAT计算。</li></ul></td>
+      <td><ul><li>不能传入空指针，支持空Tensor。</li><li>shape与self完全一致。</li><li>数据类型与self一致。</li></ul></td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -110,7 +110,7 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>Softshrink正向计算的输入，公式中的self。</td>
-      <td><ul><li>不能传入空指针，支持空Tensor。</li><li>shape与gradOutput满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li><li>数据类型可以与gradOutput不同；不同时内部转换为FLOAT计算。</li></ul></td>
+      <td><ul><li>不能传入空指针，支持空Tensor。</li><li>shape与gradOutput完全一致。</li><li>数据类型与gradOutput一致。</li></ul></td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>Softshrink反向传播的输出梯度，公式中的gradInput。</td>
-      <td><ul><li>不能传入空指针，支持空Tensor。</li><li>shape必须与self和gradOutput的broadcast结果一致。</li></ul></td>
+      <td><ul><li>不能传入空指针，支持空Tensor。</li><li>shape必须与self和gradOutput一致。</li></ul></td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -196,13 +196,13 @@ aclnnStatus aclnnSoftshrinkBackward(
       <td>gradOutput、self或gradInput的数据类型不在当前产品支持范围内。</td>
     </tr>
     <tr>
-      <td>self和gradOutput的shape不满足broadcast规则。</td>
+      <td>gradOutput、self或gradInput的shape不一致。</td>
     </tr>
     <tr>
       <td>lambd为NaN或小于0。</td>
     </tr>
     <tr>
-      <td>gradInput的shape与self和gradOutput的broadcast结果不一致。</td>
+      <td>gradOutput、self或gradInput的数据类型不一致。</td>
     </tr>
     <tr>
       <td>gradOutput或self的维度大于8。</td>
