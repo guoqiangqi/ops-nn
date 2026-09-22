@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：不支持
@@ -408,7 +408,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 - **各产品型号支持数据类型说明**
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
 
     | `x1`数据类型 | `x2`数据类型 | `gamma`数据类型 | `beta`数据类型 | `yOut`数据类型 | `xOut`数据类型 | `mxscaleOut`数据类型 | `rstdOut`数据类型 |
     | ----------- | ----------- | -------------- | ------------- | -------------- | ------------- | ------------------- | ---------------- |

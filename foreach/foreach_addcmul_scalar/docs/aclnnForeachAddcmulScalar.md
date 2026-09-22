@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -169,7 +169,7 @@ aclnnStatus aclnnForeachAddcmulScalar(
   <!-- end id7 -->
 
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
     - 参数`x1`、`x2`、`x3`、`out`支持包含的最大Tensor个数均为50。
     - 参数`scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x1`的数据类型为FLOAT32、INT32时，数据类型与`x1`的数据类型保持一致。

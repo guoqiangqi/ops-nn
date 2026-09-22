@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -33,7 +33,7 @@
     兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算，最小支持输入维度为1维，最大支持输入维度为2维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
 
     兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能，并在其基础上新增支持G-B、B-B、T-CG、MX [量化模式](../../../docs/zh/context/quant_mode_introduction.md)等特性；x1、x2输入新增支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8、FLOAT4_E2M1等数据类型。完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度）。
 
@@ -150,7 +150,7 @@
 
   <!-- end id10 -->
   <!-- npu="950" id11 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
 
     支持T-C && T-T、K-C && K-T、G-B、B-B、MX、T-CG、K-G [量化模式](../../../docs/zh/context/quant_mode_introduction.md)，不同量化模式对应的输入输出数据类型组合参见[约束说明](#约束说明)。
 
@@ -500,7 +500,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - 注：可选输入是指可选的量化参数，支持传入nullptr。
 
   <!-- npu="950" id12 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型。
     - 输入参数x1、x2均不支持INT32类型。
@@ -776,7 +776,7 @@ aclnnStatus aclnnQuantMatmulV5(
 <!-- npu="950" id20 -->
 <details>
 
-<summary><term>Ascend 950PR系列产品&950DT系列产品</term> </summary>
+<summary><term>Ascend 950P&950DT系列产品</term> </summary>
 
 - **公共约束：**
   <a id="公共约束2"></a>
@@ -1004,7 +1004,7 @@ aclnnStatus aclnnQuantMatmulV5(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 <!-- npu="950" id14 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
 <!-- end id14 -->
 
 x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x2Scale为BFLOAT16，yScale为UINT64。
@@ -1242,7 +1242,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT4_E2M1，x2Scale为BFLOAT16，yScale为UINT64。
   ```
 
 <!-- npu="950" id15 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
 <!-- end id15 -->
 
 x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32，bias为INT32。
@@ -1448,7 +1448,7 @@ x1为INT8，x2为INT8，x1Scale为FLOAT32，x2Scale为FLOAT32，bias为INT32。
   ```
 
 <!-- npu="950" id16 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
 <!-- end id16 -->
 
 x1，x2为FLOAT8_E4M3FN，x1Scale为FLOAT32，x2Scale为FLOAT32，无x2Offset，bias为FLOAT32。

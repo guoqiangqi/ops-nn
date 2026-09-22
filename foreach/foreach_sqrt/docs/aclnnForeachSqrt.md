@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -130,7 +130,7 @@ aclnnStatus aclnnForeachSqrt(
     <!-- end id7 -->
 
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR系列产品&950DT系列产品</term>：入参`x`的shape size与出参`out`的shape size一致。入参`x`和出参`out`支持包含的最大Tensor个数均为50。
+    - <term>Ascend 950P&950DT系列产品</term>：入参`x`的shape size与出参`out`的shape size一致。入参`x`和出参`out`支持包含的最大Tensor个数均为50。
     <!-- end id8 -->
 
 - **返回值**

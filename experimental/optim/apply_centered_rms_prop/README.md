@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------- | :------:|
-| <term>Ascend 950PR系列产品&950DT系列产品</term> | √ |
+| <term>Ascend 950P&950DT系列产品</term> | √ |
 | <term>Atlas A3系列产品</term> | × |
 | <term>Atlas A2系列产品</term>  | × |
 | <term>Atlas 200I/500 A2推理产品</term> | × |
@@ -144,7 +144,7 @@
 
 ## 约束说明
 
-- 仅支持 <term>Ascend 950PR系列产品&950DT系列产品</term>（arch35 / DAV_3510），不适配其他芯片代际。
+- 仅支持 <term>Ascend 950P&950DT系列产品</term>（arch35 / DAV_3510），不适配其他芯片代际。
 - 支持 `float16` 与 `float32` 数据类型，所有输入 Tensor 的 dtype 必须一致。
 - `var`、`mg`、`ms`、`mom`、`grad` 五者 shape 必须完全一致，且均为连续排布的 ND Tensor。
 - `lr`、`rho`、`momentum`、`epsilon` 必须为 0-D 或 1 元素 1-D 的标量 Tensor。

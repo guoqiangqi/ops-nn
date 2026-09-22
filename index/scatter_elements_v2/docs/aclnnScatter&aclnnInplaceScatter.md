@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -480,7 +480,7 @@ aclnnStatus aclnnInplaceScatter(
 确定性说明:
 
 <!-- npu="950" id7 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：默认非确定性,支持通过aclrtCtxSetSysParamOpt开启确定性（当reduciton为累乘场景，开启确定性也不生效，依旧为非确定性）。
+- <term>Ascend 950P&950DT系列产品</term>：默认非确定性,支持通过aclrtCtxSetSysParamOpt开启确定性（当reduciton为累乘场景，开启确定性也不生效，依旧为非确定性）。
 <!-- end id7 -->
 <!-- npu="A3,910b" id8 -->
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：默认确定性。

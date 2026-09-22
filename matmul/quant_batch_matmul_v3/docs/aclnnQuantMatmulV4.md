@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -29,7 +29,7 @@
 - 计算公式：
 
   <!-- npu="950,A3,910b" id7 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950P&950DT系列产品</term> ：
     - 无pertoken、无bias：
 
       $$
@@ -339,7 +339,7 @@ aclnnStatus aclnnQuantMatmulV4(
     - out数据类型支持FLOAT16、INT8、BFLOAT16、INT32。
   <!-- end id10 -->
   <!-- npu="950" id11 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
     - x1数据类型支持INT8、INT4。
     - x2数据类型支持INT8、INT4。
     - bias数据类型支持INT32，BFLOAT16，FLOAT16，FLOAT32。
@@ -435,7 +435,7 @@ aclnnStatus aclnnQuantMatmulV4(
   - <term>Atlas训练系列产品</term> 、<term>Atlas推理系列产品</term>：aclnnQuantMatmulV4默认确定性实现。
   <!-- end id12 -->
   <!-- npu="950" id13 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnQuantMatmulV4默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term> ：aclnnQuantMatmulV4默认确定性实现。
 
   <!-- end id13 -->
 
@@ -443,7 +443,7 @@ aclnnStatus aclnnQuantMatmulV4(
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)对format为ND的x2处理得到AI处理器亲和数据排布格式。
 <!-- end id14 -->
 <!-- npu="950" id15 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
   - A4W4全量化场景下，x2仅支持ND格式。
   - A8W8全量化场景下，x2支持ND、NZ格式。支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)将ND格式的x2转换为NZ格式，转换时必须使用0填充，避免引入脏数据。
   - A8W8全量化场景下，当原始ND格式x2的后两维中任一维度为1（即n=1或k=1）时，不支持转换为NZ格式，x2应使用ND格式。
@@ -478,7 +478,7 @@ aclnnStatus aclnnQuantMatmulV4(
 
 <!-- end id17 -->
 <!-- npu="950" id18 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
 
   以下数据类型组合在pertokenScaleOptional为null时，支持T-C && T-T[量化模式](../../../docs/zh/context/quant_mode_introduction.md)，在pertokenScaleOptional不为null时支持K-C量化 && K-T[量化模式](../../../docs/zh/context/quant_mode_introduction.md)。
 
@@ -500,7 +500,7 @@ aclnnStatus aclnnQuantMatmulV4(
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 <!-- npu="950,A3,910b" id19 -->
-- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950P&950DT系列产品</term> ：
 
   ```cpp
   #include <iostream>

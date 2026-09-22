@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -198,7 +198,7 @@ aclnnStatus aclnnAddmmWeightNz(
       - cubeMathType=4，当self、mat1和mat2均为FLOAT16或均为BFLOAT16时，矩阵乘与bias相加过程使用FLOAT32中间结果计算，支持self相对矩阵乘结果进行broadcast，输出数据类型由out指定。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
       - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
       - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
       - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
@@ -297,7 +297,7 @@ aclnnStatus aclnnAddmmWeightNz(
 - 确定性说明：aclnnAddmmWeightNz默认确定性实现。
 
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
   - 当mat1和mat2的数据类型同为FLOAT16或同为BFLOAT16时，计算精度如下：
     - self为一维Tensor：
       - out的数据类型为FLOAT32时，MatMul使用FLOAT32累加，beta×self、alpha×(mat1@mat2)以及两部分相加的中间结果均使用FLOAT32，最终结果以FLOAT32写入out。

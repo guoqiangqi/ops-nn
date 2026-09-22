@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950P&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -280,7 +280,7 @@
 
 ## 约束说明
 
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：
+- <term>Ascend 950P&950DT系列产品</term>：
   - 输入x对应activate_dim的维度需要是2的倍数，且x的维数必须大于1维。
   - 当输入x的数据类型为INT32时，weight_scale不能为空；当输入x的数据类型不为INT32时，weight_scale不允许输入，传入空指针。
   - 当输入x的数据类型不为INT32时，activation_scale不允许输入，参数置为空指针。

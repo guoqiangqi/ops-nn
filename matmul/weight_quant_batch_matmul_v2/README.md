@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|<term>Ascend 950PR系列产品&950DT系列产品</term> |√|
+|<term>Ascend 950P&950DT系列产品</term> |√|
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 
@@ -113,7 +113,7 @@
 - Atlas A3系列产品：
   - weight只支持INT8、INT4、INT32。
   - antiquant_scale只支持FLOAT16、BF16、UINT64、INT64。
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：quant_scale和quant_offset暂不支持。
+- <term>Ascend 950P&950DT系列产品</term> ：quant_scale和quant_offset暂不支持。
 
 ## 约束说明
 

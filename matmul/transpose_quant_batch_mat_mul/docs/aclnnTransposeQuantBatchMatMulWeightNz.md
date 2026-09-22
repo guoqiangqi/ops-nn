@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：不支持
@@ -349,7 +349,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 - 确定性说明： aclnnTransposeQuantBatchMatMulWeightNz默认确定性实现。
 
 <!-- npu="950" id7 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
   - x1只支持3维，x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
   - K仅支持64的倍数。groupSize的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
   - groupSize相关约束：

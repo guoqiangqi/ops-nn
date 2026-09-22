@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950P&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -123,7 +123,7 @@
     - 参数`dst_type_max`仅支持取值0。
     - 参数`y`的数据类型仅支持INT8。
 
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
     - 参数`x`、`y`、`scale`的shape仅支持2维或3维。
     - 参数`round_mode`的取值与参数`y`的数据类型存在对应关系：
       - 当输出`y`的数据类型是HIFLOAT8时，参数`round_mode`支持设置为round。

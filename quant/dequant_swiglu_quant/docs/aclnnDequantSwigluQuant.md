@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：不支持
@@ -239,7 +239,7 @@ aclnnStatus aclnnDequantSwigluQuant(
     - quantModeOptional参数中，支持“dynamic”和“static"。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
     - weightScaleOptional参数中，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]，[1, H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。
     - activationScaleOptional参数中，shape为[N,...]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。
     - quantScaleOptional参数中，仅支持FLOAT，仅支持quantModeOptional为dynamic的场景。当quantModeOptional为dynamic时，shape表示为[H/2]或[groupNum, H/2]。当groupIndexOptional为空指针时，shape为[H/2]；当groupIndexOptional不为空指针时，shape为[groupNum, H/2]。
@@ -349,7 +349,7 @@ aclnnStatus aclnnDequantSwigluQuant(
   - 当quantModeOptional为static时，quantScaleOptional和quantOffsetOptional为1维，值为1；quantModeOptional为dynamic时，quantScaleOptional和quantOffsetOptional的维数为1维，值为x的最后一维除以2。
 <!-- end id9 -->
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：
+- <term>Ascend 950P&950DT系列产品</term>：
   - 输入x的最后一维需要是2的倍数，且x的维数必须大于1维。
   - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。
   - 当输入x的数据类型不为INT32时，activationScaleOptional不允许输入，传入空指针。

@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -158,7 +158,7 @@ aclnnStatus aclnnMatmulWeightNz(
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
     - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到NZ格式的转换。
     - 不支持 cubeMathType为1：ALLOW_FP32_DOWN_PRECISION 的选项
     - 不支持 cubeMathType为3：USE_HF32 的选项
@@ -254,12 +254,12 @@ aclnnStatus aclnnMatmulWeightNz(
 - 确定性说明：
 
   <!-- npu="950,910,310p" id9 -->
-  - <term>Atlas训练系列产品</term> 、<term>Atlas推理系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnMatmulWeightNz默认确定性实现。
+  - <term>Atlas训练系列产品</term> 、<term>Atlas推理系列产品</term>、<term>Ascend 950P&950DT系列产品</term> ：aclnnMatmulWeightNz默认确定性实现。
 
   <!-- end id9 -->
 
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
   - 当self和mat2的数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
 
 <!-- end id10 -->
@@ -743,7 +743,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 <!-- end id14 -->
 <!-- npu="950" id15 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
   self和mat2数据类型为bfloat16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp

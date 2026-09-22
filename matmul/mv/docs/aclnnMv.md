@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -164,7 +164,7 @@ aclnnStatus aclnnMv(
     - 不支持cubeMathType=3。
   <!-- end id7 -->
   <!-- npu="950,A3,910b" id8 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950P&950DT系列产品</term> ：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
@@ -259,7 +259,7 @@ aclnnStatus aclnnMv(
   - <term>Atlas训练系列产品</term> 、<term>Atlas推理系列产品</term>：aclnnMv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   <!-- end id9 -->
   <!-- npu="950" id10 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnMv默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term> ：aclnnMv默认确定性实现。
 
   <!-- end id10 -->
 

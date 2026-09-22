@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -275,7 +275,7 @@ aclnnStatus aclnnAddRmsNorm(
 - 输入x1、x2、gamma、yOut、rstdOut、xOut支持的组合如下所示：
 
   <!-- npu="950,A3,910b" id8 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950P&950DT系列产品</term>：
 
     | x1 | x2 | gamma | yOut | rstdOut | xOut |
     | --------| --------| --------| --------| --------| :------ |

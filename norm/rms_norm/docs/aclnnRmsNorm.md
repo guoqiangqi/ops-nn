@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -248,13 +248,13 @@ aclnnStatus aclnnRmsNorm(
   - <term>Atlas推理系列产品</term>：输入不支持包含Inf和NaN。
   <!-- end id9 -->
   <!-- npu="950,A3,910b" id10 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950P&950DT系列产品</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
   <!-- end id10 -->
 
 - 各平台支持数据类型说明：
 
   <!-- npu="950,A3,910b" id11 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950P&950DT系列产品</term>：
 
     | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
     | -------- | -------- | -------- | -------- |

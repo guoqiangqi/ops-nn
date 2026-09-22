@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id10 -->
 <!-- npu="A3" id1 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -221,7 +221,7 @@ aclnnStatus aclnnGemm(
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
   <!-- end id6 -->
   <!-- npu="950" id11 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
@@ -329,7 +329,7 @@ aclnnStatus aclnnGemm(
 - 确定性说明：
 
   <!-- npu="950" id12 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnGemm默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term> ：aclnnGemm默认确定性实现。
 
   <!-- end id12 -->
 
@@ -344,7 +344,7 @@ aclnnStatus aclnnGemm(
   <!-- end id8 -->
 
 <!-- npu="950" id13 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
   - 当A和B的数据类型同为FLOAT16或同为BFLOAT16时，aclnnGemm的计算精度如下：
     - out的数据类型为FLOAT32时，MatMul使用FLOAT32累加，beta×C、alpha×(A@B)以及两部分相加的中间结果均使用FLOAT32，最终结果以FLOAT32写入out。
     - out的数据类型为FLOAT16或BFLOAT16且cubeMathType=4时，上述中间结果使用FLOAT32，最终结果转换为out指定的数据类型。

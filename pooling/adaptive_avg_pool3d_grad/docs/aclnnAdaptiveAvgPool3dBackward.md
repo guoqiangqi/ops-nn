@@ -5,7 +5,7 @@
 [📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/pooling/adaptive_avg_pool3d_grad)
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -222,7 +222,7 @@ aclnnStatus aclnnAdaptiveAvgPool3dBackward(
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAdaptiveAvgPool3dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：aclnnAdaptiveAvgPool3dBackward默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term>：aclnnAdaptiveAvgPool3dBackward默认确定性实现。
   <!-- end id12 -->
 
 ## 调用示例

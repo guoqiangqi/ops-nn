@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -378,7 +378,7 @@ aclnnStatus aclnnConvTbcBackward(
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnConvTbcBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：aclnnConvTbcBackward默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term>：aclnnConvTbcBackward默认确定性实现。
   <!-- end id8 -->
 
 <table style="undefined;table-layout: fixed; width: 1400px"><colgroup>
@@ -391,7 +391,7 @@ aclnnStatus aclnnConvTbcBackward(
     <tr>
      <th>约束类型</th>
      <!-- npu="950" id9 -->
-     <th><term>Ascend 950PR系列产品&950DT系列产品</term></th>
+     <th><term>Ascend 950P&950DT系列产品</term></th>
      <!-- end id9 -->
      <!-- npu="A3,910b" id10 -->
      <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>

@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950P&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -151,7 +151,7 @@
     - 数据格式：输入x和输出y不支持NHWC、NDHWC。
     - 输出参数`save_rstd`保存的是x方差。
 
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
 
     输出参数`save_rstd`保存的是x标准差的倒数。
 

@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -211,7 +211,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
   </tbody></table>
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
     - gradOutput和self数据类型支持FLOAT、FLOAT16、BFLOAT16，数据格式支持ND、NCHW、NHWC。
     - indices数据类型支持INT32、INT64。
     - 支持dilation中的元素值大于0，支持1维或者2维输入。
@@ -330,7 +330,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnMaxPool2dWithIndicesBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：aclnnMaxPool2dWithIndicesBackward默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term>：aclnnMaxPool2dWithIndicesBackward默认确定性实现。
   <!-- end id12 -->
 
 - 输入数据暂不支持NaN、-Inf。indices值不能超过公式中的$H\_in*W\_in$，且需要大于等于0。

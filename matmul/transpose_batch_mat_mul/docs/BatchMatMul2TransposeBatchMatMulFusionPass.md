@@ -54,11 +54,11 @@
   <!-- end id6 -->
 
   <!-- npu="950" id7 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：x1的输入为\[B,M,K\]或者\[M,B,K\]，x2的输入为\[B,K,N\]或者\[B,N,K\]，对应的TransposeBatchMatMul的属性为perm\_x1=\[0,1,2\]/\[1,0,2\]，perm\_x2=\[0,1,2\]/\[0,2,1\]。
+- <term>Ascend 950P&950DT系列产品</term> ：x1的输入为\[B,M,K\]或者\[M,B,K\]，x2的输入为\[B,K,N\]或者\[B,N,K\]，对应的TransposeBatchMatMul的属性为perm\_x1=\[0,1,2\]/\[1,0,2\]，perm\_x2=\[0,1,2\]/\[0,2,1\]。
   <!-- end id7 -->
 
   <!-- npu="950" id8 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：当输入shape可走matmultomul或iterbatch优化模板时不融合。
+- <term>Ascend 950P&950DT系列产品</term> ：当输入shape可走matmultomul或iterbatch优化模板时不融合。
   <!-- end id8 -->
 
 **模式二：**
@@ -94,5 +94,5 @@ Atlas A3系列产品
 <!-- end id14 -->
 
 <!-- npu="950" id15 -->
-<term>Ascend 950PR系列产品&950DT系列产品</term>
+<term>Ascend 950P&950DT系列产品</term>
 <!-- end id15 -->

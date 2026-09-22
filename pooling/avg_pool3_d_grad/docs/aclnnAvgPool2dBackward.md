@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -236,14 +236,14 @@ aclnnStatus aclnnAvgPool2dBackward(
       * <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
       <!-- end id12 -->
       <!-- npu="950" id13 -->
-      * <term>Ascend 950PR系列产品&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
+      * <term>Ascend 950P&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不做处理。
       <!-- end id13 -->
     * 2：USE_FP16，支持将输入降精度至FLOAT16计算。
       <!-- npu="A3,910b" id14 -->
       * <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入数据类型为BFLOAT16时不支持该选项。
       <!-- end id14 -->
       <!-- npu="950" id15 -->
-      * <term>Ascend 950PR系列产品&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为BFLOAT16时不支持该选项。
+      * <term>Ascend 950P&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为BFLOAT16时不支持该选项。
       <!-- end id15 -->
     * 3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。
       <!-- npu="910,310p" id16 -->
@@ -253,7 +253,7 @@ aclnnStatus aclnnAvgPool2dBackward(
       * <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
       <!-- end id17 -->
       <!-- npu="950" id18 -->
-      * <term>Ascend 950PR系列产品&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
+      * <term>Ascend 950P&950DT系列产品</term>：在globalPooling模式下，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算。当输入为其他数据类型时不支持该选项。
       <!-- end id18 -->
 - **返回值**：
 
@@ -352,7 +352,7 @@ aclnnStatus aclnnAvgPool2dBackward(
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAvgPool2dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   <!-- end id19 -->
   <!-- npu="950" id20 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：aclnnAvgPool2dBackward默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term>：aclnnAvgPool2dBackward默认确定性实现。
   <!-- end id20 -->
 
 <!-- npu="910,310p" id7 -->

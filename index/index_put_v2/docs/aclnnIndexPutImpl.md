@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -165,7 +165,7 @@ aclnnStatus aclnnIndexPutImpl(
     - <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR系列产品&950DT系列产品</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    - <term>Ascend 950P&950DT系列产品</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
     <!-- end id8 -->
 
 * **返回值**

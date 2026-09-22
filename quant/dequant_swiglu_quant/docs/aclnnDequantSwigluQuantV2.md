@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -26,11 +26,11 @@
 - 接口功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。本接口相较于[aclnnDequantSwigluQuant](aclnnDequantSwigluQuant.md)有两类新增参数：
 
   <!-- npu="950" id9 -->
-  1）新增了三个<term>Ascend 950PR系列产品&950DT系列产品</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
+  1）新增了三个<term>Ascend 950P&950DT系列产品</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
   <!-- end id9 -->
 
   <!-- npu="950,A3,910b" id8 -->
-  2）在<term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR系列产品&950DT系列产品</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
+  2）在<term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950P&950DT系列产品</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
   <!-- end id8 -->
 
 - swigluMode为0时的计算公式：

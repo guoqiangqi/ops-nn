@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950P&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
@@ -138,7 +138,7 @@
     </tr>
   </tbody></table>
 
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：数据格式支持NCHW、NHWC、ND。
+- <term>Ascend 950P&950DT系列产品</term>：数据格式支持NCHW、NHWC、ND。
 - <term>Atlas A3系列产品</term>：数据格式支持NC1HWC0、ND。
 - <term>Atlas A2系列产品</term>：数据格式支持NC1HWC0、ND。
 - <term>Atlas 200I/500 A2推理产品</term>：数据格式支持NC1HWC0、ND。

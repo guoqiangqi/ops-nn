@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|<term>Ascend 950PR系列产品&950DT系列产品</term> |√|
+|<term>Ascend 950P&950DT系列产品</term> |√|
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
@@ -115,7 +115,7 @@
 - Kirin X90/Kirin X90处理器系列产品：不支持BFLOAT16。
 - Atlas A2系列产品：只有输入x2支持FRACTAL_NZ格式。
 - Atlas A3系列产品：只有输入x2支持FRACTAL_NZ格式。
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：只有输入x2支持FRACTAL_NZ格式。
+- <term>Ascend 950P&950DT系列产品</term> ：只有输入x2支持FRACTAL_NZ格式。
 
 ## 约束说明
 
@@ -125,7 +125,7 @@
     - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
     - 当x1的输入shape为(B, M, K)时，K <= 65535；当x1的输入shape为(M, B, K)时，B * K <= 65535。
     - 当scale不为空时，batchSplitFactor只能等于1，B与N的乘积小于65536，且仅支持输入为FLOAT16和输出为INT8的类型推导。
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+- <term>Ascend 950P&950DT系列产品</term> ：
     - 当scale不为空时，batchSplitFactor只能等于1，且仅支持输入为FLOAT16和输出为INT8的类型推导。
     - bias为预留参数，当前暂不支持。
 

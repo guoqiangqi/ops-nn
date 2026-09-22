@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：不支持
+- <term>Ascend 950P&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -23,7 +23,7 @@
 
 > 说明：
  	 <!-- npu="950" id7 -->
- 	 > - <term>Ascend 950PR系列产品&950DT系列产品</term> 已支持本接口，其中 AICORE 路径支持 `none/add/mul`，其他 reduction 模式是否可用取决于后端回退能力。
+ 	 > - <term>Ascend 950P&950DT系列产品</term> 已支持本接口，其中 AICORE 路径支持 `none/add/mul`，其他 reduction 模式是否可用取决于后端回退能力。
  	 <!-- end id7 -->
  	 <!-- npu="A3,910b" id8 -->
  	 > - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term> 当前仅支持 `self/src/out` 为 `FLOAT32`、`reduce=1(add)` 且 `includeSelf=true` 的组合；其他 dtype、reduce 或 includeSelf 组合会返回参数错误。

@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950P&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -27,7 +27,7 @@
     y = \left(\sum_{i=0}^{n-1}|x_i|^{p}\right)^{\frac{1}{{p}}}  (i=0,1,...n-1)
     $$
 
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
 
     $$
     x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
@@ -92,7 +92,7 @@
     </tr>
   </tbody></table>
 
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：
+- <term>Ascend 950P&950DT系列产品</term>：
   - 输入`x`、输出`y`支持的最大长度为256个。
   - 输入`scalar`的取值，仅支持1或者2。
 

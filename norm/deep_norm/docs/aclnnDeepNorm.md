@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -291,7 +291,7 @@ aclnnStatus aclnnDeepNorm(
     - <term>Atlas推理系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16。
     <!-- end id7 -->
     <!-- npu="950,A3,910b" id8 -->
-    - <term>Ascend 950PR系列产品&950DT系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16、BFLOAT16。
+    - <term>Ascend 950P&950DT系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x、gx、beta、gamma、yOut支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id8 -->
     - rstdOut、meanOut支持：FLOAT32。
   - 数据格式支持：ND

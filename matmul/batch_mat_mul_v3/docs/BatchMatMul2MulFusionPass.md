@@ -5,7 +5,7 @@
 网络中存在部分k=1的MatMul/MatMulv2/MatMulV3/BatchMatmul/BatchMatMulV2/BatchMatMulV3算子，性能表现较差。该图融合就是将MatMul/MatMulv2/MatMulV3/BatchMatmul/BatchMatMulV2/BatchMatMulV3转为mul，解决性能问题。
 
 >[!NOTE]说明
-><term>Ascend 950PR系列产品&950DT系列产品</term> 仅融合MatMul/MatMulv2/MatMulV3节点，不融合BatchMatmul/BatchMatMulV2/BatchMatMulV3节点。
+><term>Ascend 950P&950DT系列产品</term> 仅融合MatMul/MatMulv2/MatMulV3节点，不融合BatchMatmul/BatchMatMulV2/BatchMatMulV3节点。
 
 ![](../../../docs/zh/figures/BatchMatMul2MulFusionPass_1.png)
 
@@ -31,5 +31,5 @@ Atlas A3系列产品
 <!-- end id2 -->
 
 <!-- npu="950" id3 -->
-<term>Ascend 950PR系列产品&950DT系列产品</term>
+<term>Ascend 950P&950DT系列产品</term>
 <!-- end id3 -->

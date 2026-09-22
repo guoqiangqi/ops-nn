@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -41,7 +41,7 @@
   <!-- end id7 -->
 
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
+  - <term>Ascend 950P&950DT系列产品</term>：
 
     $$
     x = [{x_0}, {x_1}, ... {x_{n-1}}]\\
@@ -167,7 +167,7 @@ aclnnStatus aclnnForeachNorm(
   </table>
 
   <!-- npu="950" id9 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：参数`x`、`out`支持的最大长度为256个。
+  - <term>Ascend 950P&950DT系列产品</term>：参数`x`、`out`支持的最大长度为256个。
   <!-- end id9 -->
 
 - **返回值**

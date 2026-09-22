@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | :--- | :---: |
-| <term>Ascend 950PR系列产品&950DT系列产品</term> | √ |
+| <term>Ascend 950P&950DT系列产品</term> | √ |
 | <term>Atlas A3系列产品</term> | √ |
 | <term>Atlas A2系列产品</term> | √ |
 | <term>Atlas 200I/500 A2推理产品</term> | √ |
@@ -30,7 +30,7 @@
 
 ## 约束说明
 
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：
+- <term>Ascend 950P&950DT系列产品</term>：
   - 输入和输出必须具有相同的shape与dtype；归约轴必须唯一且位于有效范围内。
   - 支持动态 shape/rank 建图；执行时各维度必须已经确定。
   - 支持空 tensor，输出保持与输入相同的 shape 和 dtype。

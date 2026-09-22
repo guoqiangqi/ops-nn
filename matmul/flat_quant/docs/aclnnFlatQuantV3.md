@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -418,7 +418,7 @@ aclnnStatus aclnnFlatQuantV3(
 
 - 参数groupListOptional、groupListType需要满足如下约束：
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
     - groupListOptional仅支持nullptr。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->

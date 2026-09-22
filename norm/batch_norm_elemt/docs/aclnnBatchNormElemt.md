@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
+- <term>Ascend 950P&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -299,7 +299,7 @@ aclnnStatus aclnnBatchNormElemt(
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas训练系列产品</term>：aclnnBatchNormElemt默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term>：aclnnBatchNormElemt默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term>：aclnnBatchNormElemt默认确定性实现。
   <!-- end id9 -->
 
 ## 调用示例

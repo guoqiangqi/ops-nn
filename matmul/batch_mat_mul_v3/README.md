@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|<term>Ascend 950PR系列产品&950DT系列产品</term> |√|
+|<term>Ascend 950P&950DT系列产品</term> |√|
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
@@ -74,7 +74,7 @@
 
 - Atlas A2系列产品、Atlas A3系列产品：bias不支持BFLOAT16数据格式。
 - Atlas推理系列产品：只支持FLOAT16数据格式，输入mat2只支持FRACTAL_NZ格式。
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：只有输入mat2支持FRACTAL_NZ格式。
+- <term>Ascend 950P&950DT系列产品</term> ：只有输入mat2支持FRACTAL_NZ格式。
 - Kirin X90/Kirin X90处理器系列产品：不支持BFLOAT16、FLOAT32。
 
 ## 约束说明

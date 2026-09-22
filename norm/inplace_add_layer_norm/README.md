@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950P&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -135,7 +135,7 @@
 
 ## 约束说明
 
-- 是否支持空tensor：<term>Ascend 950PR系列产品&950DT系列产品</term>支持空进空出。
+- 是否支持空tensor：<term>Ascend 950P&950DT系列产品</term>支持空进空出。
 - 是否支持非连续tensor：输入输出不支持非连续。
 
 ## 调用说明

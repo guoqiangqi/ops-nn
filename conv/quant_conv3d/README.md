@@ -8,7 +8,7 @@
 <th style="text-align:center; width:100px">是否支持</th>
 </tr>
 <tr>
-<td><term>Ascend 950PR系列产品&950DT系列产品</term></td>
+<td><term>Ascend 950P&950DT系列产品</term></td>
 <td style="text-align:center">√</td>
 </tr>
 <tr>

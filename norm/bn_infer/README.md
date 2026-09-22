@@ -4,7 +4,7 @@
 
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR系列产品&950DT系列产品</term>                   |    √     |
+| <term>Ascend 950P&950DT系列产品</term>                   |    √     |
 | <term>Atlas A3系列产品</term> |    √     |
 | <term>Atlas A2系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2推理产品</term>                  |    √     |
@@ -96,7 +96,7 @@
 
 - 参数表中的数据格式为各产品及shape模式所支持格式的并集，具体支持范围以本节的产品说明为准。
 - scale、offset、mean和variance的数据类型必须为FLOAT，且均为shape为[C]的一维张量，其中C为x的通道数。
-- <term>Ascend 950PR系列产品&950DT系列产品</term>：
+- <term>Ascend 950P&950DT系列产品</term>：
   - x和y支持ND、NCHW、NCDHW、NHWC和NDHWC格式，不支持NC1HWC0格式。
   - scale、offset、mean和variance仅支持ND格式。
   - ND格式下，x的rank不小于2，通道维为第1维；NCHW和NCDHW格式下，通道维为C维；NHWC和NDHWC格式下，通道维为最后一维。

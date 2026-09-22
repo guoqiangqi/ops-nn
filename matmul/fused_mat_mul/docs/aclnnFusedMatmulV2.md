@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
+- <term>Ascend 950P&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：不支持
@@ -248,7 +248,7 @@ aclnnStatus aclnnFusedMatmulV2(
   </tbody></table>
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
+  - <term>Ascend 950P&950DT系列产品</term> ：
     - cubeMathType=1，当输入数据类型为FLOAT32时不支持该选项；当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
@@ -364,7 +364,7 @@ aclnnStatus aclnnFusedMatmulV2(
 - 确定性说明：
 
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnFusedMatmulV2默认确定性实现。
+  - <term>Ascend 950P&950DT系列产品</term> ：aclnnFusedMatmulV2默认确定性实现。
 
   <!-- end id8 -->
 
