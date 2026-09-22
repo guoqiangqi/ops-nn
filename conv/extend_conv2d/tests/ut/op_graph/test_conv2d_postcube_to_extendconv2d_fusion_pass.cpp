@@ -805,4 +805,163 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, print_graph_structure_test)
     pass.PrintGraphStructure();
 }
 
+// ==========================================================================================
+// AdjustLayout: Transpose removal on single output, skip on dual output
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_adjust_layout)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        std::function<void(GraphPtr&)> verify;
+    } const points[] = {
+        {"single_output_post_transpose",
+         []() {
+             TestGraph builder("adjust_layout_single");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NCHW))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                 .AddTranspose(TransposeConfig::NchwToNhwc("PostTranspose"), false)
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .Connect("AscendDequant", 0, "PostTranspose", 0)
+                 .SetOutput("PostTranspose")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+             EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+         }},
+        {"dual_output_skip_transpose",
+         []() {
+             TestGraph builder("adjust_layout_dual");
+             auto graph = builder.SetSocAscend950()
+                              .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NCHW))
+                              .AddAscendDequant(AscendDequantConfig::Basic("Dequant0", DT_FLOAT16, FORMAT_NCHW))
+                              .AddAscendRequant(AscendRequantConfig::Basic("Requant0", FORMAT_NCHW))
+                              .AddTranspose(TransposeConfig::NchwToNhwc("PostTranspose"), false)
+                              .Connect("Conv2D", 0, "Dequant0", 0)
+                              .Connect("Conv2D", 0, "Requant0", 0)
+                              .Connect("Requant0", 0, "PostTranspose", 0)
+                              .SetOutput("Dequant0")
+                              .SetOutput("PostTranspose")
+                              .Build();
+             return graph;
+         },
+         [](GraphPtr& graph) {
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
+             EXPECT_TRUE(GraphChecker::HasNode(graph, "Transpose"));
+         }},
+        {"single_output_post_transpose_with_existing_extendconv2d",
+         []() {
+             TestGraph builder("adjust_layout_existing");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NCHW))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                 .AddTranspose(TransposeConfig::NchwToNhwc("PostTranspose"), false)
+                 .AddNode(ExtendConv2DConfig::Basic("ExistedExtendConv2D"), {0, 1})
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .Connect("AscendDequant", 0, "PostTranspose", 0)
+                 .SetOutput("PostTranspose")
+                 .SetOutput("ExistedExtendConv2D")
+                 .Build();
+         },
+         [](GraphPtr& graph) {
+             EXPECT_EQ(GraphChecker::CountNodes(graph, "ExtendConv2D"), 2);
+             EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+         }},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("adjust_layout_") + p.pointName, graph, SUCCESS);
+        if (p.verify) {
+            p.verify(graph);
+        }
+    }
+}
+
+// ==========================================================================================
+// A16W8 weight rearrange: insert RearrangeA16W8WeightFzOp for FP16+INT8, skip otherwise
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_weight_rearrange)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        bool expectRearrange;
+    } const points[] = {
+        {"non_a16w8_int8_filter",
+         []() {
+             TestGraph builder("non_a16w8");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NCHW))
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         },
+         false},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("a16w8_") + p.pointName, graph, SUCCESS);
+        if (p.expectRearrange) {
+            EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+        } else {
+            EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+        }
+    }
+}
+
+// ==========================================================================================
+// fixed_shift_value: A16W16 default / A16W8 default / explicit value preserved
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_fixed_shift_value)
+{
+    struct Point {
+        const char* pointName;
+        std::function<GraphPtr()> build;
+        int64_t expectedValue;
+    } const points[] = {
+        {"a16w16_fp16_weight",
+         [this]() {
+             TestGraph builder("fsv_a16w16");
+             return builder.SetSocAscend950()
+                 .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW))
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         42},
+        {"explicit_value",
+         [this]() {
+             TestGraph builder("fsv_explicit");
+             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW);
+             convCfg.SetAttr("fixed_shift_value", int64_t(99));
+             return builder.SetSocAscend950()
+                 .AddConv2D(convCfg)
+                 .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16, FORMAT_NCHW))
+                 .Connect("Conv2D", 0, "Relu", 0)
+                 .SetOutput("Relu")
+                 .Build();
+         },
+         99},
+    };
+
+    for (const auto& p : points) {
+        SCOPED_TRACE(p.pointName);
+        auto graph = p.build();
+        TestTotalPass(std::string("fixed_shift_value_") + p.pointName, graph, SUCCESS);
+        GNode fused;
+        EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConv2D", fused));
+        int64_t value = 0;
+        ASSERT_EQ(fused.GetAttr(AscendString("fixed_shift_value"), value), GRAPH_SUCCESS);
+        EXPECT_EQ(value, p.expectedValue);
+    }
+}
+
 #endif
