@@ -19,7 +19,7 @@
 
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_scheduler_iterbatch.h"
+#include "blaze/gemm/block/block_scheduler_matmul_iterbatch.h"
 #include "blaze/epilogue/block/block_epilogue_iterbatch.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 
