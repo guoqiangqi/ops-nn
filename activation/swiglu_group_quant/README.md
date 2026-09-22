@@ -551,7 +551,7 @@ $$
     <tr>
       <td>dst_type</td>
       <td>属性</td>
-      <td>目标量化类型。quantMode为0、1或5时生效。支持取值35、36、40、41，分别表示FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2；quantMode为5时仅支持35、36。dstType为40或41时，quantMode必须为1。</td>
+      <td>目标量化类型。quantMode为0、1或5时生效。支持取值35、36，分别表示FLOAT8_E5M2、FLOAT8_E4M3FN。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
@@ -600,8 +600,8 @@ $$
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>量化输出。quantMode为0、1或5时数据类型与dstType一致；quantMode为2或3时数据类型为HIFLOAT8。shape均为[...,D/2]，其中dstType为40或41（FLOAT4）时2个元素打包为1字节，实际占用存储为D/4字节。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。</td>
-      <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
+      <td>量化输出。quantMode为0、1或5时数据类型与dstType一致；quantMode为2或3时数据类型为HIFLOAT8。shape均为[...,D/2]。quantMode为0或1时支持空Tensor；quantMode为2、3或5时不支持空Tensor。</td>
+      <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
