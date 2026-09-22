@@ -445,12 +445,17 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = gateOrder;
 
-    /* Aligned-operand fast paths (v1.1): padI == I means every x row base is already
-     * 32B-aligned and padI-wide, so the waves can read x from GM directly and the
-     * [T,B,padI] restage copy is skipped outright (at B=16384/T=4/I=2048 that is a
-     * 512 MB copy that buys nothing). Same for w ([I+H,4H] rows and cols both aligned)
-     * and b. Odd shapes keep the padded copies. */
-    td->xDirect = (padI == I) ? 1 : 0;
+    /* Aligned-operand fast paths: padI == I means every x row base is already 32B-aligned and
+     * padI-wide, so the waves can read x straight from GM and skip the [T,paddedB,padI] restage.
+     * Same for w ([I+H,4H] rows and cols both aligned) and b. Odd shapes keep the padded copies.
+     *
+     * xDirect additionally requires paddedB == B. The wave path pads a 1-row tail wave to m=2
+     * (Mmad with m==1 returns garbage), so it reads ONE ROW PAST the wave's last row. Against the
+     * user x that row is outside the tensor whenever the batch is padded -- pad-to-divisible puts
+     * the tail cluster's last row at B-1 exactly. The padX workspace copy has paddedB rows and is
+     * the FIRST workspace region, so the same borrow lands in a following region: legal memory,
+     * discarded result. w and b need no such guard -- neither is batch-strided. */
+    td->xDirect = (padI == I && paddedB == B) ? 1 : 0;
     td->wDirect = (padI == I && padH == H) ? 1 : 0;
     td->bDirect = (padH == H) ? 1 : 0;
 
