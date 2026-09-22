@@ -41,7 +41,8 @@ void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char*
 c10::SymInt CeilDiv(const c10::SymInt& value, int64_t factor)
 {
     const c10::SymInt divisor(factor);
-    return value / divisor + (value % divisor).sym_ne(0).toSymInt();
+    const c10::SymInt remainder = value % divisor;
+    return value / divisor + (remainder + c10::SymInt(factor - 1)) / divisor;
 }
 
 bool IsFp4Dtype(aclDataType dtype) { return dtype == ACL_FLOAT4_E2M1 || dtype == ACL_FLOAT4_E1M2; }
