@@ -58,12 +58,14 @@ ge::graphStatus Pool3DBigKernelNDHWCTiling::DoLibApiTiling() { return ge::GRAPH_
 
 ge::graphStatus Pool3DBigKernelNDHWCTiling::GetWorkspaceSize()
 {
+    // Ascend950/arch35 kernel 不绑定、不读写 workspace（业务区为 0），故 Ascend950 上不预留系统 workspace；
+    // 其余 SoC 由 GetPool3dSysWorkspaceSize() 内部调用 ascendcPlatform.GetLibApiWorkSpaceSize() 获取
+    // （MC62 为 1KB，A2/DAV_3510 为 16MB），与 master 去除 16MB 硬编码的改造保持一致。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = GetPool3dSysWorkspaceSize(context_);
 
     return ge::GRAPH_SUCCESS;
 }

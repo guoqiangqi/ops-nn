@@ -19,6 +19,7 @@
 #include <iostream>
 
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "log/log.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
@@ -624,12 +625,32 @@ ge::graphStatus Tiling4EmbeddingDenseGradSimd(gert::TilingContext* context, uint
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
-    size_t usrSize = (tilingParams.isFullLoad == false) ?
-                         tilingParams.numWeights * tilingParams.indicesDtypeSize +
-                             tilingParams.numWeights * tilingParams.embeddingDim * sizeof(float) :
-                         0;
+    // split-load 模板（TilingKey 401/402/404/801/802/804）：kernel 经
+    // embedding_dense_grad_apt.cpp:39 的 GetUserWorkspace() 取址，并在
+    // embedding_dense_grad.h:127-129 绑定 countsGm_/compute32Gm_ 后真实读写；
+    // 工具链把用户区起点无条件后移 RESERVED_WORKSPACE(16MB)，故必须保留 16MB 系统区 + usrSize 业务区。
+    // full-load 模板（TilingKey 101/102/104/111/112/114）：embedding_dense_grad_full_load.h:50
+    // 的 Init 形参 workspace 全程未被引用，业务区为 0，故可不预留。
+    // 注意：本算子 op_def 同时注册 ascend950 与 ascend350（embedding_dense_grad_def.cpp:54-55），
+    // 且本 Tiling 函数无 SoC 分流，两者共用。故 full-load 的归零必须按 SocVersion 门控，
+    // Ascend350 维持原有 `usrSize + 16MB` 不变。
+    size_t usrSize = 0;
+    if (!tilingParams.isFullLoad) {
+        usrSize = tilingParams.numWeights * tilingParams.indicesDtypeSize +
+                  tilingParams.numWeights * tilingParams.embeddingDim * sizeof(float);
+    }
+    bool isAscend950 = false;
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        isAscend950 = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950);
+    }
     size_t* workspace = context->GetWorkspaceSizes(1);
-    workspace[0] = usrSize + ASCENDC_TOOLS_WORKSPACE;
+    if (tilingParams.isFullLoad && isAscend950) {
+        workspace[0] = 0;
+    } else {
+        workspace[0] = usrSize + ASCENDC_TOOLS_WORKSPACE;
+    }
     OP_LOGD(context->GetNodeName(), "Tiling4EmbeddingDenseGradSimd ended");
     return ge::GRAPH_SUCCESS;
 }

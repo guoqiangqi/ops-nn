@@ -21,6 +21,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -43,6 +44,31 @@ const uint32_t TOP_PAD_INDEX = 2;
 const uint32_t BOTTOM_PAD_INDEX = 3;
 const uint32_t LEFT_PAD_INDEX = 4;
 const uint32_t RIGHT_PAD_INDEX = 5;
+// Ascend950 上 kernel wrapper 由工具链无条件生成 `usrWorkspace = workspace + RESERVED_WORKSPACE(16MB)`，
+// 该 16MB 即 Host 预留的系统区。复用本 helper 的 arch35 模板（AvgPool3D / MaxPool3D / AvgPool3DGrad）
+// 均不绑定、不读写 workspace，故 Ascend950 上返回 0。
+// 其余 SoC 一律改由 ascendcPlatform.GetLibApiWorkSpaceSize() 获取，不再硬编码 16MB：
+// 该接口对 DAV_2201(A2) 与 DAV_3510 返回 16MB，对 MC62 返回 1KB，
+// 从而同时保留 master 上 MC62 的 workspace 收敛（原 16MB -> 1KB）。
+// 注：AvgPool3DV2 仅在 Ascend310P 下发（op_api/avgpool3d.cpp 的 DAV_2002 分支），其 Tiling4AvgPool3D
+// 在 is_regbase 为假时不会进入本目录模板，叠加此处 SoC 判定后行为双重保证不变。
+inline uint32_t GetPool3dSysWorkspaceSize(gert::TilingContext* context)
+{
+    // 取不到 platform 时按最大系统区保守兜底，避免欠分配。
+    constexpr uint32_t POOL_3D_FALLBACK_WS_SIZE = 16U * 1024U * 1024U;
+    if (context == nullptr) {
+        return POOL_3D_FALLBACK_WS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return POOL_3D_FALLBACK_WS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        return 0U;
+    }
+    return ascendcPlatform.GetLibApiWorkSpaceSize();
+}
 const int64_t OP_TYPE_MAX_POOL_3D = 0;
 const int64_t OP_TYPE_AVG_POOL_3D = 1;
 struct Pool3DInputInfo {

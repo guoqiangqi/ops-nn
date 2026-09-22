@@ -76,7 +76,10 @@ const static int32_t DATA_CACHE_SIZE = 512;
 const static int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768; // 4KB
 const static int64_t BITS_NUM = 8;
 const static int64_t RATIO_THRES = 32;
-constexpr uint64_t WORKSPACE_SIZE = static_cast<uint64_t>(16 * 1024 * 1024);
+// Ascend950/arch35 kernel 不绑定、不读写 workspace（embedding.cpp:41 的 workspace 形参全程未被引用，
+// 各分支仅 op.Init(x, indices, y)），业务区为 0，故不预留系统 workspace。
+// 本算子 op_def 仅注册 ascend950（embedding_def.cpp:87），不影响其他 SoC。
+constexpr uint64_t WORKSPACE_SIZE = 0UL;
 
 static const std::set<ge::DataType> X_SUPPORT_DTYPE = {ge::DT_BF16,      ge::DT_FLOAT16,   ge::DT_FLOAT, ge::DT_UINT8,
                                                        ge::DT_INT8,      ge::DT_UINT16,    ge::DT_INT16, ge::DT_UINT32,

@@ -53,9 +53,15 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
                                                     GM_ADDR bag_size, GM_ADDR max_indices, GM_ADDR workspace,
                                                     GM_ADDR tiling)
 {
+#if defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510
+    // 仅 Ascend950（DAV_3510）：RegBase 模板不绑定、不读写 workspace，Host 侧系统 workspace 已置 0，
+    // 运行时会下发 workspace == nullptr，故此处不能再以 workspace 为空作为提前返回条件。
+#else
+    // Ascend350（__NPU_ARCH__ == 5102）与全部 legacy SoC：workspace 预留与判空行为保持不变。
     if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr) {
         return;
     }
+#endif
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
 

@@ -48,7 +48,10 @@ template <uint64_t TEMPLATE_MODE = TPL_SMALL_KERNEL, uint64_t INDEX_DTYPE = TPL_
 __global__ __aicore__ void adaptive_avg_pool3d_grad(GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace,
                                                     GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // arch35 各模板均不绑定、不读写 workspace，Host 侧已将系统 workspace 置 0，
+    // 运行时会下发 workspace == nullptr，因此不能再以 workspace 为空作为提前返回条件。
+    // 注：legacy(#else) 分支保持原有判空逻辑不变。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;

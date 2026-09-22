@@ -89,7 +89,11 @@ ge::graphStatus MaxPoolGradTiling::GetWorkspaceSize()
     size_t argmaxSize = argmaxCount * indicesSize;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = argmaxSize + WS_SYS_SIZE;
+    // Ascend950/arch35 SIMT kernel 以**裸 workspace**（偏移 0）绑定 argmax 业务区
+    // （max_pool_grad.cpp:42/46 传入 workspace 原值，max_pool_grad_simt.h:116
+    // argmax_.SetGlobalBuffer((__gm__ INDICES_T*)(workspace))），未经 GetUserWorkspace()，
+    // 不依赖工具链的 RESERVED_WORKSPACE(16MB) 偏移，故只需业务区 argmaxSize，不预留系统 workspace。
+    currentWorkspace[0] = argmaxSize;
 
     return ge::GRAPH_SUCCESS;
 }
