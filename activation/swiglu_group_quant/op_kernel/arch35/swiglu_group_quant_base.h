@@ -927,6 +927,11 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             }
             VFSwiGlu(yLayout0, x0Layout0, x1Layout0, one, tmp, pregMain0);
             VFSwiGlu(yLayout1, x0Layout1, x1Layout1, one, tmp, pregMain0);
+            if constexpr (hasOutput) {
+                Interleave(y0, y1, yLayout0, yLayout1);
+                StoreOutputData<T0>(yOriginLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignT);
+                StoreOutputData<T0>(yOriginLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
+            }
             if constexpr (hasWeight) {
                 Mul(yLayout0, yLayout0, weight, pregMain0);
                 Mul(yLayout1, yLayout1, weight, pregMain0);
@@ -935,10 +940,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Add(yLayout1, yLayout1, zero, pregMain0);
             // 合并奇偶位置
             Interleave(y0, y1, yLayout0, yLayout1);
-            if constexpr (hasOutput) {
-                StoreOutputData<T0>(yOriginLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignT);
-                StoreOutputData<T0>(yOriginLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
-            }
             StoreOutputData<float>(yLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignFloat);
             StoreOutputData<float>(yLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignFloat);
 
