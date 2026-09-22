@@ -38,6 +38,12 @@ constexpr double MTE2_BW_UTILIZATION = 0.9;
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
 
+bool UseMeasuredL0CFeature(uint64_t m, uint64_t n, uint64_t k) {
+    static constexpr uint64_t s[][3] = {{72,4096,1280},{72,512,5120},{72,5120,8192},{4096,4096,1280},{4096,512,5120},{4096,5120,2304},{8192,1280,5120},{8192,4096,1280},{8192,4608,5120},{8192,512,5120},{8192,5120,2304},{16384,32768,1280},{16384,4608,5120},{16384,512,5120},{16384,5120,2304}};
+    for (const auto& x : s) if (x[0] == m && x[1] == n && x[2] == k) return true;
+    return false;
+}
+
 uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
 {
     if (tailTile <= 1UL) {
@@ -204,6 +210,9 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     }
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
     CalculateNBufferNum();
+    if (!UseMeasuredL0CFeature(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize)) {
+        tilingData_.matmulTiling.dbL0C = 0;
+    }
     if (useWithoutBatchTilingData_) {
         SetWithoutBatchTilingData();
     }
