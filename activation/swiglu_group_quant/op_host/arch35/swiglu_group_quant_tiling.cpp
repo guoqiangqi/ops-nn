@@ -52,6 +52,7 @@ constexpr int64_t B32_ALIGN_NUM = BLOCK_SIZE / B32_BYTES;
 constexpr int64_t PER_BLOCK_FP16 = 128;
 constexpr int64_t PER_MX_FP16 = 32;
 constexpr int64_t FP4_PACK_NUM = 2;
+constexpr int64_t SWIGLU_SPLIT_FACTOR = 2;
 constexpr int64_t MX_SCALE_ALIGN_FACTOR = 2;
 constexpr size_t MIN_X_DIM_NUM = 2;
 constexpr size_t MAX_DIM_NUM = 8;
@@ -71,11 +72,13 @@ constexpr size_t OUTPUT_INDEX_Y_SCALE = 1;
 constexpr size_t OUTPUT_INDEX_Y_ORIGIN = 2;
 constexpr size_t CACHE_LINE_SIZE = 128;
 constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
+constexpr float FLOAT_COMPARE_EPSILON = 1e-6f;
 constexpr int64_t BLOCK_QUANT_TILING_KEY = 1000;
 constexpr int64_t BLOCK_QUANT_YORIGIN_TILING_KEY = 1100;
 constexpr int64_t MX_QUANT_TILING_KEY = 2000;
 constexpr int64_t MX_QUANT_YORIGIN_TILING_KEY = 2100;
 constexpr int64_t MXFP4_QUANT_TILING_KEY = 3000;
+constexpr int64_t MXFP4_QUANT_YORIGIN_TILING_KEY = 3100;
 
 int64_t ShapeElementNum(const gert::Shape& shape)
 {
@@ -87,7 +90,7 @@ int64_t ShapeElementNum(const gert::Shape& shape)
 }
 } // namespace
 
-ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfoCommon(gert::TilingContext* context, uint64_t& coreNum,
+ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfoCommon(const gert::TilingContext* context, uint64_t& coreNum,
                                                               uint64_t& ubSize)
 {
     auto platformInfo = context->GetPlatformInfo();
@@ -128,7 +131,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetClampLimitAttr(const gert::RuntimeAtt
     auto clampLimitAttr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
     if (clampLimitAttr != nullptr) {
         // DEFAULT_CLAMP_LIMIT means user did not pass clamp_limit.
-        if (*clampLimitAttr != DEFAULT_CLAMP_LIMIT) {
+        if (std::fabs(*clampLimitAttr - DEFAULT_CLAMP_LIMIT) > FLOAT_COMPARE_EPSILON) {
             OP_CHECK_IF(!(*clampLimitAttr > 0.0f),
                         OP_LOGE(context_->GetNodeName(), "attr clamp_limit should be greater than 0.0, got %f.",
                                 *clampLimitAttr),
@@ -187,10 +190,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 
     auto outputOriginAttr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OUTPUT_ORIGIN);
     if (outputOriginAttr != nullptr) {
-        outputOrigin_ = (*outputOriginAttr) ? 1 : 0;
+        outputOrigin_ = *outputOriginAttr;
     }
-    OP_CHECK_IF((outputOrigin_ != 0), OP_LOGE(context_->GetNodeName(), "attr output_origin must be false."),
-                return ge::GRAPH_FAILED);
 
     if (GetClampLimitAttr(attrs) == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
@@ -217,12 +218,6 @@ ge::graphStatus SwigluGroupQuantTiling::CheckWeightInfo()
                                 MAX_DIM_NUM, weightDimNum),
                         return ge::GRAPH_FAILED);
             auto weightElementNum = ShapeElementNum(weightStorageShape);
-            // Empty tensor is not supported: every dim must be positive.
-            OP_CHECK_IF(
-                (weightElementNum <= 0),
-                OP_LOGE(context_->GetNodeName(),
-                        "input weight is empty tensor, which is not supported, got element num %ld.", weightElementNum),
-                return ge::GRAPH_FAILED);
             OP_CHECK_IF((weightElementNum != bs_),
                         OP_LOGE(context_->GetNodeName(),
                                 "input weight element num should be equal to the product of input x dims except the "
@@ -426,17 +421,19 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
     for (size_t i = 0; i < xDimNum - 1; i++) {
         bs_ = bs_ * xStorageShape.GetDim(i);
     }
-    // Empty tensor is not supported, so every outer dim must be positive.
-    OP_CHECK_IF((bs_ <= 0),
+    // Empty tensor is supported: when bs is 0 the input and outputs are all empty and no data
+    // needs to be processed, so only negative dims (unknown dim leaked in) are rejected here.
+    OP_CHECK_IF((bs_ < 0),
                 OP_LOGE(context_->GetNodeName(),
-                        "input x is empty tensor, which is not supported, the product of dims except the last one "
-                        "is %ld.",
-                        bs_),
+                        "the product of input x dims except the last one should be non-negative, but is %ld.", bs_),
                 return ge::GRAPH_FAILED);
     d_ = xStorageShape.GetDim(xDimNum - 1);
-    OP_CHECK_IF((d_ < D_LIMIT || d_ % D_LIMIT != 0),
+    // An empty x (last dim 0) is supported; otherwise the last dim must be >= D_LIMIT and
+    // divisible by D_LIMIT.
+    OP_CHECK_IF((d_ != 0 && (d_ < D_LIMIT || d_ % D_LIMIT != 0)),
                 OP_LOGE(context_->GetNodeName(),
-                        "input x last dim should be greater than or equal to %ld and divisible by %ld, got %ld.",
+                        "input x last dim should be 0(empty) or greater than or equal to %ld and divisible by %ld, "
+                        "got %ld.",
                         D_LIMIT, D_LIMIT, d_),
                 return ge::GRAPH_FAILED);
 
@@ -460,7 +457,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
             return ge::GRAPH_FAILED);
     }
 
-    splitD_ = d_ / 2;
+    splitD_ = d_ / SWIGLU_SPLIT_FACTOR;
     scaleCol_ = CeilDiv(splitD_, splitFactor_);
 
     if (CheckOutputInfo(xDtype, xStorageShape) == ge::GRAPH_FAILED) {
@@ -582,7 +579,10 @@ int64_t SwigluGroupQuantTiling::CalcMxFp4QuantTotalSize(int64_t rowFactor, int64
     int64_t ySize = rowFactor * RoundUp(CeilDiv(dFactor, FP4_PACK_NUM), FP8_ALIGN_NUM) * FP8_BYTES * DOUBLE_BUFFER;
     int64_t scaleSize = rowFactor * RoundUp(tryScaleCol, FP8_ALIGN_NUM) * FP8_BYTES * DOUBLE_BUFFER;
     int64_t totalSize = x0Size + x1Size + swigluSize + maxExpSize + invScaleSize + ySize + scaleSize;
-    return AddWeightSize(totalSize, rowFactor);
+    totalSize = AddWeightSize(totalSize, rowFactor);
+    // When outputOrigin is enabled, the yOrigin queue keeps the pre-weight swiglu result while
+    // quantization consumes the swiglu result from the swiglu buffer, so both are reserved in UB.
+    return AddYOriginSize(totalSize, rowFactor, dFactor);
 }
 
 void SwigluGroupQuantTiling::CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize)
@@ -657,6 +657,27 @@ ge::graphStatus SwigluGroupQuantTiling::CalcMxFp4QuantOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+void SwigluGroupQuantTiling::SetEmptyTiling()
+{
+    // Zero workload: one core is launched whose row loop count is 0, so the kernel returns without
+    // touching global memory. rowFactor/dFactor stay positive to keep kernel queue buffers valid.
+    // Group-index tiling (gFactor/gLoop) is still computed by CalcGroupIndexTiling so the kernel
+    // derives realBs = min(sum(groupIndex), bs) = 0 and exits from the group path as well. The
+    // kernel also returns directly when splitD is 0, which covers d == 0 with a non-empty
+    // group_index (realBs > 0 recomputes non-zero row loops in that path).
+    rowOfFormerBlock_ = 0;
+    rowOfTailBlock_ = 0;
+    rowLoopOfFormerBlock_ = 0;
+    rowLoopOfTailBlock_ = 0;
+    tailRowFactorOfFormerBlock_ = 0;
+    tailRowFactorOfTailBlock_ = 0;
+    rowFactor_ = 1;
+    dLoop_ = 1;
+    dFactor_ = std::max(splitD_, splitFactor_);
+    tailDFactor_ = dFactor_;
+    usedCoreNums_ = 1;
+}
+
 void SwigluGroupQuantTiling::SetTilingData()
 {
     tilingData_.set_bs(bs_);
@@ -683,14 +704,37 @@ void SwigluGroupQuantTiling::SetTilingData()
     tilingData_.set_tailGFactor(tailGFactor_);
     tilingData_.set_coreNum(coreNum_);
     tilingData_.set_hasClampLimit(hasClampLimit_);
+
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling shape: bs:%ld, d:%ld, splitD:%ld, scaleCol:%ld, g:%ld, hasGroupIndex:%d, "
+            "hasWeight:%d.",
+            bs_, d_, splitD_, scaleCol_, g_, static_cast<int32_t>(hasGroupIndex_), static_cast<int32_t>(hasWeight_));
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling rowTiling: rowOfFormerBlock:%ld, rowOfTailBlock:%ld, rowLoopOfFormerBlock:%ld, "
+            "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
+            rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
+            tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling dTiling: dLoop:%ld, dFactor:%ld, tailDFactor:%ld, clampLimit:%f, "
+            "hasClampLimit:%ld, roundScale:%ld, outputOrigin:%d.",
+            dLoop_, dFactor_, tailDFactor_, clampLimit_, hasClampLimit_, roundScale_,
+            static_cast<int32_t>(outputOrigin_));
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling groupIndexTiling: gLoop:%ld, gFactor:%ld, tailGFactor:%ld, coreNum:%ld, "
+            "ubSize:%luB.",
+            gLoop_, gFactor_, tailGFactor_, coreNum_, ubSize_);
 }
 
 ge::graphStatus SwigluGroupQuantTiling::CalcOpTiling()
 {
-    ge::graphStatus status;
-    status = CalcGroupIndexTiling();
+    ge::graphStatus status = CalcGroupIndexTiling();
     if (status == ge::GRAPH_FAILED) {
         return status;
+    }
+    if (bs_ == 0 || d_ == 0) {
+        SetEmptyTiling();
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
     }
     if (quantMode_ == BLOCK_QUANT) {
         status = CalcBlockQuantOpTiling();
@@ -713,7 +757,7 @@ void SwigluGroupQuantTiling::SetTilingKey()
     }
     if (quantMode_ == MX_QUANT) {
         if (isMxFp4Quant_) {
-            tilingKey_ = MXFP4_QUANT_TILING_KEY;
+            tilingKey_ = outputOrigin_ ? MXFP4_QUANT_YORIGIN_TILING_KEY : MXFP4_QUANT_TILING_KEY;
         } else if (outputOrigin_) {
             tilingKey_ = MX_QUANT_YORIGIN_TILING_KEY;
         } else {
@@ -748,6 +792,11 @@ ge::graphStatus SwigluGroupQuantTiling::DoOpTiling()
     }
     SetTilingKey();
 
+    OP_LOGD(context_->GetNodeName(),
+            "SwigluGroupQuantTiling done: quantMode:%ld, dstType:%s, tilingKey:%lu, blockDim:%lu, "
+            "workspaceSize:%luB.",
+            quantMode_, ge::TypeUtils::DataTypeToSerialString(dstType_).c_str(), tilingKey_,
+            hasGroupIndex_ ? coreNum_ : usedCoreNums_, workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
 

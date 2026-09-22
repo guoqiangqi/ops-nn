@@ -49,6 +49,26 @@
   </tr>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/cla_gate_quant/README.md">cla_gate_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>融合CLA两路head-wise gate加权与MX动态块量化，支持FP8/FP4单轴或双轴量化输出。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/cla_gate_backward/README.md">cla_gate_backward</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>对应ClaGateQuant反向算子，不做梯度量化。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/clipped_swiglu/README.md">clipped_swiglu</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -805,7 +825,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8和FP4量化输出。</td>
+    <td>在SwiGlu激活函数后执行分组低比特量化，实现输入x的SwigluGroupQuant计算，支持FP8量化输出。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -917,6 +937,16 @@
     <td>√</td>
     <td>AI Core</td>
     <td>清除NPU浮点溢出状态寄存器，输出固定8个float32零值。</td>
+  </tr>
+  <tr>
+    <td>control</td>
+    <td><a href="../../control/update_tensor_desc/README.md">update_tensor_desc</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>更新输出Tensor的描述信息（tensor_desc）：将目标维度个数及各维大小写入128×int64描述缓冲区的固定槽位，其余槽位保留原值，用于动态shape场景下的TensorDesc更新。</td>
   </tr>
   <tr>
     <td>conv</td>
@@ -1990,6 +2020,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/kth_value/README.md">kth_value</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>返回输入张量在指定维度上的第k个最小值及其在原输入中的索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/linear_index/README.md">linear_index</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2047,6 +2087,26 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/median/README.md">median</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>返回输入张量在指定维度上的中位数及其索引，元素个数为偶数时取两个中间值中较小的值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/nan_median/README.md">nan_median</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>忽略NaN，返回输入张量在指定维度上的中位数及其索引；全为NaN时返回NaN。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -2696,7 +2756,7 @@
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>均方误差函数aclnnMseLoss的反向传播。</td>
+    <td>计算均方误差损失对预测值self的反向梯度，支持gradOutput、self、target三输入广播。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3586,6 +3646,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>GemmaRmsNorm算子是大模型常用的归一化操作，相比RmsNorm算子，在计算时对gamma执行了+1操作。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/gn_training_update/README.md">gn_training_update</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>GNTrainingUpdate是GroupNorm训练前向更新融合算子，消费GNTrainingReduce的组内sum/square_sum现算均值方差，对x做归一化与可选仿射，旁路输出batch_mean/batch_variance。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4797,6 +4867,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>对输入特征图执行位置敏感RoI平均池化，适用于R-FCN等目标检测网络。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/psroi_pooling_grad_v2_d/README.md">psroi_pooling_grad_v2_d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将PS ROI Pooling的上游梯度按位置敏感通道映射和bin面积散射回输入特征图空间。</td>
   </tr>
   <tr>
     <td>pooling</td>

@@ -433,6 +433,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/convolution_backward/op_api/
         - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
         - ops/ops-nn/conv/extend_conv_transpose/op_host/
+        - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -450,6 +451,9 @@ convolution_backprop@ops-nn:
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/*/*.h
       - ops/ops-nn/conv/extend_conv_transpose/op_host/extend_conv_transpose_def.cpp
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_host/*/*.h
+      - ops/ops-nn/conv/extend_conv_transpose_v2/op_kernel/
 activation-c@ops-nn:
   src:
     release:
@@ -467,28 +471,31 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/ge_glu_grad_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_host/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2.cpp
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_base.h
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_base_310p.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_base.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_bfp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_fp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_erf_fp32.h
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_bfp16.h
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp16.h
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp16_310p.h
+        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp32.h
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_fp32_310p.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_base.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_bfp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_fp16.h
-        - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2_tanh_fp32.h
         - ops/ops-nn/activation/ge_glu_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_v2/op_host/
-        - ops/ops-nn/activation/ge_glu_v2/op_kernel/erf/
-        - ops/ops-nn/activation/ge_glu_v2/op_kernel/tanh/
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2.cpp
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_base.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_base_310p.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_bf16_align.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_bf16_align_last_axis_big.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_bf16_vreduce.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_align.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_align_last_axis_big.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_align_last_axis_big_without_pad.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_stride_310p.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp16_vreduce.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_align.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_align_last_axis_big.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_align_last_axis_big_without_pad.h
         - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_stride_310p.h
+        - ops/ops-nn/activation/ge_glu_v2/op_kernel/ge_glu_v2_fp32_vreduce.h
         - ops/ops-nn/activation/gelu/op_api/
         - ops/ops-nn/activation/gelu_grad/op_api/
         - ops/ops-nn/activation/gelu_grad_v2/op_api/
@@ -1168,6 +1175,7 @@ matmul@ops-nn:
       - ops/ops-nn/matmul/fused_mat_mul/torch_extension/
       - ops/ops-nn/matmul/matmul_emu_split_weight/torch_extension/
       - ops/ops-nn/matmul/flat_quant/torch_extension/
+      - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/torch_extension/
       - ops/ops-nn/common/src/framework/matmul_onnx_plugin.cpp
 
 matmul-quant@ops-nn:
@@ -1372,7 +1380,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.cpp
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.cpp
-        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.h
+        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_kernel.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_base.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_single_n.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_split_d.h
@@ -1442,7 +1450,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.cpp
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.h
         - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.cpp
-        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.h
+        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad_kernel.h
         - ops/ops-nn/norm/inplace_add_layer_norm/
         - ops/ops-nn/norm/inplace_add_rms_norm/op_graph/inplace_add_rms_norm_proto.h
         - ops/ops-nn/norm/inplace_add_rms_norm/op_host/inplace_add_rms_norm_def.cpp
@@ -2532,10 +2540,13 @@ sort@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.cpp
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.h
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.cpp
-        - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.h
+        - ops/ops-nn/index/kth_value/
+        - ops/ops-nn/index/median/
+        - ops/ops-nn/index/nan_median/
+        - ops/ops-nn/index/unique/op_api/aclnn_unique.cpp
+        - ops/ops-nn/index/unique/op_api/aclnn_unique.h
+        - ops/ops-nn/index/unique/op_api/aclnn_unique2.cpp
+        - ops/ops-nn/index/unique/op_api/aclnn_unique2.h
       opensource_style: null
       kernel_style: null
     unrelease:

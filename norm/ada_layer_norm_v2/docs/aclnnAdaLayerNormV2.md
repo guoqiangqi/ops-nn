@@ -155,8 +155,8 @@ aclnnStatus aclnnAdaLayerNormV2(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>表示添加到分母中的值，以确保数值稳定，用于防止除0错误。对应公式中的`epsilon`。</td>
+      <td>建议传较小的正数，如1e-5。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -476,6 +476,8 @@ int main() {
     aclDestroyTensor(weight);
     aclDestroyTensor(bias);
     aclDestroyTensor(out);
+    aclDestroyTensor(mean);
+    aclDestroyTensor(rstd);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(xDeviceAddr);
@@ -484,6 +486,8 @@ int main() {
     aclrtFree(weightDeviceAddr);
     aclrtFree(biasDeviceAddr);
     aclrtFree(outDeviceAddr);
+    aclrtFree(meanDeviceAddr);
+    aclrtFree(rstdDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }

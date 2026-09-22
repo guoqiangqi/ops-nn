@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -37,7 +37,7 @@ constexpr uint32_t X_BUF_CNT = 3;
 // NormCommon::ReduceSumRstd 以 2 个 fp32 vreg 为一个 repeat（见 norm_common/op_kernel/
 // reduce_common_regbase.h 中 remainRepeats / masterRepeats 的算法），reduceBuf 定长须同口径
 constexpr uint32_t REDUCE_VREG_PER_REPEAT = 2;
-constexpr float DEFAULT_EPSILON = 1e-5;
+constexpr float DEFAULT_EPSILON = 1e-6F;
 const gert::Shape g_vec_1_shape = {1};
 /**
  * Ensure that the returned shape is non-scalar.
@@ -347,7 +347,7 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputDtype()
     if (tilingParams.hasZeroPoints1) {
         zeroPointsDtype = zeroPoints1Dtype;
         hasZeroPoints = true;
-    } else if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) {
+    } else if (tilingParams.hasZeroPoints2) {
         zeroPointsDtype = zeroPoints2Dtype;
         hasZeroPoints = true;
     }

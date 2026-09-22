@@ -29,7 +29,8 @@ using PoolUtils::Index::Gen3DIndexOneNhwc;
 using PoolUtils::Index::GenInitial3DIndicesNhwc;
 using PoolUtils::Index::IndexConvNhwc;
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0, int32_t VER = 0>
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0, int32_t VER = 0,
+          typename DerivedT = void>
 class MaxPoolGradWithArgmaxKernelNHWCBase {
 public:
     __aicore__ inline MaxPoolGradWithArgmaxKernelNHWCBase(void){};
@@ -42,6 +43,12 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void CopyOut();
+    // 公共生命周期流程 (CRTP 模板方法): 派生类通过继承获得 Compute/ProcessPerLoop/Process,
+    // 并提供同签名入口 ConCProcVF<IS_OVERLAP>(yAddr, gradAddr, argmaxAddr, helpAddr)。
+    // Compute 内经 static_cast<DerivedT*> 编译期派发到派生类实现, 无虚函数开销。
+    __aicore__ inline void Compute();
+    __aicore__ inline void ProcessPerLoop();
+    __aicore__ inline void Process();
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
@@ -122,6 +129,103 @@ public:
     int64_t wProBatchSize_ = 1;
     int64_t curHProBatchSize_ = 1;
     int64_t curWProBatchSize_ = 1;
+
+    bool isOverlap_ = false;
+
+    /*
+     * 功能：NHWC merge-HWC 系 kernel（int32 / int64 两个 argmax 变体）ConCProcVF 的公共入口参数。
+     * 说明：两个变体的参数推导段原先逐行重复，此处收编为唯一实现；
+     *       字段顺序与原赋值顺序一致，取值、类型与截断行为保持不变。
+     */
+    struct MergeHwcProcParams {
+        uint16_t nOutputActual;
+        int64_t hOutputActual;
+        int64_t wOutputActual;
+
+        int64_t curHIndex;
+        int64_t curWIndex;
+
+        uint16_t hArgmaxActual;
+        uint16_t wArgmaxActual;
+        uint16_t cOutputActual;
+        uint16_t cOutputAligned;
+
+        uint16_t computeSizeT2;
+        uint16_t concurrencyCount;
+
+        uint16_t hProBatchSize;
+        uint16_t wProBatchSize;
+
+        int64_t wOutput;
+
+        uint32_t wFullBatchCount;
+        uint16_t hFullBatchCount;
+        uint16_t wRemainTail;
+
+        uint16_t hConcurrentCount;
+
+        uint16_t blockConcurrentCount;
+        uint16_t hRemain;
+
+        uint16_t hRemainBatchCount;
+        uint16_t hRemainTail;
+
+        uint32_t mask0;
+        uint32_t mask1;
+        uint32_t mask2;
+        uint32_t mask3;
+        uint32_t mask4;
+        uint32_t mask5;
+    };
+
+    /*
+     * 功能：推导 merge-HWC 变体 ConCProcVF 的公共入口参数。
+     * 说明：内容与原两处内联推导逐行等价，仅收编为唯一实现，不改变任何取值与计算顺序。
+     *       argmax 下标类型（int32/int64）差异仍由各变体模板参数 T2 决定。
+     */
+    template <typename ArgmaxT>
+    __aicore__ inline void PrepareMergeHwcProcParams(MergeHwcProcParams& p) const
+    {
+        p.nOutputActual = static_cast<uint16_t>(nOutputActual_);
+        p.hOutputActual = hOutputActual_;
+        p.wOutputActual = wOutputActual_;
+
+        p.curHIndex = hAxisIndex_ * hOutputInner_;
+        p.curWIndex = wAxisIndex_ * wOutputInner_;
+
+        p.hArgmaxActual = hArgmaxActual_;
+        p.wArgmaxActual = wArgmaxActual_;
+        p.cOutputActual = cOutputActual_;
+        p.cOutputAligned = cOutputAligned_;
+
+        p.computeSizeT2 = V_REG_SIZE / sizeof(ArgmaxT);
+        p.concurrencyCount = p.computeSizeT2 / p.cOutputActual;
+
+        p.hProBatchSize = curHProBatchSize_;
+        p.wProBatchSize = curWProBatchSize_;
+
+        p.wOutput = wOutput_;
+
+        p.wFullBatchCount = p.wArgmaxActual / p.wProBatchSize;
+        p.hFullBatchCount = p.hArgmaxActual / p.hProBatchSize;
+        p.wRemainTail = p.wArgmaxActual % p.wProBatchSize;
+
+        p.hConcurrentCount = p.concurrencyCount / p.wFullBatchCount;
+
+        p.blockConcurrentCount = p.hFullBatchCount / p.hConcurrentCount;
+        p.hRemain = p.hArgmaxActual - p.blockConcurrentCount * p.hConcurrentCount * p.hProBatchSize;
+
+        p.hRemainBatchCount = p.hRemain / p.hProBatchSize;
+        p.hRemainTail = p.hRemain - p.hRemainBatchCount * p.hProBatchSize;
+
+        p.mask0 = p.wFullBatchCount * p.hConcurrentCount * p.cOutputActual;
+        p.mask1 = 1 * p.hConcurrentCount * p.cOutputActual;
+        p.mask2 = p.wFullBatchCount * p.hRemainBatchCount * p.cOutputActual;
+        p.mask3 = 1 * p.hRemainBatchCount * p.cOutputActual;
+        p.mask4 = p.wFullBatchCount * p.cOutputActual;
+        p.mask5 = 1 * p.cOutputActual;
+    }
+
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
 
@@ -131,8 +235,8 @@ public:
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
 };
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ParseTilingData(
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ParseTilingData(
     const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData& tilingData)
 {
     hArgmax_ = tilingData.hArgmax;
@@ -179,10 +283,11 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     wProBatchSize_ = tilingData.wProBatchSize;
     curHProBatchSize_ = hProBatchSize_;
     curWProBatchSize_ = wProBatchSize_;
+    isOverlap_ = ((kernelH_ - 1) * dilationH_ + 1 > strideH_) || ((kernelW_ - 1) * dilationW_ + 1 > strideW_);
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::Init(
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::Init(
     GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
     const MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNHWCTilingCommonData& tilingData)
 {
@@ -207,8 +312,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ScalarCompute(
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ScalarCompute(
     int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
@@ -244,8 +349,9 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     cAxisArgmaxOffset_ = cAxisIndex_ * cOutputInner_;
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::ProcessNoArgmaxBlock()
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void
+MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ProcessNoArgmaxBlock()
 {
     uint32_t calcCount = static_cast<uint32_t>(outputBufferSize_) / sizeof(T1);
     LocalTensor<T1> yLocal = outputQue_.AllocTensor<T1>();
@@ -255,8 +361,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     return;
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::CopyIn()
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::CopyIn()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
@@ -301,8 +407,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     argmaxQue_.EnQue(argmaxLocal);
 }
 
-template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER>
-__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER>::CopyOut()
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::CopyOut()
 {
     LocalTensor<T1> yLocal = outputQue_.DeQue<T1>();
 
@@ -330,6 +436,64 @@ __aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::Compute()
+{
+    uint32_t calCount = outputBufferSize_ / sizeof(computeType);
+    LocalTensor<computeType> yLocal = outputQue_.AllocTensor<computeType>();
+    Duplicate(yLocal, computeType(0), calCount);
+
+    LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
+    LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
+
+    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
+    __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
+    __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+
+    LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
+    __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+
+    if (isOverlap_) {
+        static_cast<DerivedT*>(this)->template ConCProcVF<true>(yAddr, gradAddr, argmaxAddr, helpAddr);
+    } else {
+        static_cast<DerivedT*>(this)->template ConCProcVF<false>(yAddr, gradAddr, argmaxAddr, helpAddr);
+    }
+
+    if constexpr (std::negation<std::is_same<T1, float>>::value) {
+        Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
+    }
+
+    outputQue_.EnQue(yLocal);
+    gradQue_.FreeTensor(gradLocal);
+    argmaxQue_.FreeTensor(argmaxLocal);
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::ProcessPerLoop()
+{
+    if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0) {
+        ProcessNoArgmaxBlock(); // ceilMode为false时，最后的尾块可能是这种情况
+        return;
+    }
+
+    CopyIn();
+    Compute();
+    CopyOut();
+}
+
+template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER, typename DerivedT>
+__aicore__ inline void MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER, DerivedT>::Process()
+{
+    if (blockIdx_ >= usedCoreNum_) {
+        return;
+    }
+
+    for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
+        ScalarCompute(loopNum);
+        ProcessPerLoop();
+    }
 }
 } // namespace MaxPoolGradWithArgmaxNHWCNameSpace
 #endif // MAX_POOL_GRAD_WITH_ARGMAX__NHWC_KERNEL_H_
