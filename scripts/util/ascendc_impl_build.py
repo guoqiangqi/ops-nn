@@ -190,10 +190,11 @@ def {}({}, kernel_name="{}", impl_mode=""):
         ascend_home_path = os.path.realpath("/usr/local/Ascend/cann")
     options.append("-I" + os.path.join(ascend_home_path, "pkg_inc", "op_common"))
 
-    if impl_mode == "high_performance":
-        options.append("-DHIGH_PERFORMANCE=1")
-    elif impl_mode == "high_precision":
-        options.append("-DHIGH_PRECISION=1")
+    if "pypto_compile_op" not in globals():
+        if impl_mode == "high_performance":
+            options.append("-DHIGH_PERFORMANCE=1")
+        elif impl_mode == "high_precision":
+            options.append("-DHIGH_PRECISION=1")
     if get_current_build_config("enable_deterministic_mode") == 1:
         options.append("-DDETERMINISTIC_MODE=1")
     else:
