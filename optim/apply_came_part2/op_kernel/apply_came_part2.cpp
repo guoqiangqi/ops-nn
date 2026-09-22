@@ -133,7 +133,6 @@ __aicore__ inline void ApplyCamePart2<T>::Init(GM_ADDR grad, GM_ADDR sumGradR, G
     // get tiling data
     CopyTilingData(tilingData);
 
-    int i = 0;
     sumUOffset_ = 0;
     workspace_ = workspace;
     isInputSumR_ = (sumR != nullptr);

@@ -180,7 +180,6 @@ __aicore__ inline void ApplyCamePart2Float16<T>::Init(GM_ADDR grad, GM_ADDR sumG
     // get tiling data
     CopyTilingData(tilingData);
 
-    int i = 0;
     sumUOffset_ = 0;
     workspace_ = workspace;
     isInputSumR_ = (sumR != nullptr);
@@ -216,7 +215,7 @@ __aicore__ inline void ApplyCamePart2Float16<T>::Init(GM_ADDR grad, GM_ADDR sumG
     pipe_.InitBuffer(inQueSumGradR_, BUFFER_NUM, rBufferLength * sizeof(float));
     pipe_.InitBuffer(inQueSumGradC_, BUFFER_NUM, cBufferLength * sizeof(float));
     pipe_.InitBuffer(outQueR_, BUFFER_NUM, rBufferLength * sizeof(T));
-    pipe_.InitBuffer(outQueC_, BUFFER_NUM, cBufferLength * sizeof(float));
+    pipe_.InitBuffer(outQueC_, BUFFER_NUM, cBufferLength * sizeof(T));
     pipe_.InitBuffer(outQueSumR_, BUFFER_NUM, ONE_BLK_SIZE);
     InitForCalcU();
     // for cast

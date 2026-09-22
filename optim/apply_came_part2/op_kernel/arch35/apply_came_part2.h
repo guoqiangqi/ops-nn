@@ -81,12 +81,6 @@ private:
         return (a + b - 1) / b;
     };
 
-    template <typename T1, typename T2>
-    __aicore__ inline T1 Max(T1 a, T2 b)
-    {
-        return a > b ? a : b;
-    };
-
     __aicore__ inline void CalcWorkLocal();
     __aicore__ inline void InitTque();
 

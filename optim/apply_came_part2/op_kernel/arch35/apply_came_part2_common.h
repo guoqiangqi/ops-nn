@@ -47,10 +47,4 @@ __aicore__ inline T1 CeilDiv(T1 a, T2 b)
     return (a + b - 1) / b;
 };
 
-template <typename T1, typename T2>
-__aicore__ inline T1 Max(T1 a, T2 b)
-{
-    return a > b ? a : b;
-};
-
 #endif // _APPLY_CAME_PART2_COMMON_H_
