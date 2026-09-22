@@ -4,6 +4,9 @@
 
 ## 产品支持情况
 
+<!-- npu="950" idxx -->
+- <term>Ascend 960PR/Ascend 960DT</term>：不支持
+<!-- end idxx -->
 <!-- npu="950" id1 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
