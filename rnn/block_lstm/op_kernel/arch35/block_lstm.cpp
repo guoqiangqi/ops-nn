@@ -55,13 +55,13 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      const fwd::Layout& L, uint32_t seqLenMax,
                                      uint32_t hidReal, uint32_t blockDim);
 
-/* Phase 0: restage x [T,B,I] -> ws[offPadX] as [T,B,padI], w [I+H,4H] -> ws[offPadW] as
- * [padI+padH, 4*padH], b [4H] -> ws[offPadB] as [4*padH], all tails ZERO-filled.
- *
- * ODD I / ODD 4H: per-row GM reads would base at (t*B+r)*I*esz / row*4H*esz -- NOT
- * 32B-aligned. Those rows go through odda::ReadRowUnaligned (aligned chunk + element-
- * aligned scalar slide). All staging regions are disjoint (a vector op whose dst
- * overlaps a src is undefined). Aligned rows keep the plain DataCopyPad path. */
+    /* Phase 0: restage x [T,B,I] -> ws[offPadX] as [T,padBatch,padI], w [I+H,4H] -> ws[offPadW] as
+     * [padI+padH, 4*padH], b [4H] -> ws[offPadB] as [4*padH], all tails ZERO-filled.
+     * ODD I / ODD 4H: per-row GM reads would base at (t*B+r)*I*esz / row*4H*esz, which is not
+     * 32B-aligned, so those rows go through odda::ReadRowUnaligned (aligned chunk + element-aligned
+     * scalar slide). Aligned rows keep the plain DataCopyPad path.
+     * INVARIANT: all staging regions are disjoint -- a vector op whose dst overlaps a src is
+     * undefined. */
 template <typename T>
 __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                                      AscendC::GlobalTensor<T> wGM,
@@ -136,13 +136,11 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
         }
     }
 
-    /* PAD-TO-DIVISIBLE tail: rows [r1, blockBase+mBlk) of the padX plane are the tail cluster's
-     * overhang. They are real WS slots that the compute chain reads as ordinary rows, so they must
-     * be ZERO -- an unwritten slot feeds whatever a previous launch left there, and a stale
-     * Inf/NaN would poison the recurrence. Only needed when the cube actually reads padX: under
-     * xDirect it reads the user x and the A-tile loop clamps the overhang row instead. The GM
-     * outputs clamp at B, so these rows never reach an output either way. Rows are split by
-     * subcore parity (block_lstm_grad's PadTBW tail idiom). */
+        /* PAD-TO-DIVISIBLE tail: rows [r1, blockBase+mBlk) of the padX plane are the tail cluster's
+         * overhang. They are real WS slots that the compute chain reads as ordinary rows, so they
+         * MUST be zero. Only needed when the cube actually reads padX -- under xDirect it reads the
+         * user x and the A-tile loop clamps the overhang row instead. The GM outputs clamp at B, so
+         * these rows never reach an output either way. Rows are split by subcore parity. */
     if (!tdp.xDirect && r1 < blockBase + mBlk) {
         const uint32_t zEnd = blockBase + mBlk;
         AscendC::GlobalTensor<T> padXGM;
@@ -196,15 +194,12 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                                                                          static_cast<T>(0)));
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                /* PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at
-                 * padW offsets [g*padH, (g+1)*padH) -- a PADDED per-gate layout. The raw
-                 * w row is FLAT ([g0's H | g1's H | g2's H | g3's H], no gaps): a flat
-                 * copy misaligns every gate but the first (gate3 even lands entirely in
-                 * the zero tail -- measured: gate3's projection contribution came out
-                 * exactly ZERO, gates 1-2 read neighbouring gates' columns). Scalar
-                 * repack into the OTHER staging region (disjoint from the source), then
-                 * one aligned row write. When padH == H the flat row IS the padded
-                 * layout and the repack is skipped. */
+                /* PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at padW offsets
+                 * [g*padH, (g+1)*padH) -- a PADDED per-gate layout -- while the raw w row is FLAT
+                 * ([g0's H | g1's H | g2's H | g3's H], no gaps), so a flat copy misaligns every
+                 * gate but the first. Scalar repack into the OTHER staging region (disjoint from
+                 * the source), then one aligned row write. Skipped when padH == H: the flat row
+                 * already IS the padded layout. */
                 const uint32_t srcBase = oddW ? stageDstW : rgnChunk;
                 const uint32_t dstBase = oddW ? rgnChunk : stageDstW;
                 if (padH > H) {
@@ -250,14 +245,11 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         } else if (!tdp.bDirect) {
-            /* ---- b: [4H] -> [4*padH], gate by gate. Each gate's [H] real slice is
-             * read via ReadRowUnaligned (its byte-granular slide handles the g*H*esz
-             * base that is unaligned whenever H is odd), tail-zeroed to padH, one
-             * padded row out. The staging is TWO compact [padH]-class rows at the LOW
-             * end of UB -- the old scheme buffered the whole [4H] tensor and repacked
-             * into rows at rgnZero+g*padH, whose write END (12*padH+32 elements) went
-             * 2KB past the 256KB physical UB at padH=5464 (measured NO_OUTPUT at
-             * H=5457 odd, 2026-09-05). Per-gate staging peaks at ~2*padH elements. */
+                /* ---- b: [4H] -> [4*padH], gate by gate. Each gate's [H] real slice is read via
+                 * ReadRowUnaligned (its byte-granular slide handles the g*H*esz base, which is
+                 * unaligned whenever H is odd), tail-zeroed to padH, one padded row out.
+                 * INVARIANT: the staging is TWO compact [padH]-class rows at the LOW end of UB,
+                 * peaking at ~2*padH elements -- never a whole [4H] buffer. */
             AscendC::GlobalTensor<T> padBGM;
             padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
             const uint32_t bDst = ch::CeilAlign(H + 16, al);      // dst row, past the chunk
@@ -285,18 +277,13 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM,
 }
 
 /* Phase C: the seven TF outputs [T, B, H].
- *
- * ALIGNED H (H*esz % 32 == 0): per-worker row blocks, direct aligned copies from the
- * WS planes -- the historical fast path.
- *
- * ODD H: GLOBAL 32B-SEGMENT SCATTER. Row bases r*H*esz are not 32B-aligned, so no
- * per-row MTE write is legal. Each output tensor is partitioned by GLOBAL 32B
- * segments; segment k has ONE owner (k % workers) and its bytes are scalar-gathered
- * from the global ALIGNED WS planes (store / hAll / cAll / coAll). Ownership is
- * global and disjoint; every write is one aligned burst. The WS planes are fully
- * landed before this runs (grid SyncAll in the entry).
- *
- * Steps t >= seqLenMax scatter ZERO into all seven planes (TF contract). */
+ * ALIGNED H (H*esz % 32 == 0): per-worker row blocks, direct aligned copies from the WS planes.
+ * ODD H: GLOBAL 32B-SEGMENT SCATTER. Row bases r*H*esz are not 32B-aligned, so no per-row MTE
+ * write is legal. Each output tensor is partitioned by GLOBAL 32B segments; segment k has ONE
+ * owner (k % workers) and its bytes are scalar-gathered from the global ALIGNED WS planes
+ * (store / hAll / cAll / coAll). Ownership is global and disjoint, so every write is one aligned
+ * burst. INVARIANT: the WS planes are fully landed before this runs (grid SyncAll in the entry).
+ * CONTRACT: steps t >= seqLenMax scatter ZERO into all seven planes (TF parity). */
 template <typename T>
 __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      AscendC::GlobalTensor<T> hAllGM,
@@ -312,14 +299,10 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
                                      uint32_t hidReal, uint32_t blockDim)
 {
     (void)blockDim;
-    /* v1.2: the staging lived at L.t1 -- the RESIDENT Layout's byte offset, which
-     * is 11 full-width planes deep (44*H bytes at rowsMax=1). Plus its own plane
-     * size (4*H) the write END sat at 48*H bytes, which crosses the 256KB PHYSICAL
-     * UB (the 248KB CAP_UB is the design cap) at H > 5461 -- H=5456 ends at 261,888
-     * and PASSES, H=5504 ends at 264,192 and TRAPS, with everything else (tiles,
-     * rounds, data paths, phases, tensor sources) held identical -- the measured
-     * 2026-09-04 boundary. Offset 0 is dead after SyncAll (every phase's buffers
-     * are done), so the staging sits at the UB base where 4*H fits to H=65536. */
+        /* The staging sits at UB offset 0: offset 0 is dead after SyncAll (every phase's buffers
+         * are done), and this slow path only needs 4*H there. INVARIANT: 4*H must fit the physical
+         * UB, so H is bounded by that -- do not move the staging to a Layout byte offset, those are
+         * many full-width planes deep. */
     AscendC::LocalTensor<T> buf(AscendC::TPosition::VECCALC, 0, L.plane);
 
     const uint32_t esz = sizeof(T);
@@ -335,30 +318,23 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
     AscendC::GlobalTensor<T> gate[4] = {outI, outF, outCi, outO};
 
     if (!oddH) {
-        /* FAST PATH: fully-live output (seqLenMax >= steps). The historical per-row
-         * loop cost ~10 barriers per row x T*B rows -- at B=16384 that is 160k
-         * barriers and minutes of wall clock (the bigB timeouts). Whole-plane
-         * strided copies instead: cs/h/co are contiguous [T*B, hid] WS planes, and
-         * the store's gate g is a strided column slice. Masked cases (slm < T) keep
-         * the per-row loop -- they are the rare shape. */
+            /* FAST PATH: fully-live output (seqLenMax >= steps). Whole-plane strided copies --
+             * cs/h/co are contiguous [T*B, hid] WS planes and the store's gate g is a strided
+             * column slice. Masked cases (seqLenMax < steps) keep the per-row loop, which is what
+             * applies the per-step live/zero decision. */
         if (seqLenMax >= L.steps) {
-            /* FAST PATH, per-worker sharded (the unsharded first draft had EVERY
-             * worker copy the WHOLE plane set -- blockDim*2 times the work and a
-             * 20-minute kernel; measured B=256 25us -> timeout). Each worker owns a
-             * contiguous row range of every output plane, same split as the slow
-             * path's rowsPer. */
-            /* Sharded over the GM (real-batch) row space, NOT rowsAll -- the padding rows have no
-             * output to write. Each chunk is additionally clamped to the end of its own timestep
-             * so one contiguous copy never straddles the WS plane's padded row pitch. */
+                /* FAST PATH, per-worker sharded: each worker owns a contiguous row range of every
+                 * output plane, the same split as the slow path's rowsPer. Sharded over the GM
+                 * (real-batch) row space, NOT the WS row count -- the padding rows have no output
+                 * to write. Each chunk is additionally clamped to the end of its own timestep so
+                 * one contiguous copy never straddles the WS plane's padded row pitch. */
             const uint32_t rowsPer = (rowsOut + workers - 1) / workers;
             const uint32_t rBeg2 = workerId * rowsPer;
             const uint32_t rEnd2 = (rBeg2 + rowsPer < rowsOut) ? (rBeg2 + rowsPer) : rowsOut;
-            /* v1.2: the stage holds [chunkRows, hid] and MUST be bounded -- the old
-             * [rowsMax, hid] image grew with BOTH mBlk and H (256*H fp32 at B=16384,
-             * 3.7MB at H=3584) and overflowed the 256KB physical UB long before any
-             * recurrence tile did (measured 2026-09-04, H=5504: 48*H bytes of
-             * address went 2KB past the wall). Chunk rows so the stage stays under
-             * ~160KB whatever the shape. */
+                /* INVARIANT: the stage holds [chunkRows, hid] and MUST be bounded -- an
+                 * [rowsMax, hid] image grows with BOTH mBlk and H and overflows the physical UB
+                 * long before any recurrence tile does. Chunk rows so the stage stays under
+                 * ~160KB whatever the shape. */
             const uint32_t rowsMax2 = (L.plane / L.hid > 0) ? (L.plane / L.hid) : 1;
             /* fp16 cs staging carries BOTH a T plane and a float widen plane
              * (esz + 4 bytes per element); fp32 only the float plane. */
@@ -467,13 +443,11 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
             }
             const uint32_t slot = (t + 1) * L.mAll + rowInB;
             if (live) {
-                /* cAll is fp32: fp16 outputs widen through a float row staging
-                 * placed just past buf's ACTUAL live range. Review CS-3.2
-                 * (2026-09-15): this slow path only uses buf[0, hid) as a row
-                 * buffer, and the old offset L.plane*sizeof(T) (full mBlk
-                 * plane) had no upper bound -- B=4096/H=2048/fp16 already put
-                 * bufF past the 256KB physical UB. VectorLoop is done (past
-                 * SyncAll), so everything past the row buffer is dead space. */
+                    /* cAll is fp32, so fp16 outputs widen through a float row staging placed just
+                     * past buf's ACTUAL live range: this slow path only uses buf[0, hid) as a row
+                     * buffer, and VectorLoop is done (past SyncAll), so everything past the row
+                     * buffer is dead space. INVARIANT: the staging offset must be bounded by hid,
+                     * never by a full mBlk plane. */
                 if constexpr (sizeof(T) == 2) {
                     AscendC::LocalTensor<float> bufF(
                         AscendC::TPosition::VECCALC, hid * sizeof(T), hid);
@@ -513,8 +487,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers,
         return;
     }
 
-    /* ODD-H: global segment scatter. u64 byte math (review RL-9/CS-1.1,
-     * 2026-09-16): an output plane past 4GB wrapped in u32 and silently
+    /* ODD-H: global segment scatter. u64 byte math: an output plane past 4GB wraps in u32 and silently
      * dropped its tail segments. */
     const uint64_t rowB = static_cast<uint64_t>(hidReal) * esz;
     const uint64_t totalB = static_cast<uint64_t>(rowsOut) * rowB;
@@ -661,7 +634,7 @@ __aicore__ inline void block_lstm_impl(
 
     if ASCEND_IS_AIV {
         /* Phase 0: restage x/w/b into padded workspace copies -- ONLY where padding is
-         * actually needed. The direct flags (v1.1) cover the aligned cases: xDirect
+         * actually needed. The direct flags cover the aligned cases: xDirect
          * (every x row already padI-wide and 32B-aligned), wDirect (w rows and the 4H
          * columns both aligned -> the wave loops read w's own per-gate columns at
          * g*H... which ARE the padded layout), bDirect (4H row already aligned). */
@@ -716,7 +689,7 @@ __aicore__ inline void block_lstm_impl(
         if (!tdp.tiledB) {
             fwd::CubeLoop(wHhT, L);
         } else {
-            /* v1.2: the slab loop's A side reads h_{t-1} from the hAll WS plane (slot
+            /* The slab loop's A side reads h_{t-1} from the hAll WS plane (slot
              * t) -- no L1 feedback tile. hAllGM is the [T+1, B, padH] view the vector
              * half already stores into. */
             AscendC::GlobalTensor<T> hAllT;
@@ -726,23 +699,18 @@ __aicore__ inline void block_lstm_impl(
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
          * WHOLE-GRID fence, and an AIC that has simply exited does not count as
          * arrived -- the AIVs' barrier would break early and the odd-shape scatter
-         * would read half-landed WS rows from other clusters (measured: per-run
-         * varying wrong outputs). */
+         * would read half-landed WS rows from other clusters. */
         AscendC::SyncAll<true>();
     }
     if ASCEND_IS_AIV {
-        /* seq_len_max is read from the RUNTIME INPUT TENSOR, not TilingData: the
-         * tiling-side GetInputTensor(0)->GetData() read does not see device-side input
-         * data in every launch path (measured: TTK dyn compilation left it at the T
-         * default while the real input held 37 -- every dead-step output then carried
-         * live values). A scalar GM load works in every path; clamp to [0, T].
-         * FALLBACK TO TilingData.seqLenMax: under GEIR the seq_len_max input is fed
-         * as a kPlacementHost Const node -- the DEVICE-side GM read lands on
-         * garbage/unmapped memory and the clamp rejects it (measured: seq_lt_narrow,
-         * slm=2, T=4 -- outputs at t=2,3 carried live values). The tiling pass DOES
-         * see the Const's value on that path, so tdp.seqLenMax is the right fallback
-         * whenever the GM read fails the clamp. Priority stays: real GM value first
-         * (dynamic feeds), tiling value second (host-Const feeds). */
+        /* seq_len_max is read from the RUNTIME INPUT TENSOR, not TilingData: the tiling-side
+         * GetInputTensor(0)->GetData() does not see device-side input data in every launch path.
+         * A scalar GM load works in every path; clamp to [0, T].
+         * FALLBACK to TilingData.seqLenMax when the GM read fails the clamp: under GEIR the
+         * seq_len_max input is fed as a kPlacementHost Const node, so the DEVICE-side GM read
+         * lands on garbage/unmapped memory and the clamp rejects it -- while the tiling pass DOES
+         * see the Const's value. Priority: real GM value first (dynamic feeds), tiling value
+         * second (host-Const feeds). */
         uint32_t seqLen = tdp.seqLenMax;
         {
             AscendC::GlobalTensor<int64_t> slmGM;

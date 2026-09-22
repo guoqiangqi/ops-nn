@@ -116,9 +116,9 @@ inline bool RecurrenceFits(uint32_t B, uint32_t H, uint32_t T, uint32_t mBlk, ui
            L.ubBytes <= ch::CAP_UB;
 }
 
-/* ---- v1.1 wave pickers: the B/I/H decoupling ------------------------------------------
+/* ---- wave pickers: the B/I/H decoupling ------------------------------------------
  *
- * The v1.0 pickers above demand whole-operand on-chip residency and that is where the
+ * The resident pickers above demand whole-operand on-chip residency and that is where the
  * tested ceilings came from:
  *   PickProjTiling : the A tile [m, padI] whole-K resident in L1 (m >= B/32) -> B*I <= ~4M
  *   RecurrenceFits : all four gate B-tiles [H, H] resident in L1          -> 4*H^2*esz <= L1
@@ -144,7 +144,7 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
     }
     /* N slab from padH DOWN: the first (widest) slab that yields a feasible (m, k) wins --
      * fewest slabs means fewest drain rounds.
-     * nt TOP AT 64 (isolation-verified envelope, 2026-09-03): wave is clean iff
+     * nt TOP AT 64: the wave path is clean iff
      * (r0 == 1, any nt <= 64, ns <= 2) or (r0 >= 2, nt <= 32, ns == 1). Traps:
      * r0>=2 x (ns>=2 or nt>32); m=256 x nt>32; nt=96 at m=128. The NS-INTERACTION
      * GUARD in block_lstm_tiling.cpp enforces the r0>=2 arm; this cap keeps the
@@ -158,8 +158,8 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
         /* K bound from L0B: [kTile, nTile] NZ tile = colBlocks * CeilAlign(k,16) * c0 * esz.
          * HALF the physical L0B: at a full 64 KB tile (H=64/c0=8/kt=256 measures exactly
          * 64 KB) the wave path corrupts data on device -- the ZN image the SplitB writes
-         * needs headroom the arithmetic does not show. Halving is the measured-safe bound;
-         * v1.0 never hit this because its own gate rejected such kChunk outright. */
+         * needs headroom the arithmetic does not show. Halving is the safe bound;
+         * the resident pickers never hit this because their own gate rejects such kChunk. */
         uint32_t ktCap = (ch::CAP_L0B / 2 / esz) / (colBlocks * c0);
         ktCap = (ktCap / ch::CUBE_BLOCK) * ch::CUBE_BLOCK;   // CeilAlign(k,16) bound
         if (ktCap < c0) {
@@ -219,7 +219,7 @@ inline bool RecurrenceSlabFits(uint32_t mC, uint32_t padH, uint32_t hSlab, uint3
     /* FOUR L0C slots live simultaneously (one per gate -- the kb loop accumulates into
      * all four before the single drain round of the (t, ns) step). L0A/L1 read the slab
      * object's own aElems -- the [m, kTile] A BLOCK -- not a full-K tile: the full-K A
-     * tile of the v1.0 layout is exactly the wall this mode exists to remove. */
+     * tile of the resident layout is exactly the wall this mode exists to remove. */
     const uint32_t l0cBytes = 4 * ch::CeilAlign(mC, ch::CUBE_BLOCK) *
                               ch::CeilAlign(hSlab, ch::CUBE_BLOCK) * 4;
     return L.aElems * dtypeSize <= ch::CAP_L0A && L.bElems * dtypeSize <= ch::CAP_L0B &&
@@ -227,7 +227,7 @@ inline bool RecurrenceSlabFits(uint32_t mC, uint32_t padH, uint32_t hSlab, uint3
 }
 
 /* Phase B tiling: the largest per-chunk row count mC <= mBlk across BOTH loop bodies.
- * Preference order per mC: the v1.0 resident loop (proven, W_hh stays in L1 -- only
+ * Preference order per mC: the resident loop (W_hh stays in L1 -- only
  * possible while 4*padH^2*esz fits L1), then the slab loop (B streamed, arbitrary H).
  * mC candidates are mBlk and the powers of two below it: a chunk count of CeilDiv(mBlk,mC)
  * is what matters, not the exact mC, so the sparse ladder keeps the search O(100). */
@@ -240,11 +240,11 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
     if (mBlk == 0 || padH < c0) {
         return false;
     }
-    /* Can the v1.0 resident loop EVER run at this H? Its L1 gate-tile bill is fixed:
+    /* Can the resident loop EVER run at this H? Its L1 gate-tile bill is fixed:
      * 4 * [padH, padH] NZ tiles. If that alone overflows L1 no mC will rescue it. */
     const bool residentPossible = 4 * ch::CeilDiv(padH, c0) * ch::CeilAlign(padH, ch::CUBE_BLOCK)
                                       * c0 * esz <= ch::CAP_L1;
-    /* COST-DIRECTED SEARCH (v1.2): the wall clock of the slab loop scales with
+    /* COST-DIRECTED SEARCH: the wall clock of the slab loop scales with
      * nChunks * nSlabs * kBlocks -- every extra handshake round and every extra
      * K-block pass is pure overhead. The old "first feasible" order returned
      * (hSlab=512, kTile=16) at H=16k: 1024 kb x 32 slabs = 32k Mmad rounds and a
@@ -254,7 +254,7 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
         uint32_t bestCost = 0xFFFFFFFFu;
         bool found = false;
         uint32_t bRc = 0, bHs = 0, bKt = 0;
-        /* v1.2: hs TOP LIFTED from 64, but capped at 128 -- SplitB's VERIFIED N list
+        /* hs TOP is capped at 128 -- SplitB's supported N list
          * is 16/32/48/64/128 and the old isolation runs put a boundary at n in
          * (176, 256] (padH=256 hung BOTH loops). Larger H rides more 128-wide slabs
          * (the grad kernel ran 1024 rounds/step cleanly). hs skips 96 only (the old
@@ -288,7 +288,7 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize,
                 }
                 for (uint32_t kt = ktCap; kt >= c0; kt = kt / 2 / c0 * c0) {
                     if (kt == 64 || kt == 96) {
-                        continue;   // the grad kernel's measured K-chunk blacklist
+                        continue;   // the grad kernel's K-chunk blacklist
                     }
                     if (RecurrenceSlabFits(mC, padH, hs, kt, esz)) {
                         const uint32_t cost = ch::CeilDiv(mBlk, mC) *

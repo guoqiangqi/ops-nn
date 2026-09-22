@@ -234,7 +234,7 @@ struct Layout {
     }
 };
 
-/* v1.1 slab layout for the tiled recurrence (H beyond resident capacity, and/or W_hh
+/* Slab layout for the tiled recurrence (H beyond resident capacity, and/or W_hh
  * K-streaming). Same discipline as Layout: host and kernel construct it from the same
  * scalars and RecurrenceSlabFits (proj_budget.h) reads THIS object, never a re-derivation.
  *
@@ -246,7 +246,7 @@ struct Layout {
  *     gates[:,j]), so it lives as nSlabs contiguous [rowsMax, hSlab] planes.
  *   - gates/temps/drain are slab-transient, reused per (t, ns) round.
  *   - the B operand streams: L1 holds only the [kTile, hSlab] block in flight; the
- *     W_hh residency of the v1.0 loop is exactly what capped H at 4*H^2*esz <= L1. */
+ *     W_hh residency in the resident loop is exactly what caps H at 4*H^2*esz <= L1. */
 struct SlabLayout {
     uint32_t m, mAll, b, hid, steps, hSlab, kTile;
                                   // mAll = PADDED batch (WS plane stride); b = REAL batch, the
@@ -258,17 +258,17 @@ struct SlabLayout {
     uint32_t aElems;              // L1: A BLOCK [m, kTile] at offset 0 (K-streamed like B)
     uint32_t bOffG[GATES], bElems; // L1: FOUR B staging slots [kTile, hSlab], one per gate,
                                    // loaded as a batch at each (ns, kb) round head -- the
-                                   // v1.0 CubeLoop shape (per-gate tiles, no in-loop reload)
+                                   // the resident CubeLoop shape (per-gate tiles, no in-loop reload)
     uint32_t l1Bytes;
     uint32_t gi, gf, gg, go;      // slab-transient gate planes (fp32)
     uint32_t cc;                  // ONE cell-state slab plane [rowsMax, hSlab] fp32 --
-                                  // v1.2: the carry crosses through the cAll WS plane per
+                                  // the carry crosses through the cAll WS plane per
                                   // round (the old slab-major array scaled with rowsMax*H)
     uint32_t hh;                  // ONE h staging slab [rowsMax, hSlab] fp32 (seed staging)
     uint32_t co;                  // co output plane (slab, fp32)
     uint32_t cub[GATES];          // drain destinations, one per gate (fp32 slabs)
     uint32_t t1, t2, t3, t4, msk; // slab temps (t4 doubles as the h-slab staging)
-    uint32_t tBuf;                // T-sized SLAB staging (fp16 cast boundary; v1.2:
+    uint32_t tBuf;                // T-sized SLAB staging (fp16 cast boundary;
                                   // was rowsMax*hid -- the full-width wall)
     uint32_t wci, wcf, wco;       // peephole slab staging [hSlab] fp32 each
     uint32_t ubBytes;
@@ -284,7 +284,7 @@ struct SlabLayout {
     {
         const uint32_t c0f = ch::C0_BYTES / dtypeSize;
         /* A is a K-BLOCK, not the whole K: [m, kTile] NZ, swapped in every (ns, kb) round
-         * right next to the B block. The v1.0 full-K A tile is exactly the wall this
+         * right next to the B block. The resident loop's full-K A tile is exactly the wall this
          * layout exists to remove -- at H=16K fp32 it alone is 1 MB of L1. */
         aElems = ch::CeilDiv(kTile, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;
         bElems = ch::CeilDiv(hSlab, c0f) * ch::CeilAlign(kTile, ch::CUBE_BLOCK) * c0f;
@@ -354,7 +354,7 @@ struct BlockLstmTilingData {
     // outputs keep the REAL H -- the scatter tail-blocks them down on the way out.
     // offIgates is ALWAYS an fp32 region for BOTH operand dtypes (no fp16
     // round-trip of the x-side pre-activations; see TilingFunc).
-    // v1.2: u64 -- a u32 field capped any single op's scratch at 4.29GB and made
+    // u64 -- a u32 field caps any single op's scratch at 4.29GB and makes
     // shapes the competitor serves trivially (B*H large enough that the B- or
     // H-strided planes pass 2^32 bytes) refuse with a workspace error. Both sides
     // of the launch compile from this header, so the widening is ABI-consistent;
@@ -369,13 +369,13 @@ struct BlockLstmTilingData {
     uint64_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
                            //                   scatter source; T+1 matches hAll/cAll)
 
-    // ---- v1.1 wave tiling: decouples B/I/H from whole-operand on-chip residency ----
-    // The v1.0 pickers demanded the A tile whole-K resident in L1, all four gate B-tiles
+    // ---- wave tiling: decouples B/I/H from whole-operand on-chip residency ----
+    // The resident pickers demand the A tile whole-K resident in L1, all four gate B-tiles
     // resident, and 15 full-width UB planes -- the source of the B<=256 / I<=2048 /
     // H<=128|176 ceilings. The wave fields below cap every on-chip tile independently;
     // the kernel loops that consume them are proj::CubeProjectWaves/VectorProjectWaves
     // and fwd::CubeLoopSlab/VectorLoopSlab (impl.h). A field set of 0/identity means
-    // "v1.0 resident fast path" and the entry dispatches to the original loops.
+    // "resident fast path" and the entry dispatches to the original loops.
     uint32_t tiledA;       // 1 = Phase A runs the wave path (M waves x K stream x N slabs)
     uint32_t mWaveA;       // Phase A: batch rows per wave (one timestep per wave)
     uint32_t kTileA;       // Phase A: K block width  (c0-mult; tail block exact-k, free)
