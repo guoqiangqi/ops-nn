@@ -17,6 +17,32 @@ set(SUPPORT_TILING_DIR "arch35")
 
 add_all_modules_sources(ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
 
+# 无匹配 soc 的 UT 构建（CI ut.sh 不带 --soc）下，add_tiling_sources 按
+# ASCEND_COMPUTE_UNIT 解析不到 arch35 目录，tiling 实现不进 UT 目标、
+# IMPL_OP_OPTILING 注册链路断裂（UT 全部 "host Tiling was not registered"）。
+# 检测 tiling_obj 未包含 arch35 实现时显式补编进 UT 用例目标；
+# 带 --soc=ascend950 时源已在 tiling_obj 中，条件不成立不重复（与 10732 同款）。
+if(ENABLE_TEST AND (UT_TEST_ALL OR OP_HOST_UT))
+    set(LSTM_BLOCK_CELL_TILING_SRC
+        "${CMAKE_CURRENT_SOURCE_DIR}/op_host/${SUPPORT_TILING_DIR}/lstm_block_cell_tiling_arch35.cpp")
+    set(LSTM_BLOCK_CELL_TILING_SRC_FOUND FALSE)
+    if(TARGET ${OPHOST_NAME}_tiling_obj)
+        get_target_property(LSTM_BLOCK_CELL_TILING_SRCS ${OPHOST_NAME}_tiling_obj SOURCES)
+        list(FIND LSTM_BLOCK_CELL_TILING_SRCS "${LSTM_BLOCK_CELL_TILING_SRC}"
+             LSTM_BLOCK_CELL_TILING_SRC_INDEX)
+        if(NOT LSTM_BLOCK_CELL_TILING_SRC_INDEX EQUAL -1)
+            set(LSTM_BLOCK_CELL_TILING_SRC_FOUND TRUE)
+        endif()
+    endif()
+    if(NOT LSTM_BLOCK_CELL_TILING_SRC_FOUND)
+        target_sources(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE ${LSTM_BLOCK_CELL_TILING_SRC})
+    endif()
+    unset(LSTM_BLOCK_CELL_TILING_SRC_INDEX)
+    unset(LSTM_BLOCK_CELL_TILING_SRCS)
+    unset(LSTM_BLOCK_CELL_TILING_SRC_FOUND)
+    unset(LSTM_BLOCK_CELL_TILING_SRC)
+endif()
+
 # 编译选项依据：
 # - --cce-simd-vf-fusion=true：VF 链融合（与仓内 arch35 算子一致的基础选项）；
 # - -mllvm -cce-aicore-dcci-before-kernel-end=false：AUTO_SYNC=false 下由 kernel
