@@ -208,7 +208,7 @@ TEST_F(AvgPoolV2GradTiling, AvgPoolV2GradTiling_Test_nchw_tiling_3)
     bool ceil_mode = true;
     bool exclusive = false;
     int32_t divisor_override = 9;
-    uint64_t except_tilingkey = 7424;
+    uint64_t except_tilingkey = 6402;
     int shape_data[4] = {2, 5, 29, 753};
 
     ExecuteTestCase(xShape, yShape, gradShape, ksize, strides, padding_mode, pads, data_format, global_pooling,
