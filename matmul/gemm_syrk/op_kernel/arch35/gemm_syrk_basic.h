@@ -72,11 +72,10 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     using LayoutA = AscendC::Std::conditional_t<TRANS, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using LayoutC = AscendC::Te::NDExtLayoutPtn;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using DispatchPolicy = Blaze::Gemm::MatmulSyrk<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0>;
+    using DispatchPolicy = Blaze::Gemm::MatmulSyrk;
     // Compact upper-triangle scheduler: stride polling over triangle-only
     // slots keeps every core busy instead of locking onto column densities.
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerSyrkTriangular<
-        ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE, false, true>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerSyrkTriangular<ProblemShape>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, ElementType, LayoutA, ElementType, LayoutA, AccType,
                                                     LayoutC, ElementType, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmWithScaleAdd<DispatchPolicy, ElementType>;
@@ -91,19 +90,18 @@ __aicore__ inline void GemmSyrkBlazeKernel(GM_ADDR aGm, GM_ADDR cInGm, GM_ADDR c
     // `block` param by the block / scheduler layers.
     const uint32_t block = tilingData.baseBlock;
 
-    KernelParams params = {
-        {tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
-        // The block layer reads B from the single aGmAddr source (the ZN L1
-        // view of the A fetch). The two AIV sub-blocks split work by
-        // accumulator layout -- sub 0 runs the (i, j) epilogue on the ND
-        // fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
-        // (nz2dn) image, reading the genuine beta * C[j, i] rows.
-        {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
-        // x3 == output == C: in-place read of beta * C and overwrite with the result.
-        {cInGm, cGm, tilingData.alpha, tilingData.beta},
-        // Scheduler params: the single symmetric block; no tail splitting (a
-        // single tail block per axis carries the remainder).
-        {block}};
+    KernelParams params = {{tilingData.m, tilingData.n, tilingData.k, tilingData.batch},
+                           // The block layer reads B from the single aGmAddr source (the ZN L1
+                           // view of the A fetch). The two AIV sub-blocks split work by
+                           // accumulator layout -- sub 0 runs the (i, j) epilogue on the ND
+                           // fixpipe image, sub 1 the (j, i) epilogue on the DN-transposed
+                           // (nz2dn) image, reading the genuine beta * C[j, i] rows.
+                           {aGm, workspaceGm, tilingData.k, block, tilingData.kL1, tilingData.baseK, SYRK_L1_STAGES},
+                           // x3 == output == C: in-place read of beta * C and overwrite with the result.
+                           {cInGm, cGm, tilingData.alpha, tilingData.beta},
+                           // Scheduler params: the single symmetric block; no tail splitting (a
+                           // single tail block per axis carries the remainder).
+                           {block}};
 
     MatmulKernel kernel;
     kernel(params);
