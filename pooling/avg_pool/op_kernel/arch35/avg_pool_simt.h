@@ -140,6 +140,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPoolNcSimtCompute
     TYPE_T divisorFactor = divisorOverride;
     TYPE_T cOffset = hInDim * wInDim;
     using DIV_T = typename std::conditional<std::is_same<TYPE_T, int32_t>::value, uint32_t, uint64_t>::type;
+    TYPE_T xSize = static_cast<TYPE_T>(SimtTilingData->nDim * SimtTilingData->cDim * hInDim * wInDim);
     TYPE_T outSize = SimtTilingData->nDim * SimtTilingData->cDim * hOutDim * wOutDim;
     for (DIV_T i = blockIdx.x * blockDim.x + threadIdx.x; i < outSize; i += gridDim.x * blockDim.x) {
         DIV_T quotientW = Simt::UintDiv<DIV_T>(i, magicW, shiftW);
@@ -166,10 +167,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void AvgPoolNcSimtCompute
         }
 
         float sum = 0;
-        auto xData = x + pnc * hInDim * wInDim;
+        int64_t offset = pnc * hInDim * wInDim;
+        auto xData = x + offset;
         for (TYPE_T h = hStart; h < hEnd; h++) {
             TYPE_T hOffset = h * wInDim;
             for (TYPE_T w = wStart; w < wEnd; w++) {
+                if ((offset + hOffset + w) > xSize) {
+                    continue;
+                }
                 sum += static_cast<float>(xData[hOffset + w]);
             }
         }
