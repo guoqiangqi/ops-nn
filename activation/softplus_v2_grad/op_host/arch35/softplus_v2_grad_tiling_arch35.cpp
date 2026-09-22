@@ -270,7 +270,9 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
     if (dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT) {
-        OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "input_gradients",
+                                              ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
+                                              "dtype must be fp16/fp32/bf16");
         return GRAPH_FAILED;
     }
     dtype_size_ = ge::GetSizeByDataType(dtype);
@@ -295,8 +297,11 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %lld dtype %lld ub %llu core %llu", rank_, dtype_size_,
             compileInfo->ubSize, compileInfo->coreNum);
 
-    OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
-                OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input/output", "incompatible",
+                                               "check broadcast shape failed, shapes must be broadcast-compatible"),
+        return ge::GRAPH_FAILED);
 
     return GRAPH_SUCCESS;
 }
