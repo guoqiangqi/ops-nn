@@ -50,11 +50,11 @@ namespace ch {
 #define HOST_DEVICE inline
 #endif
 
-constexpr uint32_t CUBE_BLOCK = 16;     // the M-side fractal edge -- NOT type dependent
-constexpr uint32_t C0_BYTES = 32;       // ⚠ BYTES. AscendC also has a `C0_SIZE = 16` in
-                                        // matmul_tiling_base.h which is in ELEMENTS and assumes
-                                        // a 2-byte type. Always annotate the unit.
-constexpr uint32_t BT_ALIGN = 64;       // bias-table burst granularity
+constexpr uint32_t CUBE_BLOCK = 16; // the M-side fractal edge -- NOT type dependent
+constexpr uint32_t C0_BYTES = 32;   // ⚠ BYTES. AscendC also has a `C0_SIZE = 16` in
+                                    // matmul_tiling_base.h which is in ELEMENTS and assumes
+                                    // a 2-byte type. Always annotate the unit.
+constexpr uint32_t BT_ALIGN = 64;   // bias-table burst granularity
 
 /* On-chip capacities for dav_3510, from the toolkit's own header rather than from memory:
  * $ASCEND_HOME_PATH/<arch>/include/pto/common/buffer_limits.hpp, PTO_NPU_ARCH_A5 branch.
@@ -64,14 +64,17 @@ constexpr uint32_t CAP_L0A = 64 * 1024;
 constexpr uint32_t CAP_L0B = 64 * 1024;
 constexpr uint32_t CAP_L0C = 256 * 1024;
 constexpr uint32_t CAP_BT = 4 * 1024;
-constexpr uint32_t CAP_UB = 248 * 1024;   // per AIV, and there are two of them
+constexpr uint32_t CAP_UB = 248 * 1024; // per AIV, and there are two of them
 
 HOST_DEVICE uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 HOST_DEVICE uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 
 /* C0 in ELEMENTS for T. This is the one place the fractal's type dependence lives. */
 template <typename T>
-HOST_DEVICE constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
+HOST_DEVICE constexpr uint32_t C0()
+{
+    return C0_BYTES / sizeof(T);
+}
 
 /* ---------------------------------------------------------------------------------------------
  * Bump -- runtime layout of one on-chip buffer.
@@ -103,6 +106,6 @@ struct Bump {
     }
 };
 
-}   // namespace ch
+} // namespace ch
 
-#endif   // ONCHIP_BUDGET_H
+#endif // ONCHIP_BUDGET_H

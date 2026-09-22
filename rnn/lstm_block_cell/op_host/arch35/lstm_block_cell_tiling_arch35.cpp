@@ -38,7 +38,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/lstm_block_cell_tiling.h"
-#include "lstm_block_cell_tiling_arch35.h"     // LstmBlockCellCompileInfo
+#include "lstm_block_cell_tiling_arch35.h" // LstmBlockCellCompileInfo
 
 // 片上容量公式与 kernel 共享（fwd_layout.h -> onchip_budget.h）：
 // 本 g++ 编译的 host 侧构造与 kernel 相同的 fwd::Layout 判断 shape 是否放得下，
@@ -97,14 +97,14 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
     // ===== 读取 shape（输入：0=x, 1=cs_prev, 2=h_prev, 3=w, 4..6=wci/wcf/wco, 7=b）=====
-    const gert::StorageShape* xs = context->GetInputShape(0);    // x  [B, I]
-    const gert::StorageShape* cs = context->GetInputShape(1);    // cs_prev [B, H]
-    const gert::StorageShape* hs = context->GetInputShape(2);    // h_prev [B, H]
-    const gert::StorageShape* ws = context->GetInputShape(3);    // w  [I+H, 4H]
-    const gert::StorageShape* wciS = context->GetInputShape(4);  // wci [H]
-    const gert::StorageShape* wcfS = context->GetInputShape(5);  // wcf [H]
-    const gert::StorageShape* wcoS = context->GetInputShape(6);  // wco [H]
-    const gert::StorageShape* bs = context->GetInputShape(7);    // b  [4H]
+    const gert::StorageShape* xs = context->GetInputShape(0);   // x  [B, I]
+    const gert::StorageShape* cs = context->GetInputShape(1);   // cs_prev [B, H]
+    const gert::StorageShape* hs = context->GetInputShape(2);   // h_prev [B, H]
+    const gert::StorageShape* ws = context->GetInputShape(3);   // w  [I+H, 4H]
+    const gert::StorageShape* wciS = context->GetInputShape(4); // wci [H]
+    const gert::StorageShape* wcfS = context->GetInputShape(5); // wcf [H]
+    const gert::StorageShape* wcoS = context->GetInputShape(6); // wco [H]
+    const gert::StorageShape* bs = context->GetInputShape(7);   // b  [4H]
     OP_CHECK_NULL_WITH_CONTEXT(context, xs);
     OP_CHECK_NULL_WITH_CONTEXT(context, cs);
     OP_CHECK_NULL_WITH_CONTEXT(context, hs);
@@ -122,10 +122,10 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(),
                 "rank mismatch: x/cs_prev/h_prev/w must be rank 2 (cur %zu/%zu/%zu/%zu), "
                 "wci/wcf/wco/b must be rank 1 (cur %zu/%zu/%zu/%zu)",
-                xs->GetStorageShape().GetDimNum(), cs->GetStorageShape().GetDimNum(),
-                hs->GetStorageShape().GetDimNum(), ws->GetStorageShape().GetDimNum(),
-                wciS->GetStorageShape().GetDimNum(), wcfS->GetStorageShape().GetDimNum(),
-                wcoS->GetStorageShape().GetDimNum(), bs->GetStorageShape().GetDimNum());
+                xs->GetStorageShape().GetDimNum(), cs->GetStorageShape().GetDimNum(), hs->GetStorageShape().GetDimNum(),
+                ws->GetStorageShape().GetDimNum(), wciS->GetStorageShape().GetDimNum(),
+                wcfS->GetStorageShape().GetDimNum(), wcoS->GetStorageShape().GetDimNum(),
+                bs->GetStorageShape().GetDimNum());
         return ge::GRAPH_FAILED;
     }
 
@@ -133,10 +133,9 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     const int64_t dimB = xs->GetStorageShape().GetDim(0);
     const int64_t dimI = xs->GetStorageShape().GetDim(1);
     const int64_t dimH = cs->GetStorageShape().GetDim(1);
-    if (dimB <= 0 || dimB > DIM_MAX || dimI <= 0 || dimI > DIM_MAX ||
-        dimH <= 0 || dimH > DIM_MAX) {
-        OP_LOGE(context->GetNodeName(), "invalid dims: B/I/H must be in [1, 2^24], cur B=%ld I=%ld H=%ld",
-                dimB, dimI, dimH);
+    if (dimB <= 0 || dimB > DIM_MAX || dimI <= 0 || dimI > DIM_MAX || dimH <= 0 || dimH > DIM_MAX) {
+        OP_LOGE(context->GetNodeName(), "invalid dims: B/I/H must be in [1, 2^24], cur B=%ld I=%ld H=%ld", dimB, dimI,
+                dimH);
         return ge::GRAPH_FAILED;
     }
     const uint32_t B = static_cast<uint32_t>(dimB);
@@ -147,8 +146,8 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     if (hs->GetStorageShape().GetDim(0) != static_cast<int64_t>(B) ||
         hs->GetStorageShape().GetDim(1) != static_cast<int64_t>(H) ||
         cs->GetStorageShape().GetDim(0) != static_cast<int64_t>(B)) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: cs_prev/h_prev must be [B, H] consistent with x, cur B=%u H=%u",
-                B, H);
+        OP_LOGE(context->GetNodeName(),
+                "shape mismatch: cs_prev/h_prev must be [B, H] consistent with x, cur B=%u H=%u", B, H);
         return ge::GRAPH_FAILED;
     }
     constexpr uint32_t GATES = LSTM_BLOCK_CELL_GATES;
@@ -167,8 +166,8 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         wcfS->GetStorageShape().GetDim(0) != static_cast<int64_t>(H) ||
         wcoS->GetStorageShape().GetDim(0) != static_cast<int64_t>(H)) {
         OP_LOGE(context->GetNodeName(), "shape mismatch: wci/wcf/wco must be [H], cur %ld/%ld/%ld, expected %u",
-                wciS->GetStorageShape().GetDim(0), wcfS->GetStorageShape().GetDim(0),
-                wcoS->GetStorageShape().GetDim(0), H);
+                wciS->GetStorageShape().GetDim(0), wcfS->GetStorageShape().GetDim(0), wcoS->GetStorageShape().GetDim(0),
+                H);
         return ge::GRAPH_FAILED;
     }
 
@@ -178,12 +177,18 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     bool usePeepholeVal = false;
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const float* fb = attrs->GetAttrPointer<float>(0);    // forget_bias
-    const float* cc = attrs->GetAttrPointer<float>(1);    // cell_clip
-    const bool* up = attrs->GetAttrPointer<bool>(2);      // use_peephole
-    if (fb != nullptr) { forgetBiasVal = *fb; }
-    if (cc != nullptr) { cellClipVal = *cc; }
-    if (up != nullptr) { usePeepholeVal = *up; }
+    const float* fb = attrs->GetAttrPointer<float>(0); // forget_bias
+    const float* cc = attrs->GetAttrPointer<float>(1); // cell_clip
+    const bool* up = attrs->GetAttrPointer<bool>(2);   // use_peephole
+    if (fb != nullptr) {
+        forgetBiasVal = *fb;
+    }
+    if (cc != nullptr) {
+        cellClipVal = *cc;
+    }
+    if (up != nullptr) {
+        usePeepholeVal = *up;
+    }
 
     // ===== def 驱动 dtype：x.dtype -> tilingKey + 操作数类型 =====
     const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(0);
@@ -191,9 +196,9 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     const ge::DataType xDt = xDesc->GetDataType();
     uint32_t key = 0;
     if (xDt == ge::DT_FLOAT) {
-        key = 0;                                                // fp32
+        key = 0; // fp32
     } else if (xDt == ge::DT_FLOAT16) {
-        key = 1;                                                // fp16
+        key = 1; // fp16
     } else {
         OP_LOGE(context->GetNodeName(), "dtype not supported: x must be float32/float16, cur dtype=%d",
                 static_cast<int32_t>(xDt));
@@ -233,8 +238,8 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         tc = proj::PickTile<uint16_t>(B, I, H, maxBlocks);
     }
     if (!tc.ok) {
-        OP_LOGE(context->GetNodeName(), "tile search refused: %s (B=%u I=%u H=%u blocks=%u)",
-                tc.why, B, I, H, maxBlocks);
+        OP_LOGE(context->GetNodeName(), "tile search refused: %s (B=%u I=%u H=%u blocks=%u)", tc.why, B, I, H,
+                maxBlocks);
         return ge::GRAPH_FAILED;
     }
 
@@ -248,12 +253,11 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     // ===== K-split 计划（默认策略，常量见文件头注释）=====
     uint32_t ksSk = 0;
     uint32_t ksW = 0;
-    if (key == 0) {            // fp32
+    if (key == 0) { // fp32
         const uint32_t K = I + H;
-        ksSk = maxBlocks / 2;   // K 轴并行度 = 核数一半（strips 至少 2 才能用满全部核）
-        ksW = (K > KS_W_THRESHOLD_LARGE) ? KS_W_DEFAULT :
-              ((K > KS_W_THRESHOLD_MID) ? KS_W_MID : KS_W_DEFAULT);
-    } else {                   // fp16
+        ksSk = maxBlocks / 2; // K 轴并行度 = 核数一半（strips 至少 2 才能用满全部核）
+        ksW = (K > KS_W_THRESHOLD_LARGE) ? KS_W_DEFAULT : ((K > KS_W_THRESHOLD_MID) ? KS_W_MID : KS_W_DEFAULT);
+    } else { // fp16
         ksSk = KS_SK_FP16;
         ksW = 0;
     }
@@ -265,13 +269,13 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     td->forgetBias = forgetBiasVal;
     td->cellClip = cellClipVal;
     td->usePeephole = usePeepholeVal ? 1u : 0u;
-    td->rowsPerBlock = tc.mBlk;                          // 单轮最大行数（mBlkBurst）
+    td->rowsPerBlock = tc.mBlk; // 单轮最大行数（mBlkBurst）
     td->blockDim = tc.blockDim;
-    td->rowsPerClusterTotal = tc.rowsPerClusterTotal;    // cluster 行段跨度；多轮模式大于 burst
+    td->rowsPerClusterTotal = tc.rowsPerClusterTotal; // cluster 行段跨度；多轮模式大于 burst
     td->nBlk = tc.nBlk;
     td->kChunk = tc.kChunk;
     td->slots = tc.slots;
-    td->offBiasF32 = static_cast<uint32_t>(sysWs / sizeof(float));   // 跳过系统保留区的 fp32 元素偏移
+    td->offBiasF32 = static_cast<uint32_t>(sysWs / sizeof(float)); // 跳过系统保留区的 fp32 元素偏移
     td->tilingKey = key;
     td->ksCores = 0;
     td->ksStrips = 0;
@@ -284,24 +288,31 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     size_t off = static_cast<size_t>(GATES) * Hpad;
     uint64_t ksPartElems = 0;
     {
-        if (ksSk < 1) { ksSk = 1; }
-        if (ksSk > maxBlocks) { ksSk = maxBlocks; }
+        if (ksSk < 1) {
+            ksSk = 1;
+        }
+        if (ksSk > maxBlocks) {
+            ksSk = maxBlocks;
+        }
         const uint32_t K = I + H;
         // W（段宽）是精度旋钮，只按 K 分档：常规档 160/64，小 K 域（ceil(K/12) < 档位值）
         // 按 KS_SMALL_K_SEGMENTS 段均分。W 与 SK（核数）解耦 —— 分段边界即数值，
         // 不随平台核数查询值漂移；反饥饿改为收缩协作核数而不是放宽 W。
         const uint32_t even = ch::CeilDiv(K, KS_SMALL_K_SEGMENTS);
-        const uint32_t W = (ksW == 0) ? ch::CeilDiv(K, ksSk)
-                                      : ((ksW < even) ? ksW : even);
+        const uint32_t W = (ksW == 0) ? ch::CeilDiv(K, ksSk) : ((ksW < even) ? ksW : even);
         const uint32_t S = ch::CeilDiv(K, W);
-        if (ksSk > S) { ksSk = S; }   // 段数不足以喂满协作核时收缩 SK（每核至少 1 段），W 不动
+        if (ksSk > S) {
+            ksSk = S;
+        } // 段数不足以喂满协作核时收缩 SK（每核至少 1 段），W 不动
         // M-strip 数：至多 ceil(AIC/SK) 使每个 strip 都有 SK 个协作核；不超过
         // PickTile 的 blockDim（tile 的片上平面按该 burst 计价，更宽的跨度只
         // 是多跑几轮）。空 strip 防护：每个 mIdx 必须拥有 >= 1 行，否则已启动
         // 的 block 会跳过全网格 SyncAll 而死锁。
         uint32_t strips = tc.blockDim;
         const uint32_t maxStrips = maxBlocks / ksSk;
-        if (strips > maxStrips) { strips = maxStrips; }
+        if (strips > maxStrips) {
+            strips = maxStrips;
+        }
         while (strips > 1 && (uint64_t)(strips - 1) * ch::CeilDiv(B, strips) >= (uint64_t)B) {
             --strips;
         }
@@ -318,7 +329,7 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         td->ksSegWidth = W;
         td->offPartials = static_cast<uint32_t>(static_cast<uint64_t>(td->offBiasF32) +
                                                 static_cast<uint64_t>(GATES) * Hpad);
-        off += static_cast<size_t>(ksPartElems);   // off 计数元素个数（字节数在下面统一换算）
+        off += static_cast<size_t>(ksPartElems); // off 计数元素个数（字节数在下面统一换算）
     }
     context->SetBlockDim(td->blockDim);
 

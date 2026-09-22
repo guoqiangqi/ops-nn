@@ -90,10 +90,10 @@ HOST_DEVICE uint32_t KsPlanePitch(uint32_t p, uint32_t hid, uint32_t nBlk, uint3
 }
 
 /* Total fp32 elements of the partial region: every (strip, round, pair, seg). */
-HOST_DEVICE uint64_t KsPartialElems(uint32_t strips, uint32_t rounds, uint32_t S,
-                                uint32_t pairs, uint32_t hid, uint32_t nBlk, uint32_t mBlk)
+HOST_DEVICE uint64_t KsPartialElems(uint32_t strips, uint32_t rounds, uint32_t S, uint32_t pairs, uint32_t hid,
+                                    uint32_t nBlk, uint32_t mBlk)
 {
-    uint64_t perRound = 0;   // sum over pairs of S * pitch(p)
+    uint64_t perRound = 0; // sum over pairs of S * pitch(p)
     for (uint32_t p = 0; p < pairs; ++p) {
         perRound += (uint64_t)S * KsPlanePitch(p, hid, nBlk, mBlk);
     }
@@ -107,17 +107,18 @@ HOST_DEVICE uint64_t KsPartialElems(uint32_t strips, uint32_t rounds, uint32_t S
  * varies with the tile's ragged n, so p's block base walks a running sum.
  * uint64 throughout (workspace offsets must not wrap, same discipline the
  * production GM addressing follows). */
-HOST_DEVICE uint64_t KsPartialOff(uint32_t mIdx, uint32_t round, uint32_t p, uint32_t s,
-                              uint32_t rounds, uint32_t S,
-                              uint32_t hid, uint32_t nBlk, uint32_t mBlk)
+HOST_DEVICE uint64_t KsPartialOff(uint32_t mIdx, uint32_t round, uint32_t p, uint32_t s, uint32_t rounds, uint32_t S,
+                                  uint32_t hid, uint32_t nBlk, uint32_t mBlk)
 {
     const uint32_t pairs = ch::CeilDiv(hid, nBlk) * GATES;
-    uint64_t roundFootprint = 0;   // S planes per pair, summed over pairs
+    uint64_t roundFootprint = 0; // S planes per pair, summed over pairs
     uint64_t pairPrefix = 0;
     for (uint32_t i = 0; i < pairs; ++i) {
         const uint64_t blk = (uint64_t)S * KsPlanePitch(i, hid, nBlk, mBlk);
         roundFootprint += blk;
-        if (i < p) { pairPrefix += blk; }
+        if (i < p) {
+            pairPrefix += blk;
+        }
     }
     return (uint64_t)(mIdx * rounds + round) * roundFootprint + pairPrefix +
            (uint64_t)s * KsPlanePitch(p, hid, nBlk, mBlk);
@@ -140,22 +141,22 @@ HOST_DEVICE uint32_t BtSlotElems(uint32_t n) { return ch::CeilAlign(n * sizeof(f
 template <typename TOp>
 struct Layout {
     // problem + tile
-    uint32_t b, inSize, hid;      // B, I, H
-    uint32_t mBlk, nBlk, kChunk;  // tile extents chosen by the host
-    uint32_t slots;               // concurrent L0C accumulators (1/2/4)
+    uint32_t b, inSize, hid;     // B, I, H
+    uint32_t mBlk, nBlk, kChunk; // tile extents chosen by the host
+    uint32_t slots;              // concurrent L0C accumulators (1/2/4)
     // derived
-    uint32_t K;                   // I + H
-    uint32_t nTiles;              // CeilDiv(H, nBlk)
-    uint32_t rowsMax;             // rows one AIV owns under splitM (ALLOCATION bound)
-    uint32_t planeElems;          // one [rowsMax, nBlk] fp32 plane, in elements
+    uint32_t K;          // I + H
+    uint32_t nTiles;     // CeilDiv(H, nBlk)
+    uint32_t rowsMax;    // rows one AIV owns under splitM (ALLOCATION bound)
+    uint32_t planeElems; // one [rowsMax, nBlk] fp32 plane, in elements
     // L1 (NZ staging)
-    uint32_t aElems, bElems;      // A tile [mBlk, kChunk], B tile [kChunk, nBlk] (NZ/Zn footprints)
-    uint32_t bOff, biasOff;       // BYTE offsets in L1
+    uint32_t aElems, bElems; // A tile [mBlk, kChunk], B tile [kChunk, nBlk] (NZ/Zn footprints)
+    uint32_t bOff, biasOff;  // BYTE offsets in L1
     uint32_t l1Bytes;
     // L0
-    uint32_t cSlotElems;          // one L0C accumulator slot [CeilAlign(mBlk,16), CeilAlign(nBlk,16)]
-    uint32_t btSlotElems;         // one BT slot, fp32 elements
-    uint32_t btSlotBytes;         // ... and bytes (128B-aligned stride, per Mmad bias check)
+    uint32_t cSlotElems;  // one L0C accumulator slot [CeilAlign(mBlk,16), CeilAlign(nBlk,16)]
+    uint32_t btSlotElems; // one BT slot, fp32 elements
+    uint32_t btSlotBytes; // ... and bytes (128B-aligned stride, per Mmad bias check)
     // UB (all offsets BYTES)
     uint32_t gi, gci, gf, go, cc; // gate work planes + cell state, fp32
     uint32_t t1, t2, t3;          // TanhVec scratch, fp32
@@ -164,10 +165,17 @@ struct Layout {
     uint32_t halfBuf;             // [rowsMax, nBlk] elements of TOp (2-byte casts)
     uint32_t ubBytes;
 
-    HOST_DEVICE Layout(uint32_t bIn, uint32_t iIn, uint32_t hIn,
-                   uint32_t mBlkIn, uint32_t nBlkIn, uint32_t kChunkIn, uint32_t slotsIn)
-        : b(bIn), inSize(iIn), hid(hIn), mBlk(mBlkIn), nBlk(nBlkIn), kChunk(kChunkIn),
-          slots(slotsIn), K(iIn + hIn), nTiles(ch::CeilDiv(hIn, nBlkIn)),
+    HOST_DEVICE Layout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t mBlkIn, uint32_t nBlkIn, uint32_t kChunkIn,
+                       uint32_t slotsIn)
+        : b(bIn),
+          inSize(iIn),
+          hid(hIn),
+          mBlk(mBlkIn),
+          nBlk(nBlkIn),
+          kChunk(kChunkIn),
+          slots(slotsIn),
+          K(iIn + hIn),
+          nTiles(ch::CeilDiv(hIn, nBlkIn)),
           rowsMax(SPLIT ? ch::CeilDiv(mBlkIn, 2) : mBlkIn),
           planeElems((SPLIT ? ch::CeilDiv(mBlkIn, 2) : mBlkIn) * nBlkIn)
     {
@@ -193,14 +201,14 @@ struct Layout {
         l1Bytes = l1.cur;
 
         ch::Bump ub;
-        gi  = ub.TakeT<float>(planeElems);
+        gi = ub.TakeT<float>(planeElems);
         gci = ub.TakeT<float>(planeElems);
-        gf  = ub.TakeT<float>(planeElems);
-        go  = ub.TakeT<float>(planeElems);
-        cc  = ub.TakeT<float>(planeElems);
-        t1  = ub.TakeT<float>(planeElems);
-        t2  = ub.TakeT<float>(planeElems);
-        t3  = ub.TakeT<float>(planeElems);
+        gf = ub.TakeT<float>(planeElems);
+        go = ub.TakeT<float>(planeElems);
+        cc = ub.TakeT<float>(planeElems);
+        t1 = ub.TakeT<float>(planeElems);
+        t2 = ub.TakeT<float>(planeElems);
+        t3 = ub.TakeT<float>(planeElems);
         msk = ub.TakeT<uint8_t>(ch::CeilDiv(planeElems, 8));
         wci = ub.TakeT<float>(nBlk);
         wcf = ub.TakeT<float>(nBlk);
@@ -215,6 +223,6 @@ struct Layout {
      * Layout, which prices exactly one round. */
 };
 
-}   // namespace fwd
+} // namespace fwd
 
-#endif   // FWD_LAYOUT_H
+#endif // FWD_LAYOUT_H

@@ -45,12 +45,12 @@ constexpr size_t INPUT_NUM = 8;
 static ge::graphStatus InferDataTypeForLstmBlockCell(gert::InferDataTypeContext* context)
 {
     using namespace lstm_graph_infer;
-    const auto dt = context->GetInputDataType(0);  // x（输入 0，无 seq_len_max）
+    const auto dt = context->GetInputDataType(0); // x（输入 0，无 seq_len_max）
     // 全部数据输入（x..b，索引 0..7）必须同一 dtype
     for (size_t k = 1; k < INPUT_NUM; ++k) {
         if (context->GetInputDataType(k) != dt) {
-            OP_LOGE(context->GetNodeName(), "dtype mismatch: input %zu dtype %d differs from x dtype %d",
-                    k, static_cast<int32_t>(context->GetInputDataType(k)), static_cast<int32_t>(dt));
+            OP_LOGE(context->GetNodeName(), "dtype mismatch: input %zu dtype %d differs from x dtype %d", k,
+                    static_cast<int32_t>(context->GetInputDataType(k)), static_cast<int32_t>(dt));
             return ge::GRAPH_FAILED;
         }
     }
