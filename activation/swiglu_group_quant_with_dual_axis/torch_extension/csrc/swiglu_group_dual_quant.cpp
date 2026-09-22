@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swiglu_group_quant_with_dual_axis.cpp
+ * \file swiglu_group_dual_quant.cpp
  * \brief Torch binding of the forward-only SwigluGroupQuantWithDualAxis operator.
  */
 
@@ -47,13 +47,13 @@ at::ScalarType GetOutputScalarType(aclDataType dtype)
 }
 } // namespace
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_quant_with_dual_axis(
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_group_dual_quant(
     const at::Tensor& x, const c10::optional<at::Tensor>& weight, const c10::optional<at::Tensor>& groupIndex,
     int64_t dstType, int64_t quantMode, double clampLimit, bool outputOrigin, double alpha, double bias)
 {
     CheckNpu(x, "x");
     TORCH_CHECK(!x.requires_grad() && (!weight.has_value() || !weight->defined() || !weight->requires_grad()),
-                "swiglu_group_quant_with_dual_axis is forward-only and does not support autograd");
+                "swiglu_group_dual_quant is forward-only and does not support autograd");
     const aclDataType outputAclType = GetAclDataType(dstType);
     const auto outputScalarType = GetOutputScalarType(outputAclType);
     const auto [rows, cols] = CanonicalGeometry(x);
@@ -101,6 +101,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> swiglu_gr
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("swiglu_group_quant_with_dual_axis", &cann_ops_nn::activation::swiglu_group_quant_with_dual_axis,
-          "SwigluGroupQuantWithDualAxis forward on NPU");
+    m.def("swiglu_group_dual_quant", &cann_ops_nn::activation::swiglu_group_dual_quant,
+          "swiglu_group_dual_quant forward on NPU");
 }

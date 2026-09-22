@@ -9,11 +9,11 @@
 # -----------------------------------------------------------------------------------------------------------
 
 __all__ = [
-    "swiglu_group_quant_with_dual_axis",
-    "convert_swiglu_group_quant_with_dual_axis",
+    "swiglu_group_dual_quant",
+    "convert_swiglu_group_dual_quant",
 ]
 
-from .swiglu_group_quant_with_dual_axis import swiglu_group_quant_with_dual_axis
-from .graph_convert_swiglu_group_quant_with_dual_axis import (
-    convert_swiglu_group_quant_with_dual_axis,
+from .swiglu_group_dual_quant import swiglu_group_dual_quant
+from .graph_convert_swiglu_group_dual_quant import (
+    convert_swiglu_group_dual_quant,
 )

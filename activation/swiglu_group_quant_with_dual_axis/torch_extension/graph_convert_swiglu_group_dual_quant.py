@@ -32,9 +32,9 @@ except ImportError:
 if _TORCHAIR_AVAILABLE:
 
     @register_fx_node_ge_converter(
-        torch.ops.cann_ops_nn.swiglu_group_quant_with_dual_axis.default
+        torch.ops.cann_ops_nn.swiglu_group_dual_quant.default
     )
-    def convert_swiglu_group_quant_with_dual_axis(
+    def convert_swiglu_group_dual_quant(
         x: Tensor,
         weight: Optional[Tensor] = None,
         group_index: Optional[Tensor] = None,
@@ -102,7 +102,7 @@ if _TORCHAIR_AVAILABLE:
         return y1, mx_scale1, y2, mx_scale2, y_origin
 else:
 
-    def convert_swiglu_group_quant_with_dual_axis(*args, **kwargs):
+    def convert_swiglu_group_dual_quant(*args, **kwargs):
         raise RuntimeError(
             "SwigluGroupQuantWithDualAxis graph converter: torchair is not available"
         )

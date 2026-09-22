@@ -1,4 +1,4 @@
-# swiglu_group_quant_with_dual_axis
+# swiglu_group_dual_quant
 
 ## 产品支持情况
 
@@ -47,7 +47,7 @@
 ## 函数原型
 
 ```python
-cann_ops_nn.swiglu_group_quant_with_dual_axis(
+cann_ops_nn.swiglu_group_dual_quant(
     x,
     weight=None,
     group_index=None,
@@ -135,7 +135,7 @@ cann_ops_nn.swiglu_group_quant_with_dual_axis(
   import cann_ops_nn
 
   x = torch.randn(8, 512, dtype=torch.float16).npu()
-  y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
+  y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_dual_quant(
       x,
       dst_type=292,
       clamp_limit=7.0,
@@ -156,7 +156,7 @@ cann_ops_nn.swiglu_group_quant_with_dual_axis(
   group_index = torch.tensor([32, 64, 96, 128], dtype=torch.int64).npu()
   weight = torch.rand(128, dtype=torch.float32).npu()
 
-  y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_quant_with_dual_axis(
+  y1, mx_scale1, y2, mx_scale2, y_origin = cann_ops_nn.swiglu_group_dual_quant(
       x,
       weight=weight,
       group_index=group_index,
@@ -177,7 +177,7 @@ cann_ops_nn.swiglu_group_quant_with_dual_axis(
 
   class Model(torch.nn.Module):
       def forward(self, x, group_index):
-          y1, mx_scale1, y2, mx_scale2, _ = cann_ops_nn.swiglu_group_quant_with_dual_axis(
+          y1, mx_scale1, y2, mx_scale2, _ = cann_ops_nn.swiglu_group_dual_quant(
               x,
               group_index=group_index,
               dst_type=292,
