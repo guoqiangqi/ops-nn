@@ -96,7 +96,9 @@ public:
         PipeBarrier<PIPE_ALL>();
 
         LocalTensor<float> cent = centBuf_.Get<float>();
-        DataCopy(cent, centGm_, N_CENT);
+        DataCopyExtParams centCopyParams{1, static_cast<uint32_t>(N_CENT * sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> centPadParams{false, 0, 0, 0};
+        DataCopyPad(cent, centGm_, centCopyParams, centPadParams);
         PipeBarrier<PIPE_ALL>();
         for (uint32_t i = 0; i + 1 < N_CENT; ++i) {
             // 15 midpoint boundaries; counting how many a value exceeds yields the nearest-centroid index
