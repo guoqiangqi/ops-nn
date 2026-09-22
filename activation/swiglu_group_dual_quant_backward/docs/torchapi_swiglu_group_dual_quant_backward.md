@@ -5,39 +5,43 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&Ascend 950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：不支持
+- <term>Atlas 推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas 训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
-swiglu_group_dual_quant_backward是融合算子的Torch接口，完成带可选Clamp和weight的SwiGLU反向计算及双轴MX量化。底层封装aclnnSwigluGroupDualQuantBackward。
+- 接口功能：
 
-- 非group场景：不传入group_index和weight，返回4个Tensor：
-  (y1, scale1, y2, scale2)。
-- group场景：传入group_index，可选传入weight和y_origin；传入weight时返回5个Tensor：
-  (y1, scale1, y2, scale2, grad_weight)。
-- group_index采用cumsum模式，表示每个分组的累计行终点，不是每组的行数。
-- 当前只支持二维输入，x shape为[T, 2H]，grad_y shape为[T, H]，且x尾轴满足64元素对齐。
+  `swiglu_group_dual_quant_backward` 是融合算子的 PyTorch 接口，完成带可选 Clamp 和 weight 的 SwiGLU 反向计算，以及沿最后一维和倒数第二维的动态 MX 量化。底层封装 `aclnnSwigluGroupDualQuantBackward`。
+
+- 返回值：
+
+  - 非 group 场景返回 `y1`、`scale1`、`y2` 和 `scale2`。
+  - group 场景传入 `weight` 和 `y_origin` 时额外返回 `grad_weight`。
+
+- 计算约定：
+
+  `x` 的 shape 为 `[T, 2H]`，`grad_y` 的 shape 为 `[T, H]`。`group_index` 采用 cumsum 模式，表示每个 group 的累计行终点。
 
 ## 函数原型
 
 ```python
-swiglu_group_dual_quant_backward(
+cann_ops_nn.swiglu_group_dual_quant_backward(
     grad_y,
     x,
     *,
@@ -54,96 +58,105 @@ swiglu_group_dual_quant_backward(
 
 ## 参数说明
 
-| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
-| --- | --- | --- | --- | --- | --- |
-|grad_y| Tensor | 必选 | SwiGLU输出的反向梯度。 |torch.float16、torch.bfloat16| [T, H]，与x尾轴一半对应 |
-|x| Tensor | 必选 | SwiGLU前向输入。 |torch.float16、torch.bfloat16| [T, 2H]，尾轴为64的整数倍 |
-|weight| Tensor | 可选 | 每个token的weight，用于加权grad_y。 |torch.float16、torch.bfloat16、torch.float32| [T] |
-|y_origin| Tensor | 可选 | 前向SwiGLU的原始输出，用于计算grad_weight。 |torch.float16、torch.bfloat16| [T, H]，与grad_y一致 |
-|group_index| Tensor | 可选 | 分组累计终点。 |torch.int64| [G]，严格递增且最后一个值为T |
-|clamp_limit| float | 可选 | Clamp阈值，默认-1.0表示不启用Clamp。 | - | - |
-|alpha| float | 可选 | SwiGLU变体的alpha系数，默认1.0。 | - | - |
-|bias| float | 可选 | SwiGLU变体的bias系数，默认0.0。 | - | - |
-|quant_mode| int | 可选 | 量化模式，当前仅支持1。 | - | - |
-|dst_type| int | 可选 | 输出FP8类型，35为E5M2，36为E4M3FN。 | - | - |
+|参数名|参数类型|可选/必选|描述|数据类型|维度(shape)|
+|:---|:---|:---|:---|:---|:---|
+|`grad_y`|Tensor|必选|SwiGLU 输出的反向梯度。|`torch.float16`、`torch.bfloat16`|`[T, H]`|
+|`x`|Tensor|必选|SwiGLU 前向输入，最后一维被均分为两部分。|`torch.float16`、`torch.bfloat16`|`[T, 2H]`|
+|`weight`|Tensor|可选|每个 token 的权重，仅 group 场景支持。|`torch.float16`、`torch.bfloat16`、`torch.float32`|`[T]`|
+|`y_origin`|Tensor|可选|SwiGLU 前向输出的原始值，与 `weight` 成对传入时用于计算 `grad_weight`。|与 `x` 相同|`[T, H]`|
+|`group_index`|Tensor|可选|group 的累计行终点，采用 cumsum 模式。|`torch.int64`|`[G]`|
+|`clamp_limit`|float|可选|Clamp 阈值，默认 `-1.0` 表示不启用 Clamp。|—|—|
+|`alpha`|float|可选|SwiGLU 反向计算中的 alpha 系数，默认 `1.0`。|—|—|
+|`bias`|float|可选|SwiGLU 反向计算中的 bias 系数，默认 `0.0`。|—|—|
+|`quant_mode`|int|可选|量化模式，当前仅支持 `1`。|—|—|
+|`dst_type`|int|可选|目标 FP8 类型，默认 `36`。|—|—|
+
+### dst_type 编码说明
+
+|`dst_type`|对应类型|输出 Tensor 数据类型|
+|:---:|:---|:---|
+|`35`|FLOAT8_E5M2|`torch.float8_e5m2`|
+|`36`|FLOAT8_E4M3FN|`torch.float8_e4m3fn`|
 
 ## 返回值说明
 
-| 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
-| --- | --- | --- | --- | --- |
-|y1| Tensor | -1轴MX量化结果。 | torch.float8_e4m3fn或torch.float8_e5m2 | 与x一致 |
-|scale1| Tensor | -1轴缩放因子。 | torch.float8_e8m0fnu | [T, ceil(2H/64), 2] |
-|y2| Tensor | -2轴量化结果。 | torch.float8_e4m3fn或torch.float8_e5m2 | 与x一致 |
-|scale2| Tensor | -2轴缩放因子。 | torch.float8_e8m0fnu | 非group为[ceil(T/64), 2H, 2]；group为[floor(T/64)+G, 2H, 2] |
-|grad_weight| Tensor | weight梯度，仅在传入weight和y_origin时返回。 | 与weight一致 | [T] |
+|参数名|参数类型|描述|数据类型|维度(shape)|
+|:---|:---|:---|:---|:---|
+|`y1`|Tensor|沿最后一维的 MX 量化结果。|`torch.float8_e4m3fn` 或 `torch.float8_e5m2`|与 `x` 相同|
+|`scale1`|Tensor|沿最后一维的 E8M0 缩放因子。|`torch.float8_e8m0fnu`|`[T, ceil(2H/64), 2]`|
+|`y2`|Tensor|沿倒数第二维的 MX 量化结果。|`torch.float8_e4m3fn` 或 `torch.float8_e5m2`|与 `x` 相同|
+|`scale2`|Tensor|沿倒数第二维的 E8M0 缩放因子。|`torch.float8_e8m0fnu`|非 group 为 `[ceil(T/64), 2H, 2]`；group 为 `[floor(T/64)+G, 2H, 2]`|
+|`grad_weight`|Tensor|`weight` 的梯度，仅在同时传入 `weight` 和 `y_origin` 时返回。|与 `weight` 相同|`[T]`|
+
+其中，非 group 场景或未传入 `weight` 的 group 场景返回前四个 Tensor；只有传入 `weight` 和 `y_origin` 时返回第五个 Tensor。
 
 ## 约束说明
 
-- 该接口支持单算子模式和TorchAir图模式调用。
-- 非group场景不传入group_index、weight和y_origin；group场景必须传入group_index。
-- weight和y_origin必须同时传入；传入weight时同时返回grad_weight。
-- 非连续Tensor可以传入，接口内部会转换为连续Tensor；不支持空Tensor。
-- 不支持interleaved、dim、block_size等参数。
-- quant_mode仅支持1；dst_type仅支持35和36；clamp_limit必须为-1或大于0；alpha必须大于0。
+- 该接口支持单算子模式和 TorchAir 图模式调用。
+- `grad_y` 和 `x` 必须为 NPU Tensor，且分别为二维 `[T, H]` 和 `[T, 2H]`；`x` 的最后一维必须为 64 的整数倍。
+- 非 group 场景不传入 `group_index`、`weight` 和 `y_origin`；group 场景必须传入 `group_index`。
+- `group_index` 采用 cumsum 模式，必须严格递增且最后一个值等于 `T`。
+- `weight` 仅支持 group 场景；`weight` 和 `y_origin` 必须同时传入或同时不传入。
+- `quant_mode` 仅支持 `1`；`dst_type` 仅支持 `35` 和 `36`。
+- `clamp_limit` 仅支持 `-1.0` 或大于 0 的值，`alpha` 必须大于 0。
+- 支持非连续 Tensor，算子原型会将输入转换为连续布局；不支持空 Tensor。
+- 不支持 `interleaved`、`dim` 等未定义参数，也不支持 Batch 一致性配置。
 
 ## 确定性计算
 
 默认支持确定性计算。
 
-## 调用示例
+## 调用说明
 
 - 单算子模式调用：
 
   ```python
   import torch
   import torch_npu
-  from cann_ops_nn_custom.ops.activation.swiglu_group_dual_quant_backward import swiglu_group_dual_quant_backward
+  import cann_ops_nn.ops
 
   torch.npu.set_device(0)
-  # 创建group场景输入；group_index为分组末端位置的cumsum。
   grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
   x = torch.randn(10240, 6144, dtype=torch.float16).npu()
   group_index = torch.tensor([2560, 5120, 7680, 10240], dtype=torch.int64).npu()
   weight = torch.randn(10240, dtype=torch.float32).npu()
   y_origin = torch.randn_like(grad_y)
 
-  # 单算子调用；传入weight和y_origin时额外返回grad_weight。
-  y1, scale1, y2, scale2, grad_weight = swiglu_group_dual_quant_backward(
+  y1, scale1, y2, scale2, grad_weight = torch.ops.cann_ops_nn.swiglu_group_dual_quant_backward(
       grad_y,
       x,
       weight=weight,
       y_origin=y_origin,
       group_index=group_index,
       clamp_limit=7.0,
-      alpha=1.702,
-      bias=1.0,
+      alpha=1.0,
+      bias=0.0,
       quant_mode=1,
       dst_type=36,
   )
   ```
 
-- TorchAir图模式调用：
+- 图模式（TorchAir）调用：
 
   ```python
   import torch
   import torch_npu
   import torchair
-  from cann_ops_nn_custom.ops.activation.swiglu_group_dual_quant_backward import swiglu_group_dual_quant_backward
+  import cann_ops_nn.ops
 
-  class NetModel(torch.nn.Module):
+  class Model(torch.nn.Module):
       def forward(self, grad_y, x):
-          # 图模式示例使用非group场景，不传入group_index、weight和y_origin。
-          return swiglu_group_dual_quant_backward(
-              grad_y, x, clamp_limit=-1.0, quant_mode=1, dst_type=36
+          return torch.ops.cann_ops_nn.swiglu_group_dual_quant_backward(
+              grad_y,
+              x,
+              clamp_limit=-1.0,
+              quant_mode=1,
+              dst_type=36,
           )
 
   torch.npu.set_device(0)
+  model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
   grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
   x = torch.randn(10240, 6144, dtype=torch.float16).npu()
-  model = NetModel().npu()
-  config = torchair.CompilerConfig()
-  # 获取图模式后端并编译模型。
-  npu_backend = torchair.get_npu_backend(compiler_config=config)
-  model = torch.compile(model, backend=npu_backend, dynamic=True)
   outputs = model(grad_y, x)
   ```
