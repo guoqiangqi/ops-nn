@@ -84,7 +84,7 @@ torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
 
 - 输入和输出必须位于 NPU，不支持非连续 Tensor。
 - 该接口支持训练、推理场景下使用。
-- 该接口支持单算子模式和TorchAir图模式调用。
+- 该接口仅支持单算子模式调用，不支持TorchAir图模式调用。
 
 ## 确定性计算
 
@@ -106,37 +106,4 @@ torch.ops.cann_ops_nn.turbo_quant(latent, centroids)
     y, scale = cann_ops_nn.turbo_quant(latent, centroids)
     print("y:============", y.shape, y.cpu())
     print("scale:============", scale.shape, scale.cpu())
-    ```
-
-- 图模式（torchair）调用
-
-    ```python
-    import torch
-    import torch_npu
-    import torchair
-    import cann_ops_nn
-
-
-    class Model(torch.nn.Module):
-        def __init__(self):
-            super().__init__()
-
-        def forward(self, latent, centroids):
-            return cann_ops_nn.turbo_quant(latent, centroids)
-
-
-    def turbo_quant_test():
-        latent = torch.randn((2, 512), dtype=torch.float32).npu()
-        centroids = torch.linspace(-1.0, 1.0, 16, dtype=torch.float32).npu()
-        model = Model()
-        config = torchair.CompilerConfig()
-        npu_backend = torchair.get_npu_backend(compiler_config=config)
-        model = torch.compile(model, backend=npu_backend, dynamic=True)
-        y, scale = model(latent, centroids)
-        print("y:============", y.shape, y.cpu())
-        print("scale:============", scale.shape, scale.cpu())
-
-
-    if __name__ == "__main__":
-        turbo_quant_test()
     ```

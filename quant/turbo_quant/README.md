@@ -59,5 +59,4 @@ $$
 | 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
 | aclnn API | [test_aclnn_turbo_quant](./examples/test_aclnn_turbo_quant.cpp) | 通过[aclnnTurboQuant](./docs/aclnnTurboQuant.md)接口方式调用TurboQuant算子。 |
-| GE图模式 | - | 通过[算子IR](./op_graph/turbo_quant_proto.h)构图方式调用TurboQuant算子。 |
 | PyTorch API | - | 通过[turbo_quant](./docs/torchapi_turbo_quant.md)接口调用TurboQuant算子。 |
