@@ -78,7 +78,19 @@ ge::graphStatus PoolSimtTiling::GetWorkspaceSize()
 
 ge::graphStatus PoolSimtTiling::PostTiling()
 {
-    context_->SetBlockDim(coreNum);
+    OP_LOGI("SIMTTILING", "coreNum is :%u", coreNum);
+    uint64_t blockDim = coreNum;
+    const char* envStr = std::getenv("AVG_POOL_SIMT_BLOCK_DIM");
+    if (envStr != nullptr && envStr[0] != '\0') {
+        char* end = nullptr;
+        long val = std::strtol(envStr, &end, 10);
+        if (end != envStr && val > 0) {
+            blockDim = static_cast<uint64_t>(val);
+            OP_LOGI(context_, "SIMT blockDim forces by env to %lu (platform coreNum=%lu)", blockDim, coreNum);
+        }
+    }
+
+    context_->SetBlockDim(blockDim);
     return ge::GRAPH_SUCCESS;
 }
 
