@@ -607,6 +607,14 @@ private:
             }
             if (scale > 1.0e18f && scale <= 3.4028235e38f) {
                 invScale = 1.0f / scale;
+                // scale 逼近 FLT_MAX 时 1/scale 落入 subnormal 区，向量单元 FTZ 将其冲零，
+                // 致使 x*invScale 全零、var==0 命中 isConst 快路径而整组输出 0。钳到最小规格化数：
+                // 缩放因子在 (x*c-mean)/(sqrt(var*c^2)+eps*c) 中可约去，结果不变，
+                // 且 x*c 上界 FLT_MAX*FLT_MIN≈4，无溢出风险。
+                constexpr F MIN_NORMAL_F32 = 1.1754943508222875e-38f;
+                if (invScale < MIN_NORMAL_F32) {
+                    invScale = MIN_NORMAL_F32;
+                }
             }
         }
 
