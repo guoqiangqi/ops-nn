@@ -120,8 +120,8 @@ __aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void CalcRealIndex3D(Reg::RegTensor<T>& resIndex, Reg::RegTensor<int32_t>& index, int64_t hwStride,
-                                       int64_t curkW, int64_t hOutput, int64_t wOutput, int64_t offset)
+__aicore__ inline void CalcRealIndex3D(Reg::RegTensor<T>& resIndex, Reg::RegTensor<int32_t>& index, int64_t curkW,
+                                       int64_t hwStride, int64_t hOutput, int64_t wOutput, int64_t offset)
 {
     Reg::MaskReg pregOneIndex = Reg::CreateMask<int32_t, Reg::MaskPattern::VL1>();
 

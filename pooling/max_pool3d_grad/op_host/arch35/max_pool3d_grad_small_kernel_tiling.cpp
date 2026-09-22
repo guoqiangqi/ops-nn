@@ -52,8 +52,24 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
     splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeDHW * FLOAT32_SIZE;
 
     if (isBigKernel) {
-        int64_t kernelVolume = inputData->dKernel * inputData->hKernel * inputData->wKernel;
-        splitData.inputBufferSize = kernelVolume * wInputAligned * baseData.inputBytes;
+        // NoSplit 单次装载上界: 每层 HW 按 32B 块对齐后乘 D 层数, 与 kernel 侧 curkD*hwAligned 判据一致
+        const int64_t blockElems = baseData.ubBlockSize / baseData.inputBytes;
+        const int64_t hwAlignedMax = Ops::Base::CeilAlign(inputData->hKernel * inputData->wKernel, blockElems);
+        const int64_t fullLoadCount = inputData->dKernel * hwAlignedMax;
+        const int64_t fullKernelBytes = fullLoadCount * baseData.inputBytes;
+
+        // 前向可用预算: 扣除 argmax 与 merge 缓冲后按 inputQue 双缓冲折半, inputBufferSize 超出部分由
+        // kernel 侧 SplitKernelProcess 分块处理 (与 2D NCHW 不同, 此处除以 DOUBLE_BUFFER 保证
+        // forwardSize = inputBufferSize * DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN 不超预算)
+        const int64_t forwardInputAvailableBytes = std::max<int64_t>(
+            0, (baseData.availableUb - splitData.argmaxBufferSize - BIG_MERGE_BUF_ALIGN) / DOUBLE_BUFFER);
+        const int64_t maxLoadCount = std::max<int64_t>(1, forwardInputAvailableBytes / baseData.inputBytes);
+
+        if (fullKernelBytes <= forwardInputAvailableBytes) {
+            splitData.inputBufferSize = fullKernelBytes;
+        } else {
+            splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
+        }
 
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
         int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
@@ -75,19 +91,6 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
             splitData.totalBufferSize += splitData.inputBufferSize;
         }
     }
-}
-
-bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
-{
-    DoBufferCalculate();
-    Pool3DGradNCDHWSplitInfo& splitData = GetSplitData();
-    Pool3DGradNCDHWBaseInfo& baseData = GetBaseData();
-    if (baseData.inputBytes == FLOAT16_SIZE) {
-        return splitData.totalBufferSize <= baseData.availableUb &&
-               splitData.inputBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes &&
-               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
-    }
-    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()

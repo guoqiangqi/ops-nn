@@ -56,7 +56,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
                     const int64_t bufferOffset = highIdx * tileDHW + dIdx * hArgmaxActual_ * wArgmaxActual_ +
                                                  hIdx * wArgmaxActual_ + wIdx;
-                    if (curkD * curkH * curkW <= maxCount_) {
+                    // 判据用对齐后的装载量 (与 tiling 侧 fullLoadCount 一致), 避免封顶后 NoSplit 越界
+                    const int64_t alignElems = static_cast<int64_t>(BLOCK_SIZE) /
+                                               static_cast<int64_t>(sizeof(TYPE_ORIG_X));
+                    const int64_t hwAligned = ops::CeilAlign(curkH * curkW, alignElems);
+                    if (curkD * hwAligned <= maxCount_) {
                         NoSplitKernelProcess(curkD, curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
                     } else {
                         SplitKernelProcess(curkD, curkH, curkW, curInOffset, curOriginIndex, bufferOffset);
@@ -148,15 +152,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::CopyInMultiRowsWithD(
-    int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t hwAligned, int64_t totalAligned)
+    int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t hwAligned)
 {
     LocalTensor<TYPE_ORIG_X> xLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
     const TYPE_ORIG_X negInf = static_cast<TYPE_ORIG_X>(AscendC::NumericLimits<float>::NegativeInfinity());
-    // TODO(遗留): 待上板验证 isPad=true 时 DMA 尾部 padding 确实覆盖层间 gap 后，
-    Duplicate(xLocal, negInf, static_cast<int64_t>(totalAligned));
-    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
 
     DataCopyPadExtParams<TYPE_ORIG_X> padExtParams = {true, 0, 0, negInf};
     DataCopyExtParams extParams;
@@ -165,11 +164,18 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     extParams.srcStride = static_cast<uint32_t>((wOutput_ - curkW) * sizeof(TYPE_ORIG_X));
     extParams.dstStride = 0;
 
-    for (int64_t d = 0; d < curkD; ++d) {
-        int64_t offset = curInOffset + d * hOutput_ * wOutput_;
-        int64_t ubOffset = d * hwAligned;
-        DataCopyPad<TYPE_ORIG_X, PaddingMode::Compact>(xLocal[ubOffset], xGm_[offset], extParams, padExtParams);
-    }
+    // D 维用 loop mode 合并为单条搬运: GM/UB 层间距均为起点 pitch, 层尾对齐 gap 由 isPad 的 -inf 填充
+    LoopModeParams loopParams;
+    loopParams.loop2Size = 1;
+    loopParams.loop2SrcStride = 0;
+    loopParams.loop2DstStride = 0;
+    loopParams.loop1Size = static_cast<uint32_t>(curkD);
+    loopParams.loop1SrcStride = static_cast<uint64_t>(hOutput_ * wOutput_ * sizeof(TYPE_ORIG_X));
+    loopParams.loop1DstStride = static_cast<uint64_t>(hwAligned * sizeof(TYPE_ORIG_X));
+
+    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
+    DataCopyPad<TYPE_ORIG_X, PaddingMode::Compact>(xLocal, xGm_[curInOffset], extParams, padExtParams);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     inputQue_.EnQue(xLocal);
 }
 
@@ -181,7 +187,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     const int64_t hwAligned = ops::CeilAlign(curkH * curkW, alignElems);
     const int64_t totalAligned = curkD * hwAligned;
 
-    CopyInMultiRowsWithD(curkD, curkH, curkW, curInOffset, hwAligned, totalAligned);
+    CopyInMultiRowsWithD(curkD, curkH, curkW, curInOffset, hwAligned);
     ComputeSingleArgmax<false, false, true>(totalAligned, curkW, curOriginIndex, bufferOffset, hwAligned);
 }
 
@@ -314,7 +320,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         Reg::RegTensor<int32_t> realResIndex;
 
         if constexpr (IS_3D) {
-            CalcRealIndex3D<int32_t>(realResIndex, index, hwStride, curKw, hOutput_, wOutput_, curOriginIndex);
+            CalcRealIndex3D<int32_t>(realResIndex, index, curKw, hwStride, hOutput_, wOutput_, curOriginIndex);
         } else {
             CalcRealIndex<int32_t, SPLITKW>(realResIndex, index, curKw, wOutput_, curOriginIndex);
         }

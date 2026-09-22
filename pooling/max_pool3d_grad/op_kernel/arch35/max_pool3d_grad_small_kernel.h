@@ -104,7 +104,7 @@ public:
     __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount);
     __aicore__ inline void CopyInSingleRow(int64_t offset, int64_t blockLen);
     __aicore__ inline void CopyInMultiRowsWithD(int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset,
-                                                int64_t hwAligned, int64_t totalAligned);
+                                                int64_t hwAligned);
     __aicore__ inline void NoSplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
                                                 int64_t curOriginIndex, int64_t bufferOffset);
     __aicore__ inline void SplitKernelProcess(int64_t curKD, int64_t curKH, int64_t curKW, int64_t curInOffset,
@@ -203,21 +203,28 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
     pipe_.InitBuffer(argmaxBuff_, tilingData_.argmaxBufferSize);
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
-    if (IS_PAD) {
+    if (IS_PAD && !tilingData_.isBigKernel) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
 
     // TBufPool alias: forward/backward 分时复用同一块 UB
     int64_t forwardSize = tilingData_.inputBufferSize * BUFFER_NUM;
+    if (tilingData_.isBigKernel) {
+        forwardSize += BK_MERGE_BUF_ALIGN; // maxValBuf_ 亦从 forward pool 分配
+    }
     int64_t backwardSize = gradBufferSize_ * BUFFER_NUM + outputBufferSize_ * BUFFER_NUM;
     const int64_t totalStageBufferSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
 
     pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize));
     pipe_.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize), forwardBufPool_);
 
-    // 大 kernel 专属变量
+    // 大 kernel 专属变量: maxCount_ 向下对齐到向量寄存器元素数,
+    // 保证 ComputeSingleArgmax 的尾部填充区间 [dataCount, num) 不越过 buffer 边界
     if (tilingData_.isBigKernel) {
-        maxCount_ = tilingData_.inputBufferSize / sizeof(TYPE_ORIG_X);
+        constexpr int64_t repeatElm = platform::GetVRegSize() / sizeof(float);
+        int64_t maxLoadCount = tilingData_.inputBufferSize / sizeof(TYPE_ORIG_X);
+        int64_t alignedCount = maxLoadCount / repeatElm * repeatElm;
+        maxCount_ = (alignedCount >= repeatElm) ? alignedCount : repeatElm;
     }
 }
 
