@@ -26,7 +26,7 @@
 //     占 bit1，位编码 base=0 / group=1 / empty=2）；
 //   - 入参顺序 = 算子原型定义顺序（x / y）+ 末尾固定 workspace / tiling；
 //   - dtype 不进 Key：框架按 REG_OP 输入名 x 以 DTYPE_X 编译期实例化
-//     fp16 / fp32 两档（proto.md §2 dtype 组合列表，2 个 .o）。
+//     fp16 / fp32 / bf16 三档（公共原型 dtype 组合列表）。
 //
 //   分发状态：
 //   - tilingKey=0（base）：真实 Kernel 计算链已落码
@@ -59,7 +59,7 @@
 //   isEmptyTensor —— tilingKey bit1：1 = empty 分支（EMPTY_A / EMPTY_R 共用）
 //
 // Parameters (all GM_ADDR = global memory pointers on device):
-//   x         —— 输入数据张量（fp16 / fp32，ND，rank ∈ [1,8]）
+//   x         —— 输入数据张量（fp16 / fp32 / bf16，ND，rank ∈ [0,8]）
 //   y         —— 输出张量（y.dtype = x.dtype；reduce 后 shape）
 //   workspace —— workspace 缓冲（group 分支二次归约用，经 GetUserWorkspace
 //                换算到用户区；base/empty 不消费）

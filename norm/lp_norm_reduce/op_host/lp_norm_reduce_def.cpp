@@ -15,14 +15,13 @@
 // ROLE: Operator definition (OpDef) for LpNormReduce.
 //   OpDef 算子定义，原型与
 //   docs/LpNormReduce/develop/proto.md 的「OpDef 类定义」逐项一致——
-//   - Input "x"（REQUIRED，fp16/fp32，ND）
-//   - Output "y"（REQUIRED，fp16/fp32，ND）
+//   - Input "x"（REQUIRED，fp16/fp32/bf16，ND）
+//   - Output "y"（REQUIRED，fp16/fp32/bf16，ND）
 //   - Attr "p"（OPTIONAL，Int，默认 2）/ "axes"（OPTIONAL，ListInt，默认 {}）/
 //     "keepdim"（OPTIONAL，Bool，默认 false）/ "epsilon"（OPTIONAL，Float，默认 1e-12）
 //   - AICore 仅 ascend950（不动 A2/A3），PrecisionReduceFlag(false) 禁止降精度
 //   注册名 LpNormReduce 与 canndev 参考源 REG_OP(LpNormReduce)（math_ops.h:1215）
-//   字面一致；dtype 列按 spec.yaml supported_combinations 固化为 fp16/fp32 两档
-//   （canndev V1 既有交付口径子集，见 proto.md「内置同名 proto 裁定」）。
+//   字面一致；dtype 列与公共原型保持一致，为 fp16/fp32/bf16 三档。
 //
 // CONTENTS:
 //   - class LpNormReduce : public OpDef — operator definition（与 proto.md §1 一致）
@@ -40,7 +39,7 @@ namespace ops {
 // OpDef 类定义：与 docs/LpNormReduce/develop/proto.md §1 逐项一致。
 // 构造参数 name 为算子实例名（图构建用），非算子类型名。
 //
-// —— Input 声明：DataType 按受支持组合列展开（fp16 / fp32），Format / UnknownShapeFormat 全 ND ——
+// —— Input 声明：DataType 按受支持组合列展开（fp16 / fp32 / bf16），Format / UnknownShapeFormat 全 ND ——
 // —— Output 声明：与 Input 等长（输出恒与输入同 dtype）——
 // —— Attr 声明：四属性与 canndev 内置 IR 逐字一致，均带默认值 → OPTIONAL ——
 // ---------------------------------------------------------------------------
@@ -48,7 +47,7 @@ class LpNormReduce : public OpDef {
 public:
     explicit LpNormReduce(const char *name) : OpDef(name)
     {
-        // --- Input: x（唯一数据输入，ND 布局、rank ∈ [1,8] 的任意维张量）---
+        // --- Input: x（唯一数据输入，ND 布局、rank ∈ [0,8] 的任意维张量）---
         // AutoContiguous: ND 连续化——归约按连续平铺切分
         // dtype 三档对齐 canndev math_ops.h:1215 REG_OP（批 b-6：补 DT_BF16，
         // bf16 输入 → fp32 计算 → bf16 输出，与 fp16 同款升精度累加模式）
@@ -83,7 +82,7 @@ public:
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)  // 静态 shape 统一 kernel，避免 per-shape JIT
             .DynamicFormatFlag(false)                // 固定 ND，无动态格式转换
-            .DynamicRankSupportFlag(true)            // 支持 1D–8D 可变 rank
+            .DynamicRankSupportFlag(true)            // 支持 0D–8D 可变 rank
             .DynamicShapeSupportFlag(true)           // 支持可变 shape（信息库 [-2] ND 动态口径）
             .NeedCheckSupportFlag(false)             // 跳过框架 support check（host tiling 入口已全量校验 rank/dtype/shape/p/axes）
             .PrecisionReduceFlag(false)              // 禁止降精度：fp16 输入须 fp32 累加（accumulator_dtype）

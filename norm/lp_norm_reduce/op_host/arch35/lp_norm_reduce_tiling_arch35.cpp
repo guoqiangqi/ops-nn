@@ -72,7 +72,7 @@ constexpr int64_t P_PRE = 2;            // preReducePhase 存活 buffer 数（pr
 constexpr int64_t P_PRE_EXT = 1;        // preReduceResultTail（Phase A 尾块 + 兼 sharedTmpBuffer）
 constexpr int64_t P_POST = 1;           // postReducePhase outBuf
 constexpr int64_t CACHE_BUF_BYTES = 16 * 1024; // 二分缓存树 buffer，恒 16KB
-constexpr int64_t FP32_BYTES = 4;       // fp32 中间累加使 fp16 也按 4 字节预算 UB
+constexpr int64_t FP32_BYTES = 4;       // fp32 中间累加使 b16 也按 4 字节预算 UB
 
 // A/R 规整不变量（偶位 A / 奇位 R，A 起头严格交替）
 constexpr int64_t AXIS_INTERVAL = 2;
@@ -181,9 +181,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext *context, LpNormReduc
 }
 
 // ---------------------------------------------------------------------------
-// 输入输出获取及校验（范式 §1.2）：rank ∈ [1,8]、单轴长度 ≥ 0（负 dim 为动态 shape
-// 防御）、dtype ∈ {DT_FLOAT16, DT_FLOAT}；dtypeSize 取整用 sizeof(D_T)、
-// maxDtypeSize = max(sizeof(D_T), 4)（fp32 中间累加使 fp16 也按 4 字节预算 UB）。
+// 输入输出获取及校验（范式 §1.2）：rank ∈ [0,8]、单轴长度 ≥ 0（负 dim 为动态 shape
+// 防御）、dtype ∈ {DT_FLOAT16, DT_FLOAT, DT_BF16}；dtypeSize 取整用 sizeof(D_T)、
+// maxDtypeSize = max(sizeof(D_T), 4)（fp32 中间累加使 b16 也按 4 字节预算 UB）。
 // ---------------------------------------------------------------------------
 static ge::graphStatus GetShapeAndDtype(gert::TilingContext *context, LpNormReduceCtx &ctx)
 {
@@ -231,17 +231,16 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext *context, LpNormRedu
     auto xDesc = context->GetInputDesc(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     ctx.xDtype = xDesc->GetDataType();
-    // fp16/fp32 两档（spec.yaml dtype_policy）
     // dtype 三档（批 b-6 对齐 canndev：fp16/fp32/bf16；bf16 与 fp16 同为 2 字节，
     // 走同一 B16 搬运/对齐路径，kernel 侧 fp32 累加）
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     OP_CHECK_IF(supportedDtypes.count(ctx.xDtype) == 0,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
                     ge::TypeUtils::DataTypeToSerialString(ctx.xDtype).c_str(),
-                    "only DT_FLOAT16/DT_FLOAT are supported on ascend950"),
+                    "only DT_FLOAT16/DT_FLOAT/DT_BF16 are supported on ascend950"),
                 return ge::GRAPH_FAILED);
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.xDtype));
-    ctx.maxDtypeSize = std::max(ctx.dtypeSize, FP32_BYTES); // fp32 中间累加使 fp16 也按 4 字节预算 UB
+    ctx.maxDtypeSize = std::max(ctx.dtypeSize, FP32_BYTES); // fp32 中间累加使 b16 也按 4 字节预算 UB
 
     std::string shapeStr = "[";
     for (size_t i = 0; i < ctx.xShape.size(); ++i) {
@@ -256,7 +255,7 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext *context, LpNormRedu
 
 // ---------------------------------------------------------------------------
 // axes 归一化（属性版，范式 §2 六步）：空 axes（nullptr 或 size==0）→ full reduce
-// 展开 [0..rank-1]；负索引 +rank 归一到 [0, rank)；越界（转正前校验）/ 重复 → 报错。
+// 展开 [0..rank-1]；负索引 +rank 归一到 [0, rank)；越界（转正前校验）报错，重复轴按首次出现去重。
 // ---------------------------------------------------------------------------
 static bool PushOneAxis(const char *nodeName, int64_t v, int64_t idx, int64_t xRank,
                         std::set<int64_t> &seen, std::vector<int64_t> &axesOut)
@@ -1070,7 +1069,7 @@ static bool ComputeGroupSplit(LpNormReduceCtx &ctx)
 // ---------------------------------------------------------------------------
 
 // 计算 UB buffer 尺寸：preBufSize = aUnit × rPaddedElems × maxDtypeSize
-// （preIn / preRes / preResTail 三个 buffer 同尺寸，统一按 maxDtypeSize 预算，fp16 也
+// （preIn / preRes / preResTail 三个 buffer 同尺寸，统一按 maxDtypeSize 预算，b16 也
 // 按 4B 计）；postBufSize = CeilAlign(aUnit × maxDtypeSize, blockSize)（1D，block 对齐）。
 static void ComputeUbSizes(LpNormReduceCtx &ctx)
 {
@@ -1253,4 +1252,3 @@ IMPL_OP_OPTILING(LpNormReduce).Tiling(TilingFuncLpNormReduce).TilingParse<LpNorm
     TilingPrepareForLpNormReduce);
 
 } // namespace optiling
-

@@ -23,10 +23,10 @@
 //     `op_proto/runtime/lp_norm.cc` InferShape4LpNorm 同构（REQUIREMENTS.md §5.8）。
 //   - 前置校验（design/InferShapeDtype.md「按以下顺序落地」+ spec.yaml
 //     machine_constraint，与 op_host/arch35 tiling 校验链同口径）：
-//     - rank(x) ∈ [1, 8]（rank=0 标量输入拒绝）；
+//     - rank(x) ∈ [0, 8]；
 //     - p 值域 [0, 2147483647] ∪ {-2147483648}（±inf 整型哨兵特例）；
 //     - axes 归一：空列表 → 全部维度参与归约；负轴按 +rank(x) 归一；
-//        每个轴 ∈ [-rank(x), rank(x))，越界 / 重复 → 推导失败；
+//        每个轴 ∈ [-rank(x), rank(x))，越界 → 推导失败，重复轴按首次出现去重；
 //     - p=±inf 哨兵且归约轴长度为 0 → 推导失败（空集上 max/min 无定义，
 //        canndev 约束 2）。动态编译期未知维（-1）跳过该校验，交由运行时
 //        tiling 的同口径校验（lp_norm_reduce_tiling_arch35.cpp
@@ -182,4 +182,3 @@ static ge::graphStatus InferShape4LpNormReduce(gert::InferShapeContext *context)
 IMPL_OP_INFERSHAPE(LpNormReduce).InferShape(InferShape4LpNormReduce);
 
 } // namespace ops
-

@@ -95,7 +95,7 @@ __aicore__ inline void DuplicateEmptyROutputVf(__ubuf__ T* dst, T value, uint32_
 // ===========================================================================
 // LpNormReduceEmptyKernel<DType> —— Empty 模板 kernel 类（tilingKey=2）
 //
-// EMPTY_A / EMPTY_R 共用同一 binary（DTYPE_X 编译期实例化 fp16 / fp32 两档），
+// EMPTY_A / EMPTY_R 共用同一 binary（DTYPE_X 编译期实例化 fp16 / fp32 / bf16 三档），
 // kernel 内按 usedCoreNum 区分（§0）。不继承 / 不复用 Base / Group（Empty
 // 独立 TilingData struct，无 CopyIn / PreElewise / Reduce / PostElewise 链，
 // Kernel.md §1 入口三形态之 op.Init(y, &tilingData, &pipe)——不绑输入 x）。
@@ -161,7 +161,7 @@ __aicore__ inline void LpNormReduceEmptyKernel<DType>::Init(GM_ADDR y,
 // Process（DESIGN-BRANCH-2.md §5.3 / Kernel.md §9.7 骨架 + §5.5 同步对）
 //
 // 持有法则 trace（§5.3 注）：执行前持有=[]；Duplicate 后持有=[postBuf]（P=1
-// 峰值，fp16/fp32 同为 1，无 dtype 分档）；postBuf 写一次、CopyOut 循环读多次。
+// 峰值，b16/fp32 同为 1，无 dtype 分档）；postBuf 写一次、CopyOut 循环读多次。
 // ---------------------------------------------------------------------------
 template <typename DType>
 __aicore__ inline void LpNormReduceEmptyKernel<DType>::Process()

@@ -25,13 +25,12 @@
 //     机制）挂入该表，使 GEIR 图模式在推导阶段即执行与 V2 同口径的校验。
 //   - 校验（与 docs/LpNormReduce/develop/proto.md 约束、
 //     design/InferShapeDtype.md、op_host/arch35 tiling 校验链一致）：
-//     - 输入 dtype ∈ {DT_FLOAT16, DT_FLOAT}（950 交付两档，bf16 由
-//        LpNormReduceV2 代际承接）；
+//     - 输入 dtype ∈ {DT_FLOAT16, DT_FLOAT, DT_BF16}；
 //     - 输入 format 须 ND（proto.md「Format/UnknownShapeFormat 全 ND」；
 //        FRACTAL_NZ 等非法排布在推导阶段拒绝，先于 FE 的排布适配）；
-//     - rank(x) ∈ [1, 8]（rank=0 标量输入拒绝）；
+//     - rank(x) ∈ [0, 8]；
 //     - p 值域 [0, 2147483647] ∪ {-2147483648}（±inf 整型哨兵特例）；
-//     - axes 归一：空列表 → 全部维度；负轴 +rank；越界 / 重复拒绝；
+//     - axes 归一：空列表 → 全部维度；负轴 +rank；越界拒绝，重复轴去重；
 //     - p=±inf 哨兵且归约轴长度为 0 → 拒绝（动态编译期未知维 -1 跳过，
 //        交运行时 tiling 同口径校验）；
 //     - 输出 y 已显式声明 dtype 且与推导（= x.dtype）冲突 → 拒绝

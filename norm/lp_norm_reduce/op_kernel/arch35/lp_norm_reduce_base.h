@@ -41,8 +41,8 @@
 #define LP_NORM_REDUCE_BASE_H_
 
 #include "kernel_operator.h"                          // Ascend C core framework
-#include "op_common/op_kernel/platform_util.h"        // Ops::Base::GetVRegSize / GetUbBlockSize
-#include "op_common/op_kernel/math_util.h"            // Ops::Base::CeilDiv / CeilAlign / FloorAlign
+#include "op_kernel/platform_util.h"                  // Ops::Base::GetVRegSize / GetUbBlockSize
+#include "op_kernel/math_util.h"                      // Ops::Base::CeilDiv / CeilAlign / FloorAlign
 #include "adv_api/reduce/reduce.h"                    // ReduceSum / ReduceMax / ReduceMin + Pattern
 #include "lp_norm_reduce_tiling_data.h"               // LpNormReduceTilingData（base/group 共用）
 
@@ -91,7 +91,7 @@ constexpr AscendC::Reg::CastTrait CAST_TRAIT_FROM_FP32_FP16{AscendC::Reg::RegLay
                                                             AscendC::Reg::SatMode::NO_SAT,
                                                             AscendC::Reg::MaskMergeMode::ZEROING,
                                                             AscendC::RoundMode::CAST_RINT};
-// 缩位（fp32 → int32）：结构保留（本算子 dtype 集 fp16/fp32 下编译期丢弃）
+// 缩位（fp32 → int32）：结构保留（本算子当前 dtype 集下编译期丢弃）
 constexpr AscendC::Reg::CastTrait CAST_TRAIT_FROM_FP32_INT32{AscendC::Reg::RegLayout::ZERO,
                                                              AscendC::Reg::SatMode::NO_SAT,
                                                              AscendC::Reg::MaskMergeMode::ZEROING,

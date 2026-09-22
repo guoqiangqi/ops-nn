@@ -18,11 +18,9 @@
 //     原样保留（签名不变：gert::InferDataTypeContext* → ge::graphStatus）；
 //   - 推导规则按 docs/LpNormReduce/design/InferShapeDtype.md「InferDataType」节：
 //     y.dtype = x.dtype（promotion = same_as_first_input，无跨 dtype 组合）。
-//   - 非法 dtype 校验：canndev 原生 runtime InferDataType（op_proto/runtime/
-//     lp_norm.cc InferDataType4LpNorm）校验输入须为 DT_FLOAT16 / DT_FLOAT /
-//     DT_BF16；本工程按 canndev V1 既有交付口径（spec.yaml dtype_policy，
-//     bf16 由 LpNormReduceV2 代际承接，本次 950 不交付）收紧为
-//     DT_FLOAT16 / DT_FLOAT 两档，越界报 dtype_not_supported。
+//   - 非法 dtype 校验：与公共原型和 canndev 原生 runtime InferDataType
+//     （op_proto/runtime/lp_norm.cc InferDataType4LpNorm）一致，输入须为
+//     DT_FLOAT16 / DT_FLOAT / DT_BF16，越界报 dtype_not_supported。
 //
 // CONTENTS:
 //   - InferDataTypeForLpNormReduce() — the type inference function（真实实现）
@@ -45,8 +43,8 @@ namespace ops {
 // InferDataTypeForLpNormReduce(context) — data type inference callback
 //
 // y.dtype = x.dtype（唯一输入决定唯一输出，无 dtype promotion；fp16 输入必
-// fp16 输出、fp32 输入必 fp32 输出）。输入 dtype 不在 950 交付两档
-// （DT_FLOAT16 / DT_FLOAT）内 → 推导失败（dtype_not_supported）。
+// fp16 输出、fp32 输入必 fp32 输出、bf16 输入必 bf16 输出）。输入 dtype 不在
+// 950 交付的三档（DT_FLOAT16 / DT_FLOAT / DT_BF16）内 → 推导失败。
 // ---------------------------------------------------------------------------
 static ge::graphStatus InferDataTypeForLpNormReduce(gert::InferDataTypeContext *context)
 {
@@ -65,4 +63,3 @@ static ge::graphStatus InferDataTypeForLpNormReduce(gert::InferDataTypeContext *
 //   for the LpNormReduce operator type（注册链原样保留）。
 IMPL_OP(LpNormReduce).InferDataType(InferDataTypeForLpNormReduce);
 } // namespace ops
-

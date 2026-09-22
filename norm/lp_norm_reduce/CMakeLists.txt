@@ -19,6 +19,7 @@ add_modules_sources(
     ACLNNTYPE aclnn_exclude
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
     TILING_DIR ${SUPPORT_TILING_DIR}
+    DISABLE_IN_OPP TRUE
 )
 
 # The V1 infer implementation uses the repository-wide merged prototype to
