@@ -15,26 +15,19 @@
 #include "thnn_fused_gru_cell_grad.h"
 
 #include <initializer_list>
-#include <set>
 
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
-#include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
 
-// 芯片门控（ops-nn IsRegbase 同源判定，先例 aclnn_dynamic_quant.cpp:508 / aclnn_convolution.cpp:798）：
-// 本算子 kernel 仅编 arch35（Ascend950/RegBase）。A2/A3 等非 RegBase 芯片在 GWS 入口直接
-// 拒绝，替代走到 L0 kernel 查找失败（561003）的晦涩报错。
-inline static bool IsRegbase()
-{
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510};
-    return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
-}
+// 芯片门控：本算子 kernel 仅编 arch35（Ascend950/RegBase）。A2/A3 等非 RegBase 芯片在
+// GWS 入口直接拒绝，替代走到 L0 kernel 查找失败（561003）的晦涩报错。
+// 判定用仓公共封装 Ops::NN::AclnnUtil::IsRegbase（common/inc/op_api/aclnn_util.h）。
 
 namespace {
 
@@ -142,7 +135,7 @@ aclnnStatus aclnnThnnFusedGruCellGradGetWorkspaceSize(
                    DFX_OUT(gradInputGatesOut, gradHiddenGatesOut, gradHxOut, gradInputBiasOut,
                            gradHiddenBiasOut));
 
-    if (!IsRegbase()) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         OP_LOGE(ACLNN_ERR_INNER,
                 "aclnnThnnFusedGruCellGrad does not support current soc version");
         return ACLNN_ERR_INNER;
