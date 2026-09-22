@@ -50,6 +50,16 @@ TTK 第5轮回调修复（golden 二次对齐标杆 _tf_scatter_nd_sub_any_k）�
   与最终 .numpy() 输出转换，全 golden 不再用 numpy 做任何减法/累加
   等数值计算
 
+第7轮回调（int32 索引 + x>2^31 分块路径 int64 索引适配）：
+- TF 内部对 params 元素数超 2^31 的 int32 索引报
+  "params_shape[0] too large for int32 indexing"（int64 索引不受影响）。
+  _tf_chunked_tensor_scatter_sub 块内调用 _tf_scatter_nd_sub_any_k 前，
+  当 x 元素数 > 2^31 时将块索引 tf.cast 为 int64：int32 索引语义不变
+  （索引值域不变，仅索引 dtype 提升），规避 TF 内部 int32 indexing
+  限制；K>5 展平路径内部本就 cast int64，此处前置 cast 对其为无害
+  恒等（int64→int64），两条块内分支（k<=5 直接调 / K>5 展平）统一
+  覆盖。仅分块兜底路径受影响，主路径（x <= 2^31）行为完全不变。
+
 容差策略（值保持 SE §5.5）：
 - float16: rtol=1e-3/atol=1e-8；float32: rtol=1e-4/atol=1e-8
   （TestSpec dict 仅声明 rtol/atol、无 standard；CSV 为纯元组 ((rtol, atol),)）
@@ -132,6 +142,10 @@ def _tf_chunked_tensor_scatter_sub(x, indices, updates, chunk_slices=_CHUNK_SLIC
       ≈ 2×sizeof(x)（TF 输出载体 out-of-place 更新瞬时两份 y）
     - numpy 仅用于输入适配（shape 判断/reshape 元数据），减法/累加
       全部由 TF 完成；输出由调用方经 .numpy() 一次性转换
+    - 第7轮修复：x 元素数 > 2^31 时，块内调用前将块索引 cast 为
+      int64（int32 索引语义不变，仅规避 TF 内部
+      "params_shape[0] too large for int32 indexing" 限制；K>5
+      展平路径内部已 cast int64，前置 cast 对其为无害恒等）
     """
     y = tf.constant(x)  # 唯一一份全量 TF 拷贝（输出载体，不原地改 x）
     k = indices.shape[-1]
@@ -140,9 +154,15 @@ def _tf_chunked_tensor_scatter_sub(x, indices, updates, chunk_slices=_CHUNK_SLIC
     slice_shape = tuple(x.shape[k:])
     slice_size = int(np.prod(slice_shape, dtype=np.int64)) if slice_shape else 1
     upd2d = updates.reshape(num_slices, slice_size)
+    # x 元素数 > 2^31 时 TF 内部 int32 indexing 溢出，块索引统一提为
+    # int64（仅 dtype 提升，索引值与语义不变）。本函数即由该超大分支
+    # 触发，条件恒真；保留条件判断以防御未来其它调用方复用本函数。
+    cast_idx_int64 = x.size > _TF_INT32_INDEX_LIMIT
     for start in range(0, num_slices, chunk_slices):
         end = min(start + chunk_slices, num_slices)
         idx_blk = tf.constant(idx[start:end])
+        if cast_idx_int64:
+            idx_blk = tf.cast(idx_blk, tf.int64)
         upd_blk = tf.constant(upd2d[start:end].reshape((end - start,) + slice_shape))
         y = _tf_scatter_nd_sub_any_k(y, idx_blk, upd_blk)
         del idx_blk, upd_blk
