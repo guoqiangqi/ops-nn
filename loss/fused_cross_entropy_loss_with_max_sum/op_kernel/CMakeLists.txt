@@ -11,10 +11,3 @@
 add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
 )
-
-add_kernel_sources(
-    KERNEL_SRC arch35/fused_cross_entropy_loss_with_max_sum.cpp
-    COMPUTE_UNITS ascend950
-    AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush"
-)
