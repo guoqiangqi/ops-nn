@@ -173,14 +173,17 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
             nCnt_ = compileInfo_.aicNum / NUM_TWO;
         }
         totalMNCnt_ = mCnt_ * nCnt_;
-        if (totalMNCnt_ <= 4) {
-            if (nCnt_ <= mCnt_) {
-                nCnt_ *= 2;
-            } else {
-                mCnt_ *= 2;
+        if (totalMNCnt_ <= NUM_TWO) {
+            // kCnt过大时减半baseM/baseN中更大者以降低k方向切分，base减半后仍需16对齐，base已为16时无法再减半
+            uint64_t baseMTmp = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCnt_), BASIC_BLOCK_SIZE_16);
+            uint64_t baseNTmp = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCnt_), BASIC_BLOCK_SIZE_16);
+            if (baseNTmp >= baseMTmp && baseNTmp > BASIC_BLOCK_SIZE_16) {
+                nCnt_ *= NUM_TWO;
+            } else if (baseMTmp > BASIC_BLOCK_SIZE_16) {
+                mCnt_ *= NUM_TWO;
             }
+            totalMNCnt_ = mCnt_ * nCnt_;
         }
-        totalMNCnt_ = mCnt_ * nCnt_;
         runInfo_.baseM = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCnt_), BASIC_BLOCK_SIZE_16);
         runInfo_.baseN = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCnt_), BASIC_BLOCK_SIZE_16);
         runInfo_.tailInfo.kCnt = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_);
