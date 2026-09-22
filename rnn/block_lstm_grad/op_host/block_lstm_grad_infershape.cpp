@@ -45,8 +45,7 @@ static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context
      * them rather than treat rank 0 as an unknown rank. */
     if (xr == 0U || cr == 0U) {
         OP_LOGE(context->GetNodeName(),
-                "[BlockLstmGrad] scalar input is not supported: x rank(%zu), cs_prev rank(%zu).",
-                xr, cr);
+                "[BlockLstmGrad] scalar input is not supported: x rank(%zu), cs_prev rank(%zu).", xr, cr);
         return GRAPH_FAILED;
     }
 
@@ -72,7 +71,8 @@ static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context
     if (xr != 3U || cr != 2U) {
         OP_LOGE(context->GetNodeName(),
                 "[BlockLstmGrad] x must be 3-D [T,B,I] and cs_prev 2-D [B,H], got x rank(%zu), "
-                "cs_prev rank(%zu).", xr, cr);
+                "cs_prev rank(%zu).",
+                xr, cr);
         return GRAPH_FAILED;
     }
     /* Zero extents propagate naturally: the mirrored outputs become zero-element
@@ -82,8 +82,7 @@ static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context
         const gert::Shape* in = context->GetInputShape(mapIn[k]);
         gert::Shape* out = context->GetOutputShape(k);
         if (in == nullptr || out == nullptr) {
-            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] input %d / output %d shape is missing.",
-                    mapIn[k], k);
+            OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] input %d / output %d shape is missing.", mapIn[k], k);
             return GRAPH_FAILED;
         }
         /* Unknown DIMs (-1) copy through unchanged; the runtime shape binding
@@ -95,4 +94,4 @@ static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context
 
 IMPL_OP_INFERSHAPE(BlockLstmGrad).InferShape(InferShape4BlockLstmGrad);
 
-}   // namespace ge
+} // namespace ge

@@ -78,12 +78,11 @@ void TestBlockLstmGradTiling(int64_t T, int64_t B, int64_t I, int64_t H, ge::Dat
                       .SetOpType("BlockLstmGrad")
                       .NodeIoNum(18, 8)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&seqLenMaxShape, &xShape, &csPrevShape, &hPrevShape, &wShape,
-                                    &peepholeShape, &peepholeShape, &peepholeShape, &bShape,
-                                    &tbhShape, &tbhShape, &tbhShape, &tbhShape, &tbhShape, &tbhShape,
-                                    &tbhShape, &tbhShape, &tbhShape})
-                      .OutputShapes({&xShape, &csPrevShape, &hPrevShape, &wShape,
-                                     &peepholeShape, &peepholeShape, &peepholeShape, &bShape})
+                      .InputShapes({&seqLenMaxShape, &xShape, &csPrevShape, &hPrevShape, &wShape, &peepholeShape,
+                                    &peepholeShape, &peepholeShape, &bShape, &tbhShape, &tbhShape, &tbhShape, &tbhShape,
+                                    &tbhShape, &tbhShape, &tbhShape, &tbhShape, &tbhShape})
+                      .OutputShapes({&xShape, &csPrevShape, &hPrevShape, &wShape, &peepholeShape, &peepholeShape,
+                                     &peepholeShape, &bShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)

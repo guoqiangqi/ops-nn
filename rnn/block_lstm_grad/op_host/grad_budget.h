@@ -36,19 +36,21 @@ namespace blg {
  * dtype's c0 (padI/padH from the tiling); the c0 gate below is a defensive assert
  * of that contract, not a user-facing constraint (the op accepts ANY I/H).
  */
-inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax,
-                           uint32_t mBlk, uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW,
-                           uint32_t* jChunk, uint32_t c0Step = C0F, uint32_t minM = 1,
-                           uint32_t minK = 1, uint32_t mClusIn = 0)
+inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax, uint32_t mBlk,
+                           uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW, uint32_t* jChunk, uint32_t c0Step = C0F,
+                           uint32_t minM = 1, uint32_t minK = 1, uint32_t mClusIn = 0)
 {
-    * tcX = 0; *iChunk = 0; *tcW = 0; *jChunk = 0;
+    *tcX = 0;
+    *iChunk = 0;
+    *tcW = 0;
+    *jChunk = 0;
     /* RAGGED: B need not divide mBlk -- the last cluster's ragged remainder is clamped
      * in the kernel, so this budget must only refuse genuinely empty / invalid shapes. */
     if (B == 0 || I == 0 || H == 0 || T == 0 || mBlk == 0) {
         return false;
     }
     if (I % c0Step != 0 || H % c0Step != 0) {
-        return false;   /* defensive: inputs must arrive pre-padded */
+        return false; /* defensive: inputs must arrive pre-padded */
     }
 
     /* phase B: (tcX, iChunk), largest first ------------------------------------------------.
@@ -69,8 +71,8 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             }
             const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, tc, ic, 1, C0F, mClusIn, 1, 0);
             if (probe.ok) {
-                * tcX = tc;
-                * iChunk = ic;
+                *tcX = tc;
+                *iChunk = ic;
                 foundB = true;
                 break;
             }
@@ -89,8 +91,8 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             }
             const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0);
             if (probe.ok) {
-                * tcW = tc;
-                * jChunk = jc;
+                *tcW = tc;
+                *jChunk = jc;
                 return true;
             }
         }
@@ -108,9 +110,9 @@ inline bool RecurrenceFits(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
 }
 
 /* row-chunked large-B support ------------------------------------------------. */
-inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax,
-                             uint32_t mBlkFull, uint32_t* mBlkOut, uint32_t* tcX, uint32_t* iChunk,
-                             uint32_t* tcW, uint32_t* jChunk, uint32_t c0Step = C0F)
+inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax, uint32_t mBlkFull,
+                             uint32_t* mBlkOut, uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW, uint32_t* jChunk,
+                             uint32_t c0Step = C0F)
 {
     /* mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the.
      * mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the
@@ -123,15 +125,14 @@ inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uin
         const Layout slabProbe = MakeLayout(B, I, H, T, seqMax, m, T, I, 1, C0F, mBlkFull, 1, 0);
         const uint32_t minM = (m == mBlkFull || m == 1 || !slabProbe.recSlab) ? 1 : 2;
         const uint32_t minK = 1;
-        if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM,
-                           minK, mBlkFull)) {
-            * mBlkOut = m;
+        if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM, minK, mBlkFull)) {
+            *mBlkOut = m;
             return true;
         }
     }
     return false;
 }
 
-}   // namespace blg
+} // namespace blg
 
-#endif   // GRAD_BUDGET_H
+#endif // GRAD_BUDGET_H

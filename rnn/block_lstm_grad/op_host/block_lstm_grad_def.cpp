@@ -28,37 +28,62 @@ public:
     explicit BlockLstmGrad(const char* name) : OpDef(name)
     {
         this->Input("seq_len_max")
-            .ParamType(REQUIRED).DataType({ge::DT_INT64, ge::DT_INT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
 
         auto in = [this](const char* n) -> OpParamDef& {
-            return this->Input(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
-                .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+            return this->Input(n)
+                .ParamType(REQUIRED)
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+                .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         };
         auto out = [this](const char* n) -> OpParamDef& {
-            return this->Output(n).ParamType(REQUIRED).DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
-                .Format({ge::FORMAT_ND, ge::FORMAT_ND}).UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+            return this->Output(n)
+                .ParamType(REQUIRED)
+                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+                .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
-        in("x"); in("cs_prev"); in("h_prev"); in("w");
-        in("wci"); in("wcf"); in("wco"); in("b");
-        in("i"); in("cs"); in("f"); in("o"); in("ci"); in("co"); in("h");
-        in("cs_grad"); in("h_grad");
+        in("x");
+        in("cs_prev");
+        in("h_prev");
+        in("w");
+        in("wci");
+        in("wcf");
+        in("wco");
+        in("b");
+        in("i");
+        in("cs");
+        in("f");
+        in("o");
+        in("ci");
+        in("co");
+        in("h");
+        in("cs_grad");
+        in("h_grad");
 
-        out("x_grad"); out("cs_prev_grad"); out("h_prev_grad"); out("w_grad");
-        out("wci_grad"); out("wcf_grad"); out("wco_grad"); out("b_grad");
+        out("x_grad");
+        out("cs_prev_grad");
+        out("h_prev_grad");
+        out("w_grad");
+        out("wci_grad");
+        out("wcf_grad");
+        out("wco_grad");
+        out("b_grad");
 
         this->Attr("use_peephole").AttrType(OPTIONAL).Bool(false);
         this->Attr("gate_order").AttrType(OPTIONAL).String("ifco");
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true);
+        aicoreConfig.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
 OP_ADD(BlockLstmGrad);
 
-}   // namespace ops
+} // namespace ops

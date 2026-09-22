@@ -142,24 +142,9 @@ CaseData MakeCase(int t, int b, int i, int h)
 {
     CaseData data;
     Rng rng;
-    data.shapes = {{1},
-                   {t, b, i},
-                   {b, h},
-                   {b, h},
-                   {i + h, 4 * h},
-                   {h},
-                   {h},
-                   {h},
-                   {4 * h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h},
-                   {t, b, h}};
+    data.shapes = {{1},       {t, b, i}, {b, h},    {b, h},    {i + h, 4 * h}, {h},
+                   {h},       {h},       {4 * h},   {t, b, h}, {t, b, h},      {t, b, h},
+                   {t, b, h}, {t, b, h}, {t, b, h}, {t, b, h}, {t, b, h},      {t, b, h}};
     data.slm = {t};
     data.x = RandomVector((int64_t)t * b * i, rng, 1.0F);
     data.csPrev = TanhRange((int64_t)b * h, rng);
@@ -230,14 +215,13 @@ BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h, const CaseData&
             for (int j = 0; j < h; ++j) {
                 const double co = cov[j];
                 dct[static_cast<size_t>(j)] = dh[static_cast<size_t>(j)] * ov[j] * (1.0 - co * co) +
-                                              d.csGrad[goff + j] +
-                                              carryCs[static_cast<size_t>(bb) * h + j];
+                                              d.csGrad[goff + j] + carryCs[static_cast<size_t>(bb) * h + j];
             }
             /* cs_{t-1} and h_{t-1} for this (t,b). */
-            const float* csPrevRow = (tt == 0) ? &d.csPrev[static_cast<size_t>(bb) * h]
-                                                : &d.gcs[(static_cast<size_t>(tt - 1) * b + bb) * h];
-            const float* hPrevRow = (tt == 0) ? &d.hPrev[static_cast<size_t>(bb) * h]
-                                               : &d.gh[(static_cast<size_t>(tt - 1) * b + bb) * h];
+            const float* csPrevRow = (tt == 0) ? &d.csPrev[static_cast<size_t>(bb) * h] :
+                                                 &d.gcs[(static_cast<size_t>(tt - 1) * b + bb) * h];
+            const float* hPrevRow = (tt == 0) ? &d.hPrev[static_cast<size_t>(bb) * h] :
+                                                &d.gh[(static_cast<size_t>(tt - 1) * b + bb) * h];
             /* Pre-activation grads. */
             std::vector<double> di(h), df(h), dg(h), do_(h);
             for (int j = 0; j < h; ++j) {
@@ -256,8 +240,8 @@ BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h, const CaseData&
                     double wRowSum = 0.0;
                     for (int c = 0; c < h; ++c) {
                         wRowSum += dgate[g][c] * wRow[c];
-                        out.wGrad[static_cast<size_t>(j) * 4 * h + static_cast<size_t>(g) * h + c] +=
-                            xRow[j] * dgate[g][c];
+                        out.wGrad[static_cast<size_t>(j) * 4 * h + static_cast<size_t>(g) * h + c] += xRow[j] *
+                                                                                                      dgate[g][c];
                     }
                     acc += wRowSum;
                 }
@@ -267,12 +251,11 @@ BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h, const CaseData&
             std::vector<double> dhPrev(h, 0.0);
             for (int j = 0; j < h; ++j) {
                 for (int g = 0; g < 4; ++g) {
-                    const float* wRow =
-                        &d.w[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h];
+                    const float* wRow = &d.w[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h];
                     for (int c = 0; c < h; ++c) {
                         dhPrev[j] += dgate[g][c] * wRow[c];
-                        out.wGrad[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h + c] +=
-                            hPrevRow[j] * dgate[g][c];
+                        out.wGrad[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h + c] += hPrevRow[j] *
+                                                                                                          dgate[g][c];
                     }
                 }
             }
@@ -324,8 +307,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
     }
     for (size_t index = 0; index < shape.size(); ++index) {
         if (actual.GetDim(index) != shape[index]) {
-            std::cout << name << " dim[" << index << "] mismatch: " << actual.GetDim(index) << " vs "
-                      << shape[index] << std::endl;
+            std::cout << name << " dim[" << index << "] mismatch: " << actual.GetDim(index) << " vs " << shape[index]
+                      << std::endl;
             return false;
         }
     }
@@ -342,8 +325,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
         const float error = std::fabs(values[index] - static_cast<float>(golden[index]));
         const float tolerance = kAtol + kRtol * static_cast<float>(std::fabs(golden[index]));
         if (!std::isfinite(values[index]) || error > tolerance) {
-            std::cout << name << " value mismatch at " << index << ": " << values[index] << " vs "
-                      << golden[index] << " (tol " << tolerance << ")" << std::endl;
+            std::cout << name << " value mismatch at " << index << ": " << values[index] << " vs " << golden[index]
+                      << " (tol " << tolerance << ")" << std::endl;
             return false;
         }
     }
@@ -356,17 +339,16 @@ ShapeList DeclaredShapes(const std::string& scenario)
 {
     if (scenario == "unknown_rank_minus_2") {
         /* x declared as exact [-2]; remaining inputs unknown dims. */
-        return {{1},   {-2},     {-1, -1}, {-1, -1}, {-1, -1}, {-1}, {-1}, {-1}, {-1},
-                {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1},
-                {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}};
+        return {{1},          {-2},         {-1, -1},     {-1, -1},     {-1, -1},     {-1},
+                {-1},         {-1},         {-1},         {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1},
+                {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}};
     }
-    return {{1},   {-1, -1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1}, {-1}, {-1}, {-1},
-            {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1},
-            {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}};
+    return {{1},          {-1, -1, -1}, {-1, -1},     {-1, -1},     {-1, -1},     {-1},
+            {-1},         {-1},         {-1},         {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1},
+            {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}, {-1, -1, -1}};
 }
 
-int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scenario,
-                const std::vector<CaseData>& cases)
+int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scenario, const std::vector<CaseData>& cases)
 {
     const ShapeList declared = DeclaredShapes(scenario);
     std::cout << "Scenario " << scenario << ", declared shape " << ShapeListToJson(declared) << std::endl;
@@ -380,8 +362,8 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
     slmData.update_output_desc_y(MakeDesc(declared[0], ge::DT_INT64, false));
     graph.AddOp(slmData);
 
-    const char* names[17] = {"x", "cs_prev", "h_prev", "w", "wci", "wcf", "wco", "b",
-                             "i", "cs", "f", "o", "ci", "co", "h", "cs_grad", "h_grad"};
+    const char* names[17] = {"x",  "cs_prev", "h_prev", "w",  "wci", "wcf", "wco",     "b",     "i",
+                             "cs", "f",       "o",      "ci", "co",  "h",   "cs_grad", "h_grad"};
     std::vector<ge::op::Data> dataOps;
     for (int index = 0; index < 17; ++index) {
         ge::op::Data op((prefix + "_" + names[index]).c_str());
@@ -437,8 +419,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
     std::map<ge::AscendString, ge::AscendString> options;
     ge::Status status = session.AddGraph(graphId, graph, options);
     if (status != kSuccess) {
-        std::cout << "AddGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString()
-                  << std::endl;
+        std::cout << "AddGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString() << std::endl;
         return kFailed;
     }
 
@@ -468,14 +449,14 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
         feeds.push_back(MakeFeed(data.shapes[13], data.gci.data(), data.gci.size() * sizeof(float), ge::DT_FLOAT));
         feeds.push_back(MakeFeed(data.shapes[14], data.gco.data(), data.gco.size() * sizeof(float), ge::DT_FLOAT));
         feeds.push_back(MakeFeed(data.shapes[15], data.gh.data(), data.gh.size() * sizeof(float), ge::DT_FLOAT));
-        feeds.push_back(MakeFeed(data.shapes[16], data.csGrad.data(), data.csGrad.size() * sizeof(float), ge::DT_FLOAT));
+        feeds.push_back(
+            MakeFeed(data.shapes[16], data.csGrad.data(), data.csGrad.size() * sizeof(float), ge::DT_FLOAT));
         feeds.push_back(MakeFeed(data.shapes[17], data.hGrad.data(), data.hGrad.size() * sizeof(float), ge::DT_FLOAT));
 
         std::vector<ge::Tensor> outputs;
         status = session.RunGraph(graphId, feeds, outputs);
         if (status != kSuccess) {
-            std::cout << "RunGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString()
-                      << std::endl;
+            std::cout << "RunGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString() << std::endl;
             continue;
         }
         if (outputs.size() != 8U) {
@@ -503,8 +484,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
         std::cout << "Shape, dtype and values PASSED for " << ShapeListToJson(data.shapes) << std::endl;
     }
 
-    std::cout << "Scenario " << scenario << " summary: " << passed << "/" << cases.size() << " passed"
-              << std::endl;
+    std::cout << "Scenario " << scenario << " summary: " << passed << "/" << cases.size() << " passed" << std::endl;
     return passed == cases.size() ? kSuccess : kFailed;
 }
 
@@ -512,8 +492,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
 
 int main()
 {
-    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"},
-                                                                  {"ge.graphRunMode", "1"}};
+    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     ge::Status status = ge::GEInitialize(globalOptions);
     if (status != kSuccess) {
         std::cout << "GEInitialize failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
@@ -528,10 +507,8 @@ int main()
         return kFailed;
     }
 
-    const std::vector<CaseData> dimCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64),
-                                            MakeCase(3, 4, 24, 48)};
-    const std::vector<CaseData> rankCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64),
-                                             MakeCase(3, 4, 24, 48)};
+    const std::vector<CaseData> dimCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64), MakeCase(3, 4, 24, 48)};
+    const std::vector<CaseData> rankCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64), MakeCase(3, 4, 24, 48)};
 
     const int dimResult = RunScenario(*session, 0U, "unknown_dim_minus_1", dimCases);
     const int rankResult = RunScenario(*session, 1U, "unknown_rank_minus_2", rankCases);
