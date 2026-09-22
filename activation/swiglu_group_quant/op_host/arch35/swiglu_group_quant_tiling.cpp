@@ -223,7 +223,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
     OP_CHECK_IF((outputOrigin_ != 0) && (!isMxQuant || isMxFp4Quant_),
                 OP_LOGE(context_->GetNodeName(),
                         "attr output_origin should be false when quant_mode is %ld or dst_type is FP4, got %ld.",
-                         quantMode_, outputOrigin_),
+                        quantMode_, outputOrigin_),
                 return ge::GRAPH_FAILED);
 
     if (GetClampLimitAttr(attrs) == ge::GRAPH_FAILED) {
