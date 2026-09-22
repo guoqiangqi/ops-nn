@@ -477,6 +477,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                         MAX_DIM_NUM, xDimNum),
                 return ge::GRAPH_FAILED);
 
+    // Get Attrs
     // Resolve the mode before applying geometry rules. Legacy modes retain the
     // existing 256-element contract; mode 5 shares the dual-axis route-1
     // contract and therefore accepts D = 2H in 64-element units.
@@ -511,6 +512,8 @@ ge::graphStatus SwigluGroupQuantTiling::GetShapeAttrsInfoInner()
                         "the product of input x dims except the last one should be non-negative, but is %ld.", bs_),
                 return ge::GRAPH_FAILED);
     d_ = xStorageShape.GetDim(xDimNum - 1);
+    // An empty x (last dim 0) is supported by legacy block/MX modes; otherwise the last dim must be
+    // greater than or equal to and divisible by the mode-specific D limit. Mode 5 does not support empty x.
     const int64_t dLimit = quantMode_ == MX_QUANT_EXTEND ? MX_QUANT_EXTEND_D_LIMIT : D_LIMIT;
     const bool supportsEmpty = quantMode_ == BLOCK_QUANT || quantMode_ == MX_QUANT;
     OP_CHECK_IF(((d_ == 0 && !supportsEmpty) || (d_ != 0 && (d_ < dLimit || d_ % dLimit != 0))),
