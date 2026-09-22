@@ -353,11 +353,6 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
         td->tiledA = 1;
         td->mWaveA = mWave;
-        /* Floor kTileA at 128. NOTE: this floor is a leftover from bisecting a suspected
-         * kTile=64 corruption; it has not been re-validated as still necessary. */
-        if (ktA < 128) {
-            ktA = 128;
-        }
         td->kTileA = ktA;
         td->nTileA = ntA;
             /* Phase B stays on the resident loop whenever it fits; the slab path serves large H /
