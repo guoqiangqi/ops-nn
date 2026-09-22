@@ -687,6 +687,32 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, PartialCacheCreditRetainsBiasCon
     ExpectResourcesWithinCapacity(platform, data);
 }
 
+TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, ReusedSolverStartsAnIndependentSearchSession)
+{
+    // The helper is per Solve(), while the solver retains scratch storage.
+    // Switch bottleneck, layout, bias and platform rates on one solver to
+    // catch stale model/geometry/resource state crossing the new boundary.
+    auto platform = MakePlatform();
+    platform.l2Size = 128UL * 1024UL * KIB;
+    platform.l2BytesPerCycle = 3200.0;
+    Solver reused;
+    for (const double hbmRate : {992.0, 2560.0, 992.0}) {
+        platform.hbmBytesPerCycle = hbmRate;
+        for (const Shape shape : {Shape{1UL, 36864UL, 7168UL}, Shape{257UL, 1000UL, 65288UL},
+                                  Shape{7UL, 816UL, 720UL}}) {
+            for (const bool weightNz : {true, false}) {
+                for (const bool bias : {false, true}) {
+                    Solver fresh;
+                    TilingData expected{}, actual{};
+                    ASSERT_TRUE(Solve(fresh, platform, shape, expected, weightNz, bias));
+                    ASSERT_TRUE(Solve(reused, platform, shape, actual, weightNz, bias));
+                    EXPECT_EQ(std::memcmp(&actual, &expected, sizeof(TilingData)), 0);
+                }
+            }
+        }
+    }
+}
+
 TEST(QuantBatchMatmulV4WeightQuantMxSwatTiling, MissingRatesMatchExplicitPrFallback)
 {
     auto missing = MakePlatform();

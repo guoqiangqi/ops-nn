@@ -1,0 +1,11 @@
+{
+  "equal": true,
+  "records": {
+    "before": [
+      "m/n/k: 1/36864/7168 baseM/baseN/baseK: 16/256/128 tileShapeKL1: 256 tileShapeScaleKL1: 7168 usedCoreNum: 32 cubeNumBlocksM/N: 1/144 mTailTile/nTailTile: 1/2 mBaseTailSplitCnt/nBaseTailSplitCnt: 1/1 mTailMain/nTailMain: 0/0 nBubSize/kBubSize: 256/128 groupSize: 32 weightNz: 1 hasBias: 0 l1BufferNum: 4 ubBufferNum: 4 weightCachePolicy: 5120"
+    ],
+    "refactor": [
+      "m/n/k: 1/36864/7168 baseM/baseN/baseK: 16/256/128 tileShapeKL1: 256 tileShapeScaleKL1: 7168 usedCoreNum: 32 cubeNumBlocksM/N: 1/144 mTailTile/nTailTile: 1/2 mBaseTailSplitCnt/nBaseTailSplitCnt: 1/1 mTailMain/nTailMain: 0/0 nBubSize/kBubSize: 256/128 groupSize: 32 weightNz: 1 hasBias: 0 l1BufferNum: 4 ubBufferNum: 4 weightCachePolicy: 5120"
+    ]
+  }
+}

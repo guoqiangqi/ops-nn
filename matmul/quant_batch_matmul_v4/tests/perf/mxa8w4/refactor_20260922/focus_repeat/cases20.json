@@ -1,0 +1,38 @@
+[
+  {
+    "tag": "original583__MAIN01",
+    "m": 1,
+    "k": 7168,
+    "n": 36864,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "original583",
+    "original_tag": "MAIN01",
+    "layout": "nz",
+    "input_seed": 21059720
+  },
+  {
+    "tag": "original583__MAIN16",
+    "m": 16,
+    "k": 7168,
+    "n": 36864,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "original583",
+    "original_tag": "MAIN16",
+    "layout": "nz",
+    "input_seed": 20493990
+  },
+  {
+    "tag": "original583__MAIN64",
+    "m": 64,
+    "k": 7168,
+    "n": 36864,
+    "dtype": "bf16",
+    "bias": 0,
+    "suite": "original583",
+    "original_tag": "MAIN64",
+    "layout": "nz",
+    "input_seed": 20404033
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "verified": true,
+  "cases": 20,
+  "reports": 5,
+  "raw_tasks": 23000,
+  "measured_tasks": 20000,
+  "host_sha256": {
+    "before": "762577efadbf11748108557ab5a996596d14add5674b07bdc421f4a14858ba41",
+    "refactor": "09bb4fb8f612c90847d17154ebcd2c1468ac365bb1ce5efc4da9aed8f7a7cd11"
+  }
+}
