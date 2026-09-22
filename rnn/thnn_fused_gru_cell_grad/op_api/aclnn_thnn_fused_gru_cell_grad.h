@@ -44,7 +44,7 @@ extern "C" {
  * 算子功能：GRU单元融合反向，一次计算输出五路梯度（input/hidden门梯度、对初始隐藏状态梯度、两路bias梯度）。
  * 参数描述：
  * @param [in] gradHy: device的aclTensor，上游梯度，形状(B,H)，支持FLOAT32, FLOAT16, BFLOAT16
- * @param [in] storage: device的aclTensor，融合前向的workspace，形状(B,5H)，类型同gradHy
+ * @param [in] storage: device的aclTensor，前向 _thnn_fused_gru_cell 保存的中间结果，形状(B,5H)，类型同gradHy
  * @param [in] hasBias: 属性，前向是否携带bias，数据类型bool
  * @param [out] gradInputGatesOut: device的aclTensor，输出input路门梯度，形状(B,3H)，类型同gradHy
  * @param [out] gradHiddenGatesOut: device的aclTensor，输出hidden路门梯度，形状(B,3H)，类型同gradHy

@@ -21,7 +21,7 @@
 template <bool isGroup, bool isEmptyTensor>
 __global__ __aicore__ void thnn_fused_gru_cell_grad(
     GM_ADDR gradHy,             // 输入 (B, H)：上游梯度 ∂L/∂hy
-    GM_ADDR storage,            // 输入 (B, 5H)：前向 workspace，行内 [r, z, n, hx, hn] 五平面
+    GM_ADDR storage,            // 输入 (B, 5H)：前向保存的中间结果，行内 [r, z, n, hx, hn] 五平面
     GM_ADDR gradInputGates,     // 输出 (B, 3H)：行内 [grg, gig, gin]
     GM_ADDR gradHiddenGates,    // 输出 (B, 3H)：行内 [grg, gig, ghn]
     GM_ADDR gradHx,             // 输出 (B, H)：grad_hy ⊙ z（直连项）
