@@ -28,9 +28,7 @@ constexpr int32_t VEC_BLOCK_BYTES = 32;
 constexpr int32_t DATACOPY_PAD_MAX_ELEMS = 255;
 } // namespace
 
-// FP32 向量行每元素 UB 字节：rowAcc/prod/gradRow/outH/rowComp 共 5 块 × 4B（与 tiling 一致）
 constexpr uint64_t FP32_VEC_ROW_BYTES = 20ULL;
-// 内核侧 FP32 行缓冲 UB 上限（远小于 910B/910_93 的 tiling 预算 UB/2 = 96KB）
 constexpr uint64_t FP32_ROW_UB_LIMIT = 64ULL * 1024ULL;
 
 template <typename T>
@@ -168,14 +166,12 @@ private:
         return alignedWi <= 0xFFFFU;
     }
 
-    // 单侧填充上限 32B 对应的右填充最大值（int64 运算，避免无符号回绕）
     __aicore__ inline int64_t Fp32RightPadMax() const
     {
         return static_cast<int64_t>(gradInW) - static_cast<int64_t>(gradOutW) +
                (static_cast<int64_t>(kernelW) - 1) * static_cast<int64_t>(dilationW) - static_cast<int64_t>(padLDx);
     }
 
-    // FP32 的 W 维错位由 DataCopyPad 单侧填充构造，单侧不得超过 32B；超限即原谓词不放行
     __aicore__ inline bool Fp32PadExceedsVecLimit() const
     {
         if (static_cast<int64_t>(padLDx) * static_cast<int64_t>(sizeof(float)) > VEC_BLOCK_BYTES) {
@@ -185,7 +181,6 @@ private:
         return rightPadMax > 0 && rightPadMax * static_cast<int64_t>(sizeof(float)) > VEC_BLOCK_BYTES;
     }
 
-    // FP32 向量行谓词：放行者必有一条合法构造——要么原严格构造合法，要么分块路径可用
     __aicore__ inline bool CanUseFp32VecRow() const
     {
         if (!CanUseBf16VecRow()) {
@@ -194,7 +189,6 @@ private:
         return !Fp32PadExceedsVecLimit() || UseDhBlockedAcc();
     }
 
-    // 大 pad FP32：单侧填充超 32B 且分块两级累加的 UB 放得下
     __aicore__ inline bool UseDhBlockedAcc() const
     {
         if constexpr (!std::is_same<T, float>::value) {
@@ -332,8 +326,6 @@ private:
         }
     }
 
-    // 大 pad FP32 专用 tap：W 维错位改用「32B 对齐基址 + 有界左右填充」（单侧恒 < 32B）。
-    // 仅被 ComputeRowBf16Vec 的大 pad 分支使用，与 AccumulateBf16Tap 独立。
     __aicore__ inline void AccumulateBf16TapBlocked(uint64_t goRowBase, uint32_t dw, float wv,
                                                     LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
                                                     LocalTensor<T>& gradRow)
@@ -477,7 +469,7 @@ private:
     uint32_t dataPerBlock, alignedWi, classAlignedWi;
     uint32_t vecScalarOnly = 0;
     uint32_t useScalarAcc = 0;
-    uint32_t dhBlocked = 0; // 大 pad FP32：走「按 dh 分块」两级累加
+    uint32_t dhBlocked = 0;
     // 标量 UB 累加（UseUbAcc=true）在 T=float 时使用的补偿数组（复用 outH，行末折回 rowAcc）
     LocalTensor<float> scalarComp;
     uint32_t blockDim;

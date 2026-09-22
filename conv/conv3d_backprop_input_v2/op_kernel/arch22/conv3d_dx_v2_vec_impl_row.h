@@ -120,9 +120,9 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
             ComputeRow(r);
         } else if (CanUseFp32VecRow()) {
             if (UseDhBlockedAcc()) {
-                ComputeRowBf16Vec(r); // 大 pad：对齐基址错位 + 按 dh 分块两级累加
+                ComputeRowBf16Vec(r);
             } else {
-                ComputeRowBf16VecPlain(r); // 其余：沿用原实现
+                ComputeRowBf16VecPlain(r);
             }
         } else {
             ComputeRowScalarAcc(r);
@@ -376,8 +376,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
     WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
 }
 
-// 大 pad FP32 专用（仅由 ProcessRow 在 UseDhBlockedAcc() 为真时调用）：
-// 按 dh 分块两级累加——dh 内累到 rowAcc，每 dh 折进行级桶，行末折回
 template <typename T>
 __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(uint64_t r)
 {
@@ -393,11 +391,11 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
         Duplicate(rowAcc, 0.0f, alignedWi);
-        dhBlocked = UseDhBlockedAcc() ? 1U : 0U; // 本函数只在大 pad 分支被调用，此处恒为 1
+        dhBlocked = UseDhBlockedAcc() ? 1U : 0U;
         if (dhBlocked != 0) {
-            Duplicate(outH, static_cast<T>(0), alignedWi); // 行级累加桶清零
+            Duplicate(outH, static_cast<T>(0), alignedWi);
         } else {
-            Duplicate(tmpBufRowComp.Get<float>(), 0.0f, alignedWi); // Kahan 补偿量清零
+            Duplicate(tmpBufRowComp.Get<float>(), 0.0f, alignedWi);
         }
 
         uint32_t ciLocal, coStart, coEnd;
@@ -423,9 +421,9 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
         }
 
         if (dhBlocked != 0) {
-            Add(rowAcc, rowAcc, outH, alignedWi); // 行末折回分块桶
+            Add(rowAcc, rowAcc, outH, alignedWi);
         } else {
-            Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi); // 折回补偿量
+            Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
         }
         CastRowAccToOutH(rowAcc, outH, alignedWi);
         SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
@@ -439,7 +437,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
     }
 }
 
-// 大 pad FP32 专用：dh/dw tap 累加，每 dh 结束把 partial sum 折进行级桶（复用 outH）并清空 rowAcc
 template <typename T>
 __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateBf16VecRowTapsBlocked(
     uint64_t goPlaneBase, uint32_t hi, LocalTensor<float>& rowAcc, LocalTensor<float>& prod, LocalTensor<T>& gradRow,
