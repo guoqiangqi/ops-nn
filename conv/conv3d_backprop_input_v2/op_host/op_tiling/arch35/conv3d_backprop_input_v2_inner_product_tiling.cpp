@@ -82,8 +82,6 @@ MSplitChoice SelectMSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint64_t 
         return {};
     }
     MSplitChoice best = EvaluateMSplit(width, baseM, parallelWork, coreNum, currentTileM);
-    // 两种策略共用有限 q 枚举，允许多波次候选；搜索量限制在实际 AIC 核数内。
-    // q=1 对应整 W，不属于切分候选；localW 已用整 W 初始化基线。
     const uint64_t qLimit = std::min(Ops::Base::CeilDiv(width, minTileM), coreNum);
     for (uint64_t q = 2; q <= qLimit; ++q) {
         const uint64_t tileW = Ops::Base::CeilAlign(Ops::Base::CeilDiv(width, q), m0);
@@ -105,7 +103,6 @@ MSplitChoice SelectLocalWSplit(uint64_t width, uint64_t baseM, uint64_t m0, uint
     if (m0 == 0) {
         return {};
     }
-    // localW 可以收缩 baseM，但保留计算密度下限；balancedM 保持 baseM 不变。
     constexpr uint64_t LOCAL_W_SPLIT_TILE_MIN = 256;
     const uint64_t minTileM = std::min(baseM, LOCAL_W_SPLIT_TILE_MIN);
     const uint64_t fullTileW = Ops::Base::CeilAlign(width, m0);
@@ -120,8 +117,7 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 namespace {
-// 1D 切分提供者（localW 与 balancedM）的共享准入谓词。两者面向同一
-// 严格 1D 业务域，拓扑/格式/互斥状态门槛在此只维护一份。
+
 bool IsStrictOneDimShape(const Conv3dBpInputV2RunInfo& runInfo)
 {
     return runInfo.dedx_d == 1 && runInfo.dedy_d == 1 && runInfo.kernel_d == 1 && runInfo.stride_d == 1 &&
@@ -143,7 +139,7 @@ bool IsExclusiveProviderActive(const TilingRunInfo& tilingRunInfo, uint8_t kerne
            kernelSplitMode != static_cast<uint8_t>(NO_SPLIT_KERNEL);
 }
 
-// localW g1 分支的 n 块准入：提供者每 n 块重扫一次 A1 窗口，大 cin
+// localW g1 分支：提供者每 n 块重扫一次 A1 窗口，大 cin
 // shape 需要较小的 n 块数，或足够宽的 W 来摊销重载开销（每轮重扫
 // 对应两个 baseM 块的 W）。
 constexpr uint32_t LOCAL_W_G1_MAX_N_BLOCK = 6;
@@ -158,8 +154,6 @@ void Conv3DDXV2InnerProductTiling::Reset()
 {
     hasBiasFlag_ = false;
     hasDualOutput_ = false;
-    // tiling 对象可能跨上下文复用，绝不能让上一次的 bank 命中抑制
-    // 下一次的正常 API tiling 路径。
     isGetTilingFromRepo = false;
     enableLocalWSplit_ = false;
     localWSplitTileW_ = 0;
@@ -776,8 +770,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetLocalWSplitL1Width(uint64_t baseM) con
     }
     uint64_t kwDilation = static_cast<uint64_t>(runInfo_.kernel_w - 1) * static_cast<uint64_t>(runInfo_.dilation_w);
     ++kwDilation;
-    // localW 的 A1 窗口覆盖一个基本 M 块加完整 Kw halo。GM 行 stride
-    // 保持全局，仅 L1 驻留的展开行是局部的。
+    // localW 加载baseM和Kw
     return baseM + kwDilation - 1;
 }
 
@@ -804,7 +797,6 @@ bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
     if (runInfo_.batch_n != 1) {
         return false;
     }
-    // 两个输入槽位在 DX/Transpose 中顺序不同，但均要求 BF16。
     const auto* outputBackpropDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
     const auto* filterDesc = context_->GetInputDesc(FILTER_INDEX);
     const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
@@ -837,12 +829,6 @@ bool Conv3DDXV2InnerProductTiling::IsJointLocalWSplitCapable() const
         return false;
     }
 
-    // 本提供者刻意保持窄的、基于拓扑的能力域：既服务原始 1D depthwise/
-    // 无 bias 路线，也服务 BF16/NCDHW groups=1 可选 bias 路线。任意初始
-    // HkWk 模式均可进入（含整行可装入 L1 的 NO_TILING_HWK）：载荷从头
-    // 重算，只有"W 超出单个 baseM 块"这一约束起作用。loadB2Condition_
-    // 在本能力测试运行时属于先前选中的提供者，会由下方 SetTilingCondition
-    // 按 localW 的 L0/L1 结果重算并在提交前校验，因此不得作为准入前提。
     const bool isLegalInitialHkWkMode = tilingRunInfo_.tilingHkWkMode == NO_TILING_HWK ||
                                         tilingRunInfo_.tilingHkWkMode == TILING_HK ||
                                         tilingRunInfo_.tilingHkWkMode == TILING_HK_WK;
@@ -875,8 +861,6 @@ bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Para
 bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params,
                                                       CoreTilingParams& coreParams)
 {
-    // 在 localW 内存模型下重跑完整的 L0/L1/core 流水。分组 case 不能用
-    // split-K，但仍调用正常决策以保持状态迁移与通用 API 路径一致。
     (void)CalcKSegment();
     InitBaseMNK(l0Params);
     if (!ChooseLocalWTile(l0Params)) {
@@ -895,8 +879,7 @@ bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, 
     if (!IsL1ParamsValid(l1Params, l0Params)) {
         return false;
     }
-    // LegalProtection 可能收缩 M/N 基本块：需按最终 baseN 更新并行任务数，
-    // 重选 tileW 并重算 core/L1 步进，保证最终提交的载荷自洽。
+
     if (l0Params.baseM != baseMBeforeProtection || l0Params.baseN != baseNBeforeProtection) {
         if (!ChooseLocalWTile(l0Params)) {
             return false;
@@ -951,9 +934,7 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
     if (!IsJointLocalWSplitCapable()) {
         return false;
     }
-    // TilingDef 持有所有权、禁止拷贝。所有可失败检查通过前保持 tilingData_
-    // 不变；下方 SetTilingData 是唯一提交点，因此失败的尝试无需浅拷贝快照
-    // 即可恢复原始载荷字节。
+
     const LocalWAttemptState saved = SnapshotLocalWAttempt();
     auto restore = [&]() { RestoreLocalWAttempt(saved); };
 
@@ -990,11 +971,6 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMBusinessAdmitted() const
     const bool isOriginGroupOne = groupConvMode_ == TILING_GROUP_MODE_ORIGIN &&
                                   loadB2Condition_ == B2_TRANSPOSE_AND_REVERSE && runInfo_.groups == 1 &&
                                   runInfo_.real_g == 1 && runInfo_.enlarge == 1;
-    // real_g 由 ceil(groups / enlarge) 导出，最后一个超级组可能不满（如
-    // groups=24、enlarge=16 打包为 16+8）。原严格乘积相等判定把所有尾部
-    // 不满打包拒之门外，这些 depthwise shape 只能停留在不均衡的整 W 调度
-    // （blockDim 低至 real_g）。改为接受规范的打包不变式。M 切分重写本身
-    // 只改 singleCoreM，尾部不满组仍由既有 enlarge kernel 调度处理。
     const bool validEnlargedGroups = runInfo_.real_g > 0 && runInfo_.enlarge > 1 &&
                                      runInfo_.real_g == (runInfo_.groups + runInfo_.enlarge - 1) / runInfo_.enlarge;
     const bool isEnlargedDepthwise = groupConvMode_ == TILING_GROUP_MODE_ENLARGE &&
@@ -1261,8 +1237,6 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
     dxt.set_loadB1FractalZ(IsLoadB1FractalZ());
-    // enableLocalW 是 kernel 侧 localW A1 窗口的运行时门控位（通用
-    // GM-to-L1 key 载荷使用）。
     dxt.set_enableLocalW(static_cast<uint8_t>(enableLocalWSplit_));
     uint8_t reserved[4] = {0};
     dxt.set_reserved(reserved);
@@ -1320,9 +1294,6 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
     tilingData_.set_loadB1FractalZ(0);
-    // bank 载荷绕过 SetCommonTilingData，kernel 侧 localW 运行时门控位
-    // 必须在此按 bank 的 loadB1 条件补设（Reset 的 memset-1 默认值会使
-    // 未显式清零的载荷误开窗口）。
     tilingData_.set_enableLocalW(static_cast<uint8_t>(loadB1Condition_ == ENABLE_LOCAL_W));
     uint8_t reserved[4] = {0};
     tilingData_.set_reserved(reserved);
@@ -1632,8 +1603,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
 {
-    // localW 窗口由 tiling data 的 enableLocalW 字节运行时门控，localW 载荷
-    // 直接命中通用 GM-to-L1 二进制，不再使用独立 key 变体。
     const uint8_t keyLoadB1 = loadB1Condition_ == ENABLE_LOCAL_W ? TPL_GM_TO_L1 : loadB1Condition_;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, 0, groupConvMode_, true, keyLoadB1);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition_, loadB1Condition_, kernelSplitMode_ is: [%u, %u, %u]",
