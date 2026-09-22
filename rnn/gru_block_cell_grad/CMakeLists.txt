@@ -20,10 +20,29 @@ add_all_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
-# The automatic host source collection only includes *_infershape*.cpp.
-target_sources(${OPHOST_NAME}_infer_obj PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/op_host/gru_block_cell_grad_verify.cpp
-)
+# DISABLE_IN_OPP can exclude the tiling source from the normal host target.
+# Add it to the existing host-UT cases object only when that target does not
+# already own the source, so the test always exercises the registered Tiling.
+if(ENABLE_TEST AND (UT_TEST_ALL OR OP_HOST_UT))
+    set(GRU_BLOCK_CELL_GRAD_TILING_SRC
+        "${CMAKE_CURRENT_SOURCE_DIR}/op_host/${SUPPORT_TILING_DIR}/gru_block_cell_grad_tiling_arch35.cpp")
+    set(GRU_BLOCK_CELL_GRAD_TILING_SRC_FOUND FALSE)
+    if(TARGET ${OPHOST_NAME}_tiling_obj)
+        get_target_property(GRU_BLOCK_CELL_GRAD_TILING_SRCS ${OPHOST_NAME}_tiling_obj SOURCES)
+        list(FIND GRU_BLOCK_CELL_GRAD_TILING_SRCS "${GRU_BLOCK_CELL_GRAD_TILING_SRC}"
+             GRU_BLOCK_CELL_GRAD_TILING_SRC_INDEX)
+        if(NOT GRU_BLOCK_CELL_GRAD_TILING_SRC_INDEX EQUAL -1)
+            set(GRU_BLOCK_CELL_GRAD_TILING_SRC_FOUND TRUE)
+        endif()
+    endif()
+    if(NOT GRU_BLOCK_CELL_GRAD_TILING_SRC_FOUND)
+        target_sources(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE ${GRU_BLOCK_CELL_GRAD_TILING_SRC})
+    endif()
+    unset(GRU_BLOCK_CELL_GRAD_TILING_SRC_INDEX)
+    unset(GRU_BLOCK_CELL_GRAD_TILING_SRCS)
+    unset(GRU_BLOCK_CELL_GRAD_TILING_SRC_FOUND)
+    unset(GRU_BLOCK_CELL_GRAD_TILING_SRC)
+endif()
 
 add_kernel_sources(
     KERNEL_SRC arch35/gru_block_cell_grad.cpp

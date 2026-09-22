@@ -133,8 +133,9 @@ static ge::graphStatus InferShape4GRUBlockCellGrad(gert::InferShapeContext* cont
     derived[kOutDRub].SetDim(0, in[kInHPrev]->GetDim(0));
     derived[kOutDRub].SetDim(1, in[kInWRu]->GetDim(1));
 
-    // 6) output holders may retain the previous dynamic execution shape.
-    // Declared output constraints are checked by the proto verifier, not these holders.
+    // 6) Output holders may retain the previous dynamic execution shape.  The
+    // descriptor contract was checked above; Tiling repeats it for kernel-mode
+    // callers that do not execute InferShape.
     gert::Shape* out[kNumOutputs] = {nullptr};
     for (size_t i = 0; i < kNumOutputs; ++i) {
         out[i] = context->GetOutputShape(i);

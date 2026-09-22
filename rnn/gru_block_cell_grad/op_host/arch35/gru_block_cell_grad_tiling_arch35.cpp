@@ -49,6 +49,7 @@ constexpr int64_t kWsAlignBytes = 32;     // workspace 32B 对齐
 constexpr size_t kNumInputs = 10;
 constexpr size_t kNumOutputs = 4;
 const char* kInputNames[kNumInputs] = {"x", "h_prev", "w_ru", "w_c", "b_ru", "b_c", "r", "u", "c", "d_h"};
+const char* kOutputNames[kNumOutputs] = {"d_x", "d_h_prev", "d_c_bar", "d_r_bar_u_bar"};
 // 维度契约（精确 rank，非 maxRank 式）：8 输入 rank=2、b_ru/b_c rank=1
 constexpr size_t kExpectedRank[kNumInputs] = {2, 2, 2, 2, 1, 1, 2, 2, 2, 2};
 
@@ -134,8 +135,6 @@ static bool ParseAndValidateInputs(gert::TilingContext* context, const char* nod
     }
 
     // 3) format：10 输入 GetStorageFormat() 全部 ∈ {ge::FORMAT_ND}。
-    //    （4 输出的 ND 契约由 OpDef Format({ge::FORMAT_ND}) 注册链约束；TilingContext
-    //     不暴露输出 tensor，host 侧 tiling 校验以输入为准。）
     for (size_t i = 0; i < kNumInputs; ++i) {
         if (descs[i]->GetStorageFormat() != ge::FORMAT_ND) {
             OP_LOGE(node, "input %s format must be ND", kInputNames[i]);
@@ -176,6 +175,29 @@ static bool ParseAndValidateInputs(gert::TilingContext* context, const char* nod
         !CheckShape(node, dims[7], {batch, cellSize}, "u") || !CheckShape(node, dims[8], {batch, cellSize}, "c") ||
         !CheckShape(node, dims[9], {batch, cellSize}, "d_h")) {
         return false;
+    }
+    return true;
+}
+
+// Output descriptors are available on TilingContext.  Kernel-mode callers can
+// bypass GE InferShape, so validate the four output dtype/format contracts here
+// instead of assuming GE performs an earlier descriptor check.
+static bool ValidateOutputDescs(gert::TilingContext* context, const char* node)
+{
+    for (size_t i = 0; i < kNumOutputs; ++i) {
+        const auto* desc = context->GetOutputDesc(i);
+        if (desc == nullptr) {
+            OP_LOGE(node, "output %s descriptor is null", kOutputNames[i]);
+            return false;
+        }
+        if (desc->GetDataType() != ge::DT_FLOAT) {
+            OP_LOGE(node, "output %s dtype must be float32 (dtype_not_supported)", kOutputNames[i]);
+            return false;
+        }
+        if (desc->GetStorageFormat() != ge::FORMAT_ND) {
+            OP_LOGE(node, "output %s format must be ND (format_not_supported)", kOutputNames[i]);
+            return false;
+        }
     }
     return true;
 }
@@ -349,6 +371,9 @@ static ge::graphStatus TilingFuncGruBlockCellGrad(gert::TilingContext* context)
     int64_t inputSize = 0;
     int64_t cellSize = 0;
     if (!ParseAndValidateInputs(context, node, batch, inputSize, cellSize)) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!ValidateOutputDescs(context, node)) {
         return ge::GRAPH_FAILED;
     }
     OP_LOGI(node,
