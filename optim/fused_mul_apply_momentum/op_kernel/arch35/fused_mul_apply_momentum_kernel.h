@@ -374,7 +374,6 @@ private:
         AscendC::Add(buf_[UB1].template Get<T>(), buf_[UB1].template Get<T>(), buf_[UB2].template Get<T>(), count);
 
         // S3: acc_m_lr = acc_new * momentum * lr -> UB0
-        // FIX: Nesterov formula requires acc_new * momentum * lr, was missing * lr
         AscendC::Muls(buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), mom_val * lr_val, count);
 
         // S4: grad_lr = grad * lr; delta = acc_m_lr + grad_lr

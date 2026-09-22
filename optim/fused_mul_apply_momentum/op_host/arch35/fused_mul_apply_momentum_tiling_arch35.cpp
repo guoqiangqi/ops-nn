@@ -461,8 +461,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
     int64_t comp_dtype_size = kCompDtypeSize;
     FindSplitAxis(maxBroShape_, comp_dtype_size, ub_per_core, kPhysNodes, tiling->split);
     if (!MultiCoreSplit(maxBroShape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore)) {
-        OP_LOGE(ctx_->GetNodeName(), "MultiCoreSplit failed: coreNum(%ld) must be positive",
-                (int64_t)compileInfo->coreNum);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "coreNum", std::to_string(compileInfo->coreNum),
+                                              "must be positive");
         return ge::GRAPH_FAILED;
     }
     tiling->per_buf_bytes = per_buf_bytes;
@@ -506,10 +506,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::RunTiling()
     // Empty tensor (0 elements): host short-circuit, kernel has no work (total_tiles=0)
     if (isEmpty_) {
         auto* tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>>();
-        if (tiling == nullptr) {
-            OP_LOGE(ctx_->GetNodeName(), "tiling data is null");
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
         *tiling = FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>{};
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(FUSED_MUL_APPLY_MOMENTUM_RANK_4));
         ctx_->SetBlockDim(1);
@@ -561,11 +558,13 @@ ge::graphStatus TilingPrepareForFusedMulApplyMomentum(gert::TilingParseContext* 
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
     if (compileInfo->coreNum <= 0) {
-        OP_LOGE(context, "coreNum is %d, must be positive", compileInfo->coreNum);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("FusedMulApplyMomentum", "coreNum", std::to_string(compileInfo->coreNum),
+                                              "must be positive");
         return ge::GRAPH_FAILED;
     }
     if (compileInfo->ubSize <= 0) {
-        OP_LOGE(context, "ubSize is %lu, must be positive", compileInfo->ubSize);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("FusedMulApplyMomentum", "ubSize", std::to_string(compileInfo->ubSize),
+                                              "must be positive");
         return ge::GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;

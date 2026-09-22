@@ -11,7 +11,7 @@
 
 /*!
  * \file fused_mul_apply_momentum_infershape.cpp
- * \brief InferShape and InferDataType for FusedMulApplyMomentum.
+ * \brief InferShape for FusedMulApplyMomentum.
  *        Logic aligned with canndev runtime/fused_mul_apply_momentum.cc:
  *        output[0]=input[0], output[1]=input[0] via InferShape4InIdxAndOutVector(ctx, 0, {0,1}).
  *        Shape consistency var/accum/x1 checked like canndev CheckInputDtypeAndShape
@@ -88,14 +88,5 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataTypeForFusedMulApplyMomentum(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(FusedMulApplyMomentum)
-    .InferShape(InferShapeForFusedMulApplyMomentum)
-    .InferDataType(InferDataTypeForFusedMulApplyMomentum);
+IMPL_OP_INFERSHAPE(FusedMulApplyMomentum).InferShape(InferShapeForFusedMulApplyMomentum);
 } // namespace ops
