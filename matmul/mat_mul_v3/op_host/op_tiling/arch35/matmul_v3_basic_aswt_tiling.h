@@ -36,6 +36,7 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3Model model_{MatMulV3Model::BASIC};
     bool isSlice_{false};
+    bool isSplitK_{false};
 
 private:
     void ResetFullLoadLoadBalance();
@@ -44,7 +45,6 @@ private:
     void CalcTailBasicBlockAL1Full();
     bool CheckBL1FullLoad() const;
     bool CheckAL1FullLoad() const;
-    void CheckFp32SplitK();
     void CheckApiLevelAndModel();
 };
 } // namespace matmul_v3_advanced

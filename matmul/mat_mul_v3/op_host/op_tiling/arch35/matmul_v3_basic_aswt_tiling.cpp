@@ -49,6 +49,10 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     if (isSlice_) {
         return false;
     }
+    // FP32切K不支持全载
+    if (!isSplitK_) {
+        return false;
+    }
     // 不支持Fixpipe优化
     if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
         return false;
@@ -56,12 +60,6 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
-        return false;
-    }
-    // FP32 && K >= 512不支持全载
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
-    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    if (isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
         return false;
     }
     // 不支持搬运量无减少
@@ -95,15 +93,13 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     if (isSlice_) {
         return false;
     }
+    // FP32切K不支持全载
+    if (!isSplitK_) {
+        return false;
+    }
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
-        return false;
-    }
-    // FP32 && K >= 512不支持全载
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
-    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    if (isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
         return false;
     }
     // 不支持搬运量无减少
@@ -306,31 +302,13 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     return;
 }
 
-void MatMulV3BasicAswtTiling::CheckFp32SplitK()
-{
-    // FP32切K判断
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
-    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
-    // 连续且非全载场景才支持切K
-    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
-        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
-        model_ = MatMulV3Model::BASIC_SPLIT_K;
-    } else {
-        runInfo_.splitKBase = args_.kValue;
-    }
-}
-
 void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
-    bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
-    apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
     auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
     if (isSlice_ && selfDimNum == NUM_THREE) {
         model_ = MatMulV3Model::SLICE;
     }
-
     // DAV_RESV当前只支持基础API
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
@@ -343,7 +321,10 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     MatMulV3AswTiling::DoOpTiling();
     // Slice标记需要在全载和Fixpipe分支选择前统一初始化，避免分支遗漏拦截
     isSlice_ = MatMulV3TilingHelper::IsSelfNonContiguous(context_);
-    l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
+    bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
+    bool isTensorApi = isMatmul && !args_.isAvoidTensorApi && compileInfo_.npuArch != NpuArch::DAV_RESV;
+    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, isTensorApi);
+    l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_, isSplitK_);
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckApiLevelAndModel();
@@ -359,7 +340,12 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
         runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
         runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
-        CheckFp32SplitK();
+        if (isSplitK_) {
+            runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
+            model_ = MatMulV3Model::BASIC_SPLIT_K;
+        } else {
+            runInfo_.splitKBase = args_.kValue;
+        }
         CheckApiLevelAndModel();
     } else {
         // fixpipe优化场景
