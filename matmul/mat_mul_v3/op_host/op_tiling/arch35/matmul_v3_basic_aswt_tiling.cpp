@@ -302,7 +302,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     return;
 }
 
-bool MatMulV3BasicAswtTiling::CheckFp32SplitK()
+bool MatMulV3BasicAswtTiling::CheckFp32SplitK() const
 {
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
