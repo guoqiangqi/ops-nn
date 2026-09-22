@@ -49,8 +49,8 @@ jobs:
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=128
-            export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=16
+            export JOB_NUM=16
+            export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             ls -al "${WORKSPACE}"/third_party || true
             BuildAccelerate bash .gitcode/scripts/compile.sh
             ls -al "${WORKSPACE}"/third_party || true
