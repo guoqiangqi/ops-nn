@@ -589,3 +589,24 @@ SIMT_PREFIX_ENGINE = 0/1/2   // simt.h, 改值重编译即切换
   PR 的前置零块哨兵）
 - **验证**：rowmap_sim 增 ExpandUbSim 等价镜像，12108 全绿；smallm_sim 1720 回归；
   构建+打包 SUCCESS；真机 A/B：同 shape 三次构建（常量 0/1/2）各跑一轮 st 对照
+
+## 18. 表版主拷贝 rank×axis 编译期特化 — 已实施（2026-09-22）
+
+gather 式全特化的**简洁写法**：特化维度全部走模板参数，源码零乘法。
+
+- **CopyMain 加 `kRank/kAxis` 模板参数**（10 合法组合：rank1:1 + rank2:2 + rank3:3 + rank4:4），
+  运行时 rank/axis 形参删除；前 rank-1 维逐维 `if constexpr` **手动展开**（≤3 轮，不赌编译器
+  unroll 折叠）：轴维谓词编译期折叠（轴维 `srcRowTab[dimIdx]` 查表、其余维坐标直用），末维
+  `if constexpr (kAxis == kRank-1)` 折叠；**rank==1 简并免费获得**（分解三块全灭，直查表）
+- **分发用模板阶梯**：`LaunchAxis<kRank, kTry, T, IdxT>`（`axis == kTry` 命中 bound 两档，否则
+  编译期递归 kTry-1，门控保证必命中）+ rank 平铺四档；替代手写 28 个 call 站点
+- **构建实证教训**：`SimtUDivT<IdxT>` 是 non-deduced context（typename），阶梯调用必须
+  **显式写全模板实参** `<kRank, kTry, T, IdxT>`，只给前两个会挂 `couldn't infer IdxT`
+- **广播版不动**：axis 无关（零步长）无谓词可折叠，rank 保持运行时
+- **账**：源码净增 ~40 行（1 个函数体改造 + 1 个 6 行阶梯模板 + 4 行平铺）；实例
+  表版 10×2×2×12 = 480 + 广播 48 = 528（原 96，×5.5）——五个模板维度
+  (T/IdxT/kBound/kRank/kAxis) 对源码都是零成本，只乘实例
+- **决策依据**：收益 = 每元素 2~4 条 VF 一致比较（ALU ~15-20%），是否兑现取决于真机
+  计算/带宽受限结论（§17 三引擎 A/B 顺带回答）；若带宽受限本节整体回退
+- 验证：仿真数学不变（CopyMainAddr 镜像本就覆盖全 rank×axis），12108 + 1720 全绿；
+  构建 + 打包 SUCCESS

@@ -179,21 +179,21 @@
   <div class="arrow">↓</div>
 
   <div class="node">
-    <b>Init</b> <span class="ln">k:291</span>
+    <b>Init</b> <span class="ln">k:402</span>
     <ul class="steps">
-      <li>outBase = coreIdx × former 作主拷贝 <b>coreOffset</b> 直传 VF（y 基址不再烘焙偏移，全局编号直写）<span class="ln">k:299</span></li>
+      <li>outBase = coreIdx × former 作主拷贝 <b>coreOffset</b> 直传 VF（y 基址不再烘焙偏移，全局编号直写）<span class="ln">k:410</span></li>
       <li>workspace 三指针：prefix / coreSum / srcRowTab（大M：[prefix (M+1)×4B][coreSum 核数×4B][srcRowTab R×4B]；<span class="tag bcast">M==1</span>用户区归零，指针算出但不解引用）</li>
-      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:324</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:328</span>（outStrides/outMagic/outShift 三表分立，无符号域 UDivT）</li>
-      <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:332</span>；<span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:340</span>；<span class="tag bigM">大M</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:346</span></li>
+      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:440</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:448</span>（outStrides/outMagic/outShift 三表分立，无符号域 UDivT）</li>
+      <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:454</span>；<span class="tag smallM">小M</span>prefixInUb 时分配 UB：[buf: M+1 项][groupSums: W 项] <span class="ln">k:464</span>；<span class="tag bigM">大M</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:475</span></li>
     </ul>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>Process 三级路由</b> <span class="ln">k:352</span>
+    <b>Process 三级路由</b> <span class="ln">k:513</span>
     <div class="code">repeatAxisSize == 1 ? 广播退化直落主拷贝 : (prefixInUb != 0 ? 小M单 VF : 大M SIMD 相位 + 展开)</div>
-    <small>各相位线程数按工作量自适应（warp 对齐封顶 2048，消空转线程）：scan = AlignUp(M,32) <span class="ln">k:369</span>，
-    expand = AlignUp(min(2048,M),32) <span class="ln">k:381</span>，copy = AlignUp(min(coreOutNum,2048),32) 每核独立 <span class="ln">k:398</span>；
+    <small>各相位线程数按工作量自适应（warp 对齐封顶 2048，消空转线程）：scan = AlignUp(M,32) <span class="ln">k:530</span>，
+    expand = AlignUp(min(2048,M),32) <span class="ln">k:547</span>，copy = AlignUp(min(coreOutNum,2048),32) 每核独立 <span class="ln">k:561</span>；
     CopyMain 另按 threads≤512 选低 LAUNCH_BOUND 档实例化（每线程寄存器 ×4，MD §15）</small>
   </div>
 
@@ -205,7 +205,7 @@
         <ul class="steps">
           <li>prefix 恒 [0, R]、全部输出行源行恒 0 → <b>跳过前缀和与 srcRowTab 全部机制</b></li>
           <li><b>零 SyncAll</b>：源直读 x、输出按核分区，核间零依赖</li>
-          <li>直落主拷贝（统一启动入口, axisOne 直传 + bound 分档）<span class="ln">k:403</span></li>
+          <li>直落主拷贝（统一启动入口, axisOne 直传 + bound 分档）<span class="ln">k:564</span></li>
           <li>workspace 用户区归零（16MB 系统区照常；设备侧 GetUserWorkspace = sysPtr + RESERVED 恒非空，apt.cpp 双守卫通过，与老路径零用户区同构）</li>
         </ul>
         <div class="fine">性能：免 srcRowTab 4R 写 + 逐元素查表读 + 2~3 次同步，同源 D 元素驻缓存；补上旧模型缺口（M=1 时 avgRep=R，D·es &gt; 4R 判据下 SIMT 必输）——广播化后 extra=0 严格占优；st case 12（view=[1,5]）覆盖</div>
@@ -214,13 +214,13 @@
     <div>
       <div class="arrow">↓<span class="lbl"><span class="tag smallM">小M</span>prefixInUb=1</span></div>
       <div class="node">
-        <b>SmallMPrefixExpand</b> <span class="ln">k:90</span> —— 核内层级 warp-scans 单 VF（<b>3 次 asc_syncthreads，无跨核依赖</b>）
+        <b>SmallMPrefixExpand</b> <span class="ln">k:128</span> —— 核内层级 warp-scans 单 VF（<b>3 次 asc_syncthreads，无跨核依赖</b>）
         <ul class="steps">
-          <li>① 每线程 1 元素载入（threadNum=2048 恒 ≥ M）；空线程 local=0 <span class="ln">k:100</span></li>
+          <li>① 每线程 1 元素载入（threadNum=2048 恒 ≥ M）；空线程 local=0 <span class="ln">k:136</span></li>
           <li>② warp 内 5 轮 <code>asc_shfl_up</code> Hillis-Steele（lane≥d guard），<b>纯寄存器零 barrier</b></li>
           <li>③ 末 lane 写组总和 groupSums[w] → <b>sync #1</b></li>
           <li>④ 线程0 原位独占扫描 W≤64 项 → 组基 → <b>sync #2</b></li>
-          <li>⑤ buf[t+1] = 组基 + inc 直接落 prefix；buf[0]=0 线程0补，buf[M]=R 自然落笔 → <b>sync #3</b> <span class="ln">k:132</span></li>
+          <li>⑤ buf[t+1] = 组基 + inc 直接落 prefix；buf[0]=0 线程0补，buf[M]=R 自然落笔 → <b>sync #3</b> <span class="ln">k:170</span></li>
           <li>⑥ 行粒度发牌展开 srcRowTab（读 UB prefix，写 GM）</li>
         </ul>
         <div class="fine">prefix 每核冗余驻留 UB（(M+1+W)×4B ≤ ~8.5KB），扫描部分跨核零同步；同构回退（shfl→UB ping-pong）见文档 §12.4</div>
@@ -235,7 +235,7 @@
           <li><span class="sync">SyncAll</span>（仅扫描核数&gt;1，全员核到达）</li>
           <li><b>Phase B</b>：各核<b>冗余归约</b>前序核和（并行，替代旧阶段2的核0单线程串行点），读回自身切片加偏移原位写回 = 全局排他前缀；尾核补 prefix[M]=R</li>
           <li><span class="sync">SyncAll</span></li>
-          <li>阶段4 <code>FillSrcRowTab</code> <span class="ln">k:64</span>：行粒度发牌，区间 [prefix[i], prefix[i+1]) 刷成 i（不读 repeats，rep=0 自然跳过）</li>
+          <li>阶段4 <code>FillSrcRowTab</code> <span class="ln">k:81</span>：行粒度发牌，区间 [prefix[i], prefix[i+1]) 刷成 i（不读 repeats，rep=0 自然跳过）</li>
         </ul>
         <div class="fine">3 次 SyncAll + GM 三分区 workspace [prefix][coreSum][srcRowTab]；收益在读/写粒度（LSU 标量 → MTE 批量）与并行度，流量持平略增；语义模型仿真 10500 case 全绿，矩阵扫描机制级验证待真机（见 MD §13）</div>
       </div>
@@ -245,14 +245,14 @@
   <div class="arrow">↓<span class="sync" style="font-size:12px">SyncAll（两路径汇合：srcRowTab 需全员完成；小M 全 kernel 唯一跨核同步，大M 相位内另有）—— <span class="tag bcast">M==1</span>广播路径不经此处（零同步）</span></div>
 
   <div class="node">
-    <b>CopyMain / CopyMainBroadcast</b> —— 主拷贝（无状态逐元素映射，按 <code>kBound</code> 分档 LAUNCH_BOUND；通用版 axis 运行时恒有表 / M==1 无表广播特化）
+    <b>CopyMain / CopyMainBroadcast</b> <span class="ln">k:203 / k:255</span> —— 主拷贝（无状态逐元素映射，按 <code>kBound</code> 分档 LAUNCH_BOUND；表版 rank×axis 编译期特化 / M==1 无表广播特化）
     <ul class="steps">
-      <li><b>通用版</b>（axis 运行时）：魔数除法坐标分解 → repeat 轴查表（axisOne 三元短路）→ stride 点积；<b>coreOffset 烘焙进循环起点</b>（gather 模式）：全局编号直用于分解与写出，免每元素一次加法</li>
-      <li><b>M==1 广播特化版</b> <code>CopyMainBroadcast</code>：Init 将 <code>xStrides[axis]</code> 置零，轴维贡献 dimIdx×0 自动归零——无表无谓词的均匀 strided-gather；srcRowTab 不进签名（未物化表结构上不可达），axis/axisOne 形参皆免；rank==1 退化为纯填充 y[out]=x[0]</li>
-      <li>每元素三步：魔数除法坐标分解（<code>Simt::UintDiv</code> = umulhi+add+shift 替代硬件整除，借鉴 gather_elements）→ repeat 轴查 <code>srcRowTab[dimIdx]</code> 换源行（最后一维用余数免一次除法；<span class="tag bcast">M==1</span>时 axisOne 运行时参数取 1，三元短路保证 srcRowTab 不被读取）→ stride 点积（全程无符号域）</li>
-      <li><code>yGm[local] = xGm[addr]</code>——yGm 已烘焙核偏移，12 种 dtype 通用（BOOL 原始字节拷贝）</li>
-      <li><b>bound 分档</b> <span class="ln">k:236</span>：threads ≤ 512 选 512 档实例化（每线程寄存器 ×4），否则 2048 档；dim3 恒 ≤ 所选档（bound 为编译期上限，运行时可低于）</li>
-            <li><b>统一启动入口</b> <span class="ln">k:236</span>：广播(M==1)/通用(M>1) × bound(2) 四路实例选择——M==1 分流至无表广播特化（Init 零步长 xStrides[axis]，消 axisOne 三元与谓词化 load）；bound 档保留模板——LAUNCH_BOUND 是编译期寄存器分配，物理上不可运行时参数化；实例数 2×2 × IdxT(2) = 8/dtype</li>
+      <li><b>表版</b>（rank×axis 编译期特化）<span class="ln">k:203</span>：前 rank-1 维逐维 <code>if constexpr</code> 手动展开（≤3 轮），轴维谓词编译期折叠（轴维查表换源行，其余维坐标直用），末维 rem 即坐标免除法；rank==1 简并（分解全灭直查表）。<b>coreOffset 烘焙进循环起点</b>（gather 模式）：全局编号直用于分解与写出，免每元素一次加法</li>
+      <li><b>M==1 广播特化版</b> <code>CopyMainBroadcast</code> <span class="ln">k:255</span>：Init 将 <code>xStrides[axis]</code> 置零，轴维贡献 dimIdx×0 自动归零——无表无谓词的均匀 strided-gather；srcRowTab 不进签名（未物化表结构上不可达），axis/axisOne 形参皆免；rank==1 退化为纯填充 y[out]=x[0]</li>
+      <li>每元素三步：魔数除法坐标分解（<code>Simt::UintDiv</code> = umulhi+add+shift 替代硬件整除，借鉴 gather_elements）→ repeat 轴查 <code>srcRowTab[dimIdx]</code> 换源行（最后一维用余数免一次除法）→ stride 点积（全程无符号域）</li>
+      <li><code>yGm[out] = xGm[srcOffset]</code>——全局编号直写（y 基址不烘焙核偏移），12 种 dtype 通用（BOOL 原始字节拷贝）</li>
+      <li><b>bound 分档</b> <span class="ln">k:288</span>：threads ≤ 512 选 512 档实例化（每线程寄存器 ×4），否则 2048 档；dim3 恒 ≤ 所选档（bound 为编译期上限，运行时可低于）</li>
+      <li><b>统一启动入口</b> <span class="ln">k:312</span>：广播直发（bound 2 档）；表版 rank 平铺四档进入 <code>LaunchAxis</code> 阶梯 <span class="ln">k:279</span>（axis 编译期递归命中对应实例）。实例账：表版 10(rank×axis) × 2(bound) × 2(IdxT) × 12(dtype) = 480 + 广播 48 = <b>528</b>（原 96）——源码仍 1 个函数体 + 1 个阶梯模板，特化维度全靠模板参数</li>
     </ul>
   </div>
 </div>
