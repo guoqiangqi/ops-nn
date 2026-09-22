@@ -107,7 +107,7 @@ public:
     __aicore__ inline void ProcessVec()
     {
 
-        // FIX(丢update): update 在 UB 内计算(GM 标量读改写路径在 A5 实测 NO_OUTPUT 不可用)。
+        // update 在 UB 内计算(见 UpdateVecFull): GM 标量读改写路径在 A5 实测不可用。
         SyncAllVecMTE3(); // vec前同步
 
         // mul & cast & pad
@@ -135,7 +135,6 @@ private:
     {
         // 裸flag计数屏障(全平台原始形态): set+wait计数到齐放行, 950依赖tiling的
         // SetScheduleMode(1)保障launch核共驻(否则stream模式派发不全致计数不齐挂死)。
-        // 注: PipeBarrier强化(排空后计数)经E5撤销实验证实在当前数据流下非必要, 已移除。
         CrossCoreSetFlag<0, PIPE_MTE2>(VecSyncMTE2FlagId);
         CrossCoreWaitFlag(VecSyncMTE2FlagId);
     }
@@ -301,7 +300,7 @@ private:
 
         uint32_t epochCnt = tilingData.epochCnt;    // 处理当前singleA所需轮数
         int64_t realM = tilingData.mm1Tiling.baseM; // 当前singleA的行数
-        // mm1 part (循环扩展 wsNum 个 drain 迭代: 消费末尾门控flag, 回拷已移除;
+        // mm1 part (循环扩展 wsNum 个 drain 迭代: 消费末尾门控flag;
         // drain 迭代只做门控等待, 不做搬入/计算/搬出)
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm1BaseMCnt + tilingData.wsNum; baseMIdx++) {
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
@@ -398,7 +397,6 @@ private:
     __aicore__ inline void UpdateVecFull(uint32_t startRow, uint32_t rowCnt, LocalTensor<float>& softmaxUB)
     {
         // update: target_mask 为 false 的行, 在 target 列减 1.0(GM标量读改写在A5不可用,移入UB)
-        // 在 UB 内完成(S-pipe 标量), 避免 GM 上的读改写与 MTE2 搬入竞争
         for (uint32_t i = 0; i < rowCnt; i++) {
             uint64_t btIdx = startRow + i;
             bool targetMask;
@@ -436,7 +434,7 @@ private:
         auto softmaxHalfUB = queBindSoftmax.DeQue<TPosition::VECOUT, TPosition::GM, HalfType>();
         DataCopyExtParams copyParams{rowCnt, (uint32_t)(tilingData.V * OUT_BYTE_SIZE), 0, tilingData.copyOutDstStride,
                                      0};
-        // in-place直写终位(scratch中转与延迟回拷已按撤销实验移除)
+        // in-place 直写终位
         DataCopyPad(
             softmaxHalfGM[(uint64_t)startRow * tilingData.VOut512BAlignedSize],
             softmaxHalfUB, copyParams);

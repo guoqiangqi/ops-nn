@@ -213,7 +213,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     wsNum = ((aicNum * SIZE_2 - 1U - 1U) / mm1BaseNCnt + 1U) + 1U;
     wsNum = std::min(wsNum, std::max(mm1BaseMCnt, mm2BaseMCnt));
 
-    userWorkspaceSize = std::max(VOut32BAlignedSize, BT_16ALIGNED) * baseM * wsNum; // A1NZ区(NZ转换轮转组), scratch中转区已移除
+    userWorkspaceSize = std::max(VOut32BAlignedSize, BT_16ALIGNED) * baseM * wsNum; // A1NZ区(NZ转换轮转组): 存放左矩阵nd2nz结果, 多块轮转保证vec处理时cube不空闲
 
     // validation
     // bt
@@ -291,7 +291,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     // tiling设定
     context->SetBlockDim(aicNum);
     // kernel 使用全核flag计数屏障, 要求launch核共驻, 950须声明batch模式
-    // (stream满占用会扣核致计数不齐挂死; 详见 CLEANUP_LEDGER)。
+    // (stream满占用会扣核致计数不齐挂死)。
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
         // 910b 保持stream(历史验证通过; 当前统一版未在910b实测)
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
@@ -576,7 +576,7 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     // tiling设定
     context->SetBlockDim(aicNum);
     // kernel 使用全核flag计数屏障, 要求launch核共驻, 950须声明batch模式
-    // (stream满占用会扣核致计数不齐挂死; 详见 CLEANUP_LEDGER)。
+    // (stream满占用会扣核致计数不齐挂死)。
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
         // 910b 保持stream(历史验证通过; 当前统一版未在910b实测)
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
