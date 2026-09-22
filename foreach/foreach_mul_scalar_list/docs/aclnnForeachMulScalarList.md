@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -148,7 +148,7 @@ aclnnStatus aclnnForeachMulScalarList(
   <!-- end id7 -->
 
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：
+  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
     - 参数`x`、`out`支持包含的最大Tensor个数均为50。且`out`的TensorList长度需要与`x`的TensorList长度相等。
     - 参数`scalars`的ScalarList长度需要与`x`的TensorList长度相等。
     - 参数`scalars`的数据类型支持FLOAT32、DOUBLE、INT64，且与入参`x`的数据类型具有一定对应关系：

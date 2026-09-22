@@ -27,7 +27,7 @@ Atlas A2系列产品
 <!-- end id2 -->
 
 <!-- npu="950" id3 -->
-<term>Ascend 950PR&950DT系列产品</term>
+<term>Ascend 950PR系列产品&950DT系列产品</term>
 <!-- end id3 -->
 <!-- end id1 -->
 
@@ -45,7 +45,7 @@ Atlas A2系列产品
 - 在Atlas A2系列产品场景下，需满足shape准入条件：M<=64、K>=5120、N>=5120，且(K,N)不能为(5120,10240)或(10240,5120)。
 <!-- end -->
 <!-- npu="950" -->
-- 在<term>Ascend 950PR&950DT系列产品</term> 场景下，无shape准入限制。
+- 在<term>Ascend 950PR系列产品&950DT系列产品</term> 场景下，无shape准入限制。
 <!-- end -->
 - MatMul的transpose_x1/transpose_x2（或BatchMatMul的adj_x1/adj_x2）属性会传递到融合后的WeightQuantBatchMatmulV2的transpose_x/transpose_weight属性。
 - 支持可选的bias输入。

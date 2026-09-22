@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -238,7 +238,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
   - aclnnBatchMatMulWeightNz默认确定性实现。
 
 <!-- npu="950" id7 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
   - 当self和mat2的数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
 
 <!-- end id7 -->
@@ -477,7 +477,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
   ```
 
 <!-- npu="950" id9 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
   self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
   ```Cpp

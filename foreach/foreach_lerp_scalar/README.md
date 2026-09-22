@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -76,7 +76,7 @@
   </tbody></table>
 
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：`x1`的shape与入参`x2`、出参`y`的一致。
-- <term>Ascend 950PR&950DT系列产品</term>：`x1`的shape size与入参`x2`、出参`y`的shape size一致。支持包含的最大Tensor个数为50。
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：`x1`的shape size与入参`x2`、出参`y`的shape size一致。支持包含的最大Tensor个数为50。
 
 - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：x1、x2和y的数据类型不支持BFLOAT16。
 

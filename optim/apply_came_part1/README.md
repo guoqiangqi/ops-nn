@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term> | √ |
+|  <term>Ascend 950PR系列产品&950DT系列产品</term> | √ |
 |  <term>Atlas A3系列产品</term>| √ |
 |  <term>Atlas A2系列产品</term> | √ |
 |  <term>Atlas 200I/500 A2推理产品</term> | × |
@@ -97,7 +97,7 @@
 
 - `grad`必须为非空ND张量，所有维度的大小均必须大于0。
 - `eps`必须为仅含一个FLOAT类型元素的ND张量。
-- <term>Ascend 950PR&950DT系列产品</term>：
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：
   - `grad`的rank不小于2，最后两维为`[N, M]`，其余维度为批次维度。
   - `grad`所有维度大小的乘积不能超过INT64的最大值。
   - `eps`支持标量或shape为`[1]`的一维张量。

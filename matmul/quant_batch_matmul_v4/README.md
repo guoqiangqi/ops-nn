@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|<term>Ascend 950PR&950DT系列产品</term> |√|
+|<term>Ascend 950PR系列产品&950DT系列产品</term> |√|
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|x|
@@ -73,7 +73,7 @@
       out = x1Scale * x2Scale @ (x1 @ x2 - x1 @ x2Offset)
       $$
 
-  - <term>Ascend 950PR&950DT系列产品</term> ：
+  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
 
     - x1，x2为FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8，无x1Scale，x2Scale为INT64/UINT64，无x2Offset，可选参数bias的dtype为FLOAT32，out为FLOAT16/BFLOAT16/FLOAT32：
 
@@ -223,7 +223,7 @@
     | INT4/INT32                | INT4/INT32                | FLOAT32     | FLOAT32         | nullptr        | nullptr     | nullptr/INT32/FLOAT16/FLOAT32    | nullptr       | FLOAT16               |
     | INT4                | INT4                | FLOAT32     | FLOAT32         | FLOAT16        | nullptr     | nullptr    | nullptr       | BFLOAT16               |
 
-  - <term>Ascend 950PR&950DT系列产品</term> ：
+  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
 
     | x1                        | x2                        | x1_scale     | x2_scale     | x2_offset | y_scale | bias    | y                                    |
     | ------------------------- | ------------------------- | ----------- | ----------- | -------- | -------| ------- | -------------------------------------- |
@@ -248,7 +248,7 @@
   | ---------------- | --------------------------- | --------------------------------------------------- |
   | aclnn接口  | [test_aclnn_quant_matmul_v5](examples/test_aclnn_quant_matmul_v5_at2_at3.cpp) | 通过<br>[aclnnQuantMatmulV5](docs/aclnnQuantMatmulV5.md)<br>等方式调用QuantBatchMatmulV4算子。 |
 
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
 
   | 调用方式   | 样例代码           | 说明                                         |
   | ---------------- | --------------------------- | --------------------------------------------------- |

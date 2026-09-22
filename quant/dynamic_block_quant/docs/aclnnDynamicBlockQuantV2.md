@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -219,7 +219,7 @@ aclnnStatus aclnnDynamicBlockQuantV2(
     - 参数`yOut`的数据类型仅支持INT8。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：
+  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
     - 参数`x`、`yOut`、`scaleOut`的shape仅支持2维或3维。
     - 参数`roundModeOptional`的取值与参数`yOut`的数据类型存在对应关系：
       - 当输出`yOut`的数据类型是HIFLOAT8时，参数`roundModeOptional`支持设置为round。
@@ -483,7 +483,7 @@ aclnnStatus aclnnDynamicBlockQuantV2(
 <!-- end id9 -->
 
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR&950DT系列产品</term>：
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：
 
   ```Cpp
   #include <iostream>

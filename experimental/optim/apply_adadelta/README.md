@@ -29,7 +29,7 @@ $$
 
 | 产品 | 是否支持 |
 |------|:------:|
-| Ascend 950PR&950DT系列产品 | √ |
+| Ascend 950PR系列产品&950DT系列产品 | √ |
 | Atlas A3系列产品 | × |
 | Atlas A2系列产品 | × |
 | Atlas 200I/500 A2推理产品 | × |
@@ -72,7 +72,7 @@ $$
 
 ## 约束说明
 
-- 本算子仅支持Ascend 950PR&950DT系列产品。
+- 本算子仅支持Ascend 950PR系列产品&950DT系列产品。
 - `var`、`accum`、`accumUpdate`、`grad` 的 shape 必须**完全相同**，不支持广播。
 - `var`、`accum`、`accumUpdate`、`grad` 的 dtype 必须**完全一致**，`lr`、`rho`、`epsilon` 的 dtype 也需与之一致。
 - 不支持 0 维标量 Tensor 作为 var / accum / accumUpdate / grad。

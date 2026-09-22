@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Ascend 950PR系列产品&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>   |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -177,7 +177,7 @@
 - 无属性(attr)。
 - sqrt域:s = r_out⊙c_out/denom逐元素需 ≥ 0,denom ≠ 0;否则按IEEE语义产生inf/nan传播(与torch公式语义一致,非算子错误)。
 - 空tensor(N=0或M=0)不做守卫:不崩溃,但非空维输出不写入(未定义),行为对齐A2。
-- 支持关系:Atlas A2系列(ascend910b/ascend910_93)由canndev仓内置ascendc实现支持(ascendc_config.json compute_units=[ascend910b,ascend910_93],kernel binary构建配置binary_json_cfg.ini已收录;TBE旧式aic-ops-info.ini未收录,以动态编译形式提供);Ascend 950PR/950DT由本仓vendor包支持(arch35)。两实现互不影响,vendor包只许安装到Ascend 950环境——其proto/tiling注册无soc维度,误入A2环境会遮蔽canndev内置实现并因tiling数据结构不匹配导致算子不可用。
+- 支持关系:Atlas A2系列(ascend910b/ascend910_93)由canndev仓内置ascendc实现支持(ascendc_config.json compute_units=[ascend910b,ascend910_93],kernel binary构建配置binary_json_cfg.ini已收录;TBE旧式aic-ops-info.ini未收录,以动态编译形式提供);Ascend 950PR系列产品&950DT系列产品由本仓vendor包支持(arch35)。两实现互不影响,vendor包只许安装到Ascend 950环境——其proto/tiling注册无soc维度,误入A2环境会遮蔽canndev内置实现并因tiling数据结构不匹配导致算子不可用。
 
 ## 调用说明
 

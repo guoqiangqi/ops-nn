@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -40,7 +40,7 @@
     $$
 
   <!-- npu="950,A3,910b" id7 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term> ：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
     支持bias BFLOAT16/FLOAT32（此场景无offset）。
 
     $$
@@ -242,7 +242,7 @@ aclnnStatus aclnnQuantMatmulV3(
     - out支持FLOAT16、INT8、BFLOAT16、INT32
   <!-- end id9 -->
   <!-- npu="950" id10 -->
-  - <term>Ascend 950PR&950DT系列产品</term> ：
+  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
     - x1、x2支持INT8、INT4
     - scale数据类型支持UINT64、INT64、FLOAT32、BFLOAT16
     - bias支持INT32、BFLOAT16、FLOAT32
@@ -339,7 +339,7 @@ aclnnStatus aclnnQuantMatmulV3(
   - <term>Atlas训练系列产品</term> 、<term>Atlas推理系列产品</term>：aclnnQuantMatmulV3默认确定性实现。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
-  - <term>Ascend 950PR&950DT系列产品</term> ：aclnnQuantMatmulV3默认确定性实现。
+  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnQuantMatmulV3默认确定性实现。
 
   <!-- end id12 -->
 
@@ -361,7 +361,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
 <!-- end id14 -->
 <!-- npu="950" id15 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
   - A4W4全量化场景下，x2仅支持ND格式。
   - A8W8全量化场景下，x2支持ND、NZ格式。支持调用本接口前，通过[aclnnTransMatmulWeight](https://gitcode.com/cann/ops-math/blob/master/conversion/trans_data/docs/aclnnTransMatmulWeight.md)或[aclnnNpuFormatCast](https://gitcode.com/cann/ops-math/blob/master/conversion/npu_format_cast/docs/aclnnNpuFormatCast.md)将ND格式的x2转换为NZ格式，转换时必须使用0填充，避免引入脏数据。
   - A8W8全量化场景下，当原始ND格式x2的后两维中任一维度为1（即n=1或k=1）时，不支持转换为NZ格式，x2应使用ND格式。
@@ -394,7 +394,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
 <!-- end id17 -->
 <!-- npu="950" id18 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
 
   | x1 | x2 | scale | offset | bias | out |
   | ------- | ------- | ------ | ------ | ------- | ------- |
@@ -409,7 +409,7 @@ aclnnStatus aclnnQuantMatmulV3(
 ## 调用示例
 
 <!-- npu="950,A3,910b" id19 -->
-- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
 <!-- end id19 -->
 
 通用场景示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。

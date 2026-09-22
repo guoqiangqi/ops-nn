@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|<term>Ascend 950PR&950DT系列产品</term> |√|
+|<term>Ascend 950PR系列产品&950DT系列产品</term> |√|
 |Atlas A3系列产品|√|
 |Atlas A2系列产品|√|
 |Atlas 200I/500 A2推理产品|x|
@@ -18,7 +18,7 @@
 - 算子功能：完成量化的矩阵乘计算，最小支持输入维度为2维，最大支持输入维度为6维。
 - 计算公式：
 
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term> ：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
     - 无pertoken无bias：
 
       $$

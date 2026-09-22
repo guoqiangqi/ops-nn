@@ -10,7 +10,7 @@
 
 | 产品 | 是否支持 | 本实验算子（experimental）覆盖 |
 | :----------------------------------------- | :------:| :---------------------------- |
-| <term>Ascend 950PR&950DT系列产品</term> | √ | 由主线 `optim/apply_ftrl`（arch35）提供，**不在本实验范围** |
+| <term>Ascend 950PR系列产品&950DT系列产品</term> | √ | 由主线 `optim/apply_ftrl`（arch35）提供，**不在本实验范围** |
 | <term>Atlas A3系列产品</term> | √ | **本实验新增**（ascend910b / DAV_2201 原生 kernel） |
 | <term>Atlas A2系列产品</term>  | √ | **本实验新增**（ascend910b / DAV_2201 原生 kernel） |
 | <term>Atlas 200I/500 A2推理产品</term> | × | — |

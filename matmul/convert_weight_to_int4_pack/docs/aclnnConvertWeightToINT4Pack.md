@@ -5,7 +5,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -31,7 +31,7 @@
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：将INT32类型的weight输入数据打包为紧密排布的INT4数据。
 <!-- end id7 -->
 <!-- npu="950" id8 -->
-- <term>Ascend 950PR&950DT系列产品</term>  ：将INT32类型的weight打包为紧密排布的INT4类型，将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1类型。
+- <term>Ascend 950PR系列产品&950DT系列产品</term>  ：将INT32类型的weight打包为紧密排布的INT4类型，将FLOAT类型的weight打包为紧密排布的FLOAT4_E2M1类型。
 
 <!-- end id8 -->
 
@@ -220,7 +220,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 - 确定性说明：
 
   <!-- npu="950,A3,910b" id9 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term> ：aclnnConvertWeightToINT4Pack默认确定性实现。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnConvertWeightToINT4Pack默认确定性实现。
 
   <!-- end id9 -->
 
@@ -288,7 +288,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
     <!-- end id10 -->
     <!-- npu="950" id11 -->
-    - <term>Ascend 950PR&950DT系列产品</term> ：
+    - <term>Ascend 950PR系列产品&950DT系列产品</term> ：
       <table style="undefined;table-layout: fixed; width: 1532px"><colgroup>
       <col style="width: 200px">
       <col style="width: 121px">
@@ -698,7 +698,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 <!-- end id12 -->
 <!-- npu="950" id13 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
 
   示例代码如下（INT32 输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
   Ascend 950 上 FRACTAL_NZ 场景需调用 aclnnWeightQuantBatchMatmulNz 接口，这里以 aclnnWeightQuantBatchMatmulNz 为例。
@@ -985,7 +985,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 <!-- end id13 -->
 <!-- npu="950" id14 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：
   示例代码如下（FLOAT 输入），仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
   Ascend 950 上 FRACTAL_NZ 场景需调用 aclnnWeightQuantBatchMatmulNz 接口，这里以 aclnnWeightQuantBatchMatmulNz 为例。
 

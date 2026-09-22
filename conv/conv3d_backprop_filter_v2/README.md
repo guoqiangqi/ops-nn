@@ -4,7 +4,7 @@
 
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR&950DT系列产品</term>                   |    √     |
+| <term>Ascend 950PR系列产品&950DT系列产品</term>                   |    √     |
 | <term>Atlas A3系列产品</term> |    √     |
 | <term>Atlas A2系列产品</term> |    √     |
 | <term>Atlas 200I/500 A2推理产品</term>                 |    ×     |
@@ -44,15 +44,15 @@
         - [out_channels, filter_depth, filter_height, filter_width, in_channels]
 * strides
     - N和C的维度必须为1。
-    - Ascend 950PR&950DT系列产品：D、H和W维度的取值必须范围在 [1,2147483646] 之间。
+    - Ascend 950PR系列产品&950DT系列产品：D、H和W维度的取值必须范围在 [1,2147483646] 之间。
     - Atlas A2系列产品、Atlas A3系列产品：H和W的维度的取值范围必须在 [1,63] 之间，D维度的取值范围必须在 [1,255] 之间。
 * pads
     - 填充顺序为：[front, back, top, bottom, left, right]。
-    - Ascend 950PR&950DT系列产品：H、W和D维度的取值范围必须在 [1,2147483646] 之间。
+    - Ascend 950PR系列产品&950DT系列产品：H、W和D维度的取值范围必须在 [1,2147483646] 之间。
     - Atlas A2系列产品、Atlas A3系列产品：H、W和D维度的取值范围必须在 [0,255] 之间。
 * dilations
     - N与C的维度必须为1。
-    - Ascend 950PR&950DT系列产品：H、W和D维度的取值范围必须在 [1,2147483646] 之间。
+    - Ascend 950PR系列产品&950DT系列产品：H、W和D维度的取值范围必须在 [1,2147483646] 之间。
     - Atlas A2系列产品、Atlas A3系列产品：H、W和D维度的取值范围必须在 [1,255] 之间。
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support)获取技术支持。
 

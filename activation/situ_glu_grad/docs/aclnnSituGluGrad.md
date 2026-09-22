@@ -6,7 +6,7 @@
 
 <!-- npu="950" id1 -->
 
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
 
 <!-- end id1 -->
 

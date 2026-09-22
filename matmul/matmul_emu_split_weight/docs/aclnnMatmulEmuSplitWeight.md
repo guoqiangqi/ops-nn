@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -262,7 +262,7 @@ aclnnStatus aclnnMatmulEmuSplitWeight(
 ## 约束说明
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR&950DT系列产品</term> ：aclnnMatmulEmuSplitWeight默认确定性实现。
+  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnMatmulEmuSplitWeight默认确定性实现。
 
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->

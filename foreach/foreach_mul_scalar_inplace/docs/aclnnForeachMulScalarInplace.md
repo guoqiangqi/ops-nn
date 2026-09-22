@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：不支持
@@ -125,7 +125,7 @@ aclnnStatus aclnnForeachMulScalarInplace(
   </table>
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：
+  - <term>Ascend 950PR系列产品&950DT系列产品</term>：
     - 参数`xRef`支持包含的最大Tensor个数为256。
     - 参数`scalar`的数据类型与入参`xRef`的数据类型具有一定对应关系：
       - 当`xRef`的数据类型为FLOAT32、INT32时，数据类型与`xRef`的数据类型保持一致。

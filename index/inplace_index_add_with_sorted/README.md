@@ -4,7 +4,7 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR&950DT系列产品</term>                          |    √   |
+| <term>Ascend 950PR系列产品&950DT系列产品</term>                          |    √   |
 | <term>Atlas A3系列产品</term>     |    √     |
 | <term>Atlas A2系列产品</term>     |    √     |
 | <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
@@ -86,7 +86,7 @@
   </tbody></table>
 
 - Kirin X90/Kirin 9030处理器系列产品：var和value的数据类型不支持BFLOAT16。
-- Ascend 950PR&950DT系列产品：var和value的数据类型仅支持FLOAT16和BFLOAT16，alpha的数据类型仅支持FLOAT。
+- Ascend 950PR系列产品&950DT系列产品：var和value的数据类型仅支持FLOAT16和BFLOAT16，alpha的数据类型仅支持FLOAT。
 
 ## 约束说明
 

@@ -3,7 +3,7 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term> ：支持
+- <term>Ascend 950PR系列产品&950DT系列产品</term> ：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
 - <term>Atlas A3系列产品</term>：支持
@@ -331,7 +331,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas推理系列产品</term>：aclnnMultiScaleDeformableAttnFunction默认确定性实现。
   <!-- end id8 -->
   <!-- npu="950" id9 -->
-  - <term>Ascend 950PR&950DT系列产品</term> ：aclnnMultiScaleDeformableAttnFunction默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Ascend 950PR系列产品&950DT系列产品</term> ：aclnnMultiScaleDeformableAttnFunction默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
   <!-- end id9 -->
 
@@ -344,7 +344,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
   - 采样点的数量num_points = [4, 8]
 <!-- end id10 -->
 <!-- npu="950,A3,910b" id11 -->
-- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term> ：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR系列产品&950DT系列产品</term> ：
   - 通道数channels%8 = 0，且channels <= 256
   - 查询的数量32 <= num_queries < 500000
   - 特征图的数量num_levels <= 16
