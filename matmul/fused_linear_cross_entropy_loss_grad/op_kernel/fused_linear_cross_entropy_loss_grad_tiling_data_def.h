@@ -93,7 +93,6 @@ struct FusedLinearCrossEntropyLossGradHighPerfTilingData {
     uint64_t VOut512BAlignedSize;
     uint64_t VOut32BAlignedSize;
     uint64_t targetMaskSize;
-    uint64_t userWorkspaceSize;
     uint64_t taskCntTotal;
     uint32_t aicNum;
     uint32_t aivNum;

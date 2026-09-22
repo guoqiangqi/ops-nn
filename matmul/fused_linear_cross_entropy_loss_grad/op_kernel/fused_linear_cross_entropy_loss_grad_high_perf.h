@@ -59,8 +59,6 @@ public:
                             : tilingData.BT_16ALIGNED * tilingData.mm1Tiling.baseM;
         // in-place 直写终位: bf16 CopyOut 与 f32 CopyIn 同地址直写(撤销实验E9实证可行,
         // scratch 中转+延迟回拷方案已移除, 详见 CLEANUP_LEDGER 与 commit a99f5d582)
-        userWorkspaceBase = (__gm__ HalfType*)GetUserWorkspace(workspace);
-
         for (uint32_t i = 0; i < tilingData.wsNum; i++) {
             A1NZGMs[i].SetGlobalBuffer((__gm__ HalfType*)GetUserWorkspace(workspace) + i * nzGMSize, nzGMSize);
             hasA1NZGMTask[i] = false;
@@ -110,7 +108,6 @@ public:
 
     __aicore__ inline void ProcessVec()
     {
-        InitSyncVec();
 
         // FIX(丢update): 原 GM 标量读改写路径(S-pipe)在 GM 上做 f32 读改写,
         // 与其他核的 f32 CopyIn(MTE2) 在同 line 上竞争, 读触发的 L2 异步 fill
@@ -121,7 +118,6 @@ public:
         // mul & cast & pad
         ProcessVecFull();
 
-        CloseSyncVec();
         pipe.Destroy();
     }
 
@@ -136,27 +132,6 @@ public:
     }
 
 private:
-    __aicore__ inline void InitSyncVec()
-    {
-        evtIDMTE3ToS = GetTPipePtr()->AllocEventID<HardEvent::MTE3_S>();
-        evtIDSToMTE3 = GetTPipePtr()->AllocEventID<HardEvent::S_MTE3>();
-        evtIDVToMTE3 = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
-        evtIDSToV = GetTPipePtr()->AllocEventID<HardEvent::S_V>();
-        evtIDMTE2ToS = GetTPipePtr()->AllocEventID<HardEvent::MTE2_S>();
-        evtIDMTE3ToMTE2 = GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>();
-        pipe.InitBuffer(copyBackBuf, tilingData.VOut512BAlignedSize * OUT_BYTE_SIZE + SIZE_32);
-    }
-
-    __aicore__ inline void CloseSyncVec()
-    {
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_S>(evtIDMTE3ToS);
-        GetTPipePtr()->ReleaseEventID<HardEvent::S_MTE3>(evtIDSToMTE3);
-        GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(evtIDVToMTE3);
-        GetTPipePtr()->ReleaseEventID<HardEvent::S_V>(evtIDSToV);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_S>(evtIDMTE2ToS);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_MTE2>(evtIDMTE3ToMTE2);
-    }
-
     __aicore__ inline void InitSyncCube() { evtIDFixToMTE2 = GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>(); }
 
     __aicore__ inline void CloseSyncCube() { GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(evtIDFixToMTE2); }
@@ -370,8 +345,7 @@ private:
                         CopyInVecFull(startRow, rowCnt);
                         ComputeVecFull(startRow, rowCnt);
                         SyncAllVecMTE2(); // vec核心每个epoch同步，在确保都完成当轮GM读入后再写出，以防非法踩踏
-                        CopyOutVecFull(startRow, singleARowOffset, rowCnt, realM, numNzGM,
-                                       (uint8_t)(baseMIdx % (tilingData.wsNum + 1)));
+                        CopyOutVecFull(startRow, singleARowOffset, rowCnt, realM, numNzGM);
                     } else {
                         SyncAllVecMTE2(); // 配合其他轮次
                     }
@@ -379,8 +353,7 @@ private:
                     CopyInVecFull(startRow, rowCnt);
                     ComputeVecFull(startRow, rowCnt);
                     SyncAllVecMTE2(); // vec核心每个epoch同步，在确保都完成当轮GM读入后再写出，以防非法踩踏
-                    CopyOutVecFull(startRow, singleARowOffset, rowCnt, realM, numNzGM,
-                                   (uint8_t)(baseMIdx % (tilingData.wsNum + 1)));
+                    CopyOutVecFull(startRow, singleARowOffset, rowCnt, realM, numNzGM);
                 }
             }
             SuperviseMM1(baseMIdx, numNzGM);
@@ -470,7 +443,7 @@ private:
     }
 
     __aicore__ inline void CopyOutVecFull(uint32_t startRow, uint32_t singleARowOffset, uint16_t rowCnt, uint32_t realM,
-                                          uint8_t numNzGM, uint8_t scratchSlot)
+                                          uint8_t numNzGM)
     {
         auto softmaxHalfUB = queBindSoftmax.DeQue<TPosition::VECOUT, TPosition::GM, HalfType>();
         DataCopyExtParams copyParams{rowCnt, (uint32_t)(tilingData.V * OUT_BYTE_SIZE), 0, tilingData.copyOutDstStride,
@@ -535,21 +508,12 @@ public:
     TPipe pipe;
     TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_NUM> queBindSoftmax;
     TBuf<TPosition::VECCALC> updateBuf;
-    TBuf<TPosition::VECCALC> copyBackBuf; // 回拷专用UB(单行)
-    TEventID evtIDMTE3ToS;           // S等搬出
-    TEventID evtIDSToMTE3;           // 搬出等S
-    TEventID evtIDVToMTE3;           // 搬出等计算
-    TEventID evtIDSToV;              // UB标量写(S)同步到计算(V)
-    TEventID evtIDMTE2ToS;           // 回拷: S等待MTE2读完成
-    TEventID evtIDMTE3ToMTE2;        // 回拷: MTE2等待MTE3写完成(跨行UB复用)
     TEventID evtIDFixToMTE2;         // 搬入等搬出
     GlobalTensor<HalfType> inputGM;  // [BT, H]
     GlobalTensor<HalfType> weightGM; // [V, H]
     GlobalTensor<float> softmaxGM;   // [BT, V]
     GlobalTensor<float> softmaxForUpdateGM;
     GlobalTensor<HalfType> softmaxHalfGM;       // [BT, V]
-    GlobalTensor<HalfType> softmaxHalfScratchGM; // [wsNum, baseM, VOut512BAlignedSize] 中转scratch
-    __gm__ HalfType* userWorkspaceBase = nullptr; // userWS 基址(清零用)
     GlobalTensor<HalfType> A1NZGMs[MAX_WS_NUM]; // [baseM, max(VOut32BAlignedSize, BT)]
     GlobalTensor<TargetMaskType> targetMaskForUpdateGM;
     GlobalTensor<MaskedTargetType> maskedTarget1dForUpdateGM;

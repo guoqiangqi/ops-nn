@@ -218,8 +218,7 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     wsNum = ((aicNum * SIZE_2 - 1U - 1U) / mm1BaseNCnt + 1U) + 1U;
     wsNum = std::min(wsNum, std::max(mm1BaseMCnt, mm2BaseMCnt));
 
-    userWorkspaceSize = std::max(VOut32BAlignedSize, BT_16ALIGNED) * baseM * wsNum +
-                 (wsNum + 1) * baseM * VOut512BAlignedSize; // softmaxHalf中转scratch(wsNum+1个block槽位,错开同迭代读写复用)
+    userWorkspaceSize = std::max(VOut32BAlignedSize, BT_16ALIGNED) * baseM * wsNum; // A1NZ区(NZ转换轮转组), scratch中转区已移除
 
     // validation
     // bt
@@ -292,7 +291,6 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     tiling.set_mm2BaseLastVec(mm2BaseLastVec);
     tiling.set_mm2BaseLastVecId(mm2BaseLastVecId);
     tiling.set_mm2LastBaseK(mm2LastBaseK);
-    tiling.set_userWorkspaceSize(userWorkspaceSize);
     tiling.set_wsNum(wsNum);
 
     // tiling设定
