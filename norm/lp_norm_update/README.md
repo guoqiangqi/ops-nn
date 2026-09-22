@@ -42,6 +42,8 @@
 - `epsilon` 有效取值 $\geq 0$；FP16 下 `epsilon` $\leq 10^{-7}$ 时自适应夹紧至 $10^{-7}$ 防止下溢。
 - 空 Tensor 支持：输入 `x` 为空 Tensor 时，输出 `y` 同样为空 Tensor（kernel 直接返回，自动处理）。
 - `x` 的输入值理论上非负（LpNormReduce 输出 $\geq 0$）；对负值输入会在 Sqrt/Power 前夹紧至 0 兜底，避免产生 NaN。
+- `x` 支持 0-8 维（rank ∈ [0, 8]）；维度数超过 8 时返回错误。
+- `y` 的 shape 与 `x` 完全一致（elementwise 操作，开根不改变 shape）。
 - 支持非连续 Tensor 输入（Host 侧自动处理）。
 
 ## 调用说明

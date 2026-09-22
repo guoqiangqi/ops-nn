@@ -124,7 +124,7 @@ static bool IsNegInf(float p) { return p == static_cast<float>(P_NEG_INF); }
  *   p ∈ {1, ±inf} → 恒等路径（TilingKey=0）
  *   p == 2        → Sqrt 快速路径（TilingKey=1）
  *   其他有限非零 p（含负值）→ Power 路径（TilingKey=2）
- *   p == 0        → 校验阶段拒绝，此处兜底返回 Identity
+ *   p == 0        → 恒等路径（TilingKey=0）
  */
 static int32_t CalcTilingKey(float p, float* invP)
 {
@@ -214,7 +214,7 @@ static int64_t FloorAlign(int64_t a, int64_t b) { return (a / b) * b; }
 void test_tiling_key_p0()
 {
     TEST_BEGIN("tiling_key_p0_identity");
-    // p=0 实际校验阶段拒绝，CalcTilingKey 兜底返回 Identity
+    // p=0 走恒等路径，CalcTilingKey 返回 Identity
     float invP = -1.0f;
     int32_t tk = CalcTilingKey(static_cast<float>(0), &invP);
     ASSERT_EQ(tk, TILING_KEY_IDENTITY);

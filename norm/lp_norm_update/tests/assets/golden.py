@@ -19,7 +19,7 @@ def lp_norm_update_golden(x, p, epsilon):
 
     Args:
         x: input tensor (numpy array or torch tensor), theoretically non-negative
-        p: norm order (int), p != 0 or ±inf (INT_MAX/INT_MIN)
+        p: norm order (int); p=0/1/±inf → identity, p=2 → sqrt, other → power
         epsilon: numerical stability constant (float >= 0)
 
     Returns:
@@ -48,7 +48,7 @@ def lp_norm_update_golden(x, p, epsilon):
     P_POS_INF = 2147483647
     P_NEG_INF = -2147483648
 
-    if p == P_POS_INF or p == P_NEG_INF or p == 1:
+    if p == P_POS_INF or p == P_NEG_INF or p == 1 or p == 0:
         # Identity path: y = max(x, eps_eff)
         y_fp32 = torch.max(x_fp32, torch.tensor(eps_eff, dtype=torch.float32))
     elif p == 2:

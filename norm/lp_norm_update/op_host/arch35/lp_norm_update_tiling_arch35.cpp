@@ -30,10 +30,12 @@
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "adv_api/math/power_tiling.h"
+#include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/lp_norm_update_tiling_data.h"
 #include "../../op_kernel/arch35/lp_norm_update_tiling_key.h"
 
 #include <cmath>
+#include <limits>
 
 namespace optiling {
 
@@ -67,10 +69,12 @@ static constexpr float P_ONE = 1.0f;     // p=1 → 恒等路径
 static constexpr float P_TWO = 2.0f;     // p=2 → Sqrt 快速路径
 static constexpr float INV_P_TWO = 0.5f; // 1/p when p=2
 
-// 判断 p（int→float 后）是否为 ±inf（经 INT_MAX/INT_MIN 映射）
-static bool IsPosInf(float p) { return p == static_cast<float>(P_POS_INF); }
+// 判断 p 是否为 ±inf。int→float 转换会丢失精度（|p|>2^24 时相邻 int 映射到同一 float），
+// 故在 int 级把精确哨兵值（INT_MAX/INT_MIN）映射为真正的 ±inf 后，用 std::isinf 判定，
+// 避免 P_POS_INF-1 等邻近值被误判为 inf。
+static bool IsPosInf(float p) { return std::isinf(p) && p > 0.0f; }
 
-static bool IsNegInf(float p) { return p == static_cast<float>(P_NEG_INF); }
+static bool IsNegInf(float p) { return std::isinf(p) && p < 0.0f; }
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -113,10 +117,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto outY = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outY);
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
-    OP_CHECK_IF(inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
-                OP_LOGE(context, "LpNormUpdate: input and output shape size mismatch: x=%ld, y=%ld",
-                        inputShapeX.GetShapeSize(), outShapeY.GetShapeSize()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShapeX.GetShapeSize() != outShapeY.GetShapeSize(),
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            context->GetNodeName(), "x and y",
+            (std::to_string(inputShapeX.GetShapeSize()) + " and " + std::to_string(outShapeY.GetShapeSize())).c_str(),
+            "The shape sizes of x and y should be the same"),
+        return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -129,7 +136,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     auto xFormat = inputDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(xFormat != ge::FORMAT_ND,
-                OP_LOGE(context->GetNodeName(), "x format must be ND, got %d", static_cast<int32_t>(xFormat)),
+                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x",
+                                           ge::TypeUtils::FormatToSerialString(xFormat).c_str(), "ND"),
                 return ge::GRAPH_FAILED);
 
     // 获取属性 p 和 epsilon
@@ -137,18 +145,25 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto pPtr = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, pPtr);
-    *p = static_cast<float>(*pPtr);
+    int64_t pRaw = *pPtr;
+    if (pRaw == static_cast<int64_t>(P_POS_INF)) {
+        *p = std::numeric_limits<float>::infinity();
+    } else if (pRaw == static_cast<int64_t>(P_NEG_INF)) {
+        *p = -std::numeric_limits<float>::infinity();
+    } else {
+        *p = static_cast<float>(pRaw);
+    }
     auto epsilonPtr = attrs->GetAttrPointer<float>(1);
     *epsilon = (epsilonPtr == nullptr) ? 1.0e-12f : *epsilonPtr;
 
-    // 校验 p 非零或 ±inf（p=0 走恒等路径；有限非零 p 含负值走 Power 路径，与 PyTorch 对齐）
-    OP_CHECK_IF(*p == 0.0f && !IsPosInf(*p) && !IsNegInf(*p),
-                OP_LOGE(context, "LpNormUpdate: p must be != 0 or ±inf(INT_MAX/INT_MIN), got p=%f", *p),
-                return ge::GRAPH_FAILED);
+    // p=0/1/±inf 走恒等路径，p=2 走 Sqrt，其他有限非零 p 走 Power，均合法无需拦截
     // 校验 epsilon 非 NaN 且非负（NaN 与任何数值比较均为 false，须显式拦截）
-    OP_CHECK_IF(std::isnan(*epsilon), OP_LOGE(context, "LpNormUpdate: epsilon must not be NaN"),
+    OP_CHECK_IF(std::isnan(*epsilon),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", "NaN", "must not be NaN"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(*epsilon < 0.0f, OP_LOGE(context, "LpNormUpdate: epsilon must be >= 0, got epsilon=%f", *epsilon),
+    OP_CHECK_IF(*epsilon < 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
+                                                      std::to_string(*epsilon).c_str(), "must be >= 0"),
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -181,7 +196,7 @@ static int32_t CalcTilingKey(float p, float* invP)
         return TILING_KEY_SQRT;
     }
     if (p == P_ZERO) {
-        // p == 0 → 校验阶段已拒绝，此处兜底防除零
+        // p == 0 → 恒等路径（y = max(x, eps_eff)），无除法
         *invP = P_ZERO;
         return TILING_KEY_IDENTITY;
     }
