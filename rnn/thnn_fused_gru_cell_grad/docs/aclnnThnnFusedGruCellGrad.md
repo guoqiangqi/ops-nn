@@ -108,7 +108,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
       <td>storage（const aclTensor*）</td>
       <td>输入</td>
       <td>前向 _thnn_fused_gru_cell 保存的 storage，行内按 [r, z, n, hx, hn] 五个 H 宽平面顺序存放，对应计算公式中 r、z、n、hx、hn。</td>
-      <td><li>支持空Tensor。</li><li>数据类型与gradHy保持一致。</li><li>shape须满足 (B, 5H) 约束，即第二维为 5 的倍数。</li><li>支持非连续Tensor（框架自动归一为连续后计算）。</li></td>
+      <td><li>支持空Tensor。</li><li>数据类型与gradHy保持一致。</li><li>shape须满足 (B, 5H) 约束，即第二维为 gradHy 第二维（H）的 5 倍，B 维与 gradHy 一致。</li><li>支持非连续Tensor（框架自动归一为连续后计算）。</li></td>
       <td>数据类型与gradHy保持一致。</td>
       <td>ND</td>
       <td>2，(B, 5H)</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
       <td>数据类型与gradHy保持一致。</td>
       <td>ND</td>
       <td>2，(B, 3H)</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>gradHiddenGatesOut（const aclTensor*）</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
       <td>数据类型与gradHy保持一致。</td>
       <td>ND</td>
       <td>2，(B, 3H)</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>gradHxOut（const aclTensor*）</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
       <td>数据类型与gradHy保持一致。</td>
       <td>ND</td>
       <td>2，(B, H)</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>gradInputBiasOut（const aclTensor*）</td>
@@ -162,7 +162,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
       <td>数据类型与gradHy保持一致。</td>
       <td>ND</td>
       <td>1，(3H,) 或 (0,)</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>gradHiddenBiasOut（const aclTensor*）</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
       <td>数据类型与gradHy保持一致。</td>
       <td>ND</td>
       <td>1，(3H,) 或 (0,)</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -218,7 +218,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
     <tr>
       <td> ACLNN_ERR_PARAM_NULLPTR </td>
       <td> 161001 </td>
-      <td>gradHy、storage、gradInputGatesOut、gradHiddenGatesOut、gradHxOut、executor存在空指针；或 hasBias=true 时 gradInputBiasOut、gradHiddenBiasOut 存在空指针。</td>
+      <td>gradHy、storage、gradInputGatesOut、gradHiddenGatesOut、gradHxOut、workspaceSize、executor存在空指针；或 hasBias=true 时 gradInputBiasOut、gradHiddenBiasOut 存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="4"> ACLNN_ERR_PARAM_INVALID </td>
@@ -233,6 +233,11 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
     </tr>
     <tr>
       <td>storage的shape不满足 (B, 5H) 约束（B维与gradHy不一致或第二维不为5*H）。</td>
+    </tr>
+    <tr>
+      <td> ACLNN_ERR_INNER </td>
+      <td> 561000 </td>
+      <td>当前芯片非 ascend950 系列（IsRegbase 门控拒绝：本算子仅支持 ascend950）。</td>
     </tr>
     </tbody></table>
 
@@ -270,7 +275,7 @@ aclnnStatus aclnnThnnFusedGruCellGrad(
 
 - 维度约束：gradHy与storage须为2维，且storage的shape须满足 (B, 5H)，即storage第二维为gradHy第二维（H）的5倍，B维与gradHy一致。
 
-- 非连续Tensor：支持非连续Tensor输入——OpDef声明AutoContiguous()，框架自动将非连续输入拷成连续buffer后交给kernel计算。输出不支持非连续Tensor，须为ND连续张量。
+- 非连续Tensor：输入与输出均支持非连续Tensor——输入经Contiguous归一为连续buffer后交给kernel计算；输出经ViewCopy按用户提供的视图散射写回（空输出为no-op跳过）。
 
 - 空Tensor：支持空Tensor输入。B=0（空batch）或H=0（空hidden）为合法退化——门梯度与gradHx输出为空；hasBias=true且B=0时两路bias输出为全零 (3H,)；hasBias=false时两路bias输出为空张量 (0,)（该形态下两槽亦可传空指针或任意张量，原样返回不读不写）。
 

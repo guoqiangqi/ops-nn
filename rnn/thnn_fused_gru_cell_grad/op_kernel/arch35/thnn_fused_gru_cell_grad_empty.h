@@ -18,7 +18,7 @@
 
 // ===========================================================================
 // class ThnnFusedGruCellGradEmptyKernel<D_T> —— empty 模板 kernel 类
-//   入口分发见 thnn_fused_gru_cell_grad_apt.cpp（tilingKey=2 路径）
+//   入口分发见 thnn_fused_gru_cell_grad.cpp（tilingKey=2 路径）
 // ===========================================================================
 template <typename D_T>
 class ThnnFusedGruCellGradEmptyKernel {
