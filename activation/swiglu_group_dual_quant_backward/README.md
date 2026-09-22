@@ -99,7 +99,7 @@ $$
 
 |调用方式|调用样例|说明|
 |:---|:---|:---|
-|aclnn 调用|[test_aclnn_swiglu_group_dual_quant_backward](./examples/test_aclnn_swiglu_group_dual_quant_backward.cpp)|通过 [aclnnSwigluGroupDualQuantBackward](./docs/aclnnSwigluGroupDualQuantBackward.md) 接口调用算子。|
+|aclnn 调用|[test_aclnn_swiglu_group_dual_quant_backward](./examples/arch35/test_aclnn_swiglu_group_dual_quant_backward.cpp)|通过 [aclnnSwigluGroupDualQuantBackward](./docs/aclnnSwigluGroupDualQuantBackward.md) 接口调用算子。|
 |图模式调用|—|通过[算子 IR](./op_graph/swiglu_group_dual_quant_backward_proto.h)定义算子图节点。|
 |PyTorch API|—|通过 [swiglu_group_dual_quant_backward](./docs/torchapi_swiglu_group_dual_quant_backward.md) 接口调用算子。|
 
