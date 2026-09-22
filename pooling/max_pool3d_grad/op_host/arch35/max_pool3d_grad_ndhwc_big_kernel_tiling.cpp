@@ -235,8 +235,8 @@ bool MaxPool3DGradNDHWCBigKernelTiling::IsCapable()
         return false;
     }
 
-    // P0-44: non-overlap 形状已放开 —— 大 kernel 数学(PStart/PEnd/逐窗 DMA/四级 Scatter)
-    // 对 k<=s 天然成立; 裁掉会把原 no-overlap 形状挤到小 kernel 超预算分支 → 前向越界。
+    // non-overlap(k<=s) 形状同样受理: PStart/PEnd 重算区间与逐窗 DMA 对其天然成立,
+    // 无需额外门控。
 
     // 预置切分基态(TryPlaneSplit 是纯函数, 读的字段先设好; 须与 DoOpTiling 预置严格一致)
     auto& split = ndhwcBase->GetSplitData();
