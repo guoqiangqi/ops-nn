@@ -57,16 +57,8 @@ public:
         auto nzGMSize = tilingData.VOut32BAlignedSize > tilingData.BT_16ALIGNED
                             ? tilingData.VOut32BAlignedSize * tilingData.mm1Tiling.baseM
                             : tilingData.BT_16ALIGNED * tilingData.mm1Tiling.baseM;
-        // FIX(in-place丢写根修复): softmaxHalfGM 与 f32 softmax 输入同地址 in-place。
-        // 若同一 64B line 先被 MTE2 读(f32 CopyIn)后很快被 MTE3 写(bf16 CopyOut),
-        // 读触发的 L2 异步 fill 会覆盖尚未稳定的写(丢写, 原始 f32 字节残留)。
-        // 该竞争是同迭代即写即读的时序问题, 仅保证次数配平的同步无法修复, 需
-        // 时序/空间分离。修复: bf16 先写中转 scratch(wsNum 个 block 槽位), 延迟
-        // wsNum 个 block(经 AIC ws 轮转门控确证全体核已完成该 block)后再回拷到
-        // 终位, 读写在时间与空间上彻底分离。
-        softmaxHalfScratchGM.SetGlobalBuffer(
-            (__gm__ HalfType*)GetUserWorkspace(workspace) + nzGMSize * tilingData.wsNum,
-            (uint64_t)(tilingData.wsNum + 1) * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize);
+        // in-place 直写终位: bf16 CopyOut 与 f32 CopyIn 同地址直写(撤销实验E9实证可行,
+        // scratch 中转+延迟回拷方案已移除, 详见 CLEANUP_LEDGER 与 commit a99f5d582)
         userWorkspaceBase = (__gm__ HalfType*)GetUserWorkspace(workspace);
 
         for (uint32_t i = 0; i < tilingData.wsNum; i++) {
@@ -120,7 +112,7 @@ public:
     {
         InitSyncVec();
 
-        // FIX(丢update): 原 ProcessUpdate 在 GM 上做 f32 标量读改写(S-pipe),
+        // FIX(丢update): 原 GM 标量读改写路径(S-pipe)在 GM 上做 f32 读改写,
         // 与其他核的 f32 CopyIn(MTE2) 在同 line 上竞争, 读触发的 L2 异步 fill
         // 会覆盖 S-pipe 写(丢update, ~43% 目标位更新丢失)。update 移入 UB 内
         // 计算(参照 mem_friendly 分支 UpdateV1 模式), 彻底消除该 GM 写竞争。
@@ -188,43 +180,6 @@ private:
         CrossCoreWaitFlag(VecSyncMTE3FlagId);
     }
 
-    __aicore__ inline void ZeroUserWorkspaceVec()
-    {
-        // 各核均分清零 userWS (16 的倍数对齐, DataCopy 以 32B 块为单位)
-        uint64_t totalElems = tilingData.userWorkspaceSize;
-        uint32_t aivCnt = tilingData.btPerEpochTotal / tilingData.btPerEpochSingle;
-        if (aivCnt == 0) {
-            aivCnt = 1;
-        }
-        uint64_t perCore = (totalElems + aivCnt - 1) / aivCnt;
-        perCore = (perCore + 15) / 16 * 16;
-        uint64_t start = (uint64_t)blockIdx * perCore;
-        if (start >= totalElems) {
-            return;
-        }
-        uint64_t end = start + perCore;
-        if (end > totalElems) {
-            end = totalElems;
-        }
-        auto zb = copyBackBuf.Get<HalfType>();
-        const uint32_t zeroElems = 16 * 1024; // copyBackBuf 容量内
-        Duplicate(zb, (HalfType)0, zeroElems);
-        PipeBarrier<PIPE_V>();
-        SetFlag<HardEvent::V_MTE3>(evtIDVToMTE3);
-        WaitFlag<HardEvent::V_MTE3>(evtIDVToMTE3);
-        GlobalTensor<HalfType> wsHalf;
-        wsHalf.SetGlobalBuffer((__gm__ HalfType*)userWorkspaceBase, totalElems);
-        for (uint64_t off = start; off < end; off += zeroElems) {
-            uint64_t remain = end - off;
-            uint32_t n = (remain < zeroElems) ? (uint32_t)remain : zeroElems; // 16 倍数
-            DataCopy(wsHalf[off], zb, n / 16);
-        }
-        // 清零写落地后再进入主流程
-        SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-        WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-        SyncAllVecMTE3();
-    }
-
     __aicore__ inline void SyncFixPipe()
     {
         SetFlag<HardEvent::FIX_MTE2>(evtIDFixToMTE2);
@@ -240,29 +195,6 @@ private:
         return (cachedByte >> bitOffset) & 0x01;
     }
 
-    __aicore__ inline void ProcessUpdate()
-    {
-        auto updateUB = updateBuf.Get<float>();
-        for (uint64_t i = 0; i < btThisCore; i++) {
-            bool targetMask;
-            uint64_t btIdx = i + btOffset;
-            if constexpr (std::is_same_v<DTYPE_TARGET_MASK, uint8_t>) {
-                targetMask = GetBoolFromUint8Tensor(btIdx);
-            } else {
-                targetMask = targetMaskForUpdateGM.GetValue(btIdx);
-            }
-            if (!targetMask) {
-                auto maskedTarget1d = maskedTarget1dForUpdateGM.GetValue(i);
-                auto idx = tilingData.V * i + maskedTarget1d;
-                SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-                WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-                auto updateVal = softmaxForUpdateGM.GetValue(idx) - 1.0f;
-                SetFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
-                WaitFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
-                softmaxForUpdateGM.SetValue(idx, updateVal);
-            }
-        }
-    }
 
     __aicore__ inline void TogetherWaitingNzGM(uint8_t numNzGM, uint16_t flagId)
     {
@@ -414,13 +346,6 @@ private:
                 // 门控: AIC 已读完 ws[numNzGM](被 block baseMIdx-wsNum 使用),
                 // 等价于确证全体核已完成 block baseMIdx-wsNum 的全部搬入与搬出
                 TogetherWaitingNzGM(numNzGM, mmSingleAReadFlagId);
-                // 延迟回拷: block baseMIdx-wsNum 的 bf16 行 scratch -> softmaxHalfGM 终位。
-                // 此时距该 block 的 f32 读已隔 wsNum 个迭代, L2 异步 fill 早已完成,
-                // 读写在时间上彻底分离, 不存在丢写竞争。
-                // 槽位 = blockB%(wsNum+1): 本迭代的 CopyOut 写 blockB+wsNum 的槽位
-                // (blockB+wsNum)%(wsNum+1), 与本回拷读的槽位错开一个迭代, 消除
-                // 同迭代同核同行的读后写竞争
-                uint32_t copyBackBlock = baseMIdx - tilingData.wsNum;
             }
             if (baseMIdx >= tilingData.mm1BaseMCnt) {
                 continue; // drain 迭代: 回拷完成, 跳过正常工作
@@ -511,7 +436,7 @@ private:
 
     __aicore__ inline void UpdateVecFull(uint32_t startRow, uint32_t rowCnt, LocalTensor<float>& softmaxUB)
     {
-        // 语义与原 ProcessUpdate 一致: target_mask 为 false 的行, 在 target 列减 1.0
+        // update: target_mask 为 false 的行, 在 target 列减 1.0(GM标量读改写在A5不可用,移入UB)
         // 在 UB 内完成(S-pipe 标量), 避免 GM 上的读改写与 MTE2 搬入竞争
         for (uint32_t i = 0; i < rowCnt; i++) {
             uint64_t btIdx = startRow + i;
@@ -563,66 +488,6 @@ private:
             DataCopy(A1NZGM[nzOffset], softmaxHalfUB[tilingData.VOut32BAlignedSize * i], repeatParams);
         }
         queBindSoftmax.FreeTensor(softmaxHalfUB);
-    }
-
-    __aicore__ inline void CopyBackVecFull(uint32_t blockB, uint8_t slotNum)
-    {
-        // 将 blockB 的 bf16 行从中转 scratch 槽位回拷到 softmaxHalfGM 终位。
-        // 使用专用 TBuf + MTE2_S/S_MTE3 事件链(参照CANN SoftSyncAll的
-        // GM->UB->GM模式), 不复用 queBindSoftmax(双队列循环会破坏其
-        // buffer事件配对, 导致UB被并发CopyIn覆盖)。
-        uint32_t realM = (blockB == tilingData.mm1BaseMCnt - 1) ? tilingData.mm1TailM
-                                                                : tilingData.mm1Tiling.baseM;
-        uint32_t aivCnt = tilingData.btPerEpochTotal / tilingData.btPerEpochSingle;
-        uint32_t rowStart = (uint32_t)((uint64_t)realM * blockIdx / aivCnt);
-        uint32_t rowEnd = (uint32_t)((uint64_t)realM * (blockIdx + 1) / aivCnt);
-        if (rowStart >= realM) {
-            return;
-        }
-        if (rowEnd > realM) {
-            rowEnd = realM;
-        }
-        if (rowStart >= rowEnd) {
-            return;
-        }
-        uint64_t slotBase = (uint64_t)slotNum * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize;
-        uint64_t finalBase = (uint64_t)blockB * tilingData.mm1Tiling.baseM * tilingData.VOut512BAlignedSize;
-        auto ub = copyBackBuf.Get<HalfType>();
-        for (uint32_t r = rowStart; r < rowEnd; r++) {
-            DataCopyExtParams rowParams{1, (uint32_t)(tilingData.V * OUT_BYTE_SIZE), 0, 0, 0};
-            DataCopyPadExtParams<HalfType> padParams{false, 0, 0, 0};
-            DataCopyPad(ub, softmaxHalfScratchGM[slotBase + r * tilingData.VOut512BAlignedSize],
-                        rowParams, padParams);
-            // S 等 MTE2 读完成
-            SetFlag<HardEvent::MTE2_S>(evtIDMTE2ToS);
-            WaitFlag<HardEvent::MTE2_S>(evtIDMTE2ToS);
-            // MTE3 等 S
-            SetFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
-            WaitFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
-            DataCopyPad(softmaxHalfGM[finalBase + r * tilingData.VOut512BAlignedSize], ub, rowParams);
-            // 下一行 MTE2 读 ub 前, 等本行 MTE3 写完成
-            SetFlag<HardEvent::MTE3_MTE2>(evtIDMTE3ToMTE2);
-            WaitFlag<HardEvent::MTE3_MTE2>(evtIDMTE3ToMTE2);
-        }
-        // FIX(写落地, 与迭代 barrier 组合): 迭代边界 SyncAll 已消除"慢核读
-        // 滞后于快核写"的乱序窗口; 剩余机制为读触发的 L2 异步 fill 跨越
-        // barrier 晚到, 覆盖已完成的写(残留 f32 低半字, 集中于早期 block)。
-        // 此处对回拷区域逐 64B line clean+invalidate: 强制写落地 DDR 并使
-        // L2 line 失效, 后续 mm2 读(fill)必然取到新数据。
-        // 注1: 单独使用 dcci 无效(写在读前发生时无法挽救), 必须与 barrier 组合。
-        // 注2: dcci 前必须以 MTE3_S 事件确保回拷 MTE3 写已完成, 否则 dcci
-        // 可能先于写执行(clean 旧值), 写留 L2 依旧被 fill 竞争。
-        {
-            SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-            WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-            uint64_t elemBase = finalBase + (uint64_t)rowStart * tilingData.VOut512BAlignedSize;
-            uint64_t totalLine =
-                (uint64_t)(rowEnd - rowStart) * (tilingData.VOut512BAlignedSize * OUT_BYTE_SIZE / 64);
-            for (uint64_t l = 0; l < totalLine; l++) {
-                DataCacheCleanAndInvalid<HalfType, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
-                    softmaxHalfGM[elemBase + l * 32]);
-            }
-        }
     }
 
     __aicore__ inline void ProcessMM2Nd2nzFull(uint32_t baseMIdx, uint32_t baseKIdx, uint8_t numNzGM,
