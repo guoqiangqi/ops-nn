@@ -19,7 +19,7 @@
 
 // ===========================================================================
 // class ThnnFusedGruCellGradGroupKernel<D_T> —— group 模板 kernel 类
-//   入口分发见 thnn_fused_gru_cell_grad_apt.cpp（tilingKey=1 路径）
+//   入口分发见 thnn_fused_gru_cell_grad.cpp（tilingKey=1 路径）
 // ===========================================================================
 template <typename D_T>
 class ThnnFusedGruCellGradGroupKernel : public ThnnFusedGruCellGradBaseKernel<D_T> {

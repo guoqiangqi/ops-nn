@@ -146,7 +146,7 @@ TEST_F(ThnnFusedGruCellGradTiling, thnn_fused_gru_cell_grad_tilingkey_0_base)
 {
     std::cout << "run case: thnn_fused_gru_cell_grad_tilingkey_0_base" << std::endl;
     uint64_t tilingKey = 0;
-    const bool ok = RunGruGradTiling({4, 8}, {4, 40}, ge::DT_FLOAT, ge::DT_FLOAT, false, &tilingKey);
+    const bool ok = RunGruGradTiling({4, 8}, {4, 40}, ge::DT_FLOAT, ge::DT_FLOAT, true, &tilingKey);
     EXPECT_TRUE(ok);
     EXPECT_EQ(tilingKey, 0U);
 }
