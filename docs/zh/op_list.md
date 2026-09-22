@@ -839,7 +839,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/swiglu_group_dual_quant_backward/README.md">swiglu_group_dual_quant_backward</a></td>
+    <td><a href="../../activation/swiglu_backward_group_quant_with_dual_axis/README.md">swiglu_backward_group_quant_with_dual_axis</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
