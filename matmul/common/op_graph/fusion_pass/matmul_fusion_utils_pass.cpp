@@ -21,6 +21,7 @@
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 #include "platform/soc_spec.h"
+#include "../../op_host/op_api/matmul_v3_runtime_config.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -133,7 +134,41 @@ bool IsNpuArch3510Series(const PlatformInfo& platformInfo)
 
 bool IsAlwaysUseMatMulV3(const PlatformInfo& platformInfo)
 {
-    return IsSupportL12BtBf16(platformInfo) || IsNpuArch2201Series(platformInfo) || IsNpuArch3510Series(platformInfo);
+    return IsSupportL12BtBf16(platformInfo) || IsNpuArch3510Series(platformInfo) ||
+           (IsNpuArch2201Series(platformInfo) && mm_v3_cfg::IsForceMatMulV3Switch());
+}
+
+bool HitExtraV3WhiteList(const GNode& matchedNode)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    if (matchedNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS ||
+        matchedNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    const std::vector<int64_t> aDims = x1Desc.GetShape().GetDims();
+    const std::vector<int64_t> bDims = x2Desc.GetShape().GetDims();
+    if (aDims.size() < 2 || bDims.size() < 2) {
+        return false;
+    }
+
+    AscendString opType;
+    if (matchedNode.GetType(opType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    const bool isBatch = (opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2);
+    bool transX1 = false;
+    bool transX2 = false;
+    const char* transStrX1 = isBatch ? kAttrAdjX1 : kAttrTransposeX1;
+    const char* transStrX2 = isBatch ? kAttrAdjX2 : kAttrTransposeX2;
+    (void)matchedNode.GetAttr(transStrX1, transX1);
+    (void)matchedNode.GetAttr(transStrX2, transX2);
+    const bool hasBias = matchedNode.GetInputsSize() > static_cast<size_t>(kBaseNodeNum);
+    const bool isFp32 = (x1Desc.GetDataType() == DT_FLOAT);
+    if (isBatch) {
+        return mm_v3_cfg::HitBmmExtraFromShapes(aDims, bDims, transX1, transX2, hasBias, isFp32);
+    }
+    return mm_v3_cfg::HitMmExtraFromShapes(aDims, bDims, transX1, transX2, hasBias, isFp32);
 }
 
 constexpr int32_t kGeCompilerVersion900 = 90000000;

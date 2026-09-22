@@ -231,9 +231,10 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
     bool alwaysUseV3 = IsAlwaysUseMatMulV3(platformInfo);
-    // 仅 David / A2/A3(DAV_2201) 全量切 V3
-    FUSION_PASS_CHECK(!alwaysUseV3, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
-                      return false);
+    const bool hitExtraWhite = IsNpuArch2201Series(platformInfo) && HitExtraV3WhiteList(matchedNode);
+    // David 默认全量切；A2/A3 需 FORCE_V3 开关或 JSON 额外白名单
+    FUSION_PASS_CHECK(!(alwaysUseV3 || hitExtraWhite),
+                      OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform / case."), return false);
 
     FUSION_PASS_CHECK(
         !CheckInputDtype(matchedNode),

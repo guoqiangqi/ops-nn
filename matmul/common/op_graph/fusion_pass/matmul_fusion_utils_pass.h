@@ -53,8 +53,9 @@ constexpr int32_t kTargetGeCompilerVersion = 90100000;
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 bool IsNpuArch2201Series(const fe::PlatformInfo& platformInfo);
 bool IsNpuArch3510Series(const fe::PlatformInfo& platformInfo);
-// A2/A3(DAV_2201)/David 上 MatMul/MatMulV2/BatchMatMul/BatchMatMulV2 全量切到 V3，不再走 shape 白名单
+// David 默认全量切 V3；A2/A3 仅当 ASCEND_MATMUL_FORCE_V3 打开时全量切 V3
 bool IsAlwaysUseMatMulV3(const fe::PlatformInfo& platformInfo);
+bool HitExtraV3WhiteList(const ge::GNode& matchedNode);
 
 bool IsNpuArch3510Series();
 

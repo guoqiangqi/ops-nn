@@ -83,6 +83,23 @@
 - 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../docs/zh/context/non_contiguous_tensor.md)只支持转置场景。
 
+## MatMul/MatMulV2 切换 MatMulV3 说明
+
+<!-- npu="A3,910b" id1 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：aclnn 与图融合将 MatMul/MatMulV2 路由到 MatMulV3 时，支持通过环境变量控制，全量切 V3 开关默认关闭。
+  - 未设置或未开启 `ASCEND_MATMUL_FORCE_V3` 时，按原有白名单与启发式条件选择走 MatMul/MatMulV2 或 MatMulV3。
+  - 设置 `ASCEND_MATMUL_FORCE_V3` 为 `1`、`true`、`on` 或 `yes`（大小写不敏感）后，符合条件的 MatMul/MatMulV2 全量切换为 MatMulV3。
+  - 全量开关关闭时，可通过 `ASCEND_MATMUL_V3_WHITELIST_PATH` 指定额外白名单 JSON 文件，将自定义 shape 加入白名单，命中后走 MatMulV3。JSON 按路径缓存，路径不变时不重复读取文件。MatMul 条目格式为 `[m, k, n, transposeX1, transposeX2, hasBias, dtypeFlag]`，取值为 `0` 或 `1`；`dtypeFlag` 为 `0` 表示 FLOAT32，为 `1` 表示 FLOAT16/BFLOAT16。示例：
+
+    ```json
+    {
+      "matmul": [[16, 32, 16, 0, 0, 0, 1]]
+    }
+    ```
+
+    图融合侧的完整说明见 [MatMulToMatmulV3FusionPass](docs/MatMulToMatmulV3FusionPass.md)。
+<!-- end id1 -->
+
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |

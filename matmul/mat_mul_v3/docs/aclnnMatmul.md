@@ -282,6 +282,12 @@ aclnnStatus aclnnMatmul(
 <!-- npu="A3,910b" id13 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。不支持两个输入分别为BFLOAT16和FLOAT32的数据类型推导。
 <!-- end id13 -->
+<!-- npu="A3,910b" id15 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：MatMul/MatMulV2 与 MatMulV3 的路由支持通过环境变量控制，全量切 V3 开关默认关闭。
+  - 未设置或未开启 `ASCEND_MATMUL_FORCE_V3` 时，按原有白名单与启发式条件选择走 MatMul/MatMulV2 或 MatMulV3。
+  - 设置 `ASCEND_MATMUL_FORCE_V3` 为 `1`、`true`、`on` 或 `yes`（大小写不敏感）后，符合条件的 MatMul/MatMulV2 全量切换为 MatMulV3。
+  - 全量开关关闭时，可通过 `ASCEND_MATMUL_V3_WHITELIST_PATH` 指定额外白名单 JSON 文件，将自定义 shape 加入白名单，命中后走 MatMulV3。JSON 按路径缓存，路径不变时不重复读取文件。MatMul 条目格式为 `[m, k, n, transposeX1, transposeX2, hasBias, dtypeFlag]`，`dtypeFlag` 为 `0` 表示 FLOAT32，为 `1` 表示 FLOAT16/BFLOAT16。示例：`{"matmul": [[16, 32, 16, 0, 0, 0, 1]]}`。
+<!-- end id15 -->
 - self和mat2都是1维时，cubeMathType不生效。
 
 - 一维输入的shape推导：

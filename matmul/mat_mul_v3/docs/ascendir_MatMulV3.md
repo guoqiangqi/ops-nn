@@ -87,6 +87,9 @@ REG_OP(MatMulV3)
 <!-- npu="A3,910b" id10 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持两个输入分别为BFLOAT16和FLOAT16、BFLOAT16和FLOAT32的类型推导。
 <!-- end id10 -->
+<!-- npu="A3,910b" id11 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：MatMul/MatMulV2 可通过环境变量路由到 MatMulV3，全量切 V3 开关 `ASCEND_MATMUL_FORCE_V3` 默认关闭（未开启时按原有白名单与启发式条件选择 V2 或 V3；开启后全量切 V3）。开关关闭时可通过 `ASCEND_MATMUL_V3_WHITELIST_PATH` 指定 JSON 额外白名单，命中后走 MatMulV3。详细格式见 [MatMulToMatmulV3FusionPass](MatMulToMatmulV3FusionPass.md)。
+<!-- end id11 -->
 
 ## 调用示例
 

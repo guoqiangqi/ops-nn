@@ -84,6 +84,9 @@ REG_OP(BatchMatMulV3)
 - 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../../docs/zh/context/non_contiguous_tensor.md)仅支持转置场景。
 - x1与x2的batch维度需满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)，Reduce维度K需大小相等。
+<!-- npu="A3,910b" id10 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：BatchMatMul/BatchMatMulV2 可通过环境变量路由到 BatchMatMulV3，全量切 V3 开关 `ASCEND_MATMUL_FORCE_V3` 默认关闭（未开启时按原有白名单与启发式条件选择 V2 或 V3；开启后全量切 V3）。开关关闭时可通过 `ASCEND_MATMUL_V3_WHITELIST_PATH` 指定 JSON 额外白名单，命中后走 BatchMatMulV3。详细格式见 [MatMulToMatmulV3FusionPass](../../mat_mul_v3/docs/MatMulToMatmulV3FusionPass.md)。
+<!-- end id10 -->
 
 ## 调用示例
 

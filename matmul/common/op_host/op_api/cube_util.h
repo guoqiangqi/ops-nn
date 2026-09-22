@@ -13,6 +13,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include "matmul_v3_runtime_config.h"
 
 namespace Ops {
 namespace NN {
@@ -61,8 +62,11 @@ inline bool IsNpuArch2201Series()
     return (npuArch == NpuArch::DAV_2201);
 }
 
-// A2/A3(DAV_2201)/3510 上 MatMulV2、BatchMatMulV2 全量切到 V3，不再走 shape 白名单
-inline bool IsAlwaysUseMatMulV3() { return IsNpuArch3510Series() || IsNpuArch2201Series(); }
+// A2/A3 仅在 ASCEND_MATMUL_FORCE_V3 打开时全量切 V3；3510 仍默认全量切 V3
+inline bool IsAlwaysUseMatMulV3()
+{
+    return IsNpuArch3510Series() || (IsNpuArch2201Series() && mm_v3_cfg::IsForceMatMulV3Switch());
+}
 
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32()
