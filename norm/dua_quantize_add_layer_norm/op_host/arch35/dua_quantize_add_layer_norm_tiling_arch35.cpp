@@ -17,13 +17,13 @@
 #include <string>
 
 #include "dua_quantize_add_layer_norm_tiling_arch35.h"
-#include "../../op_kernel/arch35/dua_quantize_add_layer_norm_tiling_data.h"   // 与 kernel 共用 TilingData 结构
-#include "../../op_kernel/arch35/dua_quantize_add_layer_norm_struct.h"        // GET_TPL_TILING_KEY / MUL_MODE_AXIS
+#include "../../op_kernel/arch35/dua_quantize_add_layer_norm_tiling_data.h" // 与 kernel 共用 TilingData 结构
+#include "../../op_kernel/arch35/dua_quantize_add_layer_norm_struct.h"      // GET_TPL_TILING_KEY / MUL_MODE_AXIS
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "op_common/op_host/util/platform_util.h"   // Ops::Base::GetUbBlockSize/GetCacheLineSize/GetVRegSize
-#include "op_common/log/log.h"                      // OP_LOGE_FOR_* 结构化预定义错误码（EZ00xx）
-#include "graph/utils/type_utils.h"                 // ge::TypeUtils::DataTypeToSerialString / FormatToSerialString
+#include "op_common/op_host/util/platform_util.h" // Ops::Base::GetUbBlockSize/GetCacheLineSize/GetVRegSize
+#include "op_common/log/log.h"                    // OP_LOGE_FOR_* 结构化预定义错误码（EZ00xx）
+#include "graph/utils/type_utils.h"               // ge::TypeUtils::DataTypeToSerialString / FormatToSerialString
 
 namespace optiling {
 
@@ -34,7 +34,7 @@ constexpr int64_t kCacheBufBytes = 16 * 1024;
 // UB 池槽位总数 = 5×pre(preRes_/preTail_/prePool_[3]) + 6×post(postIn_[3]/postOut_[3])，
 // 与 kernel 侧槽注册一一对应（base.h:522-529、group.h:122-128），槽数改动须同步此值。
 constexpr int64_t kUbSlotCnt = 11;
-}  // namespace
+} // namespace
 
 // 中间量容器（host tiling 全量上下文的精简形态）
 struct BaseTilingVars {
@@ -68,14 +68,8 @@ struct PreInfo {
     int64_t rDim = 0;
 };
 
-static inline int64_t CeilAlign(int64_t v, int64_t a)
-{
-    return (a <= 0) ? v : ((v + a - 1) / a) * a;
-}
-static inline int64_t FloorAlign(int64_t v, int64_t a)
-{
-    return (a <= 0) ? v : (v / a) * a;
-}
+static inline int64_t CeilAlign(int64_t v, int64_t a) { return (a <= 0) ? v : ((v + a - 1) / a) * a; }
+static inline int64_t FloorAlign(int64_t v, int64_t a) { return (a <= 0) ? v : (v / a) * a; }
 static inline int64_t AxisStrideOf(const PreInfo& pp, int32_t i)
 {
     int64_t s = 1;
@@ -86,30 +80,27 @@ static inline int64_t AxisStrideOf(const PreInfo& pp, int32_t i)
 }
 
 // int64_t → long：OP_LOGI 的变参只接受 long，就地 static_cast 会让调用行宽超限。
-static inline long ToLong(int64_t v)
-{
-    return static_cast<long>(v);
-}
+static inline long ToLong(int64_t v) { return static_cast<long>(v); }
 
 static void ComputeUbSizes(const DuaQuantizeAddLayerNormCompileInfo& plat, BaseTilingVars& v)
 {
     const int64_t rPadded = v.rUbFactorAlign * v.innerRProdAlign;
-    v.preBufSize  = v.aUnit * rPadded * v.maxDtypeSize;               // 2D dense，尾轴已对齐
-    v.postBufSize = v.aUnit * rPadded * v.maxDtypeSize;              // N1 变体：post 同 2D 含 R 维
-    v.redBufSize  = CeilAlign(v.aUnit * static_cast<int64_t>(sizeof(float)), plat.blockSize);  // mu/rstd 1D fp32
+    v.preBufSize = v.aUnit * rPadded * v.maxDtypeSize;  // 2D dense，尾轴已对齐
+    v.postBufSize = v.aUnit * rPadded * v.maxDtypeSize; // N1 变体：post 同 2D 含 R 维
+    v.redBufSize = CeilAlign(v.aUnit * static_cast<int64_t>(sizeof(float)), plat.blockSize); // mu/rstd 1D fp32
 }
 
-static ge::graphStatus ComputeAUbFactor(const DuaQuantizeAddLayerNormCompileInfo& plat,
-                                        const PreInfo& pp, int64_t dTypeSize, BaseTilingVars& v)
+static ge::graphStatus ComputeAUbFactor(const DuaQuantizeAddLayerNormCompileInfo& plat, const PreInfo& pp,
+                                        int64_t dTypeSize, BaseTilingVars& v)
 {
-    const int64_t bsElem       = plat.blockSize / dTypeSize;
-    v.maxDtypeSize             = std::max(dTypeSize, static_cast<int64_t>(sizeof(float)));
+    const int64_t bsElem = plat.blockSize / dTypeSize;
+    v.maxDtypeSize = std::max(dTypeSize, static_cast<int64_t>(sizeof(float)));
     const int64_t cachelineTmp = FloorAlign(plat.cacheLineSize / dTypeSize, bsElem);
     int64_t product = 1;
     int32_t idx = static_cast<int32_t>(pp.axisNum) - 1;
     while (idx >= 0) {
         int64_t axisSize = (idx == pp.axisNum - 1) ? CeilAlign(pp.axisShape[idx], bsElem) : pp.axisShape[idx];
-        if (product * axisSize > cachelineTmp) {        // 用 > 保 tail-A 的 aUnit 对齐
+        if (product * axisSize > cachelineTmp) { // 用 > 保 tail-A 的 aUnit 对齐
             break;
         }
         product *= axisSize;
@@ -134,39 +125,39 @@ static bool ShouldUseGroup(int64_t aLoopCntTotal, int64_t coreNum, int64_t rLoop
 }
 
 // 字段名与 tiling_data.h 一致
-static void FillTilingData(DuaQuantizeAddLayerNormTilingData* td, const PreInfo& pp,
-                           const BaseTilingVars& v, float epsilon, bool hasZp1, bool hasZp2)
+static void FillTilingData(DuaQuantizeAddLayerNormTilingData* td, const PreInfo& pp, const BaseTilingVars& v,
+                           float epsilon, bool hasZp1, bool hasZp2)
 {
     td->axisNum = pp.axisNum;
     for (int32_t i = 0; i < MAX_PATTERN_RANK; i++) {
-        td->axisShape[i]  = pp.axisShape[i];
+        td->axisShape[i] = pp.axisShape[i];
         td->axisStride[i] = AxisStrideOf(pp, i);
     }
     td->aDim = pp.aDim;
     td->rDim = pp.rDim;
-    td->aLoopCntTotal     = v.aLoopCntTotal;
-    td->aSplitChunkCnt    = v.aSplitChunkCnt;
-    td->aBigCoreLoopCnt   = v.aBigCoreLoopCnt;
+    td->aLoopCntTotal = v.aLoopCntTotal;
+    td->aSplitChunkCnt = v.aSplitChunkCnt;
+    td->aBigCoreLoopCnt = v.aBigCoreLoopCnt;
     td->aSmallCoreLoopCnt = v.aSmallCoreLoopCnt;
-    td->aBigCoreCnt       = v.aBigCoreCnt;
-    td->usedCoreNum       = v.usedCoreNum;
-    td->aSplitIdx         = v.aSplitIdx;
-    td->rSplitIdx         = v.rSplitIdx;
-    td->aUbFactor         = v.aUbFactor;
-    td->rUbFactor         = v.rUbFactor;
-    td->rUbFactorAlign    = v.rUbFactorAlign;
-    td->innerAProdAlign   = v.innerAProdAlign;
-    td->innerRProdAlign   = v.innerRProdAlign;
-    td->rLoopCntTotal     = v.rLoopCntTotal;
-    td->preBufSize        = v.preBufSize;
-    td->postBufSize       = v.postBufSize;
-    td->redBufSize        = v.redBufSize;
-    td->cacheBufUbSize    = kCacheBufBytes;         // 恒定
-    td->rGroupCnt         = v.rGroupCnt;            // base 恒 0；group 填真值
-    td->invRTotal         = 1.0f / static_cast<float>(pp.rDim);   // host 保证 rDim>0
-    td->epsilon           = epsilon;
-    td->hasZp1            = hasZp1 ? 1 : 0;
-    td->hasZp2            = hasZp2 ? 1 : 0;
+    td->aBigCoreCnt = v.aBigCoreCnt;
+    td->usedCoreNum = v.usedCoreNum;
+    td->aSplitIdx = v.aSplitIdx;
+    td->rSplitIdx = v.rSplitIdx;
+    td->aUbFactor = v.aUbFactor;
+    td->rUbFactor = v.rUbFactor;
+    td->rUbFactorAlign = v.rUbFactorAlign;
+    td->innerAProdAlign = v.innerAProdAlign;
+    td->innerRProdAlign = v.innerRProdAlign;
+    td->rLoopCntTotal = v.rLoopCntTotal;
+    td->preBufSize = v.preBufSize;
+    td->postBufSize = v.postBufSize;
+    td->redBufSize = v.redBufSize;
+    td->cacheBufUbSize = kCacheBufBytes;                // 恒定
+    td->rGroupCnt = v.rGroupCnt;                        // base 恒 0；group 填真值
+    td->invRTotal = 1.0f / static_cast<float>(pp.rDim); // host 保证 rDim>0
+    td->epsilon = epsilon;
+    td->hasZp1 = hasZp1 ? 1 : 0;
+    td->hasZp2 = hasZp2 ? 1 : 0;
     // 平台五项与 TilingData 分别由 LogPlatformInfo / LogTilingData 打印，三条路径各自调用。
     // ⚠ 注意 OP_LOGI 走 CANN plog，默认日志级别过滤 INFO；需 `ASCEND_GLOBAL_LOG_LEVEL=1` 才可见。
 }
@@ -181,16 +172,15 @@ static void LogPlatformInfo(const gert::TilingContext* context, const DuaQuantiz
 }
 
 // 逐字段全量打印 DuaQuantizeAddLayerNormTilingData（28 字段；与 tiling_data.h 同序）
-static void LogTilingData(const gert::TilingContext* context, const DuaQuantizeAddLayerNormTilingData* td,
-                          bool isGroup, bool isMulMode)
+static void LogTilingData(const gert::TilingContext* context, const DuaQuantizeAddLayerNormTilingData* td, bool isGroup,
+                          bool isMulMode)
 {
     OP_LOGI(context, "DuaQuantizeAddLayerNorm tiling: isGroup=%d isMulMode=%d", static_cast<int>(isGroup),
             static_cast<int>(isMulMode));
     // pattern 描述
-    OP_LOGI(context, "  axisNum=%d axisShape=[%ld,%ld,%ld] axisStride=[%ld,%ld,%ld] aDim=%ld rDim=%ld",
-            td->axisNum, ToLong(td->axisShape[0]), ToLong(td->axisShape[1]), ToLong(td->axisShape[2]),
-            ToLong(td->axisStride[0]), ToLong(td->axisStride[1]), ToLong(td->axisStride[2]), ToLong(td->aDim),
-            ToLong(td->rDim));
+    OP_LOGI(context, "  axisNum=%d axisShape=[%ld,%ld,%ld] axisStride=[%ld,%ld,%ld] aDim=%ld rDim=%ld", td->axisNum,
+            ToLong(td->axisShape[0]), ToLong(td->axisShape[1]), ToLong(td->axisShape[2]), ToLong(td->axisStride[0]),
+            ToLong(td->axisStride[1]), ToLong(td->axisStride[2]), ToLong(td->aDim), ToLong(td->rDim));
     // 多核切分
     OP_LOGI(context,
             "  aLoopCntTotal=%ld aSplitChunkCnt=%ld aBigCoreLoopCnt=%ld aSmallCoreLoopCnt=%ld "
@@ -204,15 +194,15 @@ static void LogTilingData(const gert::TilingContext* context, const DuaQuantizeA
             td->aSplitIdx, td->rSplitIdx, ToLong(td->aUbFactor), ToLong(td->rUbFactor), ToLong(td->rUbFactorAlign),
             ToLong(td->innerAProdAlign), ToLong(td->innerRProdAlign), ToLong(td->rLoopCntTotal));
     // buffer 尺寸
-    OP_LOGI(context, "  preBufSize=%ld postBufSize=%ld redBufSize=%ld cacheBufUbSize=%ld",
-            ToLong(td->preBufSize), ToLong(td->postBufSize), ToLong(td->redBufSize), ToLong(td->cacheBufUbSize));
+    OP_LOGI(context, "  preBufSize=%ld postBufSize=%ld redBufSize=%ld cacheBufUbSize=%ld", ToLong(td->preBufSize),
+            ToLong(td->postBufSize), ToLong(td->redBufSize), ToLong(td->cacheBufUbSize));
     // group 字段 + 算子自定义
     OP_LOGI(context, "  rGroupCnt=%ld invRTotal=%f epsilon=%f hasZp1=%d hasZp2=%d", ToLong(td->rGroupCnt),
             td->invRTotal, td->epsilon, static_cast<int>(td->hasZp1), static_cast<int>(td->hasZp2));
 }
 
 // 输入序：x1(0) x2(1) gamma(2) beta(3) bias(4) scales1(5) scales2(6) zero_points1(7) zero_points2(8)
-static const char* const kInNames[] = {"x1",     "x2",      "gamma",  "beta",      "bias",
+static const char* const kInNames[] = {"x1",      "x2",      "gamma",        "beta",        "bias",
                                        "scales1", "scales2", "zero_points1", "zero_points2"};
 
 // 输出序：y1(0) y2(1) x(2)
@@ -245,7 +235,7 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
     // with that defined in the operator prototype OpDef"），到不了本函数。保留作防御，勿当主校验。
     // Dtype/Format 一律取 desc：GetInputTensor 在某些场景下可能返回无效数据
     const auto* x1Desc = context->GetInputDesc(0);
-    if (x1Desc == nullptr) {                            // 防御：框架未下发必选输入，非用户可触发
+    if (x1Desc == nullptr) { // 防御：框架未下发必选输入，非用户可触发
         return ge::GRAPH_FAILED;
     }
     const ge::DataType refDt = x1Desc->GetDataType();
@@ -258,7 +248,7 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
         // 必选输入走 desc；可选输入（i>=7）的 desc 由框架以默认值填充（实测 GetDataType() 返回
         // DT_FLOAT，与真实张量 dtype 不符，会把 fp16/bf16 用例误判为 dtype 不一致），故取运行时张量。
         const gert::Tensor* t = context->GetInputTensor(i);
-        if (t == nullptr) {                             // 可选输入缺省
+        if (t == nullptr) { // 可选输入缺省
             continue;
         }
         const ge::DataType dt = t->GetDataType();
@@ -272,22 +262,20 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
             const std::string dtypes = ge::TypeUtils::DataTypeToSerialString(refDt) + " and " +
                                        ge::TypeUtils::DataTypeToSerialString(dt);
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(opName, ("x1 and " + std::string(kInNames[i])).c_str(),
-                                                   dtypes.c_str(),
-                                                   "All inputs must share the same dtype");
+                                                   dtypes.c_str(), "All inputs must share the same dtype");
             return ge::GRAPH_FAILED;
         }
     }
 
     // —— 2. format 校验：仅 ND ——【防御性，同 §1：OpDef 已按 .Format(…) 声明，实测不可达】
     for (int32_t i = 0; i < 9; ++i) {
-        const gert::Tensor* t = context->GetInputTensor(i);   // 同 §1：可选输入的 desc 不可靠
-        if (t == nullptr) {                             // 可选输入缺省
+        const gert::Tensor* t = context->GetInputTensor(i); // 同 §1：可选输入的 desc 不可靠
+        if (t == nullptr) {                                 // 可选输入缺省
             continue;
         }
         const ge::Format f = static_cast<ge::Format>(t->GetStorageFormat());
         if (f != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName, kInNames[i],
-                                                    ge::TypeUtils::FormatToSerialString(f).c_str(),
+            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName, kInNames[i], ge::TypeUtils::FormatToSerialString(f).c_str(),
                                                     "Only FORMAT_ND is supported");
             return ge::GRAPH_FAILED;
         }
@@ -296,7 +284,7 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
     // —— 3. 维度校验：rank=0 标量 → FAIL（独立分支，与设计 framework.md:128-133 一致）；
     //        其余 rank ∉ [1,8] → FAIL。两者均在一切归一化之前 ——
     const gert::StorageShape* s1 = context->GetInputShape(0);
-    if (s1 == nullptr) {                                // 防御：框架未下发必选输入，非用户可触发
+    if (s1 == nullptr) { // 防御：框架未下发必选输入，非用户可触发
         return ge::GRAPH_FAILED;
     }
     const size_t rank = s1->GetStorageShape().GetDimNum();
@@ -334,7 +322,7 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* s2 = context->GetInputShape(1);
-    if (s2 == nullptr) {                                // 防御：框架未下发必选输入，非用户可触发
+    if (s2 == nullptr) { // 防御：框架未下发必选输入，非用户可触发
         return ge::GRAPH_FAILED;
     }
     if (s2->GetStorageShape() != s1->GetStorageShape()) {
@@ -342,9 +330,9 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
                                                "x2.shape must equal x1.shape");
         return ge::GRAPH_FAILED;
     }
-    for (int32_t i = 2; i < 9; ++i) {                   // gamma/beta/bias/scales1/2/zp1/zp2 均为 [W]
+    for (int32_t i = 2; i < 9; ++i) { // gamma/beta/bias/scales1/2/zp1/zp2 均为 [W]
         const gert::StorageShape* si = context->GetInputShape(i);
-        if (si == nullptr) {                            // 可选输入缺省
+        if (si == nullptr) { // 可选输入缺省
             continue;
         }
         const gert::Shape& ps = si->GetStorageShape();
@@ -365,24 +353,22 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
     //         **dtype 分支为防御性**——OpDef 已声明输出 dtype，违规在框架层先被拦。
     for (int32_t i = 0; i < 3; ++i) {
         const gert::StorageShape* os = context->GetOutputShape(i);
-        if (os == nullptr) {                            // 防御：框架未下发必选输出，非用户可触发
+        if (os == nullptr) { // 防御：框架未下发必选输出，非用户可触发
             return ge::GRAPH_FAILED;
         }
         if (os->GetStorageShape() != s1->GetStorageShape()) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, kOutNames[i],
-                                                   ShapeToStr(os->GetStorageShape()).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, kOutNames[i], ShapeToStr(os->GetStorageShape()).c_str(),
                                                    "output shape must equal x1.shape");
             return ge::GRAPH_FAILED;
         }
-        const auto* od = context->GetOutputDesc(i);     // const gert::CompileTimeTensorDesc*
-        if (od == nullptr) {                            // 防御，同上
+        const auto* od = context->GetOutputDesc(i); // const gert::CompileTimeTensorDesc*
+        if (od == nullptr) {                        // 防御，同上
             return ge::GRAPH_FAILED;
         }
-        const ge::DataType want = (i < 2) ? ge::DT_INT8 : refDt;   // y1/y2 固定 INT8；x 随 x1
+        const ge::DataType want = (i < 2) ? ge::DT_INT8 : refDt; // y1/y2 固定 INT8；x 随 x1
         const ge::DataType got = od->GetDataType();
         if (got != want) {
-            OP_LOGE_FOR_INVALID_DTYPE(opName, kOutNames[i],
-                                      ge::TypeUtils::DataTypeToSerialString(got).c_str(),
+            OP_LOGE_FOR_INVALID_DTYPE(opName, kOutNames[i], ge::TypeUtils::DataTypeToSerialString(got).c_str(),
                                       ge::TypeUtils::DataTypeToSerialString(want).c_str());
             return ge::GRAPH_FAILED;
         }
@@ -397,13 +383,13 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
 // W==1 退化时 A>1 → 前置 [A=1, R=1] 变 ARA（axisNum=3）。
 static ge::graphStatus PreProcessFuseAxis(gert::TilingContext* context, PreInfo& pp, bool& isEmpty)
 {
-    const gert::StorageShape* ss = context->GetInputShape(0);   // x1
+    const gert::StorageShape* ss = context->GetInputShape(0); // x1
     if (ss == nullptr) {
         return ge::GRAPH_FAILED;
     }
     const gert::Shape& s = ss->GetStorageShape();
     const size_t rank = s.GetDimNum();
-    if (rank < 1) {                                     // rank=0 标量 → 无归约维
+    if (rank < 1) { // rank=0 标量 → 无归约维
         return ge::GRAPH_FAILED;
     }
 
@@ -419,24 +405,24 @@ static ge::graphStatus PreProcessFuseAxis(gert::TilingContext* context, PreInfo&
     const int64_t w = s.GetDim(rank - 1);
     // W==0 不经此路：已被 CheckSupported 的 `W > 0` 硬校验拒收（该校验先于本函数执行）。
     // 故本函数的空 tensor 短路只由前导维 A==0 触发，勿把 W==0 也算进空分支。
-    if (isEmpty) {                                      // 空 tensor 短路（后续不再算切分）
+    if (isEmpty) { // 空 tensor 短路（后续不再算切分）
         return ge::GRAPH_SUCCESS;
     }
 
     // 3~4. 补 leading A / 补 R 增广（轴序须 A 起头、A/R 严格交替；i 偶→A，i 奇→R）
     if (w == 1 && aProd > 1) {
         // W==1 退化：前置 [A=1, R=1] → ARA（axisNum=3）
-        pp.axisNum       = 3;
-        pp.axisShape[0]  = 1;          // A
-        pp.axisShape[1]  = 1;          // R
-        pp.axisShape[2]  = aProd;      // A（有效元素都在此）
+        pp.axisNum = 3;
+        pp.axisShape[0] = 1;     // A
+        pp.axisShape[1] = 1;     // R
+        pp.axisShape[2] = aProd; // A（有效元素都在此）
         pp.aDim = aProd;
         pp.rDim = 1;
     } else {
         // 常路：[A, R]（axisNum=2, AR）
-        pp.axisNum       = 2;
-        pp.axisShape[0]  = aProd;
-        pp.axisShape[1]  = w;
+        pp.axisNum = 2;
+        pp.axisShape[0] = aProd;
+        pp.axisShape[1] = w;
         pp.aDim = aProd;
         pp.rDim = w;
     }
@@ -449,12 +435,12 @@ static ge::graphStatus PreProcessFuseAxis(gert::TilingContext* context, PreInfo&
 // rIMax 反解：满足 5×preBufSize + 6×postBufSize + 2×redBufSize ≤ ubSize − 16KB 的最大 rUbFactor。
 // pre = post = aUnit × rUbFactorAlign × innerRProdAlign × maxDtypeSize；red = CeilAlign(aUnit×4, blockSize)。
 // AR/ARA 单 R 轴：innerAProdAlign = innerRProdAlign = 1（aSplitIdx 右侧无 A 轴、rSplitIdx 右侧无 R 轴）。
-static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo& plat,
-                                        const PreInfo& pp, int64_t dTypeSize, BaseTilingVars& v)
+static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo& plat, const PreInfo& pp,
+                                        int64_t dTypeSize, BaseTilingVars& v)
 {
     // R 切分轴 = 最大奇数下标（A 起头严格交替下即唯一的 R 轴）。
     // rSplitIdx = (axisNum % 2 == 0) ? axisNum - 1 : axisNum - 2（AR / ARA 均为 1）
-    v.rSplitIdx       = (pp.axisNum % 2 == 0) ? (pp.axisNum - 1) : (pp.axisNum - 2);
+    v.rSplitIdx = (pp.axisNum % 2 == 0) ? (pp.axisNum - 1) : (pp.axisNum - 2);
     if (v.rSplitIdx < 0) {
         v.rSplitIdx = 0;
     }
@@ -465,13 +451,13 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
         return ge::GRAPH_FAILED;
     }
 
-    const int64_t ubAvail = plat.ubSize - kCacheBufBytes;         // 扣固定 cacheBuf 16KB
+    const int64_t ubAvail = plat.ubSize - kCacheBufBytes; // 扣固定 cacheBuf 16KB
     if (ubAvail <= 0) {
         return ge::GRAPH_FAILED;
     }
     // burst 对齐按输入 dtype（D_T 域）计算，不是 maxDtypeSize
-    const int64_t bsElem  = plat.blockSize / dTypeSize;
-    const int64_t redBuf  = CeilAlign(v.aUnit * static_cast<int64_t>(sizeof(float)), plat.blockSize);
+    const int64_t bsElem = plat.blockSize / dTypeSize;
+    const int64_t redBuf = CeilAlign(v.aUnit * static_cast<int64_t>(sizeof(float)), plat.blockSize);
 
     // kUbSlotCnt × aUnit × rUbAlign × maxDtypeSize + 2 × redBuf ≤ ubAvail
     const int64_t denom = kUbSlotCnt * v.aUnit * v.maxDtypeSize;
@@ -481,7 +467,7 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
         rAlignMax = 1;
     }
 
-    int64_t rUb = std::min(rAlignMax, pp.rDim);                    // 不超过 R 轴总长
+    int64_t rUb = std::min(rAlignMax, pp.rDim); // 不超过 R 轴总长
     if (rUb < 1) {
         rUb = 1;
     }
@@ -498,13 +484,13 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
     // 只在 aUbFactor>1（多行）时暴露——这解释了「aUbFactor=1 通过、>1 崩溃」。
     const bool isBurstTailR = (pp.axisNum % 2 == 0) && (v.rSplitIdx == pp.axisNum - 1);
     if (isBurstTailR) {
-        if (v.rUbFactor < pp.axisShape[v.rSplitIdx]) {              // 切多 chunk：尾轴方向 FloorAlign
+        if (v.rUbFactor < pp.axisShape[v.rSplitIdx]) { // 切多 chunk：尾轴方向 FloorAlign
             v.rUbFactor = FloorAlign(v.rUbFactor, bsElem);
             if (v.rUbFactor == 0) {
                 return ge::GRAPH_FAILED;
             }
             v.rUbFactorAlign = v.rUbFactor;
-        } else {                                                    // 整轴：CeilAlign 后校验预算
+        } else { // 整轴：CeilAlign 后校验预算
             v.rUbFactorAlign = CeilAlign(v.rUbFactor, bsElem);
             if (v.rUbFactorAlign * v.innerRProdAlign > rAlignMax) { // 放大超预算 → 退回切多 chunk
                 v.rUbFactor = FloorAlign(v.rUbFactor, bsElem);
@@ -515,7 +501,7 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
             }
         }
     } else {
-        v.rUbFactorAlign = v.rUbFactor;                             // 非 burst 尾轴（tail-A）不需对齐
+        v.rUbFactorAlign = v.rUbFactor; // 非 burst 尾轴（tail-A）不需对齐
     }
 
     // 高阶 ReduceSum<float, AR> 在 dimR < vlSize/2 (=32) 时改走 GroupReduce 分支
@@ -530,7 +516,7 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
         if (v.rUbFactorAlign < kRedMinDimR) {
             v.rUbFactorAlign = kRedMinDimR;
         }
-        if (v.rUbFactorAlign * v.innerRProdAlign > rAlignMax) {     // 抬高后必须重校预算
+        if (v.rUbFactorAlign * v.innerRProdAlign > rAlignMax) { // 抬高后必须重校预算
             return ge::GRAPH_FAILED;
         }
     }
@@ -552,9 +538,9 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
     //   · aUbFactor == 1 时 blockCount == aLen == 1，srcStride 不参与运算，抬高无收益却会
     //     徒增 UB 预算、可能把大 W 用例推入不必要的 R 再切分 —— 排除。
     if (isBurstTailR && v.aUbFactor > 1) {
-        const int64_t kSlotAlignBytes = plat.blockSize;                     // 32
+        const int64_t kSlotAlignBytes = plat.blockSize; // 32
         v.rUbFactorAlign = CeilAlign(v.rUbFactorAlign, kSlotAlignBytes);
-        if (v.rUbFactorAlign * v.innerRProdAlign > rAlignMax) {             // 抬高后超预算 → 退到 R 切多 chunk
+        if (v.rUbFactorAlign * v.innerRProdAlign > rAlignMax) { // 抬高后超预算 → 退到 R 切多 chunk
             v.rUbFactor = FloorAlign(v.rUbFactor, kSlotAlignBytes);
             if (v.rUbFactor < 1) {
                 return ge::GRAPH_FAILED;
@@ -562,7 +548,7 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
             v.rUbFactorAlign = v.rUbFactor;
         }
     }
-    v.rLoopCntTotal  = (pp.rDim + v.rUbFactor - 1) / v.rUbFactor;
+    v.rLoopCntTotal = (pp.rDim + v.rUbFactor - 1) / v.rUbFactor;
     if (v.rLoopCntTotal < 1) {
         v.rLoopCntTotal = 1;
     }
@@ -575,16 +561,16 @@ static void MultiCoreSplit(int64_t coreNum, BaseTilingVars& v)
     if (v.aSplitChunkCnt <= 0) {
         v.aSplitChunkCnt = 1;
     }
-    v.aLoopCntTotal = v.aSplitChunkCnt;                            // 外层 A 整根 = 1
+    v.aLoopCntTotal = v.aSplitChunkCnt; // 外层 A 整根 = 1
     const int64_t total = v.aLoopCntTotal;
-    const int64_t core  = (coreNum > 0) ? coreNum : 1;
-    v.usedCoreNum        = static_cast<int32_t>(std::min(total, core));
+    const int64_t core = (coreNum > 0) ? coreNum : 1;
+    v.usedCoreNum = static_cast<int32_t>(std::min(total, core));
     if (v.usedCoreNum < 1) {
         v.usedCoreNum = 1;
     }
-    v.aSmallCoreLoopCnt  = total / v.usedCoreNum;
-    v.aBigCoreCnt        = static_cast<int32_t>(total % v.usedCoreNum);
-    v.aBigCoreLoopCnt    = v.aSmallCoreLoopCnt + (v.aBigCoreCnt > 0 ? 1 : 0);
+    v.aSmallCoreLoopCnt = total / v.usedCoreNum;
+    v.aBigCoreCnt = static_cast<int32_t>(total % v.usedCoreNum);
+    v.aBigCoreLoopCnt = v.aSmallCoreLoopCnt + (v.aBigCoreCnt > 0 ? 1 : 0);
 }
 
 // group 2D 分核
@@ -593,16 +579,16 @@ static void MultiCoreSplit(int64_t coreNum, BaseTilingVars& v)
 // 对齐 aOuter（numBlocks % aOuter == 0）
 // usedCoreNum = numBlocks（block_dim 必须 = 网格总核数，否则 rGroupIdx ≥ 1 的 R 组永不执行）
 // rGroupCnt = numBlocks / aOuter
-static void ComputeGroupSplit(BaseTilingVars& v, int64_t coreNum,
-                              int64_t aTotal, int64_t& rGroupCnt, int64_t& workspaceBytes)
+static void ComputeGroupSplit(BaseTilingVars& v, int64_t coreNum, int64_t aTotal, int64_t& rGroupCnt,
+                              int64_t& workspaceBytes)
 {
     const int64_t aOuter = (v.aSplitChunkCnt > 0) ? v.aSplitChunkCnt : 1;
-    const int64_t core   = (coreNum > 0) ? coreNum : 1;
-    const int64_t rLoop  = (v.rLoopCntTotal > 0) ? v.rLoopCntTotal : 1;
+    const int64_t core = (coreNum > 0) ? coreNum : 1;
+    const int64_t rLoop = (v.rLoopCntTotal > 0) ? v.rLoopCntTotal : 1;
     const int64_t totalOuter = aOuter * rLoop;
     const int64_t perCoreNum = (totalOuter + core - 1) / core;
     int64_t numBlocks = (perCoreNum > 0) ? ((totalOuter + perCoreNum - 1) / perCoreNum) : aOuter;
-    numBlocks = ((numBlocks + aOuter - 1) / aOuter) * aOuter;          // 对齐 aOuter
+    numBlocks = ((numBlocks + aOuter - 1) / aOuter) * aOuter; // 对齐 aOuter
     if (numBlocks > (core / aOuter) * aOuter) {
         numBlocks = (core / aOuter) * aOuter;
     }
@@ -623,13 +609,16 @@ static void ComputeGroupSplit(BaseTilingVars& v, int64_t coreNum,
 // x1 实际 dtype 字节数（fp16/bf16=2, fp32=4）。缺省按 4（fp32）。
 static int64_t GetDTypeSizeOf(gert::TilingContext* context)
 {
-    const auto* xDesc = context->GetInputDesc(0);       // Dtype 取 desc，与 CheckSupported 同口径
+    const auto* xDesc = context->GetInputDesc(0); // Dtype 取 desc，与 CheckSupported 同口径
     const ge::DataType dt = (xDesc != nullptr) ? xDesc->GetDataType() : ge::DT_FLOAT;
     switch (dt) {
         case ge::DT_FLOAT16:
-        case ge::DT_BF16:  return 2;
-        case ge::DT_FLOAT: return 4;
-        default:           return 4;
+        case ge::DT_BF16:
+            return 2;
+        case ge::DT_FLOAT:
+            return 4;
+        default:
+            return 4;
     }
 }
 
@@ -638,12 +627,12 @@ static int64_t GetDTypeSizeOf(gert::TilingContext* context)
 // 共享前置（平台/校验/合轴/UB 切分）已在 TilingFunc 内完成，经 ci/pp/v 传入。
 
 // group（tilingKey 1/5）：准入 `aLoopCntTotal ≤ coreNum/2 ∧ rLoopCntTotal ≥ 2`
-static bool DuaQuantizeAddLayerNormGroupTiling(
-    gert::TilingContext* context, const DuaQuantizeAddLayerNormCompileInfo& ci,
-    const PreInfo& pp, BaseTilingVars& v, int64_t sysWsBytes,
-    float epsilon, bool hasZp1, bool hasZp2, bool isMulMode)
+static bool DuaQuantizeAddLayerNormGroupTiling(gert::TilingContext* context,
+                                               const DuaQuantizeAddLayerNormCompileInfo& ci, const PreInfo& pp,
+                                               BaseTilingVars& v, int64_t sysWsBytes, float epsilon, bool hasZp1,
+                                               bool hasZp2, bool isMulMode)
 {
-    if (!ShouldUseGroup(v.aLoopCntTotal, ci.coreNum, v.rLoopCntTotal)) {               // 自判：不命中，零副作用
+    if (!ShouldUseGroup(v.aLoopCntTotal, ci.coreNum, v.rLoopCntTotal)) { // 自判：不命中，零副作用
         return false;
     }
 
@@ -669,17 +658,17 @@ static bool DuaQuantizeAddLayerNormGroupTiling(
     LogPlatformInfo(context, ci);
     LogTilingData(context, td, /*isGroup=*/true, isMulMode);
     context->SetBlockDim(static_cast<uint32_t>(v.usedCoreNum > 0 ? v.usedCoreNum : 1));
-    context->SetTilingKey(GET_TPL_TILING_KEY(1, 0, isMulMode ? 1 : 0));   // 1 / 5
+    context->SetTilingKey(GET_TPL_TILING_KEY(1, 0, isMulMode ? 1 : 0)); // 1 / 5
     return true;
 }
 
 // base（tilingKey 0/4）：让位式精确互补——group 不命中即本分支命中
-static bool DuaQuantizeAddLayerNormBaseTiling(
-    gert::TilingContext* context, const DuaQuantizeAddLayerNormCompileInfo& ci,
-    const PreInfo& pp, BaseTilingVars& v, int64_t sysWsBytes,
-    float epsilon, bool hasZp1, bool hasZp2, bool isMulMode)
+static bool DuaQuantizeAddLayerNormBaseTiling(gert::TilingContext* context,
+                                              const DuaQuantizeAddLayerNormCompileInfo& ci, const PreInfo& pp,
+                                              BaseTilingVars& v, int64_t sysWsBytes, float epsilon, bool hasZp1,
+                                              bool hasZp2, bool isMulMode)
 {
-    if (ShouldUseGroup(v.aLoopCntTotal, ci.coreNum, v.rLoopCntTotal)) {                // 让位式精确互补
+    if (ShouldUseGroup(v.aLoopCntTotal, ci.coreNum, v.rLoopCntTotal)) { // 让位式精确互补
         return false;
     }
 
@@ -700,7 +689,7 @@ static bool DuaQuantizeAddLayerNormBaseTiling(
     LogPlatformInfo(context, ci);
     LogTilingData(context, td, /*isGroup=*/false, isMulMode);
     context->SetBlockDim(static_cast<uint32_t>(v.usedCoreNum > 0 ? v.usedCoreNum : 1));
-    context->SetTilingKey(GET_TPL_TILING_KEY(0, 0, isMulMode ? 1 : 0));   // 0 / 4
+    context->SetTilingKey(GET_TPL_TILING_KEY(0, 0, isMulMode ? 1 : 0)); // 0 / 4
     return true;
 }
 
@@ -715,7 +704,7 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
     ciLocal.coreNum = platform.GetCoreNumAiv();
     uint64_t ubBytes = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
-    ciLocal.ubSize        = static_cast<int64_t>(ubBytes);
+    ciLocal.ubSize = static_cast<int64_t>(ubBytes);
     // 平台常量一律走工具链权威 API。
     // blockSize / cacheLineSize / vectorSize 均取自工具链权威 API（Ops::Base::*），不写死：
     // 设计点名的是 `Ops::Base::` 命名空间，API 逐字存在——
@@ -723,9 +712,9 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
     // cacheLineSize 参与
     // ComputeAUbFactor 的 cachelineTmp = FloorAlign(cacheLineSize/dTypeSize, bsElem)
     // 直接改变 aUbFactor 切分结果（不只是性能，会改变 kernel 走的路径）。
-    ciLocal.blockSize     = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
+    ciLocal.blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
     ciLocal.cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
-    ciLocal.vectorSize    = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
+    ciLocal.vectorSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
     const DuaQuantizeAddLayerNormCompileInfo* compileInfo = &ciLocal;
     if (compileInfo->coreNum <= 0 || compileInfo->ubSize <= 0) {
         return ge::GRAPH_FAILED;
@@ -745,10 +734,12 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
 
     // 属性
     const auto* attrs = context->GetAttrs();
-    const int64_t axisAttr = (attrs != nullptr && attrs->GetAttrPointer<int64_t>(1) != nullptr)
-                             ? *attrs->GetAttrPointer<int64_t>(1) : -1;
-    const float epsilon = (attrs != nullptr && attrs->GetAttrPointer<float>(2) != nullptr)
-                          ? *attrs->GetAttrPointer<float>(2) : 1e-5f;
+    const int64_t axisAttr = (attrs != nullptr && attrs->GetAttrPointer<int64_t>(1) != nullptr) ?
+                                 *attrs->GetAttrPointer<int64_t>(1) :
+                                 -1;
+    const float epsilon = (attrs != nullptr && attrs->GetAttrPointer<float>(2) != nullptr) ?
+                              *attrs->GetAttrPointer<float>(2) :
+                              1e-5f;
     const bool isMulMode = (axisAttr == MUL_MODE_AXIS);
 
     // 系统 workspace（AscendC API 预留；设计 base/empty/tiling_split.md 要求显式下发 usr+sys）
@@ -762,9 +753,9 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
         emptyTd->usedCoreNum = 0;
-        context->SetBlockDim(1);                                   // 严禁 0
-        context->SetTilingKey(GET_TPL_TILING_KEY(0, 1, 0));        // = 2
-        size_t* wsE = context->GetWorkspaceSizes(1);               // empty 分支同样显式下发 sys
+        context->SetBlockDim(1);                            // 严禁 0
+        context->SetTilingKey(GET_TPL_TILING_KEY(0, 1, 0)); // = 2
+        size_t* wsE = context->GetWorkspaceSizes(1);        // empty 分支同样显式下发 sys
         if (wsE != nullptr) {
             wsE[0] = static_cast<size_t>(sysWsBytes);
         }
@@ -777,7 +768,7 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
 
     // UB 切分 + 多核
     BaseTilingVars v;
-    const int64_t dTypeSize = GetDTypeSizeOf(context);   // x1 实际 dtype 字节数（fp16/bf16=2, fp32=4）
+    const int64_t dTypeSize = GetDTypeSizeOf(context); // x1 实际 dtype 字节数（fp16/bf16=2, fp32=4）
     if (ComputeAUbFactor(*compileInfo, pp, dTypeSize, v) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -789,24 +780,21 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
     // axisShape=[1,1,aProd]、aSplitIdx=0、size=1）会算出 1 ⇒ 整个 A 维不被切分、aLoopCntTotal=1
     // ⇒ a-loop 只跑 1 轮、只写第 0 行（实测 (33,1)：row0 全对、row1..32 全错，读到 GM 残留）。
     // 本算子 A 轴在 GM 上恒连续（stride=rDim），a0 可直接当扁平 A 下标用（AR/ARA 均成立）。
-    v.aSplitChunkCnt = (v.aUbFactor > 0)
-        ? ((pp.aDim + v.aUbFactor - 1) / v.aUbFactor) : 1;
+    v.aSplitChunkCnt = (v.aUbFactor > 0) ? ((pp.aDim + v.aUbFactor - 1) / v.aUbFactor) : 1;
     MultiCoreSplit(compileInfo->coreNum, v);
     ComputeUbSizes(*compileInfo, v);
 
     // 可选输入存在性：zero_points1/2 缺省按全 0（判据同 DESIGN：shape + desc 双非空）
-    const bool hasZp1 = (context->GetOptionalInputShape(7) != nullptr &&
-                         context->GetOptionalInputDesc(7) != nullptr);
-    const bool hasZp2 = (context->GetOptionalInputShape(8) != nullptr &&
-                         context->GetOptionalInputDesc(8) != nullptr);
+    const bool hasZp1 = (context->GetOptionalInputShape(7) != nullptr && context->GetOptionalInputDesc(7) != nullptr);
+    const bool hasZp2 = (context->GetOptionalInputShape(8) != nullptr && context->GetOptionalInputDesc(8) != nullptr);
 
     // 分支自判短路链：准入条件与 SetTilingKey 均在各分支函数内部，链上不写。
-    if (DuaQuantizeAddLayerNormGroupTiling(context, *compileInfo, pp, v, sysWsBytes,
-                                           epsilon, hasZp1, hasZp2, isMulMode)) {
+    if (DuaQuantizeAddLayerNormGroupTiling(context, *compileInfo, pp, v, sysWsBytes, epsilon, hasZp1, hasZp2,
+                                           isMulMode)) {
         return ge::GRAPH_SUCCESS;
     }
-    if (DuaQuantizeAddLayerNormBaseTiling(context, *compileInfo, pp, v, sysWsBytes,
-                                          epsilon, hasZp1, hasZp2, isMulMode)) {
+    if (DuaQuantizeAddLayerNormBaseTiling(context, *compileInfo, pp, v, sysWsBytes, epsilon, hasZp1, hasZp2,
+                                          isMulMode)) {
         return ge::GRAPH_SUCCESS;
     }
     // 兜底：无人命中（group 准入与 base 让位精确互补，正常不应发生；照 merge.example 形态防御）
