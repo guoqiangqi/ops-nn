@@ -162,7 +162,7 @@ MatMulV3L0C2Out GetL0C2OutDefault(const MatmulV3CompileInfo& /* compileInfo */, 
 }
 
 MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  const MatMulV3RunInfo& runInfo)
+                                  const MatMulV3RunInfo& runInfo, bool isSplitK)
 {
     bool isValidMKN = args.kValue <= BASIC_BLOCK_SIZE_256 && args.mValue >= BASIC_BLOCK_SIZE_256;
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.singleCoreM);
@@ -173,7 +173,7 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     // 128: SMALL_SHAPE_LOWER_THRES
     bool isUnalignedN = args.nValue * cDtypeSize % 128UL != 0 && args.nValue * cDtypeSize > BASIC_BLOCK_SIZE_256;
     bool fixpipeBound = isValidMKN && isMultiRound && isUnalignedN;
-    if (!fixpipeBound || (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO))) {
+    if (!fixpipeBound || (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO)) || isSplitK) {
         return MatMulV3L0C2Out::ON_THE_FLY;
     }
     if (args.aType == ge::DT_FLOAT16 || args.aType == ge::DT_BF16) {
@@ -182,7 +182,8 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
 }
 
-using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&);
+using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&,
+                                           bool);
 
 const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
     {NpuArch::DAV_3510, GetL0C2OutDav3510},
@@ -296,13 +297,47 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
     iter(compileInfo, args, runInfo);
 }
 
+uint64_t MatMulV3TilingHelper::SelectSplitKBase(uint64_t mValue, uint64_t nValue, uint64_t kValue)
+{
+    // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
+    static const uint64_t splitKBaseList[] = {64, 128, 192, 256, 512, 1024, 2048, 4096, 8192};
+    bool isSmallMNK = ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) * ops::CeilAlign(nValue, BASIC_BLOCK_SIZE_16) <=
+                          BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 &&
+                      kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0];
+    if (isSmallMNK) {
+        return SMALL_FP32_SPLITK_BASE;
+    }
+    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    for (int i = 0; i < splitKBaseCount - 1; ++i) {
+        uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
+        if (kValue < threshold) {
+            return splitKBaseList[i];
+        }
+    }
+    // K >= 3*4096^2
+    return splitKBaseList[splitKBaseCount - 1];
+}
+
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                                 const MatMulV3RunInfo& runInfo)
+                                                 const MatMulV3RunInfo& runInfo, bool isSplitK)
 {
     auto iter = (GetL0C2OutFuncMap.find(compileInfo.npuArch) == GetL0C2OutFuncMap.end()) ?
                     GetL0C2OutDefault :
                     GetL0C2OutFuncMap.at(compileInfo.npuArch);
-    return iter(compileInfo, args, runInfo);
+    return iter(compileInfo, args, runInfo, isSplitK);
+}
+
+MatMulV3TilingHelper::IsSplitSingleCoreK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                         bool isTensorApi)
+{
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    if (isFp32 && !args_.isHf32 && isNdFormat && isTensorApi &&
+        (args_.kValue >= compileInfo_.aicNum * BASIC_BLOCK_SIZE_16)) {
+        return true;
+    } else {
+        return false;
+    }
 }
 
 bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* context)
