@@ -66,6 +66,9 @@ protected:
                                         int32_t hGroupStride, int32_t wGroupStride, int32_t wGroupCount,
                                         int32_t hGroupCount, int32_t cCnt, int32_t slot);
 
+    // helpBuf 模式槽地址（VF1 StoreAlign 写入, 计算 VF LoadAlign 取用）
+    __aicore__ inline __ubuf__ int32_t* PatternSlotAddr(int32_t slot);
+
     // 四级 Scatter 级联（按 lane 容量逐级升阶）
     __aicore__ inline void SingleLineProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
                                                __ubuf__ INDEX_T* argmaxAddr);
@@ -243,6 +246,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 // ==================== CopyInGrad ====================
 
 // grad 按重算区间 [o0, o1) 从 GM 加载：UB 布局 [n][d'][h'][w'][cAligned]（per-W C 对齐）
+// MultiCopy 5 维一次搬运（参考 avg_pool3_d_grad_ndhwc CopyIn / 本算子 ForwardCopyIn）,
+// 与原逐 n DataCopyPad + LoopMode(D/H) 等价: 同 GM 基址/步长, 同 UB 落位（W 行落 cAligned 对齐槽,
+// [C, cAligned) 缝隙两侧均不写、散射侧 lane c < cCnt 不读）
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
 {
@@ -259,30 +265,31 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                              dArgmaxActualStart_ * gradStrideD + hArgmaxActualStart_ * gradStrideH +
                              wArgmaxActualStart_ * gradStrideW + cAxisGradOffset_;
 
-    for (int64_t n = 0; n < nOutputActual_; n++) {
-        int64_t gmOffset = gradBase + n * tilingData_.base.dArgmax * gradStrideD;
-        int64_t ubOffset = n * batchElt;
-
-        DataCopyExtParams copyParam;
-        copyParam.blockCount = static_cast<uint16_t>(wArgmaxActual_);
-        copyParam.blockLen = static_cast<uint32_t>(C * sizeof(T));
-        copyParam.srcStride = static_cast<uint32_t>((cDim_ - C) * sizeof(T));
-        copyParam.dstStride = 0;
-        copyParam.rsv = 0;
-
-        LoopModeParams loopParam;
-        loopParam.loop1Size = static_cast<uint16_t>(hArgmaxActual_);
-        loopParam.loop2Size = static_cast<uint16_t>(dArgmaxActual_);
-        loopParam.loop1SrcStride = static_cast<uint32_t>(gradStrideH * sizeof(T));
-        loopParam.loop2SrcStride = static_cast<uint32_t>(gradStrideD * sizeof(T));
-        loopParam.loop1DstStride = static_cast<uint32_t>(rowElt * sizeof(T));
-        loopParam.loop2DstStride = static_cast<uint32_t>(planeElt * sizeof(T));
-
-        SetLoopModePara(loopParam, DataCopyMVType::OUT_TO_UB);
-        DataCopyPadExtParams<T> padExtParams = {false, 0, 0, 0};
-        DataCopyPad(gradLocal[static_cast<uint32_t>(ubOffset)], gradGm_[gmOffset], copyParam, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    }
+    constexpr uint32_t NDDMA_DIMS = 5;
+    constexpr uint32_t DIM_C = 0;
+    constexpr uint32_t DIM_W = 1;
+    constexpr uint32_t DIM_H = 2;
+    constexpr uint32_t DIM_D = 3;
+    constexpr uint32_t DIM_N = 4;
+    MultiCopyLoopInfo<NDDMA_DIMS> loopInfo;
+    loopInfo.loopSize[DIM_C] = C;
+    loopInfo.loopSize[DIM_W] = wArgmaxActual_;
+    loopInfo.loopSize[DIM_H] = hArgmaxActual_;
+    loopInfo.loopSize[DIM_D] = dArgmaxActual_;
+    loopInfo.loopSize[DIM_N] = nOutputActual_;
+    loopInfo.loopSrcStride[DIM_C] = 1;
+    loopInfo.loopSrcStride[DIM_W] = gradStrideW;
+    loopInfo.loopSrcStride[DIM_H] = gradStrideH;
+    loopInfo.loopSrcStride[DIM_D] = gradStrideD;
+    loopInfo.loopSrcStride[DIM_N] = tilingData_.base.dArgmax * gradStrideD;
+    loopInfo.loopDstStride[DIM_C] = 1;
+    loopInfo.loopDstStride[DIM_W] = cAligned_;
+    loopInfo.loopDstStride[DIM_H] = rowElt;
+    loopInfo.loopDstStride[DIM_D] = planeElt;
+    loopInfo.loopDstStride[DIM_N] = batchElt;
+    static constexpr MultiCopyConfig config = {false};
+    MultiCopyParams<T, NDDMA_DIMS> paramsMain = {loopInfo};
+    DataCopy<T, NDDMA_DIMS, config>(gradLocal, gradGm_[gradBase], paramsMain);
     gradQue_.EnQue(gradLocal);
 }
 
@@ -401,9 +408,20 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // ==================== 模式生成（张量级） ====================
 // 寄存器域 Arange/Div 链在打包路径硅上产出垃圾 → StoreAlign 写 helpBuf 槽位 +
-// LocalMemBar + LoadAlign; 槽位自 word 64 起（word 0 为 AmDrain sink）, 每槽 256B, 共 13 槽
+// LocalMemBar + LoadAlign; 槽位自 word 64 起（word 0 为 AmDrain sink）, 每槽 256B。
+// MultipleLineProcessVF2: 槽 0-13 模式 + 槽 14 OneTail 由 VF1 一次写入, 后续计算 VF 逐次取用
 constexpr int32_t PATTERN_BASE_WORD = 64;
 constexpr int32_t PATTERN_STRIDE_WORD = 64;
+
+// 模式槽位号（变量名 → 槽位一一对应）: (Index, Argmax) 相邻成对, Argmax = Index 槽 + 1;
+// 槽 0/1 为各级共用的主模式对（Index/Argmax）, 保留字面量
+constexpr int32_t SLOT_PATTERN_ONE = 2;       // 3D (H,W batch, C) -> initialReg{Index,Argmax}One
+constexpr int32_t SLOT_PATTERN_TAIL = 4;      // 2D (H batch, C) -> initialReg{Index,Argmax}Tail
+constexpr int32_t SLOT_PATTERN_W_TAIL = 6;    // 3D (D,H batch, C) -> initialReg{Index,Argmax}WTail
+constexpr int32_t SLOT_PATTERN_DH_TAIL = 8;   // 2D (DH batch, C) -> initialReg{Index,Argmax}DHTail
+constexpr int32_t SLOT_PATTERN_W_BATCH = 10;  // 2D (W batch, C) -> initialReg{Index,Argmax}WBatch
+constexpr int32_t SLOT_PATTERN_H_TAIL = 12;   // 3D (D,W batch, C) -> initialReg{Index,Argmax}HTail
+constexpr int32_t SLOT_PATTERN_ONE_TAIL = 14; // 1D arange -> initialRegIndexOneTail
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern2D(
@@ -510,6 +528,14 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     AscendC::Reg::StoreAlign(dstAddr, dReg, p0);
     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
     AscendC::Reg::LoadAlign(indexReg, dstAddr);
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__aicore__ inline __ubuf__ int32_t* MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::PatternSlotAddr(
+    int32_t slot)
+{
+    return (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr() + PATTERN_BASE_WORD +
+           slot * PATTERN_STRIDE_WORD;
 }
 
 // ==================== Scatter 策略 ====================
@@ -649,11 +675,6 @@ template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
 {
-    // b16 打包路径未硅上验证（fp16×C=64 满组曾 VEC_ERROR）, 一律走 SingleLine
-    if constexpr (std::negation<std::is_same<T, float>>::value) {
-        SingleLineProcessVF(yAddr, gradAddr, argmaxAddr);
-        return;
-    }
     uint32_t wConcurrentCount = curWProBatchSize_ > 0 ? static_cast<uint32_t>(wArgmaxActual_ / curWProBatchSize_) : 0;
     uint32_t hConcurrentCount = curHProBatchSize_ > 0 ? static_cast<uint32_t>(hArgmaxActual_ / curHProBatchSize_) : 0;
     uint32_t dConcurrentCount = curDProBatchSize_ > 0 ? static_cast<uint32_t>(dArgmaxActual_ / curDProBatchSize_) : 0;
@@ -949,13 +970,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                 GenPattern3D(initialRegArgmax, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
                              cOutputActual, 1);
                 AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
-                GenPattern2D(initialRegIndexOne, hBatchStride, cOutputActual, 2);
+                GenPattern2D(initialRegIndexOne, hBatchStride, cOutputActual, SLOT_PATTERN_ONE);
                 AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
-                GenPattern2D(initialRegArgmaxOne, hBatchStrideA, cOutputActual, 3);
+                GenPattern2D(initialRegArgmaxOne, hBatchStrideA, cOutputActual, SLOT_PATTERN_ONE + 1);
                 AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
-                GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, 10);
+                GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
                 AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
-                GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, 11);
+                GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
                 AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
                 AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
                 AscendC::Reg::RegTensor<int32_t> cIncReg;
@@ -1206,15 +1227,80 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t wBatchStrideA = wProBatchSize * cActual;
     int32_t dhTailStrideA = hArgmaxActual * wArgmaxActual * cActual;
 
+    // VF1: lane 变化模式寄存器一次生成 —— GenPattern 内部 StoreAlign 落 help 槽 0-13,
+    // OneTail 存槽 14; 末尾 LocalMemBar 排空全部槽位 store, 供下方各计算 VF LoadAlign 取用,
+    // 免逐 n 重算 Arange/Div 链。magic/边界为均匀标量寄存器, 各计算 VF 内 Duplicate 现算（同 cIncReg）。
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+        GenPattern4D(initialRegIndex, dBatchStride, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
+                     static_cast<int32_t>(hFullBatchCount), cOutputActual, 0);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+        GenPattern4D(initialRegArgmax, dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount), cOutputActual, 1);
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+        GenPattern3D(initialRegIndexOne, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
+                     cOutputActual, SLOT_PATTERN_ONE);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+        GenPattern3D(initialRegArgmaxOne, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
+                     cOutputActual, SLOT_PATTERN_ONE + 1);
+        // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+        GenPattern2D(initialRegIndexTail, hBatchStride, cOutputActual, SLOT_PATTERN_TAIL);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+        GenPattern2D(initialRegArgmaxTail, hBatchStrideA, cOutputActual, SLOT_PATTERN_TAIL + 1);
+        // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
+        // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
+        // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+        GenPattern3D(initialRegIndexWTail, dBatchStride, hBatchStride, static_cast<int32_t>(hFullBatchCount),
+                     cOutputActual, SLOT_PATTERN_W_TAIL);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+        GenPattern3D(initialRegArgmaxWTail, dBatchStrideA, hBatchStrideA, static_cast<int32_t>(hFullBatchCount),
+                     cOutputActual, SLOT_PATTERN_W_TAIL + 1);
+        // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
+        // 用于 D 主块的 H tail W tail 段
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+        GenPattern2D(initialRegIndexDHTail, dhTailStride, cOutputActual, SLOT_PATTERN_DH_TAIL);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+        GenPattern2D(initialRegArgmaxDHTail, dhTailStrideA, cOutputActual, SLOT_PATTERN_DH_TAIL + 1);
+        // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
+        // 用于 D 余 tail 的 H tail W full 段
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+        GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+        GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
+        // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
+        // 用于 D 主块的 H tail W full 段
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+        GenPattern3D(initialRegIndexHTail, dBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
+                     cOutputActual, SLOT_PATTERN_H_TAIL);
+        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+        GenPattern3D(initialRegArgmaxHTail, dBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
+                     cOutputActual, SLOT_PATTERN_H_TAIL + 1);
+        // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange, 存槽 14
+        AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+        AscendC::Reg::MaskReg storeMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::StoreAlign(PatternSlotAddr(SLOT_PATTERN_ONE_TAIL), initialRegIndexOneTail, storeMask);
+        AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+    }
+
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
         uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
         int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
+
         __VEC_SCOPE__
         {
+            // magic/边界寄存器为均匀标量: Duplicate 与 LoadAlign 同价且不占 help 槽, 逐 VF 现算
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
             AscendC::Reg::RegTensor<int32_t> dLowerReg;
-            AscendC::Reg::RegTensor<int32_t> wLowerReg;
             AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
             AscendC::Reg::RegTensor<int32_t> dUpperReg;
             AscendC::Reg::RegTensor<int32_t> hUpperReg;
             AscendC::Reg::RegTensor<int32_t> wUpperReg;
@@ -1226,67 +1312,28 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                 AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
                 AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
             }
-            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-            AscendC::Reg::RegTensor<uint32_t> magicWReg;
-            AscendC::Reg::Duplicate(magicHWReg, magicHW);
-            AscendC::Reg::Duplicate(magicWReg, magicW);
+            // 模式寄存器: VF1 已 StoreAlign 到 help 槽, 此处 LoadAlign 直接取用
             AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-            GenPattern4D(initialRegIndex, dBatchStride, hBatchStride, wBatchStride,
-                         static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount), cOutputActual,
-                         0);
+            AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(0));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
-            GenPattern4D(initialRegArgmax, dBatchStrideA, hBatchStrideA, wBatchStrideA,
-                         static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount), cOutputActual,
-                         1);
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
-            GenPattern3D(initialRegIndexOne, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
-                         cOutputActual, 2);
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
-            GenPattern3D(initialRegArgmaxOne, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
-                         cOutputActual, 3);
-            // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
-            GenPattern2D(initialRegIndexTail, hBatchStride, cOutputActual, 4);
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
-            GenPattern2D(initialRegArgmaxTail, hBatchStrideA, cOutputActual, 5);
-            // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
-            PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
-            // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
-            // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
-            // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
+            AscendC::Reg::LoadAlign(initialRegArgmax, PatternSlotAddr(1));
             AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
-            GenPattern3D(initialRegIndexWTail, dBatchStride, hBatchStride, static_cast<int32_t>(hFullBatchCount),
-                         cOutputActual, 6);
+            AscendC::Reg::LoadAlign(initialRegIndexWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
-            GenPattern3D(initialRegArgmaxWTail, dBatchStrideA, hBatchStrideA, static_cast<int32_t>(hFullBatchCount),
-                         cOutputActual, 7);
-            // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
-            // 用于 D 主块的 H tail W tail 段
+            AscendC::Reg::LoadAlign(initialRegArgmaxWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL + 1));
             AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
-            GenPattern2D(initialRegIndexDHTail, dhTailStride, cOutputActual, 8);
+            AscendC::Reg::LoadAlign(initialRegIndexDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
-            GenPattern2D(initialRegArgmaxDHTail, dhTailStrideA, cOutputActual, 9);
-            // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
-            // 用于 D 余 tail 的 H tail W full 段
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
-            GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, 10);
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
-            GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, 11);
-            // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
-            // 用于 D 主块的 H tail W full 段
+            AscendC::Reg::LoadAlign(initialRegArgmaxDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL + 1));
             AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
-            GenPattern3D(initialRegIndexHTail, dBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
-                         cOutputActual, 12);
+            AscendC::Reg::LoadAlign(initialRegIndexHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
-            GenPattern3D(initialRegArgmaxHTail, dBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
-                         cOutputActual, 13);
+            AscendC::Reg::LoadAlign(initialRegArgmaxHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL + 1));
             AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
             AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
             AscendC::Reg::RegTensor<int32_t> cIncReg;
             AscendC::Reg::Arange(cIncReg, 0);
             AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
             // ========== D 主块 ==========
             for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
                 for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
@@ -1469,7 +1516,53 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
             }
+            // 散射 store → Cast 读 VST→VLD 有序; LocalMemBar 须在 __VEC_SCOPE__ 内
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+        }
 
+        __VEC_SCOPE__
+        {
+            // magic/边界寄存器为均匀标量: Duplicate 与 LoadAlign 同价且不占 help 槽, 逐 VF 现算
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            // 模式寄存器: VF1 已 StoreAlign 到 help 槽, 此处 LoadAlign 直接取用
+            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+            AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(0));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+            AscendC::Reg::LoadAlign(initialRegArgmax, PatternSlotAddr(1));
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+            AscendC::Reg::LoadAlign(initialRegIndexWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+            AscendC::Reg::LoadAlign(initialRegArgmaxWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL + 1));
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+            AscendC::Reg::LoadAlign(initialRegIndexDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+            AscendC::Reg::LoadAlign(initialRegArgmaxDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL + 1));
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+            AscendC::Reg::LoadAlign(initialRegIndexHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+            AscendC::Reg::LoadAlign(initialRegArgmaxHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL + 1));
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             // ========== D 余 batch ==========
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
                 // --- H full ---
@@ -1647,7 +1740,51 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
             }
+            // 散射 store → Cast 读 VST→VLD 有序; LocalMemBar 须在 __VEC_SCOPE__ 内
+            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+        }
 
+        __VEC_SCOPE__
+        {
+            // magic/边界寄存器为均匀标量: Duplicate 与 LoadAlign 同价且不占 help 槽, 逐 VF 现算
+            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+            AscendC::Reg::RegTensor<uint32_t> magicWReg;
+            AscendC::Reg::Duplicate(magicHWReg, magicHW);
+            AscendC::Reg::Duplicate(magicWReg, magicW);
+            AscendC::Reg::RegTensor<int32_t> dLowerReg;
+            AscendC::Reg::RegTensor<int32_t> hLowerReg;
+            AscendC::Reg::RegTensor<int32_t> wLowerReg;
+            AscendC::Reg::RegTensor<int32_t> dUpperReg;
+            AscendC::Reg::RegTensor<int32_t> hUpperReg;
+            AscendC::Reg::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
+            // 模式寄存器: VF1 已 StoreAlign 到 help 槽, 此处 LoadAlign 直接取用
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+            AscendC::Reg::LoadAlign(initialRegIndexOne, PatternSlotAddr(SLOT_PATTERN_ONE));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+            AscendC::Reg::LoadAlign(initialRegArgmaxOne, PatternSlotAddr(SLOT_PATTERN_ONE + 1));
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+            AscendC::Reg::LoadAlign(initialRegIndexTail, PatternSlotAddr(SLOT_PATTERN_TAIL));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+            AscendC::Reg::LoadAlign(initialRegArgmaxTail, PatternSlotAddr(SLOT_PATTERN_TAIL + 1));
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+            AscendC::Reg::LoadAlign(initialRegIndexWBatch, PatternSlotAddr(SLOT_PATTERN_W_BATCH));
+            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+            AscendC::Reg::LoadAlign(initialRegArgmaxWBatch, PatternSlotAddr(SLOT_PATTERN_W_BATCH + 1));
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+            AscendC::Reg::LoadAlign(initialRegIndexOneTail, PatternSlotAddr(SLOT_PATTERN_ONE_TAIL));
+            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+            AscendC::Reg::RegTensor<int32_t> cIncReg;
+            AscendC::Reg::Arange(cIncReg, 0);
+            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
             // ========== D 余 tail ==========
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dRemainTail; ++dProBatchIdx) {
                 // --- H full ---
