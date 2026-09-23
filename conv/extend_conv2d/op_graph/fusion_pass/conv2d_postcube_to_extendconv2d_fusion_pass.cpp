@@ -12,6 +12,7 @@
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "es_nn_ops.h"
+#include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "version/ge-compiler_version.h"
@@ -142,7 +143,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& gra
     FUSION_PASS_CHECK(replacement == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Construct replacement failed."),
                       return false);
 
-    auto extendConv2DNamesBefore = ConvFusionUtilsPass::CollectNodeTypeNames(graph, AscendString("ExtendConv2D"));
+    auto extendConv2DNamesBefore = ConvFusionUtilsPass::CollectNodeTypeNames(graph, EXTENDCONV2D);
 
 #if GE_COMPILER_VERSION_NUM >= 90100000U
     FUSION_PASS_CHECK(SubgraphRewriter::Replace(*boundary, *replacement, passContext) != SUCCESS,
@@ -150,10 +151,9 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& gra
 #endif
 
     GNode extendConv2DNode;
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::FindNewNodeOfType(graph, AscendString("ExtendConv2D"),
-                                                              extendConv2DNamesBefore, extendConv2DNode),
-                      OP_LOGE(convDescInfo.nodeNameStr, "Find new ExtendConv2D node after replace failed."),
-                      return false);
+    FUSION_PASS_CHECK(
+        !ConvFusionUtilsPass::FindNewNodeOfType(graph, EXTENDCONV2D, extendConv2DNamesBefore, extendConv2DNode),
+        OP_LOGE(convDescInfo.nodeNameStr, "Find new ExtendConv2D node after replace failed."), return false);
 
     FUSION_PASS_CHECK_NOLOG(!AdjustLayout(graph, extendConv2DNode), return false);
     FUSION_PASS_CHECK_NOLOG(!InsertA16W8WeightRearrange(graph, extendConv2DNode), return false);

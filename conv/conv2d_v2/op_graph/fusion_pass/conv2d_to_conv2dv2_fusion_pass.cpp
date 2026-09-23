@@ -13,11 +13,13 @@
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "es_nn_ops.h"
 #include "ge/es_graph_builder.h"
+#include "ge/fusion/graph_rewriter.h"
 #include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
 using namespace Conv;
+using namespace ConvFusionUtils;
 using namespace ConvFusionUtils;
 using namespace Conv2dToConv2dV2Fusion;
 using namespace ge;
@@ -131,33 +133,6 @@ GraphUniqPtr Conv2dToConv2dV2FusionPass::Replacement(const GNode& convNode)
     (void)ConvFusionUtilsPass::CopyConvOtherAttrs(convNode, *conv2dV2Node);
 
     return graphBuilder.BuildAndReset({conv2dV2});
-}
-
-bool Conv2dToConv2dV2FusionPass::RelinkConvEdges(const GraphPtr& graph, GNode& convNode, GNode& newConv2dV2Node)
-{
-    for (size_t i = 0; i < convNode.GetInputsSize(); ++i) {
-        auto inPair = convNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(i));
-        if (inPair.first != nullptr) {
-            FUSION_PASS_CHECK(
-                graph->RemoveEdge(*inPair.first, inPair.second, convNode, static_cast<int32_t>(i)) != GRAPH_SUCCESS,
-                OP_LOGE(convDescInfo.nodeNameStr, "Remove old input edge failed."), return false);
-            FUSION_PASS_CHECK(graph->AddDataEdge(*inPair.first, inPair.second, newConv2dV2Node,
-                                                 static_cast<int32_t>(i)) != GRAPH_SUCCESS,
-                              OP_LOGE(convDescInfo.nodeNameStr, "Add new input edge failed."), return false);
-        }
-    }
-    auto outNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
-    for (auto& outPair : outNodes) {
-        if (outPair.first != nullptr) {
-            FUSION_PASS_CHECK(
-                graph->RemoveEdge(convNode, OUTPUT_INDEX, *outPair.first, outPair.second) != GRAPH_SUCCESS,
-                OP_LOGE(convDescInfo.nodeNameStr, "Remove old output edge failed."), return false);
-            FUSION_PASS_CHECK(
-                graph->AddDataEdge(newConv2dV2Node, OUTPUT_INDEX, *outPair.first, outPair.second) != GRAPH_SUCCESS,
-                OP_LOGE(convDescInfo.nodeNameStr, "Add new output edge failed."), return false);
-        }
-    }
-    return true;
 }
 
 bool Conv2dToConv2dV2FusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, CustomPassContext& passContext)

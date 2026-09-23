@@ -17,7 +17,6 @@
 #include <vector>
 
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
-#include "ge/fusion/graph_rewriter.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/soc_spec.h"
 
@@ -29,10 +28,6 @@ const std::string FUSION_NAME = "Conv2dToConv2dV2FusionPass";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
                                                          {"Ascend350", NpuArch::DAV_3510}};
-
-const ge::AscendString FIXED_SHIFT_VALUE = "fixed_shift_value";
-constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT_A16W16 = 42;
-constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT_A16W8 = 13;
 
 // Fmap Filter Output Bias
 const std::vector<std::vector<ge::DataType>> CONV_SUPPORT_DTYPES_DAV_3510 = {
@@ -63,7 +58,6 @@ private:
     bool AdjustLayout(const ge::GraphPtr& graph, ge::GNode& fusedNode);
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode);
     std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convNode);
-    bool RelinkConvEdges(const ge::GraphPtr& graph, ge::GNode& convNode, ge::GNode& newConv2dV2Node);
 };
 
 } // namespace Conv

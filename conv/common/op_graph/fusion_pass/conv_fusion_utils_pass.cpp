@@ -390,7 +390,7 @@ bool ConvFusionUtilsPass::CheckTransposeValid(const GNode& transposeNode, bool i
     AscendString nodeType;
     FUSION_PASS_CHECK(transposeNode.GetType(nodeType) != GRAPH_SUCCESS,
                       OP_LOGD(UTIL_NAME.c_str(), "Get node type failed."), return false);
-    if (nodeType != "Transpose") {
+    if (nodeType != TRANSPOSE_OP) {
         return false;
     }
 
@@ -478,20 +478,24 @@ bool ConvFusionUtilsPass::AdjustConvInputLayout(const GraphPtr& graph, GNode& co
     if (transInFormat == FORMAT_NCHW && transOutFormat == FORMAT_NHWC) {
         if (hasStrides) {
             strides = ReorderNhwcToNchw(strides);
-            (void)convNode.SetAttr(STRIDES, strides);
+            FUSION_PASS_CHECK(convNode.SetAttr(STRIDES, strides) != GRAPH_SUCCESS,
+                              OP_LOGE(UTIL_NAME.c_str(), "Set strides after reorder failed."), return false);
         }
         if (hasDilations) {
             dilations = ReorderNhwcToNchw(dilations);
-            (void)convNode.SetAttr(DILATIONS, dilations);
+            FUSION_PASS_CHECK(convNode.SetAttr(DILATIONS, dilations) != GRAPH_SUCCESS,
+                              OP_LOGE(UTIL_NAME.c_str(), "Set dilations after reorder failed."), return false);
         }
     } else if (transInFormat == FORMAT_NHWC && transOutFormat == FORMAT_NCHW) {
         if (hasStrides) {
             strides = ReorderNchwToNhwc(strides);
-            (void)convNode.SetAttr(STRIDES, strides);
+            FUSION_PASS_CHECK(convNode.SetAttr(STRIDES, strides) != GRAPH_SUCCESS,
+                              OP_LOGE(UTIL_NAME.c_str(), "Set strides after reorder failed."), return false);
         }
         if (hasDilations) {
             dilations = ReorderNchwToNhwc(dilations);
-            (void)convNode.SetAttr(DILATIONS, dilations);
+            FUSION_PASS_CHECK(convNode.SetAttr(DILATIONS, dilations) != GRAPH_SUCCESS,
+                              OP_LOGE(UTIL_NAME.c_str(), "Set dilations after reorder failed."), return false);
         }
     }
     OP_LOGD(UTIL_NAME.c_str(), "AdjustConvInputLayout pre transpose success.");
