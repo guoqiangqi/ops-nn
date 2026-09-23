@@ -182,12 +182,12 @@ int CreateSwigluGroupQuantWithDualAxisGraph(const SwigluGroupQuantWithDualAxisCa
 
     vector<int64_t> scale1Shape = {T, (H / 32 + 1) / 2, 2};
     TensorDesc scale1Desc = TensorDesc(ge::Shape(scale1Shape), FORMAT_ND, ge::DT_FLOAT8_E8M0);
-    swigluGroupQuantWithDualAxis.update_output_desc_mx_scale1(scale1Desc);
+    swigluGroupQuantWithDualAxis.update_output_desc_mxscale1(scale1Desc);
 
     int64_t scale2Rows = testCase.useGroup ? (T / 64 + GROUP_NUM) : (T / 64 + (T % 64 != 0 ? 1 : 0));
     vector<int64_t> scale2Shape = {scale2Rows, H, 2};
     TensorDesc scale2Desc = TensorDesc(ge::Shape(scale2Shape), FORMAT_ND, ge::DT_FLOAT8_E8M0);
-    swigluGroupQuantWithDualAxis.update_output_desc_mx_scale2(scale2Desc);
+    swigluGroupQuantWithDualAxis.update_output_desc_mxscale2(scale2Desc);
 
     TensorDesc originDesc = TensorDesc(ge::Shape(yShape), FORMAT_ND, ge::DT_FLOAT16);
     swigluGroupQuantWithDualAxis.update_output_desc_y_origin(originDesc);

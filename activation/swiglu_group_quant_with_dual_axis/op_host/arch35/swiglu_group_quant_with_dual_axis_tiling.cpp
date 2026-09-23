@@ -284,7 +284,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                         ge::TypeUtils::DataTypeToSerialString(y2Desc->GetDataType()).c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((scale1Desc->GetDataType() != expectedScale || scale2Desc->GetDataType() != expectedScale),
-                OP_LOGE(context_->GetNodeName(), "output mx_scale1/mx_scale2 dtype should be %s, got %s and %s.",
+                OP_LOGE(context_->GetNodeName(), "output mxscale1/mxscale2 dtype should be %s, got %s and %s.",
                         ge::TypeUtils::DataTypeToSerialString(expectedScale).c_str(),
                         ge::TypeUtils::DataTypeToSerialString(scale1Desc->GetDataType()).c_str(),
                         ge::TypeUtils::DataTypeToSerialString(scale2Desc->GetDataType()).c_str()),
@@ -332,7 +332,7 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                 return ge::GRAPH_FAILED);
     const int64_t scale1Rows = CeilDiv(splitD_, SCALE_PAIR_ELEMENTS);
     OP_CHECK_IF((!ShapeIs(s1, {bs_, scale1Rows, MX_SCALE_PAIR})),
-                OP_LOGE(context_->GetNodeName(), "output mx_scale1 shape should be [%ld, %ld, %ld], got %s.", bs_,
+                OP_LOGE(context_->GetNodeName(), "output mxscale1 shape should be [%ld, %ld, %ld], got %s.", bs_,
                         scale1Rows, MX_SCALE_PAIR, Ops::Base::ToString(s1).c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((!ShapeIs(y2, {bs_, splitD_})),
@@ -340,12 +340,12 @@ ge::graphStatus SwigluGroupQuantWithDualAxisTiling::CheckOutputInfo(ge::DataType
                         y2.GetDimNum() > 0 ? y2.GetDim(0) : -1, y2.GetDimNum() > 1 ? y2.GetDim(1) : -1),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(g_ > std::numeric_limits<int64_t>::max() - bs_ / SCALE_PAIR_ELEMENTS,
-                OP_LOGE(context_->GetNodeName(), "grouped mx_scale2 row count exceeds int64 range."),
+                OP_LOGE(context_->GetNodeName(), "grouped mxscale2 row count exceeds int64 range."),
                 return ge::GRAPH_FAILED);
     const int64_t scale2Rows = bs_ / SCALE_PAIR_ELEMENTS + g_;
     OP_CHECK_IF((!ShapeIs(s2, {scale2Rows, splitD_, MX_SCALE_PAIR})),
-                OP_LOGE(context_->GetNodeName(), "output mx_scale2 shape should be [%ld, %ld, %ld], got %s.",
-                        scale2Rows, splitD_, MX_SCALE_PAIR, Ops::Base::ToString(s2).c_str()),
+                OP_LOGE(context_->GetNodeName(), "output mxscale2 shape should be [%ld, %ld, %ld], got %s.", scale2Rows,
+                        splitD_, MX_SCALE_PAIR, Ops::Base::ToString(s2).c_str()),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((!ShapeIs(origin, outputOrigin_ != 0 ? std::initializer_list<int64_t>{bs_, splitD_} :
                                                        std::initializer_list<int64_t>{0})),

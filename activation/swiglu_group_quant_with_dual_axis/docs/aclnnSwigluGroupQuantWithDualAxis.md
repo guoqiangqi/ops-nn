@@ -29,8 +29,8 @@
 
 融合Clipped-SwiGLU、可选逐行weight乘法以及**两个方向**的MX FP8量化，一次调用输出五路结果：
 
-- `y1Out`、`mxScale1Out`：沿最后一维（-1轴）量化，每个token行内每32个元素共享一个尺度。
-- `y2Out`、`mxScale2Out`：沿行方向（-2轴）量化；提供`groupIndexOptional`时按分组边界、
+- `y1Out`、`y1ScaleOut`：沿最后一维（-1轴）量化，每个token行内每32个元素共享一个尺度。
+- `y2Out`、`y2ScaleOut`：沿行方向（-2轴）量化；提供`groupIndexOptional`时按分组边界、
   组内每32行且每列共享一个尺度；不提供时按全体行成块。
 - `yOriginOut`：可选的乘weight前激活结果。
 
@@ -123,9 +123,9 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxisGetWorkspaceSize(
   double           alpha,
   double           bias,
   const aclTensor *y1Out,
-  const aclTensor *mxScale1Out,
+  const aclTensor *y1ScaleOut,
   const aclTensor *y2Out,
-  const aclTensor *mxScale2Out,
+  const aclTensor *y2ScaleOut,
   const aclTensor *yOriginOut,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
@@ -266,7 +266,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>√</td>
     </tr>
     <tr>
-      <td>mxScale1Out（aclTensor*）</td>
+      <td>y1ScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>第一路量化尺度。</td>
       <td><ul><li>shape为[T, ceil(ceil(H/32)/2), 2]。</li><li>最后一维最多存放相邻的2个32-element block scale；未使用的padding位置无有效值保证，调用方不应依赖其内容。</li></ul></td>
@@ -286,7 +286,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
       <td>√</td>
     </tr>
     <tr>
-      <td>mxScale2Out（aclTensor*）</td>
+      <td>y2ScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>第二路量化尺度。</td>
       <td><ul><li>shape为 [floor(T/64) + G, H, 2]（group）或 [ceil(T/64), H, 2]（non-group），G为groupIndexOptional的元素个数。</li><li>最后一维slot0/slot1最多对应两个相邻的32-row block scale；group场景可能包含为分组边界保留的物理位置，未使用的预留槽位无有效值保证，调用方不应依赖其内容。</li></ul></td>
@@ -349,7 +349,7 @@ aclnnStatus aclnnSwigluGroupQuantWithDualAxis(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、y1Out、mxScale1Out、y2Out、mxScale2Out、yOriginOut、workspaceSize或executor存在空指针。</td>
+      <td>x、y1Out、y1ScaleOut、y2Out、y2ScaleOut、yOriginOut、workspaceSize或executor存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
