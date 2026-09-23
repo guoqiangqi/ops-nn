@@ -138,7 +138,7 @@ uint16_t FloatToBf16Bits(float v)
 {
     uint32_t bits = 0;
     memcpy(&bits, &v, sizeof(bits));
-    uint32_t rounded = bits + 0x7FFFU + ((bits >> 16) & 1U);   // round-to-nearest-even
+    uint32_t rounded = bits + 0x7FFFU + ((bits >> 16) & 1U); // round-to-nearest-even
     return static_cast<uint16_t>(rounded >> 16);
 }
 
@@ -152,10 +152,10 @@ uint16_t FloatToFp16Bits(float v)
     const int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFFU) - 127 + 15;
     const uint32_t mant = bits & 0x7FFFFFU;
     if (exp >= 0x1F) {
-        return static_cast<uint16_t>(sign | 0x7C00U);          // 上溢 → inf
+        return static_cast<uint16_t>(sign | 0x7C00U); // 上溢 → inf
     }
     if (exp <= 0) {
-        return static_cast<uint16_t>(sign);                    // 下溢 → ±0
+        return static_cast<uint16_t>(sign); // 下溢 → ±0
     }
     return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | (mant >> 13));
 }

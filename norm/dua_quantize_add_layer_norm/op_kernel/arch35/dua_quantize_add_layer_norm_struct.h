@@ -19,19 +19,15 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-constexpr int64_t MUL_MODE_AXIS = -65535;   // axis == -65535 → Mul 模式；其他任意值 → Div 模式（不报错）
+constexpr int64_t MUL_MODE_AXIS = -65535; // axis == -65535 → Mul 模式；其他任意值 → Div 模式（不报错）
 
 // TilingKey 声明：3 个 bool 字段（模板参数顺序与 DECL 声明一致）
 // isGroup : 0=base/empty, 1=group（A×R 2D 分核，核间依赖二次 reduce）
 // isEmptyTensor : 0=非空, 1=空 tensor（本算子只实例化 EMPTY_A：前导维 A==0；
 //                 W==0 属域外输入，由 host CheckSupported 的 W>0 硬校验拒收，到不了本模板）
 // isMulMode : 0=Div 量化（norm_out/scales）, 1=Mul 量化（norm_out*scales），由 attr axis==-65535 决定
-ASCENDC_TPL_ARGS_DECL(
-    DuaQuantizeAddLayerNorm,
-    ASCENDC_TPL_BOOL_DECL(isGroup, 0, 1),
-    ASCENDC_TPL_BOOL_DECL(isEmptyTensor, 0, 1),
-    ASCENDC_TPL_BOOL_DECL(isMulMode, 0, 1)
-);
+ASCENDC_TPL_ARGS_DECL(DuaQuantizeAddLayerNorm, ASCENDC_TPL_BOOL_DECL(isGroup, 0, 1),
+                      ASCENDC_TPL_BOOL_DECL(isEmptyTensor, 0, 1), ASCENDC_TPL_BOOL_DECL(isMulMode, 0, 1));
 
 // 合法组合声明：5 个 combine，key = GET_TPL_TILING_KEY(isGroup, isEmptyTensor, isMulMode)
 // 被剪除：(1,1,*) 违反 isGroup 与 isEmptyTensor 互斥；(0,1,1) 与 C5 行为等价（空 host 规范化 isMulMode=0）
@@ -50,7 +46,6 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_BOOL_SEL(isMulMode, 1)),
     // C5 empty     key=2
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_BOOL_SEL(isGroup, 0), ASCENDC_TPL_BOOL_SEL(isEmptyTensor, 1),
-                         ASCENDC_TPL_BOOL_SEL(isMulMode, 0))
-);
+                         ASCENDC_TPL_BOOL_SEL(isMulMode, 0)));
 
 #endif // DUA_QUANTIZE_ADD_LAYER_NORM_STRUCT_H_

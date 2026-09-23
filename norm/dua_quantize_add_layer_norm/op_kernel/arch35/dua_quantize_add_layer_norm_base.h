@@ -18,7 +18,7 @@
 #define DUA_QUANTIZE_ADD_LAYER_NORM_BASE_H_
 
 #include "kernel_operator.h"
-#include "op_common/op_kernel/platform_util.h"   // Ops::Base::GetVRegSize/GetUbBlockSize
+#include "op_common/op_kernel/platform_util.h" // Ops::Base::GetVRegSize/GetUbBlockSize
 #include "dua_quantize_add_layer_norm_tiling_data.h"
 
 namespace NsDuaQuantizeAddLayerNorm {
@@ -27,39 +27,42 @@ using namespace AscendC;
 
 // 平台常量取自工具链权威 API，不写死：arch35 下 GetVRegSize 返回 AscendC::VECTOR_REG_WIDTH，
 // 与 blockSize 一样属于平台属性，硬编码会随平台变化失效。
-constexpr uint32_t kVlBytes    = Ops::Base::GetVRegSize();             // VF 寄存器字节数
-constexpr uint32_t kRepF32     = kVlBytes / sizeof(float);             // fp32 lane 数
-constexpr uint16_t kRepF32U    = static_cast<uint16_t>(kRepF32);
-constexpr uint32_t kBlockBytes = Ops::Base::GetUbBlockSize();          // UB datablock 字节
-constexpr uint32_t kBlockF32   = kBlockBytes / sizeof(float);         // 8
+constexpr uint32_t kVlBytes = Ops::Base::GetVRegSize(); // VF 寄存器字节数
+constexpr uint32_t kRepF32 = kVlBytes / sizeof(float);  // fp32 lane 数
+constexpr uint16_t kRepF32U = static_cast<uint16_t>(kRepF32);
+constexpr uint32_t kBlockBytes = Ops::Base::GetUbBlockSize(); // UB datablock 字节
+constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float);   // 8
 
 // 向上对齐到 a 的倍数（a <= 0 时原值返回）
-__aicore__ inline int64_t CeilAlign(int64_t v, int64_t a)
-{
-    return (a <= 0) ? v : ((v + a - 1) / a) * a;
-}
+__aicore__ inline int64_t CeilAlign(int64_t v, int64_t a) { return (a <= 0) ? v : ((v + a - 1) / a) * a; }
 
 // CastTrait
-constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32{          // b16→fp32 扩位
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE};
-constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{          // fp32→b16 缩位（XO 输出）
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-constexpr AscendC::Reg::CastTrait kCastTraitF32ToInt32Rint{    // rint 步1：就近舍入/偶
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-constexpr AscendC::Reg::CastTrait kCastTraitInt32ToF32{        // rint 步2：i32→f32 精确还原
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
-constexpr AscendC::Reg::CastTrait kCastTraitF32ToHalfTrunc{    // 饱和转 int8 步1
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
-constexpr AscendC::Reg::CastTrait kCastTraitHalfToInt8Sat{     // 饱和转 int8 步2（clip 语义）
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32{
+    // b16→fp32 扩位
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_NONE};
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{
+    // fp32→b16 缩位（XO 输出）
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToInt32Rint{
+    // rint 步1：就近舍入/偶
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait kCastTraitInt32ToF32{
+    // rint 步2：i32→f32 精确还原
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToHalfTrunc{
+    // 饱和转 int8 步1
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_TRUNC};
+constexpr AscendC::Reg::CastTrait kCastTraitHalfToInt8Sat{
+    // 饱和转 int8 步2（clip 语义）
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_TRUNC};
 
-constexpr float kPadClearValue = 0.0f;   // pad_value（sum reducer 用）
+constexpr float kPadClearValue = 0.0f; // pad_value（sum reducer 用）
 
 // UB 池槽位数：prePool_ / postIn_ / postOut_ 各占 kPoolSlotCnt 槽（连同 preRes_/preTail_ 共 5 pre + 6 post 槽），
 // 与 host tiling 的 UB 预算槽数一一对应，槽数变更须两侧同步。
@@ -84,9 +87,8 @@ constexpr int32_t kPostSlotCnt = 2 * kPoolSlotCnt;
 // IS_TAIL_R=false（A 在内，ARA）: rowCnt = 1，rowW = laneA；mu 沿 off 连续加载
 // （退化路 rDim=1 ⇒ rUbFactorAlign=1 ⇒ A 索引 = 行内偏移 off）
 template <typename D_T, bool IS_TAIL_R>
-__simd_vf__ inline void VF10PostNormImpl(const __ubuf__ float* xf, const __ubuf__ float* mu,
-                                         const __ubuf__ float* rstd, const __ubuf__ D_T* gb,
-                                         const __ubuf__ D_T* bb, __ubuf__ float* no,
+__simd_vf__ inline void VF10PostNormImpl(const __ubuf__ float* xf, const __ubuf__ float* mu, const __ubuf__ float* rstd,
+                                         const __ubuf__ D_T* gb, const __ubuf__ D_T* bb, __ubuf__ float* no,
                                          uint16_t rowCnt, uint32_t rowW)
 {
     // [RegBase-native] b32 数据不得用 DIST_UNPACK_B16（2B 单元）加载：架构未定义该组合，可能不 retire 致挂死。
@@ -105,34 +107,34 @@ __simd_vf__ inline void VF10PostNormImpl(const __ubuf__ float* xf, const __ubuf_
         int32_t rowOff = static_cast<int32_t>(r) * static_cast<int32_t>(rowW);
         if constexpr (IS_TAIL_R) {
             // 行索引 = 轮号 r：整行共用，标量广播与按行广播在此无条件等价
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vMu,  muRd   + r);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vMu, muRd + r);
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vRstd, rstdRd + r);
         }
-        uint32_t remainInRow = rowW;                    // 每行重置：UpdateMask 会递减其引用
+        uint32_t remainInRow = rowW; // 每行重置：UpdateMask 会递减其引用
         for (uint16_t j = 0; j < rowRep; ++j) {
             int32_t off = rowOff + static_cast<int32_t>(j) * static_cast<int32_t>(kRepF32);
             mask = AscendC::Reg::UpdateMask<float>(remainInRow);
             if constexpr (!IS_TAIL_R) {
-                AscendC::Reg::LoadAlign(vMu,   muRd   + off);   // A 在内：mu/rstd 沿 off 连续
+                AscendC::Reg::LoadAlign(vMu, muRd + off); // A 在内：mu/rstd 沿 off 连续
                 AscendC::Reg::LoadAlign(vRstd, rstdRd + off);
             }
-            AscendC::Reg::LoadAlign(vXF,  xfRd + off);
-            AscendC::Reg::Sub(vNo, vXF, vMu, mask);                            // xc = x_f32 − mu
-            AscendC::Reg::Mul(vNo, vNo, vRstd, mask);                          // nml = xc·rstd
+            AscendC::Reg::LoadAlign(vXF, xfRd + off);
+            AscendC::Reg::Sub(vNo, vXF, vMu, mask);   // xc = x_f32 − mu
+            AscendC::Reg::Mul(vNo, vNo, vRstd, mask); // nml = xc·rstd
             if constexpr (IsFp32) {
                 AscendC::Reg::LoadAlign(vGb, gbRd + off);
             } else {
                 AscendC::Reg::LoadAlign<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vRaw, gbRd + off);
                 AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vGb, vRaw, mask);
             }
-            AscendC::Reg::Mul(vNo, vNo, vGb, mask);                            // nmg = nml·γ
+            AscendC::Reg::Mul(vNo, vNo, vGb, mask); // nmg = nml·γ
             if constexpr (IsFp32) {
                 AscendC::Reg::LoadAlign(vBb, bbRd + off);
             } else {
                 AscendC::Reg::LoadAlign<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vRaw, bbRd + off);
                 AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vBb, vRaw, mask);
             }
-            AscendC::Reg::Add(vNo, vNo, vBb, mask);                            // norm_out = nmg+β
+            AscendC::Reg::Add(vNo, vNo, vBb, mask); // norm_out = nmg+β
             AscendC::Reg::StoreAlign(no + off, vNo, mask);
         }
     }
@@ -140,19 +142,19 @@ __simd_vf__ inline void VF10PostNormImpl(const __ubuf__ float* xf, const __ubuf_
 
 // VF11/VF13 量化缩放+rint（IS_MUL_MODE 编译期两实例；链长 4/3）
 template <typename D_T, bool IS_MUL_MODE>
-__simd_vf__ inline void VFQuantScaleImpl(const __ubuf__ float* no, const __ubuf__ D_T* s,
-                                         __ubuf__ float* m, uint32_t total, uint16_t rep)
+__simd_vf__ inline void VFQuantScaleImpl(const __ubuf__ float* no, const __ubuf__ D_T* s, __ubuf__ float* m,
+                                         uint32_t total, uint16_t rep)
 {
     // 同 VF10：b32 不得用 DIST_UNPACK_B16，按 IsFp32 分派。
     constexpr bool IsFp32 = std::is_same_v<D_T, float>;
     __ubuf__ float* noRd = const_cast<__ubuf__ float*>(no);
     __ubuf__ D_T* sRd = const_cast<__ubuf__ D_T*>(s);
     AscendC::Reg::RegTensor<float> vNo, vS, vM;
-    AscendC::Reg::RegTensor<float> vOne;   // TOPK-6 非零守卫：常量 1.0f（仅 IS_MUL_MODE=false 实例使用）
+    AscendC::Reg::RegTensor<float> vOne; // TOPK-6 非零守卫：常量 1.0f（仅 IS_MUL_MODE=false 实例使用）
     AscendC::Reg::RegTensor<int32_t> vI32;
     AscendC::Reg::RegTensor<D_T> vRaw;
     AscendC::Reg::MaskReg mask;
-    AscendC::Reg::MaskReg zeroS;           // TOPK-6 非零守卫：s == 0 的 lane 掩码
+    AscendC::Reg::MaskReg zeroS; // TOPK-6 非零守卫：s == 0 的 lane 掩码
     uint32_t remaining = total;
     for (uint16_t i = 0; i < rep; ++i) {
         int32_t off = static_cast<int32_t>(i) * kRepF32;
@@ -165,7 +167,7 @@ __simd_vf__ inline void VFQuantScaleImpl(const __ubuf__ float* no, const __ubuf_
         }
         AscendC::Reg::LoadAlign(vNo, noRd + off);
         if constexpr (IS_MUL_MODE) {
-            AscendC::Reg::Mul(vM, vNo, vS, mask);   // P1：norm_out·s
+            AscendC::Reg::Mul(vM, vNo, vS, mask); // P1：norm_out·s
         } else {
             // [TOPK-6] s 取自用户输入 scales，可能含 0；除零得 ±inf/NaN，而下游 rint Cast 为 NO_SAT 不饱和，
             // 越界值经 i32 回绕后无法恢复（+inf 可能落成 -128 而非 README 承诺的饱和 127）且不报错。
@@ -175,18 +177,18 @@ __simd_vf__ inline void VFQuantScaleImpl(const __ubuf__ float* no, const __ubuf_
             AscendC::Reg::Compares<float, AscendC::CMPMODE::EQ>(zeroS, vS, 0.0f, mask);
             AscendC::Reg::Duplicate(vOne, 1.0f);
             AscendC::Reg::Select<float>(vS, vOne, vS, zeroS);
-            AscendC::Reg::Div(vM, vNo, vS, mask);   // D1：norm_out/s
+            AscendC::Reg::Div(vM, vNo, vS, mask); // D1：norm_out/s
         }
-        AscendC::Reg::Cast<int32_t, float, kCastTraitF32ToInt32Rint>(vI32, vM, mask);  // rint 步1
-        AscendC::Reg::Cast<float, int32_t, kCastTraitInt32ToF32>(vM, vI32, mask);      // rint 步2
+        AscendC::Reg::Cast<int32_t, float, kCastTraitF32ToInt32Rint>(vI32, vM, mask); // rint 步1
+        AscendC::Reg::Cast<float, int32_t, kCastTraitInt32ToF32>(vM, vI32, mask);     // rint 步2
         AscendC::Reg::StoreAlign(m + off, vM, mask);
     }
 }
 
 // VF12/VF14 zp+饱和转 int8（HAS_ZP 两实例；链长 4/2）
 template <typename D_T, bool HAS_ZP>
-__simd_vf__ inline void VFQuantSatZpImpl(const __ubuf__ float* m, const __ubuf__ D_T* z,
-                                         __ubuf__ int8_t* y, uint32_t total, uint16_t rep)
+__simd_vf__ inline void VFQuantSatZpImpl(const __ubuf__ float* m, const __ubuf__ D_T* z, __ubuf__ int8_t* y,
+                                         uint32_t total, uint16_t rep)
 {
     // 同 VF10：b32 不得用 DIST_UNPACK_B16，按 IsFp32 分派。
     constexpr bool IsFp32 = std::is_same_v<D_T, float>;
@@ -209,10 +211,10 @@ __simd_vf__ inline void VFQuantSatZpImpl(const __ubuf__ float* m, const __ubuf__
                 AscendC::Reg::LoadAlign<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vRaw, zRd + off);
                 AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vZ, vRaw, mask);
             }
-            AscendC::Reg::Add(vM, vM, vZ, mask);                           // Z1：+zp（缺省实例无此步）
+            AscendC::Reg::Add(vM, vM, vZ, mask); // Z1：+zp（缺省实例无此步）
         }
-        AscendC::Reg::Cast<half, float, kCastTraitF32ToHalfTrunc>(vH, vM, mask);   // T1 步1：f32→half TRUNC
-        AscendC::Reg::Cast<int8_t, half, kCastTraitHalfToInt8Sat>(vY, vH, mask);   // T1/Y1 步2：TRUNC+SAT=clip
+        AscendC::Reg::Cast<half, float, kCastTraitF32ToHalfTrunc>(vH, vM, mask); // T1 步1：f32→half TRUNC
+        AscendC::Reg::Cast<int8_t, half, kCastTraitHalfToInt8Sat>(vY, vH, mask); // T1/Y1 步2：TRUNC+SAT=clip
         AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(y + off, vY, mask);
     }
 }
@@ -258,8 +260,7 @@ __simd_vf__ inline void VF1PreImpl(const __ubuf__ D_T* t1, const __ubuf__ D_T* t
 // 布局分派走模板参数 IS_TAIL_R（VF 内禁运行时 if/else）。
 template <typename D_T, bool IS_TAIL_R>
 __simd_vf__ inline void VF7CenterImpl(const __ubuf__ D_T* t1, const __ubuf__ D_T* t2, const __ubuf__ D_T* tb,
-                                      const __ubuf__ float* mu, __ubuf__ float* out,
-                                      uint16_t rowCnt, uint32_t rowW)
+                                      const __ubuf__ float* mu, __ubuf__ float* out, uint16_t rowCnt, uint32_t rowW)
 {
     constexpr bool IsFp32 = std::is_same_v<D_T, float>;
     __ubuf__ D_T* t1Rd = const_cast<__ubuf__ D_T*>(t1);
@@ -276,12 +277,12 @@ __simd_vf__ inline void VF7CenterImpl(const __ubuf__ D_T* t1, const __ubuf__ D_T
             // 行索引 = 轮号 r：整行共用，标量广播与按行广播在此无条件等价
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(vMu, muRd + r);
         }
-        uint32_t remainInRow = rowW;                    // 每行重置：UpdateMask 会递减其引用
+        uint32_t remainInRow = rowW; // 每行重置：UpdateMask 会递减其引用
         for (uint16_t j = 0; j < rowRep; ++j) {
             int32_t off = rowOff + static_cast<int32_t>(j) * static_cast<int32_t>(kRepF32);
             mask = AscendC::Reg::UpdateMask<float>(remainInRow);
             if constexpr (!IS_TAIL_R) {
-                AscendC::Reg::LoadAlign(vMu, muRd + off);        // A 在内：mu 沿 off 连续
+                AscendC::Reg::LoadAlign(vMu, muRd + off); // A 在内：mu 沿 off 连续
             }
             if constexpr (IsFp32) {
                 AscendC::Reg::LoadAlign(vAcc, t1Rd + off);
@@ -299,8 +300,8 @@ __simd_vf__ inline void VF7CenterImpl(const __ubuf__ D_T* t1, const __ubuf__ D_T
                 AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vAdd, vRaw, mask);
                 AscendC::Reg::Add(vAcc, vAcc, vAdd, mask);
             }
-            AscendC::Reg::Sub(vAcc, vAcc, vMu, mask);          // xc = x_f32 − mu
-            AscendC::Reg::Mul(vAcc, vAcc, vAcc, mask);         // xc²
+            AscendC::Reg::Sub(vAcc, vAcc, vMu, mask);  // xc = x_f32 − mu
+            AscendC::Reg::Mul(vAcc, vAcc, vAcc, mask); // xc²
             AscendC::Reg::StoreAlign(out + off, vAcc, mask);
         }
     }
@@ -309,8 +310,7 @@ __simd_vf__ inline void VF7CenterImpl(const __ubuf__ D_T* t1, const __ubuf__ D_T
 // VF9 post_recompute_xo（链长 6/2）：x_f32 重算 → Store(x_f32) + Cast(→D_T) → Store(x_out)
 template <typename D_T>
 __simd_vf__ inline void VF9RecomputeImpl(const __ubuf__ D_T* t1, const __ubuf__ D_T* t2, const __ubuf__ D_T* tb,
-                                         __ubuf__ float* xf, __ubuf__ D_T* xo,
-                                         uint32_t total, uint16_t rep)
+                                         __ubuf__ float* xf, __ubuf__ D_T* xo, uint32_t total, uint16_t rep)
 {
     constexpr bool IsFp32 = std::is_same_v<D_T, float>;
     __ubuf__ D_T* t1Rd = const_cast<__ubuf__ D_T*>(t1);
@@ -330,7 +330,7 @@ __simd_vf__ inline void VF9RecomputeImpl(const __ubuf__ D_T* t1, const __ubuf__ 
             AscendC::Reg::LoadAlign(vAdd, tbRd + off);
             AscendC::Reg::Add(vAcc, vAcc, vAdd, mask);
             AscendC::Reg::StoreAlign(xf + off, vAcc, mask);
-            AscendC::Reg::StoreAlign(xo + off, vAcc, mask);          // fp32 输入直存
+            AscendC::Reg::StoreAlign(xo + off, vAcc, mask); // fp32 输入直存
         } else {
             AscendC::Reg::LoadAlign<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vRaw, t1Rd + off);
             AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vAcc, vRaw, mask);
@@ -341,7 +341,7 @@ __simd_vf__ inline void VF9RecomputeImpl(const __ubuf__ D_T* t1, const __ubuf__ 
             AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vAdd, vRaw, mask);
             AscendC::Reg::Add(vAcc, vAcc, vAdd, mask);
             AscendC::Reg::StoreAlign(xf + off, vAcc, mask);
-            AscendC::Reg::Cast<D_T, float, kCastTraitF32ToB16>(vOut, vAcc, mask);   // 缩位输出
+            AscendC::Reg::Cast<D_T, float, kCastTraitF32ToB16>(vOut, vAcc, mask); // 缩位输出
             AscendC::Reg::StoreAlign<D_T, AscendC::Reg::StoreDist::DIST_PACK_B32>(xo + off, vOut, mask);
         }
     }
@@ -468,22 +468,21 @@ __simd_vf__ inline void VF8RstdImpl(const __ubuf__ float* root, __ubuf__ float* 
         int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::LoadAlign(v, rootRd + off);
-        AscendC::Reg::Muls(v, v, invR, mask);       // var = Σ(xc²)/W
-        AscendC::Reg::Adds(v, v, eps, mask);         // ve = var + ε
-        AscendC::Reg::Sqrt(v, v, mask);              // sqrt(ve)
+        AscendC::Reg::Muls(v, v, invR, mask); // var = Σ(xc²)/W
+        AscendC::Reg::Adds(v, v, eps, mask);  // ve = var + ε
+        AscendC::Reg::Sqrt(v, v, mask);       // sqrt(ve)
         AscendC::Reg::Duplicate(one, 1.0f);
-        AscendC::Reg::Div(v, one, v, mask);          // rstd = 1/sqrt(ve)
+        AscendC::Reg::Div(v, one, v, mask); // rstd = 1/sqrt(ve)
         AscendC::Reg::StoreAlign(rstd + off, v, mask);
     }
 }
 
 // Kernel 类
-template <typename D_T, bool IS_MUL_MODE>   // D_T=DTYPE_X1 编译期实例；IS_MUL_MODE=C1/C2 特化
+template <typename D_T, bool IS_MUL_MODE> // D_T=DTYPE_X1 编译期实例；IS_MUL_MODE=C1/C2 特化
 class DuaQuantizeAddLayerNormBaseKernel {
 public:
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias,
-                                GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zp1, GM_ADDR zp2,
-                                GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1,
+                                GM_ADDR scales2, GM_ADDR zp1, GM_ADDR zp2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
                                 const DuaQuantizeAddLayerNormTilingData* td, TPipe* pipe);
     __aicore__ inline void Process();
 
@@ -506,36 +505,36 @@ private:
     __aicore__ inline void TreeEpilogueRstd();
     __aicore__ inline void PostChunk(int64_t a0, int64_t aLen, int64_t rOff, int64_t rLen);
     // UB 排布与搬运
-    __aicore__ inline void DoCopyInMain(int64_t gmOff, int64_t aLen, int64_t rLen,
-                                        const GlobalTensor<D_T>& srcGm, TBuf<TPosition::VECCALC>& dst);
-    __aicore__ inline void DoCopyInParam(int64_t gmOff, int64_t aLen, int64_t rLen,
-                                         const GlobalTensor<D_T>& paramGm, TBuf<TPosition::VECCALC>& dst);
+    __aicore__ inline void DoCopyInMain(int64_t gmOff, int64_t aLen, int64_t rLen, const GlobalTensor<D_T>& srcGm,
+                                        TBuf<TPosition::VECCALC>& dst);
+    __aicore__ inline void DoCopyInParam(int64_t gmOff, int64_t aLen, int64_t rLen, const GlobalTensor<D_T>& paramGm,
+                                         TBuf<TPosition::VECCALC>& dst);
     template <typename ET>
-    __aicore__ inline void DoCopyOutMain(const LocalTensor<ET>& src, GlobalTensor<ET> dstGm,
-                                         int64_t aLen, int64_t rLen);
+    __aicore__ inline void DoCopyOutMain(const LocalTensor<ET>& src, GlobalTensor<ET> dstGm, int64_t aLen,
+                                         int64_t rLen);
 
     // GM 绑定成员
     GlobalTensor<D_T> x1Gm_, x2Gm_, xGm_;
     GlobalTensor<D_T> gammaGm_, betaGm_, biasGm_, scales1Gm_, scales2Gm_;
-    GlobalTensor<D_T> zp1Gm_, zp2Gm_;              // hasZp=false 时不绑定
+    GlobalTensor<D_T> zp1Gm_, zp2Gm_; // hasZp=false 时不绑定
     GlobalTensor<int8_t> y1Gm_, y2Gm_;
     // UB buffer 成员
-    TBuf<TPosition::VECCALC> preRes_, preTail_;    // preBufSize
-    TBuf<TPosition::VECCALC> cacheBuf_;            // cacheBufUbSize（16KB）
-    TBuf<TPosition::VECCALC> muBuf_, rstdBuf_;     // redBufSize
-    TBuf<TPosition::VECCALC> prePool_[kPoolSlotCnt];    // preBufSize ×kPoolSlotCnt（preInBuf 复用池）
-    TBuf<TPosition::VECCALC> postIn_[kPoolSlotCnt];     // postBufSize ×kPoolSlotCnt
-    TBuf<TPosition::VECCALC> postOut_[kPoolSlotCnt];    // postBufSize ×kPoolSlotCnt
+    TBuf<TPosition::VECCALC> preRes_, preTail_;      // preBufSize
+    TBuf<TPosition::VECCALC> cacheBuf_;              // cacheBufUbSize（16KB）
+    TBuf<TPosition::VECCALC> muBuf_, rstdBuf_;       // redBufSize
+    TBuf<TPosition::VECCALC> prePool_[kPoolSlotCnt]; // preBufSize ×kPoolSlotCnt（preInBuf 复用池）
+    TBuf<TPosition::VECCALC> postIn_[kPoolSlotCnt];  // postBufSize ×kPoolSlotCnt
+    TBuf<TPosition::VECCALC> postOut_[kPoolSlotCnt]; // postBufSize ×kPoolSlotCnt
     // 调度状态
     const DuaQuantizeAddLayerNormTilingData* td_ = nullptr;
     TPipe* pipe_ = nullptr;
-    bool isTailR_ = false;                         // axisNum 偶→tail-R（ARA 退化→tail-A）
+    bool isTailR_ = false; // axisNum 偶→tail-R（ARA 退化→tail-A）
     int64_t bisectionPos_ = 0;
     int64_t bisectionTail_ = 0;
     int64_t cacheCount_ = 0;
     int64_t levelStride_ = 0;
     int64_t treePos_ = 0;
-    int64_t curA0_ = 0;                            // 本 tile 起始行（Process 设，chunk 处理消费）
+    int64_t curA0_ = 0; // 本 tile 起始行（Process 设，chunk 处理消费）
     // 同步 eventID（只用 4 类）
     int32_t evMTE2toV_ = 0;
     int32_t evVtoMTE2_ = 0;
@@ -546,14 +545,12 @@ private:
 // Init
 template <typename D_T, bool IS_MUL_MODE>
 __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Init(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias,
-    GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zp1, GM_ADDR zp2,
-    GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
-    const DuaQuantizeAddLayerNormTilingData* td, TPipe* pipe)
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zp1,
+    GM_ADDR zp2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const DuaQuantizeAddLayerNormTilingData* td, TPipe* pipe)
 {
     td_ = td;
     pipe_ = pipe;
-    isTailR_ = (td->axisNum % 2 == 0);                       // B9：偶→tail-R（AR），奇→tail-A（ARA 退化）
+    isTailR_ = (td->axisNum % 2 == 0); // B9：偶→tail-R（AR），奇→tail-A（ARA 退化）
 
     x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(x1));
     x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(x2));
@@ -572,17 +569,17 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Init
     y2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(y2));
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ D_T*>(x));
 
-    bisectionPos_  = FindNearestPower2(static_cast<uint64_t>(td->rLoopCntTotal));
+    bisectionPos_ = FindNearestPower2(static_cast<uint64_t>(td->rLoopCntTotal));
     bisectionTail_ = td->rLoopCntTotal - bisectionPos_;
-    cacheCount_    = CalLog2(static_cast<uint64_t>(bisectionPos_)) + 1;
-    treePos_       = bisectionPos_;
+    cacheCount_ = CalLog2(static_cast<uint64_t>(bisectionPos_)) + 1;
+    treePos_ = bisectionPos_;
     const int64_t aUnit = td->aUbFactor * td->innerAProdAlign;
-    levelStride_   = CeilAlign(aUnit, static_cast<int64_t>(kBlockF32));
+    levelStride_ = CeilAlign(aUnit, static_cast<int64_t>(kBlockF32));
 
-    pipe_->InitBuffer(preRes_,  td->preBufSize);
+    pipe_->InitBuffer(preRes_, td->preBufSize);
     pipe_->InitBuffer(preTail_, td->preBufSize);
     pipe_->InitBuffer(cacheBuf_, td->cacheBufUbSize);
-    pipe_->InitBuffer(muBuf_,   td->redBufSize);
+    pipe_->InitBuffer(muBuf_, td->redBufSize);
     pipe_->InitBuffer(rstdBuf_, td->redBufSize);
     for (int32_t k = 0; k < kPoolSlotCnt; k++) {
         pipe_->InitBuffer(prePool_[k], td->preBufSize);
@@ -602,52 +599,50 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Init
 
 // 调度偏移
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::UnravelBlockLoop(
-    int64_t& aLoopStart, int64_t& aLoopEnd)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::UnravelBlockLoop(int64_t& aLoopStart,
+                                                                                             int64_t& aLoopEnd)
 {
     const int64_t blockIdx = GetBlockIdx();
     if (blockIdx < td_->aBigCoreCnt) {
         aLoopStart = blockIdx * td_->aBigCoreLoopCnt;
-        aLoopEnd   = aLoopStart + td_->aBigCoreLoopCnt;
+        aLoopEnd = aLoopStart + td_->aBigCoreLoopCnt;
     } else {
-        aLoopStart = td_->aBigCoreCnt * td_->aBigCoreLoopCnt +
-                     (blockIdx - td_->aBigCoreCnt) * td_->aSmallCoreLoopCnt;
-        aLoopEnd   = aLoopStart + td_->aSmallCoreLoopCnt;
+        aLoopStart = td_->aBigCoreCnt * td_->aBigCoreLoopCnt + (blockIdx - td_->aBigCoreCnt) * td_->aSmallCoreLoopCnt;
+        aLoopEnd = aLoopStart + td_->aSmallCoreLoopCnt;
     }
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::UnravelALoop(
-    int64_t aLoopIdx, int64_t& aIdx, int64_t& aSplitChunkIdx)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::UnravelALoop(int64_t aLoopIdx,
+                                                                                         int64_t& aIdx,
+                                                                                         int64_t& aSplitChunkIdx)
 {
     aSplitChunkIdx = aLoopIdx % td_->aSplitChunkCnt;
     aIdx = aLoopIdx / td_->aSplitChunkCnt;
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline int64_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::InGmOffMain(
-    int64_t aIdx, int64_t aChunk, int64_t rOff) const
+__aicore__ inline int64_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::InGmOffMain(int64_t aIdx, int64_t aChunk,
+                                                                                           int64_t rOff) const
 {
     return aIdx * td_->rDim + aChunk * td_->aUbFactor + rOff;
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline int64_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::InGmOffParam(
-    int64_t rOff) const
+__aicore__ inline int64_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::InGmOffParam(int64_t rOff) const
 {
-    return rOff;   // [W] 参数 1D，沿 A 广播（strideA=0）
+    return rOff; // [W] 参数 1D，沿 A 广播（strideA=0）
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline int64_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::OutGmOff(
-    int64_t aIdx, int64_t aChunk, int64_t rOff) const
+__aicore__ inline int64_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::OutGmOff(int64_t aIdx, int64_t aChunk,
+                                                                                        int64_t rOff) const
 {
-    return aIdx * td_->rDim + aChunk * td_->aUbFactor + rOff;   // N1 变体三输出全形 [A,W]
+    return aIdx * td_->rDim + aChunk * td_->aUbFactor + rOff; // N1 变体三输出全形 [A,W]
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline uint16_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::GetCacheID(
-    int64_t idx) const
+__aicore__ inline uint16_t DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::GetCacheID(int64_t idx) const
 {
     // count_ones(idx ^ (idx+1)) − 1（二分树叶到根路径编号）
     uint64_t x = static_cast<uint64_t>(idx) ^ static_cast<uint64_t>(idx + 1);
@@ -697,32 +692,32 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
 
     int64_t aLoopStart;
     int64_t aLoopEnd;
-    UnravelBlockLoop(aLoopStart, aLoopEnd);              // B1：blockIdx ≥ usedCoreNum → 空范围
+    UnravelBlockLoop(aLoopStart, aLoopEnd); // B1：blockIdx ≥ usedCoreNum → 空范围
 
     for (int64_t aLoopIdx = aLoopStart; aLoopIdx < aLoopEnd; ++aLoopIdx) {
         int64_t aIdx;
         int64_t aSplitChunkIdx;
         UnravelALoop(aLoopIdx, aIdx, aSplitChunkIdx);
-        const int64_t a0   = aIdx + aSplitChunkIdx * td_->aUbFactor;   // 本 tile 起始行
-        const int64_t aLen = min(td_->aUbFactor, td_->aDim - a0);       // B2：aLoop 尾块
-        curA0_ = a0;                                                    // 供 pass1/pass2 chunk 处理定位 GM 行
+        const int64_t a0 = aIdx + aSplitChunkIdx * td_->aUbFactor; // 本 tile 起始行
+        const int64_t aLen = min(td_->aUbFactor, td_->aDim - a0);  // B2：aLoop 尾块
+        curA0_ = a0;                                               // 供 pass1/pass2 chunk 处理定位 GM 行
         // pass1（sum 遍）：x_f32 树归约 → mu
         for (int64_t rIdx = 0; rIdx < bisectionPos_; ++rIdx) {
-            ProcessOneRChunk(rIdx * td_->rUbFactor, aLen,
-                             min(td_->rUbFactor, td_->rDim - rIdx * td_->rUbFactor), /*pass2=*/false);
-            if (rIdx < bisectionTail_) {                     // B8 Phase A：配对二分尾块
+            ProcessOneRChunk(rIdx * td_->rUbFactor, aLen, min(td_->rUbFactor, td_->rDim - rIdx * td_->rUbFactor),
+                             /*pass2=*/false);
+            if (rIdx < bisectionTail_) { // B8 Phase A：配对二分尾块
                 ProcessOneRChunk((rIdx + bisectionPos_) * td_->rUbFactor, aLen,
                                  min(td_->rUbFactor, td_->rDim - (rIdx + bisectionPos_) * td_->rUbFactor),
                                  /*pass2=*/false);
             }
             DoCachingVf(GetCacheID(rIdx));
         }
-        TreeEpilogueMu();                                    // VF6：mu = 树根×invRTotal → ub_mu
+        TreeEpilogueMu(); // VF6：mu = 树根×invRTotal → ub_mu
 
         // pass2（sumsq 遍，cacheBuf 串行复用）
         for (int64_t rIdx = 0; rIdx < bisectionPos_; ++rIdx) {
-            ProcessOneRChunk(rIdx * td_->rUbFactor, aLen,
-                             min(td_->rUbFactor, td_->rDim - rIdx * td_->rUbFactor), /*pass2=*/true);
+            ProcessOneRChunk(rIdx * td_->rUbFactor, aLen, min(td_->rUbFactor, td_->rDim - rIdx * td_->rUbFactor),
+                             /*pass2=*/true);
             if (rIdx < bisectionTail_) {
                 ProcessOneRChunk((rIdx + bisectionPos_) * td_->rUbFactor, aLen,
                                  min(td_->rUbFactor, td_->rDim - (rIdx + bisectionPos_) * td_->rUbFactor),
@@ -730,13 +725,13 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
             }
             DoCachingVf(GetCacheID(rIdx));
         }
-        TreeEpilogueRstd();                                  // VF8：var→ve→rstd → ub_rstd
+        TreeEpilogueRstd(); // VF8：var→ve→rstd → ub_rstd
 
         // pass3（post：归一化+双路量化+三输出，晚用前置）
         for (int64_t rChunk = 0; rChunk < td_->rLoopCntTotal; ++rChunk) {
             const int64_t rOff = rChunk * td_->rUbFactor;
-            const int64_t rLen = min(td_->rUbFactor, td_->rDim - rOff);   // B3：partial chunk
-            PostChunk(a0, aLen, rOff, rLen);                  // VF9→VF10→VF11~VF14 + CopyOut ×3
+            const int64_t rLen = min(td_->rUbFactor, td_->rDim - rOff); // B3：partial chunk
+            PostChunk(a0, aLen, rOff, rLen);                            // VF9→VF10→VF11~VF14 + CopyOut ×3
         }
     }
 }
@@ -744,8 +739,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
 // 段函数体实现
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ProcessOneRChunk(
-    int64_t rOff, int64_t aLen, int64_t rLen, bool pass2)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ProcessOneRChunk(int64_t rOff, int64_t aLen,
+                                                                                             int64_t rLen, bool pass2)
 {
     // 本 chunk 归属：main（globalRIdx<bisectionPos，覆盖写 cache 槽）/ tail（Phase A，累加进配对槽）
     const int64_t globalRIdx = rOff / td_->rUbFactor;
@@ -767,24 +762,24 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
     __ubuf__ D_T* tb = reinterpret_cast<__ubuf__ D_T*>(prePool_[2].Get<D_T>().GetPhyAddr());
     __ubuf__ float* preRes = reinterpret_cast<__ubuf__ float*>(preRes_.Get<float>().GetPhyAddr());
 
-    const uint32_t total = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign *
-                                                 td_->rUbFactorAlign * td_->innerRProdAlign);
+    const uint32_t total = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
+                                                 td_->innerRProdAlign);
     const uint16_t rep = static_cast<uint16_t>((total + kRepF32U - 1) / kRepF32U);
     const uint32_t rowF32 = static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
-    const uint32_t laneA  = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign);  // mu/rstd 行数
+    const uint32_t laneA = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign); // mu/rstd 行数
 
     if (!pass2) {
-        asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preRes, total, rep);        // VF1：x_f32
+        asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preRes, total, rep); // VF1：x_f32
     } else {
         __ubuf__ float* mu = reinterpret_cast<__ubuf__ float*>(muBuf_.Get<float>().GetPhyAddr());
         // VF7：xc²。mu 回扩契约：外层每轮一行、行索引 = 轮号 —— 调用侧按 isTailR_
         // 二选一（VF 内禁运行时 if/else，故布局走模板参数；）。laneA ≤ 500（UB 预算所限）→ uint16_t 安全。
         if (isTailR_) {
-            asc_vf_call<VF7CenterImpl<D_T, true>>(t1, t2, tb, mu, preRes,
-                static_cast<uint16_t>(laneA), rowF32);           // A 在外：rowCnt=laneA, rowW=rowF32
+            asc_vf_call<VF7CenterImpl<D_T, true>>(t1, t2, tb, mu, preRes, static_cast<uint16_t>(laneA),
+                                                  rowF32); // A 在外：rowCnt=laneA, rowW=rowF32
         } else {
-            asc_vf_call<VF7CenterImpl<D_T, false>>(t1, t2, tb, mu, preRes,
-                static_cast<uint16_t>(1), laneA);                // A 在内：rowCnt=1, rowW=laneA
+            asc_vf_call<VF7CenterImpl<D_T, false>>(t1, t2, tb, mu, preRes, static_cast<uint16_t>(1),
+                                                   laneA); // A 在内：rowCnt=1, rowW=laneA
         }
     }
 
@@ -802,25 +797,23 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
         if (isTailR_) {
             uint32_t srcShape[2] = {laneA, rowF32};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
-                cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(),
-                preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
+                cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape,
+                /*srcInnerPad=*/true);
         } else {
             uint32_t srcShape[2] = {rowF32, laneA};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
-                cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(),
-                preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
+                cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape,
+                /*srcInnerPad=*/true);
         }
     } else {
         if (isTailR_) {
             uint32_t srcShape[2] = {laneA, rowF32};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
-                rstdBuf_.Get<float>(), preRes_.Get<float>(),
-                preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
+                rstdBuf_.Get<float>(), preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
         } else {
             uint32_t srcShape[2] = {rowF32, laneA};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
-                rstdBuf_.Get<float>(), preRes_.Get<float>(),
-                preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
+                rstdBuf_.Get<float>(), preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
         }
         // 尾块累加进配对 cache 槽（Phase A：cacheBuf[cacheID] += tail reduce）
         __ubuf__ float* cachePtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
@@ -836,8 +829,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
 
 // ExtensionPad 清零（partial chunk）：tail-R 逐 A entry 清尾 / tail-A 线性清尾
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ClearChunkExtensionVf(
-    __ubuf__ float* base, int64_t rLen)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ClearChunkExtensionVf(__ubuf__ float* base,
+                                                                                                  int64_t rLen)
 {
     // 门控按区间判空：pad 区为 [rLen, rUbFactorAlign)。rUbFactorAlign 被抬到 ≥32 后，
     // rLen == rUbFactor < rUbFactorAlign 同样是非空 pad 区，而 ReduceSum 会整行 rUbFactorAlign
@@ -858,8 +851,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Clea
         }
         const uint32_t extLanes = aStride - extStart;
         const uint32_t repPerA = (extLanes + kRepF32 - 1) / kRepF32;
-        asc_vf_call<ClearChunkExtTailRVfImpl>(base, extStart, aStride, extLanes,
-                                              static_cast<uint16_t>(aBundleEntries), static_cast<uint16_t>(repPerA));
+        asc_vf_call<ClearChunkExtTailRVfImpl>(base, extStart, aStride, extLanes, static_cast<uint16_t>(aBundleEntries),
+                                              static_cast<uint16_t>(repPerA));
     } else {
         const uint32_t cellElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->innerRProdAlign);
         const uint32_t startElem = static_cast<uint32_t>(rLen) * cellElems;
@@ -875,7 +868,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Clea
     __ubuf__ float* base, int64_t rLen)
 {
     const uint32_t bsInput = kBlockBytes / static_cast<uint32_t>(sizeof(D_T));
-    const uint32_t validR = static_cast<uint32_t>(rLen);   // 本算子单 R 轴：rSplit 即 lastR
+    const uint32_t validR = static_cast<uint32_t>(rLen); // 本算子单 R 轴：rSplit 即 lastR
     if (validR % bsInput == 0) {
         return;
     }
@@ -924,29 +917,29 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Tree
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::PostChunk(
-    int64_t a0, int64_t aLen, int64_t rOff, int64_t rLen)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::PostChunk(int64_t a0, int64_t aLen,
+                                                                                      int64_t rOff, int64_t rLen)
 {
-    const int64_t inGmOff  = InGmOffMain(a0, 0, rOff);
+    const int64_t inGmOff = InGmOffMain(a0, 0, rOff);
     const int64_t parGmOff = InGmOffParam(rOff);
     const int64_t outGmOff = OutGmOff(a0, 0, rOff);
 
-    const uint32_t total = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign *
-                                                 td_->rUbFactorAlign * td_->innerRProdAlign);
+    const uint32_t total = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
+                                                 td_->innerRProdAlign);
     const uint16_t rep = static_cast<uint16_t>((total + kRepF32U - 1) / kRepF32U);
     const uint32_t rowF32 = static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
-    const uint32_t laneA  = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign);  // mu/rstd 行数
+    const uint32_t laneA = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign); // mu/rstd 行数
 
     // 槽角色：I1..I3=postIn_[0..2]（搬入，段间覆写）；O4=postOut_[0](x_f32)
     // O5=postOut_[1](norm_out，跨双路量化驻留)；O6=postOut_[2](x_out/mul staging)
-    __ubuf__ D_T*    i1 = reinterpret_cast<__ubuf__ D_T*>(postIn_[0].Get<D_T>().GetPhyAddr());
-    __ubuf__ D_T*    i2 = reinterpret_cast<__ubuf__ D_T*>(postIn_[1].Get<D_T>().GetPhyAddr());
-    __ubuf__ D_T*    i3 = reinterpret_cast<__ubuf__ D_T*>(postIn_[2].Get<D_T>().GetPhyAddr());
-    __ubuf__ float*  o4 = reinterpret_cast<__ubuf__ float*>(postOut_[0].Get<float>().GetPhyAddr());
-    __ubuf__ float*  o5 = reinterpret_cast<__ubuf__ float*>(postOut_[1].Get<float>().GetPhyAddr());
-    __ubuf__ float*  o6 = reinterpret_cast<__ubuf__ float*>(postOut_[2].Get<float>().GetPhyAddr());
-    __ubuf__ float*  mu   = reinterpret_cast<__ubuf__ float*>(muBuf_.Get<float>().GetPhyAddr());
-    __ubuf__ float*  rstd = reinterpret_cast<__ubuf__ float*>(rstdBuf_.Get<float>().GetPhyAddr());
+    __ubuf__ D_T* i1 = reinterpret_cast<__ubuf__ D_T*>(postIn_[0].Get<D_T>().GetPhyAddr());
+    __ubuf__ D_T* i2 = reinterpret_cast<__ubuf__ D_T*>(postIn_[1].Get<D_T>().GetPhyAddr());
+    __ubuf__ D_T* i3 = reinterpret_cast<__ubuf__ D_T*>(postIn_[2].Get<D_T>().GetPhyAddr());
+    __ubuf__ float* o4 = reinterpret_cast<__ubuf__ float*>(postOut_[0].Get<float>().GetPhyAddr());
+    __ubuf__ float* o5 = reinterpret_cast<__ubuf__ float*>(postOut_[1].Get<float>().GetPhyAddr());
+    __ubuf__ float* o6 = reinterpret_cast<__ubuf__ float*>(postOut_[2].Get<float>().GetPhyAddr());
+    __ubuf__ float* mu = reinterpret_cast<__ubuf__ float*>(muBuf_.Get<float>().GetPhyAddr());
+    __ubuf__ float* rstd = reinterpret_cast<__ubuf__ float*>(rstdBuf_.Get<float>().GetPhyAddr());
 
     // 段首 WAR（V→MTE2）：post 池 postIn_[0..2] 在上一轮 PostChunk 已被 V 读过，
     // 本轮首次 CopyIn 必须等这些 V 读完成，否则 MTE2 覆写可与 V 读乱序（段间覆写前恒发 Set）。
@@ -975,16 +968,16 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Post
 
     // CopyIn gamma/beta → VF10（归一化 norm_out=O5）
     DoCopyInParam(parGmOff, aLen, rLen, gammaGm_, postIn_[0]);
-    DoCopyInParam(parGmOff, aLen, rLen, betaGm_,  postIn_[1]);
+    DoCopyInParam(parGmOff, aLen, rLen, betaGm_, postIn_[1]);
     SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
     WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
     // VF10 归一化。mu/rstd 回扩契约：外层每轮一行、行索引 = 轮号，布局走模板参数
     if (isTailR_) {
-        asc_vf_call<VF10PostNormImpl<D_T, true>>(o4, mu, rstd, i1, i2, o5,
-            static_cast<uint16_t>(laneA), rowF32);               // A 在外：rowCnt=laneA, rowW=rowF32
+        asc_vf_call<VF10PostNormImpl<D_T, true>>(o4, mu, rstd, i1, i2, o5, static_cast<uint16_t>(laneA),
+                                                 rowF32); // A 在外：rowCnt=laneA, rowW=rowF32
     } else {
-        asc_vf_call<VF10PostNormImpl<D_T, false>>(o4, mu, rstd, i1, i2, o5,
-            static_cast<uint16_t>(1), laneA);                    // A 在内：rowCnt=1, rowW=laneA
+        asc_vf_call<VF10PostNormImpl<D_T, false>>(o4, mu, rstd, i1, i2, o5, static_cast<uint16_t>(1),
+                                                  laneA); // A 在内：rowCnt=1, rowW=laneA
     }
 
     // post 池 WAR V_MTE2：VF10 已消费 i1/i2，覆写前释放
@@ -1044,8 +1037,10 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Post
 }
 
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCopyInMain(
-    int64_t gmOff, int64_t aLen, int64_t rLen, const GlobalTensor<D_T>& srcGm, TBuf<TPosition::VECCALC>& dst)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCopyInMain(int64_t gmOff, int64_t aLen,
+                                                                                         int64_t rLen,
+                                                                                         const GlobalTensor<D_T>& srcGm,
+                                                                                         TBuf<TPosition::VECCALC>& dst)
 {
     // 主数据 [aLen, rLen] 2D 转置装入：GM 行距=rDim，UB 行距=rUbFactorAlign（统一布局契约）
     // isPad=false，partial chunk pad 区由 VF2/VF3 承接
@@ -1057,7 +1052,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCo
     if (!isTailR_) {
         DataCopyExtParams e1{};
         e1.blockCount = 1;
-        e1.blockLen   = static_cast<uint32_t>(aLen * rLen * dtBytes);
+        e1.blockLen = static_cast<uint32_t>(aLen * rLen * dtBytes);
         e1.srcStride = 0;
         e1.dstStride = 0;
         e1.rsv = 0;
@@ -1067,31 +1062,30 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCo
     }
     DataCopyExtParams ext{};
     ext.blockCount = static_cast<uint16_t>(aLen);
-    ext.blockLen   = static_cast<uint32_t>(rLen * dtBytes);
-    ext.srcStride  = static_cast<int64_t>((td_->rDim - rLen) * dtBytes);
-    const int64_t rowBytes  = td_->rUbFactorAlign * dtBytes;
+    ext.blockLen = static_cast<uint32_t>(rLen * dtBytes);
+    ext.srcStride = static_cast<int64_t>((td_->rDim - rLen) * dtBytes);
+    const int64_t rowBytes = td_->rUbFactorAlign * dtBytes;
     const int64_t copyBytes = CeilAlign(rLen * dtBytes, static_cast<int64_t>(kBlockBytes));
-    ext.dstStride  = static_cast<uint32_t>((rowBytes - copyBytes) / static_cast<int64_t>(kBlockBytes));
-    ext.rsv        = 0;
+    ext.dstStride = static_cast<uint32_t>((rowBytes - copyBytes) / static_cast<int64_t>(kBlockBytes));
+    ext.rsv = 0;
     DataCopyPadExtParams<D_T> pad{false, 0, 0, 0};
     DataCopyPad(dst.Get<D_T>(), srcGm[gmOff], ext, pad);
 }
 
 template <typename D_T, bool IS_MUL_MODE>
 __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCopyInParam(
-    int64_t gmOff, int64_t aLen, int64_t rLen, const GlobalTensor<D_T>& paramGm,
-    TBuf<TPosition::VECCALC>& dst)
+    int64_t gmOff, int64_t aLen, int64_t rLen, const GlobalTensor<D_T>& paramGm, TBuf<TPosition::VECCALC>& dst)
 {
     // [W] 参数随路 A 广播（NDDMA DataCopy<D_T,2>）：内层 W 连续 srcStride=1，外层 A srcStride=0 原地重读。
     // UB 外层落位行距与主数据一致（= rUbFactorAlign），单位=元素数（非字节）。
     // 外层落位行距按布局分派：AR（A 在外）用 UF 行距；tail-A（A 在内）用 1（A 连续落位）。
     // ARA 退化路 rDim=1、UF=1，用 UF 行距会把 A 维落错位（同 DoCopyInMain）。
     const int64_t dstOuterStride = isTailR_ ? td_->rUbFactorAlign : 1;
-    NdDmaLoopInfo<2> loopInfo{
-        {1, 0},
-        {1, static_cast<uint32_t>(dstOuterStride)},
-        {static_cast<uint32_t>(rLen), static_cast<uint32_t>(aLen)},
-        {0, 0}, {0, 0}};
+    NdDmaLoopInfo<2> loopInfo{{1, 0},
+                              {1, static_cast<uint32_t>(dstOuterStride)},
+                              {static_cast<uint32_t>(rLen), static_cast<uint32_t>(aLen)},
+                              {0, 0},
+                              {0, 0}};
     NdDmaParams<D_T, 2> params{loopInfo, 0};
     // [RegBase-native] 本段不经高阶 DataCopyPad，直接下发 NDDMA 描述符（NdDmaLoopInfo/NdDmaParams）；
     // NdDmaDci 刷新 NDDMA cache，DataCopy 前必调。
@@ -1101,8 +1095,9 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCo
 
 template <typename D_T, bool IS_MUL_MODE>
 template <typename ET>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCopyOutMain(
-    const LocalTensor<ET>& src, GlobalTensor<ET> dstGm, int64_t aLen, int64_t rLen)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCopyOutMain(const LocalTensor<ET>& src,
+                                                                                          GlobalTensor<ET> dstGm,
+                                                                                          int64_t aLen, int64_t rLen)
 {
     // UB→GM：UB 行距=rUbFactorAlign×sizeof(D_T)（统一布局契约），行占=CeilAlign(rLen×sizeof(ET),32)
     // GM dense [A,W] 行距=rDim×sizeof(ET)。MTE3 无 padParams。
@@ -1112,7 +1107,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCo
     if (!isTailR_) {
         DataCopyExtParams o1{};
         o1.blockCount = 1;
-        o1.blockLen   = static_cast<uint32_t>(aLen * rLen * etBytes);
+        o1.blockLen = static_cast<uint32_t>(aLen * rLen * etBytes);
         o1.srcStride = 0;
         o1.dstStride = 0;
         o1.rsv = 0;
@@ -1121,18 +1116,18 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::DoCo
     }
     DataCopyExtParams out{};
     out.blockCount = static_cast<uint16_t>(aLen);
-    out.blockLen   = static_cast<uint32_t>(rLen * etBytes);
+    out.blockLen = static_cast<uint32_t>(rLen * etBytes);
     // UB 侧行跨距按输出元素类型 ET 计算：int8 输出时行宽 = rUbFactorAlign × 1B，
     // 不是 × sizeof(D_T)；用 sizeof(D_T) 会使 y1/y2 从第 2 行起读错 UB 位置。
-    const int64_t rowBytes  = td_->rUbFactorAlign * etBytes;
+    const int64_t rowBytes = td_->rUbFactorAlign * etBytes;
     const int64_t copyBytes = CeilAlign(rLen * etBytes, static_cast<int64_t>(kBlockBytes));
     // 行距契约：UB 侧 stride 不允许负值。若 rowBytes < copyBytes（即
     // rUbFactorAlign × etBytes < CeilAlign(rLen × etBytes, 32)），本式为负，
     // 会被整数除法向零截断成 0，令块按 copyBytes 递进而真实行距为 rowBytes，第 2 行起整行读错。
     // host tiling 保证 rUbFactorAlign ≡ 0 (mod 32)，故 rowBytes ≥ copyBytes，本式恒非负。
-    out.srcStride  = static_cast<uint32_t>((rowBytes - copyBytes) / static_cast<int64_t>(kBlockBytes));
-    out.dstStride  = static_cast<int64_t>((td_->rDim - rLen) * etBytes);
-    out.rsv        = 0;
+    out.srcStride = static_cast<uint32_t>((rowBytes - copyBytes) / static_cast<int64_t>(kBlockBytes));
+    out.dstStride = static_cast<int64_t>((td_->rDim - rLen) * etBytes);
+    out.rsv = 0;
     DataCopyPad(dstGm[0], src, out);
 }
 
