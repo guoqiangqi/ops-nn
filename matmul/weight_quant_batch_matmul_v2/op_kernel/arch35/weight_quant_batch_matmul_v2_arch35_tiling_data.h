@@ -105,42 +105,39 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// ASW cmct kernel 的基础 tiling 结构
-struct WqbmmV2AswBasicTilingData {
-    uint32_t usedCoreNum = 0;
-    uint32_t m = 0;
-    uint32_t n = 0;
-    uint32_t k = 0;
-    uint32_t mL1 = 0;
-    uint32_t nL1 = 0;
-    uint32_t kL1 = 0;
-    uint32_t baseM = 0;
-    uint32_t baseN = 0;
-    uint32_t baseK = 0;
-    uint32_t skSingleCoreK = 0;
-    uint32_t mTailCnt = 0;
-    uint32_t nTailCnt = 0;
-    uint32_t mBaseTailSplitCnt = 1;
-    uint32_t nBaseTailSplitCnt = 1;
-    uint32_t mTailMain = 1;
-    uint32_t nTailMain = 1;
-    uint8_t shiftValue = 0; // 5102 平台为 fixedShiftValue
-    uint8_t l1BufferNum = 0;
-    uint8_t l0cDB = 1;                                          // 默认不开db为1
-    uint8_t ubDB = 1;                                           // 默认不开db为1
-    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
-    uint32_t sliceM = 1;                                        // 非连续场景m轴
-    uint32_t srcNdStride = 1;                                   // 非连续场景m轴stride
-    uint32_t innerBatch = 1;                                    // 非连续transpose场景内轴batch值
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
-// ASW cmct kernel 的完整 tiling 结构
-struct WqbmmV2AswTilingData {
-    WqbmmV2AswBasicTilingData matMulTilingData;
-    uint32_t batchDimAll = 1; // batchC，仅支持 batchA == batchB == batchC
-    uint32_t batchX3 = 1;
+// ASW kernel（手写 mmad）专用的平铺 tiling 结构，仅包含 kernel 使用到的字段
+struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
+    uint32_t mTailTile = 0;
+    uint32_t nTailTile = 0;
+    uint32_t shiftValue = 0;
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    int32_t usedCoreNum = 0;
+    int32_t M = 0;
+    int32_t N = 0;
+    int32_t Ka = 0;
+    int32_t Kb = 0;
+    int32_t baseM = 0;
+    int32_t baseN = 0;
+    int32_t baseK = 0;
+    int32_t stepKa = 0;
+    int32_t stepKb = 0;
+    int32_t isBias = 0;
+    int32_t l0cDB = 1; // L0C双缓冲：1关闭，2开启
+    int32_t l1BufferNum = 2; // L1 buffer数量：2或4
+    uint64_t batchC = 0;
+    uint64_t batchA1 = 0;
+    uint64_t batchA2 = 0;
+    uint64_t batchA3 = 0;
+    uint64_t batchA4 = 0;
+    uint64_t batchB1 = 0;
+    uint64_t batchB2 = 0;
+    uint64_t batchB3 = 0;
+    uint64_t batchB4 = 0;
+    uint64_t batchC1 = 0;
+    uint64_t batchC2 = 0;
+    uint64_t batchC3 = 0;
+    uint64_t batchC4 = 0;
+    uint64_t biasWithBatch = 0;
 };
 #pragma pack(pop)
 

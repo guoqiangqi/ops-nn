@@ -40,6 +40,8 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+    void PrintTilingData(const BatchMatMulV3BasicTilingData& tilingData) const;
+
     void CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo) const;
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
     MatMulV3FullLoad fullLoad_{MatMulV3FullLoad::NONE_FULL_LOAD};
