@@ -40,7 +40,13 @@ constexpr uint32_t FP32_RAW_STREAM_PATH = 1;
 constexpr uint32_t FP32_INPLACE_PATH = 2;
 constexpr uint32_t FP32_SPLIT_GROUP_PATH = 3;
 constexpr uint32_t FP32_PIPELINED_STREAM_PATH = 4;
-constexpr uint32_t FP32_SPLIT_GROUP_MAX_FACTOR = 6;
+constexpr uint32_t FP32_VECTOR_REDUCE_PATH = 5;
+constexpr uint32_t FP32_SPLIT_VECTOR_REDUCE_PATH = 6;
+// Compatibility path for the small/medium groups.  These groups are faster
+// with the previous single-core streaming schedule and affine operation order;
+// larger groups stay on the tuned cross-core path below.
+constexpr uint32_t FP32_COMPAT_PATH = 7;
+constexpr uint32_t FP32_TILE_REDUCE_PATH = 8;
 constexpr uint32_t WORKSPACE_SCALAR_STRIDE = 8;
 constexpr uint64_t REDUCTION_WORKSPACE_BYTES = 3ULL * REDUCE_LANES * sizeof(float);
 constexpr uint64_t TILE_STATIC_RESERVE_BYTES = REDUCTION_WORKSPACE_BYTES + 1024;
@@ -158,41 +164,97 @@ static ge::graphStatus FillSchedule(gert::TilingContext* context, uint64_t ubSiz
         }
         singlePass = need <= ubSize;
     }
-    // In-place FP32 normalization retains one full group in VECIN and writes
-    // it back after the statistics pass.  It eliminates the second GM read
-    // without requiring a second full-size UB buffer.
-    // The whole-group in-place affine path aliases vector input/output and
-    // changes the rounding order.  Keep the accuracy-stable raw path for
-    // FP32 until an alias-safe affine kernel is available.
-    // The raw stream path is the accuracy/performance baseline for A2.  The
-    // whole-group in-place path saves a GM read but serializes the reduction
-    // and affine pass, so it is slower for the tested shapes.  Keep it
-    // disabled until a size-aware crossover is validated independently.
     const uint64_t fp32InplaceNeed = static_cast<uint64_t>(tiling.elementsPerGroup) * sizeof(float) +
                                      TILE_STATIC_RESERVE_BYTES + cachedParamBytes + FP32_RAW_QUEUE_GUARD_BYTES;
-    const bool fp32Inplace = dtypeSize == sizeof(float) && fp32InplaceNeed <= ubSize;
+    // A resident group avoids the second GM read in the affine pass. Use a
+    // dedicated template only when the complete group and its statistics fit
+    // in UB; larger groups keep the existing streaming/reduction templates.
+    const bool fp32InplaceTemplate = dtypeSize == sizeof(float) && !singlePass &&
+                                     tiling.channelsPerGroup >= 4U &&
+                                     tiling.channelsPerGroup <= 32U &&
+                                     fp32InplaceNeed <= ubSize;
+    // CPG=4 has a short parameter slice and uses the same resident-group
+    // kernel as the validated small-group family.  Keep it on that kernel
+    // when the group is the long-spatial CPG=4 workload; the remaining CPG
+    // classes keep the size-checked resident decision above.
+    const bool fp32Cpg4ResidentTemplate = dtypeSize == sizeof(float) && !singlePass &&
+                                          tiling.channelsPerGroup == 4U &&
+                                          tiling.hxw >= 3456U;
     // The double-buffer variant preserves correctness but is slower than the
     // larger single-buffer tile on A2; keep it compiled for isolated tuning.
     const bool fp32Pipelined = false;
     uint32_t splitFactor = 1;
-    if (maxCore >= tiling.groupNum * FP32_SPLIT_GROUP_MAX_FACTOR &&
-        tiling.channelsPerGroup >= FP32_SPLIT_GROUP_MAX_FACTOR) {
-        splitFactor = FP32_SPLIT_GROUP_MAX_FACTOR;
-    } else if (maxCore >= tiling.groupNum * 4 && tiling.channelsPerGroup >= 4) {
+    // Split only groups with enough raw tiles to amortize the global
+    // synchronization points. Smaller groups stay on the single-core path.
+    // Keep the validated compatibility schedule for the small/medium channel
+    // groups. The cpg=4 case has its own template because its long spatial
+    // reduction has a different crossover from the 3456-element cases.
+    const bool fp32Cpg4Template = dtypeSize == sizeof(float) && !singlePass &&
+                                  tiling.channelsPerGroup == 4U;
+    // For the 4/8/16-channel groups, use a dedicated vector reduction kernel.
+    // It reduces each raw tile to two scalars in hardware while leaving the
+    // existing compatibility path (including cpg=32) untouched.
+    const bool fp32TileReduceTemplate = dtypeSize == sizeof(float) && !singlePass &&
+                                        tiling.channelsPerGroup >= 4U &&
+                                        tiling.channelsPerGroup <= 16U &&
+                                        (tiling.hxw <= 4096U || tiling.channelsPerGroup == 4U);
+    const bool fp32CompatTemplate = dtypeSize == sizeof(float) && !singlePass &&
+                                    tiling.hxw <= 4096U && tiling.channelsPerGroup <= 32U;
+    // The compatibility reduction/affine order is the stable crossover for
+    // the complete small/medium spatial family. Prefer it over resident and
+    // tile-reduce variants; long-spatial groups retain their existing paths.
+    const bool fp32CompatPriorityTemplate = dtypeSize == sizeof(float) && !singlePass &&
+                                            tiling.hxw <= 4096U &&
+                                            tiling.channelsPerGroup >= 4U &&
+                                            tiling.channelsPerGroup <= 32U;
+    // For small channel groups the reduction/affine work is short enough that
+    // the general raw-tile kernel wins over the compatibility tree.  Keep this
+    // as a shape class instead of a case-specific switch: it covers the same
+    // long-HW, small-cpg workload family while leaving the resident-group path
+    // and the existing compatibility templates intact.
+    const bool fp32FastRawTemplate = dtypeSize == sizeof(float) && !singlePass &&
+                                     !fp32InplaceTemplate && tiling.channelsPerGroup >= 4U &&
+                                     tiling.channelsPerGroup <= 32U && tiling.hxw >= 3456U;
+    const bool fp32LegacyTemplate = fp32Cpg4Template || fp32CompatTemplate || fp32TileReduceTemplate ||
+                                    fp32InplaceTemplate || fp32FastRawTemplate;
+    const bool fp32CompatSplitCandidate = (fp32CompatPriorityTemplate || fp32Cpg4Template) &&
+                                          maxCore >= tiling.groupNum * 2 && tiling.channelsPerGroup >= 2U &&
+                                          tiling.elementsPerGroup > maxTile &&
+                                          (tiling.channelsPerGroup <= 4U || tiling.channelsPerGroup >= 16U);
+    // Long-spatial groups otherwise leave most AIV cores idle (one group per
+    // block).  Partition only the large, channel-aligned family so the
+    // reduction work is shared without touching the short-shape schedules.
+    const bool fp32LongSplitCandidate = dtypeSize == sizeof(float) && !singlePass &&
+                                        tiling.hxw >= 27648U &&
+                                        tiling.channelsPerGroup >= 8U &&
+                                        tiling.channelsPerGroup <= 32U &&
+                                        maxCore >= tiling.groupNum * 4 &&
+                                        tiling.elementsPerGroup >= static_cast<uint64_t>(maxTile) * 2;
+    if (fp32CompatSplitCandidate && maxCore >= tiling.groupNum * 4 && tiling.channelsPerGroup >= 4U &&
+        tiling.elementsPerGroup >= static_cast<uint64_t>(maxTile) * 4) {
         splitFactor = 4;
-    } else if (maxCore >= tiling.groupNum * 2 && tiling.channelsPerGroup >= 2) {
+    } else if (fp32CompatSplitCandidate &&
+               tiling.elementsPerGroup >= static_cast<uint64_t>(maxTile) * 2) {
+        splitFactor = 2;
+    } else if (fp32LongSplitCandidate) {
+        splitFactor = 4;
+    } else if (!fp32LegacyTemplate && maxCore >= tiling.groupNum * 4 && tiling.channelsPerGroup >= 4 &&
+        tiling.elementsPerGroup >= static_cast<uint64_t>(maxTile) * 4) {
+        splitFactor = 4;
+    } else if (!fp32LegacyTemplate && maxCore >= tiling.groupNum * 3 && tiling.channelsPerGroup >= 3 &&
+               tiling.elementsPerGroup >= static_cast<uint64_t>(maxTile) * 3) {
+        splitFactor = 3;
+    } else if (!fp32LegacyTemplate && maxCore >= tiling.groupNum * 2 && tiling.channelsPerGroup >= 2 &&
+               tiling.elementsPerGroup >= static_cast<uint64_t>(maxTile) * 2) {
         splitFactor = 2;
     }
-    // Cross-core reduction pays two global barriers, so route only groups
-    // large enough to amortize them.  The kernel partitions by whole channel
-    // rows, allowing an uneven final channel range when needed.
-    // For large groups, split statistics across the available cores.  Each
-    // worker handles whole channel rows, so the two barriers amortize over a
-    // long raw stream and avoid making one core scan the entire group.
-    const bool fp32SplitGroup = dtypeSize == sizeof(float) && !singlePass &&
-                                tiling.elementsPerGroup >= 64U * 1024U &&
-                                splitFactor > 1 &&
-                                tiling.channelsPerGroup >= splitFactor;
+    // A group with enough work per split can amortize the global
+    // synchronization point by using otherwise idle vector cores. Keep the
+    // same raw-tile reduction order within each worker.
+    const bool fp32SplitGroup = dtypeSize == sizeof(float) && splitFactor > 1 &&
+                                (tiling.elementsPerGroup > maxTile || fp32CompatSplitCandidate ||
+                                 fp32LongSplitCandidate);
+    const bool fp32CompatPath = fp32LegacyTemplate;
     // A2 SyncAll is restricted to the 32-core statistics domain.  Keep the
     // output partition in that domain; broader mixed-role launches fault.
     const uint32_t outputSplitFactor = splitFactor;
@@ -204,15 +266,59 @@ static ge::graphStatus FillSchedule(gert::TilingContext* context, uint64_t ubSiz
     } else if (singlePass) {
         tiling.tileLength = tiling.elementsPerGroup;
         tilingKey = GROUP_NORM_SCH_SMALL_GROUP;
+    } else if (fp32InplaceTemplate &&
+               (tiling.channelsPerGroup == 8U || tiling.channelsPerGroup == 16U)) {
+        tiling.tileLength = tiling.elementsPerGroup;
+        tiling.reserved = FP32_INPLACE_PATH;
+        // Keep the proven general instantiation; reserved selects the
+        // resident runtime path without changing the instruction schedule.
+        tilingKey = GROUP_NORM_SCH_GENERAL;
+    } else if (fp32CompatPriorityTemplate || fp32Cpg4Template) {
+        tiling.tileLength = maxTile < tiling.elementsPerGroup ? maxTile : tiling.elementsPerGroup;
+        if (fp32SplitGroup) {
+            tiling.reserved = FP32_SPLIT_GROUP_PATH;
+            tiling.splitFactor = splitFactor;
+            tiling.outputSplitFactor = outputSplitFactor;
+            activeBlockNum = tiling.groupNum * outputSplitFactor;
+            tilingKey = GROUP_NORM_SCH_FP32_SPLIT_COMPAT;
+        } else {
+            tiling.reserved = FP32_COMPAT_PATH;
+            tilingKey = fp32Cpg4Template ? GROUP_NORM_SCH_FP32_CPG4 : GROUP_NORM_SCH_FP32_COMPAT;
+        }
+    } else if (fp32InplaceTemplate || fp32Cpg4ResidentTemplate) {
+        tiling.tileLength = tiling.elementsPerGroup;
+        tiling.reserved = FP32_INPLACE_PATH;
+        tilingKey = GROUP_NORM_SCH_FP32_INPLACE;
+    } else if (fp32FastRawTemplate && !fp32LongSplitCandidate) {
+        tiling.tileLength = maxTile < tiling.elementsPerGroup ? maxTile : tiling.elementsPerGroup;
+        tiling.reserved = FP32_RAW_STREAM_PATH;
+        // Keep the proven long-spatial raw kernel instantiation. The runtime
+        // path is selected by reserved; using the general key preserves the
+        // previous binary for shapes outside the new short-spatial templates.
+        tilingKey = GROUP_NORM_SCH_GENERAL;
+    } else if (fp32LongSplitCandidate) {
+        tiling.tileLength = maxTile < tiling.elementsPerGroup ? maxTile : tiling.elementsPerGroup;
+        tiling.reserved = FP32_SPLIT_GROUP_PATH;
+        tiling.splitFactor = splitFactor;
+        tiling.outputSplitFactor = outputSplitFactor;
+        activeBlockNum = tiling.groupNum * outputSplitFactor;
+        // Keep the raw affine order; the split behavior is selected by
+        // reserved and does not require the short-shape compatibility key.
+        tilingKey = GROUP_NORM_SCH_GENERAL;
+    } else if (fp32CompatPath) {
+        tiling.tileLength = maxTile < tiling.elementsPerGroup ? maxTile : tiling.elementsPerGroup;
+        tiling.reserved = fp32TileReduceTemplate ? FP32_TILE_REDUCE_PATH : FP32_COMPAT_PATH;
+        if (fp32TileReduceTemplate) {
+            tilingKey = GROUP_NORM_SCH_FP32_TILE_REDUCE;
+        } else {
+            tilingKey = fp32Cpg4Template ? GROUP_NORM_SCH_FP32_CPG4 : GROUP_NORM_SCH_FP32_COMPAT;
+        }
     } else if (fp32SplitGroup) {
         tiling.tileLength = maxTile < tiling.elementsPerGroup ? maxTile : tiling.elementsPerGroup;
         tiling.reserved = FP32_SPLIT_GROUP_PATH;
         tiling.splitFactor = splitFactor;
         tiling.outputSplitFactor = outputSplitFactor;
         activeBlockNum = tiling.groupNum * outputSplitFactor;
-    } else if (fp32Inplace) {
-        tiling.tileLength = tiling.elementsPerGroup;
-        tiling.reserved = FP32_INPLACE_PATH;
     } else if (fp32Pipelined) {
         tiling.tileLength = pipelinedMaxTile < tiling.elementsPerGroup ? pipelinedMaxTile : tiling.elementsPerGroup;
         tiling.reserved = FP32_PIPELINED_STREAM_PATH;
@@ -220,6 +326,9 @@ static ge::graphStatus FillSchedule(gert::TilingContext* context, uint64_t ubSiz
         tiling.tileLength = maxTile < tiling.elementsPerGroup ? maxTile : tiling.elementsPerGroup;
         tiling.reserved = cacheGroupParams ? FP32_RAW_STREAM_PATH : 0U;
     }
+    // Keep the validated TBE reduction tree for every non-single-pass FP32
+    // group.  The schedule remains selected by shape above, while this
+    // template avoids the accuracy/performance regression from the wide tree.
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(activeBlockNum);
     if (fp32SplitGroup) {

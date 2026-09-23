@@ -22,6 +22,9 @@ using namespace AscendC;
 constexpr uint32_t BUFFER_NUM = 2;
 // Keep the reduction order that passed the full A2 accuracy suite.
 constexpr uint32_t REDUCE_LANES = 4096;
+// Unsplit compatibility kernels use the validated reduction tree while using
+// the larger raw tile selected by the host.
+constexpr uint32_t FP32_LEGACY_REDUCE_LANES = 128;
 constexpr uint32_t SCALAR_LANES = 8;
 constexpr uint32_t GAMMA_BETA_SLICE_MARGIN = 8;
 constexpr uint32_t FP32_ALIGN_ELEMS = 8;
@@ -29,23 +32,39 @@ constexpr uint32_t FP32_RAW_STREAM_PATH = 1;
 constexpr uint32_t FP32_INPLACE_PATH = 2;
 constexpr uint32_t FP32_SPLIT_GROUP_PATH = 3;
 constexpr uint32_t FP32_PIPELINED_STREAM_PATH = 4;
+constexpr uint32_t FP32_VECTOR_REDUCE_PATH = 5;
+constexpr uint32_t FP32_SPLIT_VECTOR_REDUCE_PATH = 6;
+constexpr uint32_t FP32_COMPAT_PATH = 7;
+constexpr uint32_t FP32_TILE_REDUCE_PATH = 8;
 constexpr uint32_t WORKSPACE_SCALAR_STRIDE = 8;
+constexpr uint32_t WHOLE_REDUCE_MASK = 64;
+constexpr uint32_t WHOLE_REDUCE_MAX_ROWS = REDUCE_LANES / WHOLE_REDUCE_MASK;
 
 template <typename T, uint32_t schMode>
 class GroupNorm {
 public:
     __aicore__ inline GroupNorm() {}
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR variance,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd,
                                 GM_ADDR workspace, GroupNormTilingData* tiling);
     __aicore__ inline void Process();
 
 private:
+    // Split compatibility uses the wider reduction lanes while retaining the
+    // compatibility affine order; unsplit compatibility keeps its validated
+    // reduction tree.
+    static constexpr uint32_t kReduceLanes =
+        schMode == GROUP_NORM_SCH_FP32_SPLIT_COMPAT ? REDUCE_LANES :
+        ((schMode == GROUP_NORM_SCH_FP32_COMPAT || schMode == GROUP_NORM_SCH_FP32_CPG4) ?
+         FP32_LEGACY_REDUCE_LANES : REDUCE_LANES);
+    static constexpr uint32_t kReduceWorkLanes =
+        schMode == GROUP_NORM_SCH_FP32_TILE_REDUCE ? REDUCE_LANES : kReduceLanes;
     __aicore__ inline void ProcessSingleElementGroups();
     __aicore__ inline void ProcessOneGroupSinglePass(uint32_t groupIndex);
     __aicore__ inline void ProcessOneGroupTwoPass(uint32_t groupIndex);
     __aicore__ inline void ProcessOneGroupInPlaceFloat(uint32_t groupIndex);
     __aicore__ inline void ProcessSplitGroupFloat();
     __aicore__ inline void AccumulateFloatRaw(uint64_t groupOffset, uint32_t elements, uint32_t tileLen);
+    __aicore__ inline void AccumulateFloatTileReduce(uint64_t groupOffset, uint32_t elements, uint32_t tileLen);
     __aicore__ inline void AccumulateFloatPipelined(uint64_t groupOffset, uint32_t elements, uint32_t tileLen);
     __aicore__ inline void NormalizeFloatRaw(uint64_t groupOffset, uint32_t elements, uint32_t tileLen,
                                              float meanVal, float rstdVal, const LocalTensor<float>& gammaRead,
@@ -59,6 +78,7 @@ private:
                                                    const LocalTensor<float>& gammaRead,
                                                    const LocalTensor<float>& betaRead);
     __aicore__ inline void AccumulateSumAndSquare(const LocalTensor<float>& src, uint32_t count);
+    __aicore__ inline void AccumulateSumAndSquareWholeReduce(const LocalTensor<float>& src, uint32_t count);
     __aicore__ inline void FinalizeMeanVarianceAndRstd(float& meanVal, float& varianceVal, float& rstdVal);
     __aicore__ inline float ReadLocalSum(const LocalTensor<float>& src, uint32_t count);
     __aicore__ inline void NormalizeTile(LocalTensor<float>& dstBuf, const LocalTensor<float>& srcBuf,
@@ -78,7 +98,11 @@ private:
     __aicore__ inline float LoadScalarAsFloat(GlobalTensor<T>& gm, uint32_t index);
     __aicore__ inline void StoreScalar(GlobalTensor<T>& gm, uint32_t index, float value);
     __aicore__ inline void StoreWorkspaceScalar(uint32_t index, float value);
+    __aicore__ inline void StoreWorkspacePair(uint32_t index, float first, float second);
     __aicore__ inline float LoadWorkspaceScalar(uint32_t index);
+    __aicore__ inline void LoadWorkspacePair(uint32_t index, float& first, float& second);
+    __aicore__ inline void LoadWorkspacePartialPairs(uint32_t index, uint32_t pairCount, float& sum,
+                                                     float& squareSum);
     __aicore__ inline void CopyInPad(LocalTensor<T>& dstLocal, uint64_t gmOffset, uint32_t count);
     __aicore__ inline void CopyOutPad(GlobalTensor<T>& gm, uint64_t gmOffset, LocalTensor<T>& srcLocal, uint32_t count);
     __aicore__ inline uint64_t GetGroupOffset(uint32_t groupIndex) const;
@@ -90,7 +114,7 @@ private:
     GlobalTensor<T> betaGm;
     GlobalTensor<T> yGm;
     GlobalTensor<T> meanGm;
-    GlobalTensor<T> varianceGm;
+    GlobalTensor<T> rstdGm;
     GlobalTensor<float> workspaceGm;
 
     TPipe pipe;
@@ -103,12 +127,13 @@ private:
     TBuf<TPosition::VECCALC> xFloatBuf;
     TBuf<TPosition::VECCALC> yFloatBuf;
     TBuf<TPosition::VECIN> xRawBuf;
-    TBuf<TPosition::VECCALC> yRawBuf;
+    TBuf<TPosition::VECOUT> yRawBuf;
     TBuf<TPosition::VECIN> xRawBufAlt;
     TBuf<TPosition::VECOUT> yRawBufAlt;
     TBuf<TPosition::VECCALC> sumAccBuf;
     TBuf<TPosition::VECCALC> sqrAccBuf;
     TBuf<TPosition::VECCALC> redTmpBuf;
+    TBuf<TPosition::VECCALC> tileReduceBuf;
     TBuf<TPosition::VECCALC> scalarBuf;
 
     GroupNormTilingData tilingData;
@@ -118,7 +143,7 @@ private:
 
 template <typename T, uint32_t schMode>
 __aicore__ inline void GroupNorm<T, schMode>::Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
-                                                   GM_ADDR variance, GM_ADDR workspace, GroupNormTilingData* tiling)
+                                                   GM_ADDR rstd, GM_ADDR workspace, GroupNormTilingData* tiling)
 {
     tilingData = *tiling;
 
@@ -133,8 +158,9 @@ __aicore__ inline void GroupNorm<T, schMode>::Init(GM_ADDR x, GM_ADDR gamma, GM_
     gammaGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(gamma), tilingData.c);
     betaGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(beta), tilingData.c);
     meanGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(mean), tilingData.groupNum);
-    varianceGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(variance), tilingData.groupNum);
-    if (tilingData.reserved == FP32_SPLIT_GROUP_PATH) {
+    rstdGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(rstd), tilingData.groupNum);
+    if (tilingData.reserved == FP32_SPLIT_GROUP_PATH ||
+        tilingData.reserved == FP32_SPLIT_VECTOR_REDUCE_PATH) {
         const uint32_t partialCount = tilingData.groupNum * tilingData.splitFactor * WORKSPACE_SCALAR_STRIDE;
         const uint32_t statsCount = tilingData.groupNum * WORKSPACE_SCALAR_STRIDE;
         workspaceGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(GetUserWorkspace(workspace)),
@@ -145,10 +171,14 @@ __aicore__ inline void GroupNorm<T, schMode>::Init(GM_ADDR x, GM_ADDR gamma, GM_
     const uint32_t tileLen = singlePassMode ? tilingData.elementsPerGroup : tilingData.tileLength;
     if constexpr (IsSameType<T, float>::value) {
         if (!singlePassMode && tilingData.reserved != 0) {
-            pipe.InitBuffer(inQueue, BUFFER_NUM, 32);
+            const bool splitStats = tilingData.reserved == FP32_SPLIT_GROUP_PATH ||
+                                    tilingData.reserved == FP32_SPLIT_VECTOR_REDUCE_PATH;
+            const uint32_t scalarQueueBytes = splitStats ?
+                tilingData.splitFactor * WORKSPACE_SCALAR_STRIDE * sizeof(float) : 32U;
+            pipe.InitBuffer(inQueue, BUFFER_NUM, scalarQueueBytes);
             pipe.InitBuffer(outQueue, BUFFER_NUM, 32);
             pipe.InitBuffer(xRawBuf, tileLen * sizeof(float));
-            if (tilingData.reserved != FP32_INPLACE_PATH) {
+            if (tilingData.reserved != FP32_INPLACE_PATH && tilingData.reserved != FP32_VECTOR_REDUCE_PATH) {
                 pipe.InitBuffer(yRawBuf, tileLen * sizeof(float));
             }
             if (tilingData.reserved == FP32_PIPELINED_STREAM_PATH) {
@@ -169,9 +199,12 @@ __aicore__ inline void GroupNorm<T, schMode>::Init(GM_ADDR x, GM_ADDR gamma, GM_
             pipe.InitBuffer(yFloatBuf, tileLen * sizeof(float));
         }
     }
-    pipe.InitBuffer(sumAccBuf, REDUCE_LANES * sizeof(float));
-    pipe.InitBuffer(sqrAccBuf, REDUCE_LANES * sizeof(float));
-    pipe.InitBuffer(redTmpBuf, REDUCE_LANES * sizeof(float));
+    pipe.InitBuffer(sumAccBuf, kReduceLanes * sizeof(float));
+    pipe.InitBuffer(sqrAccBuf, kReduceLanes * sizeof(float));
+    pipe.InitBuffer(redTmpBuf, kReduceWorkLanes * sizeof(float));
+    if constexpr (schMode == GROUP_NORM_SCH_FP32_TILE_REDUCE) {
+        pipe.InitBuffer(tileReduceBuf, 32);
+    }
     pipe.InitBuffer(scalarBuf, 32);
     // A tile never spans more than one group's channel range.  Allocate the
     // parameter queues for that range rather than for the whole data tile.
@@ -203,7 +236,8 @@ __aicore__ inline void GroupNorm<T, schMode>::Process()
         }
     } else {
         if constexpr (IsSameType<T, float>::value) {
-            if (tilingData.reserved == FP32_SPLIT_GROUP_PATH) {
+            if (tilingData.reserved == FP32_SPLIT_GROUP_PATH ||
+                tilingData.reserved == FP32_SPLIT_VECTOR_REDUCE_PATH) {
                 ProcessSplitGroupFloat();
                 return;
             }
@@ -220,7 +254,7 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessSingleElementGroups()
     const uint32_t start = startGroup;
     const uint32_t end = startGroup + groupCount;
     const uint32_t tileLen = tilingData.tileLength;
-    const float varianceVal = 0.0f;
+    const float rstdVal = 1.0f / sqrt(tilingData.eps);
     const float betaVal0 = tilingData.hasBeta == 0 ? 0.0f : LoadScalarAsFloat(betaGm, 0);
     for (uint32_t offset = start; offset < end; offset += tileLen) {
         uint32_t currentCount = tileLen;
@@ -234,20 +268,20 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessSingleElementGroups()
         CopyOutPad(meanGm, offset, xLocal, currentCount);
         inQueue.FreeTensor(xLocal);
 
-        LocalTensor<T> varianceLocal = outQueue.AllocTensor<T>();
+        LocalTensor<T> rstdLocal = outQueue.AllocTensor<T>();
         if constexpr (IsSameType<T, float>::value) {
-            Duplicate(varianceLocal, varianceVal, currentCount);
+            Duplicate(rstdLocal, rstdVal, currentCount);
         } else {
-            LocalTensor<float> varianceFloat = yFloatBuf.Get<float>();
-            Duplicate(varianceFloat, varianceVal, currentCount);
+            LocalTensor<float> rstdFloat = yFloatBuf.Get<float>();
+            Duplicate(rstdFloat, rstdVal, currentCount);
             PipeBarrier<PIPE_V>();
-            Cast(varianceLocal, varianceFloat, RoundMode::CAST_ROUND, currentCount);
+            Cast(rstdLocal, rstdFloat, RoundMode::CAST_ROUND, currentCount);
             PipeBarrier<PIPE_V>();
         }
-        outQueue.EnQue(varianceLocal);
-        varianceLocal = outQueue.DeQue<T>();
-        CopyOutPad(varianceGm, offset, varianceLocal, currentCount);
-        outQueue.FreeTensor(varianceLocal);
+        outQueue.EnQue(rstdLocal);
+        rstdLocal = outQueue.DeQue<T>();
+        CopyOutPad(rstdGm, offset, rstdLocal, currentCount);
+        outQueue.FreeTensor(rstdLocal);
 
         LocalTensor<T> yLocal = outQueue.AllocTensor<T>();
         if (tilingData.c == 1 || tilingData.hasBeta == 0) {
@@ -364,6 +398,21 @@ __aicore__ inline void GroupNorm<T, schMode>::StoreWorkspaceScalar(uint32_t inde
 }
 
 template <typename T, uint32_t schMode>
+__aicore__ inline void GroupNorm<T, schMode>::StoreWorkspacePair(uint32_t index, float first, float second)
+{
+    LocalTensor<float> pairLocal = outQueue.AllocTensor<float>();
+    pairLocal.SetValue(0, first);
+    pairLocal.SetValue(1, second);
+    event_t scalarReady = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(scalarReady);
+    WaitFlag<HardEvent::S_MTE3>(scalarReady);
+    outQueue.EnQue(pairLocal);
+    pairLocal = outQueue.DeQue<float>();
+    DataCopy(workspaceGm[index], pairLocal, WORKSPACE_SCALAR_STRIDE);
+    outQueue.FreeTensor(pairLocal);
+}
+
+template <typename T, uint32_t schMode>
 __aicore__ inline float GroupNorm<T, schMode>::LoadWorkspaceScalar(uint32_t index)
 {
     LocalTensor<float> scalarLocal = inQueue.AllocTensor<float>();
@@ -375,6 +424,35 @@ __aicore__ inline float GroupNorm<T, schMode>::LoadWorkspaceScalar(uint32_t inde
     const float value = scalarLocal.GetValue(0);
     inQueue.FreeTensor(scalarLocal);
     return value;
+}
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void GroupNorm<T, schMode>::LoadWorkspacePair(uint32_t index, float& first, float& second)
+{
+    LocalTensor<float> pairLocal = inQueue.AllocTensor<float>();
+    DataCopy(pairLocal, workspaceGm[index], WORKSPACE_SCALAR_STRIDE);
+    inQueue.EnQue(pairLocal);
+    pairLocal = inQueue.DeQue<float>();
+    first = pairLocal.GetValue(0);
+    second = pairLocal.GetValue(1);
+    inQueue.FreeTensor(pairLocal);
+}
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void GroupNorm<T, schMode>::LoadWorkspacePartialPairs(uint32_t index, uint32_t pairCount,
+                                                                         float& sum, float& squareSum)
+{
+    LocalTensor<float> partialsLocal = inQueue.AllocTensor<float>();
+    DataCopy(partialsLocal, workspaceGm[index], pairCount * WORKSPACE_SCALAR_STRIDE);
+    inQueue.EnQue(partialsLocal);
+    partialsLocal = inQueue.DeQue<float>();
+    sum = 0.0f;
+    squareSum = 0.0f;
+    for (uint32_t i = 0; i < pairCount; ++i) {
+        sum += partialsLocal.GetValue(i * WORKSPACE_SCALAR_STRIDE);
+        squareSum += partialsLocal.GetValue(i * WORKSPACE_SCALAR_STRIDE + 1);
+    }
+    inQueue.FreeTensor(partialsLocal);
 }
 
 template <typename T, uint32_t schMode>
@@ -418,7 +496,7 @@ __aicore__ inline void GroupNorm<T, schMode>::AccumulateSumAndSquare(const Local
     uint32_t offset = 0;
     while (offset < count) {
         uint32_t n = count - offset;
-        n = n < REDUCE_LANES ? n : REDUCE_LANES;
+        n = n < kReduceLanes ? n : kReduceLanes;
         Add(sumAcc, sumAcc, src[offset], n);
         Mul(tmp, src[offset], src[offset], n);
         PipeBarrier<PIPE_V>();
@@ -434,7 +512,16 @@ __aicore__ inline void GroupNorm<T, schMode>::FinalizeMeanVarianceAndRstd(float&
 {
     LocalTensor<float> sumAcc = sumAccBuf.Get<float>();
     LocalTensor<float> sqrAcc = sqrAccBuf.Get<float>();
-    uint32_t lanes = REDUCE_LANES;
+    if constexpr (schMode == GROUP_NORM_SCH_FP32_TILE_REDUCE) {
+        const float sum = ReadLocalSum(sumAcc, 1);
+        const float squareSum = ReadLocalSum(sqrAcc, 1);
+        meanVal = sum * tilingData.invElementsPerGroup;
+        varianceVal = squareSum * tilingData.invElementsPerGroup - meanVal * meanVal;
+        varianceVal = varianceVal < 0.0f ? 0.0f : varianceVal;
+        rstdVal = 1.0f / sqrt(varianceVal + tilingData.eps);
+        return;
+    }
+    uint32_t lanes = kReduceLanes;
     while (lanes > SCALAR_LANES) {
         lanes >>= 1;
         Add(sumAcc, sumAcc, sumAcc[lanes], lanes);
@@ -485,6 +572,7 @@ __aicore__ inline void GroupNorm<T, schMode>::NormalizeSegments(LocalTensor<floa
         const float gammaVal = gammaOn ? gammaRead.GetValue(channelInGroup - parameterBase) : 1.0f;
         const float betaVal = betaOn ? betaRead.GetValue(channelInGroup - parameterBase) : 0.0f;
         const float scaleVal = rstdVal * gammaVal;
+        const float biasVal = betaVal - meanVal * scaleVal;
         uint32_t vecStart = i;
         if (!rowAligned) {
             while (vecStart < segEnd && (((offset + vecStart) & (FP32_ALIGN_ELEMS - 1U)) != 0)) {
@@ -495,16 +583,33 @@ __aicore__ inline void GroupNorm<T, schMode>::NormalizeSegments(LocalTensor<floa
             }
         }
         if (vecStart < segEnd) {
-            // Fold the mean subtraction into the affine bias.  This turns
-            // (x - mean) * scale + beta into two vector instructions instead
-            // of three; scalar tails retain the original operation order.
-            const float fusedBias = betaVal - meanVal * scaleVal;
-            Muls(dstBuf[vecStart], srcBuf[vecStart], scaleVal, segEnd - vecStart);
-            PipeBarrier<PIPE_V>();
-            Adds(dstBuf[vecStart], dstBuf[vecStart], fusedBias, segEnd - vecStart);
-            PipeBarrier<PIPE_V>();
+            if constexpr (schMode == GROUP_NORM_SCH_FP32_COMPAT || schMode == GROUP_NORM_SCH_FP32_CPG4 ||
+                          schMode == GROUP_NORM_SCH_FP32_SPLIT_COMPAT ||
+                          schMode == GROUP_NORM_SCH_FP32_TILE_REDUCE) {
+                Adds(dstBuf[vecStart], srcBuf[vecStart], -meanVal, segEnd - vecStart);
+                PipeBarrier<PIPE_V>();
+                Muls(dstBuf[vecStart], dstBuf[vecStart], scaleVal, segEnd - vecStart);
+                PipeBarrier<PIPE_V>();
+                Adds(dstBuf[vecStart], dstBuf[vecStart], betaVal, segEnd - vecStart);
+            } else if (tilingData.reserved == FP32_COMPAT_PATH) {
+                // Keep a runtime fallback for old cached tiling records.
+                Adds(dstBuf[vecStart], srcBuf[vecStart], -meanVal, segEnd - vecStart);
+                PipeBarrier<PIPE_V>();
+                Muls(dstBuf[vecStart], dstBuf[vecStart], scaleVal, segEnd - vecStart);
+                PipeBarrier<PIPE_V>();
+                Adds(dstBuf[vecStart], dstBuf[vecStart], betaVal, segEnd - vecStart);
+            } else {
+                Muls(dstBuf[vecStart], srcBuf[vecStart], scaleVal, segEnd - vecStart);
+                PipeBarrier<PIPE_V>();
+                Adds(dstBuf[vecStart], dstBuf[vecStart], biasVal, segEnd - vecStart);
+            }
         }
         i = segEnd;
+        // The completion event issued by the caller orders the final vector
+        // segment before MTE3. Keep the barrier only between channel rows.
+        if (i < count && schMode != GROUP_NORM_SCH_FP32_INPLACE) {
+            PipeBarrier<PIPE_V>();
+        }
     }
 }
 
@@ -582,9 +687,9 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupSinglePass(uint32_t
     const uint64_t groupOffset = GetGroupOffset(groupIndex);
     LocalTensor<float> sumAcc = sumAccBuf.Get<float>();
     LocalTensor<float> sqrAcc = sqrAccBuf.Get<float>();
-    Duplicate(sumAcc, 0.0f, REDUCE_LANES);
+    Duplicate(sumAcc, 0.0f, kReduceLanes);
     PipeBarrier<PIPE_V>();
-    Duplicate(sqrAcc, 0.0f, REDUCE_LANES);
+    Duplicate(sqrAcc, 0.0f, kReduceLanes);
     PipeBarrier<PIPE_V>();
 
     LocalTensor<T> xLocal = inQueue.AllocTensor<T>();
@@ -599,7 +704,7 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupSinglePass(uint32_t
         AccumulateSumAndSquare(xLocal, elements);
         FinalizeMeanVarianceAndRstd(meanVal, varianceVal, rstdVal);
         StoreScalar(meanGm, groupIndex, meanVal);
-        StoreScalar(varianceGm, groupIndex, varianceVal);
+        StoreScalar(rstdGm, groupIndex, rstdVal);
         LocalTensor<float> yLocal = outQueue.AllocTensor<float>();
         NormalizeTile(yLocal, xLocal, channelBase, 0, elements, meanVal, rstdVal);
         outQueue.EnQue(yLocal);
@@ -615,7 +720,7 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupSinglePass(uint32_t
         AccumulateSumAndSquare(xFloat, elements);
         FinalizeMeanVarianceAndRstd(meanVal, varianceVal, rstdVal);
         StoreScalar(meanGm, groupIndex, meanVal);
-        StoreScalar(varianceGm, groupIndex, varianceVal);
+        StoreScalar(rstdGm, groupIndex, rstdVal);
         LocalTensor<T> yLocal = outQueue.AllocTensor<T>();
         NormalizeTile(xFloat, xFloat, channelBase, 0, elements, meanVal, rstdVal);
         Cast(yLocal, xFloat, RoundMode::CAST_ROUND, elements);
@@ -628,9 +733,20 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupSinglePass(uint32_t
 }
 
 template <typename T, uint32_t schMode>
+__aicore__ inline void GroupNorm<T, schMode>::AccumulateSumAndSquareWholeReduce(
+    const LocalTensor<float>& src, uint32_t count)
+{
+    AccumulateSumAndSquare(src, count);
+}
+
+template <typename T, uint32_t schMode>
 __aicore__ inline void GroupNorm<T, schMode>::AccumulateFloatRaw(uint64_t groupOffset, uint32_t elements,
                                                                  uint32_t tileLen)
 {
+    if constexpr (schMode == GROUP_NORM_SCH_FP32_TILE_REDUCE) {
+        AccumulateFloatTileReduce(groupOffset, elements, tileLen);
+        return;
+    }
     LocalTensor<float> xLocal = xRawBuf.Get<float>();
     const event_t copyReady = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
     const event_t bufferFree = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>());
@@ -652,7 +768,62 @@ __aicore__ inline void GroupNorm<T, schMode>::AccumulateFloatRaw(uint64_t groupO
         }
         SetFlag<HardEvent::MTE2_V>(copyReady);
         WaitFlag<HardEvent::MTE2_V>(copyReady);
-        AccumulateSumAndSquare(xLocal, count);
+        if (tilingData.reserved == FP32_SPLIT_VECTOR_REDUCE_PATH) {
+            AccumulateSumAndSquareWholeReduce(xLocal, count);
+        } else {
+            AccumulateSumAndSquare(xLocal, count);
+        }
+        SetFlag<HardEvent::V_MTE2>(bufferFree);
+    }
+    WaitFlag<HardEvent::V_MTE2>(bufferFree);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(copyReady);
+    GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE2>(bufferFree);
+}
+
+template <typename T, uint32_t schMode>
+__aicore__ inline void GroupNorm<T, schMode>::AccumulateFloatTileReduce(uint64_t groupOffset, uint32_t elements,
+                                                                         uint32_t tileLen)
+{
+    LocalTensor<float> xLocal = xRawBuf.Get<float>();
+    LocalTensor<float> squareLocal = yRawBuf.Get<float>();
+    LocalTensor<float> tileSum = tileReduceBuf.Get<float>();
+    LocalTensor<float> reduceWork = redTmpBuf.Get<float>();
+    LocalTensor<float> sumAcc = sumAccBuf.Get<float>();
+    LocalTensor<float> sqrAcc = sqrAccBuf.Get<float>();
+    const event_t copyReady = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+    const event_t bufferFree = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>());
+    const uint32_t tileCount = (elements + tileLen - 1) / tileLen;
+    for (uint32_t tileIndex = 0; tileIndex < tileCount; ++tileIndex) {
+        uint32_t count = tileLen;
+        const uint64_t offset = static_cast<uint64_t>(tileIndex) * tileLen;
+        if (offset + count > elements) {
+            count = static_cast<uint32_t>(elements - offset);
+        }
+        if (tileIndex != 0) {
+            WaitFlag<HardEvent::V_MTE2>(bufferFree);
+        }
+        const uint64_t gmOffset = groupOffset + offset;
+        if ((gmOffset & (FP32_ALIGN_ELEMS - 1U)) == 0 && (count & (FP32_ALIGN_ELEMS - 1U)) == 0) {
+            DataCopy(xLocal, xGm[gmOffset], count);
+        } else {
+            CopyInPad(xLocal, gmOffset, count);
+        }
+        SetFlag<HardEvent::MTE2_V>(copyReady);
+        WaitFlag<HardEvent::MTE2_V>(copyReady);
+
+        // Reduce the input and its square to one scalar per tile.  The
+        // compatibility templates still use the same raw GM tile order; only
+        // the vector reduction primitive changes.
+        ReduceSum(tileSum, xLocal, reduceWork, count);
+        PipeBarrier<PIPE_V>();
+        Add(sumAcc, sumAcc, tileSum, 1);
+        PipeBarrier<PIPE_V>();
+        Mul(squareLocal, xLocal, xLocal, count);
+        PipeBarrier<PIPE_V>();
+        ReduceSum(tileSum, squareLocal, reduceWork, count);
+        PipeBarrier<PIPE_V>();
+        Add(sqrAcc, sqrAcc, tileSum, 1);
+        PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_MTE2>(bufferFree);
     }
     WaitFlag<HardEvent::V_MTE2>(bufferFree);
@@ -927,18 +1098,15 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessSplitGroupFloat()
         const uint32_t segmentElements = (channelEnd - channelStart) * tilingData.hxw;
         const uint64_t groupOffset = GetGroupOffset(groupIndex);
         const uint32_t partialBase = (groupIndex * split + splitIndex) * WORKSPACE_SCALAR_STRIDE;
-        const uint32_t statsBase = tilingData.groupNum * split * WORKSPACE_SCALAR_STRIDE +
-                                   groupIndex * WORKSPACE_SCALAR_STRIDE;
-
         LocalTensor<float> sumAcc = sumAccBuf.Get<float>();
         LocalTensor<float> sqrAcc = sqrAccBuf.Get<float>();
-        Duplicate(sumAcc, 0.0f, REDUCE_LANES);
+        Duplicate(sumAcc, 0.0f, kReduceLanes);
         PipeBarrier<PIPE_V>();
-        Duplicate(sqrAcc, 0.0f, REDUCE_LANES);
+        Duplicate(sqrAcc, 0.0f, kReduceLanes);
         PipeBarrier<PIPE_V>();
         AccumulateFloatRaw(groupOffset + segmentOffset, segmentElements, tilingData.tileLength);
 
-        uint32_t lanes = REDUCE_LANES;
+        uint32_t lanes = kReduceLanes;
         while (lanes > SCALAR_LANES) {
             lanes >>= 1;
             Add(sumAcc, sumAcc, sumAcc[lanes], lanes);
@@ -947,32 +1115,7 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessSplitGroupFloat()
         }
         const float partialSum = ReadLocalSum(sumAcc, SCALAR_LANES);
         const float partialSquareSum = ReadLocalSum(sqrAcc, SCALAR_LANES);
-        StoreWorkspaceScalar(partialBase, partialSum);
-        StoreWorkspaceScalar(partialBase + 1, partialSquareSum);
-    }
-    PipeBarrier<PIPE_ALL>();
-    SyncAll();
-    PipeBarrier<PIPE_ALL>();
-
-    if (isStatsWorker && (blockIdx % split) == 0) {
-        const uint32_t groupIndex = blockIdx / split;
-        const uint32_t statsBase = tilingData.groupNum * split * WORKSPACE_SCALAR_STRIDE +
-                                   groupIndex * WORKSPACE_SCALAR_STRIDE;
-        float sum = 0.0f;
-        float squareSum = 0.0f;
-        for (uint32_t i = 0; i < split; ++i) {
-            const uint32_t offset = (groupIndex * split + i) * WORKSPACE_SCALAR_STRIDE;
-            sum += LoadWorkspaceScalar(offset);
-            squareSum += LoadWorkspaceScalar(offset + 1);
-        }
-        const float meanVal = sum * tilingData.invElementsPerGroup;
-        float varianceVal = squareSum * tilingData.invElementsPerGroup - meanVal * meanVal;
-        varianceVal = varianceVal < 0.0f ? 0.0f : varianceVal;
-        const float rstdVal = 1.0f / sqrt(varianceVal + tilingData.eps);
-        StoreScalar(meanGm, groupIndex, meanVal);
-        StoreScalar(varianceGm, groupIndex, varianceVal);
-        StoreWorkspaceScalar(statsBase, meanVal);
-        StoreWorkspaceScalar(statsBase + 1, rstdVal);
+        StoreWorkspacePair(partialBase, partialSum, partialSquareSum);
     }
     PipeBarrier<PIPE_ALL>();
     SyncAll();
@@ -986,10 +1129,18 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessSplitGroupFloat()
         static_cast<uint64_t>(tilingData.elementsPerGroup) * (outputSplitIndex + 1) / outputSplit);
     const uint32_t segmentElements = segmentEnd - segmentOffset;
     const uint64_t groupOffset = GetGroupOffset(groupIndex);
-    const uint32_t statsBase = tilingData.groupNum * split * WORKSPACE_SCALAR_STRIDE +
-                               groupIndex * WORKSPACE_SCALAR_STRIDE;
-    const float meanVal = LoadWorkspaceScalar(statsBase);
-    const float rstdVal = LoadWorkspaceScalar(statsBase + 1);
+    const uint32_t partialBase = groupIndex * split * WORKSPACE_SCALAR_STRIDE;
+    float sum = 0.0f;
+    float squareSum = 0.0f;
+    LoadWorkspacePartialPairs(partialBase, split, sum, squareSum);
+    const float meanVal = sum * tilingData.invElementsPerGroup;
+    float varianceVal = squareSum * tilingData.invElementsPerGroup - meanVal * meanVal;
+    varianceVal = varianceVal < 0.0f ? 0.0f : varianceVal;
+    const float rstdVal = 1.0f / sqrt(varianceVal + tilingData.eps);
+    if (outputSplitIndex == 0) {
+        StoreScalar(meanGm, groupIndex, meanVal);
+        StoreScalar(rstdGm, groupIndex, rstdVal);
+    }
     const uint32_t channelBase = GetChannelBase(groupIndex);
     LocalTensor<float> gammaLocal = gammaQueue.AllocTensor<float>();
     LocalTensor<float> betaLocal = betaQueue.AllocTensor<float>();
@@ -1018,7 +1169,8 @@ template <typename T, uint32_t schMode>
 __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupTwoPass(uint32_t groupIndex)
 {
     if constexpr (IsSameType<T, float>::value) {
-        if (tilingData.reserved == FP32_INPLACE_PATH) {
+        if (tilingData.reserved == FP32_INPLACE_PATH ||
+            tilingData.reserved == FP32_VECTOR_REDUCE_PATH) {
             ProcessOneGroupInPlaceFloat(groupIndex);
             return;
         }
@@ -1030,9 +1182,9 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupTwoPass(uint32_t gr
     const uint64_t groupOffset = GetGroupOffset(groupIndex);
     LocalTensor<float> sumAcc = sumAccBuf.Get<float>();
     LocalTensor<float> sqrAcc = sqrAccBuf.Get<float>();
-    Duplicate(sumAcc, 0.0f, REDUCE_LANES);
+    Duplicate(sumAcc, 0.0f, kReduceLanes);
     PipeBarrier<PIPE_V>();
-    Duplicate(sqrAcc, 0.0f, REDUCE_LANES);
+    Duplicate(sqrAcc, 0.0f, kReduceLanes);
     PipeBarrier<PIPE_V>();
 
     if constexpr (IsSameType<T, float>::value) {
@@ -1082,7 +1234,7 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupTwoPass(uint32_t gr
     float rstdVal = 0.0f;
     FinalizeMeanVarianceAndRstd(meanVal, varianceVal, rstdVal);
     StoreScalar(meanGm, groupIndex, meanVal);
-    StoreScalar(varianceGm, groupIndex, varianceVal);
+    StoreScalar(rstdGm, groupIndex, rstdVal);
 
     if constexpr (IsSameType<T, float>::value) {
         if (tilingData.reserved != 0) {
@@ -1164,25 +1316,37 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupInPlaceFloat(uint32
     LocalTensor<float> sumAcc = sumAccBuf.Get<float>();
     LocalTensor<float> sqrAcc = sqrAccBuf.Get<float>();
     LocalTensor<float> xLocal = xRawBuf.Get<float>();
-    Duplicate(sumAcc, 0.0f, REDUCE_LANES);
+    Duplicate(sumAcc, 0.0f, kReduceLanes);
     PipeBarrier<PIPE_V>();
-    Duplicate(sqrAcc, 0.0f, REDUCE_LANES);
+    Duplicate(sqrAcc, 0.0f, kReduceLanes);
     PipeBarrier<PIPE_V>();
 
     const event_t copyReady = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
     const event_t vectorDone = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>());
     const event_t copyOutDone = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
-    CopyInPad(xLocal, groupOffset, elements);
+    // Resident groups are selected only when the complete FP32 group is
+    // available in UB.  The common A2 shapes are 32-byte aligned, so use the
+    // plain DMA form and keep the padded form only for a genuine tail.
+    if ((groupOffset & (FP32_ALIGN_ELEMS - 1U)) == 0 &&
+        (elements & (FP32_ALIGN_ELEMS - 1U)) == 0) {
+        DataCopy(xLocal, xGm[groupOffset], elements);
+    } else {
+        CopyInPad(xLocal, groupOffset, elements);
+    }
     SetFlag<HardEvent::MTE2_V>(copyReady);
     WaitFlag<HardEvent::MTE2_V>(copyReady);
-    AccumulateSumAndSquare(xLocal, elements);
+            if (tilingData.reserved == FP32_VECTOR_REDUCE_PATH) {
+                AccumulateSumAndSquareWholeReduce(xLocal, elements);
+            } else {
+                AccumulateSumAndSquare(xLocal, elements);
+            }
 
     float meanVal = 0.0f;
     float varianceVal = 0.0f;
     float rstdVal = 0.0f;
     FinalizeMeanVarianceAndRstd(meanVal, varianceVal, rstdVal);
     StoreScalar(meanGm, groupIndex, meanVal);
-    StoreScalar(varianceGm, groupIndex, varianceVal);
+    StoreScalar(rstdGm, groupIndex, rstdVal);
 
     LocalTensor<float> gammaLocal = gammaQueue.AllocTensor<float>();
     LocalTensor<float> betaLocal = betaQueue.AllocTensor<float>();
@@ -1205,7 +1369,12 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessOneGroupInPlaceFloat(uint32
     NormalizeTileCached(xLocal, xLocal, 0, elements, meanVal, rstdVal, gammaLocal, betaLocal);
     SetFlag<HardEvent::V_MTE3>(vectorDone);
     WaitFlag<HardEvent::V_MTE3>(vectorDone);
-    CopyOutPad(yGm, groupOffset, xLocal, elements);
+    if ((groupOffset & (FP32_ALIGN_ELEMS - 1U)) == 0 &&
+        (elements & (FP32_ALIGN_ELEMS - 1U)) == 0) {
+        DataCopy(yGm[groupOffset], xLocal, elements);
+    } else {
+        CopyOutPad(yGm, groupOffset, xLocal, elements);
+    }
     SetFlag<HardEvent::MTE3_MTE2>(copyOutDone);
     WaitFlag<HardEvent::MTE3_MTE2>(copyOutDone);
     gammaQueue.FreeTensor(gammaLocal);

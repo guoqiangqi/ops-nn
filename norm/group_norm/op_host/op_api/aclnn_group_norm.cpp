@@ -342,8 +342,9 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     std::tuple<aclTensor*, aclTensor*, aclTensor*> result;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     // DAV_2201(A2)已注册原生GroupNorm实现, 直接调用; 其余norm类SoC(910_93/950等)仍复用GroupNormSilu(silu=false)。
-    bool isNormSocLists = (npuArch == NpuArch::DAV_2002 || Ops::NN::AclnnUtil::IsRegbase(npuArch));
-    if (isNormSocLists) {
+    const bool usesGroupNormSilu = (npuArch == NpuArch::DAV_2002 || Ops::NN::AclnnUtil::IsRegbase(npuArch));
+    const bool usesNativeA2GroupNorm = npuArch == NpuArch::DAV_2201;
+    if (usesGroupNormSilu) {
         result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps),
                                      false, uniqueExecutor.get());
     } else {
@@ -382,13 +383,25 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     auto outViewCopyResult = l0op::ViewCopy(y, out, uniqueExecutor.get());
     CHECK_RET(outViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (isNormSocLists) {
+    if (usesGroupNormSilu) {
         // 固定写法，将计算结果拷贝到输出meanOut上，meanOut可能是非连续的tensor
         auto meanOutViewCopyResult = l0op::ViewCopy(mean, meanOut, uniqueExecutor.get());
         CHECK_RET(meanOutViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // 固定写法，将计算结果拷贝到输出rstdOut上，rstdOut可能是非连续的tensor
         auto rstdOutViewCopyResult = l0op::ViewCopy(variance, rstdOut, uniqueExecutor.get());
+        CHECK_RET(rstdOutViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if (usesNativeA2GroupNorm) {
+        // Native A2 GroupNorm returns flattened [N * group] statistics. The ACLNN
+        // contract exposes [N, group], while the kernel already provides rstd.
+        auto meanReshape = ReshapeProcess(mean, N, group, uniqueExecutor.get());
+        CHECK_RET(meanReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto rstdReshape = ReshapeProcess(variance, N, group, uniqueExecutor.get());
+        CHECK_RET(rstdReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto meanOutViewCopyResult = l0op::ViewCopy(meanReshape, meanOut, uniqueExecutor.get());
+        CHECK_RET(meanOutViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto rstdOutViewCopyResult = l0op::ViewCopy(rstdReshape, rstdOut, uniqueExecutor.get());
         CHECK_RET(rstdOutViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
         // mean reshpe
