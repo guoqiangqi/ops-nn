@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <limits>
+
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -103,16 +105,7 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
-    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
-
-    const gert::Shape& x1StorageShape = x1Shape->GetStorageShape();
-    const gert::Shape& rstdStorageShape = rstdShape->GetStorageShape();
-    OP_CHECK_IF(x1StorageShape.GetShapeSize() == 0 && rstdStorageShape.GetShapeSize() > 0,
-                OP_LOGE(nodeName.c_str(),
-                        "The empty tensor case where the non-Norm dimension element count is greater than 0 and the "
-                        "Norm dimension element count is 0 is currently not supported."),
-                return false);
 
     // Check x1&x2&y1&y2&x's shape should be equal
     if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
@@ -132,6 +125,38 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
         return false;
     };
+
+    // When the norm dims (covered by gamma) of x1 contain 0, rstd is the only valid output:
+    // one NaN is written per row, so its shape size must equal the row num of x1.
+    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+    size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    bool normDimZero = false;
+    for (size_t i = x1DimNum - gammaDimNum; i < x1DimNum; i++) {
+        if (x1Shape->GetStorageShape().GetDim(i) == 0) {
+            normDimZero = true;
+            break;
+        }
+    }
+    if (normDimZero) {
+        // Bound the FP32 output byte size before multiplying or narrowing to int64_t.
+        constexpr uint64_t MAX_RSTD_ELEMENTS = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) /
+                                               sizeof(float);
+        uint64_t numM = 1;
+        for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+            const int64_t dim = x1Shape->GetStorageShape().GetDim(i);
+            OP_CHECK_IF(dim < 0 || (numM != 0 && static_cast<uint64_t>(dim) > MAX_RSTD_ELEMENTS / numM),
+                        OP_LOGE(nodeName.c_str(), "Empty reduction rstd byte size exceeds the int64_t limit."),
+                        return false);
+            numM *= static_cast<uint64_t>(dim);
+        }
+        OP_CHECK_IF(static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()) != numM,
+                    OP_LOGE(nodeName.c_str(),
+                            "Shape size check invalid, rstd shape size is %lu, should be equal to the row num of x1 "
+                            "%lu when the norm dims of x1 are 0.",
+                            static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()), numM),
+                    return false);
+    }
 
     return true;
 }
@@ -192,7 +217,12 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
-    if ((0 == numN) || (0 == numM)) {
+    // 空张量(reduce empty):归一化维为 0 且行数 > 0,仅需按行向 rstd 填 NaN,y1/y2/x 为空不写
+    if ((0 == numN) && (0 < numM)) {
+        tilingParams.isReduceEmpty = true;
+    }
+    // numM == 0: all outputs are empty, no need to run.
+    if (0 == numM) {
         tilingParams.needRun = false;
     }
     tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
@@ -378,6 +408,39 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
 
+    if (tilingParams.isReduceEmpty) {
+        // 空张量(reduce empty)兜底:把 rstd 当一维 numM 个 fp32,host 多核切分 + 定每循环元素数,
+        // kernel 侧按行填 NaN(Duplicate 一次、循环复用 buffer 搬出)
+        constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024; // 每核活量不满 32KB 不单独开,封顶物理核数
+        int64_t rows = static_cast<int64_t>(tilingParams.numM);
+        constexpr int64_t SINGLE_CORE_MIN_ELEMENTS = SINGLE_CORE_MIN_BYTES / sizeof(float);
+        // ceil(rows / elementsPerCore), without a potentially overflowing byte product or addition.
+        int64_t blockNum = rows / SINGLE_CORE_MIN_ELEMENTS + (rows % SINGLE_CORE_MIN_ELEMENTS != 0);
+        if (blockNum > static_cast<int64_t>(tilingParams.totalCoreNum)) {
+            blockNum = static_cast<int64_t>(tilingParams.totalCoreNum);
+        }
+        if (blockNum < 1) {
+            blockNum = 1;
+        }
+        tilingParams.usedCoreNum = static_cast<uint64_t>(blockNum);
+        tilingParams.mPerCore = static_cast<uint64_t>(rows / blockNum + (rows % blockNum != 0));
+        tilingParams.mLastCore = static_cast<uint64_t>(rows -
+                                                       (blockNum - 1) * static_cast<int64_t>(tilingParams.mPerCore));
+        int64_t perLoopMax = static_cast<int64_t>(tilingParams.maxUbSize - UB_RESERVE_FOR_RSTDALIGN) /
+                             static_cast<int64_t>(sizeof(float));
+        int64_t chunk = (perLoopMax < static_cast<int64_t>(tilingParams.mPerCore)) ?
+                            perLoopMax :
+                            static_cast<int64_t>(tilingParams.mPerCore);
+        int64_t elemsPerBlock = static_cast<int64_t>(tilingParams.b32BlockNum);
+        int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
+        if (rowsPerLoop < 1) {
+            rowsPerLoop = static_cast<int64_t>(tilingParams.mPerCore);
+        }
+        tilingParams.rowsPerLoop = static_cast<uint64_t>(rowsPerLoop);
+        SetTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
+
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
     tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
@@ -414,6 +477,7 @@ void AddRmsNormCastRegbaseTiling::SetTilingData()
     tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
     tilingData.set_isNddma(tilingParams.isNddma);
+    tilingData.set_rowsPerLoop(tilingParams.rowsPerLoop);
 }
 
 void AddRmsNormCastRegbaseTiling::PrintTilingData()
@@ -476,6 +540,10 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormCastRegbaseTiling::GetTilingKey() const
 {
+    if (tilingParams.isReduceEmpty) {
+        OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", TILING_KEY_REDUCE_EMPTY);
+        return TILING_KEY_REDUCE_EMPTY;
+    }
     uint64_t tilingKey = TILING_OFFSET_REGBASE;
     tilingKey += tilingParams.tilingType;
 
