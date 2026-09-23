@@ -56,6 +56,8 @@ constexpr size_t MATMUL_SHAPE_DIM_NUM = 2UL;
 constexpr size_t VALID_X1_SCALE_DIM_NUM = 3UL;
 constexpr size_t VALID_X2_SCALE_DIM_NUM = 3UL;
 constexpr size_t VALID_WEIGHT_NZ_DIM_NUM = 4UL;
+// scaleA/scaleB pre-staged NZ storage: (ceil(m or n / 16), ceil(k/64), 16, 2)
+constexpr size_t VALID_SCALE_NZ_DIM_NUM = 4UL;
 constexpr size_t VALID_BIAS_MIN_DIM = 1;
 constexpr size_t VALID_BIAS_MAX_DIM = 2;
 constexpr uint64_t VEC_INNER_AXIS_ALIGN_UINT = 128UL;
@@ -118,6 +120,8 @@ struct QuantBatchMatmulInfo {
     bool supportL0c2Out;
     bool supportL12BtBf16;
     bool weightNz;
+    bool x1ScaleNz;
+    bool x2ScaleNz;
     uint32_t libApiWorkSpaceSize;
     uint64_t groupSize;
     uint64_t mSize;

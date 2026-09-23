@@ -42,7 +42,8 @@ public:
     explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback = false);
 
     bool Solve(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
-               uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
+               ge::DataType bDtype, uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale,
+               bool weightNz, ge::DataType yDtype,
                qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData, std::string& reason);
 
 private:
@@ -69,7 +70,7 @@ private:
     };
 
     bool Init(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
-              std::string& reason);
+              ge::DataType bDtype, std::string& reason);
     bool CalcBasicBlock(std::string& reason);
     bool CalcConservativeTiling(std::string& reason);
     void AdjustBasicBlock();
@@ -101,6 +102,7 @@ private:
     bool allowConservativeFallback_ = false;
     bool hasBias_ = false;
     bool weightNz_ = false;
+    bool isFp8B_ = false;
     uint64_t biasDataSize_ = 0UL;
 };
 } // namespace optiling

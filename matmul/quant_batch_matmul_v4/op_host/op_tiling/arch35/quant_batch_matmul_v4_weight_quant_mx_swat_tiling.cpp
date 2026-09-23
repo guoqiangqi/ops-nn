@@ -21,6 +21,7 @@
 #include "error_util.h"
 #include "log/log.h"
 #include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 
 namespace optiling {
 using namespace matmul_v4;
@@ -39,8 +40,10 @@ struct WeightQuantMxSwatScenario {
 
 bool MatchWeightQuantMxSwatScenario(const WeightQuantMxSwatScenario& scenario)
 {
+    // MX A8W4 (FP4 B) plus the scaleAB (E4M3 x E4M3) combination added for scale-NZ support.
     if (scenario.aDtype == ge::DT_FLOAT8_E4M3FN &&
-        (scenario.bDtype == ge::DT_FLOAT4_E2M1 || scenario.bDtype == ge::DT_FLOAT) &&
+        (scenario.bDtype == ge::DT_FLOAT4_E2M1 || scenario.bDtype == ge::DT_FLOAT ||
+         scenario.bDtype == ge::DT_FLOAT8_E4M3FN) &&
         scenario.x1ScaleDtype == ge::DT_FLOAT8_E8M0 && scenario.x2ScaleDtype == ge::DT_FLOAT8_E8M0) {
         return true;
     }
@@ -115,20 +118,31 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
     WeightQuantMxSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
     std::string reason;
     WeightQuantMxSwatTilingSolver doubleBufferSolver(DB_SIZE);
-    if (!doubleBufferSolver.Solve(platform, shape, inputParams_.groupSize, inputParams_.hasBias,
-                                  inputParams_.hasX1Scale, inputParams_.hasX2Scale, inputParams_.weightNz,
-                                  inputParams_.cDtype, tilingData_, reason)) {
+    if (!doubleBufferSolver.Solve(platform, shape, inputParams_.bDtype, inputParams_.groupSize,
+                                  inputParams_.hasBias, inputParams_.hasX1Scale, inputParams_.hasX2Scale,
+                                  inputParams_.weightNz, inputParams_.cDtype, tilingData_, reason)) {
         OP_LOGD(inputParams_.opName, "2-buffer SWAT tiling skipped: %s", reason.c_str());
         reason.clear();
         WeightQuantMxSwatTilingSolver fourBufferSolver(L1_FOUR_BUFFER, true);
-        OP_CHECK_IF(!fourBufferSolver.Solve(platform, shape, inputParams_.groupSize, inputParams_.hasBias,
-                                            inputParams_.hasX1Scale, inputParams_.hasX2Scale, inputParams_.weightNz,
-                                            inputParams_.cDtype, tilingData_, reason),
+        OP_CHECK_IF(!fourBufferSolver.Solve(platform, shape, inputParams_.bDtype, inputParams_.groupSize,
+                                            inputParams_.hasBias, inputParams_.hasX1Scale, inputParams_.hasX2Scale,
+                                            inputParams_.weightNz, inputParams_.cDtype, tilingData_, reason),
                     OP_LOGE(inputParams_.opName, "Unable to get SWAT tiling for mnk[%lu, %lu, %lu]: %s",
                             inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, reason.c_str()),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
+}
+
+uint64_t QuantBatchMatmulV4WeightQuantMxSwatTiling::GetTilingKey() const
+{
+    uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
+    return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType),
+                              static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
+                              static_cast<uint64_t>(inputParams_.weightNz),
+                              static_cast<uint64_t>(KernelTemplateType::BASIS),
+                              static_cast<uint64_t>(inputParams_.x1ScaleNz),
+                              static_cast<uint64_t>(inputParams_.x2ScaleNz));
 }
 
 ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::GetWorkspaceSize()

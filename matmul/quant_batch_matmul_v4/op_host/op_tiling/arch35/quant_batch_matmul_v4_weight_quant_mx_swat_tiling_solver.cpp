@@ -57,11 +57,12 @@ WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1Bu
 {}
 
 bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& platform,
-                                          const WeightQuantMxSwatShapeParam& shape, uint64_t groupSize, bool hasBias,
-                                          bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
-                                          SwatTilingData& tilingData, std::string& reason)
+                                          const WeightQuantMxSwatShapeParam& shape, ge::DataType bDtype,
+                                          uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale,
+                                          bool weightNz, ge::DataType yDtype, SwatTilingData& tilingData,
+                                          std::string& reason)
 {
-    if (!Init(platform, shape, reason)) {
+    if (!Init(platform, shape, bDtype, reason)) {
         return false;
     }
     hasBias_ = hasBias;
@@ -106,8 +107,10 @@ bool WeightQuantMxSwatTilingSolver::CalcConservativeTiling(std::string& reason)
 }
 
 bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& platform,
-                                         const WeightQuantMxSwatShapeParam& shape, std::string& reason)
+                                         const WeightQuantMxSwatShapeParam& shape, ge::DataType bDtype,
+                                         std::string& reason)
 {
+    isFp8B_ = bDtype == ge::DT_FLOAT8_E4M3FN;
     if (targetL1BufferNum_ != DB_SIZE && targetL1BufferNum_ != L1_FOUR_BUFFER) {
         reason = "target L1 buffer count must be 2 or 4";
         return false;
@@ -446,6 +449,11 @@ bool WeightQuantMxSwatTilingSolver::FindBubSize(uint64_t nBl1Size, uint64_t kBl1
                                                 uint64_t& kBubSize) const
 {
     nBubSize = nBl1Size;
+    if (isFp8B_) {
+        // 8-bit B (E4M3) is consumed directly from GM by the scaleAB mmad; keep the full L1 tile.
+        kBubSize = kBl1Size;
+        return IsBubTilingValid(nBubSize, kBubSize);
+    }
     if (weightNz_) {
         kBubSize = FindKOnlyBubSize(nBubSize, kBl1Size);
         return kBubSize > 0UL;
@@ -477,7 +485,11 @@ uint64_t WeightQuantMxSwatTilingSolver::GetBubSize(uint64_t bufferNum, uint64_t 
     uint64_t kDimL1Align = Align(kDimSize, K_ALIGN_SIZE_MX_L1);
     uint64_t sizeWeightIn = 0UL;
     uint64_t sizeWeightOut = 0UL;
-    if (weightNz_) {
+    if (isFp8B_) {
+        // 8-bit B (E4M3) has no pack factor and needs no AIV conversion buffer layout.
+        sizeWeightIn = bufferNum * DATA_SIZE_UINT8 * nDimAlign * kDimL1Align;
+        sizeWeightOut = bufferNum * DATA_SIZE_UINT8 * nDimAlign * kDimL1Align;
+    } else if (weightNz_) {
         sizeWeightIn = bufferNum * DATA_SIZE_UINT8 * nDimAlign * kDimBlockAlign / INT4_PACK_NUM;
         sizeWeightOut = bufferNum * DATA_SIZE_UINT8 * nDimAlign * kDimL1Align;
     } else {

@@ -32,6 +32,7 @@ protected:
     ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 
     bool CalcUBSize(uint64_t vecSingleN, uint64_t vecSingleK) const override
     {
