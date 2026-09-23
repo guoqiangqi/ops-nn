@@ -10,7 +10,7 @@
 
 /*!
  * \file dua_quantize_add_layer_norm_def.cpp
- * \brief
+ * \brief DuaQuantizeAddLayerNorm OpDef registration
  */
 #include "register/op_def_registry.h"
 
@@ -98,6 +98,17 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+
+        // Ascend950（arch35）
+        OpAICoreConfig aicoreConfig950;
+        aicoreConfig950.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "dua_quantize_add_layer_norm_apt");
+        this->AICore().AddConfig("ascend950", aicoreConfig950);
     }
 };
 OP_ADD(DuaQuantizeAddLayerNorm);
