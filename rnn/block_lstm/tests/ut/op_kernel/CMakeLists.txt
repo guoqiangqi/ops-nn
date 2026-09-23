@@ -13,5 +13,5 @@
 # simulator does not implement (deadlock at first CubeWaitVec, measured
 # 2026-08-30). See test_block_lstm.cpp's header for the coverage map.
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(block_lstm "ascend950pr_9599" "-DDTYPE_H=float")
+    AddOpTestCase(block_lstm "ascend950pr_9599" "-DDTYPE_X=float")
 endif()

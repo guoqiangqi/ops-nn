@@ -151,16 +151,20 @@ bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool 
     uint32_t off = 0;
     td->offPadX = off;
     off += static_cast<size_t>(T * B * padI * dtypeSize);
-    td->offPadW = off;   off += static_cast<size_t>(padI + padH)) * K_GATES * padH * dtypeSize;
+    td->offPadW = off;
+    off += static_cast<size_t>(padI + padH) * K_GATES * padH * dtypeSize;
     td->offPadB = off;
     off += static_cast<size_t>(K_GATES * padH * dtypeSize);
     td->offIgates = off;
     off += static_cast<size_t>(T * B * K_GATES * padH * 4);
-    td->offHAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
-    td->offCAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
+    td->offHAll = off;
+    off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
+    td->offCAll = off;
+    off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
     td->offStore = off;
     off += static_cast<size_t>(T * B * K_GATES * padH * dtypeSize);
-    td->offCo = off;     off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
+    td->offCo = off;
+    off += static_cast<size_t>(T + 1) * B * padH * dtypeSize;
     return true;
 }
 
@@ -185,7 +189,7 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
             for (int hh = 0; hh < H; ++hh) {
                 float ig = 0.f, fg = 0.f, cg = 0.f, og = 0.f;
                 for (int j = 0; j < I; ++j) {
-                    const float xv = x[(static_cast<size_t>(t * B + bb)) * I + j];
+                    const float xv = x[static_cast<size_t>(t * B + bb) * I + j];
                     ig += xv * w[static_cast<size_t>(j * 4 * H + hh)];
                     fg += xv * w[static_cast<size_t>(j * 4 * H + H + hh)];
                     cg += xv * w[static_cast<size_t>(j * 4 * H + 2 * H + hh)];
@@ -193,10 +197,10 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                 }
                 for (int j = 0; j < H; ++j) {
                     const float hv = hRow[j];
-                    ig += hv * w[(static_cast<size_t>(I + j)) * 4 * H + hh];
-                    fg += hv * w[(static_cast<size_t>(I + j)) * 4 * H + H + hh];
-                    cg += hv * w[(static_cast<size_t>(I + j)) * 4 * H + 2 * H + hh];
-                    og += hv * w[(static_cast<size_t>(I + j)) * 4 * H + 3 * H + hh];
+                    ig += hv * w[static_cast<size_t>(I + j) * 4 * H + hh];
+                    fg += hv * w[static_cast<size_t>(I + j) * 4 * H + H + hh];
+                    cg += hv * w[static_cast<size_t>(I + j) * 4 * H + 2 * H + hh];
+                    og += hv * w[static_cast<size_t>(I + j) * 4 * H + 3 * H + hh];
                 }
                 if (isIcfo) {
                     std::swap(fg, cg);
@@ -223,7 +227,7 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                 const float ov = 1.0f / (1.0f + std::exp(-go));
                 const float cov = std::tanh(cn);
                 const float hv2 = ov * cov;
-                const size_t off = (static_cast<size_t>(t * B + bb)) * H + hh;
+                const size_t off = static_cast<size_t>(t * B + bb) * H + hh;
                 g[0][off] = iv;
                 g[1][off] = cn;
                 g[2][off] = fv;
@@ -271,14 +275,14 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
 
     const uint32_t dtypeSize = isFp16 ? 2 : 4;
     uint64_t wsUser = static_cast<uint64_t>(T * B * td.padI * dtypeSize);
-    wsUser += static_cast<uint64_t>(td.padI + td.padH)) * K_GATES * td.padH * dtypeSize;
+    wsUser += static_cast<uint64_t>(td.padI + td.padH) * K_GATES * td.padH * dtypeSize;
     wsUser += static_cast<uint64_t>(K_GATES * td.padH * dtypeSize);
     wsUser += static_cast<uint64_t>(T * B * K_GATES * td.padH * 4);
-    wsUser += static_cast<uint64_t>(T + 1)) * B * td.padH * dtypeSize * 3;
+    wsUser += static_cast<uint64_t>(T + 1) * B * td.padH * dtypeSize * 3;
     wsUser += static_cast<uint64_t>(T * B * K_GATES * td.padH * dtypeSize);
     const uint64_t wsTotal = wsUser + 64ull * 1024 * 1024;
 
-    const size_t nIn = (size_t)T * B * I + 2 * B * H + static_cast<size_t>(I + H)) * 4 * H + 3 * H + 4 * H;
+    const size_t nIn = (size_t)T * B * I + 2 * B * H + static_cast<size_t>(I + H) * 4 * H + 3 * H + 4 * H;
     const size_t planeTBH = static_cast<size_t>(T * B * H);
     vector<float> inF(nIn);
     unsigned int seed = 42u;
@@ -294,7 +298,7 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
     const float* csF = xF + static_cast<size_t>(T * B * I);
     const float* hF = csF + static_cast<size_t>(B * H);
     const float* wF = hF + static_cast<size_t>(B * H);
-    const float* wciF = wF + static_cast<size_t>(I + H)) * 4 * H;
+    const float* wciF = wF + static_cast<size_t>(I + H) * 4 * H;
     const float* wcfF = wciF + H;
     const float* wcoF = wcfF + H;
     const float* bF = wcoF + H;
@@ -303,17 +307,18 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
 
     auto alloc = [dtypeSize](size_t n) { return (uint8_t*)AscendC::GmAlloc(n * dtypeSize); };
     uint8_t* slmGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
-    uint8_t* xGM = alloc(static_cast<size_t>(T * B * I);
-    uint8_t* csGM = alloc(static_cast<size_t>(B * H);
-    uint8_t* hGM = alloc(static_cast<size_t>(B * H);
-    uint8_t* wGM = alloc(static_cast<size_t>(I + H)) * 4 * H);
+    uint8_t* xGM = alloc(static_cast<size_t>(T * B * I));
+    uint8_t* csGM = alloc(static_cast<size_t>(B * H));
+    uint8_t* hGM = alloc(static_cast<size_t>(B * H));
+    uint8_t* wGM = alloc(static_cast<size_t>(I + H) * 4 * H);
     uint8_t* wciGM = alloc(H);
     uint8_t* wcfGM = alloc(H);
     uint8_t* wcoGM = alloc(H);
     uint8_t* bGM = alloc(4 * H);
     vector<uint8_t*> outs(7);
     for (auto& o : outs) {
-        o = alloc(planeTBH); }
+        o = alloc(planeTBH);
+    }
     uint8_t* wsGM = (uint8_t*)AscendC::GmAlloc(wsTotal);
     uint8_t* tilingGM = (uint8_t*)AscendC::GmAlloc(sizeof(td));
     ASSERT_NE(wsGM, nullptr);
@@ -329,10 +334,10 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
             memcpy(dst, src, n * 4);
         }
     };
-    putF(xGM, xF, static_cast<size_t>(T * B * I);
-    putF(csGM, csF, static_cast<size_t>(B * H);
-    putF(hGM, hF, static_cast<size_t>(B * H);
-    putF(wGM, wF, static_cast<size_t>(I + H)) * 4 * H);
+    putF(xGM, xF, static_cast<size_t>(T * B * I));
+    putF(csGM, csF, static_cast<size_t>(B * H));
+    putF(hGM, hF, static_cast<size_t>(B * H));
+    putF(wGM, wF, static_cast<size_t>(I + H) * 4 * H);
     putF(wciGM, wciF, H);
     putF(wcfGM, wcfF, H);
     putF(wcoGM, wcoF, H);
@@ -341,16 +346,14 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
     memcpy(slmGM, &slmVal, sizeof(slmVal));
     memcpy(tilingGM, &td, sizeof(td));
 
-    auto kernelWrapper = [](GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev,
-                            GM_ADDR w, GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR b,
-                            GM_ADDR o0, GM_ADDR o1, GM_ADDR o2, GM_ADDR o3, GM_ADDR o4,
-                            GM_ADDR o5, GM_ADDR o6, GM_ADDR workspace, GM_ADDR tiling_) {
+    auto kernelWrapper = [](GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
+                            GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR o0, GM_ADDR o1, GM_ADDR o2, GM_ADDR o3,
+                            GM_ADDR o4, GM_ADDR o5, GM_ADDR o6, GM_ADDR workspace, GM_ADDR tiling_) {
         ::block_lstm(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b, o0, o1, o2, o3, o4, o5, o6, workspace,
                      tiling_);
     };
-    ICPU_RUN_KF(kernelWrapper, td.blockDim, slmGM, xGM, csGM, hGM, wGM, wciGM, wcfGM, wcoGM,
-                bGM, outs[0], outs[1], outs[2], outs[3], outs[4], outs[5], outs[6], wsGM,
-                tilingGM);
+    ICPU_RUN_KF(kernelWrapper, td.blockDim, slmGM, xGM, csGM, hGM, wGM, wciGM, wcfGM, wcoGM, bGM, outs[0], outs[1],
+                outs[2], outs[3], outs[4], outs[5], outs[6], wsGM, tilingGM);
 
     auto getF = [&](const uint8_t* src, size_t idx) -> float {
         return isFp16 ? static_cast<float>(reinterpret_cast<const half*>(src)[idx]) :
@@ -368,12 +371,20 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
                                << " dtype=" << (isFp16 ? "fp16" : "fp32") << " gate=" << (isIcfo ? "icfo" : "ifco");
     }
 
-    AscendC::GmFree(slmGM); AscendC::GmFree(xGM); AscendC::GmFree(csGM); AscendC::GmFree(hGM);
-    AscendC::GmFree(wGM); AscendC::GmFree(wciGM); AscendC::GmFree(wcfGM); AscendC::GmFree(wcoGM);
+    AscendC::GmFree(slmGM);
+    AscendC::GmFree(xGM);
+    AscendC::GmFree(csGM);
+    AscendC::GmFree(hGM);
+    AscendC::GmFree(wGM);
+    AscendC::GmFree(wciGM);
+    AscendC::GmFree(wcfGM);
+    AscendC::GmFree(wcoGM);
     AscendC::GmFree(bGM);
     for (auto o : outs) {
-        AscendC::GmFree(o); }
-    AscendC::GmFree(wsGM); AscendC::GmFree(tilingGM);
+        AscendC::GmFree(o);
+    }
+    AscendC::GmFree(wsGM);
+    AscendC::GmFree(tilingGM);
 #endif
 }
 
