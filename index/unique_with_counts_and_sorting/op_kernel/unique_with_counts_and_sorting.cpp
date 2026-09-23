@@ -29,7 +29,7 @@ __aicore__ inline void RunUniqueSort(GM_ADDR x, GM_ADDR values, GM_ADDR indices,
     sort.Init(x, values, indices, scratch, data, pipe);
     sort.Process();
 }
-template <uint64_t schedule>
+template <uint64_t schedule, bool useInt64Counters>
 __global__ __aicore__ void unique_with_counts_and_sorting(GM_ADDR x, GM_ADDR y, GM_ADDR inverse, GM_ADDR counts,
                                                           GM_ADDR shape_out, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -39,6 +39,7 @@ __global__ __aicore__ void unique_with_counts_and_sorting(GM_ADDR x, GM_ADDR y, 
     REGISTER_TILING_DEFAULT(UniqueWithCountsAndSortingTilingData);
     GET_TILING_DATA_WITH_STRUCT(UniqueWithCountsAndSortingTilingData, data, tiling);
     using Value = DTYPE_X;
+    using Counter = std::conditional_t<useInt64Counters, int64_t, uint32_t>;
     using Bits = std::conditional_t<
         sizeof(Value) == 1, uint8_t,
         std::conditional_t<sizeof(Value) == 2, uint16_t, std::conditional_t<sizeof(Value) == 4, uint32_t, uint64_t>>>;
@@ -55,7 +56,7 @@ __global__ __aicore__ void unique_with_counts_and_sorting(GM_ADDR x, GM_ADDR y, 
         RunUniqueSort<UniqueSort::SortRadixOneCore<Value, int32_t, false, false>>(x, values, y, scratch, &data.sort,
                                                                                   &pipe);
     } else if constexpr (schedule == UNIQUE_SORT_RADIX_MORE_CORE) {
-        RunUniqueSort<UniqueSort::SortRadixMoreCore<Value, int32_t, Bits, uint32_t, false, false, false, true>>(
+        RunUniqueSort<UniqueSort::SortRadixMoreCore<Value, int64_t, Bits, Counter, false, false, false, true>>(
             x, values, y, scratch, &data.sort, &pipe);
     } else if constexpr (schedule == UNIQUE_SORT_MERGE_ONE_CORE || schedule == UNIQUE_SORT_MERGE_32_SMALL_AXIS) {
         if constexpr (std::is_same_v<Value, float> || std::is_same_v<Value, half> ||

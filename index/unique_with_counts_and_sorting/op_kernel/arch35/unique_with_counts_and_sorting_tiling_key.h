@@ -13,7 +13,7 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-// Flattened ascending values-only Unique: one schedule parameter, no non-last-axis variants.
+// Flattened ascending values-only Unique; only multi-core radix needs 64-bit global counters.
 #define UNIQUE_SORT_MERGE_ONE_CORE 0
 #define UNIQUE_SORT_RADIX_ONE_CORE 1
 #define UNIQUE_SORT_RADIX_MORE_CORE 2
@@ -28,13 +28,17 @@
 ASCENDC_TPL_ARGS_DECL(UniqueWithCountsAndSorting,
                       // Range encoding preserves Sort's schedule numbers. Selection below excludes non-last-axis 9-11.
                       ASCENDC_TPL_UINT_DECL(schedule, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_RANGE, 1,
-                                            UNIQUE_SORT_MERGE_ONE_CORE, UNIQUE_SORT_MERGE_DIRECT));
+                                            UNIQUE_SORT_MERGE_ONE_CORE, UNIQUE_SORT_MERGE_DIRECT),
+                      ASCENDC_TPL_BOOL_DECL(useInt64Counters, 0, 1));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schedule, ASCENDC_TPL_UI_LIST, UNIQUE_SORT_MERGE_ONE_CORE,
                                                           UNIQUE_SORT_RADIX_ONE_CORE, UNIQUE_SORT_RADIX_MORE_CORE,
                                                           UNIQUE_SORT_MERGE_MORE_CORE, UNIQUE_SORT_MERGE_INTRA_CORE,
                                                           UNIQUE_SORT_SMALL_AXIS_INSERTION,
                                                           UNIQUE_SORT_SMALL_AXIS_TWO_STAGE, UNIQUE_SORT_AXIS_ONE_COPY,
-                                                          UNIQUE_SORT_MERGE_32_SMALL_AXIS, UNIQUE_SORT_MERGE_DIRECT)));
+                                                          UNIQUE_SORT_MERGE_32_SMALL_AXIS, UNIQUE_SORT_MERGE_DIRECT),
+                                     ASCENDC_TPL_BOOL_SEL(useInt64Counters, 0)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schedule, ASCENDC_TPL_UI_LIST, UNIQUE_SORT_RADIX_MORE_CORE),
+                                     ASCENDC_TPL_BOOL_SEL(useInt64Counters, 1)));
 
 #endif

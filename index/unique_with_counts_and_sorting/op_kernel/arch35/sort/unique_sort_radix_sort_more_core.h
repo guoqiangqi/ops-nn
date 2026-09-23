@@ -112,7 +112,7 @@ SortRadixMoreCore<T1, T2, UT, T3, isDescend, WITH_INDICES, RECOMPUTE_METADATA, E
     if constexpr (WITH_INDICES) {
         this->outIdxGm_.SetGlobalBuffer((__gm__ uint32_t*)sortIndex);
     }
-    uint64_t wkOffset = this->clearCoreSize0_ * this->clearCore0_;
+    uint64_t wkOffset = static_cast<uint64_t>(this->clearCoreSize0_) * this->clearCore0_;
     uint64_t oneBlockNumB32 = this->oneBlock_ / sizeof(int32_t);
     if constexpr (sizeof(T3) == sizeof(int64_t)) {
         wkOffset = wkOffset * INT64_INDEX_SCALE;
@@ -121,7 +121,7 @@ SortRadixMoreCore<T1, T2, UT, T3, isDescend, WITH_INDICES, RECOMPUTE_METADATA, E
     this->excusiveBinsGmWk_.SetGlobalBuffer((__gm__ uint32_t*)workspace, wkOffset);
     wkOffset = wkOffset * sizeof(uint32_t);
 
-    uint64_t histOffset = this->clearCout_ * this->clearSize_ * this->clearCore1_;
+    uint64_t histOffset = static_cast<uint64_t>(this->clearCout_) * this->clearSize_ * this->clearCore1_;
     if constexpr (sizeof(T3) == sizeof(int64_t)) {
         histOffset = histOffset * INT64_INDEX_SCALE;
     }
@@ -141,7 +141,8 @@ SortRadixMoreCore<T1, T2, UT, T3, isDescend, WITH_INDICES, RECOMPUTE_METADATA, E
     }
 
     if constexpr (!RECOMPUTE_METADATA) {
-        uint64_t histTileOffset = this->lastDimTileNum_ * RADIX_SORT_NUM * this->unsortedDimParallel_;
+        uint64_t histTileOffset = static_cast<uint64_t>(this->lastDimTileNum_) * RADIX_SORT_NUM *
+                                  this->unsortedDimParallel_;
         this->histTileGmWk_.SetGlobalBuffer((__gm__ uint16_t*)(workspace + wkOffset), histTileOffset);
         wkOffset = wkOffset + histTileOffset * sizeof(uint16_t);
         this->histCumsumTileGmWk_.SetGlobalBuffer((__gm__ uint16_t*)(workspace + wkOffset), histTileOffset);

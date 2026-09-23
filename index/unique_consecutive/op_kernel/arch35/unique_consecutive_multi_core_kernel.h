@@ -97,7 +97,8 @@ public:
 
     __aicore__ inline void ProcessMerging(int64_t copyOutOffset, int64_t prevTailCount)
     {
-        int64_t ubLoops = CEIL_DIV(coreTileLength_, ubTileLength_) - 1;
+        // Keep per-core lengths in 64 bits; CEIL_DIV's uint32 arguments truncate large inputs.
+        int64_t ubLoops = coreTileLength_ / ubTileLength_ + (coreTileLength_ % ubTileLength_ != 0) - 1;
         int64_t ubMainLength = ubTileLength_ + 1;
         int64_t ubTailLength = coreTileLength_ - ubTileLength_ * ubLoops;
         ubTailLength = (isFinalCore_) ? ubTailLength : ubTailLength + 1;
@@ -125,7 +126,7 @@ public:
 
     __aicore__ inline void ProcessCollecting(int64_t& coreCollectNums, int64_t& lastUniqueIdx)
     {
-        int64_t ubLoops = CEIL_DIV(coreTileLength_, ubTileLength_) - 1;
+        int64_t ubLoops = coreTileLength_ / ubTileLength_ + (coreTileLength_ % ubTileLength_ != 0) - 1;
         int64_t ubMainLength = ubTileLength_ + 1;
         int64_t ubTailLength = coreTileLength_ - ubTileLength_ * ubLoops;
         ubTailLength = (isFinalCore_) ? ubTailLength : ubTailLength + 1;

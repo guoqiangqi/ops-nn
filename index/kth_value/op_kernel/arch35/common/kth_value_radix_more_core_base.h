@@ -385,7 +385,7 @@ __simt_vf__ LAUNCH_BOUND(RADIX_SORT_NUM) __aicore__
 }
 
 template <typename T>
-__aicore__ inline void CopyGlobalDataIn(GlobalTensor<T> inputX, LocalTensor<T>& xLocal, uint32_t tileOffset,
+__aicore__ inline void CopyGlobalDataIn(GlobalTensor<T> inputX, LocalTensor<T>& xLocal, uint64_t tileOffset,
                                         uint32_t currTileSize)
 {
     uint32_t currTileSizeAlign = ROUND_UP_AGLIN(currTileSize * sizeof(T)) / sizeof(T);
@@ -830,7 +830,8 @@ public:
             dataCopyParam.srcStride = 0;
             dataCopyParam.dstStride = 0;
             // The last tile has no successor to look back from, so only non-last tiles publish their histogram state.
-            DataCopyPad(allblockHistToGm[unSortIdOffset + RADIX_SORT_NUM * tileId], blockHistWithFlag, dataCopyParam);
+            DataCopyPad(allblockHistToGm[unSortIdOffset + static_cast<uint64_t>(RADIX_SORT_NUM) * tileId],
+                        blockHistWithFlag, dataCopyParam);
         }
         this->blockHistFlagUbQue_.FreeTensor(blockHistWithFlag);
     }
@@ -852,9 +853,9 @@ public:
 
         // Look back over prior tiles. Aggregate-ready tiles contribute their local histograms and keep scanning.
         // Prefix-ready tiles already include all earlier tiles, so add them and stop.
-        for (int i = tileId - 1; i >= 0; --i) {
+        for (int64_t i = static_cast<int64_t>(tileId) - 1; i >= 0; --i) {
             int mode = -1;
-            uint32_t histTileOffset = RADIX_SORT_NUM * i;
+            uint64_t histTileOffset = static_cast<uint64_t>(RADIX_SORT_NUM) * i;
             __ubuf__ uint32_t* ubFlagTensorPtr = (__ubuf__ uint32_t*)ubFlagTensor.GetPhyAddr();
             __ubuf__ T3* tilePrevHistValuePtrCopy = nullptr;
             while (true) {
@@ -1048,7 +1049,8 @@ public:
         dataCopyParam.blockLen = RADIX_SORT_NUM * sizeof(T3);
         dataCopyParam.srcStride = 0;
         dataCopyParam.dstStride = 0;
-        DataCopyPad(blockHistToGm[unSortIdOffset + RADIX_SORT_NUM * tileId], blockHistWithFlag, dataCopyParam);
+        DataCopyPad(blockHistToGm[unSortIdOffset + static_cast<uint64_t>(RADIX_SORT_NUM) * tileId], blockHistWithFlag,
+                    dataCopyParam);
     }
 
     __aicore__ inline void DataCopyWorkSpaceToUb(LocalTensor<uint8_t> inputX8Ub, LocalTensor<uint16_t> blockExcusiveUb,

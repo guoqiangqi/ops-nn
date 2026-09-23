@@ -12,6 +12,7 @@
  * \brief Shared utilities for aclnnUnique and aclnnUnique2
  */
 #include "unique_common.h"
+#include <limits>
 
 #include "level0/adjacent_difference.h"
 #include "level0/cumsum.h"
@@ -50,7 +51,6 @@ static const std::initializer_list<op::DataType> XY_DTYPE_SUPPORT_LIST_ASCEND_RE
     op::DataType::DT_BF16,   op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 
 constexpr int64_t MIN_ELEMENTS = 1;
-constexpr int64_t MAX_ELEMENTS = int64_t{1} << 30;
 
 int64_t GetTensorElementsNum(const aclTensor* tensor)
 {
@@ -99,18 +99,22 @@ bool CanUseUniqueWithCountsAndSortingAicore(const aclTensor* self, const aclTens
     const auto dtype = self->GetDataType();
     const bool supported = CheckType(dtype, XY_DTYPE_SUPPORT_LIST_ASCEND_REGBASE);
     const int64_t elements = self->GetViewShape().GetShapeSize();
-    // The lookback protocol reserves two state bits, limiting N to less than 2^30.
+    // Tiling selects 32/64-bit radix counters from N; input dtype does not determine counter width.
     // Contiguous, zero-offset storage is required: input spans exactly N elements; output needs capacity
     // for N elements (not just the final unique count), since it is borrowed during sorting.
-    if (!supported || valueOut->GetDataType() != dtype || elements < MIN_ELEMENTS || elements >= MAX_ELEMENTS ||
-        !op::IsContiguous(self) || !op::IsContiguous(valueOut) || self->GetViewOffset() != 0 ||
-        valueOut->GetViewOffset() != 0 || self->GetStorageShape().GetShapeSize() != elements ||
-        valueOut->GetStorageShape().GetShapeSize() < elements) {
+    if (!supported || valueOut->GetDataType() != dtype || elements < MIN_ELEMENTS || !op::IsContiguous(self) ||
+        !op::IsContiguous(valueOut) || self->GetViewOffset() != 0 || valueOut->GetViewOffset() != 0 ||
+        self->GetStorageShape().GetShapeSize() != elements || valueOut->GetStorageShape().GetShapeSize() < elements) {
         return false;
     }
     auto input = reinterpret_cast<uintptr_t>(self->GetData());
     auto output = reinterpret_cast<uintptr_t>(valueOut->GetData());
-    const uint64_t bytes = static_cast<uint64_t>(elements) * op::TypeSize(dtype);
+    const auto elementBytes = op::TypeSize(dtype);
+    if (elementBytes <= 0 ||
+        static_cast<uint64_t>(elements) > std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(elementBytes)) {
+        return false;
+    }
+    const uint64_t bytes = static_cast<uint64_t>(elements) * elementBytes;
     // Known addresses must not overlap over the full N-element range. An unresolved address is allowed
     // for executor-owned intermediates: callers allocate distinct tensors and rely on the executor to
     // keep simultaneously live input/output storage separate until execution.

@@ -20,20 +20,18 @@
 #include "tiling/tiling_api.h"
 #include "util/platform_util.h"
 #include "../../op_kernel/arch35/unique_with_counts_and_sorting_tiling_data.h"
+#include "../../../kth_value/op_host/arch35/kth_value_tiling_common.h"
 namespace optiling {
 namespace {
 constexpr uint32_t BINS = 256;
 constexpr uint32_t SIMT_RESERVE = 32768;
-// Per-bin queues: global histogram, block flags and histogram flags (u32),
+// Per-bin queues: global histogram, block flags and histogram flags (u32/i64),
 // plus exclusive sums and block histograms (u16).
-constexpr uint32_t BIN_U32_BUFFERS = 3;
+constexpr uint32_t BIN_COUNTER_BUFFERS = 3;
 constexpr uint32_t BIN_U16_BUFFERS = 2;
-constexpr uint32_t UB_EXTRA = BINS * (sizeof(uint32_t) * BIN_U32_BUFFERS + sizeof(uint16_t) * BIN_U16_BUFFERS);
 constexpr int64_t MIN_ELEMENTS = 1;
 constexpr int64_t COMPACT_RADIX_MIN_ELEMENTS = 65536;
 constexpr int64_t UC_ONE_CORE_MAX_ELEMENTS = 8192;
-// Two lookback state bits leave 30 bits for the accumulated element count.
-constexpr int64_t MAX_ELEMENTS = int64_t{1} << 30;
 // UC writes three 9-element shape records for values and the two private placeholder outputs.
 constexpr int64_t SHAPE_STORAGE_ELEMENTS = 27;
 constexpr uint32_t CORE_COUNT_STRIDE = 128;
@@ -79,11 +77,13 @@ bool PlanUniqueConsecutive(UniqueWithCountsAndSortingTilingData& data, int64_t c
     auto& unique = data.unique;
     unique.totalSize = count;
     unique.useCoreNums = cores;
-    const uint64_t singleBytes = Align(uint64_t(count) * elementBytes, block) * UC_VALUE_BUFFERS +
-                                 Align(uint64_t(count) * sizeof(int64_t), block) +
-                                 Align(uint64_t(count) * sizeof(int32_t), block) +
-                                 Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
-    data.uniqueSingleCore = count <= UC_ONE_CORE_MAX_ELEMENTS && singleBytes <= usable;
+    if (count <= UC_ONE_CORE_MAX_ELEMENTS) {
+        const uint64_t singleBytes = Align(uint64_t(count) * elementBytes, block) * UC_VALUE_BUFFERS +
+                                     Align(uint64_t(count) * sizeof(int64_t), block) +
+                                     Align(uint64_t(count) * sizeof(int32_t), block) +
+                                     Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
+        data.uniqueSingleCore = singleBytes <= usable;
+    }
     unique.tileLengthPerCore = DivUp(count, cores);
     unique.tileLengthTailCore = count - (cores - 1) * unique.tileLengthPerCore;
     unique.collectingCntBufSize = Align(cores * sizeof(int64_t), block);
@@ -143,7 +143,7 @@ ge::graphStatus TilingGenericUnique(gert::TilingContext* context, int64_t count,
     context->SetLocalMemorySize(usable);
     // Match the fused kernel's cross-core Sort-to-UC boundary, including SIMD-only Sort templates.
     context->SetScheduleMode(1);
-    context->SetTilingKey(GET_TPL_TILING_KEY(plan.schedule));
+    context->SetTilingKey(GET_TPL_TILING_KEY(plan.schedule, false));
     return ge::GRAPH_SUCCESS;
 }
 struct ValuesOnlyRequest {
@@ -184,7 +184,7 @@ bool ValidateValuesOnlyRequest(gert::TilingContext* context, ValuesOnlyRequest& 
     }
     request.count = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     request.dtype = inputType == ge::DT_BOOL ? ge::DT_UINT8 : inputType;
-    return request.count >= MIN_ELEMENTS && request.count < MAX_ELEMENTS;
+    return request.count >= MIN_ELEMENTS;
 }
 
 struct CompactTilePlan {
@@ -193,10 +193,12 @@ struct CompactTilePlan {
     uint32_t temporary = 0;
 };
 
-bool ComputeCompactTilePlan(int64_t count, uint32_t elementBytes, uint32_t usable, uint32_t cores, uint32_t block,
-                            CompactTilePlan& plan)
+bool ComputeCompactTilePlan(int64_t count, uint32_t elementBytes, uint32_t counterBytes, uint32_t usable,
+                            uint32_t cores, uint32_t block, CompactTilePlan& plan)
 {
-    if (count <= 0 || elementBytes == 0 || cores == 0 || block == 0 || usable <= UB_EXTRA) {
+    const uint32_t ubExtra = BINS * (counterBytes * BIN_COUNTER_BUFFERS + sizeof(uint16_t) * BIN_U16_BUFFERS);
+    if (count <= 0 || elementBytes == 0 || cores == 0 || block == 0 || usable <= ubExtra ||
+        (counterBytes != sizeof(uint32_t) && counterBytes != sizeof(int64_t))) {
         return false;
     }
     // Input values, output indices, two byte queues (outValue/inputB8).
@@ -205,11 +207,11 @@ bool ComputeCompactTilePlan(int64_t count, uint32_t elementBytes, uint32_t usabl
     constexpr uint32_t TILE_U32_BUFFERS = 2;
     constexpr uint32_t TILE_U8_BUFFERS = 2;
     const uint32_t tileFactor = elementBytes + sizeof(uint32_t) * TILE_U32_BUFFERS + sizeof(uint8_t) * TILE_U8_BUFFERS;
-    uint32_t tile = (usable - UB_EXTRA) / tileFactor / BINS * BINS;
+    uint32_t tile = (usable - ubExtra) / tileFactor / BINS * BINS;
     uint32_t temporary = 0;
     while (tile != 0) {
         temporary = SortTemporary(tile);
-        if (temporary != 0 && std::max(temporary, tile * elementBytes) <= usable - UB_EXTRA - tile * tileFactor) {
+        if (temporary != 0 && std::max(temporary, tile * elementBytes) <= usable - ubExtra - tile * tileFactor) {
             break;
         }
         tile -= BINS;
@@ -217,16 +219,21 @@ bool ComputeCompactTilePlan(int64_t count, uint32_t elementBytes, uint32_t usabl
     if (tile == 0) {
         return false;
     }
-    uint32_t tiles = DivUp(count, tile);
+    uint64_t tiles = DivUp(count, tile);
+    // Tile IDs stay uint32 in the shared radix kernel. Leave room for its final core-strided increment.
+    const uint64_t maxTiles = std::numeric_limits<uint32_t>::max() - uint64_t(cores);
+    if (tiles > maxTiles) {
+        return false;
+    }
     if (tiles % cores != 0) {
         const uint64_t activeSlots = DivUp(tiles, cores) * cores;
         tile = std::max<uint64_t>(BINS, Align(DivUp(count, activeSlots), BINS));
         temporary = SortTemporary(tile);
     }
-    if (tile * tileFactor + UB_EXTRA >= usable) {
+    if (tile * tileFactor + ubExtra >= usable) {
         return false;
     }
-    const uint32_t remain = usable - UB_EXTRA - tile * tileFactor;
+    const uint32_t remain = usable - ubExtra - tile * tileFactor;
     if (temporary == 0 || temporary > remain) {
         return false;
     }
@@ -237,7 +244,11 @@ bool ComputeCompactTilePlan(int64_t count, uint32_t elementBytes, uint32_t usabl
         return false;
     }
     plan.tile = tile;
-    plan.tiles = DivUp(count, tile);
+    tiles = DivUp(count, tile);
+    if (tiles > maxTiles) {
+        return false;
+    }
+    plan.tiles = static_cast<uint32_t>(tiles);
     plan.temporary = temporary;
     return true;
 }
@@ -255,7 +266,7 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
     uint32_t cores = platform.GetCoreNumAiv();
     const uint32_t block = Ops::Base::GetUbBlockSize(context);
-    if (cores == 0 || block == 0 || ub <= SIMT_RESERVE + UB_EXTRA || ub > std::numeric_limits<uint32_t>::max()) {
+    if (cores == 0 || block == 0 || ub <= SIMT_RESERVE || ub > std::numeric_limits<uint32_t>::max()) {
         return ge::GRAPH_FAILED;
     }
     const uint32_t usable = ub - SIMT_RESERVE;
@@ -267,7 +278,11 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     CompactTilePlan tilePlan;
-    if (!ComputeCompactTilePlan(count, elementBytes, usable, cores, block, tilePlan)) {
+    // Match Sort/KthValue: packed lookback state leaves 30 count bits in the uint32 fast path.
+    // Larger inputs use the existing int64 protocol, including 64-bit histogram and scatter positions.
+    const bool useInt64Counters = !IsRadixUint32CounterRange(count);
+    const uint32_t counterBytes = useInt64Counters ? sizeof(int64_t) : sizeof(uint32_t);
+    if (!ComputeCompactTilePlan(count, elementBytes, counterBytes, usable, cores, block, tilePlan)) {
         return ge::GRAPH_FAILED;
     }
     const uint32_t tile = tilePlan.tile;
@@ -285,18 +300,19 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     sort.unsortedDimNum = 1;
     sort.tmpUbSize = temporary;
     const uint64_t allHist = uint64_t{BINS} * tiles * elementBytes;
-    if (allHist > std::numeric_limits<uint32_t>::max()) {
+    const uint64_t clearElementsPerCore = std::max<uint64_t>(DivUp(allHist, cores), block);
+    if (clearElementsPerCore > std::numeric_limits<uint32_t>::max()) {
         return ge::GRAPH_FAILED;
     }
     const uint32_t allBins = BINS * elementBytes;
-    sort.keyParams5 = std::max<uint64_t>(DivUp(allHist, cores), block);
+    sort.keyParams5 = static_cast<uint32_t>(clearElementsPerCore);
     sort.keyParams0 = DivUp(allHist, sort.keyParams5);
-    sort.keyParams3 = DivUp(sort.keyParams5, temporary / sizeof(uint32_t));
-    sort.keyParams2 = std::min<uint32_t>(sort.keyParams5, temporary / sizeof(uint32_t));
+    sort.keyParams3 = DivUp(sort.keyParams5, temporary / counterBytes);
+    sort.keyParams2 = std::min<uint32_t>(sort.keyParams5, temporary / counterBytes);
     sort.keyParams4 = std::max<uint64_t>(DivUp(allBins, cores), block);
     sort.keyParams1 = DivUp(allBins, sort.keyParams4);
-    const uint64_t binsBytes = Align(uint64_t(sort.keyParams1) * sort.keyParams4 * sizeof(uint32_t), block);
-    const uint64_t histBytes = Align(uint64_t(sort.keyParams3) * sort.keyParams2 * sort.keyParams0 * sizeof(uint32_t),
+    const uint64_t binsBytes = Align(uint64_t(sort.keyParams1) * sort.keyParams4 * counterBytes, block);
+    const uint64_t histBytes = Align(uint64_t(sort.keyParams3) * sort.keyParams2 * sort.keyParams0 * counterBytes,
                                      block);
     data.valuesBytes = Align(uint64_t(count) * elementBytes, WORKSPACE_REGION_ALIGNMENT);
     // UC chooses its own single/multi-core family after Sort has synchronized all producers.
@@ -322,7 +338,7 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     context->SetLocalMemorySize(usable);
     context->SetScheduleMode(1);
     // Compact and generic plans use the same values-only radix kernel; only their tiling data differs.
-    context->SetTilingKey(GET_TPL_TILING_KEY(UNIQUE_SORT_RADIX_MORE_CORE));
+    context->SetTilingKey(GET_TPL_TILING_KEY(UNIQUE_SORT_RADIX_MORE_CORE, useInt64Counters));
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
