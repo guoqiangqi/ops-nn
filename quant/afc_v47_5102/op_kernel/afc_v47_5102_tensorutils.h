@@ -1261,6 +1261,19 @@ constexpr int AFC5102_CPU_DOT_READY = 8192;
 constexpr int AFC5102_CPU_DOT_ACK = 8193;
 constexpr int AFC5102_CPU_VEC_READY = 8194;
 constexpr int AFC5102_CPU_CUBE_ACK = 8195;
+constexpr int AFC5102_WEIGHT_TILE_BYTES = 32768;
+constexpr int AFC5102_WEIGHT_TILES_PER_GROUP = 8;
+constexpr int AFC5102_DOT_ELEMENTS_PER_GROUP = 128 * 64;
+
+__aicore__ inline int AFC5102WeightWorkspaceOffset(int groupIndex, int chunk, int highHalf)
+{
+    return (groupIndex * AFC5102_WEIGHT_TILES_PER_GROUP + chunk * 2 + highHalf) * AFC5102_WEIGHT_TILE_BYTES;
+}
+
+__aicore__ inline int AFC5102DotWorkspaceBaseElements(int ntile, int ngrp)
+{
+    return ntile * ngrp * AFC5102_WEIGHT_TILES_PER_GROUP * AFC5102_WEIGHT_TILE_BYTES / (int)sizeof(int32_t);
+}
 
 __aicore__ inline void AFC5102CpuWait(GM_ADDR workspace, int flagOffset, int token)
 {
@@ -1323,6 +1336,18 @@ __aicore__ inline void AFC5102CpuVecWeightToGm(
     p.dstStride = 0;
     DataCopy(workspaceGm[byteOffset], src, p);
     PipeBarrier<PIPE_ALL>();
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    if constexpr (g_coreType == AscendC::MIX) {
+        GlobalTensor<int8_t> workspaceGm;
+        workspaceGm.SetGlobalBuffer((__gm__ int8_t*)workspace);
+        DataCopyParams p;
+        p.blockCount = 1;
+        p.blockLen = (uint16_t)(count / 32);
+        p.srcStride = 0;
+        p.dstStride = 0;
+        DataCopy(workspaceGm[byteOffset], src, p);
+        PipeBarrier<PIPE_ALL>();
+    }
 #else
     (void)src;
     (void)workspace;
@@ -1344,6 +1369,18 @@ __aicore__ inline void AFC5102CpuCubeWeightFromGm(
     p.dstStride = 0;
     DataCopy(dst, workspaceGm[byteOffset], p);
     PipeBarrier<PIPE_ALL>();
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    if constexpr (g_coreType == AscendC::MIX) {
+        GlobalTensor<int8_t> workspaceGm;
+        workspaceGm.SetGlobalBuffer((__gm__ int8_t*)workspace);
+        DataCopyParams p;
+        p.blockCount = 1;
+        p.blockLen = (uint16_t)(count / 32);
+        p.srcStride = 0;
+        p.dstStride = 0;
+        DataCopy(dst, workspaceGm[byteOffset], p);
+        PipeBarrier<PIPE_ALL>();
+    }
 #else
     (void)dst;
     (void)workspace;
@@ -1464,23 +1501,45 @@ __aicore__ inline void AFC5102L0C2UBND(
     }
     (void)dst;
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> p;
-    p.nSize = (uint16_t)n;
-    p.mSize = (uint16_t)m;
-    p.srcStride = (uint16_t)((m + 15) / 16 * 16);
-    p.dstStride = (uint32_t)n;
-    p.quantPre = QuantMode_t::NoQuant;
-    p.preReluMode = ReluMode::NO_RELU;
-    p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
-    p.reluEn = false;
-    p.unitFlag = 0;
-    p.dualDstCtl = 0;
-    p.subBlockId = false;
-    p.isChannelSplit = false;
-    p.params.ndNum = 1;
-    p.params.srcNdStride = 0;
-    p.params.dstNdStride = (uint32_t)n;
-    Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR_UB>(dst, src, p);
+    if constexpr (g_coreType == AscendC::MIX) {
+        GlobalTensor<int32_t> workspaceGm;
+        workspaceGm.SetGlobalBuffer((__gm__ int32_t*)workspace);
+        FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> p;
+        p.nSize = (uint16_t)n;
+        p.mSize = (uint16_t)m;
+        p.srcStride = (uint16_t)((m + 15) / 16 * 16);
+        p.dstStride = (uint32_t)n;
+        p.quantPre = QuantMode_t::NoQuant;
+        p.preReluMode = ReluMode::NO_RELU;
+        p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+        p.reluEn = false;
+        p.unitFlag = 0;
+        p.isChannelSplit = false;
+        p.params.ndNum = 1;
+        p.params.srcNdStride = 0;
+        p.params.dstNdStride = (uint32_t)n;
+        Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR>(workspaceGm[workspaceOffset], src, p);
+        PipeBarrier<PIPE_ALL>();
+        (void)dst;
+    } else {
+        FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> p;
+        p.nSize = (uint16_t)n;
+        p.mSize = (uint16_t)m;
+        p.srcStride = (uint16_t)((m + 15) / 16 * 16);
+        p.dstStride = (uint32_t)n;
+        p.quantPre = QuantMode_t::NoQuant;
+        p.preReluMode = ReluMode::NO_RELU;
+        p.preClipReluMode = ClipReluMode::NOCLIP_RELU;
+        p.reluEn = false;
+        p.unitFlag = 0;
+        p.dualDstCtl = 0;
+        p.subBlockId = false;
+        p.isChannelSplit = false;
+        p.params.ndNum = 1;
+        p.params.srcNdStride = 0;
+        p.params.dstNdStride = (uint32_t)n;
+        Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR_UB>(dst, src, p);
+    }
 #elif defined(__DAV_M200__)
     // The legacy MC62 CPU-simulation build uses dav-m200.  That target has no
     // L0C->UB Fixpipe, but its enhanced DataCopy model can copy the NZ image.
@@ -1521,7 +1580,8 @@ __aicore__ inline void AFC5102Corr(
     GM_ADDR workspace,
     int groupToken,
     int rows,
-    int width)
+    int width,
+    int workspaceOffset = 0)
 {
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
     AFC5102CpuWait(workspace, AFC5102_CPU_DOT_READY, groupToken);
@@ -1534,6 +1594,18 @@ __aicore__ inline void AFC5102Corr(
     copy.dstStride = 0;
     DataCopy(dot, workspaceGm, copy);
     PipeBarrier<PIPE_ALL>();
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    if constexpr (g_coreType == AscendC::MIX) {
+        GlobalTensor<int32_t> workspaceGm;
+        workspaceGm.SetGlobalBuffer((__gm__ int32_t*)workspace);
+        DataCopyParams copy;
+        copy.blockCount = 1;
+        copy.blockLen = (uint16_t)(rows * width * (int)sizeof(int32_t) / 32);
+        copy.srcStride = 0;
+        copy.dstStride = 0;
+        DataCopy(dot, workspaceGm[workspaceOffset], copy);
+        PipeBarrier<PIPE_ALL>();
+    }
 #endif
 #if (defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1) || defined(__DAV_M200__)
     // The simulator-only handoff above is row-major [rows,width].  Accumulate

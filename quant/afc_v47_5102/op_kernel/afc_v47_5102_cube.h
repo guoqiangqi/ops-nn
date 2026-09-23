@@ -15,8 +15,10 @@ __aicore__ inline void afc_v47_5102_cube(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_
     TPipe pipe;
     TPipe* pipe_ptr = GetTPipePtr();
     int _offset = 0;
-    CUBE_READY(0, PIPE_FIX);
-    CUBE_READY(0, PIPE_FIX);
+    if constexpr (g_coreType != AscendC::MIX) {
+        CUBE_READY(0, PIPE_FIX);
+        CUBE_READY(0, PIPE_FIX);
+    }
     GlobalTensor<int8_t> xd8; xd8.SetGlobalBuffer((__gm__ int8_t*) xd8_);
     DBuff<half, TPosition::A2> _l0a; _l0a.Init(128 * 128);
     DBuff<half, TPosition::B2> _l0b; _l0b.Init(128 * 128);
@@ -58,13 +60,19 @@ __aicore__ inline void afc_v47_5102_cube(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_
     int t_end = Min(t_begin + t_per_core, ntile);
     for (int mtile = t_begin; mtile < t_end; mtile += 1) {
         for (int kgroup = 0; kgroup < ngrp; kgroup += 1) {
+            const int groupIndex = mtile * ngrp + kgroup;
             int srow = 128*kgroup;
             GM2L1(l1xd_group, xd8[srow * 1024], 1, 4096, 0, 0);
             PipeBarrier<PIPE_ALL>();
-            WAIT_VEC(0, PIPE_MTE1);
-            AFC5102CpuCubeAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 0 + 1));
-            AFC5102CpuCubeWeightFromGm(l1u_lo0, workspace, 65536, 32768);
-            AFC5102CpuCubeWeightFromGm(l1u_hi0, workspace, 98304, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                WAIT_VEC(0, PIPE_MTE1);
+                AFC5102CpuCubeAcquire(workspace, (groupIndex * 4 + 0 + 1));
+                AFC5102CpuCubeWeightFromGm(l1u_lo0, workspace, 65536, 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi0, workspace, 98304, 32768);
+            } else {
+                AFC5102CpuCubeWeightFromGm(l1u_lo0, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 0, 0), 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi0, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 0, 1), 32768);
+            }
             for (int _subk = 0; _subk < 512; _subk += 512) {
                 LocalTensor<half> _tmp_tensor_96 = _l0a.get(_l0acnt);
                 LocalTensor<int8_t> _tmp_tensor_97 = _tmp_tensor_96.ReinterpretCast<int8_t>();
@@ -91,12 +99,17 @@ __aicore__ inline void afc_v47_5102_cube(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_
                 _l0acnt = _l0acnt + 1;
                 _l0bcnt = _l0bcnt + 1;
             }
-            AFC5102CpuCubePublish(workspace, ((mtile * ngrp + kgroup) * 4 + 0 + 1));
-            CUBE_READY(0, PIPE_FIX);
-            WAIT_VEC(0, PIPE_MTE1);
-            AFC5102CpuCubeAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 1 + 1));
-            AFC5102CpuCubeWeightFromGm(l1u_lo1, workspace, 65536, 32768);
-            AFC5102CpuCubeWeightFromGm(l1u_hi1, workspace, 98304, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                AFC5102CpuCubePublish(workspace, (groupIndex * 4 + 0 + 1));
+                CUBE_READY(0, PIPE_FIX);
+                WAIT_VEC(0, PIPE_MTE1);
+                AFC5102CpuCubeAcquire(workspace, (groupIndex * 4 + 1 + 1));
+                AFC5102CpuCubeWeightFromGm(l1u_lo1, workspace, 65536, 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi1, workspace, 98304, 32768);
+            } else {
+                AFC5102CpuCubeWeightFromGm(l1u_lo1, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 1, 0), 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi1, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 1, 1), 32768);
+            }
             for (int _subk_2 = 0; _subk_2 < 512; _subk_2 += 512) {
                 LocalTensor<half> _tmp_tensor_153 = _l0a.get(_l0acnt);
                 LocalTensor<int8_t> _tmp_tensor_154 = _tmp_tensor_153.ReinterpretCast<int8_t>();
@@ -123,12 +136,17 @@ __aicore__ inline void afc_v47_5102_cube(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_
                 _l0acnt = _l0acnt + 1;
                 _l0bcnt = _l0bcnt + 1;
             }
-            AFC5102CpuCubePublish(workspace, ((mtile * ngrp + kgroup) * 4 + 1 + 1));
-            CUBE_READY(0, PIPE_FIX);
-            WAIT_VEC(0, PIPE_MTE1);
-            AFC5102CpuCubeAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 2 + 1));
-            AFC5102CpuCubeWeightFromGm(l1u_lo2, workspace, 65536, 32768);
-            AFC5102CpuCubeWeightFromGm(l1u_hi2, workspace, 98304, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                AFC5102CpuCubePublish(workspace, (groupIndex * 4 + 1 + 1));
+                CUBE_READY(0, PIPE_FIX);
+                WAIT_VEC(0, PIPE_MTE1);
+                AFC5102CpuCubeAcquire(workspace, (groupIndex * 4 + 2 + 1));
+                AFC5102CpuCubeWeightFromGm(l1u_lo2, workspace, 65536, 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi2, workspace, 98304, 32768);
+            } else {
+                AFC5102CpuCubeWeightFromGm(l1u_lo2, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 2, 0), 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi2, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 2, 1), 32768);
+            }
             for (int _subk_4 = 0; _subk_4 < 512; _subk_4 += 512) {
                 LocalTensor<half> _tmp_tensor_210 = _l0a.get(_l0acnt);
                 LocalTensor<int8_t> _tmp_tensor_211 = _tmp_tensor_210.ReinterpretCast<int8_t>();
@@ -155,12 +173,17 @@ __aicore__ inline void afc_v47_5102_cube(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_
                 _l0acnt = _l0acnt + 1;
                 _l0bcnt = _l0bcnt + 1;
             }
-            AFC5102CpuCubePublish(workspace, ((mtile * ngrp + kgroup) * 4 + 2 + 1));
-            CUBE_READY(0, PIPE_FIX);
-            WAIT_VEC(0, PIPE_MTE1);
-            AFC5102CpuCubeAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 3 + 1));
-            AFC5102CpuCubeWeightFromGm(l1u_lo3, workspace, 65536, 32768);
-            AFC5102CpuCubeWeightFromGm(l1u_hi3, workspace, 98304, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                AFC5102CpuCubePublish(workspace, (groupIndex * 4 + 2 + 1));
+                CUBE_READY(0, PIPE_FIX);
+                WAIT_VEC(0, PIPE_MTE1);
+                AFC5102CpuCubeAcquire(workspace, (groupIndex * 4 + 3 + 1));
+                AFC5102CpuCubeWeightFromGm(l1u_lo3, workspace, 65536, 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi3, workspace, 98304, 32768);
+            } else {
+                AFC5102CpuCubeWeightFromGm(l1u_lo3, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 3, 0), 32768);
+                AFC5102CpuCubeWeightFromGm(l1u_hi3, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 3, 1), 32768);
+            }
             for (int _subk_6 = 0; _subk_6 < 512; _subk_6 += 512) {
                 LocalTensor<half> _tmp_tensor_267 = _l0a.get(_l0acnt);
                 LocalTensor<int8_t> _tmp_tensor_268 = _tmp_tensor_267.ReinterpretCast<int8_t>();
@@ -187,18 +210,29 @@ __aicore__ inline void afc_v47_5102_cube(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_
                 _l0acnt = _l0acnt + 1;
                 _l0bcnt = _l0bcnt + 1;
             }
-            AFC5102CpuCubePublish(workspace, ((mtile * ngrp + kgroup) * 4 + 3 + 1));
-            CUBE_READY(0, PIPE_FIX);
-            WAIT_VEC(1, PIPE_FIX);
-            AFC5102L0C2UBND(d_ub[0], l0b0, workspace, 0, 32, 64, (mtile * ngrp + kgroup + 1), true, false);
-            AFC5102L0C2UBND(d_ub[2048], l0b1, workspace, 2048, 32, 64, (mtile * ngrp + kgroup + 1), false, false);
-            AFC5102L0C2UBND(d_ub[4096], l0b2, workspace, 4096, 32, 64, (mtile * ngrp + kgroup + 1), false, false);
-            AFC5102L0C2UBND(d_ub[6144], l0b3, workspace, 6144, 32, 64, (mtile * ngrp + kgroup + 1), false, true);
-            CUBE_READY(1, PIPE_FIX);
+            if constexpr (g_coreType != AscendC::MIX) {
+                AFC5102CpuCubePublish(workspace, (groupIndex * 4 + 3 + 1));
+                CUBE_READY(0, PIPE_FIX);
+                WAIT_VEC(1, PIPE_FIX);
+                AFC5102L0C2UBND(d_ub[0], l0b0, workspace, 0, 32, 64, groupIndex + 1, true, false);
+                AFC5102L0C2UBND(d_ub[2048], l0b1, workspace, 2048, 32, 64, groupIndex + 1, false, false);
+                AFC5102L0C2UBND(d_ub[4096], l0b2, workspace, 4096, 32, 64, groupIndex + 1, false, false);
+                AFC5102L0C2UBND(d_ub[6144], l0b3, workspace, 6144, 32, 64, groupIndex + 1, false, true);
+                CUBE_READY(1, PIPE_FIX);
+            } else {
+                const int dotOffset = AFC5102DotWorkspaceBaseElements(ntile, ngrp) +
+                                      groupIndex * AFC5102_DOT_ELEMENTS_PER_GROUP;
+                AFC5102L0C2UBND(d_ub[0], l0b0, workspace, dotOffset, 32, 64, groupIndex + 1, true, false);
+                AFC5102L0C2UBND(d_ub[2048], l0b1, workspace, dotOffset + 2048, 32, 64, groupIndex + 1, false, false);
+                AFC5102L0C2UBND(d_ub[4096], l0b2, workspace, dotOffset + 4096, 32, 64, groupIndex + 1, false, false);
+                AFC5102L0C2UBND(d_ub[6144], l0b3, workspace, dotOffset + 6144, 32, 64, groupIndex + 1, false, true);
+            }
         }
     }
-    WAIT_VEC(1, PIPE_FIX);
-    WAIT_VEC(1, PIPE_FIX);
+    if constexpr (g_coreType != AscendC::MIX) {
+        WAIT_VEC(1, PIPE_FIX);
+        WAIT_VEC(1, PIPE_FIX);
+    }
 
     // Auto generated code. Readability is not guaranteed.
 }

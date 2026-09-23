@@ -11,12 +11,14 @@
 #pragma once
 #include "afc_v47_5102_tensorutils.h"
 
-__aicore__ inline void afc_v47_5102_vec(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_, GM_ADDR loT_, GM_ADDR xs_, GM_ADDR out_, GM_ADDR workspace, int nch, int ntile, int ngrp) {
+__aicore__ inline void afc_v47_5102_vec(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_, GM_ADDR loT_, GM_ADDR xs_, GM_ADDR out_, GM_ADDR workspace, int nch, int ntile, int ngrp, int phase = -1) {
     TPipe pipe;
     TPipe* pipe_ptr = GetTPipePtr();
     int _offset = 0;
-    VEC_READY(1, PIPE_V);
-    VEC_READY(1, PIPE_V);
+    if constexpr (g_coreType != AscendC::MIX) {
+        VEC_READY(1, PIPE_V);
+        VEC_READY(1, PIPE_V);
+    }
     GlobalTensor<uint8_t> qwp; qwp.SetGlobalBuffer((__gm__ uint8_t*) qwp_);
     GlobalTensor<half> sT; sT.SetGlobalBuffer((__gm__ half*) sT_);
     GlobalTensor<half> loT; loT.SetGlobalBuffer((__gm__ half*) loT_);
@@ -53,94 +55,149 @@ __aicore__ inline void afc_v47_5102_vec(GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_,
     int t_begin = t_per_core*get_block_idx();
     int t_end = Min(t_begin + t_per_core, ntile);
     for (int mtile = t_begin; mtile < t_end; mtile += 1) {
-        AFC5102Zero(acc_ub, 64);
-        PipeBarrier<PIPE_ALL>();
-        for (int kgroup = 0; kgroup < ngrp; kgroup += 1) {
-            GM2UBPAD(s_ub, sT[128*kgroup * 256 + 64*mtile], 128, 128, 128*ntile - 128, 0);
-            GM2UBPAD(lo_ub, loT[128*kgroup * 256 + 64*mtile], 128, 128, 128*ntile - 128, 0);
-            GM2UBPAD(xs_ub, xs[128*kgroup * 8], 128, 32, 0, 0);
+        if (phase != 0) {
+            AFC5102Zero(acc_ub, 64);
             PipeBarrier<PIPE_ALL>();
-            WAIT_CUBE(0, PIPE_MTE3);
-            AFC5102CpuVecAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 0 + 1));
+        }
+        for (int kgroup = 0; kgroup < ngrp; kgroup += 1) {
+            const int groupIndex = mtile * ngrp + kgroup;
+            if (phase != 0) {
+                GM2UBPAD(s_ub, sT[128*kgroup * 256 + 64*mtile], 128, 128, 128*ntile - 128, 0);
+                GM2UBPAD(lo_ub, loT[128*kgroup * 256 + 64*mtile], 128, 128, 128*ntile - 128, 0);
+                GM2UBPAD(xs_ub, xs[128*kgroup * 8], 128, 32, 0, 0);
+                PipeBarrier<PIPE_ALL>();
+            }
+            if (phase != 1) {
+            if constexpr (g_coreType != AscendC::MIX) {
+                WAIT_CUBE(0, PIPE_MTE3);
+                AFC5102CpuVecAcquire(workspace, (groupIndex * 4 + 0 + 1));
+            }
             int blk = 4*kgroup + mtile*nch;
             GM2UBPAD(qw_ub, qwp[blk * 16384], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_lo0[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_lo0[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 0, 0), 32768);
+            }
             PipeBarrier<PIPE_ALL>();
             GM2UBPAD(qw_ub, qwp[blk * 16384 + 8192], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_hi0[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
-            AFC5102CpuVecPublish(workspace, ((mtile * ngrp + kgroup) * 4 + 0 + 1));
-            VEC_READY(0, PIPE_MTE3);
-            WAIT_CUBE(0, PIPE_MTE3);
-            AFC5102CpuVecAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 1 + 1));
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_hi0[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
+                AFC5102CpuVecPublish(workspace, (groupIndex * 4 + 0 + 1));
+                VEC_READY(0, PIPE_MTE3);
+                WAIT_CUBE(0, PIPE_MTE3);
+                AFC5102CpuVecAcquire(workspace, (groupIndex * 4 + 1 + 1));
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 0, 1), 32768);
+            }
             int blk_1 = 4*kgroup + mtile*nch + 1;
             GM2UBPAD(qw_ub, qwp[blk_1 * 16384], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_lo1[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_lo1[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 1, 0), 32768);
+            }
             PipeBarrier<PIPE_ALL>();
             GM2UBPAD(qw_ub, qwp[blk_1 * 16384 + 8192], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_hi1[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
-            AFC5102CpuVecPublish(workspace, ((mtile * ngrp + kgroup) * 4 + 1 + 1));
-            VEC_READY(0, PIPE_MTE3);
-            WAIT_CUBE(0, PIPE_MTE3);
-            AFC5102CpuVecAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 2 + 1));
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_hi1[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
+                AFC5102CpuVecPublish(workspace, (groupIndex * 4 + 1 + 1));
+                VEC_READY(0, PIPE_MTE3);
+                WAIT_CUBE(0, PIPE_MTE3);
+                AFC5102CpuVecAcquire(workspace, (groupIndex * 4 + 2 + 1));
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 1, 1), 32768);
+            }
             int blk_2 = 4*kgroup + mtile*nch + 2;
             GM2UBPAD(qw_ub, qwp[blk_2 * 16384], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_lo2[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_lo2[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 2, 0), 32768);
+            }
             PipeBarrier<PIPE_ALL>();
             GM2UBPAD(qw_ub, qwp[blk_2 * 16384 + 8192], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_hi2[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
-            AFC5102CpuVecPublish(workspace, ((mtile * ngrp + kgroup) * 4 + 2 + 1));
-            VEC_READY(0, PIPE_MTE3);
-            WAIT_CUBE(0, PIPE_MTE3);
-            AFC5102CpuVecAcquire(workspace, ((mtile * ngrp + kgroup) * 4 + 3 + 1));
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_hi2[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
+                AFC5102CpuVecPublish(workspace, (groupIndex * 4 + 2 + 1));
+                VEC_READY(0, PIPE_MTE3);
+                WAIT_CUBE(0, PIPE_MTE3);
+                AFC5102CpuVecAcquire(workspace, (groupIndex * 4 + 3 + 1));
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 2, 1), 32768);
+            }
             int blk_3 = 4*kgroup + mtile*nch + 3;
             GM2UBPAD(qw_ub, qwp[blk_3 * 16384], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_lo3[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_lo3[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 65536, 32768);
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 3, 0), 32768);
+            }
             PipeBarrier<PIPE_ALL>();
             GM2UBPAD(qw_ub, qwp[blk_3 * 16384 + 8192], 1, 8192, 0, 0);
             PipeBarrier<PIPE_ALL>();
             AFC5102Decode2Bit(qw_ub, u_ub, dec_src_h, dec_q_h, dec_next_h, dec_next_i8, 32);
             PipeBarrier<PIPE_ALL>();
-            UB2L1(l1u_hi3[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
-            AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
-            AFC5102CpuVecPublish(workspace, ((mtile * ngrp + kgroup) * 4 + 3 + 1));
-            VEC_READY(0, PIPE_MTE3);
-            WAIT_CUBE(1, PIPE_V);
-            AFC5102Corr(d_ub, s_ub, lo_ub, xs_ub, acc_ub, corr_a, corr_b, corr_x, workspace, (mtile * ngrp + kgroup + 1), 128, 64);
-            VEC_READY(1, PIPE_V);
+            if constexpr (g_coreType != AscendC::MIX) {
+                UB2L1(l1u_hi3[0 * 32 + 0 * 64], u_ub, 1, 1024, 0, 0);
+                AFC5102CpuVecWeightToGm(u_ub, workspace, 98304, 32768);
+                AFC5102CpuVecPublish(workspace, (groupIndex * 4 + 3 + 1));
+                VEC_READY(0, PIPE_MTE3);
+            } else {
+                AFC5102CpuVecWeightToGm(u_ub, workspace, AFC5102WeightWorkspaceOffset(groupIndex, 3, 1), 32768);
+            }
+            }
+            if (phase != 0) {
+                if constexpr (g_coreType != AscendC::MIX) {
+                    WAIT_CUBE(1, PIPE_V);
+                    AFC5102Corr(d_ub, s_ub, lo_ub, xs_ub, acc_ub, corr_a, corr_b, corr_x,
+                               workspace, groupIndex + 1, 128, 64);
+                    VEC_READY(1, PIPE_V);
+                } else {
+                    const int dotOffset = AFC5102DotWorkspaceBaseElements(ntile, ngrp) +
+                                          groupIndex * AFC5102_DOT_ELEMENTS_PER_GROUP;
+                    AFC5102Corr(d_ub, s_ub, lo_ub, xs_ub, acc_ub, corr_a, corr_b, corr_x,
+                               workspace, groupIndex + 1, 128, 64, dotOffset);
+                }
+            }
         }
-        PipeBarrier<PIPE_ALL>();
-        UB2GMPAD(out[64*mtile], acc_ub, 1, 256, 0, 0);
+        if (phase != 0) {
+            PipeBarrier<PIPE_ALL>();
+            UB2GMPAD(out[64*mtile], acc_ub, 1, 256, 0, 0);
+        }
     }
-    WAIT_CUBE(0, PIPE_MTE3);
-    WAIT_CUBE(0, PIPE_MTE3);
+    if constexpr (g_coreType != AscendC::MIX) {
+        WAIT_CUBE(0, PIPE_MTE3);
+        WAIT_CUBE(0, PIPE_MTE3);
+    }
 
     // Auto generated code. Readability is not guaranteed.
 }

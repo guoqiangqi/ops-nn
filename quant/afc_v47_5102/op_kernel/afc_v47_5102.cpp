@@ -21,16 +21,28 @@
 extern "C" __global__ __aicore__ void afc_v47_5102(GM_ADDR qwp, GM_ADDR xd8, GM_ADDR sT, GM_ADDR loT,
                                                     GM_ADDR xs, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+    TILING_KEY_IS(0);
+    KERNEL_TASK_TYPE(0, KERNEL_TYPE_MIX_AIC_1_1);
     GET_TILING_DATA(tiling_data, tiling);
     PipeBarrier<PIPE_ALL>();
     int nch = tiling_data.nch;
     int ntile = tiling_data.ntile;
     int ngrp = tiling_data.ngrp;
-    if ASCEND_IS_AIC {
+    if constexpr (g_coreType == AscendC::MIX) {
+        // dav-510r2 is a coupled core.  OPC emits one AiCore object, so the
+        // split AIC/AIV branches used on v220 would both be compiled out.  Run
+        // the same dataflow in three ordered phases through user workspace.
+        afc_v47_5102_vec(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp, 0);
+        PipeBarrier<PIPE_ALL>();
         afc_v47_5102_cube(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);
-    }
-    if ASCEND_IS_AIV {
-        afc_v47_5102_vec(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);
+        PipeBarrier<PIPE_ALL>();
+        afc_v47_5102_vec(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp, 1);
+    } else {
+        if ASCEND_IS_AIC {
+            afc_v47_5102_cube(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);
+        }
+        if ASCEND_IS_AIV {
+            afc_v47_5102_vec(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);
+        }
     }
 }

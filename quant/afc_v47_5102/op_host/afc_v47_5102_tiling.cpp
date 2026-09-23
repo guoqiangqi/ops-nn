@@ -35,6 +35,8 @@ constexpr int64_t K_BLOCKS_PER_CHUNK = 32;
 constexpr int64_t K_OUTPUT_TILE = 64;
 constexpr int64_t K_GROUP_CHUNKS = 4;
 constexpr uint32_t K_DYNAMIC_UB_BYTES = 221184;
+constexpr size_t K_DECODED_WEIGHT_BYTES_PER_GROUP = 8 * 32768;
+constexpr size_t K_DOT_BYTES_PER_GROUP = 128 * 64 * sizeof(int32_t);
 
 bool MatchShape(gert::TilingContext* context, size_t index, std::initializer_list<int64_t> expected)
 {
@@ -117,6 +119,7 @@ static ge::graphStatus TilingForAfcV47_5102(gert::TilingContext* context)
     }
     context->SetBlockDim(std::min(coreNum, static_cast<uint32_t>(ntile)));
     context->SetDynUBufSize(K_DYNAMIC_UB_BYTES);
+    context->SetTilingKey(0);
 
     AfcV47_5102TilingData tiling;
     tiling.set_nch(nch);
@@ -133,7 +136,10 @@ static ge::graphStatus TilingForAfcV47_5102(gert::TilingContext* context)
     if (workspace == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    workspace[0] = static_cast<size_t>(platform.GetLibApiWorkSpaceSize());
+    const size_t groupCount = static_cast<size_t>(ntile) * static_cast<size_t>(ngrp);
+    const size_t coupledHandoffBytes =
+        groupCount * (K_DECODED_WEIGHT_BYTES_PER_GROUP + K_DOT_BYTES_PER_GROUP);
+    workspace[0] = static_cast<size_t>(platform.GetLibApiWorkSpaceSize()) + coupledHandoffBytes;
     return ge::GRAPH_SUCCESS;
 }
 
