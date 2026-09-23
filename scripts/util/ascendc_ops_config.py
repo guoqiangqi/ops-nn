@@ -156,6 +156,17 @@ def add_op_config(op_file, bin_info, config):
     op_cfg.get('binList').append(bin_info)
 
 
+def get_op_type(bin_name, support_info):
+    simplified_keys = support_info.get('simplifiedKey')
+    if isinstance(simplified_keys, str):
+        simplified_keys = [simplified_keys]
+    if isinstance(simplified_keys, list) and simplified_keys:
+        op_type = simplified_keys[0].split('/', 1)[0]
+        if op_type:
+            return op_type
+    return bin_name.split('_')[0]
+
+
 def gen_ops_config(json_file, soc, config):
     core_type_map = {'MIX': 0, 'AiCore': 1, 'VectorCore': 2, 'MIX_AICORE': 3, 'MIX_VECTOR_CORE': 4}
     contents = load_json(json_file)
@@ -170,7 +181,7 @@ def gen_ops_config(json_file, soc, config):
     core_type = core_type_map.get(contents.get("coreType"))
     task_ration = contents.get("taskRation")
     bin_file_name = bin_name + bin_suffix
-    op_type = bin_name.split('_')[0]
+    op_type = get_op_type(bin_name, support_info)
     op_file = op_dir + '.json'
     bin_info = {}
 
