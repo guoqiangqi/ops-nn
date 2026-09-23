@@ -64,6 +64,11 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
     const uint32_t xRow = padI;
     const uint32_t wRow = fwd::GATES * padH;
     const uint32_t bAll = fwd::GATES * padH;
+    /* I == 0 (padI == 0): the x restage has nothing to move (0-column rows) and its
+     * DataCopyPad calls would be zero-length -- skip the x plane wholesale. The w/b
+     * restage below still runs: w collapses to its Whh block ([padI+padH, ...] with
+     * padI == 0) and b is unaffected. */
+    const bool restageX = padI != 0;
     uint32_t stageElems = xRow;
     if (wRow > stageElems) {
         stageElems = wRow;
@@ -91,39 +96,41 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
     const uint64_t xTensEnd = static_cast<uint64_t>(Tsteps) * B * I * sizeof(T);
     const uint32_t stageZero = rgnZero;
     const uint32_t stageDst = rgnDst;
-    for (uint32_t t = sub; t < Tsteps; t += 2) {
-        for (uint32_t r = r0; r < r1; ++r) {
-            if (oddI) {
-                odda::ReadRowUnaligned<T>(
-                    xGM, static_cast<uint64_t>(t) * B * r * 0 + static_cast<uint64_t>(t * B + r) * I * sizeof(T), I,
-                    xTensEnd, stage[stageDst], stage[rgnChunk], stage[stageZero]);
-            } else {
-                AscendC::DataCopyExtParams pe;
-                pe.blockCount = 1;
-                pe.blockLen = I * sizeof(T); // REAL row length, bytes
-                pe.srcStride = 0;
-                pe.dstStride = 0;
-                AscendC::DataCopyPad(stage, xGM[(size_t)(t * B + r) * I], pe,
-                                     AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-            const uint32_t rowBase = oddI ? stageDst : 0;
-            if (padI > I) {
-                /* scalar tail-zero: the base stage[rowBase + I] is unaligned for odd I */
-                for (uint32_t e = I; e < padI; ++e) {
-                    stage.SetValue(rowBase + e, static_cast<T>(0));
+    if (restageX) {
+        for (uint32_t t = sub; t < Tsteps; t += 2) {
+            for (uint32_t r = r0; r < r1; ++r) {
+                if (oddI) {
+                    odda::ReadRowUnaligned<T>(
+                        xGM, static_cast<uint64_t>(t) * B * r * 0 + static_cast<uint64_t>(t * B + r) * I * sizeof(T), I,
+                        xTensEnd, stage[stageDst], stage[rgnChunk], stage[stageZero]);
+                } else {
+                    AscendC::DataCopyExtParams pe;
+                    pe.blockCount = 1;
+                    pe.blockLen = I * sizeof(T); // REAL row length, bytes
+                    pe.srcStride = 0;
+                    pe.dstStride = 0;
+                    AscendC::DataCopyPad(stage, xGM[(size_t)(t * B + r) * I], pe,
+                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
+                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
+                const uint32_t rowBase = oddI ? stageDst : 0;
+                if (padI > I) {
+                    /* scalar tail-zero: the base stage[rowBase + I] is unaligned for odd I */
+                    for (uint32_t e = I; e < padI; ++e) {
+                        stage.SetValue(rowBase + e, static_cast<T>(0));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                AscendC::DataCopyExtParams pw;
+                pw.blockCount = 1;
+                pw.blockLen = padI * sizeof(T); // padded row length, bytes
+                pw.srcStride = 0;
+                pw.dstStride = 0;
+                AscendC::GlobalTensor<T> padXGM;
+                padXGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadX));
+                AscendC::DataCopyPad(padXGM[(size_t)(t * padBatch + r) * padI], stage[rowBase], pw);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::DataCopyExtParams pw;
-            pw.blockCount = 1;
-            pw.blockLen = padI * sizeof(T); // padded row length, bytes
-            pw.srcStride = 0;
-            pw.dstStride = 0;
-            AscendC::GlobalTensor<T> padXGM;
-            padXGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadX));
-            AscendC::DataCopyPad(padXGM[(size_t)(t * padBatch + r) * padI], stage[rowBase], pw);
-            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
 
@@ -686,13 +693,23 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
                 seqLen = (uint32_t)v;
             }
         }
-        /* Phase A vector half: resident or wave, per tdp.tiledA. */
+        /* Phase A vector half: resident or wave, per tdp.tiledA. bSrcV rides along for the
+         * I == 0 path only (the bias broadcast seeds igates when the x-side is empty). It is
+         * the SAME source the cube half reads -- bDirect picks the user b, otherwise the
+         * padded padB plane, whose gate segments are pitched at padH (NOT the compact H):
+         * reading the compact b at g*padH would misplace every gate's segment on unaligned H. */
+        AscendC::GlobalTensor<T> bSrcV;
+        if (tdp.bDirect) {
+            bSrcV.SetGlobalBuffer((__gm__ T*)b);
+        } else {
+            bSrcV.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
+        }
         if (!tdp.tiledA) {
-            proj::VectorProject(igGM, blockBase, PL);
+            proj::VectorProject(igGM, bSrcV, blockBase, PL);
             proj::VectorBoundary();
         } else {
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
-            proj::VectorProjectWaves(igGM, blockBase, PL.batch, Tsteps, mBlk, WL, padBatch);
+            proj::VectorProjectWaves(igGM, bSrcV, blockBase, PL.batch, Tsteps, mBlk, WL, padBatch);
             proj::VectorBoundary();
         }
         AscendC::GlobalTensor<T> coAllGM;

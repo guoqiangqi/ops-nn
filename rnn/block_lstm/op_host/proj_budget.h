@@ -39,7 +39,11 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     *tChunk = 0;
     *kChunk = 0;
-    if (mBlk == 0 || inSize == 0 || hid == 0 || steps == 0) {
+    /* inSize == 0 (I == 0) is ALLOWED: the x-side projection is a zero-contribution whose
+     * K loop the kernel skips wholesale (kBlocks = 0/kChunk = 0). Any divisor-free kChunk
+     * works then; c0 keeps the invariant trivially true. The gate loops below still run to
+     * size the h-side-independent tiles, so return through the normal path. */
+    if (mBlk == 0 || hid == 0 || steps == 0) {
         return false;
     }
     /* Callers pass I/H ALREADY PADDED (padI = CeilAlign(I, c0), padH = CeilAlign(H, c0)), so the
@@ -50,14 +54,20 @@ inline bool PickProjTiling(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_
 
     // Largest K block whose [kChunk, H] B tile fits L0B, subject to dividing padI exactly.
     uint32_t kb = 0;
-    for (uint32_t k = inSize; k >= c0; k -= c0) {
-        if (inSize % k != 0) {
-            continue;
-        }
-        const uint32_t bElems = ch::CeilDiv(hid, c0) * ch::CeilAlign(k, ch::CUBE_BLOCK) * c0;
-        if (bElems * FSZ <= ch::CAP_L0B) {
-            kb = k;
-            break;
+    if (inSize == 0) {
+        /* I == 0: kBlocks = 0/kChunk = 0 regardless, and the kernel never builds an A tile.
+         * Any nonzero kChunk satisfies "divides padI" (0 % k == 0); c0 is the cheapest. */
+        kb = c0;
+    } else {
+        for (uint32_t k = inSize; k >= c0; k -= c0) {
+            if (inSize % k != 0) {
+                continue;
+            }
+            const uint32_t bElems = ch::CeilDiv(hid, c0) * ch::CeilAlign(k, ch::CUBE_BLOCK) * c0;
+            if (bElems * FSZ <= ch::CAP_L0B) {
+                kb = k;
+                break;
+            }
         }
     }
     if (kb == 0) {
@@ -138,7 +148,10 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     const uint32_t esz = dtypeSize;
     *mWave = *kTile = *nTile = 0;
-    if (mBlk == 0 || padI < c0 || padH < c0) {
+    /* padI == 0 (I == 0) is ALLOWED: kt starts at min(padI, ktCap) = 0, the halving loop below
+     * never runs, and the kernel's kBlocks = CeilDiv(0, kTile) = 0 skips the whole x-side.
+     * kTile gets the c0 floor so no 0/0 division can reach the kernel. */
+    if (mBlk == 0 || (padI != 0 && padI < c0) || padH < c0) {
         return false;
     }
     /* N slab from padH DOWN: the first (widest) slab that yields a feasible (m, k) wins --
@@ -166,8 +179,10 @@ inline bool PickProjWave(uint32_t mBlk, uint32_t padI, uint32_t padH, uint32_t d
         }
         /* K block from its cap DOWN by halving, re-floored to the c0 multiple every step
          * (DataCopy lengths are 32B blocks: a non-c0-mult kNow silently truncates --
-         * invariant #7). The first that lets the A tile fit L0A/L1 wins. */
-        uint32_t kt = (padI < ktCap ? padI : ktCap);
+         * invariant #7). The first that lets the A tile fit L0A/L1 wins.
+         * padI == 0 (I == 0): start at the c0 floor -- the loop must run at least once to
+         * size m/n; the kernel's kBlocks = CeilDiv(0, kTile) = 0 discards the x-side anyway. */
+        uint32_t kt = (padI == 0) ? c0 : (padI < ktCap ? padI : ktCap);
         kt = kt / c0 * c0;
         for (; kt >= c0; kt = kt / 2 / c0 * c0) {
             /* M bounds. L0C: four gate slots, all live: 4 * CeilAlign(m,16) *

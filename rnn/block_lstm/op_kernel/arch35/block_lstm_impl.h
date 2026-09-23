@@ -2686,6 +2686,17 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<T> xGM, AscendC::Global
         sh::WaitMte2ToMte1();
 
         for (uint32_t g = 0; g < fwd::GATES; ++g) {
+            if (kBlocks == 0) {
+                /* I == 0: the x-side product is empty (K = padI = 0). Nothing to Mmad and
+                 * nothing to drain, but the round's signal protocol must hold -- the AIVs
+                 * wait on EVERY gate round. Signal an empty round; the vector half seeds
+                 * igates with the bias broadcast itself. */
+                if (!(ci == 0 && g == 0)) {
+                    sh::CubeWaitVec();
+                }
+                sh::CubeSignalVec();
+                continue;
+            }
             ch::CopyInFlat<T>(bl1, bGM[g * L.hid], BtElems(L.hid));
             sh::WaitMte2ToMte1();
             ch::LoadBiasToBT(bt, bl1, L.hid);
@@ -2726,8 +2737,13 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<T> xGM, AscendC::Global
 }
 
 /* Vector half: take each drained gate plane and scatter it into `igates[t, row, g*H : (g+1)*H]`.
- * Not a template: nothing in it depends on the operand dtype (igates are fp32 for both). */
-__aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t blockBase, const Layout& L)
+ * Templated only for the I == 0 path (the bias broadcast reads bSrc in the OPERAND dtype);
+ * the normal scatter moves fp32 only. bSrc is the SAME source the cube half reads: the user b
+ * under bDirect, otherwise the padded padB plane whose gate segments are pitched at L.hid
+ * (= padH, NOT the compact H) -- the broadcast MUST use the padded pitch for unaligned H. */
+template <typename T>
+__aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, AscendC::GlobalTensor<T> bSrc,
+                                     uint32_t blockBase, const Layout& L)
 {
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff, L.plane);
 
@@ -2743,17 +2759,56 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, uint32_t
         for (uint32_t g = 0; g < fwd::GATES; ++g) {
             sh::VecWaitCube();
             AscendC::PipeBarrier<PIPE_ALL>();
-            /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and
-             * needs both subcores, or the cube waits forever. */
-            for (uint32_t i = 0; i < stripe.count; ++i) {
-                const uint32_t row = stripe.base + i; // (r, t) flattened, r-major
-                const uint32_t r = row / L.tChunk;
-                const uint32_t t = row % L.tChunk;
-                if (t >= tc || r >= L.mBlk) {
-                    continue; // L0C padding at odd m
+            if (L.inSize == 0) {
+                /* I == 0: the cube signalled an EMPTY round (no drain landed in cub). Seed
+                 * this gate's igates rows with the bias broadcast: read b[g*H, +H] in the
+                 * operand dtype, cast once into cub[0] as the fp32 row template, then every
+                 * row copies from there -- identical source, normal scatter layout. */
+                AscendC::LocalTensor<T> bT(AscendC::TPosition::VECIN, 0, L.hid);
+                AscendC::DataCopyExtParams pb;
+                pb.blockCount = 1;
+                pb.blockLen = L.hid * sizeof(T);
+                pb.srcStride = 0;
+                pb.dstStride = 0;
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::DataCopyPad(bT, bSrc[g * L.hid], pb,
+                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(cub[0], bT, AscendC::RoundMode::CAST_NONE, L.hid);
+                } else {
+                    AscendC::DataCopyPad(bT, bSrc[g * L.hid], pb,
+                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopy(cub[0], bT, L.hid);
                 }
-                AscendC::DataCopy(igGM[(static_cast<uint64_t>(t0 + t) * L.wsBatch + blockBase + r) * gw + g * L.hid],
-                                  cub[i * L.hid], L.hid);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and
+                 * needs both subcores, or the cube waits forever. */
+                for (uint32_t i = 0; i < stripe.count; ++i) {
+                    const uint32_t row = stripe.base + i;
+                    const uint32_t r = row / L.tChunk;
+                    const uint32_t t = row % L.tChunk;
+                    if (t >= tc || r >= L.mBlk) {
+                        continue;
+                    }
+                    AscendC::DataCopy(
+                        igGM[(static_cast<uint64_t>(t0 + t) * L.wsBatch + blockBase + r) * gw + g * L.hid], cub[0],
+                        L.hid);
+                }
+            } else {
+                /* A subcore owning no rows still rides EVERY round: the V2C flag is a barrier and
+                 * needs both subcores, or the cube waits forever. */
+                for (uint32_t i = 0; i < stripe.count; ++i) {
+                    const uint32_t row = stripe.base + i; // (r, t) flattened, r-major
+                    const uint32_t r = row / L.tChunk;
+                    const uint32_t t = row % L.tChunk;
+                    if (t >= tc || r >= L.mBlk) {
+                        continue; // L0C padding at odd m
+                    }
+                    AscendC::DataCopy(
+                        igGM[(static_cast<uint64_t>(t0 + t) * L.wsBatch + blockBase + r) * gw + g * L.hid],
+                        cub[i * L.hid], L.hid);
+                }
             }
             AscendC::PipeBarrier<PIPE_ALL>();
             if (!(ci == nChunk - 1 && g == fwd::GATES - 1)) {
@@ -2935,6 +2990,18 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM, AscendC::G
                  * (see the drain site note). The A copy is gate-independent and
                  * rides inside (g, kb) redundantly; correctness first. */
                 for (uint32_t g = 0; g < fwd::GATES; ++g) {
+                    if (kBlocks == 0) {
+                        /* I == 0: empty x-side (K = padI = 0). No Mmad, no drain -- but the
+                         * round's V2C/C2V protocol must hold (the vector half waits on every
+                         * gate round). Signal empty; the vector half seeds this gate/slab
+                         * segment of igates with the bias broadcast itself. */
+                        if (!firstDrain) {
+                            sh::CubeWaitVec();
+                        }
+                        firstDrain = false;
+                        sh::CubeSignalVec();
+                        continue;
+                    }
                     for (uint32_t kb = 0; kb < kBlocks; ++kb) {
                         /* Conservative fence at every kb boundary: the wave path has an
                          * M/MTE1/MTE2 ordering hazard around the A-block reload, so everything
@@ -3041,8 +3108,10 @@ __aicore__ inline void CubeProjectWaves(AscendC::GlobalTensor<T> xGM, AscendC::G
  * or the stripes differ (real rows read a neighbour's slot). Both show up as whole-output garbage,
  * not as a single bad padding row. `wsBatch` is separate because it is only the igates plane's
  * row pitch (the PADDED batch), which the cube side never touches. */
-__aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM, uint32_t blockBase, uint32_t batch,
-                                          uint32_t steps, uint32_t mBlk, const WaveLayout& L, uint32_t wsBatch)
+template <typename T>
+__aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM, AscendC::GlobalTensor<T> bSrc,
+                                          uint32_t blockBase, uint32_t batch, uint32_t steps, uint32_t mBlk,
+                                          const WaveLayout& L, uint32_t wsBatch)
 {
     AscendC::LocalTensor<float> cub(AscendC::TPosition::VECOUT, L.cubOff[0],
                                     ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
@@ -3075,22 +3144,53 @@ __aicore__ inline void VectorProjectWaves(AscendC::GlobalTensor<float> igGM, uin
                 for (uint32_t g = 0; g < fwd::GATES; ++g) {
                     sh::VecWaitCube();
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    /* A subcore owning no rows still rides EVERY round (V2C is a barrier). */
-                    for (uint32_t i = 0; i < stripe.count; ++i) {
-                        const uint32_t row = stripe.base + i;
-                        if (row >= m) {
-                            continue;
+                    if (L.inSize == 0) {
+                        /* I == 0: the cube signalled an EMPTY round (no drain in cub). Seed
+                         * this gate's slab segment [g*H + n0, +n) with the bias broadcast:
+                         * read b in the operand dtype, cast once into cub[0] as the fp32 row
+                         * template, every row copies from there. */
+                        AscendC::LocalTensor<T> bT(AscendC::TPosition::VECIN, 0, L.nTile);
+                        AscendC::DataCopyExtParams pb;
+                        pb.blockCount = 1;
+                        pb.blockLen = n * sizeof(T);
+                        pb.srcStride = 0;
+                        pb.dstStride = 0;
+                        AscendC::DataCopyPad(bT, bSrc[g * L.hid + n0], pb,
+                                             AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::Cast(cub[0], bT, AscendC::RoundMode::CAST_NONE, n);
+                        } else {
+                            AscendC::DataCopy(cub[0], bT, n);
                         }
-                        const uint32_t gr = gmRow0 + row;
-                        AscendC::LocalTensor<float> cubG(AscendC::TPosition::VECOUT, L.cubOff[0],
-                                                         ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
-                        /* src pitch is the drain's ACTUAL row pitch `n`, never the
-                         * allocated nTile: DrainToF32 lands [m, n] PACKED (dstStride=n),
-                         * so a partial last n-slab (odd H) read at pitch nTile gathers
-                         * stale rows, so each gate's last REAL column comes out garbage
-                         * on every gate.
-                         * Full slabs have n == nTile and are unchanged. */
-                        AscendC::DataCopy(igGM[((size_t)t * wsBatch + gr) * gw + g * L.hid + n0], cubG[i * n], n);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        /* A subcore owning no rows still rides EVERY round (V2C is a barrier). */
+                        for (uint32_t i = 0; i < stripe.count; ++i) {
+                            const uint32_t row = stripe.base + i;
+                            if (row >= m) {
+                                continue;
+                            }
+                            const uint32_t gr = gmRow0 + row;
+                            AscendC::DataCopy(igGM[((size_t)t * wsBatch + gr) * gw + g * L.hid + n0], cub[0], n);
+                        }
+                    } else {
+                        /* A subcore owning no rows still rides EVERY round (V2C is a barrier). */
+                        for (uint32_t i = 0; i < stripe.count; ++i) {
+                            const uint32_t row = stripe.base + i;
+                            if (row >= m) {
+                                continue;
+                            }
+                            const uint32_t gr = gmRow0 + row;
+                            AscendC::LocalTensor<float> cubG(AscendC::TPosition::VECOUT, L.cubOff[0],
+                                                             ch::DrainRowsMax(L.mWave, fwd::SPLIT) * L.nTile);
+                            /* src pitch is the drain's ACTUAL row pitch `n`, never the
+                             * allocated nTile: DrainToF32 lands [m, n] PACKED (dstStride=n),
+                             * so a partial last n-slab (odd H) read at pitch nTile gathers
+                             * stale rows, so each gate's last REAL column comes out garbage
+                             * on every gate.
+                             * Full slabs have n == nTile and are unchanged. */
+                            AscendC::DataCopy(igGM[((size_t)t * wsBatch + gr) * gw + g * L.hid + n0], cubG[i * n], n);
+                        }
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
                     last = (t == steps - 1) && (r0 + L.mWave >= mBlk) && (ns == nSlabs - 1) && (g == fwd::GATES - 1);
