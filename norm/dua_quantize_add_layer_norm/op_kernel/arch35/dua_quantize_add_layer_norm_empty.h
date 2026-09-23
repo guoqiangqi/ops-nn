@@ -27,16 +27,28 @@ class DuaQuantizeAddLayerNormEmptyKernel {
 public:
     using D_T = DType;
 
-    __aicore__ inline DuaQuantizeAddLayerNormEmptyKernel() {}
+    __aicore__ inline DuaQuantizeAddLayerNormEmptyKernel()
+    {
+    }
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias,
                                 GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1,
                                 GM_ADDR zero_points2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
                                 const DuaQuantizeAddLayerNormEmptyTilingData* td)
     {
-        (void)x1; (void)x2; (void)gamma; (void)beta; (void)bias;   // 零 IO：GM 形参无访问对象
-        (void)scales1; (void)scales2; (void)zero_points1; (void)zero_points2;
-        (void)y1; (void)y2; (void)x;
+        // 零 IO：GM 形参无访问对象
+        (void)x1;
+        (void)x2;
+        (void)gamma;
+        (void)beta;
+        (void)bias;
+        (void)scales1;
+        (void)scales2;
+        (void)zero_points1;
+        (void)zero_points2;
+        (void)y1;
+        (void)y2;
+        (void)x;
         usedCoreNum_ = td->usedCoreNum;   // 唯一消费字段（EMPTY_A：host 下发恒 0）
     }
 
