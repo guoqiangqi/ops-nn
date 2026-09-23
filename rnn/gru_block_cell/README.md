@@ -64,7 +64,7 @@ $$
 - **数据格式**：仅ND。
 - **shape范围**：B∈[1, 2³¹−1]，I∈[1, 65535]，H∈[1, 65535]；x/hPrev/wRu/wC为rank-2，bRu/bC为rank-1。
 - **偏置广播视图限制**：[1, 2H]/[1, H] size-1广播视图当前被tiling阶段拒绝（GRAPH_FAILED）。依据（实测登记）：GEIR在线图路对rank-2 size-1视图输入的投递存在框架层缺陷——放行后pass1（c/h）输出数值损坏而pass0（r/u）正常，且与偏置取值无关（零偏置仍错、wC=0恢复），仅改输入声明形状即可复现/消失，原版kernel同样复现（非本实现引入）；放行会把干净报错变成静默错数，故维持rank-1要求，待框架侧修复后放开（届时kernel按ND连续存储平表读取，无需改动）。
-- **片上容量约束**：隐状态维实际支持域为**H≤6896**（按8对齐后Hp≤6896）；H超限在host tiling阶段即被拒绝（GRAPH_FAILED），不下发设备执行。边界由 L1 的 aH 全幅回灌槽决定，容量口径取平台查询值（见 op_host/arch35 tiling 的 PlatformCaps 三级取值）。
+- **片上容量约束**：隐状态维实际支持域为**H≤8152**（按8对齐后Hp≤8152）；H超限在host tiling阶段即被拒绝（GRAPH_FAILED），不下发设备执行。边界由 L1 的 aH 全幅回灌槽（h⊙r，pass1 的 h 段 Mmad 需整幅 A、H 向不可分片）决定，容量口径取平台查询值（见 op_host/arch35 tiling 的 PlatformCaps 三级取值）。逼近上界时 nL0c 被迫收窄，吞吐会显著下降（H=8152 约为 H=6144 的 1/8），属优雅降级非功能缺陷。
 - **权重布局校验前移**：x/hPrev rank-2、x.shape[0]==hPrev.shape[0]、wRu [I+H, 2H]、wC [I+H, H]、bRu/bC元素数2H/H等约束在InferShape阶段校验（优于TF的kernel运行时校验），违规报`shape_mismatch`。
 - **空tensor**：不支持（B/I/H≥1）。
 - **属性**：无（对齐TF REGISTER_OP，属性面仅dtype约束T: {float}）。

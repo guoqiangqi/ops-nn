@@ -29,7 +29,8 @@ __global__ __aicore__ void gru_block_cell(GM_ADDR x, GM_ADDR hPrev, GM_ADDR wRu,
 
     // host gate 已拒非法域，此处为防御性复检：下界挡空 tensor，上界挡
     // int64→uint32 窄化回绕（见 tiling_struct.h GRU_BLOCK_CELL_MAX_DIM）。
-    // 本算子无 GM workspace（中间量全走片上），workspace 形参不消费。
+    // 本算子无 GM workspace（中间量全走片上：L1 常驻 + UB drain + UB→L1 回灌），
+    // workspace 形参不消费。
     if (td.batchSize <= 0 || td.inputSize <= 0 || td.hiddenSize <= 0 || td.coreNumUsed <= 0 ||
         td.batchSize > GRU_BLOCK_CELL_MAX_DIM || td.inputSize > GRU_BLOCK_CELL_MAX_DIM ||
         td.hiddenSize > GRU_BLOCK_CELL_MAX_DIM) {

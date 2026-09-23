@@ -40,6 +40,7 @@
  *   6. 输出 dtype 契约（[V7] 同族框架透传缺口的行为固化）
  */
 
+#include <climits>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -132,8 +133,8 @@ static TilingOutcome RunTiling(int64_t B, int64_t I, int64_t H, const CaseOverri
         outputs.emplace_back(MakeStorageShape({B, H}), outDtypes[k], ge::FORMAT_ND, false, nullptr, ge::FORMAT_ND);
     }
     std::vector<gert::TilingContextPara::OpAttr> attrs; // 本算子无属性
-    optiling::GruBlockCellCompileInfo compileInfo{static_cast<uint64_t>(kParaCoreNum),
-                                                  static_cast<uint64_t>(kParaUbSize), 0, 0, 0};
+    optiling::GruBlockCellCompileInfo compileInfo{
+        static_cast<uint64_t>(kParaCoreNum), static_cast<uint64_t>(kParaUbSize), 0, 0, 0, 0};
 
     gert::TilingContextPara para(OP_NAME, inputs, outputs, attrs, &compileInfo, static_cast<uint64_t>(kParaCoreNum),
                                  static_cast<uint64_t>(kParaUbSize), kTilingDataSize);
@@ -148,14 +149,32 @@ static TilingOutcome RunTiling(int64_t B, int64_t I, int64_t H, const CaseOverri
 
 // ---------------------------------------------------------------------------
 // ProbeCaps — 从 tiling 输出反推 UT 环境的真实平台容量（不依赖框架模板常量）
+//
+// 列片外提后 nL0c 由「UB × L0C × 流量模型」三方联合决定，不再是 l0c 的单调函数，
+// 故 l0c 改为**候选值匹配**：在 {131072(UT 模板硬编码), 262144(真机查询值)} 中选出
+// 能让镜像与真实 tiling 输出在探针形状上逐字段一致的那个。l1/l0a 取共享常量
+// （框架模板与真机查询值一致，均为 524288/65536）；l0b 仍可由 nSlice 精确反推
+// （nSlice = min(nL0c, l0b/(4×16))，探针形状下 nL0c > 1024 ⇒ nSlice = l0b/64）。
 // ---------------------------------------------------------------------------
 struct UtCaps {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
     int64_t l1Size = 0;
+    int64_t l0aSize = 0;
     int64_t l0bSize = 0;
     int64_t l0cSize = 0;
 };
+
+// 前向声明：MirrorDecision 需要 caps 作为入参（l0c 候选匹配时 caps 尚未定型）
+static GruBlockCellTilingData MirrorDecision(int64_t B, int64_t I, int64_t H, const UtCaps& c);
+
+static bool SameDecision(const GruBlockCellTilingData& a, const GruBlockCellTilingData& b)
+{
+    return a.rowsPerCore == b.rowsPerCore && a.rowsTail == b.rowsTail && a.coreNumUsed == b.coreNumUsed &&
+           a.splitMode == b.splitMode && a.padHidden == b.padHidden && a.nAl == b.nAl && a.nSlice == b.nSlice &&
+           a.kc == b.kc && a.nL0c == b.nL0c && a.sliced == b.sliced && a.mChunk == b.mChunk && a.cGroups == b.cGroups &&
+           a.cGroupsX == b.cGroupsX && a.kgX == b.kgX && a.kgH == b.kgH;
+}
 
 static UtCaps ProbeCaps()
 {
@@ -163,23 +182,32 @@ static UtCaps ProbeCaps()
     // coreNum：超大 B ⇒ 必进商余分核（splitMode=1）⇒ coreNumUsed == 平台 AIC 核数
     const TilingOutcome big = RunTiling(1000000, 8, 8);
     c.coreNum = big.ok ? big.td.coreNumUsed : kParaCoreNum;
-    // ubSize：由 para 传入，框架写进合成平台信息 ⇒ 确定等于 kParaUbSize
-    c.ubSize = kParaUbSize;
-    // l0bSize / l0cSize：H=4097（nAl=4112）在两种 L0C 口径下均为 sliced，可精确反推
-    //   nSlice = min(nAl, l0b/(4×16)) = l0b/64      ⇒ l0b = nSlice × 64
-    //   nL0c   = l0c/4/mAligned（sliced 分支）      ⇒ l0c = nL0c × 4 × mAligned
+    c.ubSize = kParaUbSize;    // 由 para 传入，框架写进合成平台信息
+    c.l1Size = GRU_TIL_CAP_L1; // 框架模板与真机查询值一致
+    c.l0aSize = GRU_TIL_CAP_L0A;
+    // l0bSize：H=4097（nAl=4112）下 nL0c > 1024 ⇒ nSlice = l0b/(4×16)
     const TilingOutcome probe = RunTiling(4, 8, 4097);
-    if (probe.ok) {
-        c.l0bSize = probe.td.nSlice * 4 * GRU_TIL_CUBE_BLOCK;
-        const int64_t mA = UT_CeilAlign(probe.td.mChunk, GRU_TIL_CUBE_BLOCK);
-        c.l0cSize = probe.td.sliced ? (probe.td.nL0c * 4 * mA) : (GRU_TIL_CAP_L0C);
-    } else {
-        c.l0bSize = GRU_TIL_CAP_L0B;
-        c.l0cSize = GRU_TIL_CAP_L0C;
+    c.l0bSize = (probe.ok && probe.td.nSlice > 0) ? probe.td.nSlice * 4 * GRU_TIL_CUBE_BLOCK : GRU_TIL_CAP_L0B;
+    // l0cSize：候选匹配（镜像 vs 真实 tiling，多形状投票）
+    const int64_t cands[] = {131072, 262144, GRU_TIL_CAP_L0C};
+    const int64_t probes[3][3] = {{4, 8, 4097}, {1024, 64, 64}, {8083, 64, 512}};
+    int64_t best = GRU_TIL_CAP_L0C;
+    int bestScore = -1;
+    for (int64_t cand : cands) {
+        c.l0cSize = cand;
+        int score = 0;
+        for (const auto& p : probes) {
+            const TilingOutcome t = RunTiling(p[0], p[1], p[2]);
+            if (t.ok && SameDecision(MirrorDecision(p[0], p[1], p[2], c), t.td)) {
+                ++score;
+            }
+        }
+        if (score > bestScore) {
+            bestScore = score;
+            best = cand;
+        }
     }
-    // l1Size：框架模板与真机查询值一致（均 524288，真机 tiling 日志 "cap 524288"
-    // 实测核对），故取共享常量；若将来分叉，边界用例会以解析-实测不一致暴露。
-    c.l1Size = GRU_TIL_CAP_L1;
+    c.l0cSize = best;
     return c;
 }
 
@@ -193,17 +221,27 @@ static const UtCaps& Caps()
 // MirrorDecision — host ComputeLayoutDecision + 切分公式的独立复算
 // （规格同源、实现独立；任何一侧公式漂移都会在全矩阵比对中暴露）
 // ---------------------------------------------------------------------------
-static GruBlockCellTilingData MirrorDecision(int64_t B, int64_t I, int64_t H)
+
+// UB 可容纳的列片宽（host UbTileCap 的独立复算）
+static int64_t UT_UbTileCap(int64_t mChunk, int64_t ubAvail)
 {
-    const UtCaps& c = Caps();
+    const int64_t rowsMax = UT_CeilDiv(mChunk, 2);
+    if (rowsMax <= 0 || ubAvail <= 32) {
+        return 0;
+    }
+    const int64_t denom = rowsMax * (GRU_TIL_STATIC_PLANES * 4 * GRU_TIL_BITS_PER_BYTE + 1);
+    return UT_AlignDown(8 * (ubAvail - 32) / denom, GRU_TIL_CUBE_BLOCK);
+}
+
+static GruBlockCellTilingData MirrorDecision(int64_t B, int64_t I, int64_t H, const UtCaps& c)
+{
     GruBlockCellTilingData m{};
     m.batchSize = B;
     m.inputSize = I;
     m.hiddenSize = H;
 
-    // sM（每核行数预算）：perRow = 32H（8 平面 × 4B），16 对齐 + 16 行下限
-    const int64_t sM = UT_Max(GRU_TIL_CUBE_BLOCK, UT_Min(B, UT_AlignDown(c.ubSize / (32 * H), GRU_TIL_CUBE_BLOCK)));
-    // 多核切分：满行切 / 商余分核
+    // sM（多核切分行种子）：列片外提后与 H 解耦，恒为 M 分形下限
+    const int64_t sM = UT_Min(B, GRU_TIL_MIN_MCHUNK);
     const int64_t rawCores = UT_CeilDiv(B, sM);
     if (rawCores <= c.coreNum) {
         m.rowsPerCore = sM;
@@ -219,24 +257,7 @@ static GruBlockCellTilingData MirrorDecision(int64_t B, int64_t I, int64_t H)
 
     m.padHidden = UT_AlignUp(H, GRU_TIL_C0F);
     m.nAl = UT_AlignUp(m.padHidden, GRU_TIL_CUBE_BLOCK);
-    // mChunk：UB 8 宽预算反推（splitM ⇒ ×2）+ L0A 行界钳位
-    const int64_t perRow = GRU_TIL_STATIC_PLANES * m.padHidden * 4 + m.padHidden / GRU_TIL_BITS_PER_BYTE;
-    int64_t budget = (c.ubSize > GRU_TIL_UB_RESERVE + perRow) ? (c.ubSize - GRU_TIL_UB_RESERVE) / perRow : 1;
-    budget = UT_Max(budget, 1);
-    m.mChunk = UT_Min(UT_Min(m.rowsPerCore, 2 * budget), GRU_TIL_CAP_L0A_ROWS);
-    m.mChunk = UT_Max(m.mChunk, 1);
-    // nL0c / sliced
-    const int64_t mAligned = UT_AlignUp(m.mChunk, GRU_TIL_CUBE_BLOCK);
-    if (mAligned * m.nAl <= c.l0cSize / 4) {
-        m.nL0c = m.nAl;
-    } else {
-        m.nL0c = c.l0cSize / 4 / mAligned;
-    }
-    m.sliced = (m.nAl > m.nL0c) ? 1 : 0;
-    // nSlice / kc（L0B 预算）
-    m.nSlice = UT_Min(m.nAl, c.l0bSize / (4 * GRU_TIL_CUBE_BLOCK));
-    const int64_t kcCap = c.l0bSize / (4 * m.nSlice);
-    m.kc = UT_Max((kcCap / GRU_TIL_CUBE_BLOCK) * GRU_TIL_CUBE_BLOCK, GRU_TIL_CUBE_BLOCK);
+
     // split-K 精度分组（x 段 / h 段各自从 0 起）
     int64_t gX = UT_Max(UT_CeilDiv(I, GRU_TIL_C_GROUP_ROWS), 1);
     m.kgX = UT_AlignUp(UT_CeilDiv(I, gX), GRU_TIL_CUBE_BLOCK);
@@ -244,36 +265,119 @@ static GruBlockCellTilingData MirrorDecision(int64_t B, int64_t I, int64_t H)
     int64_t gH = UT_Max(UT_CeilDiv(H, GRU_TIL_C_GROUP_ROWS), 1);
     m.kgH = UT_AlignUp(UT_CeilDiv(H, gH), GRU_TIL_CUBE_BLOCK);
     m.cGroups = m.cGroupsX + UT_CeilDiv(H, m.kgH);
+    const int64_t kgMax = UT_Max(m.kgX, m.kgH);
+
+    // mChunk 上界：每核行数 与 L0A 行界取小（L1 的 aH 全幅槽与 nL0c 耦合，
+    // 折进下方候选枚举逐点精确验算，不在此预估——预估会因 AlignDown 到 16 把
+    // 15 打成 0 而误压 mChunk）
+    const int64_t ubAvail = c.ubSize - GRU_TIL_UB_RESERVE;
+    const int64_t l0cElems = c.l0cSize / 4;
+    const int64_t mCap = UT_Max(1, UT_Min(m.rowsPerCore, GRU_TIL_CAP_L0A_ROWS));
+
+    // 流量模型择优（host 同式）：traffic = nChunks·W + 2·nTiles·Afull + act
+    const int64_t kDim = I + H;
+    const int64_t weightBytes = 3 * kDim * m.padHidden * 4;
+    const int64_t aStreamBytes = B * kDim * 4;
+    const int64_t actBytes = 7 * B * H * 4;
+    const int64_t cores = UT_Max(1, c.coreNum);
+    int64_t bestM = 0;
+    int64_t bestN = 0;
+    int64_t bestCost = INT64_MAX;
+    const int64_t mcFirst = (mCap < GRU_TIL_CUBE_BLOCK) ? mCap : GRU_TIL_CUBE_BLOCK;
+    for (int64_t mc = mcFirst; mc <= mCap; mc += GRU_TIL_CUBE_BLOCK) {
+        const int64_t mA = UT_AlignUp(mc, GRU_TIL_CUBE_BLOCK);
+        const int64_t ntHi = UT_AlignDown(UT_Min(UT_Min(UT_UbTileCap(mc, ubAvail), l0cElems / mA), m.nAl),
+                                          GRU_TIL_CUBE_BLOCK);
+        if (ntHi < GRU_TIL_CUBE_BLOCK) {
+            continue;
+        }
+        // L1 精确验算 + nL0c 向下收缩（与 host 同式）：aK/aH 与 nt 无关，b 槽/bias
+        // 槽随 nt 单调增；nSlice 受 L0B 上界钳位，kc 再受 L0A 与组宽双界。
+        const int64_t aBytes = (UT_CeilDiv(kgMax, GRU_TIL_C0F) + UT_CeilDiv(m.padHidden, GRU_TIL_C0F)) * mA *
+                               GRU_TIL_C0F * 4;
+        int64_t nt = 0;
+        for (int64_t cand = ntHi; cand >= GRU_TIL_CUBE_BLOCK; cand -= GRU_TIL_CUBE_BLOCK) {
+            const int64_t sl = UT_Max(UT_Min(cand, c.l0bSize / (4 * GRU_TIL_CUBE_BLOCK)), GRU_TIL_CUBE_BLOCK);
+            const int64_t kcc = UT_Max(
+                UT_Min(UT_AlignDown(UT_Min(c.l0bSize / (4 * sl), c.l0aSize / (4 * mA)), GRU_TIL_CUBE_BLOCK), kgMax),
+                GRU_TIL_CUBE_BLOCK);
+            const int64_t bBytes = (sl / GRU_TIL_C0F) * UT_AlignUp(kcc, GRU_TIL_CUBE_BLOCK) * GRU_TIL_C0F * 4;
+            if (aBytes + bBytes + UT_AlignUp(cand * 4, 64) <= c.l1Size) {
+                nt = cand;
+                break;
+            }
+        }
+        if (nt < GRU_TIL_CUBE_BLOCK) {
+            continue;
+        }
+        const int64_t nChunks = cores * UT_CeilDiv(UT_CeilDiv(B, cores), mc);
+        const int64_t cost = nChunks * weightBytes + 2 * UT_CeilDiv(m.padHidden, nt) * aStreamBytes + actBytes;
+        if (cost < bestCost) {
+            bestCost = cost;
+            bestM = mc;
+            bestN = nt;
+        }
+        if (mc == mCap) {
+            break;
+        }
+    }
+    if (bestN < GRU_TIL_CUBE_BLOCK) {
+        bestM = UT_Min(mCap, GRU_TIL_CUBE_BLOCK);
+        bestN = UT_Min(m.nAl, GRU_TIL_CUBE_BLOCK);
+    }
+    m.mChunk = bestM;
+    m.nL0c = bestN;
+    m.sliced = (m.nAl > m.nL0c) ? 1 : 0;
+
+    // nSlice / kc（L0B 与 L0A 双界，再受组宽钳位）
+    m.nSlice = UT_Min(m.nL0c, c.l0bSize / (4 * GRU_TIL_CUBE_BLOCK));
+    if (m.nSlice < GRU_TIL_CUBE_BLOCK) {
+        m.nSlice = GRU_TIL_CUBE_BLOCK;
+    }
+    const int64_t kcCapB = c.l0bSize / (4 * m.nSlice);
+    const int64_t kcCapA = c.l0aSize / (4 * UT_AlignUp(m.mChunk, GRU_TIL_CUBE_BLOCK));
+    m.kc = UT_Min(UT_AlignDown(UT_Min(kcCapB, kcCapA), GRU_TIL_CUBE_BLOCK), kgMax);
+    if (m.kc < GRU_TIL_CUBE_BLOCK) {
+        m.kc = GRU_TIL_CUBE_BLOCK;
+    }
     return m;
+}
+
+static GruBlockCellTilingData MirrorDecision(int64_t B, int64_t I, int64_t H)
+{
+    return MirrorDecision(B, I, H, Caps());
 }
 
 // 容量镜像（CheckLayoutCapacity 的独立复算）
 struct CapBytes {
     int64_t l1;
     int64_t ub;
+    int64_t l0c;
+    int64_t l0a;
+    int64_t l0b;
 };
 
 static CapBytes MirrorCapacity(const GruBlockCellTilingData& td)
 {
-    const UtCaps& c = Caps();
     const int64_t mAligned = UT_CeilAlign(td.mChunk, GRU_TIL_CUBE_BLOCK);
-    const int64_t aX = UT_CeilDiv(td.kgX, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F * 4;
+    const int64_t kgMax = UT_Max(td.kgX, td.kgH);
+    const int64_t aK = UT_CeilDiv(kgMax, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F * 4;
     const int64_t aH = UT_CeilDiv(td.padHidden, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F * 4;
-    const int64_t bias = td.sliced ? UT_AlignUp(td.nL0c * 4, 64) : 3 * UT_AlignUp(td.nAl * 4, 64);
-    const int64_t l1 = aX + aH + c.l0bSize + bias;
+    const int64_t b = (td.nSlice / GRU_TIL_C0F) * UT_AlignUp(td.kc, GRU_TIL_CUBE_BLOCK) * GRU_TIL_C0F * 4;
+    const int64_t bias = UT_AlignUp(td.nL0c * 4, 64);
     const int64_t rowsMax = (td.mChunk + 1) / 2;
-    const int64_t planeElems = rowsMax * td.padHidden;
+    const int64_t planeElems = rowsMax * td.nL0c;
     const int64_t msk = UT_AlignUp(UT_CeilDiv(planeElems, GRU_TIL_BITS_PER_BYTE), 32);
-    const int64_t ub = GRU_TIL_STATIC_PLANES * planeElems * 4 + msk;
-    return {l1, ub};
+    return {aK + aH + b + bias, GRU_TIL_STATIC_PLANES * planeElems * 4 + msk, mAligned * td.nL0c * 4,
+            UT_CeilDiv(td.kc, GRU_TIL_C0F) * mAligned * GRU_TIL_C0F * 4, b};
 }
 
 static bool MirrorGatePass(int64_t B, int64_t I, int64_t H)
 {
     const UtCaps& c = Caps();
-    const GruBlockCellTilingData m = MirrorDecision(B, I, H);
-    const CapBytes cap = MirrorCapacity(m);
-    return cap.l1 <= c.l1Size && cap.ub <= c.ubSize - GRU_TIL_UB_RESERVE;
+    const CapBytes cap = MirrorCapacity(MirrorDecision(B, I, H, c));
+    return cap.l1 <= c.l1Size && cap.ub <= c.ubSize - GRU_TIL_UB_RESERVE && cap.l0c <= c.l0cSize &&
+           cap.l0a <= c.l0aSize && cap.l0b <= c.l0bSize;
 }
 
 // ---------------------------------------------------------------------------
@@ -356,6 +460,9 @@ static void CheckMirror(const GruBlockCellTilingData& td, const std::string& tag
 }
 
 // 形状矩阵：覆盖 pad/对齐/列片/单核-多核-尾块-商余分核（上界由镜像解析确定）
+// ⚠ 上界须落在 UT 环境与真机支持域的**交集**内（UT 模板 L0C=128KB → Hp<=7024，
+// 真机 L0C=256KB → Hp<=8152），否则矩阵里的 rejected!=0 断言会因环境差异误报。
+// 真机侧的上界由 SupportDomainUpperBound 用镜像解析 + 实测覆盖，不写死在此。
 static const std::vector<int64_t> kHList = {1,   2,   7,    8,    15,   16,   17,   33,   64,   100,
                                             128, 512, 1000, 1024, 2048, 4096, 4097, 6088, 6889, 6896};
 static const std::vector<int64_t> kBList = {1, 2, 4, 16, 28, 29, 64, 1000, 8083};
@@ -396,7 +503,7 @@ TEST(GruBlockCellTilingPropertyTest, MirrorAndPropertiesOverShapeMatrix)
 TEST(GruBlockCellTilingBoundaryTest, SupportDomainUpperBound)
 {
     // 支持域上界由镜像解析求出（Hp 步进 8），再二分/线性实测确认——不写死数值，
-    // 使断言在 UT 环境（L0C=128KB → Hp≤7024）与真机（L0C=256KB → Hp≤6896）同时成立。
+    // 使断言在 UT 环境（L0C=128KB）与真机（L0C=256KB → Hp≤8152）同时成立。
     int64_t maxHp = 0;
     for (int64_t Hp = 8; Hp <= 16384; Hp += 8) {
         if (MirrorGatePass(4, 8, Hp)) {
@@ -424,17 +531,34 @@ TEST(GruBlockCellTilingBoundaryTest, SupportDomainUpperBound)
     }
 }
 
-TEST(GruBlockCellTilingBoundaryTest, UbExpansionThresholdUnreachable)
+TEST(GruBlockCellTilingBoundaryTest, SupportDomainBoundByL1NotUb)
 {
-    // A1 定向证据（删除 segScratch 域外扩容路径的依据）：UB 扩容触发下界
-    // Hp>7872（8 平面 × Hp × 4 > UB−RES）恒在 L1 gate 界之外 —— 该区间必被
-    // L1 先拒。穷举证据：H∈[1,9000] 全域 segTriggered=40608 而 segANDpass=0，
-    // 拒绝 100% 来自 L1（log/gru_block_cell_layout_scan_20260921.py）。
-    const int64_t ubExpansionThreshold = (Caps().ubSize - GRU_TIL_UB_RESERVE) / (GRU_TIL_STATIC_PLANES * 4);
-    for (int64_t Hp = ubExpansionThreshold; Hp <= ubExpansionThreshold + 1152; Hp += 8) {
-        const TilingOutcome r = RunTiling(1, 1, Hp);
-        EXPECT_FALSE(r.ok) << "Hp=" << Hp << " 应被 L1 gate 先拒（UB 扩容路径永不生效）";
+    // 定向证据：支持域上界由 **L1 的 aH 全幅回灌槽**决定，UB 永不先触顶。
+    // 列片外提后 UB 平面是 [rowsMax, nL0c]（非全幅 [rowsMax, Hp]），故旧断言
+    // 「UB 扩容阈 Hp>7872 恒被 L1 先拒」的前提已消失——Hp∈[7872, 上界] 现在是
+    // 合法域。改为断言：在上界+8 处，L1 镜像超界而 UB 镜像仍在预算内。
+    const UtCaps& c = Caps();
+    int64_t maxHp = 0;
+    for (int64_t Hp = 8; Hp <= 16384; Hp += 8) {
+        if (MirrorGatePass(4, 8, Hp)) {
+            maxHp = Hp;
+        } else if (maxHp > 0) {
+            break;
+        }
     }
+    ASSERT_GT(maxHp, 0) << "镜像未能求出支持域上界";
+    const int64_t ubAvail = c.ubSize - GRU_TIL_UB_RESERVE;
+    // 界外第一档：L1 必须超界（aH 全幅槽放不下），UB 必须仍有余量
+    const GruBlockCellTilingData over = MirrorDecision(4, 8, maxHp + 8, c);
+    const CapBytes capOver = MirrorCapacity(over);
+    EXPECT_GT(capOver.l1, c.l1Size) << "Hp=" << maxHp + 8 << " 应由 L1 拒绝（aH 全幅槽）";
+    // 界内最后一档：L1 恰好放得下，且 UB 远未触顶（证明 UB 不是约束方）
+    const GruBlockCellTilingData in = MirrorDecision(4, 8, maxHp, c);
+    const CapBytes capIn = MirrorCapacity(in);
+    EXPECT_LE(capIn.l1, c.l1Size) << "Hp=" << maxHp << " 应放行";
+    EXPECT_LE(capIn.ub, ubAvail) << "Hp=" << maxHp << " UB 应仍在预算内";
+    EXPECT_LT(capIn.ub, ubAvail / 2) << "上界处 UB 占用不足一半 ⇒ 约束方是 L1 而非 UB";
+    EXPECT_FALSE(RunTiling(4, 8, maxHp + 8).ok) << "Hp=" << maxHp + 8 << " host 应干净拒绝";
 }
 
 TEST(GruBlockCellTilingNegativeTest, InputGatesReject)
@@ -508,13 +632,16 @@ TEST(GruBlockCellTilingDecisionTest, KnownValuesPinned)
         int64_t B, I, H;
         int64_t rowsPerCore, coreNumUsed, splitMode, padHidden, nAl, cGroups;
     };
+    // sM（多核切分行种子）在列片外提后与 H 解耦、恒为 min(B, 16)：UB 足迹不再随
+    // Hp 增长，故不必再用「32H 字节/行」压缩每核行数。副作用是小 H 形状的分核数
+    // 上升（B=1024/H=64 由 10 核 → 28 核全启用），核间负载差 ≤1 行。
     const std::vector<Expect> cases = {
-        {4, 8, 8, 16, 1, 0, 8, 16, 2},             // 单核、满行切、单片
-        {8, 8, 8, 16, 1, 0, 8, 16, 2},             // sM=16 ≥ B → 单核
-        {1024, 64, 64, 112, 10, 0, 64, 64, 8},     // sM=112 → 10 核满行切
+        {4, 8, 8, 4, 1, 0, 8, 16, 2},              // B<sM → 单核承载全部行
+        {8, 8, 8, 8, 1, 0, 8, 16, 2},              // B==sM → 单核
+        {1024, 64, 64, 36, 28, 1, 64, 64, 8},      // rawCores=64>28 → 商余分核（q=36, rem=16）
         {8083, 64, 512, 288, 28, 1, 512, 512, 36}, // rawCores>28 → 商余分核（q=288, rem=19）
-        {4, 8, 4097, 16, 1, 0, 4104, 4112, 258},   // 列片路径（nAl>nL0c）
-        {128, 33, 100, 64, 2, 0, 104, 112, 10},    // 非对齐 I/H
+        {4, 8, 4097, 4, 1, 0, 4104, 4112, 258},    // 列片路径（nAl>nL0c）
+        {128, 33, 100, 16, 8, 0, 104, 112, 10},    // 非对齐 I/H，满行切 8 核
     };
     for (const auto& e : cases) {
         const std::string tag = "B=" + to_string(e.B) + " I=" + to_string(e.I) + " H=" + to_string(e.H);
