@@ -17,7 +17,7 @@
  * 正例矩阵：按 K=I+H 分档覆盖 W 策略全部分支（小 K 均分 / 160 / 64 / 大 K 160）、
  * 反饥饿 SK 收缩、空 strip 防护（B=1）、多轮模式（超大 B）、fp16 偶分、属性透传。
  * 负例参数化套件：dtype / 缺输入 / rank / shape 一致性 / 零维 / 越界 / 负维 /
- * GM 2^31 上界守卫 —— 覆盖 TilingFunc 的每一条 OP_LOGE 拒绝路径。
+ * GM 2^32 上界守卫 —— 覆盖 TilingFunc 的每一条 OP_LOGE 拒绝路径。
  */
 
 #include <cstdint>
@@ -75,7 +75,7 @@ enum class Constraint {
     kDimZero,      // B/I/H 为 0
     kDimOverMax,   // 维度超 2^24
     kDimNegative,  // 维度为负
-    kGmOverflow,   // 元素总数 >= 2^31
+    kGmOverflow,   // 元素总数 >= 2^32
     kValid,
 };
 
@@ -360,7 +360,7 @@ TEST_F(LstmBlockCellTiling, fp32_bucket64_succ)
 
 TEST_F(LstmBlockCellTiling, fp32_large_k_bucket160_succ)
 {
-    // K=40100 > 32768：大 K 档回到 W=160，S=251，SK=16（H 取小值避免触发 GM 2^31 守卫，
+    // K=40100 > 32768：大 K 档回到 W=160，S=251，SK=16（H 取小值避免触发 GM 2^32 守卫，
     // 守卫本身由 neg_gm_overflow_* 负例覆盖）
     const LstmBlockCellTilingData* td = nullptr;
     ASSERT_EQ(RunTilingCase({"pos_large_k", 16, 40000, 100, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
