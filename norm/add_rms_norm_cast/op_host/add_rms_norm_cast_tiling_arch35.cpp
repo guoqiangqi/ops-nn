@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <limits>
+
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -137,9 +139,16 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
         }
     }
     if (normDimZero) {
+        // Bound the FP32 output byte size before multiplying or narrowing to int64_t.
+        constexpr uint64_t MAX_RSTD_ELEMENTS = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) /
+                                               sizeof(float);
         uint64_t numM = 1;
         for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-            numM *= x1Shape->GetStorageShape().GetDim(i);
+            const int64_t dim = x1Shape->GetStorageShape().GetDim(i);
+            OP_CHECK_IF(dim < 0 || (numM != 0 && static_cast<uint64_t>(dim) > MAX_RSTD_ELEMENTS / numM),
+                        OP_LOGE(nodeName.c_str(), "Empty reduction rstd byte size exceeds the int64_t limit."),
+                        return false);
+            numM *= static_cast<uint64_t>(dim);
         }
         OP_CHECK_IF(static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()) != numM,
                     OP_LOGE(nodeName.c_str(),
@@ -404,8 +413,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         // kernel 侧按行填 NaN(Duplicate 一次、循环复用 buffer 搬出)
         constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024; // 每核活量不满 32KB 不单独开,封顶物理核数
         int64_t rows = static_cast<int64_t>(tilingParams.numM);
-        int64_t blockNum = (rows * static_cast<int64_t>(sizeof(float)) + SINGLE_CORE_MIN_BYTES - 1) /
-                           SINGLE_CORE_MIN_BYTES;
+        constexpr int64_t SINGLE_CORE_MIN_ELEMENTS = SINGLE_CORE_MIN_BYTES / sizeof(float);
+        // ceil(rows / elementsPerCore), without a potentially overflowing byte product or addition.
+        int64_t blockNum = rows / SINGLE_CORE_MIN_ELEMENTS + (rows % SINGLE_CORE_MIN_ELEMENTS != 0);
         if (blockNum > static_cast<int64_t>(tilingParams.totalCoreNum)) {
             blockNum = static_cast<int64_t>(tilingParams.totalCoreNum);
         }
@@ -413,10 +423,11 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
             blockNum = 1;
         }
         tilingParams.usedCoreNum = static_cast<uint64_t>(blockNum);
-        tilingParams.mPerCore = static_cast<uint64_t>((rows + blockNum - 1) / blockNum);
+        tilingParams.mPerCore = static_cast<uint64_t>(rows / blockNum + (rows % blockNum != 0));
         tilingParams.mLastCore = static_cast<uint64_t>(rows -
                                                        (blockNum - 1) * static_cast<int64_t>(tilingParams.mPerCore));
-        int64_t perLoopMax = static_cast<int64_t>(tilingParams.maxUbSize) / static_cast<int64_t>(sizeof(float));
+        int64_t perLoopMax = static_cast<int64_t>(tilingParams.maxUbSize - UB_RESERVE_FOR_RSTDALIGN) /
+                             static_cast<int64_t>(sizeof(float));
         int64_t chunk = (perLoopMax < static_cast<int64_t>(tilingParams.mPerCore)) ?
                             perLoopMax :
                             static_cast<int64_t>(tilingParams.mPerCore);

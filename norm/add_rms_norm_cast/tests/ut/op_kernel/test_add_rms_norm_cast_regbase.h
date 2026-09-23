@@ -33,6 +33,7 @@ struct AddRmsNormCastRegbaseTilingData {
     uint64_t mLastCore = 0;
     float epsilon = 0;
     float avgFactor = 0;
+    uint32_t isNddma = 0;
     uint64_t rowsPerLoop = 0;
 };
 

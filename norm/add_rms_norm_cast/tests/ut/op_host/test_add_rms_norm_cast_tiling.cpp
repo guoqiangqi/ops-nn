@@ -10,6 +10,8 @@
 #include <iostream>
 #include <fstream>
 #include <vector>
+#include <cstring>
+#include <cstddef>
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "ut_op_util.h"
@@ -32,18 +34,56 @@ protected:
     static void TearDownTestCase() { std::cout << "AddRmsNormCastTiling TearDown" << std::endl; }
 };
 
-TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction)
+namespace {
+struct EmptyReductionTilingCase {
+    int64_t rows;
+    uint64_t cores;
+    uint64_t ubBytes;
+    uint64_t expectedCores;
+    uint64_t expectedRowsPerCore;
+    uint64_t expectedLastCore;
+    uint64_t expectedRowsPerLoop;
+};
+
+// Wire-layout mirror of optiling::AddRmsNormCastRegbaseTilingData (TILING_DATA_FIELD_DEF order,
+// natural alignment as enforced by the tiling data generator placeholders).
+struct AddRmsNormCastRegbaseTilingDataMirror {
+    uint64_t numN;
+    uint64_t numM;
+    uint64_t baseN;
+    uint64_t baseM;
+    uint64_t baseNReduceAlign;
+    uint64_t baseNDtypeAlign;
+    uint64_t powerLoop;
+    uint64_t powerSplit;
+    uint64_t mLastCore;
+    uint64_t mPerCore;
+    float avgFactor;
+    float epsilon;
+    uint32_t isNddma;
+    uint64_t rowsPerLoop;
+};
+static_assert(sizeof(AddRmsNormCastRegbaseTilingDataMirror) == 104, "unexpected regbase tiling wire size");
+static_assert(offsetof(AddRmsNormCastRegbaseTilingDataMirror, isNddma) == 88, "unexpected isNddma offset");
+static_assert(offsetof(AddRmsNormCastRegbaseTilingDataMirror, rowsPerLoop) == 96, "unexpected rowsPerLoop offset");
+} // namespace
+
+class AddRmsNormCastEmptyReductionTiling : public testing::TestWithParam<EmptyReductionTilingCase> {};
+
+TEST_P(AddRmsNormCastEmptyReductionTiling, verifies_serialized_partition)
 {
-    gert::StorageShape inputShape = {{4, 0}, {4, 0}};
+    const auto& testCase = GetParam();
+    gert::StorageShape inputShape = {{testCase.rows, 0}, {testCase.rows, 0}};
     gert::StorageShape gammaShape = {{0}, {0}};
-    gert::StorageShape rstdShape = {{4, 1}, {4, 1}};
+    gert::StorageShape rstdShape = {{testCase.rows, 1}, {testCase.rows, 1}};
 
     fe::PlatFormInfos platformInfo;
     ASSERT_TRUE(platformInfo.Init());
     std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     platformInfo.SetPlatformRes("version", versionInfo);
 
-    optiling::AddRmsNormCastCompileInfo compileInfo{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+    optiling::AddRmsNormCastCompileInfo compileInfo{testCase.cores, testCase.ubBytes,
+                                                    platform_ascendc::SocVersion::ASCEND950};
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
     ASSERT_NE(tilingData, nullptr);
@@ -79,8 +119,31 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction)
     ASSERT_NE(opImpl->tiling, nullptr);
     ASSERT_EQ(opImpl->tiling(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetTilingKey(), 8200);
-    EXPECT_EQ(context->GetBlockDim(), 1);
+    EXPECT_EQ(context->GetBlockDim(), testCase.expectedCores);
+    auto* rawTilingData = context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_NE(rawTilingData->GetData(), nullptr);
+    optiling::AddRmsNormCastRegbaseTilingData layoutProbe;
+    ASSERT_EQ(layoutProbe.GetDataSize(), sizeof(AddRmsNormCastRegbaseTilingDataMirror));
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(AddRmsNormCastRegbaseTilingDataMirror));
+    AddRmsNormCastRegbaseTilingDataMirror decoded{};
+    std::memcpy(&decoded, rawTilingData->GetData(), sizeof(decoded));
+    EXPECT_EQ(decoded.numM, static_cast<uint64_t>(testCase.rows));
+    EXPECT_EQ(decoded.numN, 0);
+    EXPECT_EQ(decoded.mPerCore, testCase.expectedRowsPerCore);
+    EXPECT_EQ(decoded.mLastCore, testCase.expectedLastCore);
+    EXPECT_EQ(decoded.rowsPerLoop, testCase.expectedRowsPerLoop);
 }
+
+// Expected constants cover the 32-KiB split boundary, alignment tail and UB capacity.
+INSTANTIATE_TEST_SUITE_P(Ascend950, AddRmsNormCastEmptyReductionTiling,
+                         testing::Values(EmptyReductionTilingCase{1, 64, 245760, 1, 1, 1, 1},
+                                         EmptyReductionTilingCase{16, 64, 245760, 1, 16, 16, 16},
+                                         EmptyReductionTilingCase{19, 64, 245760, 1, 19, 19, 16},
+                                         EmptyReductionTilingCase{8192, 64, 245760, 1, 8192, 8192, 8192},
+                                         EmptyReductionTilingCase{8193, 64, 245760, 2, 4097, 4096, 4096},
+                                         EmptyReductionTilingCase{20003, 64, 245760, 3, 6668, 6667, 6664},
+                                         EmptyReductionTilingCase{130000, 2, 245760, 2, 65000, 65000, 61184}));
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction_invalid_rstd)
 {
@@ -129,6 +192,66 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction_invalid_r
     ASSERT_NE(opImpl->tiling, nullptr);
     EXPECT_EQ(opImpl->tiling(context), ge::GRAPH_FAILED);
 }
+
+class AddRmsNormCastEmptyReductionOverflow : public testing::TestWithParam<bool> {};
+
+TEST_P(AddRmsNormCastEmptyReductionOverflow, rejects_output_size_overflow)
+{
+    // Two large dimensions overflow the FP32 byte size; three also overflow uint64_t rows.
+    // Shape metadata only: no input/output allocation or kernel execution is needed.
+    gert::StorageShape inputShape = GetParam() ?
+                                        gert::StorageShape({2147483647, 2147483647, 2147483647, 0},
+                                                           {2147483647, 2147483647, 2147483647, 0}) :
+                                        gert::StorageShape({2147483647, 2147483647, 0}, {2147483647, 2147483647, 0});
+    gert::StorageShape gammaShape = {{0}, {0}};
+    gert::StorageShape rstdShape = GetParam() ?
+                                       gert::StorageShape({2147483647, 2147483647, 2147483647, 1},
+                                                          {2147483647, 2147483647, 2147483647, 1}) :
+                                       gert::StorageShape({2147483647, 2147483647, 1}, {2147483647, 2147483647, 1});
+
+    fe::PlatFormInfos platformInfo;
+    ASSERT_TRUE(platformInfo.Init());
+    std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platformInfo.SetPlatformRes("version", versionInfo);
+
+    optiling::AddRmsNormCastCompileInfo compileInfo{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_NE(workspaceHolder, nullptr);
+    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AddRmsNormCast")
+                      .NodeIoNum(3, 4)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputShape, &inputShape, &gammaShape})
+                      .OutputShapes({&inputShape, &inputShape, &rstdShape, &inputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    optiling::AddRmsNormCastRegbaseTiling regbaseTiling(context);
+    EXPECT_FALSE(regbaseTiling.CheckInputShapeValue());
+
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormCast");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+    EXPECT_EQ(opImpl->tiling(context), ge::GRAPH_FAILED);
+}
+
+INSTANTIATE_TEST_SUITE_P(Ascend950, AddRmsNormCastEmptyReductionOverflow, testing::Bool());
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_001)
 {
