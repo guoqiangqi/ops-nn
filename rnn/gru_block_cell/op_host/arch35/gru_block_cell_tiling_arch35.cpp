@@ -21,12 +21,15 @@
 #include "register/op_def_registry.h"             // IMPL_OP_OPTILING, OP_ADD
 #include "op_common/log/log.h"                    // OP_LOGE, OP_LOGI, OP_CHECK_NULL_WITH_CONTEXT
 #include "op_common/op_host/util/platform_util.h" // PlatformAscendC（含 tiling/platform/platform_ascendc.h）
+#include "error_util.h"                           // Shape2String / OP_LOGE_FOR_INVALID_* / *_INNER_ERR_REPORT
+#include "graph/utils/type_utils.h"               // ge::TypeUtils::DataTypeToSerialString / FormatToSerialString
 #include "../../op_kernel/arch35/gru_block_cell_tiling_struct.h" // GruBlockCellTilingData
 #include "../../op_kernel/arch35/gru_block_cell_struct.h"        // GRU_BLOCK_CELL_TPL_FP32 / GET_TPL_TILING_KEY
 #include "gru_block_cell_tiling_arch35.h"                        // GruBlockCellCompileInfo
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 
 namespace optiling {
 
@@ -70,12 +73,13 @@ static bool CheckDtypeAllFp32(gert::TilingContext* context)
     for (size_t i = 0; i < INPUT_NUM; ++i) {
         const auto* inputDesc = context->GetInputDesc(i);
         if (inputDesc == nullptr) {
-            OP_LOGE(context->GetNodeName(), "input %s desc is null", INPUT_NAMES[i]);
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to get input %s tensor desc.",
+                                            INPUT_NAMES[i]);
             return false;
         }
         if (inputDesc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "dtype mismatch: input %s must be fp32, cur dtype=%d", INPUT_NAMES[i],
-                    static_cast<int32_t>(inputDesc->GetDataType()));
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), INPUT_NAMES[i],
+                                      ge::TypeUtils::DataTypeToSerialString(inputDesc->GetDataType()).c_str(), "FLOAT");
             return false;
         }
     }
@@ -90,8 +94,9 @@ static bool CheckDtypeAllFp32(gert::TilingContext* context)
             continue;
         }
         if (outputDesc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "dtype mismatch: output %s must be fp32, cur dtype=%d", OUTPUT_NAMES[k],
-                    static_cast<int32_t>(outputDesc->GetDataType()));
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), OUTPUT_NAMES[k],
+                                      ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
+                                      "FLOAT");
             return false;
         }
     }
@@ -110,13 +115,17 @@ static bool CheckFormatAllNd(gert::TilingContext* context)
     for (size_t i = 0; i < INPUT_NUM; ++i) {
         const auto* inputDesc = context->GetInputDesc(i);
         if (inputDesc == nullptr) {
-            OP_LOGE(context->GetNodeName(), "input %s desc is null", INPUT_NAMES[i]);
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to get input %s tensor desc.",
+                                            INPUT_NAMES[i]);
             return false;
         }
         if (inputDesc->GetStorageFormat() != ge::FORMAT_ND || inputDesc->GetOriginFormat() != ge::FORMAT_ND) {
-            OP_LOGE(context->GetNodeName(), "format not supported: input %s must be ND, storage=%d origin=%d",
-                    INPUT_NAMES[i], static_cast<int32_t>(inputDesc->GetStorageFormat()),
-                    static_cast<int32_t>(inputDesc->GetOriginFormat()));
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                context->GetNodeName(), INPUT_NAMES[i],
+                ge::TypeUtils::FormatToSerialString(inputDesc->GetStorageFormat()).c_str(),
+                ("must be ND (ND-only operator), but origin format is " +
+                 std::string(ge::TypeUtils::FormatToSerialString(inputDesc->GetOriginFormat())))
+                    .c_str());
             return false;
         }
     }
@@ -143,23 +152,25 @@ static bool CheckShapeAndGetDims(gert::TilingContext* context, int64_t& batchSiz
     for (size_t i = 0; i < INPUT_NUM; ++i) {
         shapes[i] = context->GetInputShape(i);
         if (shapes[i] == nullptr) {
-            OP_LOGE(context->GetNodeName(), "input %s shape is null", INPUT_NAMES[i]);
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to get input %s shape.", INPUT_NAMES[i]);
             return false;
         }
     }
     // [V3] rank：x/hPrev/wRu/wC rank=2
     for (size_t i = 0; i < 4; ++i) {
         if (shapes[i]->GetStorageShape().GetDimNum() != 2) {
-            OP_LOGE(context->GetNodeName(), "rank mismatch: input %s must be rank 2, cur rank %zu", INPUT_NAMES[i],
-                    shapes[i]->GetStorageShape().GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), INPUT_NAMES[i],
+                                         (std::to_string(shapes[i]->GetStorageShape().GetDimNum()) + "D").c_str(),
+                                         "2D");
             return false;
         }
     }
     // [V3] rank：bRu/bC rank=1（rank-2 [1,N] 广播视图的处置见上方函数头注释）
     for (size_t i = 4; i < INPUT_NUM; ++i) {
         if (shapes[i]->GetStorageShape().GetDimNum() != 1) {
-            OP_LOGE(context->GetNodeName(), "rank mismatch: input %s must be rank 1, cur rank %zu", INPUT_NAMES[i],
-                    shapes[i]->GetStorageShape().GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), INPUT_NAMES[i],
+                                         (std::to_string(shapes[i]->GetStorageShape().GetDimNum()) + "D").c_str(),
+                                         "1D");
             return false;
         }
     }
@@ -172,49 +183,61 @@ static bool CheckShapeAndGetDims(gert::TilingContext* context, int64_t& batchSiz
     inputSize = shapes[0]->GetStorageShape().GetDim(1);
     hiddenSize = shapes[1]->GetStorageShape().GetDim(1);
     if (batchSize < 1 || inputSize < 1 || hiddenSize < 1) {
-        OP_LOGE(context->GetNodeName(), "invalid dims: B/I/H must be >= 1, cur B=%ld I=%ld H=%ld", batchSize, inputSize,
-                hiddenSize);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "B/I/H",
+                                              ("B=" + std::to_string(batchSize) + ", I=" + std::to_string(inputSize) +
+                                               ", H=" + std::to_string(hiddenSize))
+                                                  .c_str(),
+                                              "each must be >= 1; empty tensor is not supported");
         return false;
     }
     if (batchSize > GRU_BLOCK_CELL_MAX_DIM || inputSize > GRU_BLOCK_CELL_MAX_INPUT ||
         hiddenSize > GRU_BLOCK_CELL_MAX_INPUT) {
-        OP_LOGE(context->GetNodeName(),
-                "invalid dims: B must be <= %ld (kernel uint32 layout bound), I/H must be <= %ld "
-                "(declared input domain), cur B=%ld I=%ld H=%ld",
-                GRU_BLOCK_CELL_MAX_DIM, GRU_BLOCK_CELL_MAX_INPUT, batchSize, inputSize, hiddenSize);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "B/I/H",
+                                              ("B=" + std::to_string(batchSize) + ", I=" + std::to_string(inputSize) +
+                                               ", H=" + std::to_string(hiddenSize))
+                                                  .c_str(),
+                                              ("B must be <= " + std::to_string(GRU_BLOCK_CELL_MAX_DIM) +
+                                               " (kernel uint32 layout bound), and I/H must be <= " +
+                                               std::to_string(GRU_BLOCK_CELL_MAX_INPUT) + " (declared input domain)")
+                                                  .c_str());
         return false;
     }
     // [V5] shape 七条：dim0(x)==dim0(hPrev)
     if (shapes[1]->GetStorageShape().GetDim(0) != batchSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: dim0(x)=%ld != dim0(hPrev)=%ld", batchSize,
-                shapes[1]->GetStorageShape().GetDim(0));
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "hPrev.dim0", std::to_string(shapes[1]->GetStorageShape().GetDim(0)).c_str(),
+            ("must be equal to x.dim0, which is " + std::to_string(batchSize)).c_str());
         return false;
     }
     // wRu == [I+H, 2H]
     if (shapes[2]->GetStorageShape().GetDim(0) != inputSize + hiddenSize ||
         shapes[2]->GetStorageShape().GetDim(1) != GRU_GATE_NUM * hiddenSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: wRu must be [%ld,%ld], cur [%ld,%ld]", inputSize + hiddenSize,
-                GRU_GATE_NUM * hiddenSize, shapes[2]->GetStorageShape().GetDim(0),
-                shapes[2]->GetStorageShape().GetDim(1));
+        const std::string want = "[" + std::to_string(inputSize + hiddenSize) + ", " +
+                                 std::to_string(GRU_GATE_NUM * hiddenSize) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "wRu", Shape2String(shapes[2]->GetStorageShape()).c_str(),
+                                  want.c_str());
         return false;
     }
     // wC == [I+H, H]
     if (shapes[3]->GetStorageShape().GetDim(0) != inputSize + hiddenSize ||
         shapes[3]->GetStorageShape().GetDim(1) != hiddenSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: wC must be [%ld,%ld], cur [%ld,%ld]", inputSize + hiddenSize,
-                hiddenSize, shapes[3]->GetStorageShape().GetDim(0), shapes[3]->GetStorageShape().GetDim(1));
+        const std::string want = "[" + std::to_string(inputSize + hiddenSize) + ", " + std::to_string(hiddenSize) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "wC", Shape2String(shapes[3]->GetStorageShape()).c_str(),
+                                  want.c_str());
         return false;
     }
     // bRu == [2H]
     if (shapes[4]->GetStorageShape().GetDim(0) != GRU_GATE_NUM * hiddenSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: bRu must be [%ld], cur [%ld]", GRU_GATE_NUM * hiddenSize,
-                shapes[4]->GetStorageShape().GetDim(0));
+        const std::string want = "[" + std::to_string(GRU_GATE_NUM * hiddenSize) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "bRu", Shape2String(shapes[4]->GetStorageShape()).c_str(),
+                                  want.c_str());
         return false;
     }
     // bC == [H]
     if (shapes[5]->GetStorageShape().GetDim(0) != hiddenSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: bC must be [%ld], cur [%ld]", hiddenSize,
-                shapes[5]->GetStorageShape().GetDim(0));
+        const std::string want = "[" + std::to_string(hiddenSize) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "bC", Shape2String(shapes[5]->GetStorageShape()).c_str(),
+                                  want.c_str());
         return false;
     }
     return true;
@@ -466,11 +489,12 @@ static bool CheckLayoutCapacity(gert::TilingContext* context, const LayoutDecisi
                              gru_block_cell::BYTES_PER_FP32;
     if (l1Bytes > caps.l1Size || ubBytes > caps.ubSize - GRU_TIL_UB_RESERVE || l0cBytes > caps.l0cSize ||
         l0aBytes > caps.l0aSize || l0bBytes > caps.l0bSize) {
-        OP_LOGE(context->GetNodeName(),
-                "layout capacity exceeded: L1=%ld (cap %ld) UB=%ld (cap %ld) L0C=%ld (cap %ld) L0A=%ld (cap %ld) "
-                "L0B=%ld (cap %ld); mChunk=%ld nL0c=%ld kc=%ld kgX=%ld kgH=%ld",
-                l1Bytes, caps.l1Size, ubBytes, caps.ubSize - GRU_TIL_UB_RESERVE, l0cBytes, caps.l0cSize, l0aBytes,
-                caps.l0aSize, l0bBytes, caps.l0bSize, d.mChunk, d.nL0c, d.kc, d.kgX, d.kgH);
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(),
+            "layout capacity exceeded: L1=%ld (cap %ld) UB=%ld (cap %ld) L0C=%ld (cap %ld) L0A=%ld (cap %ld) "
+            "L0B=%ld (cap %ld); mChunk=%ld nL0c=%ld kc=%ld kgX=%ld kgH=%ld",
+            l1Bytes, caps.l1Size, ubBytes, caps.ubSize - GRU_TIL_UB_RESERVE, l0cBytes, caps.l0cSize, l0aBytes,
+            caps.l0aSize, l0bBytes, caps.l0bSize, d.mChunk, d.nL0c, d.kc, d.kgX, d.kgH);
         return false;
     }
     return true;
@@ -552,8 +576,9 @@ static bool ReadPlatformCaps(gert::TilingContext* context, PlatformCaps& caps)
     }
 
     if (caps.coreNum <= 0) {
-        OP_LOGE(context->GetNodeName(),
-                "platform coreNum unavailable (online query and compileInfo both missing); cannot derive blockDim");
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(),
+            "platform coreNum unavailable (online query and compileInfo both missing); cannot derive blockDim.");
         return false;
     }
     OP_LOGI(context->GetNodeName(), "[GruBlockCell] caps coreNum=%ld ub=%ld l1=%ld l0a=%ld l0b=%ld l0c=%ld",
@@ -663,10 +688,12 @@ static ge::graphStatus TilingFuncGruBlockCell(gert::TilingContext* context)
             return s.GetDimNum() != 2 || s.GetDim(0) != batchSize || s.GetDim(1) != hiddenSize;
         };
         if (shapeConflict(st) || shapeConflict(og)) {
-            OP_LOGE(context->GetNodeName(),
-                    "shape mismatch: output %s declared shape conflicts with inferred [%ld,%ld] (storage rank=%zu "
-                    "origin rank=%zu)",
-                    gru_block_cell::OUTPUT_NAMES[k], batchSize, hiddenSize, st.GetDimNum(), og.GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                context->GetNodeName(), gru_block_cell::OUTPUT_NAMES[k], Shape2String(st).c_str(),
+                ("must be equal to the inferred shape [" + std::to_string(batchSize) + ", " +
+                 std::to_string(hiddenSize) + "]; storage rank=" + std::to_string(st.GetDimNum()) +
+                 ", origin rank=" + std::to_string(og.GetDimNum()))
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -725,11 +752,11 @@ static ge::graphStatus TilingFuncGruBlockCell(gert::TilingContext* context)
     // （tiling output 槽位缺失时静默继续会导致 blockDim/tilingKey 未写入
     // 的错误状态）。----
     if (context->SetBlockDim(static_cast<uint32_t>(split.coresUsed)) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "failed to set block dim");
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to set block dim.");
         return ge::GRAPH_FAILED;
     }
     if (context->SetTilingKey(GET_TPL_TILING_KEY(GRU_BLOCK_CELL_TPL_FP32)) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "failed to set tiling key");
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to set tiling key.");
         return ge::GRAPH_FAILED;
     }
 
@@ -740,8 +767,8 @@ static ge::graphStatus TilingFuncGruBlockCell(gert::TilingContext* context)
     // 字段。失败必须拒绝而非静默继续——批调度未生效时 MIX 跨核握手按上述
     // 实测表现为运行时挂死，非可诊断报错。----
     if (context->SetScheduleMode(1U) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(),
-                "failed to set schedule mode (batch mode required for MIX cross-core handshake)");
+        VECTOR_INNER_ERR_REPORT_TILIING(
+            context->GetNodeName(), "failed to set schedule mode (batch mode required for MIX cross-core handshake).");
         return ge::GRAPH_FAILED;
     }
 

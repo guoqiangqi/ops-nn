@@ -35,6 +35,8 @@
 
 #include "register/op_impl_registry.h"        // IMPL_OP macro for operator registration
 #include "op_common/log/log.h"                // OP_LOGE
+#include "error_util.h"                       // OP_LOGE_FOR_INVALID_* / VECTOR_INNER_ERR_REPORT_TILIING
+#include "graph/utils/type_utils.h"           // ge::TypeUtils::DataTypeToSerialString
 #include "exe_graph/runtime/storage_format.h" // gert::StorageFormat
 #include "graph/infer_format_context.h"       // gert::InferFormatContext
 
@@ -69,10 +71,12 @@ static ge::graphStatus InferDataTypeForGruBlockCell(gert::InferDataTypeContext* 
     const ge::DataType xDtype = context->GetInputDataType(0);
     for (size_t i = 1; i < kInputNum; ++i) {
         if (context->GetInputDataType(i) != xDtype) {
-            OP_LOGE(context->GetNodeName(),
-                    "dtype mismatch: input %s dtype=%d != input x dtype=%d (6 inputs must share one dtype)",
-                    gru_infer::INPUT_NAMES[i], static_cast<int32_t>(context->GetInputDataType(i)),
-                    static_cast<int32_t>(xDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context->GetNodeName(), gru_infer::INPUT_NAMES[i],
+                ge::TypeUtils::DataTypeToSerialString(context->GetInputDataType(i)).c_str(),
+                ("all 6 inputs must share one dtype; input x is " +
+                 std::string(ge::TypeUtils::DataTypeToSerialString(xDtype)))
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -84,7 +88,8 @@ static ge::graphStatus InferDataTypeForGruBlockCell(gert::InferDataTypeContext* 
         // SetOutputDataType 返回值校验，失败即拒绝
         // （InferDataType 输出槽位缺失时静默继续会让下游拿到未推导 dtype）。
         if (context->SetOutputDataType(k, xDtype) != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context->GetNodeName(), "failed to set output %s dtype", gru_infer::OUTPUT_NAMES[k]);
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to set output %s dtype.",
+                                            gru_infer::OUTPUT_NAMES[k]);
             return ge::GRAPH_FAILED;
         }
     }
@@ -111,7 +116,7 @@ static ge::graphStatus InferFormatForGruBlockCell(gert::InferFormatContext* cont
     constexpr size_t kOutputNum = 4; // r/u/c/h
     const gert::StorageFormat* inFmt = context->GetInputFormat(0);
     if (inFmt == nullptr) {
-        OP_LOGE(context->GetNodeName(), "format inference got null input format for x");
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to get input x format.");
         return ge::GRAPH_FAILED;
     }
     const ge::Format origin = inFmt->GetOriginFormat();
@@ -119,8 +124,8 @@ static ge::graphStatus InferFormatForGruBlockCell(gert::InferFormatContext* cont
     for (size_t k = 0; k < kOutputNum; ++k) {
         gert::StorageFormat* outFmt = context->GetOutputFormat(k);
         if (outFmt == nullptr) {
-            OP_LOGE(context->GetNodeName(), "format inference got null output format for %s",
-                    gru_infer::OUTPUT_NAMES[k]);
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "failed to get output %s format.",
+                                            gru_infer::OUTPUT_NAMES[k]);
             return ge::GRAPH_FAILED;
         }
         outFmt->SetOriginFormat(origin);

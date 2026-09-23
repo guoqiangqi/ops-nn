@@ -42,6 +42,7 @@
 #include "op_common/log/log.h"                                // OP_LOGE, OP_CHECK_NULL_WITH_CONTEXT
 #include "exe_graph/runtime/infer_shape_context.h"            // InferShapeContext, gert::Shape
 #include "../op_kernel/arch35/gru_block_cell_tiling_struct.h" // GRU_GATE_NUM
+#include "error_util.h"                                       // Shape2String / OP_LOGE_FOR_INVALID_* 专用报错 API
 
 using namespace ge;
 
@@ -160,8 +161,8 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
             continue; // [-2] 未知 rank 声明：推导期跳过，执行期定形
         }
         if (shapes[i]->GetDimNum() != 2) {
-            OP_LOGE(context->GetNodeName(), "rank mismatch: input %s must be rank 2, cur rank %zu",
-                    gru_infershape::INPUT_NAMES[i], shapes[i]->GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), gru_infershape::INPUT_NAMES[i],
+                                         (std::to_string(shapes[i]->GetDimNum()) + "D").c_str(), "2D");
             return ge::GRAPH_FAILED;
         }
     }
@@ -171,16 +172,16 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         }
         const size_t rank = shapes[i]->GetDimNum();
         if (rank != 1 && rank != 2) {
-            OP_LOGE(context->GetNodeName(),
-                    "rank mismatch: input %s must be rank 1 (or rank 2 with dim0==1), cur rank %zu",
-                    gru_infershape::INPUT_NAMES[i], rank);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), gru_infershape::INPUT_NAMES[i],
+                                                     (std::to_string(rank) + "D").c_str(),
+                                                     "must be 1D, or 2D with dim0 equal to 1 (size-1 broadcast view)");
             return ge::GRAPH_FAILED;
         }
         if (rank == 2) {
             const int64_t dim0 = shapes[i]->GetDim(0);
             if (gru_infershape::DimKnown(dim0) && dim0 != 1) {
-                OP_LOGE(context->GetNodeName(), "shape mismatch: input %s rank-2 view must have dim0==1, cur dim0=%ld",
-                        gru_infershape::INPUT_NAMES[i], dim0);
+                const std::string paramName = std::string(gru_infershape::INPUT_NAMES[i]) + ".dim0";
+                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), paramName.c_str(), std::to_string(dim0).c_str(), "1");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -193,22 +194,30 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
 
     // ---- 空 tensor 拒绝（B/I/H ≥ 1， 边界）----
     if (gru_infershape::DimKnown(batchSize) && batchSize < 1) {
-        OP_LOGE(context->GetNodeName(), "invalid dims: B must be >= 1, cur B=%ld", batchSize);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x.dim0 (batch size B)",
+                                              std::to_string(batchSize).c_str(),
+                                              "must be >= 1; empty tensor is not supported");
         return ge::GRAPH_FAILED;
     }
     if (gru_infershape::DimKnown(inputSize) && inputSize < 1) {
-        OP_LOGE(context->GetNodeName(), "invalid dims: I must be >= 1, cur I=%ld", inputSize);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x.dim1 (input size I)",
+                                              std::to_string(inputSize).c_str(),
+                                              "must be >= 1; empty tensor is not supported");
         return ge::GRAPH_FAILED;
     }
     if (gru_infershape::DimKnown(hiddenSize) && hiddenSize < 1) {
-        OP_LOGE(context->GetNodeName(), "invalid dims: H must be >= 1, cur H=%ld", hiddenSize);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "hPrev.dim1 (hidden size H)",
+                                              std::to_string(hiddenSize).c_str(),
+                                              "must be >= 1; empty tensor is not supported");
         return ge::GRAPH_FAILED;
     }
 
     // ---- 七条布局校验（仅当涉 dims 已知时执行——动态 shape/[-2] 交 Tiling 兜底）----
     const int64_t dim0H = gru_infershape::DimAt(shapes[1], 0);
     if (gru_infershape::DimKnown(batchSize) && gru_infershape::DimKnown(dim0H) && dim0H != batchSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: dim0(x)=%ld != dim0(hPrev)=%ld", batchSize, dim0H);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "hPrev.dim0", std::to_string(dim0H).c_str(),
+            ("must be equal to x.dim0, which is " + std::to_string(batchSize)).c_str());
         return ge::GRAPH_FAILED;
     }
     if (gru_infershape::DimKnown(inputSize) && gru_infershape::DimKnown(hiddenSize)) {
@@ -218,16 +227,16 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         if (!gru_infershape::IsUnknownRank(shapes[2]) &&
             (gru_infershape::DimAt(shapes[2], 0) != kDim ||
              gru_infershape::DimAt(shapes[2], 1) != GRU_GATE_NUM * hiddenSize)) {
-            OP_LOGE(context->GetNodeName(), "shape mismatch: wRu must be [%ld,%ld], cur [%ld,%ld]", kDim,
-                    GRU_GATE_NUM * hiddenSize, gru_infershape::DimAt(shapes[2], 0),
-                    gru_infershape::DimAt(shapes[2], 1));
+            const std::string want = "[" + std::to_string(kDim) + ", " + std::to_string(GRU_GATE_NUM * hiddenSize) +
+                                     "]";
+            OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "wRu", Shape2String(*shapes[2]).c_str(), want.c_str());
             return ge::GRAPH_FAILED;
         }
         // wC == [I+H, H]（同上，[-2] 声明跳过）
         if (!gru_infershape::IsUnknownRank(shapes[3]) &&
             (gru_infershape::DimAt(shapes[3], 0) != kDim || gru_infershape::DimAt(shapes[3], 1) != hiddenSize)) {
-            OP_LOGE(context->GetNodeName(), "shape mismatch: wC must be [%ld,%ld], cur [%ld,%ld]", kDim, hiddenSize,
-                    gru_infershape::DimAt(shapes[3], 0), gru_infershape::DimAt(shapes[3], 1));
+            const std::string want = "[" + std::to_string(kDim) + ", " + std::to_string(hiddenSize) + "]";
+            OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "wC", Shape2String(*shapes[3]).c_str(), want.c_str());
             return ge::GRAPH_FAILED;
         }
     }
@@ -239,8 +248,8 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         for (size_t i = 4; i < INPUT_NUM; ++i) {
             const int64_t total = gru_infershape::TotalElems(shapes[i]);
             if (total >= 0 && total != biasElems[i - 4]) {
-                OP_LOGE(context->GetNodeName(), "shape mismatch: input %s must hold %ld elements, cur %ld",
-                        gru_infershape::INPUT_NAMES[i], biasElems[i - 4], total);
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), gru_infershape::INPUT_NAMES[i],
+                                              std::to_string(total).c_str(), std::to_string(biasElems[i - 4]).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
