@@ -16,7 +16,7 @@
 #ifndef MAX_POOL3D_GRAD_NCDHW_IMPL_BIG_KERNEL_H
 #define MAX_POOL3D_GRAD_NCDHW_IMPL_BIG_KERNEL_H
 
-#include "max_pool3d_grad_small_kernel.h"
+#include "max_pool3d_grad_ncdhw_kernel.h"
 #include "../../pool_3d_common/arch35/pool_big_kernel_utils.h"
 #include "../inc/kernel_utils.h"
 
@@ -155,8 +155,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t hwAligned)
 {
     LocalTensor<TYPE_ORIG_X> xLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
-    const TYPE_ORIG_X negInf = static_cast<TYPE_ORIG_X>(AscendC::NumericLimits<float>::NegativeInfinity());
+    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
 
+    const TYPE_ORIG_X negInf = static_cast<TYPE_ORIG_X>(AscendC::NumericLimits<float>::NegativeInfinity());
     DataCopyPadExtParams<TYPE_ORIG_X> padExtParams = {true, 0, 0, negInf};
     DataCopyExtParams extParams;
     extParams.blockCount = static_cast<uint16_t>(curkH);

@@ -10,7 +10,7 @@
  */
 
 /*!
- * \file max_pool3d_grad_small_kernel_tiling.cpp
+ * \file max_pool3d_grad_ncdhw_tiling.cpp
  * \brief
  */
 #include "platform/platform_info.h"
@@ -71,10 +71,10 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
             splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
         }
 
-        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
+        int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
         int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN + sharedSize;
     } else {
         splitData.inputBufferSize = splitData.highAxisInner *
                                     (splitData.dOutputInner +
@@ -86,7 +86,7 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
         int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
         int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN + sharedSize;
         if (baseData.isPad == 1) {
             splitData.totalBufferSize += splitData.inputBufferSize;
         }
@@ -105,7 +105,7 @@ bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
-bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
+bool MaxPool3DGradNCDHWTiling::IsCapable()
 {
     base->InitializationVars(context_, ubSize_, coreNum_);
     if (inputData.inputFormat != ge::Format::FORMAT_NCDHW) {
@@ -140,7 +140,7 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
-uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
+uint64_t MaxPool3DGradNCDHWTiling::GetTilingKey() const
 {
     uint32_t idxDtype = TPL_INT32;
     uint32_t isSimt = 0;
@@ -149,15 +149,15 @@ uint64_t MaxPool3DGradNCDHWSmallKernelTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange_, useINT64Index);
 }
 
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::DoOpTiling()
+ge::graphStatus MaxPool3DGradNCDHWTiling::DoOpTiling()
 {
     auto ret = base->DoOpTiling(context_);
     isCheckRange_ = base->GetSplitData().isCheckRange;
     return ret;
 }
 
-ge::graphStatus MaxPool3DGradNCDHWSmallKernelTiling::PostTiling() { return base->PostTiling(context_, GetTilingKey()); }
+ge::graphStatus MaxPool3DGradNCDHWTiling::PostTiling() { return base->PostTiling(context_, GetTilingKey()); }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNCDHWSmallKernelTiling, 0);
+REGISTER_TILING_TEMPLATE("MaxPool3DGrad", MaxPool3DGradNCDHWTiling, 0);
 
 } // namespace optiling

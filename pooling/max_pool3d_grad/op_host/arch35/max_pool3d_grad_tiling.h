@@ -81,13 +81,13 @@ private:
     Pool3DGradNCDHWInputInfo* inputData;
 };
 
-class MaxPool3DGradNCDHWSmallKernelTiling : public MaxPool3DGradTilingBase {
+class MaxPool3DGradNCDHWTiling : public MaxPool3DGradTilingBase {
 public:
-    explicit MaxPool3DGradNCDHWSmallKernelTiling(gert::TilingContext* context)
+    explicit MaxPool3DGradNCDHWTiling(gert::TilingContext* context)
         : MaxPool3DGradTilingBase(context), base(new MaxPool3DGradNCDHWTilingHelper(&inputData))
     {}
 
-    ~MaxPool3DGradNCDHWSmallKernelTiling() override { delete base; }
+    ~MaxPool3DGradNCDHWTiling() override { delete base; }
 
 private:
     MaxPool3DGradNCDHWTilingHelper* base;
