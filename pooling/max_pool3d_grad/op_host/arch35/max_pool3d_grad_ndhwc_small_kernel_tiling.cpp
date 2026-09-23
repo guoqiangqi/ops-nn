@@ -49,8 +49,7 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
     int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + calcSize;
     int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
     int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-    // helpBuf_ 为池外常驻缓冲(设备端 HELP_BUFFER), 需计入 UB 预算
-    splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize + NDHWC_HELP_BUF_SIZE;
+    splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
 }
 
 bool MaxPool3DGradNDHWCTilingImpl::IsMeetUBSize()

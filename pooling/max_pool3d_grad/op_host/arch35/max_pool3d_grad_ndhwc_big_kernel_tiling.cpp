@@ -94,7 +94,7 @@ static void FitBatchedInputBuffer(Pool3DGradNDHWCSplitInfo& split, const Pool3DG
         split.inputBufferSize = runElems * baseData.inputBytes;
         const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
         const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
-        split.totalBufferSize = argmaxSize + sharedSize + NDHWC_HELP_BUF_SIZE;
+        split.totalBufferSize = argmaxSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
         if (split.totalBufferSize <= baseData.availableUb) {
             return;
         }
@@ -103,7 +103,7 @@ static void FitBatchedInputBuffer(Pool3DGradNDHWCSplitInfo& split, const Pool3DG
     split.inputBufferSize = kv * cAligned * baseData.inputBytes;
     const int64_t forwardSize = split.inputBufferSize * FORWARD_BUFFER_NUM;
     const int64_t sharedSize = forwardSize > backwardSize ? forwardSize : backwardSize;
-    split.totalBufferSize = argmaxSize + sharedSize + NDHWC_HELP_BUF_SIZE;
+    split.totalBufferSize = argmaxSize + sharedSize + NDHWC_BIG_HELP_BUF_SIZE;
 }
 
 bool MaxPool3DGradNDHWCBigKernelTiling::TryPlaneSplit(int64_t totalTarget)
