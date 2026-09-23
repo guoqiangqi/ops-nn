@@ -790,10 +790,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                               dhGradBase;
                             uint32_t argmaxOff = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize) * cActual +
                                                  dhArgmaxBase;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offReg;
+                            AscendC::Reg::Duplicate(offReg, static_cast<int32_t>(offset), allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offAReg;
+                            AscendC::Reg::Duplicate(offAReg, static_cast<int32_t>(argmaxOff), allMaskU32);
+                            AscendC::Reg::Add(parallelRegIndex, initialRegIndex, offReg, allMaskU32);
+                            AscendC::Reg::Add(parallelRegArgmax, initialRegArgmax, offAReg, allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
                                 (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
@@ -973,10 +975,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                   hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
                                                      cActual +
                                                  dArgmaxBase;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offReg;
+                            AscendC::Reg::Duplicate(offReg, static_cast<int32_t>(offset), allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offAReg;
+                            AscendC::Reg::Duplicate(offAReg, static_cast<int32_t>(argmaxOff), allMaskU32);
+                            AscendC::Reg::Add(parallelRegIndex, initialRegIndex, offReg, allMaskU32);
+                            AscendC::Reg::Add(parallelRegArgmax, initialRegArgmax, offAReg, allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
                                 (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, maskBlock,
@@ -1305,10 +1309,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                       dConcurrentCount) *
                                                      cActual +
                                                  nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offReg;
+                            AscendC::Reg::Duplicate(offReg, static_cast<int32_t>(offset), allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offAReg;
+                            AscendC::Reg::Duplicate(offAReg, static_cast<int32_t>(argmaxOff), allMaskU32);
+                            AscendC::Reg::Add(parallelRegIndex, initialRegIndex, offReg, allMaskU32);
+                            AscendC::Reg::Add(parallelRegArgmax, initialRegArgmax, offAReg, allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
                                 (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
@@ -1362,10 +1368,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                       dConcurrentCount) *
                                                      cActual +
                                                  nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offReg;
+                            AscendC::Reg::Duplicate(offReg, static_cast<int32_t>(offset), allMaskU32);
+                            AscendC::Reg::RegTensor<int32_t> offAReg;
+                            AscendC::Reg::Duplicate(offAReg, static_cast<int32_t>(argmaxOff), allMaskU32);
+                            AscendC::Reg::Add(parallelRegIndex, initialRegIndex, offReg, allMaskU32);
+                            AscendC::Reg::Add(parallelRegArgmax, initialRegArgmax, offAReg, allMaskU32);
                             DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
                                 (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
                                 (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask2,
