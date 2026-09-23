@@ -155,7 +155,9 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale):
     x1_scale_flat = x1_scale_f.reshape(M, B, num_groups)
     x1_scale_flat = np.transpose(x1_scale_flat, (1, 0, 2))
 
-    x2_scale_flat = x2_scale_f.reshape(B, num_groups, N)
+    # x2Scale 布局为 (B, K/64, N, 2)（见算子文档），sub-block 轴在最后一维，
+    # 需先交换 sub-block 与 N 轴，再按 (K/64, 2) -> K/32 展平
+    x2_scale_flat = np.transpose(x2_scale_f, (0, 1, 3, 2)).reshape(B, num_groups, N)
 
     out = np.zeros((B, M, N), dtype=np.float32)
     for g in range(num_groups):
