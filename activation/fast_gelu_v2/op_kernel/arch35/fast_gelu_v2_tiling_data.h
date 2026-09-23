@@ -25,9 +25,9 @@
 #include <cstdint>
 
 struct FastGeluV2TilingData {
-    int64_t totalNum = 0;    // Total number of input elements across all dimensions
-    int64_t blockFactor = 0; // Quotient of elements assigned to each used AI Core
-    int64_t ubFactor = 0;    // Number of elements processed per UB iteration (aligned to ubBlockSize)
+    int64_t totalNum = 0;      // Total number of input elements across all dimensions
+    int64_t blockFactor = 0;   // Quotient of elements assigned to each used AI Core
+    int64_t ubFactor = 0;      // Number of elements processed per UB iteration (aligned to ubBlockSize)
     int64_t formerCoreNum = 0; // First cores that process one extra element
     int64_t usedCoreNum = 0;   // Number of AI Cores launched
 };

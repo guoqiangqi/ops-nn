@@ -502,8 +502,7 @@ TEST_F(DataFormatDimMapTilingTest, test_empty_tensor_invalid_format_rejected)
 {
     auto para = MakeTilingPara({0}, ge::DT_INT32, "NHWC", "NC");
     TilingInfo tilingInfo;
-    EXPECT_FALSE(ExecuteTiling(para, tilingInfo))
-        << "Empty tensor must not bypass src/dst format validation";
+    EXPECT_FALSE(ExecuteTiling(para, tilingInfo)) << "Empty tensor must not bypass src/dst format validation";
 }
 
 // ============================================================================

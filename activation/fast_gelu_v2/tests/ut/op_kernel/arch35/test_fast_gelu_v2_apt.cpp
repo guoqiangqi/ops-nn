@@ -2,6 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <cmath>
@@ -62,8 +66,7 @@ float ToFloat<bfloat16_t>(bfloat16_t value)
 template <typename T>
 void AssertGolden(const std::vector<T>& actual, const std::vector<T>& golden)
 {
-    const float tolerance = std::is_same_v<T, float> ? 1.0e-4f :
-                            (std::is_same_v<T, bfloat16_t> ? 4.0e-3f : 1.0e-3f);
+    const float tolerance = std::is_same_v<T, float> ? 1.0e-4f : (std::is_same_v<T, bfloat16_t> ? 4.0e-3f : 1.0e-3f);
     ASSERT_EQ(actual.size(), golden.size());
     for (size_t i = 0; i < actual.size(); ++i) {
         const float output = ToFloat(actual[i]);
@@ -87,13 +90,12 @@ protected:
 };
 
 template <typename T, int BUFFER_MODE>
-void RunCase(const std::string& name, const std::string& dtype, int64_t count, uint32_t blockDim,
-             int64_t ubFactor, const std::string& scenario = "random")
+void RunCase(const std::string& name, const std::string& dtype, int64_t count, uint32_t blockDim, int64_t ubFactor,
+             const std::string& scenario = "random")
 {
     kernel_ut::SetupTestEnvironment("activation/fast_gelu_v2/tests/ut/op_kernel/fast_gelu_v2_data",
                                     "fast_gelu_v2_data");
-    ASSERT_TRUE(kernel_ut::RunGenData("./fast_gelu_v2_data",
-                                      {name, dtype, std::to_string(count), scenario}));
+    ASSERT_TRUE(kernel_ut::RunGenData("./fast_gelu_v2_data", {name, dtype, std::to_string(count), scenario}));
     const std::string path = kernel_ut::GetTestWorkDir() + "/fast_gelu_v2_data/";
     const size_t bytes = static_cast<size_t>(count) * sizeof(T);
     GmBuffer x(static_cast<uint8_t*>(AscendC::GmAlloc(bytes)));

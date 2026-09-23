@@ -161,7 +161,8 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
 
     int64_t typeSize = (dataType == ge::DT_INT64) ? 8 : 4;
     int64_t ubBlockSize = GetUbBlockSize(context);
-    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "DataFormatDimMap: ubBlockSize is %ld", static_cast<long>(ubBlockSize)),
+    OP_CHECK_IF(ubBlockSize <= 0,
+                OP_LOGE(context, "DataFormatDimMap: ubBlockSize is %ld", static_cast<long>(ubBlockSize)),
                 return ge::GRAPH_FAILED);
     constexpr int64_t alignElems = 32;
 
@@ -175,7 +176,8 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
     // input/output 双缓冲(4*typeSize) + 4 个 float32 临时 buffer(16) + 1 字节 mask 预算
     int64_t bytesPerElement = 4 * typeSize + 17;
     tiling->ubFactor = FloorAlign(static_cast<int64_t>(ubSize) / bytesPerElement, alignElems);
-    OP_CHECK_IF(tiling->ubFactor <= 0, OP_LOGE(context, "DataFormatDimMap: ubFactor is %ld", static_cast<long>(tiling->ubFactor)),
+    OP_CHECK_IF(tiling->ubFactor <= 0,
+                OP_LOGE(context, "DataFormatDimMap: ubFactor is %ld", static_cast<long>(tiling->ubFactor)),
                 return ge::GRAPH_FAILED);
     tiling->formatLen = formatLen;
     for (int i = 0; i < 2 * formatLen && i < 10; i++) {

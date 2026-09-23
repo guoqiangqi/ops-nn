@@ -90,14 +90,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
                             static_cast<unsigned long long>(i), static_cast<long long>(inputDim),
                             static_cast<long long>(outputDim)),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(inputDim != outputDim,
-                    OP_LOGE(context, "FastGeluV2: shape mismatch at %llu: x=%lld, y=%lld",
-                            static_cast<unsigned long long>(i), static_cast<long long>(inputDim),
-                            static_cast<long long>(outputDim)),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputDim != outputDim,
+            OP_LOGE(context, "FastGeluV2: shape mismatch at %llu: x=%lld, y=%lld", static_cast<unsigned long long>(i),
+                    static_cast<long long>(inputDim), static_cast<long long>(outputDim)),
+            return ge::GRAPH_FAILED);
         OP_CHECK_IF(inputDim != 0 && totalIdx > std::numeric_limits<int64_t>::max() / inputDim,
-                    OP_LOGE(context, "FastGeluV2: shape element count overflows int64"),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "FastGeluV2: shape element count overflows int64"), return ge::GRAPH_FAILED);
         totalIdx *= inputDim;
     }
     const auto inputShapeX = EnsureNotScalar(rawInputShape);
@@ -116,8 +115,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(outputDesc->GetDataType() != dataType,
-                OP_LOGE(context, "FastGeluV2: input/output dtype mismatch: x=%d, y=%d",
-                        static_cast<int32_t>(dataType), static_cast<int32_t>(outputDesc->GetDataType())),
+                OP_LOGE(context, "FastGeluV2: input/output dtype mismatch: x=%d, y=%d", static_cast<int32_t>(dataType),
+                        static_cast<int32_t>(outputDesc->GetDataType())),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -180,8 +179,8 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, FastGeluV2
                 OP_LOGE(context, "FastGeluV2: failed to set block dim"), return ge::GRAPH_FAILED);
     const uint32_t doubleBufferKey = useDoubleBuffer ? 1U : 0U;
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(dataType), doubleBufferKey);
-    OP_CHECK_IF(tilingKey == INVALID_TILING_KEY,
-                OP_LOGE(context, "FastGeluV2: failed to encode tiling key"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingKey == INVALID_TILING_KEY, OP_LOGE(context, "FastGeluV2: failed to encode tiling key"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "FastGeluV2: failed to set tiling key"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

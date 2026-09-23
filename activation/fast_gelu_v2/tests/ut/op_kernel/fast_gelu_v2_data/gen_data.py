@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
+# -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# -----------------------------------------------------------------------------------------------------------
 
 import sys
 import numpy as np
@@ -13,7 +21,9 @@ def oracle(x):
     x_eps = x[finite] + np.float32(1.0e-12)
     sign[finite] = x_eps / np.abs(x_eps)
     clipped = np.minimum(np.float32(0.7071) * np.abs(x[finite]), np.float32(1.769))
-    inner = np.float32(-0.1444) * np.square(clipped - np.float32(1.769)) + np.float32(0.5)
+    inner = np.float32(-0.1444) * np.square(clipped - np.float32(1.769)) + np.float32(
+        0.5
+    )
     result = np.empty_like(x)
     result[finite] = x[finite] * (sign[finite] * inner + np.float32(0.5))
     result[np.isposinf(x)] = np.float32(np.inf)
@@ -35,8 +45,10 @@ def generate(name, dtype, count, scenario):
     rng = np.random.default_rng(20260917)
     x = rng.uniform(-8.0, 8.0, count).astype(np.float32)
     if scenario == "special":
-        special = np.array([np.nan, np.inf, -np.inf, 0.0, -0.0, 1.0e-30, -1.0e-30], dtype=np.float32)
-        x[:special.size] = special
+        special = np.array(
+            [np.nan, np.inf, -np.inf, 0.0, -0.0, 1.0e-30, -1.0e-30], dtype=np.float32
+        )
+        x[: special.size] = special
 
     if dtype == "float32":
         stored = x.astype(np.float32)

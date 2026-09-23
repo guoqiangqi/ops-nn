@@ -50,12 +50,11 @@ struct ComputeType<bfloat16_t> {
 };
 
 constexpr uint32_t FP32_LANES = 256 / sizeof(float);
-constexpr AscendC::Reg::CastTrait CAST_TO_FLOAT = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-constexpr AscendC::Reg::CastTrait CAST_FROM_FLOAT = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CAST_TO_FLOAT = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                   AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait CAST_FROM_FLOAT = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
 
 template <typename T>
 __simd_vf__ inline void FastGeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t count, uint16_t repeatTimes)
@@ -106,8 +105,7 @@ __simd_vf__ inline void FastGeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t 
             AscendC::Reg::StoreAlign(dst + offset, result, activeMask);
         } else {
             AscendC::Reg::Cast<T, float, CAST_FROM_FLOAT>(outputNative, result, activeMask);
-            AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, outputNative,
-                                                                                activeMask);
+            AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + offset, outputNative, activeMask);
         }
     }
 }
@@ -115,6 +113,7 @@ __simd_vf__ inline void FastGeluV2VF(__ubuf__ T* dst, __ubuf__ T* src, uint32_t 
 template <typename T, int BUFFER_MODE>
 class FastGeluV2 {
     static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
+
 public:
     __aicore__ inline FastGeluV2(){};
 
