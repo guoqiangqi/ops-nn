@@ -252,7 +252,11 @@ tiling 层（公共流程 TilingBaseClass::DoTiling 唯一, 非连续判断嵌�
 | `op_api/aclnn_repeat_interleave.cpp` | 修改：WithDim/IntWithDim 公共流程嵌入 isSimt 分支（视图直传 + V1/V2 短路 + DAV_3510 arch 门控） |
 | `tests/st/aclnnRepeatInterleaveWithDimNonContiguous/` | 新增：非连续 st 用例 |
 
-## 12. 小 M UB 快速路径（层级 warp-scans + asc_shfl_up）— 已实施
+## 12. 小 M UB 快速路径（层级 warp-scans + asc_shfl_up）— 已退役（2026-09-23）
+
+> **退役说明**：本节为历史设计记录。真机 A/B 实测 SIMD 矩阵扫描（§13 同源引擎）优于本节
+> warp-scans 方案：`RepeatInterleaveSmallMPrefixExpand` VF、prefixUbBuf/groupSums 缓冲、
+> `ubPrefixN` tiling 字段已全部删除，小 M 路由由 SIMD-UB 版承接（§17）。
 
 > 门控 `repeatAxisSize(M) ≤ 2048` 时启用，与 §5 五阶段**双路径共存**（tiling 以
 > `prefixInUb` 标志路由；M > 2048 仍走五阶段）。前置研究结论：Ascend950 系映射
@@ -563,32 +567,31 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
 - 验证：语义不变（覆盖集与地址计算等价），rowmap_sim 12108 回归全绿；
   构建 + 打包 SUCCESS；真机 A/B 待做。
 
-## 17. 前缀和三引擎 A/B 选择器 — 已实施（2026-09-21，替代 env 开关方案）
+## 17. 前缀和引擎定案：SIMD 一统 + UB/GM 16K 字节路由（2026-09-23 实测定案）
 
-三种前缀和引擎统一接口（共同契约：物化 srcRowTab，下游 CopyMain/广播特化不变），
-kernel 侧常量选择：
+三引擎 A/B（warp-scan / SIMD-UB / SIMD-GM，机制见 git 03c47e2bf）真机实测结论：
+**SIMD 矩阵扫描优于 SIMT warp-scan**。warp-scan 退役（§12），A/B 选择器
+（`SIMT_PREFIX_ENGINE`/`PrefixEngine()`）随定案删除——"正式 MR 前移除"待办就此了结。
 
-```
-SIMT_PREFIX_ENGINE = 0/1/2   // simt.h, 改值重编译即切换
-  0 = SIMT warp-scan   每核冗余, 层级 warp-scans 扫描+展开单 VF 融合(原小M默认)
-  1 = SIMD 矩阵扫描→UB  每核冗余, DMA+一次性原位扫描(PR #10057 isCumSumInUb 同款)
-  2 = SIMD 矩阵扫描→GM  多核分片+两遍式核间合并(原大M默认, prefix_simd.h)
-```
+### 17.1 最终路由（tiling `CalcSimtPrefixRouting`，prefixInUb 0/1）
 
-- **选择器机制**：普通 `if` + constexpr 常量（非 if constexpr）——三分支源码恒参与编译
-  检查（改常量不可能引入编译错误），未选分支由常量折叠消除寄存器/指令开销；
-  `PrefixEngine()` 统一裁决：选择常量 + 运行时合法性（0/1 需 prefixInUb≠0 即 M≤2048；
-  1 另需 U==int32 与 R≤INT32_MAX），不合法自动回落引擎 2（任意 M 合法，兜底）——
-  任意形状×任意选择恒安全，M>2048 用例自动跑引擎 2
-- **tiling 引擎无关化**（一次性，非开关）：workspace 恒全布局 [prefix|coreSum|srcRowTab]
-  （小M多付 ≤8KB+160B）；prefixTileNum 恒下发（CalcSimtPrefixTile 本就无条件）；
-  prefixInUb 语义回归 0/1（引擎合法性指示，不再是选择开关）
-- **引擎 1 实现要点**：repeats DMA 进 UB TQue 双缓冲（EnQue/DeQue 建 MTE2→V 事件序）→
-  MatrixScanVf 原位包容式矩阵双扫描（与引擎 2 同源引擎）→ inclusive 驻留队列缓冲 →
-  UB 版展开 ExpandSrcRowTabUb（行 i 区间 = [i==0?0:incl[i-1], incl[i])，i==0 分支替代
-  PR 的前置零块哨兵）
-- **验证**：rowmap_sim 增 ExpandUbSim 等价镜像，12108 全绿；smallm_sim 1720 回归；
-  构建+打包 SUCCESS；真机 A/B：同 shape 三次构建（常量 0/1/2）各跑一轮 st 对照
+| 版本 | 门控 | 机制 |
+|---|---|---|
+| **SIMD-UB**（prefixInUb=1） | int32 repeats（MatrixScanVf 限定，aclnn 已统一 cast）∧ **M × dtype < 16KB**（PR #10057 isCumSumInUb 同款门槛，int32 → M < 4096）∧ UB 预算（repeats 双缓冲 2×M×4B + 转置暂存 M×4B + 预留 ≤ simtUbSize） | 每核冗余：DMA repeats 进 UB TQue → 一次性 `MatrixScanVf` 原位包容式扫描 → `ExpandSrcRowTabUb` 展开（i==0 分支替代 PR 前置零块哨兵）；核间零依赖，仅展开后一次 SyncAll |
+| **SIMD-GM**（prefixInUb=0） | 兜底（任意 M；int64 直调旁路） | 多核分片矩阵双扫描 + 两遍式核间合并（§13），prefix[M+1] 驻 GM |
+
+- R ≤ INT32_MAX 由 DoSimtOpTiling 全局强制，UB 版 int32 inclusive 值域天然安全，无需单独门控
+- **expand 线程数统一封顶 2048**：M 门槛从 2048 放宽到 4096 后 UB 版展开必须封顶
+  （原引擎-1 路径 `SimtAlignWarp(M)` 未封顶，本次一并修正）；两版展开共用同一公式
+- `ubPrefixN` tiling 字段删除（warp-scan 专用死字段）；`prefixInUb` 语义 = SIMD-UB 路由位
+
+### 17.2 验证
+
+- 构建 + 打包 SUCCESS；rowmap_sim 12108 / contig_seg_sim 20000 全绿（数学不变）；
+  smallm_sim（warp-scan 镜像）随引擎退役停跑
+- ophost UT：18 失败 = force-SIMT 既有集合，**零新增**（ubPrefixN 删除改变 Simt 结构
+  序列化字节，红集合不变；11 通过不变）
+- 真机回归：小 M 用例（M ≤ 128）走 SIMD-UB，case 14（M=5000 > 4096）走 SIMD-GM
 
 ## 18. 表版主拷贝 rank×axis 编译期特化 — 已实施（2026-09-22）
 

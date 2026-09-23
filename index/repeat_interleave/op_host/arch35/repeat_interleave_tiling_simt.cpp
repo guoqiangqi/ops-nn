@@ -27,10 +27,9 @@ constexpr int64_t ALIGN_32 = 32;
 constexpr int64_t THREAD_NUM_MAX = 2048;
 // SIMD 前缀和相位 repeats 双缓冲队列深度
 constexpr int64_t REPEATS_QUEUE_DEPTH = 2;
-// 小M快速路径: prefix 冗余驻留 UB 的 M 上限(见方案一文档 §12)
-constexpr int64_t SMALL_M_PREFIX_UB_MAX = 2048;
-// warp 宽度(与 kernel 侧 SIMT_WARP_SIZE / 编译器内置 warpSize 一致)
-constexpr int64_t SIMT_WARP_SIZE = 32;
+// SIMD-UB 前缀和路由门槛(字节, PR #10057 isCumSumInUb 同款): M × dtype < 16KB(int32 → M < 4096)
+// 走每核冗余一次性矩阵扫描(prefix 驻 UB); 否则走 SIMD-GM 多核分片版(任意 M 兜底)
+constexpr int64_t SIMD_UB_REPEATS_BYTES = 16384;
 // UB 中为参数区/strides 双缓冲等固定小开销预留的字节数
 constexpr int64_t SIMT_UB_RESERVED = 512;
 constexpr uint64_t SIMT_DCACHE_SIZE = 128UL * 1024UL; // SIMT占用UB作DCache
@@ -119,20 +118,21 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixTile()
             inputShape_.GetDim(axis_), ge::GetSizeByDataType(repeatDtype_), coreSumStage, prefixTileNum_);
 }
 
-void RepeatInterleaveTilingKernelNorm::CalcSimtSmallMPartition()
+void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixRouting()
 {
-    // 小M快速路径门控: prefix 每核冗余驻留 UB(buf M+1 项 + groupSums W 项, 恒 uint32), 见方案一文档 §12;
-    // kernel 按每线程 1 元素实现, 需保证 M ≤ threadNum, 与 UB 容量上限取 min
+    // 前缀和 SIMD-UB/GM 路由(实测 SIMD 矩阵扫描优于 SIMT warp-scan, warp-scan 已退役):
+    // UB 版门控 = int32 repeats(MatrixScanVf 限定, aclnn 已统一 cast; int64 直调旁路走 GM 兜底)
+    //   + M × dtype < 16KB(PR #10057 同款门槛) + UB 预算(repeats 双缓冲 2×M×4B + 转置暂存 M×4B);
+    // 不满足走 GM 版(多核分片 + 两遍式核间合并, 任意 M 合法)。R ≤ INT32_MAX 由 DoSimtOpTiling 全局强制
     int64_t simtUbSize = ubSize_ - static_cast<int64_t>(SIMT_DCACHE_SIZE);
-    int64_t warpNum = (threadNum_ + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
     int64_t smallM = inputShape_.GetDim(axis_);
-    int64_t ubNeed = (smallM + 1 + warpNum) * static_cast<int64_t>(sizeof(uint32_t));
-    bool fitUb = (smallM <= std::min(SMALL_M_PREFIX_UB_MAX, threadNum_)) && (ubNeed + SIMT_UB_RESERVED <= simtUbSize);
-    prefixInUb_ = fitUb ? 1 : 0;
-    ubPrefixN_ = fitUb ? (smallM + 1) : 0;
-    OP_LOGD(context_->GetNodeName(),
-            "CalcSimtSmallMPartition: M %ld, warpNum %ld, ubNeed %ld, simtUbSize %ld, prefixInUb %ld.", smallM, warpNum,
-            ubNeed, simtUbSize, prefixInUb_);
+    int64_t simdUbNeed = (REPEATS_QUEUE_DEPTH * smallM + smallM) * static_cast<int64_t>(sizeof(int32_t));
+    bool ubRoute = repeatDtype_ == ge::DT_INT32 &&
+                   smallM * static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_)) < SIMD_UB_REPEATS_BYTES &&
+                   (simdUbNeed + SIMT_UB_RESERVED <= simtUbSize);
+    prefixInUb_ = ubRoute ? 1 : 0;
+    OP_LOGD(context_->GetNodeName(), "CalcSimtPrefixRouting: M %ld, simdUbNeed %ld, simtUbSize %ld, prefixInUb %ld.",
+            smallM, simdUbNeed, simtUbSize, prefixInUb_);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
@@ -166,7 +166,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
             "useInt64Idx %d.",
             inputShape_.GetDim(axis_), yShape_.GetDim(axis_), totalOutSize_, xSpan, static_cast<int>(useInt64Idx_));
     CalcSimtPrefixTile();
-    CalcSimtSmallMPartition();
+    CalcSimtPrefixRouting();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -214,7 +214,6 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::PostSimtTiling()
     tilingDataSimt.set_totalOutSize(totalOutSize_);
     tilingDataSimt.set_isRepeatScalar(static_cast<uint32_t>(isRepeatScalar_));
     tilingDataSimt.set_prefixInUb(static_cast<uint32_t>(prefixInUb_));
-    tilingDataSimt.set_ubPrefixN(static_cast<uint32_t>(ubPrefixN_));
     tilingDataSimt.set_prefixTileNum(static_cast<uint32_t>(prefixTileNum_));
     tilingDataSimt.set_prefixOffset(prefixOffset_);
     tilingDataSimt.set_srcRowTabOffset(srcRowTabOffset_);
@@ -241,7 +240,6 @@ void RepeatInterleaveTilingKernelNorm::DumpSimtTilingInfo()
     info << ", totalOutSize: " << totalOutSize_;
     info << ", isRepeatScalar: " << isRepeatScalar_;
     info << ", prefixInUb: " << prefixInUb_;
-    info << ", ubPrefixN: " << ubPrefixN_;
     info << ", prefixTileNum: " << prefixTileNum_;
     info << ", prefixOffset: " << prefixOffset_;
     info << ", coreSumOffset: " << coreSumOffset_;

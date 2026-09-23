@@ -73,7 +73,6 @@ TILING_DATA_FIELD_DEF(uint32_t, totalRepeatSum);
 TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
 TILING_DATA_FIELD_DEF(uint32_t, isRepeatScalar);
 TILING_DATA_FIELD_DEF(uint32_t, prefixInUb);
-TILING_DATA_FIELD_DEF(uint32_t, ubPrefixN);
 TILING_DATA_FIELD_DEF(uint32_t, prefixTileNum);
 TILING_DATA_FIELD_DEF(int64_t, prefixOffset);
 TILING_DATA_FIELD_DEF(int64_t, coreSumOffset);
@@ -130,7 +129,7 @@ private:
     void CalcSimtOutStrides();
     void CalcSimtMainCopyPartition();
     void CalcSimtPrefixTile();
-    void CalcSimtSmallMPartition();
+    void CalcSimtPrefixRouting();
     int64_t CalcSimtWorkspaceUserSize();
     ge::graphStatus PostSimtTiling();
     void DumpSimtTilingInfo();
@@ -145,7 +144,6 @@ private:
     int64_t threadNum_{0};
     int64_t isRepeatScalar_{0};
     int64_t prefixInUb_{0};
-    int64_t ubPrefixN_{0};
     int64_t prefixTileNum_{0};
     int64_t prefixOffset_{0};
     int64_t coreSumOffset_{0};

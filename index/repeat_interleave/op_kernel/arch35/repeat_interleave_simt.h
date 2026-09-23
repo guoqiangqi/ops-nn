@@ -18,11 +18,11 @@
  *        (行连续子块视图的稠密后缀, 段长达标)时走连续段批量版(每段一次坐标分解 + 段内宽字节
  *        拷贝); 否则逐元素表版(M==1 广播退化以 axisOne 三元承接)。
  *        路由: M == 1 走广播退化路径(prefix 恒 [0,R] 源行恒 0, 免前缀和/srcRowTab/全部
- *        SyncAll, 直落主拷贝); M > 1 前缀和引擎由 SIMT_PREFIX_ENGINE 常量选择
- *        (0=warp-scan / 1=SIMD-UB / 2=SIMD-GM, 0/1 仅 M≤2048 可用且自动回落 2, 详见常量处注释),
- *        三引擎下游共用 srcRowTab 物化 + gather 拷贝; prefixTileNum 恒下发, workspace 恒全布局。
- *        线程: 各相位线程数按工作量自适应(scan/expand 按 M, copy 按本核 coreOutNum, 均 warp
- *        对齐封顶 2048)。
+ *        SyncAll, 直落主拷贝); M > 1 前缀和恒 SIMD 矩阵扫描(实测优于 SIMT warp-scan, 后者已退役),
+ *        按 M×dtype < 16KB 路由(PR #10057 同款门槛): SIMD-UB(每核冗余一次性原位扫描, prefix 驻 UB)
+ *        / SIMD-GM(多核分片 + 两遍式核间合并, 任意 M/int64 兜底); 两版下游共用 srcRowTab 物化
+ *        + gather 拷贝; prefixTileNum 恒下发, workspace 恒全布局。
+ *        线程: expand 按 M warp 对齐封顶 2048, copy 按本核 coreOutNum 自适应。
  *        索引宽度: R/M ≤ INT32_MAX 恒成立(srcRowTab int32), 扫描/展开路径全部 32 位;
  *        仅主拷贝的输出编号/坐标/地址经模板 IdxT 选宽(tiling key 301=int32/302=int64,
  *        由输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 决定)。
@@ -60,14 +60,6 @@ constexpr uint32_t SIMT_WARP_SIZE = 32;
 // 连续段批量主拷贝的段长下限(字节): 段太短时"按段分解 + 宽拷"摊不薄开销, 保持逐元素主拷贝
 constexpr uint32_t SIMT_CONTIG_SEG_MIN_BYTES = 64;
 
-// 前缀和引擎 A/B 选择(研究态, 正式 MR 前移除): 改值重编译即切换 —— 普通 if 常量折叠消除未选
-// 分支开销, 三分支源码均保留编译检查。引擎 0/1 需 M ≤ 2048(prefixInUb 门控)且各有限定,
-// 不满足运行时自动回落引擎 2(任意 M 合法, 兜底)
-//   0 = SIMT warp-scan: 每核冗余, 层级 warp-scans 扫描+展开单 VF 融合
-//   1 = SIMD 矩阵扫描→UB: 每核冗余, DMA+一次性原位扫描(PR #10057 isCumSumInUb 同款)
-//   2 = SIMD 矩阵扫描→GM: 多核分片+两遍式核间合并(大M默认)
-constexpr uint32_t SIMT_PREFIX_ENGINE = 0;
-
 // warp 对齐(相位线程数恒取 32 的整数倍)
 __aicore__ inline uint32_t SimtAlignWarp(uint32_t n)
 {
@@ -97,8 +89,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 }
 
 /*!
- * \brief 小M SIMD 引擎变体(prefixInUb==2)的 srcRowTab 展开: 与 FillSrcRowTab 同构, 仅 prefix 源
- *        换 UB 且为包容式 —— 行 i 区间 = [i==0 ? 0 : incl[i-1], incl[i]), 免哨兵块换算
+ * \brief SIMD-UB 前缀和版的 srcRowTab 展开: 与 FillSrcRowTab 同构, 仅 prefix 源换 UB 且为
+ *        包容式 —— 行 i 区间 = [i==0 ? 0 : incl[i-1], incl[i]), 免哨兵块换算
  */
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveExpandSrcRowTabUb(
     __ubuf__ int32_t* inclPrefix, __gm__ int32_t* srcRowTab, uint32_t coreIdx, uint32_t coreNum, uint32_t threadNum,
@@ -109,73 +101,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
     for (uint32_t i = gid; i < repeatAxisSize; i += stride) {
         uint32_t base = (i == 0) ? 0 : static_cast<uint32_t>(inclPrefix[i - 1]);
         uint32_t end = static_cast<uint32_t>(inclPrefix[i]);
-        for (uint32_t r = base; r < end; r++) {
-            if (r < totalRepeatSum) { // 越界保护: 前提 outputSize == sum(repeats) 由调用方保证
-                srcRowTab[r] = static_cast<int32_t>(i);
-            }
-        }
-    }
-}
-
-/*!
- * \brief 小M快速路径(M ≤ 2048): 层级 warp-scans 核内前缀和 + srcRowTab 展开单 VF 融合。
- *        每线程 1 个元素(threadNum=2048 恒 ≥ M) → warp 内 5 轮 asc_shfl_up 扫描(纯寄存器零 barrier) →
- *        末 lane 写组总和 → 线程0 小扫描组基 → 各线程 prefix[t+1] = warp基 + inc 直接落 prefix →
- *        行粒度发牌展开 srcRowTab。prefix 每核冗余驻留 UB, 全程核内 3 次 asc_syncthreads 无跨核依赖,
- *        详见 docs/repeat_interleave_simt_无状态逐元素映射方案.md §12
- */
-template <typename U>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSmallMPrefixExpand(
-    __gm__ U* repeatsGm, __gm__ int32_t* srcRowTab, __ubuf__ uint32_t* prefix, __ubuf__ uint32_t* groupSums,
-    uint32_t coreIdx, uint32_t coreNum, uint32_t threadNum, uint32_t repeatAxisSize, uint32_t totalRepeatSum,
-    uint32_t isRepeatScalar)
-{
-    uint32_t t = threadIdx.x;
-    uint32_t warpNum = (threadNum + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-    // ① 每线程 1 个元素(门控保证 M ≤ threadNum, 恒 chunk=1); 空线程 local=0 全员参与扫描
-    uint32_t local = 0;
-    if (t < repeatAxisSize) {
-        local = isRepeatScalar != 0 ? static_cast<uint32_t>(repeatsGm[0]) : static_cast<uint32_t>(repeatsGm[t]);
-    }
-    // ② warp 内 Hillis-Steele: 5 轮 asc_shfl_up + lane>=d guard, 纯寄存器零 barrier
-    uint32_t lane = t & (SIMT_WARP_SIZE - 1);
-    uint32_t inc = local;
-    for (uint32_t d = 1; d < SIMT_WARP_SIZE; d <<= 1) {
-        uint32_t up = asc_shfl_up(inc, d);
-        if (lane >= d) {
-            inc += up;
-        }
-    }
-    // ③ 各 warp 末 lane 写组总和(末 lane 的 inclusive 即组内总和)
-    if (lane == SIMT_WARP_SIZE - 1) {
-        groupSums[t / SIMT_WARP_SIZE] = inc;
-    }
-    asc_syncthreads();
-    // ④ 线程0 小扫描组基(warpNum <= 64 项, 原位独占)
-    if (t == 0) {
-        uint32_t running = 0;
-        for (uint32_t g = 0; g < warpNum; g++) {
-            uint32_t v = groupSums[g];
-            groupSums[g] = running;
-            running += v;
-        }
-    }
-    asc_syncthreads();
-    // ⑤ prefix[t+1] = warp基 + inc: 本线程 inclusive 前缀和即到本元素为止的 prefix;
-    //     prefix[0] 由线程0补, prefix[M]=R 由末线程自然落笔
-    if (t == 0) {
-        prefix[0] = 0;
-    }
-    if (t < repeatAxisSize) {
-        prefix[t + 1] = groupSums[t / SIMT_WARP_SIZE] + inc;
-    }
-    asc_syncthreads();
-    // ⑥ 行粒度发牌展开 srcRowTab(读 UB prefix, 与大M路径 FillSrcRowTab 同构)
-    uint32_t gid = t * coreNum + coreIdx;
-    uint32_t stride = coreNum * threadNum;
-    for (uint32_t i = gid; i < repeatAxisSize; i += stride) {
-        uint32_t base = prefix[i];
-        uint32_t end = prefix[i + 1];
         for (uint32_t r = base; r < end; r++) {
             if (r < totalRepeatSum) { // 越界保护: 前提 outputSize == sum(repeats) 由调用方保证
                 srcRowTab[r] = static_cast<int32_t>(i);
@@ -428,17 +353,6 @@ public:
     __aicore__ inline void Process();
 
 private:
-    // 引擎裁决: 选择常量 + 运行时合法性(0/1 需 prefixInUb!=0 即 M≤2048 且 UB 预算; 1 另需
-    // U==int32(矩阵引擎限定, aclnn 已统一 cast) 与 R≤INT32_MAX(inclusive 值域)), 不合法回落 GM 引擎
-    __aicore__ inline uint32_t PrefixEngine() const
-    {
-        if (SIMT_PREFIX_ENGINE != 2 && tilingData_.prefixInUb != 0 &&
-            (SIMT_PREFIX_ENGINE == 0 ||
-             (std::is_same_v<U, int32_t> && tilingData_.totalRepeatSum <= static_cast<uint32_t>(0x7fffffff)))) {
-            return SIMT_PREFIX_ENGINE;
-        }
-        return 2;
-    }
     __aicore__ inline void ScanSmallMSimd();
     __aicore__ inline void CalcContigSegCopyInfo();
 
@@ -459,11 +373,7 @@ private:
     __ubuf__ SimtUDivT<IdxT>* outMagicUb_ = nullptr;
     __ubuf__ SimtUDivT<IdxT>* outShiftUb_ = nullptr;
     __ubuf__ SimtUDivT<IdxT>* xStridesUb_ = nullptr;
-    // 小M快速路径: prefix 每核冗余驻留 UB([prefix: M+1 项][groupSums: W 项])
-    TBuf<TPosition::VECCALC> prefixUbBuf_;
-    __ubuf__ uint32_t* prefixUbAddr_ = nullptr;
-    __ubuf__ uint32_t* groupSumsAddr_ = nullptr;
-    // 小M SIMD 引擎变体(prefixInUb==2, A/B 开关): repeats DMA 双缓冲队列 + 矩阵扫描转置暂存,
+    // SIMD-UB 前缀和版: repeats DMA 双缓冲队列 + 矩阵扫描转置暂存,
     // 扫描后 inclusive prefix 原位驻留 repeats 队列缓冲(inclPrefixUb_ 指向它)
     TQue<QuePosition::VECIN, CUMSUM_BUFFER> repeatsUbQue_;
     TBuf<TPosition::VECCALC> scanTmpBuf_;
@@ -532,23 +442,14 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Init(GM_ADDR x, GM_
     }
     // 连续段批量主拷贝识别(仅依赖 tiling 下发的 strides/维数, 无新 tiling 字段)
     CalcContigSegCopyInfo();
-    // 前缀和引擎按 PrefixEngine() 裁决分配相位缓冲(workspace 恒全布局, 三引擎任意形状可用)
-    uint32_t prefixEngine = PrefixEngine();
-    if (prefixEngine == 0) {
-        // 引擎0 warp-scan: prefix 冗余驻留 UB(prefix M+1 项 + groupSums W 项, W = threadNum/32 <= 64)
-        uint32_t warpNum = (tilingData_.threadNum + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE;
-        uint32_t bufItems = tilingData_.ubPrefixN + warpNum;
-        pipe_.InitBuffer(prefixUbBuf_, bufItems * sizeof(uint32_t));
-        LocalTensor<uint32_t> ubLocal = prefixUbBuf_.Get<uint32_t>();
-        prefixUbAddr_ = (__ubuf__ uint32_t*)(ubLocal.GetPhyAddr());
-        groupSumsAddr_ = prefixUbAddr_ + tilingData_.ubPrefixN;
-    } else if (prefixEngine == 1) {
-        // 引擎1 SIMD-UB: repeats DMA 双缓冲 + 矩阵扫描转置暂存, inclusive 原位驻留
+    // 前缀和相位缓冲按路由分配(workspace 恒全布局, 两版任意形状可用)
+    if (tilingData_.prefixInUb != 0) {
+        // SIMD-UB 版: repeats DMA 双缓冲 + 矩阵扫描转置暂存, inclusive 原位驻留
         uint32_t m = tilingData_.repeatAxisSize;
         pipe_.InitBuffer(repeatsUbQue_, static_cast<uint32_t>(CUMSUM_BUFFER), m * sizeof(int32_t));
         pipe_.InitBuffer(scanTmpBuf_, m * sizeof(int32_t));
     } else {
-        // 引擎2 SIMD-GM: SIMD 前缀和相位缓冲(repeats 双缓冲 + VECOUT tile + coreSum 暂存)
+        // SIMD-GM 版: 前缀和相位缓冲(repeats 双缓冲 + VECOUT tile + coreSum 暂存)
         cumSum_.Init((__gm__ U*)(repeatsGm_.GetPhyAddr()), reinterpret_cast<__gm__ int32_t*>(prefixAddr_),
                      reinterpret_cast<__gm__ int32_t*>(userWs + tilingData_.coreSumOffset));
     }
@@ -592,9 +493,9 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::CalcContigSegCopyIn
 template <typename T, typename U, typename IdxT>
 __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::ScanSmallMSimd()
 {
-    // 引擎1(SIMD-UB)扫描: repeats DMA 进 UB 队列(EnQue/DeQue 建 MTE2→V 事件序) → MatrixScanVf
-    // 原位包容式矩阵双扫描(引擎与 SIMD-GM 相位同源, scanTmpBuf_ 作转置暂存) → inclusive prefix
-    // 驻留队列缓冲。PrefixEngine 门控保证 U == int32 与 R ≤ INT32_MAX;
+    // SIMD-UB 版扫描: repeats DMA 进 UB 队列(EnQue/DeQue 建 MTE2→V 事件序) → MatrixScanVf
+    // 原位包容式矩阵双扫描(引擎与 SIMD-GM 版同源, scanTmpBuf_ 作转置暂存) → inclusive prefix
+    // 驻留队列缓冲。tiling 路由门控保证 U == int32(R ≤ INT32_MAX 由 DoSimtOpTiling 全局强制);
     // 缓冲不再 FreeTensor, inclPrefixUb_ 原位接管(该队列无后续分配, 内存整相位有效)
     uint32_t m = tilingData_.repeatAxisSize;
     DataCopyPadExtParams<int32_t> padParams;
@@ -631,33 +532,24 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT>::Process()
     uint32_t coreNum = tilingData_.usedCoreNum;
     uint32_t repeatAxisSize = tilingData_.repeatAxisSize;
     uint32_t totalRepeatSum = tilingData_.totalRepeatSum;
-    uint32_t isRepeatScalar = tilingData_.isRepeatScalar;
-    __gm__ U* repeatsAddr = (__gm__ U*)(repeatsGm_.GetPhyAddr()); // 小M快速路径直读 repeats
 
     if (repeatAxisSize != 1) {
-        uint32_t prefixEngine = PrefixEngine();
-        if (prefixEngine == 0) {
-            // 引擎0 SIMT warp-scan: 核内层级 warp-scans 扫描 + srcRowTab 展开单 VF 融合(3 次
-            // syncthreads); 线程数按 M warp 对齐缩放(每线程 1 元素), 消除空转线程
-            uint32_t scanThreads = SimtAlignWarp(repeatAxisSize);
-            asc_vf_call<RepeatInterleaveSmallMPrefixExpand<U>>(
-                dim3(scanThreads), repeatsAddr, srcRowTabAddr_, prefixUbAddr_, groupSumsAddr_, coreIdx, coreNum,
-                scanThreads, repeatAxisSize, totalRepeatSum, isRepeatScalar);
-        } else if (prefixEngine == 1) {
-            // 引擎1 SIMD-UB(每核冗余, PR #10057 isCumSumInUb 同款): DMA repeats 进 UB → 一次性
-            // 矩阵双扫描(inclusive 原位驻留) → UB 版 srcRowTab 展开; 核间零依赖, 仅展开后一次 SyncAll
+        // 前缀和恒 SIMD 矩阵扫描(实测优于 SIMT warp-scan, 后者已退役), 按 M×dtype<16KB 路由两版;
+        // 展开线程数按 M warp 对齐封顶 2048(发牌总量 = M 行)
+        uint32_t expandThreads = SimtAlignWarp(repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize :
+                                                                                      SIMT_THREAD_NUM_MAX);
+        if (tilingData_.prefixInUb != 0) {
+            // SIMD-UB 版(每核冗余, PR #10057 isCumSumInUb 同款): DMA repeats 进 UB → 一次性矩阵
+            // 双扫描(inclusive 原位驻留) → UB 版 srcRowTab 展开; 核间零依赖, 仅展开后一次 SyncAll
             ScanSmallMSimd();
-            uint32_t expandThreads = SimtAlignWarp(repeatAxisSize);
             asc_vf_call<RepeatInterleaveExpandSrcRowTabUb>(dim3(expandThreads), inclPrefixUb_, srcRowTabAddr_, coreIdx,
                                                            coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
         } else {
-            // 引擎2 SIMD-GM(大M默认, 兜底): SIMD 前缀和相位(DMA 批量读 + 矩阵双扫描 + 两遍式核间
-            // 合并, 产出 prefix[M+1] 驻 GM), 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
+            // SIMD-GM 版(大M/int64 兜底): 多核分片矩阵双扫描 + 两遍式核间合并(产出 prefix[M+1] 驻 GM),
+            // 内部 SyncAll 仅扫描核数>1 时发生, 全员核到达
             cumSum_.Compute();
             SyncAll();
-            // 阶段4: 按行粒度展开 srcRowTab (区间 [prefix[i], prefix[i+1]) 填 i); 发牌总量 = M 行, 线程数按 M 封顶缩放
-            uint32_t expandThreads = SimtAlignWarp(repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize :
-                                                                                          SIMT_THREAD_NUM_MAX);
+            // 阶段4: 按行粒度展开 srcRowTab (区间 [prefix[i], prefix[i+1]) 填 i)
             asc_vf_call<RepeatInterleaveFillSrcRowTab>(dim3(expandThreads), prefixAddr_, srcRowTabAddr_, coreIdx,
                                                        coreNum, expandThreads, repeatAxisSize, totalRepeatSum);
         }
