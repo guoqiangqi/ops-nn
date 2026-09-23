@@ -95,6 +95,12 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
 void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
 {
     bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
+    bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !isNoSupportNpuArch);
+    if (isSplitK) {
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
+        model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
+    }
+
     apiLevel_ = (!isNoSupportNpuArch) ? TBMMApiLevel::TBMM_TENSOR_LEVEL : TBMMApiLevel::TBMM_HIGH_LEVEL;
 }
 
@@ -141,6 +147,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TBMMTilingKey()
                              .SetApiLevel(apiLevel_)
+                             .SetModel(model_)
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
