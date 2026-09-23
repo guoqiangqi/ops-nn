@@ -14,12 +14,6 @@
 #
 # 注意: 该脚本作为 CMake POST_BUILD 步骤执行, 必须保证在 pyelftools 缺失或
 #       无匹配符号时不阻断构建 (exit 0)。
-#
-# 兼容周期与下线说明：本兼容逻辑（本脚本 + weaken_dynsym.py + pass 内运行时版本守卫）
-# 用于支持旧版本运行时（如 8.5.0）加载本库。兼容周期至 CANN 9.2.0（2027-06-30）止，
-# 届时最低支持运行时版本已覆盖全部新增接口（SetPassName/GetOptionValue 自 9.0.0、
-# Replace 三参重载自 9.2.0），此逻辑随旧版本运行时退服下线；可同步删除本脚本、
-# weaken_dynsym.py、symbol.cmake 中对应 POST_BUILD 步骤及 pass 内运行时版本守卫。
 SO_FILE="$1"
 PYTHON_BIN="${2:-python3}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -36,12 +30,13 @@ fi
 
 echo "=== Extracting symbols to weaken from $SO_FILE ==="
 
-# 提取所有未定义 (U) 且属于新版本接口的符号。本库以新版本头文件编译，会引用
-# 新版本才提供的接口符号（CustomPassContext 新增成员方法 GetOptionValue/SetPassName/
-# GetPassName、SubgraphRewriter 携带 CustomPassContext 的 Replace 重载、ES
-# CompliantNodeBuilder V2 等），旧版本运行时中不存在这些符号。将其从 GLOBAL 弱化
-# 为 WEAK 后，旧版本运行时 dlopen 不再失败（未解析符号返回 NULL），
-# 是否真正调用由 pass 内的运行时版本守卫决定。
+# 提取所有未定义 (U) 且匹配 9.0.0+ 新增接口类名的符号
+# 匹配规则按接口清单中的类名/方法名（稳定 C++ 标识符，不随编译器版本变化）:
+#   CustomPassContext.*(GetOptionValue|SetPassName|GetPassName)  — D4 (CustomPassContext 新增成员方法)
+#   InferShapeUtil / GraphFuseInspectorUtils                     — D2 (新增静态方法类)
+#   SubgraphRewriter.*CustomPassContext                          — D2 (SubgraphRewriter 新增重载)
+#   PatternFusionPassV2 / DecomposePassV2                        — D3 (V2 基类)
+#   CompliantNodeBuilder.*V2                                     — ES CompliantNodeBuilder V2 接口 (9.x 新增)
 MANGLED_LIST=$(nm -D "$SO_FILE" 2>/dev/null | grep " U " | grep -E \
     "CustomPassContext.*(GetOptionValue|SetPassName|GetPassName)|InferShapeUtil|GraphFuseInspectorUtils|SubgraphRewriter.*CustomPassContext|PatternFusionPassV2|DecomposePassV2|CompliantNodeBuilder.*V2" \
     | awk '{print $2}')

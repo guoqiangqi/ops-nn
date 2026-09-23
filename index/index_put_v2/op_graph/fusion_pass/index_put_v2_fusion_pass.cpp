@@ -26,6 +26,7 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "log/log.h"
 #include "register/register_custom_pass.h"
+#include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 #include "index_put_v2_utils.h"
 
@@ -36,16 +37,6 @@ using namespace fe;
 
 namespace {
 const std::string kPassName = "IndexPutV2FusionPass";
-
-// 运行时 GE 版本号；查询失败返回 0，按旧版本处理。
-constexpr int32_t kGeCompilerVersion900 = 90000000;
-int32_t GetGeCompilerVersionNum()
-{
-    int32_t version = 0;
-    char geCompilerName[] = "ge_compiler";
-    (void)aclsysGetVersionNum(geCompilerName, &version);
-    return version;
-}
 
 constexpr size_t kIdxX = 0;
 constexpr size_t kIdxValue = 1;
@@ -178,9 +169,11 @@ bool IndexPutV2FusionPass::CheckPlatform() const
 
 bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext) const
 {
-    // CustomPassContext::GetOptionValue 自 GE 9.0.0 引入，旧版本运行时（如 8.5.0）无此符号
-    // （弱化后为 NULL），调用前做运行时版本检查，低版本按确定性模式关闭处理。
-    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
+    // D4 兼容: GetOptionValue 出生 9.0.0，运行时版本守卫避免旧运行时调用 NULL 弱符号。
+    int32_t version = 0;
+    char geCompilerName[] = "ge_compiler";
+    aclsysGetVersionNum(geCompilerName, &version);
+    if (version < 90000000) {
         OP_LOGD(kPassName.c_str(), "GE runtime < 9.0.0, GetOptionValue unavailable, default: DISABLED");
         return false;
     }

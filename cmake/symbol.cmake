@@ -187,10 +187,9 @@ function(gen_opgraph_symbol)
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/opp/built-in/op_proto
   )
 
-  # POST_BUILD: 本库以新版本头文件编译，会引用旧版本运行时（如 8.5.0）不存在的
-  # 新接口符号，导致旧版本运行时 dlopen 失败、所有融合 pass 无法注册。
-  # 此处将这类未定义符号从 GLOBAL 弱化为 WEAK，使旧版本运行时加载成功，
-  # 具体调用由 pass 内的运行时版本守卫控制。
+  # POST_BUILD: 弱化 9.0.0+ 新增接口的强未定义符号 (GLOBAL -> WEAK),
+  # 使 .so 在旧运行时 (如 8.5.0) 上 dlopen 成功, pass 正常注册。
+  # 兼容方案参见 fusion_pass_compat_scheme_guide 的 D2/D3/D4 (方案 C/C+).
   add_custom_command(TARGET ${OPGRAPH_NAME} POST_BUILD
     COMMAND bash ${CMAKE_SOURCE_DIR}/cmake/weaken_compat_symbols.sh
             $<TARGET_FILE:${OPGRAPH_NAME}>

@@ -18,9 +18,6 @@
       WEAK 未定义符号找不到时 -> 解析为 NULL, dlopen 成功。
       objcopy --weaken-symbol 只修改 .symtab, 不修改 .dynsym, 对 .so 无效。
       本脚本直接修改 .dynsym 表中目标符号的 st_info 字节, 将 BIND 从 GLOBAL(1) 改为 WEAK(2)。
-
-兼容周期至 CANN 9.2.0（2027-06-30），到期后随旧版本运行时退服下线，
-与 weaken_compat_symbols.sh、symbol.cmake 的 POST_BUILD 步骤及 pass 内版本守卫一并移除。
 """
 
 import sys
