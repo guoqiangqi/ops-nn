@@ -21,14 +21,14 @@ constexpr int32_t MAX_PATTERN_RANK = 3;   // AR=2 轴 / ARA=3 轴
 
 // base/group 共用（isMulMode 由 TilingKey 承载，不入 struct）
 struct DuaQuantizeAddLayerNormTilingData {
-    // ─── pattern 描述（轴类型由位置奇偶隐含：i 偶→A，i 奇→R）───
+    // pattern 描述（轴类型由位置奇偶隐含：i 偶→A，i 奇→R）
     int32_t axisNum;                          // 合轴补轴后轴数：2（AR）或 3（ARA）
     int64_t axisShape[MAX_PATTERN_RANK];      // 各轴 size
     int64_t axisStride[MAX_PATTERN_RANK];     // 各轴 GM stride（element）
     int64_t aDim;                             // 行数 = ∏非 R 轴 size
     int64_t rDim;                             // R 轴 size（=W）
 
-    // ─── 多核切分（fused aLoop 大小核均衡）───
+    // 多核切分（fused aLoop 大小核均衡）
     int64_t aLoopCntTotal;                    // ∏(外层 A 整根) × aSplitChunkCnt
     int64_t aSplitChunkCnt;                   // CeilDiv(axisShape[aSplitIdx], aUbFactor)
     int64_t aBigCoreLoopCnt;                  // 大核块数（=aSmallCoreLoopCnt+1）
@@ -36,7 +36,7 @@ struct DuaQuantizeAddLayerNormTilingData {
     int32_t aBigCoreCnt;                      // 大核个数（aLoopCntTotal % coreNum）
     int32_t usedCoreNum;                      // 实际使用核数（kernel 早退判据）
 
-    // ─── UB 切分 ───
+    // UB 切分
     int32_t aSplitIdx;                        // A 切分轴下标
     int32_t rSplitIdx;                        // R 切分轴下标
     int64_t aUbFactor;                        // A 切分因子（valid 行数）
@@ -46,16 +46,16 @@ struct DuaQuantizeAddLayerNormTilingData {
     int64_t innerRProdAlign;                  // rSplitIdx 右侧 R 轴连乘（padded）
     int64_t rLoopCntTotal;                    // ∏(外层 R) × CeilDiv(axisShape[rSplitIdx], rUbFactor)
 
-    // ─── UB buffer 字节数（14 槽布局尺寸来源）───
+    // UB buffer 字节数（14 槽布局尺寸来源）
     int64_t preBufSize;                       // pre 侧单份：aUnit×rPadded×maxDtypeSize
     int64_t postBufSize;                      // post 池单份
     int64_t redBufSize;                       // ub_mu/ub_rstd 单份：CeilAlign(aUnit×4, blockSize)
     int64_t cacheBufUbSize;                   // 固定 16×1024（常量）
 
-    // ─── group 共用字段（base 恒 0 不读）───
+    // group 共用字段（base 恒 0 不读）
     int64_t rGroupCnt;                        // group Phase1 分组数 = Phase2 workspace R 维
 
-    // ─── 算子自定义字段 ───
+    // 算子自定义字段
     float invRTotal;                          // 1/rDim（mu/var epilogue；host 保证 rDim>0）
     float epsilon;                            // attr，加到方差上
     uint8_t hasZp1;                           // zero_points1 存在标志（1=搬入，0=缺省按 0）
