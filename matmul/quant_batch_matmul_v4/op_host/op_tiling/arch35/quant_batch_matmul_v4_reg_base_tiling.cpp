@@ -87,7 +87,12 @@ ge::graphStatus QuantBatchMatmulV4RegBase::GetWorkspaceSize()
 
 ge::graphStatus QuantBatchMatmulV4RegBase::PostTiling()
 {
-    uint32_t usedCoreNum = tilingData_.cubeNumBlocksM * tilingData_.cubeNumBlocksN;
+    // SWAT launch core count (MX pattern): the kernel strides the global tile list by
+    // GetBlockNum(), so launch every AIC when the tiles cover them and exactly one block
+    // per tile otherwise; blocks past tileNum retire before InitSync on both core types.
+    const uint64_t mTileCnt = ops::CeilDiv(tilingData_.mSize, static_cast<uint64_t>(tilingData_.matmulTiling.baseM));
+    const uint64_t nTileCnt = ops::CeilDiv(tilingData_.nSize, static_cast<uint64_t>(tilingData_.matmulTiling.baseN));
+    const uint32_t usedCoreNum = static_cast<uint32_t>(std::min(static_cast<uint64_t>(aicNum_), mTileCnt * nTileCnt));
     auto status = SerializeTilingData(&tilingData_, sizeof(tilingData_), usedCoreNum);
     if (status != ge::GRAPH_SUCCESS) {
         return status;
@@ -147,6 +152,14 @@ void QuantBatchMatmulV4RegBase::SetMatmulTiling()
     tilingData_.matmulTiling.mxTypePara = (scaleFactorB << B8_BITS) + scaleFactorA;
     tilingData_.AL1Pingpong = tilingRes.l1Param.A1BufferNum;
     tilingData_.BL1Pingpong = tilingRes.l1Param.B1BufferNum;
+    // SWAT scheduler tail params: degenerate for now (natural-remainder tails only); tail
+    // merge/split optimization is a follow-up.
+    tilingData_.mTailTile = 1;
+    tilingData_.nTailTile = 1;
+    tilingData_.mBaseTailSplitCnt = 1;
+    tilingData_.nBaseTailSplitCnt = 1;
+    tilingData_.mTailMain = 0;
+    tilingData_.nTailMain = 0;
     tilingData_.mAL1Size = tilingRes.l1Param.stepM * tilingRes.basicBlock.baseM;
     tilingData_.kAL1Size = std::min(tilingRes.l1Param.stepKa * tilingRes.basicBlock.baseK, tilingRes.singleK);
     tilingData_.nBL1Size = tilingRes.l1Param.stepN * tilingRes.basicBlock.baseN;
@@ -286,7 +299,10 @@ int64_t QuantBatchMatmulV4RegBase::DumpCVTilingDataToLog(const bool debugLevel) 
     ss << "kAlign: " << tilingData_.kAlign << " kSize: " << tilingData_.kSize << " nSize: " << tilingData_.nSize
        << " mSize: " << tilingData_.mSize << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_.cubeNumBlocksN)
        << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_.cubeNumBlocksM)
-       << " nBubSize: " << tilingData_.nBubSize << " kBubSize: " << tilingData_.kBubSize
+       << " mTailTile/nTailTile: " << tilingData_.mTailTile << "/" << tilingData_.nTailTile
+       << " mBaseTailSplitCnt/nBaseTailSplitCnt: " << tilingData_.mBaseTailSplitCnt << "/"
+       << tilingData_.nBaseTailSplitCnt << " mTailMain/nTailMain: " << tilingData_.mTailMain << "/"
+       << tilingData_.nTailMain << " nBubSize: " << tilingData_.nBubSize << " kBubSize: " << tilingData_.kBubSize
        << " mAL1Size: " << tilingData_.mAL1Size << " kAL1Size: " << tilingData_.kAL1Size
        << " nBL1Size: " << tilingData_.nBL1Size << " kBL1Size: " << tilingData_.kBL1Size
        << " AL1Pingpong: " << tilingData_.AL1Pingpong << " BL1Pingpong: " << tilingData_.BL1Pingpong;
