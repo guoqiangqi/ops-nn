@@ -6,7 +6,7 @@
  * All Rights Reserved.
  *
  * Authors (accounts):
- * - Cao Xiaojuan <@c15503545287>
+ * - Cao Xiaojuan
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
@@ -52,7 +52,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
     std::vector<DataType> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return );
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("mean result[%ld] is: %f\n", i, resultData[i]); // float
         // LOG_PRINT("mean result[%ld] is: %d\n", i, resultData[i]);       // int

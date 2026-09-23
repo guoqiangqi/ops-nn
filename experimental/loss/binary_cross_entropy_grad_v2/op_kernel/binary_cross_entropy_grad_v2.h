@@ -6,7 +6,7 @@
  * All Rights Reserved.
  *
  * Authors (accounts):
- * - Cao Xiaojuan <@c15503545287>
+ * - Cao Xiaojuan
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software: you can redistribute it and/or modify it.
