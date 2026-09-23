@@ -19,6 +19,7 @@
 
 namespace optiling {
 static constexpr int64_t KSIZE_THRESHOLD_BIG = 128;
+static constexpr int64_t KSIZE_THRESHOLD = 4096;
 static constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
@@ -120,10 +121,15 @@ bool MaxPool3DGradNCDHWTiling::IsCapable()
         return false;
     }
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-
     // 判断大小 kernel
     base->isBigKernel = (kv >= KSIZE_THRESHOLD_BIG) ? 1 : 0;
     base->GetSplitData().isBigKernel = base->isBigKernel;
+
+    bool ksizeCheck = true;
+    if (base->GetBaseData().dProBatchSize == 1 && base->GetBaseData().hProBatchSize == 1 &&
+        base->GetBaseData().wProBatchSize == 1) {
+        ksizeCheck = kv < KSIZE_THRESHOLD;
+    }
 
     // ub is not enough
     base->GetSplitData().highAxisInner = 1;
@@ -134,7 +140,7 @@ bool MaxPool3DGradNCDHWTiling::IsCapable()
 
     OP_LOGI("IsCapable", "kv=%ld, isBigKernel:%ld, totalBufferSize:%ld, availableUb:%ld", kv, base->isBigKernel,
             base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
-    return base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
+    return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
 uint64_t MaxPool3DGradNCDHWTiling::GetTilingKey() const
