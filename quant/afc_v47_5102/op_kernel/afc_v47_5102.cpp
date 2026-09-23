@@ -30,10 +30,10 @@ extern "C" __global__ __aicore__ void afc_v47_5102(GM_ADDR qwp, GM_ADDR xd8, GM_
     int ntile = tiling_data.ntile;
     int ngrp = tiling_data.ngrp;
     if constexpr (g_coreType == AscendC::MIX) {
-        // dav-510r2 is compiled as one coupled AiCore object.  Use the scalar
-        // packed-W2 path as the correctness baseline until the split-core
-        // vector/cube handoff has been validated on hardware.
-        afc_v47_5102_scalar(qwp, xd8, sT, loT, xs, out, nch, ntile, ngrp);
+        // Stage 1 optimization: restore only Vector W2 decode.  Dot products
+        // and affine correction remain on the verified scalar baseline, so the
+        // unvalidated Cube/Fixpipe workspace handoff stays out of this path.
+        afc_v47_5102_vector_decode(qwp, xd8, sT, loT, xs, out, nch, ntile, ngrp);
     } else {
         if ASCEND_IS_AIC {
             afc_v47_5102_cube(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);

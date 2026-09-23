@@ -14,8 +14,11 @@
 // Correctness-first path for dav-510r2's single coupled core.  It intentionally
 // avoids the split-core UB/L1/Fixpipe handoffs until their device layout has
 // been validated.  qwp and xd8 are consumed in the exact packed layouts created
-// by generate_case.py; all accumulation is scalar int32/fp32.
-__aicore__ inline void afc_v47_5102_scalar(
+// by generate_case.py; all accumulation is scalar int32/fp32.  The template
+// keeps the bit-exact scalar decoder as a rollback path while allowing the first
+// optimization stage to restore only the already isolated Vector decoder.
+template <bool useVectorDecode>
+__aicore__ inline void AfcV47_5102BaselineImpl(
     GM_ADDR qwp_, GM_ADDR xd8_, GM_ADDR sT_, GM_ADDR loT_, GM_ADDR xs_,
     GM_ADDR out_, int nch, int ntile, int ngrp)
 {
@@ -52,6 +55,11 @@ __aicore__ inline void afc_v47_5102_scalar(
     out.SetGlobalBuffer((__gm__ float*)out_);
 
     LocalTensor<uint8_t> packedUb = AllocateLocalTensor<TPosition::VECCALC, uint8_t>(kPackedHalfBytes);
+    LocalTensor<int8_t> decodedUb = AllocateLocalTensor<TPosition::VECCALC, int8_t>(kPackedHalfBytes * 4);
+    LocalTensor<half> decodeSrcHalf = AllocateLocalTensor<TPosition::VECCALC, half>(kPackedSegmentBytes);
+    LocalTensor<half> decodeQuotientHalf = AllocateLocalTensor<TPosition::VECCALC, half>(kPackedSegmentBytes);
+    LocalTensor<half> decodeNextHalf = AllocateLocalTensor<TPosition::VECCALC, half>(kPackedSegmentBytes);
+    LocalTensor<int8_t> decodeNextInt8 = AllocateLocalTensor<TPosition::VECCALC, int8_t>(kPackedSegmentBytes);
     LocalTensor<int8_t> activationUb = AllocateLocalTensor<TPosition::VECCALC, int8_t>(kBlockWidth);
     LocalTensor<half> scaleUb = AllocateLocalTensor<TPosition::VECCALC, half>(kRowsPerGroup * kOutputsPerTile);
     LocalTensor<half> lowUb = AllocateLocalTensor<TPosition::VECCALC, half>(kRowsPerGroup * kOutputsPerTile);
@@ -91,6 +99,11 @@ __aicore__ inline void afc_v47_5102_scalar(
                              qwp[packedBlock * kPackedChunkBytes + halfIndex * kPackedHalfBytes],
                              packedCopy);
                     PipeBarrier<PIPE_ALL>();
+                    if constexpr (useVectorDecode) {
+                        AFC5102Decode2Bit(packedUb, decodedUb, decodeSrcHalf, decodeQuotientHalf,
+                                         decodeNextHalf, decodeNextInt8, 32);
+                        PipeBarrier<PIPE_ALL>();
+                    }
 
                     for (int halfBlock = 0; halfBlock < kBlocksPerChunk / 2; ++halfBlock) {
                         const int block = halfIndex * (kBlocksPerChunk / 2) + halfBlock;
@@ -117,8 +130,13 @@ __aicore__ inline void afc_v47_5102_scalar(
                                 const int field = withinSegment / kPackedSegmentBytes;
                                 const int packedIndex =
                                     segment * kPackedSegmentBytes + withinSegment % kPackedSegmentBytes;
-                                const uint8_t packed = packedUb.GetValue(packedIndex);
-                                const int32_t level = (packed >> (field * 2)) & 0x03;
+                                int32_t level;
+                                if constexpr (useVectorDecode) {
+                                    level = static_cast<int32_t>(decodedUb.GetValue(expandedIndex));
+                                } else {
+                                    const uint8_t packed = packedUb.GetValue(packedIndex);
+                                    level = (packed >> (field * 2)) & 0x03;
+                                }
                                 dot += static_cast<int32_t>(activationUb.GetValue(inner)) * level;
                             }
                             const int sideOffset = row * kOutputsPerTile + col;
@@ -140,4 +158,18 @@ __aicore__ inline void afc_v47_5102_scalar(
         DataCopy(out[mtile * kOutputsPerTile], accUb, outputCopy);
         PipeBarrier<PIPE_ALL>();
     }
+}
+
+__aicore__ inline void afc_v47_5102_scalar(
+    GM_ADDR qwp, GM_ADDR xd8, GM_ADDR sT, GM_ADDR loT, GM_ADDR xs,
+    GM_ADDR out, int nch, int ntile, int ngrp)
+{
+    AfcV47_5102BaselineImpl<false>(qwp, xd8, sT, loT, xs, out, nch, ntile, ngrp);
+}
+
+__aicore__ inline void afc_v47_5102_vector_decode(
+    GM_ADDR qwp, GM_ADDR xd8, GM_ADDR sT, GM_ADDR loT, GM_ADDR xs,
+    GM_ADDR out, int nch, int ntile, int ngrp)
+{
+    AfcV47_5102BaselineImpl<true>(qwp, xd8, sT, loT, xs, out, nch, ntile, ngrp);
 }
