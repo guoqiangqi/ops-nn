@@ -32,8 +32,11 @@ static ge::graphStatus InferDataTypeBlockLstm(gert::InferDataTypeContext* contex
      * ran through with numerics matching the casted reference) -- the
      * tiling-side defensive check is unreachable on that path, so the
      * rejection lives here, before any cast insertion. */
-    const ge::DataType xdt = context->GetInputDataType(1);
-    for (size_t k = 2; k <= 8; ++k) {
+    constexpr size_t IDX_X = 1;         // the dtype every float operand must match
+    constexpr size_t LAST_FLOAT_IN = 8; // x, cs_prev, h_prev, w, wci, wcf, wco, b
+    constexpr size_t NUM_OUTPUTS = 7;   // i, cs, f, o, ci, co, h
+    const ge::DataType xdt = context->GetInputDataType(IDX_X);
+    for (size_t k = IDX_X + 1; k <= LAST_FLOAT_IN; ++k) {
         if (context->GetInputDataType(k) != xdt) {
             OP_LOGE(context->GetNodeName(),
                     "BlockLstm requires all float inputs to share x's dtype (input %zu differs).", k);
@@ -41,7 +44,7 @@ static ge::graphStatus InferDataTypeBlockLstm(gert::InferDataTypeContext* contex
         }
     }
 
-    for (size_t k = 0; k < 7; ++k) {
+    for (size_t k = 0; k < NUM_OUTPUTS; ++k) {
         context->SetOutputDataType(k, xdt);
     }
 

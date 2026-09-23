@@ -727,8 +727,12 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
-        const uint32_t workerId = cluster * 2 + AscendC::GetSubBlockIdx();
-        const uint32_t workers = tdp.blockDim * 2;
+        /* Scatter walks workers, not clusters: the MIX_AIC_1_2 launch puts TWO vector
+         * subcores behind every cluster, and ScatterPlanes stripes its rows across
+         * blockDim * that many workers. */
+        constexpr uint32_t AIV_PER_CLUSTER = 2; // KERNEL_TYPE_MIX_AIC_1_2
+        const uint32_t workerId = cluster * AIV_PER_CLUSTER + AscendC::GetSubBlockIdx();
+        const uint32_t workers = tdp.blockDim * AIV_PER_CLUSTER;
         ScatterPlanes(workerId, workers, hAllGM, cAllGM, storeGM, coAllGM, oI, oCs, oF, oO, oCi, oCo, oH, L, seqLen, H,
                       tdp.blockDim);
     }
