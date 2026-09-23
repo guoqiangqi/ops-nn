@@ -4,7 +4,7 @@
 
 该融合规则将Conv3d + AscendDequant融合为QuantConv3d。
 
-![Conv3D和AscendDequant融合为QuantConv3D](../figures/Conv3DDequantToQuantConv3DFusionPass_1.png)
+![Conv3D和AscendDequant融合为QuantConv3D](../../../docs/zh/figures/Conv3DDequantToQuantConv3DFusionPass_1.png)
 
 ## 使用约束
 
