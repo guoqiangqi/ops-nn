@@ -17,4 +17,3 @@ psutil
 protobuf
 setuptools>=59.0.0
 wheel
-pyelftools
