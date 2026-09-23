@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(bn_infer "ascend950pr_9599" "-DDTYPE_X=float -DDTYPE_SCALE=float -DDTYPE_MEAN=float" norm_common)
+    AddOpTestCase(bn_infer "ascend350_355e" "-DDTYPE_X=float -DDTYPE_SCALE=float -DDTYPE_MEAN=float" norm_common)
 endif()

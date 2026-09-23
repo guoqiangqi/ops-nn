@@ -9,8 +9,8 @@
 # -----------------------------------------------------------------------------------------------------------
 message(STATUS "=== Debug: start ops.norm.bn_infer.op_host.CMakeLists.txt ")
 
-set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
-set(SUPPORT_TILING_DIR "arch35" "arch35")
+set(SUPPORT_COMPUTE_UNIT "ascend350")
+set(SUPPORT_TILING_DIR "arch35")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
                     OPTYPE bn_infer ACLNNTYPE aclnn_exclude
