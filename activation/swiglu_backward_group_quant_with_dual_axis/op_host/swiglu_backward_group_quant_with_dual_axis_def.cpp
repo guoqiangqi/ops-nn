@@ -9,6 +9,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include <vector>
 
 namespace ops {
 
@@ -16,6 +17,7 @@ class SwigluBackwardGroupQuantWithDualAxis : public OpDef {
 public:
     explicit SwigluBackwardGroupQuantWithDualAxis(const char* name) : OpDef(name)
     {
+        const std::vector<ge::DataType> weightBinDtypes(12, ge::DT_FLOAT16);
         this->Input("grad_y")
             .ParamType(REQUIRED)
             .DataType({
@@ -122,6 +124,7 @@ public:
                 ge::DT_BF16,
                 ge::DT_FLOAT,
             })
+            .DataTypeForBinQuery(weightBinDtypes)
             .Format({
                 ge::FORMAT_ND,
                 ge::FORMAT_ND,
@@ -433,6 +436,7 @@ public:
                 ge::DT_BF16,
                 ge::DT_FLOAT,
             })
+            .DataTypeForBinQuery(weightBinDtypes)
             .Format({
                 ge::FORMAT_ND,
                 ge::FORMAT_ND,
