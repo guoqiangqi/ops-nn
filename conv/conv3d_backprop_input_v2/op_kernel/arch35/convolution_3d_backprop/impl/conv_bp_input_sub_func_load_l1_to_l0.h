@@ -154,7 +154,7 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
     uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
-    self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat;                           // 跳过多少个cout
+    self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat; // 跳过多少个cout
     self->ctx.load2dv2_.kStep = self->ctx.splitWkList_[self->ctx.splitIndex_]; // 当前kernel拆分场景只可以为1或者2
     self->ctx.load2dv2_.mStartPosition = ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
                                               self->ctx.tiling_->strideH * self->ctx.tiling_->wk +

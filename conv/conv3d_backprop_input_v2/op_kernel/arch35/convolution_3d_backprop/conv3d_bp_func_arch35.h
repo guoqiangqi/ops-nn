@@ -331,6 +331,9 @@ __aicore__ inline void InitParams(Intf* self)
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
+    self->ctx.a1HeadPreloaded_ = 0;
+    self->ctx.b1HeadPreloaded_ = 0;
+    self->ctx.xblkPreloadValid_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
@@ -1029,6 +1032,86 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
         }
     }
     return true;
+}
+
+// 跨块A1预取（K循环内调用）: 在最后一个L1 slot组边界(l0aKIdx==0且nextKIdx>=kIter_)的
+// preload点, 用预计算的下一基本块寻址参数发出A1头部GM->L1搬运(占用刚释放的对侧slot)。
+// MTE2与当前组的L1->L0 + Mmad重叠, 实现真正的三级软件流水; 下一块kIdx=0通过a1HeadPreloaded_
+// 跳过自身头部加载, 直接DeQue本预取。
+// 门控(缺一不可):
+// - 模板: NO_SPLIT + GM_TO_L1 + 非C04 + 非ENLARGE; 运行时: 非splitK/ksCoutFullLoad/fullLoad,
+//   al1Pbuffer>1, ORDER_N
+// - 单ComputeForKIter/基本块(mIter_==1 && nIter_==1 && singleShapeDin_==1 && dk==1):
+//   预取的slot会被FIFO地分配给下一次DeQue, 只有当前块内无后续ComputeForKIter时,
+//   下一次DeQue才属于下一基本块, 否则数据会被块内iterate错消费
+// - consume-once: 触发后清xblkPreloadValid_, 保证每块至多预取一次
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+        if (unlikely(self->ctx.xblkPreloadValid_ == 0 || self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ ||
+                     self->ctx.isB1FullLoadFlag_ || self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
+                     self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
+                     self->ctx.tiling_->dk != 1 || self->ctx.mIter_ != 1 || self->ctx.nIter_ != 1 ||
+                     self->ctx.singleShapeDin_ != 1)) {
+            return;
+        }
+        if ASCEND_IS_AIC_SCALAR {
+            // consume-once: 无论后续是否实际发出搬运, 本块内不再重复进入
+            self->ctx.xblkPreloadValid_ = 0;
+            // save 当前块的寻址与迭代字段
+            auto savedMStart = self->ctx.curMStartIdx_;
+            auto savedHoStart = self->ctx.curHoStartIdx_;
+            auto savedMIdx = self->ctx.curMIdx_;
+            auto savedNIdx = self->ctx.curNIdx_;
+            auto savedDin = self->ctx.curDinIdx_;
+            auto savedOutBp = self->ctx.outBackPropGlobal_;
+            auto savedWeightB = self->ctx.weightGlobal_;
+            auto savedMIter = self->ctx.mIter_;
+            auto savedTailM = self->ctx.tailM_;
+            auto savedSingleCin = self->ctx.singleShapeCin_;
+            // 切换到下一块(其首个iterate的状态)
+            self->ctx.curMStartIdx_ = self->ctx.xblkMStartIdx_;
+            self->ctx.curHoStartIdx_ = self->ctx.xblkHoStartIdx_;
+            self->ctx.curMIdx_ = 0;
+            self->ctx.curNIdx_ = 0;
+            self->ctx.curDinIdx_ = self->ctx.xblkDinIdx_;
+            self->ctx.outBackPropGlobal_ = self->ctx.xblkOutBp_;
+            self->ctx.weightGlobal_ = self->ctx.xblkWeightB_;
+            self->ctx.mIter_ = self->ctx.xblkMIter_;
+            self->ctx.tailM_ = self->ctx.xblkTailM_;
+            self->ctx.singleShapeCin_ = self->ctx.xblkSingleCin_;
+            // 完整重算下一块首iterate的派生字段(baseUseM_/needComputeFlag_/curHoSize_等)
+            UpdateL1ComputeInfo<Intf>(self);
+            if (likely(self->ctx.needComputeFlag_)) {
+                int64_t nextDoutIdx = 0;
+                if (likely(CalcCurDoutIdx<Intf>(self, 0, nextDoutIdx))) {
+                    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, false>(self, 0, nextDoutIdx, true);
+                    self->ctx.a1HeadPreloaded_ = 1;
+                    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                        // B侧同样预取: B ping slot与A ping同时释放(窗口stepKb-1消费完成),
+                        // DHWCN权重碎片化访问的B头部搬运较慢, 是块间隙的主要构成, 必须一并提前
+                        Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, false>(self, 0, 0, true);
+                        self->ctx.b1HeadPreloaded_ = 1;
+                    }
+                }
+            }
+            // restore 当前块, 并用UpdateL1ComputeInfo完整重算派生字段(含needComputeFlag_)
+            self->ctx.curMStartIdx_ = savedMStart;
+            self->ctx.curHoStartIdx_ = savedHoStart;
+            self->ctx.curMIdx_ = savedMIdx;
+            self->ctx.curNIdx_ = savedNIdx;
+            self->ctx.curDinIdx_ = savedDin;
+            self->ctx.outBackPropGlobal_ = savedOutBp;
+            self->ctx.weightGlobal_ = savedWeightB;
+            self->ctx.mIter_ = savedMIter;
+            self->ctx.tailM_ = savedTailM;
+            self->ctx.singleShapeCin_ = savedSingleCin;
+            UpdateL1ComputeInfo<Intf>(self);
+        }
+    }
 }
 
 template <class Intf, bool sync>
