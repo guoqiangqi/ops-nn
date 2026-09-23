@@ -78,8 +78,8 @@ void TestBlockLstmTiling(int64_t T, int64_t B, int64_t I, int64_t H, ge::DataTyp
                       .SetOpType("BlockLstm")
                       .NodeIoNum(9, 7)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&seqLenMaxShape, &xShape, &csPrevShape, &hPrevShape, &wShape,
-                                    &peepholeShape, &peepholeShape, &peepholeShape, &bShape})
+                      .InputShapes({&seqLenMaxShape, &xShape, &csPrevShape, &hPrevShape, &wShape, &peepholeShape,
+                                    &peepholeShape, &peepholeShape, &bShape})
                       .OutputShapes({&outShape, &outShape, &outShape, &outShape, &outShape, &outShape, &outShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))

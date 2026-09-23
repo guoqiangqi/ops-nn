@@ -37,8 +37,8 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
     /* Scalar inputs are not part of the contract (x is [T,B,I] rank 3) -- reject
      * them rather than treat rank 0 as an unknown rank. */
     if (xr == 0U || cr == 0U) {
-        OP_LOGE(context->GetNodeName(),
-                "[BlockLstm] scalar input is not supported: x rank(%zu), cs_prev rank(%zu).", xr, cr);
+        OP_LOGE(context->GetNodeName(), "[BlockLstm] scalar input is not supported: x rank(%zu), cs_prev rank(%zu).",
+                xr, cr);
         return GRAPH_FAILED;
     }
 
@@ -63,8 +63,7 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
 
     if (xr != 3U || cr != 2U) {
         OP_LOGE(context->GetNodeName(),
-                "[BlockLstm] x must be 3-D [T,B,I] and cs_prev 2-D [B,H], got x rank(%zu), cs_prev rank(%zu).",
-                xr, cr);
+                "[BlockLstm] x must be 3-D [T,B,I] and cs_prev 2-D [B,H], got x rank(%zu), cs_prev rank(%zu).", xr, cr);
         return GRAPH_FAILED;
     }
     /* Zero extents are propagated here as zero-element output shapes, but they are
@@ -91,4 +90,4 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
 
 IMPL_OP_INFERSHAPE(BlockLstm).InferShape(InferShape4BlockLstm);
 
-}   // namespace ge
+} // namespace ge

@@ -221,8 +221,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
     }
     for (size_t index = 0; index < shape.size(); ++index) {
         if (actual.GetDim(index) != shape[index]) {
-            std::cout << name << " dim[" << index << "] mismatch: " << actual.GetDim(index) << " vs "
-                      << shape[index] << std::endl;
+            std::cout << name << " dim[" << index << "] mismatch: " << actual.GetDim(index) << " vs " << shape[index]
+                      << std::endl;
             return false;
         }
     }
@@ -239,8 +239,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
         const float error = std::fabs(values[index] - static_cast<float>(golden[index]));
         const float tolerance = kAtol + kRtol * static_cast<float>(std::fabs(golden[index]));
         if (!std::isfinite(values[index]) || error > tolerance) {
-            std::cout << name << " value mismatch at " << index << ": " << values[index] << " vs "
-                      << golden[index] << " (tol " << tolerance << ")" << std::endl;
+            std::cout << name << " value mismatch at " << index << ": " << values[index] << " vs " << golden[index]
+                      << " (tol " << tolerance << ")" << std::endl;
             return false;
         }
     }
@@ -258,8 +258,7 @@ ShapeList DeclaredShapes(const std::string& scenario)
     return {{1}, {-1, -1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1}, {-1}, {-1}, {-1}};
 }
 
-int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scenario,
-                const std::vector<CaseData>& cases)
+int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scenario, const std::vector<CaseData>& cases)
 {
     const ShapeList declared = DeclaredShapes(scenario);
     std::cout << "Scenario " << scenario << ", declared shape " << ShapeListToJson(declared) << std::endl;
@@ -319,8 +318,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
     std::map<ge::AscendString, ge::AscendString> options;
     ge::Status status = session.AddGraph(graphId, graph, options);
     if (status != kSuccess) {
-        std::cout << "AddGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString()
-                  << std::endl;
+        std::cout << "AddGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString() << std::endl;
         return kFailed;
     }
 
@@ -347,8 +345,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
         std::vector<ge::Tensor> outputs;
         status = session.RunGraph(graphId, feeds, outputs);
         if (status != kSuccess) {
-            std::cout << "RunGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString()
-                      << std::endl;
+            std::cout << "RunGraph failed for " << scenario << ": " << ge::GEGetErrorMsgV2().GetString() << std::endl;
             continue;
         }
         if (outputs.size() != 7U) {
@@ -368,8 +365,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
         std::cout << "Shape, dtype and values PASSED for " << ShapeListToJson(data.shapes) << std::endl;
     }
 
-    std::cout << "Scenario " << scenario << " summary: " << passed << "/" << cases.size() << " passed"
-              << std::endl;
+    std::cout << "Scenario " << scenario << " summary: " << passed << "/" << cases.size() << " passed" << std::endl;
     return passed == cases.size() ? kSuccess : kFailed;
 }
 
@@ -377,8 +373,7 @@ int RunScenario(ge::Session& session, uint32_t graphId, const std::string& scena
 
 int main()
 {
-    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"},
-                                                                  {"ge.graphRunMode", "1"}};
+    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     ge::Status status = ge::GEInitialize(globalOptions);
     if (status != kSuccess) {
         std::cout << "GEInitialize failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
@@ -393,10 +388,8 @@ int main()
         return kFailed;
     }
 
-    const std::vector<CaseData> dimCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64),
-                                            MakeCase(3, 4, 24, 48)};
-    const std::vector<CaseData> rankCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64),
-                                             MakeCase(3, 4, 24, 48)};
+    const std::vector<CaseData> dimCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64), MakeCase(3, 4, 24, 48)};
+    const std::vector<CaseData> rankCases = {MakeCase(2, 4, 16, 32), MakeCase(4, 8, 8, 64), MakeCase(3, 4, 24, 48)};
 
     const int dimResult = RunScenario(*session, 0U, "unknown_dim_minus_1", dimCases);
     const int rankResult = RunScenario(*session, 1U, "unknown_rank_minus_2", rankCases);

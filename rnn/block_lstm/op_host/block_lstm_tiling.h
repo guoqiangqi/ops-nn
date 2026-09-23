@@ -27,7 +27,6 @@
  * AscendC dependency. Anything that needs one belongs in cube_helper.h instead.
  */
 
-
 #ifndef CH_NAMESPACE_DEFINED
 #define CH_NAMESPACE_DEFINED
 namespace ch {
@@ -45,11 +44,11 @@ namespace ch {
 #define CH_BOTH inline
 #endif
 
-constexpr uint32_t CUBE_BLOCK = 16;     // the M-side fractal edge -- NOT type dependent
-constexpr uint32_t C0_BYTES = 32;       // BYTES. AscendC also has a `C0_SIZE = 16` in
-                                        // matmul_tiling_base.h which is in ELEMENTS and assumes
-                                        // a 2-byte type. Always annotate the unit.
-constexpr uint32_t BT_ALIGN = 64;       // bias-table burst granularity
+constexpr uint32_t CUBE_BLOCK = 16; // the M-side fractal edge -- NOT type dependent
+constexpr uint32_t C0_BYTES = 32;   // BYTES. AscendC also has a `C0_SIZE = 16` in
+                                    // matmul_tiling_base.h which is in ELEMENTS and assumes
+                                    // a 2-byte type. Always annotate the unit.
+constexpr uint32_t BT_ALIGN = 64;   // bias-table burst granularity
 
 /* On-chip capacities for dav_3510, from the toolkit's own header rather than from memory:
  * $ASCEND_HOME_PATH/<arch>/include/pto/common/buffer_limits.hpp, PTO_NPU_ARCH_A5 branch.
@@ -59,14 +58,17 @@ constexpr uint32_t CAP_L0A = 64 * 1024;
 constexpr uint32_t CAP_L0B = 64 * 1024;
 constexpr uint32_t CAP_L0C = 256 * 1024;
 constexpr uint32_t CAP_BT = 4 * 1024;
-constexpr uint32_t CAP_UB = 248 * 1024;   // per AIV, and there are two of them
+constexpr uint32_t CAP_UB = 248 * 1024; // per AIV, and there are two of them
 
 CH_BOTH uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 
 /* C0 in ELEMENTS for T. This is the one place the fractal's type dependence lives. */
 template <typename T>
-CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
+CH_BOTH constexpr uint32_t C0()
+{
+    return C0_BYTES / sizeof(T);
+}
 
 /* ---------------------------------------------------------------------------------------------
  * Bump -- runtime layout of one on-chip buffer.
@@ -98,8 +100,8 @@ struct Bump {
     }
 };
 
-}   // namespace ch
-#endif  // CH_NAMESPACE_DEFINED
+} // namespace ch
+#endif // CH_NAMESPACE_DEFINED
 
 /* fwd_layout.h -- the persistent FORWARD kernel's on-chip layout, and the row split that feeds it.
  *
@@ -111,7 +113,6 @@ struct Bump {
  * capacity formula drifting apart is a silent on-chip overflow, the one failure mode that produces
  * no error message anywhere.
  */
-
 
 #ifndef SPLITM
 #define SPLITM 1
@@ -146,21 +147,21 @@ CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
  * address without exchanging any.
  * ------------------------------------------------------------------------------------------- */
 struct Layout {
-    uint32_t b, hid, steps;    // b = REAL batch: GM row stride and the clamp bound for reads
-    uint32_t mAll;             // PADDED batch (blockDim*mBlk) -- WS plane row stride. Distinct
-                               // from both `b` and `m` on purpose.
-    uint32_t m, k, n;          // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
-    uint32_t kTot;             // A-tile K extent: 2*hid for fp16 (split-A dual capture), hid else
-    uint32_t rowsMax, plane;   // per-AIV allocation
+    uint32_t b, hid, steps;  // b = REAL batch: GM row stride and the clamp bound for reads
+    uint32_t mAll;           // PADDED batch (blockDim*mBlk) -- WS plane row stride. Distinct
+                             // from both `b` and `m` on purpose.
+    uint32_t m, k, n;        // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
+    uint32_t kTot;           // A-tile K extent: 2*hid for fp16 (split-A dual capture), hid else
+    uint32_t rowsMax, plane; // per-AIV allocation
     uint32_t aElems, bElems, cElems;
     uint32_t bOff[GATES], cOff[GATES], l1Bytes;
     uint32_t cub[GATES];
     uint32_t gi, gf, gg, go, cc, hh, co, t1, t2, t3, t4, msk, ubBytes;
-    uint32_t tBuf;           // dtype-T staging plane: GM<->fp32 chain boundary.
-                             // A SEPARATE slot: Cast cannot cross element sizes
-                             // in place on the same bytes (fp16 writes clobber
-                             // fp32 data still being read).
-    uint32_t wci, wcf, wco;  // peephole weights [H], loaded once (fp32 chain planes)
+    uint32_t tBuf;          // dtype-T staging plane: GM<->fp32 chain boundary.
+                            // A SEPARATE slot: Cast cannot cross element sizes
+                            // in place on the same bytes (fp16 writes clobber
+                            // fp32 data still being read).
+    uint32_t wci, wcf, wco; // peephole weights [H], loaded once (fp32 chain planes)
 
     /* `mBlk` is the rows ONE CLUSTER owns; every on-chip extent below is built from it, not from
      * the batch.
@@ -176,25 +177,31 @@ struct Layout {
      * fp32 and the drain lands un-quantized (ch::DrainToF32), so dualDstCtl's M-split applies to
      * both dtypes and rowsMax is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane:
      * the Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
-    CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk,
-                   uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0)
-        : b(bIn), hid(hIn), steps(tIn), mAll(mAllIn ? mAllIn : bIn), m(mBlk), k(hIn), n(hIn),
+    CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk, uint32_t dtypeSize = sizeof(float),
+                   uint32_t mAllIn = 0)
+        : b(bIn),
+          hid(hIn),
+          steps(tIn),
+          mAll(mAllIn ? mAllIn : bIn),
+          m(mBlk),
+          k(hIn),
+          n(hIn),
           kTot((dtypeSize == 2) ? 2 * hIn : hIn),
           rowsMax(SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk),
           plane((SPLIT ? ch::CeilDiv(mBlk, 2) : mBlk) * hIn)
     {
-        const uint32_t c0f = ch::C0_BYTES / dtypeSize;   // fractal width IN ELEMENTS
-        const uint32_t esz = dtypeSize;                  // operand dtype: L1 / tBuf only
+        const uint32_t c0f = ch::C0_BYTES / dtypeSize; // fractal width IN ELEMENTS
+        const uint32_t esz = dtypeSize;                // operand dtype: L1 / tBuf only
         /* fp16 SPLIT-A: the A tile carries h as TWO fp16 captures (hi + lo residual) so the
          * feedback matmul keeps fp32-grade precision; kTot is 2*hid for that reason. */
-        aElems = ch::CeilDiv(kTot, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;  // [m, kTot]
-        bElems = ch::CeilDiv(n, c0f) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * c0f;   // [H, H] per gate
+        aElems = ch::CeilDiv(kTot, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f; // [m, kTot]
+        bElems = ch::CeilDiv(n, c0f) * ch::CeilAlign(hid, ch::CUBE_BLOCK) * c0f;  // [H, H] per gate
         cElems = ch::CeilAlign(m, ch::CUBE_BLOCK) * ch::CeilAlign(n, ch::CUBE_BLOCK);
 
         ch::Bump l1;
-        l1.Take(aElems * esz);                       // the shared A tile, h_{t-1}, at offset 0
+        l1.Take(aElems * esz); // the shared A tile, h_{t-1}, at offset 0
         for (uint32_t g = 0; g < GATES; ++g) {
-            bOff[g] = l1.Take(bElems * esz);         // W_hh^T, gate by gate, resident
+            bOff[g] = l1.Take(bElems * esz); // W_hh^T, gate by gate, resident
         }
         l1Bytes = l1.cur;
 
@@ -203,19 +210,19 @@ struct Layout {
          * SAME shape as the call the backward already verifies. */
         ch::Bump l0c;
         for (uint32_t g = 0; g < GATES; ++g) {
-            cOff[g] = l0c.TakeT<float>(cElems);          // L0C accumulator is always float
+            cOff[g] = l0c.TakeT<float>(cElems); // L0C accumulator is always float
         }
 
         ch::Bump ub;
         for (uint32_t g = 0; g < GATES; ++g) {
-            cub[g] = ub.Take(plane * 4);             // drain destinations, one per gate (fp32)
+            cub[g] = ub.Take(plane * 4); // drain destinations, one per gate (fp32)
         }
         gi = ub.Take(plane * 4);
         gf = ub.Take(plane * 4);
         gg = ub.Take(plane * 4);
         go = ub.Take(plane * 4);
-        cc = ub.Take(plane * 4);                     // carried across the whole sweep
-        hh = ub.Take(plane * 4);                     // ditto -- neither ever leaves UB
+        cc = ub.Take(plane * 4); // carried across the whole sweep
+        hh = ub.Take(plane * 4); // ditto -- neither ever leaves UB
         /* tanh(c_t). A REAL plane rather than an alias of the dead `t4`: the bump allocator exists
          * to make silent aliasing unrepresentable, and 1 plane of 15 is not worth giving that up. */
         co = ub.Take(plane * 4);
@@ -226,8 +233,8 @@ struct Layout {
         msk = ub.TakeT<uint8_t>(plane);
         /* +16 elements: the odd-shape chunk reader stages an up-to-32B-extended chunk here
          * (rowElems + 16 in the worst fp16 case), which exceeds a bare plane at small mBlk. */
-        tBuf = ub.Take(plane * esz + 16 * esz);   // T-sized staging: GM<->fp32 chain boundary
-        wci = ub.Take(hid * 4);        // fp32 chain planes
+        tBuf = ub.Take(plane * esz + 16 * esz); // T-sized staging: GM<->fp32 chain boundary
+        wci = ub.Take(hid * 4);                 // fp32 chain planes
         wcf = ub.Take(hid * 4);
         wco = ub.Take(hid * 4);
         ubBytes = ub.cur;
@@ -249,13 +256,13 @@ struct Layout {
  *     W_hh residency in the resident loop is exactly what caps H at 4*H^2*esz <= L1. */
 struct SlabLayout {
     uint32_t m, mAll, b, hid, steps, hSlab, kTile;
-                                  // mAll = PADDED batch (WS plane stride); b = REAL batch, the
-                                  // clamp bound for GM reads and the true h_prev/cs_prev extent.
-    uint32_t rowsMax;             // per-AIV rows (SPLIT halves the cluster's m)
-    uint32_t nSlabs;              // CeilDiv(hid, hSlab)
-    uint32_t slab;                // one slab plane in fp32 elements (rowsMax * hSlab)
-    uint32_t kTot;                // A-tile K extent: 2*hid for fp16 (split-A dual capture)
-    uint32_t aElems;              // L1: A BLOCK [m, kTile] at offset 0 (K-streamed like B)
+    // mAll = PADDED batch (WS plane stride); b = REAL batch, the
+    // clamp bound for GM reads and the true h_prev/cs_prev extent.
+    uint32_t rowsMax;              // per-AIV rows (SPLIT halves the cluster's m)
+    uint32_t nSlabs;               // CeilDiv(hid, hSlab)
+    uint32_t slab;                 // one slab plane in fp32 elements (rowsMax * hSlab)
+    uint32_t kTot;                 // A-tile K extent: 2*hid for fp16 (split-A dual capture)
+    uint32_t aElems;               // L1: A BLOCK [m, kTile] at offset 0 (K-streamed like B)
     uint32_t bOffG[GATES], bElems; // L1: FOUR B staging slots [kTile, hSlab], one per gate,
                                    // loaded as a batch at each (ns, kb) round head -- the
                                    // the resident CubeLoop shape (per-gate tiles, no in-loop reload)
@@ -275,8 +282,13 @@ struct SlabLayout {
 
     CH_BOTH SlabLayout(uint32_t mIn, uint32_t hIn, uint32_t tIn, uint32_t hsIn, uint32_t ktIn,
                        uint32_t dtypeSize = sizeof(float), uint32_t mAllIn = 0, uint32_t bIn = 0)
-        : m(mIn), mAll(mAllIn ? mAllIn : mIn), b(bIn ? bIn : (mAllIn ? mAllIn : mIn)),
-          hid(hIn), steps(tIn), hSlab(hsIn), kTile(ktIn),
+        : m(mIn),
+          mAll(mAllIn ? mAllIn : mIn),
+          b(bIn ? bIn : (mAllIn ? mAllIn : mIn)),
+          hid(hIn),
+          steps(tIn),
+          hSlab(hsIn),
+          kTile(ktIn),
           rowsMax(SPLIT ? ch::CeilDiv(mIn, 2) : mIn),
           nSlabs(ch::CeilDiv(hIn, hsIn)),
           slab((SPLIT ? ch::CeilDiv(mIn, 2) : mIn) * hsIn),
@@ -289,9 +301,9 @@ struct SlabLayout {
         aElems = ch::CeilDiv(kTile, c0f) * ch::CeilAlign(m, ch::CUBE_BLOCK) * c0f;
         bElems = ch::CeilDiv(hSlab, c0f) * ch::CeilAlign(kTile, ch::CUBE_BLOCK) * c0f;
         ch::Bump l1;
-        l1.Take(aElems * dtypeSize);                    // A tile, h_{t-1}, full-K
+        l1.Take(aElems * dtypeSize); // A tile, h_{t-1}, full-K
         for (uint32_t g = 0; g < GATES; ++g) {
-            bOffG[g] = l1.Take(bElems * dtypeSize);     // W_hh^T, gate by gate, per (ns, kb)
+            bOffG[g] = l1.Take(bElems * dtypeSize); // W_hh^T, gate by gate, per (ns, kb)
         }
         l1Bytes = l1.cur;
 
@@ -300,11 +312,11 @@ struct SlabLayout {
         gf = ub.Take(slab * 4);
         gg = ub.Take(slab * 4);
         go = ub.Take(slab * 4);
-        cc = ub.Take(slab * 4);                          // ONE slab plane (WS carry)
-        hh = ub.Take(slab * 4);                          // ONE slab staging
+        cc = ub.Take(slab * 4); // ONE slab plane (WS carry)
+        hh = ub.Take(slab * 4); // ONE slab staging
         co = ub.Take(slab * 4);
         for (uint32_t g = 0; g < GATES; ++g) {
-            cub[g] = ub.Take(slab * 4);                 // one drain plane per gate
+            cub[g] = ub.Take(slab * 4); // one drain plane per gate
         }
         t1 = ub.Take(slab * 4);
         t2 = ub.Take(slab * 4);
@@ -319,7 +331,7 @@ struct SlabLayout {
     }
 };
 
-}   // namespace fwd
+} // namespace fwd
 
 /*!
  * \file block_lstm_tiling.h
@@ -327,13 +339,13 @@ struct SlabLayout {
  */
 
 struct BlockLstmTilingData {
-    uint32_t batch;        // B
-    uint32_t inputSize;    // I (REAL, as the API contract states)
-    uint32_t hiddenSize;   // H (REAL)
-    uint32_t padI;         // I rounded up to C0F -- the extent every on-chip NZ tile uses
-    uint32_t padH;         // H rounded up to C0F -- ditto
-    uint32_t timeStep;     // T
-    uint32_t seqLenMax;    // <= T
+    uint32_t batch;      // B
+    uint32_t inputSize;  // I (REAL, as the API contract states)
+    uint32_t hiddenSize; // H (REAL)
+    uint32_t padI;       // I rounded up to C0F -- the extent every on-chip NZ tile uses
+    uint32_t padH;       // H rounded up to C0F -- ditto
+    uint32_t timeStep;   // T
+    uint32_t seqLenMax;  // <= T
 
     uint32_t rowsPerBlock; // batch rows owned by one cluster (mBlk)
     uint32_t blockDim;     // ceil(B / rowsPerBlock)
@@ -342,10 +354,10 @@ struct BlockLstmTilingData {
     uint32_t kChunk;
 
     // V1+V2 unified attributes
-    float forgetBias;      // V1 default 1.0, V2 default 0.0
-    float cellClip;        // V1 default 3.0, V2 default 0.0 (0 = no clip)
-    uint32_t usePeephole;  // 0 or 1
-    uint32_t gateOrder;    // 0=IFCO (V2), 1=ICFO (V1)
+    float forgetBias;     // V1 default 1.0, V2 default 0.0
+    float cellClip;       // V1 default 3.0, V2 default 0.0 (0 = no clip)
+    uint32_t usePeephole; // 0 or 1
+    uint32_t gateOrder;   // 0=IFCO (V2), 1=ICFO (V1)
 
     // Workspace offsets in BYTES from the start of the user area.
     // igates/store strides are in units of padH (4*padH per row), NOT 4*H: the
@@ -359,15 +371,15 @@ struct BlockLstmTilingData {
     // H-strided planes pass 2^32 bytes) refuse with a workspace error. Both sides
     // of the launch compile from this header, so the widening is ABI-consistent;
     // every consumer adds the field to a byte pointer (no u32 truncation). */
-    uint64_t offPadX;      // [T, B, padI]      x restaged with zero-filled pad columns
-    uint64_t offPadW;      // [padI+padH, 4*padH] w restaged, rows AND columns padded
-    uint64_t offPadB;      // [4*padH]          b restaged, each gate row padded
-    uint64_t offIgates;    // [T, B, 4*padH]    fp32 for both dtypes
-    uint64_t offHAll;      // [T+1, B, padH]   slot 0 = h_prev
-    uint64_t offCAll;      // [T+1, B, padH]   slot 0 = cs_prev
-    uint64_t offStore;     // [T, B, 4*padH]   i, f, ci(g), o post-activation
-    uint64_t offCo;        // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
-                           //                   scatter source; T+1 matches hAll/cAll)
+    uint64_t offPadX;   // [T, B, padI]      x restaged with zero-filled pad columns
+    uint64_t offPadW;   // [padI+padH, 4*padH] w restaged, rows AND columns padded
+    uint64_t offPadB;   // [4*padH]          b restaged, each gate row padded
+    uint64_t offIgates; // [T, B, 4*padH]    fp32 for both dtypes
+    uint64_t offHAll;   // [T+1, B, padH]   slot 0 = h_prev
+    uint64_t offCAll;   // [T+1, B, padH]   slot 0 = cs_prev
+    uint64_t offStore;  // [T, B, 4*padH]   i, f, ci(g), o post-activation
+    uint64_t offCo;     // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
+                        //                   scatter source; T+1 matches hAll/cAll)
 
     // ---- wave tiling: decouples B/I/H from whole-operand on-chip residency ----
     // The resident pickers demand the A tile whole-K resident in L1, all four gate B-tiles
@@ -376,17 +388,17 @@ struct BlockLstmTilingData {
     // the kernel loops that consume them are proj::CubeProjectWaves/VectorProjectWaves
     // and fwd::CubeLoopSlab/VectorLoopSlab (impl.h). A field set of 0/identity means
     // "resident fast path" and the entry dispatches to the original loops.
-    uint32_t tiledA;       // 1 = Phase A runs the wave path (M waves x K stream x N slabs)
-    uint32_t mWaveA;       // Phase A: batch rows per wave (one timestep per wave)
-    uint32_t kTileA;       // Phase A: K block width  (c0-mult; tail block exact-k, free)
-    uint32_t nTileA;       // Phase A: N slab width   (c0-mult; tail slab exact-n)
-    uint32_t xDirect;      // 1 = padI == I: waves read x from GM directly (no padX restage)
-    uint32_t wDirect;      // 1 = padI == I && padH == H: padW skipped, w read directly
-    uint32_t bDirect;      // 1 = padH == H: padB skipped, b read directly
-    uint32_t tiledB;       // 1 = Phase B runs chunked (and slabbed, when hSlabB < padH)
-    uint32_t rowChunkB;    // Phase B: batch rows per chunk (chunks tile the cluster stripe)
-    uint32_t hSlabB;       // Phase B: hidden slab width (< padH -> slabbed recurrence)
-    uint32_t kTileB;       // Phase B: K block for the W_hh B-tiles (< padH -> streamed)
+    uint32_t tiledA;    // 1 = Phase A runs the wave path (M waves x K stream x N slabs)
+    uint32_t mWaveA;    // Phase A: batch rows per wave (one timestep per wave)
+    uint32_t kTileA;    // Phase A: K block width  (c0-mult; tail block exact-k, free)
+    uint32_t nTileA;    // Phase A: N slab width   (c0-mult; tail slab exact-n)
+    uint32_t xDirect;   // 1 = padI == I: waves read x from GM directly (no padX restage)
+    uint32_t wDirect;   // 1 = padI == I && padH == H: padW skipped, w read directly
+    uint32_t bDirect;   // 1 = padH == H: padB skipped, b read directly
+    uint32_t tiledB;    // 1 = Phase B runs chunked (and slabbed, when hSlabB < padH)
+    uint32_t rowChunkB; // Phase B: batch rows per chunk (chunks tile the cluster stripe)
+    uint32_t hSlabB;    // Phase B: hidden slab width (< padH -> slabbed recurrence)
+    uint32_t kTileB;    // Phase B: K block for the W_hh B-tiles (< padH -> streamed)
 };
 
-#endif  // BLOCK_LSTM_TILING_H
+#endif // BLOCK_LSTM_TILING_H

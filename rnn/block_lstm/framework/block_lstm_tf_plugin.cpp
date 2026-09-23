@@ -50,9 +50,9 @@ namespace ge {
 /* libgraph_base facade, resolved at runtime via the libregister dependency chain */
 class GEContext {
 public:
-    graphStatus GetOption(const std::string &key, std::string &value);
+    graphStatus GetOption(const std::string& key, std::string& value);
 };
-GEContext &GetContext();
+GEContext& GetContext();
 } // namespace ge
 
 namespace domi {
@@ -61,7 +61,7 @@ namespace domi {
  * Target SoC (parse time): the ge.socVersion GE option carries the atc
  * --soc_version target and is populated before the framework parse.
  * ------------------------------------------------------------------------- */
-static bool IsAscend950Target(std::string &soc)
+static bool IsAscend950Target(std::string& soc)
 {
     soc.clear();
     return ge::GetContext().GetOption(std::string("ge.socVersion"), soc) == ge::GRAPH_SUCCESS &&
@@ -93,7 +93,7 @@ static void ForceNdDescs(ge::Operator& dst)
  * plus the "original_type" tag, which routes the node through
  * ParseOpToGraphBlockLstm for the legacy DynamicRNN construction.
  * ------------------------------------------------------------------------- */
-static Status ParseParamsBlockLstmV1(const ge::Operator &src, ge::Operator &dst)
+static Status ParseParamsBlockLstmV1(const ge::Operator& src, ge::Operator& dst)
 {
     if (AutoMappingByOpFn(src, dst) != SUCCESS) {
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
@@ -116,7 +116,7 @@ static Status ParseParamsBlockLstmV1(const ge::Operator &src, ge::Operator &dst)
  * dropped, exactly as the built-in does), same Cast of seq_len_max to int32,
  * same 4 attrs (all other DynamicRNN attrs keep their defaults), same output
  * index mapping. */
-static Status ParseOpToGraphBlockLstm(const ge::Operator &op, ge::Graph &graph)
+static Status ParseOpToGraphBlockLstm(const ge::Operator& op, ge::Graph& graph)
 {
     const std::string name = GetOpName(op).empty() ? "block_lstm" : GetOpName(op);
     /* defaults mirror the built-in ParseParamsRNN's fallbacks */
@@ -164,7 +164,7 @@ static Status ParseOpToGraphBlockLstm(const ge::Operator &op, ge::Graph &graph)
  * mapping is enough -- on non-950 targets engine selection finds no kernel and
  * reports the standard unsupported-op error on its own.
  * ------------------------------------------------------------------------- */
-static Status ParseParamsBlockLstmV2(const ge::Operator &src, ge::Operator &dst)
+static Status ParseParamsBlockLstmV2(const ge::Operator& src, ge::Operator& dst)
 {
     if (AutoMappingByOpFn(src, dst) != SUCCESS) {
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");

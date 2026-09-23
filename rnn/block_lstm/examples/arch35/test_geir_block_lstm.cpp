@@ -196,8 +196,7 @@ template <typename T>
 ge::Tensor MakeTensor(const ShapeVector& shape, const std::vector<T>& data, ge::DataType dtype)
 {
     const uint32_t byteSize = static_cast<uint32_t>(data.size() * sizeof(T));
-    return ge::Tensor(MakeDesc(shape, dtype, true),
-                      reinterpret_cast<uint8_t*>(const_cast<T*>(data.data())), byteSize);
+    return ge::Tensor(MakeDesc(shape, dtype, true), reinterpret_cast<uint8_t*>(const_cast<T*>(data.data())), byteSize);
 }
 
 bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::vector<double>& golden,
@@ -211,8 +210,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
     }
     for (size_t index = 0; index < shape.size(); ++index) {
         if (actual.GetDim(index) != shape[index]) {
-            std::cout << name << " dim[" << index << "] mismatch: " << actual.GetDim(index) << " vs "
-                      << shape[index] << std::endl;
+            std::cout << name << " dim[" << index << "] mismatch: " << actual.GetDim(index) << " vs " << shape[index]
+                      << std::endl;
             return false;
         }
     }
@@ -221,8 +220,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
         return false;
     }
     if (tensor.GetSize() != golden.size() * sizeof(float)) {
-        std::cout << name << " byte size mismatch: " << tensor.GetSize() << " vs "
-                  << golden.size() * sizeof(float) << std::endl;
+        std::cout << name << " byte size mismatch: " << tensor.GetSize() << " vs " << golden.size() * sizeof(float)
+                  << std::endl;
         return false;
     }
     const float* values = reinterpret_cast<const float*>(tensor.GetData());
@@ -230,8 +229,8 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
         const float error = std::fabs(values[index] - static_cast<float>(golden[index]));
         const float tolerance = kAtol + kRtol * static_cast<float>(std::fabs(golden[index]));
         if (!std::isfinite(values[index]) || error > tolerance) {
-            std::cout << name << " value mismatch at " << index << ": " << values[index] << " vs "
-                      << golden[index] << " (tol " << tolerance << ")" << std::endl;
+            std::cout << name << " value mismatch at " << index << ": " << values[index] << " vs " << golden[index]
+                      << " (tol " << tolerance << ")" << std::endl;
             return false;
         }
     }
@@ -242,8 +241,7 @@ bool CheckTensor(const ge::Tensor& tensor, const ShapeVector& shape, const std::
 
 int main()
 {
-    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"},
-                                                                  {"ge.graphRunMode", "1"}};
+    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     ge::Status status = ge::GEInitialize(globalOptions);
     if (status != kSuccess) {
         std::cout << "GEInitialize failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
@@ -366,8 +364,7 @@ int main()
         return kFailed;
     }
 
-    std::cout << "Shape, dtype and values PASSED for [4,4,32] (all 7 outputs, T=4 B=4 I=16 H=32)"
-              << std::endl;
+    std::cout << "Shape, dtype and values PASSED for [4,4,32] (all 7 outputs, T=4 B=4 I=16 H=32)" << std::endl;
     std::cout << "BlockLstm static GEIR verification PASSED" << std::endl;
     return kSuccess;
 }
