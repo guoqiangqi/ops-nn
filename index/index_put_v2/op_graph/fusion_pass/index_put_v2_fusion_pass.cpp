@@ -26,8 +26,6 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "log/log.h"
 #include "register/register_custom_pass.h"
-#include "version/ge-compiler_version.h"
-#include "acl/acl_rt.h"
 #include "index_put_v2_utils.h"
 
 namespace ge::fusion {
@@ -169,15 +167,6 @@ bool IndexPutV2FusionPass::CheckPlatform() const
 
 bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext) const
 {
-    // D4 兼容: GetOptionValue 出生 9.0.0，运行时版本守卫避免旧运行时调用 NULL 弱符号。
-    int32_t version = 0;
-    char geCompilerName[] = "ge_compiler";
-    aclsysGetVersionNum(geCompilerName, &version);
-    if (version < 90000000) {
-        OP_LOGD(kPassName.c_str(), "GE runtime < 9.0.0, GetOptionValue unavailable, default: DISABLED");
-        return false;
-    }
-
     ge::AscendString optionValue;
     ge::AscendString optionKey = ge::configure_option::DETERMINISTIC;
 
