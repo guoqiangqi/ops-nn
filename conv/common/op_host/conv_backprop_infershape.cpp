@@ -331,7 +331,11 @@ ge::graphStatus InferDataTypeForConvTransposeV2(gert::InferDataTypeContext* cont
 {
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConvTransposeV2 enter");
     auto xDataType = context->GetInputDataType(1);
-    ge::graphStatus ret = context->SetOutputDataType(0, xDataType);
+    if (xDataType == ge::DT_INT8) {
+        ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_INT32);
+    } else {
+        ge::graphStatus ret = context->SetOutputDataType(0, xDataType);
+    }
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConvTransposeV2 end");
