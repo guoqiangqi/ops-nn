@@ -53,6 +53,7 @@ jobs:
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             ls -al "${WORKSPACE}"/third_party || true
             timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
+            timeout 300s /tmp/codearts/nextbuild/NextBuild --cache bash .gitcode/scripts/compile.sh || true
             ls -al "${WORKSPACE}"/third_party || true
             cat /tmp/xcache_tele.log
             ulimit -n
