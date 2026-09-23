@@ -28,7 +28,7 @@ class UniqueWithCountsAndSortingSpec:
     """The AICore route sorts flattened input and emits no inverse/count data."""
 
     @staticmethod
-    def input(x, **kwargs):
+    def customize_inputs(x, **kwargs):
         if kwargs.get("testcase_name") != "unique_values_signed_zero_radix_f32":
             return [x]
         # Deterministically exercise radix ordering and UC's signed-zero
@@ -37,11 +37,18 @@ class UniqueWithCountsAndSortingSpec:
         return [np.resize(pattern, np.asarray(x).shape)]
 
     @staticmethod
-    def pre_compare(
-        values, inverse, counts, expected_values, expected_inverse, expected_counts
-    ):
+    def pre_compare(*outputs_and_goldens):
         # Numeric equality treats -0 and +0 alike. Encode the sign only for
         # this deterministic three-value case before TTK's normal comparison.
+        output_count = len(outputs_and_goldens) // 2
+        values = outputs_and_goldens[0]
+        expected_values = outputs_and_goldens[output_count]
+        # Disabled inverse/count tensors are private placeholders. Their
+        # contents are unspecified, so compare only the values output.
+        for index in (1, 2):
+            actual = np.asarray(outputs_and_goldens[index])
+            expected_placeholder = np.asarray(outputs_and_goldens[output_count + index])
+            np.copyto(expected_placeholder, actual)
         expected = np.asarray(expected_values)
         if expected.shape != (3,) or not np.array_equal(
             np.abs(expected), [2.0, 0.0, 1.0]
@@ -74,6 +81,11 @@ class UniqueWithCountsAndSortingSpec:
                 starts[0] = True
                 starts[1:] = np.not_equal(ordered[1:], ordered[:-1])
                 values = ordered[starts]
+            if kwargs.get("testcase_name") == "unique_values_signed_zero_radix_f32":
+                # The radix path restores the sign of the first zero in input
+                # order; CPU torch.unique may choose the other equal zero.
+                zero = flat[np.flatnonzero(flat == 0)[0]]
+                values[values == 0] = zero
         # The direct GE op keeps disabled inverse/count outputs as private
         # one-element placeholders. ACLNN does not expose these tensors.
         placeholder = np.ones((1,), dtype=np.int64)
