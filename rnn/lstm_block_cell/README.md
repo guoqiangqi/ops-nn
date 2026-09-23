@@ -78,7 +78,7 @@ $$
 
 - **数据类型**：不支持float32/float16以外的数据类型，8个输入与7个输出的dtype一致性经图级推导与tiling双层校验，违规返回`GRAPH_FAILED`。
 - **数据格式**：仅ND。
-- **shape约束**：x/cs_prev/h_prev/w的维度必须为2、wci/wcf/wco/b的维度必须为1（tiling阶段校验，违规返回`GRAPH_FAILED`并输出报错日志）；B/I/H取值[1, 2^24]；shape契约（h_prev/cs_prev为[B, H]、w为[I+H, 4H]、b为[4H]、wci/wcf/wco为[H]）同样在tiling阶段校验。
+- **shape约束**：x/cs_prev/h_prev/w的维度必须为2、wci/wcf/wco/b的维度必须为1（tiling阶段校验，违规返回`GRAPH_FAILED`并输出报错日志）；B/I/H取值[1, 2^24]；单张量总元素数须< 2^32（kernel以uint32元素偏移寻址）；shape契约（h_prev/cs_prev为[B, H]、w为[I+H, 4H]、b为[4H]、wci/wcf/wco为[H]）同样在tiling阶段校验。
 - **空输入**：B/I/H均≥1，零值维度由tiling阶段拒绝。
 - **属性**：3个属性任意取值均支持，无拒绝路径（`cell_clip=0`表示不裁剪）。
 - **动态shape**：支持-1未知维与-2未知rank声明（执行期以实际供数shape校验并定形）。

@@ -214,14 +214,16 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ===== GM 偏移上界守卫：kernel 侧全部 GM 偏移以 uint32 元素乘法寻址，
-    // 每个张量的总元素数必须 < 2^31，否则大 shape 下乘法回绕导致静默读错
-    // 地址（无任何报错）。host 侧一次性拒绝。
-    constexpr uint64_t ELEM_MAX = 1ULL << 31;
+    // ===== GM 偏移上界守卫：kernel 侧全部 GM 直接偏移以 uint32 元素寻址，
+    // 其上界即下面三条乘积（x 偏移 < B*I、输出偏移 < B*H、w 偏移 < (I+H)*4H）。
+    // 每个张量的总元素数必须 < 2^32（uint32 紧边界），否则乘法回绕导致静默
+    // 读错地址（无任何报错）。host 侧一次性拒绝。[2^31, 2^32) 区间经真机
+    // 实证（uint32 寻址下精度 PASS）。
+    constexpr uint64_t ELEM_MAX = 1ULL << 32;
     if (static_cast<uint64_t>(B) * I >= ELEM_MAX || static_cast<uint64_t>(B) * H >= ELEM_MAX ||
         static_cast<uint64_t>(I + H) * (GATES * H) >= ELEM_MAX) {
         OP_LOGE(context->GetNodeName(),
-                "tensor too large: total elements must be < 2^31, cur B*I=%lu B*H=%lu (I+H)*4H=%lu",
+                "tensor too large: total elements must be < 2^32, cur B*I=%lu B*H=%lu (I+H)*4H=%lu",
                 static_cast<unsigned long>(static_cast<uint64_t>(B) * I),
                 static_cast<unsigned long>(static_cast<uint64_t>(B) * H),
                 static_cast<unsigned long>(static_cast<uint64_t>(I + H) * (GATES * H)));
