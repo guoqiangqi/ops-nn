@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file dua_quantize_add_layer_norm_apt.cpp
+ * \file dua_quantize_add_layer_norm.cpp
  * \brief Kernel entry point, dispatches by tiling key
  */
 #include "kernel_operator.h"
-#include "arch35/dua_quantize_add_layer_norm_base.h"
-#include "arch35/dua_quantize_add_layer_norm_group.h"
-#include "arch35/dua_quantize_add_layer_norm_empty.h"
-#include "arch35/dua_quantize_add_layer_norm_struct.h"
+#include "dua_quantize_add_layer_norm_base.h"
+#include "dua_quantize_add_layer_norm_group.h"
+#include "dua_quantize_add_layer_norm_empty.h"
+#include "dua_quantize_add_layer_norm_struct.h"
 
 template <bool isGroup, bool isEmptyTensor, bool isMulMode>
 __global__ __aicore__ void dua_quantize_add_layer_norm(
