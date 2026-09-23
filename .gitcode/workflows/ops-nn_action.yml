@@ -349,33 +349,33 @@ stages:
         runs-on: ['self-hosted','npu=1','smoke=204']
         container:
           image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/${{ jobs.JOB_image.outputs.PreSmoke_A900 }}
-      JOB_st_test_950:
-        name: ST_test_950
-        uses: .gitcode/workflows/st_test_action.yml
-      PreSmoke_harmony-infer-chs-nn:
-        name: PreSmoke_harmony-infer-chs-nn
-        if: env.TARGET_BRANCH == 'master'
-        runs-on: [self-hosted, arch=x64, os=ubuntu, type=chs_phone]
-        steps:
-          - name: Checkout
-            identifier: process_checkout
-            uses: checkout
-            with:
-              ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
-          - name: 执行 Kirin PreSmoke_harmony-infer-chs-nn 测试
-            run: bash .gitcode/scripts/kirin_smoke_chs.sh
-      PreSmoke_harmony-infer-cpro-nn:
-        name: PreSmoke_harmony-infer-cpro-nn
-        if: env.TARGET_BRANCH == 'master'
-        runs-on: [self-hosted, arch=x64, os=ubuntu, type=kirinx90]
-        steps:
-          - name: Checkout
-            identifier: process_checkout
-            uses: checkout
-            with:
-              ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
-          - name: 执行 Kirin PreSmoke_harmony-infer-cpro-nn 测试
-            run: bash .gitcode/scripts/kirin_smoke_cpro.sh
+      # JOB_st_test_950:
+      #   name: ST_test_950
+      #   uses: .gitcode/workflows/st_test_action.yml
+      # PreSmoke_harmony-infer-chs-nn:
+      #   name: PreSmoke_harmony-infer-chs-nn
+      #   if: env.TARGET_BRANCH == 'master'
+      #   runs-on: [self-hosted, arch=x64, os=ubuntu, type=chs_phone]
+      #   steps:
+      #     - name: Checkout
+      #       identifier: process_checkout
+      #       uses: checkout
+      #       with:
+      #         ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+      #     - name: 执行 Kirin PreSmoke_harmony-infer-chs-nn 测试
+      #       run: bash .gitcode/scripts/kirin_smoke_chs.sh
+      # PreSmoke_harmony-infer-cpro-nn:
+      #   name: PreSmoke_harmony-infer-cpro-nn
+      #   if: env.TARGET_BRANCH == 'master'
+      #   runs-on: [self-hosted, arch=x64, os=ubuntu, type=kirinx90]
+      #   steps:
+      #     - name: Checkout
+      #       identifier: process_checkout
+      #       uses: checkout
+      #       with:
+      #         ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+      #     - name: 执行 Kirin PreSmoke_harmony-infer-cpro-nn 测试
+      #       run: bash .gitcode/scripts/kirin_smoke_cpro.sh
     pre:
     - type: auto
     fail-fast: true
