@@ -47,8 +47,8 @@ private:
     TBuf<TPosition::VECCALC> cacheBuf_;           // 16KB
     TBuf<TPosition::VECCALC> ubMu_;               // redBufSize（r9：MTE2 自 ws_mean 载入）
     TBuf<TPosition::VECCALC> ubRstd_;             // redBufSize（r9：MTE2 自 ws_rstd 载入）
-    TBuf<TPosition::VECCALC> ubPrePool_[3];
-    TBuf<TPosition::VECCALC> ubPostPool_[6];
+    TBuf<TPosition::VECCALC> ubPrePool_[kPoolSlotCnt];
+    TBuf<TPosition::VECCALC> ubPostPool_[kPostSlotCnt];
     GlobalTensor<float> wsGm_;                    // 三 region：(rGroupCnt+2)×aTotal fp32
     GlobalTensor<D_T> x1Gm_, x2Gm_, gammaGm_, betaGm_, biasGm_, scales1Gm_, scales2Gm_, zp1Gm_, zp2Gm_, xGm_;
     GlobalTensor<int8_t> y1Gm_, y2Gm_;
@@ -127,10 +127,10 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Ini
     pipe_.InitBuffer(cacheBuf_, td_->cacheBufUbSize);
     pipe_.InitBuffer(ubMu_, td_->redBufSize);
     pipe_.InitBuffer(ubRstd_, td_->redBufSize);
-    for (int32_t k = 0; k < 3; k++) {
+    for (int32_t k = 0; k < kPoolSlotCnt; k++) {
         pipe_.InitBuffer(ubPrePool_[k], td_->preBufSize);
     }
-    for (int32_t k = 0; k < 6; k++) {
+    for (int32_t k = 0; k < kPostSlotCnt; k++) {
         pipe_.InitBuffer(ubPostPool_[k], td_->postBufSize);
     }
 
@@ -142,7 +142,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Ini
 }
 
 // 单缓冲取舍（PERF-3，有意为之，勿当缺陷盲改）
-// 主数据流为单缓冲（ubPrePool_[3] / ubPostPool_[6] 各槽位轮转复用），未做 ping-pong。原因：
+// 主数据流为单缓冲（ubPrePool_[kPoolSlotCnt] / ubPostPool_[kPostSlotCnt] 各槽位轮转复用），未做 ping-pong。原因：
 // ①RegBase VF 模型下 asc_vf_call 期间 MTE2 被阻塞（见 PRC-VF-006-vf-call-barrier-semantics.md
 //   知识点第②条，其"识别方法"第③条同旨：以 prefetch 造 MTE2↔V 重叠的改动收益为零），
 //   VF 内造不出 MTE2↔V 重叠，多缓冲换不到流水收益；
