@@ -21,7 +21,8 @@
 #include "kernel_operator.h"
 #endif
 
-#include "blaze/gemm/kernel/kernel_wqmm_mix_pergroup.h"
+#include "blaze/gemm/block/block_scheduler_matmul_swat_with_tail_split.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/utils/layout_utils.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 
@@ -42,7 +43,11 @@ __aicore__ inline void RunWeightQuantPergroupBlaze(GM_ADDR x1, GM_ADDR x2, GM_AD
     using BlockMmadType = Blaze::Gemm::Block::BlockMmad<Blaze::Gemm::MatmulWithWeightQuantPergroup, DTYPE_X1, LayoutA,
                                                         BTypeTuple, LayoutB, DTYPE_Y, LayoutC, void, void>;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t>;
-    using BlockSchedulerType = Blaze::Gemm::Block::BlockSchedulerWqmmBlockSplit<ProblemShape, LayoutB, DTYPE_X1>;
+    // Library-standard SWAT scheduler (the MX weight-prologue twin's scheduler, also used by
+    // the v4 MX variant). The host fills the tail params (degenerate = natural-remainder
+    // tails, no merge/split for now), so the tile geometry matches the former fixed-core
+    // schedule and only the tile-to-core mapping is global SWAT striding.
+    using BlockSchedulerType = Blaze::Gemm::Block::BlockSchedulerMatmulSwatWithTailSplit<ProblemShape>;
     using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmadType, void, BlockSchedulerType>;
 
     const auto& matmulTiling = tilingData.matmulTiling;
@@ -69,8 +74,9 @@ __aicore__ inline void RunWeightQuantPergroupBlaze(GM_ADDR x1, GM_ADDR x2, GM_AD
                             static_cast<int64_t>(tilingData.kSize)),
         mmadParams,
         {x2, x2Scale, tilingData.groupSize, tilingData.nBubSize, tilingData.kBubSize},
-        {tilingData.cubeNumBlocksM, tilingData.cubeNumBlocksN, static_cast<uint32_t>(matmulTiling.baseM),
-         static_cast<uint32_t>(matmulTiling.baseN), static_cast<uint32_t>(matmulTiling.iterateOrder)}};
+        {static_cast<uint64_t>(matmulTiling.baseM), static_cast<uint64_t>(matmulTiling.baseN), tilingData.mTailTile,
+         tilingData.nTailTile, tilingData.mBaseTailSplitCnt, tilingData.nBaseTailSplitCnt, tilingData.mTailMain,
+         tilingData.nTailMain}};
     KernelImpl kernel;
     kernel(params);
 }
@@ -83,7 +89,6 @@ __aicore__ inline void InvokeWeightQuantPergroupBlaze(GM_ADDR x1, GM_ADDR x2, [[
                                                       [[maybe_unused]] GM_ADDR y_offset, GM_ADDR y,
                                                       [[maybe_unused]] GM_ADDR workspace, const GM_ADDR tiling)
 {
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams, tilingDataIn, tiling);
     RunWeightQuantPergroupBlaze<IS_WEIGHT_NZ>(x1, x2, x2_scale, y_scale, y, tilingDataIn);
 }
