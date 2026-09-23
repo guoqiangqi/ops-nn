@@ -16,9 +16,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class AfcV475102 : public OpDef {
+class AfcV47_5102 : public OpDef {
 public:
-    explicit AfcV475102(const char* name) : OpDef(name)
+    explicit AfcV47_5102(const char* name) : OpDef(name)
     {
         this->Input("qwp")
             .ParamType(REQUIRED)
@@ -68,5 +68,5 @@ public:
     }
 };
 
-OP_ADD(AfcV475102);
+OP_ADD(AfcV47_5102);
 }  // namespace ops

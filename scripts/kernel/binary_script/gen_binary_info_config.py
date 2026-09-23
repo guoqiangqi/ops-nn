@@ -209,6 +209,17 @@ def add_simplified_config(op_type, core_type, task_ration, support_info, bin_pat
                          'binPath': bin_path, 'jsonPath': json_path})
 
 
+def get_op_type(bin_name, support_info):
+    simplified_keys = support_info.get('simplifiedKey')
+    if isinstance(simplified_keys, str):
+        simplified_keys = [simplified_keys]
+    if isinstance(simplified_keys, list) and simplified_keys:
+        op_type = simplified_keys[0].split('/', 1)[0]
+        if op_type:
+            return op_type
+    return bin_name.split('_')[0]
+
+
 def gen_ops_config(json_file, soc, config):
     contents = load_json(json_file)
     if ('binFileName' not in contents) or ('supportInfo' not in contents):
@@ -223,7 +234,7 @@ def gen_ops_config(json_file, soc, config):
     core_type = CORE_TYPE.get(core_type, -1)
     bin_file_name = bin_name + bin_suffix
     bin_path = os.path.join(soc, op_dir, bin_file_name)
-    op_type = bin_name.split('_')[0]
+    op_type = get_op_type(bin_name, support_info)
     if support_info.get('simplifiedKey') is not None:
         add_simplified_config(op_type, core_type, task_ration, support_info, bin_path, config)
     else:

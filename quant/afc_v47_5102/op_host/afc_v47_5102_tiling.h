@@ -14,13 +14,13 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(AfcV475102TilingData)
+BEGIN_TILING_DATA_DEF(AfcV47_5102TilingData)
 TILING_DATA_FIELD_DEF(int32_t, nch);
 TILING_DATA_FIELD_DEF(int32_t, ntile);
 TILING_DATA_FIELD_DEF(int32_t, ngrp);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(AfcV475102, AfcV475102TilingData)
+REGISTER_TILING_DATA_CLASS(AfcV47_5102, AfcV47_5102TilingData)
 }  // namespace optiling
 
 #endif  // AFC_V47_5102_TILING_H

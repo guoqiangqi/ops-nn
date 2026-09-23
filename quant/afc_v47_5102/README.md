@@ -1,6 +1,6 @@
-# AfcV475102
+# AfcV47_5102
 
-`AfcV475102` 是面向 MC62 / NpuArch 5102 的 A8W2 packed-2-bit affine GEMV。权重以
+`AfcV47_5102` 是面向 MC62 / NpuArch 5102 的 A8W2 packed-2-bit affine GEMV。权重以
 2 bit 存储，AIV 解包为 int8，AIC 执行 int8×int8→int32 矩阵乘，AIV 再完成逐组
 scale/low affine 修正并累加为 float32 输出。
 

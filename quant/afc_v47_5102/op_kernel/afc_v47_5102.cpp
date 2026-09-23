@@ -15,7 +15,7 @@
 #include "afc_v47_5102_vec.h"
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5102) && !defined(__DAV_M200__)
-#error "AfcV475102 only supports MC62 / NpuArch 5102"
+#error "AfcV47_5102 only supports MC62 / NpuArch 5102"
 #endif
 
 extern "C" __global__ __aicore__ void afc_v47_5102(GM_ADDR qwp, GM_ADDR xd8, GM_ADDR sT, GM_ADDR loT,

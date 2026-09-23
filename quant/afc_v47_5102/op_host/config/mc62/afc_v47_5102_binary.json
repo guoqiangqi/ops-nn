@@ -1,8 +1,8 @@
 {
-  "op_type": "AfcV475102",
+  "op_type": "AfcV47_5102",
   "op_list": [
     {
-      "bin_filename": "AfcV475102_ND_UINT8_ND_INT8_ND_FLOAT16_ND_FLOAT16_ND_FLOAT_ND_FLOAT",
+      "bin_filename": "AfcV47_5102_ND_UINT8_ND_INT8_ND_FLOAT16_ND_FLOAT16_ND_FLOAT_ND_FLOAT",
       "inputs": [
         {
           "name": "qwp",

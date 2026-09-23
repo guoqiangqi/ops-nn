@@ -10,7 +10,7 @@
 
 /*!
  * \file afc_v47_5102_tiling.cpp
- * \brief Tiling, shape inference and validation for AfcV475102.
+ * \brief Tiling, shape inference and validation for AfcV47_5102.
  */
 
 #include <algorithm>
@@ -40,19 +40,19 @@ bool MatchShape(gert::TilingContext* context, size_t index, std::initializer_lis
 {
     const auto* storageShape = context->GetInputShape(index);
     if (storageShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "AfcV475102 input %zu has no shape", index);
+        OP_LOGE(context->GetNodeName(), "AfcV47_5102 input %zu has no shape", index);
         return false;
     }
     const gert::Shape& shape = storageShape->GetStorageShape();
     if (shape.GetDimNum() != expected.size()) {
-        OP_LOGE(context->GetNodeName(), "AfcV475102 input %zu rank is %zu, expected %zu", index,
+        OP_LOGE(context->GetNodeName(), "AfcV47_5102 input %zu rank is %zu, expected %zu", index,
                 shape.GetDimNum(), expected.size());
         return false;
     }
     size_t dim = 0;
     for (const int64_t value : expected) {
         if (shape.GetDim(dim) != value) {
-            OP_LOGE(context->GetNodeName(), "AfcV475102 input %zu dim %zu is %ld, expected %ld", index, dim,
+            OP_LOGE(context->GetNodeName(), "AfcV47_5102 input %zu dim %zu is %ld, expected %ld", index, dim,
                     static_cast<long>(shape.GetDim(dim)), static_cast<long>(value));
             return false;
         }
@@ -85,11 +85,11 @@ bool ReadAttrs(const gert::RuntimeAttrs* attrs, int32_t& nch, int32_t& ntile, in
 }  // namespace
 
 namespace optiling {
-static ge::graphStatus TilingForAfcV475102(gert::TilingContext* context)
+static ge::graphStatus TilingForAfcV47_5102(gert::TilingContext* context)
 {
     platform_ascendc::PlatformAscendC platform(context->GetPlatformInfo());
     if (platform.GetCurNpuArch() != NpuArch::DAV_5102) {
-        OP_LOGE(context->GetNodeName(), "AfcV475102 only supports NpuArch 5102");
+        OP_LOGE(context->GetNodeName(), "AfcV47_5102 only supports NpuArch 5102");
         return ge::GRAPH_FAILED;
     }
 
@@ -97,7 +97,7 @@ static ge::graphStatus TilingForAfcV475102(gert::TilingContext* context)
     int32_t ntile = 0;
     int32_t ngrp = 0;
     if (!ReadAttrs(context->GetAttrs(), nch, ntile, ngrp)) {
-        OP_LOGE(context->GetNodeName(), "AfcV475102 requires nch=4*ngrp and positive nch/ntile/ngrp");
+        OP_LOGE(context->GetNodeName(), "AfcV47_5102 requires nch=4*ngrp and positive nch/ntile/ngrp");
         return ge::GRAPH_FAILED;
     }
 
@@ -112,13 +112,13 @@ static ge::graphStatus TilingForAfcV475102(gert::TilingContext* context)
 
     const uint32_t coreNum = platform.GetCoreNumAic();
     if (coreNum == 0) {
-        OP_LOGE(context->GetNodeName(), "AfcV475102 found zero AIC cores");
+        OP_LOGE(context->GetNodeName(), "AfcV47_5102 found zero AIC cores");
         return ge::GRAPH_FAILED;
     }
     context->SetBlockDim(std::min(coreNum, static_cast<uint32_t>(ntile)));
     context->SetDynUBufSize(K_DYNAMIC_UB_BYTES);
 
-    AfcV475102TilingData tiling;
+    AfcV47_5102TilingData tiling;
     tiling.set_nch(nch);
     tiling.set_ntile(ntile);
     tiling.set_ngrp(ngrp);
@@ -137,19 +137,19 @@ static ge::graphStatus TilingForAfcV475102(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepareForAfcV475102(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepareForAfcV47_5102(gert::TilingParseContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(AfcV475102)
-    .Tiling(TilingForAfcV475102)
-    .TilingParse<int>(TilingPrepareForAfcV475102);
+IMPL_OP_OPTILING(AfcV47_5102)
+    .Tiling(TilingForAfcV47_5102)
+    .TilingParse<int>(TilingPrepareForAfcV47_5102);
 }  // namespace optiling
 
 namespace ops {
-static ge::graphStatus InferShapeForAfcV475102(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeForAfcV47_5102(gert::InferShapeContext* context)
 {
     int32_t nch = 0;
     int32_t ntile = 0;
@@ -167,13 +167,13 @@ static ge::graphStatus InferShapeForAfcV475102(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForAfcV475102(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataTypeForAfcV47_5102(gert::InferDataTypeContext* context)
 {
     context->SetOutputDataType(0, ge::DT_FLOAT);
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(AfcV475102)
-    .InferShape(InferShapeForAfcV475102)
-    .InferDataType(InferDataTypeForAfcV475102);
+IMPL_OP_INFERSHAPE(AfcV47_5102)
+    .InferShape(InferShapeForAfcV47_5102)
+    .InferDataType(InferDataTypeForAfcV47_5102);
 }  // namespace ops
