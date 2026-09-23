@@ -303,6 +303,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 ## 约束说明
 
   - 确定性说明：aclnnWeightQuantBatchMatmulNz默认确定性实现。
+  - add for test
   - 支持的量化模式：perchannel[量化模式](../../../docs/zh/context/quant_mode_introduction.md)、pergroup[量化模式](../../../docs/zh/context/quant_mode_introduction.md)和MX[量化模式](../../../docs/zh/context/quant_mode_introduction.md)。
   - 输入和输出支持以下数据类型和shape组合：
 
