@@ -15,7 +15,7 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_COMMON_H
 #define CONV3D_BACKPROP_INPUT_V2_COMMON_H
 
-namespace Ops {
+namespace Ops { 
 namespace NN {
 namespace Conv {
 
