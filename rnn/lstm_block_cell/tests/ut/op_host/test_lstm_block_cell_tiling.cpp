@@ -287,13 +287,15 @@ std::vector<TilingCase> BuildNegativeCases()
         TilingCase c{"neg_dim_negative_h", 16, 64, -2, ge::DT_FLOAT, Constraint::kValid};
         cases.push_back(c);
     }
-    // GM 偏移 2^31 守卫：B*I 与 (I+H)*4H 各一条
+    // GM 偏移 2^32 守卫：B*I 与 (I+H)*4H 各一条（[2^31, 2^32) 区间合法，见
+    // fp32_gm_overflow_border_succ 正例）
     {
         TilingCase c{"neg_gm_overflow_bi", 65536, 65536, 8, ge::DT_FLOAT, Constraint::kValid};
         cases.push_back(c);
     }
     {
-        TilingCase c{"neg_gm_overflow_k4h", 16, 16384, 16384, ge::DT_FLOAT, Constraint::kValid};
+        // (I+H)*4H = 46400*92800 = 4,305,920,000 >= 2^32
+        TilingCase c{"neg_gm_overflow_k4h", 16, 23200, 23200, ge::DT_FLOAT, Constraint::kValid};
         cases.push_back(c);
     }
     return cases;
@@ -376,6 +378,18 @@ TEST_F(LstmBlockCellTiling, fp32_huge_b_multi_round_succ)
     EXPECT_EQ(td->ksCores, 8);
     EXPECT_GT(td->rowsPerClusterTotal, td->rowsPerBlock);
     EXPECT_EQ(td->blockDim, 32);
+}
+
+TEST_F(LstmBlockCellTiling, fp32_gm_overflow_border_succ)
+{
+    // (I+H)*4H = 84814*35324 = 2,995,969,736 ∈ [2^31, 2^32)：uint32 元素偏移
+    // 不回绕（真机实证精度 PASS），守卫放行
+    const LstmBlockCellTilingData* td = nullptr;
+    ASSERT_EQ(RunTilingCase({"pos_gm_border", 39, 75983, 8831, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
+    ASSERT_NE(td, nullptr);
+    EXPECT_EQ(td->tilingKey, 0u);
+    EXPECT_EQ(td->batch, 39u);
+    EXPECT_EQ(td->blockDim, td->ksStrips * td->ksCores);
 }
 
 TEST_F(LstmBlockCellTiling, fp16_even_split_succ)
