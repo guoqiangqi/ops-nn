@@ -251,7 +251,7 @@
 - 静态shape场景下，仅支持单输入单输出或者双输入单输出形式的Einsum表达式。
 - 静态shape场景下，不支持输入或输出表达式中存在重复的维度label。
 - 静态shape场景下，当融合后的算子为BatchMatMul时，输入Tensor的数据类型仅支持float16,  float32。
-- 存在动态shape的场景下，仅支持以下这些形式的Einsum表达式（具体维度label仅为示例），共28个："abc,cde-\>abde", "abcd,aecd-\>aceb", "abcd,adbe-\>acbe", "abcd,cde-\>abe", "abc,cd-\>abd", "abc,dc-\>abd", "abc,abd-\>dc", "abc,dec-\>abde", "abc,abde-\>dec", "abcd,aecd-\>acbe", "abcd,acbe-\>aecd", "abcd,ecd-\>abe", "abcd,abe-\>ecd", "abcd,acbe-\>adbe", "abc,acd-\>abd", "abc,adc-\>abd", "abc,abd-\>acd", "ab,cb-\>ac", "a,b-\>ab", "abcd,abde-\>abce", "abcd,abce-\>abde", "abcd,abce-\>acde", "abcd,aebd-\>aebc", "abcd,ced-\>abce", "abcd,aecd-\>eb", "abcd,eb-\>aecd", "abcd,ebcd-\>bcae", "abcd,dabe-\>cabe"。
+- 存在动态shape的场景下，除通用分解场景外，仅支持以下这些形式的Einsum表达式（具体维度label仅为示例），共28个："abc,cde-\>abde", "abcd,aecd-\>aceb", "abcd,adbe-\>acbe", "abcd,cde-\>abe", "abc,cd-\>abd", "abc,dc-\>abd", "abc,abd-\>dc", "abc,dec-\>abde", "abc,abde-\>dec", "abcd,aecd-\>acbe", "abcd,acbe-\>aecd", "abcd,ecd-\>abe", "abcd,abe-\>ecd", "abcd,acbe-\>adbe", "abc,acd-\>abd", "abc,adc-\>abd", "abc,abd-\>acd", "ab,cb-\>ac", "a,b-\>ab", "abcd,abde-\>abce", "abcd,abce-\>abde", "abcd,abce-\>acde", "abcd,aebd-\>aebc", "abcd,ced-\>abce", "abcd,aecd-\>eb", "abcd,eb-\>aecd", "abcd,ebcd-\>bcae", "abcd,dabe-\>cabe"。
 - 双输入场景下，两个输入Tensor的数据类型必须一致。
 - 存在动态shape的情况下，输入的维度数应当与对应的Einsum输入表达式中维度数一致。
 - 动态shape场景下，支持单输入单输出，或者双输入单输出，或者输出为空的Einsum表达式。不支持输入或输出的表达式中有重复的维度label，输出的维度label要在输入中出现过。
@@ -260,9 +260,13 @@
 ## 支持的型号
 
 <!-- npu="910b" id1 -->
-Atlas A2 训练系列产品/Atlas A2 推理系列产品
+Atlas A2系列产品
 <!-- end id1 -->
 
-<!-- npu="950" id2 -->
-Ascend 950PR/Ascend 950DT
+<!-- npu="A3" id2 -->
+Atlas A3系列产品
 <!-- end id2 -->
+
+<!-- npu="950" id3 -->
+Ascend 950PR&950DT系列产品
+<!-- end id3 -->
