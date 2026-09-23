@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "max_pool_with_argmax_v3_tiling.h"
 
 using namespace AscendC;
@@ -254,12 +255,20 @@ uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const { return 0; }
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
 {
     // Ascend950/arch35 的 Gather/BigKernel/Nhwc/SIMT 模板 kernel 不绑定、不读写 workspace（业务区为 0），
-    // 不预留系统 workspace。
+    // 故 Ascend950 上不预留系统 workspace。
+    // 本算子已接入 Ascend350（CMakeLists/op_def 复用同一 arch35 Tiling），该 SoC 上 workspace 置 0 未经验证，
+    // 故按 SocVersion 门控：非 Ascend950 一律取 ascendcPlatform.GetLibApiWorkSpaceSize()
+    // （MC62 为 1KB，A2/DAV_3510 为 16MB），既不改 Ascend950 的既有行为，也不把未验证的 0 带到新 SoC。
     // 注：BigKernelMulCore(TilingKey 400001~400006) 覆写了本函数，
     // 其 workspace 为 16MB 系统预留 + VALUE_WORKSPACE_SIZE + INDEX_WORKSPACE_SIZE(=768B) 业务区，不走此分支。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = 0;
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    currentWorkspace[0] = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ?
+                              0U :
+                              ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }
