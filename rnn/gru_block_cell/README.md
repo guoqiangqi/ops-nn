@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 |:-----|:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -70,9 +70,17 @@
 
 ## 调用说明
 
+Ascend 950PR&950DT系列产品：
+
 | 调用方式 | 调用样例 | 说明 |
 |:--------|:--------|:-----|
 | GE 图模式 | [test_geir_gru_block_cell](examples/arch35/test_geir_gru_block_cell.cpp)、[test_geir_gru_block_cell_dynamic](examples/arch35/test_geir_gru_block_cell_dynamic.cpp) | 通过[算子 IR](op_graph/gru_block_cell_proto.h) 以 `op::GruBlockCell` 构图方式调用 GruBlockCell 算子，经 `ge::Session` 编译执行。前者为静态 shape 通路（13 个 suite，含容量边界与特殊值），后者覆盖 `-1`/`-2` 两种未知维声明的动态定形通路。编译运行：`bash build.sh --run_example gru_block_cell graph --soc=ascend950`。 |
 | TensorFlow 原生接口 | [gru_block_cell_tf_plugin](framework/gru_block_cell_tf_plugin.cpp) | `tf.raw_ops.GRUBlockCell` 经 TF 插件 1:1 自动映射为 GruBlockCell 算子；两侧输入输出顺序、shape、合并权重布局完全一致，无需权重重排与子图展开。在线执行依赖 TF-NPU 适配器 `npu_device`，且算子须在 `tf.function` 内调用。 |
 | aclnn API | - | 本算子 GEIR-only 交付，不提供 aclnn 接口。 |
 | PyTorch API | - | 不提供 torch_extension 接口；且 PyTorch GRU 为 reset_after 语义，与本算子不等价，不做映射。 |
+
+## 参考资源
+
+- Kernel 设计：[op_kernel/arch35/gru_block_cell_kernel.h](op_kernel/arch35/gru_block_cell_kernel.h) 文件头的 DATAFLOW NOTES 记录了流水结构（列片外层 × split-K 组内层）、片上容量约束的推导依据、以及 UB 平面别名复用的写读先序表。单文件按数据通路分 5 节：§1 `gbc::layout` 布局算术与片上分配器、§2 `gbc::sync` 同步事件族、§3 `gbc::cube` AIC 侧数据通路、§4 `gbc::vector` AIV 侧激活与回灌、§5 算子主类。
+- Tiling 设计：[op_host/arch35/gru_block_cell_tiling_arch35.cpp](op_host/arch35/gru_block_cell_tiling_arch35.cpp) 的 `ComputeLayoutDecision` 是片上布局决策的唯一实现，函数头注释记录了 HBM 流量模型 `traffic = nChunks·W + 2·nTiles·Afull + 7·B·H·4` 的推导、`mChunk × nL0c` 的联合预算与解析最优解，以及 split-K 组宽作为精度契约（而非调优旋钮）的实测依据。
+- 测试资产：[tests/ut/op_host/arch35/test_gru_block_cell_tiling.cpp](tests/ut/op_host/arch35/test_gru_block_cell_tiling.cpp) 为 host tiling 的 gtest UT（决策镜像全字段比对 + P1-P8 属性 + 支持域边界解析），经算子 `CMakeLists.txt` 的 `add_all_modules_sources` 挂到仓级 `nn_op_host_ut` 聚合体，构建即运行：`bash build.sh -u --ophost --ops=gru_block_cell --soc=ascend950`。
