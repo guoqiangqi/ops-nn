@@ -158,6 +158,11 @@ public:
         }
     }
 
+    __aicore__ inline void PrefetchBlockHeadA1()
+    {
+        Convolution3DBackpropFunc::PrefetchBlockHeadA1<ConvBpIntf>::call(this);
+    }
+
     __aicore__ inline void FreeBiasTensor()
     {
         using Local = typename Ext::FreeBiasTensor;

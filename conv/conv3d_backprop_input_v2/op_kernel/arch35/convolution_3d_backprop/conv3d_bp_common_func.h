@@ -26,6 +26,10 @@
 #endif
 namespace Convolution3DBackpropFunc {
 
+// 跨块A1预取的前向声明(实现在conv3d_bp_func_arch35.h, 此处被ComputeL1APreLoad调用)
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self);
+
 using TypeFalse = struct {
     __uint128_t _[1024];
 };
@@ -80,6 +84,11 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
     bool loadFlag = false;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
+            // 跨块预取已发出本块A1头部搬运，跳过避免双份入队
+            loadFlag = false;
+            self->ctx.a1HeadPreloaded_ = 0;
+        }
     } else {
         loadFlag = (l0aKIdx == 0);
     }
@@ -92,6 +101,11 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
     bool loadFlag = false;
     if (self->ctx.tiling_->bl1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
+            // 跨块预取已发出本块B1头部搬运，跳过避免双份入队
+            loadFlag = false;
+            self->ctx.b1HeadPreloaded_ = 0;
+        }
     } else {
         loadFlag = (l0bKIdx == 0);
     }
@@ -107,8 +121,14 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->al1Pbuffer <= 1) {
         return;
     }
-    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
-                                                                                    curDoutIdx, l0aKIdx == 0);
+    uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
+    if (nextKIdx >= self->ctx.kIter_) {
+        // 最后一个窗口：重定向为跨块预取（下一基本块的A1头部搬运）
+        Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
+        return;
+    }
+    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, nextKIdx, curDoutIdx,
+                                                                                    l0aKIdx == 0);
 }
 
 template <class Intf, bool ksCoutFullLoad>
