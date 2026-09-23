@@ -1,7 +1,5 @@
 # swiglu_backward_group_quant_with_dual_axis
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/swiglu_backward_group_quant_with_dual_axis)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -111,16 +109,9 @@ cann_ops_nn.swiglu_backward_group_quant_with_dual_axis(
 - 单算子模式调用：
 
   ```python
-  from importlib import import_module
-
   import torch
   import torch_npu
-
-  fused_op = import_module(
-      "cann_ops_nn_custom.ops.activation."
-      "swiglu_backward_group_quant_with_dual_axis."
-      "swiglu_backward_group_quant_with_dual_axis"
-  ).swiglu_backward_group_quant_with_dual_axis
+  import cann_ops_nn_custom.ops
 
   torch.npu.set_device(0)
   grad_y = torch.randn(10240, 3072, dtype=torch.float16).npu()
@@ -129,7 +120,7 @@ cann_ops_nn.swiglu_backward_group_quant_with_dual_axis(
   weight = torch.randn(10240, dtype=torch.float32).npu()
   y_origin = torch.randn_like(grad_y)
 
-  y1, scale1, y2, scale2, grad_weight = fused_op(
+  y1, scale1, y2, scale2, grad_weight = torch.ops.cann_ops_nn.swiglu_backward_group_quant_with_dual_axis(
       grad_y,
       x,
       weight=weight,
@@ -143,25 +134,16 @@ cann_ops_nn.swiglu_backward_group_quant_with_dual_axis(
   )
   ```
 
-- 图模式（ACLGraph）调用：
-
-  以下示例与ATK测试采用相同的PTA接口和`npugraph_ex`后端，展示非group场景。
+- 图模式调用：
 
   ```python
-  from importlib import import_module
-
   import torch
   import torch_npu
-
-  fused_op = import_module(
-      "cann_ops_nn_custom.ops.activation."
-      "swiglu_backward_group_quant_with_dual_axis."
-      "swiglu_backward_group_quant_with_dual_axis"
-  ).swiglu_backward_group_quant_with_dual_axis
+  import cann_ops_nn_custom.ops
 
   class Model(torch.nn.Module):
       def forward(self, grad_y, x):
-          return fused_op(grad_y, x, quant_mode=1, dst_type=36)
+          return torch.ops.cann_ops_nn.swiglu_backward_group_quant_with_dual_axis(grad_y, x, quant_mode=1, dst_type=36)
 
   torch.npu.set_device(0)
   model = torch.compile(
