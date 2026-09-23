@@ -1,0 +1,24 @@
+--- a/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp
++++ b/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp
+@@ -133,6 +133,21 @@
+     runInfo_ = selected.info;
+     l1BufferNum_ = selected.buffers;
+     ubBufferNum_ = selected.ubBuffers;
++    // EXPERIMENT ONLY: reproduce the independently validated manual N64/K512
++    // candidate through the ordinary API. This is not a production selector.
++    if (shape_.m == 1UL && shape_.k == 7168UL && shape_.n == 36864UL &&
++        platform_.aicNum == 32UL && weightNz_ && !hasBias_) {
++        l1BufferNum_ = 4UL;
++        ubBufferNum_ = 4UL;
++        RebuildBasicBlock(16UL, 64UL, 512UL);
++        runInfo_.tileShapeKL1 = 1024UL;
++        runInfo_.tileShapeScaleKL1 = 7168UL;
++        if (!FindBubSize(64UL, 1024UL, runInfo_.nBubSize, runInfo_.kBubSize) ||
++            !ValidateTilingResult()) {
++            reason = "experimental N64 candidate exceeds platform resources";
++            return false;
++        }
++    }
+     BuildTilingData(groupSize, hasBias, hasX1Scale, hasX2Scale, weightNz, yDtype, tilingData);
+     return true;
+ }

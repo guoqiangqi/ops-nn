@@ -1,0 +1,46 @@
+[
+  {
+    "config": [
+      64,
+      512,
+      1536,
+      4,
+      4
+    ],
+    "error": "Expecting value: line 1 column 1 (char 0)",
+    "stderr": "MAIN01: \n"
+  },
+  {
+    "config": [
+      96,
+      320,
+      960,
+      4,
+      4
+    ],
+    "error": "Expecting value: line 1 column 1 (char 0)",
+    "stderr": "MAIN01: \n"
+  },
+  {
+    "config": [
+      128,
+      256,
+      768,
+      4,
+      4
+    ],
+    "error": "Expecting value: line 1 column 1 (char 0)",
+    "stderr": "MAIN01: \n"
+  },
+  {
+    "config": [
+      192,
+      128,
+      768,
+      4,
+      4
+    ],
+    "error": "Expecting value: line 1 column 1 (char 0)",
+    "stderr": "MAIN01: \n"
+  }
+]
