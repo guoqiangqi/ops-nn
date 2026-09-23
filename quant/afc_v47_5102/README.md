@@ -8,7 +8,7 @@ scale/low affine 修正并累加为 float32 输出。
 
 - `K = nch * 1024`，其中 `nch = ngrp * 4`；
 - `M = ntile * 64`；
-- 输入布局与 `examples/5102/generate_case.py` 一致。
+- 输入布局与 W2 仓 `deploy_5102_ops_nn/generate_case.py` 一致。
 
 算子只注册 `mc62`，host tiling 和 device compile 均拒绝非 5102 目标。默认验证形状为
 `K=4096, M=256, P=2`，MC62 CPU debug 的参考结果为 `rel=1.56e-3 < 6e-3`。
