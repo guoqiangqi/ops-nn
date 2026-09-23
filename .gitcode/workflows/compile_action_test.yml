@@ -49,7 +49,7 @@ jobs:
             export TARGET_BRANCH=${{ env.TARGET_BRANCH }}
             env|grep NB
             env|grep XCACHE
-            export JOB_NUM=128
+            export JOB_NUM=8
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             ls -al "${WORKSPACE}"/third_party || true
             timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
