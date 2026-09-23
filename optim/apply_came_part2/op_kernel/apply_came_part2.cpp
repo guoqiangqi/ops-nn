@@ -14,7 +14,9 @@
  * \file apply_came_part2.cpp
  * \brief
  */
+#include <type_traits>
 #include "arch35/apply_came_part2.h"
+#include "arch35/apply_came_part2_tiling_key.h"
 #include "arch35/apply_came_part2_float16.h"
 #include "arch35/apply_came_part2_typical_net.h"
 #include "arch35/apply_came_part2_float16_typical_net.h"
@@ -23,10 +25,11 @@
 
 using namespace AscendC;
 
-extern "C" __global__ __aicore__ void apply_came_part2(GM_ADDR grad, GM_ADDR sumGradR, GM_ADDR sumGradC,
-                                                       GM_ADDR sumGradRc, GM_ADDR rIn, GM_ADDR cIn, GM_ADDR beta2,
-                                                       GM_ADDR sumR, GM_ADDR globalShape, GM_ADDR rOut, GM_ADDR cOut,
-                                                       GM_ADDR u, GM_ADDR sumSquareU, GM_ADDR workspace, GM_ADDR tiling)
+template <int SCH_MODE>
+__global__ __aicore__ void apply_came_part2(GM_ADDR grad, GM_ADDR sumGradR, GM_ADDR sumGradC, GM_ADDR sumGradRc,
+                                            GM_ADDR rIn, GM_ADDR cIn, GM_ADDR beta2, GM_ADDR sumR, GM_ADDR globalShape,
+                                            GM_ADDR rOut, GM_ADDR cOut, GM_ADDR u, GM_ADDR sumSquareU,
+                                            GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -38,77 +41,51 @@ extern "C" __global__ __aicore__ void apply_came_part2(GM_ADDR grad, GM_ADDR sum
 
     GET_TILING_DATA(tilingData, tiling);
 
-    if (TILING_KEY_IS(101)) {
-        if (sumR == nullptr) {
-            ApplyCamePart2Pre<float> applyCamePart2Pre;
-            applyCamePart2Pre.Init(rIn, userWS, &tilingData);
-            applyCamePart2Pre.Process();
-        }
-        ApplyCamePart2<float> applyCamePart2;
-        applyCamePart2.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u,
-                            sumSquareU, userWS, &tilingData);
-        applyCamePart2.Process();
+    using T = DTYPE_R;
+
+    if constexpr (SCH_MODE == SCH_MODE_EMPTY) {
+        // 空 Tensor（n==0 或 m==0）：u 无元素、r/c 一侧为空，仅置 sum_square_u 为 0。
+        // SetValue 为 GM 标量直写，无 TPipe/UB 栈/事件依赖，规避极简特化下 pipe 布局 meta 失配；
+        // DCCI 刷 cache 行，对齐 ifmr / foreach_non_finite_check_and_unscale 的标量输出写法。
+        GlobalTensor<float> gmSumSquareU;
+        gmSumSquareU.SetGlobalBuffer((__gm__ float*)sumSquareU);
+        gmSumSquareU.SetValue(0, (float)0);
+        DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE>(gmSumSquareU);
+        return;
     }
 
-    if (TILING_KEY_IS(102)) {
-        if (sumR == nullptr) {
-            ApplyCamePart2Pre<half> applyCamePart2Pre;
-            applyCamePart2Pre.Init(rIn, userWS, &tilingData);
-            applyCamePart2Pre.Process();
-        }
-        ApplyCamePart2Float16<half> op;
-        op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
-                userWS, &tilingData);
-        op.Process();
+    if (sumR == nullptr) {
+        ApplyCamePart2Pre<T> applyCamePart2Pre;
+        applyCamePart2Pre.Init(rIn, userWS, &tilingData);
+        applyCamePart2Pre.Process();
     }
 
-    if (TILING_KEY_IS(103)) {
-        if (sumR == nullptr) {
-            ApplyCamePart2Pre<bfloat16_t> applyCamePart2Pre;
-            applyCamePart2Pre.Init(rIn, userWS, &tilingData);
-            applyCamePart2Pre.Process();
+    if constexpr (SCH_MODE == SCH_MODE_NORMAL) {
+        if constexpr (std::is_same_v<T, float>) {
+            ApplyCamePart2<T> op;
+            op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
+                    userWS, &tilingData);
+            op.Process();
+        } else {
+            ApplyCamePart2Float16<T> op;
+            op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
+                    userWS, &tilingData);
+            op.Process();
         }
-        ApplyCamePart2Float16<bfloat16_t> op;
-        op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
-                userWS, &tilingData);
-        op.Process();
+    } else {
+        if constexpr (std::is_same_v<T, float>) {
+            ApplyCamePart2Typical<T> op;
+            op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
+                    userWS, &tilingData);
+            op.Process();
+        } else {
+            ApplyCamePart2Float16Typical<T> op;
+            op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
+                    userWS, &tilingData);
+            op.Process();
+        }
     }
 
-    if (TILING_KEY_IS(201)) {
-        if (sumR == nullptr) {
-            ApplyCamePart2Pre<float> applyCamePart2Pre;
-            applyCamePart2Pre.Init(rIn, userWS, &tilingData);
-            applyCamePart2Pre.Process();
-        }
-        ApplyCamePart2Typical<float> op;
-        op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
-                userWS, &tilingData);
-        op.Process();
-    }
-
-    if (TILING_KEY_IS(202)) {
-        if (sumR == nullptr) {
-            ApplyCamePart2Pre<half> applyCamePart2Pre;
-            applyCamePart2Pre.Init(rIn, userWS, &tilingData);
-            applyCamePart2Pre.Process();
-        }
-        ApplyCamePart2Float16Typical<half> op;
-        op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
-                userWS, &tilingData);
-        op.Process();
-    }
-
-    if (TILING_KEY_IS(203)) {
-        if (sumR == nullptr) {
-            ApplyCamePart2Pre<bfloat16_t> applyCamePart2Pre;
-            applyCamePart2Pre.Init(rIn, userWS, &tilingData);
-            applyCamePart2Pre.Process();
-        }
-        ApplyCamePart2Float16Typical<bfloat16_t> op;
-        op.Init(grad, sumGradR, sumGradC, sumGradRc, rIn, cIn, beta2, sumR, globalShape, rOut, cOut, u, sumSquareU,
-                userWS, &tilingData);
-        op.Process();
-    }
     ApplyCamePart2Post<float> opPost;
     opPost.Init(sumSquareU, userWS, &tilingData);
     opPost.Process();
