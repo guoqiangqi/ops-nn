@@ -65,6 +65,11 @@ constexpr float kPadClearValue = 0.0f;   // pad_value（sum reducer 用）
 // 与 host tiling 的 UB 预算槽数一一对应，槽数变更须两侧同步。
 constexpr int32_t kPoolSlotCnt = 3;
 
+// post 池槽位数：group 侧 ubPostPool_ 用单池承担 3 个进槽（i1/i2/i3）与 3 个出槽（o4/o5/o6），
+// 故为 kPoolSlotCnt 的两倍；与 base 侧 postIn_[kPoolSlotCnt] + postOut_[kPoolSlotCnt] 同构，
+// 合计仍是 host tiling 的 5 pre + 6 post = 11 槽，槽数变更须与 kUbSlotCnt 同步。
+constexpr int32_t kPostSlotCnt = 2 * kPoolSlotCnt;
+
 // VF impl 函数（__simd_vf__；链长 ≤7）。
 // [RegBase-native] 下列函数为 RegBase 原生实现：直接操作 RegBase 向量寄存器与 mask（AscendC::Reg::* 原语），
 // 不经过高阶 vector API；架构适用面为 arch35（dav-c310），跨代际复用前须逐条复核原语可用性。
