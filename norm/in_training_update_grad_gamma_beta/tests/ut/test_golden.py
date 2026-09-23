@@ -6,10 +6,11 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""CPU tests of the two reference implementations against exact rational sums."""
+"""CPU tests of high-precision truth and the native Torch competitor."""
 
 import importlib.util
 import itertools
+import math
 from fractions import Fraction
 from pathlib import Path
 import unittest
@@ -32,20 +33,16 @@ def exact_sum(value):
         for i in range(columns)
     ]
     with np.errstate(over="ignore"):
-        return np.array(result, dtype=np.float32).reshape((1,) + value.shape[1:])
+        return np.array(result, dtype=np.float64).reshape((1,) + value.shape[1:])
 
 
 class GoldenTest(unittest.TestCase):
     def check_finite(self, gamma, beta):
         expected = [exact_sum(gamma), exact_sum(beta)]
         golden = _GOLDEN.InTrainingUpdateGradGammaBetaSpec.golden(gamma, beta)
-        reference = _GOLDEN._TorchReference()(
-            torch.from_numpy(gamma), torch.from_numpy(beta)
-        )
         for i in range(2):
             np.testing.assert_array_equal(golden[i], expected[i])
-            np.testing.assert_array_equal(reference[i].numpy(), expected[i])
-            self.assertEqual(golden[i].dtype, np.float32)
+            self.assertEqual(golden[i].dtype, np.float64)
 
     def test_all_cancellation_orders(self):
         maximum = np.finfo(np.float32).max
@@ -112,6 +109,38 @@ class GoldenTest(unittest.TestCase):
         )
         for result in outputs + [value.numpy() for value in references]:
             np.testing.assert_array_equal(result, expected)
+
+    def test_promote_preserves_inputs_and_unrounded_truth(self):
+        for dtype in (np.float32, np.float64):
+            gamma = np.array([1, 2.0**-24], dtype=dtype).reshape(2, 1, 1, 1)
+            result = _GOLDEN.InTrainingUpdateGradGammaBetaSpec.golden(gamma, -gamma)
+            self.assertEqual(result[0].item(), 1 + 2.0**-24)
+            self.assertEqual(result[1].item(), -(1 + 2.0**-24))
+            self.assertEqual(result[0].dtype, np.float64)
+        gamma = np.array([1 + 2.0**-30, -1], dtype=np.float64).reshape(2, 1, 1, 1)
+        self.assertEqual(_GOLDEN._accurate_sum(gamma).item(), 2.0**-30)
+
+    def test_golden_retains_finite_overflow_truth(self):
+        maximum = float(np.finfo(np.float32).max)
+        gamma = np.full((2, 1, 1, 1), maximum, dtype=np.float32)
+        result = _GOLDEN.InTrainingUpdateGradGammaBetaSpec.golden(gamma, -gamma)
+        self.assertEqual(result[0].item(), 2 * maximum)
+        self.assertEqual(result[1].item(), -2 * maximum)
+        self.assertTrue(np.isfinite(result[0]).all())
+
+    def test_native_reference_preserves_dtype_and_input(self):
+        for shape in [(17, 3, 1, 1), (0, 3, 1, 1), (3, 0, 1, 1), (1, 2, 1, 1, 3)]:
+            gamma = torch.arange(math.prod(shape), dtype=torch.float32).reshape(shape)
+            before = gamma.clone()
+            result = _GOLDEN._TorchReference()(gamma, -gamma)
+            torch.testing.assert_close(
+                result[0], gamma.sum(dim=0, keepdim=True), rtol=0, atol=0
+            )
+            torch.testing.assert_close(
+                result[1], (-gamma).sum(dim=0, keepdim=True), rtol=0, atol=0
+            )
+            self.assertEqual(result[0].dtype, torch.float32)
+            torch.testing.assert_close(gamma, before, rtol=0, atol=0)
 
 
 if __name__ == "__main__":

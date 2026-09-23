@@ -13,7 +13,6 @@
 
 import itertools
 import math
-from decimal import Decimal, localcontext
 
 import numpy as np
 import torch
@@ -21,7 +20,8 @@ import torch
 
 def _accurate_sum(value):
     """Use a fast FP64 sum, recovering ill-conditioned finite columns with fsum."""
-    value = np.asarray(value, dtype=np.float32)
+    # TTK Promote supplies FP64 inputs. Never narrow them or the CPU truth.
+    value = np.asarray(value)
     with np.errstate(invalid="ignore", over="ignore"):
         total = np.sum(value, axis=0, keepdims=True, dtype=np.float64)
         if value.size:
@@ -35,45 +35,18 @@ def _accurate_sum(value):
             rows = value.reshape(value.shape[0], total.size)
             for column in np.flatnonzero(risky):
                 total.flat[column] = math.fsum(float(x) for x in rows[:, column])
-        return total.astype(np.float32)
+        return total
 
 
 class _TorchReference:
-    """Torch reduction with independent decimal recovery for cancellation risks."""
+    """Native Torch composition shared by competitor precision and timing."""
 
     def __init__(self, **_):
         pass
 
     @staticmethod
     def _sum(value):
-        wide = value.to(torch.float64)
-        total = wide.sum(dim=0, keepdim=True)
-        if value.numel():
-            magnitude = wide.abs().sum(dim=0, keepdim=True)
-            error_bound = (
-                torch.finfo(torch.float64).eps * max(value.shape[0] - 1, 0) * magnitude
-            )
-            risky = torch.isfinite(magnitude) & (
-                error_bound > total.abs() * torch.finfo(torch.float32).eps / 4
-            )
-            columns = torch.nonzero(risky.reshape(-1), as_tuple=False).reshape(-1)
-            if columns.numel():
-                rows = (
-                    value.reshape(value.shape[0], total.numel())[:, columns]
-                    .detach()
-                    .cpu()
-                )
-                # 256 digits cover exact FP32 decimal values and the row-count
-                # carry. This path deliberately does not reuse the fsum golden.
-                with localcontext() as context:
-                    context.prec = 256
-                    for index, column in enumerate(columns.tolist()):
-                        exact = sum(
-                            (Decimal.from_float(float(x)) for x in rows[:, index]),
-                            Decimal(0),
-                        )
-                        total.reshape(-1)[column] = float(exact)
-        return total.to(torch.float32)
+        return torch.sum(value, dim=0, keepdim=True)
 
     def __call__(self, res_gamma, res_beta, **_):
         return [self._sum(res_gamma), self._sum(res_beta)]
