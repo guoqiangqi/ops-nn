@@ -332,16 +332,29 @@ void WeightQuantBatchMatmulV2TilingASW::CalBaseK()
     uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
     uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
     uint64_t kValueAlign = ops::CeilAlign(matmulInfoPtr_->kSize, kC0B);
+    std::cout << "[WQBMMV2_ASW][CalBaseK] enter: kSize=" << matmulInfoPtr_->kSize
+              << ", aDtypeSize=" << aDtypeSize << ", kC0B=" << kC0B
+              << ", kValueAlign=" << kValueAlign << ", inBaseM=" << runInfo_.baseM
+              << ", inBaseN=" << runInfo_.baseN << ", l0aSize=" << compileInfoPtr_->l0aSize
+              << ", l0bSize=" << compileInfoPtr_->l0bSize << std::endl;
     // A与weight分别驻留L0A/L0B且dtype不同，maxBaseK取两侧上界的较小者
     auto getMaxBaseK = [this]() {
         uint64_t baseMax = std::max(runInfo_.baseM, runInfo_.baseN);
         uint64_t maxKL0A = GetShapeWithDataType(compileInfoPtr_->l0aSize / DB_SIZE / baseMax, matmulInfoPtr_->aDtype);
         uint64_t maxKL0B = GetShapeWithDataType(compileInfoPtr_->l0bSize / DB_SIZE / baseMax, matmulInfoPtr_->bDtype);
+        std::cout << "[WQBMMV2_ASW][CalBaseK][getMaxBaseK] baseMax=" << baseMax
+                  << ", maxKL0A=" << maxKL0A << ", maxKL0B=" << maxKL0B
+                  << ", min=" << std::min(maxKL0A, maxKL0B) << std::endl;
         return std::min(maxKL0A, maxKL0B);
     };
     uint64_t maxBaseK = getMaxBaseK();
+    std::cout << "[WQBMMV2_ASW][CalBaseK] init maxBaseK=" << maxBaseK << std::endl;
     // L0A/L0B 放不下最小合法 baseK 时，循环减半 baseM/baseN 中较大者（保底 CUBE_BLOCK）
+    uint32_t halveIter = 0;
     while (maxBaseK < kC0B && std::max(runInfo_.baseM, runInfo_.baseN) > static_cast<uint64_t>(CUBE_BLOCK)) {
+        std::cout << "[WQBMMV2_ASW][CalBaseK] halve loop iter=" << halveIter++
+                  << ": maxBaseK=" << maxBaseK << " < kC0B=" << kC0B
+                  << ", baseM=" << runInfo_.baseM << ", baseN=" << runInfo_.baseN << std::endl;
         if (runInfo_.baseM >= runInfo_.baseN) {
             runInfo_.baseM = std::max(ops::FloorAlign(runInfo_.baseM / NUM_TWO, static_cast<uint64_t>(CUBE_BLOCK)),
                                       static_cast<uint64_t>(CUBE_BLOCK));
@@ -350,33 +363,50 @@ void WeightQuantBatchMatmulV2TilingASW::CalBaseK()
                                       static_cast<uint64_t>(CUBE_BLOCK));
         }
         maxBaseK = getMaxBaseK();
+        std::cout << "[WQBMMV2_ASW][CalBaseK] halve loop iter=" << (halveIter - 1)
+                  << " done: new baseM=" << runInfo_.baseM << ", new baseN=" << runInfo_.baseN
+                  << ", new maxBaseK=" << maxBaseK << std::endl;
     }
     if (maxBaseK < kC0B) {
         // 理论不可达（baseM/baseN 已缩到 CUBE_BLOCK），保底取 kC0B，避免 baseK 为 0
+        std::cout << "[WQBMMV2_ASW][CalBaseK] fallback: maxBaseK=" << maxBaseK << " < kC0B=" << kC0B
+                  << ", baseK=kC0B=" << kC0B << std::endl;
         runInfo_.baseK = kC0B;
         return;
     }
     if (kValueAlign <= maxBaseK) {
+        std::cout << "[WQBMMV2_ASW][CalBaseK] kValueAlign=" << kValueAlign
+                  << " <= maxBaseK=" << maxBaseK << ", baseK=kValueAlign=" << kValueAlign << std::endl;
         runInfo_.baseK = kValueAlign;
         return;
     }
     if (matmulInfoPtr_->transA && !matmulInfoPtr_->transB) {
         runInfo_.baseK = ops::FloorAlign(maxBaseK, kC0B);
+        std::cout << "[WQBMMV2_ASW][CalBaseK] transA && !transB: baseK=FloorAlign(maxBaseK=" << maxBaseK
+                  << ", kC0B=" << kC0B << ")=" << runInfo_.baseK << std::endl;
         return;
     }
     if (maxBaseK * aDtypeSize >= BASIC_BLOCK_K_256_BYTE) {
         runInfo_.baseK = ops::FloorAlign(maxBaseK,
                                          GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype));
+        std::cout << "[WQBMMV2_ASW][CalBaseK] 256B path: maxBaseK=" << maxBaseK
+                  << ", aDtypeSize=" << aDtypeSize
+                  << ", alignUnit=" << GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype)
+                  << ", baseK=" << runInfo_.baseK << std::endl;
         return;
     }
     // 候选值必须满足 B 侧 C0 对齐（int8 时 16 被过滤）
     std::vector<uint64_t> baseKCandidate = {128, 64, 32, 16};
     for (uint64_t baseK : baseKCandidate) {
+        std::cout << "[WQBMMV2_ASW][CalBaseK] candidate baseK=" << baseK
+                  << ": baseK>=kC0B=" << (baseK >= kC0B) << ", maxBaseK>=baseK=" << (maxBaseK >= baseK) << std::endl;
         if (baseK >= kC0B && maxBaseK >= baseK) {
             runInfo_.baseK = baseK;
+            std::cout << "[WQBMMV2_ASW][CalBaseK] candidate hit: baseK=" << runInfo_.baseK << std::endl;
             return;
         }
     }
+    std::cout << "[WQBMMV2_ASW][CalBaseK] no candidate hit, baseK unchanged=" << runInfo_.baseK << std::endl;
 }
 
 // 保留原实现 IsValidWeightNzTailSplit 的尾块拆分约束（weight ND 场景直接放行）
@@ -677,7 +707,7 @@ void WeightQuantBatchMatmulV2TilingASW::PrintTilingData() const
         << ",\"batchB3\":" << t.batchB3 << ",\"batchB4\":" << t.batchB4 << ",\"batchC1\":" << t.batchC1
         << ",\"batchC2\":" << t.batchC2 << ",\"batchC3\":" << t.batchC3 << ",\"batchC4\":" << t.batchC4
         << ",\"biasWithBatch\":" << t.biasWithBatch << "}";
-    OP_LOGD(opName_, "ASW tiling data: %s", oss.str().c_str());
+    std::cout << "[WQBMMV2_ASW][PrintTilingData] ASW tiling data: " << oss.str() << std::endl;
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
