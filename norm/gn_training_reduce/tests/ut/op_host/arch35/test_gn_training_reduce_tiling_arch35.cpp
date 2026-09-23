@@ -39,7 +39,7 @@ constexpr const char* kOpType = "GNTrainingReduce";
 // and UB bytes (AICoreSpec.ub_size).  blockSize / cacheLine are compile-time
 // constants of Ops::Base::GetUbBlockSize() / GetCacheLineSize() (32 / 256).
 constexpr int64_t kCoreNum = 24;
-constexpr int64_t kUbSize = 248 * 1024;  // 253952
+constexpr int64_t kUbSize = 248 * 1024; // 253952
 constexpr uint64_t kTilingDataCap = 4096U;
 
 const char* const kCompileInfo = R"({
@@ -467,10 +467,26 @@ TEST_F(GNTrainingReduceTilingTest, RejectFormatNcdhw)
     EXPECT_FALSE(RunTiling({2, 3, 4, 5}, ge::DT_FLOAT, ge::FORMAT_NCDHW, 2).ok);
 }
 
+// Rejections: input format ND is NOT accepted either (same contract as InferShape;
+// design/Interface.md「数据 Format 支持」: x only NCHW / NHWC).
+TEST_F(GNTrainingReduceTilingTest, RejectFormatNd)
+{
+    EXPECT_FALSE(RunTiling({2, 4, 3, 3}, ge::DT_FLOAT, ge::FORMAT_ND, 2).ok);
+}
+
 // Rejections: num_groups must divide C.
 TEST_F(GNTrainingReduceTilingTest, RejectNumGroupsNotDivideC)
 {
     EXPECT_FALSE(RunTiling({2, 4, 3, 3}, ge::DT_FLOAT, ge::FORMAT_NCHW, 3).ok);
+}
+
+// Rejections: N == 0 does NOT exempt the C % num_groups check; an empty tensor
+// still requires num_groups | C (same contract as InferShape and the A2/A3 TBE
+// reference _shape_check). NCHW C=3, NHWC C=3 with num_groups=2.
+TEST_F(GNTrainingReduceTilingTest, RejectEmptyNonDivisibleCG)
+{
+    EXPECT_FALSE(RunTiling({0, 3, 2, 2}, ge::DT_FLOAT, ge::FORMAT_NCHW, 2).ok);
+    EXPECT_FALSE(RunTiling({0, 2, 2, 3}, ge::DT_FLOAT, ge::FORMAT_NHWC, 2).ok);
 }
 
 // Rejections: num_groups must be >= 1.

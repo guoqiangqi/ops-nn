@@ -27,10 +27,10 @@ namespace NsGNTrainingReduce {
 
 using namespace AscendC;
 
-constexpr int32_t N_REDUCES = 2;                                  // Σx / Σx² 两次独立归约
+constexpr int32_t N_REDUCES = 2; // Σx / Σx² 两次独立归约
 constexpr int32_t MAX_PATTERN_RANK = GN_TRAINING_REDUCE_MAX_PATTERN_RANK;
-constexpr uint32_t VL_BYTES = Ops::Base::GetVRegSize();           // 向量寄存器字节数
-constexpr uint32_t REP_F32 = VL_BYTES / sizeof(float);            // 单次 repeat fp32 lane 数
+constexpr uint32_t VL_BYTES = Ops::Base::GetVRegSize(); // 向量寄存器字节数
+constexpr uint32_t REP_F32 = VL_BYTES / sizeof(float);  // 单次 repeat fp32 lane 数
 constexpr uint16_t REP_F32_U16 = static_cast<uint16_t>(REP_F32);
 constexpr uint32_t UB_BLOCK_BYTES = Ops::Base::GetUbBlockSize();  // 32B datablock
 constexpr uint32_t UB_BLOCK_F32 = UB_BLOCK_BYTES / sizeof(float); // = 8
@@ -38,23 +38,24 @@ constexpr int32_t AXIS_INTERVAL = 2;                              // 偶位 A、
 constexpr size_t REDUCE_SHAPE_DIM = 2;                            // ReduceSum srcShape 二维
 constexpr uint64_t UINT64_BITS = 64;
 constexpr uint64_t UINT64_TOP_BIT_IDX = UINT64_BITS - 1;
-constexpr uint64_t NEAREST_POW2_SMALL_BOUND = 2;                  // v ≤ 2 → 最近二次幂 1
-constexpr float PAD_CLEAR_VALUE = 0.0f;                           // sum reducer pad_value
+constexpr uint64_t NEAREST_POW2_SMALL_BOUND = 2; // v ≤ 2 → 最近二次幂 1
+constexpr float PAD_CLEAR_VALUE = 0.0f;          // sum reducer pad_value
 
 // Σx 补偿（double-double）标量归约的 R 上限：单 tile 覆盖整段 R 且 R 不超过该值时启用。
 // R 越大组内随机和的条件数越低、fp32 树归约已满足容差，故无需补偿；该阈值同时把标量
 // 归约工作量限制在 laneA*rProd ≤ preBuf/4 的量级。
 constexpr int64_t COMPENSATED_SUM_MAX_R = 4096;
+// VEC 访问 UB 要求 32B 对齐：对齐补偿路径的每 A 标量结果按 8 float 步长写回 src 临时槽。
+constexpr uint32_t COMPENSATED_OUT_STRIDE = 8;
 
 // Σx 累加数值稳定缩放（极端输入超出 fp32 上限时须按
 // IEEE 754 溢出为 ±Inf，不得出现 +Inf + -Inf 的伪 NaN）。缩放因子取 2 的幂 → 逐位精确
 // （significand 不变），有限结果与不缩放 fp32 累加完全一致；指数余量 2^-32 使中间 partial
 // 不溢出，末次反缩放再把精确符号的 ±Inf 还原，与 fp64 golden 的溢出符号对齐。
-constexpr float SUM_ACC_SCALE = 1.0f / 4294967296.0f;             // 2^-32，精确
-constexpr float SUM_ACC_UNSCALE = 4294967296.0f;                  // 2^32，精确
+constexpr float SUM_ACC_SCALE = 1.0f / 4294967296.0f; // 2^-32，精确
+constexpr float SUM_ACC_UNSCALE = 4294967296.0f;      // 2^32，精确
 
-constexpr AscendC::Reg::CastTrait CAST_TRAIT_TO_FP32{AscendC::Reg::RegLayout::ZERO,
-                                                     AscendC::Reg::SatMode::UNKNOWN,
+constexpr AscendC::Reg::CastTrait CAST_TRAIT_TO_FP32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
                                                      AscendC::Reg::MaskMergeMode::ZEROING,
                                                      AscendC::RoundMode::CAST_NONE};
 
@@ -170,6 +171,107 @@ __simd_vf__ inline void MergeTmpBufVfImpl(__ubuf__ float* mainBuf, __ubuf__ floa
         AscendC::Reg::LoadAlign(bReg, tailBuf + off);
         AscendC::Reg::Add(aReg, aReg, bReg, mask);
         AscendC::Reg::StoreAlign(mainBuf + off, aReg, mask);
+    }
+}
+
+// ── Σx 补偿（double-double two-sum）的向量化归约（AR 布局：每 A lane 的 R 连续）──
+// 对每个 A lane 的 rProd 个 fp32 元素做 error-free two-sum，向量 lane 各自独立累加
+// （hi/lo 两个累加器），末尾对 hi、lo 分别做向量水平归约再相加。数值语义与标量版
+// 完全一致（含 ±Inf/NaN：NaN 误差 lane 清零，令 hi 主导传播），但标量开销由
+// O(laneA·rProd) 降为 O(laneA·log2(VL))，消除小 R 补偿路径的标量瓶颈。
+__simd_vf__ inline void CompensatedSumArVfImpl(__ubuf__ float* src, uint32_t laneA, uint32_t rProd, uint32_t chunkLanes)
+{
+    // 每 lane 做 Neumaier 两和（精度 ~2^-48），逐 chunk 向量累加后再跨 lane 归约；
+    // 同时以 psum 记录普通和，输入含 ±Inf/NaN 时回退到 psum（与 golden/标量路径同语义）。
+    // 注意：Reg::Duplicate(dst,src,mask) 是「广播 src[pos]」而非逐 lane 拷贝，故用 t+0 复制。
+    // 掩码现取现用（CreateMask/UpdateMask 会复用同一物理掩码寄存器）。
+    AscendC::Reg::RegTensor<float> hi, lo, psum, x, t, bb, s1, err, zero, shi, slo, ssum, res;
+    AscendC::Reg::MaskReg one = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    for (uint32_t a = 0; a < laneA; ++a) {
+        AscendC::Reg::Duplicate(hi, 0.0f);
+        AscendC::Reg::Duplicate(lo, 0.0f);
+        AscendC::Reg::Duplicate(psum, 0.0f);
+        __ubuf__ float* sp = src + a * rProd;
+        uint32_t r = 0;
+        for (; r + chunkLanes <= rProd; r += chunkLanes) {
+            uint32_t cnt = chunkLanes;
+            AscendC::Reg::MaskReg m = AscendC::Reg::UpdateMask<float>(cnt);
+            AscendC::Reg::LoadAlign(x, sp + r);
+            AscendC::Reg::Add(psum, psum, x, m);
+            AscendC::Reg::Add(t, hi, x, m);     // t = hi + x
+            AscendC::Reg::Sub(bb, t, hi, m);    // bb = t - hi
+            AscendC::Reg::Sub(s1, t, bb, m);    // s1 = t - bb
+            AscendC::Reg::Sub(s1, hi, s1, m);   // s1 = hi - (t - bb)
+            AscendC::Reg::Sub(err, x, bb, m);   // err = x - bb
+            AscendC::Reg::Add(err, s1, err, m); // err = (hi-(t-bb)) + (x-bb)
+            AscendC::Reg::Add(lo, lo, err, m);  // lo += err
+            AscendC::Reg::Add(hi, t, zero, m);  // hi = t
+        }
+        if (r < rProd) {
+            uint32_t rem = rProd - r;
+            AscendC::Reg::MaskReg mt = AscendC::Reg::UpdateMask<float>(rem);
+            AscendC::Reg::LoadAlign(x, sp + r);
+            // 累加器用 MERGING：尾块只更新有效 lane，保留 hi/lo/psum 其余 lane 的既有累加
+            // （默认 ZEROING 会把非活跃 lane 清零，直接抹掉其余 lane 的累加）。
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(psum, psum, x, mt);
+            AscendC::Reg::Add(t, hi, x, mt);
+            AscendC::Reg::Sub(bb, t, hi, mt);
+            AscendC::Reg::Sub(s1, t, bb, mt);
+            AscendC::Reg::Sub(s1, hi, s1, mt);
+            AscendC::Reg::Sub(err, x, bb, mt);
+            AscendC::Reg::Add(err, s1, err, mt);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(lo, lo, err, mt);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(hi, t, zero, mt);
+        }
+        uint32_t cntf = chunkLanes;
+        AscendC::Reg::MaskReg fm = AscendC::Reg::UpdateMask<float>(cntf);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(shi, hi, fm);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(slo, lo, fm);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(ssum, psum, fm);
+        AscendC::Reg::Add(res, shi, slo, one);
+        AscendC::Reg::MaskReg resNan;
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(resNan, res, res, one);
+        AscendC::Reg::Select(res, ssum, res, resNan);
+        AscendC::Reg::StoreAlign(src + a * COMPENSATED_OUT_STRIDE, res, one);
+    }
+}
+
+// ── Σx 补偿归约（RA 布局：每 R 行 A 连续，元素 (a,r) 位于 pre[a + r*laneA]）──
+// 与 AR 版对偶：向量 lane = A，逐 R 行对整段 A 做 Neumaier 两和，末尾 hi+lo 即各 A 的
+// 补偿和，按 A 连续直接写 cache（无需标量中转）。要求 laneA%8==0 保证每行行首 32B 对齐。
+__simd_vf__ inline void CompensatedSumRaVfImpl(__ubuf__ float* src, __ubuf__ float* dst, uint32_t laneA, uint32_t rProd)
+{
+    AscendC::Reg::RegTensor<float> hi, lo, psum, x, t, bb, s1, err, zero, res;
+    AscendC::Reg::Duplicate(zero, 0.0f);
+    for (uint32_t a0 = 0; a0 < laneA; a0 += REP_F32) {
+        uint32_t na = laneA - a0;
+        uint32_t cntf = na;
+        AscendC::Reg::MaskReg fm = (na >= REP_F32) ? AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>() :
+                                                     AscendC::Reg::UpdateMask<float>(cntf);
+        AscendC::Reg::Duplicate(hi, 0.0f);
+        AscendC::Reg::Duplicate(lo, 0.0f);
+        AscendC::Reg::Duplicate(psum, 0.0f);
+        for (uint32_t r = 0; r < rProd; ++r) {
+            AscendC::Reg::LoadAlign(x, src + r * laneA + a0);
+            // 累加器 MERGING：不足整向量的末行只更新有效 lane，保留其余 lane 的累加。
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(psum, psum, x, fm);
+            AscendC::Reg::Add(t, hi, x, fm);
+            AscendC::Reg::Sub(bb, t, hi, fm);
+            AscendC::Reg::Sub(s1, t, bb, fm);
+            AscendC::Reg::Sub(s1, hi, s1, fm);
+            AscendC::Reg::Sub(err, x, bb, fm);
+            AscendC::Reg::Add(err, s1, err, fm);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(lo, lo, err, fm);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(hi, t, zero, fm);
+        }
+        // 每个 A lane 独立持有该 A 的补偿和 hi+lo，不做跨 lane 归约；输入含 ±Inf/NaN
+        // 时逐 lane 回退到普通和 psum。
+        AscendC::Reg::Add(res, hi, lo, fm);
+        AscendC::Reg::MaskReg resNan;
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(resNan, res, res, fm);
+        AscendC::Reg::Select(res, psum, res, resNan);
+        AscendC::Reg::StoreAlign(dst + a0, res, fm);
     }
 }
 
@@ -529,8 +631,8 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::DoOneAChunk(int64_t ou
             int64_t rLenTail = 0;
             const int64_t rOffTail = UnravelRLoop(rIdx + bisectionPos_, rOuterIdxTail, rChunkIdxTail, rLenTail);
 
-            __ubuf__ float* preResTail =
-                reinterpret_cast<__ubuf__ float*>(preReduceResultTail_.Get<float>().GetPhyAddr());
+            __ubuf__ float* preResTail = reinterpret_cast<__ubuf__ float*>(
+                preReduceResultTail_.Get<float>().GetPhyAddr());
 
             SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
             WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
@@ -558,16 +660,16 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::DoOneAChunk(int64_t ou
             ReduceSumCompensated(levelOff);
         } else if (isTailR_) {
             uint32_t srcShape[REDUCE_SHAPE_DIM] = {laneA,
-                static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign)};
+                                                   static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
-                cacheBuf_.Get<float>()[levelOff], preReduceResult_.Get<float>(),
-                preReduceResultTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
+                cacheBuf_.Get<float>()[levelOff], preReduceResult_.Get<float>(), preReduceResultTail_.Get<uint8_t>(),
+                srcShape, /*srcInnerPad=*/true);
         } else {
             uint32_t srcShape[REDUCE_SHAPE_DIM] = {static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign),
                                                    laneA};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
-                cacheBuf_.Get<float>()[levelOff], preReduceResult_.Get<float>(),
-                preReduceResultTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
+                cacheBuf_.Get<float>()[levelOff], preReduceResult_.Get<float>(), preReduceResultTail_.Get<uint8_t>(),
+                srcShape, /*srcInnerPad=*/true);
         }
         DoCachingVf(cacheID);
 
@@ -578,8 +680,7 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::DoOneAChunk(int64_t ou
 }
 
 template <typename DType>
-__aicore__ inline int32_t GNTrainingReduceBaseKernel<DType>::BuildUBAxes(int64_t aLen, int64_t rLen,
-                                                                         UBAxisDesc out[])
+__aicore__ inline int32_t GNTrainingReduceBaseKernel<DType>::BuildUBAxes(int64_t aLen, int64_t rLen, UBAxisDesc out[])
 {
     int32_t k = 0;
     const int32_t lastA = LastAAxis();
@@ -694,8 +795,8 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::DoCopyInTile(int64_t b
 
     DataCopyPadExtParams<DT> padParams{false, 0, 0, 0};
 
-    const int64_t copyPadBytes =
-        Ops::Base::CeilAlign(static_cast<int64_t>(extParams.blockLen), static_cast<int64_t>(UB_BLOCK_BYTES));
+    const int64_t copyPadBytes = Ops::Base::CeilAlign(static_cast<int64_t>(extParams.blockLen),
+                                                      static_cast<int64_t>(UB_BLOCK_BYTES));
     const int64_t target0Bytes = ubAxes[0].paddedNum * dtBytes;
     extParams.dstStride = (target0Bytes - copyPadBytes) / static_cast<int64_t>(UB_BLOCK_BYTES);
 
@@ -760,10 +861,10 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::DoCopyInTile(int64_t b
 template <typename DType>
 __aicore__ inline void GNTrainingReduceBaseKernel<DType>::PreElewise(__ubuf__ DT* src, __ubuf__ float* dst)
 {
-    const uint32_t totalElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign *
-                                                      td_->rUbFactorAlign * td_->innerRProdAlign);
-    const uint16_t repeatTime =
-        static_cast<uint16_t>(Ops::Base::CeilDiv(totalElems, static_cast<uint32_t>(REP_F32_U16)));
+    const uint32_t totalElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
+                                                      td_->innerRProdAlign);
+    const uint16_t repeatTime = static_cast<uint16_t>(
+        Ops::Base::CeilDiv(totalElems, static_cast<uint32_t>(REP_F32_U16)));
     if (processIdx_ == 0) {
         asc_vf_call<CastOnlyVfImpl<DT>>(src, dst, totalElems, repeatTime);
     } else {
@@ -785,7 +886,37 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::ReduceSumCompensated(i
     auto cache = cacheBuf_.template Get<float>();
     const int32_t laneA = static_cast<int32_t>(td_->aUbFactor * td_->innerAProdAlign);
     const int32_t rProd = static_cast<int32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
-    // PreElewise / ClearChunkExtension 为 VF（向量 pipe）；本函数走标量 pipe 读同一 UB。
+    // AR 布局：laneA 个 A lane 各含 rProd 连续元素 → 向量 lane = R，逐 A 做两和；
+    // RA 布局：rProd 行各含 laneA 连续 A → 向量 lane = A，逐 R 行做两和。
+    // 不满足整向量宽/对齐条件时回退标量精确 two-sum（数值语义一致）。
+    if (isTailR_ && rProd >= static_cast<int32_t>(COMPENSATED_OUT_STRIDE) &&
+        (rProd % static_cast<int32_t>(COMPENSATED_OUT_STRIDE) == 0)) {
+        // rProd ≥ 整向量宽用 64-lane chunk；不足一个向量时降到 8-lane chunk，保证每 lane
+        // 仍累积多个元素（否则退化为普通和、丢失补偿）。
+        uint32_t chunkLanes = (rProd >= static_cast<int32_t>(REP_F32)) ? REP_F32 : COMPENSATED_OUT_STRIDE;
+        __ubuf__ float* prePtr = reinterpret_cast<__ubuf__ float*>(pre.GetPhyAddr());
+        asc_vf_call<CompensatedSumArVfImpl>(prePtr, static_cast<uint32_t>(laneA), static_cast<uint32_t>(rProd),
+                                            chunkLanes);
+        // VF 结果写回 src 的 32B 对齐临时槽；标量读取后写入 cache。
+        SetFlag<HardEvent::V_S>(evVtoS_);
+        WaitFlag<HardEvent::V_S>(evVtoS_);
+        for (int32_t a = 0; a < laneA; ++a) {
+            cache.SetValue(static_cast<uint32_t>(levelOff + a),
+                           pre.GetValue(static_cast<uint32_t>(a * COMPENSATED_OUT_STRIDE)));
+        }
+        SetFlag<HardEvent::S_V>(evStoV_);
+        WaitFlag<HardEvent::S_V>(evStoV_);
+        return;
+    }
+    if (!isTailR_ && (laneA % static_cast<int32_t>(COMPENSATED_OUT_STRIDE) == 0)) {
+        __ubuf__ float* prePtr = reinterpret_cast<__ubuf__ float*>(pre.GetPhyAddr());
+        __ubuf__ float* cachePtr = reinterpret_cast<__ubuf__ float*>(cache.GetPhyAddr()) +
+                                   static_cast<int64_t>(levelOff);
+        asc_vf_call<CompensatedSumRaVfImpl>(prePtr, cachePtr, static_cast<uint32_t>(laneA),
+                                            static_cast<uint32_t>(rProd));
+        return;
+    }
+    // PreElewise / ClearChunkExtension 为 VF（向量 pipe）；标量回退走标量 pipe 读同一 UB。
     SetFlag<HardEvent::V_S>(evVtoS_);
     WaitFlag<HardEvent::V_S>(evVtoS_);
     for (int32_t a = 0; a < laneA; ++a) {
@@ -830,15 +961,12 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::ClearChunkExtensionVf(
         }
         const uint32_t extLanes = aStride - extStart;
         const uint32_t repPerA = Ops::Base::CeilDiv(extLanes, REP_F32);
-        asc_vf_call<ClearChunkExtTailRVfImpl>(base, extStart, aStride, extLanes,
-                                              static_cast<uint16_t>(aBundleEntries),
+        asc_vf_call<ClearChunkExtTailRVfImpl>(base, extStart, aStride, extLanes, static_cast<uint16_t>(aBundleEntries),
                                               static_cast<uint16_t>(repPerA));
     } else {
-        const uint32_t cellElems =
-            static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->innerRProdAlign);
+        const uint32_t cellElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->innerRProdAlign);
         const uint32_t startElem = static_cast<uint32_t>(rLen) * cellElems;
-        const uint32_t totalClear =
-            (static_cast<uint32_t>(td_->rUbFactor) - static_cast<uint32_t>(rLen)) * cellElems;
+        const uint32_t totalClear = (static_cast<uint32_t>(td_->rUbFactor) - static_cast<uint32_t>(rLen)) * cellElems;
         const uint32_t repCount = Ops::Base::CeilDiv(totalClear, REP_F32);
         asc_vf_call<ClearChunkExtTailAVfImpl>(base, startElem, totalClear, static_cast<uint16_t>(repCount));
     }
@@ -849,18 +977,19 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::ClearInnerBurstTailPad
 {
     const uint32_t bsInput = UB_BLOCK_BYTES / static_cast<uint32_t>(sizeof(DT));
     const int32_t lastR = LastRAxis();
-    const uint32_t validR = (td_->rSplitIdx == lastR) ? static_cast<uint32_t>(rLen)
-                                                      : static_cast<uint32_t>(td_->axisShape[lastR]);
+    const uint32_t validR = (td_->rSplitIdx == lastR) ? static_cast<uint32_t>(rLen) :
+                                                        static_cast<uint32_t>(td_->axisShape[lastR]);
     if (validR % bsInput == 0) {
         return;
     }
-    const uint32_t rowStride = (td_->rSplitIdx == lastR)
-        ? static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign)
-        : Ops::Base::CeilAlign(static_cast<uint32_t>(td_->axisShape[lastR]), bsInput);
-    const uint32_t rowCnt = (td_->rSplitIdx == lastR)
-        ? static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign)
-        : static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
-                                td_->innerRProdAlign) / rowStride;
+    const uint32_t rowStride = (td_->rSplitIdx == lastR) ?
+                                   static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign) :
+                                   Ops::Base::CeilAlign(static_cast<uint32_t>(td_->axisShape[lastR]), bsInput);
+    const uint32_t rowCnt = (td_->rSplitIdx == lastR) ?
+                                static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign) :
+                                static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
+                                                      td_->innerRProdAlign) /
+                                    rowStride;
     const uint32_t padEndInRow = Ops::Base::CeilAlign(validR, bsInput);
     const uint32_t partialBlockIdx = validR / UB_BLOCK_F32;
     const uint32_t partialStartInBlock = validR % UB_BLOCK_F32;
@@ -874,10 +1003,10 @@ template <typename DType>
 __aicore__ inline void GNTrainingReduceBaseKernel<DType>::MergeTmpBufVf(__ubuf__ float* mainBuf,
                                                                         __ubuf__ float* tailBuf)
 {
-    const uint32_t totalElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign *
-                                                      td_->rUbFactorAlign * td_->innerRProdAlign);
-    const uint16_t repeatTime =
-        static_cast<uint16_t>(Ops::Base::CeilDiv(totalElems, static_cast<uint32_t>(REP_F32_U16)));
+    const uint32_t totalElems = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
+                                                      td_->innerRProdAlign);
+    const uint16_t repeatTime = static_cast<uint16_t>(
+        Ops::Base::CeilDiv(totalElems, static_cast<uint32_t>(REP_F32_U16)));
     asc_vf_call<MergeTmpBufVfImpl>(mainBuf, tailBuf, totalElems, repeatTime);
 }
 
@@ -911,8 +1040,7 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::PostElewise(int64_t aL
 }
 
 template <typename DType>
-__aicore__ inline void GNTrainingReduceBaseKernel<DType>::CopyOut(int64_t outerOutOff, int64_t aLen,
-                                                                  int32_t processIdx)
+__aicore__ inline void GNTrainingReduceBaseKernel<DType>::CopyOut(int64_t outerOutOff, int64_t aLen, int32_t processIdx)
 {
     int64_t innerAProd = 1;
     for (int32_t k = td_->aSplitIdx + AXIS_INTERVAL; k <= LastAAxis(); k += AXIS_INTERVAL) {
