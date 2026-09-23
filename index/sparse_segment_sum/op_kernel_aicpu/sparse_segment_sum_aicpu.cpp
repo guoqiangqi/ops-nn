@@ -10,6 +10,7 @@
 #include "utils/eigen_tensor.h"
 #include "utils/kernel_util.h"
 #include "sparse_segment_sum_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 namespace {
 const uint32_t kInputNum = 3;
@@ -53,8 +54,8 @@ KernelStatus SparseSegmentSumCpuKernel::SparseSegmentCheck(const CpuKernelContex
 template <typename T1, typename T2>
 KernelStatus SparseSegmentSumCpuKernel::SparseSegmentDataCheckWithType(const CpuKernelContext& ctx) const
 {
-    auto indices_ptr = reinterpret_cast<T1*>(ctx.Input(1)->GetData());
-    auto segment_ids_ptr = reinterpret_cast<T2*>(ctx.Input(2)->GetData());
+    auto indices_ptr = PtrToPtr<void, T1>(ctx.Input(1)->GetData());
+    auto segment_ids_ptr = PtrToPtr<void, T2>(ctx.Input(2)->GetData());
     size_t m = ctx.Input(2)->GetTensorShape()->NumElements();
     auto x_dim0 = ctx.Input(0)->GetTensorShape()->GetDimSize(0);
 
@@ -172,14 +173,14 @@ uint32_t SparseSegmentSumCpuKernel::Compute(CpuKernelContext& ctx)
 }
 
 template <typename T, typename T1, typename T2>
-KernelStatus SparseSegmentSumCpuKernel::ComputeKernelWithType(const CpuKernelContext& ctx)
+KernelStatus SparseSegmentSumCpuKernel::ComputeKernelWithType(const CpuKernelContext& ctx) const
 {
     size_t n = ctx.Input(0)->GetTensorShape()->NumElements() / ctx.Input(0)->GetTensorShape()->GetDimSize(0);
     size_t num_indices = ctx.Input(2)->GetTensorShape()->NumElements();
-    auto x_ptr = reinterpret_cast<T*>(ctx.Input(0)->GetData());
-    auto indices_ptr = reinterpret_cast<T1*>(ctx.Input(1)->GetData());
-    auto segment_ids_ptr = reinterpret_cast<T2*>(ctx.Input(2)->GetData());
-    auto y_ptr = reinterpret_cast<T*>(ctx.Output(0)->GetData());
+    auto x_ptr = PtrToPtr<void, T>(ctx.Input(0)->GetData());
+    auto indices_ptr = PtrToPtr<void, T1>(ctx.Input(1)->GetData());
+    auto segment_ids_ptr = PtrToPtr<void, T2>(ctx.Input(2)->GetData());
+    auto y_ptr = PtrToPtr<void, T>(ctx.Output(0)->GetData());
     if (num_indices == 0) {
         return KERNEL_STATUS_OK;
     }
@@ -231,7 +232,7 @@ KernelStatus SparseSegmentSumCpuKernel::ComputeKernelWithType(const CpuKernelCon
     return KERNEL_STATUS_OK;
 };
 template <typename T>
-KernelStatus SparseSegmentSumCpuKernel::ComputeKernel(const CpuKernelContext& ctx)
+KernelStatus SparseSegmentSumCpuKernel::ComputeKernel(const CpuKernelContext& ctx) const
 {
     auto indices_data_type = ctx.Input(1)->GetDataType();
     auto segment_ids_dtype = ctx.Input(2)->GetDataType();
@@ -256,5 +257,5 @@ KernelStatus SparseSegmentSumCpuKernel::ComputeKernel(const CpuKernelContext& ct
     }
 }
 
-REGISTER_CPU_KERNEL(SparseSegmentSum, SparseSegmentSumCpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(SparseSegmentSum, SparseSegmentSumCpuKernel);
 } // namespace aicpu
