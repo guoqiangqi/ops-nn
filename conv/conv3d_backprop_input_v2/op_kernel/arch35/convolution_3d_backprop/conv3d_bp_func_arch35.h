@@ -331,6 +331,9 @@ __aicore__ inline void InitParams(Intf* self)
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
     self->ctx.l0PingPongFlag_ = 0;
+    self->ctx.iterPreadvanced_ = 0;
+    self->ctx.a1HeadPreloaded_ = 0;
+    self->ctx.b1HeadPreloaded_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
@@ -1031,6 +1034,54 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
     return true;
 }
 
+// 跨基本块L1预取（三级软件流水: Load(i+1) ‖ Compute(i) ‖ Store(i)）
+// 在当前块Compute结束后立即推进到下一M块并发出其A1/B1头部GM->L1搬运，
+// 使MTE2延迟与当前块的尾部Mmad/fixpipe及向量侧后处理重叠。
+// 仅覆盖普通GM->L1路径(NO_SPLIT + TPL_GM_TO_L1 + 非C04 + 非ENLARGE + ORDER_N)，
+// 且仅M内层边界(同N/D, mIdx->mIdx+1)；N/D边界和其余模板维持原有顺序。
+template <class Intf>
+static __aicore__ inline void PrefetchNextBlockL1Head(Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+        if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
+                     self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
+                     self->ctx.curMIdx_ + 1 >= self->ctx.mIter_ || self->ctx.isFirstIter_)) {
+            return;
+        }
+        // 此处AdvanceIterIndices必然成功：已预判curMIdx_+1 < mIter_，M维不越界
+        AdvanceIterIndices<Intf>(self);
+        UpdateL1ComputeInfo<Intf>(self);
+        self->ctx.iterPreadvanced_ = 1;
+        if (unlikely(!self->ctx.needComputeFlag_)) {
+            return; // 下一块无需计算，不预取，避免队列泄漏
+        }
+        if ASCEND_IS_AIC_SCALAR {
+            // D向参数不随M边界变化，复用当前块的首个有效kd位置定位头部搬运
+            int64_t headDoutIdx = 0;
+            bool found = false;
+            uint64_t headKdIdx = self->ctx.curDkIdx_;
+            for (; headKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; headKdIdx++) {
+                if (CalcCurDoutIdx<Intf>(self, headKdIdx, headDoutIdx)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (unlikely(!found)) {
+                return;
+            }
+            Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, false>(self, 0, headDoutIdx, true);
+            self->ctx.a1HeadPreloaded_ = 1;
+            if (self->ctx.tiling_->bl1Pbuffer > 1 && !(self->ctx.isB1FullLoadFlag_ && !self->ctx.isLoadB1_)) {
+                Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, false>(
+                    self, 0, static_cast<uint32_t>(headKdIdx), true);
+                self->ctx.b1HeadPreloaded_ = 1;
+            }
+        }
+    }
+}
+
 template <class Intf, bool sync>
 struct Iterate {
     // 一次iterate计算(baseM, baseN, baseD)，当前baseD=1
@@ -1063,6 +1114,10 @@ struct Iterate {
         }
         if (unlikely(self->ctx.isFirstIter_)) {
             InitFirstIterState<Intf>(self);
+            UpdateL1ComputeInfo<Intf>(self);
+        } else if (unlikely(self->ctx.iterPreadvanced_ != 0)) {
+            // 跨块预取已提前完成索引推进与参数更新，此处仅消费标记
+            self->ctx.iterPreadvanced_ = 0;
         } else {
             if (ProcessKernelSplitIteration<Intf>(self, hasBias)) {
                 return true;
@@ -1070,14 +1125,16 @@ struct Iterate {
             if (!AdvanceIterIndices<Intf>(self)) {
                 return false;
             }
+            UpdateL1ComputeInfo<Intf>(self);
         }
 
-        UpdateL1ComputeInfo<Intf>(self);
         if (unlikely(hasBias)) {
             Compute<Intf, true>(self);
         } else {
             Compute<Intf, false>(self);
         }
+        // 当前块计算完成后立即预取下一M块的A1/B1头部，掩盖块间MTE2延迟
+        PrefetchNextBlockL1Head<Intf>(self);
         return true;
     }
 };

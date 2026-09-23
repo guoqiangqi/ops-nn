@@ -157,6 +157,9 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
+        DEFINE_STUCT_FIELD(uint8_t, iterPreadvanced_);
+        DEFINE_STUCT_FIELD(uint8_t, a1HeadPreloaded_);
+        DEFINE_STUCT_FIELD(uint8_t, b1HeadPreloaded_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
