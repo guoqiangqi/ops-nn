@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file max_pool3d_grad_small_kernel.h
+ * \file max_pool3d_grad_ncdhw_kernel.h
  * \brief
  */
 
@@ -202,6 +202,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
 
     pipe_.InitBuffer(argmaxBuff_, tilingData_.argmaxBufferSize);
+    pipe_.InitBuffer(maxValBuf_, static_cast<uint32_t>(BK_MERGE_BUF_ALIGN));
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
     if (IS_PAD && !tilingData_.isBigKernel) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
@@ -209,9 +210,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
     // TBufPool alias: forward/backward 分时复用同一块 UB
     int64_t forwardSize = tilingData_.inputBufferSize * BUFFER_NUM;
-    if (tilingData_.isBigKernel) {
-        forwardSize += BK_MERGE_BUF_ALIGN; // maxValBuf_ 亦从 forward pool 分配
-    }
     int64_t backwardSize = gradBufferSize_ * BUFFER_NUM + outputBufferSize_ * BUFFER_NUM;
     const int64_t totalStageBufferSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
 
@@ -232,9 +230,6 @@ template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::InitForwardStageBuffers()
 {
     forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.inputBufferSize));
-    if (tilingData_.isBigKernel) {
-        forwardBufPool_.InitBuffer(maxValBuf_, static_cast<uint32_t>(BK_MERGE_BUF_ALIGN));
-    }
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
