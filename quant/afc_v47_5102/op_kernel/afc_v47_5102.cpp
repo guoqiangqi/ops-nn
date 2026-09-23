@@ -12,6 +12,7 @@
 #include "lib/matmul_intf.h"
 #include "afc_v47_5102_tensorutils.h"
 #include "afc_v47_5102_cube.h"
+#include "afc_v47_5102_scalar.h"
 #include "afc_v47_5102_vec.h"
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5102) && !defined(__DAV_M200__)
@@ -29,14 +30,10 @@ extern "C" __global__ __aicore__ void afc_v47_5102(GM_ADDR qwp, GM_ADDR xd8, GM_
     int ntile = tiling_data.ntile;
     int ngrp = tiling_data.ngrp;
     if constexpr (g_coreType == AscendC::MIX) {
-        // dav-510r2 is a coupled core.  OPC emits one AiCore object, so the
-        // split AIC/AIV branches used on v220 would both be compiled out.  Run
-        // the same dataflow in three ordered phases through user workspace.
-        afc_v47_5102_vec(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp, 0);
-        PipeBarrier<PIPE_ALL>();
-        afc_v47_5102_cube(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);
-        PipeBarrier<PIPE_ALL>();
-        afc_v47_5102_vec(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp, 1);
+        // dav-510r2 is compiled as one coupled AiCore object.  Use the scalar
+        // packed-W2 path as the correctness baseline until the split-core
+        // vector/cube handoff has been validated on hardware.
+        afc_v47_5102_scalar(qwp, xd8, sT, loT, xs, out, nch, ntile, ngrp);
     } else {
         if ASCEND_IS_AIC {
             afc_v47_5102_cube(qwp, xd8, sT, loT, xs, out, workspace, nch, ntile, ngrp);
