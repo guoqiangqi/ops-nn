@@ -473,7 +473,7 @@ __aicore__ inline void InitScaleL1Tque(Intf* self, uint32_t scaleOffset)
 }
 
 template <class Intf>
-__aicore__ inline void InitL0Tque(Intf* self)
+__aicore__ inline void InitL0TBuf(Intf* self)
 {
     if (self->ctx.tiling_->cl0Pbuffer > 1) {
         uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
@@ -498,7 +498,7 @@ __aicore__ inline void InitTqueForUbToL1B(Intf* self, const bool hasBias, uint32
     }
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
-        InitL0Tque<Intf>(self);
+        InitL0TBuf<Intf>(self);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
         }
@@ -541,6 +541,7 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
     if ASCEND_IS_AIC_SCALAR {
         if (unlikely(hasBias)) {
             self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, Std::make_tuple(l1BiasOffset, biasSize));
+            self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
         }
         InitScaleL1Tque<Intf>(self, l1ScaleOffset);
         if (a1DoubleBuf) {
@@ -555,7 +556,7 @@ __aicore__ inline void InitTqueBankSeparated(Intf* self, const bool hasBias, uin
         } else {
             self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, Std::make_tuple(l1B1PingOffset, bMatrixByteSize));
         }
-        InitL0Tque<Intf>(self);
+        InitL0TBuf<Intf>(self);
     }
 }
 
