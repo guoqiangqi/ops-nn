@@ -157,6 +157,17 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
+        DEFINE_STUCT_FIELD(uint8_t, a1HeadPreloaded_);
+        DEFINE_STUCT_FIELD(uint8_t, b1HeadPreloaded_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);
+        DEFINE_STUCT_FIELD(uint64_t, xblkASrcOff_);
+        DEFINE_STUCT_FIELD(uint64_t, xblkADstOff_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkCinSize_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkCoutSize_);
+        using XBkpDn2NzParams = AscendC::Dn2NzParams;
+        DEFINE_STUCT_FIELD(XBkpDn2NzParams, xblkDn2NzA_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
@@ -171,6 +182,8 @@ public:
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
         using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);
+        DEFINE_STUCT_FIELD(GlobalTnesorA, xblkOutBp_);
+        DEFINE_STUCT_FIELD(GlobalTnesorB, xblkWeightB_);
         DEFINE_STUCT_FIELD(GlobalTnesorA, fmapGlobal_);
         DEFINE_STUCT_FIELD(GlobalTnesorB, weightGlobal_);
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::BiasT>, biasGlobal_);

@@ -26,6 +26,10 @@
 #endif
 namespace Convolution3DBackpropFunc {
 
+// 跨块A1预取的前向声明(实现在conv3d_bp_func_arch35.h, 此处被ComputeL1APreLoad调用)
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self);
+
 using TypeFalse = struct {
     __uint128_t _[1024];
 };
@@ -80,6 +84,18 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
     bool loadFlag = false;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
+            // 跨块预取已发出本块A1头部搬运，跳过发射；但仍需执行参数计算,
+            // 初始化本块load3d_(fmatrix)/realWoSize_等派生字段供L1->L0A使用
+            loadFlag = false;
+            self->ctx.a1HeadPreloaded_ = 0;
+            AscendC::Dn2NzParams dummyParams;
+            uint64_t dummySrcOff = 0;
+            uint64_t dummyDstOff = 0;
+            bool dummyZeroInit = false;
+            Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, ksCoutFullLoad>(
+                self, kIdx, curDoutIdx, dummyParams, dummySrcOff, dummyDstOff, dummyZeroInit);
+        }
     } else {
         loadFlag = (l0aKIdx == 0);
     }
@@ -92,6 +108,11 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
     bool loadFlag = false;
     if (self->ctx.tiling_->bl1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
+            // 跨块预取已发出本块B1头部搬运，跳过避免双份入队
+            loadFlag = false;
+            self->ctx.b1HeadPreloaded_ = 0;
+        }
     } else {
         loadFlag = (l0bKIdx == 0);
     }
@@ -107,8 +128,18 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->al1Pbuffer <= 1) {
         return;
     }
-    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
-                                                                                    curDoutIdx, l0aKIdx == 0);
+    uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
+    if (nextKIdx >= self->ctx.kIter_) {
+        // 最后一个slot组的组边界(原LoadToA1的实际发射点, 仅此处触发一次):
+        // 重定向为跨块预取（下一基本块的A1头部搬运）。必须带l0aKIdx==0门控,
+        // 否则最后一个组内每个kIdx都会触发, 造成A1队列AllocTensor耗尽死循环。
+        if (l0aKIdx == 0) {
+            Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
+        }
+        return;
+    }
+    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, nextKIdx, curDoutIdx,
+                                                                                    l0aKIdx == 0);
 }
 
 template <class Intf, bool ksCoutFullLoad>
