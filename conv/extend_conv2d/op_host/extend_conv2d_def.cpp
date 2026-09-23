@@ -194,6 +194,7 @@ public:
             .ExtendCfgInfo("jitCompile.flag", "false");
 
         SetAscendConfig(aicoreConfig, "ascend950");
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 
 private:
