@@ -55,6 +55,7 @@ public:
                                 const UniqueSortRegBaseTilingData* __restrict tilingData, TPipe* pipe);
 
 protected:
+    __aicore__ inline void InitUbBuffers();
     __aicore__ inline bool ShouldCanonicalizeMedianNan(uint32_t) const { return false; }
     __aicore__ inline void OnRadixInputLoaded(LocalTensor<T1>, uint32_t, uint32_t, uint32_t, LocalTensor<uint16_t>) {}
     __aicore__ inline void OnRadixRoundComplete(uint32_t, uint32_t, LocalTensor<uint32_t>) {}
@@ -161,6 +162,17 @@ SortRadixMoreCore<T1, T2, UT, T3, isDescend, WITH_INDICES, RECOMPUTE_METADATA, E
         this->outValueDbWK_.SetGlobalBuffer((__gm__ T1*)(workspace + wkOffset), dbOffset);
     }
 
+    InitUbBuffers();
+
+    this->globalHistGmWkTmp_ = this->globalHistGmWk_.template ReinterpretCast<T3>();
+    this->excusiveBinsGmWkTmp_ = this->excusiveBinsGmWk_.template ReinterpretCast<T3>();
+}
+
+template <typename T1, typename T2, typename UT, typename T3, uint64_t isDescend, bool WITH_INDICES,
+          bool RECOMPUTE_METADATA, bool EXTERNAL_VALUES>
+__aicore__ inline void
+SortRadixMoreCore<T1, T2, UT, T3, isDescend, WITH_INDICES, RECOMPUTE_METADATA, EXTERNAL_VALUES>::InitUbBuffers()
+{
     this->pipe_->InitBuffer(this->inQueueX_, 1, this->numTileData_ * sizeof(T1));
     if constexpr (WITH_INDICES) {
         this->pipe_->InitBuffer(this->inQueueIndex_, 1, this->numTileData_ * sizeof(T3));
@@ -174,9 +186,6 @@ SortRadixMoreCore<T1, T2, UT, T3, isDescend, WITH_INDICES, RECOMPUTE_METADATA, E
     this->pipe_->InitBuffer(this->outIdxQueue_, 1, this->numTileData_ * sizeof(uint32_t));
     this->pipe_->InitBuffer(this->tmpUb_, this->tmpUbSize_);
     this->pipe_->InitBuffer(this->blockHistFlagUbQue_, 1, RADIX_SORT_NUM * sizeof(T3));
-
-    this->globalHistGmWkTmp_ = this->globalHistGmWk_.template ReinterpretCast<T3>();
-    this->excusiveBinsGmWkTmp_ = this->excusiveBinsGmWk_.template ReinterpretCast<T3>();
 }
 
 template <typename T1, typename T2, typename UT, typename T3, uint64_t isDescend, bool WITH_INDICES,

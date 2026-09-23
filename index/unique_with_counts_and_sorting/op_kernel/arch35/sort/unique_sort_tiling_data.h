@@ -17,15 +17,15 @@
 #define UNIQUE_SORT_TILING_DATA_H
 
 struct UniqueSortRegBaseTilingData {
-    uint32_t numTileDataSize;     // h轴ub一次处理个数
-    uint32_t unsortedDimParallel; // b轴使用的核数
-    uint32_t lastDimTileNum;      // h轴循环次数
-    uint32_t sortLoopTimes;       // b轴循环次数
-    uint32_t lastDimNeedCore;     // h轴需要的核数
-    // keyParamsxxx 预留参数
-    // radix: globalHistGmWk_ 使用核数
-    // radix_one_core: inqueX 的 ub 大小
-    // merge sort: 一次处理几个 h
+    uint32_t numTileDataSize;     // elements per UB tile
+    uint32_t unsortedDimParallel; // parallel b-axis slices/cores
+    uint32_t lastDimTileNum;      // radix: h-axis tile count; multi-core merge: output axis length (elements)
+    uint32_t sortLoopTimes;       // b-axis loop count
+    uint32_t lastDimNeedCore;     // h-axis core count
+    // Schedule-specific fields; each schedule interprets its own units.
+    // radix: globalHistGmWk_ core count; radix-one-core: input queue bytes;
+    // single-core merge: elements per window; multi-core merge: elements per window;
+    // AxisOneCopy: elements per copy loop.
     uint32_t keyParams0;
     // radix: 清零 excusiveBinsGmWk_ 的核
     // radix_one_core: y2OutQue 需要的 ub 大小
@@ -47,7 +47,7 @@ struct UniqueSortRegBaseTilingData {
     // non-last small-axis radix(sch10): phase-shared UB layout flag
     // non-last small-axis two-stage(sch11): outer slices per batch (0 means ordinary mapping)
     uint32_t keyParams4;
-    uint32_t keyParams5;    // radix：清零chunk大小；intra_core(sch4)：最大归并迭代次数
+    uint32_t keyParams5;    // radix: clear chunk elements; intra-core merge: maximum merge iterations
     uint32_t tmpUbSize;     // sort高级api需要的临时ub大小
     int64_t lastAxisNum;    // h轴大小
     int64_t unsortedDimNum; // b轴大小

@@ -23,7 +23,11 @@ namespace optiling {
 namespace {
 constexpr uint32_t BINS = 256;
 constexpr uint32_t SIMT_RESERVE = 32768;
-constexpr uint32_t UB_EXTRA = BINS * (sizeof(uint32_t) * 3 + sizeof(uint16_t) * 2);
+// Per-bin queues: global histogram, block flags and histogram flags (u32),
+// plus exclusive sums and block histograms (u16).
+constexpr uint32_t BIN_U32_BUFFERS = 3;
+constexpr uint32_t BIN_U16_BUFFERS = 2;
+constexpr uint32_t UB_EXTRA = BINS * (sizeof(uint32_t) * BIN_U32_BUFFERS + sizeof(uint16_t) * BIN_U16_BUFFERS);
 constexpr int64_t MIN_ELEMENTS = 1;
 constexpr int64_t COMPACT_RADIX_MIN_ELEMENTS = 65536;
 constexpr int64_t UC_ONE_CORE_MAX_ELEMENTS = 8192;
@@ -36,8 +40,20 @@ constexpr uint32_t CORE_COUNT_STRIDE = 128;
 // Adjacent tiles update histogram/lookback flags independently.
 constexpr uint32_t WORKSPACE_REGION_ALIGNMENT = 512;
 constexpr uint32_t INDEX_QUEUE_ALIGNMENT_SCALE = 2;
-uint64_t DivUp(uint64_t value, uint64_t divisor) { return (value + divisor - 1) / divisor; }
-uint64_t Align(uint64_t value, uint64_t alignment) { return DivUp(value, alignment) * alignment; }
+uint64_t DivUp(uint64_t value, uint64_t divisor)
+{
+    if (divisor == 0) {
+        return 0;
+    }
+    return value / divisor + (value % divisor != 0);
+}
+uint64_t Align(uint64_t value, uint64_t alignment)
+{
+    if (alignment == 0) {
+        return 0;
+    }
+    return DivUp(value, alignment) * alignment;
+}
 uint32_t SortTemporary(uint32_t elements)
 {
     AscendC::SortConfig config;
@@ -50,6 +66,42 @@ uint32_t SortTemporary(uint32_t elements)
     AscendC::GetSortMaxMinTmpSize(ge::Shape(std::vector<int64_t>{elements}), ge::DT_UINT8, ge::DT_UINT32, false, config,
                                   maximum, minimum);
     return maximum;
+}
+bool PlanUniqueConsecutive(UniqueWithCountsAndSortingTilingData& data, int64_t count, uint32_t cores,
+                           uint32_t elementBytes, uint32_t block, uint32_t usable)
+{
+    if (count <= 0 || cores == 0 || elementBytes == 0 || block == 0) {
+        return false;
+    }
+    constexpr uint32_t UC_VALUE_BUFFERS = 2;
+    constexpr uint32_t UC_COUNT_BUFFERS = 2;
+    auto& unique = data.unique;
+    unique.totalSize = count;
+    unique.useCoreNums = cores;
+    const uint64_t singleBytes = Align(uint64_t(count) * elementBytes, block) * UC_VALUE_BUFFERS +
+                                 Align(uint64_t(count) * sizeof(int64_t), block) +
+                                 Align(uint64_t(count) * sizeof(int32_t), block) +
+                                 Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
+    data.uniqueSingleCore = count <= UC_ONE_CORE_MAX_ELEMENTS && singleBytes <= usable;
+    unique.tileLengthPerCore = DivUp(count, cores);
+    unique.tileLengthTailCore = count - (cores - 1) * unique.tileLengthPerCore;
+    unique.collectingCntBufSize = Align(cores * sizeof(int64_t), block);
+    unique.offsetCntBufSize = unique.collectingCntBufSize;
+    unique.prevIdxBufSize = block;
+    unique.shapeBufSize = Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
+    const uint64_t fixed = unique.collectingCntBufSize + unique.offsetCntBufSize + unique.prevIdxBufSize +
+                           unique.shapeBufSize;
+    if (fixed >= usable || unique.tileLengthTailCore <= 0) {
+        return false;
+    }
+    const uint64_t tile = (usable - fixed) / (elementBytes * UC_VALUE_BUFFERS + sizeof(int64_t) * UC_COUNT_BUFFERS);
+    unique.valueQueueSize = tile * elementBytes / block * block;
+    unique.countQueueSize = tile * sizeof(int64_t) / block * block;
+    unique.idxQueueSize = tile * sizeof(int64_t) / (block * INDEX_QUEUE_ALIGNMENT_SCALE) *
+                          (block * INDEX_QUEUE_ALIGNMENT_SCALE);
+    unique.adjUbTileLength = std::min(uint64_t(unique.valueQueueSize) / elementBytes,
+                                      uint64_t(unique.countQueueSize) / sizeof(int64_t));
+    return unique.adjUbTileLength > 1;
 }
 ge::graphStatus TilingGenericUnique(gert::TilingContext* context, int64_t count, ge::DataType dtype, uint32_t ub,
                                     uint32_t cores, uint32_t block, uint64_t systemWorkspace)
@@ -71,35 +123,9 @@ ge::graphStatus TilingGenericUnique(gert::TilingContext* context, int64_t count,
     data.indicesBytes = plan.needsIndices && elementBytes < sizeof(int32_t) ?
                             Align(uint64_t(count) * sizeof(int32_t), WORKSPACE_REGION_ALIGNMENT) :
                             0;
-    auto& unique = data.unique;
     cores = plan.cores;
-    unique.totalSize = count;
-    unique.useCoreNums = cores;
     const uint32_t usable = std::min(plan.usableUb, ub - SIMT_RESERVE);
-    const uint64_t singleBytes = Align(uint64_t(count) * elementBytes, block) * 2 +
-                                 Align(uint64_t(count) * sizeof(int64_t), block) +
-                                 Align(uint64_t(count) * sizeof(int32_t), block) +
-                                 Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
-    data.uniqueSingleCore = count <= UC_ONE_CORE_MAX_ELEMENTS && singleBytes <= usable;
-    unique.tileLengthPerCore = DivUp(count, cores);
-    unique.tileLengthTailCore = count - (cores - 1) * unique.tileLengthPerCore;
-    unique.collectingCntBufSize = Align(cores * sizeof(int64_t), block);
-    unique.offsetCntBufSize = unique.collectingCntBufSize;
-    unique.prevIdxBufSize = block;
-    unique.shapeBufSize = Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
-    const uint64_t fixed = unique.collectingCntBufSize + unique.offsetCntBufSize + unique.prevIdxBufSize +
-                           unique.shapeBufSize;
-    if (fixed >= usable || unique.tileLengthTailCore <= 0) {
-        return ge::GRAPH_FAILED;
-    }
-    const uint64_t tile = (usable - fixed) / (elementBytes * 2 + sizeof(int64_t) * 2);
-    unique.valueQueueSize = tile * elementBytes / block * block;
-    unique.countQueueSize = tile * sizeof(int64_t) / block * block;
-    unique.idxQueueSize = tile * sizeof(int64_t) / (block * INDEX_QUEUE_ALIGNMENT_SCALE) *
-                          (block * INDEX_QUEUE_ALIGNMENT_SCALE);
-    unique.adjUbTileLength = std::min(uint64_t(unique.valueQueueSize) / elementBytes,
-                                      uint64_t(unique.countQueueSize) / sizeof(int64_t));
-    if (unique.adjUbTileLength <= 1) {
+    if (!PlanUniqueConsecutive(data, count, cores, elementBytes, block, usable)) {
         return ge::GRAPH_FAILED;
     }
     auto ws = context->GetWorkspaceSizes(1);
@@ -114,18 +140,23 @@ ge::graphStatus TilingGenericUnique(gert::TilingContext* context, int64_t count,
     context->SetBlockDim(cores);
     context->SetLocalMemorySize(usable);
     context->SetScheduleMode(1);
-    context->SetTilingKey(100 + plan.schedule);
+    context->SetTilingKey(UNIQUE_SORT_KEY_GENERIC_BASE + plan.schedule);
     return ge::GRAPH_SUCCESS;
 }
-ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
+struct ValuesOnlyRequest {
+    int64_t count = 0;
+    ge::DataType dtype = ge::DT_UNDEFINED;
+};
+
+bool ValidateValuesOnlyRequest(gert::TilingContext* context, ValuesOnlyRequest& request)
 {
     if (context == nullptr || context->GetPlatformInfo() == nullptr || context->GetInputShape(0) == nullptr ||
         context->GetInputDesc(0) == nullptr) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     const auto* attrs = context->GetAttrs();
     if (attrs == nullptr) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     constexpr size_t RETURN_INVERSE_ATTR = 0;
     constexpr size_t RETURN_COUNTS_ATTR = 1;
@@ -135,42 +166,42 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     const auto* indexType = attrs->GetAttrPointer<int64_t>(OUT_IDX_ATTR);
     if (inverse == nullptr || counts == nullptr || indexType == nullptr || *inverse || *counts ||
         *indexType != ge::DT_INT64) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     const auto inputType = context->GetInputDesc(0)->GetDataType();
     if (inputType == ge::DT_DOUBLE || context->GetOutputDesc(0) == nullptr ||
         context->GetOutputDesc(0)->GetDataType() != inputType) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     for (size_t output = 1; output < 3; ++output) {
         if (context->GetOutputDesc(output) == nullptr ||
             context->GetOutputDesc(output)->GetDataType() != ge::DT_INT64) {
-            return ge::GRAPH_FAILED;
+            return false;
         }
     }
-    int64_t count = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
-    if (count < MIN_ELEMENTS || count >= MAX_ELEMENTS) {
-        return ge::GRAPH_FAILED;
+    request.count = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    request.dtype = inputType == ge::DT_BOOL ? ge::DT_UINT8 : inputType;
+    return request.count >= MIN_ELEMENTS && request.count < MAX_ELEMENTS;
+}
+
+struct CompactTilePlan {
+    uint32_t tile = 0;
+    uint32_t tiles = 0;
+    uint32_t temporary = 0;
+};
+
+bool ComputeCompactTilePlan(int64_t count, uint32_t elementBytes, uint32_t usable, uint32_t cores, uint32_t block,
+                            CompactTilePlan& plan)
+{
+    if (count <= 0 || elementBytes == 0 || cores == 0 || block == 0 || usable <= UB_EXTRA) {
+        return false;
     }
-    platform_ascendc::PlatformAscendC platform(context->GetPlatformInfo());
-    uint64_t ub = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-    uint32_t cores = platform.GetCoreNumAiv();
-    uint32_t block = Ops::Base::GetUbBlockSize(context);
-    if (cores == 0 || block == 0 || ub <= SIMT_RESERVE + UB_EXTRA || ub > std::numeric_limits<uint32_t>::max()) {
-        return ge::GRAPH_FAILED;
-    }
-    uint32_t usable = ub - SIMT_RESERVE;
-    auto dtype = context->GetInputDesc(0)->GetDataType();
-    dtype = dtype == ge::DT_BOOL ? ge::DT_UINT8 : dtype;
-    if (count < COMPACT_RADIX_MIN_ELEMENTS) {
-        return TilingGenericUnique(context, count, dtype, ub, cores, block, platform.GetLibApiWorkSpaceSize());
-    }
-    uint32_t elementBytes = 0;
-    if (!ge::TypeUtils::GetDataTypeLength(dtype, elementBytes) || elementBytes == 0) {
-        return ge::GRAPH_FAILED;
-    }
-    const uint32_t tileFactor = elementBytes + sizeof(uint32_t) * 2 + sizeof(uint8_t) * 2;
+    // Input values, output indices, two byte queues (outValue/inputB8).
+    // The second u32 tile queue conservatively reserves inQueueIndex even in
+    // values-only instances, which compile that queue out.
+    constexpr uint32_t TILE_U32_BUFFERS = 2;
+    constexpr uint32_t TILE_U8_BUFFERS = 2;
+    const uint32_t tileFactor = elementBytes + sizeof(uint32_t) * TILE_U32_BUFFERS + sizeof(uint8_t) * TILE_U8_BUFFERS;
     uint32_t tile = (usable - UB_EXTRA) / tileFactor / BINS * BINS;
     uint32_t temporary = 0;
     while (tile != 0) {
@@ -181,28 +212,64 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
         tile -= BINS;
     }
     if (tile == 0) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     uint32_t tiles = DivUp(count, tile);
     if (tiles % cores != 0) {
-        uint64_t activeSlots = DivUp(tiles, cores) * cores;
+        const uint64_t activeSlots = DivUp(tiles, cores) * cores;
         tile = std::max<uint64_t>(BINS, Align(DivUp(count, activeSlots), BINS));
         temporary = SortTemporary(tile);
     }
     if (tile * tileFactor + UB_EXTRA >= usable) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
-    uint32_t remain = usable - UB_EXTRA - tile * tileFactor;
+    const uint32_t remain = usable - UB_EXTRA - tile * tileFactor;
     if (temporary == 0 || temporary > remain) {
-        return ge::GRAPH_FAILED;
+        return false;
     }
     uint32_t padding = remain - temporary;
     padding = padding > block ? padding - block : 0;
     temporary += padding / block * block;
     if (temporary < tile * elementBytes) {
+        return false;
+    }
+    plan.tile = tile;
+    plan.tiles = DivUp(count, tile);
+    plan.temporary = temporary;
+    return true;
+}
+
+ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
+{
+    ValuesOnlyRequest request;
+    if (!ValidateValuesOnlyRequest(context, request)) {
         return ge::GRAPH_FAILED;
     }
-    tiles = DivUp(count, tile);
+    const int64_t count = request.count;
+    const auto dtype = request.dtype;
+    platform_ascendc::PlatformAscendC platform(context->GetPlatformInfo());
+    uint64_t ub = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
+    uint32_t cores = platform.GetCoreNumAiv();
+    const uint32_t block = Ops::Base::GetUbBlockSize(context);
+    if (cores == 0 || block == 0 || ub <= SIMT_RESERVE + UB_EXTRA || ub > std::numeric_limits<uint32_t>::max()) {
+        return ge::GRAPH_FAILED;
+    }
+    const uint32_t usable = ub - SIMT_RESERVE;
+    if (count < COMPACT_RADIX_MIN_ELEMENTS) {
+        return TilingGenericUnique(context, count, dtype, ub, cores, block, platform.GetLibApiWorkSpaceSize());
+    }
+    uint32_t elementBytes = 0;
+    if (!ge::TypeUtils::GetDataTypeLength(dtype, elementBytes) || elementBytes == 0) {
+        return ge::GRAPH_FAILED;
+    }
+    CompactTilePlan tilePlan;
+    if (!ComputeCompactTilePlan(count, elementBytes, usable, cores, block, tilePlan)) {
+        return ge::GRAPH_FAILED;
+    }
+    const uint32_t tile = tilePlan.tile;
+    const uint32_t tiles = tilePlan.tiles;
+    const uint32_t temporary = tilePlan.temporary;
     cores = std::min(cores, tiles);
     UniqueWithCountsAndSortingTilingData data{};
     auto& sort = data.sort;
@@ -225,38 +292,12 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     sort.keyParams2 = std::min<uint32_t>(sort.keyParams5, temporary / sizeof(uint32_t));
     sort.keyParams4 = std::max<uint64_t>(DivUp(allBins, cores), block);
     sort.keyParams1 = DivUp(allBins, sort.keyParams4);
-    uint64_t binsBytes = Align(uint64_t(sort.keyParams1) * sort.keyParams4 * sizeof(uint32_t), block);
-    uint64_t histBytes = Align(uint64_t(sort.keyParams3) * sort.keyParams2 * sort.keyParams0 * sizeof(uint32_t), block);
+    const uint64_t binsBytes = Align(uint64_t(sort.keyParams1) * sort.keyParams4 * sizeof(uint32_t), block);
+    const uint64_t histBytes = Align(uint64_t(sort.keyParams3) * sort.keyParams2 * sort.keyParams0 * sizeof(uint32_t),
+                                     block);
     data.valuesBytes = Align(uint64_t(count) * elementBytes, WORKSPACE_REGION_ALIGNMENT);
-    auto& unique = data.unique;
-    unique.totalSize = count;
-    const uint64_t singleUcBytes = Align(uint64_t(count) * elementBytes, block) * 2 +
-                                   Align(uint64_t(count) * sizeof(int64_t), block) +
-                                   Align(uint64_t(count) * sizeof(int32_t), block) +
-                                   Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
     // UC chooses its own single/multi-core family after Sort has synchronized all producers.
-    data.uniqueSingleCore = count <= UC_ONE_CORE_MAX_ELEMENTS && singleUcBytes <= usable;
-    unique.useCoreNums = cores;
-    unique.tileLengthPerCore = DivUp(count, cores);
-    unique.tileLengthTailCore = count - (cores - 1) * unique.tileLengthPerCore;
-    unique.collectingCntBufSize = Align(cores * sizeof(int64_t), block);
-    unique.offsetCntBufSize = unique.collectingCntBufSize;
-    unique.prevIdxBufSize = block;
-    unique.shapeBufSize = Align(SHAPE_STORAGE_ELEMENTS * sizeof(uint64_t), block);
-    uint64_t uniqueFixed = unique.collectingCntBufSize + unique.offsetCntBufSize + unique.prevIdxBufSize +
-                           unique.shapeBufSize;
-    if (uniqueFixed >= usable) {
-        return ge::GRAPH_FAILED;
-    }
-    const uint32_t UNIQUE_ELEMENT_BYTES = elementBytes * 2 + sizeof(int64_t) * 2;
-    uint64_t uniqueTile = (usable - uniqueFixed) / UNIQUE_ELEMENT_BYTES;
-    unique.valueQueueSize = uniqueTile * elementBytes / block * block;
-    unique.countQueueSize = uniqueTile * sizeof(int64_t) / block * block;
-    unique.idxQueueSize = uniqueTile * sizeof(int64_t) / (block * INDEX_QUEUE_ALIGNMENT_SCALE) *
-                          (block * INDEX_QUEUE_ALIGNMENT_SCALE);
-    unique.adjUbTileLength = std::min(unique.valueQueueSize / int64_t(elementBytes),
-                                      unique.countQueueSize / int64_t(sizeof(int64_t)));
-    if (unique.adjUbTileLength <= 1 || unique.tileLengthTailCore <= 0) {
+    if (!PlanUniqueConsecutive(data, count, cores, elementBytes, block, usable)) {
         return ge::GRAPH_FAILED;
     }
     auto ws = context->GetWorkspaceSizes(1);
@@ -277,7 +318,8 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     // SIMT validates UB addresses against this runtime limit, in addition to the Host allocation budget.
     context->SetLocalMemorySize(usable);
     context->SetScheduleMode(1);
-    context->SetTilingKey(dtype == ge::DT_FLOAT ? 0 : 112);
+    context->SetTilingKey(dtype == ge::DT_FLOAT ? UNIQUE_SORT_KEY_COMPACT_RADIX_FLOAT :
+                                                  UNIQUE_SORT_KEY_COMPACT_RADIX_OTHER);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace

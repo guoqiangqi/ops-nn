@@ -11,6 +11,23 @@
 #ifndef UNIQUE_WITH_COUNTS_AND_SORTING_TILING_DATA_H
 #define UNIQUE_WITH_COUNTS_AND_SORTING_TILING_DATA_H
 #include "sort/unique_sort_tiling_data.h"
+// Compact radix uses separate keys so the float specialization can preserve
+// floating-point ordering (including signed zero); other dtypes use bit keys.
+// TILING_KEY_IS evaluates its argument before C++ compilation, so these
+// protocol constants must be object-like macros rather than constexpr values.
+#define UNIQUE_SORT_KEY_COMPACT_RADIX_FLOAT 0
+#define UNIQUE_SORT_KEY_COMPACT_RADIX_OTHER 112
+#define UNIQUE_SORT_KEY_GENERIC_BASE 100
+#define UNIQUE_SORT_KEY_MERGE_ONE_CORE 100
+#define UNIQUE_SORT_KEY_RADIX_ONE_CORE 101
+#define UNIQUE_SORT_KEY_RADIX_MORE_CORE 102
+#define UNIQUE_SORT_KEY_MERGE_MORE_CORE 103
+#define UNIQUE_SORT_KEY_MERGE_INTRA_CORE 104
+#define UNIQUE_SORT_KEY_SMALL_AXIS_INSERTION 105
+#define UNIQUE_SORT_KEY_SMALL_AXIS_TWO_STAGE 106
+#define UNIQUE_SORT_KEY_AXIS_ONE_COPY 107
+#define UNIQUE_SORT_KEY_MERGE_32_SMALL_AXIS 108
+
 struct UniqueConsecutiveTilingData {
     int64_t totalSize;
     int64_t useCoreNums;

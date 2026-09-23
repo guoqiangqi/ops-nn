@@ -34,6 +34,8 @@ public:
 
 private:
     __aicore__ inline void ProcessRadixSortOneCore(GlobalTensor<T1> inputXGm, int64_t gmOffset, uint32_t sortLoopRound);
+    __aicore__ inline void SortAndRestore(LocalTensor<T1> values, LocalTensor<uint32_t> indices, LocalTensor<T1> input,
+                                          LocalTensor<uint8_t> scratch, bool hasNegativeZero);
     __aicore__ inline void ParserTilingData();
 
     GlobalTensor<T1> inputXGm_;
@@ -108,6 +110,21 @@ __aicore__ inline void SortRadixOneCore<T1, T2, isDescend, WITH_INDICES>::Parser
 }
 
 template <typename T1, typename T2, bool isDescend, bool WITH_INDICES>
+__aicore__ inline void SortRadixOneCore<T1, T2, isDescend, WITH_INDICES>::SortAndRestore(LocalTensor<T1> values,
+                                                                                         LocalTensor<uint32_t> indices,
+                                                                                         LocalTensor<T1> input,
+                                                                                         LocalTensor<uint8_t> scratch,
+                                                                                         bool hasNegativeZero)
+{
+    AscendC::Sort<T1, false, sortConfigMuti>(values, indices, input, scratch, numTileData_);
+    if constexpr (SignedZeroSortCommon::IS_FLOATING_POINT_V<T1>) {
+        if (hasNegativeZero) {
+            SignedZeroSortCommon::RestoreSignedZeroValuesByIndexVec(values, indices, sourceOrder_, numTileData_);
+        }
+    }
+}
+
+template <typename T1, typename T2, bool isDescend, bool WITH_INDICES>
 __aicore__ inline void SortRadixOneCore<T1, T2, isDescend, WITH_INDICES>::ProcessRadixSortOneCore(
     GlobalTensor<T1> inputXGm, int64_t gmOffset, uint32_t sortLoopRound)
 {
@@ -138,29 +155,13 @@ __aicore__ inline void SortRadixOneCore<T1, T2, isDescend, WITH_INDICES>::Proces
     }
     if constexpr (sizeof(T2) == sizeof(int64_t)) {
         LocalTensor<uint32_t> sortIdxUbHalf = sortIdxUb[halfIndex_];
-        if constexpr (SignedZeroSortCommon::IS_FLOATING_POINT_V<T1>) {
-            AscendC::Sort<T1, false, sortConfigMuti>(sortValueUb, sortIdxUbHalf, xLocal, tmpUb, numTileData_);
-            if (hasNegativeZero) {
-                SignedZeroSortCommon::RestoreSignedZeroValuesByIndexVec(sortValueUb, sortIdxUbHalf, sourceOrder_,
-                                                                        numTileData_);
-            }
-        } else {
-            AscendC::Sort<T1, false, sortConfigMuti>(sortValueUb, sortIdxUbHalf, xLocal, tmpUb, numTileData_);
-        }
+        SortAndRestore(sortValueUb, sortIdxUbHalf, xLocal, tmpUb, hasNegativeZero);
         inQueueX_.FreeTensor(xLocal);
         LocalTensor<int64_t> sortIdxUbInt64 = sortIdxUb.template ReinterpretCast<int64_t>();
         LocalTensor<int32_t> sortIdxUbInt32 = sortIdxUbHalf.template ReinterpretCast<int32_t>();
         AscendC::Cast(sortIdxUbInt64, sortIdxUbInt32, RoundMode::CAST_NONE, numTileData_);
     } else {
-        if constexpr (SignedZeroSortCommon::IS_FLOATING_POINT_V<T1>) {
-            AscendC::Sort<T1, false, sortConfigMuti>(sortValueUb, sortIdxUb, xLocal, tmpUb, numTileData_);
-            if (hasNegativeZero) {
-                SignedZeroSortCommon::RestoreSignedZeroValuesByIndexVec(sortValueUb, sortIdxUb, sourceOrder_,
-                                                                        numTileData_);
-            }
-        } else {
-            AscendC::Sort<T1, false, sortConfigMuti>(sortValueUb, sortIdxUb, xLocal, tmpUb, numTileData_);
-        }
+        SortAndRestore(sortValueUb, sortIdxUb, xLocal, tmpUb, hasNegativeZero);
         inQueueX_.FreeTensor(xLocal);
     }
     outValueQueue_.EnQue<T1>(sortValueUb);

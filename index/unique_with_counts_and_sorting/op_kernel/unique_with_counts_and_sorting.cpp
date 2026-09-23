@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -48,49 +48,49 @@ extern "C" __global__ __aicore__ void unique_with_counts_and_sorting(GM_ADDR x, 
     GM_ADDR metadata = values + data.valuesBytes;
     GM_ADDR indices = data.indicesBytes == 0 ? y : metadata;
     GM_ADDR scratch = metadata + data.indicesBytes;
-    if (TILING_KEY_IS(0)) {
+    if (TILING_KEY_IS(UNIQUE_SORT_KEY_COMPACT_RADIX_FLOAT)) {
         if constexpr (std::is_same_v<Value, float>) {
             RunUniqueSort<UniqueSort::SortRadixMoreCore<float, int32_t, uint32_t, uint32_t, false, false, false, true>>(
                 x, values, y, scratch, &data.sort, &pipe);
         }
-    } else if (TILING_KEY_IS(112)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_COMPACT_RADIX_OTHER)) {
         RunUniqueSort<UniqueSort::SortRadixMoreCore<Value, int32_t, Bits, uint32_t, false, false, false, true>>(
             x, values, y, scratch, &data.sort, &pipe);
-    } else if (TILING_KEY_IS(101)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_RADIX_ONE_CORE)) {
         RunUniqueSort<UniqueSort::SortRadixOneCore<Value, int32_t, false, false>>(x, values, y, scratch, &data.sort,
                                                                                   &pipe);
-    } else if (TILING_KEY_IS(102)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_RADIX_MORE_CORE)) {
         RunUniqueSort<UniqueSort::SortRadixMoreCore<Value, int32_t, Bits, uint32_t, false, false, false, true>>(
             x, values, y, scratch, &data.sort, &pipe);
-    } else if (TILING_KEY_IS(100)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_MERGE_ONE_CORE)) {
         if constexpr (std::is_same_v<Value, float> || std::is_same_v<Value, half> ||
                       std::is_same_v<Value, bfloat16_t>) {
             RunUniqueSort<UniqueSort::MergeSort<Value, int32_t, Convert, false, false>>(x, values, indices, scratch,
                                                                                         &data.sort, &pipe);
         }
-    } else if (TILING_KEY_IS(108)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_MERGE_32_SMALL_AXIS)) {
         if constexpr (std::is_same_v<Value, float> || std::is_same_v<Value, half> ||
                       std::is_same_v<Value, bfloat16_t>) {
             RunUniqueSort<UniqueSort::MergeSort<Value, int32_t, Convert, false, true>>(x, values, indices, scratch,
                                                                                        &data.sort, &pipe);
         }
-    } else if (TILING_KEY_IS(103)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_MERGE_MORE_CORE)) {
         if constexpr (std::is_same_v<Value, float>) {
             RunUniqueSort<UniqueSort::MergeSortBigSize<Value, Value, false, int32_t>>(x, values, indices, scratch,
                                                                                       &data.sort, &pipe);
         }
-    } else if (TILING_KEY_IS(104)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_MERGE_INTRA_CORE)) {
         if constexpr (std::is_same_v<Value, float>) {
             RunUniqueSort<UniqueSort::SortMergeIntraCore<Value, int32_t, false>>(x, values, indices, scratch,
                                                                                  &data.sort, &pipe);
         }
-    } else if (TILING_KEY_IS(105)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_SMALL_AXIS_INSERTION)) {
         RunUniqueSort<UniqueSort::SortSmallAxisInsertion<Value, Convert, int32_t, false>>(x, values, indices, scratch,
                                                                                           &data.sort, &pipe);
-    } else if (TILING_KEY_IS(106)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_SMALL_AXIS_TWO_STAGE)) {
         RunUniqueSort<UniqueSort::SortSmallAxisTwoStage<Value, int32_t, false>>(x, values, indices, scratch, &data.sort,
                                                                                 &pipe);
-    } else if (TILING_KEY_IS(107)) {
+    } else if (TILING_KEY_IS(UNIQUE_SORT_KEY_AXIS_ONE_COPY)) {
         RunUniqueSort<UniqueSort::SortAxisOneCopy<Value, int32_t>>(x, values, indices, scratch, &data.sort, &pipe);
     }
     PipeBarrier<PIPE_ALL>();

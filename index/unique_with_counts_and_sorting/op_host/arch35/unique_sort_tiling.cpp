@@ -112,7 +112,7 @@ bool IsRadixSortOneCore(SortKthTileInfo& sortTileInfo)
     }
 
     // Sort API writes uint32 indices first. For int64 output, reserve the other half for Cast result.
-    uint32_t halfNum = y2UbSize / static_cast<uint32_t>(sizeof(int32_t));
+    const uint32_t halfNum = y2UbSize / static_cast<uint32_t>(sizeof(int32_t));
     if (sortTileInfo.y2DtypeSize == static_cast<uint32_t>(sizeof(int64_t))) {
         y2UbSize = y2UbSize * static_cast<uint32_t>(sizeof(int64_t) / sizeof(int32_t));
     }
@@ -166,7 +166,8 @@ ge::graphStatus SetAxisOneCopyTiling(gert::TilingContext* context, SortKthTileIn
                                               "The dtype size of x must be greater than 0.");
         return ge::GRAPH_FAILED;
     }
-    uint64_t copyElemsPerLoop64 = static_cast<uint64_t>(sortTileInfo.ubSize) / bytesPerElem;
+    // The runtime local-memory limit excludes the SIMT scratch reserve.
+    uint64_t copyElemsPerLoop64 = ComputeUbAfterSimtReserve(sortTileInfo.ubSize) / bytesPerElem;
     if (copyElemsPerLoop64 == 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "copyElemsPerLoop",
                                               std::to_string(copyElemsPerLoop64).c_str(),
@@ -234,11 +235,12 @@ void FillSmallAxisBatched(gert::TilingContext* context, SortKthTileInfo& sortTil
     userWorkSpaceSize[0] = WORK_SPACE_SIZE;
 }
 
-// Compute per-row UB footprint for merge-sort multi-core kernel, then derive
-// how many rows fit in available UB via ComputeMergeMoreCoreTiling.
+// Budget one element in each merge window, then derive the number of elements
+// each window can process at once via ComputeMergeMoreCoreTiling.
 ge::graphStatus SetMergeMoreCoreTiling(gert::TilingContext* context, SortKthTileInfo& info)
 {
-    uint32_t byteNum = MERGE_SORT_LIST_NUM * MERGE_SORT_DATA_BYTES * 2;       // value double buffer
+    constexpr uint32_t MERGE_SORT_RECORD_BUFFERS = 2; // input and output sort-record buffers
+    uint32_t byteNum = MERGE_SORT_LIST_NUM * MERGE_SORT_DATA_BYTES * MERGE_SORT_RECORD_BUFFERS;
     byteNum += MERGE_SORT_LIST_NUM * static_cast<uint32_t>(sizeof(uint32_t)); // int32 index
     if (info.y2DtypeSize == sizeof(int64_t)) {
         byteNum += MERGE_SORT_LIST_NUM * static_cast<uint32_t>(sizeof(int64_t)); // int64 index extra
@@ -301,7 +303,7 @@ void FillTilingDataSort(SortKthTileInfo& info, UniqueSortRegBaseTilingData* sort
     return;
 }
 
-void PrintTilingDataSort(gert::TilingContext* context, SortKthTileInfo& sortTileInfo)
+void PrintTilingDataSort(gert::TilingContext* context, const SortKthTileInfo& sortTileInfo)
 {
     OP_LOGI(context->GetNodeName(),
             "realCoreNum %u, numTileDataSize %u, unsortedDimParallel %u, "
@@ -424,8 +426,8 @@ struct SortNonLastUbLayout {
 static bool ComputeSortNonLastUbLayout(const SortKthTileInfo& sortTileInfo, uint32_t innerChunk, uint32_t sortCount,
                                        bool useMergeSort, SortNonLastUbLayout& layout)
 {
-    uint32_t align = sortTileInfo.blockUbSize;
-    uint32_t sortDtypeSize = GetNonLastSortDtypeSize(sortTileInfo.dtypeSize, useMergeSort, sortTileInfo.dataType);
+    const uint32_t align = sortTileInfo.blockUbSize;
+    const uint32_t sortDtypeSize = GetNonLastSortDtypeSize(sortTileInfo.dtypeSize, useMergeSort, sortTileInfo.dataType);
     uint64_t valueAxisRawBytes = static_cast<uint64_t>(sortCount) * sortDtypeSize;
     if (useMergeSort) {
         // Advanced merge sort stores value/index pairs internally, so each aligned value row
@@ -447,6 +449,23 @@ static bool ComputeSortNonLastUbLayout(const SortKthTileInfo& sortTileInfo, uint
 // Estimate peak UB consumption for a non-last-axis small-axis sort candidate.
 // innerChunk: number of adjacent inner positions batched into one sort invocation.
 // On success, writes peak UB bytes to peakUb and the chosen layout to candidate.
+static uint64_t ComputeNonLastPhasePeakUb(SortKthTileInfo& info, uint32_t innerChunk, const SortNonLastUbLayout& layout,
+                                          uint64_t sortedIndexBytes, uint64_t sortPhaseUb, uint64_t usableUb)
+{
+    if (innerChunk <= 1U) {
+        return sortPhaseUb;
+    }
+    const uint64_t outputIndexBytes = static_cast<uint64_t>(info.lastAxis) * layout.outputIndexRowBytes;
+    const uint64_t regularPeakUb = sortPhaseUb + outputIndexBytes;
+    if (regularPeakUb <= usableUb) {
+        return regularPeakUb;
+    }
+    // The input/value/tmp region is dead after the value MTE3 copy. Reuse its
+    // prefix for transposed output indices while retaining sortedIndex at end.
+    info.keyParams4 = 1U;
+    return std::max(sortPhaseUb, sortedIndexBytes + outputIndexBytes);
+}
+
 static bool EstimateSortNonLastSmallAxisUb(SortKthTileInfo& sortTileInfo, uint32_t innerChunk, uint64_t usableUb,
                                            uint64_t& peakUb, bool useMergeSort, NonLastSmallAxisCandidate& candidate)
 {
@@ -489,22 +508,7 @@ static bool EstimateSortNonLastSmallAxisUb(SortKthTileInfo& sortTileInfo, uint32
     uint64_t sortPhaseUb = static_cast<uint64_t>(axisLen) * layout.inputRowBytes +
                            static_cast<uint64_t>(innerChunk) * layout.valueAxisBytes * 2U + sortedIndexBytes +
                            bf16CastBytes + static_cast<uint64_t>(sortTileInfo.tmpUbSize);
-    peakUb = sortPhaseUb;
-    if (innerChunk > 1U) {
-        uint64_t outputIndexBytes = static_cast<uint64_t>(axisLen) * layout.outputIndexRowBytes;
-        uint64_t regularPeakUb = sortPhaseUb + outputIndexBytes;
-        if (regularPeakUb <= usableUb) {
-            peakUb = regularPeakUb;
-        } else {
-            // The input/value/tmp region is dead after the value MTE3 copy. Keep sortedIndex at the end of one
-            // allocation and reuse the prefix for the transposed output indices. The phase sizes are derived from
-            // the actual value/index dtypes and aligned row strides, so this layout is independent of dtype and
-            // innerChunk. keyParams4 makes the lifetime-based reuse explicit to the kernel.
-            uint64_t indexPhaseUb = sortedIndexBytes + outputIndexBytes;
-            peakUb = std::max(sortPhaseUb, indexPhaseUb);
-            sortTileInfo.keyParams4 = 1U;
-        }
-    }
+    peakUb = ComputeNonLastPhasePeakUb(sortTileInfo, innerChunk, layout, sortedIndexBytes, sortPhaseUb, usableUb);
 
     // Write back layout to both candidate (for comparison) and sortTileInfo (for kernel)
     candidate.inputRowBytes = layout.inputRowBytes;
@@ -673,6 +677,38 @@ ge::graphStatus SelectSortSchedule(gert::TilingContext* context, SortKthTileInfo
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus SelectExplicitUniqueSchedule(gert::TilingContext* context, SortKthTileInfo& info,
+                                                    int requestedSchedule, uint64_t& schedule)
+{
+    schedule = requestedSchedule;
+    switch (requestedSchedule) {
+        case SORT_SCHID_0:
+        case SORT_SCHID_8:
+            return SetMergeSortTiling(context, info);
+        case SORT_SCHID_1:
+            return TryRadixOneCore(context, info, schedule) ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
+        case SORT_SCHID_2:
+            return SetRadixMoreCoreTiling(context, info);
+        case SORT_SCHID_3:
+            return SetMergeMoreCoreTiling(context, info);
+        case SORT_SCHID_4:
+            return SetMergeIntraCoreTiling(context, info);
+        case SORT_SCHID_5:
+        case SORT_SCHID_6: {
+            SmallAxisRoutePlan plan;
+            if (!PlanExplicitSmallAxis(info, requestedSchedule == SORT_SCHID_6, plan)) {
+                return ge::GRAPH_FAILED;
+            }
+            FillSmallAxisBatched(context, info, plan);
+            return ge::GRAPH_SUCCESS;
+        }
+        case SORT_SCHID_7:
+            return info.lastAxis == 1 ? SetAxisOneCopyTiling(context, info) : ge::GRAPH_FAILED;
+        default:
+            return ge::GRAPH_FAILED; // Non-last layouts do not describe a flattened global Unique.
+    }
+}
+
 ge::graphStatus PlanUniqueSort(gert::TilingContext* context, int64_t count, ge::DataType dtype, uint32_t ub,
                                uint32_t cores, UniqueSortPlan& result, int requestedSchedule)
 {
@@ -697,46 +733,10 @@ ge::graphStatus PlanUniqueSort(gert::TilingContext* context, int64_t count, ge::
         return ge::GRAPH_FAILED;
     }
     uint64_t schedule = 0;
-    ge::graphStatus status = ge::GRAPH_FAILED;
     // Explicit selection is a C++ planning helper for isolated template tests, not an op attribute.
-    if (requestedSchedule < 0) {
-        status = SelectSortSchedule(context, info, schedule);
-    } else {
-        schedule = requestedSchedule;
-        switch (requestedSchedule) {
-            case SORT_SCHID_0:
-            case SORT_SCHID_8:
-                status = SetMergeSortTiling(context, info);
-                break;
-            case SORT_SCHID_1:
-                status = TryRadixOneCore(context, info, schedule) ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED;
-                break;
-            case SORT_SCHID_2:
-                status = SetRadixMoreCoreTiling(context, info);
-                break;
-            case SORT_SCHID_3:
-                status = SetMergeMoreCoreTiling(context, info);
-                break;
-            case SORT_SCHID_4:
-                status = SetMergeIntraCoreTiling(context, info);
-                break;
-            case SORT_SCHID_5:
-            case SORT_SCHID_6: {
-                SmallAxisRoutePlan plan;
-                bool valid = PlanExplicitSmallAxis(info, requestedSchedule == SORT_SCHID_6, plan);
-                if (valid) {
-                    FillSmallAxisBatched(context, info, plan);
-                    status = ge::GRAPH_SUCCESS;
-                }
-                break;
-            }
-            case SORT_SCHID_7:
-                status = count == 1 ? SetAxisOneCopyTiling(context, info) : ge::GRAPH_FAILED;
-                break;
-            default:
-                return ge::GRAPH_FAILED; // Non-last layouts do not describe a flattened global Unique.
-        }
-    }
+    const ge::graphStatus status = requestedSchedule < 0 ?
+                                       SelectSortSchedule(context, info, schedule) :
+                                       SelectExplicitUniqueSchedule(context, info, requestedSchedule, schedule);
     if (status != ge::GRAPH_SUCCESS) {
         return status;
     }

@@ -9,6 +9,7 @@
  */
 
 #include "unique_with_counts_and_sorting.h"
+#include "../../../unique/op_api/unique_common.h"
 #include "op_api/aclnn_util.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
@@ -25,35 +26,7 @@ namespace l0op {
 OP_TYPE_REGISTER(UniqueWithCountsAndSorting);
 
 namespace {
-constexpr int64_t MIN_ELEMENTS = 1;
-constexpr int64_t MAX_ELEMENTS = int64_t{1} << 30;
 constexpr int64_t SHAPE_STORAGE_ELEMENTS = 27;
-
-bool CanLaunchValuesOnlyAicore(const aclTensor* self, const aclTensor* valueOut)
-{
-    if (!Ops::NN::AclnnUtil::IsRegbase() || self == nullptr || valueOut == nullptr) {
-        return false;
-    }
-    const auto dtype = self->GetDataType();
-    const bool supported = dtype == op::DataType::DT_FLOAT || dtype == op::DataType::DT_FLOAT16 ||
-                           dtype == op::DataType::DT_BF16 || dtype == op::DataType::DT_INT8 ||
-                           dtype == op::DataType::DT_UINT8 || dtype == op::DataType::DT_INT16 ||
-                           dtype == op::DataType::DT_UINT16 || dtype == op::DataType::DT_INT32 ||
-                           dtype == op::DataType::DT_UINT32 || dtype == op::DataType::DT_INT64 ||
-                           dtype == op::DataType::DT_UINT64;
-    const int64_t elements = self->GetViewShape().GetShapeSize();
-    if (!supported || valueOut->GetDataType() != dtype || elements < MIN_ELEMENTS || elements >= MAX_ELEMENTS ||
-        !op::IsContiguous(self) || !op::IsContiguous(valueOut) || self->GetViewOffset() != 0 ||
-        valueOut->GetViewOffset() != 0 || self->GetStorageShape().GetShapeSize() != elements ||
-        valueOut->GetStorageShape().GetShapeSize() < elements) {
-        return false;
-    }
-    auto input = reinterpret_cast<uintptr_t>(self->GetData());
-    auto output = reinterpret_cast<uintptr_t>(valueOut->GetData());
-    const uint64_t bytes = static_cast<uint64_t>(elements) * op::TypeSize(dtype);
-    // Executor-managed addresses can be unresolved while building the graph.
-    return input == 0 || output == 0 || (input <= output ? output - input >= bytes : input - output >= bytes);
-}
 
 aclnnStatus LaunchValuesOnly(const aclTensor* self, bool sorted, aclTensor* valueOut, aclOpExecutor* executor)
 {
@@ -77,7 +50,7 @@ aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool 
                                        aclOpExecutor* executor)
 {
     L0_DFX(UniqueWithCountsAndSorting, self, sorted, returnInverse, returnCounts, valueOut, inverseOut, countsOut);
-    if (!returnInverse && !returnCounts && CanLaunchValuesOnlyAicore(self, valueOut)) {
+    if (!returnInverse && !returnCounts && UniqueCommon::CanUseUniqueWithCountsAndSortingAicore(self, valueOut)) {
         return LaunchValuesOnly(self, sorted, valueOut, executor);
     }
     OP_LOGW("Using UniqueWithCountsAndSorting with count out");
@@ -93,7 +66,7 @@ aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool 
                                        aclTensor* inverseOut, aclOpExecutor* executor)
 {
     L0_DFX(UniqueWithCountsAndSorting, self, sorted, returnInverse, valueOut, inverseOut);
-    if (!returnInverse && CanLaunchValuesOnlyAicore(self, valueOut)) {
+    if (!returnInverse && UniqueCommon::CanUseUniqueWithCountsAndSortingAicore(self, valueOut)) {
         return LaunchValuesOnly(self, sorted, valueOut, executor);
     }
     OP_LOGW("Using UniqueWithCountsAndSorting without count out");

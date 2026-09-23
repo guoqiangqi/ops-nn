@@ -28,6 +28,30 @@ class UniqueWithCountsAndSortingSpec:
     """The AICore route sorts flattened input and emits no inverse/count data."""
 
     @staticmethod
+    def input(x, **kwargs):
+        if kwargs.get("testcase_name") != "unique_values_signed_zero_radix_f32":
+            return [x]
+        # Deterministically exercise radix ordering and UC's signed-zero
+        # equivalence. Keep the first zero negative to check its representative.
+        pattern = np.array([-0.0, +0.0, -2.0, 1.0, 1.0], dtype=np.float32)
+        return [np.resize(pattern, np.asarray(x).shape)]
+
+    @staticmethod
+    def pre_compare(
+        values, inverse, counts, expected_values, expected_inverse, expected_counts
+    ):
+        # Numeric equality treats -0 and +0 alike. Encode the sign only for
+        # this deterministic three-value case before TTK's normal comparison.
+        expected = np.asarray(expected_values)
+        if expected.shape != (3,) or not np.array_equal(
+            np.abs(expected), [2.0, 0.0, 1.0]
+        ):
+            return
+        for array in (values, expected_values):
+            zeros = np.asarray(array) == 0
+            array[zeros] = np.copysign(np.float32(0.25), np.asarray(array)[zeros])
+
+    @staticmethod
     def golden(x, **kwargs):
         flat = np.asarray(x).reshape(-1)
         if flat.size == 0:

@@ -1075,6 +1075,25 @@ public:
                     dataCopyParam1, padParamsB8);
     }
 
+    __aicore__ inline void RecomputeTileMetadata(LocalTensor<T1> xLocal, LocalTensor<uint8_t> inputX8Ub,
+                                                 LocalTensor<uint16_t> blockExcusiveUb,
+                                                 LocalTensor<uint16_t> blockHistUb, uint32_t currTileSize,
+                                                 uint32_t round, uint32_t tileId)
+    {
+        // Preserve raw values for scatter: PreProcess twiddles its input in place.
+        // tmpUb is idle until the following byte Sort; Tiling checks it holds a full value tile.
+        auto keyCopy = this->tmpUb_.template Get<T1>();
+        DataCopy(keyCopy, xLocal, this->numTileData_);
+        PipeBarrier<PIPE_V>();
+        auto keys = PreProcess(keyCopy, currTileSize, round, tileId);
+        auto totalScratch = this->blockUbFlagQue_.template AllocTensor<uint32_t>();
+        Duplicate(totalScratch, static_cast<uint32_t>(0), RADIX_SORT_NUM * this->factor_);
+        auto totals = totalScratch.template ReinterpretCast<T3>();
+        PreGlobalExcusiveSum(keys, totals, blockHistUb, blockExcusiveUb, inputX8Ub, currTileSize, round, tileId);
+        PipeBarrier<PIPE_V>();
+        this->blockUbFlagQue_.FreeTensor(totalScratch);
+    }
+
     __aicore__ inline void ComputeOnePass(uint32_t round, uint32_t sortLoopRound, GlobalTensor<T1> inputXGm)
     {
         uint32_t startId = this->blockIdx_ % this->lastDimRealCore_;
@@ -1104,19 +1123,7 @@ public:
                 LocalTensor<uint16_t> blockExcusiveUb = this->blockExcusiveInQue_.template AllocTensor<uint16_t>();
                 LocalTensor<uint16_t> blockHistUb = this->blockHistInQue_.template AllocTensor<uint16_t>();
                 if constexpr (RECOMPUTE_METADATA) {
-                    // Preserve raw values for scatter: PreProcess twiddles its input in place.
-                    // tmpUb is idle until the following byte Sort; Tiling checks it can hold a full value tile.
-                    auto keyCopy = this->tmpUb_.template Get<T1>();
-                    DataCopy(keyCopy, xLocal, this->numTileData_);
-                    PipeBarrier<PIPE_V>();
-                    auto keys = PreProcess(keyCopy, currTileSize, round, tileId);
-                    auto totalScratch = this->blockUbFlagQue_.template AllocTensor<uint32_t>();
-                    Duplicate(totalScratch, static_cast<uint32_t>(0), RADIX_SORT_NUM * this->factor_);
-                    auto totals = totalScratch.template ReinterpretCast<T3>();
-                    PreGlobalExcusiveSum(keys, totals, blockHistUb, blockExcusiveUb, inputX8Ub, currTileSize, round,
-                                         tileId);
-                    PipeBarrier<PIPE_V>();
-                    this->blockUbFlagQue_.FreeTensor(totalScratch);
+                    RecomputeTileMetadata(xLocal, inputX8Ub, blockExcusiveUb, blockHistUb, currTileSize, round, tileId);
                 } else {
                     DataCopyWorkSpaceToUb(inputX8Ub, blockExcusiveUb, blockHistUb, unSortId, tileId, currTileSize);
                 }

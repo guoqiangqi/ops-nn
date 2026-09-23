@@ -67,14 +67,14 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "unique_with_counts_and_sorting_apt");
+            .ExtendCfgInfo("opFile.value", "unique_with_counts_and_sorting");
         this->AICore().AddConfig("ascend950", config);
         this->AICore().AddConfig("ascend350", config);
     }
 };
 OP_ADD(UniqueWithCountsAndSorting);
 // Register the support guard for GE selection as well as the generated OpDef.
-static int UNIQUE_WITH_COUNTS_AND_SORTING_REGISTERED = [](const char* name) {
+static int g_uniqueWithCountsAndSortingRegistered = [](const char* name) {
     UniqueWithCountsAndSorting opDef(name);
     optiling::OpCheckFuncHelper(FUNC_CHECK_SUPPORTED, name, opDef.AICore().GetCheckSupport());
     return 0;

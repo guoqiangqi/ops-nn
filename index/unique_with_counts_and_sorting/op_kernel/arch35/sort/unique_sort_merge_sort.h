@@ -52,7 +52,7 @@ private:
                                         uint32_t nowCoreRealRowNum);
     __aicore__ inline void CopyValue2Gm(uint64_t gmOffset, uint64_t tileOffset, uint32_t outputLastDimValue,
                                         uint32_t oneCoreRowNum);
-    __aicore__ inline void flipSignBit(LocalTensor<CONVERT_TYPE> xLocal, uint32_t offsetOneRow, uint32_t aglinTileSize);
+    __aicore__ inline void FlipSignBit(LocalTensor<CONVERT_TYPE> xLocal, uint32_t offsetOneRow, uint32_t aglinTileSize);
 
     GlobalTensor<T1> inputXGm_;
     GlobalTensor<T1> outValueGm_;
@@ -106,8 +106,8 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
     uint32_t tmpBufferSize = alignSize_ * byteSize;
     pipe_->InitBuffer(indeXLocalTbuf_, alignSize_ * sizeof(uint32_t));
     pipe_->InitBuffer(contCatTmpTbuf_, tmpUbSize_);
-    pipe_->InitBuffer(sortedTmpLocalTbuf_, tmpBufferSize * sizeof(CONVERT_TYPE));
-    pipe_->InitBuffer(sortedLocalResTbuf_, tmpBufferSize * sizeof(CONVERT_TYPE));
+    pipe_->InitBuffer(sortedTmpLocalTbuf_, tmpBufferSize);
+    pipe_->InitBuffer(sortedLocalResTbuf_, tmpBufferSize);
     pipe_->InitBuffer(xLocalCastTbuf_, alignSize_ * sizeof(CONVERT_TYPE) * oneCoreRowNum_);
     pipe_->InitBuffer(sortedValueLocalCastTbuf_, alignSize_ * sizeof(CONVERT_TYPE) * oneCoreRowNum_);
     indexLocal_ = indeXLocalTbuf_.AllocTensor<uint32_t>();
@@ -170,7 +170,7 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
     inQueueX_.EnQue(xLocal);
 }
 template <typename T1, typename T2, typename CONVERT_TYPE, uint64_t isDescend, uint64_t isSort32SmallAxis>
-__aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallAxis>::flipSignBit(
+__aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallAxis>::FlipSignBit(
     LocalTensor<CONVERT_TYPE> xLocal, uint32_t offsetOneRow, uint32_t aglinTileSize)
 {
     if constexpr (IsSameType<float, CONVERT_TYPE>::value) {
@@ -200,7 +200,7 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
     for (int32_t round = 0; round < nowCoreRealRowNum; round++) {
         uint32_t offsetOneRow = round * aglinTileSize;
         if constexpr (isDescend == 0) {
-            flipSignBit(xLocalCast, offsetOneRow, aglinTileSize);
+            FlipSignBit(xLocalCast, offsetOneRow, aglinTileSize);
         }
         if constexpr (isSort32SmallAxis == 1) {
             AscendC::Sort32<CONVERT_TYPE>(sortedLocal, xLocalCast[offsetOneRow], indexLocal_, 1);
@@ -213,7 +213,7 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
         AscendC::Extract(sortedValueLocalCast[offsetOneRow], sortedValueIndexLocal[offsetOneRow], sortedLocal,
                          isSort32SmallAxis == 1 ? 1 : extractRepeatTimes);
         if constexpr (isDescend == 0) {
-            flipSignBit(sortedValueLocalCast, offsetOneRow, aglinTileSize);
+            FlipSignBit(sortedValueLocalCast, offsetOneRow, aglinTileSize);
         }
     }
     AscendC::Cast(sortedValueLocal, sortedValueLocalCast, AscendC::RoundMode::CAST_RINT,
@@ -234,7 +234,7 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
     for (int32_t round = 0; round < nowCoreRealRowNum; round++) {
         uint32_t offsetOneRow = round * alignSize_;
         if constexpr (isDescend == 0) {
-            flipSignBit(xLocal, offsetOneRow, alignSize_);
+            FlipSignBit(xLocal, offsetOneRow, alignSize_);
         }
         if constexpr (isSort32SmallAxis == 1) {
             AscendC::Sort32<T1>(sortedLocal, xLocal[offsetOneRow], indexLocal_, 1);
@@ -249,7 +249,7 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
         AscendC::Extract(sortedValueLocal[offsetOneRow], sortedValueIndexLocal[offsetOneRow], sortedLocal,
                          isSort32SmallAxis == 1 ? 1 : extractRepeatTimes);
         if constexpr (isDescend == 0) {
-            flipSignBit(sortedValueLocal, offsetOneRow, alignSize_);
+            FlipSignBit(sortedValueLocal, offsetOneRow, alignSize_);
         }
     }
 }
@@ -262,8 +262,6 @@ __aicore__ inline void MergeSort<T1, T2, CONVERT_TYPE, isDescend, isSort32SmallA
     uint32_t currTileSizeAlign = ROUND_UP_AGLIN(outputLastDimValue * sizeof(T1)) / sizeof(T1);
     uint32_t ubStrideValue = ((alignSize_ - currTileSizeAlign) * sizeof(T1)) / UB_AGLIN_VALUE;
     // index stride
-    uint32_t currSrcTileIndexSizeAlign = ROUND_UP_AGLIN(outputLastDimValue * sizeof(int32_t)) / sizeof(int32_t);
-    uint32_t ubSrcStrideIndex = ((alignSize_ - currSrcTileIndexSizeAlign) * sizeof(int32_t)) / UB_AGLIN_VALUE;
 
     uint32_t currTileIndexSizeAlign = ROUND_UP_AGLIN(outputLastDimValue * sizeof(T2)) / sizeof(T2);
     uint32_t ubStrideIndex = ((alignSize_ - currTileIndexSizeAlign) * sizeof(T2)) / UB_AGLIN_VALUE;
