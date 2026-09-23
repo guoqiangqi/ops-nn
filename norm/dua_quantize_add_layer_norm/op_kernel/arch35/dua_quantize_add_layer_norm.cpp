@@ -51,5 +51,4 @@ __global__ __aicore__ void dua_quantize_add_layer_norm(
                 y1, y2, x, &td, &pipe);
         op.Process();
     }
-    AscendC::PipeBarrier<PIPE_ALL>();              // 末屏障：确保所有 pipe 排空后 kernel 才退出
 }
