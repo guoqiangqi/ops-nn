@@ -39,13 +39,6 @@ constexpr int32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE_HEAD = 2;
 constexpr int32_t HELP_BUFFER = 5120;
 
-// arch35 TBufPoolExtImpl::Reset 不回收 bufId: 每 tile 重绑前须恢复掩码, 维持固定 id 复用语义
-template <TPosition pos>
-class StageBufPool : public TBufPool<pos> {
-public:
-    __aicore__ inline void RestoreBufIds() { this->tBufPoolImpl.availableIdMask_ = this->tBufPoolImpl.bufIdPool_; }
-};
-
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 class MaxPool3DGradNDHWCBackwardBase {
 public:
@@ -1017,7 +1010,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                         }
                     }
                 }
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
                                            blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
@@ -1353,7 +1346,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                         }
                     }
                     // --- H 余 batch ---
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                             uint32_t offset = (wBatchIdx +
                                                (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
@@ -1533,7 +1526,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
                 // --- H 余 batch ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx +
                                            (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
@@ -1712,7 +1705,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
                 // --- H 余 batch ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx +
                                            (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +

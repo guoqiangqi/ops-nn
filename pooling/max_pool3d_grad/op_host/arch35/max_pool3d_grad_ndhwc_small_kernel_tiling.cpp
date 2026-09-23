@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
+
 #include "max_pool3d_grad_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -19,6 +21,7 @@ static constexpr int64_t INT32_SIZE = 4;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
 static constexpr int64_t KSIZE_THRESHOLD = 4096;
+static constexpr int64_t BIG_KERNEL_THRESHOLD = 128;
 static constexpr int64_t BATCH_LIMIT = 256;
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
@@ -30,6 +33,29 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
 
     int64_t cAligned = Ops::Base::CeilAlign(splitData.cOutputInner, baseData.maxDataNumInOneBlock);
 
+    splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
+                               baseData.inputBytes;
+    splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
+                                 splitData.wOutputInner * cAligned * FLOAT32_SIZE;
+    splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner * hInputInner *
+                                 wInputInner * baseData.indexBytes;
+
+    if (splitData.isBigKernel == 1) {
+        const int64_t kv = inputData->dKernel * inputData->hKernel * inputData->wKernel;
+        const int64_t mergeSize = cAligned * baseData.inputBytes;
+        const int64_t fullWindowBytes = kv * cAligned * baseData.inputBytes;
+        const int64_t minInput = cAligned * baseData.inputBytes;
+        const int64_t forwardInputAvailableBytes = std::max<int64_t>(
+            0, (baseData.availableUb - splitData.argmaxBufferSize - mergeSize) / DOUBLE_BUFFER);
+        const int64_t maxLoadBytes = std::max<int64_t>(minInput, forwardInputAvailableBytes);
+        splitData.inputBufferSize = std::min(fullWindowBytes, maxLoadBytes);
+        const int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + mergeSize;
+        const int64_t backwardSize = splitData.gradBufferSize + splitData.outputBufferSize;
+        const int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + sharedSize;
+        return;
+    }
+
     int64_t dInExpect = splitData.dOutputInner +
                         (inputData->dKernel - KERNEL_OFFSET) * inputData->dDilation * DOUBLE_BUFFER;
     int64_t hInExpect = splitData.hOutputInner +
@@ -38,12 +64,6 @@ void MaxPool3DGradNDHWCTilingImpl::DoBufferCalculate()
                         (inputData->wKernel - KERNEL_OFFSET) * inputData->wDilation * DOUBLE_BUFFER;
     splitData.inputBufferSize = splitData.nOutputInner * dInExpect * hInExpect * wInExpect * cAligned *
                                 baseData.inputBytes;
-    splitData.gradBufferSize = splitData.nOutputInner * dInputInner * hInputInner * wInputInner * cAligned *
-                               baseData.inputBytes;
-    splitData.outputBufferSize = splitData.nOutputInner * splitData.dOutputInner * splitData.hOutputInner *
-                                 splitData.wOutputInner * cAligned * FLOAT32_SIZE;
-    splitData.argmaxBufferSize = splitData.nOutputInner * splitData.cOutputInner * dInputInner * hInputInner *
-                                 wInputInner * baseData.indexBytes;
 
     int64_t calcSize = baseData.isPad ? splitData.inputBufferSize : 0;
     int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER + calcSize;
@@ -139,10 +159,6 @@ bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
     }
 
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    if (kv >= KSIZE_THRESHOLD) {
-        OP_LOGI("IsCapable", "ksize too large: %ld", kv);
-        return false;
-    }
 
     ndhwcBase->InitializationVars(context_, ubSize_, coreNum_);
 
@@ -154,10 +170,14 @@ bool MaxPool3DGradNDHWCSmallKernelTiling::IsCapable()
     }
 
     auto& split = ndhwcBase->GetSplitData();
+    split.isBigKernel = (kv >= BIG_KERNEL_THRESHOLD) ? 1 : 0;
+
     split.nOutputInner = 1;
     split.dOutputInner = 1;
     split.hOutputInner = 1;
-    split.wOutputInner = std::min(inputData.wX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
+    split.wOutputInner = (split.isBigKernel == 1) ?
+                             1 :
+                             std::min(inputData.wX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
     split.cOutputInner = std::min(inputData.cX, ndhwcBase->GetBaseData().proDataNumInOneBeat);
 
     ndhwcBase->DoBufferCalculate();
