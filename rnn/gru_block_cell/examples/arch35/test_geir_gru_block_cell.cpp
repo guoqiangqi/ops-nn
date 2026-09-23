@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License).
- * Please refer to the License for details. You should not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED on an "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -94,7 +94,7 @@ constexpr double ATOL = 1e-6;
 //                          锚定 K=512/1024/2048 -> 2.2/3.6/6.0e-7, atol=1e-6)
 //   quotient-split       : B > aicNum*sM -> 商余分核域 (满行切超核钳位分支)
 //   sliced-boundary      : nAl=4112 > 4096 -> L0C 列片 + bias 共享槽路径
-//   H-accept/reject      : 容量 gate 接受/拒绝边界 (Hp=6896 通过, 6897 拒绝)
+//   H-accept/reject      : 容量 gate 接受/拒绝边界 (Hp=8152 通过, 8160 拒绝)
 //
 // 环境变量开关（回归仪器，默认关闭、零开销；评审报告 D3 登记为交付件的一部分，
 // 非临时脚手架——B1/B7 验证协议要求「输出逐位相同」判据，需 dump 能力支撑）：
@@ -123,10 +123,10 @@ const TestShape kShapes[] = {
     {64, 1984, 64, false, 1.0, "K2048-calibration"},
     {8083, 64, 512, false, 1.0, "quotient-split"},
     {4, 8, 4097, false, 1.0, "sliced-boundary"},
-    {4, 8, 6896, false, 3.0, "H-accept-boundary"}, // K=6904 超 kernel 噪声标定域(K<=2048, rms 6.0e-7)：
-    //                                  // 实测 2/27584 元素 1.4e-6 vs 默认 1.3e-6 容差——精度地板非结构错误，
-    //                                  // 放宽 3x 登记（K>2048 域补偿策略待重估，见评审记录 P4）
-    {4, 8, 6897, true, 1.0, "H-reject-boundary"},
+    {4, 8, 8152, false, 3.0, "H-accept-boundary"}, // K=8160 超 kernel 噪声标定域(K<=2048, rms 6.0e-7)：
+    //                                  // 实测 20/32608 元素超默认容差，max_abs 1.85e-6 < 3e-6——精度地板
+    //                                  // 非结构错误，放宽 3x 登记（K>2048 域补偿策略待重估，见评审记录 P4）
+    {4, 8, 8160, true, 1.0, "H-reject-boundary"},
 };
 
 // ---------------------------------------------------------------------------

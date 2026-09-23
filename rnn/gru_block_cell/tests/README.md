@@ -6,7 +6,6 @@
 |:---|:---|:---|
 | `ut/op_host/arch35/` | host tiling UT（gtest，纯 host 算术、零设备依赖） | 算子 `CMakeLists.txt` 的 `add_all_modules_sources` → `cmake/func.cmake:add_all_ut_sources` **直接扫 `tests/ut/op_host`** 挂到 `nn_op_host_ut` 聚合体。构建：`bash build.sh -u --ophost --ops=gru_block_cell --soc=ascend950`（构建即运行） |
 | `ttk/` | TTK 白盒用例 CSV（11 例）+ numpy fp64 golden 插件 | `cd $TTK && python3 -m ttk kernel -i <cases.csv> --plugin <golden.py>`，不经 cmake |
-| `e2e_verify_grublockcell/` | GEIR 端到端通路验证工程（ascendc-op-geir-torch-verify 产物） | `cd e2e_verify_grublockcell/geir && bash run.sh`（自带独立 cmake） |
 
 > ⚠ **本目录不放 `CMakeLists.txt`**：`cmake/func.cmake:add_op_subdirectory` 显式
 > `list(REMOVE_ITEM CURRENT_DIRS tests)`，算子级 `tests/` 永不进入 cmake 子目录遍历
@@ -36,9 +35,13 @@ JSON 模板合成，其中 **`L0C_SIZE` 硬编码 131072（128KB），与真机 
 262144（256KB，= `AscendC::TOTAL_L0C_SIZE` for `__NPU_ARCH__==3510`）不一致**。
 
 故 UT 以 `ProbeCaps()` 从 tiling 输出**反推**实测容量（`nSlice → l0bSize`、
-`nL0c × 4 × mAligned → l0cSize`、超大 B 的 `coreNumUsed → coreNum`），所有期望值
-据反推容量复算 —— 断言在 UT 环境（L0C=128KB → 支持域 Hp≤7024）与真机
-（L0C=256KB → Hp≤6896）**同时成立**。
+超大 B 的 `coreNumUsed → coreNum`），所有期望值据反推容量复算 —— 断言在 UT 环境
+（L0C=128KB）与真机（L0C=256KB → 支持域 Hp≤8152）**同时成立**。
+
+⚠ `l0cSize` 不再能由 `nL0c × 4 × mAligned` 反推：列片外提后 nL0c 由
+「UB × L0C × L1 × 流量模型」四方联合决定，不是 l0c 的单调函数。改为**候选值匹配**
+——在 {131072(UT 模板硬编码), 262144(真机查询值)} 中选出能让镜像与真实 tiling
+输出在探针形状上逐字段一致的那个。
 
 ## 运行产物
 
