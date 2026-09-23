@@ -8,21 +8,21 @@
 
 ## 使用约束
 
-- x（fmap）的原始shape维度必须为4D。
-- x的格式只支持NCHW或NHWC。
-- x的通道数不能为-1（未知）。
+- input的原始shape维度必须为4D。
+- input的格式只支持NCHW或NHWC。
+- input的通道数不能为-1（未知）。
 - 动态shape支持能力与型号相关：
   - Ascend 950系列产品：静态、动态shape场景均支持。
-  - 其他型号：仅支持x为动态shape的场景，且x的通道维度（C）必须为已知值。
+  - 其他型号：仅支持input为动态shape的场景，且input的通道维度必须为已知值。
 
 ## 支持的型号
 
 <!-- npu="910b" id2 -->
-Atlas A2 训练系列产品/Atlas A2 推理系列产品
+Atlas A2训练系列产品/Atlas A2推理系列产品
 <!-- end id2 -->
 
 <!-- npu="A3" id3 -->
-Atlas A3 训练系列产品/Atlas A3 推理系列产品
+Atlas A3训练系列产品/Atlas A3推理系列产品
 <!-- end id3 -->
 
 <!-- npu="950" id1 -->

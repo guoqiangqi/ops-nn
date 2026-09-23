@@ -20,5 +20,5 @@ Ascend 950PR/Ascend 950DT
 <!-- end id1 -->
 
 <!-- npu="A3" id2 -->
-Atlas A3 训练系列产品/Atlas A3 推理系列产品
+Atlas A3训练系列产品/Atlas A3推理系列产品
 <!-- end id2 -->

@@ -9,8 +9,8 @@
 ## 使用约束
 
 - DeformableConv2D算子的输入个数只能为3（无bias）或4（有bias）。
-- filter的格式只支持HWCN或NCHW，且filter维度为4D；filter的H/W（ksize）不能为未知维度。
-- x（fmap）和输出的原始shape维度必须为4D。
+- filter的格式只支持HWCN或NCHW，且filter维度为4D；filter的H/W（ksize）不能为动态shape。
+- fmap和输出的原始shape维度必须为4D。
 - strides属性维度必须为4。
 
 ## 支持的型号
