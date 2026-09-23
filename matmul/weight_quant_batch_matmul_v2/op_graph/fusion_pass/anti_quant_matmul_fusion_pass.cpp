@@ -909,15 +909,14 @@ static ge::Status ProcessSingleNodeFusion(const ge::GraphPtr& graph, const ge::G
     if (runtimeVersion >= kGeCompilerVersion900) {
         passContext.SetPassName(ge::AscendString(kFusedOpType));
     }
-    ge::Status replaceStatus;
 #if GE_COMPILER_VERSION_NUM >= 90200000
     if (runtimeVersion >= kGeCompilerVersion902) {
-        replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement), passContext);
+        auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement), passContext);
     } else {
-        replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement));
+        auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement));
     }
 #else
-    replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement));
+    auto replaceStatus = ge::fusion::SubgraphRewriter::Replace(*boundary, std::move(*replacement));
 #endif
     if (replaceStatus != ge::SUCCESS) {
         OP_LOGW(kFusedOpType, "SubgraphRewriter::Replace failed");
