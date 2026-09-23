@@ -2,14 +2,24 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :--- | :---: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | √ |
-| <term>Atlas 推理系列产品</term> | √ |
-| <term>Atlas 训练系列产品</term> | √ |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -86,8 +96,12 @@
 
 ### 产品差异说明
 
-- <term>Ascend 950PR/Ascend 950DT</term>：支持4维NCHW、NHWC；支持固定4维下的动态维度，不支持动态秩。
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>和<term>Atlas 训练系列产品</term>：支持4维NCHW、NHWC。
+<!-- npu="950" id7 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持4维NCHW、NHWC；支持固定4维下的动态维度，不支持动态秩。
+<!-- end id7 -->
+<!-- npu="A3,910b,310b,310p,910" id8 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>和<term>Atlas训练系列产品</term>：支持4维NCHW、NHWC。
+<!-- end id8 -->
 
 ## 约束说明
 
@@ -96,7 +110,8 @@
 - 所有输入均为4维张量，仅支持NCHW和NHWC公开逻辑格式。`x`和`y`的数据类型为FLOAT16或FLOAT，其余输入和输出为FLOAT。
 - `sum`、`square_sum`、`gamma`、`beta`、`mean`、`variance`以及两个统计输出的H、W均为1；四个可选输入在公开原型中分别为可选。
 
-### 仅<term>Ascend 950PR/Ascend 950DT</term>的补充约束
+<!-- npu="950" id9 -->
+### 仅<term>Ascend 950PR&950DT系列产品</term>的补充约束
 
 - 固定4维下支持动态维度，不支持动态秩。
 - NCHW下空间维为`x`的H、W轴；NHWC下规则等价。
@@ -108,11 +123,14 @@
 - R=1时无偏方差定义为0。
 - Shape派生的`N*C`必须可由有符号64位整数表示；N和C均大于0的非空输入中，`H*W`、`N*C*H*W`以及输入和统计张量的字节长度也必须可由有符号64位整数表示。实际可用规模还受设备内存和框架通用上限约束。
 - NHWC下二维数据搬运的GM字节stride，即每个通道分块对应的`(C-currentC)*sizeof(x)`，不得超过$2^{40}-1$字节；实现会将通道分块控制在不超过64个元素，并按最小分块检查最坏stride。
+<!-- end id9 -->
 
 ## 调用说明
 
+<!-- npu="950" id10 -->
 | 调用方式 | 调用样例 | 说明 |
 | --- | --- | --- |
-| GE图模式 | [test_geir_in_training_update_v2](./examples/arch35/test_geir_in_training_update_v2.cpp) | 通过[算子IR](./op_graph/in_training_update_v2_proto.h)构图，在Ascend 950上执行。 |
+| GE图模式 | [test_geir_in_training_update_v2](./examples/arch35/test_geir_in_training_update_v2.cpp) | 通过[算子IR](./op_graph/in_training_update_v2_proto.h)构图，在<term>Ascend 950PR&950DT系列产品</term>上执行。 |
+<!-- end id10 -->
 
 本算子是实例归一化训练融合流程的内部图节点，不提供同名aclnn单算子接口。
