@@ -526,6 +526,16 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                      "when transposed=true, the value of outputPadding must be greater than or equal to 0"),
                  return false);
         if (inputDim == CONV3DINPUTDIM) {
+            const uint64_t paramsDim = inputDim - 2;
+            OP_CHECK(params_.stride->Size() == paramsDim && params_.dilation->Size() == paramsDim &&
+                         params_.outputPadding->Size() == paramsDim,
+                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                         ACLNN_CONVOLUTION_BACKWARD_NAME, "stride, dilation, outputPadding, input",
+                         FormatString("%zu,%zu,%zu,%zu", params_.stride->Size(), params_.dilation->Size(),
+                                      params_.outputPadding->Size(), inputDim),
+                         "the shape dim of [stride], [dilation] and [outputPadding] must be 2 less than the shape "
+                         "dim of input"),
+                     return false);
             OP_LOGD("outputPadding check: inputDim=%zu, outputPaddingSize=%zu, strideSize=%zu, dilationSize=%zu",
                     inputDim, params_.outputPadding->Size(), params_.stride->Size(), params_.dilation->Size());
             for (uint64_t i = 0; i < params_.outputPadding->Size(); ++i) {
