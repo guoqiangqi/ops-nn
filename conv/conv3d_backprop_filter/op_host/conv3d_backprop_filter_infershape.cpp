@@ -55,8 +55,7 @@ IMPL_OP_INFERSHAPE(Conv3DBackpropFilter)
     .InferDataType(Ops::NN::Conv::InferDataTypeForConv2DBackpropFilter)
     .InputsDataDependency({1})
     .PrivateAttr("padding", "")
-    .PrivateAttr("_op_impl_mode_enum", 0L)
-    .PrivateAttr("output_padding", std::vector<int64_t>{0, 0, 0, 0, 0});
+    .PrivateAttr("_op_impl_mode_enum", 0L);
 
 } // namespace NN
 } // namespace Ops
