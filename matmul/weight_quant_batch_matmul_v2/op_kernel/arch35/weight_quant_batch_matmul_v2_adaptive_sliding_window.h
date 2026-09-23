@@ -171,6 +171,7 @@ private:
     uint64_t l0LoopCnt_ = 0;
     uint64_t l0cPingPong_ = 0;  // L0C乒乓计数，每完成一个tile的搬出自增
     uint64_t scaleLoopCnt_ = 0; // scale L1 buffer轮转计数，每完成一个tile的搬出自增
+    bool isFirstTile_ = true;   // 当前核首个tile标记，用于首轮K减半流水预热
     bool enableL0cDb_ = false;  // L0C双缓冲使能，来自tiling l0cDB
     uint64_t quantScalar_ = 0;
     bool hasBias_ = false;
@@ -248,6 +249,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     l0LoopCnt_ = 0;
     l0cPingPong_ = 0;
     scaleLoopCnt_ = 0;
+    isFirstTile_ = true;
     hasBias_ = false;
     // L0C双缓冲：tiling保证l0cDB==2时baseM*baseN*4B*2不超过L0C，此处再防御性校验半区容量
     enableL0cDb_ = tiling_->matMulTilingData.l0cDB >= DOUBLE_BUFFER_NUM && baseM_ * baseN_ <= HALF_L0C_ELEMS;
@@ -621,8 +623,23 @@ __aicore__ inline bool WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     uint64_t kGmOffset = 0;
     bool biasLoaded = false;
     bool needCInit = true;
+    // 首个tile流水线预热：前两轮L1搬运量减半，提前首条Mmad发射（参考cmct BlockMmad）。
+    // 要求K跨越>=2个L1 chunk（ASW的kL1_未按singleK_截断，防止减半值越过singleK_），
+    // 且单chunk含>=2个baseK（保证半块也凑出完整L0迭代，与后续MTE2搬运重叠）
+    bool firstKL1Half = isFirstTile_ && kL1Iter >= 2 && kL1_ / baseK_ >= 2;
+    if (firstKL1Half) {
+        kL1Iter++;
+    }
     for (uint64_t kIter = 0; kIter < kL1Iter; ++kIter) {
         uint64_t curK = (kIter + 1 == kL1Iter) ? (singleK_ - kGmOffset) : kL1_;
+        // 前两轮搬运量减半：首轮取kL1_的一半（16对齐），次轮补齐该完整chunk的余量
+        if (firstKL1Half) {
+            if (kIter == 0) {
+                curK = CeilAlign(kL1_ / 2, BLOCK_CUBE_SIZE);
+            } else if (kIter == 1) {
+                curK = kL1_ - kGmOffset;
+            }
+        }
         uint64_t l1BufId = l1LoopCnt_ & (l1BufNum_ - 1);
         // 1. GM -> L1，多buffer轮转
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + l1BufId);
@@ -661,6 +678,7 @@ __aicore__ inline bool WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         kGmOffset += curK;
         biasLoaded = biasLoaded || needBias;
     }
+    isFirstTile_ = false;
     if (enableL0cDb_) {
         // 3. 等待该半区全部Mmad完成
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
