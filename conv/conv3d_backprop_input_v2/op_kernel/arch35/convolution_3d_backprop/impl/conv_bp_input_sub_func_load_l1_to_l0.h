@@ -154,7 +154,7 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
     uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
-    self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat;                           // 跳过多少个cout
+    self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat; // 跳过多少个cout
     self->ctx.load2dv2_.kStep = self->ctx.splitWkList_[self->ctx.splitIndex_]; // 当前kernel拆分场景只可以为1或者2
     self->ctx.load2dv2_.mStartPosition = ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
                                               self->ctx.tiling_->strideH * self->ctx.tiling_->wk +
@@ -268,12 +268,12 @@ static __aicore__ inline void LoadToB2ReverseOnly(Intf* self, const LocalTensor<
 
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename Intf::SrcBT>& l1B1Matrix, uint32_t kPos,
-                                       LocalTensor<typename Intf::SrcBT>& l0b)
+                                       LocalTensor<typename Intf::SrcBT>& l0b, const B2HotParams<Intf>& hot)
 {
-    uint32_t blockSize = self->ctx.tiling_->c0 << 4;
     uint32_t srcB1Offset = 0;
     uint32_t dstB2Offset = 0;
     if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_ONLY) {
+        uint32_t blockSize = self->ctx.tiling_->c0 << 4;
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB; // 转置逆序
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
         for (uint32_t i = 0; i < curKRepeat; i++) {
@@ -283,48 +283,49 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
             LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
         }
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_REVERSE_ONLY) {
+        uint32_t blockSize = self->ctx.tiling_->c0 << 4;
         LoadToB2ReverseOnly<Intf, ksCoutFullLoad>(self, l1B1Matrix, blockSize, srcB1Offset, dstB2Offset, kPos, l0b);
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
     } else {
-        uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB;
-        uint32_t curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tiling_->c0BitsB;
-        uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
         // K循环scalar外提：仅内层搬运次数大于1时（如baseK=512/c0=16的32次）走增量路径，
         // idxC1out = iRev / hkwk 与 srcB1Offset 按单位步长推进，消除内层循环的除法与重复乘法
         // （offset(q,r) = base + q*B + (S-1 + q*S - r)*L，iRev+1 不进位时 delta = -L，进位时 delta = B + (S-1)*L）；
-        // curKRepeat==1（如baseK==c0）时增量无收益，维持原有单次直算路径
+        // curKRepeat==1（如baseK==c0）时增量无收益，维持原有单次直算路径。
+        // 热路径字段(B2HotParams)经寄存器传递, 消除每窗口的ctx/tiling重复加载。
+        uint32_t kBlockC0Num = kPos * hot.baseK >> hot.c0BitsB;
+        uint32_t curKRepeat = hot.baseUseK >> hot.c0BitsB;
         if (curKRepeat > 1) {
-            uint32_t hkwk = GetHkWkDivisor<Intf>(self);
+            uint32_t hkwk = hot.singleShapeHWk;
             uint32_t idxC1out = kBlockC0Num;
             uint32_t rem = 0;
             if (hkwk > 1) {
                 idxC1out = kBlockC0Num / hkwk;
                 rem = kBlockC0Num - idxC1out * hkwk;
             }
-            uint32_t srcOffset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
-                                 (hkwk - 1 + idxC1out * hkwk - kBlockC0Num) * curL1Cout;
+            uint32_t srcOffset = hot.baseB1Offset + idxC1out * hot.blockSize +
+                                 (hkwk - 1 + idxC1out * hkwk - kBlockC0Num) * hot.curL1Cout;
             for (uint32_t i = 0; i < curKRepeat; i++) {
                 srcB1Offset = srcOffset;
-                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
-                dstB2Offset += self->ctx.dstB2Stride_;
+                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], hot.ld2d);
+                dstB2Offset += hot.dstB2Stride;
                 ++rem;
                 if (rem >= hkwk) {
                     rem = 0;
                     ++idxC1out;
-                    srcOffset += blockSize + (hkwk - 1) * curL1Cout;
+                    srcOffset += hot.blockSize + (hkwk - 1) * hot.curL1Cout;
                 } else {
-                    srcOffset -= curL1Cout;
+                    srcOffset -= hot.curL1Cout;
                 }
             }
         } else {
             for (uint32_t i = 0; i < curKRepeat; i++) {
                 uint32_t iRev = kBlockC0Num + i;
                 uint32_t idxC1out = DivHkWk<Intf>(self, iRev);
-                srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
-                              (self->ctx.singleShapeHWk_ - 1 + idxC1out * self->ctx.singleShapeHWk_ - iRev) * curL1Cout;
-                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
-                dstB2Offset += self->ctx.dstB2Stride_;
+                srcB1Offset = hot.baseB1Offset + idxC1out * hot.blockSize +
+                              (hot.singleShapeHWk - 1 + idxC1out * hot.singleShapeHWk - iRev) * hot.curL1Cout;
+                LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], hot.ld2d);
+                dstB2Offset += hot.dstB2Stride;
             }
         }
     }
@@ -333,12 +334,13 @@ static __aicore__ inline void LoadToB2(Intf* self, const LocalTensor<typename In
 // 数据从A1加载到A2
 template <class Intf>
 static __aicore__ inline void LoadToA2(Intf* self, const LocalTensor<typename Intf::SrcAT>& l1A1Matrix,
-                                       LocalTensor<typename Intf::SrcAT>& l0a)
+                                       LocalTensor<typename Intf::SrcAT>& l0a,
+                                       const AscendC::LoadData3DParamsV2<typename Intf::SrcAT>& ld3d)
 {
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-    LoadDataWithStride(l0a, l1A1Matrix, self->ctx.load3d_);
+    LoadDataWithStride(l0a, l1A1Matrix, ld3d);
 #else
-    LoadData(l0a, l1A1Matrix, self->ctx.load3d_);
+    LoadData(l0a, l1A1Matrix, ld3d);
 #endif
 }
 
