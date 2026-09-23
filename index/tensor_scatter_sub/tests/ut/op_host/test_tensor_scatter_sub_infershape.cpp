@@ -174,3 +174,85 @@ TEST_F(TensorScatterSubInfershape, tensor_scatter_sub_infershape_xrank_lt_indice
         });
     ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
 }
+
+// ========== 动态 shape 加固用例（步骤 8：全 -1 / 混合 / 多输入混合）==========
+
+// Unknown shape（全 -1）：x=[-1,-1,-1], indices=[-1,-1], updates=[-1,-1] -> y=[-1,-1,-1]
+// indices 最后一维为 -1，跳过 x.rank >= K 校验，透传 x shape
+TEST_F(TensorScatterSubInfershape, tensor_scatter_sub_infershape_unknown_shape_all_neg1)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "TensorScatterSub",
+        {
+            {{{-1, -1, -1}, {-1, -1, -1}}, ge::DT_FLOAT, ge::FORMAT_ND}, // x unknown shape
+            {{{-1, -1}, {-1, -1}}, ge::DT_INT32, ge::FORMAT_ND},         // indices unknown shape
+            {{{-1, -1}, {-1, -1}}, ge::DT_FLOAT, ge::FORMAT_ND},         // updates
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND}, // y (shape to be inferred)
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {-1, -1, -1},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+// 混合动态 shape（单输入部分维度未知）：x=[-1,2,4,-1], indices=[3,-1], updates=[3,-1,-1]
+// indices 最后一维 -1 跳过 K 校验；已知维保留 -> y=[-1,2,4,-1]
+TEST_F(TensorScatterSubInfershape, tensor_scatter_sub_infershape_mixed_dynamic)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "TensorScatterSub",
+        {
+            {{{-1, 2, 4, -1}, {-1, 2, 4, -1}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // x 部分维度未知
+            {{{3, -1}, {3, -1}}, ge::DT_INT32, ge::FORMAT_ND},                 // indices 最后一维未知
+            {{{3, -1, -1}, {3, -1, -1}}, ge::DT_FLOAT16, ge::FORMAT_ND},       // updates
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND}, // y (shape to be inferred)
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {-1, 2, 4, -1},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+// 多输入混合动态 shape：x=[-1,2,4,-1]（部分维度未知）配 indices={-2}（unknown rank）
+// indices 为 unknown rank 时独立判定：跳过校验，透传 x shape -> y=[-1,2,4,-1]
+TEST_F(TensorScatterSubInfershape, tensor_scatter_sub_infershape_mixed_x_partial_indices_unknown_rank)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "TensorScatterSub",
+        {
+            {{{-1, 2, 4, -1}, {-1, 2, 4, -1}}, ge::DT_FLOAT, ge::FORMAT_ND}, // x 部分维度未知
+            {{{-2}, {-2}}, ge::DT_INT32, ge::FORMAT_ND},                     // indices unknown rank
+            {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},                     // updates unknown rank
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND}, // y (shape to be inferred)
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {-1, 2, 4, -1},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+// 多输入混合动态 shape：x={-2}（unknown rank）配已知 indices=[3,2]
+// x 为 unknown rank 时独立判定：跳过校验，透传 -> y=[-2]
+TEST_F(TensorScatterSubInfershape, tensor_scatter_sub_infershape_x_unknown_rank_indices_known)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "TensorScatterSub",
+        {
+            {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},     // x unknown rank
+            {{{3, 2}, {3, 2}}, ge::DT_INT64, ge::FORMAT_ND}, // indices 已知
+            {{{3}, {3}}, ge::DT_FLOAT, ge::FORMAT_ND},       // updates
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND}, // y (shape to be inferred)
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {-2},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}

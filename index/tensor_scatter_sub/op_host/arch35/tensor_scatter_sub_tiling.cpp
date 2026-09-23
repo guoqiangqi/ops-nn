@@ -273,7 +273,7 @@ static ge::graphStatus SetLocalMemory(gert::TilingContext* context, uint64_t ubS
 
 static ge::graphStatus TensorScatterSubTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGD(context, "Enter TensorScatterSubTilingFunc");
+    OP_LOGD(context, "Enter TilingTensorScatterSub");
 
     // 1. validate inputs (SE "参数约束"小节)
     OP_CHECK_IF(ValidateInputs(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs failed"),
