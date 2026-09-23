@@ -93,6 +93,18 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
     }
 }
 
+bool MaxPool3DGradNCDHWTilingHelper::IsMeetUBSize()
+{
+    DoBufferCalculate();
+    Pool3DGradNCDHWSplitInfo& splitData = GetSplitData();
+    Pool3DGradNCDHWBaseInfo& baseData = GetBaseData();
+    if (baseData.inputBytes == FLOAT16_SIZE) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
+    }
+    return splitData.totalBufferSize <= baseData.availableUb;
+}
+
 bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
 {
     base->InitializationVars(context_, ubSize_, coreNum_);
