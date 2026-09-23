@@ -26,6 +26,8 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "log/log.h"
 #include "register/register_custom_pass.h"
+#include "acl/acl_rt.h"
+#include "version/ge-compiler_version.h"
 #include "index_put_v2_utils.h"
 
 namespace ge::fusion {
@@ -35,6 +37,16 @@ using namespace fe;
 
 namespace {
 const std::string kPassName = "IndexPutV2FusionPass";
+
+// 运行时 GE 版本号；查询失败返回 0，按旧版本处理。
+constexpr int32_t kGeCompilerVersion900 = 90000000;
+int32_t GetGeCompilerVersionNum()
+{
+    int32_t version = 0;
+    char geCompilerName[] = "ge_compiler";
+    (void)aclsysGetVersionNum(geCompilerName, &version);
+    return version;
+}
 
 constexpr size_t kIdxX = 0;
 constexpr size_t kIdxValue = 1;
@@ -167,6 +179,15 @@ bool IndexPutV2FusionPass::CheckPlatform() const
 
 bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext) const
 {
+    // CustomPassContext::GetOptionValue 自 GE 9.0.0 引入，旧版本运行时（如 8.5.0）无此符号
+    // （弱化后为 NULL），调用前做运行时版本检查，低版本按确定性模式关闭处理；
+    // 旧版 8.5.0 头文件亦未声明 GetOptionValue，编译期剔除调用以保证可编译。
+    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
+        OP_LOGD(kPassName.c_str(), "GE runtime < 9.0.0, GetOptionValue unavailable, default: DISABLED");
+        return false;
+    }
+
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
     ge::AscendString optionValue;
     ge::AscendString optionKey = ge::configure_option::DETERMINISTIC;
 
@@ -182,6 +203,10 @@ bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext
             static_cast<int>(status));
 
     return false;
+#else
+    (void)passContext;
+    return false;
+#endif
 }
 
 bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) const
@@ -195,7 +220,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     }
     DataType xDtype = xDesc.GetDataType();
     if (!CheckDtype(xDtype, dtypes)) {
-        OP_LOGI(kPassName.c_str(), "x dtype not support, actual: %d", static_cast<int>(xDtype));
+        OP_LOGI(kPassName.c_str(), "x dtype does not support, actual: %d", static_cast<int>(xDtype));
         return false;
     }
 
@@ -206,13 +231,13 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     }
     DataType valueDtype = valueDesc.GetDataType();
     if (!CheckDtype(valueDtype, dtypes)) {
-        OP_LOGI(kPassName.c_str(), "value dtype not support, actual: %d", static_cast<int>(valueDtype));
+        OP_LOGI(kPassName.c_str(), "value dtype does not support, actual: %d", static_cast<int>(valueDtype));
         return false;
     }
 
     if (xDtype != valueDtype) {
-        OP_LOGI(kPassName.c_str(), "x dtype should same with value dtype, x: %d, value: %d", static_cast<int>(xDtype),
-                static_cast<int>(valueDtype));
+        OP_LOGI(kPassName.c_str(), "x dtype should be the same as value dtype, x: %d, value: %d",
+                static_cast<int>(xDtype), static_cast<int>(valueDtype));
         return false;
     }
 
@@ -223,12 +248,12 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     }
     DataType yDtype = yDesc.GetDataType();
     if (!CheckDtype(yDtype, dtypes)) {
-        OP_LOGI(kPassName.c_str(), "y dtype not support, actual: %d", static_cast<int>(yDtype));
+        OP_LOGI(kPassName.c_str(), "y dtype does not support, actual: %d", static_cast<int>(yDtype));
         return false;
     }
 
     if (xDtype != yDtype) {
-        OP_LOGI(kPassName.c_str(), "x dtype should same with y dtype, x: %d, y: %d", static_cast<int>(xDtype),
+        OP_LOGI(kPassName.c_str(), "x dtype should be the same as y dtype, x: %d, y: %d", static_cast<int>(xDtype),
                 static_cast<int>(yDtype));
         return false;
     }
@@ -241,7 +266,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
         }
         DataType indicesDtype = indicesDesc.GetDataType();
         if (!CheckDtype(indicesDtype, {DT_INT32, DT_INT64})) {
-            OP_LOGI(kPassName.c_str(), "indices[%ld] dtype only support int32/int64, actual: %d", i,
+            OP_LOGI(kPassName.c_str(), "indices[%ld] dtype only supports int32/int64, actual: %d", i,
                     static_cast<int>(indicesDtype));
             return false;
         }
@@ -251,7 +276,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     node.GetAttr("accumulate", accumulate);
     if (accumulate) {
         if (!CheckDtype(xDtype, deterministicDtypes)) {
-            OP_LOGI(kPassName.c_str(), "accumulate is true, x dtype do not support Deterministic , actual: %d",
+            OP_LOGI(kPassName.c_str(), "accumulate is true, x dtype does not support Deterministic, actual: %d",
                     static_cast<int>(xDtype));
             return false;
         }
@@ -397,7 +422,7 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode& node)
         std::string name = "indices" + std::to_string(i);
         rIndices.emplace_back(
             builder.CreateInput(newIdx++, name.c_str(), info.indicesDtypes[i], info.indicesFmt, info.indicesDims[i]));
-        if (info.indicesShape[i].GetShapeSize() != 0) { //索引不为空，则置1
+        if (info.indicesShape[i].GetShapeSize() != 0) { // 索引不为空，则置1
             indexedSizes[i] = 1;
         }
     }
