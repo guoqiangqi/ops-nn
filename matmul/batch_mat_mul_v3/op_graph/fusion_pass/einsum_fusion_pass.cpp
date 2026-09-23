@@ -2093,6 +2093,21 @@ GraphUniqPtr EinsumPass::HandleDynamicABCDxEB2AECD(const std::vector<SubgraphInp
 // Generic decomposition - SplitOpInFuzzScene (static shape)
 // ============================================================================
 
+// Update the final node's output desc with the matched Einsum node's shape/format while keeping
+// the replacement chain's computed dtype. The legacy fuzz paths leave the final output in the
+// computed dtype (e.g. the static single-input reduction stays in the input dtype); overriding
+// the dtype with the matched node's output desc would mislabel the data when input/output dtypes
+// differ (the desc would claim fp16 while the producer actually computes fp32).
+void KeepComputedDtypeAndUpdateOutputDesc(GNode& lastNode, const TensorDesc& outputDesc)
+{
+    TensorDesc mergedDesc = outputDesc;
+    TensorDesc lastDesc;
+    if (lastNode.GetOutputDesc(0, lastDesc) == GRAPH_SUCCESS) {
+        mergedDesc.SetDataType(lastDesc.GetDataType());
+    }
+    lastNode.UpdateOutputDesc(0, mergedDesc);
+}
+
 // Resolve the final output node of the replacement chain (split from
 // SplitOpInFuzzScene/SplitDynamicFuzzScene); returns invalid GNode on failure
 GNode EinsumPass::ResolveLastOutputNode()
@@ -2167,7 +2182,7 @@ GraphUniqPtr EinsumPass::SplitOpInFuzzScene(const std::string& equation,
     GNode lastNode = ResolveLastOutputNode();
     FUSION_PASS_CHECK(!IsGNodeValid(lastNode), OPS_LOG_E(kPassName.c_str(), "Failed to resolve last output node."),
                       return nullptr;);
-    lastNode.UpdateOutputDesc(0, outputDesc);
+    KeepComputedDtypeAndUpdateOutputDesc(lastNode, outputDesc);
 
     auto lastHolder = GetTensorHolder(localBuilder, lastNode, 0);
     auto replaceGraph = localBuilder.BuildAndReset({lastHolder});
@@ -2347,7 +2362,7 @@ GraphUniqPtr EinsumPass::SplitDynamicFuzzScene(const std::string& equation,
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName.c_str(), "Failed to get output desc."), return nullptr);
-    lastNode.UpdateOutputDesc(0, outputDesc);
+    KeepComputedDtypeAndUpdateOutputDesc(lastNode, outputDesc);
     auto lastHolder = GetTensorHolder(localBuilder, lastNode, 0);
     auto replaceGraph = localBuilder.BuildAndReset({lastHolder});
     FUSION_PASS_CHECK(InferShape(replaceGraph, subgraphInputs) != SUCCESS,

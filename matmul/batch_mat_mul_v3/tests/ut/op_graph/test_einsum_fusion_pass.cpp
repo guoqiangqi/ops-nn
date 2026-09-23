@@ -1642,6 +1642,116 @@ TEST_F(EinsumPassTest, identityAbc2AbcDtypeMismatchStructuralSuccess)
     }
 }
 
+// === Dtype-conversion capability: single-input reduction ("abcd->ab") with an fp32 input and an
+// fp16 output desc. The dynamic fuzz path (numOps==1 branch) casts the reduced fp32 result to the
+// op's OUTPUT desc dtype (aligned with the legacy pass); the static fuzz path performs no
+// output-dtype alignment, so the result stays fp32 (legacy behavior pinned as-is). ===
+TEST_F(EinsumPassTest, abcd2AbFp32InFp16OutDynamicCastsToOutputDtype)
+{
+    auto graphBuilder = es::EsGraphBuilder("abcd_ab_dyn_dtypes");
+    auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto inDesc = MakeTensorDesc({-1, 20, 30, 40}, DT_FLOAT);
+    inDesc.SetShapeRange({{{5, 10}, {20, 20}, {30, 30}, {40, 40}}});
+    auto input0 = graphBuilder.CreateInput(0, "x0", DT_FLOAT, FORMAT_ND, {-1, 20, 30, 40});
+    input0.GetProducer()->UpdateOutputDesc(0, inDesc);
+    CompliantNodeBuilder builder(rawGraph);
+    builder.OpType("Einsum").Name("abcd_ab_dyn_dtypes");
+    builder.IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+    builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"equation", CompliantNodeBuilder::kEsAttrRequired, "String", CreateFrom(AscendString("abcd->ab"))},
+            {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(1))},
+        });
+    auto einsumNode = builder.Build();
+    AddEdgeAndUpdatePeerDesc(*rawGraph, *input0.GetProducer(), 0, einsumNode, 0);
+    einsumNode.UpdateInputDesc(0, inDesc);
+    einsumNode.UpdateOutputDesc(0, MakeTensorDesc({-1, 20}, DT_FLOAT16));
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+
+    // The Cast node converts the reduced result to the op's output dtype (fp16)
+    GNode castNode;
+    ASSERT_TRUE(FindFirstNodeByType(graph, "Cast", castNode));
+    int64_t dstType = -1;
+    EXPECT_EQ(castNode.GetAttr("dst_type", dstType), GRAPH_SUCCESS);
+    EXPECT_EQ(dstType, static_cast<int64_t>(DT_FLOAT16));
+
+    // The reduce stage keeps the input dtype (fp32)
+    GNode reduceNode;
+    if (!FindFirstNodeByType(graph, "ReduceSum", reduceNode)) {
+        EXPECT_TRUE(FindFirstNodeByType(graph, "ReduceSumD", reduceNode));
+    }
+    TensorDesc reduceDesc;
+    reduceNode.GetOutputDesc(0, reduceDesc);
+    EXPECT_EQ(reduceDesc.GetDataType(), DT_FLOAT);
+
+    // The Cast is fed by the reduce node (no node in between on this path)
+    auto [inPtr, inPort] = castNode.GetInDataNodesAndPortIndexs(0);
+    ASSERT_NE(inPtr, nullptr);
+    AscendString inTypeStr;
+    inPtr->GetType(inTypeStr);
+    const std::string inType(inTypeStr.GetString());
+    EXPECT_TRUE(inType == "ReduceSum" || inType == "ReduceSumD");
+
+    // Final output: fp16 with the reduced shape
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    TensorDesc outDesc;
+    finalNode.GetOutputDesc(0, outDesc);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 20}));
+}
+
+TEST_F(EinsumPassTest, abcd2AbFp32InFp16OutStaticKeepsInputDtype)
+{
+    auto graphBuilder = es::EsGraphBuilder("abcd_ab_static_dtypes");
+    auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto inDesc = MakeTensorDesc({10, 20, 30, 40}, DT_FLOAT);
+    auto input0 = graphBuilder.CreateInput(0, "x0", DT_FLOAT, FORMAT_ND, {10, 20, 30, 40});
+    input0.GetProducer()->UpdateOutputDesc(0, inDesc);
+    CompliantNodeBuilder builder(rawGraph);
+    builder.OpType("Einsum").Name("abcd_ab_static_dtypes");
+    builder.IrDefInputs({{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+    builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"equation", CompliantNodeBuilder::kEsAttrRequired, "String", CreateFrom(AscendString("abcd->ab"))},
+            {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(1))},
+        });
+    auto einsumNode = builder.Build();
+    AddEdgeAndUpdatePeerDesc(*rawGraph, *input0.GetProducer(), 0, einsumNode, 0);
+    einsumNode.UpdateInputDesc(0, inDesc);
+    einsumNode.UpdateOutputDesc(0, MakeTensorDesc({10, 20}, DT_FLOAT16));
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+
+    // Static fuzz path: no output-dtype alignment, no Cast node
+    EXPECT_EQ(CountNodes(graph, "Cast"), 0);
+
+    // The result stays in the input dtype (fp32): pinned legacy behavior
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    TensorDesc outDesc;
+    finalNode.GetOutputDesc(0, outDesc);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT);
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 20}));
+}
+
 TEST_F(EinsumPassTest, unsupported3InputsFail)
 {
     auto graph = BuildEinsumGraph("three_inputs", "abc,cde,abe->abcd", 3, {{10, 20, 30}, {30, 40, 50}, {10, 20, 50}},
