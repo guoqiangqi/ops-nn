@@ -135,10 +135,7 @@ def _promote_reference_array(array):
 
 
 def tensorflow_relu6_grad_golden(gradients, features, name=None, **kwargs):
-    """CPU golden for ``tf.raw_ops.Relu6Grad``.
-
-    置信度: ⭐⭐⭐⭐⭐ (TensorFlow 原生算子的 NumPy 等价语义)
-    """
+    """CPU golden for ``tf.raw_ops.Relu6Grad``."""
     del name, kwargs
     dy = _promote_reference_array(_to_numpy_array(gradients))
     x = _promote_reference_array(_to_numpy_array(features))
@@ -158,15 +155,14 @@ class Relu6GradTensorFlowSpec:
 __spec__ = {
     "relu6_grad": "Relu6GradKernelSpec",
     "tf.raw_ops.Relu6Grad": "Relu6GradTensorFlowSpec",
-    "tensorflow.raw_ops.Relu6Grad": "Relu6GradTensorFlowSpec",
 }
 
 
 # 通路交付情况
 # 已注册: kernel + GEIR(复用 kernel spec)
 # TensorFlow E2E: framework 中已注册 OriginOpType "Relu6Grad"；TTK 用
-# tf.raw_ops.Relu6Grad 或 tensorflow.raw_ops.Relu6Grad 作为 CSV api_name，
-# 通过 Relu6GradTensorFlowSpec 取得 golden、third_party 和 tolerance。
+# tf.raw_ops.Relu6Grad 作为 CSV api_name，通过 Relu6GradTensorFlowSpec
+# 取得 golden、third_party 和 tolerance。
 # 未在 __spec__ 中注册:
 # aclnn: 未交付——算子目录下无 docs/aclnn*.md。
 # Torch E2E / ONNX / 融合 pass: 均未交付。
