@@ -27,19 +27,37 @@ protected:
     static void TearDownTestCase() { std::cout << "BNLL Proto Test TearDown" << std::endl; }
 };
 
+namespace {
+/*
+ * tests/ut/common 的 InferShapeContextFaker::InputShapes(Shape*) 会把 Shape* 强转为
+ * Tensor* 并读取其 TensorData（offsetof(Tensor, tensor_data_) 为 640，大于
+ * sizeof(Shape)=248），即越界读到 Shape 对象之后的栈内存；若该处脏数据恰好构成
+ * kFollowing 布局（placement==kFollowing && addr!=nullptr && size>0），faker 会用
+ * 越界读到的垃圾值覆盖输入 dtype，导致本用例被误判失败（对栈布局敏感）。
+ * PaddedShape 在输入 Shape 尾部拼接零填充内存（同一 struct 内成员按声明序相邻排布），
+ * 使越界读恒为 0，从而确定性地不触发该数据注入路径。
+ */
+struct PaddedShape {
+    gert::Shape shape;
+    unsigned char zeroTail[1024] = {0};
+};
+} // namespace
+
 static void BNLLInferShapeTestCase(gert::Shape& xShape, ge::DataType inputDtype, ge::DataType outputDtype,
                                    ge::graphStatus expectedStatus, gert::Shape* expectedShape = nullptr)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BNLL")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    gert::Shape outputShape = {};
+    PaddedShape inputShape = {};
+    inputShape.shape = xShape;
+    PaddedShape outputShape = {};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1, 1})
-                      .InputShapes({&xShape})
-                      .OutputShapes({&outputShape})
+                      .InputShapes({&inputShape.shape})
+                      .OutputShapes({&outputShape.shape})
                       .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, outputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
