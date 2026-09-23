@@ -1772,3 +1772,176 @@ TEST_F(l2_batch_matmul_test, aclnnBatchMatMulWeightNzExecute)
         delete executor;
     }
 }
+
+// ===================== l0op 直调白盒用例：覆盖 batch_matmul.cpp 90~145 行的三个 l0op 函数 =====================
+//   - BatchMatMulNzFp162Fp16（输出 FP16、FORMAT_FRACTAL_NZ）
+//   - BatchMatMulNdFp162Fp32（输出 FP32、FORMAT_ND）
+//   - BatchMatMulNzFp162Fp32（输出 FP32、FORMAT_FRACTAL_NZ）
+// 直调手法沿用本仓先例 matmul/common/tests/ut/test_batch_matmul.cpp：
+//   直接 #include batch_matmul.cpp，使被测函数在用例目标内编译执行；
+//   OP_TYPE_REGISTER 采用 inline + 函数局部静态（按算子名 GenOpTypeId 一次），
+//   与 opapi so 内同源定义按 ODR 合并/符号拦截，不会重复注册，可安全直调；
+//   该 .cpp 在整个 UT 可执行文件中仅被本文件 include 一次。
+// 触发链路（供对照）：aclnnBatchMatMul/aclnnAddbmm/aclnnBaddbmm GetWorkspaceSize
+//   -> ExecBmmOpV2(batch_matmul_util.cpp) -> GetBatchMatmulOp(L398)
+//   -> 输入 FP16/BF16 且未命中 ascendc 场景时按 dtype/format 分发：
+//      输出 FP16 + self_format=NZ -> BatchMatMulNzFp162Fp16（L442）
+//      输出 FP32 + self_format=ND -> BatchMatMulNdFp162Fp32（L448）
+//      输出 FP32 + self_format=NZ -> BatchMatMulNzFp162Fp32（L451）
+// 分支覆盖说明：
+//   主路径（AllocTensor + INFER_SHAPE + ADD_TO_LAUNCHER_LIST_AICORE 全成功）逐函数覆盖；
+//   INFER_SHAPE 失败分支以 K 维/批维不一致输入确定性触发（ret != ACLNN_SUCCESS -> return nullptr）；
+//   AllocTensor 失败与 launcher 注册失败分支在本 UT 框架下不可注入：
+//     - op_api UT 桩 tests/ut/op_api/stub/opdev/op_executor.cpp 的 CreatAiCoreKernelLauncher
+//       恒返回 ACLNN_SUCCESS（共享桩，不在本算子可改范围内）；
+//     - executor 正常创建时 AllocTensor 不返回空，无故障注入点。
+//   该两分支为对上一次框架调用的错误码透传，行级逻辑与 INFER_SHAPE 失败分支一致（return nullptr）。
+
+#include <cstdint>
+#include "opdev/op_executor.h"
+
+// 直调被测源文件（覆盖目标：batch_matmul.cpp 90~145 行）
+#include "../../../../common/op_host/op_api/batch_matmul.cpp"
+
+using namespace l0op;
+
+namespace {
+
+aclTensor* MakeTensor(aclOpExecutor* executor, const std::initializer_list<int64_t>& dims, op::DataType dtype,
+                      op::Format format)
+{
+    return executor->AllocTensor(op::Shape(dims), dtype, format);
+}
+
+constexpr int64_t kOpImplModeDefault = 0x1; // 与 GetBatchMatmulOpInfo 对 FP16 输入的默认取值一致
+
+} // namespace
+
+class BatchMatmulL0OpDirectTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { cout << "BatchMatmulL0OpDirectTest SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "BatchMatmulL0OpDirectTest TearDown" << endl; }
+
+    // BatchMatMulNzFp162Fp16：FP16 入 NZ，输出 FP16/FRACTAL_NZ
+    void TestNzFp162Fp16MainPath(bool adj)
+    {
+        auto uniqueExecutor = CREATE_EXECUTOR();
+        ASSERT_NE(uniqueExecutor.get(), nullptr);
+        auto* executor = uniqueExecutor.get();
+        // K=128：非转置 x1 为 {b, m=64, k=128}，转置后为 {b, k=128, m=64}
+        auto* x1 = adj ? MakeTensor(executor, {2, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ) :
+                         MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+        auto* x2 = adj ? MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ) :
+                         MakeTensor(executor, {2, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+        ASSERT_NE(x1, nullptr);
+        ASSERT_NE(x2, nullptr);
+        auto* out = BatchMatMulNzFp162Fp16(x1, x2, nullptr, nullptr, adj, adj, false, kOpImplModeDefault, executor);
+        ASSERT_NE(out, nullptr);
+        EXPECT_EQ(out->GetDataType(), op::DataType::DT_FLOAT16);
+        EXPECT_EQ(out->GetStorageFormat(), op::Format::FORMAT_FRACTAL_NZ);
+        EXPECT_EQ(out->GetViewShape(), op::Shape({2, 64, 64}));
+    }
+
+    // BatchMatMulNdFp162Fp32：FP16 入 ND，输出 FP32/ND
+    void TestNdFp162Fp32MainPath(bool adj)
+    {
+        auto uniqueExecutor = CREATE_EXECUTOR();
+        ASSERT_NE(uniqueExecutor.get(), nullptr);
+        auto* executor = uniqueExecutor.get();
+        auto* x1 = adj ? MakeTensor(executor, {2, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND) :
+                         MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+        auto* x2 = adj ? MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND) :
+                         MakeTensor(executor, {2, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+        ASSERT_NE(x1, nullptr);
+        ASSERT_NE(x2, nullptr);
+        auto* out = BatchMatMulNdFp162Fp32(x1, x2, nullptr, nullptr, adj, adj, false, kOpImplModeDefault, executor);
+        ASSERT_NE(out, nullptr);
+        EXPECT_EQ(out->GetDataType(), op::DataType::DT_FLOAT);
+        EXPECT_EQ(out->GetStorageFormat(), op::Format::FORMAT_ND);
+        EXPECT_EQ(out->GetViewShape(), op::Shape({2, 64, 64}));
+    }
+
+    // BatchMatMulNzFp162Fp32：FP16 入 NZ，输出 FP32/FRACTAL_NZ
+    void TestNzFp162Fp32MainPath(bool adj)
+    {
+        auto uniqueExecutor = CREATE_EXECUTOR();
+        ASSERT_NE(uniqueExecutor.get(), nullptr);
+        auto* executor = uniqueExecutor.get();
+        auto* x1 = adj ? MakeTensor(executor, {2, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ) :
+                         MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+        auto* x2 = adj ? MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ) :
+                         MakeTensor(executor, {2, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+        ASSERT_NE(x1, nullptr);
+        ASSERT_NE(x2, nullptr);
+        auto* out = BatchMatMulNzFp162Fp32(x1, x2, nullptr, nullptr, adj, adj, false, kOpImplModeDefault, executor);
+        ASSERT_NE(out, nullptr);
+        EXPECT_EQ(out->GetDataType(), op::DataType::DT_FLOAT);
+        EXPECT_EQ(out->GetStorageFormat(), op::Format::FORMAT_FRACTAL_NZ);
+        EXPECT_EQ(out->GetViewShape(), op::Shape({2, 64, 64}));
+    }
+};
+
+// ===================== 主路径：AllocTensor + INFER_SHAPE + ADD_TO_LAUNCHER 全成功 =====================
+
+// L90~L107 主路径
+TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp16_MainPath) { TestNzFp162Fp16MainPath(false); }
+
+// L90~L107 转置入参（adjX1=adjX2=true，覆盖 L0_DFX 属性记录与 INFER_SHAPE 转置语义）
+TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp16_MainPathAdj) { TestNzFp162Fp16MainPath(true); }
+
+// L109~L126 主路径
+TEST_F(BatchMatmulL0OpDirectTest, L0_NdFp162Fp32_MainPath) { TestNdFp162Fp32MainPath(false); }
+
+// L109~L126 转置入参
+TEST_F(BatchMatmulL0OpDirectTest, L0_NdFp162Fp32_MainPathAdj) { TestNdFp162Fp32MainPath(true); }
+
+// L128~L145 主路径
+TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp32_MainPath) { TestNzFp162Fp32MainPath(false); }
+
+// L128~L145 转置入参
+TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp32_MainPathAdj) { TestNzFp162Fp32MainPath(true); }
+
+// ===================== 异常分支：INFER_SHAPE 失败 -> return nullptr =====================
+
+// L97~L102：K 维不一致（128 vs 100）触发 INFER_SHAPE 失败
+TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp16_InferShapeFail)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    auto* x1 = MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+    auto* x2 = MakeTensor(executor, {2, 100, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+    ASSERT_NE(x1, nullptr);
+    ASSERT_NE(x2, nullptr);
+    auto* out = BatchMatMulNzFp162Fp16(x1, x2, nullptr, nullptr, false, false, false, kOpImplModeDefault, executor);
+    EXPECT_EQ(out, nullptr);
+}
+
+// L116~L121：K 维不一致触发 INFER_SHAPE 失败
+TEST_F(BatchMatmulL0OpDirectTest, L0_NdFp162Fp32_InferShapeFail)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    auto* x1 = MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+    auto* x2 = MakeTensor(executor, {2, 100, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_ND);
+    ASSERT_NE(x1, nullptr);
+    ASSERT_NE(x2, nullptr);
+    auto* out = BatchMatMulNdFp162Fp32(x1, x2, nullptr, nullptr, false, false, false, kOpImplModeDefault, executor);
+    EXPECT_EQ(out, nullptr);
+}
+
+// L135~L140：批维不可广播（2 vs 3）触发 INFER_SHAPE 失败
+TEST_F(BatchMatmulL0OpDirectTest, L0_NzFp162Fp32_InferShapeFail)
+{
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    ASSERT_NE(uniqueExecutor.get(), nullptr);
+    auto* executor = uniqueExecutor.get();
+    auto* x1 = MakeTensor(executor, {2, 64, 128}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+    auto* x2 = MakeTensor(executor, {3, 128, 64}, op::DataType::DT_FLOAT16, op::Format::FORMAT_FRACTAL_NZ);
+    ASSERT_NE(x1, nullptr);
+    ASSERT_NE(x2, nullptr);
+    auto* out = BatchMatMulNzFp162Fp32(x1, x2, nullptr, nullptr, false, false, false, kOpImplModeDefault, executor);
+    EXPECT_EQ(out, nullptr);
+}
