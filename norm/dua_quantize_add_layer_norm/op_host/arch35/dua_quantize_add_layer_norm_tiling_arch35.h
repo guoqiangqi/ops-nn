@@ -24,11 +24,11 @@ namespace optiling {
 
 // 平台编译期信息（TilingPrepare 解析 GetPlatformInfo 落入）
 struct DuaQuantizeAddLayerNormCompileInfo {
-    int64_t coreNum = 0;        // AI Core 数
-    int64_t ubSize = 0;         // 单核 UB 容量（字节）
-    int64_t blockSize = 0;      // datablock 字节（32）
-    int64_t cacheLineSize = 0;  // cacheline 字节
-    int64_t vectorSize = 0;     // 向量寄存器字节
+    int64_t coreNum = 0;       // AI Core 数
+    int64_t ubSize = 0;        // 单核 UB 容量（字节）
+    int64_t blockSize = 0;     // datablock 字节（32）
+    int64_t cacheLineSize = 0; // cacheline 字节
+    int64_t vectorSize = 0;    // 向量寄存器字节
 };
 
 ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context);
