@@ -47,7 +47,7 @@ __aicore__ inline void RunWeightQuantPergroupBlaze(GM_ADDR x1, GM_ADDR x2, GM_AD
 
     const auto& matmulTiling = tilingData.matmulTiling;
     // BlockMmad::Params carries both the quantized-fixpipe fields and the per-group
-    // weight-prologue fields; fill the per-group subset by name (the GM-B streaming fields
+    // weight-prologue fields; fill the per-group subset by the name (the GM-B streaming fields
     // keep their defaults).
     typename BlockMmadType::Params mmadParams{};
     mmadParams.aGmAddr = x1;
