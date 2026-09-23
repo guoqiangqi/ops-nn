@@ -63,4 +63,6 @@ ATTR_DEF_VAL = {'str' : '', 'int': 0, 'float': 0.0, 'bool': False, 'list_bool': 
 
 
 def conv_soc_ver(ver: str):
+    if ver == "mc62":
+        return "MC62CM12AA"
     return SOC_MAP_EXT.get(ver)
