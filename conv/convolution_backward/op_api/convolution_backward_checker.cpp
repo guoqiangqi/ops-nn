@@ -133,9 +133,9 @@ bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& 
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
                  FormatString("%ld,%ld", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
                  FormatString(
-                     "(in_dim + pad_dim * 2) should be greater than or equal to "
-                     "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, weight_shape=%d, dilation=%d",
-                     inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], weightShape[dimIdx],
+                     "(in_dim + pad_dim * 2 - output_padding) should be greater than or equal to "
+                     "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, output_padding= %d,weight_shape=%d, dilation=%d",
+                     inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], outputPad, weightShape[dimIdx],
                      (*params.dilation)[dimOrder])),
              return false);
     return true;
@@ -526,7 +526,21 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                      "when transposed=true, the value of outputPadding must be greater than or equal to 0"),
                  return false);
         if (inputDim == CONV3DINPUTDIM) {
+            const uint64_t paramsDim = inputDim - 2;
+            OP_CHECK(params_.stride->Size() == paramsDim && params_.dilation->Size() == paramsDim &&
+                         params_.outputPadding->Size() == paramsDim,
+                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                         ACLNN_CONVOLUTION_BACKWARD_NAME, "stride, dilation, outputPadding, input",
+                         FormatString("%zu,%zu,%zu,%zu", params_.stride->Size(), params_.dilation->Size(),
+                                      params_.outputPadding->Size(), inputDim),
+                         "the shape dim of [stride], [dilation] and [outputPadding] must be 2 less than the shape "
+                         "dim of input"),
+                     return false);
+            OP_LOGD("outputPadding check: inputDim=%zu, outputPaddingSize=%zu, strideSize=%zu, dilationSize=%zu",
+                    inputDim, params_.outputPadding->Size(), params_.stride->Size(), params_.dilation->Size());
             for (uint64_t i = 0; i < params_.outputPadding->Size(); ++i) {
+                OP_LOGD("outputPadding check: i=%lu, outputPadding=%ld, stride=%ld, dilation=%ld", i,
+                        (*params_.outputPadding)[i], (*params_.stride)[i], (*params_.dilation)[i]);
                 OP_CHECK((*params_.outputPadding)[i] < (*params_.stride)[i] ||
                              (*params_.outputPadding)[i] < (*params_.dilation)[i],
                          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -777,9 +791,9 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
 bool ConvolutionBackwardChecker::CheckConv3DTransposedShape(const op::Shape& inputShape, const op::Shape& weightShape,
                                                             const op::Shape& gradOutShape)
 {
-    int64_t depthIdx = 2;  // NCDHW
-    int64_t heightIdx = 3; // NCDHW
-    int64_t widthIdx = 4;  // NCDHW
+    const int64_t depthIdx = NCDHW_D_DIM;
+    const int64_t heightIdx = NCDHW_H_DIM;
+    const int64_t widthIdx = NCDHW_W_DIM;
     if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, depthIdx) ||
         !CheckResolutionGEKernelShape(inputShape, weightShape, params_, heightIdx) ||
         !CheckResolutionGEKernelShape(inputShape, weightShape, params_, widthIdx)) {
@@ -809,9 +823,9 @@ bool ConvolutionBackwardChecker::CheckConv3DNonTransposedShape(const op::Shape& 
     struct ExpectValue expectValue = {};
     int64_t gradOutputCout = 0;
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        int64_t depthIdx = 2;  // NCDHW
-        int64_t heightIdx = 3; // NCDHW
-        int64_t widthIdx = 4;  // NCDHW
+        const int64_t depthIdx = NCDHW_D_DIM;
+        const int64_t heightIdx = NCDHW_H_DIM;
+        const int64_t widthIdx = NCDHW_W_DIM;
         gradOutputCout = gradOutShape.GetDim(1);
         if (!CheckResolutionGEKernelShape(inputShape, weightShape, params_, depthIdx) ||
             !CheckResolutionGEKernelShape(inputShape, weightShape, params_, heightIdx) ||
