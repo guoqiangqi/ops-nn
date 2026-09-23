@@ -76,11 +76,11 @@ aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool 
                                        aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
                                        aclOpExecutor* executor)
 {
+    L0_DFX(UniqueWithCountsAndSorting, self, sorted, returnInverse, returnCounts, valueOut, inverseOut, countsOut);
     if (!returnInverse && !returnCounts && CanLaunchValuesOnlyAicore(self, valueOut)) {
         return LaunchValuesOnly(self, sorted, valueOut, executor);
     }
     OP_LOGW("Using UniqueWithCountsAndSorting with count out");
-    L0_DFX(UniqueWithCountsAndSorting, self, sorted, returnInverse, returnCounts, valueOut, inverseOut, countsOut);
 
     static internal::AicpuTaskSpace space("UniqueWithCountsAndSorting", ge::DEPEND_SHAPE_RANGE);
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(
@@ -92,11 +92,11 @@ aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool 
 aclnnStatus UniqueWithCountsAndSorting(const aclTensor* self, bool sorted, bool returnInverse, aclTensor* valueOut,
                                        aclTensor* inverseOut, aclOpExecutor* executor)
 {
+    L0_DFX(UniqueWithCountsAndSorting, self, sorted, returnInverse, valueOut, inverseOut);
     if (!returnInverse && CanLaunchValuesOnlyAicore(self, valueOut)) {
         return LaunchValuesOnly(self, sorted, valueOut, executor);
     }
     OP_LOGW("Using UniqueWithCountsAndSorting without count out");
-    L0_DFX(UniqueWithCountsAndSorting, self, sorted, returnInverse, valueOut, inverseOut);
 
     static internal::AicpuTaskSpace space("UniqueWithCountsAndSorting", ge::DEPEND_SHAPE_RANGE);
     auto ret = ADD_TO_LAUNCHER_LIST_AICPU(UniqueWithCountsAndSorting, OP_ATTR_NAMES({"sorted", "return_inverse"}),

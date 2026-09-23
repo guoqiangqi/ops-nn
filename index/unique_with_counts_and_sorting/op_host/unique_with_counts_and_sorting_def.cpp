@@ -69,6 +69,7 @@ public:
             .NeedCheckSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "unique_with_counts_and_sorting_apt");
         this->AICore().AddConfig("ascend950", config);
+        this->AICore().AddConfig("ascend350", config);
     }
 };
 OP_ADD(UniqueWithCountsAndSorting);
