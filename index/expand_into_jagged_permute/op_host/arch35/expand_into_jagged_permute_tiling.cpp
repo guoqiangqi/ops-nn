@@ -51,7 +51,6 @@ struct ExpandIntoJaggedPermuteCompileInfo {};
 struct PlatformInfo {
     int64_t coreNum = 0;
     uint64_t ubSize = 0;
-    uint64_t systemWorkspaceSize = 0;
 };
 
 static ge::graphStatus ValidateTensorDesc(gert::TilingContext* context, const gert::CompileTimeTensorDesc* desc,
@@ -272,7 +271,6 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInf
     auto platform = platform_ascendc::PlatformAscendC(platformInfo);
     info.coreNum = static_cast<int64_t>(platform.GetCoreNumAiv());
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
-    info.systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
     if (info.coreNum <= 0 || info.coreNum > std::numeric_limits<uint32_t>::max()) {
         OP_LOGE(context->GetNodeName(),
                 "Invalid internal AIV core count, actual=%s, reason=expected an integer in [1, UINT32_MAX]",
@@ -333,18 +331,11 @@ static void DumpTilingData(gert::TilingContext* context, const ExpandIntoJaggedP
             tiling->reserved);
 }
 
-static ge::graphStatus SetRuntimeConfig(gert::TilingContext* context, const PlatformInfo& platform,
-                                        const ExpandIntoJaggedPermuteTilingData* tiling)
+static ge::graphStatus SetRuntimeConfig(gert::TilingContext* context, const ExpandIntoJaggedPermuteTilingData* tiling)
 {
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
-    if (platform.systemWorkspaceSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-        OP_LOGE(context->GetNodeName(),
-                "Invalid internal system workspace size, actual=%s, reason=expected a value representable by size_t",
-                std::to_string(platform.systemWorkspaceSize).c_str());
-        return ge::GRAPH_FAILED;
-    }
-    workspaceSizes[0] = static_cast<size_t>(platform.systemWorkspaceSize);
+    workspaceSizes[0] = 0U;
     context->SetBlockDim(tiling->needCoreNum);
     const ge::graphStatus localMemoryStatus = context->SetLocalMemorySize(0);
     if (localMemoryStatus != ge::GRAPH_SUCCESS) {
@@ -388,7 +379,7 @@ static ge::graphStatus ExpandIntoJaggedPermuteTilingFunc(gert::TilingContext* co
         return status;
     }
     DumpTilingData(context, tiling);
-    return SetRuntimeConfig(context, platform, tiling);
+    return SetRuntimeConfig(context, tiling);
 }
 
 static ge::graphStatus TilingParseForExpandIntoJaggedPermute([[maybe_unused]] gert::TilingParseContext* context)

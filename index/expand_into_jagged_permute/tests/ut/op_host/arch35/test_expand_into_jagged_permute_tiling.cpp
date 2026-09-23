@@ -40,6 +40,7 @@ constexpr size_t TILING_CAPACITY = 4096;
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     size_t dataSize = 0;
+    size_t workspaceSize = 0;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
     ExpandIntoJaggedPermuteTilingData data{};
@@ -105,6 +106,10 @@ TilingResult RunTiling(gert::StorageShape& permute, gert::StorageShape& inputOff
     }
     result.tilingKey = context->GetTilingKey();
     result.blockDim = context->GetBlockDim();
+    const size_t* workspaceSizes = context->GetWorkspaceSizes(1);
+    if (workspaceSizes != nullptr) {
+        result.workspaceSize = workspaceSizes[0];
+    }
     const auto* raw = context->GetRawTilingData();
     if (raw != nullptr) {
         result.dataSize = raw->GetDataSize();
@@ -164,6 +169,18 @@ TEST(ExpandIntoJaggedPermuteTiling950, ValidDataLayout)
     EXPECT_EQ(result.data.perCoreOutput, 1024);
     EXPECT_EQ(result.data.outputStride, 1);
     EXPECT_EQ(result.data.needCoreNum, 1);
+    EXPECT_EQ(result.workspaceSize, 0u);
+}
+
+TEST(ExpandIntoJaggedPermuteTiling950, ZeroSystemWorkspace)
+{
+    gert::StorageShape permute = {{3}, {3}};
+    gert::StorageShape inputOffsets = {{4}, {4}};
+    gert::StorageShape outputOffsets = {{4}, {4}};
+    gert::StorageShape output = {{6}, {6}};
+    const TilingResult result = RunTiling(permute, inputOffsets, outputOffsets, output, 6);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.workspaceSize, 0u);
 }
 
 TEST(ExpandIntoJaggedPermuteTiling950, RejectsInvalidDataType)
