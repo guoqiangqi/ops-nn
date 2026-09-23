@@ -363,6 +363,67 @@ protected:
         this->fullLoadBiasFlag_ = false;
     }
 
+    __aicore__ inline void PrefetchNextRoundA1Head(uint64_t nextBasicIdx, uint64_t singleCoreM, uint32_t singleCoreCin)
+    {
+        // 跨块预取shadow参数预计算: 计算下一轮基本块的GM地址/起始索引/块尺寸,
+        // 存入ctx的xblk*字段(不修改当前块使用的ctx字段)。
+        // K循环最后窗口的preload点(ComputeL1APreLoad)读取这些shadow字段发出A1搬运,
+        // MTE2与当前窗口的L1->L0+Mmad重叠(真正的三级流水)。
+        // CalBasicBlockIdx/CalBasicBlockOffset会覆写块类的核索引与offset*字段,
+        // 而本函数返回后调用方还要读取offsetC_(输出地址)/offsetBias_(bias地址),
+        // 必须全部save/restore, 否则当前块输出会写到下一块的位置(精度错误)。
+        uint32_t savedMCoreIdx = this->mCoreIdx_;
+        uint32_t savedNCoreIdx = this->nCoreIdx_;
+        uint32_t savedDCoreIdx = this->dCoreIdx_;
+        uint32_t savedBatchCoreIdx = this->batchCoreIdx_;
+        uint32_t savedGroupCoreIdx = this->groupCoreIdx_;
+        uint32_t savedBlockHoStart = this->curHoStartIdx_;
+        uint64_t savedOffsetA = this->offsetA_;
+        uint64_t savedOffsetB = this->offsetB_;
+        uint64_t savedOffsetC = this->offsetC_;
+        uint64_t savedOffsetBias = this->offsetBias_;
+        uint64_t savedOffsetScale = this->offsetScale_;
+
+        this->CalBasicBlockIdx(nextBasicIdx);
+        uint64_t nextMStart = this->mCoreIdx_ * singleCoreM;
+        uint64_t nextDin = this->dCoreIdx_ * this->singleShapeDin_;
+        uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+        uint64_t nextMIter = DivCeil(mCoreUse, this->tiling_->baseM);
+        int32_t savedCtxHoStart = this->dedx_.ctx.curHoStartIdx_;
+        int32_t nextHoStart = static_cast<int32_t>(nextMStart / this->tiling_->wi) - this->tiling_->backpropPadUp;
+        this->dedx_.ctx.curHoStartIdx_ = nextHoStart;
+        this->CalBasicBlockOffset();
+        auto nextOutBp = this->dedyGm_[this->offsetA_];
+        auto nextWeightB = this->filterGm_[this->offsetB_];
+        uint64_t nextNCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+        this->dedx_.ctx.curHoStartIdx_ = savedCtxHoStart;
+
+        // restore 当前块的索引与偏移
+        this->mCoreIdx_ = savedMCoreIdx;
+        this->nCoreIdx_ = savedNCoreIdx;
+        this->dCoreIdx_ = savedDCoreIdx;
+        this->batchCoreIdx_ = savedBatchCoreIdx;
+        this->groupCoreIdx_ = savedGroupCoreIdx;
+        this->curHoStartIdx_ = savedBlockHoStart;
+        this->offsetA_ = savedOffsetA;
+        this->offsetB_ = savedOffsetB;
+        this->offsetC_ = savedOffsetC;
+        this->offsetBias_ = savedOffsetBias;
+        this->offsetScale_ = savedOffsetScale;
+
+        // 写入shadow GM基址 + 武装预取参数(重活: 换入下一块状态预计算A1/B1搬运参数,
+        // 在块间执行, K循环触发点仅AllocTensor+DataCopy+EnQue)
+        this->dedx_.ctx.xblkOutBp_ = nextOutBp;
+        this->dedx_.ctx.xblkWeightB_ = nextWeightB;
+        this->dedx_.ctx.xblkPreloadValid_ = 0;
+        // B1块间复用判定: 权重偏移仅依赖nCoreIdx/group(CalcBlockOffsetB), 同核连续块
+        // 在LOOP_DMN(batch内层)布局下offsetB_相等 → B1内容块间相同, 可驻留复用
+        uint8_t nextSameWeightB = (this->offsetB_ == savedOffsetB) ? 1 : 0;
+        this->dedx_.ArmCrossBlockPreload(nextMStart, nextDin, nextHoStart, static_cast<uint32_t>(nextMIter),
+                                         static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM),
+                                         static_cast<uint32_t>(nextNCoreUse), nextSameWeightB);
+    }
+
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
     {
         bool firstloadbias = false;
@@ -414,6 +475,21 @@ protected:
 
             if (j == 0) {
                 this->CrossCoreWaitVecTrans();
+            }
+
+            // B1块间驻留复用: 消费上一轮武装的keep决定(本块是否跳过B1重装),
+            // 必须先于本块的武装(武装会写b1KeepNext_供下一块消费)
+            this->dedx_.ctx.b1KeepActive_ = this->dedx_.ctx.b1KeepNext_;
+            this->dedx_.ctx.b1KeepNext_ = 0;
+
+            // 跨块预取shadow预计算: 在当前轮IterateAll之前写入下一块的寻址参数,
+            // K循环最后窗口的preload点读取shadow发出A1搬运(MTE2与计算重叠)。
+            // 门控前置(IsCrossBlockPreloadEligible): 特性不生效的配置(如dk!=1/非ORDER_N等)
+            // 整块跳过预计算, 避免白付PrefetchNextRoundA1Head的索引换入换出开销
+            if (j + 1 < this->calRound_ && group == 1 && this->dedx_.IsCrossBlockPreloadEligible()) {
+                this->PrefetchNextRoundA1Head(basicIdx, singleCoreM, singleCoreCin);
+            } else {
+                this->dedx_.ctx.xblkPreloadValid_ = 0;
             }
 
             if (unlikely(this->hasBias_)) {
