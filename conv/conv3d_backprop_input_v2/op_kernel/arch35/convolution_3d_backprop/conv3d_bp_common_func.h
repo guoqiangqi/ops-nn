@@ -80,6 +80,11 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
     bool loadFlag = false;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
+            // 跨块预取已发出本块A1头部搬运，跳过避免双份入队
+            loadFlag = false;
+            self->ctx.a1HeadPreloaded_ = 0;
+        }
     } else {
         loadFlag = (l0aKIdx == 0);
     }
@@ -92,6 +97,11 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
     bool loadFlag = false;
     if (self->ctx.tiling_->bl1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
+            // 跨块预取已发出本块B1头部搬运，跳过避免双份入队
+            loadFlag = false;
+            self->ctx.b1HeadPreloaded_ = 0;
+        }
     } else {
         loadFlag = (l0bKIdx == 0);
     }
