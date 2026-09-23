@@ -48,11 +48,27 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const int64_t iB = xs->GetStorageShape().GetDim(1);
     const int64_t iI = xs->GetStorageShape().GetDim(2);
     const int64_t iH = cs->GetStorageShape().GetDim(1);
-    OP_CHECK_IF(iT <= 0 || iB <= 0 || iI <= 0 || iH <= 0 || iT > UINT32_MAX || iB > UINT32_MAX || iI > UINT32_MAX ||
+    /* Range: negatives and > UINT32_MAX are refused for every dim. Zero extents:
+     *   I == 0 -- ALLOWED. The outputs [T, B, H] stay non-empty (H > 0), so GE keeps the node
+     *             and this function runs. The projection splits into x@Wx (K = padI = 0: a
+     *             zero-contribution that the kernel skips wholesale) and h@Wh + bias (K = padH,
+     *             unaffected) -- only the x-side vanishes, the gates are still computed from
+     *             h_prev and b for real.
+     *   T/B/H == 0 -- REFUSED as a defensive net. All seven outputs are then zero-element and
+     *             the GE graph prunes such a node right after InferShape, before tiling, so
+     *             TilingFunc is never entered on the graph path (verified by probing this
+     *             function's entry: zero hits for an H==0 case while a normal case hits). */
+    OP_CHECK_IF(iT < 0 || iB < 0 || iI < 0 || iH < 0 || iT > UINT32_MAX || iB > UINT32_MAX || iI > UINT32_MAX ||
                     iH > UINT32_MAX,
                 OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] dims out of range (need 0 < dim <= UINT32_MAX): T(%ld), B(%ld), I(%ld), H(%ld).",
+                        "[BlockLstm] dims out of range (need 0 <= dim <= UINT32_MAX): T(%ld), B(%ld), I(%ld), H(%ld).",
                         (long)iT, (long)iB, (long)iI, (long)iH),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(iT == 0 || iB == 0 || iH == 0,
+                OP_LOGE(context->GetNodeName(),
+                        "[BlockLstm] a zero T/B/H extent is not supported (all seven outputs would be "
+                        "zero-element): T(%ld), B(%ld), H(%ld).",
+                        (long)iT, (long)iB, (long)iH),
                 return ge::GRAPH_FAILED);
     const uint32_t T = static_cast<uint32_t>(iT);
     const uint32_t B = static_cast<uint32_t>(iB);
@@ -162,10 +178,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             }
             const auto& zd = zs->GetStorageShape();
             for (uint32_t dd = 0; dd < zd.GetDimNum(); ++dd) {
+                /* input 1 is x [T, B, I]: its dim 2 is I, and I == 0 is a SUPPORTED extent
+                 * (the outputs stay non-empty; only the x-side projection vanishes). Every
+                 * other zero/negative extent is refused. */
+                const bool isXI = (zi == 1 && dd == 2);
                 OP_CHECK_IF(
-                    zd.GetDim(dd) <= 0,
-                    OP_LOGE(context->GetNodeName(), "[BlockLstm] input %u dim %u has a zero/negative extent (%ld).", zi,
-                            dd, (long)zd.GetDim(dd)),
+                    zd.GetDim(dd) < 0 || (zd.GetDim(dd) == 0 && !isXI),
+                    OP_LOGE(context->GetNodeName(), "[BlockLstm] input %u dim %u has a zero/negative extent (%ld)%s.",
+                            zi, dd, (long)zd.GetDim(dd), isXI ? " [unexpected: I == 0 is allowed]" : ""),
                     return ge::GRAPH_FAILED);
             }
         }
@@ -401,7 +421,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * paddedB rows and is the FIRST workspace region, so the same borrow lands in a following
      * region: legal memory, discarded result. w and b need no such guard -- neither is
      * batch-strided. */
-    td->xDirect = (padI == I && paddedB == B) ? 1 : 0;
+    /* padI == 0 (I == 0) also forces xDirect: x is an empty [T, B, 0] tensor, there is nothing
+     * to restage and no padX plane to build (its size would be T * paddedB * 0 = 0 bytes). */
+    td->xDirect = (padI == 0 || (padI == I && paddedB == B)) ? 1 : 0;
     td->wDirect = (padI == I && padH == H) ? 1 : 0;
     td->bDirect = (padH == H) ? 1 : 0;
 
