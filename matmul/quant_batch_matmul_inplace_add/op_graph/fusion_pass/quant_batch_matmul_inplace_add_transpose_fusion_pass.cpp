@@ -15,7 +15,6 @@
 #include <cstring>
 #include <set>
 #include "acl/acl_rt.h"
-#include "ge/fusion/graph_fuse_inspector_utils.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
@@ -30,6 +29,14 @@ constexpr int64_t X2_SCALE = 2;
 constexpr int64_t Y_REF = 3;
 constexpr int64_t MX_PACK = 64;
 constexpr int64_t MX_GROUP = 32;
+constexpr int32_t TARGET_VERSION = 90100000;
+
+bool IsTargetVersion()
+{
+    int32_t version = 0;
+    char component[] = "ge-compiler";
+    return aclsysGetVersionNum(component, &version) == 0 && version >= TARGET_VERSION;
+}
 
 struct InputPlan {
     int64_t port = 0;
@@ -348,11 +355,6 @@ Status Commit(const GraphPtr& graph, GNode& node, const std::vector<InputPlan>& 
 
 bool SupportedEnvironment()
 {
-    int32_t version = 0;
-    char component[] = "ge-compiler";
-    if (aclsysGetVersionNum(component, &version) != 0 || version < 90100000) {
-        return false;
-    }
     fe::PlatformInfo platform;
     fe::OptionalInfo optional;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform, optional) != GRAPH_SUCCESS) {
@@ -366,6 +368,10 @@ bool SupportedEnvironment()
 
 ge::Status QuantBatchMatmulInplaceAddTransposeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
+    if (!IsTargetVersion() || ge::fusion::GraphFuseInspectorUtils::CanFuse == nullptr ||
+        ge::fusion::GraphFuseInspectorUtils::ReportFuse == nullptr) {
+        return ge::GRAPH_NOT_CHANGED;
+    }
     if (!graph || !graph->IsValid() || !SupportedEnvironment()) {
         return ge::GRAPH_NOT_CHANGED;
     }
@@ -396,6 +402,7 @@ ge::Status QuantBatchMatmulInplaceAddTransposeFusionPass::Run(ge::GraphPtr& grap
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(QuantBatchMatmulInplaceAddTransposeFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(QuantBatchMatmulInplaceAddTransposeFusionPass)
+    .Stage(IsTargetVersion() ? ge::CustomPassStage::kCompatibleInherited : ge::CustomPassStage::kAfterInferShape);
 #endif
 } // namespace ops

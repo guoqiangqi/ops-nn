@@ -20,4 +20,16 @@ public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& context) override;
 };
 } // namespace ops
+
+namespace ge {
+namespace fusion {
+// Keep these weak declarations consistent with the GE interfaces so older runtimes can load the plugin.
+class GraphFuseInspectorUtils {
+public:
+    static bool CanFuse(const std::vector<GNode>& nodesBeforeFuse, AscendString& failedReason) __attribute__((weak));
+    static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
+                             CustomPassContext& ctx) __attribute__((weak));
+};
+} // namespace fusion
+} // namespace ge
 #endif
