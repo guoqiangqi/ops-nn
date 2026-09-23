@@ -60,6 +60,18 @@ TTK 第5轮回调修复（golden 二次对齐标杆 _tf_scatter_nd_sub_any_k）�
   恒等（int64→int64），两条块内分支（k<=5 直接调 / K>5 展平）统一
   覆盖。仅分块兜底路径受影响，主路径（x <= 2^31）行为完全不变。
 
+第8轮回调（third_party 直调路径 updates 形状归一化）：
+- GPU 侧 third_party __call__ 直调 _tf_scatter_nd_sub_any_k，绕过
+  golden() 入口的 expected-shape 归一化保护；rank-1 indices 分支对
+  updates 无条件 expand_dims(...,0)，当 updates 已物化为 (1,)（标量
+  () 经 TTK/GPU 侧物化）且 K==rank(x) 时变成 (1,1)，TF 报
+  "Inner dimensions of output shape must match inner dimensions of
+  updates shape"。修复：_tf_scatter_nd_sub_any_k 内在 rank-1 规整后
+  按 SE 公式 expected = indices.shape[:-1] + x.shape[K:] 对 updates
+  做形状归一（numel 匹配才 reshape），对已正确形状的所有路径
+  （rank>=2 indices、K>5 展平、标量 updates）为无害恒等，全程纯
+  TF 计算。
+
 容差策略（值保持 SE §5.5）：
 - float16: rtol=1e-3/atol=1e-8；float32: rtol=1e-4/atol=1e-8
   （TestSpec dict 仅声明 rtol/atol、无 standard；CSV 为纯元组 ((rtol, atol),)）
@@ -104,11 +116,30 @@ def _tf_scatter_nd_sub_any_k(x, indices, updates):
     x/updates reshape 为 (N, slice) 后走 K=1 接口（必然已实例化），
     再 reshape 回原 shape。全程 TF 计算，不用 numpy。
     语义与 tensor_scatter_nd_sub 一致（重复索引逐个累减）。
+
+    updates 形状归一化（第8轮修复）：rank-1 分支对 updates 无条件
+    expand_dims(..., 0)，当 updates 已物化为 (1,)（标量 () 经
+    TTK/GPU 侧物化）且 K == rank(x) 时会变成 (1,1)，而 TF 期望
+    (1,)（报 "Inner dimensions of output shape must match inner
+    dimensions of updates shape"）。golden() 入口有 expected-shape
+    归一化保护，但 third_party __call__ 直调本函数无此保护，故在
+    本函数内按 SE 公式 expected = indices.shape[:-1] + x.shape[K:]
+    统一归一：形状不符且 numel 匹配才 reshape，对已正确形状的
+    所有路径（rank>=2 indices、K>5 展平、标量 updates）为无害恒等。
     """
     if indices.shape.rank == 1:
         indices = tf.reshape(indices, [1, -1])
         updates = tf.expand_dims(updates, 0)
     k = indices.shape[-1]
+    expected = tuple(indices.shape[:-1]) + tuple(x.shape[k:])
+    expected_numel = 1
+    for d in expected:
+        expected_numel *= int(d)
+    if (
+        tuple(updates.shape) != expected
+        and updates.shape.num_elements() == expected_numel
+    ):
+        updates = tf.reshape(updates, expected)
     if k <= _TF_MAX_K:
         return tf.tensor_scatter_nd_sub(x, indices, updates)
     x_shape = tf.shape(x)
@@ -152,7 +183,9 @@ def _tf_chunked_tensor_scatter_sub(x, indices, updates, chunk_slices=_CHUNK_SLIC
     idx = indices.reshape(-1, k)
     num_slices = idx.shape[0]
     slice_shape = tuple(x.shape[k:])
-    slice_size = int(np.prod(slice_shape, dtype=np.int64)) if slice_shape else 1
+    slice_size = 1
+    for d in slice_shape:
+        slice_size *= int(d)
     upd2d = updates.reshape(num_slices, slice_size)
     # x 元素数 > 2^31 时 TF 内部 int32 indexing 溢出，块索引统一提为
     # int64（仅 dtype 提升，索引值与语义不变）。本函数即由该超大分支
@@ -205,9 +238,10 @@ class TensorScatterSubTestSpec:
         # （reshape (1,K) + expand_dims(updates,0)）统一处理走 TF 主路径。
         k = indices.shape[-1] if indices.ndim > 0 else 0
         expected = tuple(indices.shape[:-1]) + tuple(x.shape[k:])
-        if tuple(updates.shape) != expected and updates.size == int(
-            np.prod(expected, dtype=np.int64)
-        ):
+        expected_numel = 1
+        for d in expected:
+            expected_numel *= int(d)
+        if tuple(updates.shape) != expected and updates.size == expected_numel:
             updates = updates.reshape(expected)
 
         # 超大 tensor 兜底：x 元素数 > 2^31 时走纯 TF 分块实现
