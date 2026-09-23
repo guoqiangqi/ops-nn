@@ -19,6 +19,7 @@
 #include "../../../../inc/platform.h"
 #include "../../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../../inc/macro.h"
+#include "basic_api/kernel_struct_mm.h"
 
 using AscendC::DivCeil;
 using AscendC::GlobalTensor;
@@ -176,6 +177,43 @@ template <class Intf>
 __aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
 {
     return EnableVecGroupEnlarge(Intf::conv3dConfig.groupMode, self->ctx.tiling_);
+}
+
+// K循环B侧L1->L0热参数寄存器化载体(matmul SplitParams模式): 由ComputeForKIter在循环前
+// 一次性组装, 循环内经函数参数(内联后为寄存器)传递, 消除每窗口经由ctx/tiling记忆体的
+// 重复加载(queue/intrinsic副作用阻碍编译器自动外提)。curLoadKb变化点(组边界)同步刷新派生字段。
+template <class Intf>
+struct B2HotParams {
+    AscendC::LoadData2DParamsV2 ld2d; // B2装载参数(含srcStride等, 仅随curLoadKb变化)
+    uint32_t baseUseK;                // 当前窗口K方向L1基块尺寸
+    uint32_t curLoadKb;               // 当前K组B1在L1中的装载长度
+    uint32_t curL1Cout;               // curLoadKb/hkwk对齐C0后的L1 cout长度(DivHkWk结果缓存)
+    uint32_t blockBaseN;              // N方向基块数
+    uint32_t baseB1Offset;            // B1基偏移
+    uint32_t dstB2Stride;             // B2目的步长
+    uint32_t singleShapeHWk;          // hkwk除数
+    uint32_t blockSize;               // c0 << 4
+    uint32_t c0BitsB;                 // c0比特数
+    uint32_t baseK;                   // K基块
+};
+
+// 冷路径(非K循环热路径的LoadToB2调用点)从ctx现场组装热参数
+template <class Intf>
+__aicore__ inline B2HotParams<Intf> MakeB2HotParams(Intf* self)
+{
+    B2HotParams<Intf> hot;
+    hot.ld2d = self->ctx.load2dv2_;
+    hot.baseUseK = self->ctx.baseUseK_;
+    hot.curLoadKb = self->ctx.curLoadKbl1_;
+    hot.curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tiling_->c0BitsB;
+    hot.blockBaseN = self->ctx.blockBaseN_;
+    hot.baseB1Offset = self->ctx.baseB1Offset_;
+    hot.dstB2Stride = self->ctx.dstB2Stride_;
+    hot.singleShapeHWk = self->ctx.singleShapeHWk_;
+    hot.blockSize = self->ctx.tiling_->c0 << 4;
+    hot.c0BitsB = self->ctx.tiling_->c0BitsB;
+    hot.baseK = self->ctx.tiling_->baseK;
+    return hot;
 }
 
 } // namespace Convolution3DBackpropFunc
