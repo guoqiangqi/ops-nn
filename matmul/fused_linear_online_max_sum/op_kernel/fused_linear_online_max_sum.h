@@ -443,8 +443,9 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
             DataCopyPad(gmVocabParallelLogitsOut_[mmOffset], zeroTensor.template ReinterpretCast<inputT>(),
                         copyOutTailParams);
         }
-        PipeBarrier<PIPE_ALL>();
     }
+    // 主循环/tail 任一分支执行了 DataCopyPad 都需等待搬出完成后再返回（tail==0 时仅主循环有拷贝）
+    PipeBarrier<PIPE_ALL>();
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>
