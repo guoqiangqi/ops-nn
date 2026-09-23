@@ -185,7 +185,7 @@ ge::graphStatus InferShape4SwigluGroupQuantWithDualAxis(gert::InferShapeContext*
     if (rows >= 0 && groups >= 0) {
         const int64_t fullPairs = rows / v2::kScalePairElements;
         OP_CHECK_IF(groups > std::numeric_limits<int64_t>::max() - fullPairs,
-                    OP_LOGE(context->GetNodeName(), "grouped mx_scale2 row count exceeds int64 range."),
+                    OP_LOGE(context->GetNodeName(), "grouped mxscale2 row count exceeds int64 range."),
                     return ge::GRAPH_FAILED);
         scale2Rows = fullPairs + groups;
     }

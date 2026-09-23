@@ -36,9 +36,9 @@
      当`alpha=1.0`、`bias=0.0`且`clamp_limit=-1.0`时退化为标准SwiGLU。
   2. 激活结果先舍入回`x.dtype`，记为`F_T = R_T(F)`。当`weight`非空时，逐token加权并再次舍入：
      `u = R_T(F_T * weight[t])`；否则`u = F_T`。
-  3. 第一路沿末维（-1轴）量化：每个token行内每32个元素共享一个尺度，输出`y1`、`mx_scale1`。
+  3. 第一路沿末维（-1轴）量化：每个token行内每32个元素共享一个尺度，输出`y1`、`mxscale1`。
   4. 第二路沿行方向（-2轴）量化：`group_index`非空时按分组边界，组内每32行、每列共享一个尺度；
-     `group_index`为空时按全体行成块，输出`y2`、`mx_scale2`。
+     `group_index`为空时按全体行成块，输出`y2`、`mxscale2`。
   5. 当`output_origin=True`时，额外返回乘weight前的激活`y_origin`；否则返回shape为`[0]`的占位Tensor。
 
 > 第一路的量化数值与`swiglu_group_quant(..., quant_mode=5)` **逐字节一致**（两者复用同一MX kernel），
@@ -79,7 +79,7 @@ cann_ops_nn.swiglu_group_quant_with_dual_axis(
 
 本接口仅支持`quant_mode=1`（双轴MX FP8），对应的输出类型如下：
 
-| `quant_mode` | 含义 | `dst_type`支持值 | `y1`/`y2`的torch dtype | `mx_scale1`/`mx_scale2`的torch dtype |
+| `quant_mode` | 含义 | `dst_type`支持值 | `y1`/`y2`的torch dtype | `mxscale1`/`mxscale2`的torch dtype |
 | --- | --- | --- | --- | --- |
 | `1` | 双轴MX FP8 | `35`、`36`、`291`、`292` | `torch.float8_e5m2`或`torch.float8_e4m3fn` | `torch.float8_e8m0fnu` |
 
@@ -99,12 +99,12 @@ cann_ops_nn.swiglu_group_quant_with_dual_axis(
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
 | `y1` | Tensor | 第一路（-1轴）量化输出。 | 与`dst_type`一致（`float8_e5m2` / `float8_e4m3fn`） | `[T, H]` |
-| `mx_scale1` | Tensor | 第一路量化尺度；最后一维最多存放相邻的2个32-element block scale。未使用的padding位置无有效值保证。 | `torch.float8_e8m0fnu` | `[T, ceil(ceil(H/32)/2), 2]` |
+| `mxscale1` | Tensor | 第一路量化尺度；最后一维最多存放相邻的2个32-element block scale。未使用的padding位置无有效值保证。 | `torch.float8_e8m0fnu` | `[T, ceil(ceil(H/32)/2), 2]` |
 | `y2` | Tensor | 第二路（-2轴）量化输出。 | 与`dst_type`一致 | `[T, H]` |
-| `mx_scale2` | Tensor | 第二路量化尺度；最后一维slot0/slot1最多对应两个相邻的32-row block scale。group场景可能包含为分组边界保留的物理位置；未使用的预留槽位无有效值保证。 | `torch.float8_e8m0fnu` | group：`[floor(T/64) + G, H, 2]`；non-group：`[ceil(T/64), H, 2]` |
+| `mxscale2` | Tensor | 第二路量化尺度；最后一维slot0/slot1最多对应两个相邻的32-row block scale。group场景可能包含为分组边界保留的物理位置；未使用的预留槽位无有效值保证。 | `torch.float8_e8m0fnu` | group：`[floor(T/64) + G, H, 2]`；non-group：`[ceil(T/64), H, 2]` |
 | `y_origin` | Tensor | 乘weight前的激活（含clamp/alpha/bias效果）。 | 与`x`一致 | `output_origin=True`时为`[T, H]`，否则为`[0]`占位 |
 
-其中`H = x.shape[-1] / 2`，`G = group_index.numel()`。`mx_scale1`/`mx_scale2`中未使用的padding或预留位置不属于有效结果，调用方不应依赖其内容。
+其中`H = x.shape[-1] / 2`，`G = group_index.numel()`。`mxscale1`/`mxscale2`中未使用的padding或预留位置不属于有效结果，调用方不应依赖其内容。
 
 ## 约束说明
 
