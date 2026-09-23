@@ -14,8 +14,8 @@
  * \file fused_bias_leaky_relu_proto.h
  * \brief FusedBiasLeakyRelu GEIR operator registration (REG_OP)
  */
-#ifndef OPS_BUILT_IN_OP_PROTO_INC_FUSED_BIAS_LEAKY_RELU_OPS_H_
-#define OPS_BUILT_IN_OP_PROTO_INC_FUSED_BIAS_LEAKY_RELU_OPS_H_
+#ifndef OPS_OP_PROTO_INC_FUSED_BIAS_LEAKY_RELU_H_
+#define OPS_OP_PROTO_INC_FUSED_BIAS_LEAKY_RELU_H_
 
 #include "graph/operator_reg.h"
 
@@ -38,6 +38,8 @@ namespace ge {
 * @par Third-party framework compatibility
 * Compatible with the mmcv operator FusedBiasLeakyrelu.
 */
+#ifndef OPS_PROTO_DEF_FUSEDBIASLEAKYRELU
+#define OPS_PROTO_DEF_FUSEDBIASLEAKYRELU
 REG_OP(FusedBiasLeakyRelu)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE}))
     .INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE}))
@@ -45,7 +47,8 @@ REG_OP(FusedBiasLeakyRelu)
     .ATTR(scale, Float, 1.414213562373f)
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE}))
     .OP_END_FACTORY_REG(FusedBiasLeakyRelu)
+#endif // OPS_PROTO_DEF_FUSEDBIASLEAKYRELU
 
 } // namespace ge
 
-#endif // OPS_BUILT_IN_OP_PROTO_INC_FUSED_BIAS_LEAKY_RELU_OPS_H_
+#endif // OPS_OP_PROTO_INC_FUSED_BIAS_LEAKY_RELU_H_
