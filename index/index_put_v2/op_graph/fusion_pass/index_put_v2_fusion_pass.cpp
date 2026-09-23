@@ -27,7 +27,6 @@
 #include "log/log.h"
 #include "register/register_custom_pass.h"
 #include "acl/acl_rt.h"
-#include "version/ge-compiler_version.h"
 #include "index_put_v2_utils.h"
 
 namespace ge::fusion {
@@ -180,14 +179,12 @@ bool IndexPutV2FusionPass::CheckPlatform() const
 bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext) const
 {
     // CustomPassContext::GetOptionValue 自 GE 9.0.0 引入，旧版本运行时（如 8.5.0）无此符号
-    // （弱化后为 NULL），调用前做运行时版本检查，低版本按确定性模式关闭处理；
-    // 旧版 8.5.0 头文件亦未声明 GetOptionValue，编译期剔除调用以保证可编译。
+    // （弱化后为 NULL），调用前做运行时版本检查，低版本按确定性模式关闭处理。
     if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
         OP_LOGD(kPassName.c_str(), "GE runtime < 9.0.0, GetOptionValue unavailable, default: DISABLED");
         return false;
     }
 
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
     ge::AscendString optionValue;
     ge::AscendString optionKey = ge::configure_option::DETERMINISTIC;
 
@@ -203,10 +200,6 @@ bool IndexPutV2FusionPass::CheckDeterministic(ge::CustomPassContext& passContext
             static_cast<int>(status));
 
     return false;
-#else
-    (void)passContext;
-    return false;
-#endif
 }
 
 bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) const

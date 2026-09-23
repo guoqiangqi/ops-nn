@@ -37,7 +37,6 @@
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "platform/platform_info.h"
 #include "graph/tensor.h"
-#include "version/ge-compiler_version.h"
 
 using namespace ge;
 using namespace ge::fusion;
@@ -487,13 +486,10 @@ Status MatmulReshapeTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&
 
     // CustomPassContext::SetPassName 自 GE 9.0.0 引入，旧版本运行时（如 8.5.0）无此符号
     // （弱化后为 NULL），需在版本守卫之后调用；低版本运行时在此提前返回，不会执行到这里。
-    // 8.5.0 头文件亦未声明 SetPassName，编译期剔除调用以保证可编译。
     FUSION_PASS_CHECK(GetGeCompilerVersionNum() < kGeCompilerVersion900,
                       OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion."), return GRAPH_NOT_CHANGED);
 
-#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
     passContext.SetPassName(kPassName);
-#endif
 
     FUSION_PASS_CHECK(!CheckPlatformSupport(), OPS_LOG_D(kPassName, "Platform not supported, skip fusion."),
                       return GRAPH_NOT_CHANGED);
@@ -510,10 +506,6 @@ Status MatmulReshapeTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(MatmulReshapeTransposeFusionPass)
-    .Stage(GetGeCompilerVersionNum() >= 90100000 ? CustomPassStage::kCompatibleInherited :
-                                                   CustomPassStage::kAfterInferShape);
-#endif
+REG_FUSION_PASS(MatmulReshapeTransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
