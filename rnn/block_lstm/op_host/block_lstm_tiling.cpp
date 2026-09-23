@@ -114,8 +114,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                f == ge::FORMAT_NDHWC;
     };
     {
-        const auto* d0 = context->GetInputDesc(0);
-        const auto* d1 = context->GetInputDesc(1);
+        const auto* d0 = context->GetInputDesc(IDX_SEQ_LEN_MAX);
+        const auto* d1 = context->GetInputDesc(IDX_X);
         OP_CHECK_IF(d0 == nullptr || d1 == nullptr,
                     OP_LOGE(context->GetNodeName(), "[BlockLstm] seq_len_max / x descriptor missing."),
                     return ge::GRAPH_FAILED);
@@ -282,7 +282,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     // Detect input dtype for correct buffer sizing
     uint32_t dtypeSize = 4; // default float32
-    auto* inputDesc1 = context->GetInputDesc(1);
+    auto* inputDesc1 = context->GetInputDesc(IDX_X);
     if (inputDesc1 != nullptr) {
         auto dt = inputDesc1->GetDataType();
         if (dt == ge::DT_FLOAT16) {
