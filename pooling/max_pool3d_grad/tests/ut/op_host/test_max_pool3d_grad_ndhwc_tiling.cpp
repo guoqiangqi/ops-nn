@@ -300,10 +300,9 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_big_kernel_dispatch)
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 1);
 
-    // bigKernel W-run 批量口径: C=16 → nWin=64/16=4, k=(8,8,2),s=(2,2,2)
-    // inputBufferSize = kD×kH×((nWin-1)×sW+kW)×cAligned×4 = 8*8*(3*2+2)*cAligned*4
+    // bigKernel 单窗口口径: inputBufferSize = kv×cAligned×4 = 8*8*2*cAligned*4
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    EXPECT_EQ(r.td.base.inputBufferSize, 8 * 8 * 8 * cAligned * 4);
+    EXPECT_EQ(r.td.base.inputBufferSize, 8 * 8 * 2 * cAligned * 4);
 
     // argmax 仍为重算数口径：d' = CeilDiv(dOutputInner + kD - 1, dStride) = CeilDiv(dOutIn + 7, 2)
     const int64_t dIn = (r.td.base.dOutputInner + 8) / 2;
@@ -331,15 +330,14 @@ TEST_F(MaxPool3DGradNdhwcTiling, ndhwc_nonoverlap_big_kv_big_kernel_dispatch)
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.td.isBigKernel, 1);
 
-    // bigKernel W-run 批量口径: C=16 → nWin=64/16=4, k=s=(4,4,8)
-    // inputBufferSize = kD×kH×((nWin-1)×sW+kW)×cAligned×4 = 4*4*(3*8+8)*cAligned*4
+    // bigKernel 单窗口口径: inputBufferSize = kv×cAligned×4 = 4*4*8*cAligned*4
     const int64_t cAligned = (r.td.cOutputInner + 7) / 8 * 8;
-    EXPECT_EQ(r.td.base.inputBufferSize, 4 * 4 * 32 * cAligned * 4);
+    EXPECT_EQ(r.td.base.inputBufferSize, 4 * 4 * 8 * cAligned * 4);
 }
 
-// NCDHW kv >= 128 回归：kernel 恒走小 kernel 路径（tilingData->isBigKernel 不写入、
-// NCDHW 大 kernel 正向未实现），inputBufferSize 必须按整 tile 期望口径预算
-TEST_F(MaxPool3DGradNdhwcTiling, ncdhw_big_kv_small_kernel_buffer)
+// NCDHW kv >= 128 回归：isBigKernel=1 下发（NCDHW 大 kernel 前向已实现）,
+// inputBufferSize 按单窗口口径 kv × align(wTile+(kW-1)*2, 8) × 4 预算
+TEST_F(MaxPool3DGradNdhwcTiling, ncdhw_big_kv_big_kernel_buffer)
 {
     // N=1, C=16, D=H=W=8, k=s=(4,4,8)：kv=128；shape 顺序 [N,C,D,H,W]
     gert::StorageShape xShape = {{1, 16, 8, 8, 8}, {1, 16, 8, 8, 8}};
@@ -349,13 +347,10 @@ TEST_F(MaxPool3DGradNdhwcTiling, ncdhw_big_kv_small_kernel_buffer)
     RunNcdhwTiling(xShape, yInShape, gradShape, ge::DT_FLOAT, {1, 1, 4, 4, 8}, {1, 1, 4, 4, 8}, "VALID",
                    {0, 0, 0, 0, 0, 0}, r);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.td.isBigKernel, 0);
+    EXPECT_EQ(r.td.isBigKernel, 1);
 
-    // NCDHW 小 kernel 公式：input = highAxisInner * (dIn+2*(kD-1)) * (hIn+2*(kH-1)) *
-    // align(wIn+2*(kW-1), 8) * 4；不得是单窗口 128*align(wIn+14,8)*4
-    const int64_t wInputAligned = (r.td.wOutputInner + 14 + 7) / 8 * 8;
-    const int64_t expectInput = r.td.highAxisInner * (r.td.dOutputInner + 6) * (r.td.hOutputInner + 6) * wInputAligned *
-                                4;
-    EXPECT_EQ(r.td.inputBufferSize, expectInput);
-    EXPECT_NE(r.td.inputBufferSize, 128 * wInputAligned * 4);
+    // NCDHW 大 kernel 对齐装载口径: input = dK × CeilAlign(hK×wK, 32B/元素宽) × 4
+    // (NoSplit 判据同口径; 超前向预算时按预算封顶, 由 kernel 侧分块处理)
+    const int64_t hwAligned = (4 * 8 + 7) / 8 * 8;
+    EXPECT_EQ(r.td.inputBufferSize, 4 * hwAligned * 4);
 }
