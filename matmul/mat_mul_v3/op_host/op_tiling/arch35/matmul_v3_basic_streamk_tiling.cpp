@@ -191,6 +191,12 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
             runInfo_.singleCoreK = ops::CeilAlign(runInfo_.singleCoreK, BASIC_BLOCK_SIZE_16 / NUM_TWO);
         }
     }
+    // fusedMatMul do not checkout to tensor api
+    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi);
+    if (isSplitK_) {
+        model_ = MatMulV3Model::SK_SPLIT_K;
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, runInfo_.singleCoreK);
+    }
     uint64_t baseKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize :
                                                                    BASIC_BLOCK_SIZE_16;
     uint64_t kValueMax = ops::FloorAlign(
@@ -222,13 +228,10 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    bool isSplitSinglecoreK = std::string_view(context_->GetNodeType()) == "MatMulV3" &&
-                              (runInfo_.singleCoreK >= FP32_SPLIT_K_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32 &&
-                               !args_.isHf32);
     // fusedMatMul do not checkout to tensor api
     bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel((isSplitSinglecoreK && !basicApi) ? MatMulV3Model::SK_SPLIT_K : MatMulV3Model::STREAM_K)
+        .SetModel(model_)
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(basicApi ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL)
         .GetTilingKey();
