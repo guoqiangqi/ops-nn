@@ -1,10 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software: you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <vector>
 
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/tiling_parse_context.h"
@@ -30,7 +31,8 @@
 namespace optiling {
 namespace {
 
-constexpr int64_t kRank = 4;
+constexpr int64_t kRank4 = 4;
+constexpr int64_t kRank5 = 5;
 constexpr int64_t kInputCount = BN_TRAINING_UPDATE_MAX_INPUT_SLOTS;
 constexpr int64_t kOutputCount = BN_TRAINING_UPDATE_MAX_OUTPUT_SLOTS;
 constexpr int64_t kPhysNodes = 8;
@@ -64,10 +66,25 @@ bool IsSupportedXDtype(ge::DataType dtype)
 
 bool IsSupportedXFormat(ge::Format format)
 {
-    return format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC || format == ge::FORMAT_ND;
+    return format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC || format == ge::FORMAT_NCDHW;
 }
 
-bool CheckedShapeProduct(const std::array<int64_t, kRank>& shape, int64_t& product)
+// format 与 rank 的一致性：NCHW/NHWC 为 4D，NCDHW 为 5D；返回通道轴，不合法返回 -1。
+int64_t FormatChannelAxis(ge::Format format, int64_t rank)
+{
+    if (format == ge::FORMAT_NCHW && rank == kRank4) {
+        return 1;
+    }
+    if (format == ge::FORMAT_NHWC && rank == kRank4) {
+        return 3;
+    }
+    if (format == ge::FORMAT_NCDHW && rank == kRank5) {
+        return 1;
+    }
+    return -1;
+}
+
+bool CheckedShapeProduct(const std::vector<int64_t>& shape, int64_t& product)
 {
     product = 1;
     for (const int64_t dim : shape) {
@@ -86,6 +103,7 @@ bool CheckedShapeProduct(const std::array<int64_t, kRank>& shape, int64_t& produ
     return true;
 }
 
+template <int64_t kRank>
 bool FindSplitAxis(const std::array<int64_t, kRank>& shape, int64_t ubPerCore, int64_t blockSize, SplitResult& split,
                    int64_t& perBufBytes)
 {
@@ -125,6 +143,7 @@ bool FindSplitAxis(const std::array<int64_t, kRank>& shape, int64_t ubPerCore, i
     return false;
 }
 
+template <int64_t kRank>
 bool MultiCoreSplit(const std::array<int64_t, kRank>& shape, const SplitResult& split, int64_t platformCoreNum,
                     MultiCoreResult& multicore)
 {
@@ -153,6 +172,7 @@ bool MultiCoreSplit(const std::array<int64_t, kRank>& shape, const SplitResult& 
     return true;
 }
 
+template <int64_t kRank>
 void FillTilingData(BNTrainingUpdateTilingData<kRank>& data, const std::array<int64_t, kRank>& xShape,
                     int64_t channelAxis, int64_t xNumel, int64_t perBufBytes, const SplitResult& split,
                     const MultiCoreResult& multicore, bool isEmpty, float factor, float epsilon)
@@ -191,6 +211,20 @@ void FillTilingData(BNTrainingUpdateTilingData<kRank>& data, const std::array<in
     }
 }
 
+std::string ArrayToText(const int64_t* values, int64_t count)
+{
+    std::string text = "[";
+    for (int64_t i = 0; i < count; ++i) {
+        if (i != 0) {
+            text += ",";
+        }
+        text += std::to_string(values[i]);
+    }
+    text += "]";
+    return text;
+}
+
+template <int64_t kRank>
 void LogTilingData(gert::TilingContext* context, const BNTrainingUpdateTilingData<kRank>& data)
 {
     const char* name = NodeName(context);
@@ -200,20 +234,67 @@ void LogTilingData(gert::TilingContext* context, const BNTrainingUpdateTilingDat
             data.multicore.totalTiles, data.multicore.tilesMain, data.multicore.coresTail);
     OP_LOGI(name, "rank=%ld perBufBytes=%ld M=%ld factor=%f epsilon=%f", data.rank, data.perBufBytes, data.sampleCount,
             data.factor, data.epsilon);
-    OP_LOGI(name, "maxBroShape=[%ld,%ld,%ld,%ld]", data.maxBroShape[0], data.maxBroShape[1], data.maxBroShape[2],
-            data.maxBroShape[3]);
+    OP_LOGI(name, "maxBroShape=%s", ArrayToText(data.maxBroShape, kRank).c_str());
     for (int64_t input = 0; input < data.numInputs; ++input) {
-        OP_LOGI(name, "input[%ld] shape=[%ld,%ld,%ld,%ld] stride=[%ld,%ld,%ld,%ld]", input, data.inputShapes[input][0],
-                data.inputShapes[input][1], data.inputShapes[input][2], data.inputShapes[input][3],
-                data.inputStrides[input][0], data.inputStrides[input][1], data.inputStrides[input][2],
-                data.inputStrides[input][3]);
+        OP_LOGI(name, "input[%ld] shape=%s stride=%s", input, ArrayToText(data.inputShapes[input], kRank).c_str(),
+                ArrayToText(data.inputStrides[input], kRank).c_str());
     }
     for (int64_t output = 0; output < data.numOutputs; ++output) {
-        OP_LOGI(name, "output[%ld] shape=[%ld,%ld,%ld,%ld] stride=[%ld,%ld,%ld,%ld]", output,
-                data.outputShapes[output][0], data.outputShapes[output][1], data.outputShapes[output][2],
-                data.outputShapes[output][3], data.outputStrides[output][0], data.outputStrides[output][1],
-                data.outputStrides[output][2], data.outputStrides[output][3]);
+        OP_LOGI(name, "output[%ld] shape=%s stride=%s", output, ArrayToText(data.outputShapes[output], kRank).c_str(),
+                ArrayToText(data.outputStrides[output], kRank).c_str());
     }
+}
+
+template <int64_t kRank>
+ge::graphStatus FinalizeTiling(gert::TilingContext* context, const std::array<int64_t, kRank>& workShape,
+                               int64_t channelAxis, int64_t xNumel, int64_t ubSize, int64_t blockSize, int64_t coreNum,
+                               bool isEmpty, float factor, float epsilon)
+{
+    SplitResult split{};
+    int64_t perBufBytes = 0;
+    if (!FindSplitAxis<kRank>(workShape, ubSize, blockSize, split, perBufBytes)) {
+        return Reject(context, "UB cannot provide eight aligned buffers");
+    }
+    MultiCoreResult multicore{};
+    if (!MultiCoreSplit<kRank>(workShape, split, coreNum, multicore)) {
+        return Reject(context, "multicore split failed");
+    }
+    if (multicore.numCores < 1 || multicore.numCores > coreNum) {
+        return Reject(context, "computed Vector Core count is invalid");
+    }
+
+    BNTrainingUpdateTilingData<kRank> computed{};
+    FillTilingData<kRank>(computed, workShape, channelAxis, xNumel, perBufBytes, split, multicore, isEmpty, factor,
+                          epsilon);
+
+    auto* tilingData = context->GetTilingData<BNTrainingUpdateTilingData<kRank>>();
+    if (tilingData == nullptr) {
+        return Reject(context, "tiling data buffer is null or too small");
+    }
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    if (currentWorkspace == nullptr) {
+        return Reject(context, "workspace descriptor is null");
+    }
+
+    *tilingData = computed;
+    currentWorkspace[0] = static_cast<size_t>(0);
+    if (context->SetBlockDim(static_cast<uint32_t>(multicore.numCores)) != ge::GRAPH_SUCCESS) {
+        return Reject(context, "failed to set block dim");
+    }
+    uint64_t tilingKey = 0;
+    if constexpr (kRank == kRank4) {
+        tilingKey = GET_TPL_TILING_KEY(BN_TRAINING_UPDATE_RANK_4);
+    } else {
+        tilingKey = GET_TPL_TILING_KEY(BN_TRAINING_UPDATE_RANK_5);
+    }
+    if (context->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) {
+        return Reject(context, "failed to set tiling key");
+    }
+
+    LogTilingData<kRank>(context, computed);
+    OP_LOGI(NodeName(context), "RANK=%ld tilingKey=%lu blockDim=%ld workspace=%zu", static_cast<long>(kRank), tilingKey,
+            multicore.numCores, currentWorkspace[0]);
+    return ge::GRAPH_SUCCESS;
 }
 
 } // namespace
@@ -290,9 +371,9 @@ static ge::graphStatus TilingFuncBNTrainingUpdate(gert::TilingContext* context)
 
     const ge::Format xFormat = inputDescs[0]->GetOriginFormat();
     if (!IsSupportedXFormat(xFormat)) {
-        return Reject(context, "x format must be NCHW, NHWC, or ND");
+        return Reject(context, "x format must be NCHW, NHWC, or NCDHW");
     }
-    if (xFormat != ge::FORMAT_ND && outputDescs[0]->GetOriginFormat() != xFormat) {
+    if (outputDescs[0]->GetOriginFormat() != xFormat) {
         return Reject(context, "x and y formats must match");
     }
     for (int64_t input = 1; input < kInputCount; ++input) {
@@ -307,13 +388,18 @@ static ge::graphStatus TilingFuncBNTrainingUpdate(gert::TilingContext* context)
     }
 
     const gert::Shape& xRuntimeShape = inputStorageShapes[0]->GetStorageShape();
-    if (xRuntimeShape.GetDimNum() != kRank) {
-        return Reject(context, "x rank must be 4");
+    const int64_t xRank = static_cast<int64_t>(xRuntimeShape.GetDimNum());
+    if (xRank != kRank4 && xRank != kRank5) {
+        return Reject(context, "x rank must be 4 (NCHW/NHWC) or 5 (NCDHW)");
     }
-    std::array<int64_t, kRank> xShape{};
-    for (int64_t axis = 0; axis < kRank; ++axis) {
-        xShape[axis] = xRuntimeShape.GetDim(static_cast<size_t>(axis));
-        if (xShape[axis] < 0) {
+    const int64_t channelAxis = FormatChannelAxis(xFormat, xRank);
+    if (channelAxis < 0) {
+        return Reject(context, "x format and rank mismatch: NCHW/NHWC require rank 4, NCDHW requires rank 5");
+    }
+    std::vector<int64_t> xShape(static_cast<size_t>(xRank));
+    for (int64_t axis = 0; axis < xRank; ++axis) {
+        xShape[static_cast<size_t>(axis)] = xRuntimeShape.GetDim(static_cast<size_t>(axis));
+        if (xShape[static_cast<size_t>(axis)] < 0) {
             return Reject(context, "x dimensions must be nonnegative");
         }
     }
@@ -349,24 +435,7 @@ static ge::graphStatus TilingFuncBNTrainingUpdate(gert::TilingContext* context)
         return Reject(context, "epsilon must be finite and positive");
     }
 
-    int64_t channelAxis = xFormat == ge::FORMAT_NHWC ? 3 : 1;
-    if (xFormat == ge::FORMAT_ND) {
-        // ND carries no layout metadata: infer the channel axis from the
-        // channel-vector length. Only axis 3 is selected when it is the
-        // unique match. When both axes match C the result depends on the
-        // interpretation, so the contract fixes the NCHW (axis 1) reading,
-        // matching the golden inference rule (golden.py _channel_axis).
-        const int64_t channelVectorLength = inputStorageShapes[3]->GetStorageShape().GetDim(0);
-        if (xShape[3] == channelVectorLength && xShape[1] != channelVectorLength) {
-            channelAxis = 3;
-        } else {
-            OP_LOGI(NodeName(context),
-                    "ND activation infers channel axis %ld (ambiguous shape "
-                    "defaults to NCHW axis 1; declare NHWC explicitly if needed)",
-                    channelAxis);
-        }
-    }
-    const int64_t channel = xShape[channelAxis];
+    const int64_t channel = xShape[static_cast<size_t>(channelAxis)];
     if (channel <= 0) {
         return Reject(context, "channel dimension must be positive");
     }
@@ -378,11 +447,11 @@ static ge::graphStatus TilingFuncBNTrainingUpdate(gert::TilingContext* context)
     }
 
     const gert::Shape& yShape = outputStorageShapes[0]->GetStorageShape();
-    if (yShape.GetDimNum() != kRank) {
+    if (static_cast<int64_t>(yShape.GetDimNum()) != xRank) {
         return Reject(context, "output shape mismatch");
     }
-    for (int64_t axis = 0; axis < kRank; ++axis) {
-        if (yShape.GetDim(static_cast<size_t>(axis)) != xShape[axis]) {
+    for (int64_t axis = 0; axis < xRank; ++axis) {
+        if (yShape.GetDim(static_cast<size_t>(axis)) != xShape[static_cast<size_t>(axis)]) {
             return Reject(context, "output shape mismatch");
         }
     }
@@ -394,51 +463,22 @@ static ge::graphStatus TilingFuncBNTrainingUpdate(gert::TilingContext* context)
     }
 
     const bool isEmpty = xNumel == 0;
-    std::array<int64_t, kRank> workShape = xShape;
+    std::vector<int64_t> workShape = xShape;
     if (isEmpty) {
-        workShape.fill(1);
-        workShape[channelAxis] = channel;
+        std::fill(workShape.begin(), workShape.end(), 1);
+        workShape[static_cast<size_t>(channelAxis)] = channel;
     }
 
-    SplitResult split{};
-    int64_t perBufBytes = 0;
-    if (!FindSplitAxis(workShape, static_cast<int64_t>(queriedUbSize), blockSize, split, perBufBytes)) {
-        return Reject(context, "UB cannot provide eight aligned buffers");
+    if (xRank == kRank4) {
+        std::array<int64_t, kRank4> workArr{};
+        std::copy_n(workShape.begin(), kRank4, workArr.begin());
+        return FinalizeTiling<kRank4>(context, workArr, channelAxis, xNumel, static_cast<int64_t>(queriedUbSize),
+                                      blockSize, static_cast<int64_t>(queriedCoreNum), isEmpty, factor, epsilon);
     }
-    MultiCoreResult multicore{};
-    if (!MultiCoreSplit(workShape, split, static_cast<int64_t>(queriedCoreNum), multicore)) {
-        return Reject(context, "multicore split failed");
-    }
-    if (multicore.numCores < 1 || multicore.numCores > static_cast<int64_t>(queriedCoreNum)) {
-        return Reject(context, "computed Vector Core count is invalid");
-    }
-
-    BNTrainingUpdateTilingData<kRank> computed{};
-    FillTilingData(computed, workShape, channelAxis, xNumel, perBufBytes, split, multicore, isEmpty, factor, epsilon);
-
-    auto* tilingData = context->GetTilingData<BNTrainingUpdateTilingData<kRank>>();
-    if (tilingData == nullptr) {
-        return Reject(context, "tiling data buffer is null or too small");
-    }
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    if (currentWorkspace == nullptr) {
-        return Reject(context, "workspace descriptor is null");
-    }
-
-    *tilingData = computed;
-    currentWorkspace[0] = static_cast<size_t>(0);
-    if (context->SetBlockDim(static_cast<uint32_t>(multicore.numCores)) != ge::GRAPH_SUCCESS) {
-        return Reject(context, "failed to set block dim");
-    }
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(BN_TRAINING_UPDATE_RANK_4);
-    if (context->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) {
-        return Reject(context, "failed to set tiling key");
-    }
-
-    LogTilingData(context, computed);
-    OP_LOGI(NodeName(context), "RANK=%d tilingKey=%lu blockDim=%ld workspace=%zu", BN_TRAINING_UPDATE_RANK_4, tilingKey,
-            multicore.numCores, currentWorkspace[0]);
-    return ge::GRAPH_SUCCESS;
+    std::array<int64_t, kRank5> workArr{};
+    std::copy_n(workShape.begin(), kRank5, workArr.begin());
+    return FinalizeTiling<kRank5>(context, workArr, channelAxis, xNumel, static_cast<int64_t>(queriedUbSize), blockSize,
+                                  static_cast<int64_t>(queriedCoreNum), isEmpty, factor, epsilon);
 }
 
 static ge::graphStatus TilingPrepareForBNTrainingUpdate(gert::TilingParseContext* context)

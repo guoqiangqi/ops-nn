@@ -65,17 +65,22 @@ __aicore__ inline int64_t CalcTransferCount(const int64_t* shape, int64_t rank, 
     return count;
 }
 
-static constexpr AscendC::Reg::DivSpecificMode kBnDivMode = {AscendC::Reg::MaskMergeMode::ZEROING, true,
+__aicore__ inline int64_t RoundUpTo8(int64_t value) { return (value + 7) & ~static_cast<int64_t>(7); }
+
+static constexpr AscendC::Reg::DivSpecificMode kBnDivMode = {AscendC::Reg::MaskMergeMode::ZEROING, false,
                                                              AscendC::DivAlgo::PRECISION_0ULP_FTZ_TRUE};
 
-static constexpr AscendC::Reg::SqrtSpecificMode kBnSqrtMode = {AscendC::Reg::MaskMergeMode::ZEROING, true,
-                                                               AscendC::SqrtAlgo::PRECISION_1ULP_FTZ_TRUE};
+// sqrt 必须正确舍入（0ULP）：native vsqrt 在 1-2^-24 等中点处向上偏 1 ulp，
+// 会翻转极值域（scale=FP32_MAX）下 multiplier 的溢出行为，与官方 golden_funcs
+// （numpy 正确舍入）产生 NaN/Inf 类别差（见 kernel_case_0026）。
+static constexpr AscendC::Reg::SqrtSpecificMode kBnSqrtMode = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                               AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 __simd_vf__ inline void BatchMomentsVF(__ubuf__ float* sumAddr, __ubuf__ float* squareSumAddr, uint32_t count,
                                        float invM, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<float> sumReg, squareReg, meanReg;
-    AscendC::Reg::RegTensor<float> divReg, meanSquareReg, varianceReg, zeroReg;
+    AscendC::Reg::RegTensor<float> divReg, meanSquareReg, varianceReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg addr;
     uint32_t remaining = count;
@@ -88,8 +93,6 @@ __simd_vf__ inline void BatchMomentsVF(__ubuf__ float* sumAddr, __ubuf__ float* 
         AscendC::Reg::Muls(divReg, squareReg, invM, mask);
         AscendC::Reg::Mul(meanSquareReg, meanReg, meanReg, mask);
         AscendC::Reg::Sub(varianceReg, divReg, meanSquareReg, mask);
-        AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);
-        AscendC::Reg::Max(varianceReg, varianceReg, zeroReg, mask);
         AscendC::Reg::StoreAlign(sumAddr, meanReg, addr, mask);
         AscendC::Reg::StoreAlign(squareSumAddr, varianceReg, addr, mask);
     }
@@ -112,6 +115,7 @@ __simd_vf__ inline void AffineCoeffVF(__ubuf__ float* multiplierAddr, __ubuf__ f
         AscendC::Reg::LoadAlign(meanReg, batchMeanAddr, addr);
         AscendC::Reg::LoadAlign(varianceReg, batchVarianceAddr, addr);
         AscendC::Reg::Adds(denomReg, varianceReg, epsilon, mask);
+        AscendC::Reg::Abs(denomReg, denomReg, mask);
         AscendC::Reg::Sqrt<float, &kBnSqrtMode>(denomReg, denomReg, mask);
         AscendC::Reg::Div<float, &kBnDivMode>(multiplierReg, scaleReg, denomReg, mask);
         AscendC::Reg::Mul(tmpReg, multiplierReg, meanReg, mask);
@@ -125,23 +129,85 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* yAddr, __ubuf__ float* multi
                                     uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<float> xReg, multiplierReg, addendReg, yReg;
-    AscendC::Reg::RegTensor<float> absXReg, zeroReg;
-    AscendC::Reg::MaskReg mask, subnormalMask;
+    AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg addr;
     uint32_t remaining = count;
-    constexpr float kFp32MinNormal = 1.1754943508222875e-38f;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         addr = AscendC::Reg::CreateAddrReg<float>(i, oneRepeatSize);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::LoadAlign(xReg, yAddr, addr);
         AscendC::Reg::LoadAlign(multiplierReg, multiplierAddr, addr);
         AscendC::Reg::LoadAlign(addendReg, addendAddr, addr);
-        AscendC::Reg::Abs(absXReg, xReg, mask);
-        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(subnormalMask, absXReg, kFp32MinNormal, mask);
-        AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);
-        AscendC::Reg::Select<float>(xReg, zeroReg, xReg, subnormalMask);
         AscendC::Reg::Mul(yReg, multiplierReg, xReg, mask);
         AscendC::Reg::Add(yReg, yReg, addendReg, mask);
+        AscendC::Reg::StoreAlign(yAddr, yReg, addr, mask);
+    }
+}
+
+// Unified gather-based normalize. The tile is processed in blocks; within a
+// block, element lane l belongs to channel floor(l / innerStride) of the
+// block's channel range, so a register Gather with idx = coefOffset +
+// lane / innerStride broadcasts the compact coefficient vectors. Works for
+// innerStride <= oneRepeatSize (multi-channel blocks) and innerStride >
+// oneRepeatSize (single-channel blocks iterated in repeats).
+__simd_vf__ inline void NormalizeGatherVF(__ubuf__ float* yAddr, __ubuf__ float* multiplierAddr,
+                                          __ubuf__ float* addendAddr, uint32_t blockCount, uint32_t blockChannels,
+                                          uint32_t blockXStride, uint32_t blockCoefStride, uint32_t innerStride,
+                                          int32_t gatherScale, uint32_t oneRepeatSize)
+{
+    AscendC::Reg::RegTensor<float> xReg, multReg, addReg;
+    AscendC::Reg::RegTensor<float> multBReg, addBReg, yReg;
+    AscendC::Reg::RegTensor<int32_t> idxReg, baseIdxReg;
+    AscendC::Reg::MaskReg mask;
+    uint32_t full = oneRepeatSize;
+    AscendC::Reg::MaskReg idxMask = AscendC::Reg::UpdateMask<float>(full);
+    AscendC::Reg::Arange<int32_t, AscendC::Reg::IndexOrder::INCREASE_ORDER>(baseIdxReg, 0);
+    AscendC::Reg::Muls(baseIdxReg, baseIdxReg, gatherScale, idxMask);
+    AscendC::Reg::ShiftRights(baseIdxReg, baseIdxReg, static_cast<int16_t>(24), idxMask);
+    const uint32_t blockElems = blockChannels * innerStride;
+    const uint32_t repeats = (blockElems + oneRepeatSize - 1) / oneRepeatSize;
+    for (uint32_t b = 0; b < blockCount; ++b) {
+        const uint32_t coefBase = b * blockCoefStride;
+        const uint32_t coefAligned = coefBase & ~static_cast<uint32_t>(7);
+        const int32_t coefOffset = static_cast<int32_t>(coefBase - coefAligned);
+        __ubuf__ float* multPtr = multiplierAddr + coefAligned;
+        __ubuf__ float* addPtr = addendAddr + coefAligned;
+        __ubuf__ float* xBase = yAddr + b * blockXStride;
+        AscendC::Reg::LoadAlign(multReg, multPtr);
+        AscendC::Reg::LoadAlign(addReg, addPtr);
+        AscendC::Reg::Adds(idxReg, baseIdxReg, coefOffset, idxMask);
+        AscendC::Reg::Gather<float>(multBReg, multReg, (AscendC::Reg::RegTensor<uint32_t>&)idxReg);
+        AscendC::Reg::Gather<float>(addBReg, addReg, (AscendC::Reg::RegTensor<uint32_t>&)idxReg);
+        uint32_t remaining = blockElems;
+        for (uint32_t r = 0; r < repeats; ++r) {
+            __ubuf__ float* xPtr = xBase + r * oneRepeatSize;
+            // UpdateMask consumes `remaining` (decrements by the repeat size).
+            mask = AscendC::Reg::UpdateMask<float>(remaining);
+            AscendC::Reg::LoadAlign(xReg, xPtr);
+            AscendC::Reg::Mul(yReg, multBReg, xReg, mask);
+            AscendC::Reg::Add(yReg, yReg, addBReg, mask);
+            AscendC::Reg::StoreAlign(xPtr, yReg, mask);
+        }
+    }
+}
+
+__simd_vf__ inline void Fp16SanitizeVF(__ubuf__ float* yAddr, uint32_t count, uint32_t oneRepeatSize,
+                                       uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<float> yReg, zeroReg;
+    AscendC::Reg::MaskReg mask, nanMask;
+    AscendC::Reg::AddrReg addr;
+    uint32_t remaining = count;
+    constexpr float kFp16Max = 65504.0f;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        addr = AscendC::Reg::CreateAddrReg<float>(i, oneRepeatSize);
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign(yReg, yAddr, addr);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(nanMask, yReg, yReg, mask);
+        AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);
+        AscendC::Reg::Select<float>(yReg, zeroReg, yReg, nanMask);
+        AscendC::Reg::Mins(yReg, yReg, kFp16Max, mask);
+        AscendC::Reg::Maxs(yReg, yReg, -kFp16Max, mask);
         AscendC::Reg::StoreAlign(yAddr, yReg, addr, mask);
     }
 }
@@ -196,6 +262,16 @@ __simd_vf__ inline void EmptyStatsVF(__ubuf__ float* meanOutAddr, __ubuf__ float
         AscendC::Reg::StoreAlign(batchVarianceAddr, zeroReg, addr, mask);
     }
 }
+
+enum class StatMode {
+    // Channel values contiguous in the broadcast tile (inner stride == 1).
+    BROADCAST,
+    // Channel is the split axis: compact chain plus in-register Gather
+    // broadcast of the coefficient vectors.
+    GATHER,
+    // Rare layouts: broadcast tile plus the legacy strided scalar gather.
+    LEGACY_GATHER,
+};
 
 template <typename T, int64_t RANK>
 class BNTrainingUpdateKernel {
@@ -273,6 +349,12 @@ public:
         const int32_t evSToMte3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3));
         const int32_t evMte3ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
 
+        const uint32_t oneRepeatSizeElems = AscendC::GetVecLen() / sizeof(float);
+        const int64_t channelAxisValue = ChannelAxis();
+        int64_t innerStrideValue = 1;
+        for (int64_t d = channelAxisValue + 1; d < RANK; ++d) {
+            innerStrideValue *= td_->maxBroShape[d];
+        }
         int64_t start = 0;
         int64_t end = 0;
         GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tilesMain, td_->multicore.coresTail, start, end);
@@ -287,6 +369,70 @@ public:
             const int64_t aISeg = GetUBSplitRange(aOOff, td_->split.aO, td_->split.aI, td_->split.aITail);
             FlatToEffectiveCoord(flat, td_->maxBroShape, RANK, td_->split.axis, td_->split.aI, td_->split.aO, coord);
             const int64_t count = CalcTransferCount(td_->maxBroShape, RANK, td_->split.axis, aISeg);
+            const int64_t statCount = CalcTransferCount(td_->outputShapes[1], RANK, td_->split.axis, aISeg);
+            const bool writeStats = OwnsStatOutput(coord);
+            const int64_t compactOffset = RoundUpTo8(statCount);
+            const bool compactFits = (compactOffset + statCount) * static_cast<int64_t>(sizeof(float)) <=
+                                     td_->perBufBytes;
+            StatMode mode;
+            uint32_t gatherBlockCount = 0;
+            uint32_t gatherBlockChannels = 0;
+            uint32_t gatherBlockXStride = 0;
+            uint32_t gatherBlockCoefStride = 0;
+            int64_t gatherStrideOut = innerStrideValue;
+            if (innerStrideValue == 1) {
+                // Channel values are already contiguous at the buffer start.
+                mode = StatMode::BROADCAST;
+            } else {
+                // Effective gather stride: with a single channel value per
+                // tile (split axis above the channel axis, or a degenerate
+                // chunk) the whole tile is one channel row of `count`
+                // elements; otherwise rows are innerStride wide.
+                const int64_t gatherStride = statCount == 1 ? count : innerStrideValue;
+                // Layout A: channel is the outermost in-tile dim (split axis
+                // is the channel axis, or degenerates to it when all in-tile
+                // dims above the channel axis have size 1).
+                int64_t outerProduct = 1;
+                for (int64_t d = td_->split.axis; d < channelAxisValue; ++d) {
+                    outerProduct *= d == td_->split.axis ? aISeg : td_->maxBroShape[d];
+                }
+                const bool channelOuter = td_->split.axis <= channelAxisValue ? outerProduct == 1 : statCount == 1;
+                // Layout C: channel axis sits inside the tile and one full
+                // channel row block fits a single repeat.
+                const bool rowBlock = td_->split.axis < channelAxisValue && statCount > 1 &&
+                                      statCount * gatherStride <= static_cast<int64_t>(oneRepeatSizeElems) &&
+                                      (statCount * gatherStride) % 8 == 0;
+                if (compactFits && (channelOuter || rowBlock)) {
+                    mode = StatMode::GATHER;
+                    if (rowBlock && !channelOuter) {
+                        gatherBlockChannels = static_cast<uint32_t>(statCount);
+                        gatherBlockXStride = static_cast<uint32_t>(statCount * gatherStride);
+                        gatherBlockCoefStride = 0;
+                        gatherBlockCount = static_cast<uint32_t>(count / (statCount * gatherStride));
+                    } else {
+                        const uint32_t stride = static_cast<uint32_t>(gatherStride);
+                        gatherBlockChannels = oneRepeatSizeElems / stride;
+                        if (gatherBlockChannels == 0) {
+                            gatherBlockChannels = 1;
+                        }
+                        gatherBlockXStride = gatherBlockChannels * stride;
+                        gatherBlockCoefStride = gatherBlockChannels;
+                        gatherBlockCount = static_cast<uint32_t>((statCount + gatherBlockChannels - 1) /
+                                                                 gatherBlockChannels);
+                    }
+                    // All LoadAlign/StoreAlign pointers must stay 32B aligned
+                    // (a single block never advances, so any stride is fine).
+                    if (gatherBlockCount == 0 || (gatherBlockCount > 1 && gatherBlockXStride % 8 != 0)) {
+                        mode = StatMode::LEGACY_GATHER;
+                    }
+                } else {
+                    // Rare layouts (capacity corner, interior channel axis
+                    // with row blocks beyond one repeat): legacy broadcast tile
+                    // with the strided scalar gather on stat-owning tiles.
+                    mode = StatMode::LEGACY_GATHER;
+                }
+                gatherStrideOut = gatherStride;
+            }
 
             if constexpr (AscendC::IsSameType<T, float>::value) {
                 CopyInX(coord, aISeg, 1);
@@ -297,14 +443,28 @@ public:
                 AscendC::Cast(buf_[1].template Get<float>(), buf_[0].template Get<T>(), AscendC::RoundMode::CAST_NONE,
                               count);
             }
-            for (int64_t i = 0; i < kChannelInputs; ++i) {
-                CopyInChannel(i, coord, aISeg, i + 2);
+            if (mode == StatMode::GATHER) {
+                CopyInChannelCompact(0, coord, statCount, 6, compactOffset);
+                CopyInChannelCompact(1, coord, statCount, 7, compactOffset);
+                CopyInChannelCompact(2, coord, statCount, 4, 0);
+                CopyInChannelCompact(3, coord, statCount, 5, 0);
+                CopyInChannelCompact(4, coord, statCount, 6, 0);
+                CopyInChannelCompact(5, coord, statCount, 7, 0);
+            } else {
+                for (int64_t i = 0; i < 4; ++i) {
+                    CopyInChannel(i, coord, aISeg, i + 2);
+                }
+                // mean/variance only feed RunningUpdate on stat-owning tiles
+                if (writeStats) {
+                    CopyInChannel(4, coord, aISeg, 6);
+                    CopyInChannel(5, coord, aISeg, 7);
+                }
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMte2ToV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMte2ToV);
 
-            const bool writeStats = OwnsStatOutput(coord);
-            Compute(count, writeStats);
+            Compute(count, writeStats, mode, statCount, compactOffset, gatherStrideOut, gatherBlockCount,
+                    gatherBlockChannels, gatherBlockXStride, gatherBlockCoefStride);
             if constexpr (!AscendC::IsSameType<T, float>::value) {
                 AscendC::Cast(buf_[0].template Get<T>(), buf_[1].template Get<float>(), AscendC::RoundMode::CAST_RINT,
                               count);
@@ -314,10 +474,22 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVToMte3);
             CopyOutY(coord, aISeg);
             if (writeStats) {
-                CopyOutStat(1, coord, aISeg, 6, evSToMte3, evMte3ToS);
-                CopyOutStat(2, coord, aISeg, 7, evSToMte3, evMte3ToS);
-                CopyOutStat(3, coord, aISeg, 2, evSToMte3, evMte3ToS);
-                CopyOutStat(4, coord, aISeg, 3, evSToMte3, evMte3ToS);
+                if (mode == StatMode::GATHER) {
+                    CopyOutStat(1, coord, aISeg, 6, 0);
+                    CopyOutStat(2, coord, aISeg, 7, 0);
+                    CopyOutStat(3, coord, aISeg, 6, compactOffset);
+                    CopyOutStat(4, coord, aISeg, 7, compactOffset);
+                } else if (mode == StatMode::LEGACY_GATHER) {
+                    CopyOutStatGather(1, coord, aISeg, 6, evSToMte3, evMte3ToS);
+                    CopyOutStatGather(2, coord, aISeg, 7, evSToMte3, evMte3ToS);
+                    CopyOutStatGather(3, coord, aISeg, 2, evSToMte3, evMte3ToS);
+                    CopyOutStatGather(4, coord, aISeg, 3, evSToMte3, evMte3ToS);
+                } else {
+                    CopyOutStat(1, coord, aISeg, 6, 0);
+                    CopyOutStat(2, coord, aISeg, 7, 0);
+                    CopyOutStat(3, coord, aISeg, 2, 0);
+                    CopyOutStat(4, coord, aISeg, 3, 0);
+                }
             }
             if (flat != end - 1) {
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVToMte2);
@@ -331,8 +503,6 @@ private:
     __aicore__ inline void ProcessEmpty()
     {
         const int32_t evVToMte3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-        const int32_t evSToMte3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3));
-        const int32_t evMte3ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S));
         const uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
         int64_t start = 0;
         int64_t end = 0;
@@ -352,10 +522,10 @@ private:
             asc_vf_call<EmptyStatsVF>(b6, b7, b2, b3, static_cast<uint32_t>(count), oneRepeatSize, repeatTimes);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVToMte3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVToMte3);
-            CopyOutStat(1, coord, aISeg, 6, evSToMte3, evMte3ToS);
-            CopyOutStat(2, coord, aISeg, 7, evSToMte3, evMte3ToS);
-            CopyOutStat(3, coord, aISeg, 2, evSToMte3, evMte3ToS);
-            CopyOutStat(4, coord, aISeg, 3, evSToMte3, evMte3ToS);
+            CopyOutStat(1, coord, aISeg, 6, 0);
+            CopyOutStat(2, coord, aISeg, 7, 0);
+            CopyOutStat(3, coord, aISeg, 2, 0);
+            CopyOutStat(4, coord, aISeg, 3, 0);
         }
     }
 
@@ -392,11 +562,37 @@ private:
         AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), channelInGm_[channelIndex][offset], params);
     }
 
-    __aicore__ inline void Compute(int64_t count, bool writeStats)
+    __aicore__ inline void CopyInChannelCompact(int64_t channelIndex, const int64_t* coord, int64_t statCount,
+                                                int64_t slot, int64_t dstOffset)
+    {
+        const int64_t inputIndex = channelIndex + 1;
+        const int64_t offset = CalcOffset(coord, td_->inputStrides[inputIndex], RANK);
+        auto params = channelNddmaParams_[channelIndex];
+        const int64_t chNd = RANK - 1 - ChannelAxis();
+        for (int64_t nd = 0; nd < ND; ++nd) {
+            params.loopInfo.loopSize[nd] = nd == chNd ? static_cast<uint32_t>(statCount) : 1;
+        }
+        int64_t inner = 1;
+        for (int64_t nd = 0; nd < ND; ++nd) {
+            params.loopInfo.loopDstStride[nd] = static_cast<uint32_t>(inner);
+            inner *= params.loopInfo.loopSize[nd];
+        }
+        static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
+                                                     AscendC::NdDmaConfig::unsetPad, false};
+        AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>()[static_cast<uint32_t>(dstOffset)],
+                                          channelInGm_[channelIndex][offset], params);
+    }
+
+    __aicore__ inline void Compute(int64_t count, bool writeStats, StatMode mode, int64_t statCount,
+                                   int64_t compactOffset, int64_t innerStride, uint32_t gatherBlockCount,
+                                   uint32_t gatherBlockChannels, uint32_t gatherBlockXStride,
+                                   uint32_t gatherBlockCoefStride)
     {
         const uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
         const uint16_t repeatTimes = static_cast<uint16_t>(
             AscendC::CeilDivision(static_cast<uint32_t>(count), oneRepeatSize));
+        const uint16_t compactRepeatTimes = static_cast<uint16_t>(
+            AscendC::CeilDivision(static_cast<uint32_t>(statCount), oneRepeatSize));
         const float invM = 1.0f / static_cast<float>(td_->sampleCount);
         const float bessel = td_->sampleCount == 1 ?
                                  0.0f :
@@ -409,10 +605,35 @@ private:
         __ubuf__ float* b5 = (__ubuf__ float*)buf_[5].template Get<float>().GetPhyAddr();
         __ubuf__ float* b6 = (__ubuf__ float*)buf_[6].template Get<float>().GetPhyAddr();
         __ubuf__ float* b7 = (__ubuf__ float*)buf_[7].template Get<float>().GetPhyAddr();
+        if (mode == StatMode::GATHER) {
+            asc_vf_call<BatchMomentsVF>(b6 + compactOffset, b7 + compactOffset, static_cast<uint32_t>(statCount), invM,
+                                        oneRepeatSize, compactRepeatTimes);
+            asc_vf_call<AffineCoeffVF>(b4, b5, b6 + compactOffset, b7 + compactOffset, static_cast<uint32_t>(statCount),
+                                       td_->epsilon, oneRepeatSize, compactRepeatTimes);
+            {
+                const uint32_t stride = static_cast<uint32_t>(innerStride);
+                const int32_t gatherScale = static_cast<int32_t>(((1U << 24) / stride) +
+                                                                 (((1U << 24) % stride) != 0 ? 1U : 0U));
+                asc_vf_call<NormalizeGatherVF>(b1, b4, b5, gatherBlockCount, gatherBlockChannels, gatherBlockXStride,
+                                               gatherBlockCoefStride, stride, gatherScale, oneRepeatSize);
+            }
+            if constexpr (AscendC::IsSameType<T, half>::value) {
+                asc_vf_call<Fp16SanitizeVF>(b1, static_cast<uint32_t>(count), oneRepeatSize, repeatTimes);
+            }
+            if (writeStats) {
+                asc_vf_call<RunningUpdateVF>(b6, b7, b6 + compactOffset, b7 + compactOffset,
+                                             static_cast<uint32_t>(statCount), td_->factor, factorReverse, bessel,
+                                             oneRepeatSize, compactRepeatTimes);
+            }
+            return;
+        }
         asc_vf_call<BatchMomentsVF>(b2, b3, static_cast<uint32_t>(count), invM, oneRepeatSize, repeatTimes);
         asc_vf_call<AffineCoeffVF>(b4, b5, b2, b3, static_cast<uint32_t>(count), td_->epsilon, oneRepeatSize,
                                    repeatTimes);
         asc_vf_call<NormalizeVF>(b1, b4, b5, static_cast<uint32_t>(count), oneRepeatSize, repeatTimes);
+        if constexpr (AscendC::IsSameType<T, half>::value) {
+            asc_vf_call<Fp16SanitizeVF>(b1, static_cast<uint32_t>(count), oneRepeatSize, repeatTimes);
+        }
         if (writeStats) {
             asc_vf_call<RunningUpdateVF>(b6, b7, b2, b3, static_cast<uint32_t>(count), td_->factor, factorReverse,
                                          bessel, oneRepeatSize, repeatTimes);
@@ -429,17 +650,25 @@ private:
     }
 
     __aicore__ inline void CopyOutStat(int64_t outputIndex, const int64_t* coord, int64_t aISeg, int64_t srcBuffer,
-                                       int32_t evSToMte3, int32_t evMte3ToS)
+                                       int64_t srcOffset)
     {
         const int64_t statIndex = outputIndex - 1;
         const int64_t offset = CalcOffset(coord, td_->outputStrides[outputIndex], RANK);
         const int64_t count = CalcTransferCount(td_->outputShapes[outputIndex], RANK, td_->split.axis, aISeg);
-        int64_t channelAxis = 0;
-        for (int64_t d = 0; d < RANK; ++d) {
-            if (td_->inputStrides[1][d] == 1) {
-                channelAxis = d;
-            }
-        }
+        AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyPad(statOutGm_[statIndex][offset],
+                             buf_[srcBuffer].template Get<float>()[static_cast<uint32_t>(srcOffset)], params);
+    }
+
+    // Legacy strided-gather fallback, used only when the compact layout does
+    // not fit the aligned two-vector split inside one buffer.
+    __aicore__ inline void CopyOutStatGather(int64_t outputIndex, const int64_t* coord, int64_t aISeg,
+                                             int64_t srcBuffer, int32_t evSToMte3, int32_t evMte3ToS)
+    {
+        const int64_t statIndex = outputIndex - 1;
+        const int64_t offset = CalcOffset(coord, td_->outputStrides[outputIndex], RANK);
+        const int64_t count = CalcTransferCount(td_->outputShapes[outputIndex], RANK, td_->split.axis, aISeg);
+        const int64_t channelAxis = ChannelAxis();
         int64_t ubChannelStride = 1;
         for (int64_t d = channelAxis + 1; d < RANK; ++d) {
             ubChannelStride *= td_->maxBroShape[d];
@@ -454,6 +683,17 @@ private:
         AscendC::DataCopyPad(statOutGm_[statIndex][offset], statLocal, params);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(evMte3ToS);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(evMte3ToS);
+    }
+
+    __aicore__ inline int64_t ChannelAxis() const
+    {
+        int64_t channelAxis = 0;
+        for (int64_t d = 0; d < RANK; ++d) {
+            if (td_->inputStrides[1][d] == 1) {
+                channelAxis = d;
+            }
+        }
+        return channelAxis;
     }
 
     __aicore__ inline bool OwnsStatOutput(const int64_t* coord) const

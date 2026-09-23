@@ -16,6 +16,7 @@
 #include "bn_training_update_struct.h"
 
 using TilingData4 = BNTrainingUpdateTilingData<BN_TRAINING_UPDATE_RANK_4>;
+using TilingData5 = BNTrainingUpdateTilingData<BN_TRAINING_UPDATE_RANK_5>;
 
 template <int RANK>
 __global__ __aicore__ void bn_training_update(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum, GM_ADDR scale, GM_ADDR offset,
@@ -24,13 +25,20 @@ __global__ __aicore__ void bn_training_update(GM_ADDR x, GM_ADDR sum, GM_ADDR sq
                                               GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
-    REGISTER_TILING_DEFAULT(TilingData4);
+    REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (RANK == BN_TRAINING_UPDATE_RANK_4) {
         GET_TILING_DATA_WITH_STRUCT(TilingData4, tilingData, tiling);
         GM_ADDR inputs[BN_TRAINING_UPDATE_MAX_INPUT_SLOTS] = {x, sum, squareSum, scale, offset, mean, variance};
         GM_ADDR outputs[BN_TRAINING_UPDATE_MAX_OUTPUT_SLOTS] = {y, meanOut, varianceOut, batchMean, batchVariance};
         BNTrainingUpdateKernel<DTYPE_X, BN_TRAINING_UPDATE_RANK_4> kernel;
+        kernel.Init(inputs, outputs, &tilingData);
+        kernel.Process();
+    } else {
+        GET_TILING_DATA_WITH_STRUCT(TilingData5, tilingData, tiling);
+        GM_ADDR inputs[BN_TRAINING_UPDATE_MAX_INPUT_SLOTS] = {x, sum, squareSum, scale, offset, mean, variance};
+        GM_ADDR outputs[BN_TRAINING_UPDATE_MAX_OUTPUT_SLOTS] = {y, meanOut, varianceOut, batchMean, batchVariance};
+        BNTrainingUpdateKernel<DTYPE_X, BN_TRAINING_UPDATE_RANK_5> kernel;
         kernel.Init(inputs, outputs, &tilingData);
         kernel.Process();
     }

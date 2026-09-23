@@ -28,7 +28,8 @@ namespace ge {
 
 * @par Inputs:
 * Seven inputs, including:
-* @li x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW. Empty tensors are not supported.
+* @li x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW, or a 5D tensor with format
+NCDHW. Zero-sized non-channel dims (with C > 0) follow the TF-aligned empty-tensor semantics.
 * Input tensor, that is, the original data that needs to be normalized.
 * @li sum: A 1D tensor of type float32, the shape is same as dim C of input "x", for the output of operator
 BNTrainingReduce.

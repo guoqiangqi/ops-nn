@@ -59,34 +59,36 @@
 // ---------------------------------------------------------------------------
 // Rank value constants for TPL template dispatch
 //   These values correspond to the RANK template parameter.
-//   RANK=4: tensors with 1-4 dimensions (uses TilingData4)
-//   RANK=8: tensors with 5-8 dimensions (uses TilingData8)
+//   RANK=4: NCHW/NHWC 4D tensors (uses TilingData4)
+//   RANK=5: NCDHW 5D tensors (uses TilingData5)
 //
 // To create FooBar with different rank splits:
 //   #define FOO_BAR_RANK_4 4
-//   #define FOO_BAR_RANK_8 8
+//   #define FOO_BAR_RANK_5 5
 //   (or add custom rank values for different dim-split strategies)
 // ---------------------------------------------------------------------------
 #define BN_TRAINING_UPDATE_RANK_4 4
+#define BN_TRAINING_UPDATE_RANK_5 5
 
 // ---------------------------------------------------------------------------
 // ASCENDC_TPL_ARGS_DECL — declares compile-time template arguments
 //
 // Arguments:
 //   BNTrainingUpdate  → operator type name (used as namespace/prefix for generated code)
-//   ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_4, BN_TRAINING_UPDATE_RANK_8)
+//   ASCENDC_TPL_UINT_DECL(RANK, 4, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_4, BN_TRAINING_UPDATE_RANK_5)
 //     → declares a template parameter "RANK" of type uint
-//     → default value: 8
+//     → default value: 4
 //     → list type: ASCENDC_TPL_UI_LIST (uint-list)
-//     → allowed values: BN_TRAINING_UPDATE_RANK_4 (4) and BN_TRAINING_UPDATE_RANK_8 (8)
+//     → allowed values: BN_TRAINING_UPDATE_RANK_4 (4) and BN_TRAINING_UPDATE_RANK_5 (5)
 //
 // To create FooBar:
 //   ASCENDC_TPL_ARGS_DECL(FooBar,
-//       ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST,
-//           FOO_BAR_RANK_4, FOO_BAR_RANK_8)
+//       ASCENDC_TPL_UINT_DECL(RANK, 4, ASCENDC_TPL_UI_LIST,
+//           FOO_BAR_RANK_4, FOO_BAR_RANK_5)
 //   );
 // ---------------------------------------------------------------------------
-ASCENDC_TPL_ARGS_DECL(BNTrainingUpdate, ASCENDC_TPL_UINT_DECL(RANK, 4, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_4));
+ASCENDC_TPL_ARGS_DECL(BNTrainingUpdate, ASCENDC_TPL_UINT_DECL(RANK, 4, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_4,
+                                                              BN_TRAINING_UPDATE_RANK_5));
 
 // ---------------------------------------------------------------------------
 // ASCENDC_TPL_SEL — generates template specialization selectors
@@ -97,15 +99,16 @@ ASCENDC_TPL_ARGS_DECL(BNTrainingUpdate, ASCENDC_TPL_UINT_DECL(RANK, 4, ASCENDC_T
 //
 // Line 1: ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ..., BN_TRAINING_UPDATE_RANK_4))
 //   → specialization for RANK=4
-// Line 2: ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ..., BN_TRAINING_UPDATE_RANK_8))
-//   → specialization for RANK=8
+// Line 2: ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ..., BN_TRAINING_UPDATE_RANK_5))
+//   → specialization for RANK=5
 //
 // To create FooBar:
 //   ASCENDC_TPL_SEL(
 //       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_4)),
-//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_8))
+//       ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, FOO_BAR_RANK_5))
 //   );
 // ---------------------------------------------------------------------------
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_4)));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_4)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, BN_TRAINING_UPDATE_RANK_5)));
 
 #endif

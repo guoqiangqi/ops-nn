@@ -13,7 +13,8 @@
 /*!
  * \file test_bn_training_update_tiling.cpp
  * \brief Tiling UT for BNTrainingUpdate (arch35)。
- *        单路径 tilingKey=0；覆盖正向切分（平面均分/尾块）、dtype 三态、NCHW/NHWC/ND、
+ *        双路径 tilingKey：rank(x)==4 (NCHW/NHWC) → key 0，rank(x)==5 (NCDHW) → key 1；
+ *        覆盖正向切分（平面均分/尾块）、dtype 三态、NCHW/NHWC/NCDHW、
  *        空 tensor、M=1、factor 端点，以及反向校验（dtype/format/rank/通道向量/属性值域）。
  */
 
@@ -238,18 +239,34 @@ TEST_F(BNTrainingUpdateTilingUT, accept_fp32_nhwc)
     EXPECT_TRUE(ExpectAccepted(c));
 }
 
-TEST_F(BNTrainingUpdateTilingUT, accept_nd_unique_axis1)
+TEST_F(BNTrainingUpdateTilingUT, accept_ncdhw_rank5)
+{
+    uint64_t key = 0;
+    int64_t blockDim = 0;
+    TilingCase c = StandardCase();
+    c.xDims = {2, 3, 2, 4, 5};
+    c.xFormat = ge::FORMAT_NCDHW;
+    EXPECT_EQ(RunTiling(c, key, &blockDim), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1U);
+    EXPECT_GE(blockDim, 1);
+}
+
+TEST_F(BNTrainingUpdateTilingUT, accept_fp16_ncdhw_rank5)
 {
     TilingCase c = StandardCase();
-    c.xFormat = ge::FORMAT_ND;
+    c.xDims = {2, 3, 2, 4, 5};
+    c.xFormat = ge::FORMAT_NCDHW;
+    c.xDtype = ge::DT_FLOAT16;
     EXPECT_TRUE(ExpectAccepted(c));
 }
 
-TEST_F(BNTrainingUpdateTilingUT, accept_nd_unique_axis3)
+TEST_F(BNTrainingUpdateTilingUT, accept_bf16_ncdhw_rank5_unaligned_tail)
 {
     TilingCase c = StandardCase();
-    c.xDims = {2, 4, 5, 3};
-    c.xFormat = ge::FORMAT_ND;
+    c.xDims = {3, 7, 19, 43, 5};
+    c.channels = 7;
+    c.xFormat = ge::FORMAT_NCDHW;
+    c.xDtype = ge::DT_BF16;
     EXPECT_TRUE(ExpectAccepted(c));
 }
 
@@ -332,10 +349,26 @@ TEST_F(BNTrainingUpdateTilingUT, reject_x_rank_three)
     EXPECT_TRUE(ExpectRejected(c));
 }
 
-TEST_F(BNTrainingUpdateTilingUT, reject_x_rank_five)
+TEST_F(BNTrainingUpdateTilingUT, reject_x_format_nd)
 {
     TilingCase c = StandardCase();
+    c.xFormat = ge::FORMAT_ND;
+    EXPECT_TRUE(ExpectRejected(c));
+}
+
+TEST_F(BNTrainingUpdateTilingUT, reject_nchw_rank_five)
+{
+    // rank 5 仅在 NCDHW 下合法；NCHW 声明 5 维属于 format/rank 不一致
+    TilingCase c = StandardCase();
     c.xDims = {1, 2, 3, 4, 5};
+    EXPECT_TRUE(ExpectRejected(c));
+}
+
+TEST_F(BNTrainingUpdateTilingUT, reject_ncdhw_rank_four)
+{
+    // NCDHW 必须为 5 维
+    TilingCase c = StandardCase();
+    c.xFormat = ge::FORMAT_NCDHW;
     EXPECT_TRUE(ExpectRejected(c));
 }
 

@@ -11,7 +11,7 @@
 | <term>Atlas 推理系列产品</term> | √ |
 | <term>Atlas 训练系列产品</term> | √ |
 
-> 注：本表按算子在各产品的注册/交付支持面判定——Ascend 950PR/Ascend 950DT 为本仓 arch35 实现（4维NCHW/NHWC/ND，见参数说明与约束说明中的产品限定）；其余产品由 CANN 交付的 TBE 实现（NC1HWC0/NDC1HWC0/NCDHW 及动态模板下的 NCHW/NHWC）。
+> 注：本表按算子在各产品的注册/交付支持面判定——Ascend 950PR/Ascend 950DT 为本仓 arch35 实现（4维NCHW/NHWC、5维NCDHW，见参数说明与约束说明中的产品限定）；其余产品由 CANN 交付的 TBE 实现（NC1HWC0/NDC1HWC0/NCDHW 及动态模板下的 NCHW/NHWC）。
 
 ## 功能说明
 
@@ -66,9 +66,9 @@
 <tr>
 <td>x</td>
 <td>输入</td>
-<td><ul><li>待归一化的输入张量，对应公式中的<code>x</code>，为4维张量。</li><li>任一维度为0（含C=0）时的空tensor语义见约束说明。</li><li>fp16/bf16输入在算子内升fp32计算、写回时转回原类型。</li></ul></td>
+<td><ul><li>待归一化的输入张量，对应公式中的<code>x</code>，为4维（NCHW/NHWC）或5维（NCDHW）张量。</li><li>任一维度为0（含C=0）时的空tensor语义见约束说明。</li><li>fp16/bf16输入在算子内升fp32计算、写回时转回原类型。</li></ul></td>
 <td>FLOAT16、FLOAT32、BFLOAT16</td>
-<td>NCHW、NHWC、ND、NC1HWC0、NDC1HWC0、NCDHW</td>
+<td>NCHW、NHWC、NCDHW、NC1HWC0、NDC1HWC0</td>
 </tr>
 <tr>
 <td>sum</td>
@@ -169,11 +169,11 @@
 
 **Ascend 950PR/Ascend 950DT：**
 
-- x为4维张量，支持NCHW、NHWC、ND三种数据格式；ND格式下按通道向量长度推断通道轴（仅当x.shape[3]==C且x.shape[1]!=C时取轴3，否则取轴1，歧义shape默认按NCHW轴1解释）。
+- x为4维（NCHW/NHWC）或5维（NCDHW）张量，支持NCHW、NHWC、NCDHW三种数据格式；NCHW/NHWC下通道维为dim 1/dim 3，NCDHW下通道维为dim 1，格式与维数不匹配时算子在host侧拒绝执行。
 - x支持FLOAT16/FLOAT32/BFLOAT16；sum/square_sum/scale/offset/mean/variance恒为FLOAT32、ND格式，shape为[C]，元素数必须等于x的通道维C。
 - factor取值范围为[0.0, 1.0]，epsilon必须大于0；越界时算子在host侧拒绝执行。
-- 空tensor语义与TensorFlow FusedBatchNormV3对齐：任一维度为0（含C=0）均合法——N/H/W为0且C>0时，y为空、更新后的mean/variance全为NaN、batch_mean/batch_variance全为0；C=0时通道向量与统计输出均为空，整体返回全空输出。
-- 计算链中方差先做非负钳制（max(batch_variance, 0)）再加epsilon开方；batch_variance为消减误差产生的微小负值时不会产生NaN。
+- 空tensor语义与TensorFlow FusedBatchNormV3对齐：任一非通道维为0且C>0时合法——y为空、更新后的mean/variance全为NaN、batch_mean/batch_variance全为0；C=0（空通道向量）不支持，host侧拒绝执行。
+- 归一化分母为sqrt(|batch_variance + epsilon|)，batch_variance不做非负钳制；batch_variance输出为消减误差产生的微小负值时按原值输出。fp16输出的y饱和到±65504、NaN置0后写回。
 
 **其余产品（Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Atlas 训练系列产品、Atlas 推理系列产品、Atlas 200I/500 A2 推理产品）：**
 
