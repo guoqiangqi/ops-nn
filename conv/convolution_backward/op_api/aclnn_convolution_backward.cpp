@@ -2608,6 +2608,23 @@ static bool IsW1B1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor
 
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
                                                inputTensor.input->GetViewShape();
+    // batch>1走bmm广播路径, 以下场景存在效率类劣化(bmm将batch拆为外层循环, W按batch重复参与,
+    // conv将batch并入N维且W仅加载一次), 不准入; batch=1的mm路径维持原准入不变:
+    // 1. fp32输入: bmm的fp32/HF32路径半吞吐+reload放大, 实测劣化32%~67%
+    // 2. cubeMathType为USE_HF32: bmm走高精度路径, 实测存在约20%独立惩罚
+    // 3. K=1(Cout=1): bmm收缩维为1退化为Mul, cube利用率1/16, 大batch下极端reload
+    // 4. Cin<Cout且空间维较大: N维放大W^T按batch重复读取的开销, 实测HW>=2048时劣化
+    if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
+        constexpr int64_t BMM_MAX_DHW_WHEN_CIN_LT_COUT = 2048;
+        if (inputTensor.input->GetDataType() == DataType::DT_FLOAT || params.cubeMathType == USE_HF32 ||
+            weightShape.GetDim(NCDHW_N_DIM) == 1 ||
+            (weightShape.GetDim(NCDHW_C_DIM) < weightShape.GetDim(NCDHW_N_DIM) &&
+             inputShape.GetDim(NCDHW_D_DIM) * inputShape.GetDim(NCDHW_H_DIM) * inputShape.GetDim(NCDHW_W_DIM) >=
+                 BMM_MAX_DHW_WHEN_CIN_LT_COUT)) {
+            OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
+            return false;
+        }
+    }
     // Din, Hin, Win不能同时为1
     if (inputShape.GetDim(NCDHW_D_DIM) == 1 && inputShape.GetDim(NCDHW_H_DIM) == 1 &&
         inputShape.GetDim(NCDHW_W_DIM) == 1) {
