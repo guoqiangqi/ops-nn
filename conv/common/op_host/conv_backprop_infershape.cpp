@@ -327,11 +327,13 @@ bool CheckOutputAllZeroFrom2D(const gert::InferShapeContext* context, const gert
 }
 
 // Conv2DTransposeV2 和 Conv3DTransposeV2 共用
+// 1.0未注册InferDataType，输出dtype由默认推导决定：量化场景(x为int8)y为量化累加结果DT_INT32
+// (1.0 dump实证：dequant输入为INT32，声明的fp32会被覆盖)；非量化场景y=x.dtype(与1.0默认推导一致)
 ge::graphStatus InferDataTypeForConvTransposeV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConvTransposeV2 enter");
     auto xDataType = context->GetInputDataType(1);
-    ge::graphStatus ret = context->SetOutputDataType(0, xDataType);
+    ge::graphStatus ret = context->SetOutputDataType(0, xDataType == ge::DT_INT8 ? ge::DT_INT32 : xDataType);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "InferDataTypeForConvTransposeV2 end");
