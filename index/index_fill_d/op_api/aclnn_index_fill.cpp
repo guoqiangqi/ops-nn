@@ -176,6 +176,8 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, co
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
+    OP_LOGI("[IIF_ACLNN] self->IsEmpty()=%d index->Size()=%ld", static_cast<int>(self->IsEmpty()),
+            static_cast<int64_t>(index->Size()));
     if (self->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
