@@ -42,6 +42,13 @@ using namespace ge;
 
 namespace ops {
 
+namespace gru_infer {
+// 输入/输出名（与 op_host/gru_block_cell_def.cpp 注册序一致）——日志用名称而非
+// 裸编号定位（评审意见：input[%zu] 不足以定位是哪个张量）。
+constexpr const char* const INPUT_NAMES[6] = {"x", "hPrev", "wRu", "wC", "bRu", "bC"};
+constexpr const char* const OUTPUT_NAMES[4] = {"r", "u", "c", "h"};
+} // namespace gru_infer
+
 // ---------------------------------------------------------------------------
 // InferDataTypeForGruBlockCell(context) — data type inference callback
 //
@@ -63,8 +70,9 @@ static ge::graphStatus InferDataTypeForGruBlockCell(gert::InferDataTypeContext* 
     for (size_t i = 1; i < kInputNum; ++i) {
         if (context->GetInputDataType(i) != xDtype) {
             OP_LOGE(context->GetNodeName(),
-                    "dtype mismatch: input[%zu] dtype=%d != input[0] dtype=%d (6 inputs must share one dtype)", i,
-                    static_cast<int32_t>(context->GetInputDataType(i)), static_cast<int32_t>(xDtype));
+                    "dtype mismatch: input %s dtype=%d != input x dtype=%d (6 inputs must share one dtype)",
+                    gru_infer::INPUT_NAMES[i], static_cast<int32_t>(context->GetInputDataType(i)),
+                    static_cast<int32_t>(xDtype));
             return ge::GRAPH_FAILED;
         }
     }
@@ -72,17 +80,11 @@ static ge::graphStatus InferDataTypeForGruBlockCell(gert::InferDataTypeContext* 
         // 声明输出 dtype 冲突拒绝（图模式参数校验）：spec dtype_policy
         // 输出 ≡ x.dtype；声明具体（非 DT_UNDEFINED）且不一致 → 拒绝
         // （L2 exc_dtype 输出侧语义，对齐 ACLNN ACL_ERROR_DTYPES_NOT_MATCH）。
-        const ge::DataType declared = context->GetOutputDataType(k);
-        if (declared != ge::DT_UNDEFINED && declared != xDtype) {
-            OP_LOGE(context->GetNodeName(),
-                    "dtype mismatch: output[%zu] declared dtype=%d != derived dtype=%d (outputs must share x dtype)", k,
-                    static_cast<int32_t>(declared), static_cast<int32_t>(xDtype));
-            return ge::GRAPH_FAILED;
-        }
+        // 输入 dtype 直接赋给输出（评审意见：推导层只做透传，不做额外校验）。
         // SetOutputDataType 返回值校验，失败即拒绝
         // （InferDataType 输出槽位缺失时静默继续会让下游拿到未推导 dtype）。
         if (context->SetOutputDataType(k, xDtype) != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context->GetNodeName(), "failed to set output dtype, index %zu", k);
+            OP_LOGE(context->GetNodeName(), "failed to set output %s dtype", gru_infer::OUTPUT_NAMES[k]);
             return ge::GRAPH_FAILED;
         }
     }
@@ -92,12 +94,12 @@ static ge::graphStatus InferDataTypeForGruBlockCell(gert::InferDataTypeContext* 
 // ---------------------------------------------------------------------------
 // InferFormatForGruBlockCell(context) — format inference callback
 //
-// / spec layout：本算子全张量 ND-only（x/hPrev/wRu/wC/bRu/bC 输入
-// 与 r/u/c/h 输出均为 ND）。输入非 ND、或声明输出非 ND（如 FRACTAL_NZ）→
-// 拒绝（L2 exc_format 输出侧语义；输入侧非 ND 由 tbe adapter 模板约束在编译期
-// 拒绝 E90003，此处兜底）。注：实测 CANN 9.0.0 在线 AddGraph 流程不调用本回调，
-// 输出侧 format 冲突在在线流程存在框架侧核验缺口（本回调不被调用的路径），
-// 由本处兜底检查覆盖可触达路径。
+// 推导层只做透传：把输入 x 的 origin/storage format 直接赋给 4 个输出，**不做
+// ND 校验**（评审意见）。格式合法性由两处承载，不在推导层重复设卡：
+// - 编译期：OpDef 的 Format({ge::FORMAT_ND}) + tbe adapter 模板约束（非 ND 报 E90003）
+// - 运行期：arch35 TilingFunc 的 CheckFormatAllNd gate（storage/origin 双查，
+//   非 ND 干净拒绝 GRAPH_FAILED，不下发设备）
+// 注：实测 CANN 9.0.0 在线 AddGraph 流程不调用本回调，透传语义对可触达路径生效。
 //
 // Parameters:
 // context — InferFormatContext providing mutable input/output formats
@@ -106,34 +108,23 @@ static ge::graphStatus InferDataTypeForGruBlockCell(gert::InferDataTypeContext* 
 // ---------------------------------------------------------------------------
 static ge::graphStatus InferFormatForGruBlockCell(gert::InferFormatContext* context)
 {
-    constexpr size_t kInputNum = 6;  // x/hPrev/wRu/wC/bRu/bC
     constexpr size_t kOutputNum = 4; // r/u/c/h
-    for (size_t i = 0; i < kInputNum; ++i) {
-        const gert::StorageFormat* fmt = context->GetInputFormat(i);
-        if (fmt == nullptr) {
-            OP_LOGE(context->GetNodeName(), "format inference got null input format, index %zu", i);
-            return ge::GRAPH_FAILED;
-        }
-        if (fmt->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(context->GetNodeName(), "format mismatch: input[%zu] format=%d is not ND (ND-only operator)", i,
-                    static_cast<int32_t>(fmt->GetStorageFormat()));
-            return ge::GRAPH_FAILED;
-        }
+    const gert::StorageFormat* inFmt = context->GetInputFormat(0);
+    if (inFmt == nullptr) {
+        OP_LOGE(context->GetNodeName(), "format inference got null input format for x");
+        return ge::GRAPH_FAILED;
     }
+    const ge::Format origin = inFmt->GetOriginFormat();
+    const ge::Format storage = inFmt->GetStorageFormat();
     for (size_t k = 0; k < kOutputNum; ++k) {
-        gert::StorageFormat* fmt = context->GetOutputFormat(k);
-        if (fmt == nullptr) {
-            OP_LOGE(context->GetNodeName(), "format inference got null output format, index %zu", k);
+        gert::StorageFormat* outFmt = context->GetOutputFormat(k);
+        if (outFmt == nullptr) {
+            OP_LOGE(context->GetNodeName(), "format inference got null output format for %s",
+                    gru_infer::OUTPUT_NAMES[k]);
             return ge::GRAPH_FAILED;
         }
-        if (fmt->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(context->GetNodeName(),
-                    "format mismatch: output[%zu] declared format=%d is not ND (ND-only operator)", k,
-                    static_cast<int32_t>(fmt->GetStorageFormat()));
-            return ge::GRAPH_FAILED;
-        }
-        fmt->SetOriginFormat(ge::FORMAT_ND);
-        fmt->SetStorageFormat(ge::FORMAT_ND);
+        outFmt->SetOriginFormat(origin);
+        outFmt->SetStorageFormat(storage);
     }
     return ge::GRAPH_SUCCESS;
 }

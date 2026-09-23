@@ -1020,24 +1020,27 @@ __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t 
             // A 切片现搬（x / h_prev 均按 K 组从 GM 进 aK；aH 全程只被回灌写）
             gbc::cube::CopyInNd2Nz(isX ? gmX_ : gmHPrev_, rowBase, k0, mNow, kw, kLim, lyt.aKOff);
             if (g == 0 && s < lyt.hiddenSize) {
-                gbc::cube::CopyInBiasPad(gmBRu_, s, 2 * lyt.hiddenSize, gbc::layout::MinU(lyt.hiddenSize - s, w),
-                                         lyt.biasSlotOff);
+                gbc::cube::CopyInBiasPad(gmBRu_, s, static_cast<uint32_t>(GRU_GATE_NUM) * lyt.hiddenSize,
+                                         gbc::layout::MinU(lyt.hiddenSize - s, w), lyt.biasSlotOff);
             }
             gbc::sync::WaitMte2ToMte1();
             // r 门（wRu 列块 [0,H)，bRu[0:H]）
-            GateGemmRange(lyt.aKOff, kw, 0, kw, gmWRu_, isX ? k0 : (lyt.inputSize + k0), 0, 2 * lyt.hiddenSize,
-                          (g == 0) ? 0 : 1, (g == 0) ? lyt.biasSlotOff : 0u, s, mNow);
+            GateGemmRange(lyt.aKOff, kw, 0, kw, gmWRu_, isX ? k0 : (lyt.inputSize + k0), 0,
+                          static_cast<uint32_t>(GRU_GATE_NUM) * lyt.hiddenSize, (g == 0) ? 0 : 1,
+                          (g == 0) ? lyt.biasSlotOff : 0u, s, mNow);
             gbc::sync::WaitMToFix();
             gbc::cube::DrainToUB(lyt.rBarOff, 0, w, mNow, frameN, w);
             gbc::sync::WaitFixToM(); // L0C 复用于 u 门
             if (g == 0 && s < lyt.hiddenSize) {
-                gbc::cube::CopyInBiasPad(gmBRu_, lyt.hiddenSize + s, 2 * lyt.hiddenSize,
+                gbc::cube::CopyInBiasPad(gmBRu_, lyt.hiddenSize + s,
+                                         static_cast<uint32_t>(GRU_GATE_NUM) * lyt.hiddenSize,
                                          gbc::layout::MinU(lyt.hiddenSize - s, w), lyt.biasSlotOff);
                 gbc::sync::WaitMte2ToMte1();
             }
             // u 门（wRu 列块 [H,2H)，bRu[H:2H]）；A 切片与 r 门同槽复用（同 k 区间）
             GateGemmRange(lyt.aKOff, kw, 0, kw, gmWRu_, isX ? k0 : (lyt.inputSize + k0), lyt.hiddenSize,
-                          2 * lyt.hiddenSize, (g == 0) ? 0 : 1, (g == 0) ? lyt.biasSlotOff : 0u, s, mNow);
+                          static_cast<uint32_t>(GRU_GATE_NUM) * lyt.hiddenSize, (g == 0) ? 0 : 1,
+                          (g == 0) ? lyt.biasSlotOff : 0u, s, mNow);
             gbc::sync::WaitMToFix();
             gbc::cube::DrainToUB(lyt.uBarOff, 0, w, mNow, frameN, w);
             gbc::sync::CubeSignalVec(); // 本轮 r/u 部分和已落 UB（列片 s）

@@ -38,9 +38,10 @@
 // - IMPL_OP_INFERSHAPE(GruBlockCell).InferShape(...) — registration macro
 // =============================================================================
 
-#include "register/op_impl_registry.h"             // IMPL_OP_INFERSHAPE macro
-#include "op_common/log/log.h"                     // OP_LOGE, OP_CHECK_NULL_WITH_CONTEXT
-#include "exe_graph/runtime/infer_shape_context.h" // InferShapeContext, gert::Shape
+#include "register/op_impl_registry.h"                        // IMPL_OP_INFERSHAPE macro
+#include "op_common/log/log.h"                                // OP_LOGE, OP_CHECK_NULL_WITH_CONTEXT
+#include "exe_graph/runtime/infer_shape_context.h"            // InferShapeContext, gert::Shape
+#include "../op_kernel/arch35/gru_block_cell_tiling_struct.h" // GRU_GATE_NUM
 
 using namespace ge;
 
@@ -55,6 +56,10 @@ constexpr size_t OUTPUT_NUM = 4;
 
 // 未知 rank 声明值（GE -2 语义：整个 shape 恰为 [-2]，即 rank 1 且 dim0 == -2）
 constexpr int64_t UNKNOWN_RANK_DIM = -2;
+
+// 输入/输出名（与 op_host/gru_block_cell_def.cpp 注册序一致）——日志用名称而非
+// 裸编号定位（评审意见：input[%zu] 不足以定位是哪个张量）。
+constexpr const char* const INPUT_NAMES[INPUT_NUM] = {"x", "hPrev", "wRu", "wC", "bRu", "bC"};
 
 // 维度已知（≥0：-1/-2 为未知/任意占位，动态场景跳过值校验）
 inline bool DimKnown(int64_t d) { return d >= 0; }
@@ -125,6 +130,26 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, shapes[i]);
     }
 
+    // ---- [-2] 未知 rank 声明：整体放通，输出同样推成 [-2]（评审意见）----
+    // 任一输入以 [-2] 进入推导时，B/I/H 均无从确定，输出 shape 也无法推导——
+    // 此时**正常放通**并把 4 个输出同样下发为 [-2]（未知 rank），把全部具体
+    // shape/rank/布局校验后移到执行期的 arch35 TilingFunc（[V3]-[V5] 以实际
+    // StorageShape 兜底，违规 GRAPH_FAILED 干净拒绝、不下发设备）。
+    // 推导层不在此拦截：既不放松契约（校验点只是后移），也避免把合法的动态
+    // rank 构图误拒。
+    for (size_t i = 0; i < INPUT_NUM; ++i) {
+        if (!gru_infershape::IsUnknownRank(shapes[i])) {
+            continue;
+        }
+        for (size_t k = 0; k < OUTPUT_NUM; ++k) {
+            gert::Shape* outShape = context->GetOutputShape(k);
+            OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+            outShape->SetDimNum(1);
+            outShape->SetDim(0, gru_infershape::UNKNOWN_RANK_DIM);
+        }
+        return ge::GRAPH_SUCCESS;
+    }
+
     // ---- rank 校验（x/hPrev/wRu/wC rank=2，bRu/bC rank1 或 rank2 dim0==1）----
     // 动态 rank 联动（OpDef DynamicRankSupportFlag(true)）：声明 [-2] 的输入以
     // 未知 rank 进入推导（GE -2 语义），跳过其 rank/值校验；数学契约不变——
@@ -135,7 +160,8 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
             continue; // [-2] 未知 rank 声明：推导期跳过，执行期定形
         }
         if (shapes[i]->GetDimNum() != 2) {
-            OP_LOGE(context->GetNodeName(), "rank mismatch: input[%zu] must be rank 2", i);
+            OP_LOGE(context->GetNodeName(), "rank mismatch: input %s must be rank 2, cur rank %zu",
+                    gru_infershape::INPUT_NAMES[i], shapes[i]->GetDimNum());
             return ge::GRAPH_FAILED;
         }
     }
@@ -146,14 +172,15 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         const size_t rank = shapes[i]->GetDimNum();
         if (rank != 1 && rank != 2) {
             OP_LOGE(context->GetNodeName(),
-                    "rank mismatch: input[%zu] must be rank 1 (or rank 2 with dim0==1), cur rank %zu", i, rank);
+                    "rank mismatch: input %s must be rank 1 (or rank 2 with dim0==1), cur rank %zu",
+                    gru_infershape::INPUT_NAMES[i], rank);
             return ge::GRAPH_FAILED;
         }
         if (rank == 2) {
             const int64_t dim0 = shapes[i]->GetDim(0);
             if (gru_infershape::DimKnown(dim0) && dim0 != 1) {
-                OP_LOGE(context->GetNodeName(),
-                        "shape mismatch: input[%zu] rank-2 view must have dim0==1, cur dim0=%ld", i, dim0);
+                OP_LOGE(context->GetNodeName(), "shape mismatch: input %s rank-2 view must have dim0==1, cur dim0=%ld",
+                        gru_infershape::INPUT_NAMES[i], dim0);
                 return ge::GRAPH_FAILED;
             }
         }
@@ -189,9 +216,11 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
         // wRu == [I+H, 2H]（wRu/wC 为 [-2] 未知 rank 声明时跳过——GetDim(1) 对 rank1
         // 声明越界，且布局无法核实，执行期由 Tiling [V5] 以实际 shape 兜底）
         if (!gru_infershape::IsUnknownRank(shapes[2]) &&
-            (gru_infershape::DimAt(shapes[2], 0) != kDim || gru_infershape::DimAt(shapes[2], 1) != 2 * hiddenSize)) {
+            (gru_infershape::DimAt(shapes[2], 0) != kDim ||
+             gru_infershape::DimAt(shapes[2], 1) != GRU_GATE_NUM * hiddenSize)) {
             OP_LOGE(context->GetNodeName(), "shape mismatch: wRu must be [%ld,%ld], cur [%ld,%ld]", kDim,
-                    2 * hiddenSize, gru_infershape::DimAt(shapes[2], 0), gru_infershape::DimAt(shapes[2], 1));
+                    GRU_GATE_NUM * hiddenSize, gru_infershape::DimAt(shapes[2], 0),
+                    gru_infershape::DimAt(shapes[2], 1));
             return ge::GRAPH_FAILED;
         }
         // wC == [I+H, H]（同上，[-2] 声明跳过）
@@ -205,13 +234,13 @@ static ge::graphStatus InferShape4GruBlockCell(gert::InferShapeContext* context)
     if (gru_infershape::DimKnown(hiddenSize)) {
         // bRu 元素总数 == 2H、bC 元素总数 == H（rank1 (2H,)/(H,) 与 [1,2H]/[1,H]
         // size-1 广播视图按总量等价判定；任一维未知时跳过，交 Tiling 兜底）
-        const int64_t biasElems[INPUT_NUM - 4] = {2 * hiddenSize, hiddenSize};
+        // bRu 承载 r|u 两门 ⇒ GRU_GATE_NUM*H；bC 单门 ⇒ H
+        const int64_t biasElems[INPUT_NUM - 4] = {GRU_GATE_NUM * hiddenSize, hiddenSize};
         for (size_t i = 4; i < INPUT_NUM; ++i) {
             const int64_t total = gru_infershape::TotalElems(shapes[i]);
             if (total >= 0 && total != biasElems[i - 4]) {
-                OP_LOGE(context->GetNodeName(),
-                        "shape mismatch: input[%zu] must hold %ld elements (bRu 2H / bC H), cur %ld", i,
-                        biasElems[i - 4], total);
+                OP_LOGE(context->GetNodeName(), "shape mismatch: input %s must hold %ld elements, cur %ld",
+                        gru_infershape::INPUT_NAMES[i], biasElems[i - 4], total);
                 return ge::GRAPH_FAILED;
             }
         }

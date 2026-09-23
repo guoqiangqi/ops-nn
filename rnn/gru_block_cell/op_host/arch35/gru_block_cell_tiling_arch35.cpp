@@ -38,6 +38,10 @@ namespace gru_block_cell {
 // 输入数量（x/hPrev/wRu/wC/bRu/bC，均 REQUIRED）
 constexpr size_t INPUT_NUM = 6;
 constexpr size_t OUTPUT_NUM = 4;
+// 输入/输出名（与 op_host/gru_block_cell_def.cpp 注册序一致）——日志用名称而非
+// 裸编号定位（评审意见：input[%zu] 不足以定位是哪个张量）。
+constexpr const char* const INPUT_NAMES[INPUT_NUM] = {"x", "hPrev", "wRu", "wC", "bRu", "bC"};
+constexpr const char* const OUTPUT_NAMES[OUTPUT_NUM] = {"r", "u", "c", "h"};
 // 每核行数下限（M 分形保底 16 行；亦为多核切分的行种子 sM）
 constexpr int64_t MIN_ROWS_PER_CORE = 16;
 // fp32 元素字节数
@@ -66,11 +70,11 @@ static bool CheckDtypeAllFp32(gert::TilingContext* context)
     for (size_t i = 0; i < INPUT_NUM; ++i) {
         const auto* inputDesc = context->GetInputDesc(i);
         if (inputDesc == nullptr) {
-            OP_LOGE(context->GetNodeName(), "input[%zu] desc is null", i);
+            OP_LOGE(context->GetNodeName(), "input %s desc is null", INPUT_NAMES[i]);
             return false;
         }
         if (inputDesc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "dtype mismatch: input[%zu] must be fp32, cur dtype=%d", i,
+            OP_LOGE(context->GetNodeName(), "dtype mismatch: input %s must be fp32, cur dtype=%d", INPUT_NAMES[i],
                     static_cast<int32_t>(inputDesc->GetDataType()));
             return false;
         }
@@ -86,7 +90,7 @@ static bool CheckDtypeAllFp32(gert::TilingContext* context)
             continue;
         }
         if (outputDesc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "dtype mismatch: output[%zu] must be fp32, cur dtype=%d", k,
+            OP_LOGE(context->GetNodeName(), "dtype mismatch: output %s must be fp32, cur dtype=%d", OUTPUT_NAMES[k],
                     static_cast<int32_t>(outputDesc->GetDataType()));
             return false;
         }
@@ -106,12 +110,12 @@ static bool CheckFormatAllNd(gert::TilingContext* context)
     for (size_t i = 0; i < INPUT_NUM; ++i) {
         const auto* inputDesc = context->GetInputDesc(i);
         if (inputDesc == nullptr) {
-            OP_LOGE(context->GetNodeName(), "input[%zu] desc is null", i);
+            OP_LOGE(context->GetNodeName(), "input %s desc is null", INPUT_NAMES[i]);
             return false;
         }
         if (inputDesc->GetStorageFormat() != ge::FORMAT_ND || inputDesc->GetOriginFormat() != ge::FORMAT_ND) {
-            OP_LOGE(context->GetNodeName(), "format not supported: input[%zu] must be ND, storage=%d origin=%d", i,
-                    static_cast<int32_t>(inputDesc->GetStorageFormat()),
+            OP_LOGE(context->GetNodeName(), "format not supported: input %s must be ND, storage=%d origin=%d",
+                    INPUT_NAMES[i], static_cast<int32_t>(inputDesc->GetStorageFormat()),
                     static_cast<int32_t>(inputDesc->GetOriginFormat()));
             return false;
         }
@@ -139,21 +143,23 @@ static bool CheckShapeAndGetDims(gert::TilingContext* context, int64_t& batchSiz
     for (size_t i = 0; i < INPUT_NUM; ++i) {
         shapes[i] = context->GetInputShape(i);
         if (shapes[i] == nullptr) {
-            OP_LOGE(context->GetNodeName(), "input[%zu] shape is null", i);
+            OP_LOGE(context->GetNodeName(), "input %s shape is null", INPUT_NAMES[i]);
             return false;
         }
     }
     // [V3] rank：x/hPrev/wRu/wC rank=2
     for (size_t i = 0; i < 4; ++i) {
         if (shapes[i]->GetStorageShape().GetDimNum() != 2) {
-            OP_LOGE(context->GetNodeName(), "rank mismatch: input[%zu] must be rank 2", i);
+            OP_LOGE(context->GetNodeName(), "rank mismatch: input %s must be rank 2, cur rank %zu", INPUT_NAMES[i],
+                    shapes[i]->GetStorageShape().GetDimNum());
             return false;
         }
     }
     // [V3] rank：bRu/bC rank=1（rank-2 [1,N] 广播视图的处置见上方函数头注释）
     for (size_t i = 4; i < INPUT_NUM; ++i) {
         if (shapes[i]->GetStorageShape().GetDimNum() != 1) {
-            OP_LOGE(context->GetNodeName(), "rank mismatch: input[%zu] must be rank 1", i);
+            OP_LOGE(context->GetNodeName(), "rank mismatch: input %s must be rank 1, cur rank %zu", INPUT_NAMES[i],
+                    shapes[i]->GetStorageShape().GetDimNum());
             return false;
         }
     }
@@ -186,9 +192,10 @@ static bool CheckShapeAndGetDims(gert::TilingContext* context, int64_t& batchSiz
     }
     // wRu == [I+H, 2H]
     if (shapes[2]->GetStorageShape().GetDim(0) != inputSize + hiddenSize ||
-        shapes[2]->GetStorageShape().GetDim(1) != 2 * hiddenSize) {
+        shapes[2]->GetStorageShape().GetDim(1) != GRU_GATE_NUM * hiddenSize) {
         OP_LOGE(context->GetNodeName(), "shape mismatch: wRu must be [%ld,%ld], cur [%ld,%ld]", inputSize + hiddenSize,
-                2 * hiddenSize, shapes[2]->GetStorageShape().GetDim(0), shapes[2]->GetStorageShape().GetDim(1));
+                GRU_GATE_NUM * hiddenSize, shapes[2]->GetStorageShape().GetDim(0),
+                shapes[2]->GetStorageShape().GetDim(1));
         return false;
     }
     // wC == [I+H, H]
@@ -199,8 +206,8 @@ static bool CheckShapeAndGetDims(gert::TilingContext* context, int64_t& batchSiz
         return false;
     }
     // bRu == [2H]
-    if (shapes[4]->GetStorageShape().GetDim(0) != 2 * hiddenSize) {
-        OP_LOGE(context->GetNodeName(), "shape mismatch: bRu must be [%ld], cur [%ld]", 2 * hiddenSize,
+    if (shapes[4]->GetStorageShape().GetDim(0) != GRU_GATE_NUM * hiddenSize) {
+        OP_LOGE(context->GetNodeName(), "shape mismatch: bRu must be [%ld], cur [%ld]", GRU_GATE_NUM * hiddenSize,
                 shapes[4]->GetStorageShape().GetDim(0));
         return false;
     }
@@ -657,9 +664,9 @@ static ge::graphStatus TilingFuncGruBlockCell(gert::TilingContext* context)
         };
         if (shapeConflict(st) || shapeConflict(og)) {
             OP_LOGE(context->GetNodeName(),
-                    "shape mismatch: output[%zu] declared shape conflicts with inferred [%ld,%ld] (storage rank=%zu "
+                    "shape mismatch: output %s declared shape conflicts with inferred [%ld,%ld] (storage rank=%zu "
                     "origin rank=%zu)",
-                    k, batchSize, hiddenSize, st.GetDimNum(), og.GetDimNum());
+                    gru_block_cell::OUTPUT_NAMES[k], batchSize, hiddenSize, st.GetDimNum(), og.GetDimNum());
             return ge::GRAPH_FAILED;
         }
     }

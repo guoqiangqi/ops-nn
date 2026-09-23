@@ -44,6 +44,9 @@ constexpr int64_t GRU_TIL_STATIC_PLANES = 8;
 constexpr int64_t GRU_TIL_BITS_PER_BYTE = 8;
 // mChunk 下限（M 分形保底；低于此值 cube M 向利用率过低）
 constexpr int64_t GRU_TIL_MIN_MCHUNK = 16;
+// wRu 合并的门数（r|u 两门 ⇒ wRu 列宽 2H、bRu 元素数 2H）。原为散落的字面量 2，
+// 收敛为具名常量（评审：魔鬼数字）。
+constexpr int64_t GRU_GATE_NUM = 2;
 
 struct GruBlockCellTilingData {
     int64_t batchSize = 0;  // B
