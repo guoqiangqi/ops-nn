@@ -39,6 +39,7 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
     auto inputXShape_ = context_->GetInputShape(INPUT_X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputXShape_);
     int64_t xShapeSize = inputXShape_->GetStorageShape().GetShapeSize();
+    OP_LOGI(context_->GetNodeName(), "[IIF_TILING] xShapeSize=%ld", xShapeSize);
     if (xShapeSize <= 0) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "x", std::to_string(xShapeSize).c_str(),
                                                   "shape size must be greater than zero");
@@ -47,6 +48,7 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
     auto indicesShape_ = context_->GetInputShape(INPUT_INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesShape_);
     int64_t indicesShapeSize = indicesShape_->GetStorageShape().GetShapeSize();
+    OP_LOGI(context_->GetNodeName(), "[IIF_TILING] indicesShapeSize=%ld", indicesShapeSize);
     if (indicesShapeSize <= 0) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "indices", std::to_string(indicesShapeSize).c_str(),
                                                   "shape size must be greater than zero");
