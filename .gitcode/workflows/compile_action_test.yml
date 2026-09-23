@@ -65,7 +65,7 @@ jobs:
           #BuildAccelerate bash .gitcode/scripts/compile.sh
           #export NB_UNLOAD_CMD_PATTERN=cpack:conv2d_v2_binary_high_performance.json:conv3d_backprop_input_v2_binary_high_performance.json
     if: "${{ default() }}"
-    runs-on: [self-hosted, arch=x64, spec=xlarge]
+    runs-on: [self-hosted, arch=x64, spec=2xlarge]
     #timeout-minutes: 1200
     container:
       image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1006
