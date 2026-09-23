@@ -1010,7 +1010,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                         }
                     }
                 }
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
                                            blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
@@ -1346,7 +1346,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                         }
                     }
                     // --- H 余 batch ---
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                             uint32_t offset = (wBatchIdx +
                                                (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
@@ -1526,7 +1526,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
                 // --- H 余 batch ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx +
                                            (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
@@ -1705,7 +1705,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
                 // --- H 余 batch ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
                         uint32_t offset = (wBatchIdx +
                                            (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
