@@ -22,7 +22,7 @@
 namespace optiling {
 
 struct BlockLstmCompileInfo {
-    int64_t coreNumAic = 0;   // probed in TilingParse; caps the ragged batch split
+    int64_t coreNumAic = 0; // probed in TilingParse; caps the ragged batch split
 };
 
 /* Every refusal logs through OP_LOGE (which stamps file/line/function and routes to plog)
@@ -33,12 +33,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const gert::StorageShape* xs = context->GetInputShape(1);
     const gert::StorageShape* cs = context->GetInputShape(2);
     const gert::StorageShape* ws = context->GetInputShape(4);
-    OP_CHECK_IF(td == nullptr,
-                OP_LOGE(context->GetNodeName(), "[BlockLstm] tiling data buffer is null."),
+    OP_CHECK_IF(td == nullptr, OP_LOGE(context->GetNodeName(), "[BlockLstm] tiling data buffer is null."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(xs == nullptr || cs == nullptr || ws == nullptr,
-                OP_LOGE(context->GetNodeName(), "[BlockLstm] x / cs_prev / w shape missing."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "[BlockLstm] x / cs_prev / w shape missing."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(xs->GetStorageShape().GetDimNum() != 3 || cs->GetStorageShape().GetDimNum() != 2,
                 OP_LOGE(context->GetNodeName(),
                         "[BlockLstm] expected x rank 3 and cs_prev rank 2, got x rank(%ld), cs_prev rank(%ld).",
@@ -50,8 +48,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const int64_t iB = xs->GetStorageShape().GetDim(1);
     const int64_t iI = xs->GetStorageShape().GetDim(2);
     const int64_t iH = cs->GetStorageShape().GetDim(1);
-    OP_CHECK_IF(iT <= 0 || iB <= 0 || iI <= 0 || iH <= 0 || iT > UINT32_MAX || iB > UINT32_MAX ||
-                    iI > UINT32_MAX || iH > UINT32_MAX,
+    OP_CHECK_IF(iT <= 0 || iB <= 0 || iI <= 0 || iH <= 0 || iT > UINT32_MAX || iB > UINT32_MAX || iI > UINT32_MAX ||
+                    iH > UINT32_MAX,
                 OP_LOGE(context->GetNodeName(),
                         "[BlockLstm] dims out of range (need 0 < dim <= UINT32_MAX): T(%ld), B(%ld), I(%ld), H(%ld).",
                         (long)iT, (long)iB, (long)iI, (long)iH),
@@ -60,33 +58,32 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     const uint32_t B = static_cast<uint32_t>(iB);
     const uint32_t I = static_cast<uint32_t>(iI);
     const uint32_t H = static_cast<uint32_t>(iH);
-    OP_CHECK_IF(ws->GetStorageShape().GetDimNum() != 2 ||
-                    ws->GetStorageShape().GetDim(0) != iI + iH ||
-                    ws->GetStorageShape().GetDim(1) != static_cast<int64_t>(fwd::GATES) * iH,
-                OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] w must be [I+H, 4H] = [%ld, %ld], got rank(%ld) [%ld, %ld].",
-                        (long)(iI + iH), (long)(fwd::GATES * iH), (long)ws->GetStorageShape().GetDimNum(),
-                        (long)ws->GetStorageShape().GetDim(0), (long)ws->GetStorageShape().GetDim(1)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ws->GetStorageShape().GetDimNum() != 2 || ws->GetStorageShape().GetDim(0) != iI + iH ||
+            ws->GetStorageShape().GetDim(1) != static_cast<int64_t>(fwd::GATES) * iH,
+        OP_LOGE(context->GetNodeName(), "[BlockLstm] w must be [I+H, 4H] = [%ld, %ld], got rank(%ld) [%ld, %ld].",
+                (long)(iI + iH), (long)(fwd::GATES * iH), (long)ws->GetStorageShape().GetDimNum(),
+                (long)ws->GetStorageShape().GetDim(0), (long)ws->GetStorageShape().GetDim(1)),
+        return ge::GRAPH_FAILED);
 
-        /* Input schema, enforced UP FRONT so an illegal call fails with a named reason instead of a
-         * silent kernel misbehaviour:
-         *   seq_len_max : int64 scalar, 0 <= seq_len_max <= T
-         *   x           : [T,B,I]  fp32|fp16, ND
-         *   cs_prev     : [B,H]    same dtype, ND
-         *   h_prev      : [B,H]    same dtype, ND
-         *   w           : [I+H,4H] same dtype, ND
-         *   wci/wcf/wco : [H]      same dtype, ND
-         *   b           : [4H]     same dtype, ND
-         *   7 outputs   : [T,B,H]  same dtype, ND
-         * "ND" means the dense-contiguous family: TF/ATC's format-assign stage labels 3D tensors
-         * NCHW by a rank heuristic even for dense row-major data (and even when the plugin forced
-         * ND, which runs after parsing). Those labels are axis NAMING only; storage is contiguous,
-         * which is all the kernel assumes. Genuinely non-dense storage (fractal NZ/ZN/C0xx) is
-         * refused. */
+    /* Input schema, enforced UP FRONT so an illegal call fails with a named reason instead of a
+     * silent kernel misbehaviour:
+     *   seq_len_max : int64 scalar, 0 <= seq_len_max <= T
+     *   x           : [T,B,I]  fp32|fp16, ND
+     *   cs_prev     : [B,H]    same dtype, ND
+     *   h_prev      : [B,H]    same dtype, ND
+     *   w           : [I+H,4H] same dtype, ND
+     *   wci/wcf/wco : [H]      same dtype, ND
+     *   b           : [4H]     same dtype, ND
+     *   7 outputs   : [T,B,H]  same dtype, ND
+     * "ND" means the dense-contiguous family: TF/ATC's format-assign stage labels 3D tensors
+     * NCHW by a rank heuristic even for dense row-major data (and even when the plugin forced
+     * ND, which runs after parsing). Those labels are axis NAMING only; storage is contiguous,
+     * which is all the kernel assumes. Genuinely non-dense storage (fractal NZ/ZN/C0xx) is
+     * refused. */
     auto denseFmt = [](ge::Format f) {
-        return f == ge::FORMAT_ND || f == ge::FORMAT_NCHW || f == ge::FORMAT_NHWC ||
-               f == ge::FORMAT_NCDHW || f == ge::FORMAT_NDHWC;
+        return f == ge::FORMAT_ND || f == ge::FORMAT_NCHW || f == ge::FORMAT_NHWC || f == ge::FORMAT_NCDHW ||
+               f == ge::FORMAT_NDHWC;
     };
     {
         const auto* d0 = context->GetInputDesc(0);
@@ -95,10 +92,10 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     OP_LOGE(context->GetNodeName(), "[BlockLstm] seq_len_max / x descriptor missing."),
                     return ge::GRAPH_FAILED);
         const ge::DataType DT = d1->GetDataType();
-        OP_CHECK_IF(DT != ge::DT_FLOAT && DT != ge::DT_FLOAT16,
-                    OP_LOGE(context->GetNodeName(),
-                            "[BlockLstm] x dtype must be float32 or float16, got dtype(%d).", (int)DT),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            DT != ge::DT_FLOAT && DT != ge::DT_FLOAT16,
+            OP_LOGE(context->GetNodeName(), "[BlockLstm] x dtype must be float32 or float16, got dtype(%d).", (int)DT),
+            return ge::GRAPH_FAILED);
         OP_CHECK_IF(d0->GetDataType() != ge::DT_INT64,
                     OP_LOGE(context->GetNodeName(), "[BlockLstm] seq_len_max dtype must be int64, got dtype(%d).",
                             (int)d0->GetDataType()),
@@ -113,18 +110,17 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                         OP_LOGE(context->GetNodeName(), "[BlockLstm] input %u descriptor / shape missing.", i),
                         return ge::GRAPH_FAILED);
             OP_CHECK_IF(d->GetDataType() != DT,
-                        OP_LOGE(context->GetNodeName(),
-                                "[BlockLstm] input %u dtype(%d) differs from x dtype(%d).", i,
+                        OP_LOGE(context->GetNodeName(), "[BlockLstm] input %u dtype(%d) differs from x dtype(%d).", i,
                                 (int)d->GetDataType(), (int)DT),
                         return ge::GRAPH_FAILED);
             /* rank<=1 operands (wci/wcf/wco/b) must be strict ND; the 3D/2D ones take the
              * dense-family exemption (see denseFmt). */
-            const bool fmtOk = (i >= 5) ? (d->GetFormat().GetStorageFormat() == ge::FORMAT_ND)
-                                        : denseFmt(d->GetFormat().GetStorageFormat());
+            const bool fmtOk = (i >= 5) ? (d->GetFormat().GetStorageFormat() == ge::FORMAT_ND) :
+                                          denseFmt(d->GetFormat().GetStorageFormat());
             OP_CHECK_IF(!fmtOk,
                         OP_LOGE(context->GetNodeName(),
-                                "[BlockLstm] input %u format(%d) is not dense-contiguous (ND/NCHW/NHWC).",
-                                i, (int)d->GetFormat().GetStorageFormat()),
+                                "[BlockLstm] input %u format(%d) is not dense-contiguous (ND/NCHW/NHWC).", i,
+                                (int)d->GetFormat().GetStorageFormat()),
                         return ge::GRAPH_FAILED);
             const auto dims = s->GetStorageShape();
             const uint32_t r = dims.GetDimNum();
@@ -134,15 +130,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB,
                             OP_LOGE(context->GetNodeName(),
                                     "[BlockLstm] cs_prev must be [B, H] = [%ld, %ld], got rank(%u) [%ld, %ld].",
-                                    (long)iB, (long)iH, r, (long)dims.GetDim(0),
-                                    r > 1 ? (long)dims.GetDim(1) : -1L),
+                                    (long)iB, (long)iH, r, (long)dims.GetDim(0), r > 1 ? (long)dims.GetDim(1) : -1L),
                             return ge::GRAPH_FAILED);
             } else if (i == 3) {
                 OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH,
                             OP_LOGE(context->GetNodeName(),
                                     "[BlockLstm] h_prev must be [B, H] = [%ld, %ld], got rank(%u) [%ld, %ld].",
-                                    (long)iB, (long)iH, r, (long)dims.GetDim(0),
-                                    r > 1 ? (long)dims.GetDim(1) : -1L),
+                                    (long)iB, (long)iH, r, (long)dims.GetDim(0), r > 1 ? (long)dims.GetDim(1) : -1L),
                             return ge::GRAPH_FAILED);
             } else if (i == 5 || i == 6 || i == 7) {
                 OP_CHECK_IF(r != 1 || dims.GetDim(0) != iH,
@@ -152,8 +146,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                             return ge::GRAPH_FAILED);
             } else if (i == 8) {
                 OP_CHECK_IF(r != 1 || dims.GetDim(0) != fwd::GATES * iH,
-                            OP_LOGE(context->GetNodeName(),
-                                    "[BlockLstm] b must be [4H] = [%ld], got rank(%u) [%ld].",
+                            OP_LOGE(context->GetNodeName(), "[BlockLstm] b must be [4H] = [%ld], got rank(%u) [%ld].",
                                     (long)(fwd::GATES * iH), r, (long)dims.GetDim(0)),
                             return ge::GRAPH_FAILED);
             }
@@ -169,11 +162,11 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             }
             const auto& zd = zs->GetStorageShape();
             for (uint32_t dd = 0; dd < zd.GetDimNum(); ++dd) {
-                OP_CHECK_IF(zd.GetDim(dd) <= 0,
-                            OP_LOGE(context->GetNodeName(),
-                                    "[BlockLstm] input %u dim %u has a zero/negative extent (%ld).",
-                                    zi, dd, (long)zd.GetDim(dd)),
-                            return ge::GRAPH_FAILED);
+                OP_CHECK_IF(
+                    zd.GetDim(dd) <= 0,
+                    OP_LOGE(context->GetNodeName(), "[BlockLstm] input %u dim %u has a zero/negative extent (%ld).", zi,
+                            dd, (long)zd.GetDim(dd)),
+                    return ge::GRAPH_FAILED);
             }
         }
         for (uint32_t o = 0; o < 7; ++o) {
@@ -183,23 +176,23 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                         OP_LOGE(context->GetNodeName(), "[BlockLstm] output %u descriptor / shape missing.", o),
                         return ge::GRAPH_FAILED);
             OP_CHECK_IF(od->GetDataType() != DT,
-                        OP_LOGE(context->GetNodeName(), "[BlockLstm] output %u dtype(%d) differs from x dtype(%d).",
-                                o, (int)od->GetDataType(), (int)DT),
+                        OP_LOGE(context->GetNodeName(), "[BlockLstm] output %u dtype(%d) differs from x dtype(%d).", o,
+                                (int)od->GetDataType(), (int)DT),
                         return ge::GRAPH_FAILED);
             OP_CHECK_IF(!denseFmt(od->GetFormat().GetStorageFormat()),
                         OP_LOGE(context->GetNodeName(),
-                                "[BlockLstm] output %u format(%d) is not dense-contiguous (ND/NCHW/NHWC).",
-                                o, (int)od->GetFormat().GetStorageFormat()),
+                                "[BlockLstm] output %u format(%d) is not dense-contiguous (ND/NCHW/NHWC).", o,
+                                (int)od->GetFormat().GetStorageFormat()),
                         return ge::GRAPH_FAILED);
             const auto& odims = os->GetStorageShape();
-            OP_CHECK_IF(odims.GetDimNum() != 3 || odims.GetDim(0) != iT || odims.GetDim(1) != iB ||
-                            odims.GetDim(2) != iH,
-                        OP_LOGE(context->GetNodeName(),
-                                "[BlockLstm] output %u must be [T, B, H] = [%ld, %ld, %ld], got rank(%ld) [%ld, %ld, %ld].",
-                                o, (long)iT, (long)iB, (long)iH, (long)odims.GetDimNum(),
-                                (long)odims.GetDim(0), odims.GetDimNum() > 1 ? (long)odims.GetDim(1) : -1L,
-                                odims.GetDimNum() > 2 ? (long)odims.GetDim(2) : -1L),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                odims.GetDimNum() != 3 || odims.GetDim(0) != iT || odims.GetDim(1) != iB || odims.GetDim(2) != iH,
+                OP_LOGE(context->GetNodeName(),
+                        "[BlockLstm] output %u must be [T, B, H] = [%ld, %ld, %ld], got rank(%ld) [%ld, %ld, %ld].", o,
+                        (long)iT, (long)iB, (long)iH, (long)odims.GetDimNum(), (long)odims.GetDim(0),
+                        odims.GetDimNum() > 1 ? (long)odims.GetDim(1) : -1L,
+                        odims.GetDimNum() > 2 ? (long)odims.GetDim(2) : -1L),
+                return ge::GRAPH_FAILED);
         }
     }
 
@@ -207,14 +200,20 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     float forgetBias = 0.0f;
     float cellClip = 0.0f;
     bool usePeephole = false;
-    uint32_t gateOrder = 0;  // 0=IFCO (V2), 1=ICFO (V1)
+    uint32_t gateOrder = 0; // 0=IFCO (V2), 1=ICFO (V1)
     if (attrs != nullptr) {
         const float* fb = attrs->GetAttrPointer<float>(0);
-        if (fb != nullptr) { forgetBias = *fb; }
+        if (fb != nullptr) {
+            forgetBias = *fb;
+        }
         const float* cc = attrs->GetAttrPointer<float>(1);
-        if (cc != nullptr) { cellClip = *cc; }
+        if (cc != nullptr) {
+            cellClip = *cc;
+        }
         const bool* up = attrs->GetAttrPointer<bool>(2);
-        if (up != nullptr) { usePeephole = *up; }
+        if (up != nullptr) {
+            usePeephole = *up;
+        }
         const char* go = attrs->GetAttrPointer<char>(3);
         if (go != nullptr) {
             if (strcmp(go, "icfo") == 0 || strcmp(go, "ICFO") == 0) {
@@ -228,13 +227,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
-        /* seq_len_max range check (TF parity: 0 <= seq_len_max <= T).
-         * NOTE: UNREACHABLE on the GEIR path. GetInputTensor() only carries a host address when the
-         * op declares a tiling value dependency, and declaring .ValueDepend(REQUIRED) does not make
-         * the value visible here either, so `p` is null and the refuse below never runs -- an
-         * out-of-range seq_len_max is not rejected at tiling time; the kernel clamps it to T instead
-         * (see the seqLen fallback in op_kernel/arch35/block_lstm.cpp). The check is kept because it
-         * DOES apply when the value is host-visible (seq_len_max fed as a host Const). */
+    /* seq_len_max range check (TF parity: 0 <= seq_len_max <= T).
+     * NOTE: UNREACHABLE on the GEIR path. GetInputTensor() only carries a host address when the
+     * op declares a tiling value dependency, and declaring .ValueDepend(REQUIRED) does not make
+     * the value visible here either, so `p` is null and the refuse below never runs -- an
+     * out-of-range seq_len_max is not rejected at tiling time; the kernel clamps it to T instead
+     * (see the seqLen fallback in op_kernel/arch35/block_lstm.cpp). The check is kept because it
+     * DOES apply when the value is host-visible (seq_len_max fed as a host Const). */
     uint32_t seqLenMax = T;
     const gert::Tensor* slm = context->GetInputTensor(0);
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
@@ -242,8 +241,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         if (p != nullptr) {
             if (*p < 0 || *p > static_cast<int64_t>(T)) {
                 OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] seq_len_max out of range: need 0 <= seq_len_max <= T(%u), got %ld.",
-                        T, (long)*p);
+                        "[BlockLstm] seq_len_max out of range: need 0 <= seq_len_max <= T(%u), got %ld.", T, (long)*p);
                 return ge::GRAPH_FAILED;
             }
             seqLenMax = (uint32_t)*p;
@@ -251,7 +249,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     }
 
     // Detect input dtype for correct buffer sizing
-    uint32_t dtypeSize = 4;  // default float32
+    uint32_t dtypeSize = 4; // default float32
     auto* inputDesc1 = context->GetInputDesc(1);
     if (inputDesc1 != nullptr) {
         auto dt = inputDesc1->GetDataType();
@@ -260,13 +258,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
-        /* TF parity: BlockLSTM accepts ANY I and H, but every on-chip NZ tile and every strided UB
-         * copy in this kernel needs its extent to be a multiple of C0 (32 bytes / dtypeSize) -- see
-         * THE TAIL CONTRACT in block_lstm_impl.h. The host therefore pads the MODEL CONSTANTS once
-         * (padI/padH, at most c0-1 columns) and every on-chip extent below runs in padded units.
-         * The Mmad K tail is free (mp.k is honoured exactly, pad lanes do not contribute), the pad
-         * columns of the weights/bias are zero-filled on the way in, and the seven GM outputs are
-         * sliced back to the real H on the way out. */
+    /* TF parity: BlockLSTM accepts ANY I and H, but every on-chip NZ tile and every strided UB
+     * copy in this kernel needs its extent to be a multiple of C0 (32 bytes / dtypeSize) -- see
+     * THE TAIL CONTRACT in block_lstm_impl.h. The host therefore pads the MODEL CONSTANTS once
+     * (padI/padH, at most c0-1 columns) and every on-chip extent below runs in padded units.
+     * The Mmad K tail is free (mp.k is honoured exactly, pad lanes do not contribute), the pad
+     * columns of the weights/bias are zero-filled on the way in, and the seven GM outputs are
+     * sliced back to the real H on the way out. */
     const uint32_t c0 = ch::C0_BYTES / dtypeSize;
     const uint32_t padI = (I + c0 - 1) / c0 * c0;
     const uint32_t padH = (H + c0 - 1) / c0 * c0;
@@ -281,13 +279,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-        /* NO SetTilingKey, deliberately. The binary-build pipeline compiles every dtype variant
-         * through ONE wrapper py whose embedded __inputs__ are fp16, so a dtype-dependent key would
-         * stamp every .o with the fp16 key while runtime tiling returns the real dtype's key, and
-         * symbol resolution would fail (base_<fp16key> stamped vs base_<realkey> looked up). With no
-         * key set, both the binary build and the runtime default to key 0 and resolve the same
-         * symbol. The dtype is therefore NOT carried in the tiling data at all: the binary pipeline
-         * builds one .o per dtype variant and injects DTYPE_X, which the kernel entry uses directly. */
+    /* NO SetTilingKey, deliberately. The binary-build pipeline compiles every dtype variant
+     * through ONE wrapper py whose embedded __inputs__ are fp16, so a dtype-dependent key would
+     * stamp every .o with the fp16 key while runtime tiling returns the real dtype's key, and
+     * symbol resolution would fail (base_<fp16key> stamped vs base_<realkey> looked up). With no
+     * key set, both the binary build and the runtime default to key 0 and resolve the same
+     * symbol. The dtype is therefore NOT carried in the tiling data at all: the binary pipeline
+     * builds one .o per dtype variant and injects DTYPE_X, which the kernel entry uses directly. */
 
     /* GRID UPPER BOUND = the PROBED AIC count minus one. The hardware cross-core grid barrier
      * (SyncAll -> ffts_cross_core_sync) needs every cluster resident AND one core spare, so a
@@ -299,8 +297,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (ci != nullptr && ci->coreNumAic > 0) {
         aicNum = static_cast<uint32_t>(ci->coreNumAic);
     }
-    const uint32_t hangSafeCores =
-        (aicNum > 1) ? (aicNum - 1) : ((aicNum == 1) ? 1 : blv2::MAX_CLUSTERS);
+    const uint32_t hangSafeCores = (aicNum > 1) ? (aicNum - 1) : ((aicNum == 1) ? 1 : blv2::MAX_CLUSTERS);
     /* RAGGED batch split: every cluster owns the SAME mBlk rows and blockDim = ceil(B/mBlk) exactly
      * covers B. Two invariants fall out:
      *   - NO idle cluster. An empty cluster takes the entry's `blockBase >= B` early return and
@@ -312,7 +309,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * So the batch is PADDED up to paddedB = blockDim*mBlk (pad-to-divisible): phase 0 zero-fills
      * the [B, paddedB) tail of every batch-strided WS plane, GM reads clamp their source row at
      * B-1, and the scatter clamps its GM writes at B. */
-    uint32_t mBlk = (B + hangSafeCores - 1) / hangSafeCores;   // ceil(B / cap)
+    uint32_t mBlk = (B + hangSafeCores - 1) / hangSafeCores; // ceil(B / cap)
     /* INVARIANT: mBlk >= 2 (only B==1 genuinely needs mBlk==1). SPLIT halves a cluster's rows
      * across its two AIVs, so mBlk==1 hands AIV1 an empty stripe -- it only rides the V2C/C2V
      * barriers while AIV0 does all the work, leaving half the vector side idle for one extra
@@ -321,12 +318,12 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         mBlk = 2;
     }
     if (mBlk == 0) {
-        OP_LOGE(context->GetNodeName(), "[BlockLstm] no rows-per-cluster for B(%u), hangSafeCores(%u).",
-                B, hangSafeCores);
+        OP_LOGE(context->GetNodeName(), "[BlockLstm] no rows-per-cluster for B(%u), hangSafeCores(%u).", B,
+                hangSafeCores);
         return ge::GRAPH_FAILED;
     }
-    const uint32_t blockDim = (B + mBlk - 1) / mBlk;                 // ceil(B/mBlk): no idle cluster
-    const uint32_t paddedB = blockDim * mBlk;                        // WS batch axis, >= B
+    const uint32_t blockDim = (B + mBlk - 1) / mBlk; // ceil(B/mBlk): no idle cluster
+    const uint32_t paddedB = blockDim * mBlk;        // WS batch axis, >= B
     /* Tiling preference: the resident pickers first (they keep the simpler loops for every shape
      * they accept), the wave pickers as the fallback (decoupled M/K/N blocks). tiledA/tiledB record
      * which kernel loops run; tChunk/kChunk/rowsPerBlock stay meaningful in both regimes
@@ -340,23 +337,23 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         uint32_t mWave = 0, ktA = 0, ntA = 0;
         if (!blv2::PickProjWave(mBlk, padI, padH, dtypeSize, &mWave, &ktA, &ntA)) {
             OP_LOGE(context->GetNodeName(),
-                    "[BlockLstm] no Phase A wave tiling fits on chip (mBlk=%u, padI=%u, padH=%u, dtypeSize=%u).",
-                    mBlk, padI, padH, dtypeSize);
+                    "[BlockLstm] no Phase A wave tiling fits on chip (mBlk=%u, padI=%u, padH=%u, dtypeSize=%u).", mBlk,
+                    padI, padH, dtypeSize);
             return ge::GRAPH_FAILED;
         }
         uint32_t rowChunk = 0, hSlab = 0, ktB = 0;
         if (!blv2::PickRecurWave(mBlk, padH, dtypeSize, &rowChunk, &hSlab, &ktB)) {
             OP_LOGE(context->GetNodeName(),
-                    "[BlockLstm] no Phase B chunk/slab tiling fits on chip (mBlk=%u, padH=%u, dtypeSize=%u).",
-                    mBlk, padH, dtypeSize);
+                    "[BlockLstm] no Phase B chunk/slab tiling fits on chip (mBlk=%u, padH=%u, dtypeSize=%u).", mBlk,
+                    padH, dtypeSize);
             return ge::GRAPH_FAILED;
         }
         td->tiledA = 1;
         td->mWaveA = mWave;
         td->kTileA = ktA;
         td->nTileA = ntA;
-            /* Phase B stays on the resident loop whenever it fits; the slab path serves large H /
-             * large B. INVARIANT: slab widths stay <= 128 -- larger H rides more, narrower slabs. */
+        /* Phase B stays on the resident loop whenever it fits; the slab path serves large H /
+         * large B. INVARIANT: slab widths stay <= 128 -- larger H rides more, narrower slabs. */
         if (blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize)) {
             td->tiledB = 0;
         } else {
@@ -377,7 +374,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->timeStep = T;
     td->seqLenMax = seqLenMax;
     td->rowsPerBlock = mBlk;
-    td->blockDim = blockDim;   // RAGGED: ceil(B/mBlk), no idle cluster (see the split above)
+    td->blockDim = blockDim; // RAGGED: ceil(B/mBlk), no idle cluster (see the split above)
     td->tChunk = tChunk;
     td->kChunk = kChunk;
     if (!td->tiledA) {
@@ -425,25 +422,35 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * owns a full mBlk rows and the tail cluster's rows [B, paddedB) are real, zero-filled WS
      * slots. The size_t cast is on the FIRST factor: the u32 product wraps on large shapes.
      * padW/padB are not batch-strided and keep their own extents. */
-    td->offPadX = off;   off += static_cast<size_t>(T) * paddedB * padI * dtypeSize;
+    td->offPadX = off;
+    off += static_cast<size_t>(T) * paddedB * padI * dtypeSize;
     /* The padW / padB regions are only RESERVED when the direct flags can't serve the aligned
      * operand: under wDirect the kernel reads the user w straight and never touches padWGM, so
      * reserving the padded copy would waste gigabytes at large H. Conditional allocation keeps the
      * offset fields inside the u32 envelope for aligned big-H shapes. */
     td->offPadW = off;
-    if (!td->wDirect) { off += static_cast<size_t>(padI + padH) * fwd::GATES * padH * dtypeSize; }
+    if (!td->wDirect) {
+        off += static_cast<size_t>(padI + padH) * fwd::GATES * padH * dtypeSize;
+    }
     td->offPadB = off;
-    if (!td->bDirect) { off += static_cast<size_t>(fwd::GATES * padH * dtypeSize); }
-    td->offIgates = off; off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * 4;
-    td->offHAll   = off; off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
-        /* cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is stored/reloaded
-         * once per timestep on the VECTOR side only, and a fp16 round-trip there injects 2x 2^-11
-         * relative error per step that compounds into cs/co/h. The cube never reads cAll, so an
-         * fp32 plane costs only workspace, not a mixed-dtype mmad. The scatter casts once at the
-         * output boundary. */
-    td->offCAll   = off; off += static_cast<size_t>(T + 1) * paddedB * padH * 4;
-    td->offStore  = off; off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * dtypeSize;
-    td->offCo     = off; off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    if (!td->bDirect) {
+        off += static_cast<size_t>(fwd::GATES * padH * dtypeSize);
+    }
+    td->offIgates = off;
+    off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * 4;
+    td->offHAll = off;
+    off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    /* cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is stored/reloaded
+     * once per timestep on the VECTOR side only, and a fp16 round-trip there injects 2x 2^-11
+     * relative error per step that compounds into cs/co/h. The cube never reads cAll, so an
+     * fp32 plane costs only workspace, not a mixed-dtype mmad. The scatter casts once at the
+     * output boundary. */
+    td->offCAll = off;
+    off += static_cast<size_t>(T + 1) * paddedB * padH * 4;
+    td->offStore = off;
+    off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * dtypeSize;
+    td->offCo = off;
+    off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
 
     /* The off fields are u64, so the only real bound left is the device HBM, which
      * the runtime reports as an allocation failure, not a silent wrap. */
@@ -507,7 +514,7 @@ static ge::graphStatus TilingParse(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-}   // namespace optiling
+} // namespace optiling
 
 IMPL_OP_OPTILING(BlockLstm)
     .Tiling(optiling::TilingFunc)

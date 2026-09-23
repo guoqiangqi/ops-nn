@@ -1,11 +1,10 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may refer to the License for details.
- * You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -29,10 +28,11 @@
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
-extern "C" __global__ __aicore__ void block_lstm(
-    GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
-    GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR out_i, GM_ADDR out_cs, GM_ADDR out_f,
-    GM_ADDR out_o, GM_ADDR out_ci, GM_ADDR out_co, GM_ADDR out_h, GM_ADDR workspace, GM_ADDR tiling);
+extern "C" __global__ __aicore__ void block_lstm(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev,
+                                                 GM_ADDR w, GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR b,
+                                                 GM_ADDR out_i, GM_ADDR out_cs, GM_ADDR out_f, GM_ADDR out_o,
+                                                 GM_ADDR out_ci, GM_ADDR out_co, GM_ADDR out_h, GM_ADDR workspace,
+                                                 GM_ADDR tiling);
 #endif
 
 #include "arch35/block_lstm_tiling.h"
@@ -68,8 +68,8 @@ inline uint32_t PickRowsPerBlockReplica(uint32_t b)
     return b;
 }
 
-inline bool PickProjTilingReplica(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_t steps,
-                                  uint32_t* tChunk, uint32_t* kChunk, uint32_t dtypeSize)
+inline bool PickProjTilingReplica(uint32_t mBlk, uint32_t inSize, uint32_t hid, uint32_t steps, uint32_t* tChunk,
+                                  uint32_t* kChunk, uint32_t dtypeSize)
 {
     const uint32_t c0 = K_C0_BYTES / dtypeSize;
     *tChunk = 0;
@@ -105,8 +105,8 @@ inline bool PickProjTilingReplica(uint32_t mBlk, uint32_t inSize, uint32_t hid, 
         const uint32_t l1Bytes = CeilAlignU(a1Elems * dtypeSize, K_C0_BYTES) + bBytes;
         const uint32_t ubBytes = CeilAlignU(tc * rows * hid * dtypeSize, K_C0_BYTES) +
                                  CeilAlignU(K_GATES * hid * dtypeSize, K_C0_BYTES);
-        if (a2Elems * dtypeSize <= K_CAP_L0A && cElems * dtypeSize <= K_CAP_L0C &&
-            l1Bytes <= K_CAP_L1 && ubBytes <= K_CAP_UB) {
+        if (a2Elems * dtypeSize <= K_CAP_L0A && cElems * dtypeSize <= K_CAP_L0C && l1Bytes <= K_CAP_L1 &&
+            ubBytes <= K_CAP_UB) {
             *tChunk = tc;
             *kChunk = kb;
             return true;
@@ -118,8 +118,8 @@ inline bool PickProjTilingReplica(uint32_t mBlk, uint32_t inSize, uint32_t hid, 
     return false;
 }
 
-bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool isIcfo,
-                float forgetBias, float cellClip, BlockLstmTilingData* td)
+bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool isIcfo, float forgetBias,
+                float cellClip, BlockLstmTilingData* td)
 {
     const uint32_t dtypeSize = isFp16 ? 2 : 4;
     const uint32_t c0 = K_C0_BYTES / dtypeSize;
@@ -149,21 +149,24 @@ bool FillTiling(int T, int B, int I, int H, bool isFp16, bool usePeephole, bool 
     td->usePeephole = usePeephole ? 1 : 0;
     td->gateOrder = isIcfo ? 1 : 0;
     uint32_t off = 0;
-    td->offPadX = off;   off += static_cast<size_t>(T * B * padI * dtypeSize);
+    td->offPadX = off;
+    off += static_cast<size_t>(T * B * padI * dtypeSize);
     td->offPadW = off;   off += static_cast<size_t>(padI + padH)) * K_GATES * padH * dtypeSize;
-    td->offPadB = off;   off += static_cast<size_t>(K_GATES * padH * dtypeSize);
-    td->offIgates = off; off += static_cast<size_t>(T * B * K_GATES * padH * 4);
+    td->offPadB = off;
+    off += static_cast<size_t>(K_GATES * padH * dtypeSize);
+    td->offIgates = off;
+    off += static_cast<size_t>(T * B * K_GATES * padH * 4);
     td->offHAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
     td->offCAll = off;   off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
-    td->offStore = off;  off += static_cast<size_t>(T * B * K_GATES * padH * dtypeSize);
+    td->offStore = off;
+    off += static_cast<size_t>(T * B * K_GATES * padH * dtypeSize);
     td->offCo = off;     off += static_cast<size_t>(T + 1)) * B * padH * dtypeSize;
     return true;
 }
 
-void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* csPrev,
-                     const float* hPrev, const float* w, const float* wci, const float* wcf,
-                     const float* wco, const float* b, float forgetBias, float cellClip,
-                     bool usePeephole, bool isIcfo, vector<vector<float>>& g)
+void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* csPrev, const float* hPrev,
+                     const float* w, const float* wci, const float* wcf, const float* wco, const float* b,
+                     float forgetBias, float cellClip, bool usePeephole, bool isIcfo, vector<vector<float>>& g)
 {
     const size_t plane = static_cast<size_t>(B * H);
     vector<float> h(hPrev, hPrev + plane), c(csPrev, csPrev + plane);
@@ -221,8 +224,13 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
                 const float cov = std::tanh(cn);
                 const float hv2 = ov * cov;
                 const size_t off = (static_cast<size_t>(t * B + bb)) * H + hh;
-                g[0][off] = iv; g[1][off] = cn; g[2][off] = fv; g[3][off] = ov;
-                g[4][off] = cv; g[5][off] = cov; g[6][off] = hv2;
+                g[0][off] = iv;
+                g[1][off] = cn;
+                g[2][off] = fv;
+                g[3][off] = ov;
+                g[4][off] = cv;
+                g[5][off] = cov;
+                g[6][off] = hv2;
                 c[static_cast<size_t>(bb * H + hh)] = cn;
                 hNewRow[hh] = hv2;
             }
@@ -233,7 +241,7 @@ void BlockLstmGolden(int T, int B, int I, int H, const float* x, const float* cs
     }
 }
 
-}  // namespace
+} // namespace
 
 class BlockLstmKernelTest : public testing::Test {
 protected:
@@ -241,8 +249,8 @@ protected:
     static void TearDownTestCase() {}
 };
 
-static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forgetBias,
-                             float cellClip, bool usePeephole, bool isIcfo)
+static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forgetBias, float cellClip,
+                             bool usePeephole, bool isIcfo)
 {
 #ifdef __CCE_KT_TEST__
     /* ICPU simulator gap (measured 2026-08-30, two blockers in sequence):
@@ -274,8 +282,13 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
     const size_t planeTBH = static_cast<size_t>(T * B * H);
     vector<float> inF(nIn);
     unsigned int seed = 42u;
-    auto rnd = [&seed]() { seed = seed * 1664525u + 1013904223u; return (seed >> 8) / 16777216.0f - 0.5f; };
-    for (auto& v : inF) { v = rnd(); }
+    auto rnd = [&seed]() {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) / 16777216.0f - 0.5f;
+    };
+    for (auto& v : inF) {
+        v = rnd();
+    }
 
     const float* xF = inF.data();
     const float* csF = xF + static_cast<size_t>(T * B * I);
@@ -286,8 +299,7 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
     const float* wcoF = wcfF + H;
     const float* bF = wcoF + H;
     vector<vector<float>> gold;
-    BlockLstmGolden(T, B, I, H, xF, csF, hF, wF, wciF, wcfF, wcoF, bF, forgetBias, cellClip,
-                    usePeephole, isIcfo, gold);
+    BlockLstmGolden(T, B, I, H, xF, csF, hF, wF, wciF, wcfF, wcoF, bF, forgetBias, cellClip, usePeephole, isIcfo, gold);
 
     auto alloc = [dtypeSize](size_t n) { return (uint8_t*)AscendC::GmAlloc(n * dtypeSize); };
     uint8_t* slmGM = (uint8_t*)AscendC::GmAlloc(sizeof(int64_t));
@@ -300,7 +312,8 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
     uint8_t* wcoGM = alloc(H);
     uint8_t* bGM = alloc(4 * H);
     vector<uint8_t*> outs(7);
-    for (auto& o : outs) { o = alloc(planeTBH); }
+    for (auto& o : outs) {
+        o = alloc(planeTBH); }
     uint8_t* wsGM = (uint8_t*)AscendC::GmAlloc(wsTotal);
     uint8_t* tilingGM = (uint8_t*)AscendC::GmAlloc(sizeof(td));
     ASSERT_NE(wsGM, nullptr);
@@ -309,7 +322,9 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
     auto putF = [&](uint8_t* dst, const float* src, size_t n) {
         if (isFp16) {
             auto* d = reinterpret_cast<half*>(dst);
-            for (size_t i = 0; i < n; ++i) { d[i] = static_cast<half>(src[i]); }
+            for (size_t i = 0; i < n; ++i) {
+                d[i] = static_cast<half>(src[i]);
+            }
         } else {
             memcpy(dst, src, n * 4);
         }
@@ -330,16 +345,16 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
                             GM_ADDR w, GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR b,
                             GM_ADDR o0, GM_ADDR o1, GM_ADDR o2, GM_ADDR o3, GM_ADDR o4,
                             GM_ADDR o5, GM_ADDR o6, GM_ADDR workspace, GM_ADDR tiling_) {
-        ::block_lstm(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b,
-                     o0, o1, o2, o3, o4, o5, o6, workspace, tiling_);
+        ::block_lstm(seq_len_max, x, cs_prev, h_prev, w, wci, wcf, wco, b, o0, o1, o2, o3, o4, o5, o6, workspace,
+                     tiling_);
     };
     ICPU_RUN_KF(kernelWrapper, td.blockDim, slmGM, xGM, csGM, hGM, wGM, wciGM, wcfGM, wcoGM,
                 bGM, outs[0], outs[1], outs[2], outs[3], outs[4], outs[5], outs[6], wsGM,
                 tilingGM);
 
     auto getF = [&](const uint8_t* src, size_t idx) -> float {
-        return isFp16 ? static_cast<float>(reinterpret_cast<const half*>(src)[idx])
-                      : reinterpret_cast<const float*>(src)[idx];
+        return isFp16 ? static_cast<float>(reinterpret_cast<const half*>(src)[idx]) :
+                        reinterpret_cast<const float*>(src)[idx];
     };
     const double tol = isFp16 ? 5e-3 : 1e-4;
     for (int k = 0; k < 7; ++k) {
@@ -349,27 +364,48 @@ static void RunBlockLstmCase(int T, int B, int I, int H, bool isFp16, float forg
             const double exp = gold[k][i];
             maxAbs = std::max(maxAbs, std::fabs(got - exp));
         }
-        EXPECT_LT(maxAbs, tol) << "output[" << k << "] T=" << T << " B=" << B << " I=" << I
-                               << " H=" << H << " dtype=" << (isFp16 ? "fp16" : "fp32")
-                               << " gate=" << (isIcfo ? "icfo" : "ifco");
+        EXPECT_LT(maxAbs, tol) << "output[" << k << "] T=" << T << " B=" << B << " I=" << I << " H=" << H
+                               << " dtype=" << (isFp16 ? "fp16" : "fp32") << " gate=" << (isIcfo ? "icfo" : "ifco");
     }
 
     AscendC::GmFree(slmGM); AscendC::GmFree(xGM); AscendC::GmFree(csGM); AscendC::GmFree(hGM);
     AscendC::GmFree(wGM); AscendC::GmFree(wciGM); AscendC::GmFree(wcfGM); AscendC::GmFree(wcoGM);
     AscendC::GmFree(bGM);
-    for (auto o : outs) { AscendC::GmFree(o); }
+    for (auto o : outs) {
+        AscendC::GmFree(o); }
     AscendC::GmFree(wsGM); AscendC::GmFree(tilingGM);
 #endif
 }
 
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_basic) { RunBlockLstmCase(4, 4, 16, 32, false, 0.f, 0.f, false, false); }
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp16_basic) { RunBlockLstmCase(4, 4, 16, 32, true, 0.f, 0.f, false, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v1_fp32_icfo_fb_clip) { RunBlockLstmCase(4, 4, 16, 32, false, 1.f, 3.f, false, true); }
+TEST_F(BlockLstmKernelTest, block_lstm_v1_fp32_icfo_fb_clip)
+{
+    RunBlockLstmCase(4, 4, 16, 32, false, 1.f, 3.f, false, true);
+}
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep) { RunBlockLstmCase(2, 2, 16, 32, false, 0.f, 0.f, true, false); }
 TEST_F(BlockLstmKernelTest, block_lstm_v2_fp16_peep) { RunBlockLstmCase(2, 2, 16, 32, true, 0.f, 0.f, true, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_odd_i_h) { RunBlockLstmCase(4, 4, 17, 33, false, 0.f, 0.f, false, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_batch1) { RunBlockLstmCase(8, 1, 16, 32, false, 0.f, 0.f, false, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep_odd_h41) { RunBlockLstmCase(8, 8, 16, 41, false, 0.f, 0.f, true, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v2_fp16_peep_odd_h41) { RunBlockLstmCase(8, 8, 16, 41, true, 0.f, 0.f, true, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep_odd_i33h33) { RunBlockLstmCase(8, 8, 33, 33, false, 0.f, 0.f, true, false); }
-TEST_F(BlockLstmKernelTest, block_lstm_v1_fp16_peep_odd_h63) { RunBlockLstmCase(8, 8, 16, 63, true, 1.f, 3.f, true, true); }
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_odd_i_h)
+{
+    RunBlockLstmCase(4, 4, 17, 33, false, 0.f, 0.f, false, false);
+}
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_batch1)
+{
+    RunBlockLstmCase(8, 1, 16, 32, false, 0.f, 0.f, false, false);
+}
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep_odd_h41)
+{
+    RunBlockLstmCase(8, 8, 16, 41, false, 0.f, 0.f, true, false);
+}
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp16_peep_odd_h41)
+{
+    RunBlockLstmCase(8, 8, 16, 41, true, 0.f, 0.f, true, false);
+}
+TEST_F(BlockLstmKernelTest, block_lstm_v2_fp32_peep_odd_i33h33)
+{
+    RunBlockLstmCase(8, 8, 33, 33, false, 0.f, 0.f, true, false);
+}
+TEST_F(BlockLstmKernelTest, block_lstm_v1_fp16_peep_odd_h63)
+{
+    RunBlockLstmCase(8, 8, 16, 63, true, 1.f, 3.f, true, true);
+}

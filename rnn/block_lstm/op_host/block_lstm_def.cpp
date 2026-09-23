@@ -50,14 +50,14 @@ public:
                 .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         };
 
-        in("x");            // [T, B, I]
-        in("cs_prev");      // [B, H]
-        in("h_prev");       // [B, H]
-        in("w");            // [I+H, 4H]  TF's fused layout
-        in("wci");          // [H]  REQUIRED even when use_peephole=false (TF always passes them)
-        in("wcf");          // [H]
-        in("wco");          // [H]
-        in("b");            // [4H]
+        in("x");       // [T, B, I]
+        in("cs_prev"); // [B, H]
+        in("h_prev");  // [B, H]
+        in("w");       // [I+H, 4H]  TF's fused layout
+        in("wci");     // [H]  REQUIRED even when use_peephole=false (TF always passes them)
+        in("wcf");     // [H]
+        in("wco");     // [H]
+        in("b");       // [4H]
 
         out("i");
         out("cs");
@@ -73,13 +73,11 @@ public:
         this->Attr("gate_order").AttrType(OPTIONAL).String("ifco");
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true);
+        aicoreConfig.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 
 OP_ADD(BlockLstm);
 
-}   // namespace ops
+} // namespace ops
