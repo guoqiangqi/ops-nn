@@ -29,14 +29,11 @@ class DuaQuantizeAddLayerNormEmptyKernel {
 public:
     using D_T = DType;
 
-    __aicore__ inline DuaQuantizeAddLayerNormEmptyKernel()
-    {
-    }
+    __aicore__ inline DuaQuantizeAddLayerNormEmptyKernel() {}
 
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias,
-                                GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1,
-                                GM_ADDR zero_points2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
-                                const DuaQuantizeAddLayerNormEmptyTilingData* td)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR scales1,
+                                GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2, GM_ADDR y1, GM_ADDR y2,
+                                GM_ADDR x, const DuaQuantizeAddLayerNormEmptyTilingData* td)
     {
         // 零 IO：GM 形参无访问对象
         (void)x1;
@@ -51,14 +48,14 @@ public:
         (void)y1;
         (void)y2;
         (void)x;
-        usedCoreNum_ = td->usedCoreNum;   // 唯一消费字段（EMPTY_A：host 下发恒 0）
+        usedCoreNum_ = td->usedCoreNum; // 唯一消费字段（EMPTY_A：host 下发恒 0）
     }
 
     __aicore__ inline void Process()
     {
         const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
         if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) {
-            return;   // usedCoreNum=0 → 所有核立即退出（EMPTY_A 规范动作序列）
+            return; // usedCoreNum=0 → 所有核立即退出（EMPTY_A 规范动作序列）
         }
         // 不可达：EMPTY_R 通用机制对本算子不实例化——输出保留 R 轴，W==0 无输出条目
     }
