@@ -25,14 +25,26 @@ struct BlockLstmCompileInfo {
     int64_t coreNumAic = 0; // probed in TilingParse; caps the ragged batch split
 };
 
+/* Interface layout (schema validation below walks these by index):
+ * 0 seq_len_max | 1 x | 2 cs_prev | 3 h_prev | 4 w | 5 wci | 6 wcf | 7 wco | 8 b */
+constexpr uint32_t IDX_SEQ_LEN_MAX = 0;
+constexpr uint32_t IDX_X = 1;
+constexpr uint32_t IDX_CS_PREV = 2;
+constexpr uint32_t IDX_H_PREV = 3;
+constexpr uint32_t IDX_W = 4;
+constexpr uint32_t IDX_FIRST_PEEPHOLE = 5; // wci/wcf/wco
+constexpr uint32_t IDX_B = 8;
+constexpr uint32_t NUM_INPUTS = 9;
+constexpr uint32_t NUM_OUTPUTS = 7; // i, cs, f, o, ci, co, h -- all [T, B, H]
+
 /* Every refusal logs through OP_LOGE (which stamps file/line/function and routes to plog)
  * before returning GRAPH_FAILED, so a rejected shape is diagnosable from the log alone. */
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
     auto* td = context->GetTilingData<BlockLstmTilingData>();
-    const gert::StorageShape* xs = context->GetInputShape(1);
-    const gert::StorageShape* cs = context->GetInputShape(2);
-    const gert::StorageShape* ws = context->GetInputShape(4);
+    const gert::StorageShape* xs = context->GetInputShape(IDX_X);
+    const gert::StorageShape* cs = context->GetInputShape(IDX_CS_PREV);
+    const gert::StorageShape* ws = context->GetInputShape(IDX_W);
     OP_CHECK_IF(td == nullptr, OP_LOGE(context->GetNodeName(), "[BlockLstm] tiling data buffer is null."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(xs == nullptr || cs == nullptr || ws == nullptr,
@@ -119,7 +131,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         /* input 0 (seq_len_max) gets NO format check: GE's format-assign stage normalizes a
          * caller-declared NCHW on it to the prototype's ND before tiling runs, and a
          * 1-element scalar is layout-identical either way. */
-        for (uint32_t i = 1; i < 9; ++i) {
+        for (uint32_t i = IDX_X; i < NUM_INPUTS; ++i) {
             const auto* d = context->GetInputDesc(i);
             const auto* s = context->GetInputShape(i);
             OP_CHECK_IF(d == nullptr || s == nullptr,
@@ -142,25 +154,25 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
             const uint32_t r = dims.GetDimNum();
             /* cs_prev [B, H]: dim0 must match B -- B' < B reads GM OOB in the kernel,
              * B' > B would be silently accepted. */
-            if (i == 2) {
+            if (i == IDX_CS_PREV) {
                 OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB,
                             OP_LOGE(context->GetNodeName(),
                                     "[BlockLstm] cs_prev must be [B, H] = [%ld, %ld], got rank(%u) [%ld, %ld].",
                                     (long)iB, (long)iH, r, (long)dims.GetDim(0), r > 1 ? (long)dims.GetDim(1) : -1L),
                             return ge::GRAPH_FAILED);
-            } else if (i == 3) {
+            } else if (i == IDX_H_PREV) {
                 OP_CHECK_IF(r != 2 || dims.GetDim(0) != iB || dims.GetDim(1) != iH,
                             OP_LOGE(context->GetNodeName(),
                                     "[BlockLstm] h_prev must be [B, H] = [%ld, %ld], got rank(%u) [%ld, %ld].",
                                     (long)iB, (long)iH, r, (long)dims.GetDim(0), r > 1 ? (long)dims.GetDim(1) : -1L),
                             return ge::GRAPH_FAILED);
-            } else if (i == 5 || i == 6 || i == 7) {
+            } else if (i >= IDX_FIRST_PEEPHOLE && i < IDX_B) {
                 OP_CHECK_IF(r != 1 || dims.GetDim(0) != iH,
                             OP_LOGE(context->GetNodeName(),
                                     "[BlockLstm] peephole weight (input %u) must be [H] = [%ld], got rank(%u) [%ld].",
                                     i, (long)iH, r, (long)dims.GetDim(0)),
                             return ge::GRAPH_FAILED);
-            } else if (i == 8) {
+            } else if (i == IDX_B) {
                 OP_CHECK_IF(r != 1 || dims.GetDim(0) != fwd::GATES * iH,
                             OP_LOGE(context->GetNodeName(), "[BlockLstm] b must be [4H] = [%ld], got rank(%u) [%ld].",
                                     (long)(fwd::GATES * iH), r, (long)dims.GetDim(0)),
@@ -171,7 +183,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
          * the dim check above already covers them (TF-parity: the op returns empty tensors).
          * This loop is the internal guard for the case that does launch, e.g. I=0 where the
          * [T,B,H] outputs stay non-empty. */
-        for (uint32_t zi = 0; zi < 9; ++zi) {
+        for (uint32_t zi = 0; zi < NUM_INPUTS; ++zi) {
             const auto* zs = context->GetInputShape(zi);
             if (zs == nullptr) {
                 continue;
@@ -181,7 +193,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 /* input 1 is x [T, B, I]: its dim 2 is I, and I == 0 is a SUPPORTED extent
                  * (the outputs stay non-empty; only the x-side projection vanishes). Every
                  * other zero/negative extent is refused. */
-                const bool isXI = (zi == 1 && dd == 2);
+                const bool isXI = (zi == IDX_X && dd == 2); // x's dim 2 IS I
                 OP_CHECK_IF(
                     zd.GetDim(dd) < 0 || (zd.GetDim(dd) == 0 && !isXI),
                     OP_LOGE(context->GetNodeName(), "[BlockLstm] input %u dim %u has a zero/negative extent (%ld)%s.",
@@ -189,7 +201,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
             }
         }
-        for (uint32_t o = 0; o < 7; ++o) {
+        for (uint32_t o = 0; o < NUM_OUTPUTS; ++o) {
             const auto* od = context->GetOutputDesc(o);
             const auto* os = context->GetOutputShape(o);
             OP_CHECK_IF(od == nullptr || os == nullptr,
@@ -479,6 +491,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(td->blockDim);
     (void)context->SetScheduleMode(1U);
+    /* Framework's own API workspace (libapi scratch). The probe overrides it when a
+     * platform is attached; 16 MB is the offline/atc fallback seen in the field. */
     size_t sysWs = 16UL * 1024 * 1024;
     if (context->GetPlatformInfo() != nullptr) {
         auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
