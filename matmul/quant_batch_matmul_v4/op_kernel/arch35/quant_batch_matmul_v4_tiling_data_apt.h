@@ -169,6 +169,15 @@ struct QuantBatchMatmulV4TilingDataParams {
     uint64_t kBL1Size = 0;
     uint64_t hasX1Scale = 0;
     uint64_t hasX2Scale = 0;
+    // SWAT scheduler tail params (BlockSchedulerMatmulSwatWithTailSplit): degenerate values
+    // keep natural-remainder tails (no tail merge/split) - identical tile geometry to the
+    // former fixed-core schedule.
+    uint64_t mTailTile = 1;
+    uint64_t nTailTile = 1;
+    uint64_t mBaseTailSplitCnt = 1;
+    uint64_t nBaseTailSplitCnt = 1;
+    uint64_t mTailMain = 0;
+    uint64_t nTailMain = 0;
     TCubeTiling matmulTiling;
 };
 #pragma pack(pop)
