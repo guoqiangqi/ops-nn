@@ -144,15 +144,36 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     const op::Shape& selfShape = self->GetViewShape();
     op::Shape broadcastShape;
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, target, broadcastShape, return false);
-    CHECK_RET(selfShape == broadcastShape, false);
+    if (selfShape != broadcastShape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Expected shape of target must broadcast to self shape %s, but current target shape is %s "
+                "and broadcast shape is %s.",
+                op::ToString(selfShape).GetString(), op::ToString(target->GetViewShape()).GetString(),
+                op::ToString(broadcastShape).GetString());
+        return false;
+    }
 
     if (weightOptional) {
         OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, weightOptional, broadcastShape, return false);
-        CHECK_RET(selfShape == broadcastShape, false);
+        if (selfShape != broadcastShape) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "Expected shape of weightOptional must broadcast to self shape %s, but current weightOptional "
+                    "shape is %s and broadcast shape is %s.",
+                    op::ToString(selfShape).GetString(), op::ToString(weightOptional->GetViewShape()).GetString(),
+                    op::ToString(broadcastShape).GetString());
+            return false;
+        }
     }
 
     OP_CHECK_BROADCAST_AND_INFER_SHAPE(self, gradOutput, broadcastShape, return false);
-    CHECK_RET(selfShape == broadcastShape, false);
+    if (selfShape != broadcastShape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Expected shape of gradOutput must broadcast to self shape %s, but current gradOutput shape is %s "
+                "and broadcast shape is %s.",
+                op::ToString(selfShape).GetString(), op::ToString(gradOutput->GetViewShape()).GetString(),
+                op::ToString(broadcastShape).GetString());
+        return false;
+    }
     return true;
 }
 
