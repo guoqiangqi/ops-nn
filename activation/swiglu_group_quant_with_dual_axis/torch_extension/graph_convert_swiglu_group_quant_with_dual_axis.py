@@ -76,7 +76,7 @@ if _TORCHAIR_AVAILABLE:
                 "alpha": attr.Float(alpha),
                 "bias": attr.Float(bias),
             },
-            outputs=["y1", "mx_scale1", "y2", "mx_scale2", "y_origin"],
+            outputs=["y1", "mxscale1", "y2", "mxscale2", "y_origin"],
             ir=IrDef("SwigluGroupQuantWithDualAxis")
             .input("x", "DT_FLOAT16, DT_BF16")
             .optional_input("weight", "DT_FLOAT16, DT_BF16, DT_FLOAT")
@@ -88,18 +88,18 @@ if _TORCHAIR_AVAILABLE:
             .attr("alpha", attr.Float(1.0))
             .attr("bias", attr.Float(0.0))
             .output("y1", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
-            .output("mx_scale1", "DT_FLOAT8_E8M0")
+            .output("mxscale1", "DT_FLOAT8_E8M0")
             .output("y2", "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2")
-            .output("mx_scale2", "DT_FLOAT8_E8M0")
+            .output("mxscale2", "DT_FLOAT8_E8M0")
             .output("y_origin", "DT_FLOAT16, DT_BF16"),
         )
-        y1, mx_scale1, y2, mx_scale2, y_origin = outputs
+        y1, mxscale1, y2, mxscale2, y_origin = outputs
         y1.desc.dtype = _ge_dtype_to_ge_proto_dtype(output_dtype)
-        mx_scale1.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT8_E8M0)
+        mxscale1.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT8_E8M0)
         y2.desc.dtype = _ge_dtype_to_ge_proto_dtype(output_dtype)
-        mx_scale2.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT8_E8M0)
+        mxscale2.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT8_E8M0)
         y_origin.desc.dtype = x.desc.dtype
-        return y1, mx_scale1, y2, mx_scale2, y_origin
+        return y1, mxscale1, y2, mxscale2, y_origin
 else:
 
     def convert_swiglu_group_quant_with_dual_axis(*args, **kwargs):
