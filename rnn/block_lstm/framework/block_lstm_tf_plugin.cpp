@@ -46,26 +46,41 @@
 #include "stub_ops.h"                                   /* ge::op::Data */
 #include "rnn/dynamic_rnn/op_graph/dynamic_rnn_proto.h" /* ge::op::DynamicRNN */
 
-namespace ge {
-/* libgraph_base facade, resolved at runtime via the libregister dependency chain */
-class GEContext {
-public:
-    graphStatus GetOption(const std::string& key, std::string& value);
-};
-GEContext& GetContext();
-} // namespace ge
+/* Local declaration of the runtime soc query, exactly as
+ * common/src/framework/max_pool_onnx_plugin.cpp does it: the framework plugin
+ * translation unit does not see the runtime headers. */
+extern "C" {
+typedef int32_t rtError_t;
+static const int32_t RT_ERROR_NONE = 0;
+rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
+}
 
 namespace domi {
 
 /* ---------------------------------------------------------------------------
- * Target SoC (parse time): the ge.socVersion GE option carries the atc
- * --soc_version target and is populated before the framework parse.
+ * Target SoC (parse time): query the runtime for the actual device, the same API
+ * common/src/framework/max_pool_onnx_plugin.cpp uses for its platform check.
+ *
+ * The ge.socVersion GE option is NOT usable here: it carries the atc
+ * --soc_version target, and the TF eager / e2e path through npu_device never runs
+ * atc, so the option is simply not populated. Relying on it misclassified every
+ * online V1 BlockLSTM as non-950 and sent it down the legacy DynamicRNN path,
+ * which then died with "op type DynamicRNN is not found" because the custom
+ * vendor package ships no DynamicRNN kernel.
  * ------------------------------------------------------------------------- */
 static bool IsAscend950Target(std::string& soc)
 {
     soc.clear();
-    return ge::GetContext().GetOption(std::string("ge.socVersion"), soc) == ge::GRAPH_SUCCESS &&
-           soc.rfind("Ascend950", 0) == 0;
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != RT_ERROR_NONE) {
+        /* No device context to ask. Fall back to the legacy path: the BlockLstm kernel
+         * is only built for ascend950, so assuming 950 could select a kernel that does
+         * not exist on the real target. */
+        OP_LOGW("BlockLstm", "rtGetSocVersion failed; keeping the legacy DynamicRNN path.");
+        return false;
+    }
+    soc = socVersion;
+    return soc.rfind("Ascend950", 0) == 0;
 }
 
 /* TF tensors are dense row-major and carry no format concept; the TF parser may
