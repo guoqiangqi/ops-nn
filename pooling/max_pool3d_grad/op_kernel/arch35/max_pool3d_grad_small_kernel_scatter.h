@@ -749,8 +749,6 @@ __aicore__ inline void DoMulNCNdhwcFastDiv(
     AscendC::Reg::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, pregT1,
                                pregT2);
-    // gather 结果落定后再进解码链(首调用紧随 helpBuf 模式生成, 硅上曾残留索引 pattern)
-    Reg::LocalMemBar<Reg::MemType::VEC_ALL, Reg::MemType::VEC_ALL>();
 
     // NDHWC: cIncReg = Arange(0), 需取模 cOutputActual 得到实际 C 索引
     Reg::RegTensor<int32_t> cIdxReg;
