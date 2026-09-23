@@ -89,11 +89,13 @@ ge::graphStatus MaxPoolGradTiling::GetWorkspaceSize()
     size_t argmaxSize = argmaxCount * indicesSize;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    // Ascend950/arch35 SIMT kernel 以**裸 workspace**（偏移 0）绑定 argmax 业务区
-    // （max_pool_grad.cpp:42/46 传入 workspace 原值，max_pool_grad_simt.h:116
+    // Ascend950/arch35 SIMT 模板（TilingKey 274 等）必须保留 16MB 系统预留 + argmax 业务区。
+    // 该路径虽以裸 workspace（偏移 0）绑定 argmax（max_pool_grad_simt.h:116
     // argmax_.SetGlobalBuffer((__gm__ INDICES_T*)(workspace))），未经 GetUserWorkspace()，
-    // 不依赖工具链的 RESERVED_WORKSPACE(16MB) 偏移，故只需业务区 argmaxSize，不预留系统 workspace。
-    currentWorkspace[0] = argmaxSize;
+    // 但同源 A/B 实测确认：删除 WS_SYS_SIZE 后业务区仅剩 128~768B，5/5 用例 VEC_ERROR；
+    // 保留 WS_SYS_SIZE 的基线用例全部正常。运行时对该系统区的内部用途尚未完全查明，
+    // 在查明前不得削减，业务区大小/对齐/偏移与基线保持一致。
+    currentWorkspace[0] = argmaxSize + WS_SYS_SIZE;
 
     return ge::GRAPH_SUCCESS;
 }

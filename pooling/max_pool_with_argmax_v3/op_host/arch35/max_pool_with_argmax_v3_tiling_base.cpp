@@ -254,7 +254,9 @@ uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const { return 0; }
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
 {
     // Ascend950/arch35 的 Gather/BigKernel/Nhwc/SIMT 模板 kernel 不绑定、不读写 workspace（业务区为 0），
-    // 不预留系统 workspace。注：BigKernelMulCore(TilingKey 400001~400006) 覆写了本函数并保留 16MB + 768B 业务区。
+    // 不预留系统 workspace。
+    // 注：BigKernelMulCore(TilingKey 400001~400006) 覆写了本函数，
+    // 其 workspace 为 16MB 系统预留 + VALUE_WORKSPACE_SIZE + INDEX_WORKSPACE_SIZE(=768B) 业务区，不走此分支。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = 0;
