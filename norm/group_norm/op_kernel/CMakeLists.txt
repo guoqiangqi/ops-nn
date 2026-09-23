@@ -8,6 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+# A2 SoC -> 顶层group_norm.cpp(TQue内核, auto_sync取框架默认true); ascend950 -> group_norm_apt.cpp(regbase内核)
+add_kernel_sources(
+    KERNEL_SRC group_norm.cpp
+    COMPUTE_UNITS ascend910b ascend910_93
+)
+
 add_kernel_sources(
     KERNEL_SRC group_norm_apt.cpp
     COMPUTE_UNITS ascend950

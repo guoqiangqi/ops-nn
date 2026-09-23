@@ -10,8 +10,9 @@
 
 message(STATUS "=== Debug: start ops.norm.group_norm.op_host.CMakeLists.txt ")
 
-set(SUPPORT_COMPUTE_UNIT "ascend950")
-set(SUPPORT_TILING_DIR "arch35")
+# A2(arch22)原生tiling与arch35(ascend950) regbase tiling按SoC路由分开编译, 避免双IMPL_OP_OPTILING冲突。
+set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950")
+set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE group_norm
                     ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT}
                     TILING_DIR ${SUPPORT_TILING_DIR} DEPENDENCIES group_norm_silu norm_common)
