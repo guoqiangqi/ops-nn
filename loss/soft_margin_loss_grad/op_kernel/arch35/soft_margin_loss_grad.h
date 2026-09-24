@@ -26,9 +26,7 @@
 #include "soft_margin_loss_grad_tiling_data.h"
 #include "soft_margin_loss_grad_tiling_key.h"
 
-// ============================================================
-// Kernel 侧辅助函数（int64_t* 版本, 无 std::vector）
-// ============================================================
+// Kernel 侧辅助函数（int64_t* 版本，无 std::vector）
 
 __aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail, int64_t& start,
                                     int64_t& end)

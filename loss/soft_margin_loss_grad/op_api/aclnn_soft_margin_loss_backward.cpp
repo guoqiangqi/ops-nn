@@ -112,16 +112,16 @@ static bool CheckReduction(int64_t reduction)
 static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
                                       int64_t reduction, const aclTensor* out)
 {
-    // 1. 检查参数是否为空指针
+    // 参数空指针校验
     CHECK_RET(CheckNotNull4Tensor(gradOutput, self, target, out), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查reduction是否符合规则
+    // reduction 取值范围校验
     CHECK_RET(CheckReduction(reduction), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 输入数据类型校验
     CHECK_RET(CheckDtypeValid(gradOutput, self, target, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输出shape
+    // 输出 shape 校验
     CHECK_RET(CheckShape(gradOutput, self, target, out), ACLNN_ERR_PARAM_INVALID);
 
     // 检查format，若是NZ格式，则添加警告
