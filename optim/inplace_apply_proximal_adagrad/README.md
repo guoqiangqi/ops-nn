@@ -33,7 +33,7 @@
 
 - 说明：
   - `var`（参数）与`accum`（梯度平方累加器）均为Ref Tensor，算子执行后**原地更新**。
-  - `lr`、`l1`、`l2`为0-D标量Tensor，语义约定`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`（调用方保证，算子不做运行时值域校验）。
+  - `lr`、`l1`、`l2`为0-D标量Tensor，语义约定`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`（调用方保证；越界值由Kernel侧做防御性饱和钳位，见约束说明）。
   - 逐元素独立计算，天然确定性，无跨元素/跨核依赖。
   - `float16` / `bfloat16`输入在算子内部Cast为`float32`完成中间计算，再Cast回`float16` / `bfloat16`输出，与PyTorch / TensorFlow实现约定一致。
   - `bfloat16`路径上`lr` / `l1` / `l2`标量读取与`accum` tail padding 1.0构造均通过LocalTensor借道 + Vector Cast实现，规避`bisheng`编译器后端在scalar路径上对bf16类型转换的限制（"not support bf16 type cast"）。
@@ -74,21 +74,21 @@
   <tr>
     <td>lr</td>
     <td>输入</td>
-    <td>公式中的lr，学习率。0-D或1元素1-D Tensor，语义约定lr &gt; 0（调用方保证，不做运行时校验）。</td>
+    <td>公式中的lr，学习率。0-D或1元素1-D Tensor，语义约定lr &gt; 0（调用方保证；越界值Kernel侧钳位到0）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>l1</td>
     <td>输入</td>
-    <td>公式中的l1，L1正则化强度。0-D或1元素1-D Tensor，语义约定l1 ≥ 0（调用方保证，不做运行时校验）。</td>
+    <td>公式中的l1，L1正则化强度。0-D或1元素1-D Tensor，语义约定l1 ≥ 0（调用方保证；越界值Kernel侧钳位到0）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>l2</td>
     <td>输入</td>
-    <td>公式中的l2，L2正则化强度。0-D或1元素1-D Tensor，语义约定l2 ≥ 0（调用方保证，不做运行时校验）。</td>
+    <td>公式中的l2，L2正则化强度。0-D或1元素1-D Tensor，语义约定l2 ≥ 0（调用方保证；越界值Kernel侧钳位到0）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
@@ -128,7 +128,7 @@
 - `var`、`accum`、`grad`三者shape必须完全一致，且均为ND格式Tensor；支持非连续排布输入（算子内部通过`AutoContiguous`自动转连续后计算）。
 - `var`（及`accum` / `grad`）维度数（rank）不得超过8；0-D标量输入归一化为1元素1-D后处理。
 - `lr`、`l1`、`l2`必须为0-D或1元素1-D的标量Tensor。
-- 值域约定：`accum ≥ 0`、`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`由调用方保证。`lr`/`l1`/`l2`/`accum`值均驻留Device GM，tiling阶段无法读取（spec.yaml已声明），故算子不做运行时值域校验；越界值按公式自然计算（如负`accum`经`rsqrt`产生NaN，与PyTorch / TensorFlow传播语义一致）。
+- 值域约定：`accum ≥ 0`、`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`由调用方保证。`lr`/`l1`/`l2`/`accum`值均驻留Device GM，tiling阶段无法读取（spec.yaml已声明），故无法做host侧运行时报错；Kernel侧提供防御性饱和钳位——`lr`/`l1`/`l2`越界值（`lr ≤ 0`、`l1 < 0`、`l2 < 0`，含NaN）在Init阶段钳位到最近合法边界`0`（`lr`钳位至`0`时`eta = 0`，`var`按公式自然不变、`accum`仍累积`grad^2`，即语义快速路径）；负`accum`在`rsqrt`前钳位到`0`防止NaN传播。合法输入（满足上述值域）结果不受钳位影响；钳位无法覆盖的极端值（如NaN`accum`、正无穷`lr`）仍按IEEE浮点语义传播，与PyTorch / TensorFlow行为一致。
 - 空tensor（`var`元素数为0）时算子直接成功返回（短路，不进入计算）。
 - `accum + grad^2 == 0`时`rsqrt`输出Inf/NaN，行为与PyTorch / TensorFlow原生实现一致，需由上游调用方规避。
 - `var`与`accum`均为Ref Tensor：两者均通过显式输出端口inplace写回，调用方需将其视为可被算子修改的存储。

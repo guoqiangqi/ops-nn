@@ -83,6 +83,9 @@ static constexpr uint32_t K_ALIGN_BYTES = 32;
 static constexpr int32_t K_QUE_DEPTH = 1;
 static constexpr int32_t K_BUF_NUM = 2;
 static constexpr int32_t K_SCALAR_ELEM = 1;
+// CompareScalar/Select count 需覆盖 256B 对齐区域（256B / sizeof(float) = 64 fp32 元素）。
+// Host tiling 已保证 ubFactor 按 64 元素对齐（CMP_ALIGN_ELEM_FP32），n 不会越出 UB buffer。
+static constexpr int64_t CMP_ALIGN_ELEM_FP32 = 256 / static_cast<int64_t>(sizeof(float));
 
 template <typename T>
 class InplaceApplyProximalAdagradKernel {
@@ -180,6 +183,9 @@ __aicore__ inline float InplaceApplyProximalAdagradKernel<T>::LoadScalar(const G
 
         return tmpF32.GetValue(0);
     } else {
+        // API-1 豁免：Init 期一次性标量读取（lr/l1/l2 共 3 次，非计算热路径循环），
+        // DESIGN §11.1 已将该 GetValue(0) 用法列为设计项；同仓现役算子同模式已量产
+        // （apply_adamax.h M-2 豁免、inplace_apply_ftrl.h DIRECT_SCALAR 路径、apply_proximal_adagrad V1 等）。
         return static_cast<float>(src.GetValue(0));
     }
 }
@@ -272,6 +278,19 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T>::Init(
     lrScalar_ = LoadScalar(lrGm_);
     l1Scalar_ = LoadScalar(l1Gm_);
     l2Scalar_ = LoadScalar(l2Gm_);
+
+    // 语义值域防御钳位（X4）：非法标量饱和到最近合法边界 0，避免 NaN/Inf 传播。
+    // 合法输入（lr>0 / l1>=0 / l2>=0）不受影响；NaN 因比较不成立同样归零。
+    // lr<=0 -> 0 时 eta=0，公式自然退化为 var 不变、accum 仍累积 grad^2（语义快速路径）。
+    if (!(lrScalar_ > 0.0f)) {
+        lrScalar_ = 0.0f;
+    }
+    if (!(l1Scalar_ >= 0.0f)) {
+        l1Scalar_ = 0.0f;
+    }
+    if (!(l2Scalar_ >= 0.0f)) {
+        l2Scalar_ = 0.0f;
+    }
 
     BuildBf16OneConstant();
 }
@@ -366,6 +385,9 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T>::ComputeFp32Core(
     // S1: accumOut = accum + grad*grad
     Mul(etaTmp, gradF32, gradF32, n);
     Add(accumOutF32, accumF32, etaTmp, n);
+    // 语义值域防御钳位（X4）：rsqrt 要求非负输入，负 accum 为非法输入，钳位到 0 防 NaN 传播。
+    // 合法输入（accum>=0）时 accumOut 恒非负，结果不变；E-02 全零场景 rsqrt(0)=Inf 行为亦不变。
+    Maxs(accumOutF32, accumOutF32, 0.0f, n);
 
     // S2: eta = lr * rsqrt(accumOut)
     Rsqrt(etaTmp, accumOutF32, n);
@@ -413,7 +435,10 @@ __aicore__ inline void InplaceApplyProximalAdagradKernel<T>::Compute(int64_t cur
     LocalTensor<T> varOutLocal = varOutQue_.template AllocTensor<T>();
     LocalTensor<T> accumOutLocal = accumOutQue_.template AllocTensor<T>();
 
-    constexpr int64_t kAlignBlockF32 = K_ALIGN_BYTES / sizeof(float);
+    // n 对齐到 256B（64 fp32 元素）：ComputeFp32Core 内 CompareScalar/Select 的 count 需覆盖
+    // 256B 对齐区域（同仓 inplace_apply_ftrl / inplace_apply_adadelta / apply_ftrl_v2 同约定）。
+    // CopyInTile 仅 padding 到 32B 边界，超出 currentNum 的 lane 不参与 CopyOut 写回，结果不受影响。
+    constexpr int64_t kAlignBlockF32 = CMP_ALIGN_ELEM_FP32;
     int64_t alignedNum = ((currentNum + kAlignBlockF32 - 1) / kAlignBlockF32) * kAlignBlockF32;
     int32_t n = static_cast<int32_t>(alignedNum);
 

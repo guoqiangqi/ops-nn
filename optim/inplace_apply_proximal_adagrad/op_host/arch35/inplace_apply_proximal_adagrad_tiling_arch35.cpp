@@ -51,6 +51,9 @@ constexpr int64_t TILE_ELEM_NUM_TARGET = 2048;
 constexpr int64_t UB_BUFFER_COUNT_FP32 = 14;
 constexpr int64_t UB_BUFFER_COUNT_HALF = 12;
 constexpr int64_t SIZE_FP32 = 4;
+// CompareScalar/Select count 需覆盖 256B 对齐区域（256B / 4B = 64 fp32 元素），
+// 同仓现役算子同约定（inplace_apply_ftrl / inplace_apply_adadelta / apply_ftrl_v2）。
+constexpr int64_t CMP_ALIGN_ELEM_FP32 = 256 / SIZE_FP32;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t SCALAR_ELEM_SIZE = 1;
 constexpr int64_t EMPTY_BLOCK_DIM = 1;
@@ -189,10 +192,18 @@ static ge::graphStatus ComputeUbSplit(gert::TilingContext* context, uint64_t ubS
     ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem) ? TILE_ELEM_NUM_TARGET : ubCapacityElem;
 
     if (ubFactor > blockFactor) {
-        ubFactor = FloorAlign(blockFactor, ubBlockSize);
-        if (ubFactor <= 0) {
-            ubFactor = ubBlockSize;
-        }
+        ubFactor = blockFactor;
+    }
+
+    // 预算说明1（CR-3）：bf16 路径存在 3×32B=96B 固定 scratch 开销（kernel.h InitUbBuffers
+    // scalarLoadBuf_/scalarLoadF32Buf_/bf16ConstBuf_），未计入 ubBufCount。ubFactor 上限
+    // TILE_ELEM_NUM_TARGET=2048 时最大占用 48B×2048+96B=98.4KB，远小于 950 UB 248KB
+    // （余量>60%），DESIGN §10.3 已评审认可该近似。
+    // 预算说明2（CR-1）：kernel Compute 的 n = ceil(currentNum/64)*64 ≤ ubFactor，要求
+    // ubFactor 对齐到 64 元素（CompareScalar/Select 256B 对齐要求），否则 n 可能越出 UB buffer。
+    ubFactor = FloorAlign(ubFactor, CMP_ALIGN_ELEM_FP32);
+    if (ubFactor < CMP_ALIGN_ELEM_FP32) {
+        ubFactor = CMP_ALIGN_ELEM_FP32;
     }
     return ge::GRAPH_SUCCESS;
 }
