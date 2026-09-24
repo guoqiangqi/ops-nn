@@ -164,7 +164,7 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(LocalTensor<X1_TYPE>& x1Loc
         biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
     }
 
-    VFWelfordParallelUpdateResidualFirst<INIT, X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+    asc_vf_call<VFWelfordParallelUpdateResidualFirst<INIT, X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>>(
         x1Addr, x2Addr, biasAddr, xOutAddr, tmpMeanAddr, tmpVarAddr, calLen, loopCount, scale);
 }
 
