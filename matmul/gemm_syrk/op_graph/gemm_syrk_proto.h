@@ -51,6 +51,10 @@ namespace ge {
  * the complete symmetric matrix (both the upper and lower triangles); "up"/"low" are
  * reserved and not implemented yet, an error is returned when they are passed.
  * Default to be "full".
+ * @li op_impl_mode: An optional integer for GemmSyrk. op_impl_mode_enum: 0x1: default
+ * 0x2: high_performance 0x4: high_precision 0x8: super_performance
+ * 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
+ * before multiplication. \n
  *
  * @par Outputs:
  * One output, including:
@@ -69,6 +73,7 @@ REG_OP(GemmSyrk)
     .ATTR(beta, Float, 1.0)
     .ATTR(transpose_x, Bool, false)
     .ATTR(fill_mode, String, "full")
+    .ATTR(op_impl_mode, Int, 0x1)
     .OP_END_FACTORY_REG(GemmSyrk)
 } // namespace ge
 
