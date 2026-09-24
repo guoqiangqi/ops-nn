@@ -55,6 +55,7 @@ constexpr uint32_t FP8_E5M2_MAX = 0x37924925;
 constexpr uint32_t FP8_E4M3_MAX = 0x3b124925;
 constexpr uint16_t EXP_MASK_BF16 = 0x7f80;
 constexpr uint16_t EXP_MASK_FP16 = 0x7c00;
+constexpr uint16_t BF16_ONE = 0x3f80;
 
 constexpr uint16_t ABS_MASK_FOR_16BIT = 0x7fff;
 constexpr uint32_t MAN_MASK_FLOAT = 0x007fffff;
@@ -152,6 +153,11 @@ protected:
                                                                 Reg::MaskMergeMode::ZEROING, roundMode};
     static constexpr Reg::CastTrait castTraitFp32toYdtypeThree = {Reg::RegLayout::THREE, Reg::SatMode::SAT,
                                                                   Reg::MaskMergeMode::ZEROING, roundMode};
+    // V121: bf16 -> e8m0 的 scale 指数提取，底层即 VCVTFF（一条长指令替代 Shift+Select+Pack 软件链）
+    // 参考 dynamic_mx_quant_tail_axis_fp8.h / grouped_dynamic_mx_quant_not_tail_axis_fp8.h
+    static constexpr Reg::CastTrait castTraitBf16ToE8m0 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
+                                                           Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_TRUNC};
 
 private:
     const SwigluBackwardMxQuantWithDualAxisTilingData* tilingData_;
@@ -183,6 +189,7 @@ private:
     int64_t dimNeg1ScaleNum_ = 0;
     uint32_t invDtypeMax_ = 0;
     uint16_t dtypeYMaxExp_ = 0;
+    uint16_t yMaxExpRecip_ = 0;
     int64_t activateLeft_ = 1;
     int64_t inHalfSize_ = 0;
     int64_t dimN_ = 0;
@@ -214,6 +221,9 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
     } else if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value) {
         dtypeYMaxExp_ = FP4_E2M1_BF16_MAX_EXP;
     }
+    // V121: bf16->e8m0 scale 的 VCVTFF 用倒数乘法替代指数相减（参考 dynamic_mx_quant）
+    // yMaxExpRecip = 2^-emax（bf16），使 inf/NaN 位串在乘后仍保留，交给 VCVTFF 硬件处理特殊值
+    yMaxExpRecip_ = static_cast<uint16_t>(BF16_ONE - dtypeYMaxExp_);
 }
 
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
@@ -661,19 +671,16 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         Reg::RegTensor<uint16_t> expMax1Dim2;
         Reg::RegTensor<uint16_t> expMax2Dim2;
         Reg::RegTensor<uint16_t> yMaxExp;
-        Reg::RegTensor<uint16_t> nanE8M0;
+        Reg::RegTensor<uint16_t> yMaxExpRecip;
         Reg::RegTensor<uint16_t> biasE8M0;
         Reg::RegTensor<uint16_t> zero;
         Reg::RegTensor<uint16_t> nanBF16;
         Reg::RegTensor<uint16_t> specialExp;
-        Reg::RegTensor<uint16_t> mxScale1B16;
         Reg::RegTensor<uint8_t> mxScale1B8;
         Reg::RegTensor<uint16_t> reversedShareExp1;
 
-        Reg::RegTensor<uint16_t> mxScale2ZeroB16;
         Reg::RegTensor<uint8_t> mxScale2ZeroB8;
         Reg::RegTensor<uint16_t> reversedShareExp2Zero;
-        Reg::RegTensor<uint16_t> mxScale2OneB16;
         Reg::RegTensor<uint8_t> mxScale2OneB8;
         Reg::RegTensor<uint16_t> reversedShareExp2One;
 
@@ -693,7 +700,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         Reg::Duplicate(expMax1Dim2, static_cast<uint16_t>(0));
         Reg::Duplicate(expMax2Dim2, static_cast<uint16_t>(0));
         Reg::Duplicate(yMaxExp, localDtypeYMaxExp);
-        Reg::Duplicate(nanE8M0, NAN_FOR_FP8_E8M0);
+        Reg::Duplicate(yMaxExpRecip, yMaxExpRecip_);
         Reg::Duplicate(biasE8M0, BF16_EXP_BIAS);
         Reg::Duplicate(zero, static_cast<uint16_t>(0));
         Reg::Duplicate(nanBF16, NAN_CUSTOMIZATION);
@@ -731,12 +738,14 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
             Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMaxDim1, yMaxExp, maskAll);
             Reg::Select<uint16_t>(expMaxDim1, yMaxExp, expMaxDim1, invalidDataMask);
 
-            Reg::Sub(expMaxDim1, expMaxDim1, yMaxExp, maskAll);
-            Reg::ShiftRights(mxScale1B16, expMaxDim1, SHR_NUM_FOR_BF16, maskAll);
-            Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, nanE8M0, infMask);
-            Reg::Select<uint16_t>(mxScale1B16, mxScale1B16, zero, zeroMask);
+            // V121: 用倒数乘法替代指数相减(Sub)，保证 inf/NaN 位串在乘后保留，交给 VCVTFF 硬件处理
+            Reg::Mul((Reg::RegTensor<bfloat16_t>&)expMaxDim1, (Reg::RegTensor<bfloat16_t>&)expMaxDim1,
+                     (Reg::RegTensor<bfloat16_t>&)yMaxExpRecip, maskAll);
+            // V121: VCVTFF (bf16->e8m0) 提取指数，替代 ShiftRight + Select(NaN/0) + Pack 软件链
+            // 特殊值(inf/zero)由硬件处理；infMask/zeroMask 仍供下方倒数链使用（与参考文件一致）
+            Reg::Cast<fp8_e8m0_t, bfloat16_t, castTraitBf16ToE8m0>(
+                (Reg::RegTensor<fp8_e8m0_t>&)mxScale1B8, (Reg::RegTensor<bfloat16_t>&)expMaxDim1, maskAll);
 
-            Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale1B8, mxScale1B16);
             Reg::DataCopy<uint8_t, Reg::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, mxScale1B8, 32, maskReduceB8);
             Reg::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, expMaxDim1, biasE8M0, maskAll);
 
@@ -752,12 +761,12 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMax1Dim2, zero, maskAll);
         Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMax1Dim2, yMaxExp, maskAll);
         Reg::Select<uint16_t>(expMax1Dim2, yMaxExp, expMax1Dim2, invalidDataMask);
-        Reg::Sub(expMax1Dim2, expMax1Dim2, yMaxExp, maskAll);
-        Reg::ShiftRights(mxScale2ZeroB16, expMax1Dim2, SHR_NUM_FOR_BF16, maskAll);
-        Reg::Select<uint16_t>(mxScale2ZeroB16, mxScale2ZeroB16, nanE8M0, infMask);
-        Reg::Select<uint16_t>(mxScale2ZeroB16, mxScale2ZeroB16, zero, zeroMask);
-
-        Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale2ZeroB8, mxScale2ZeroB16);
+        // V121: 倒数乘法替代指数相减(Sub)，保留 inf/NaN 位串供 VCVTFF 处理
+        Reg::Mul((Reg::RegTensor<bfloat16_t>&)expMax1Dim2, (Reg::RegTensor<bfloat16_t>&)expMax1Dim2,
+                 (Reg::RegTensor<bfloat16_t>&)yMaxExpRecip, maskAll);
+        // V121: VCVTFF (bf16->e8m0) 提取指数（特殊值由硬件处理）
+        Reg::Cast<fp8_e8m0_t, bfloat16_t, castTraitBf16ToE8m0>(
+            (Reg::RegTensor<fp8_e8m0_t>&)mxScale2ZeroB8, (Reg::RegTensor<bfloat16_t>&)expMax1Dim2, maskAll);
 
         Reg::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, expMax1Dim2, biasE8M0, maskAll);
 
@@ -770,12 +779,12 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, expMax2Dim2, zero, maskAll);
         Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, expMax2Dim2, yMaxExp, maskAll);
         Reg::Select<uint16_t>(expMax2Dim2, yMaxExp, expMax2Dim2, invalidDataMask);
-        Reg::Sub(expMax2Dim2, expMax2Dim2, yMaxExp, maskAll);
-        Reg::ShiftRights(mxScale2OneB16, expMax2Dim2, SHR_NUM_FOR_BF16, maskAll);
-        Reg::Select<uint16_t>(mxScale2OneB16, mxScale2OneB16, nanE8M0, infMask);
-        Reg::Select<uint16_t>(mxScale2OneB16, mxScale2OneB16, zero, zeroMask);
-
-        Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(mxScale2OneB8, mxScale2OneB16);
+        // V121: 倒数乘法替代指数相减(Sub)，保留 inf/NaN 位串供 VCVTFF 处理
+        Reg::Mul((Reg::RegTensor<bfloat16_t>&)expMax2Dim2, (Reg::RegTensor<bfloat16_t>&)expMax2Dim2,
+                 (Reg::RegTensor<bfloat16_t>&)yMaxExpRecip, maskAll);
+        // V121: VCVTFF (bf16->e8m0) 提取指数（特殊值由硬件处理）
+        Reg::Cast<fp8_e8m0_t, bfloat16_t, castTraitBf16ToE8m0>(
+            (Reg::RegTensor<fp8_e8m0_t>&)mxScale2OneB8, (Reg::RegTensor<bfloat16_t>&)expMax2Dim2, maskAll);
 
         Reg::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, expMax2Dim2, biasE8M0, maskAll);
         Reg::Sub(reversedShareExp2One, biasE8M0, expMax2Dim2, maskAll);
