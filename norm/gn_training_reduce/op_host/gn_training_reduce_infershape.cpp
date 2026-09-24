@@ -20,10 +20,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "graph/types.h"
 
 using namespace ge;
+using namespace Ops::Base;
 
 namespace ops {
 
@@ -80,7 +82,9 @@ static ge::graphStatus InferShapeGNTrainingReduce(gert::InferShapeContext* conte
     }
 
     if (xShape->GetDimNum() != kRank) {
-        OP_LOGE(context, "GNTrainingReduce requires rank(x) == 4, but got %zu.", xShape->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                                                 std::to_string(xShape->GetDimNum()).c_str(),
+                                                 "The shape dim of input x must be 4");
         return GRAPH_FAILED;
     }
 
@@ -94,8 +98,7 @@ static ge::graphStatus InferShapeGNTrainingReduce(gert::InferShapeContext* conte
     } else if (format == ge::FORMAT_NHWC) {
         channelAxis = kChannelAxisNhwc;
     } else {
-        OP_LOGE(context, "GNTrainingReduce only supports NCHW/NHWC input, but got format %d.",
-                static_cast<int32_t>(format));
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x", ToString(format).c_str(), "NCHW or NHWC");
         return GRAPH_FAILED;
     }
 
@@ -105,7 +108,10 @@ static ge::graphStatus InferShapeGNTrainingReduce(gert::InferShapeContext* conte
     for (size_t i = 0; i < kOutputCount; ++i) {
         const gert::CompileTimeTensorDesc* outDesc = context->GetOutputDesc(i);
         if (outDesc == nullptr || outDesc->GetOriginFormat() != ge::FORMAT_ND) {
-            OP_LOGE(context, "GNTrainingReduce only supports ND output, but output[%zu] is not ND.", i);
+            const std::string outName = "output[" + std::to_string(i) + "]";
+            const std::string actualFormat = (outDesc == nullptr) ? "nullptr" : ToString(outDesc->GetOriginFormat());
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), outName.c_str(), actualFormat.c_str(),
+                                                   "The origin format of output must be ND");
             return GRAPH_FAILED;
         }
     }
@@ -117,14 +123,16 @@ static ge::graphStatus InferShapeGNTrainingReduce(gert::InferShapeContext* conte
         numGroups = *attrs->GetAttrPointer<int64_t>(0);
     }
     if (numGroups < 1) {
-        OP_LOGE(context, "GNTrainingReduce requires num_groups >= 1, but got %ld.", numGroups);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "num_groups", std::to_string(numGroups).c_str(),
+                                              "The attribute num_groups must be greater than or equal to 1");
         return GRAPH_FAILED;
     }
 
     const int64_t channel = xShape->GetDim(channelAxis);
     if (channel != ge::UNKNOWN_DIM && (channel % numGroups) != 0) {
-        OP_LOGE(context, "GNTrainingReduce requires num_groups to divide C, but got C=%ld, num_groups=%ld.", channel,
-                numGroups);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "num_groups", std::to_string(numGroups).c_str(),
+            ("The channel dim C=" + std::to_string(channel) + " of input x must be divisible by num_groups").c_str());
         return GRAPH_FAILED;
     }
 
