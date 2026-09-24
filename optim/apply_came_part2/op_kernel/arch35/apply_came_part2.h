@@ -69,8 +69,6 @@ private:
     __aicore__ inline void MulRC(LocalTensor<T>& dst, LocalTensor<T>& r, LocalTensor<T>& c, int64_t numR, int64_t numC);
     __aicore__ inline void CalcRcCycleMode(LocalTensor<T>& dst, LocalTensor<T>& src, LocalTensor<T>& srcScalar,
                                            int64_t curRNumInLoop, int64_t curCNumInLoop);
-    __aicore__ inline int64_t GetMaxCoreNumToUse();
-    __aicore__ inline void CopyInNotAlignedR(int loopIdx, int64_t dataCount);
     template <typename T1, typename T2>
     __aicore__ inline T1 CeilDiv(T1 a, T2 b)
     {
@@ -96,7 +94,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueSumSquareU_; // tensor
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueR_;          // shape: (n)
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueC_;          // shape: (m)
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueSumR_;       // scalar
 
     // each tbuf may be used for multiple purposes
     TBuf<QuePosition::VECCALC> ub1Buf_; // 1. rMatrix after broadcast from r
@@ -119,10 +116,6 @@ private:
     GlobalTensor<T> beta2Gm_;
     GlobalTensor<T> sumRGm_;
     GlobalTensor<int64_t> globalShapeGm_;
-
-    // for SyncAll
-    GlobalTensor<int32_t> syncGlobal_;
-    TQue<QuePosition::VECIN, 1> workQueForSyncAll_;
 
     // for ReduceSum
     TQue<QuePosition::VECOUT, BUFFER_NUM> reduceSumWorkQueue_;

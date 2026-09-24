@@ -42,10 +42,6 @@ private:
 
     GlobalTensor<float> workspaceInnerSumSquareU_;
 
-    // multi-core sync
-    GlobalTensor<int32_t> syncGlobal_;
-    GM_ADDR workspaceAddr_;
-
     // tiling params
     int64_t cLoop_{0};
     int64_t rLoop_{0};
