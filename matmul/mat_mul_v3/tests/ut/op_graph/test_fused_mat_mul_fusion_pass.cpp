@@ -575,3 +575,120 @@ TEST_F(FusedMatMulFusionPassTest, unsupportedDtypeNotFused)
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
 }
+
+// BatchMatMulV3 3D x1 with 2D x2 (total batch of x2 is 1) fuses via MergeBatchAndMAxis.
+TEST_F(FusedMatMulFusionPassTest, batchMatmul3d2dReluFusionSuccess)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT;
+    param.enableHf32 = true;
+    param.isBatch = true;
+    param.x1Dims = {50, 1, 448};
+    param.x2Dims = {448, 896};
+    param.yDims = {50, 1, 896};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+}
+
+// BatchMatMulV3 dynamic 3D x1 with 2D x2 fuses: dynamic dims are checked during runtime tiling.
+TEST_F(FusedMatMulFusionPassTest, batchMatmulDynamic3d2dReluFusionSuccess)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT;
+    param.enableHf32 = true;
+    param.isBatch = true;
+    param.x1Dims = {-1, 1, 448};
+    param.x2Dims = {448, 896};
+    param.yDims = {-1, 1, 896};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+}
+
+// BatchMatMulV3 with the same batch dims (6D) fuses.
+TEST_F(FusedMatMulFusionPassTest, batchMatmul6dSameBatchReluFusionSuccess)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT16;
+    param.isBatch = true;
+    param.x1Dims = {2, 3, 4, 5, 8, 16};
+    param.x2Dims = {2, 3, 4, 5, 16, 32};
+    param.yDims = {2, 3, 4, 5, 8, 32};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+}
+
+// BatchMatMulV3 with broadcast batch dims (x2 batch is neither 1 nor equal to x1) does not fuse.
+// Note: when the total batch of x2 is 1 (e.g. x2 = {1, 8, 16}), the fusion is allowed via
+// MergeBatchAndMAxis, so a real broadcast case here requires a non-1 and unequal x2 batch dim.
+TEST_F(FusedMatMulFusionPassTest, batchMatmulBroadcastReluNotFused)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT16;
+    param.isBatch = true;
+    param.x1Dims = {2, 4, 8};
+    param.x2Dims = {3, 8, 16};
+    param.yDims = {2, 4, 16};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+}
+
+// BatchMatMulV3 with 3D x1 and 3D x2 whose total batch is 1 fuses via MergeBatchAndMAxis.
+TEST_F(FusedMatMulFusionPassTest, batchMatmul3dX2BatchOneReluFusionSuccess)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT16;
+    param.isBatch = true;
+    param.x1Dims = {2, 4, 8};
+    param.x2Dims = {1, 8, 16};
+    param.yDims = {2, 4, 16};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+}
+
+// BatchMatMulV3 with different dim nums (2D x1, 3D x2) does not fuse.
+TEST_F(FusedMatMulFusionPassTest, batchMatmul2d3dReluNotFused)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT16;
+    param.isBatch = true;
+    param.x1Dims = {4, 8};
+    param.x2Dims = {2, 8, 16};
+    param.yDims = {2, 4, 16};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+}
+
+// BatchMatMulV3 with transposed x1 and broadcast batch dims does not fuse.
+TEST_F(FusedMatMulFusionPassTest, batchMatmulTransposedX13d2dReluNotFused)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT16;
+    param.isBatch = true;
+    param.transposeX1 = true;
+    param.x1Dims = {50, 448, 1};
+    param.x2Dims = {448, 896};
+    param.yDims = {50, 1, 896};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+}
