@@ -90,10 +90,8 @@ __aicore__ inline void WeightQuantBmmAswBlock::Init(
     params_.nCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.n),
                            static_cast<uint64_t>(tilingData_->matMulTilingData.baseN));
     params_.totalCnt = params_.mCnt * params_.nCnt;
-    params_.mBaseTail =
-        tilingData_->matMulTilingData.m - (params_.mCnt - 1) * tilingData_->matMulTilingData.baseM;
-    params_.nBaseTail =
-        tilingData_->matMulTilingData.n - (params_.nCnt - 1) * tilingData_->matMulTilingData.baseN;
+    params_.mBaseTail = tilingData_->matMulTilingData.m - (params_.mCnt - 1) * tilingData_->matMulTilingData.baseM;
+    params_.nBaseTail = tilingData_->matMulTilingData.n - (params_.nCnt - 1) * tilingData_->matMulTilingData.baseN;
     params_.totalTailTile = tilingData_->matMulTilingData.mTailCnt * tilingData_->matMulTilingData.nTailCnt;
     params_.round = CeilDiv(params_.totalCnt, static_cast<uint64_t>(tilingData_->matMulTilingData.usedCoreNum));
     params_.mCoreNum = Min(WINDOW_LEN, params_.mCnt);
@@ -123,18 +121,18 @@ __aicore__ inline void WeightQuantBmmAswBlock::UpdateBasicIndex(uint64_t roundId
 
 __aicore__ inline void WeightQuantBmmAswBlock::UpdateBlockParams(uint64_t roundIdx)
 {
-    params_.singleCoreM =
-        params_.mIndex != (params_.mCnt - 1) ? tilingData_->matMulTilingData.baseM : params_.mBaseTail;
-    params_.singleCoreN =
-        params_.nIndex != (params_.nCnt - 1) ? tilingData_->matMulTilingData.baseN : params_.nBaseTail;
+    params_.singleCoreM = params_.mIndex != (params_.mCnt - 1) ? tilingData_->matMulTilingData.baseM :
+                                                                 params_.mBaseTail;
+    params_.singleCoreN = params_.nIndex != (params_.nCnt - 1) ? tilingData_->matMulTilingData.baseN :
+                                                                 params_.nBaseTail;
     if (tilingData_->matMulTilingData.mTailCnt == 1 && tilingData_->matMulTilingData.nTailCnt == 1) {
         return;
     }
     if (roundIdx == params_.round - 1) {
-        uint64_t singleCoreMSplit =
-            (params_.singleCoreM + tilingData_->matMulTilingData.mTailCnt - 1) / tilingData_->matMulTilingData.mTailCnt;
-        uint64_t singleCoreNSplit =
-            (params_.singleCoreN + tilingData_->matMulTilingData.nTailCnt - 1) / tilingData_->matMulTilingData.nTailCnt;
+        uint64_t singleCoreMSplit = (params_.singleCoreM + tilingData_->matMulTilingData.mTailCnt - 1) /
+                                    tilingData_->matMulTilingData.mTailCnt;
+        uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->matMulTilingData.nTailCnt - 1) /
+                                    tilingData_->matMulTilingData.nTailCnt;
         uint64_t mSplitIdx = (blockIdx_ % params_.totalTailTile) % tilingData_->matMulTilingData.mTailCnt;
         uint64_t nSplitIdx = (blockIdx_ % params_.totalTailTile) / tilingData_->matMulTilingData.mTailCnt;
         params_.mSplitAddrOffset = mSplitIdx * singleCoreMSplit;

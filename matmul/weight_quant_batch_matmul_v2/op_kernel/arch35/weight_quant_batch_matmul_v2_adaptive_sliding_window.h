@@ -54,13 +54,13 @@ class WeightQuantBatchMatmulV2ASWKernel {
     // L0C乒乓时单个半区的元素数（int32累加）
     constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / 2 / sizeof(int32_t);
     // 硬事件flag id
-    constexpr static uint16_t L1_MTE1_MTE2_FLAG = 0; // 0~3: A/B的L1多buffer
-    constexpr static uint16_t L1_MTE2_MTE1_FLAG = 0; // 0~3: A/B的L1多buffer
+    constexpr static uint16_t L1_MTE1_MTE2_FLAG = 0;   // 0~3: A/B的L1多buffer
+    constexpr static uint16_t L1_MTE2_MTE1_FLAG = 0;   // 0~3: A/B的L1多buffer
     constexpr static uint16_t BIAS_MTE1_MTE2_FLAG = 4; // 避让L1 buffer的0~3
-    constexpr static uint16_t L0_M_MTE1_FLAG = 3; // 2/3: L0双缓冲
-    constexpr static uint16_t L0_MTE1_M_FLAG = 2; // 2/3: L0双缓冲
-    constexpr static uint16_t L0C_FIX_M_FLAG = 0; // 0/1: L0C乒乓双缓冲
-    constexpr static uint16_t L0C_M_FIX_FLAG = 0; // 0/1: L0C乒乓双缓冲
+    constexpr static uint16_t L0_M_MTE1_FLAG = 3;      // 2/3: L0双缓冲
+    constexpr static uint16_t L0_MTE1_M_FLAG = 2;      // 2/3: L0双缓冲
+    constexpr static uint16_t L0C_FIX_M_FLAG = 0;      // 0/1: L0C乒乓双缓冲
+    constexpr static uint16_t L0C_M_FIX_FLAG = 0;      // 0/1: L0C乒乓双缓冲
     constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0; // 0~3: scale L1缓冲，级数同l1BufferNum
     constexpr static uint16_t SCALE_MTE2_FIX_FLAG = 0; // 0~3: scale L1缓冲，级数同l1BufferNum
     // unitflag状态：3=最后一次累加，2=非最后一次累加，硬件自动完成M与FIX的同步
@@ -221,8 +221,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 
     // L1布局：A多buffer | B多buffer | scale多buffer(仅per-channel，级数同l1BufferNum) | bias(仅有bias，单buffer)
     // l1BufferNum仅支持2/4（2的幂，& (l1BufNum_-1)取模），非法值回退2
-    l1BufNum_ = tiling_->matMulTilingData.l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM
-                                                                             : DOUBLE_BUFFER_NUM;
+    l1BufNum_ = tiling_->matMulTilingData.l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM :
+                                                                                DOUBLE_BUFFER_NUM;
     uint64_t aL1Bytes = l1BufNum_ * aL1BufElems_ * sizeof(xType);
     uint64_t bL1Bytes = l1BufNum_ * bL1BufElems_ * sizeof(wType) / W_ELEMS_PER_BYTE;
     bL1ByteOffset_ = aL1Bytes;
@@ -371,8 +371,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetSingleShape(
-    int32_t singleM, int32_t singleN, int32_t singleK)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetSingleShape(int32_t singleM,
+                                                                                                     int32_t singleN,
+                                                                                                     int32_t singleK)
 {
     singleM_ = static_cast<uint64_t>(singleM);
     singleN_ = static_cast<uint64_t>(singleN);
@@ -380,8 +381,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInA1(
-    uint64_t kGmOffset, uint64_t curK, uint64_t l1BufId)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInA1(uint64_t kGmOffset,
+                                                                                               uint64_t curK,
+                                                                                               uint64_t l1BufId)
 {
     AscendC::Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
@@ -399,8 +401,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInB1(
-    uint64_t kGmOffset, uint64_t curK, uint64_t l1BufId)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInB1(uint64_t kGmOffset,
+                                                                                               uint64_t curK,
+                                                                                               uint64_t l1BufId)
 {
     AscendC::Nd2NzParams nd2nzParams;
     nd2nzParams.ndNum = 1;
@@ -427,8 +430,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInA2(
-    uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInA2(uint64_t kL1Offset,
+                                                                                               uint64_t curK,
+                                                                                               uint64_t curK0,
+                                                                                               uint64_t l0BufId)
 {
     uint64_t mL1Align = CeilAlign(singleM_, BLOCK_CUBE_SIZE);
     AscendC::LoadData2DParamsV2 loadDataParams;
@@ -455,8 +460,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInB2(
-    uint64_t kL1Offset, uint64_t curK, uint64_t curK0, uint64_t l0BufId)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyInB2(uint64_t kL1Offset,
+                                                                                               uint64_t curK,
+                                                                                               uint64_t curK0,
+                                                                                               uint64_t l0BufId)
 {
     uint64_t l1BufId = l1LoopCnt_ & (l1BufNum_ - 1);
     uint64_t bL1Offset = l1BufId * bL1BufElems_;
@@ -542,12 +549,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 #endif
     if (needBias) {
         mmadParams.cmatrixSource = true;
-        AscendC::Mmad(cL0_[l0cBufId * HALF_L0C_ELEMS], aL0_[l0BufId * HALF_L0A_ELEMS],
-                      bL0_[l0BufId * HALF_L0B_ELEMS], biasBt_, mmadParams);
+        AscendC::Mmad(cL0_[l0cBufId * HALF_L0C_ELEMS], aL0_[l0BufId * HALF_L0A_ELEMS], bL0_[l0BufId * HALF_L0B_ELEMS],
+                      biasBt_, mmadParams);
     } else {
         mmadParams.cmatrixSource = false;
-        AscendC::Mmad(cL0_[l0cBufId * HALF_L0C_ELEMS], aL0_[l0BufId * HALF_L0A_ELEMS],
-                      bL0_[l0BufId * HALF_L0B_ELEMS], mmadParams);
+        AscendC::Mmad(cL0_[l0cBufId * HALF_L0C_ELEMS], aL0_[l0BufId * HALF_L0A_ELEMS], bL0_[l0BufId * HALF_L0B_ELEMS],
+                      mmadParams);
     }
 }
 

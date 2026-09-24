@@ -634,9 +634,9 @@ void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
     tilingData_->matMulTilingData.mTailCnt = adaptiveWin_.mTailTile;
     tilingData_->matMulTilingData.nTailCnt = adaptiveWin_.nTailTile;
     tilingData_->matMulTilingData.mmadParam = static_cast<uint8_t>(shiftValue_);
-    tilingData_->matMulTilingData.l2CacheDisable =
-        static_cast<L2CacheMode>(SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
-                                                   basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN));
+    tilingData_->matMulTilingData.l2CacheDisable = static_cast<L2CacheMode>(
+        SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
+                          basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN));
 }
 
 void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
