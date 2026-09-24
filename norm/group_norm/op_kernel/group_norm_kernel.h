@@ -515,7 +515,7 @@ __aicore__ inline void GroupNorm<T, schMode>::NormalizeSegments(LocalTensor<floa
                                                                 bool betaOn, uint32_t parameterBase)
 {
     const uint32_t hxw = tilingData.hxw;
-    const bool rowAligned = (hxw % FP32_ALIGN_ELEMS) == 0;
+    const uint32_t alignMask = FP32_ALIGN_ELEMS - 1U;
     uint32_t i = 0;
     while (i < count) {
         const uint32_t channelInGroup = (offset + i) / hxw;
@@ -525,36 +525,44 @@ __aicore__ inline void GroupNorm<T, schMode>::NormalizeSegments(LocalTensor<floa
         const float betaVal = betaOn ? betaRead.GetValue(channelInGroup - parameterBase) : 0.0f;
         const float scaleVal = rstdVal * gammaVal;
         const float biasVal = betaVal - meanVal * scaleVal;
+        // Vector instructions require both the UB address and the transfer
+        // length to be 32-byte aligned for FP32.  Split output segments may
+        // start in the middle of a channel row, and a non-aligned HW leaves a
+        // short tail at every row.  Handle both edges scalarly and keep only
+        // the aligned interior on the vector path.
         uint32_t vecStart = i;
-        if (!rowAligned) {
-            while (vecStart < segEnd && (((offset + vecStart) & (FP32_ALIGN_ELEMS - 1U)) != 0)) {
-                vecStart++;
-            }
-            if (vecStart > i) {
-                ScalarNormalize(dstBuf, srcBuf, i, vecStart - i, meanVal, scaleVal, betaVal);
-            }
+        while (vecStart < segEnd && ((vecStart & alignMask) != 0)) {
+            vecStart++;
         }
-        if (vecStart < segEnd) {
+        if (vecStart > i) {
+            ScalarNormalize(dstBuf, srcBuf, i, vecStart - i, meanVal, scaleVal, betaVal);
+        }
+        const uint32_t vecCount = (segEnd - vecStart) & ~alignMask;
+        if (vecCount != 0) {
             if constexpr (schMode == GROUP_NORM_SCH_FP32_COMPAT || schMode == GROUP_NORM_SCH_FP32_CPG4 ||
                           schMode == GROUP_NORM_SCH_FP32_SPLIT_COMPAT ||
                           schMode == GROUP_NORM_SCH_FP32_TILE_REDUCE) {
-                Adds(dstBuf[vecStart], srcBuf[vecStart], -meanVal, segEnd - vecStart);
+                Adds(dstBuf[vecStart], srcBuf[vecStart], -meanVal, vecCount);
                 PipeBarrier<PIPE_V>();
-                Muls(dstBuf[vecStart], dstBuf[vecStart], scaleVal, segEnd - vecStart);
+                Muls(dstBuf[vecStart], dstBuf[vecStart], scaleVal, vecCount);
                 PipeBarrier<PIPE_V>();
-                Adds(dstBuf[vecStart], dstBuf[vecStart], betaVal, segEnd - vecStart);
+                Adds(dstBuf[vecStart], dstBuf[vecStart], betaVal, vecCount);
             } else if (tilingData.reserved == FP32_COMPAT_PATH) {
                 // Keep a runtime fallback for old cached tiling records.
-                Adds(dstBuf[vecStart], srcBuf[vecStart], -meanVal, segEnd - vecStart);
+                Adds(dstBuf[vecStart], srcBuf[vecStart], -meanVal, vecCount);
                 PipeBarrier<PIPE_V>();
-                Muls(dstBuf[vecStart], dstBuf[vecStart], scaleVal, segEnd - vecStart);
+                Muls(dstBuf[vecStart], dstBuf[vecStart], scaleVal, vecCount);
                 PipeBarrier<PIPE_V>();
-                Adds(dstBuf[vecStart], dstBuf[vecStart], betaVal, segEnd - vecStart);
+                Adds(dstBuf[vecStart], dstBuf[vecStart], betaVal, vecCount);
             } else {
-                Muls(dstBuf[vecStart], srcBuf[vecStart], scaleVal, segEnd - vecStart);
+                Muls(dstBuf[vecStart], srcBuf[vecStart], scaleVal, vecCount);
                 PipeBarrier<PIPE_V>();
-                Adds(dstBuf[vecStart], dstBuf[vecStart], biasVal, segEnd - vecStart);
+                Adds(dstBuf[vecStart], dstBuf[vecStart], biasVal, vecCount);
             }
+        }
+        const uint32_t vecEnd = vecStart + vecCount;
+        if (vecEnd < segEnd) {
+            ScalarNormalize(dstBuf, srcBuf, vecEnd, segEnd - vecEnd, meanVal, scaleVal, betaVal);
         }
         i = segEnd;
         // The completion event issued by the caller orders the final vector
