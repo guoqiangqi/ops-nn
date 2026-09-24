@@ -63,7 +63,7 @@ $$
 ## 约束说明
 
 - `pred`、`target`和已提供的`weight`必须为完全相同的rank-2 shape，不支持广播。
-- `target`的元素值应属于二值集合{0,1}。
+- `target`的元素值应属于二值集合{0,1}，该约束为软语义契约，由调用方保证，运行期不逐元素校验。
 - `weight`存在时必须与`pred`的dtype相同，输出`y`的dtype与`pred`相同。
 - `gamma`和`alpha`必须为有限值，并分别位于闭区间[0.0,5.0]和[0.0,1.0]。
 - rank-2空Tensor受支持：`none`返回同形空Tensor，`sum`返回标量0，`mean`返回标量NaN。
