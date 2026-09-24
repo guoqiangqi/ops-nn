@@ -2,24 +2,14 @@
 
 ## 产品支持情况
 
-<!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
-<!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
-<!-- end id2 -->
-<!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
-<!-- end id3 -->
-<!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：支持
-<!-- end id4 -->
-<!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：支持
-<!-- end id5 -->
-<!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：支持
-<!-- end id6 -->
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
+| <term>Ascend 950PR&950DT系列产品</term>                   |    √     |
+| <term>Atlas A3系列产品</term> |    √     |
+| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                  |    √     |
+| <term>Atlas推理系列产品</term>                          |    √     |
+| <term>Atlas训练系列产品</term>                          |    √     |
 
 ## 功能说明
 
@@ -69,26 +59,15 @@
 
 ### 产品差异说明
 
-<!-- npu="950" id7 -->
-- <term>Ascend 950PR&950DT系列产品</term>：
-
-  - 实现与数据类型：使用本仓Ascend C实现；支持FLOAT16、FLOAT、BFLOAT16和ND格式。
-  - shape/rank能力及限制：支持静态shape、动态shape和动态rank，rank范围为0到8。除两个无穷哨兵外，支持完整的非负INT64 `p`范围，有限阶幂运算保持整数原值。BFLOAT16只适用于LpNormReduce单节点；当前旧链LpNormUpdate不支持BFLOAT16。
-<!-- end id7 -->
-
-<!-- npu="A3,910b,310b,310p,910" id8 -->
-- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：
-
-  - 实现与数据类型：使用CANN内置TBE实现；支持FLOAT16、FLOAT和ND格式，不支持BFLOAT16。
-  - shape/rank能力及限制：支持静态shape、动态shape和动态rank，rank范围为0到8。
-<!-- end id8 -->
+| 产品 | 实现与数据类型 | shape/rank能力及限制 |
+| ---- | -------------- | -------------------- |
+| <term>Ascend 950PR&950DT系列产品</term> | 使用本仓Ascend C实现；支持FLOAT16、FLOAT、BFLOAT16和ND格式。 | 支持静态shape、动态shape和动态rank，rank范围为0到8。除两个无穷哨兵外，支持完整的非负INT64 `p`范围，有限阶幂运算保持整数原值。BFLOAT16只适用于LpNormReduce单节点；当前旧链LpNormUpdate不支持BFLOAT16。 |
+| <term>Atlas A3系列产品</term><br><term>Atlas A2系列产品</term><br><term>Atlas 200I/500 A2推理产品</term><br><term>Atlas推理系列产品</term><br><term>Atlas训练系列产品</term> | 使用CANN内置TBE实现；支持FLOAT16、FLOAT和ND格式，不支持BFLOAT16。 | 支持静态shape、动态shape和动态rank，rank范围为0到8。 |
 
 ## 约束说明
 
 - 本算子是面向旧GEIR固化图的兼容算子，新增场景请使用LpNormReduceV2算子。
 - 本算子只输出Lp范数的归约结果，不做$\frac{1}{p}$次开方；FLOAT16/FLOAT完整范数可再串联匹配的LpNormUpdate算子。当前旧链LpNormUpdate不支持BFLOAT16。
-
-<!-- npu="950" id9 -->
 - 以下输入边界描述<term>Ascend 950PR&950DT系列产品</term>实现。
 - 输入rank范围为0到8。rank-0输入只允许空`axes`；已知rank下越界轴会报错，重复轴按首次出现去重。
 - 图推导阶段允许unknown rank和取值为-1的动态维，其他负维非法。执行期`x`的逻辑shape与storage shape都必须具体；非标量的rank及每一维必须完全相同，rank-0标量允许storage shape为`[]`或`[1]`。执行期`y`的逻辑shape与storage shape必须与`axes`、`keepdim`推导结果逐维一致且具体；标量输出的逻辑/storage shape兼容`[]`和`[1]`两种物化形式。为保证归约分段规模可表示，`x`所有非零维度的乘积不得超过INT64_MAX（含空Tensor）。
@@ -96,8 +75,6 @@
 - 除-2147483648哨兵外，有限负`p`会报错。2147483648及更大的非负值仍按有限整数阶处理。
 - FLOAT16和BFLOAT16输入的绝对值、幂与归约累加中间过程以FLOAT完成，结束后转换回输入数据类型；输出数据类型始终与输入一致。
 - 当`axes`指定到`x`中长度为1的轴时，计算结果可能存在精度差异。
-<!-- end id9 -->
-
 - 仅提供GEIR/Kernel兼容路径，不新增aclnn接口。
 
 ## 调用说明
