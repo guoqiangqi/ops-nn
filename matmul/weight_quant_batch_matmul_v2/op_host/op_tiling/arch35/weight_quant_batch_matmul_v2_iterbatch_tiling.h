@@ -36,7 +36,6 @@ protected:
     void GetBroadCastInfo(uint64_t& broadcastNum, uint64_t& innerBatchNum, bool& isBroadcastA, bool& isBroadcastB);
 
     void CalL1Tiling();
-    bool CheckBatch();
     uint32_t CalcIterBatch();
     uint32_t GetGcd(uint32_t numA, uint32_t numB) const;
 

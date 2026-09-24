@@ -17,7 +17,6 @@
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
 
 #include <cerrno>
-#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -492,9 +491,6 @@ void WeightQuantBatchMatmulV2TilingASW::MapRunInfoToTiling()
     basicTiling_.dbL0c = static_cast<uint32_t>(runInfo_.dbL0c);
     basicTiling_.iterBatch = 0;
 
-    adaptiveWin_.baseM = runInfo_.baseM;
-    adaptiveWin_.baseN = runInfo_.baseN;
-    adaptiveWin_.baseK = runInfo_.baseK;
     adaptiveWin_.mBlockCnt = runInfo_.mBlockCnt;
     adaptiveWin_.nBlockCnt = runInfo_.nBlockCnt;
     adaptiveWin_.mTailTile = runInfo_.mTailCnt;
