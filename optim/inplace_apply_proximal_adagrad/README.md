@@ -33,9 +33,9 @@
 
 - 说明：
   - `var`（参数）与`accum`（梯度平方累加器）均为Ref Tensor，算子执行后**原地更新**。
-  - `lr`、`l1`、`l2`为0-D标量Tensor，分别要求`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`。
+  - `lr`、`l1`、`l2`为0-D标量Tensor，语义约定`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`（调用方保证，算子不做运行时值域校验）。
   - 逐元素独立计算，天然确定性，无跨元素/跨核依赖。
-  - `float16` / `bfloat16`输入在算子内部Cast为`float32`完成中间计算，再Cast回`float16` / `float16`输出，与PyTorch / TensorFlow实现约定一致。
+  - `float16` / `bfloat16`输入在算子内部Cast为`float32`完成中间计算，再Cast回`float16` / `bfloat16`输出，与PyTorch / TensorFlow实现约定一致。
   - `bfloat16`路径上`lr` / `l1` / `l2`标量读取与`accum` tail padding 1.0构造均通过LocalTensor借道 + Vector Cast实现，规避`bisheng`编译器后端在scalar路径上对bf16类型转换的限制（"not support bf16 type cast"）。
   - 与ApplyProximalAdagrad V1（1输出var）不同，V2显式暴露2个输出端口（var + accum），均通过inplace alias与对应输入共享存储。
 
@@ -67,28 +67,28 @@
   <tr>
     <td>accum</td>
     <td>输入</td>
-    <td>公式中的accum，梯度平方累加器（Ref Tensor，原地更新）。shape与var/grad一致，要求各元素非负。</td>
+    <td>公式中的accum，梯度平方累加器（Ref Tensor，原地更新）。shape与var/grad一致，各元素语义约定非负（调用方保证）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>lr</td>
     <td>输入</td>
-    <td>公式中的lr，学习率。0-D或1元素1-D Tensor，要求lr &gt; 0。</td>
+    <td>公式中的lr，学习率。0-D或1元素1-D Tensor，语义约定lr &gt; 0（调用方保证，不做运行时校验）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>l1</td>
     <td>输入</td>
-    <td>公式中的l1，L1正则化强度。0-D或1元素1-D Tensor，要求l1 ≥ 0。</td>
+    <td>公式中的l1，L1正则化强度。0-D或1元素1-D Tensor，语义约定l1 ≥ 0（调用方保证，不做运行时校验）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>l2</td>
     <td>输入</td>
-    <td>公式中的l2，L2正则化强度。0-D或1元素1-D Tensor，要求l2 ≥ 0。</td>
+    <td>公式中的l2，L2正则化强度。0-D或1元素1-D Tensor，语义约定l2 ≥ 0（调用方保证，不做运行时校验）。</td>
     <td>FLOAT32, FLOAT16, BFLOAT16</td>
     <td>ND</td>
   </tr>
@@ -125,9 +125,11 @@
 ## 约束说明
 
 - 支持`float32` / `float16` / `bfloat16`三种数据类型；所有tensor（var / accum / lr / l1 / l2 / grad）数据类型必须严格一致。
-- `var`、`accum`、`grad`三者shape必须完全一致，且均为连续排布的ND Tensor。
+- `var`、`accum`、`grad`三者shape必须完全一致，且均为ND格式Tensor；支持非连续排布输入（算子内部通过`AutoContiguous`自动转连续后计算）。
+- `var`（及`accum` / `grad`）维度数（rank）不得超过8；0-D标量输入归一化为1元素1-D后处理。
 - `lr`、`l1`、`l2`必须为0-D或1元素1-D的标量Tensor。
-- 调用方需保证`accum ≥ 0`、`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`；算子内部不做运行时值域校验。
+- 值域约定：`accum ≥ 0`、`lr > 0`、`l1 ≥ 0`、`l2 ≥ 0`由调用方保证。`lr`/`l1`/`l2`/`accum`值均驻留Device GM，tiling阶段无法读取（spec.yaml已声明），故算子不做运行时值域校验；越界值按公式自然计算（如负`accum`经`rsqrt`产生NaN，与PyTorch / TensorFlow传播语义一致）。
+- 空tensor（`var`元素数为0）时算子直接成功返回（短路，不进入计算）。
 - `accum + grad^2 == 0`时`rsqrt`输出Inf/NaN，行为与PyTorch / TensorFlow原生实现一致，需由上游调用方规避。
 - `var`与`accum`均为Ref Tensor：两者均通过显式输出端口inplace写回，调用方需将其视为可被算子修改的存储。
 
