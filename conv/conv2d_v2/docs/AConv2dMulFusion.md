@@ -1,4 +1,4 @@
-﻿# AConv2dMulFusion
+# AConv2dMulFusion
 
 ## 融合模式
 
@@ -14,7 +14,6 @@
 - Filter、Bias和Mul的另一路，三个输入均为Const时，支持融合。
 - Conv2D场景下，卷积输出格式只支持NCHW或NHWC；scale输入shape必须为1维，且维度值为1（标量）或等于卷积输出通道数C；Ascend 950系列产品的NCHW格式不支持channel-wise（维度值等于C）的scale。
 - 当Conv节点是Conv3D时，仅支持data输入的format为NDHWC格式，此时Mul算子的Const Mul输入为1维输入，且该维度等于Conv3D算子输出的C维度时，才会进行融合；Conv3d场景下，Mul的输出消费节点个数必须为1；scale输入shape不能是动态shape。
-
 
 ## 支持的型号
 
