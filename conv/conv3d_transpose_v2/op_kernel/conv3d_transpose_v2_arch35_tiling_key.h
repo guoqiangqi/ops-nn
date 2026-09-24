@@ -16,6 +16,11 @@
 #define CONV3D_TRANSPOSE_V2_ARCH35_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
+#if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h")
+#include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
+#else
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
+#endif
 
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
 #define TPL_TRANSPOSE_AND_REVERSE 1
@@ -34,6 +39,10 @@
 #define TPL_GM_TO_L1_NO_HK 2
 #define TPL_GM_TO_L1_NO_HK_WK 3
 #define TPL_SMALL_KERNEL 4
+#define TPL_POLYPHASE 4
+
+static_assert(Conv3DPolyphaseContract::kPolyphaseTilingKey == 16777220ULL,
+              "polyphase tiling key changed");
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #define CONV3D_TRANSPOSE_KERNEL_TYPE_SEL ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2)
@@ -45,7 +54,7 @@
 ASCENDC_TPL_ARGS_DECL(Conv3dTransposeV2Arch35,
                       ASCENDC_TPL_UINT_DECL(loadB2Condition, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST,
                                             TPL_NO_TRANSPOSE_NO_REVERSE, TPL_TRANSPOSE_AND_REVERSE, TPL_REVERSE_ONLY,
-                                            TPL_TRANSPOSE_ONLY), // LIST模式, 穷举
+                                            TPL_TRANSPOSE_ONLY, TPL_POLYPHASE), // LIST模式, 穷举
                       ASCENDC_TPL_UINT_DECL(kernelSplitMode, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL,
                                             TPL_SPLIT_KERNEL_HW, TPL_SPLIT_KERNEL_H),
                       ASCENDC_TPL_UINT_DECL(groupConvMode, ASCENDC_TPL_8_BW, ASCENDC_TPL_UI_LIST, TPL_GROUP_MODE_ORIGIN,
@@ -129,6 +138,11 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
                          ASCENDC_TPL_UINT_SEL(groupConvMode, ASCENDC_TPL_UI_LIST, TPL_GROUP_MODE_ORIGIN),
                          ASCENDC_TPL_BOOL_SEL(isBasicBlockTiling, 1),
-                         ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL)));
+                         ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(loadB2Condition, ASCENDC_TPL_UI_LIST, TPL_POLYPHASE),
+                         ASCENDC_TPL_UINT_SEL(kernelSplitMode, ASCENDC_TPL_UI_LIST, TPL_NO_SPLIT_KERNEL),
+                         ASCENDC_TPL_UINT_SEL(groupConvMode, ASCENDC_TPL_UI_LIST, TPL_GROUP_MODE_ORIGIN),
+                         ASCENDC_TPL_BOOL_SEL(isBasicBlockTiling, 1),
+                         ASCENDC_TPL_UINT_SEL(loadB1Condition, ASCENDC_TPL_UI_LIST, TPL_GM_TO_L1)));
 
 #endif // CONV3D_TRANSPOSE_V2_ARCH35_TILING_KEY_H
