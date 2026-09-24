@@ -81,7 +81,7 @@
 | gate_order | 可选属性 | 表示权重和梯度中门的排列顺序。默认值为 `"zrh"`，支持 `"zrh"` 和 `"rzh"`。 | STRING | - |
 | reset_after | 可选属性 | 表示是否在矩阵乘后应用重置门。默认值为 `true`，当前仅支持默认值。 | BOOL | - |
 
-## 约束说明（可选）
+## 约束说明
 
 - x 为 3D 定长 [T, B, I]；I、H 为正数；H、I 任意（非 16 对齐时按 padded 布局处理，pad 区恒 0）。
 - 支持 FLOAT32 与 FLOAT16；两种 dtype 复用同一条 fp32 cube 通路（fp16 仅在输入/输出边界做 Cast，精度以 fp32 累加为准）。
