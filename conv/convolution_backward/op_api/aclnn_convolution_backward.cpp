@@ -267,22 +267,26 @@ static Conv3DDxL1Estimate CalcConv3DDxL1Estimate(int64_t aC, int64_t aD, int64_t
     int64_t strideH = (*params.stride)[attr3d ? 1 : 3];
     int64_t strideW = (*params.stride)[attr3d ? 2 : 4];
     int64_t dilationH = (*params.dilation)[attr3d ? 1 : 3];
+    int64_t dilationW = (*params.dilation)[attr3d ? 2 : 4];
     int64_t filterHDilation = (kH - 1) * dilationH + 1;
+    int64_t filterWDilation = (kW - 1) * dilationW + 1;
 
     // filter 转 FRACTAL_Z_3D 后的 co0/ci0（FP32 按字节块近似）
     int64_t aC0 = isFp32 ? kFP32BlockReduce : kBlockSize;
     int64_t filterCo0 = isFp32 ? (kByteBlock / bDtypeBytes) : kBlockSize;
     int64_t filterCi0 = kBlockSize;
 
-    // w_value 与 h_value_max 对齐 cube tiling 的 CheckL1SizeLimit
-    int64_t wValue = aW * strideW;
+    // w_value 与 h_value_max 对齐 cube tiling 的 CheckL1SizeLimit。
+    // 当输出侧步长覆盖（aH*strideH / aW*strideW）小于 dilation 展开后的孔径时，cube 的窗口模型已失效：
+    // 此时按孔径估算，避免漏判超限而错走 cube（cube tiling 会直接 L1 不足失败）。该调整只会放大估算值。
+    int64_t wValue = std::max(aW * strideW, filterWDilation);
     int64_t hValueMax = (filterHDilation - 1) + kBlockSize / cW + 2;
     if (kBlockSize < cW) {
         hValueMax = filterHDilation + 1;
     } else if (kBlockSize % cW == 0) {
         hValueMax = (filterHDilation - 1) + kBlockSize / cW;
     }
-    hValueMax = std::min(hValueMax, aH * strideH);
+    hValueMax = std::max(std::min(hValueMax, aH * strideH), filterHDilation);
 
     // aL1D 对齐 GetDfactor 的 estimate_d，保守估计避免漏判超限
     int64_t aC1 = (aC + aC0 - 1) / aC0;
