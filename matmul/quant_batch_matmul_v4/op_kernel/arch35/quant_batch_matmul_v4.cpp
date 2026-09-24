@@ -191,9 +191,9 @@ __global__ __aicore__ void quant_batch_matmul_v4(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
     } else if (QUANT_TYPE == QBMMV4_MX) {
 #if defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN
-        QuantBatchMatmulV4::Arch35::InvokeScaleAbMxBlazeSwat<WEIGHTNZ != 0, SCALEA_NZ != 0, SCALEB_NZ != 0>(
-            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace,
-            tiling);
+        QuantBatchMatmulV4::Arch35::QbmmKernelArgs args{
+            x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, x2_table, y, workspace, tiling};
+        QuantBatchMatmulV4::Arch35::InvokeScaleAbMxBlazeSwat<WEIGHTNZ != 0, SCALEA_NZ != 0, SCALEB_NZ != 0>(args);
 #else
         QuantBatchMatmulV4::InvokeKernel<WEIGHTNZ>(KERNEL_PARAMS);
 #endif

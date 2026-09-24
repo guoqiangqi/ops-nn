@@ -56,6 +56,30 @@
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 
+/*!
+ * \brief Packed argument block for the QBMMv4 kernel entry and the blaze SWAT invokers.
+ *
+ * All thirteen fields are the same type (GM_ADDR). Passing them as a flat parameter list
+ * lets a dropped or mis-ordered argument slip past the compiler unnoticed; bundling them
+ * into this plain aggregate turns any such mistake into a compile-time error. It also
+ * removes the need for the [[maybe_unused]] annotations on the fields an invoker ignores.
+ */
+struct QbmmKernelArgs {
+    GM_ADDR x1;
+    GM_ADDR x2;
+    GM_ADDR bias;
+    GM_ADDR x1Scale;
+    GM_ADDR x2Scale;
+    GM_ADDR yScale;
+    GM_ADDR x1Offset;
+    GM_ADDR x2Offset;
+    GM_ADDR yOffset;
+    GM_ADDR x2Table;
+    GM_ADDR y;
+    GM_ADDR workspace;
+    GM_ADDR tiling;
+};
+
 template <bool IS_WEIGHT_NZ, bool IS_SCALEA_NZ, bool IS_SCALEB_NZ>
 __aicore__ inline void RunScaleAbMxBlazeSwat(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale, GM_ADDR y,
@@ -109,14 +133,13 @@ __aicore__ inline void RunScaleAbMxBlazeSwat(
 }
 
 template <bool IS_WEIGHT_NZ, bool IS_SCALEA_NZ, bool IS_SCALEB_NZ>
-__aicore__ inline void InvokeScaleAbMxBlazeSwat(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, [[maybe_unused]] GM_ADDR y_scale,
-    [[maybe_unused]] GM_ADDR x1_offset, [[maybe_unused]] GM_ADDR x2_offset, [[maybe_unused]] GM_ADDR y_offset,
-    [[maybe_unused]] GM_ADDR x2_table, GM_ADDR y, [[maybe_unused]] GM_ADDR workspace, const GM_ADDR tiling)
+__aicore__ inline void InvokeScaleAbMxBlazeSwat(const QbmmKernelArgs& args)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData, tilingDataIn, tiling);
-    RunScaleAbMxBlazeSwat<IS_WEIGHT_NZ, IS_SCALEA_NZ, IS_SCALEB_NZ>(x1, x2, bias, x1_scale, x2_scale, y, tilingDataIn);
+    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData, tilingDataIn,
+                                args.tiling);
+    RunScaleAbMxBlazeSwat<IS_WEIGHT_NZ, IS_SCALEA_NZ, IS_SCALEB_NZ>(args.x1, args.x2, args.bias, args.x1Scale,
+                                                                    args.x2Scale, args.y, tilingDataIn);
 }
 
 } // namespace Arch35
