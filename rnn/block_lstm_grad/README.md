@@ -4,9 +4,9 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
@@ -273,7 +273,7 @@
 ## 约束说明
 
 - 所有输入与输出参数的数据类型必须为FLOAT或FLOAT16，且需保持一致。
-- 仅支持Ascend 950PR/Ascend 950DT。
+- 仅支持Ascend 950PR&950DT系列产品。
 - w_grad和b_grad由确定性归约直接写入，无需调用方清零初始化。
 - gate_order支持"ifco"（默认）和"icfo"两种门控顺序。
 - seq_len_max须满足 0 <= seq_len_max <= T。
