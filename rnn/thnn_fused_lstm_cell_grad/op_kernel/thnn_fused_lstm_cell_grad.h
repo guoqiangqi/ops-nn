@@ -47,10 +47,10 @@ constexpr int64_t MAX_COPY_LINES = 4095;
 // 3510=Ascend950 系列（A5，950DT/950PR）、3003=KirinX90、3113=Kirin9030、
 // 5102=预留（无量产 ini）；A2/A3（__NPU_ARCH__=2201，ascend910b/ascend910_93）
 // 走默认 Tanh。隔离条件与 tanh.h 的 c310 分派逐字一致。
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || \
-    __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
+#if defined(__NPU_ARCH__) && \
+    (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113)
 #define TANH_HIGHPREC_ENABLED 1
-constexpr TanhConfig TANH_HIGHPREC_CONFIG = { TanhAlgo::SUBSECTION_COMPENSATION };
+constexpr TanhConfig TANH_HIGHPREC_CONFIG = {TanhAlgo::SUBSECTION_COMPENSATION};
 #endif
 
 struct blockParams {
@@ -527,8 +527,7 @@ private:
 #ifdef TANH_HIGHPREC_ENABLED
         // tanh —— SUBSECTION_COMPENSATION 高精度分段（A5/c310 系，Reg 寄存器
         // 实现，近零相对误差 ~1e-9，消除 exp 式 e^{2x}-1 相消的 ~2e-8 绝对误差地板）
-        Tanh<float, false, TANH_HIGHPREC_CONFIG>(tanhTensor, cTensor,
-            static_cast<uint32_t>(calcSizeAlign));
+        Tanh<float, false, TANH_HIGHPREC_CONFIG>(tanhTensor, cTensor, static_cast<uint32_t>(calcSizeAlign));
 #else
         // tanh —— 非 c310 架构（A2/A3：ascend910b/ascend910_93）默认实现
         Tanh(tanhTensor, cTensor, calcSizeAlign);
