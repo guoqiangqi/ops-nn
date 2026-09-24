@@ -38,6 +38,8 @@ protected:
 
 private:
     void Reset();
+    ge::graphStatus ValidateTilingData() const;
+    void SetFinalTilingData();
 
     QMMAQ::QMMAQTilingData tilingData_;
     QMMAQ::QMMAQWithoutBatchTilingData withoutBatchTilingData_;

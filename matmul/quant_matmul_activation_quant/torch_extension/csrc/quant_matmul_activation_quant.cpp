@@ -14,7 +14,6 @@
 namespace {
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t BLOCK_SIZE = 32;
-constexpr int64_t SWIGLU_N_ALIGN = 64;
 constexpr int64_t DEFAULT_SCALE_ALG = 0;
 static const size_t OFFSET_32_BITS = 32;
 static const size_t OFFSET_16_BITS = 16;
@@ -92,21 +91,25 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
 {
     auto x1_dim_num = x1.dim();
     auto x2_dim_num = x2.dim();
-    TORCH_CHECK(x1_dim_num >= 2 && x1_dim_num <= 6 && x2_dim_num >= 2 && x2_dim_num <= 6,
-                "x1 and x2 must have between 2 and 6 dimensions");
-    TORCH_CHECK(x1_scale.has_value() && x1_scale->defined(), "x1_scale is required for MX quantization");
-    TORCH_CHECK(x1.device().type() == at::kPrivateUse1 && x2.device() == x1.device() &&
-                    x1_scale->device() == x1.device() && x2_scale.device() == x1.device(),
-                "x1, x2 and both scales must be on the same NPU device");
-    TORCH_CHECK(!bias.has_value() || bias->device() == x1.device(), "bias must be on the same NPU device as x1");
+    // Keep only the preconditions needed to inspect shapes and construct
+    // output tensors here; ACLNN/tiling owns the operator contract checks.
+    TORCH_CHECK(x1_dim_num >= 2 && x2_dim_num >= 2, "x1 and x2 must have at least two dimensions");
+    TORCH_CHECK(
+        x1.device().type() == at::kPrivateUse1 && x2.device() == x1.device() && x2_scale.device() == x1.device(),
+        "x1, x2 and x2_scale must be on the same NPU device");
+    TORCH_CHECK(!x1_scale.has_value() || !x1_scale->defined() || x1_scale->device() == x1.device(),
+                "x1_scale must be on the same NPU device as x1");
+    TORCH_CHECK(!bias.has_value() || !bias->defined() || bias->device() == x1.device(),
+                "bias must be on the same NPU device as x1");
 
     int64_t x1_a = x1.size(x1_dim_num - 2);
-    int64_t x1_b = x1.size(x1_dim_num - 1);
-    int64_t x2_a = x2.size(x2_dim_num - 2);
     int64_t x2_b = x2.size(x2_dim_num - 1);
 
     int64_t m = 0;
     int64_t n = 0;
+    // The Torch API keeps canonical (M,K)/(K,N) view shapes.  Leave the
+    // explicit ACLNN flags at false; its checker derives transpose views from
+    // the last-two strides (and normalizes the view before tiling).
     bool transposeX1 = false;
     bool transposeX2 = false;
 
@@ -127,8 +130,9 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
     }
 
     if (activation_type == "swiglu") {
-        TORCH_CHECK(!IsTransposeLastTwoDims(x1), "swiglu requires a non-transposed x1");
-        TORCH_CHECK(n > 0 && n % SWIGLU_N_ALIGN == 0, "swiglu requires positive pre-activation N divisible by 64");
+        // The ACLNN checker/tiling layer validates the SwiGLU N alignment and
+        // transpose restrictions.  The bridge only needs the post-epilogue
+        // width to allocate y and y_scale before dispatch.
         n /= 2;
     }
 
@@ -221,7 +225,6 @@ std::tuple<at::Tensor, at::Tensor> QuantMatmulActivationQuant(
 
     at::IntArrayRef group_size_ref = group_sizes.has_value() ? at::IntArrayRef(group_sizes.value()) : at::IntArrayRef{};
     int64_t group_size = CheckAndGetGroupSize(group_size_ref);
-    TORCH_CHECK(group_size != -1, "Invalid group_sizes.");
 
     std::string activationTypeString(activation_type.data(), activation_type.size());
     std::string quantModeString(quant_mode.data(), quant_mode.size());

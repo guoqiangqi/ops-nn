@@ -45,11 +45,6 @@ constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr size_t LAST_FOURTH_DIM_INDEX = 4;
 
-constexpr uint32_t X1_MINIMUM_DIMENSION_LENGTH = 2;
-constexpr uint32_t X2_MINIMUM_DIMENSION_LENGTH = 2;
-constexpr uint32_t X1_MAXIMUM_DIMENSION_LENGTH = 6;
-constexpr uint32_t X2_MAXIMUM_DIMENSION_LENGTH = 6;
-
 constexpr uint32_t MX_X1_SCALE_DIM = 3;
 constexpr uint32_t MX_X2_SCALE_DIM = 3;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;

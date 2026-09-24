@@ -77,18 +77,11 @@ __aicore__ inline void QuantMatmulSwiGluQuantMxKernel(GM_ADDR x1, GM_ADDR x2, GM
     using Params = typename MatmulKernel::Params;
 
     const auto& data = *static_cast<const QMMAQ::QMMAQTilingData*>(tilingData);
-    typename BlockEpilogue::Params epilogueParams{};
-    epilogueParams.yGmAddr = y;
-    epilogueParams.yScaleGmAddr = yScale;
-    epilogueParams.baseM = data.baseM;
-    epilogueParams.baseN = data.baseN >> 1;
-    epilogueParams.scaleAlg = data.scaleAlg == QMMAQ::QuantAlg::OCP ? Blaze::Epilogue::Tile::MxScaleAlg::OCP :
-                                                                      Blaze::Epilogue::Tile::MxScaleAlg::CUBLAS;
 
     MatmulKernel{}(
         Params{{data.m, data.n, data.k, data.batchCount},
                {x1, x2, y, bias, x1Scale, x2Scale},
-               epilogueParams,
+               {y, yScale, data.baseM, data.baseN >> 1, static_cast<uint8_t>(data.scaleAlg)},
                {data.kL1, data.scaleKL1, data.nBufferNum},
                {data.baseM, data.baseN, data.mTailTile, data.nTailTile, data.mBaseTailSplitCnt, data.nBaseTailSplitCnt,
                 data.mTailMain, data.nTailMain},
