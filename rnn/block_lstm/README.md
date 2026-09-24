@@ -4,9 +4,9 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>    |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
@@ -227,7 +227,7 @@
 
 ## 约束说明
 
-- 仅支持Ascend 950系列产品。
+- 仅支持Ascend 950PR&950DT系列产品。
 - 所有输入、输出参数的数据类型需保持一致，支持FLOAT和FLOAT16。
 - 输入维度约束：x仅支持3维，shape为(T, B, I)；cs_prev/h_prev仅支持2维，shape为(B, H)；w为2维(I+H, 4H)；wci/wcf/wco为1维(H)；b为1维(4H)。维度或shape不符时算子拒绝执行（与TF BlockLSTM/BlockLSTMV2一致：x必须为3维、cs_prev必须为2维）。
 - seq_len_max须满足 0 <= seq_len_max <= T，超出T的时间步输出置零。
