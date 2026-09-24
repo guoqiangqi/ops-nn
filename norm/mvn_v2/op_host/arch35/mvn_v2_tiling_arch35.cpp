@@ -183,10 +183,18 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
         innerRProd *= pat.axisShape[rSplit];
         rSplit -= 2;
     }
+    // TIL-2: 尾部 R 轴 CeilAlign 上浮最多 (bsElem-1)*innerRProdAlign 个元素，预算同步预留，保证对齐后总 UB 不超限
+    if (pat.isTailR && rSplit == rLast) {
+        rImax -= (bsElem - 1) * innerRProdAlign;
+        if (rImax < 0)
+            rImax = 0;
+    }
     int64_t rUbFactor = std::min(rImax / innerRProdAlign, pat.axisShape[rSplit]);
     if (pat.isTailR && rSplit == rLast && rUbFactor < pat.axisShape[rSplit]) {
         rUbFactor = FloorAlign(rUbFactor, bsElem);
     }
+    // RL-1: FloorAlign 可将 rUbFactor 退化为 0，钳位到至少 1，防止 ComputeMulticore 主机侧除零
+    rUbFactor = std::max(rUbFactor, static_cast<int64_t>(1));
     int64_t rUbFactorAlign = (pat.isTailR && rSplit == rLast) ? CeilAlign(rUbFactor, bsElem) : rUbFactor;
     out.rSplitAxisIdx = rSplit;
     out.rUbFactor = rUbFactor;
@@ -420,16 +428,16 @@ ge::graphStatus MVNV2Tiling::Run()
     int32_t coreNum = static_cast<int32_t>(ap.GetCoreNumAiv());
     uint64_t ubSize = 0;
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(
-        coreNum <= 0 || ubSize == 0,
-        OP_LOGE(context->GetNodeName(), "MVNV2: invalid platform info, coreNum=%d, ubSize=%lu.", coreNum, ubSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum <= 0 || ubSize == 0,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platform",
+                                                         "coreNum and ubSize must be positive"),
+                return ge::GRAPH_FAILED);
     const int64_t blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
     const int64_t cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
-    OP_CHECK_IF(
-        blockSize <= 0 || cacheLineSize <= 0,
-        OP_LOGE(context->GetNodeName(), "MVNV2: invalid blockSize=%ld or cacheLineSize=%ld.", blockSize, cacheLineSize),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(blockSize <= 0 || cacheLineSize <= 0,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "platform",
+                                                         "blockSize and cacheLineSize must be positive"),
+                return ge::GRAPH_FAILED);
 
     int64_t shape[MAX_INPUT_RANK] = {0};
     int32_t rank = 0;
