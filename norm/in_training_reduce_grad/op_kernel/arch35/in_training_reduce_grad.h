@@ -14,7 +14,7 @@
  *
  * 模板参数说明：
  *   - T: 数据类型（half / float），由 DTYPE_DY 编译宏注入
- *   - RANK: 编译时维度（4 或 8），由 ASCENDC_TPL_UINT_DECL 定义
+ *   - RANK: 编译时维度（固定为 4，仅支持 4-D NCHW/NHWC）
  *
  * 计算公式（对齐 TBE canndev in_training_reduce_grad.py）：
  *   data_sqrt = sqrt(variance + eps)
@@ -150,8 +150,6 @@ class INTrainingReduceGradKernel {
     // Two NDDMA param sets: one for T-typed (dy/x), one for float-typed (aux inputs)
     AscendC::MultiCopyParams<T, ND> nddmaParamsT_[2];     // dy, x
     AscendC::MultiCopyParams<float, ND> nddmaParamsF_[5]; // variance, mean, res_gamma, res_beta, gamma
-    int64_t nddmaOuterIters_[MAX_INPUT_SLOTS];
-    int64_t nddmaDims_;
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[MAX_INPUT_SLOTS], GM_ADDR outputs[MAX_OUTPUT_SLOTS],
@@ -173,7 +171,6 @@ public:
 
         const int64_t* dstShape = td_->maxBroShape;
         int64_t k = td_->split.axis;
-        nddmaDims_ = (RANK - k <= ND) ? (RANK - k) : ND;
 
         // Precompute NDDMA params for T-typed inputs (dy=0, x=1)
         for (int inp = 0; inp < 2; inp++) {
@@ -195,9 +192,6 @@ public:
                 nddmaParamsT_[inp].loopInfo.loopLpSize[nd] = 0;
                 nddmaParamsT_[inp].loopInfo.loopRpSize[nd] = 0;
             }
-            nddmaOuterIters_[inp] = 1;
-            for (int64_t d = k; d < RANK - nddmaDims_; d++)
-                nddmaOuterIters_[inp] *= (d == k) ? td_->split.aI : dstShape[d];
         }
 
         // Precompute NDDMA params for float-typed inputs (variance=2..gamma=6)
@@ -220,9 +214,6 @@ public:
                 nddmaParamsF_[inp - 2].loopInfo.loopLpSize[nd] = 0;
                 nddmaParamsF_[inp - 2].loopInfo.loopRpSize[nd] = 0;
             }
-            nddmaOuterIters_[inp] = 1;
-            for (int64_t d = k; d < RANK - nddmaDims_; d++)
-                nddmaOuterIters_[inp] *= (d == k) ? td_->split.aI : dstShape[d];
         }
     }
 
@@ -361,124 +352,53 @@ private:
         static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
                                                      AscendC::NdDmaConfig::unsetPad, false};
 
-        if constexpr (RANK <= 5) {
-            if (inputIdx <= 1) {
-                // T-typed inputs (dy, x)
-                auto params = nddmaParamsT_[inputIdx];
-                int64_t kNd = RANK - 1 - k;
-                int64_t inner = 1;
-                for (int64_t nd = 0; nd < ND; nd++) {
-                    if (nd == kNd) {
-                        params.loopInfo.loopSize[nd] = aISeg;
-                    }
-                    params.loopInfo.loopDstStride[nd] = inner;
-                    inner *= params.loopInfo.loopSize[nd];
+        if (inputIdx <= 1) {
+            // T-typed inputs (dy, x)
+            auto params = nddmaParamsT_[inputIdx];
+            int64_t kNd = RANK - 1 - k;
+            int64_t inner = 1;
+            for (int64_t nd = 0; nd < ND; nd++) {
+                if (nd == kNd) {
+                    params.loopInfo.loopSize[nd] = aISeg;
                 }
-                if (inputIdx == IN_DY) {
-                    AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmDy_[off], params);
-                } else {
-                    AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmX_[off], params);
-                }
+                params.loopInfo.loopDstStride[nd] = inner;
+                inner *= params.loopInfo.loopSize[nd];
+            }
+            if (inputIdx == IN_DY) {
+                AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmDy_[off], params);
             } else {
-                // float-typed inputs (variance, mean, res_gamma, res_beta, gamma)
-                auto params = nddmaParamsF_[inputIdx - 2];
-                int64_t kNd = RANK - 1 - k;
-                int64_t inner = 1;
-                for (int64_t nd = 0; nd < ND; nd++) {
-                    if (nd == kNd) {
-                        params.loopInfo.loopSize[nd] = aISeg;
-                    }
-                    params.loopInfo.loopDstStride[nd] = inner;
-                    inner *= params.loopInfo.loopSize[nd];
-                }
-                switch (inputIdx) {
-                    case IN_VAR:
-                        AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmVar_[off], params);
-                        break;
-                    case IN_MEAN:
-                        AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmMean_[off], params);
-                        break;
-                    case IN_RES_GAMMA:
-                        AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmResGamma_[off], params);
-                        break;
-                    case IN_RES_BETA:
-                        AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmResBeta_[off], params);
-                        break;
-                    case IN_GAMMA:
-                        AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmGamma_[off], params);
-                        break;
-                    default:
-                        break;
-                }
+                AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmX_[off], params);
             }
         } else {
-            // RANK > 5: outer loop for dimensions beyond NDDMA limit
-            if (inputIdx <= 1) {
-                auto params = nddmaParamsT_[inputIdx];
-                int64_t kNd = RANK - 1 - k;
-                int64_t inner = 1;
-                for (int64_t nd = 0; nd < ND; nd++) {
-                    if (nd == kNd) {
-                        params.loopInfo.loopSize[nd] = aISeg;
-                    }
-                    params.loopInfo.loopDstStride[nd] = inner;
-                    inner *= params.loopInfo.loopSize[nd];
+            // float-typed inputs (variance, mean, res_gamma, res_beta, gamma)
+            auto params = nddmaParamsF_[inputIdx - 2];
+            int64_t kNd = RANK - 1 - k;
+            int64_t inner = 1;
+            for (int64_t nd = 0; nd < ND; nd++) {
+                if (nd == kNd) {
+                    params.loopInfo.loopSize[nd] = aISeg;
                 }
-                AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
-                int64_t elemBase = off;
-                for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
-                    int64_t elemAdj = 0, tmp = oi;
-                    for (int64_t d = RANK - nddmaDims_ - 1; d >= k; d--) {
-                        int64_t sz = (d == k) ? aISeg : td_->maxBroShape[d];
-                        elemAdj += (tmp % sz) * td_->inputStrides[inputIdx][d];
-                        tmp /= sz;
-                    }
-                    if (inputIdx == IN_DY) {
-                        AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmDy_[elemBase + elemAdj], params);
-                    } else {
-                        AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmX_[elemBase + elemAdj], params);
-                    }
-                }
-            } else {
-                auto params = nddmaParamsF_[inputIdx - 2];
-                int64_t kNd = RANK - 1 - k;
-                int64_t inner = 1;
-                for (int64_t nd = 0; nd < ND; nd++) {
-                    if (nd == kNd) {
-                        params.loopInfo.loopSize[nd] = aISeg;
-                    }
-                    params.loopInfo.loopDstStride[nd] = inner;
-                    inner *= params.loopInfo.loopSize[nd];
-                }
-                AscendC::LocalTensor<float> buf = buf_[slot].template Get<float>();
-                int64_t elemBase = off;
-                for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
-                    int64_t elemAdj = 0, tmp = oi;
-                    for (int64_t d = RANK - nddmaDims_ - 1; d >= k; d--) {
-                        int64_t sz = (d == k) ? aISeg : td_->maxBroShape[d];
-                        elemAdj += (tmp % sz) * td_->inputStrides[inputIdx][d];
-                        tmp /= sz;
-                    }
-                    switch (inputIdx) {
-                        case IN_VAR:
-                            AscendC::DataCopy<float, ND, cfg>(buf[oi * inner], gmVar_[elemBase + elemAdj], params);
-                            break;
-                        case IN_MEAN:
-                            AscendC::DataCopy<float, ND, cfg>(buf[oi * inner], gmMean_[elemBase + elemAdj], params);
-                            break;
-                        case IN_RES_GAMMA:
-                            AscendC::DataCopy<float, ND, cfg>(buf[oi * inner], gmResGamma_[elemBase + elemAdj], params);
-                            break;
-                        case IN_RES_BETA:
-                            AscendC::DataCopy<float, ND, cfg>(buf[oi * inner], gmResBeta_[elemBase + elemAdj], params);
-                            break;
-                        case IN_GAMMA:
-                            AscendC::DataCopy<float, ND, cfg>(buf[oi * inner], gmGamma_[elemBase + elemAdj], params);
-                            break;
-                        default:
-                            break;
-                    }
-                }
+                params.loopInfo.loopDstStride[nd] = inner;
+                inner *= params.loopInfo.loopSize[nd];
+            }
+            switch (inputIdx) {
+                case IN_VAR:
+                    AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmVar_[off], params);
+                    break;
+                case IN_MEAN:
+                    AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmMean_[off], params);
+                    break;
+                case IN_RES_GAMMA:
+                    AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmResGamma_[off], params);
+                    break;
+                case IN_RES_BETA:
+                    AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmResBeta_[off], params);
+                    break;
+                case IN_GAMMA:
+                    AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmGamma_[off], params);
+                    break;
+                default:
+                    break;
             }
         }
     }

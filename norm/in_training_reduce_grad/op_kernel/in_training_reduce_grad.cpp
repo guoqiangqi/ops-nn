@@ -12,7 +12,7 @@
  * \file in_training_reduce_grad.cpp
  * \brief INTrainingReduceGrad 算子 kernel 入口（arch35 架构）
  *
- * 模板参数 RANK 由 ASCENDC_TPL_UINT_DECL 定义（4=≤4D, 8=5-8D）
+ * 模板参数 RANK 由 ASCENDC_TPL_UINT_DECL 定义（固定为 4，仅支持 4-D）
  * 模板参数 EMPTY 由 ASCENDC_TPL_UINT_DECL 定义（0=非空, 1=空 tensor 直接返回）
  * dtype 由 def 文件 DataType 列表驱动，构建系统注入 DTYPE_DY 编译宏
  *
@@ -34,18 +34,11 @@ __global__ __aicore__ void in_training_reduce_grad(GM_ADDR dy, GM_ADDR x, GM_ADD
         // 空 tensor：输出无元素，无需计算；仅声明 tiling struct 指针以注册该变体的 tiling 元信息（不读取 tiling 数据）
         GET_TILING_DATA_PTR_WITH_STRUCT(INTrainingReduceGradTilingData<IN_TRAINING_REDUCE_GRAD_RANK_4>, tdPtr, tiling);
         (void)tdPtr;
-    } else if constexpr (RANK == IN_TRAINING_REDUCE_GRAD_RANK_4) {
+    } else {
         GM_ADDR ins[MAX_INPUT_SLOTS] = {dy, x, variance, mean, res_gamma, res_beta, gamma};
         GM_ADDR outs[MAX_OUTPUT_SLOTS] = {pd_x};
         GET_TILING_DATA_WITH_STRUCT(INTrainingReduceGradTilingData<IN_TRAINING_REDUCE_GRAD_RANK_4>, td, tiling);
         INTrainingReduceGradKernel<DTYPE_DY, IN_TRAINING_REDUCE_GRAD_RANK_4> kernel;
-        kernel.Init(ins, outs, &td);
-        kernel.Process();
-    } else {
-        GM_ADDR ins[MAX_INPUT_SLOTS] = {dy, x, variance, mean, res_gamma, res_beta, gamma};
-        GM_ADDR outs[MAX_OUTPUT_SLOTS] = {pd_x};
-        GET_TILING_DATA_WITH_STRUCT(INTrainingReduceGradTilingData<IN_TRAINING_REDUCE_GRAD_RANK_8>, td, tiling);
-        INTrainingReduceGradKernel<DTYPE_DY, IN_TRAINING_REDUCE_GRAD_RANK_8> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     }

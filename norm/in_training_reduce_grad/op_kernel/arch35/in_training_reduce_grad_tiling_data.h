@@ -30,7 +30,6 @@ constexpr int64_t PHYS_NODES = 6;
 constexpr int64_t ALIGN_BYTES = 32;
 constexpr int64_t FLOAT_SIZE = 4;
 constexpr int64_t RANK_4 = 4;
-constexpr int64_t RANK_8 = 8;
 constexpr int64_t FORMAT_NCHW_VAL = 0;
 constexpr int64_t FORMAT_NHWC_VAL = 1;
 
