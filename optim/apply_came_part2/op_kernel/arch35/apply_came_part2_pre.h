@@ -47,6 +47,12 @@ private:
 
     static constexpr bool FLOAT16_SCENE = (sizeof(T) == sizeof(half));
     static constexpr int32_t TMPBUF_MAX_NUM = 2048;
+
+    // UB 单次处理预算（字节）：fp32 路径 128KB；fp16 路径 r 输入 56KB + fp32 cast 中间 112KB。
+    // 按 256KB 档 UB 容量配比推导，为 Pre kernel 的最大单次搬运量上限。
+    static constexpr uint32_t PRE_UB_BUDGET_FP32_BYTES = 128 * 1024;
+    static constexpr uint32_t PRE_UB_BUDGET_FP16_BYTES = 56 * 1024;
+    static constexpr uint32_t PRE_CAST_UB_BUDGET_FP32_BYTES = 112 * 1024;
 };
 
 template <typename T>
@@ -58,10 +64,10 @@ __aicore__ inline void ApplyCamePart2Pre<T>::Init(GM_ADDR rIn, GM_ADDR userWs,
     rInGm_.SetGlobalBuffer((__gm__ T*)rIn);
 
     // init buffer
-    MAX_ONCE_NUM = 128 * 1024 / sizeof(T);
+    MAX_ONCE_NUM = PRE_UB_BUDGET_FP32_BYTES / sizeof(T);
     if constexpr (FLOAT16_SCENE) {
-        MAX_ONCE_NUM = 56 * 1024 / sizeof(T);
-        CAST_MAX_NUM = 112 * 1024 / sizeof(float);
+        MAX_ONCE_NUM = PRE_UB_BUDGET_FP16_BYTES / sizeof(T);
+        CAST_MAX_NUM = PRE_CAST_UB_BUDGET_FP32_BYTES / sizeof(float);
         pipe_.InitBuffer(castRInBuf_, CAST_MAX_NUM * sizeof(float));
     }
 
