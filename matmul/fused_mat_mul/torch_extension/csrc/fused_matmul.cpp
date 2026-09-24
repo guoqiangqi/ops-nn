@@ -54,6 +54,7 @@ std::vector<int64_t> InferOutputShape(const at::Tensor& x, const at::Tensor& x2)
 {
     TORCH_CHECK(x.dim() >= X_DIM, "x must have at least ", X_DIM, " dimensions, but got ", x.dim());
     TORCH_CHECK(x2.dim() >= X_DIM, "x2 must have at least ", X_DIM, " dimensions, but got ", x2.dim());
+    TORCH_CHECK(x.size(x.dim() - 1) > 0, "the K dimension must be greater than 0");
     TORCH_CHECK(x.size(x.dim() - 1) == x2.size(x2.dim() - X_DIM), "x and x2 K dimensions must match");
 
     std::vector<int64_t> outputShape;
@@ -77,6 +78,10 @@ std::vector<int64_t> InferOutputShape(const at::Tensor& x, const at::Tensor& x2)
 void CheckFusedMatmulInputs(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& x3,
                             c10::string_view fusedOpType)
 {
+    const bool isSupported = fusedOpType == c10::string_view("16cast32") || fusedOpType == c10::string_view("add") ||
+                             fusedOpType == c10::string_view("mul") || fusedOpType == c10::string_view("gelu_erf") ||
+                             fusedOpType == c10::string_view("gelu_tanh") || fusedOpType == c10::string_view("relu");
+    TORCH_CHECK(isSupported, "fused_op_type must not be empty and must be a supported fused operation");
     TORCH_CHECK(x.scalar_type() == x2.scalar_type(), "x and x2 must have the same dtype");
     const bool hasX3 = x3.has_value() && x3->defined();
     const bool supportsX3 = fusedOpType == c10::string_view("add") || fusedOpType == c10::string_view("mul");

@@ -38,8 +38,8 @@ bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "MergeBatch add/mul does not support a non-contiguous x2 view");
         return false;
     }
-    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
-        OP_LOGD(args_.opName, "MergeBatch model only supports add, mul, relu or empty op type in FusedMatMul");
+    if (opType != "relu" && opType != "add" && opType != "mul") {
+        OP_LOGD(args_.opName, "MergeBatch model only supports add, mul or relu op type in FusedMatMul");
         return false;
     }
     bool status = BatchMatMulV3MergeBatchBasicApiTiling::IsCapable();
