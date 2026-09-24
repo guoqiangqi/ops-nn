@@ -20,7 +20,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -658,38 +657,6 @@ void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
     tilingData_->biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
 }
 
-// 以 JSON 格式打印 tilingData 全部字段，便于定位 tiling 问题
-void WeightQuantBatchMatmulV2TilingASW::PrintTilingData() const
-{
-    if (tilingData_ == nullptr) {
-        return;
-    }
-    const auto& t = tilingData_->matMulTilingData;
-    std::ostringstream oss;
-    oss << "{\"matMulTilingData\":{\"usedCoreNum\":" << t.usedCoreNum << ",\"m\":" << t.m << ",\"n\":" << t.n
-        << ",\"k\":" << t.k << ",\"mL1\":" << t.mL1 << ",\"nL1\":" << t.nL1 << ",\"kL1\":" << t.kL1
-        << ",\"baseM\":" << t.baseM << ",\"baseN\":" << t.baseN << ",\"baseK\":" << t.baseK
-        << ",\"skSingleCoreK\":" << t.skSingleCoreK << ",\"mTailCnt\":" << t.mTailCnt
-        << ",\"nTailCnt\":" << t.nTailCnt << ",\"mBaseTailSplitCnt\":" << t.mBaseTailSplitCnt
-        << ",\"nBaseTailSplitCnt\":" << t.nBaseTailSplitCnt << ",\"mTailMain\":" << t.mTailMain
-        << ",\"nTailMain\":" << t.nTailMain << ",\"mmadParam\":" << static_cast<uint32_t>(t.mmadParam)
-        << ",\"l1BufferNum\":" << static_cast<uint32_t>(t.l1BufferNum)
-        << ",\"l0cDB\":" << static_cast<uint32_t>(t.l0cDB) << ",\"ubDB\":" << static_cast<uint32_t>(t.ubDB)
-        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(t.l2CacheDisable) << ",\"sliceM\":" << t.sliceM
-        << ",\"srcNdStride\":" << t.srcNdStride << ",\"rowStride\":" << t.rowStride
-        << ",\"innerBatch\":" << t.innerBatch << "},\"batchDimAll\":" << tilingData_->batchDimAll
-        << ",\"batchX3\":" << tilingData_->batchX3 << ",\"stepKa\":" << tilingData_->stepKa
-        << ",\"stepKb\":" << tilingData_->stepKb << ",\"isBias\":" << tilingData_->isBias
-        << ",\"batchA1\":" << tilingData_->batchA1 << ",\"batchA2\":" << tilingData_->batchA2
-        << ",\"batchA3\":" << tilingData_->batchA3 << ",\"batchA4\":" << tilingData_->batchA4
-        << ",\"batchB1\":" << tilingData_->batchB1 << ",\"batchB2\":" << tilingData_->batchB2
-        << ",\"batchB3\":" << tilingData_->batchB3 << ",\"batchB4\":" << tilingData_->batchB4
-        << ",\"batchC1\":" << tilingData_->batchC1 << ",\"batchC2\":" << tilingData_->batchC2
-        << ",\"batchC3\":" << tilingData_->batchC3 << ",\"batchC4\":" << tilingData_->batchC4
-        << ",\"biasWithBatch\":" << tilingData_->biasWithBatch << "}";
-    OP_LOGD(opName_, "ASW tiling data: %s", oss.str().c_str());
-}
-
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
 {
     tilingData_->matMulTilingData.m = matmulInfoPtr_->mSize;
@@ -733,7 +700,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
-    PrintTilingData();
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     return ge::GRAPH_SUCCESS;

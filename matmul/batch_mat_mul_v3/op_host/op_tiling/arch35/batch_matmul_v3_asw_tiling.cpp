@@ -14,9 +14,6 @@
  */
 
 #include "batch_matmul_v3_asw_tiling.h"
-
-#include <sstream>
-
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -90,64 +87,7 @@ uint64_t BatchMatMulV3AswTiling::GetNumBlocks() const { return compileInfo_.aicN
 
 ge::graphStatus BatchMatMulV3AswTiling::GetTilingData(TilingResult& tiling) const
 {
-    ge::graphStatus ret = GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
-    if (ret == ge::GRAPH_SUCCESS && tiling.tilingData != nullptr) {
-        PrintTilingData(*static_cast<const BatchMatMulV3TilingData*>(tiling.tilingData.get()));
-    }
-    return ret;
-}
-
-// 以 JSON 格式打印 tilingData 全部字段，便于定位 tiling 问题
-void BatchMatMulV3AswTiling::PrintTilingData(const BatchMatMulV3TilingData& tilingData) const
-{
-    const auto& m = tilingData.matMulTilingData;
-    const auto& c = m.tCubeTiling;
-    std::ostringstream oss;
-    oss << "{\"matMulTilingData\":{\"tCubeTiling\":{\"usedCoreNum\":" << c.usedCoreNum << ",\"M\":" << c.M
-        << ",\"N\":" << c.N << ",\"Ka\":" << c.Ka << ",\"Kb\":" << c.Kb << ",\"singleCoreM\":" << c.singleCoreM
-        << ",\"singleCoreN\":" << c.singleCoreN << ",\"singleCoreK\":" << c.singleCoreK << ",\"baseM\":" << c.baseM
-        << ",\"baseN\":" << c.baseN << ",\"baseK\":" << c.baseK << ",\"depthA1\":" << c.depthA1
-        << ",\"depthB1\":" << c.depthB1 << ",\"stepM\":" << c.stepM << ",\"stepN\":" << c.stepN
-        << ",\"isBias\":" << c.isBias << ",\"transLength\":" << c.transLength << ",\"iterateOrder\":" << c.iterateOrder
-        << ",\"shareMode\":" << c.shareMode << ",\"shareL1Size\":" << c.shareL1Size
-        << ",\"shareL0CSize\":" << c.shareL0CSize << ",\"shareUbSize\":" << c.shareUbSize << ",\"batchM\":" << c.batchM
-        << ",\"batchN\":" << c.batchN << ",\"singleBatchM\":" << c.singleBatchM
-        << ",\"singleBatchN\":" << c.singleBatchN << ",\"stepKa\":" << c.stepKa << ",\"stepKb\":" << c.stepKb
-        << ",\"depthAL1CacheUB\":" << c.depthAL1CacheUB << ",\"depthBL1CacheUB\":" << c.depthBL1CacheUB
-        << ",\"dbL0A\":" << c.dbL0A << ",\"dbL0B\":" << c.dbL0B << ",\"dbL0C\":" << c.dbL0C
-        << ",\"ALayoutInfoB\":" << c.ALayoutInfoB << ",\"ALayoutInfoS\":" << c.ALayoutInfoS
-        << ",\"ALayoutInfoN\":" << c.ALayoutInfoN << ",\"ALayoutInfoG\":" << c.ALayoutInfoG
-        << ",\"ALayoutInfoD\":" << c.ALayoutInfoD << ",\"BLayoutInfoB\":" << c.BLayoutInfoB
-        << ",\"BLayoutInfoS\":" << c.BLayoutInfoS << ",\"BLayoutInfoN\":" << c.BLayoutInfoN
-        << ",\"BLayoutInfoG\":" << c.BLayoutInfoG << ",\"BLayoutInfoD\":" << c.BLayoutInfoD
-        << ",\"CLayoutInfoB\":" << c.CLayoutInfoB << ",\"CLayoutInfoS1\":" << c.CLayoutInfoS1
-        << ",\"CLayoutInfoN\":" << c.CLayoutInfoN << ",\"CLayoutInfoG\":" << c.CLayoutInfoG
-        << ",\"CLayoutInfoS2\":" << c.CLayoutInfoS2 << ",\"BatchNum\":" << c.BatchNum
-        << ",\"mxTypePara\":" << c.mxTypePara << "},\"mTailCnt\":" << m.mTailCnt << ",\"nTailCnt\":" << m.nTailCnt
-        << ",\"kTailCnt\":" << m.kTailCnt << ",\"mBaseTailSplitCnt\":" << m.mBaseTailSplitCnt
-        << ",\"nBaseTailSplitCnt\":" << m.nBaseTailSplitCnt << ",\"mTailMain\":" << m.mTailMain
-        << ",\"nTailMain\":" << m.nTailMain << ",\"mmadParam\":" << m.mmadParam
-        << ",\"aswWindowLen\":" << m.aswWindowLen << ",\"l2CacheDisable\":" << static_cast<uint32_t>(m.l2CacheDisable)
-        << "},\"aBatchDimAll\":" << tilingData.aBatchDimAll << ",\"bBatchDimAll\":" << tilingData.bBatchDimAll
-        << ",\"cBatchDimAll\":" << tilingData.cBatchDimAll << ",\"biasBatchDimAll\":" << tilingData.biasBatchDimAll
-        << ",\"aBatchDim0\":" << tilingData.aBatchDim0 << ",\"bBatchDim0\":" << tilingData.bBatchDim0
-        << ",\"cBatchDim0\":" << tilingData.cBatchDim0 << ",\"aBatchDim1\":" << tilingData.aBatchDim1
-        << ",\"bBatchDim1\":" << tilingData.bBatchDim1 << ",\"cBatchDim1\":" << tilingData.cBatchDim1
-        << ",\"aBatchDim2\":" << tilingData.aBatchDim2 << ",\"bBatchDim2\":" << tilingData.bBatchDim2
-        << ",\"cBatchDim2\":" << tilingData.cBatchDim2 << ",\"aBatchDim3\":" << tilingData.aBatchDim3
-        << ",\"bBatchDim3\":" << tilingData.bBatchDim3 << ",\"cBatchDim3\":" << tilingData.cBatchDim3
-        << ",\"iterBatch\":" << tilingData.iterBatch << ",\"batchOutNum\":" << tilingData.batchOutNum
-        << ",\"batchSplitFactor\":" << tilingData.batchSplitFactor << ",\"mL1\":" << tilingData.mL1
-        << ",\"nL1\":" << tilingData.nL1 << ",\"kL1\":" << tilingData.kL1
-        << ",\"mmadParam\":" << static_cast<uint32_t>(tilingData.mmadParam)
-        << ",\"l1BufferNum\":" << static_cast<uint32_t>(tilingData.l1BufferNum)
-        << ",\"ubDB\":" << static_cast<uint32_t>(tilingData.ubDB)
-        << ",\"l0cDB\":" << static_cast<uint32_t>(tilingData.l0cDB) << ",\"sliceM\":" << tilingData.sliceM
-        << ",\"srcNdStride\":" << tilingData.srcNdStride << ",\"innerBatch\":" << tilingData.innerBatch
-        << ",\"iterBatchL1\":" << tilingData.iterBatchL1 << ",\"iterBatchL0\":" << tilingData.iterBatchL0
-        << ",\"broadcastAxisA\":" << tilingData.broadcastAxisA << ",\"broadcastAxisB\":" << tilingData.broadcastAxisB
-        << "}";
-    OP_LOGD(args_.opName, "ASW tiling data: %s", oss.str().c_str());
+    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

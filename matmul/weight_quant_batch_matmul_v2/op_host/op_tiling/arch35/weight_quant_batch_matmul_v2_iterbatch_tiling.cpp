@@ -15,8 +15,6 @@
 
 #include "weight_quant_batch_matmul_v2_iterbatch_tiling.h"
 
-#include <sstream>
-
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
@@ -134,49 +132,6 @@ ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-// 以 JSON 格式打印 tilingData 全部字段，便于定位 tiling 问题
-void WeightQuantBatchMatmulV2IterbatchTiling::PrintIterbatchTilingData() const
-{
-    if (iterbatchTilingData_ == nullptr) {
-        return;
-    }
-    const auto& mm = iterbatchTilingData_->matmulTiling;
-    const auto& p = iterbatchTilingData_->params;
-    std::ostringstream oss;
-    oss << "{\"hasBias\":" << iterbatchTilingData_->hasBias << ",\"mTailTile\":" << iterbatchTilingData_->mTailTile
-        << ",\"nTailTile\":" << iterbatchTilingData_->nTailTile
-        << ",\"l2CacheDisable\":" << static_cast<uint32_t>(iterbatchTilingData_->l2CacheDisable)
-        << ",\"shiftValue\":" << iterbatchTilingData_->shiftValue
-        << ",\"matmulTiling\":{\"usedCoreNum\":" << mm.usedCoreNum << ",\"M\":" << mm.M << ",\"N\":" << mm.N
-        << ",\"Ka\":" << mm.Ka << ",\"Kb\":" << mm.Kb << ",\"singleCoreM\":" << mm.singleCoreM
-        << ",\"singleCoreN\":" << mm.singleCoreN << ",\"singleCoreK\":" << mm.singleCoreK << ",\"baseM\":" << mm.baseM
-        << ",\"baseN\":" << mm.baseN << ",\"baseK\":" << mm.baseK << ",\"depthA1\":" << mm.depthA1
-        << ",\"depthB1\":" << mm.depthB1 << ",\"stepM\":" << mm.stepM << ",\"stepN\":" << mm.stepN
-        << ",\"isBias\":" << mm.isBias << ",\"transLength\":" << mm.transLength
-        << ",\"iterateOrder\":" << mm.iterateOrder << ",\"shareMode\":" << mm.shareMode
-        << ",\"shareL1Size\":" << mm.shareL1Size << ",\"shareL0CSize\":" << mm.shareL0CSize
-        << ",\"shareUbSize\":" << mm.shareUbSize << ",\"batchM\":" << mm.batchM << ",\"batchN\":" << mm.batchN
-        << ",\"singleBatchM\":" << mm.singleBatchM << ",\"singleBatchN\":" << mm.singleBatchN
-        << ",\"stepKa\":" << mm.stepKa << ",\"stepKb\":" << mm.stepKb << ",\"depthAL1CacheUB\":" << mm.depthAL1CacheUB
-        << ",\"depthBL1CacheUB\":" << mm.depthBL1CacheUB << ",\"dbL0A\":" << mm.dbL0A << ",\"dbL0B\":" << mm.dbL0B
-        << ",\"dbL0C\":" << mm.dbL0C << ",\"ALayoutInfoB\":" << mm.ALayoutInfoB
-        << ",\"ALayoutInfoS\":" << mm.ALayoutInfoS << ",\"ALayoutInfoN\":" << mm.ALayoutInfoN
-        << ",\"ALayoutInfoG\":" << mm.ALayoutInfoG << ",\"ALayoutInfoD\":" << mm.ALayoutInfoD
-        << ",\"BLayoutInfoB\":" << mm.BLayoutInfoB << ",\"BLayoutInfoS\":" << mm.BLayoutInfoS
-        << ",\"BLayoutInfoN\":" << mm.BLayoutInfoN << ",\"BLayoutInfoG\":" << mm.BLayoutInfoG
-        << ",\"BLayoutInfoD\":" << mm.BLayoutInfoD << ",\"CLayoutInfoB\":" << mm.CLayoutInfoB
-        << ",\"CLayoutInfoS1\":" << mm.CLayoutInfoS1 << ",\"CLayoutInfoN\":" << mm.CLayoutInfoN
-        << ",\"CLayoutInfoG\":" << mm.CLayoutInfoG << ",\"CLayoutInfoS2\":" << mm.CLayoutInfoS2
-        << ",\"BatchNum\":" << mm.BatchNum << ",\"mxTypePara\":" << mm.mxTypePara
-        << "},\"params\":{\"batchA\":" << p.batchA << ",\"batchB\":" << p.batchB << ",\"batchC\":" << p.batchC
-        << ",\"batchA1\":" << p.batchA1 << ",\"batchA2\":" << p.batchA2 << ",\"batchA3\":" << p.batchA3
-        << ",\"batchA4\":" << p.batchA4 << ",\"batchB1\":" << p.batchB1 << ",\"batchB2\":" << p.batchB2
-        << ",\"batchB3\":" << p.batchB3 << ",\"batchB4\":" << p.batchB4 << ",\"batchC1\":" << p.batchC1
-        << ",\"batchC2\":" << p.batchC2 << ",\"batchC3\":" << p.batchC3 << ",\"batchC4\":" << p.batchC4
-        << ",\"biasWithBatch\":" << p.biasWithBatch << "}}";
-    OP_LOGD(opName_, "iterbatch tiling data: %s", oss.str().c_str());
-}
-
 ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", iterbatchTilingDataSize_);
@@ -189,7 +144,6 @@ ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::PostTiling()
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
-    PrintIterbatchTilingData();
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(iterbatchTilingDataSize_);
     return ge::GRAPH_SUCCESS;

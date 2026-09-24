@@ -43,7 +43,6 @@ protected:
 private:
     ge::graphStatus InstantiateIterbatchTilingData();
     void SetIterbatchBatchParams();
-    void PrintIterbatchTilingData() const;
 
     // iterbatch kernel 仍使用嵌套 TCubeTiling/BatchParams 的 tiling 结构
     std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams> iterbatchTilingData_;
