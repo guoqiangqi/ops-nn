@@ -571,10 +571,7 @@ ge::graphStatus BNInferLastChannelTiling::DoGeneralLastChannelTiling()
                                     fusedALen > MIN_CONTINUOUS_A_LEN && fusedBLen > MIN_SMALL_A_B_LEN;
     isContinuousLastChannel = isUnalignedLastChannel || (meetsContinuousShape && canUseContinuousA);
     if (isContinuousLastChannel) {
-        if (DoContinuousLastChannelTiling() == ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_SUCCESS;
-        }
-        isContinuousLastChannel = false;
+        return DoContinuousLastChannelTiling();
     }
 
     // 切分A、B基本块， （B,A） -- >(Bouter, Aouter, Binner*Ainner*ATileBase)
