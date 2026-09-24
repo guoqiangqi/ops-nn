@@ -14,15 +14,11 @@
  */
 #include "quant_matmul_activation_quant_base_block_calculator.h"
 
-#include "graph/utils/type_utils.h"
-#include "log/log.h"
-#include "util/math_util.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 
 namespace optiling {
 
-using Ops::NN::MathUtil;
 using QuantMatmulActivationQuantTilingConstant::GELU_BASEN_ALIGN;
 using QuantMatmulActivationQuantTilingConstant::SWIGLU_BASEN_ALIGN;
 

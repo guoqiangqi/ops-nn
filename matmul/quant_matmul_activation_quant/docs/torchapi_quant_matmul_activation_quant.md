@@ -25,7 +25,7 @@
 
 - 接口功能：
 
-  融合量化的矩阵乘、激活以及动态量化，按x2格式封装ND或WeightNZ接口。当前支持激活为gelu和swiglu、MX量化模式。输入`x1`、`x2`为FP8或FP4量化矩阵，必选输入`x2_scale`、`x1_scale`为MX量化缩放因子，`bias`为偏置项；矩阵乘结果经激活函数后做动态量化，输出量化结果`y`和量化尺度`y_scale`。M/N/K由输入逻辑矩阵形状确定，不通过相等维度猜测转置；转置Tensor的存储由ACLNN处理。
+  融合量化的矩阵乘、激活以及动态量化，按x2格式封装ND或WeightNZ接口。当前支持激活为gelu和swiglu、MX量化模式。输入`x1`、`x2`为FP8或FP4量化矩阵，必选输入`x2_scale`、`x1_scale`为MX量化缩放因子，`bias`为偏置项；矩阵乘结果经激活函数后做动态量化，输出量化结果`y`和量化尺度`y_scale`。Torch的逻辑视图固定按`(..., M, K)`和`(..., K, N)`传入；FP4在PyTorch侧以uint8双元素打包，连续非转置布局的被打包轴物理长度减半，转置布局则由stride决定被打包轴，由C++桥接层恢复逻辑维度。M/N/K不通过相等维度猜测转置，ACLNN根据最后两维stride处理转置视图。
 
 - 计算公式：
 
@@ -153,8 +153,8 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| `x1` | Tensor | 必选 | 矩阵乘运算中的左矩阵。数据格式为ND。逻辑矩阵形状为`(M, K)`，可传入最后两轴转置后的Tensor视图。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | 2-6维，逻辑形状`(..., M, K)` |
-| `x2` | Tensor | 必选 | 矩阵乘运算中的右矩阵。数据格式为ND或FRACTAL_NZ。逻辑矩阵形状为`(K, N)`，可传入最后两轴转置后的Tensor视图。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | 2-6维，逻辑形状`(..., K, N)` |
+| `x1` | Tensor | 必选 | 矩阵乘运算中的左矩阵。数据格式为ND。逻辑形状为`(..., M, K)`；FP4以uint8双元素打包，非转置连续布局通常为末轴`K/2`，转置布局的打包轴由stride决定，显式dtype=296时恢复逻辑维度。可传入最后两轴转置后的Tensor视图。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | 2-6维，逻辑形状`(..., M, K)` |
+| `x2` | Tensor | 必选 | 矩阵乘运算中的右矩阵。数据格式为ND或FRACTAL_NZ。逻辑形状为`(..., K, N)`；ND FP4以uint8双元素打包，非转置连续布局通常为末轴`N/2`，转置布局的打包轴由stride决定，显式dtype=296时恢复逻辑维度。WeightNZ的物理存储形状由torch_npu管理。可传入最后两轴转置后的Tensor视图。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | 2-6维，逻辑形状`(..., K, N)` |
 | `x2_scale` | Tensor | 必选 | 矩阵乘计算时x2的MX量化缩放因子。数据格式为ND。batch维须与`x2`一致。 | torch.float8_e8m0fnu | `(..., ceil(K/64), N, 2)` |
 | `x1_scale` | Tensor | 必选 | 矩阵乘计算时x1的MX量化缩放因子。数据格式为ND。batch维须与`x1`一致。 | torch.float8_e8m0fnu | `(..., M, ceil(K/64), 2)` |
 | `bias` | Tensor | 可选 | 矩阵乘运算后累加的偏置。数据格式为ND。 | float32 | `(N,)`，三维输出时也支持`(B,1,N)` |
@@ -318,6 +318,6 @@ ND与WeightNZ接口约束分别见[aclnnQuantMatmulActivationQuant](aclnnQuantMa
 
 ### PyTorch扩展约定
 
-`x1_scale=None`会明确报错，调用方必须提供实际MX输入scale，不会自动假定单位scale。输出在x1所在NPU设备分配，输入、scale和bias必须处于同一设备。
+`x1_scale`在当前MX路径必须提供实际输入scale，不会自动假定单位scale；缺失或形状/类型不匹配由ACLNN和tiling层校验。输出在x1所在NPU设备分配，输入、scale和bias必须处于同一设备。
 
-`output_dtype=None`使用x1的逻辑数据类型（提供`x1_dtype`时使用该覆盖值）。扩展支持仓内DType编码E5M2=291、E4M3FN=292、E8M0=293和E2M1=296；Meta同步支持公共桥接层已有的FP8 ScalarType编码23、24和44。这些低位值见[PyTorch ScalarType定义](https://github.com/pytorch/pytorch/blob/main/torch/headeronly/core/ScalarType.h)，ACL转换见根目录`torch_extension/cann_ops_nn/common/aclnn_common.h`。
+`output_dtype=None`使用x1的逻辑数据类型（提供`x1_dtype`时使用该覆盖值）。运行时直接把dtype编码交给C++桥接层，由根目录`torch_extension/cann_ops_nn/common/aclnn_common.h`统一转换；Python不再做dtype编码归一化。合法FP8组合的Meta输出直接继承`x1.dtype`，FP4仅保留uint8双元素打包所需的特殊形状处理。
