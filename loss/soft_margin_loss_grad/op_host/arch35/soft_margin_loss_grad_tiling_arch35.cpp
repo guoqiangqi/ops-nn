@@ -165,7 +165,6 @@ static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vecto
     MultiCoreSplit(max_bro, t->split, cores, t->multicore);
     t->per_buf_bytes = per_buf_bytes;
     int64_t rank = static_cast<int64_t>(max_bro.size());
-    t->rank = rank;
     t->cof_is_mean = cof_is_mean;
     t->total_num = total_num;
     int64_t num_in = static_cast<int64_t>(nin.size());
@@ -180,8 +179,6 @@ static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vecto
     for (int64_t d = 0; d < rank; d++)
         t->max_bro_shape[d + delta] = max_bro[d];
     t->split.axis += delta;
-    t->num_inputs = num_in;
-    t->num_outputs = kMaxOutputSlots;
     for (int64_t i = 0; i < num_in; i++) {
         for (int64_t d = 0; d < delta; d++) {
             t->input_shapes[i][d] = 1;
