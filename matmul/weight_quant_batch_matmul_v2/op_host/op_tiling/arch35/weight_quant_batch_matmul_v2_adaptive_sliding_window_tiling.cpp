@@ -210,10 +210,10 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
     double fixpBoundEdge = (static_cast<double>(mSize) * nSize * hbmBW) / ((mSize + nSize) * l2BW);
     uint64_t baseMAlignUnit = matmulInfoPtr_->transA ? innerAlignUnit / aDtypeSize : CUBE_BLOCK;
     uint64_t baseNAlignUnit = (static_cast<double>(kSize) < fixpBoundEdge) ?
-                                  GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype) :
+                                  GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->bDtype) :
                                   (matmulInfoPtr_->transB ?
                                        CUBE_BLOCK :
-                                       GetShapeWithDataType(innerAlignUnit, matmulInfoPtr_->aDtype));
+                                       GetShapeWithDataType(innerAlignUnit, matmulInfoPtr_->bDtype));
 
     // 计算候选解集的上界
     uint64_t maxBaseM = GetMaxBaseWithLimit(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
