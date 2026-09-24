@@ -35,7 +35,6 @@ constexpr int32_t ASWT_BASIC_INHERITED_FROM_BMMV3 = 5;
 constexpr int32_t BASE_INHERITED_FROM_BMMV3 = 6;
 constexpr int32_t MERGE_BATCH_BASICAPI_INHERITED_FROM_BMMV3 = 7;
 constexpr int32_t BATCH_STREAM_K_INHERITED_FROM_BMMV3 = 8;
-constexpr int32_t INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3 = 9;
 
 const static std::map<NpuArch, std::vector<int32_t>> FusedMatMulPrioritiesMap = {
     {NpuArch::DAV_3510,
