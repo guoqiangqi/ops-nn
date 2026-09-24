@@ -28,8 +28,8 @@ template <int RANK>
 __global__ __aicore__ void soft_margin_loss_grad(GM_ADDR self, GM_ADDR target, GM_ADDR grad_output, GM_ADDR out,
                                                  GM_ADDR workspace, GM_ADDR tiling)
 {
-    GM_ADDR ins[3] = {self, target, grad_output};
-    GM_ADDR outs[1] = {out};
+    GM_ADDR ins[kMaxInputSlots] = {self, target, grad_output};
+    GM_ADDR outs[kMaxOutputSlots] = {out};
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (RANK == SMLG_RANK_4) {

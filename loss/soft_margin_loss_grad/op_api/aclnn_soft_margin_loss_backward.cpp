@@ -100,16 +100,28 @@ static void CheckFormat(const aclTensor* gradOutput)
     }
 }
 
+static bool CheckReduction(int64_t reduction)
+{
+    if (reduction < REDUCTION_NONE_NUM || reduction > REDUCTION_SUM_NUM) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected reduction to be 0 or 1 or 2, but got %ld.", reduction);
+        return false;
+    }
+    return true;
+}
+
 static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
-                                      const aclTensor* out)
+                                      int64_t reduction, const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull4Tensor(gradOutput, self, target, out), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 2. 检查reduction是否符合规则
+    CHECK_RET(CheckReduction(reduction), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, self, target, out), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输出shape
+    // 4. 检查输出shape
     CHECK_RET(CheckShape(gradOutput, self, target, out), ACLNN_ERR_PARAM_INVALID);
 
     // 检查format，若是NZ格式，则添加警告
@@ -130,7 +142,7 @@ aclnnStatus aclnnSoftMarginLossBackwardGetWorkspaceSize(const aclTensor* gradOut
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(gradOutput, self, target, out);
+    auto ret = CheckParams(gradOutput, self, target, reduction, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (self->IsEmpty()) {

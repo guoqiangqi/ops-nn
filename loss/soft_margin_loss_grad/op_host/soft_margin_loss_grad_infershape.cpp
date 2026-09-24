@@ -57,14 +57,6 @@ static ge::graphStatus InferShape4SoftMarginLossGrad(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDtype4SoftMarginLossGrad(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(SoftMarginLossGrad)
-    .InferShape(InferShape4SoftMarginLossGrad)
-    .InferDataType(InferDtype4SoftMarginLossGrad);
+IMPL_OP_INFERSHAPE(SoftMarginLossGrad).InferShape(InferShape4SoftMarginLossGrad);
 
 } // namespace ops
