@@ -110,7 +110,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
         <td class="tg-0pky">reduction（int64_t）</td>
         <td class="tg-0pky">输入</td>
         <td class="tg-0pky">指定要应用到输出的缩减，公式中的参数reduction。</td>
-        <td class="tg-0pky">支持0(none)|1(mean)|2(sum)。<br>'none'表示不应用缩减<br>'mean'表示输出的总和将除以输出中的元素数<br>'sum'表示输出将被求和</td>
+        <td class="tg-0pky">支持0（none）|1（mean）|2（sum）。<br>'none'表示不应用缩减<br>'mean'表示输出的总和将除以输出中的元素数<br>'sum'表示输出将被求和</td>
         <td class="tg-0pky">INT64</td>
         <td class="tg-0pky">-</td>
         <td class="tg-0pky">-</td>
@@ -230,6 +230,8 @@ aclnnStatus aclnnSoftMarginLossBackward(
 
 ## 约束说明
 
+- 支持动态shape与动态rank（DynamicShapeSupportFlag=true、DynamicRankSupportFlag=true），输入shape无需在编译期固定。
+- 空tensor短路：当任一输入为空tensor（numel=0）时，不执行计算，输出为空tensor，接口返回ACLNN_SUCCESS。
 - 确定性计算：
   - aclnnSoftMarginLossBackward默认确定性实现。
 

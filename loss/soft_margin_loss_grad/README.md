@@ -85,6 +85,8 @@
 - predict、label、dout三个输入的数据类型必须相同。三者需同为FLOAT16、FLOAT32或BFLOAT16。
 - 支持shape broadcast：predict、label、dout三者的shape相互broadcast（低维在前补1，各维非1值需一致，否则不支持），输出shape为三者broadcast的结果。
 - 输出gradient的数据类型与输入保持一致。
+- 支持动态shape与动态rank（DynamicShapeSupportFlag=true、DynamicRankSupportFlag=true），输入shape无需在编译期固定。
+- 空tensor短路：当任一输入为空tensor（numel=0）时，不执行计算，输出为空tensor并返回成功。
 
 ## 调用说明
 
