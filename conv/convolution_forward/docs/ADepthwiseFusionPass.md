@@ -15,6 +15,7 @@
 ### 融合场景三
 
 ![ADepthwiseFusionPass融合示意图3](../../../docs/zh/figures/ADepthwiseFusionPass_3.png)
+
 ## 使用约束
 
 - DepthwiseConv2D的filter shape维度必须为4D。
