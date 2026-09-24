@@ -88,10 +88,14 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
         size *= shapes[i];
     uint32_t byteSizeFloat32 = 4;
     uint32_t data_len = size * byteSizeFloat32;
-    float* pData = new (std::nothrow) float[size];
+    std::vector<uint8_t> data(data_len);
+    float* pData = reinterpret_cast<float*>(data.data());
     for (size_t i = 0; i < size; ++i)
         *(pData + i) = value;
-    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+    input_tensor = Tensor(input_tensor_desc);
+    if (input_tensor.SetData(std::move(data)) != GRAPH_SUCCESS) {
+        return FAILED;
+    }
     return SUCCESS;
 }
 
