@@ -97,16 +97,16 @@ static inline bool CheckShapeValid(const aclTensor* gradOutput, const aclTensor*
 static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* lambd,
                                       const aclTensor* gradInput)
 {
-    // 1. 检查参数是否为空指针
+    // 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, self, lambd, gradInput), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, self, lambd, gradInput), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查是否shape一致
+    // 检查是否shape一致
     CHECK_RET(CheckShapeValid(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输入的lambd不是NaN且大于等于0
+    // 检查输入的lambd不是NaN且大于等于0
     float lambdValue = lambd->ToFloat();
     if (std::isnan(lambdValue) || lambdValue < 0.0f) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "lambd", std::to_string(lambdValue).c_str(),

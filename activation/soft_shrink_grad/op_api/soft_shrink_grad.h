@@ -10,7 +10,7 @@
 
 /*!
  * \file soft_shrink_grad.h
- * \brief
+ * \brief SoftShrinkGrad Level0 算子声明
  */
 #ifndef OP_API_INC_LEVEL0_SOFT_SHRINK_GRAD_H_
 #define OP_API_INC_LEVEL0_SOFT_SHRINK_GRAD_H_

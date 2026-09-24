@@ -65,12 +65,12 @@ constexpr int64_t QUEUED_BUF_COUNT = 3;       // inputGrad + inputX + output
 constexpr int64_t FP32_CALC_BUF_COUNT = 1;    // absX
 constexpr int64_t PROMOTE_CALC_BUF_COUNT = 4; // gradFP32 + xFP32 + absX + outFP32
 
-static const gert::Shape g_vec_1_shape = {1};
+static const gert::Shape gVec1Shape = {1};
 
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
 {
     if (in_shape.GetDimNum() == 0) {
-        return g_vec_1_shape;
+        return gVec1Shape;
     }
     return in_shape;
 }
@@ -100,12 +100,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
 
     // Rank validation: contract supports 0D-8D (proto.h: "within the range of 0D to 8D")
-    constexpr size_t MAX_SUPPORTED_RANK = 8;
-    OP_CHECK_IF(inputGrad->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
+    constexpr size_t maxSupportedRank = 8;
+    OP_CHECK_IF(inputGrad->GetStorageShape().GetDimNum() > maxSupportedRank,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "input_grad",
                                              std::to_string(inputGrad->GetStorageShape().GetDimNum()) + "D", "0-8D"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
+    OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > maxSupportedRank,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "input_x",
                                              std::to_string(inputX->GetStorageShape().GetDimNum()) + "D", "0-8D"),
                 return ge::GRAPH_FAILED);
@@ -230,8 +230,9 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataTy
     int64_t minDtypeBits = inputElemBytes * 8;
     int64_t computedCoreNum = CeilDiv(totalIdx * minDtypeBits, MIN_TILING_BITS);
     int64_t usedCoreNum = std::min(computedCoreNum, coreNum);
-    if (usedCoreNum <= 0)
+    if (usedCoreNum <= 0) {
         usedCoreNum = 1;
+    }
 
     int64_t blockFormer = CeilAlign(CeilDiv(totalIdx, usedCoreNum), ELEM_ALIGN_FACTOR);
     int64_t blockNum = CeilDiv(totalIdx, blockFormer);

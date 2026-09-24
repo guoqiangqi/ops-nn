@@ -95,8 +95,8 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Init(GM_ADDR inputGrad, G
     // We need 2 separate mask buffers: cmpMask for threshold comparison,
     // nanMask for NaN detection. Each needs ubLength_/8 bytes, 32B-aligned
     // for GetWithOffset bufOffset alignment requirement.
-    constexpr int64_t ALIGN_32 = 32;
-    maskBytes_ = ((ubLength_ + 7) / 8 + ALIGN_32 - 1) / ALIGN_32 * ALIGN_32;
+    constexpr int64_t align32 = 32;
+    maskBytes_ = ((ubLength_ + 7) / 8 + align32 - 1) / align32 * align32;
     if constexpr (NEED_PROMOTE) {
         // FP16/BF16 path: gradFP32 + xFP32 + absX(FP32) + outFP32 = 4 FP32 buffers
         // + cmpMask + nanMask (2 uint8 mask buffers)
@@ -158,15 +158,15 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
     // may not be. We align up for comparison APIs. The extra elements in the
     // comparison result are harmless because Select uses the same aligned count
     // and the output beyond currentNum is not written back to GM.
-    constexpr int64_t CMP_ALIGN_ELEMS = 256 / static_cast<int64_t>(sizeof(float)); // 64
-    int64_t alignedNum = ((currentNum + CMP_ALIGN_ELEMS - 1) / CMP_ALIGN_ELEMS) * CMP_ALIGN_ELEMS;
+    constexpr int64_t cmpAlignElems = 256 / static_cast<int64_t>(sizeof(float)); // 64
+    int64_t alignedNum = ((currentNum + cmpAlignElems - 1) / cmpAlignElems) * cmpAlignElems;
     // Ensure alignedNum does not exceed ubLength_ (buffer allocation size)
     if (alignedNum > ubLength_) {
         alignedNum = ubLength_;
     }
 
     if constexpr (NEED_PROMOTE) {
-        // ---- FP16/BF16 promote-to-FP32 path ----
+        // FP16/BF16 promote-to-FP32 path
         // Partition calcBuf into FP32 intermediate buffers using GetWithOffset.
         // Layout: [gradFP32 | xFP32 | absX | outFP32 | cmpMask | nanMask]
         // Each FP32 buffer: ubLength_ * sizeof(float) bytes
@@ -214,7 +214,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
         // Cast back to original dtype (CAST_ROUND for downcasting)
         Cast(outLocal, outFP32, RoundMode::CAST_ROUND, currentNum);
     } else {
-        // ---- FP32 direct compute path ----
+        // FP32 direct compute path
         // Layout: [absX | cmpMask | nanMask]
         int64_t fp32BufBytes = ubLength_ * static_cast<int64_t>(sizeof(float));
         LocalTensor<float> absX = calcBuf.GetWithOffset<float>(ubLength_, 0);
