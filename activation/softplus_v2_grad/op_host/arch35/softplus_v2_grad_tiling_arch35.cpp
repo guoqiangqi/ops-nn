@@ -30,7 +30,8 @@ using namespace ge;
 namespace softplus_v2_grad {
 
 // CheckBroadcastShape — 逐维验证 broadcast 兼容性
-// 失败时仅返回 false：结构化错误上报由调用方（GetShapeInfo）经 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON 完成
+// 失败时仅返回 false：结构化错误上报由调用方（GetShapeInfo）经
+// OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON 完成
 bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                          const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
 {
@@ -272,7 +273,8 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     }
     dtype_size_ = ge::GetSizeByDataType(dtype);
 
-    // 标量属性：默认值由成员初始化器（kDefaultBeta/kDefaultThreshold）设定，此处仅按 GetAttrs() 覆盖
+    // 标量属性：默认值由成员初始化器（kDefaultBeta/kDefaultThreshold）设定，
+    // 此处仅按 GetAttrs() 覆盖
     {
         auto runtimeAttrs = ctx_->GetAttrs();
         if (runtimeAttrs != nullptr) {

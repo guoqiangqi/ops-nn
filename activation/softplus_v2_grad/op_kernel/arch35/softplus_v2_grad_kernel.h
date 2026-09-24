@@ -77,8 +77,14 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
                                          uint32_t VL, uint16_t rep, float beta, float threshold, float clamp)
 {
     // 寄存器声明
-    AscendC::Reg::RegTensor<T> src0Reg, src1Reg;
-    AscendC::Reg::RegTensor<T> regT1, regT2, regT3, regT4, regT5, dstReg;
+    AscendC::Reg::RegTensor<T> src0Reg;
+    AscendC::Reg::RegTensor<T> src1Reg;
+    AscendC::Reg::RegTensor<T> regT1;
+    AscendC::Reg::RegTensor<T> regT2;
+    AscendC::Reg::RegTensor<T> regT3;
+    AscendC::Reg::RegTensor<T> regT4;
+    AscendC::Reg::RegTensor<T> regT5;
+    AscendC::Reg::RegTensor<T> dstReg;
     AscendC::Reg::RegTensor<T> regThresh;
     AscendC::Reg::MaskReg padMask;
     AscendC::Reg::MaskReg cmpMask;
@@ -86,7 +92,8 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
 
     for (uint16_t i = 0; i < rep; i++) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, VL);
-        // 尾块掩码逐 repeat 收敛: rem = count - i*VL，最后一轮仅覆盖剩余 lane（参照 relu6_d.h canonical 写法）
+        // 尾块掩码逐 repeat 收敛: rem = count - i*VL，最后一轮仅覆盖剩余 lane
+        // （参照 relu6_d.h canonical 写法）
         uint32_t rem = count - static_cast<uint32_t>(i) * VL;
         padMask = AscendC::Reg::UpdateMask<T>(rem);
 
