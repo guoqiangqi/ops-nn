@@ -137,8 +137,8 @@ static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
 {
     // roundMode 不能为 nullptr
     if (roundMode == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be nullptr");
-        return ACLNN_ERR_PARAM_INVALID;
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "roundMode cannot be nullptr");
+        return ACLNN_ERR_PARAM_NULLPTR;
     }
 
     // roundMode 不能为空字符串
@@ -225,7 +225,7 @@ aclnnStatus aclnnQuantMaxGetWorkspaceSize(const aclTensor* x, const aclTensor* s
                                           const aclTensor* y, const aclTensor* amax, uint64_t* workspaceSize,
                                           aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnQuantMax, DFX_IN(x, scale), DFX_OUT(y, amax));
+    L2_DFX_PHASE_1(aclnnQuantMax, DFX_IN(x, scale, roundMode, dstType), DFX_OUT(y, amax));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);

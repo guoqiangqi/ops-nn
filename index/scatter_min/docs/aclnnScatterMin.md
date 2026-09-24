@@ -91,7 +91,7 @@ aclnnStatus aclnnScatterMin(
       <td>indices</td>
       <td>输入</td>
       <td>公式中的输入indices，要更新的索引位置。</td>
-      <td>-</td>
+      <td>索引值的取值范围为[0, varRef.shape[0])（varRef.shape[0]为varRef首维大小）。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1-8</td>
@@ -223,7 +223,6 @@ aclnnStatus aclnnScatterMin(
 
 - varRef与updates的数据类型需一致。
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
-- varRef的首维大小不超过INT32_MAX。
 - 确定性计算：
   - aclnnScatterMin默认确定性实现。
 

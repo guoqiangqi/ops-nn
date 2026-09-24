@@ -2727,41 +2727,6 @@ currently supported.
     .OP_END_FACTORY_REG(FusedMulApplyKerasMomentum)
 
     /**
-    *@brief Update "g" according to the LARS algorithm . \n
-
-    *@par Inputs:
-    *Six inputs, including:
-    * @li w: A ND Tensor. Must be of type float32
-    * @li g: A ND Tensor of the same type and shape as "w".
-    * @li w_square_sum: A 1D Tensor of  square_sum(w), has the same type as "w",  Must be a scalar or 1D tensor.
-    * @li g_square_sum: A 1D Tensor of  square(g), has the same type as "w", Must be a scalar or 1D tensor.
-    * @li weight_decay: A 1D Tensor of the same type as "w",  Must be a scalar or 1D tensor.
-    * @li learning_rate: A 1D Tensor of the same type as "w", Must be a scalar or 1D tensor. \n
-
-    *@par Attributes:
-    *Three Attributes, including:
-    * @li hyperpara: An optional float. Default value is 0.001.
-    * @li epsilon: An optional float. Default value is 1e-5.Avoid denominator is 0.
-    * @li use_clip: An optional bool. Defaults to "False".
-    *     If "True", updating learning rate . \n
-
-    *@par Outputs:
-    *g_new: a ND Tensor of the same type as "w".
-    */
-    REG_OP(LarsV2Update)
-    .INPUT(w, TensorType(DT_FLOAT))
-    .INPUT(g, TensorType(DT_FLOAT))
-    .INPUT(w_square_sum, TensorType(DT_FLOAT))
-    .INPUT(g_square_sum, TensorType(DT_FLOAT))
-    .INPUT(weight_decay, TensorType(DT_FLOAT))
-    .INPUT(learning_rate, TensorType(DT_FLOAT))
-    .OUTPUT(g_new, TensorType(DT_FLOAT))
-    .ATTR(hyperpara, Float, 0.001)
-    .ATTR(epsilon, Float, 0.00001)
-    .ATTR(use_clip, Bool, false)
-    .OP_END_FACTORY_REG(LarsV2Update)
-
-    /**
     *@brief Finds unique elements in a 1D tensor. \n
 
     *@par Inputs:
@@ -3102,20 +3067,6 @@ currently supported.
     *@li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to the square root
     instruction.
     */
-    REG_OP(GNTrainingUpdate)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(sum, TensorType({DT_FLOAT}))
-    .INPUT(square_sum, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(mean, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(variance, TensorType({DT_FLOAT}))
-    .ATTR(num_groups, Int, 2)
-    .ATTR(epsilon, Float, 0.0001)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(GNTrainingUpdate)
 
     /**
     * @brief Computes the softmax focal loss of "pred" and "target".
@@ -3150,36 +3101,6 @@ currently supported.
     .ATTR(alpha, Float, 0.25)
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SoftmaxFocalLoss)
-
-/**
-* @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
-
-* @par Inputs:
-* Three inputs, including:
-* @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
-* @li label: A multi-dimensional Tensor of float16 or float32 or bfloat16, specifying the target value.
-* @li dout: A multi-dimensional Tensor of float16 or float32 or bfloat16,
-    specifying the gradient transferred from the upper layer . \n
-
-* @par Attributes:
-* sigma: Must be a floating point number. Defaults to "1.0" . \n
-
-* @par Outputs:
-* gradient: Return gradient. Has the same dimensions and type as "predict" . \n
-
-* @par Third-party framework compatibility
-* Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
-*/
-#ifndef OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
-#define OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
-        REG_OP(SmoothL1LossGrad)
-    .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(sigma, Float, 1.0)
-    .OP_END_FACTORY_REG(SmoothL1LossGrad)
-#endif
 
     /**
     *@brief Layernorm operator interface implementation with given sum and square sum of input tensor \n
@@ -3250,26 +3171,6 @@ currently supported.
     .ATTR(alpha, Float, 1.0)
     .ATTR(beta, Float, 0.5)
     .OP_END_FACTORY_REG(LRNGrad)
-
-    /**
-    * @brief Computes Centralization. result = x - mean(x, axes)
-
-    * @par Inputs:
-    *  x: An ND tensor of type float16, float32.
-    * @par Attributes:
-    * axes: The dimensions to reduce. Must be one of the following types: int, list, tuple, NoneType, default: -1.
-    * Must be in the range [-rank(x), rank(x)).
-    * @par Outputs:
-    * y: A Tensor. Has the same type as "x". \n
-
-    * @par Third-party framework compatibility
-    * custom operator \n
-    */
-    REG_OP(Centralization)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .ATTR(axes, ListInt, {-1})
-    .OP_END_FACTORY_REG(Centralization)
 
     /**
      * @brief Calculate the loss. Creates a criterion that optimizes a two-class classification

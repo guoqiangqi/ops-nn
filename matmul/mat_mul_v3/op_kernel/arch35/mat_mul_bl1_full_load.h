@@ -15,9 +15,8 @@
 #ifndef MAT_MUL_BL1_FULL_LOAD_H
 #define MAT_MUL_BL1_FULL_LOAD_H
 
-#include "blaze/gemm/kernel/kernel_matmul_bl1_full_load.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_matmul_bl1_full_load.h"
 #include "blaze/epilogue/block/block_epilogue_fixpipe.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
@@ -43,7 +42,7 @@ __aicore__ inline void MatMulBL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     using LayoutBias = LayoutC;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);

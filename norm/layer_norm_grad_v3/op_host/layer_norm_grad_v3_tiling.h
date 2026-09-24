@@ -247,6 +247,35 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_600, LayerNormGradV3TilingDataGroupedReduceBigM)
 
+// LayerNormGradV3TilingDataTransposeRegBase
+// LayerNormGradV3TilingDataTransposeRegBase
+BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataTransposeRegBase)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+// backward (dx)
+TILING_DATA_FIELD_DEF(int64_t, backwardNAlign);
+TILING_DATA_FIELD_DEF(int64_t, backwardMAlign);
+TILING_DATA_FIELD_DEF(int64_t, backwardMPerCore);
+TILING_DATA_FIELD_DEF(int64_t, backwardUsedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, backwardMTailCore);
+// gamma_beta (dgamma/dbeta)
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNAlign);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMAlign);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMPerCore);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaUsedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMTailCore);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaCacheBufferCount);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainResultCacheID);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailResultCacheID);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreBasicBlock);
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreBasicBlock);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_800, LayerNormGradV3TilingDataTransposeRegBase) // TilingKey=800
+
 // LayerNormGradV3TilingDataGroupedReduceBigN
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigN)
 TILING_DATA_FIELD_DEF(int64_t, row);
@@ -297,6 +326,20 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_700, LayerNormGradV3TilingDataGroupedReduceBigN)
 
+// LayerNormGradV3TilingDataEmptyRegBase
+BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataEmptyRegBase)
+TILING_DATA_FIELD_DEF(int64_t, col);         // 输入tensor的列，即reduce的轴
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum); // 实际使用的core数量
+TILING_DATA_FIELD_DEF(int64_t, nPerCore);    // 主核处理的col大小
+TILING_DATA_FIELD_DEF(int64_t, nTailCore);   // 尾核处理的col大小
+TILING_DATA_FIELD_DEF(int64_t, nAlign);      // UB内单次处理的col大小
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_900, LayerNormGradV3TilingDataEmptyRegBase) // TilingKey=900
+
 // TilingKey生成方式：LNGTemplateKey * 100 + isDeterministicKey * 10 + dtypeKey
 enum class LNGDtypeKey : int {
     FLOAT_FLOAT = 1,
@@ -313,8 +356,16 @@ enum class LNGTemplateKey : int {
     COMMON = 4,
     RECOMPUTE = 5,
     GROUPED_REDUCE_BIG_M = 6,
-    GROUPED_REDUCE_BIG_N = 7
+    GROUPED_REDUCE_BIG_N = 7,
+    TRANSPOSE_REGBASE = 8,
+    EMPTY_REGBASE = 9
 };
+
+// tiling_base.cpp内实现的通用校验函数, 供各tiling模板复用
+bool CheckShapeSame(const gert::TilingContext* context_, const size_t leftIndex, const size_t rightIndex,
+                    const bool isLeftInput, const bool isRightInput);
+ge::graphStatus InputDtypeCheck(gert::TilingContext* context_, ge::DataType dyDtype, ge::DataType xDtype,
+                                ge::DataType rstdDtype, ge::DataType meanDtype, ge::DataType gammaDtype);
 
 struct ParamsLayerNormGradV3 {
     uint32_t coreNum = 0;
@@ -482,6 +533,25 @@ private:
     ge::graphStatus BackwardKernelTiling();
 };
 
+class LayerNormGradV3TransposeRegBaseTiling : public LayerNormGradV3TilingBase {
+public:
+    explicit LayerNormGradV3TransposeRegBaseTiling(gert::TilingContext* context) : LayerNormGradV3TilingBase(context) {}
+    ~LayerNormGradV3TransposeRegBaseTiling() override = default;
+    LayerNormGradV3TilingDataTransposeRegBase td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+    int64_t CalcGammaBetaMMax(int64_t mFactorAlign, int64_t mPerCore, int64_t nAlign, int64_t ubSize);
+};
+
 class LayerNormGradV3GroupedReduceBigNTiling : public LayerNormGradV3TilingBase {
 public:
     explicit LayerNormGradV3GroupedReduceBigNTiling(gert::TilingContext* context) : LayerNormGradV3TilingBase(context)
@@ -499,6 +569,21 @@ protected:
 private:
     ge::graphStatus GammaBetaKernelTiling();
     ge::graphStatus BackwardKernelTiling();
+};
+
+class LayerNormGradV3EmptyRegBaseTiling : public LayerNormGradV3TilingBase {
+public:
+    explicit LayerNormGradV3EmptyRegBaseTiling(gert::TilingContext* context) : LayerNormGradV3TilingBase(context) {}
+    ~LayerNormGradV3EmptyRegBaseTiling() override = default;
+    LayerNormGradV3TilingDataEmptyRegBase td_;
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
 };
 
 } // namespace optiling

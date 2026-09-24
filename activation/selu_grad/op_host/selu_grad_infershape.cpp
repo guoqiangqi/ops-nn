@@ -15,6 +15,7 @@
  * \brief SeluGrad 算子形状推导实现
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
@@ -56,6 +57,10 @@ static ge::graphStatus InferShape4SeluGrad(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
+    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*gradShape) && gradShape->GetDimNum() == 0,
+                OP_LOGE(context, "The rank of gradients must be at least 1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*outShape) && outShape->GetDimNum() == 0,
+                OP_LOGE(context, "The rank of outputs must be at least 1"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!Ops::Base::IsUnknownRank(*gradShape) && gradShape->GetDimNum() > MAX_SUPPORTED_RANK,
                 OP_LOGE(context, "The rank of gradients must not exceed %zu", MAX_SUPPORTED_RANK),
                 return ge::GRAPH_FAILED);
@@ -68,6 +73,7 @@ static ge::graphStatus InferShape4SeluGrad(gert::InferShapeContext* context)
 
     *yShape = *gradShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output shape=%s", Ops::Base::ToString(*yShape).c_str());
     return ge::GRAPH_SUCCESS;
 }
 
