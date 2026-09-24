@@ -27,6 +27,8 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
+#include "op_host/tiling_templates_registry.h"
+#include "../../../../op_host/op_tiling/arch35/conv3d_transpose_v2_base_tiling_arch35.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -335,6 +337,18 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
     ASSERT_EQ(*tiling_key, param.tiling_key);
     ASSERT_EQ(*block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
+}
+
+TEST_F(Conv3DTransposeV2TilingRunTime3, polyphase_template_is_registered_once)
+{
+    const auto& transposeTemplates = Ops::NN::Optiling::TilingRegistry::GetInstance().GetTilingTemplates(
+        "Conv3DTransposeV2");
+    const auto& dxTemplates = Ops::NN::Optiling::TilingRegistry::GetInstance().GetTilingTemplates(
+        "Conv3DBackpropInputV2");
+    EXPECT_EQ(transposeTemplates.count(94), 0U);
+    EXPECT_EQ(transposeTemplates.count(95), 1U);
+    EXPECT_EQ(dxTemplates.count(94), 0U);
+    EXPECT_EQ(dxTemplates.count(95), 1U);
 }
 
 Conv3DTransposeV2TilingTestParam cases_params_950_case[] = {

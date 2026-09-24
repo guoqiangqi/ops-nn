@@ -19,6 +19,7 @@
 #include "conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
+#include "convolution_3d_backprop/polyphase_impl/conv3d_polyphase.h"
 
 using namespace AscendC;
 
@@ -35,6 +36,17 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
                                                            GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
+
+    if constexpr (loadB2Condition == TPL_TRANSPOSE_AND_REVERSE && kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                  groupConvMode == TPL_GROUP_MODE_ORIGIN && isBasicBlockTiling && loadB1Condition == TPL_POLYPHASE) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
+        Conv3dDxOneDimWTilePolyphase op;
+        op.Init(filter, out_backprop, y, tilingData);
+        op.Process();
+        return;
+    }
 
     GM_ADDR usrWsp = nullptr;
     if (workSpace != nullptr) {
