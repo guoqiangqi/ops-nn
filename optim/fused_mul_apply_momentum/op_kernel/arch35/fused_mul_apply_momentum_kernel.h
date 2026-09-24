@@ -535,6 +535,12 @@ private:
 
         static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
                                                      AscendC::NdDmaConfig::unsetPad, false};
+        static constexpr int64_t kElemsPer32B = 32 / static_cast<int64_t>(sizeof(T));
+
+        if (params.loopInfo.loopSize[0] % kElemsPer32B != 0) {
+            CopyInBrcPad(coord, inputIdx, slot, a_i_seg);
+            return;
+        }
 
         if constexpr (RANK <= 5) {
             AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmIn_[inputIdx][off], params);
@@ -550,6 +556,49 @@ private:
                 }
                 AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmIn_[inputIdx][elem_base + elem_adj], params);
             }
+        }
+    }
+
+    __aicore__ inline void CopyInBrcPad(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
+    {
+        int64_t k = td_->split.axis;
+        const int64_t* dstShape = td_->max_bro_shape;
+        const int64_t* strides = td_->input_strides[inputIdx];
+        int64_t gmBase = CalcOffset(coord, strides, RANK);
+        AscendC::LocalTensor<T> dst = buf_[slot].template Get<T>();
+        AscendC::DataCopyExtParams rowParams;
+        rowParams.blockCount = 1;
+        rowParams.srcStride = 0;
+        rowParams.dstStride = 0;
+        AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
+
+        if (td_->input_shapes[inputIdx][RANK - 1] == 1 && strides[RANK - 1] == 0) {
+            rowParams.blockLen = static_cast<uint32_t>(sizeof(T));
+            AscendC::DataCopyPad(scalarBuf_.template Get<T>(), gmIn_[inputIdx][gmBase], rowParams, padParams);
+            AscendC::PipeBarrier<PIPE_MTE2>();
+            int64_t count = a_i_seg;
+            for (int64_t d = k + 1; d < RANK; d++) {
+                count *= dstShape[d];
+            }
+            AscendC::Adds(dst, scalarBuf_.template Get<T>(), T(0), count);
+            return;
+        }
+
+        int64_t rowLen = (k == RANK - 1) ? a_i_seg : dstShape[RANK - 1];
+        rowParams.blockLen = static_cast<uint32_t>(rowLen * static_cast<int64_t>(sizeof(T)));
+        int64_t rows = 1;
+        for (int64_t d = k; d < RANK - 1; d++) {
+            rows *= (d == k) ? a_i_seg : dstShape[d];
+        }
+        for (int64_t r = 0; r < rows; r++) {
+            int64_t tmp = r;
+            int64_t gmAdj = 0;
+            for (int64_t d = k; d < RANK - 1; d++) {
+                int64_t sz = (d == k) ? a_i_seg : dstShape[d];
+                gmAdj += (tmp % sz) * strides[d];
+                tmp /= sz;
+            }
+            AscendC::DataCopyPad(dst[r * rowLen], gmIn_[inputIdx][gmBase + gmAdj], rowParams, padParams);
         }
     }
 
