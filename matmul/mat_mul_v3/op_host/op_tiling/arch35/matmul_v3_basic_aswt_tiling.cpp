@@ -46,7 +46,7 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 {
     // batch一致性下a全载不支持核内切k
-    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+    if (context_->GetDeterministicLevel() > 1 && isSplitK_) {
         return false;
     }
     // 非连续slice不支持全载
@@ -60,6 +60,12 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
+        return false;
+    }
+    // FP32 && K >= 512不支持全载
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    if (isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
         return false;
     }
     // 不支持搬运量无减少
@@ -90,7 +96,7 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
 {
     // batch一致性下b全载不支持核内切k
-    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+    if (context_->GetDeterministicLevel() > 1 && isSplitK_) {
         return false;
     }
     // 非连续slice不支持全载
@@ -100,6 +106,12 @@ bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
         OP_LOGD(args_.opName, "The shape already cubebound, no need do bl1 full load.");
+        return false;
+    }
+    // FP32 && K >= 512不支持全载
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    if (isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
         return false;
     }
     // 不支持搬运量无减少
@@ -302,16 +314,15 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     return;
 }
 
-bool MatMulV3BasicAswtTiling::CheckFp32SplitK() const
+bool MatMulV3BasicAswtTiling::CheckFp32SplitK()
 {
-    // FP32切K判断
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
-    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     // 连续且非全载场景才支持切K
-    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
-        return true;
+    if (isSplitK_) {
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
+        model_ = MatMulV3Model::BASIC_SPLIT_K;
+    } else {
+        runInfo_.splitKBase = args_.kValue;
     }
-    return false;
 }
 
 void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
@@ -337,6 +348,9 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     // Slice标记需要在全载和Fixpipe分支选择前统一初始化，避免分支遗漏拦截
     isSlice_ = MatMulV3TilingHelper::IsSelfNonContiguous(context_);
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    isSplitK_ = !isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD);
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
         CheckApiLevelAndModel();
