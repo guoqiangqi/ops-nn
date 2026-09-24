@@ -94,6 +94,21 @@ static inline bool CheckShapeValid(const aclTensor* gradOutput, const aclTensor*
     return true;
 }
 
+static inline bool CheckFormatValid(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
+{
+    // 检查输入输出格式：def 声明仅支持 FORMAT_ND，运行时显式拒绝私有格式
+    if (op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(self->GetStorageFormat()) ||
+        op::IsPrivateFormat(gradInput->GetStorageFormat())) {
+        std::string incorrectFormats = op::ToString(gradOutput->GetStorageFormat()).GetString() + std::string(", ") +
+                                       op::ToString(self->GetStorageFormat()).GetString() + std::string(", ") +
+                                       op::ToString(gradInput->GetStorageFormat()).GetString();
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(OP_NAME, "gradOutput, self, gradInput", incorrectFormats,
+                                                "only FORMAT_ND is supported, private format is not allowed");
+        return false;
+    }
+    return true;
+}
+
 static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* lambd,
                                       const aclTensor* gradInput)
 {
@@ -105,6 +120,9 @@ static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTens
 
     // 检查是否shape一致
     CHECK_RET(CheckShapeValid(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
+
+    // 检查输入输出格式是否均为非私有格式（仅支持FORMAT_ND）
+    CHECK_RET(CheckFormatValid(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
 
     // 检查输入的lambd不是NaN且大于等于0
     float lambdValue = lambd->ToFloat();

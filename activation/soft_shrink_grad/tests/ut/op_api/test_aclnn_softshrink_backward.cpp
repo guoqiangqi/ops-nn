@@ -153,6 +153,32 @@ TEST_F(l2_softshrink_backward_test, self_out_shape_not_equal)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_softshrink_backward_test, gradOutput_private_format_fractal_nz)
+{
+    auto gradOutputDesc = TensorDesc({1, 2, 3, 1}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ);
+    auto selfDesc = TensorDesc({1, 2, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({1, 2, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambdDesc = ScalarDesc(0.0f);
+    auto ut = OP_API_UT(aclnnSoftshrinkBackward, INPUT(gradOutputDesc, selfDesc, lambdDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_softshrink_backward_test, self_private_format_nc1hwc0)
+{
+    auto gradOutputDesc = TensorDesc({1, 2, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({1, 2, 3, 1}, ACL_FLOAT, ACL_FORMAT_NC1HWC0);
+    auto outDesc = TensorDesc({1, 2, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambdDesc = ScalarDesc(0.0f);
+    auto ut = OP_API_UT(aclnnSoftshrinkBackward, INPUT(gradOutputDesc, selfDesc, lambdDesc), OUTPUT(outDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_softshrink_backward_test, empty_tensor)
 {
     auto gradOutputDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
