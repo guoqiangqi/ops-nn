@@ -917,6 +917,8 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CalcRcCycleMode(AscendC::LocalT
     AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(eventId);
 
     uint32_t dstOffset = 0;
+    // 逐行 Muls 需 r 标量（srcScalar.GetValue）：行数受 tiling 限制（≤ rRcNumPerLoop，有界）；
+    // 仅非 32B/128B 对齐尾块进入，向量化需 Broadcast/Transpose 矩阵预展开（性能豁免）
     for (int rLoopIdx = 0; rLoopIdx < curRNumInLoop; ++rLoopIdx) {
         dstOffset = rLoopIdx * curCNumInLoop;
         AscendC::Muls(dst[dstOffset], src, srcScalar.GetValue(rLoopIdx),
@@ -997,6 +999,10 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ReduceSumU(AscendC::LocalTensor
     AscendC::LocalTensor<float> sumSquareUOutLocal = outQueSumSquareU_.AllocTensor<float>();
     AscendC::LocalTensor<float> workLocal = reduceSumWorkQueue_.AllocTensor<float>();
     int64_t alignedCNum = NUM_T_PER_BLOCK * CeilDiv(curCNumInLoop, NUM_T_PER_BLOCK);
+    // PERF-1 性能豁免：fp16/bf16 路径保留逐行 ReduceSum + GetValue 标量累加。
+    // 整块单次 ReduceSum 需 workLocal ≥ repeatTimes 个中间元素（每 128 元素一个 repeat），
+    // 当前 workLocal 按 legacy 口径仅 1 个 block（8 floats，见 CalcWorkLocal），仅满足逐行（≤1 repeat）归约；
+    // 扩容 workLocal 会改变既有 UB 预算，需 NPU 环境回归验证后另行调整。
     float sum = 0;
     for (int i = 0; i < curRNumInLoop; ++i) {
         AscendC::ReduceSum(sumSquareUOutLocal, src[i * alignedCNum], workLocal, curCNumInLoop);

@@ -853,6 +853,8 @@ __aicore__ inline void ApplyCamePart2<T>::CalcRcCycleMode(LocalTensor<T>& dst, L
     WaitFlag<HardEvent::MTE2_S>(eventId);
 
     uint32_t dstOffset = 0;
+    // 逐行 Muls 需 r 标量（srcScalar.GetValue）：行数受 tiling 限制（≤ rRcNumPerLoop，有界）；
+    // 仅非 32B/128B 对齐尾块进入，向量化需 Broadcast/Transpose 矩阵预展开（性能豁免）
     for (int rLoopIdx = 0; rLoopIdx < curRNumInLoop; ++rLoopIdx) {
         dstOffset = rLoopIdx * curCNumInLoop;
         Muls(dst[dstOffset], src, srcScalar.GetValue(rLoopIdx), curCNumInLoop); // curCNumInLoop<(256/typeSize) * 255
@@ -917,12 +919,20 @@ __aicore__ inline void ApplyCamePart2<T>::ReduceSumU(LocalTensor<T>& src, int64_
     LocalTensor<T> sumSquareUOutLocal = outQueSumSquareU_.AllocTensor<T>();
     LocalTensor<T> workLocal = reduceSumWorkQueue_.AllocTensor<T>();
     int64_t alignedCNum = NUM_PER_BLOCK * CeilDiv(curCNumInLoop, NUM_PER_BLOCK);
-    T sum = 0;
-    for (int i = 0; i < curRNumInLoop; ++i) {
-        ReduceSum(sumSquareUOutLocal, src[i * alignedCNum], workLocal, curCNumInLoop);
-        sum += sumSquareUOutLocal.GetValue(0);
+    if (curCNumInLoop == alignedCNum) {
+        // 对齐路径：整块矩阵连续，单次 ReduceSum 合并行内 partial 归约，消除行循环内的 GetValue 标量读。
+        // workLocal 按 handleNum 整块重复数扩容（CalcWorkLocal），repeatTimes ≤ workLocalNeedSize_，容量安全
+        ReduceSum(sumSquareUOutLocal, src, workLocal, dataCount);
+    } else {
+        // 非对齐尾块：行间存在补齐填充须逐行归约；行数受 tiling 限制（≤ rRcNumPerLoop，有界），
+        // 行内 ReduceSum+GetValue 标量累加为有界开销（性能豁免）
+        T sum = 0;
+        for (int i = 0; i < curRNumInLoop; ++i) {
+            ReduceSum(sumSquareUOutLocal, src[i * alignedCNum], workLocal, curCNumInLoop);
+            sum += sumSquareUOutLocal.GetValue(0);
+        }
+        sumSquareUOutLocal.SetValue(0, sum);
     }
-    sumSquareUOutLocal.SetValue(0, sum);
     outQueSumSquareU_.EnQue<T>(sumSquareUOutLocal);
     reduceSumWorkQueue_.FreeTensor(workLocal);
 }

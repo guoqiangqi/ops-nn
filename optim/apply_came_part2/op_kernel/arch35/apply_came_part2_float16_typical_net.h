@@ -312,6 +312,8 @@ private:
         AscendC::Muls(rTmp, rCastBuf, (float)1.0, rLoopNumAlign);
         AscendC::PipeBarrier<PIPE_V>();
 
+        // 逐行 ComputeU 需 r 标量（rTmp.GetValue(i)）：行数受 rLoopNum 限制（≤ rRcNumPerCore，有界）；
+        // 向量化需 r 广播矩阵预展开（向量 repeat 步长 32B > 单标量粒度），属 legacy 移植模式（性能豁免）
         for (int64_t i = 0; i < rLoopNum && (rOffset + i) < tilingData_.n; ++i) {
             int64_t offset = (rOffset + i) * mSize;
             CopyInGrad(offset, mSize);
