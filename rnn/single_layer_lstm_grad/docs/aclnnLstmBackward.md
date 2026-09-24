@@ -323,7 +323,7 @@ aclnnStatus aclnnLstmBackward(
       <td>LSTM的定长输入序列，对应公式中的x。</td>
       <td>batch_size表示序列组数；time_step表示时间维度；input_size表示输入的特征数量。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCL（非packed）；ND（变长）</td>
+      <td>NCL、ND</td>
       <td><ul>
       <li>若传入有效batchSizesOptional，为[time_step * batch_size, input_size]</li>
       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li></ul></td>
@@ -354,9 +354,9 @@ aclnnStatus aclnnLstmBackward(
       <td>dy</td>
       <td>可选输入</td>
       <td>正向输出序列output的上游梯度，包含最后一层每个时间步的贡献。</td>
-      <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</li><li>非packed路径可传nullptr，表示该上游梯度为0。</li></ul></td>
+      <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCL（非packed）；ND（变长）</td>
+      <td>NCL、ND</td>
       <td><ul>
       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size * D]</li>
       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]</li></ul></td>
@@ -366,7 +366,7 @@ aclnnStatus aclnnLstmBackward(
       <td>dh</td>
       <td>可选输入</td>
       <td>正向hy的上游梯度，作用于每层、每个方向遍历结束时的隐藏状态。</td>
-      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>非packed路径可传nullptr，表示该上游梯度为0。</li></ul></td>
+      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
@@ -376,7 +376,7 @@ aclnnStatus aclnnLstmBackward(
       <td>dc</td>
       <td>可选输入</td>
       <td>正向cy的上游梯度，作用于每层、每个方向遍历结束时的细胞状态。</td>
-      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>非packed路径可传nullptr，表示该上游梯度为0。</li></ul></td>
+      <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>NCL</td>
       <td>[numLayers * D, batch_size, hidden_size]</td>
@@ -456,7 +456,7 @@ aclnnStatus aclnnLstmBackward(
       <td>batchSizesOptional</td>
       <td>可选输入</td>
       <td>变长LSTM输入序列各个时刻的有效序列batch数。</td>
-      <td>nullptr表示非packed输入；A2/A3系列的既有变长路径使用此参数。950系列必须传nullptr，非空时返回ACLNN_ERR_PARAM_INVALID。</td>
+      <td>各产品支持范围见约束说明。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>[time_step]</td>
@@ -538,7 +538,7 @@ aclnnStatus aclnnLstmBackward(
       <td>输入input上的梯度，对应公式中的δx。</td>
       <td><ul><li>shape与input一致。</li><li>数据类型与input一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCL（非packed）；ND（变长）</td>
+      <td>NCL、ND</td>
       <td>-</td>
       <td>√</td>
     </tr>
@@ -683,7 +683,7 @@ aclnnStatus aclnnLstmBackward(
 
 - 非packed输入指batchSizesOptional=nullptr，input为完整三维张量[time_step, batch_size, input_size]或[batch_size, time_step, input_size]，由batchFirst决定。每条序列均计算完整的time_step步；补零不会被自动识别为无效时间步。支持非连续张量。
 - FLOAT32、FLOAT16、BFLOAT16分别对应ACL_FLOAT、ACL_FLOAT16、ACL_BF16。BFLOAT16仅适用于950系列非packed输入路径。同一次调用的浮点输入、保存状态及输出必须与input使用相同dtype。batchSizesOptional使用INT64。
-- 格式要求与dtype要求独立：非packed输入的input、dy、dxOut使用NCL；hx、dh/dc、七类保存状态、dhPrevOut/dcPrevOut使用NCL；params/dparamsOut使用ND。既有变长路径的input、dy、dxOut及batchSizesOptional使用ND。这里NCL是aclTensor描述符的格式要求，逻辑shape按参数表及batchFirst解释。
+- 参数表中的NCL、ND表示aclTensor描述符的格式标记，分别对应ACL_FORMAT_NCL、ACL_FORMAT_ND；逻辑shape按参数表及batchFirst解释。batchSizesOptional=nullptr时，input、dy、dxOut使用NCL；batchSizesOptional非空时，input、dy、dxOut及batchSizesOptional使用ND。两种路径的hx、dh/dc、七类保存状态、dhPrevOut/dcPrevOut均使用NCL，params/dparamsOut使用ND。
 
 - dy、dh、dc由调用方分别提供；非packed路径中传入nullptr表示对应上游梯度为零。
 - NaN/Inf的传播取决于输入及具体算术运算，输出可能包含NaN/Inf。
