@@ -48,8 +48,8 @@
 | x1 | 输入 | 梯度张量，对应公式中 x<sub>1</sub>。shape 与 var 相同。 | FLOAT、FLOAT16 | ND |
 | momentum | 输入 | 动量系数，对应公式中 m，标量，典型值 0.9。 | FLOAT、FLOAT16 | ND |
 | x2 | 输入 | 梯度缩放因子，对应公式中 x<sub>2</sub>，标量。 | FLOAT、FLOAT16 | ND |
-| use_nesterov | 属性 | <ul><li>Nesterov 模式开关。</li><li>默认值为 false。</li></ul> | 布尔型 | - |
-| use_locking | 属性 | <ul><li>锁控制（TensorFlow 兼容保留，不使用）。</li><li>默认值为 false。</li></ul> | 布尔型 | - |
+| use_nesterov | 属性 | <ul><li>Nesterov模式开关。</li><li>默认值为false。</li></ul> | 布尔型 | - |
+| use_locking | 属性 | <ul><li>锁控制（TensorFlow兼容保留，不使用）。</li><li>默认值为false。</li></ul> | 布尔型 | - |
 | var | 输出 | 更新后的模型参数，对应公式中 var<sub>t</sub>。inplace 复用输入 var 端口（输出端口名与输入相同）。shape 和 dtype 与 var 相同。 | FLOAT、FLOAT16 | ND |
 | accum | 输出 | 更新后的动量累积器，对应公式中 accum<sub>t</sub>。inplace 复用输入 accum 端口（输出端口名与输入相同）。shape 和 dtype 与 var 相同。 | FLOAT、FLOAT16 | ND |
 
@@ -57,6 +57,8 @@
 
 - var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
 - lr、momentum、x2 为标量（0 维或单元素 shape [1]），数据类型必须与 Tensor 的数据类型一致。
+- 仅 lr、momentum、x2 三个标量支持广播参与计算；var、accum、x1 之间不支持广播，shape 必须完全一致。
+- 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入在Host侧报错）。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16，以保证长期训练中动量累积器的精度。
 - use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
 - 算子默认确定性实现，相同输入产生相同输出。
