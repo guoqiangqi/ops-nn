@@ -91,6 +91,12 @@ static const int64_t TYPICAL_1024 = 1024;
 static const int64_t TYPICAL_4096 = 4096;
 static const int64_t TYPICAL_116736 = 116736;
 
+// TYPICAL 路径 kernel 为固定缓冲布局（fp32 典型约 112KB、fp16 典型约 128KB，均为编译期常量，见
+// apply_came_part2_typical_net.h / apply_came_part2_float16_typical_net.h），无法随运行时 ubSize 自适应。
+// 路由 TYPICAL 前校验 ubSize 满足最小容量（128KB 布局 + 32KB 余量），不满足则回落 NORMAL 路径
+// （runtime 自适应切分），避免小 UB 平台固定缓冲越界。
+static const int64_t TYPICAL_MIN_UB_BYTES = 160 * 1024;
+
 static const int64_t SYS_WORKSPACE = 16LL * 1024 * 1024;
 static const int64_t MAX_WORKSPACE = 30LL * 1024 * 1024 * 1024;
 static const int64_t BATCH_MODE = 1;
@@ -618,7 +624,7 @@ static ge::graphStatus Tiling4ApplyCamePart2(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    if (IsTypicalNet(n, m)) {
+    if (IsTypicalNet(n, m) && static_cast<int64_t>(ubSize) >= TYPICAL_MIN_UB_BYTES) {
         Tiling4CalcTypicalNet(tilingData, typeSize);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(SCH_MODE_TYPICAL));
     } else {

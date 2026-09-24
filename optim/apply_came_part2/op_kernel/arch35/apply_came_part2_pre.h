@@ -42,17 +42,18 @@ private:
 
     int64_t nShape_ = 0;
     int64_t totalCoreNum_ = 0;
+    uint32_t ubSize_ = 0;
     uint32_t MAX_ONCE_NUM = 0;
     uint32_t CAST_MAX_NUM = 0;
 
     static constexpr bool FLOAT16_SCENE = (sizeof(T) == sizeof(half));
     static constexpr int32_t TMPBUF_MAX_NUM = 2048;
 
-    // UB 单次处理预算（字节）：fp32 路径 128KB；fp16 路径 r 输入 56KB + fp32 cast 中间 112KB。
-    // 按 256KB 档 UB 容量配比推导，为 Pre kernel 的最大单次搬运量上限。
+    // UB 单次处理预算（字节）：fp32 路径 128KB；fp16 路径 r 输入 56KB（fp32 cast 中间与 r 输入
+    // 元素数 1:1，见 Init 中 CAST_MAX_NUM = MAX_ONCE_NUM）。按 256KB 档 UB 容量配比推导，
+    // 为 Pre kernel 的最大单次搬运量上限，实际分配时与运行时 ubSize 钳制（见 Init）。
     static constexpr uint32_t PRE_UB_BUDGET_FP32_BYTES = 128 * 1024;
     static constexpr uint32_t PRE_UB_BUDGET_FP16_BYTES = 56 * 1024;
-    static constexpr uint32_t PRE_CAST_UB_BUDGET_FP32_BYTES = 112 * 1024;
 };
 
 template <typename T>
@@ -64,12 +65,23 @@ __aicore__ inline void ApplyCamePart2Pre<T>::Init(GM_ADDR rIn, GM_ADDR userWs,
     rInGm_.SetGlobalBuffer((__gm__ T*)rIn);
 
     // init buffer
-    MAX_ONCE_NUM = PRE_UB_BUDGET_FP32_BYTES / sizeof(T);
+    // PERF-2: 固定预算（256KB 档 UB 容量配比推导）与运行时 ubSize 联动钳制，
+    // 实际单次处理量 = min(固定上限, ubSize 扣除 tmpBuf/中间 cast 保留后的可用量)，
+    // 避免更小 UB 平台固定缓冲越界。fp16 场景 r 输入与 fp32 cast 中间共享一次迭代预算。
+    const uint32_t reservedBytes = TMPBUF_MAX_NUM * sizeof(float);
+    const uint32_t availableUb = (ubSize_ > reservedBytes) ? (ubSize_ - reservedBytes) : 0;
+    uint32_t budgetNum = PRE_UB_BUDGET_FP32_BYTES / sizeof(T);
+    uint32_t ubNum = availableUb / sizeof(T);
     if constexpr (FLOAT16_SCENE) {
-        MAX_ONCE_NUM = PRE_UB_BUDGET_FP16_BYTES / sizeof(T);
-        CAST_MAX_NUM = PRE_CAST_UB_BUDGET_FP32_BYTES / sizeof(float);
+        budgetNum = PRE_UB_BUDGET_FP16_BYTES / sizeof(T);
+        ubNum = availableUb / (sizeof(T) + sizeof(float));
+    }
+    MAX_ONCE_NUM = (budgetNum < ubNum) ? budgetNum : ubNum;
+    if constexpr (FLOAT16_SCENE) {
+        CAST_MAX_NUM = MAX_ONCE_NUM;
         pipe_.InitBuffer(castRInBuf_, CAST_MAX_NUM * sizeof(float));
     }
+    MAX_ONCE_NUM = (MAX_ONCE_NUM > 0) ? MAX_ONCE_NUM : 1;
 
     pipe_.InitBuffer(rInQue_, 1, MAX_ONCE_NUM * sizeof(T));
     pipe_.InitBuffer(tmpBuf_, TMPBUF_MAX_NUM * sizeof(float));
@@ -82,6 +94,7 @@ __aicore__ inline void ApplyCamePart2Pre<T>::ParseTilingData(const ApplyCamePart
 {
     nShape_ = tilingData->n;
     totalCoreNum_ = tilingData->totalCoreNum;
+    ubSize_ = static_cast<uint32_t>(tilingData->ubSize);
 }
 
 template <typename T>
