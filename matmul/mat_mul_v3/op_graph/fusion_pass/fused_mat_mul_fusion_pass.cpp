@@ -66,7 +66,6 @@ constexpr char kOpTypeRelu[] = "Relu";
 constexpr char kFusedOpTypeRelu[] = "relu";
 constexpr char kAttrEnableHf32[] = "enable_hf32";
 constexpr char kAttrOpImplMode[] = "opImplMode";
-constexpr char kAttrOpImplModeEnum[] = "_op_impl_mode_enum";
 
 constexpr int64_t kCaptureTensorIdxMatmul = 0;
 constexpr int64_t kCaptureTensorIdxRelu = 1;
@@ -74,6 +73,9 @@ constexpr uint64_t kHf32Flag = 0x40UL;
 constexpr uint32_t kMatmulCheckNumNoBias = 3;
 constexpr uint32_t kMatmulCheckNumBias = 4;
 constexpr size_t kBiasDimNumMax = 2;
+constexpr size_t kMatmulDimNum = 2;
+constexpr int64_t kBiasBroadcastMDim = 1;
+constexpr int64_t kMaxMergedMDim = 0x7fffffffL; // INT32_MAX
 
 // x1/x2/out/bias dtype must be one of the combinations below on DAV_3510.
 const std::vector<std::vector<DataType>> kDav3510ReluSupportDtypes = {{DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
@@ -192,18 +194,103 @@ bool CheckMatmulBiasShape(const GNode& matmulNode)
 }
 
 // FP32 FusedMatMul only supports the HF32 computation mode.
+// MatMulV3 exposes opImplMode, while BatchMatMulV3 exposes enable_hf32 (aligned with canndev master).
 bool GetEnableHf32FromMatmul(const GNode& matmulNode)
 {
-    bool enableHf32 = false;
-    if (IsBatchMatMulV3Type(matmulNode)) {
-        (void)matmulNode.GetAttr(kAttrEnableHf32, enableHf32);
-        return enableHf32;
-    }
     int64_t opImplMode = 0;
-    if (matmulNode.GetAttr(kAttrOpImplMode, opImplMode) != SUCCESS) {
-        (void)matmulNode.GetAttr(kAttrOpImplModeEnum, opImplMode);
+    if (matmulNode.GetAttr(kAttrOpImplMode, opImplMode) == SUCCESS) {
+        return (static_cast<uint64_t>(opImplMode) & kHf32Flag) != 0UL;
     }
-    return (static_cast<uint64_t>(opImplMode) & kHf32Flag) != 0UL;
+    bool enableHf32 = false;
+    (void)matmulNode.GetAttr(kAttrEnableHf32, enableHf32);
+    return enableHf32;
+}
+
+// Whether the batch dims of x1/x2 are broadcast (different dim num or different batch dims).
+bool IsBatchBroadcast(const Shape& x1Shape, const Shape& x2Shape)
+{
+    const size_t x1DimNum = x1Shape.GetDimNum();
+    const size_t x2DimNum = x2Shape.GetDimNum();
+    if (x1DimNum != x2DimNum) {
+        return true;
+    }
+    for (size_t i = 0; i + kMatmulDimNum < x1DimNum; ++i) {
+        if (x1Shape.GetDim(i) != x2Shape.GetDim(i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsUnknownShape(const Shape& shape)
+{
+    const auto dims = shape.GetDims();
+    return std::any_of(dims.begin(), dims.end(),
+                       [](const int64_t dim) { return dim == UNKNOWN_DIM || dim == UNKNOWN_DIM_NUM || dim < 0; });
+}
+
+// Whether the batch and m axis can be merged for the relu fusion on DAV_3510:
+// x1 must not be transposed, the total batch of x2 must be 1, and the merged m
+// must not exceed INT32_MAX. Dynamic dims are checked during FusedMatMul runtime tiling.
+bool CanReluMergeBatchAndMAxis(const Shape& x1Shape, const Shape& x2Shape, bool transX1)
+{
+    const size_t x1DimNum = x1Shape.GetDimNum();
+    const size_t x2DimNum = x2Shape.GetDimNum();
+    if (transX1 || x1DimNum <= kMatmulDimNum || x2DimNum < kMatmulDimNum) {
+        return false;
+    }
+
+    // MergeBatchAndMAxis requires the total batch of x2 to be 1.
+    for (size_t i = 0; i + kMatmulDimNum < x2DimNum; ++i) {
+        if (x2Shape.GetDim(i) != 1) {
+            return false;
+        }
+    }
+
+    // Dynamic dimensions are checked with their concrete values during FusedMatMul runtime tiling.
+    if (IsUnknownShape(x1Shape)) {
+        return true;
+    }
+
+    const int64_t mDim = x1Shape.GetDim(x1DimNum - kMatmulDimNum);
+    if (mDim <= 0) {
+        return false;
+    }
+    uint64_t mergedM = static_cast<uint64_t>(mDim);
+    const uint64_t maxMergedM = static_cast<uint64_t>(kMaxMergedMDim);
+    for (size_t i = 0; i + kMatmulDimNum < x1DimNum; ++i) {
+        const int64_t batchDim = x1Shape.GetDim(i);
+        if (batchDim <= 0 || static_cast<uint64_t>(batchDim) > maxMergedM / mergedM) {
+            return false;
+        }
+        mergedM *= static_cast<uint64_t>(batchDim);
+    }
+    return true;
+}
+
+// DAV_3510: BatchMatMulV3 does not support batch broadcast fusion unless the batch and
+// m axis can be merged. MatMulV3 has no batch dims and is not restricted (aligned with canndev master).
+bool CheckMatmulShape(const GNode& matmulNode, bool transX1)
+{
+    if (!IsBatchMatMulV3Type(matmulNode)) {
+        return true;
+    }
+
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
+                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS,
+                      OPS_LOG_W(kPassName, "Failed to get matmul input desc."), return false);
+
+    const Shape x1Shape = x1Desc.GetShape();
+    const Shape x2Shape = x2Desc.GetShape();
+    if (CanReluMergeBatchAndMAxis(x1Shape, x2Shape, transX1)) {
+        return true;
+    }
+
+    FUSION_PASS_CHECK(IsBatchBroadcast(x1Shape, x2Shape),
+                      OPS_LOG_D(kPassName, "DAV_3510 does not support batch broadcast fusion."), return false);
+    return true;
 }
 
 bool CheckMatmulDtype(const GNode& matmulNode, bool hasBias)
@@ -315,6 +402,15 @@ bool FusedMatMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
 
     FUSION_PASS_CHECK(!CheckMatmulOutputOnlyRelu(matmulNode),
                       OPS_LOG_D(kPassName, "Matmul output check failed, no fusion."), return false);
+
+    // Read transpose attrs first: a failed GetAttr means the attr is absent and the
+    // IR default value (false) applies, which is enough for the shape check.
+    bool transX1 = false;
+    bool transX2 = false;
+    (void)GetTransposeAttrs(matmulNode, transX1, transX2);
+
+    FUSION_PASS_CHECK(!CheckMatmulShape(matmulNode, transX1),
+                      OPS_LOG_D(kPassName, "Matmul shape not supported, no fusion."), return false);
 
     // Bias is the optional input at index 2, check whether it is actually connected.
     const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
