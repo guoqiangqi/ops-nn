@@ -420,10 +420,8 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
     uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, convTilingData->nBL1));
     uint32_t batchBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->batch, convTilingData->innerBatch));
     uint64_t totalTasks = static_cast<uint64_t>(batchBlocks) * mBlocks * nBlocks;
+    // ASWT on 1952 uses the AI Core block count set by the host directly.
     uint32_t blockNum = GetBlockNum();
-    if ASCEND_IS_AIV {
-        blockNum /= GetSubBlockNum();
-    }
     // Pack all valid window/N tiles before distributing them. Remainder cores and N tails need no idle groups.
     for (uint64_t taskIdx = convCommon.blockIdx; taskIdx < totalTasks; taskIdx += blockNum) {
         SetASWTTile(taskIdx);
