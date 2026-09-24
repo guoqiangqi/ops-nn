@@ -109,7 +109,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>beta（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的beta，可表示与relu的近似程度。</td>
-      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li></ul></td>
+      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>threshold（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的threshold，表示阈值，大于此值时恢复为线性函数。</td>
-      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li></ul></td>
+      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>

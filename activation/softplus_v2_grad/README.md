@@ -61,14 +61,14 @@
     <tr>
       <td>beta</td>
       <td>可选属性</td>
-      <td><ul><li>公式中的beta，控制softplus陡峭程度，beta越大越接近ReLU。</li><li>默认值为1.0。</li></ul></td>
+      <td><ul><li>公式中的beta，控制softplus陡峭程度，beta越大越接近ReLU。</li><li>默认值为1.0。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>threshold</td>
       <td>可选属性</td>
-      <td><ul><li>公式中的threshold，数值稳定性阈值，超过后梯度退化为1.0。</li><li>默认值为20.0。</li></ul></td>
+      <td><ul><li>公式中的threshold，数值稳定性阈值，超过后梯度退化为1.0。</li><li>默认值为20.0。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -86,6 +86,7 @@
 - input_gradients和input_features的dtype必须一致，不支持混合精度。
 - input_gradients和input_features满足broadcast关系，broadcast后shape与input_features相同；output_backprops的shape与input_features相同。
 - beta和threshold为Host侧标量属性，非Tensor。
+- beta和threshold仅支持有限float值，不支持inf/NaN。
 - 支持动态Shape（-1）与动态Rank（-2）。
 - 默认确定性实现。
 
