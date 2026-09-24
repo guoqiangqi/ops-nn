@@ -14,6 +14,14 @@
 #include <cstddef>
 
 namespace ScatterElementsV2LowMemory {
+// API and tiling use different SocVersion enum types. Keep the supported
+// platforms identical at both gates of the shared arch22 implementation.
+template <typename SocVersion>
+constexpr bool IsSupportedSoc(SocVersion soc)
+{
+    return soc == SocVersion::ASCEND910B || soc == SocVersion::ASCEND910_93;
+}
+
 // The existing kernel uses at most five column partitions. Keep the candidate
 // bounded below 448 MiB of tensor scratch, leaving room for runtime workspace.
 constexpr uint64_t MAX_TENSOR_SCRATCH_BYTES = 448ULL * 1024 * 1024;

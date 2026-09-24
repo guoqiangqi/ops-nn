@@ -835,7 +835,8 @@ static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int6
     // Specialize only that bounded, contiguous FP32 sum path. Other APIs and
     // out-of-place/view cases retain their existing dispatch and copy semantics.
     if (allowBoundedLowMemory && self != nullptr && index != nullptr && src != nullptr && out != nullptr &&
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B && reduce == 1 && includeSelf &&
+        ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion()) &&
+        reduce == 1 && includeSelf &&
         self->GetDataType() == op::DataType::DT_FLOAT && src->GetDataType() == op::DataType::DT_FLOAT &&
         out->GetDataType() == op::DataType::DT_FLOAT && index->GetDataType() == op::DataType::DT_INT64 &&
         self->GetData() == out->GetData() && self->GetViewOffset() == out->GetViewOffset() &&

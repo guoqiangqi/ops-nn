@@ -82,7 +82,8 @@ static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype
                                                          ge::DataType updatesDtype, gert::StorageShape& inputShape,
                                                          gert::StorageShape& indicesShape,
                                                          gert::StorageShape& updatesShape, int64_t axis,
-                                                         const std::string& reduction, int32_t deterministic)
+                                                         const std::string& reduction, int32_t deterministic,
+                                                         const std::string& socVersion = "Ascend910B")
 {
     std::string op_type("ScatterElementsV2");
     EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -101,7 +102,7 @@ static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "220"}};
+    map<string, string> soc_version_infos = {{"Short_SoC_version", socVersion}, {"NpuArch", "220"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     fe::PlatFormInfos platform_info;
@@ -183,6 +184,35 @@ TEST_F(ScatterElementsV2Tiling, first_axis_sum_large_columns_fit_post_transpose_
             EXPECT_LT(result.workspaceSize, 512ULL * 1024 * 1024);
         }
     }
+}
+
+TEST_F(ScatterElementsV2Tiling, first_axis_sum_a3_large_columns_fit_post_transpose_row)
+{
+    for (const int64_t n : {511, 512}) {
+        gert::StorageShape shape = {{n, n, n}, {n, n, n}};
+        for (const int64_t axis : {0, -3}) {
+            for (const int32_t deterministic : {0, 1}) {
+                auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT,
+                    shape, shape, shape, axis, "add", deterministic, "Ascend910_93");
+                ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+                EXPECT_EQ(result.tilingKey, 120U);
+                EXPECT_GT(result.blockDim, 1U);
+                const size_t tileColumns = static_cast<size_t>(n * n / 5);
+                const size_t expectedUserBytes = tileColumns * n * 12 + 8192 + 65536 + 262144;
+                EXPECT_EQ(result.workspaceSize, result.libWorkspaceSize + expectedUserBytes);
+                EXPECT_LT(result.workspaceSize, 512ULL * 1024 * 1024);
+            }
+        }
+    }
+}
+
+TEST_F(ScatterElementsV2Tiling, bounded_first_axis_soc_policy)
+{
+    using platform_ascendc::SocVersion;
+    using ScatterElementsV2LowMemory::IsSupportedSoc;
+    EXPECT_TRUE(IsSupportedSoc(SocVersion::ASCEND910B));
+    EXPECT_TRUE(IsSupportedSoc(SocVersion::ASCEND910_93));
+    EXPECT_FALSE(IsSupportedSoc(SocVersion::ASCEND310P));
 }
 
 TEST_F(ScatterElementsV2Tiling, bounded_first_axis_policy_rejects_unsafe_or_unrelated_shapes)
