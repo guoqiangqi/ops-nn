@@ -58,7 +58,8 @@ format as "x".
 
 * @attention Constraints:
 * @li This operator is used in conjunction with BNTrainingReduce.
-* @li The 4D NHWC/NCHW description above applies to the Atlas A2 products. For Ascend 950PR&950DT products: "x" supports ND (or NCHW tag, layout-normalized) with rank 2~8 ([N, C, R...],
+* @li The 4D NHWC/NCHW description above applies to the Atlas A2 products. For Ascend 950PR&950DT products: "x" supports
+ND (or NCHW tag, layout-normalized) with rank 2~8 ([N, C, R...],
 * dim0=N, dim1=C); NHWC/NC1HWC0/NDC1HWC0 origin formats are rejected by tiling. The statistics
 * inputs/outputs hold element count C (recommended shape [C]; output shapes follow "scale").
 * Optional A2 attributes before_split_ori_shape/before_split_ori_format (BN FFTS scenario) are

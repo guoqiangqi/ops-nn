@@ -1127,7 +1127,8 @@ stride_w dimensions must be in [1, 63]. The stride_d must be in [1, 2147483646] 
                     factor for each dimension of "x". The dimension order is determined by the data format of "x".
 \n When the format is "NDHWC", its shape is [1, dilation_d, dilation_h, dilation_w, 1], when the format is "NCDHW",
 its shape is [1, 1, dilation_d, dilation_h, dilation_w]. \n Default value is [1, 1, 1, 1, 1]. \n The dilation_h and
-dilation_w dimensions must be in [1, 255]. The dilation_d dimensions must be in [0, 2147483646] except Ascend 950PR&950DT products. \n In Ascend 950PR&950DT products the dilation_d dimensions must be in [1, 1000000].
+dilation_w dimensions must be in [1, 255]. The dilation_d dimensions must be in [0, 2147483646] except Ascend
+950PR&950DT products. \n In Ascend 950PR&950DT products the dilation_d dimensions must be in [1, 1000000].
     * @li groups: Optional. An integer of type int32. The number of groups
                 in group convolution. In_channels and out_channels must both be divisible by "groups".
                 The value of groups must be in [1, 65535]. Default value is 1.
@@ -1433,7 +1434,8 @@ Reserved.
     * For products other than Ascend 950PR&950DT products: The produce of the ksize in H and W dimensions
     * should be less than or equal to 255. e.g. For "data_format" is "NCHW", ksize[2] * ksize[3] <= 255. \n
     * @li "strides" is a list that has length 4. The stride of the N and C dimensions should be 1. \n
-    * For products other than Ascend 950PR&950DT products: The stride of the H and W dimensions should be greater than 0 and
+    * For products other than Ascend 950PR&950DT products: The stride of the H and W dimensions should be greater than 0
+    and
     * smaller than 64. \n
     * For Ascend 950PR&950DT products: The stride of the H and W dimensions should be greater than 0.
     * @li The ouput "y" shape at the N and C dimensions should be equal with input "x" shape at same dimensions. The

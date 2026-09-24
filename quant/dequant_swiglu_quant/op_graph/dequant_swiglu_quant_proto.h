@@ -66,7 +66,8 @@ This attribute is not supported in Ascend 950PR&950DT products.
 * @li The shape of activate_dim corresponding to x must be divisible by 2.
 * @li When activate_dim is not the last dimension of x, group_index must be None.
 * @li The input quant_offset is not supported in Ascend 950PR&950DT products only.
-* @li The type of output y is fp8_e5m2, fp8_e4m3fn, fp4x2_e2m1 and fp4x2_e1m2 only supported in Ascend 950PR&950DT products.
+* @li The type of output y is fp8_e5m2, fp8_e4m3fn, fp4x2_e2m1 and fp4x2_e1m2 only supported in Ascend 950PR&950DT
+products.
 * @li The attribute quant_mode is only supported 'dynamic' in Ascend 950PR&950DT products.
 * @li The attribute dst_type is only supported in Ascend 950PR&950DT products.
 * @li The attribute round_mode is only supported in Ascend 950PR&950DT products.
