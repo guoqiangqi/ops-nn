@@ -17,6 +17,7 @@
 #include "opdev/op_log.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
+#include "opdev/format_utils.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -63,6 +64,21 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     return true;
 }
 
+static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
+{
+    // 本算子仅支持 FORMAT_ND，运行时对私有格式（FRACTAL_NZ 等）显式拒绝，
+    // 不依赖框架编译期校验与 l0op::Contiguous 的归一化兜底
+    if (op::IsPrivateFormat(gradOutput->GetStorageFormat()) || op::IsPrivateFormat(self->GetStorageFormat()) ||
+        op::IsPrivateFormat(gradInput->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, gradOutput [%s], self [%s], gradInput [%s].",
+                op::ToString(gradOutput->GetStorageFormat()).GetString(),
+                op::ToString(self->GetStorageFormat()).GetString(),
+                op::ToString(gradInput->GetStorageFormat()).GetString());
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* beta,
                                const aclScalar* threshold, const aclTensor* gradInput)
 {
@@ -74,6 +90,9 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 
     // 3. 检查shape是否支持
     CHECK_RET(CheckShape(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
+
+    // 4. 检查数据格式是否支持
+    CHECK_RET(CheckFormat(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
