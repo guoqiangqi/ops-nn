@@ -158,7 +158,6 @@ void WeightQuantBatchMatmulV2TilingASW::ResetBaseTiling()
     runInfo_.stepKa = 1;
     runInfo_.stepKb = 1;
     runInfo_.dbL0c = 1;
-    runInfo_.ubDb = 1;
     runInfo_.l1BufferNum = DB_SIZE;
     runInfo_.mBlockCnt = 1;
     runInfo_.nBlockCnt = 1;
@@ -266,12 +265,11 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
     runInfo_.mBlockCnt = ops::CeilDiv(mSize, runInfo_.baseM);
     runInfo_.nBlockCnt = ops::CeilDiv(nSize, runInfo_.baseN);
     runInfo_.usedCoreNum = std::min(batchNum * runInfo_.mBlockCnt * runInfo_.nBlockCnt, runInfo_.usedCoreNum);
-    // dbL0C 保持原约束：baseM*baseN*4B*2 不超过 l0cSize，且 baseN 不超过 256（CheckAntiQuantScale）才开 2
+    // dbL0C 约束：baseM*baseN*4B*2 不超过 l0cSize，且 baseN 不超过 256（CheckAntiQuantScale）才开 2
     runInfo_.dbL0c = (runInfo_.baseM * runInfo_.baseN * DATA_SIZE_L0C * DB_SIZE <= compileInfoPtr_->l0cSize &&
                       CheckAntiQuantScale(runInfo_.baseN, DB_SIZE)) ?
                          DB_SIZE :
                          1;
-    runInfo_.ubDb = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_L0C <= compileInfoPtr_->ubSize ? DB_SIZE : 1;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -377,7 +375,7 @@ void WeightQuantBatchMatmulV2TilingASW::CalBaseK()
     }
 }
 
-// 保留原实现 IsValidWeightNzTailSplit 的尾块拆分约束（weight ND 场景直接放行）
+// 尾块拆分约束（weight ND 场景直接放行）
 void WeightQuantBatchMatmulV2TilingASW::CalTailBasicBlock()
 {
     uint64_t mCnt = ops::CeilDiv(matmulInfoPtr_->mSize, runInfo_.baseM);
@@ -474,7 +472,7 @@ void WeightQuantBatchMatmulV2TilingASW::CalL1BufferNum()
     runInfo_.l1BufferNum = abL1TensorSize * NUM_FOUR + fixedL1Size <= compileInfoPtr_->l1Size ? NUM_FOUR : DB_SIZE;
 }
 
-// 将 cmct 风格的中间结果映射到 ASW kernel 使用的 basicTiling_/adaptiveWin_
+// 将中间计算结果映射到 ASW kernel 使用的 basicTiling_/adaptiveWin_
 void WeightQuantBatchMatmulV2TilingASW::MapRunInfoToTiling()
 {
     basicTiling_.usedCoreNum = static_cast<uint32_t>(runInfo_.usedCoreNum);
@@ -631,12 +629,11 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
 
 void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 {
-    tilingData_->matMulTilingData.mTailCnt = adaptiveWin_.mTailTile;
-    tilingData_->matMulTilingData.nTailCnt = adaptiveWin_.nTailTile;
-    tilingData_->matMulTilingData.mmadParam = static_cast<uint8_t>(shiftValue_);
-    tilingData_->matMulTilingData.l2CacheDisable = static_cast<L2CacheMode>(
-        SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
-                          basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN));
+    tilingData_->mTailCnt = adaptiveWin_.mTailTile;
+    tilingData_->nTailCnt = adaptiveWin_.nTailTile;
+    tilingData_->mmadParam = static_cast<uint8_t>(shiftValue_);
+    tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
+                                                    basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
 }
 
 void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
@@ -659,24 +656,19 @@ void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
 {
-    tilingData_->matMulTilingData.m = matmulInfoPtr_->mSize;
-    tilingData_->matMulTilingData.n = matmulInfoPtr_->nSize;
-    tilingData_->matMulTilingData.k = matmulInfoPtr_->kSize;
-    tilingData_->matMulTilingData.usedCoreNum = basicTiling_.usedCoreNum;
-    tilingData_->matMulTilingData.baseM = basicTiling_.baseM;
-    tilingData_->matMulTilingData.baseN = basicTiling_.baseN;
-    tilingData_->matMulTilingData.baseK = basicTiling_.baseK;
-    tilingData_->matMulTilingData.mL1 = basicTiling_.singleCoreM;
-    tilingData_->matMulTilingData.nL1 = basicTiling_.singleCoreN;
-    tilingData_->matMulTilingData.kL1 = basicTiling_.stepKa * basicTiling_.baseK;
-    tilingData_->matMulTilingData.skSingleCoreK = basicTiling_.singleCoreK;
+    tilingData_->m = matmulInfoPtr_->mSize;
+    tilingData_->n = matmulInfoPtr_->nSize;
+    tilingData_->k = matmulInfoPtr_->kSize;
+    tilingData_->usedCoreNum = basicTiling_.usedCoreNum;
+    tilingData_->baseM = basicTiling_.baseM;
+    tilingData_->baseN = basicTiling_.baseN;
+    tilingData_->baseK = basicTiling_.baseK;
     tilingData_->stepKa = basicTiling_.stepKa;
     tilingData_->stepKb = basicTiling_.stepKb;
     tilingData_->isBias = matmulInfoPtr_->hasBias;
-    // 与BatchMatMulV3 ASW Basic一致：baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含wqbmmv2特有的scale约束）
-    tilingData_->matMulTilingData.l0cDB = static_cast<uint8_t>(basicTiling_.dbL0c);
-    tilingData_->matMulTilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
-    tilingData_->matMulTilingData.ubDB = static_cast<uint8_t>(runInfo_.ubDb);
+    // baseM*baseN*4B*2不超过L0C时开启L0C双缓冲（另含scale约束，见CheckAntiQuantScale）
+    tilingData_->l0cDB = static_cast<uint8_t>(basicTiling_.dbL0c);
+    tilingData_->l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
     return ge::GRAPH_SUCCESS;
 }
 

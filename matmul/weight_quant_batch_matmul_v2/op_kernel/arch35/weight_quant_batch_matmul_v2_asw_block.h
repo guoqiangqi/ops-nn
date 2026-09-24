@@ -85,15 +85,13 @@ __aicore__ inline void WeightQuantBmmAswBlock::Init(
     params_.nSplitAddrOffset = 0;
     blockIdx_ = blockIdx;
     tilingData_ = tilingData;
-    params_.mCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.m),
-                           static_cast<uint64_t>(tilingData_->matMulTilingData.baseM));
-    params_.nCnt = CeilDiv(static_cast<uint64_t>(tilingData_->matMulTilingData.n),
-                           static_cast<uint64_t>(tilingData_->matMulTilingData.baseN));
+    params_.mCnt = CeilDiv(static_cast<uint64_t>(tilingData_->m), static_cast<uint64_t>(tilingData_->baseM));
+    params_.nCnt = CeilDiv(static_cast<uint64_t>(tilingData_->n), static_cast<uint64_t>(tilingData_->baseN));
     params_.totalCnt = params_.mCnt * params_.nCnt;
-    params_.mBaseTail = tilingData_->matMulTilingData.m - (params_.mCnt - 1) * tilingData_->matMulTilingData.baseM;
-    params_.nBaseTail = tilingData_->matMulTilingData.n - (params_.nCnt - 1) * tilingData_->matMulTilingData.baseN;
-    params_.totalTailTile = tilingData_->matMulTilingData.mTailCnt * tilingData_->matMulTilingData.nTailCnt;
-    params_.round = CeilDiv(params_.totalCnt, static_cast<uint64_t>(tilingData_->matMulTilingData.usedCoreNum));
+    params_.mBaseTail = tilingData_->m - (params_.mCnt - 1) * tilingData_->baseM;
+    params_.nBaseTail = tilingData_->n - (params_.nCnt - 1) * tilingData_->baseN;
+    params_.totalTailTile = tilingData_->mTailCnt * tilingData_->nTailCnt;
+    params_.round = CeilDiv(params_.totalCnt, static_cast<uint64_t>(tilingData_->usedCoreNum));
     params_.mCoreNum = Min(WINDOW_LEN, params_.mCnt);
     params_.mainRow = params_.mCnt / params_.mCoreNum - 1;
     params_.mTailCoreNum = params_.mCnt - params_.mCoreNum * params_.mainRow;
@@ -102,7 +100,7 @@ __aicore__ inline void WeightQuantBmmAswBlock::Init(
 __aicore__ inline void WeightQuantBmmAswBlock::UpdateBasicIndex(uint64_t roundIdx)
 {
     uint64_t newBlockIdx = (roundIdx == params_.round - 1) ? (blockIdx_ / params_.totalTailTile) : blockIdx_;
-    params_.index = newBlockIdx + roundIdx * tilingData_->matMulTilingData.usedCoreNum;
+    params_.index = newBlockIdx + roundIdx * tilingData_->usedCoreNum;
     uint64_t rowIdx = params_.index / params_.nCnt / params_.mCoreNum;
     if (rowIdx < params_.mainRow) {
         params_.mIndex = rowIdx * params_.mCoreNum + params_.index % params_.mCoreNum;
@@ -121,20 +119,16 @@ __aicore__ inline void WeightQuantBmmAswBlock::UpdateBasicIndex(uint64_t roundId
 
 __aicore__ inline void WeightQuantBmmAswBlock::UpdateBlockParams(uint64_t roundIdx)
 {
-    params_.singleCoreM = params_.mIndex != (params_.mCnt - 1) ? tilingData_->matMulTilingData.baseM :
-                                                                 params_.mBaseTail;
-    params_.singleCoreN = params_.nIndex != (params_.nCnt - 1) ? tilingData_->matMulTilingData.baseN :
-                                                                 params_.nBaseTail;
-    if (tilingData_->matMulTilingData.mTailCnt == 1 && tilingData_->matMulTilingData.nTailCnt == 1) {
+    params_.singleCoreM = params_.mIndex != (params_.mCnt - 1) ? tilingData_->baseM : params_.mBaseTail;
+    params_.singleCoreN = params_.nIndex != (params_.nCnt - 1) ? tilingData_->baseN : params_.nBaseTail;
+    if (tilingData_->mTailCnt == 1 && tilingData_->nTailCnt == 1) {
         return;
     }
     if (roundIdx == params_.round - 1) {
-        uint64_t singleCoreMSplit = (params_.singleCoreM + tilingData_->matMulTilingData.mTailCnt - 1) /
-                                    tilingData_->matMulTilingData.mTailCnt;
-        uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->matMulTilingData.nTailCnt - 1) /
-                                    tilingData_->matMulTilingData.nTailCnt;
-        uint64_t mSplitIdx = (blockIdx_ % params_.totalTailTile) % tilingData_->matMulTilingData.mTailCnt;
-        uint64_t nSplitIdx = (blockIdx_ % params_.totalTailTile) / tilingData_->matMulTilingData.mTailCnt;
+        uint64_t singleCoreMSplit = (params_.singleCoreM + tilingData_->mTailCnt - 1) / tilingData_->mTailCnt;
+        uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->nTailCnt - 1) / tilingData_->nTailCnt;
+        uint64_t mSplitIdx = (blockIdx_ % params_.totalTailTile) % tilingData_->mTailCnt;
+        uint64_t nSplitIdx = (blockIdx_ % params_.totalTailTile) / tilingData_->mTailCnt;
         params_.mSplitAddrOffset = mSplitIdx * singleCoreMSplit;
         params_.nSplitAddrOffset = nSplitIdx * singleCoreNSplit;
         if (params_.mSplitAddrOffset >= params_.singleCoreM || params_.nSplitAddrOffset >= params_.singleCoreN) {
@@ -164,29 +158,29 @@ __aicore__ inline void WeightQuantBmmAswBlock::ResetAddressOffsets()
 template <bool aTrans, bool bTrans, CubeFormat formatX2>
 __aicore__ inline void WeightQuantBmmAswBlock::CalcGMOffset()
 {
-    uint64_t mOffset = params_.mIndex * tilingData_->matMulTilingData.baseM + params_.mSplitAddrOffset;
-    uint64_t nOffset = params_.nIndex * tilingData_->matMulTilingData.baseN + params_.nSplitAddrOffset;
+    uint64_t mOffset = params_.mIndex * tilingData_->baseM + params_.mSplitAddrOffset;
+    uint64_t nOffset = params_.nIndex * tilingData_->baseN + params_.nSplitAddrOffset;
     if constexpr (aTrans) {
         offset_.offsetA = mOffset;
     } else {
-        offset_.offsetA = mOffset * tilingData_->matMulTilingData.k;
+        offset_.offsetA = mOffset * tilingData_->k;
     }
-    offset_.offsetA += offset_.batchAOffset * tilingData_->matMulTilingData.m * tilingData_->matMulTilingData.k;
+    offset_.offsetA += offset_.batchAOffset * tilingData_->m * tilingData_->k;
 
     if constexpr (bTrans) {
-        offset_.offsetB = nOffset * tilingData_->matMulTilingData.k;
+        offset_.offsetB = nOffset * tilingData_->k;
     } else {
         offset_.offsetB = nOffset;
     }
-    offset_.offsetB += offset_.batchBOffset * tilingData_->matMulTilingData.n * tilingData_->matMulTilingData.k;
+    offset_.offsetB += offset_.batchBOffset * tilingData_->n * tilingData_->k;
 
-    offset_.offsetC = mOffset * tilingData_->matMulTilingData.n + nOffset;
-    offset_.offsetC += offset_.batchCOffset * tilingData_->matMulTilingData.m * tilingData_->matMulTilingData.n;
+    offset_.offsetC = mOffset * tilingData_->n + nOffset;
+    offset_.offsetC += offset_.batchCOffset * tilingData_->m * tilingData_->n;
     offset_.offsetScale = nOffset;
     if (tilingData_->isBias) {
         offset_.offsetBias = nOffset;
         if (static_cast<bool>(tilingData_->biasWithBatch)) {
-            offset_.offsetBias += offset_.batchCOffset * tilingData_->matMulTilingData.n;
+            offset_.offsetBias += offset_.batchCOffset * tilingData_->n;
         }
     }
 }

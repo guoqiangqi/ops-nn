@@ -118,7 +118,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 #endif
 
 #if __CUBE_S8S4_S4S4__
-// 旧手写 ASW kernel（SUB_ALGO_ASW，多 batch 兜底）
+// ASW kernel（SUB_ALGO_ASW，多 batch 兜底）
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                       \
     do {                                                                                                              \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams, tilingDataIn,  \

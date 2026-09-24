@@ -66,7 +66,6 @@ struct ASWRunInfo {
     uint64_t stepKa = 1;
     uint64_t stepKb = 1;
     uint64_t dbL0c = 1;
-    uint64_t ubDb = 1;
     uint64_t l1BufferNum = 2;
     uint64_t mBlockCnt = 1; // m方向基本块数量
     uint64_t nBlockCnt = 1; // n方向基本块数量

@@ -20,12 +20,6 @@
 #include <cstdint>
 #endif
 
-#if defined(__CCE_AICORE__)
-#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
-#else
-#include "../../../mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h"
-#endif
-
 namespace wqbmmv2_tiling {
 
 enum class L2CacheMode : uint32_t {
@@ -111,12 +105,22 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// ASW kernel（手写 mmad）专用 tiling 结构：前段与 BatchMatMulV3BasicTilingData（BatchMatMulV3 ASW Basic
-// tiling 使用的 tilingdata）字段完全一致，后接 wqbmmv2 特有的量化/多batch字段
+// ASW kernel 专用平铺 tiling 结构：基础块/尾块参数 + wqbmmv2 量化与多 batch 参数
 struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
-    MatMulV3BasicTilingData matMulTilingData;
+    uint32_t usedCoreNum = 0;
+    uint32_t m = 0;
+    uint32_t n = 0;
+    uint32_t k = 0;
+    uint32_t baseM = 0;
+    uint32_t baseN = 0;
+    uint32_t baseK = 0;
+    uint32_t mTailCnt = 0;
+    uint32_t nTailCnt = 0;
+    uint8_t mmadParam = 0;
+    uint8_t l1BufferNum = 0;
+    uint8_t l0cDB = 1;                                          // 默认不开db为1
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
     uint32_t batchDimAll = 1;
-    uint32_t batchX3 = 1;
     uint32_t stepKa = 1;
     uint32_t stepKb = 1;
     uint32_t isBias = 0;

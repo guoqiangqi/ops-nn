@@ -203,14 +203,14 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     InitMmad();
 }
 
-// 手写mmad的buffer布局与tiling参数初始化（原CustomMmad::Init）
+// mmad 的 buffer 布局与 tiling 参数初始化
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::InitMmad()
 {
-    baseM_ = tiling_->matMulTilingData.baseM;
-    baseN_ = tiling_->matMulTilingData.baseN;
-    baseK_ = tiling_->matMulTilingData.baseK;
-    singleK_ = tiling_->matMulTilingData.k;
+    baseM_ = tiling_->baseM;
+    baseN_ = tiling_->baseN;
+    baseK_ = tiling_->baseK;
+    singleK_ = tiling_->k;
     // ASW tiling保证stepKa/stepKb互为整数倍，取较小者作为A/B统一的L1 K向切分，保证两侧K进度一致
     uint64_t stepKa = static_cast<uint64_t>(tiling_->stepKa);
     uint64_t stepKb = static_cast<uint64_t>(tiling_->stepKb);
@@ -221,8 +221,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 
     // L1布局：A多buffer | B多buffer | scale多buffer(仅per-channel，级数同l1BufferNum) | bias(仅有bias，单buffer)
     // l1BufferNum仅支持2/4（2的幂，& (l1BufNum_-1)取模），非法值回退2
-    l1BufNum_ = tiling_->matMulTilingData.l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM :
-                                                                                DOUBLE_BUFFER_NUM;
+    l1BufNum_ = tiling_->l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
     uint64_t aL1Bytes = l1BufNum_ * aL1BufElems_ * sizeof(xType);
     uint64_t bL1Bytes = l1BufNum_ * bL1BufElems_ * sizeof(wType) / W_ELEMS_PER_BYTE;
     bL1ByteOffset_ = aL1Bytes;
@@ -252,7 +251,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     isFirstTile_ = true;
     hasBias_ = false;
     // L0C双缓冲：tiling保证l0cDB==2时baseM*baseN*4B*2不超过L0C，此处再防御性校验半区容量
-    enableL0cDb_ = tiling_->matMulTilingData.l0cDB >= DOUBLE_BUFFER_NUM && baseM_ * baseN_ <= HALF_L0C_ELEMS;
+    enableL0cDb_ = tiling_->l0cDB >= DOUBLE_BUFFER_NUM && baseM_ * baseN_ <= HALF_L0C_ELEMS;
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
@@ -262,15 +261,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 {
     UpdateGlobalAddrHelper<xType, wType, biasType, yType, antiQuantType>(
         x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, block_, tiling_,
-        blockIdx_, aGlobal_, bGlobal_, cGlobal_, biasGlobal_, scaleGlobal_,
-        static_cast<wqbmmv2_tiling::L2CacheMode>(tiling_->matMulTilingData.l2CacheDisable));
+        blockIdx_, aGlobal_, bGlobal_, cGlobal_, biasGlobal_, scaleGlobal_, tiling_->l2CacheDisable);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetL2CacheHint()
 {
-    SetL2CacheHintHelper<xType, wType, biasType, yType>(
-        static_cast<wqbmmv2_tiling::L2CacheMode>(tiling_->matMulTilingData.l2CacheDisable), aGlobal_, bGlobal_);
+    SetL2CacheHintHelper<xType, wType, biasType, yType>(tiling_->l2CacheDisable, aGlobal_, bGlobal_);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
@@ -299,7 +296,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         if (block_.params_.singleCoreM == 0 || block_.params_.singleCoreN == 0) {
             continue;
         }
-        SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, tiling_->matMulTilingData.k);
+        SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, tiling_->k);
         // 2. compute offset
         block_.CalcGMOffset<aTrans, bTrans, CubeFormat::ND>();
         // 3. set offset and compute
@@ -362,7 +359,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         hasBias_ = true;
     }
 #if __NPU_ARCH__ == 5102
-    shiftValue_ = static_cast<uint8_t>(tiling_->matMulTilingData.mmadParam);
+    shiftValue_ = static_cast<uint8_t>(tiling_->mmadParam);
 #endif
     aTileGlobal_ = aGlobal_[block_.offset_.offsetA];
     bTileGlobal_ = bGlobal_[block_.offset_.offsetB];
@@ -392,11 +389,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     nd2nzParams.nValue = nDim;
     nd2nzParams.dValue = dDim;
     nd2nzParams.srcNdMatrixStride = 1;
-    nd2nzParams.srcDValue = aTrans ? tiling_->matMulTilingData.m : tiling_->matMulTilingData.k;
+    nd2nzParams.srcDValue = aTrans ? tiling_->m : tiling_->k;
     nd2nzParams.dstNzC0Stride = CeilAlign(nDim, BLOCK_CUBE_SIZE);
     nd2nzParams.dstNzNStride = 1;
     nd2nzParams.dstNzMatrixStride = 1;
-    uint64_t gmOffset = aTrans ? kGmOffset * static_cast<uint64_t>(tiling_->matMulTilingData.m) : kGmOffset;
+    uint64_t gmOffset = aTrans ? kGmOffset * static_cast<uint64_t>(tiling_->m) : kGmOffset;
     AscendC::DataCopy(aL1_[l1BufId * aL1BufElems_], aTileGlobal_[gmOffset], nd2nzParams);
 }
 
@@ -412,11 +409,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     nd2nzParams.nValue = nDim;
     nd2nzParams.dValue = dDim;
     nd2nzParams.srcNdMatrixStride = 1;
-    nd2nzParams.srcDValue = bTrans ? tiling_->matMulTilingData.k : tiling_->matMulTilingData.n;
+    nd2nzParams.srcDValue = bTrans ? tiling_->k : tiling_->n;
     nd2nzParams.dstNzC0Stride = CeilAlign(nDim, BLOCK_CUBE_SIZE);
     nd2nzParams.dstNzNStride = 1;
     nd2nzParams.dstNzMatrixStride = 1;
-    uint64_t gmOffset = bTrans ? kGmOffset : kGmOffset * static_cast<uint64_t>(tiling_->matMulTilingData.n);
+    uint64_t gmOffset = bTrans ? kGmOffset : kGmOffset * static_cast<uint64_t>(tiling_->n);
     AscendC::DataCopy(bL1_[l1BufId * bL1BufElems_], bTileGlobal_[gmOffset], nd2nzParams);
 }
 
@@ -577,7 +574,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     AscendC::FixpipeParamsC310 fixpipeParams;
     fixpipeParams.nSize = singleN_;
     fixpipeParams.mSize = singleM_;
-    fixpipeParams.dstStride = tiling_->matMulTilingData.n;
+    fixpipeParams.dstStride = tiling_->n;
     fixpipeParams.srcStride = CeilAlign(singleM_, BLOCK_CUBE_SIZE);
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         if constexpr (AscendC::IsSameType<yType, int8_t>::value) {
@@ -630,7 +627,7 @@ __aicore__ inline bool WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     uint64_t kGmOffset = 0;
     bool biasLoaded = false;
     bool needCInit = true;
-    // 首个tile流水线预热：前两轮L1搬运量减半，提前首条Mmad发射（参考cmct BlockMmad）。
+    // 首个tile流水线预热：前两轮L1搬运量减半，提前首条Mmad发射。
     // 要求K跨越>=2个L1 chunk（ASW的kL1_未按singleK_截断，防止减半值越过singleK_），
     // 且单chunk含>=2个baseK（保证半块也凑出完整L0迭代，与后续MTE2搬运重叠）
     bool firstKL1Half = isFirstTile_ && kL1Iter >= 2 && kL1_ / baseK_ >= 2;
