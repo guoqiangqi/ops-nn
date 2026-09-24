@@ -488,8 +488,10 @@ private:
         }
     }
 
-    // Process one R block: CopyIn → Cast → (optional SubSquare) → ReduceSum → Kahan
-    __aicore__ inline F ProcessRBlockScale(int64_t gmOff, int64_t blockElems)
+    // Process one R block with a single GM read for the fused FP32 pre-scan: scale gate
+    // (maxAbs) plus unscaled Pass1 sum. The sum is reduced before the in-place Abs used
+    // by the max reduction, so accumulator values are bit-identical to the split flow.
+    __aicore__ inline void ProcessRBlockScaleSum(int64_t gmOff, int64_t blockElems, F& scale, F& acc, F& comp)
     {
         CopyInBlock(gmOff, blockElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -497,7 +499,10 @@ private:
         ZeroPadTmpBuf0(blockElems);
         CastInToF32(blockElems);
         AscendC::PipeBarrier<PIPE_V>();
-        return ReduceMaxAbsR(blockElems);
+        F blockSum = ReduceSumR(blockElems);
+        KahanAccumulateScalar(blockSum, acc, comp);
+        F blockScale = ReduceMaxAbsR(blockElems);
+        scale = blockScale > scale ? blockScale : scale;
     }
 
     __aicore__ inline F ProcessRBlockPass1(int64_t gmOff, int64_t blockElems, F invScale)
@@ -605,21 +610,19 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
     }
 
-    // Iterate R blocks for Pass 1 (mean): CopyIn → Cast → ReduceSum → Kahan
-    __aicore__ inline void LoopRBlocksScale(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
-                                            F& scale)
+    // Iterate R blocks for the fused Scale(maxAbs)+Pass1(sum) pre-scan (FP32 only).
+    __aicore__ inline void LoopRBlocksScaleSum(int64_t gmBase, int64_t outerROffset, int64_t rChunkStart, int64_t rLen,
+                                               F& scale, F& acc, F& comp)
     {
         int64_t rSplitStride = axisStride_[rSplitAxisIdx_];
         if (rSplitStride == 1) {
             int64_t gmOff = gmBase + outerROffset + rChunkStart;
-            F blockScale = ProcessRBlockScale(gmOff, rLen);
-            scale = blockScale > scale ? blockScale : scale;
+            ProcessRBlockScaleSum(gmOff, rLen, scale, acc, comp);
         } else {
             int64_t blockSize = innerRContig_ ? innerRSize_ : 1;
             for (int64_t r = 0; r < rLen; ++r) {
                 int64_t gmOff = gmBase + outerROffset + (rChunkStart + r) * rSplitStride;
-                F blockScale = ProcessRBlockScale(gmOff, blockSize);
-                scale = blockScale > scale ? blockScale : scale;
+                ProcessRBlockScaleSum(gmOff, blockSize, scale, acc, comp);
             }
         }
     }
@@ -702,6 +705,11 @@ private:
             innerChunks = 1;
 
         F invScale = 1.0f;
+        // Pass 1: mean. FP32 uses a fused Scale(maxAbs)+Pass1 pre-scan with one GM read
+        // per R block; bit-identical to the split flow when scale <= 1e18 (invScale == 1).
+        // The rare huge-value gate rescales and redoes Pass1 to keep the FP32 sum finite.
+        F acc = 0.0f;
+        F comp = 0.0f;
         if constexpr (std::is_same_v<D_T, F>) {
             F scale = 0.0f;
             for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
@@ -714,27 +722,38 @@ private:
                 if (rLen <= 0)
                     break;
                 int64_t outerROffset = DecodeOuterR(outerRFlat);
-                LoopRBlocksScale(gmBase, outerROffset, rChunkStart, rLen, scale);
+                LoopRBlocksScaleSum(gmBase, outerROffset, rChunkStart, rLen, scale, acc, comp);
             }
             if (scale > 1.0e18f && scale <= 3.4028235e38f) {
                 invScale = 1.0f / scale;
+                acc = 0.0f;
+                comp = 0.0f;
+                for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
+                    int64_t innerChunkIdx = rIdx % innerChunks;
+                    int64_t outerRFlat = rIdx / innerChunks;
+                    int64_t rChunkStart = innerChunkIdx * rUbFactor_;
+                    int64_t rLen = rUbFactor_;
+                    if (rChunkStart + rLen > rSplitShape)
+                        rLen = rSplitShape - rChunkStart;
+                    if (rLen <= 0)
+                        break;
+                    int64_t outerROffset = DecodeOuterR(outerRFlat);
+                    LoopRBlocksPass1(gmBase, outerROffset, rChunkStart, rLen, invScale, acc, comp);
+                }
             }
-        }
-
-        // Pass 1: mean
-        F acc = 0.0f;
-        F comp = 0.0f;
-        for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
-            int64_t innerChunkIdx = rIdx % innerChunks;
-            int64_t outerRFlat = rIdx / innerChunks;
-            int64_t rChunkStart = innerChunkIdx * rUbFactor_;
-            int64_t rLen = rUbFactor_;
-            if (rChunkStart + rLen > rSplitShape)
-                rLen = rSplitShape - rChunkStart;
-            if (rLen <= 0)
-                break;
-            int64_t outerROffset = DecodeOuterR(outerRFlat);
-            LoopRBlocksPass1(gmBase, outerROffset, rChunkStart, rLen, invScale, acc, comp);
+        } else {
+            for (int64_t rIdx = 0; rIdx < rLoopCntTotal_; ++rIdx) {
+                int64_t innerChunkIdx = rIdx % innerChunks;
+                int64_t outerRFlat = rIdx / innerChunks;
+                int64_t rChunkStart = innerChunkIdx * rUbFactor_;
+                int64_t rLen = rUbFactor_;
+                if (rChunkStart + rLen > rSplitShape)
+                    rLen = rSplitShape - rChunkStart;
+                if (rLen <= 0)
+                    break;
+                int64_t outerROffset = DecodeOuterR(outerRFlat);
+                LoopRBlocksPass1(gmBase, outerROffset, rChunkStart, rLen, invScale, acc, comp);
+            }
         }
         F mean = acc * invRTotal_;
         F meanLow = ((acc - mean * static_cast<F>(reduceSize_)) - comp) * invRTotal_;
