@@ -27,6 +27,7 @@ namespace {
 constexpr size_t kPredIndex = 0;
 constexpr size_t kReductionAttrIndex = 2;
 constexpr size_t kOutputYIndex = 0;
+constexpr char DEFAULT_REDUCTION[] = "mean";
 
 ge::graphStatus InferShapeForSigmoidFocalLoss(gert::InferShapeContext* context)
 {
@@ -41,7 +42,7 @@ ge::graphStatus InferShapeForSigmoidFocalLoss(gert::InferShapeContext* context)
 
     const char* reduction = attrs->GetAttrPointer<char>(kReductionAttrIndex);
     if (reduction == nullptr) {
-        return ge::GRAPH_FAILED;
+        reduction = DEFAULT_REDUCTION;
     }
     if (std::strcmp(reduction, "none") == 0) {
         const gert::Shape* predShape = context->GetInputShape(kPredIndex);
