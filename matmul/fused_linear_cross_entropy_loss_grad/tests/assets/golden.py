@@ -11,7 +11,6 @@
 # ----------------------------------------------------------------------------
 import numpy as np
 import torch
-from ml_dtypes import bfloat16
 
 __golden__ = {
     "kernel": {
@@ -22,35 +21,37 @@ __golden__ = {
     },
     "e2e": {
         "flceg_torch.fused_linear_cross_entropy_loss_grad": "e2e_fused_linear_cross_entropy_loss_grad_golden"
-    }
+    },
 }
 
 
 def _unpack_target_mask_vec(target_mask, BT):
-    if target_mask.dtype == np.bool_:
-        return target_mask[:BT].astype(np.float32)
-    elif target_mask.dtype == np.uint8:
-        result = np.zeros(BT, dtype=np.float32)
-        for i in range(BT):
-            byte_idx = i // 8
-            bit_idx = i % 8
-            if byte_idx < target_mask.shape[0]:
-                result[i] = 1.0 if (target_mask[byte_idx] >> bit_idx) & 1 else 0.0
-        return result
-    return target_mask[:BT].astype(np.float32)
+    tm_t = torch.from_numpy(np.ascontiguousarray(target_mask))
+    return _unpack_target_mask_vec_torch(tm_t, BT)
 
 
-def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask,
-                                                masked_target, logits_max=None,
-                                                sum_exp_logits=None, softmax=None, **kwargs):
+def fused_linear_cross_entropy_loss_grad_golden(
+    grad,
+    input,
+    weight,
+    target_mask,
+    masked_target,
+    logits_max=None,
+    sum_exp_logits=None,
+    softmax=None,
+    **kwargs,
+):
     """Kernel golden (torch BLAS). Params follow def.cpp inputs (without outputs)."""
     BT = input.shape[0]
     V = weight.shape[0]
-    H = weight.shape[1]
 
     input_t = torch.from_numpy(input.astype(np.float32))
     weight_t = torch.from_numpy(weight.astype(np.float32))
-    grad_t = torch.from_numpy(grad.astype(np.float32)) if grad.ndim >= 1 else torch.ones(BT, dtype=torch.float32)
+    grad_t = (
+        torch.from_numpy(grad.astype(np.float32))
+        if grad.ndim >= 1
+        else torch.ones(BT, dtype=torch.float32)
+    )
 
     if softmax is not None and softmax.ndim >= 2:
         grad_logits = torch.from_numpy(softmax.astype(np.float32)).clone()
@@ -67,11 +68,9 @@ def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask
         grad_logits = torch.exp(logits - lm) / se
 
     tm = _unpack_target_mask_vec(target_mask, BT)
-    mt = np.clip(masked_target.astype(np.int64), 0, V - 1)
+    mt = torch.from_numpy(masked_target.astype(np.int64)).clamp(0, V - 1)
     update = 1.0 - tm
-    grad_logits_np = grad_logits.numpy()
-    grad_logits_np[np.arange(BT), mt] -= update
-    grad_logits = torch.from_numpy(grad_logits_np)
+    grad_logits[torch.arange(BT), mt] -= update
     grad_logits = grad_logits * grad_t.unsqueeze(1)
 
     # 对齐 kernel CastVecFull 语义: gl 先量化到输入 dtype 再参与 matmul。
@@ -86,28 +85,56 @@ def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask
     return [input_grad.numpy().astype(out_dtype), weight_grad.numpy().astype(out_dtype)]
 
 
-def aclnn_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, targetMask,
-                                                      maskedTarget, labelSmoothing=0.0,
-                                                      logitsMaxOptional=None, sumExpLogitsOptional=None,
-                                                      softmaxOptional=None,
-                                                      inputGradOut=None, weightGradOut=None, **kwargs):
+def aclnn_fused_linear_cross_entropy_loss_grad_golden(
+    grad,
+    input,
+    weight,
+    targetMask,
+    maskedTarget,
+    labelSmoothing=0.0,
+    logitsMaxOptional=None,
+    sumExpLogitsOptional=None,
+    softmaxOptional=None,
+    inputGradOut=None,
+    weightGradOut=None,
+    **kwargs,
+):
     """ACLNN golden (torch). Params follow aclnnGetWorkspaceSize signature."""
     import torch
 
     BT = input.shape[0]
     V = weight.shape[0]
-    H = weight.shape[1]
 
     input_f32 = input.float()
     weight_f32 = weight.float()
-    grad_f32 = grad.float() if hasattr(grad, 'dim') and grad.dim() >= 1 else torch.ones(BT, dtype=torch.float32)
+    grad_f32 = (
+        grad.float()
+        if hasattr(grad, "dim") and grad.dim() >= 1
+        else torch.ones(BT, dtype=torch.float32)
+    )
 
-    if softmaxOptional is not None and hasattr(softmaxOptional, 'dim') and softmaxOptional.dim() >= 2:
+    if (
+        softmaxOptional is not None
+        and hasattr(softmaxOptional, "dim")
+        and softmaxOptional.dim() >= 2
+    ):
         grad_logits = softmaxOptional.float().clone()
     else:
         logits = torch.matmul(input_f32, weight_f32.t())
-        lm = logitsMaxOptional.float().unsqueeze(1) if logitsMaxOptional is not None and hasattr(logitsMaxOptional, 'dim') and logitsMaxOptional.dim() >= 1 else logits.max(dim=1, keepdim=True)[0]
-        se = sumExpLogitsOptional.float().unsqueeze(1) if sumExpLogitsOptional is not None and hasattr(sumExpLogitsOptional, 'dim') and sumExpLogitsOptional.dim() >= 1 else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+        lm = (
+            logitsMaxOptional.float().unsqueeze(1)
+            if logitsMaxOptional is not None
+            and hasattr(logitsMaxOptional, "dim")
+            and logitsMaxOptional.dim() >= 1
+            else logits.max(dim=1, keepdim=True)[0]
+        )
+        se = (
+            sumExpLogitsOptional.float().unsqueeze(1)
+            if sumExpLogitsOptional is not None
+            and hasattr(sumExpLogitsOptional, "dim")
+            and sumExpLogitsOptional.dim() >= 1
+            else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+        )
         grad_logits = torch.exp(logits - lm) / se
 
     tm = _unpack_target_mask_vec_torch(targetMask, BT)
@@ -127,9 +154,18 @@ def aclnn_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, targe
     return [input_grad.to(out_dtype), weight_grad.to(out_dtype)]
 
 
-def e2e_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask, masked_target,
-                                                      label_smoothing=0.0, logits_max=None,
-                                                      sum_exp_logits=None, softmax=None, **kwargs):
+def e2e_fused_linear_cross_entropy_loss_grad_golden(
+    grad,
+    input,
+    weight,
+    target_mask,
+    masked_target,
+    label_smoothing=0.0,
+    logits_max=None,
+    sum_exp_logits=None,
+    softmax=None,
+    **kwargs,
+):
     """e2e golden (torch CPU tensors, 与 flceg_torch API 同签名)。
     语义: softmax(可选) -> update -> mul(grad) -> cast(输入dtype) -> matmul。
     """
@@ -140,8 +176,16 @@ def e2e_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_
         grad_logits = softmax.float().clone()
     else:
         logits = torch.matmul(input.float(), weight.float().t())
-        lm = logits_max.float().unsqueeze(1) if logits_max is not None else logits.max(dim=1, keepdim=True)[0]
-        se = sum_exp_logits.float().unsqueeze(1) if sum_exp_logits is not None else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+        lm = (
+            logits_max.float().unsqueeze(1)
+            if logits_max is not None
+            else logits.max(dim=1, keepdim=True)[0]
+        )
+        se = (
+            sum_exp_logits.float().unsqueeze(1)
+            if sum_exp_logits is not None
+            else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+        )
         grad_logits = torch.exp(logits - lm) / se
 
     tm = _unpack_target_mask_vec_torch(target_mask, BT)
@@ -161,6 +205,7 @@ def e2e_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_
 
 def _unpack_target_mask_vec_torch(targetMask, BT):
     import torch
+
     if targetMask.dtype == torch.bool:
         return targetMask[:BT].float()
     elif targetMask.dtype == torch.uint8:
@@ -170,8 +215,12 @@ def _unpack_target_mask_vec_torch(targetMask, BT):
         bt = int(targetMask.shape[0])
         if bt > 0:
             bytesT = targetMask.flatten().to(torch.int64)
-            bits = torch.arange(8, device=dev, dtype=torch.int64).view(1, 8).expand(bt, 8)
-            unpacked = ((bytesT.view(bt, 1) >> bits) & 1).to(torch.float32).flatten()[:BT]
+            bits = (
+                torch.arange(8, device=dev, dtype=torch.int64).view(1, 8).expand(bt, 8)
+            )
+            unpacked = (
+                ((bytesT.view(bt, 1) >> bits) & 1).to(torch.float32).flatten()[:BT]
+            )
             return unpacked.contiguous()
         return torch.zeros(BT, dtype=torch.float32, device=dev)
     return targetMask[:BT].float()
@@ -186,24 +235,41 @@ class FusedLinearCrossEntropyLossGradTestSpec:
 
     def golden(*args, **kwargs):
         # kernel模式传5-8个位置参数(snake_case约定)，aclnn模式传11个(camelCase约定含输出)
-        if len(args) >= 9 or 'labelSmoothing' in kwargs or 'targetMask' in kwargs:
+        if len(args) >= 9 or "labelSmoothing" in kwargs or "targetMask" in kwargs:
             return aclnn_fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
         return fused_linear_cross_entropy_loss_grad_golden(*args, **kwargs)
 
-    def _fused_grad_torch(grad, input, weight, target_mask, masked_target,
-                          logits_max=None, sum_expLogits=None, softmax=None,
-                          label_smoothing=0.0, **kwargs):
+    def _fused_grad_torch(
+        grad,
+        input,
+        weight,
+        target_mask,
+        masked_target,
+        logits_max=None,
+        sum_expLogits=None,
+        softmax=None,
+        label_smoothing=0.0,
+        **kwargs,
+    ):
         import torch
+
         BT = input.shape[0]
         V = weight.shape[0]
-        H = weight.shape[1]
 
         if softmax is not None and softmax.dim() >= 2:
             grad_logits = softmax.clone()
         else:
             logits = torch.matmul(input.float(), weight.float().t())
-            lm = logits_max.float().unsqueeze(1) if logits_max is not None and logits_max.dim() >= 1 else logits.max(dim=1, keepdim=True)[0]
-            se = sum_expLogits.float().unsqueeze(1) if sum_expLogits is not None and sum_expLogits.dim() >= 1 else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+            lm = (
+                logits_max.float().unsqueeze(1)
+                if logits_max is not None and logits_max.dim() >= 1
+                else logits.max(dim=1, keepdim=True)[0]
+            )
+            se = (
+                sum_expLogits.float().unsqueeze(1)
+                if sum_expLogits is not None and sum_expLogits.dim() >= 1
+                else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+            )
             grad_logits = torch.exp(logits - lm) / se
 
         tm = _unpack_target_mask_vec_torch(target_mask, BT)
