@@ -67,6 +67,7 @@ def conv3d_backprop_filter_v2_input(x, filter_size, out_backprop,
                                      groups: int = 1,
                                      data_format: str = "NDHWC",
                                      enable_hf32: bool = False,
+                                     output_padding: list = None,
                                      **kwargs):
     """
     Input function for conv3d_backprop_filter_v2.
