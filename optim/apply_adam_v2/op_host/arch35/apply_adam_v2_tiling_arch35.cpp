@@ -301,7 +301,19 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         return ge::GRAPH_FAILED;
     }
 
-    // ===== 6. Dtype consistency: all inputs must have same dtype as var =====
+    // ===== 6. Format check: explicit host-side rejection (admission X2: def declares ND only) =====
+    for (size_t i = 0; i < numInputs; ++i) {
+        auto desc = ctx_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        auto fmt = desc->GetFormat().GetStorageFormat();
+        if (fmt != ge::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_FORMAT(opName, "input" + std::to_string(i),
+                                       ge::TypeUtils::FormatToSerialString(fmt).c_str(), "ND");
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // ===== 7. Dtype consistency: all inputs must have same dtype as var =====
     for (size_t i = 1; i < numInputs; ++i) {
         auto desc = ctx_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
