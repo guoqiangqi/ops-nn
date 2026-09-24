@@ -47,7 +47,8 @@ namespace ge {
 * @li trans: An optional bool. Specifies whether to transpose. Defaults to false. \n
 
 * @par Constraints:
-* Atlas A3 supports per-token dynamic quantization.Ascend 950PR&950DT products support per-group dynamic MX quantization.
+* Atlas A3 supports per-token dynamic quantization.Ascend 950PR&950DT products support per-group dynamic MX
+quantization.
 * Atlas A3 products, Atlas A2 products, Ascend 950PR&950DT products: \n
 * - x shape is [M, N], rot shape is [K, K]. rot must be a square matrix.
 * - N must be a multiple of K, and N must be divisible by 8.
