@@ -58,6 +58,9 @@ __simd_vf__ inline void CastInputsVf(__ubuf__ DType* pred, __ubuf__ int32_t* tar
         }
         Reg::LoadAlign(targetReg, target + off);
         Reg::Cast<float, int32_t, CAST_I32_TO_FP32_TRAIT>(targetF32Reg, targetReg, mask);
+        // target values outside {0, 1} degrade to the nearest binary label: <=0 -> 0, >=1 -> 1.
+        Reg::Maxs(targetF32Reg, targetF32Reg, 0.0f, mask);
+        Reg::Mins(targetF32Reg, targetF32Reg, 1.0f, mask);
         Reg::StoreAlign(predF32 + off, logitReg, mask);
         Reg::StoreAlign(targetF32 + off, targetF32Reg, mask);
     }
@@ -219,6 +222,9 @@ __simd_vf__ inline void FocalPreElewiseVf(__ubuf__ DType* pred, __ubuf__ int32_t
         Reg::RegTensor<int32_t> targetI32Reg;
         Reg::LoadAlign(targetI32Reg, target + off);
         Reg::Cast<float, int32_t, CAST_I32_TO_FP32_TRAIT>(targetReg, targetI32Reg, mask);
+        // target values outside {0, 1} degrade to the nearest binary label: <=0 -> 0, >=1 -> 1.
+        Reg::Maxs(targetReg, targetReg, 0.0f, mask);
+        Reg::Mins(targetReg, targetReg, 1.0f, mask);
 
         Reg::Abs(scratchReg3, logitReg, mask);
         Reg::Muls(scratchReg0, scratchReg3, -1.0f, mask);
