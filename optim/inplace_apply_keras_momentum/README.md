@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：执行Keras Momentum优化器的单步参数更新。根据动量系数 momentum、学习率 lr 和梯度 grad 更新动量累积量 accum，并按标准模式或 Nesterov 模式原地更新权重参数 var（inplace 语义）。双输出版本：var 和 accum 均显式输出并 inplace 写回。对标 TensorFlow 中 `tf.raw_ops.ResourceApplyKerasMomentum` 接口的计算语义。
+- 算子功能：执行Keras Momentum优化器的单步参数更新。根据动量系数momentum、学习率lr和梯度grad更新动量累积量accum，并按标准模式或Nesterov模式原地更新权重参数var（inplace语义）。双输出版本：var 和 accum 均显式输出并inplace写回。对标TensorFlow中 `tf.raw_ops.ResourceApplyKerasMomentum` 接口的计算语义。
 
 - 计算公式：
 
@@ -52,7 +52,11 @@
 ## 约束说明
 
 - var、accum、grad 与 var 的数据类型和形状相同（Tiling 侧校验，不一致时报错）。
-- lr、momentum 为 scalar Tensor（0 维或单元素），数据类型为 FLOAT。
+- var、accum、grad 的 rank 上限为8（Tiling 侧校验，超出报错）。
+- var/accum/grad 为 rank-0 标量时，Tiling 侧归一化为 shape {1} 处理。
+- var 元素总数上限为4294967295（2^32-1），超出报错。
+- 空 tensor（var 元素数为0）短路成功：SetBlockDim(1) 单核直接返回，var/accum 输出为空。
+- lr、momentum 为 scalar Tensor（0维或单元素），数据类型为 FLOAT。
 - 输出 var、accum 与输入 var 同 shape（inplace 语义）。
 - var/accum/grad 之间无广播语义，shape 不一致时直接报错。
 - 动态 shape 支持情况：支持动态 shape 与动态 rank（-1 未知维度 / -2 未知 rank）。
