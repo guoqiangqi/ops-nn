@@ -18,6 +18,7 @@
 #include <limits>
 #include <string>
 
+#include <graph/utils/type_utils.h>
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "adv_api/math/power_tiling.h"
 #include "op_common/log/log.h"
@@ -396,16 +397,21 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     const auto* weightDesc = context->GetOptionalInputDesc(2);
     const auto* outputDesc = context->GetOutputDesc(0);
     if (predDesc == nullptr || targetDesc == nullptr || outputDesc == nullptr) {
-        OP_LOGE(context->GetNodeName(), "required tensor descriptor is null");
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "pred, target or y");
         return ge::GRAPH_FAILED;
     }
     semanticInfo.hasWeight = weightDesc != nullptr;
     const ge::DataType predType = predDesc->GetDataType();
     if ((predType != ge::DT_FLOAT16 && predType != ge::DT_FLOAT) || targetDesc->GetDataType() != ge::DT_INT32 ||
         outputDesc->GetDataType() != predType || (semanticInfo.hasWeight && weightDesc->GetDataType() != predType)) {
-        OP_LOGE(context->GetNodeName(), "unsupported dtype combination: pred=%d target=%d output=%d weight=%d",
-                predType, targetDesc->GetDataType(), outputDesc->GetDataType(),
-                semanticInfo.hasWeight ? weightDesc->GetDataType() : ge::DT_UNDEFINED);
+        std::string dtypesStr = "pred=" + ge::TypeUtils::DataTypeToSerialString(predType) +
+                                " target=" + ge::TypeUtils::DataTypeToSerialString(targetDesc->GetDataType()) +
+                                " y=" + ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType());
+        if (semanticInfo.hasWeight) {
+            dtypesStr += " weight=" + ge::TypeUtils::DataTypeToSerialString(weightDesc->GetDataType());
+        }
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "pred, target, y, weight", dtypesStr.c_str(),
+                                               "pred in {FP16, FP32}; target INT32; y and weight same dtype as pred");
         return ge::GRAPH_FAILED;
     }
     semanticInfo.dtypeBytes = predType == ge::DT_FLOAT16 ? sizeof(uint16_t) : sizeof(float);
@@ -415,7 +421,18 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
         targetDesc->GetStorageFormat() != ge::FORMAT_ND || outputDesc->GetStorageFormat() != ge::FORMAT_ND ||
         (semanticInfo.hasWeight &&
          (weightDesc->GetOriginFormat() != ge::FORMAT_ND || weightDesc->GetStorageFormat() != ge::FORMAT_ND))) {
-        OP_LOGE(context->GetNodeName(), "only ND format is supported");
+        std::string formatsStr = "pred=" + ge::TypeUtils::FormatToSerialString(predDesc->GetOriginFormat()) + "/" +
+                                 ge::TypeUtils::FormatToSerialString(predDesc->GetStorageFormat()) +
+                                 " target=" + ge::TypeUtils::FormatToSerialString(targetDesc->GetOriginFormat()) + "/" +
+                                 ge::TypeUtils::FormatToSerialString(targetDesc->GetStorageFormat()) +
+                                 " y=" + ge::TypeUtils::FormatToSerialString(outputDesc->GetOriginFormat()) + "/" +
+                                 ge::TypeUtils::FormatToSerialString(outputDesc->GetStorageFormat());
+        if (semanticInfo.hasWeight) {
+            formatsStr += " weight=" + ge::TypeUtils::FormatToSerialString(weightDesc->GetOriginFormat()) + "/" +
+                          ge::TypeUtils::FormatToSerialString(weightDesc->GetStorageFormat());
+        }
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "pred, target, y, weight", formatsStr.c_str(),
+                                                "only ND format is supported");
         return ge::GRAPH_FAILED;
     }
 
@@ -425,7 +442,7 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     const auto* outputStorage = context->GetOutputShape(0);
     if (predStorage == nullptr || targetStorage == nullptr || outputStorage == nullptr ||
         (semanticInfo.hasWeight && weightStorage == nullptr)) {
-        OP_LOGE(context->GetNodeName(), "required tensor shape is null");
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "pred, target or y shape");
         return ge::GRAPH_FAILED;
     }
     const auto& predOriginShape = predStorage->GetOriginShape();
@@ -437,17 +454,24 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     if (predOriginShape.GetDimNum() != 2 || predShape.GetDimNum() != 2 || targetOriginShape.GetDimNum() != 2 ||
         targetShape.GetDimNum() != 2 ||
         (semanticInfo.hasWeight && (weightOriginShape->GetDimNum() != 2 || weightShape->GetDimNum() != 2))) {
-        OP_LOGE(context->GetNodeName(),
-                "all inputs must have origin/storage rank 2: pred=%zu/%zu target=%zu/%zu weight=%zu/%zu",
-                predOriginShape.GetDimNum(), predShape.GetDimNum(), targetOriginShape.GetDimNum(),
-                targetShape.GetDimNum(), semanticInfo.hasWeight ? weightOriginShape->GetDimNum() : 0U,
-                semanticInfo.hasWeight ? weightShape->GetDimNum() : 0U);
+        std::string dimsStr = "pred=" + std::to_string(predOriginShape.GetDimNum()) + "/" +
+                              std::to_string(predShape.GetDimNum()) +
+                              " target=" + std::to_string(targetOriginShape.GetDimNum()) + "/" +
+                              std::to_string(targetShape.GetDimNum());
+        if (semanticInfo.hasWeight) {
+            dimsStr += " weight=" + std::to_string(weightOriginShape->GetDimNum()) + "/" +
+                       std::to_string(weightShape->GetDimNum());
+        }
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "pred, target, weight", dimsStr.c_str(),
+                                                  "all inputs must have origin/storage rank 2");
         return ge::GRAPH_FAILED;
     }
     if (!HasNonNegativeDims(predOriginShape) || !HasNonNegativeDims(predShape) ||
         !HasNonNegativeDims(targetOriginShape) || !HasNonNegativeDims(targetShape) ||
         (semanticInfo.hasWeight && (!HasNonNegativeDims(*weightOriginShape) || !HasNonNegativeDims(*weightShape)))) {
-        OP_LOGE(context->GetNodeName(), "all input origin/storage dimensions must be non-negative");
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "pred, target, weight",
+                                                  "contains negative dimension",
+                                                  "all input origin/storage dimensions must be non-negative");
         return ge::GRAPH_FAILED;
     }
 
@@ -464,8 +488,10 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     const std::string reductionValue = reduction == nullptr ? "mean" : reduction;
     if (!std::isfinite(semanticInfo.gamma) || semanticInfo.gamma < 0.0F || semanticInfo.gamma > 5.0F ||
         !std::isfinite(semanticInfo.alpha) || semanticInfo.alpha < 0.0F || semanticInfo.alpha > 1.0F) {
-        OP_LOGE(context->GetNodeName(), "attribute out of range: gamma=%f alpha=%f", semanticInfo.gamma,
-                semanticInfo.alpha);
+        std::string valuesStr = "gamma=" + std::to_string(semanticInfo.gamma) +
+                                " alpha=" + std::to_string(semanticInfo.alpha);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "gamma, alpha", valuesStr.c_str(),
+                                               "gamma must be finite in [0, 5]; alpha must be finite in [0, 1]");
         return ge::GRAPH_FAILED;
     }
     if (reductionValue == "none") {
@@ -475,7 +501,8 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
     } else if (reductionValue == "mean") {
         semanticInfo.reductionMode = REDUCTION_MEAN;
     } else {
-        OP_LOGE(context->GetNodeName(), "unsupported reduction=%s", reductionValue.c_str());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reductionValue.c_str(),
+                                              "must be none/sum/mean");
         return ge::GRAPH_FAILED;
     }
 
@@ -484,7 +511,9 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
         (semanticInfo.hasWeight &&
          (!IsSameShape(*weightOriginShape, *weightShape) || !IsSameShape(predOriginShape, *weightOriginShape) ||
           !IsSameShape(predShape, *weightShape)))) {
-        OP_LOGE(context->GetNodeName(), "pred, target and instantiated weight origin/storage shapes must be identical");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "pred, target, weight",
+                                               "mismatched origin/storage shapes",
+                                               "pred, target and weight origin/storage shapes must be identical");
         return ge::GRAPH_FAILED;
     }
     const int64_t n = predShape.GetDim(0);
@@ -502,8 +531,10 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, SemanticInfo& seman
                                             IsSameShape(predShape, outputShape) :
                                         outputOriginShape.GetDimNum() == 0 && outputShape.GetDimNum() == 0;
     if (!isOutputShapeValid) {
-        OP_LOGE(context->GetNodeName(), "output origin/storage shape does not match reduction=%s",
-                reductionValue.c_str());
+        std::string outputShapeStr = std::to_string(outputOriginShape.GetDimNum()) + "D/" +
+                                     std::to_string(outputShape.GetDimNum()) + "D";
+        std::string shapeReason = "output origin/storage shape does not match reduction=" + reductionValue;
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y", outputShapeStr.c_str(), shapeReason.c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
