@@ -276,8 +276,6 @@ __simd_vf__ inline void MbartUpdateVF(__ubuf__ T* uAddr, __ubuf__ T* vAddr /* un
 
 template <typename T, int64_t RANK>
 class ApplyAdamV2Kernel {
-    // NDDMA dimension count (max 5), RANK>5 uses outer loop for flat transport
-    static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
     static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(T);
 
     AscendC::TPipe pipe_;
@@ -287,9 +285,6 @@ class ApplyAdamV2Kernel {
     __gm__ T* gmInPtr_[kMaxInputSlots];
     // TBuf for UB management (Broadcast paradigm: TBuf only, no TQue)
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
-    int64_t nddmaOuterIters_[kMaxInputSlots];
-    int64_t nddma_dims_;
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
@@ -307,34 +302,6 @@ public:
         // per_buf_bytes = (UB / P) & ~31, computed by host tiling
         for (int i = 0; i < kPhysNodes; i++)
             pipe_.InitBuffer(buf_[i], td_->perBufBytes);
-
-        // NDDMA parameter precomputation (following adam kernel.h:116-142)
-        const int64_t* dstShape = td_->maxBroShape;
-        int64_t k = td_->split.axis;
-        nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
-        for (int inp = 0; inp < kMaxInputSlots; inp++) {
-            int64_t inner = 1;
-            int64_t nd = 0;
-            for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
-                nddmaParams_[inp].loopInfo.loopSize[nd] = (d == k) ? 0 : dstShape[d];
-                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->inputStrides[inp][d];
-                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
-                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
-                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
-                inner *= (d == k) ? td_->split.aI : dstShape[d];
-                nd++;
-            }
-            for (; nd < ND; nd++) {
-                nddmaParams_[inp].loopInfo.loopSize[nd] = 1;
-                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = 0;
-                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
-                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
-                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
-            }
-            nddmaOuterIters_[inp] = 1;
-            for (int64_t d = k; d < RANK - nddma_dims_; d++)
-                nddmaOuterIters_[inp] *= (d == k) ? td_->split.aI : dstShape[d];
-        }
     }
 
     template <int KEY>
@@ -372,11 +339,11 @@ public:
                 float maxGradNorm = static_cast<float>(*(gmInPtr_[IN_MAX_GRAD_NORM]));
                 float globalGradNorm = static_cast<float>(*(gmInPtr_[IN_GLOBAL_GRAD_NORM]));
                 bool isNaN = (globalGradNorm != globalGradNorm);
-                bool isInf = (globalGradNorm > 1e30f || globalGradNorm < -1e30f);
+                bool isInf = (globalGradNorm > kInfApproxThreshold || globalGradNorm < -kInfApproxThreshold);
                 if (isNaN || isInf) {
                     clipCoeff = 1.0f;
                 } else {
-                    if (globalGradNorm < 1e-10f)
+                    if (globalGradNorm < kGradNormFloor)
                         globalGradNorm = 1.0f;
                     if (maxGradNorm > 0.0f && globalGradNorm > 1.0f) {
                         clipCoeff = 1.0f / globalGradNorm;

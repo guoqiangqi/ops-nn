@@ -43,8 +43,11 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                 if (ref == -1)
                     ref = padded_in[i][d];
                 else if (padded_in[i][d] != ref) {
-                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: input[%d] size %d != %d", (int)d,
-                            (int)i, (int)padded_in[i][d], (int)ref);
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("CheckBroadcastShape", "input[" + std::to_string(i) + "]",
+                                                           "dim " + std::to_string(d) + " size " +
+                                                               std::to_string(padded_in[i][d]) +
+                                                               " != " + std::to_string(ref),
+                                                           "broadcast incompatible");
                     return false;
                 }
             }
@@ -54,8 +57,11 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
                 if (ref == -1)
                     ref = padded_out[i][d];
                 else if (padded_out[i][d] != ref) {
-                    OP_LOGE("CheckBroadcastShape", "dim %d broadcast incompatible: output[%d] size %d != %d", (int)d,
-                            (int)i, (int)padded_out[i][d], (int)ref);
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("CheckBroadcastShape", "output[" + std::to_string(i) + "]",
+                                                           "dim " + std::to_string(d) + " size " +
+                                                               std::to_string(padded_out[i][d]) +
+                                                               " != " + std::to_string(ref),
+                                                           "broadcast incompatible");
                     return false;
                 }
             }
@@ -69,17 +75,17 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
                    std::vector<std::vector<int64_t>>& normal_input_shapes,
                    std::vector<std::vector<int64_t>>& normal_output_shapes)
 {
-    int64_t num_inputs = (int64_t)input_shapes.size();
-    int64_t num_outputs = (int64_t)output_shapes.size();
+    int64_t num_inputs = static_cast<int64_t>(input_shapes.size());
+    int64_t num_outputs = static_cast<int64_t>(output_shapes.size());
     int64_t max_rank = 0;
     for (auto& s : input_shapes)
-        max_rank = std::max(max_rank, (int64_t)s.size());
+        max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
     for (auto& s : output_shapes)
-        max_rank = std::max(max_rank, (int64_t)s.size());
+        max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
 
     auto pad = [&](const std::vector<int64_t>& s) {
         std::vector<int64_t> p;
-        p.assign(max_rank - (int64_t)s.size(), 1);
+        p.assign(max_rank - static_cast<int64_t>(s.size()), 1);
         p.insert(p.end(), s.begin(), s.end());
         return p;
     };
@@ -128,7 +134,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
 {
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;
     int64_t per_buf_elems = per_buf_bytes / dtype_size;
-    int64_t rank = (int64_t)max_bro_shape.size();
+    int64_t rank = static_cast<int64_t>(max_bro_shape.size());
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (max_bro_shape[k] * inner > per_buf_elems) {
@@ -166,7 +172,7 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
 
 bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
 {
-    int64_t rank = (int64_t)s.size();
+    int64_t rank = static_cast<int64_t>(s.size());
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
         if (s[d] == 1) {
@@ -183,7 +189,7 @@ bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>&
 
 bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
 {
-    int64_t rank = (int64_t)s.size();
+    int64_t rank = static_cast<int64_t>(s.size());
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
         if (s[d] == 1) {
@@ -255,7 +261,8 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         auto storageShape = shape->GetStorageShape();
         if (storageShape.GetDimNum() > MAX_DIM_NUM) {
-            OP_LOGE(opName, "input[%zu] dim_num=%zu exceeds maximum %zu", i, storageShape.GetDimNum(), MAX_DIM_NUM);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "input" + std::to_string(i),
+                                         std::to_string(storageShape.GetDimNum()) + "D", "<=8D");
             return ge::GRAPH_FAILED;
         }
     }
@@ -270,7 +277,8 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
                 continue;
             auto curShape = ctx_->GetInputShape(tensorIdx[k])->GetStorageShape();
             if (varShape != curShape) {
-                OP_LOGE(opName, "var and %s shapes must be identical", tensorNames[k]);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, tensorNames[k], "different from var",
+                                                      "var/m/v/grad shapes must be identical");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -298,9 +306,9 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         auto desc = ctx_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
         if (desc->GetDataType() != dtype) {
-            OP_LOGE(opName, "input[%zu] dtype=%s does not match var dtype=%s, all inputs must have the same dtype", i,
-                    ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(),
-                    ge::TypeUtils::DataTypeToSerialString(dtype).c_str());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "input" + std::to_string(i),
+                                                  ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(),
+                                                  "all inputs must have the same dtype as var");
             return ge::GRAPH_FAILED;
         }
     }
@@ -313,6 +321,13 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     }
     dtype_size_ = static_cast<int64_t>(dtypeSize);
 
+    // ===== 6.5 Empty tensor short-circuit (Design §3.4/§5.4: host-side early detection) =====
+    if (ctx_->GetInputShape(0)->GetStorageShape().GetShapeSize() == 0) {
+        is_empty_ = true;
+        OP_LOGI(opName, "var is empty (0 elements), skip kernel computation per Design Contract");
+        return ge::GRAPH_SUCCESS;
+    }
+
     // ===== 7. Scalar constraint: lr, beta1, beta2, epsilon, global_grad_norm, weight_decay =====
     {
         const size_t scalarIdx[] = {3, 4, 5, 6, 9, 10};
@@ -324,8 +339,8 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
             auto storageShape = shape->GetStorageShape();
             if (!storageShape.IsScalar() && storageShape.GetShapeSize() != SCALAR_ELEM_SIZE) {
-                OP_LOGE(opName, "%s must be scalar or size=1, got shape_size=%ld", scalarNames[k],
-                        storageShape.GetShapeSize());
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    opName, scalarNames[k], std::to_string(storageShape.GetShapeSize()), "must be scalar or size=1");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -340,7 +355,8 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         auto shape = ctx_->GetOptionalInputShape(8);
         auto storageShape = shape->GetStorageShape();
         if (!storageShape.IsScalar() && storageShape.GetShapeSize() != SCALAR_ELEM_SIZE) {
-            OP_LOGE(opName, "max_grad_norm must be scalar or size=1");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                opName, "max_grad_norm", std::to_string(storageShape.GetShapeSize()), "must be scalar or size=1");
             return ge::GRAPH_FAILED;
         }
     }
@@ -348,7 +364,8 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
         auto shape = ctx_->GetOptionalInputShape(11);
         auto storageShape = shape->GetStorageShape();
         if (!storageShape.IsScalar() && storageShape.GetShapeSize() != SCALAR_ELEM_SIZE) {
-            OP_LOGE(opName, "step_size must be scalar or size=1");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName, "step_size", std::to_string(storageShape.GetShapeSize()),
+                                                      "must be scalar or size=1");
             return ge::GRAPH_FAILED;
         }
     }
@@ -356,7 +373,7 @@ ge::graphStatus ApplyAdamV2Tiling::GetShapeInfo()
     clip_coeff_ = 1.0f;
 
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
-    rank_ = (int64_t)max_bro_shape_.size();
+    rank_ = static_cast<int64_t>(max_bro_shape_.size());
 
     if (rank_ > kMaxRank) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "rank", std::to_string(rank_).c_str(),
@@ -382,19 +399,19 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
     auto* tiling = ctx_->GetTilingData<ApplyAdamV2TilingData<R>>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
-    int64_t ub_per_core = (int64_t)ub_size_;
+    int64_t ub_per_core = static_cast<int64_t>(ub_size_);
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~31LL;
 
     // Use max(dtype_size, 4) for UB split: FP16 path casts to FP32 in UB,
     // so each element needs 4 bytes of buffer space after Cast.
     int64_t compute_dtype_size = (dtype_size_ < 4) ? 4 : dtype_size_;
     FindSplitAxis(max_bro_shape_, compute_dtype_size, ub_per_core, kPhysNodes, tiling->split);
-    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)core_num_, tiling->multicore);
+    MultiCoreSplit(max_bro_shape_, tiling->split, static_cast<int64_t>(core_num_), tiling->multicore);
     tiling->perBufBytes = per_buf_bytes;
     tiling->perBufElems = per_buf_bytes / compute_dtype_size;
 
-    int64_t num_in = (int64_t)normal_input_shapes_.size();
-    int64_t num_out = (int64_t)normal_output_shapes_.size();
+    int64_t num_in = static_cast<int64_t>(normal_input_shapes_.size());
+    int64_t num_out = static_cast<int64_t>(normal_output_shapes_.size());
     std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
     for (int64_t i = 0; i < num_in; i++)
         PrecomputeInputStrides(normal_input_shapes_[i], in_strides[i]);
@@ -468,8 +485,8 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
             "split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) "
             "multi(cores=%ld tiles=%ld main=%ld core_tail=%ld) num_in=%ld num_out=%ld "
             "adam_mode=%ld clip_coeff=%f",
-            tiling->perBufBytes, rank_, (int)R, Arr2String(tiling->maxBroShape, R).c_str(), tiling->split.axis,
-            tiling->split.aI, tiling->split.aO, tiling->split.aITail, tiling->multicore.numCores,
+            tiling->perBufBytes, rank_, static_cast<int>(R), Arr2String(tiling->maxBroShape, R).c_str(),
+            tiling->split.axis, tiling->split.aI, tiling->split.aO, tiling->split.aITail, tiling->multicore.numCores,
             tiling->multicore.totalTiles, tiling->multicore.tilesMain, tiling->multicore.coresTail, num_in, num_out,
             tiling->adamModeFlag, tiling->clipCoeff);
 
@@ -495,6 +512,20 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
         tilingKeyValue = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP32_ADAM : APPLY_ADAM_V2_FP32_MBART;
     } else {
         tilingKeyValue = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP16_ADAM : APPLY_ADAM_V2_FP16_MBART;
+    }
+
+    if (is_empty_) {
+        // Design §3.4/§5.4: empty tensor → host-side short-circuit, kernel executes zero iterations
+        auto* tiling = ctx_->GetTilingData<ApplyAdamV2TilingData<8>>();
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
+        *tiling = {};
+        tiling->multicore.numCores = 1;
+        tiling->split.aO = 1;
+        tiling->perBufBytes = (static_cast<int64_t>(ub_size_) / kPhysNodes) & ~31LL;
+        ctx_->SetBlockDim(1);
+        ctx_->SetTilingKey(GET_TPL_TILING_KEY(tilingKeyValue));
+        OP_LOGI(ctx_->GetNodeName(), "ApplyAdamV2 empty tensor short-circuit: blockDim=1, zero tiles");
+        return GRAPH_SUCCESS;
     }
 
     ret = DoTilingAndSet<8>();
@@ -524,9 +555,9 @@ static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
     if (attrs != nullptr && attrs->GetAttrNum() > 0) {
         const char* adamMode = attrs->GetStr(0);
         if (adamMode != nullptr) {
-            if (strcmp(adamMode, "mbart_adam") == 0) {
+            if (strcmp(adamMode, kAdamModeMbart) == 0) {
                 adamModeFlag = 1;
-            } else if (strcmp(adamMode, "adam") != 0) {
+            } else if (strcmp(adamMode, kAdamModeAdam) != 0) {
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "adam_mode", adamMode,
                                                       "only adam or mbart_adam allowed");
                 return ge::GRAPH_FAILED;

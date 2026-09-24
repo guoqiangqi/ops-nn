@@ -19,7 +19,12 @@ constexpr int64_t
 constexpr int64_t kMaxOutputSlots = 3; // max outputs (var_out, m_out, v_out)
 constexpr int64_t kPhysNodes = 5;      // physical survival nodes P (= TBuf slots)
 constexpr int64_t kMaxRank = 8;        // Maximum supported tensor rank
-constexpr int64_t kMaxNDDMA = 5;       // Maximum NDDMA loop dimensions
+
+// === Named constants (G-4.2: no magic numbers/strings) ===
+constexpr const char* kAdamModeAdam = "adam";
+constexpr const char* kAdamModeMbart = "mbart_adam";
+constexpr float kInfApproxThreshold = 1e30f; // |global_grad_norm| beyond this is treated as Inf
+constexpr float kGradNormFloor = 1e-10f;     // global_grad_norm below this is clamped to 1.0
 
 struct SplitResult {
     int64_t axis;

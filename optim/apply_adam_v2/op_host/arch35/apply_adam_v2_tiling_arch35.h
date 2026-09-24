@@ -48,6 +48,7 @@ private:
     float clip_coeff_ = 1.0f;        // host-precomputed gradient clipping coefficient
     bool has_max_grad_norm_ = false; // whether max_grad_norm optional input is provided
     bool has_step_size_ = false;     // whether step_size optional input is provided
+    bool is_empty_ = false;          // whether var is an empty tensor (host-side short-circuit)
     uint64_t core_num_ = 0;
     uint64_t ub_size_ = 0;
 };

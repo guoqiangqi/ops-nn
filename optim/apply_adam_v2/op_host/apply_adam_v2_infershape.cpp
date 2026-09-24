@@ -18,6 +18,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "optim/apply_adam_v2/op_kernel/arch35/apply_adam_v2_tiling_data.h"
 
 using namespace ge;
 
@@ -44,7 +45,7 @@ static bool InputShapeCheck(const gert::InferShapeContext* context, const gert::
     for (size_t i = 0; i < inputList0.size(); i++) {
         const gert::Shape* inputShape = context->GetInputShape(inputList0[i]);
         if (inputShape == nullptr) {
-            OP_LOGE(OP_NAME, "input[%ld] shape is null", inputList0[i]);
+            OP_LOGE_WITH_INVALID_INPUT(OP_NAME, inputNameList0[i].c_str());
             return false;
         }
         if (*inputShape != *varShape) {
@@ -62,12 +63,12 @@ static bool InputOneShapeCheck(gert::InferShapeContext* context, const gert::Sha
 
     auto attrs = context->GetAttrs();
     if (attrs == nullptr) {
-        OP_LOGE(OP_NAME, "attrs is null");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(OP_NAME, "attrs", "attrs is null");
         return false;
     }
     const char* adamPtr = attrs->GetAttrPointer<char>(ADAM_MODE_ATTR_IDX);
     OP_LOGD(OP_NAME, "Get adam mode successfully.");
-    if ((adamPtr != nullptr) && (strcmp(adamPtr, "mbart_adam") == 0)) {
+    if ((adamPtr != nullptr) && (strcmp(adamPtr, kAdamModeMbart) == 0)) {
         OP_LOGD(context->GetNodeName(), "get adam mode as mbart_adam");
         if (context->GetOptionalInputShape(STEP_SIZE_IDX) != nullptr) {
             inputList1.push_back(STEP_SIZE_IDX);
@@ -81,7 +82,7 @@ static bool InputOneShapeCheck(gert::InferShapeContext* context, const gert::Sha
     for (size_t i = 0; i < inputList1.size(); i++) {
         const gert::Shape* input1Shape = context->GetInputShape(inputList1[i]);
         if (input1Shape == nullptr) {
-            OP_LOGE(OP_NAME, "input[%ld] shape is null", inputList1[i]);
+            OP_LOGE_WITH_INVALID_INPUT(OP_NAME, inputNameList1[i].c_str());
             return false;
         }
         if (*input1Shape != *beta1Shape) {
@@ -100,28 +101,31 @@ static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context
 
     auto varShape = context->GetInputShape(VAR_IDX);
     if (varShape == nullptr) {
-        OP_LOGE(context, "input[0] (var) shape is null");
+        OP_LOGE_WITH_INVALID_INPUT(OP_NAME, "var");
         return ge::GRAPH_FAILED;
     }
 
     auto beta1Shape = context->GetInputShape(BETA_1_IDX);
     if (beta1Shape == nullptr) {
-        OP_LOGE(context, "input[%ld] (beta1) shape is null", BETA_1_IDX);
+        OP_LOGE_WITH_INVALID_INPUT(OP_NAME, "beta1");
         return ge::GRAPH_FAILED;
     }
 
     if (!((beta1Shape->GetDimNum() == 1 && beta1Shape->GetDim(0) == -2) ||
           (beta1Shape->GetDimNum() == 1 && beta1Shape->GetDim(0) == -1) ||
           (beta1Shape->GetDimNum() == 1 && beta1Shape->GetDim(0) == 1) || beta1Shape->IsScalar())) {
-        OP_LOGE(context->GetNodeName(), "shape of exp_avg must be (1, )");
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME, "beta1", Ops::Base::ToString(*beta1Shape), "(1,) or scalar");
         return ge::GRAPH_FAILED;
     }
     if (!InputShapeCheck(context, varShape)) {
-        OP_LOGE(context->GetNodeName(), "invalid input shape");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(OP_NAME, "m/v/grad", "different from var",
+                                               "m, v and grad shapes must be identical to var");
         return ge::GRAPH_FAILED;
     }
     if (!InputOneShapeCheck(context, beta1Shape)) {
-        OP_LOGE(context->GetNodeName(), "invalid input one shape");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(OP_NAME, "lr/beta2/epsilon/global_grad_norm/weight_decay",
+                                               "different from beta1",
+                                               "scalar inputs must have the same shape as beta1");
         return ge::GRAPH_FAILED;
     }
 
@@ -129,7 +133,7 @@ static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context
     for (int64_t idx : outputIdxList) {
         auto outShape = context->GetOutputShape(idx);
         if (outShape == nullptr) {
-            OP_LOGE(context, "output[%ld] shape is null", idx);
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(OP_NAME, "output", "output shape is null");
             return ge::GRAPH_FAILED;
         }
         *outShape = *varShape;
