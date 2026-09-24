@@ -24,7 +24,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferDataType4FusedMulApplyMomentum(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataType4FusedMulApplyMomentum(gert::InferDataTypeContext *context)
 {
     const ge::DataType dtype = context->GetInputDataType(0);
     context->SetOutputDataType(0, dtype);

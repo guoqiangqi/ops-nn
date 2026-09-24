@@ -26,10 +26,10 @@ using namespace ge;
 namespace ops {
 
 // rank-unknown shape: (-2,) single negative dim
-static bool IsUnknownRankShape(const gert::Shape& s) { return s.GetDimNum() == 1 && s.GetDim(0) < 0; }
+static bool IsUnknownRankShape(const gert::Shape &s) { return s.GetDimNum() == 1 && s.GetDim(0) < 0; }
 
 // consistent when ranks equal (or either unknown) and every dim pair equal (or either unknown)
-static bool ShapeConsistentWithVar(const gert::Shape& varShape, const gert::Shape& other)
+static bool ShapeConsistentWithVar(const gert::Shape &varShape, const gert::Shape &other)
 {
     if (IsUnknownRankShape(varShape) || IsUnknownRankShape(other)) {
         return true;
@@ -47,7 +47,7 @@ static bool ShapeConsistentWithVar(const gert::Shape& varShape, const gert::Shap
     return true;
 }
 
-static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContext *context)
 {
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum begin.");
     const auto inShape = context->GetInputShape(0);

@@ -30,7 +30,7 @@ struct FusedMulApplyMomentumCompileInfo {
 
 class FusedMulApplyMomentumTiling {
 public:
-    explicit FusedMulApplyMomentumTiling(gert::TilingContext* ctx);
+    explicit FusedMulApplyMomentumTiling(gert::TilingContext *ctx);
     ge::graphStatus RunTiling();
 
 private:
@@ -38,7 +38,7 @@ private:
     template <int64_t R>
     ge::graphStatus DoTilingAndSet();
 
-    gert::TilingContext* ctx_;
+    gert::TilingContext *ctx_;
     std::vector<std::vector<int64_t>> rawInputShapes_;
     std::vector<std::vector<int64_t>> rawOutputShapes_;
     std::vector<int64_t> maxBroShape_;

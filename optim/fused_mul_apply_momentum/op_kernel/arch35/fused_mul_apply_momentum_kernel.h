@@ -15,12 +15,8 @@
 #include "fused_mul_apply_momentum_struct.h"
 #include <type_traits>
 
-// ============================================================
-// Kernel-side helper functions
-// ============================================================
-
-__aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail, int64_t& start,
-                                    int64_t& end)
+__aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail, int64_t &start,
+                                    int64_t &end)
 {
     if (core_id < cores_tail) {
         start = core_id * (tiles_main + 1);
@@ -36,8 +32,8 @@ __aicore__ inline int64_t GetUBSplitRange(int64_t a_o_off, int64_t a_o, int64_t 
     return (a_o_off == a_o - 1) ? a_i_tail : a_i;
 }
 
-__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro_shape, int64_t rank,
-                                            int64_t split_axis, int64_t a_i, int64_t a_o, int64_t* eff_coord)
+__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t *max_bro_shape, int64_t rank,
+                                            int64_t split_axis, int64_t a_i, int64_t a_o, int64_t *eff_coord)
 {
     for (int64_t d = 0; d < rank; d++)
         eff_coord[d] = 0;
@@ -51,7 +47,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
     return true;
 }
 
-__aicore__ inline int64_t CalcOffset(const int64_t* eff_coord, const int64_t* strides, int64_t rank)
+__aicore__ inline int64_t CalcOffset(const int64_t *eff_coord, const int64_t *strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++)
@@ -59,7 +55,7 @@ __aicore__ inline int64_t CalcOffset(const int64_t* eff_coord, const int64_t* st
     return offset;
 }
 
-__aicore__ inline int64_t CalcOutputTransferCount(const int64_t* normal_shape, int64_t rank, int64_t split_axis,
+__aicore__ inline int64_t CalcOutputTransferCount(const int64_t *normal_shape, int64_t rank, int64_t split_axis,
                                                   int64_t a_i_seg)
 {
     int64_t split_elems = (normal_shape[split_axis] == 1) ? 1 : a_i_seg;
@@ -69,17 +65,13 @@ __aicore__ inline int64_t CalcOutputTransferCount(const int64_t* normal_shape, i
     return split_elems * inner_elems;
 }
 
-// ============================================================
-// Kernel class
-// ============================================================
-
 template <typename T, int64_t RANK>
 class FusedMulApplyMomentumKernel {
     static constexpr int64_t ND = (RANK <= kMaxNDDMA) ? RANK : kMaxNDDMA;
     static constexpr bool IS_FP16 = std::is_same<T, half>::value;
 
     AscendC::TPipe pipe_;
-    const FusedMulApplyMomentumTilingData<RANK>* td_;
+    const FusedMulApplyMomentumTilingData<RANK> *td_;
     AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
@@ -90,7 +82,7 @@ class FusedMulApplyMomentumKernel {
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
-                                const FusedMulApplyMomentumTilingData<RANK>* td)
+                                const FusedMulApplyMomentumTilingData<RANK> *td)
     {
         td_ = td;
         for (int i = 0; i < kMaxInputSlots; i++)
@@ -101,7 +93,7 @@ public:
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
         pipe_.InitBuffer(scalarBuf_, kScalarBufBytes);
 
-        const int64_t* dstShape = td_->max_bro_shape;
+        const int64_t *dstShape = td_->max_bro_shape;
         int64_t k = td_->split.axis;
         nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
         int64_t ndma_start = RANK - nddma_dims_;
@@ -130,12 +122,20 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessTile(int64_t flat, int64_t start, int64_t end, int64_t inner_count, int64_t* coord,
+    __aicore__ inline void ProcessTile(int64_t flat, int64_t start, int64_t end, int64_t inner_count, int64_t *coord,
                                        int32_t evMTE2toV, int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
-        constexpr int UB0 = 0, UB1 = 1, UB2 = 2;
-        constexpr int IN_VAR = 0, IN_ACCUM = 1, IN_LR = 2, IN_X1 = 3, IN_MOM = 4, IN_X2 = 5;
-        constexpr int OUT_VAR = 0, OUT_ACCUM = 1;
+        constexpr int UB0 = 0;
+        constexpr int UB1 = 1;
+        constexpr int UB2 = 2;
+        constexpr int IN_VAR = 0;
+        constexpr int IN_ACCUM = 1;
+        constexpr int IN_LR = 2;
+        constexpr int IN_X1 = 3;
+        constexpr int IN_MOM = 4;
+        constexpr int IN_X2 = 5;
+        constexpr int OUT_VAR = 0;
+        constexpr int OUT_ACCUM = 1;
 
         int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i, td_->split.a_i_tail);
         int64_t count = a_i_seg * inner_count;
@@ -179,7 +179,8 @@ public:
         int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
         int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
 
-        int64_t start, end;
+        int64_t start;
+        int64_t end;
         GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
 
         int64_t inner_count = 1;
@@ -193,15 +194,12 @@ public:
     }
 
 private:
-    // ============================================================
-    // Standard mode (FP32)
-    // ============================================================
-    __aicore__ inline void ProcessStandard(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
+    __aicore__ inline void ProcessStandard(const int64_t *coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
                                            int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
                                            int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV, int32_t evVtoMTE2,
                                            int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
-        // S1: grad = x1 * x2
+        // grad = x1 * x2
         CopyInBrc(coord, IN_X1, UB0, a_i_seg);
         CopyInBrc(coord, IN_X2, UB1, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -210,7 +208,7 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
-        // S2: accum_new = accum * momentum + grad
+        // accum_new = accum * momentum + grad
         CopyInBrc(coord, IN_ACCUM, UB0, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -219,7 +217,7 @@ private:
         AscendC::Muls(buf_[UB0].template Get<T>(), buf_[UB0].template Get<T>(), mom_val, count);
         AscendC::Add(buf_[UB0].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB2].template Get<T>(), count);
 
-        // S3: delta = accum_new * lr
+        // delta = accum_new * lr
         CopyInBrc(coord, IN_LR, UB1, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -227,7 +225,7 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
-        // S4: var_new = var - delta
+        // var_new = var - delta
         CopyInBrc(coord, IN_VAR, UB2, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -239,7 +237,7 @@ private:
         CopyOutOne(coord, OUT_ACCUM, UB0, a_i_seg);
     }
 
-    __aicore__ inline void StandardFp16ComputeGradAccumDelta(const int64_t* batch_coord, int64_t batch_count,
+    __aicore__ inline void StandardFp16ComputeGradAccumDelta(const int64_t *batch_coord, int64_t batch_count,
                                                              int64_t batch_a_i_seg, int UB0, int UB1, int UB2,
                                                              int IN_X1, int IN_ACCUM, float x2_val, float mom_val,
                                                              float lr_val, int32_t evMTE2toV, int32_t evVtoMTE2)
@@ -272,7 +270,7 @@ private:
         AscendC::Muls(buf_[UB2].template Get<FT>(), buf_[UB1].template Get<FT>(), lr_val, batch_count);
     }
 
-    __aicore__ inline void StandardFp16UpdateVar(const int64_t* batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
+    __aicore__ inline void StandardFp16UpdateVar(const int64_t *batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
                                                  int UB0, int UB1, int UB2, int IN_VAR, int OUT_VAR, int32_t evMTE2toV,
                                                  int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
@@ -297,7 +295,7 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
         CopyOutOne(batch_coord, OUT_VAR, UB1, batch_a_i_seg);
     }
-    __aicore__ inline void ProcessStandardFp16(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
+    __aicore__ inline void ProcessStandardFp16(const int64_t *coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
                                                int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
                                                int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV,
                                                int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
@@ -305,7 +303,9 @@ private:
         using FT = float;
         constexpr int64_t BATCH_SIZE = 4096;
 
-        T x2_val_t, mom_val_t, lr_val_t;
+        T x2_val_t;
+        T mom_val_t;
+        T lr_val_t;
         ReadScalar(coord, IN_X2, x2_val_t);
         ReadScalar(coord, IN_MOM, mom_val_t);
         ReadScalar(coord, IN_LR, lr_val_t);
@@ -345,19 +345,17 @@ private:
         }
     }
 
-    // ============================================================
-    // Nesterov mode (FP32)
-    // ============================================================
-    __aicore__ inline void ProcessNesterov(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
+    __aicore__ inline void ProcessNesterov(const int64_t *coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
                                            int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
                                            int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV, int32_t evVtoMTE2,
                                            int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
-        T mom_val, lr_val;
+        T mom_val;
+        T lr_val;
         ReadScalar(coord, IN_MOM, mom_val);
         ReadScalar(coord, IN_LR, lr_val);
 
-        // S1: grad = x1 * x2 -> UB2
+        // grad = x1 * x2 -> UB2
         CopyInBrc(coord, IN_X1, UB0, a_i_seg);
         CopyInBrc(coord, IN_X2, UB1, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -366,23 +364,23 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
-        // S2: acc_new = accum * momentum + grad -> UB1
+        // acc_new = accum * momentum + grad -> UB1
         CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::Muls(buf_[UB1].template Get<T>(), buf_[UB1].template Get<T>(), mom_val, count);
         AscendC::Add(buf_[UB1].template Get<T>(), buf_[UB1].template Get<T>(), buf_[UB2].template Get<T>(), count);
 
-        // S3: acc_m_lr = acc_new * momentum * lr -> UB0
+        // acc_m_lr = acc_new * momentum * lr -> UB0
         AscendC::Muls(buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), mom_val * lr_val, count);
 
-        // S4: grad_lr = grad * lr; delta = acc_m_lr + grad_lr
+        // grad_lr = grad * lr; delta = acc_m_lr + grad_lr
         AscendC::Muls(buf_[UB2].template Get<T>(), buf_[UB2].template Get<T>(), lr_val, count);
         AscendC::Add(buf_[UB0].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB2].template Get<T>(), count);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
 
-        // S5: var_new = var - delta
+        // var_new = var - delta
         CopyInBrc(coord, IN_VAR, UB2, a_i_seg);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
@@ -394,7 +392,7 @@ private:
         CopyOutOne(coord, OUT_ACCUM, UB1, a_i_seg);
     }
 
-    __aicore__ inline void NesterovFp16ComputeDelta(const int64_t* batch_coord, int64_t batch_count,
+    __aicore__ inline void NesterovFp16ComputeDelta(const int64_t *batch_coord, int64_t batch_count,
                                                     int64_t batch_a_i_seg, int UB0, int UB1, int UB2, int IN_X1,
                                                     int IN_ACCUM, float x2_val, float mom_val, float lr_val,
                                                     int32_t evMTE2toV, int32_t evVtoMTE2)
@@ -432,7 +430,7 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
     }
 
-    __aicore__ inline void NesterovFp16UpdateVar(const int64_t* batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
+    __aicore__ inline void NesterovFp16UpdateVar(const int64_t *batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
                                                  int UB0, int UB1, int UB2, int IN_VAR, int OUT_VAR, int32_t evMTE2toV,
                                                  int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
@@ -457,7 +455,7 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
         CopyOutOne(batch_coord, OUT_VAR, UB1, batch_a_i_seg);
     }
-    __aicore__ inline void ProcessNesterovFp16(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
+    __aicore__ inline void ProcessNesterovFp16(const int64_t *coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
                                                int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
                                                int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV,
                                                int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
@@ -465,7 +463,9 @@ private:
         using FT = float;
         constexpr int64_t BATCH_SIZE = 4096;
 
-        T mom_val_t, lr_val_t, x2_val_t;
+        T mom_val_t;
+        T lr_val_t;
+        T x2_val_t;
         ReadScalar(coord, IN_MOM, mom_val_t);
         ReadScalar(coord, IN_LR, lr_val_t);
         ReadScalar(coord, IN_X2, x2_val_t);
@@ -505,7 +505,7 @@ private:
         }
     }
 
-    __aicore__ inline void ReadScalar(const int64_t* coord, int inputIdx, T& val)
+    __aicore__ inline void ReadScalar(const int64_t *coord, int inputIdx, T &val)
     {
         int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
         auto scalarTensor = scalarBuf_.Get<T>();
@@ -516,11 +516,11 @@ private:
         val = scalarTensor.GetValue(0);
     }
 
-    __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
+    __aicore__ inline void CopyInBrc(const int64_t *coord, int inputIdx, int slot, int64_t a_i_seg)
     {
         int64_t k = td_->split.axis;
         int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
-        const int64_t* dstShape = td_->max_bro_shape;
+        const int64_t *dstShape = td_->max_bro_shape;
         int64_t ndma_start = RANK - nddma_dims_;
 
         auto params = nddmaParams_[inputIdx];
@@ -548,7 +548,8 @@ private:
             AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
             int64_t elem_base = off;
             for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
-                int64_t elem_adj = 0, tmp = oi;
+                int64_t elem_adj = 0;
+                int64_t tmp = oi;
                 for (int64_t d = ndma_start - 1; d >= k; d--) {
                     int64_t sz = (d == k) ? a_i_seg : dstShape[d];
                     elem_adj += (tmp % sz) * td_->input_strides[inputIdx][d];
@@ -559,11 +560,11 @@ private:
         }
     }
 
-    __aicore__ inline void CopyInBrcPad(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
+    __aicore__ inline void CopyInBrcPad(const int64_t *coord, int inputIdx, int slot, int64_t a_i_seg)
     {
         int64_t k = td_->split.axis;
-        const int64_t* dstShape = td_->max_bro_shape;
-        const int64_t* strides = td_->input_strides[inputIdx];
+        const int64_t *dstShape = td_->max_bro_shape;
+        const int64_t *strides = td_->input_strides[inputIdx];
         int64_t gmBase = CalcOffset(coord, strides, RANK);
         AscendC::LocalTensor<T> dst = buf_[slot].template Get<T>();
         AscendC::DataCopyExtParams rowParams;
@@ -602,7 +603,7 @@ private:
         }
     }
 
-    __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
+    __aicore__ inline void CopyOutOne(const int64_t *coord, int outputIdx, int slot, int64_t a_i_seg)
     {
         int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
         int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK, td_->split.axis, a_i_seg);

@@ -35,7 +35,7 @@
 namespace ops {
 class FusedMulApplyMomentum : public OpDef {
 public:
-    explicit FusedMulApplyMomentum(const char* name) : OpDef(name)
+    explicit FusedMulApplyMomentum(const char *name) : OpDef(name)
     {
         // 输入 var：待更新的模型权重
         this->Input("var")

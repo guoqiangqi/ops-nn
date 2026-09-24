@@ -32,9 +32,9 @@ protected:
     static void TearDownTestCase() { std::cout << "TestFusedMulApplyMomentumTiling TearDown" << std::endl; }
 };
 
-static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos,
-                         map<string, string>& aicoreSpec, map<string, string>& intrinsics,
-                         map<string, string>& socVersion)
+static void InitPlatForm(fe::PlatFormInfos &platFormInfo, map<string, string> &socInfos,
+                         map<string, string> &aicoreSpec, map<string, string> &intrinsics,
+                         map<string, string> &socVersion)
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -49,7 +49,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
     platFormInfo.Init();
 }
 
-static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataType inputDtype, ge::Format inputFormat,
+static void DoTilingCase(std::initializer_list<int64_t> &inputShape, ge::DataType inputDtype, ge::Format inputFormat,
                          bool use_nesterov)
 {
     fe::PlatFormInfos platFormInfo;
@@ -96,7 +96,7 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
                       .Workspace(wsSize)
                       .Build();
 
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext *tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);

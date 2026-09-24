@@ -80,7 +80,7 @@ uint32_t GetDataTypeSize(DataType dt)
     return 1;
 }
 
-int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
+int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor &input_tensor, TensorDesc &input_tensor_desc, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -89,7 +89,7 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     uint32_t byteSizeFloat32 = 4;
     uint32_t data_len = size * byteSizeFloat32;
     std::vector<uint8_t> data(data_len);
-    float* pData = reinterpret_cast<float*>(data.data());
+    float *pData = reinterpret_cast<float*>(data.data());
     for (size_t i = 0; i < size; ++i)
         *(pData + i) = value;
     input_tensor = Tensor(input_tensor_desc);
@@ -99,8 +99,8 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     return SUCCESS;
 }
 
-int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-                     std::vector<Operator>& outputs, Graph& graph)
+int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vector<Operator> &inputs,
+                     std::vector<Operator> &outputs, Graph &graph)
 {
     Status ret = SUCCESS;
     auto fusedMomentum1 = op::FusedMulApplyMomentum("fusedMomentum1");
@@ -122,7 +122,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
 
 int main()
 {
-    const char* graph_name = "fused_momentum_geir_test";
+    const char *graph_name = "fused_momentum_geir_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
     std::map<AscendString, AscendString> opts = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
@@ -142,7 +142,7 @@ int main()
 
     graph.SetInputs(inputs).SetOutputs(outputs);
     std::map<AscendString, AscendString> build_opts;
-    Session* session = new Session(build_opts);
+    Session *session = new Session(build_opts);
     std::map<AscendString, AscendString> graph_opts;
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_opts);

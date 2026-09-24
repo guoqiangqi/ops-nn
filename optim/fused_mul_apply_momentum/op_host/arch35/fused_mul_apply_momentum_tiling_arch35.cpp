@@ -17,10 +17,6 @@
 
 using namespace ge;
 
-// ============================================================
-// Tiling helper functions
-// ============================================================
-
 namespace fused_mul_apply_momentum {
 
 constexpr int64_t kUBAlignBytes = 32;
@@ -28,8 +24,8 @@ constexpr int64_t kCompDtypeSize = 4; // FP32 internal computation dtype
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr int64_t SCALAR_ELEM_SIZE = 1;
 
-bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
-                         const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank)
+bool CheckBroadcastShape(const std::vector<std::vector<int64_t>> &padded_in,
+                         const std::vector<std::vector<int64_t>> &padded_out, int64_t max_rank)
 {
     for (int64_t d = 0; d < max_rank; d++) {
         int64_t ref = -1;
@@ -63,11 +59,11 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& padded_in,
     return true;
 }
 
-void SqueezeDims(const std::vector<std::vector<int64_t>>& padded_in,
-                 const std::vector<std::vector<int64_t>>& padded_out, int64_t max_rank, int64_t num_inputs,
-                 int64_t num_outputs, std::vector<int64_t>& maximum_bro_shape,
-                 std::vector<std::vector<int64_t>>& normal_input_shapes,
-                 std::vector<std::vector<int64_t>>& normal_output_shapes)
+void SqueezeDims(const std::vector<std::vector<int64_t>> &padded_in,
+                 const std::vector<std::vector<int64_t>> &padded_out, int64_t max_rank, int64_t num_inputs,
+                 int64_t num_outputs, std::vector<int64_t> &maximum_bro_shape,
+                 std::vector<std::vector<int64_t>> &normal_input_shapes,
+                 std::vector<std::vector<int64_t>> &normal_output_shapes)
 {
     maximum_bro_shape.clear();
     normal_input_shapes.assign(num_inputs, std::vector<int64_t>());
@@ -102,26 +98,27 @@ void SqueezeDims(const std::vector<std::vector<int64_t>>& padded_in,
     }
 }
 
-bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
-                   const std::vector<std::vector<int64_t>>& output_shapes, std::vector<int64_t>& maximum_bro_shape,
-                   std::vector<std::vector<int64_t>>& normal_input_shapes,
-                   std::vector<std::vector<int64_t>>& normal_output_shapes)
+bool PadAndSqueeze(const std::vector<std::vector<int64_t>> &input_shapes,
+                   const std::vector<std::vector<int64_t>> &output_shapes, std::vector<int64_t> &maximum_bro_shape,
+                   std::vector<std::vector<int64_t>> &normal_input_shapes,
+                   std::vector<std::vector<int64_t>> &normal_output_shapes)
 {
     int64_t num_inputs = static_cast<int64_t>(input_shapes.size());
     int64_t num_outputs = static_cast<int64_t>(output_shapes.size());
     int64_t max_rank = 0;
-    for (auto& s : input_shapes)
+    for (auto &s : input_shapes)
         max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
-    for (auto& s : output_shapes)
+    for (auto &s : output_shapes)
         max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
 
-    auto pad = [&](const std::vector<int64_t>& s) {
+    auto pad = [&](const std::vector<int64_t> &s) {
         std::vector<int64_t> p;
         p.assign(max_rank - static_cast<int64_t>(s.size()), 1);
         p.insert(p.end(), s.begin(), s.end());
         return p;
     };
-    std::vector<std::vector<int64_t>> padded_in(num_inputs), padded_out(num_outputs);
+    std::vector<std::vector<int64_t>> padded_in(num_inputs);
+    std::vector<std::vector<int64_t>> padded_out(num_outputs);
     for (int64_t i = 0; i < num_inputs; i++)
         padded_in[i] = pad(input_shapes[i]);
     for (int64_t i = 0; i < num_outputs; i++)
@@ -132,8 +129,8 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
     return true;
 }
 
-bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t comp_dtype_size, int64_t copy_dtype_size,
-                   int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
+bool FindSplitAxis(const std::vector<int64_t> &max_bro_shape, int64_t comp_dtype_size, int64_t copy_dtype_size,
+                   int64_t ub_per_core, int64_t phys_nodes, SplitResult &out)
 {
     int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / phys_nodes) & ~(kUBAlignBytes - 1);
     int64_t per_buf_elems = per_buf_bytes / comp_dtype_size;
@@ -177,10 +174,11 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t comp_dtype
     return true;
 }
 
-bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult& ub_split, int64_t max_cores,
-                    MultiCoreResult& out)
+bool MultiCoreSplit(const std::vector<int64_t> &max_bro_shape, const SplitResult &ub_split, int64_t max_cores,
+                    MultiCoreResult &out)
 {
-    int64_t k = ub_split.axis, outer_prod = 1;
+    int64_t k = ub_split.axis;
+    int64_t outer_prod = 1;
     for (int64_t j = 0; j < k; j++)
         outer_prod *= max_bro_shape[j];
     out.total_tiles = outer_prod * ub_split.a_o;
@@ -193,7 +191,7 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
     return true;
 }
 
-bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
+bool PrecomputeStrides(const std::vector<int64_t> &s, std::vector<int64_t> &strides)
 {
     int64_t rank = static_cast<int64_t>(s.size());
     strides.assign(rank, 0);
@@ -211,11 +209,11 @@ bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& stri
 }
 
 template <int64_t R>
-void FillTensorSlots(FusedMulApplyMomentumTilingData<R>* tiling,
-                     const std::vector<std::vector<int64_t>>& normal_input_shapes,
-                     const std::vector<std::vector<int64_t>>& normal_output_shapes,
-                     const std::vector<std::vector<int64_t>>& in_strides,
-                     const std::vector<std::vector<int64_t>>& out_strides, int64_t rank_, int64_t delta)
+void FillTensorSlots(FusedMulApplyMomentumTilingData<R> *tiling,
+                     const std::vector<std::vector<int64_t>> &normal_input_shapes,
+                     const std::vector<std::vector<int64_t>> &normal_output_shapes,
+                     const std::vector<std::vector<int64_t>> &in_strides,
+                     const std::vector<std::vector<int64_t>> &out_strides, int64_t rank_, int64_t delta)
 {
     int64_t num_in = static_cast<int64_t>(normal_input_shapes.size());
     int64_t num_out = static_cast<int64_t>(normal_output_shapes.size());
@@ -254,12 +252,12 @@ void FillTensorSlots(FusedMulApplyMomentumTilingData<R>* tiling,
 }
 
 template <int64_t R>
-void PadAndFillSlots(FusedMulApplyMomentumTilingData<R>* tiling,
-                     const std::vector<std::vector<int64_t>>& normal_input_shapes,
-                     const std::vector<std::vector<int64_t>>& normal_output_shapes,
-                     const std::vector<std::vector<int64_t>>& in_strides,
-                     const std::vector<std::vector<int64_t>>& out_strides, int64_t rank_, int64_t delta,
-                     const std::vector<int64_t>& max_bro_shape)
+void PadAndFillSlots(FusedMulApplyMomentumTilingData<R> *tiling,
+                     const std::vector<std::vector<int64_t>> &normal_input_shapes,
+                     const std::vector<std::vector<int64_t>> &normal_output_shapes,
+                     const std::vector<std::vector<int64_t>> &in_strides,
+                     const std::vector<std::vector<int64_t>> &out_strides, int64_t rank_, int64_t delta,
+                     const std::vector<int64_t> &max_bro_shape)
 {
     tiling->rank = rank_;
     for (int64_t d = 0; d < delta; d++)
@@ -274,15 +272,11 @@ void PadAndFillSlots(FusedMulApplyMomentumTilingData<R>* tiling,
 
 } // namespace fused_mul_apply_momentum
 
-// ============================================================
-// Tiling main class
-// ============================================================
-
 namespace optiling {
 
 using namespace fused_mul_apply_momentum;
 
-static std::string Arr2String(const int64_t* arr, int64_t n)
+static std::string Arr2String(const int64_t *arr, int64_t n)
 {
     std::ostringstream oss;
     oss << "[";
@@ -296,17 +290,17 @@ static std::string Arr2String(const int64_t* arr, int64_t n)
     return oss.str();
 }
 
-FusedMulApplyMomentumTiling::FusedMulApplyMomentumTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
+FusedMulApplyMomentumTiling::FusedMulApplyMomentumTiling(gert::TilingContext *ctx) : ctx_(ctx) {}
 
 ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
 {
-    const char* opName = ctx_->GetNodeName();
+    const char *opName = ctx_->GetNodeName();
     auto compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
     size_t numInputs = ctx_->GetComputeNodeInfo()->GetInputsNum();
     size_t numOutputs = ctx_->GetComputeNodeInfo()->GetOutputsNum();
 
-    // ===== 1. Read input shapes =====
+    // Read input shapes
     for (size_t i = 0; i < numInputs; ++i) {
         auto shape = ctx_->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
@@ -317,7 +311,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         rawInputShapes_.push_back(dims);
     }
 
-    // ===== 2. Dim check: all inputs must be <= 8 dimensions =====
+    // Dim check: all inputs must be <= 8 dimensions
     for (size_t i = 0; i < numInputs; ++i) {
         auto shape = ctx_->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
@@ -330,7 +324,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         }
     }
 
-    // ===== 3. Tensor shape equality: var/accum/x1 must have identical shapes =====
+    // Tensor shape equality: var/accum/x1 must have identical shapes
     if (numInputs >= 2) {
         auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
         auto accumShape = ctx_->GetInputShape(1)->GetStorageShape();
@@ -349,18 +343,18 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         }
     }
 
-    // ===== 3.5 Empty tensor (0 elements): outputs are empty, short-circuit in RunTiling =====
+    // Empty tensor (0 elements): outputs are empty, short-circuit in RunTiling
     {
         auto varShape = ctx_->GetInputShape(0)->GetStorageShape();
         isEmpty_ = (varShape.GetShapeSize() == 0);
     }
 
-    // ===== 4. Read output shapes (inplace: output[i] = input[i]) =====
+    // Read output shapes (inplace: output[i] = input[i])
     for (size_t i = 0; i < numOutputs && i < 2; ++i) {
         rawOutputShapes_.push_back(rawInputShapes_[i]);
     }
 
-    // ===== 5. Dtype check: var dtype must be supported (fp16/fp32) =====
+    // Dtype check: var dtype must be supported (fp16/fp32)
     auto inputDesc = ctx_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
     ge::DataType dtype = inputDesc->GetDataType();
@@ -416,10 +410,10 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     }
     dtypeSize_ = static_cast<int64_t>(dtypeSize);
 
-    // ===== 8. Scalar constraint: lr(2), momentum(4), x2(5) must be scalar or size=1 =====
+        // Scalar constraint: lr(2), momentum(4), x2(5) must be scalar or size=1
     {
         const size_t scalarIdx[] = {2, 4, 5};
-        const char* scalarNames[] = {"lr", "momentum", "x2"};
+        const char *scalarNames[] = {"lr", "momentum", "x2"};
         for (size_t k = 0; k < 3; ++k) {
             if (scalarIdx[k] >= numInputs)
                 continue;
@@ -456,12 +450,12 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     return GRAPH_SUCCESS;
 }
 
-bool ReadUseNesterovAttr(gert::TilingContext* ctx)
+bool ReadUseNesterovAttr(gert::TilingContext *ctx)
 {
     bool use_nesterov = false;
     auto nodeAttrs = ctx->GetComputeNodeInfo()->GetAttrs();
     if (nodeAttrs != nullptr) {
-        const bool* attr_val = nodeAttrs->GetBool(0);
+        const bool *attr_val = nodeAttrs->GetBool(0);
         if (attr_val != nullptr) {
             use_nesterov = *attr_val;
         }
@@ -472,10 +466,10 @@ bool ReadUseNesterovAttr(gert::TilingContext* ctx)
 template <int64_t R>
 ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
 {
-    auto* tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<R>>();
+    auto *tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<R>>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
-    auto* compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
+    auto *compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
     int64_t ub_per_core = static_cast<int64_t>(compileInfo->ubSize);
     int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / kPhysNodes) & ~(kUBAlignBytes - 1);
 
@@ -493,7 +487,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
 
     int64_t num_in = static_cast<int64_t>(normalInputShapes_.size());
     int64_t num_out = static_cast<int64_t>(normalOutputShapes_.size());
-    std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
+    std::vector<std::vector<int64_t>> in_strides(num_in);
+    std::vector<std::vector<int64_t>> out_strides(num_out);
     for (int64_t i = 0; i < num_in; i++)
         PrecomputeStrides(normalInputShapes_[i], in_strides[i]);
     for (int64_t i = 0; i < num_out; i++)
@@ -526,7 +521,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::RunTiling()
 
     // Empty tensor (0 elements): host short-circuit, kernel has no work (total_tiles=0)
     if (isEmpty_) {
-        auto* tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>>();
+        auto *tiling = ctx_->GetTilingData<FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>>();
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
         *tiling = FusedMulApplyMomentumTilingData<FUSED_MUL_APPLY_MOMENTUM_RANK_4>{};
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(FUSED_MUL_APPLY_MOMENTUM_RANK_4));
@@ -546,7 +541,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::RunTiling()
     return ret;
 }
 
-static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext* context)
+static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext *context)
 {
     OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     if (context == nullptr) {
@@ -558,20 +553,20 @@ static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext* cont
     auto ret = tiling.RunTiling();
     if (ret != GRAPH_SUCCESS)
         return ret;
-    size_t* workspaces = context->GetWorkspaceSizes(1);
+    size_t *workspaces = context->GetWorkspaceSizes(1);
     if (workspaces == nullptr)
         return GRAPH_FAILED;
     workspaces[0] = 0; // workspace = 0 for this operator
     return GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForFusedMulApplyMomentum(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForFusedMulApplyMomentum(gert::TilingParseContext *context)
 {
     if (context == nullptr) {
         OP_LOGE_WITH_INVALID_INPUT("FusedMulApplyMomentum", "tilingParseContext");
         return ge::GRAPH_FAILED;
     }
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    fe::PlatFormInfos *platformInfo = context->GetPlatformInfo();
     auto compileInfo = context->GetCompiledInfo<FusedMulApplyMomentumCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
