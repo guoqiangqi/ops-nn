@@ -107,9 +107,9 @@ static void DoTilingCase(std::initializer_list<int64_t>& inputShape, ge::DataTyp
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
 
-static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::initializer_list<int64_t>& x2Shape,
+static void DoTilingCaseExpect(std::initializer_list<int64_t> &inputShape, std::initializer_list<int64_t> &x2Shape,
                                ge::DataType inputDtype, ge::Format inputFormat, bool use_nesterov,
-                               ge::graphStatus expected)
+                               ge::graphStatus expected, ge::Format outputFormat = ge::FORMAT_ND)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -149,15 +149,15 @@ static void DoTilingCaseExpect(std::initializer_list<int64_t>& inputShape, std::
                       .NodeInputTd(3, inputDtype, inputFormat, inputFormat)
                       .NodeInputTd(4, inputDtype, inputFormat, inputFormat)
                       .NodeInputTd(5, inputDtype, inputFormat, inputFormat)
-                      .NodeOutputTd(0, inputDtype, inputFormat, inputFormat)
-                      .NodeOutputTd(1, inputDtype, inputFormat, inputFormat)
+                      .NodeOutputTd(0, inputDtype, outputFormat, outputFormat)
+                      .NodeOutputTd(1, inputDtype, outputFormat, outputFormat)
                       .NodeAttrs({{"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(use_nesterov)},
                                   {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
 
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    gert::TilingContext *tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -197,6 +197,20 @@ TEST_F(TestFusedMulApplyMomentumTiling, tiling_x2_non_scalar_expect_fail)
     std::initializer_list<int64_t> inputShape = {256, 16};
     std::initializer_list<int64_t> x2Shape = {4};
     DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_input_format_nchw_expect_fail)
+{
+    std::initializer_list<int64_t> inputShape = {256, 16};
+    std::initializer_list<int64_t> x2Shape = {1};
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_NCHW, false, ge::GRAPH_FAILED);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_output_format_nchw_expect_fail)
+{
+    std::initializer_list<int64_t> inputShape = {256, 16};
+    std::initializer_list<int64_t> x2Shape = {1};
+    DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_FAILED, ge::FORMAT_NCHW);
 }
 
 TEST_F(TestFusedMulApplyMomentumTiling, tiling_empty_tensor_short_circuit)

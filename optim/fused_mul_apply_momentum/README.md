@@ -58,7 +58,7 @@
 - var、accum、x1 三个 Tensor 的 shape 和数据类型必须完全一致。
 - lr、momentum、x2 为标量（0 维或单元素 shape [1]），数据类型必须与 Tensor 的数据类型一致。
 - 仅 lr、momentum、x2 三个标量支持广播参与计算；var、accum、x1 之间不支持广播，shape 必须完全一致。
-- 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入在Host侧报错）。
+- 仅支持ND数据格式（不支持NC1HWC0/NCHW/NHWC/C1HWNCoC0/FRACTAL_Z等其他format，非ND输入/输出在Host侧报错）。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16，以保证长期训练中动量累积器的精度。
 - use_locking 属性为 TensorFlow 兼容保留，Ascend C 实现中不使用。
 - 算子默认确定性实现，相同输入产生相同输出。

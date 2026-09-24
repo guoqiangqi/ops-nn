@@ -372,7 +372,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
         return ge::GRAPH_FAILED;
     }
 
-    // ===== 6. Format check: all inputs must be ND =====
+    // Format check: this operator supports ND only (explicit ND-only contract); reject any
+    // other format, including private formats, for both inputs and outputs
     for (size_t i = 0; i < numInputs; ++i) {
         auto desc = ctx_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
@@ -383,8 +384,18 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
             return ge::GRAPH_FAILED;
         }
     }
+    for (size_t i = 0; i < numOutputs; ++i) {
+        auto desc = ctx_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        auto fmt = desc->GetFormat().GetStorageFormat();
+        if (fmt != ge::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_FORMAT(opName, ("output[" + std::to_string(i) + "]").c_str(),
+                                       ("format id " + std::to_string(static_cast<int32_t>(fmt))).c_str(), "ND");
+            return ge::GRAPH_FAILED;
+        }
+    }
 
-    // ===== 7. Dtype consistency: all inputs must have same dtype as var =====
+    // Dtype consistency: all inputs must have same dtype as var
     for (size_t i = 1; i < numInputs; ++i) {
         auto desc = ctx_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
