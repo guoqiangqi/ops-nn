@@ -31,9 +31,8 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(LpNormUpdate);
 
-static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_COMPLEX64,
-    op::DataType::DT_COMPLEX128};
+static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                               op::DataType::DT_FLOAT16};
 
 static bool IsAiCoreSupport(const aclTensor* self) { return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST); }
 
@@ -63,13 +62,21 @@ static const aclTensor* LpNormUpdateAiCpu(const aclTensor* self, int64_t p, floa
 const aclTensor* LpNormUpdate(const aclTensor* self, int64_t p, float eps, const op::DataType relType,
                               aclOpExecutor* executor)
 {
-    if (self->GetDataType() != static_cast<op::DataType>(ACL_FLOAT)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LpNormUpdate selftype [%s] && current shape [%s].",
-                op::ToString(self->GetDataType()).GetString(), op::ToString(self->GetViewShape()).GetString());
-        return nullptr;
-    }
+    OP_CHECK(self == nullptr,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LpNormUpdate: self is null."), return nullptr);
+    OP_CHECK(executor == nullptr,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LpNormUpdate: executor is null."), return nullptr);
+
+    const op::DataType selfDtype = self->GetDataType();
+    OP_CHECK(selfDtype != op::DataType::DT_FLOAT && selfDtype != op::DataType::DT_FLOAT16,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LpNormUpdate: unsupported dtype of self [%s], current shape [%s].",
+                     op::ToString(selfDtype).GetString(), op::ToString(self->GetViewShape()).GetString()),
+             return nullptr);
 
     auto updateOut = executor->AllocTensor(self->GetViewShape(), self->GetDataType(), self->GetViewFormat());
+    OP_CHECK(updateOut == nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpNormUpdate: AllocTensor failed, updateOut is null."),
+             return nullptr);
 
     if (IsAiCoreSupport(self)) {
         return LpNormUpdateAiCore(self, p, eps, relType, updateOut, executor);
