@@ -142,7 +142,7 @@ static __aicore__ inline uint64_t CalcRemainder(uint64_t a, uint32_t b)
 
 /*
 定义两个辅助模板类，一个成员M是变量，一个成员M是常量；
-同时定义一个校验性的模板函数，函数根据模板参数T是否有常量且值>0的成员M，返回对应的模板类
+同时定义一个校验性的模板结构体，结构体根据模板参数T是否有常量且值>0的成员M，返回对应的模板类
 和宏DEFINE_STUCT配套使用，
 */
 #define DECLARE_DEFINE_STRUCT(T, M, U)                                                           \
