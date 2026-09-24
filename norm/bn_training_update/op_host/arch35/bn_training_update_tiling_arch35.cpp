@@ -46,13 +46,14 @@ const char* NodeName(const gert::TilingContext* context)
     return context->GetNodeName();
 }
 
-ge::graphStatus Reject(gert::TilingContext* context, const char* reason)
+ge::graphStatus Reject(const gert::TilingContext* context, const char* reason)
 {
     OP_LOGE(NodeName(context), "%s", reason);
     return ge::GRAPH_FAILED;
 }
 
-ge::graphStatus RejectDtype(gert::TilingContext* context, const char* parameter, ge::DataType dtype, const char* reason)
+ge::graphStatus RejectDtype(const gert::TilingContext* context, const char* parameter, ge::DataType dtype,
+                            const char* reason)
 {
     const std::string value = std::to_string(static_cast<int32_t>(dtype));
     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(NodeName(context), parameter, value, reason);
@@ -173,9 +174,9 @@ bool MultiCoreSplit(const std::array<int64_t, kRank>& shape, const SplitResult& 
 }
 
 template <int64_t kRank>
-void FillTilingData(BNTrainingUpdateTilingData<kRank>& data, const std::array<int64_t, kRank>& xShape,
-                    int64_t channelAxis, int64_t xNumel, int64_t perBufBytes, const SplitResult& split,
-                    const MultiCoreResult& multicore, bool isEmpty, float factor, float epsilon)
+void FillTilingData(const std::array<int64_t, kRank>& xShape, int64_t channelAxis, int64_t xNumel, int64_t perBufBytes,
+                    const SplitResult& split, const MultiCoreResult& multicore, bool isEmpty, float factor,
+                    float epsilon, BNTrainingUpdateTilingData<kRank>& data)
 {
     data.split = split;
     data.multicore = multicore;
@@ -225,7 +226,7 @@ std::string ArrayToText(const int64_t* values, int64_t count)
 }
 
 template <int64_t kRank>
-void LogTilingData(gert::TilingContext* context, const BNTrainingUpdateTilingData<kRank>& data)
+void LogTilingData(const gert::TilingContext* context, const BNTrainingUpdateTilingData<kRank>& data)
 {
     const char* name = NodeName(context);
     OP_LOGI(name, "split axis=%ld aI=%ld aO=%ld aITail=%ld", data.split.axis, data.split.aI, data.split.aO,
@@ -264,8 +265,8 @@ ge::graphStatus FinalizeTiling(gert::TilingContext* context, const std::array<in
     }
 
     BNTrainingUpdateTilingData<kRank> computed{};
-    FillTilingData<kRank>(computed, workShape, channelAxis, xNumel, perBufBytes, split, multicore, isEmpty, factor,
-                          epsilon);
+    FillTilingData<kRank>(workShape, channelAxis, xNumel, perBufBytes, split, multicore, isEmpty, factor, epsilon,
+                          computed);
 
     auto* tilingData = context->GetTilingData<BNTrainingUpdateTilingData<kRank>>();
     if (tilingData == nullptr) {

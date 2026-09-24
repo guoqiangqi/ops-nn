@@ -19,8 +19,8 @@
  *
  * CPU Golden 语义（与 docs spec/golden 一致）：
  *   batch_mean     = sum / M                       （M = numel(x) / C）
- *   batch_variance = max(square_sum / M - batch_mean^2, 0)
- *   multiplier     = scale / sqrt(batch_variance + epsilon)
+ *   batch_variance = square_sum / M - batch_mean^2
+ *   multiplier     = scale / sqrt(|batch_variance + epsilon|)
  *   addend         = offset - multiplier * batch_mean
  *   y              = multiplier * x + addend
  *   mean_out       = factor * batch_mean + (1 - factor) * mean_old
@@ -132,8 +132,8 @@ Expected ComputeExpected(const Inputs& inputs)
     for (size_t channel = 0; channel < channels; ++channel) {
         const float batchMean = inputs.sum[channel] / sampleCount;
         const float rawVariance = inputs.squareSum[channel] / sampleCount - batchMean * batchMean;
-        const float batchVariance = std::max(rawVariance, 0.0F);
-        multiplier[channel] = inputs.scale[channel] / std::sqrt(batchVariance + kEpsilon);
+        const float batchVariance = rawVariance;
+        multiplier[channel] = inputs.scale[channel] / std::sqrt(std::abs(batchVariance + kEpsilon));
         addend[channel] = inputs.offset[channel] - multiplier[channel] * batchMean;
         expected.batchMean[channel] = batchMean;
         expected.batchVariance[channel] = batchVariance;

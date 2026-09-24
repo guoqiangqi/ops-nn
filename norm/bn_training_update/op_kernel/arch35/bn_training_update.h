@@ -13,7 +13,6 @@
 #pragma once
 
 #include "kernel_operator.h"
-#include "bn_training_update_struct.h"
 #include "bn_training_update_tiling_struct.h"
 
 __aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t coresTail, int64_t& start, int64_t& end)
@@ -150,10 +149,13 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* yAddr, __ubuf__ float* multi
 // lane / innerStride broadcasts the compact coefficient vectors. Works for
 // innerStride <= oneRepeatSize (multi-channel blocks) and innerStride >
 // oneRepeatSize (single-channel blocks iterated in repeats).
+// 定点除法小数位数（Gather 索引 = (lane × ceil(2^kGatherFixedPointBits/stride)) >> kGatherFixedPointBits）
+constexpr int16_t kGatherFixedPointBits = 24;
+
 __simd_vf__ inline void NormalizeGatherVF(__ubuf__ float* yAddr, __ubuf__ float* multiplierAddr,
                                           __ubuf__ float* addendAddr, uint32_t blockCount, uint32_t blockChannels,
-                                          uint32_t blockXStride, uint32_t blockCoefStride, uint32_t innerStride,
-                                          int32_t gatherScale, uint32_t oneRepeatSize)
+                                          uint32_t blockXStride, uint32_t blockCoefStride, uint32_t totalChannels,
+                                          uint32_t innerStride, int32_t gatherScale, uint32_t oneRepeatSize)
 {
     AscendC::Reg::RegTensor<float> xReg, multReg, addReg;
     AscendC::Reg::RegTensor<float> multBReg, addBReg, yReg;
@@ -163,9 +165,7 @@ __simd_vf__ inline void NormalizeGatherVF(__ubuf__ float* yAddr, __ubuf__ float*
     AscendC::Reg::MaskReg idxMask = AscendC::Reg::UpdateMask<float>(full);
     AscendC::Reg::Arange<int32_t, AscendC::Reg::IndexOrder::INCREASE_ORDER>(baseIdxReg, 0);
     AscendC::Reg::Muls(baseIdxReg, baseIdxReg, gatherScale, idxMask);
-    AscendC::Reg::ShiftRights(baseIdxReg, baseIdxReg, static_cast<int16_t>(24), idxMask);
-    const uint32_t blockElems = blockChannels * innerStride;
-    const uint32_t repeats = (blockElems + oneRepeatSize - 1) / oneRepeatSize;
+    AscendC::Reg::ShiftRights(baseIdxReg, baseIdxReg, kGatherFixedPointBits, idxMask);
     for (uint32_t b = 0; b < blockCount; ++b) {
         const uint32_t coefBase = b * blockCoefStride;
         const uint32_t coefAligned = coefBase & ~static_cast<uint32_t>(7);
@@ -178,6 +178,13 @@ __simd_vf__ inline void NormalizeGatherVF(__ubuf__ float* yAddr, __ubuf__ float*
         AscendC::Reg::Adds(idxReg, baseIdxReg, coefOffset, idxMask);
         AscendC::Reg::Gather<float>(multBReg, multReg, (AscendC::Reg::RegTensor<uint32_t>&)idxReg);
         AscendC::Reg::Gather<float>(addBReg, addReg, (AscendC::Reg::RegTensor<uint32_t>&)idxReg);
+        // 尾块通道数收敛：最后一个不满通道块按实际通道数截断 blockElems，
+        // 防止 StoreAlign/LoadAlign 越过 tile 有效数据末端（RB-3）
+        const uint32_t channelsThisBlock = (blockCoefStride > 0 && b + 1 == blockCount) ?
+                                               (totalChannels - b * blockCoefStride) :
+                                               blockChannels;
+        const uint32_t blockElems = channelsThisBlock * innerStride;
+        const uint32_t repeats = (blockElems + oneRepeatSize - 1) / oneRepeatSize;
         uint32_t remaining = blockElems;
         for (uint32_t r = 0; r < repeats; ++r) {
             __ubuf__ float* xPtr = xBase + r * oneRepeatSize;
@@ -503,11 +510,16 @@ private:
     __aicore__ inline void ProcessEmpty()
     {
         const int32_t evVToMte3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+        const int32_t evMte3ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V));
         const uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
         int64_t start = 0;
         int64_t end = 0;
         GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tilesMain, td_->multicore.coresTail, start, end);
         for (int64_t flat = start; flat < end; ++flat) {
+            if (flat != start) {
+                // 等上一 tile 的 MTE3（CopyOutStat）读完 buf_[2]/b[3]/b[6]/b[7] 再覆写（PREC-1）
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMte3ToV);
+            }
             int64_t coord[RANK];
             const int64_t aOOff = flat % td_->split.aO;
             const int64_t aISeg = GetUBSplitRange(aOOff, td_->split.aO, td_->split.aI, td_->split.aITail);
@@ -526,6 +538,9 @@ private:
             CopyOutStat(2, coord, aISeg, 7, 0);
             CopyOutStat(3, coord, aISeg, 2, 0);
             CopyOutStat(4, coord, aISeg, 3, 0);
+            if (flat != end - 1) {
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMte3ToV);
+            }
         }
     }
 
@@ -615,7 +630,8 @@ private:
                 const int32_t gatherScale = static_cast<int32_t>(((1U << 24) / stride) +
                                                                  (((1U << 24) % stride) != 0 ? 1U : 0U));
                 asc_vf_call<NormalizeGatherVF>(b1, b4, b5, gatherBlockCount, gatherBlockChannels, gatherBlockXStride,
-                                               gatherBlockCoefStride, stride, gatherScale, oneRepeatSize);
+                                               gatherBlockCoefStride, static_cast<uint32_t>(statCount), stride,
+                                               gatherScale, oneRepeatSize);
             }
             if constexpr (AscendC::IsSameType<T, half>::value) {
                 asc_vf_call<Fp16SanitizeVF>(b1, static_cast<uint32_t>(count), oneRepeatSize, repeatTimes);
