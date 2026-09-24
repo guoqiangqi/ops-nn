@@ -55,6 +55,7 @@ protected:
 
     bool CheckParamsForMxQuant(const gert::Shape& x1Shape, const gert::Shape& x2Shape, const gert::Shape& x1ScaleShape,
                                const gert::Shape& x2ScaleShape) const;
+    bool CheckInputShapeRange(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool CheckShapeValid(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool CheckBiasAndOutputShapes(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);

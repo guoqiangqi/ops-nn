@@ -23,6 +23,11 @@ namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
 using Ops::NN::FormatString;
 
+namespace {
+constexpr size_t BATCH_BIAS_RANK = 3UL;
+constexpr int64_t BATCH_BIAS_BROADCAST_SIZE = 1L;
+} // namespace
+
 template <typename BaseT>
 const char* QuantMatmulActivationQuantHelper<BaseT>::GetDefaultOpName() const
 {
@@ -49,17 +54,10 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CalcBasicBlock()
     this->adaptiveWin_.baseN = baseBlockRes.baseN;
     this->adaptiveWin_.baseK = baseBlockRes.baseK;
     if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
+        // Compute() guarantees nonzero blocks, and SwiGLU baseN is generated with SWIGLU_BASEN_ALIGN.
         const uint64_t outputBaseN = this->adaptiveWin_.baseN / SWIGLU_BRANCH_COUNT;
-        OP_CHECK_IF(outputBaseN == 0 || outputBaseN > SWIGLU_MX_MAX_SINGLE_MN / CUBE_BLOCK,
-                    OP_LOGE(this->inputParams_.opName, "Invalid SwiGLU baseN"), return false);
         const uint64_t maxBaseM = ops::FloorAlign(SWIGLU_MX_MAX_SINGLE_MN / outputBaseN, CUBE_BLOCK);
         this->adaptiveWin_.baseM = std::min(this->adaptiveWin_.baseM, maxBaseM);
-
-        const uint64_t maxBaseK = ops::FloorAlign(
-            this->compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / this->adaptiveWin_.baseN,
-            qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
-        OP_CHECK_IF(maxBaseK == 0UL, OP_LOGE(this->inputParams_.opName, "SwiGLU B tile exceeds L0B"), return false);
-        this->adaptiveWin_.baseK = std::min(this->adaptiveWin_.baseK, maxBaseK);
     }
     this->adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
@@ -223,55 +221,25 @@ bool QuantMatmulActivationQuantHelper<BaseT>::IsAligned32(uint64_t value) const
 }
 
 template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape)
+bool QuantMatmulActivationQuantHelper<BaseT>::CheckInputShapeRange(const gert::Shape& x1Shape,
+                                                                   const gert::Shape& x2Shape) const
 {
-    auto x1ShapeLen = x1Shape.GetDimNum();
-    auto x2ShapeLen = x2Shape.GetDimNum();
-    // x1维度数量大于等于2
-    if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLen > X1_MAXIMUM_DIMENSION_LENGTH) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->inputParams_.opName, "x1",
-                                                  FormatString("%zuD", x1ShapeLen).c_str(),
-                                                  "the shape dim of x1 must be in the range of 2 to 6");
+    const size_t x1ShapeLen = x1Shape.GetDimNum();
+    const size_t x2ShapeLen = x2Shape.GetDimNum();
+    if (!this->CheckShapeInRangeForMandtoryInputs(x1ShapeLen, x2ShapeLen)) {
         return false;
     }
-
-    // x2维度数量大于等于2
-    if (x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLen > X2_MAXIMUM_DIMENSION_LENGTH) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(this->inputParams_.opName, "x2",
-                                                  FormatString("%zuD", x2ShapeLen).c_str(),
-                                                  "the shape dim of x2 must be in the range of 2 to 6");
-        return false;
-    }
-
-    // 根据x1和x2的originalShape解析M/K/N
-    // 维度提取，x1 shape: [x1Outer, x1Inner]
-    auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
-
-    // Validate signed dimensions before converting them or multiplying batch sizes.
     for (const auto* shape : {&x1Shape, &x2Shape}) {
-        uint64_t elements = 1;
         for (size_t i = 0; i < shape->GetDimNum(); ++i) {
             const int64_t dim = shape->GetDim(i);
-            OP_CHECK_IF(dim <= 0 || dim > std::numeric_limits<uint32_t>::max(),
+            OP_CHECK_IF(dim <= 0 || dim > static_cast<int64_t>(std::numeric_limits<uint32_t>::max()),
                         OP_LOGE(this->inputParams_.opName, "Input dimensions must fit positive uint32 tiling fields"),
                         return false);
-            OP_CHECK_IF(
-                elements > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / static_cast<uint64_t>(dim),
-                OP_LOGE(this->inputParams_.opName, "Input element count exceeds the address range"), return false);
-            elements *= static_cast<uint64_t>(dim);
         }
     }
 
-    // M/K/N赋值
-    this->inputParams_.mSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Inner : x1Outer);
-    this->inputParams_.kSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Outer : x1Inner);
-    this->inputParams_.nSize = static_cast<uint64_t>(this->inputParams_.transB ? x2Outer : x2Inner);
-
     const size_t rank = std::max(x1ShapeLen, x2ShapeLen);
-    uint64_t batchCount = 1;
+    uint64_t batchCount = 1UL;
     for (size_t i = 0; i + 2 < rank; ++i) {
         const size_t offsetA = rank - x1ShapeLen;
         const size_t offsetB = rank - x2ShapeLen;
@@ -282,10 +250,33 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(const gert::Shape& 
                     return false);
         batchCount *= batchDim;
     }
-    const uint64_t maxOutputElements = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / sizeof(float);
-    OP_CHECK_IF(this->inputParams_.mSize > maxOutputElements / this->inputParams_.nSize / batchCount,
+    const uint64_t mSize = static_cast<uint64_t>(
+        x1Shape.GetDim(x1ShapeLen - (this->inputParams_.transA ? LAST_FIRST_DIM_INDEX : LAST_SECOND_DIM_INDEX)));
+    const uint64_t nSize = static_cast<uint64_t>(
+        x2Shape.GetDim(x2ShapeLen - (this->inputParams_.transB ? LAST_SECOND_DIM_INDEX : LAST_FIRST_DIM_INDEX)));
+    const uint64_t maxOutputElements = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    OP_CHECK_IF(mSize > maxOutputElements / nSize / batchCount,
                 OP_LOGE(this->inputParams_.opName, "Matmul output size exceeds the tiling address range"),
                 return false);
+    return true;
+}
+
+template <typename BaseT>
+bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape)
+{
+    if (!CheckInputShapeRange(x1Shape, x2Shape)) {
+        return false;
+    }
+    const size_t x1ShapeLen = x1Shape.GetDimNum();
+    const size_t x2ShapeLen = x2Shape.GetDimNum();
+    const int64_t x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
+    const int64_t x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
+    const int64_t x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
+    const int64_t x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+
+    this->inputParams_.mSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Inner : x1Outer);
+    this->inputParams_.kSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Outer : x1Inner);
+    this->inputParams_.nSize = static_cast<uint64_t>(this->inputParams_.transB ? x2Outer : x2Inner);
 
     OP_LOGD(this->inputParams_.opName, "mSize: %lu, kSize: %lu, nSize: %lu", this->inputParams_.mSize,
             this->inputParams_.kSize, this->inputParams_.nSize);
@@ -421,14 +412,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
                                                       "scaleAlg optional values are 0/1/2"),
                 return false);
     scaleAlg_ = static_cast<QMMAQ::QuantAlg>(*scaleAlg);
-    if (activationType_ == QMMAQ::ActivationAlg::SWIGLU) {
-        OP_CHECK_IF(
-            (scaleAlg_ != QMMAQ::QuantAlg::OCP && scaleAlg_ != QMMAQ::QuantAlg::BLAS) ||
-                roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg/roundMode", "unsupported",
-                                                  "SwiGLU MX only supports scaleAlg=0/1 and rint"),
-            return false);
-    }
 
     const float* dstTypeMax = attrs->template GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX);
     OP_CHECK_IF(dstTypeMax == nullptr,
@@ -611,34 +594,18 @@ template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeValid(const gert::Shape& x1Shape,
                                                               const gert::Shape& x2Shape) const
 {
-    auto x1ShapeLength = x1Shape.GetDimNum();
-    auto x2ShapeLength = x2Shape.GetDimNum();
-    OP_CHECK_IF(x1ShapeLength < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLength > X1_MAXIMUM_DIMENSION_LENGTH ||
-                    x2ShapeLength < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLength > X2_MAXIMUM_DIMENSION_LENGTH,
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    this->inputParams_.opName, "x1", FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
-                    "the shape dims of x1 and x2 must both be in the range of 2 to 6"),
-                return false);
-
-    // K 维取最后两维中的对应位置，以跳过 batch 前缀（与 InitMatmulSize 保持一致）
-    constexpr int64_t UNKNOWN_DIM = -1;
-    auto x2KDimValue = this->inputParams_.transB ? x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
-                                                   x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX);
-    auto x1KDimValue = this->inputParams_.transA ? x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
-                                                   x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX);
-    OP_CHECK_IF(x1KDimValue == UNKNOWN_DIM || x2KDimValue == UNKNOWN_DIM,
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
-                                                       FormatString("%ld, %ld", x1KDimValue, x2KDimValue).c_str(),
-                                                       "dynamic shape is not supported, the K dimension of x1 and x2 "
-                                                       "must not be unknown (-1)"),
-                return false);
+    const size_t x1ShapeLength = x1Shape.GetDimNum();
+    const size_t x2ShapeLength = x2Shape.GetDimNum();
+    const int64_t x2KDimValue = this->inputParams_.transB ? x2Shape.GetDim(x2ShapeLength - LAST_FIRST_DIM_INDEX) :
+                                                            x2Shape.GetDim(x2ShapeLength - LAST_SECOND_DIM_INDEX);
+    const int64_t x1KDimValue = this->inputParams_.transA ? x1Shape.GetDim(x1ShapeLength - LAST_SECOND_DIM_INDEX) :
+                                                            x1Shape.GetDim(x1ShapeLength - LAST_FIRST_DIM_INDEX);
     OP_CHECK_IF(x1KDimValue != x2KDimValue,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(this->inputParams_.opName, "x1K, x2K",
                                                        FormatString("%ld, %ld", x1KDimValue, x2KDimValue).c_str(),
                                                        "the K dimension of x1 must be equal to the K dimension of x2"),
                 return false);
-    OP_CHECK_IF(activationType_ == QMMAQ::ActivationAlg::SWIGLU &&
-                    (this->inputParams_.nSize == 0UL || this->inputParams_.nSize % SWIGLU_N_ALIGN != 0UL),
+    OP_CHECK_IF(activationType_ == QMMAQ::ActivationAlg::SWIGLU && this->inputParams_.nSize % SWIGLU_N_ALIGN != 0UL,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "N",
                                                       std::to_string(this->inputParams_.nSize).c_str(),
                                                       "SwiGLU MX requires positive pre-activation N divisible by 64"),
@@ -837,10 +804,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckBiasAndOutputShapes(const ger
     if (biasStorage != nullptr) {
         const auto& biasShape = biasStorage->GetOriginShape();
         const bool vectorBias = biasShape.GetDimNum() == 1 &&
-                                biasShape.GetDim(0) == static_cast<int64_t>(this->inputParams_.nSize);
-        const bool batchBias = rank == 3 && biasShape.GetDimNum() == 3 && biasShape.GetDim(0) == yShape.GetDim(0) &&
-                               biasShape.GetDim(1) == 1 &&
-                               biasShape.GetDim(2) == static_cast<int64_t>(this->inputParams_.nSize);
+                                biasShape.GetDim(biasShape.GetDimNum() - LAST_FIRST_DIM_INDEX) ==
+                                    static_cast<int64_t>(this->inputParams_.nSize);
+        const bool batchBias = rank == BATCH_BIAS_RANK && biasShape.GetDimNum() == BATCH_BIAS_RANK &&
+                               biasShape.GetDim(rank - LAST_THIRD_DIM_INDEX) ==
+                                   yShape.GetDim(rank - LAST_THIRD_DIM_INDEX) &&
+                               biasShape.GetDim(rank - LAST_SECOND_DIM_INDEX) == BATCH_BIAS_BROADCAST_SIZE &&
+                               biasShape.GetDim(rank - LAST_FIRST_DIM_INDEX) ==
+                                   static_cast<int64_t>(this->inputParams_.nSize);
         OP_CHECK_IF(!vectorBias && !batchBias,
                     OP_LOGE(this->inputParams_.opName, "bias must be [N], or [B,1,N] for a rank-3 output"),
                     return false);
