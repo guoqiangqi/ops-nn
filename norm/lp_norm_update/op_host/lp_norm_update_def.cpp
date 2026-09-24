@@ -14,7 +14,7 @@
  * \file lp_norm_update_def.cpp
  * \brief LpNormUpdate 算子定义，声明输入输出和算子配置
  *
- * 仅支持 GEIR 图模式调用（无 ACLNN 接口）
+ * 支持 GEIR 图模式调用；L2 侧提供 l0op::LpNormUpdate 内部接口（公共 aclnn 两段式接口未交付）
  * dtype：FP16/FP32 → AICore kernel
  */
 
