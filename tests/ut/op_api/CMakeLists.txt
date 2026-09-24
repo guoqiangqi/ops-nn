@@ -55,28 +55,24 @@ if(UT_TEST_ALL OR OP_API_UT)
   add_dependencies(${OP_API_UT_EXE}
           ophost_${PKG_NAME}_ut
   )
-   target_link_directories(${OP_API_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
-   target_link_libraries(${OP_API_UT_EXE} PRIVATE
-           $<$<TARGET_EXISTS:ophost_${PKG_NAME}_ut>:$<TARGET_OBJECTS:ophost_${PKG_NAME}_ut>>
-           $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
-           -Wl,--whole-archive
-           -Wl,--as-needed
-               op_api_ut_common
-               ${OPHOST_NAME}_opapi
-               nnopbase
-           -Wl,--no-as-needed
-           graph
-           gtest
-           -Wl,--no-whole-archive
-           unified_dlog
-           c_sec
-           metadef
-           mmpa
-           platform
-           register
-           opp_registry
-           rt2_registry
-           )
+  target_link_directories(${OP_API_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
+  target_link_libraries(${OP_API_UT_EXE} PRIVATE
+          $<$<TARGET_EXISTS:ophost_${PKG_NAME}_ut>:$<TARGET_OBJECTS:ophost_${PKG_NAME}_ut>>
+          $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+          -Wl,--whole-archive
+          -Wl,--as-needed
+              op_api_ut_common
+              ${OPHOST_NAME}_opapi
+              nnopbase
+          -Wl,--no-as-needed
+          graph
+          gtest
+          -Wl,--no-whole-archive
+          platform
+          register
+          opp_registry
+          rt2_registry
+          )
   ## exec ophost ut exe
   if(ENABLE_UT_EXEC)
     if (EXISTS ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi_math.so)
