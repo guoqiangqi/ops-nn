@@ -665,7 +665,7 @@ static ge::graphStatus TilingPrepare4ApplyCamePart2(gert::TilingParseContext* co
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     OP_TILING_CHECK((compileInfo->ubSize <= 0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "TilingPrepare4DiagFlat fail to get ub size."),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context, "TilingPrepare4ApplyCamePart2 fail to get ub size."),
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
