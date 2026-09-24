@@ -35,7 +35,6 @@ using MaxPool3DSmallKernelNameSpace::PrecomputeDiv;
 using computeType = float;
 
 constexpr int32_t BUFFER_NUM = 2;
-// ndhwc_impl_gather（小 kernel 正向四级 Gather 分发）引用; 本文件不读
 constexpr int64_t DOUBLE_HEAD = 2;
 constexpr int32_t HELP_BUFFER = 5120;
 
@@ -47,17 +46,14 @@ public:
 protected:
     __aicore__ inline void ParseTilingData(const Pool3DGradNDHWCTilingData& tilingData);
     __aicore__ inline void ScalarCompute(int64_t loopNum);
-    // 反向 I/O 与编排
     __aicore__ inline void CopyInGrad();
     __aicore__ inline void CopyOut();
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void Backward();
-    // 阶段池跨阶段/跨 tile 别名区的 MTE 排空（大小 kernel 共用, 见实现处注释）
     __aicore__ inline void VDrainToMte2();
     __aicore__ inline void Mte3Drain();
     __aicore__ inline void BackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
 
-    // 模式生成（张量级, 见实现处注释）
     __aicore__ inline void GenPattern2D(AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t groupStride, int32_t cCnt,
                                         int32_t slot);
     __aicore__ inline void GenPattern3D(AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t hiGroupStride,
@@ -66,10 +62,8 @@ protected:
                                         int32_t hGroupStride, int32_t wGroupStride, int32_t wGroupCount,
                                         int32_t hGroupCount, int32_t cCnt, int32_t slot);
 
-    // helpBuf 模式槽地址（VF1 StoreAlign 写入, 计算 VF LoadAlign 取用）
     __aicore__ inline __ubuf__ int32_t* PatternSlotAddr(int32_t slot);
 
-    // 四级 Scatter 级联（按 lane 容量逐级升阶）
     __aicore__ inline void SingleLineProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
                                                __ubuf__ INDEX_T* argmaxAddr);
     __aicore__ inline void MultipleLineHwProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
@@ -79,21 +73,16 @@ protected:
     __aicore__ inline void MultipleLineProcessVF2(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
                                                   __ubuf__ INDEX_T* argmaxAddr);
 
-    // NCDHW 语义：y 坐标 → 前向输出窗口序号（[o0, o1) 为窗口与 y 区间相交的所有输出）
     __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride);
     __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize);
 
-    // Tiling 数据
     Pool3DGradNDHWCTilingData tilingData_;
 
-    // Global tensors（反向）
     GlobalTensor<T> gradGm_;
     GlobalTensor<T> yGm_;
 
-    // 反向 buffers（由派生类 InitBuffer）
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
-    // argmax：forward → backward 交接物，dense [n][d'][h'][w'][C]（d'/h'/w' 为重算数）
     TBuf<QuePosition::VECCALC> argmaxBuff_;
     TBuf<QuePosition::VECCALC> helpBuf_;
 
@@ -102,24 +91,20 @@ protected:
     event_t vToMte2Event_;
     event_t mte3ToMte2Event_;
 
-    // 输出 tile 位置 (5 级分解: N → C → D → H → W)
     int64_t nAxisIndex_ = 0;
     int64_t cAxisIndex_ = 0;
     int64_t dAxisIndex_ = 0;
     int64_t hAxisIndex_ = 0;
     int64_t wAxisIndex_ = 0;
 
-    // 输出 tile 实际大小
     int64_t nOutputActual_ = 0;
     int64_t cOutputActual_ = 0;
     int64_t dOutputActual_ = 0;
     int64_t hOutputActual_ = 0;
     int64_t wOutputActual_ = 0;
 
-    // C 轴偏移
     int64_t cAxisGradOffset_ = 0;
 
-    // 重算输出区间 [o0, o1) 与重算数 N'
     int64_t dArgmaxActualStart_ = 0;
     int64_t dArgmaxActualEnd_ = 0;
     int64_t hArgmaxActualStart_ = 0;
@@ -130,16 +115,13 @@ protected:
     int64_t hArgmaxActual_ = 0;
     int64_t wArgmaxActual_ = 0;
 
-    // per-W C 对齐步长（CeilAlign(cOutputActual_, 32B/sizeof(T))）
     int64_t cAligned_ = 0;
     int64_t cDim_ = 0;
     int64_t argmaxBufferSize_ = 0;
 
-    // pad 标记 / VReg 容量（NDHWCSmallKernel 继承使用; 大 kernel 本体不读）
     bool isPad_ = false;
     int64_t vlT2_ = 0;
 
-    // scatter 并发批量（tiling d/h/wProBatchSize 与重算数取小）
     int64_t curDProBatchSize_ = 0;
     int64_t curHProBatchSize_ = 0;
     int64_t curWProBatchSize_ = 0;
@@ -189,7 +171,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 {
     int64_t baseBlockIdx = blockIdx_ * tilingData_.base.normalCoreProcessNum + loopNum;
 
-    // 5D 分解: N → C → D → H → W
     int64_t cOuter = tilingData_.cOutputOuter;
     int64_t dOuter = tilingData_.base.dOutputOuter;
     int64_t hOuter = tilingData_.base.hOutputOuter;
@@ -204,7 +185,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     hAxisIndex_ = rem3 / wOuter;
     wAxisIndex_ = rem3 % wOuter;
 
-    // 计算实际大小（处理尾部）
     nOutputActual_ = (nAxisIndex_ == tilingData_.base.highAxisOuter - 1) ? tilingData_.base.highAxisTail :
                                                                            tilingData_.base.highAxisInner;
     cOutputActual_ = (cAxisIndex_ == cOuter - 1) ? tilingData_.cOutputTail : tilingData_.cOutputInner;
@@ -212,7 +192,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     hOutputActual_ = (hAxisIndex_ == hOuter - 1) ? tilingData_.base.hOutputTail : tilingData_.base.hOutputInner;
     wOutputActual_ = (wAxisIndex_ == wOuter - 1) ? tilingData_.base.wOutputTail : tilingData_.base.wOutputInner;
 
-    // y 区间 [x0, x_last] → 重算输出区间 [o0, o1)
     dArgmaxActualStart_ = PStart(dAxisIndex_ * tilingData_.base.dOutputInner, tilingData_.base.padD,
                                  tilingData_.base.dKernel, tilingData_.base.dilationD, tilingData_.base.dStride);
     dArgmaxActualEnd_ = PEnd(dAxisIndex_ * tilingData_.base.dOutputInner + dOutputActual_ - 1, tilingData_.base.padD,
@@ -226,7 +205,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     wArgmaxActualEnd_ = PEnd(wAxisIndex_ * tilingData_.base.wOutputInner + wOutputActual_ - 1, tilingData_.base.padW,
                              tilingData_.base.wStride, tilingData_.base.wArgmax);
 
-    // 重算数 N'
     dArgmaxActual_ = dArgmaxActualEnd_ - dArgmaxActualStart_;
     hArgmaxActual_ = hArgmaxActualEnd_ - hArgmaxActualStart_;
     wArgmaxActual_ = wArgmaxActualEnd_ - wArgmaxActualStart_;
@@ -245,10 +223,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // ==================== CopyInGrad ====================
 
-// grad 按重算区间 [o0, o1) 从 GM 加载：UB 布局 [n][d'][h'][w'][cAligned]（per-W C 对齐）
-// MultiCopy 5 维一次搬运（参考 avg_pool3_d_grad_ndhwc CopyIn / 本算子 ForwardCopyIn）,
-// 与原逐 n DataCopyPad + LoopMode(D/H) 等价: 同 GM 基址/步长, 同 UB 落位（W 行落 cAligned 对齐槽,
-// [C, cAligned) 缝隙两侧均不写、散射侧 lane c < cCnt 不读）
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::CopyInGrad()
 {
@@ -295,7 +269,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // ==================== CopyOut ====================
 
-// y tile 写回 GM（[n][d][h][w][cAligned] → [N][D][H][W][C] 的 tile 切片）
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::CopyOut()
 {
@@ -340,7 +313,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // ==================== ProcessNoArgmaxBlock ====================
 
-// 重算区间为空的 tile：输出清零
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::ProcessNoArgmaxBlock()
 {
@@ -354,7 +326,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
 // ==================== Backward ====================
 
-// 反向编排：清零累加缓冲 → 取 grad → scatter（读 forward 产出的 argmaxBuff_）→ 写回
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::Backward()
 {
@@ -362,16 +333,13 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                                                cAligned_);
     LocalTensor<float> yLocal = outputQue_.AllocTensor<float>();
     Duplicate(yLocal, 0.f, calcCount);
-    // V 域排空(Set/Wait): y 清零对 Reg 域 gather 可见
     SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
     WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
     LocalTensor<T> gradLocal = gradQue_.DeQue<T>();
     LocalTensor<INDEX_T> argmaxLocal = argmaxBuff_.Get<INDEX_T>();
 
-    // scatter: 读 argmaxBuff_, 四级级联按 lane 容量逐级升阶
     BackwardCompute((__ubuf__ float*)yLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
                     (__ubuf__ INDEX_T*)argmaxLocal.GetPhyAddr());
-    // V 域排空(Set/Wait): 散射 store 完成后再 Cast（否则读到清零态丢梯度）
     SetFlag<HardEvent::V_MTE2>(vToMte2Event_);
     WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
 
@@ -383,9 +351,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 // ==================== VDrainToMte2: 前向 V loads → 反向 grad MTE2 写排序 ====================
-// 标量流跑在 V 管前头, CopyInGrad 的 MTE2 写别名区（gradBuf ⊂ inputBuf, 阶段池前后向
-// 共用同一 UB）可赶在末窗口输入 loads 之前 → V→MTE2 事件对: 闸 MTE2 管线等 V 排空
-// 后再执行后续 MTE2 写。大小 kernel 共用, 两者的 Process 均在前向后调用。
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::VDrainToMte2()
 {
@@ -393,12 +358,7 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
 }
 
-// ==================== Mte3Drain: 本 tile CopyOut 的 MTE3 读 → 下 tile ForwardCopyIn 的 MTE2 写排序
-// ==================== 阶段池跨 tile 别名: backwardSize > forwardSize 时 inputB ⊂ outputA, 下 tile 的输入 MTE2 写与本
-// tile 输出 MTE3 读物理同区（不同 queue, 硬件 buff 协议不跨池保护）。 事件方向必须是 MTE3→MTE2（闸住 MTE2 管线）: 若用
-// MTE3_V 只闸 V 管线, MTE2 不受 约束, 其写可在 MTE3 读完成前执行 → 输出被输入复写（y 混入 x 值, D=137 族 dOut=2 行 tile
-// 精度损失 ~10%）。MTE3_MTE2 为库内权威顺序原语（kernel_tpipe_impl SoftSyncAllImpl: MTE3 copy 后 set_flag(PIPE_MTE3,
-// PIPE_MTE2) 保护后续 MTE2 写同款）。
+// ==================== Mte3Drain ====================
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::Mte3Drain()
 {
@@ -407,14 +367,9 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 }
 
 // ==================== 模式生成（张量级） ====================
-// 寄存器域 Arange/Div 链在打包路径硅上产出垃圾 → StoreAlign 写 helpBuf 槽位 +
-// LocalMemBar + LoadAlign; 槽位自 word 64 起（word 0 为 AmDrain sink）, 每槽 256B。
-// MultipleLineProcessVF2: 槽 0-13 模式 + 槽 14 OneTail 由 VF1 一次写入, 后续计算 VF 逐次取用
 constexpr int32_t PATTERN_BASE_WORD = 64;
 constexpr int32_t PATTERN_STRIDE_WORD = 64;
 
-// 模式槽位号（变量名 → 槽位一一对应）: (Index, Argmax) 相邻成对, Argmax = Index 槽 + 1;
-// 槽 0/1 为各级共用的主模式对（Index/Argmax）, 保留字面量
 constexpr int32_t SLOT_PATTERN_ONE = 2;       // 3D (H,W batch, C) -> initialReg{Index,Argmax}One
 constexpr int32_t SLOT_PATTERN_TAIL = 4;      // 2D (H batch, C) -> initialReg{Index,Argmax}Tail
 constexpr int32_t SLOT_PATTERN_W_TAIL = 6;    // 3D (D,H batch, C) -> initialReg{Index,Argmax}WTail
@@ -561,13 +516,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t curWIndex = static_cast<int32_t>(wAxisIndex_ * tilingData_.base.wOutputInner);
     int32_t cOutputAligned = static_cast<int32_t>(cAligned_);
     int32_t cStride = cOutputAligned;
-    // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
 
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
     uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
-    int64_t wArgmaxActual = wArgmaxActual_;
+    uint16_t wArgmaxActual = static_cast<uint16_t>(wArgmaxActual_);
     int32_t cOutputActual = static_cast<int32_t>(cOutputActual_);
     int32_t cActual = cOutputActual;
 
@@ -613,7 +567,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
             uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
             uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
-            // argmax 值解码用全量维度 (hwInput/wInput); y 写偏移在 tile 口径下计算 (baseOffset 按 tile 步长扣除原点)
             int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
             for (uint16_t dIdx = 0; dIdx < dArgmaxActual; ++dIdx) {
                 uint32_t dGradBase = dIdx * hArgmaxActual * wArgmaxActual * cStride + nGradOffset;
@@ -662,15 +615,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                 }
             }
         }
-        // 散射 store → Cast 读 VST→VLD 有序; LocalMemBar 须在 __VEC_SCOPE__ 内
         AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
     }
 }
 
 // ==================== BackwardCompute ====================
 
-// 四级 Scatter 级联分发。lane 容量护栏（除零保护, 置于启发式之前）: lane 结构为
-// (空间批, C), 单寄存器仅 64 个 fp32 lane, 各级并发数须 ≥1, 不满足回退简单分支。
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::BackwardCompute(
     __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr)
@@ -685,8 +635,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     const bool fitHWC = fitWC && wConcurrentCount * cActualU32 <= computeSizeFP32;
     const bool fitDHWC = fitHWC && hConcurrentCount * wConcurrentCount * cActualU32 <= computeSizeFP32;
 
-    // 结构填满护栏: 并发 lane 须被实际 batch 填满, 否则余量段 gather 越界读入
-    // 可解码小值 → 垃圾散射 y 原点; 未填满逐级回退
     const uint32_t concW = computeSizeFP32 / cActualU32;
     const bool fillW = fitWC && wConcurrentCount >= concW && wConcurrentCount > 0;
     const uint32_t concH = fillW ? concW / wConcurrentCount : 0;
@@ -729,14 +677,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t cOutputActual = static_cast<int32_t>(cOutputActual_);
     int32_t cStride = cOutputAligned;
     int32_t cActual = cOutputActual;
-    // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
 
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
     uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
     int32_t wArgmaxActual = static_cast<int32_t>(wArgmaxActual_);
-    // clamp 到实际范围, 与 BackwardCompute 分发条件一致
     uint16_t wProBatchSize = static_cast<uint16_t>(tilingData_.base.wProBatchSize);
     wProBatchSize = (wProBatchSize > wArgmaxActual) ? static_cast<uint16_t>(wArgmaxActual) : wProBatchSize;
 
@@ -757,7 +703,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     uint32_t shiftW = 0;
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hwInput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wInput));
-    // FastDiv 魔数须在 VEC 域外预算（域内禁止除法）
     DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
     int32_t wBatchStride = wProBatchSize * cStride;
     int32_t wBatchStrideA = wProBatchSize * cActual;
@@ -860,8 +805,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cIncReg,
                             dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
-                    // 末窗散射 store → 后续 in-place Cast 读的 VST→VLD 有序（avg_pool3_d_grad DoMulCNdhwc 末尾同款）
-                    // 坑账 #6: LocalMemBar 须在 __VEC_SCOPE__ 内
                     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
                 }
             }
@@ -892,14 +835,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t cOutputActual = static_cast<int32_t>(cOutputActual_);
     int32_t cStride = cOutputAligned;
     int32_t cActual = cOutputActual;
-    // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
 
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
     uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
     int32_t wArgmaxActual = static_cast<int32_t>(wArgmaxActual_);
-    // clamp 到实际范围, 与 BackwardCompute 分发条件一致
     uint16_t hProBatchSize = static_cast<uint16_t>(tilingData_.base.hProBatchSize);
     hProBatchSize = (hProBatchSize > hArgmaxActual) ? hArgmaxActual : hProBatchSize;
     uint16_t wProBatchSize = static_cast<uint16_t>(tilingData_.base.wProBatchSize);
@@ -929,7 +870,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     uint32_t shiftW = 0;
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hwInput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wInput));
-    // FastDiv 魔数须在 VEC 域外预算（域内禁止除法）
     DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
     int32_t hBatchStride = hProBatchSize * wArgmaxActual * cStride;
     int32_t wBatchStride = wProBatchSize * cStride;
@@ -1125,8 +1065,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                             cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
                     }
                 }
-                // 末窗散射 store → 后续 in-place Cast 读的 VST→VLD 有序（avg_pool3_d_grad DoMulCNdhwc 末尾同款）
-                // 坑账 #6: LocalMemBar 须在 __VEC_SCOPE__ 内
                 AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
             }
         }
@@ -1156,14 +1094,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t cOutputActual = static_cast<int32_t>(cOutputActual_);
     int32_t cStride = cOutputAligned;
     int32_t cActual = cOutputActual;
-    // y UB tile 布局 [n][dAct][hAct][wAct][cAligned]: 按 tile 步长扣除 tile 原点
     int32_t baseOffsetConst = -(curDIndex * dhOutputActual + curHIndex * wOutputActual + curWIndex) * cStride;
 
     uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
     uint16_t dArgmaxActual = static_cast<uint16_t>(dArgmaxActual_);
     uint16_t hArgmaxActual = static_cast<uint16_t>(hArgmaxActual_);
     int32_t wArgmaxActual = static_cast<int32_t>(wArgmaxActual_);
-    // clamp 到实际范围, 与 BackwardCompute 分发条件一致
     uint16_t dProBatchSize = static_cast<uint16_t>(tilingData_.base.dProBatchSize);
     dProBatchSize = (dProBatchSize > dArgmaxActual) ? dArgmaxActual : dProBatchSize;
     uint16_t hProBatchSize = static_cast<uint16_t>(tilingData_.base.hProBatchSize);
@@ -1188,21 +1124,18 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     uint16_t dRemainBatchCount = dRemain / dProBatchSize;
     uint16_t dRemainTail = dRemain - dRemainBatchCount * dProBatchSize;
 
-    // D主块: H full + W full/tail, H余batch + W full/tail, H余tail + W full/tail = 6 masks
     uint32_t mask0 = dConcurrentCount * hFullBatchCount * wFullBatchCount * cOutputActual;
     uint32_t mask1 = dConcurrentCount * hFullBatchCount * cOutputActual;
     uint32_t mask2 = dConcurrentCount * hRemainBatchCount * wFullBatchCount * cOutputActual;
     uint32_t mask3 = dConcurrentCount * hRemainBatchCount * cOutputActual;
     uint32_t mask4 = dConcurrentCount * wFullBatchCount * cOutputActual;
     uint32_t mask5 = dConcurrentCount * cOutputActual;
-    // D余batch: 同上结构, 替 dConcurrentCount 为 dRemainBatchCount = 6 masks
     uint32_t mask6 = dRemainBatchCount * hFullBatchCount * wFullBatchCount * cOutputActual;
     uint32_t mask7 = dRemainBatchCount * hFullBatchCount * cOutputActual;
     uint32_t mask8 = dRemainBatchCount * hRemainBatchCount * wFullBatchCount * cOutputActual;
     uint32_t mask9 = dRemainBatchCount * hRemainBatchCount * cOutputActual;
     uint32_t mask10 = dRemainBatchCount * wFullBatchCount * cOutputActual;
     uint32_t mask11 = dRemainBatchCount * cOutputActual;
-    // D余tail: 同上结构, 替 dConcurrentCount 为 1 = 6 masks
     uint32_t mask12 = hFullBatchCount * wFullBatchCount * cOutputActual;
     uint32_t mask13 = hFullBatchCount * cOutputActual;
     uint32_t mask14 = hRemainBatchCount * wFullBatchCount * cOutputActual;
@@ -1216,7 +1149,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     uint32_t shiftW = 0;
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hwInput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wInput));
-    // FastDiv 魔数须在 VEC 域外预算（域内禁止除法）
     DivMagic divC = PrecomputeDiv(static_cast<uint32_t>(cOutputActual));
     int32_t dBatchStride = dProBatchSize * hArgmaxActual * wArgmaxActual * cStride;
     int32_t hBatchStride = hProBatchSize * wArgmaxActual * cStride;
@@ -1227,9 +1159,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t wBatchStrideA = wProBatchSize * cActual;
     int32_t dhTailStrideA = hArgmaxActual * wArgmaxActual * cActual;
 
-    // VF1: lane 变化模式寄存器一次生成 —— GenPattern 内部 StoreAlign 落 help 槽 0-13,
-    // OneTail 存槽 14; 末尾 LocalMemBar 排空全部槽位 store, 供下方各计算 VF LoadAlign 取用,
-    // 免逐 n 重算 Arange/Div 链。magic/边界为均匀标量寄存器, 各计算 VF 内 Duplicate 现算（同 cIncReg）。
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<int32_t> initialRegIndex;
@@ -1244,41 +1173,30 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
         GenPattern3D(initialRegArgmaxOne, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
                      cOutputActual, SLOT_PATTERN_ONE + 1);
-        // DHWC "tail" (single D batch, single W position): 2D index = (H_batch, C)
         AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
         GenPattern2D(initialRegIndexTail, hBatchStride, cOutputActual, SLOT_PATTERN_TAIL);
         AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
         GenPattern2D(initialRegArgmaxTail, hBatchStrideA, cOutputActual, SLOT_PATTERN_TAIL + 1);
-        // DHWC "W tail" (multiple D×H batch, single W position): 3D index = (D_batch, H_batch, C)
-        // 用于 D 主块的 W tail 段. 注意 NDHWC 的 C 在 lane 内, 不能用 Gen3DIndexOneFast(无 C 维, NCDHW 专用),
-        // 参考 avg_pool3_d_grad Gen4DIndexOneForNDHWC 的 lane 布局: lane = D*(hF*C) + H*C + c
         AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
         GenPattern3D(initialRegIndexWTail, dBatchStride, hBatchStride, static_cast<int32_t>(hFullBatchCount),
                      cOutputActual, SLOT_PATTERN_W_TAIL);
         AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
         GenPattern3D(initialRegArgmaxWTail, dBatchStrideA, hBatchStrideA, static_cast<int32_t>(hFullBatchCount),
                      cOutputActual, SLOT_PATTERN_W_TAIL + 1);
-        // DHWC "H tail W tail" (multiple D batch, single H+W position): 2D index = (D_batch, C)
-        // 用于 D 主块的 H tail W tail 段
         AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
         GenPattern2D(initialRegIndexDHTail, dhTailStride, cOutputActual, SLOT_PATTERN_DH_TAIL);
         AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
         GenPattern2D(initialRegArgmaxDHTail, dhTailStrideA, cOutputActual, SLOT_PATTERN_DH_TAIL + 1);
-        // DHWC "W batch" (single D+H position, multiple W batch): 2D index = (W_batch, C)
-        // 用于 D 余 tail 的 H tail W full 段
         AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
         GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
         AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
         GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
-        // DHWC "H tail" (multiple D×W batch, single H position): 3D index = (D_batch, W_batch, C)
-        // 用于 D 主块的 H tail W full 段
         AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
         GenPattern3D(initialRegIndexHTail, dBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
                      cOutputActual, SLOT_PATTERN_H_TAIL);
         AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
         GenPattern3D(initialRegArgmaxHTail, dBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
                      cOutputActual, SLOT_PATTERN_H_TAIL + 1);
-        // DHWC "one tail" (single D batch, single H batch, single W position): 1D index = arange, 存槽 14
         AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
         PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
         AscendC::Reg::MaskReg storeMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -1293,7 +1211,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
 
         __VEC_SCOPE__
         {
-            // magic/边界寄存器为均匀标量: Duplicate 与 LoadAlign 同价且不占 help 槽, 逐 VF 现算
             AscendC::Reg::RegTensor<uint32_t> magicHWReg;
             AscendC::Reg::RegTensor<uint32_t> magicWReg;
             AscendC::Reg::Duplicate(magicHWReg, magicHW);
@@ -1312,7 +1229,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                 AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
                 AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
             }
-            // 模式寄存器: VF1 已 StoreAlign 到 help 槽, 此处 LoadAlign 直接取用
             AscendC::Reg::RegTensor<int32_t> initialRegIndex;
             AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(0));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
@@ -1334,7 +1250,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
             AscendC::Reg::RegTensor<int32_t> cIncReg;
             AscendC::Reg::Arange(cIncReg, 0);
             AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            // ========== D 主块 ==========
             for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
                 for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
                     // --- H full ---
@@ -1516,13 +1431,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
             }
-            // 散射 store → Cast 读 VST→VLD 有序; LocalMemBar 须在 __VEC_SCOPE__ 内
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
 
         __VEC_SCOPE__
         {
-            // magic/边界寄存器为均匀标量: Duplicate 与 LoadAlign 同价且不占 help 槽, 逐 VF 现算
             AscendC::Reg::RegTensor<uint32_t> magicHWReg;
             AscendC::Reg::RegTensor<uint32_t> magicWReg;
             AscendC::Reg::Duplicate(magicHWReg, magicHW);
@@ -1541,7 +1454,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                 AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
                 AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
             }
-            // 模式寄存器: VF1 已 StoreAlign 到 help 槽, 此处 LoadAlign 直接取用
             AscendC::Reg::RegTensor<int32_t> initialRegIndex;
             AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(0));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
@@ -1563,7 +1475,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
             AscendC::Reg::RegTensor<int32_t> cIncReg;
             AscendC::Reg::Arange(cIncReg, 0);
             AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            // ========== D 余 batch ==========
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
                 // --- H full ---
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
@@ -1740,13 +1651,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
             }
-            // 散射 store → Cast 读 VST→VLD 有序; LocalMemBar 须在 __VEC_SCOPE__ 内
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
 
         __VEC_SCOPE__
         {
-            // magic/边界寄存器为均匀标量: Duplicate 与 LoadAlign 同价且不占 help 槽, 逐 VF 现算
             AscendC::Reg::RegTensor<uint32_t> magicHWReg;
             AscendC::Reg::RegTensor<uint32_t> magicWReg;
             AscendC::Reg::Duplicate(magicHWReg, magicHW);
@@ -1765,7 +1674,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                 AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
                 AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
             }
-            // 模式寄存器: VF1 已 StoreAlign 到 help 槽, 此处 LoadAlign 直接取用
             AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
             AscendC::Reg::LoadAlign(initialRegIndexOne, PatternSlotAddr(SLOT_PATTERN_ONE));
             AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
@@ -1785,7 +1693,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
             AscendC::Reg::RegTensor<int32_t> cIncReg;
             AscendC::Reg::Arange(cIncReg, 0);
             AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            // ========== D 余 tail ==========
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dRemainTail; ++dProBatchIdx) {
                 // --- H full ---
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
@@ -1964,7 +1871,6 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
                     }
                 }
             }
-            // 散射 store → Cast 读 VST→VLD 有序; LocalMemBar 须在 __VEC_SCOPE__ 内
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
     }
