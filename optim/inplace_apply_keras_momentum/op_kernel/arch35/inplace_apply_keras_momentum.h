@@ -192,10 +192,14 @@ private:
             Cast(gradF32, gradLocal, RoundMode::CAST_NONE, currentChunk);
 
             LocalTensor<float> varOutF32 = varOutF32Buf_.template Get<float>();
+            // accumOutF32 与 accumF32 为同一 buffer（dst 别名 src1，inplace 写回累积量）；
+            // AscendC 矢量 API 支持 dst 别名源操作数，行为安全（详见 ComputeCoreF16）。
             ComputeCoreF16(currentChunk, varF32, accumF32, gradF32, varOutF32, accumF32);
 
             if constexpr (std::is_same_v<T, half>) {
-                // FP16 Cast 前饱和；BF16 指数范围与 FP32 相同，不能套用 FP16 上限。
+                // 仅 FP16 在 Cast 前饱和限幅（FP16 max≈65504，FP32 中间值超限时 Cast 溢出）。
+                // BF16 不做限幅：指数范围与 FP32 相同（上限≈3.4e38），FP32 结果可直接 Cast；
+                // 与 golden.py 的 clip 逻辑对齐（golden 仅对 FP16 输出裁剪到 ±65504）。
                 constexpr float fp16Max = 65504.0f;
                 Mins(varOutF32, varOutF32, fp16Max, currentChunk);
                 Maxs(varOutF32, varOutF32, -fp16Max, currentChunk);
@@ -244,8 +248,10 @@ private:
         // FP32 路径保留真正的融合 FMA；低精度升 FP32 路径按 TF CPU golden 的
         // Mul -> Mul -> Sub 舍入顺序执行。乘法仍由 Fma(x, scalar, 0) 完成，
         // 但不把减法融合进去，避免大值相消时跨过 FP16 量化档位。
-        Muls(gradF32, gradF32, lrValue_, n);                  // gradF32 = round(grad * lr)
-        Duplicate(varOutF32, 0.0f, n);                        // Fma 的加数 0
+        Muls(gradF32, gradF32, lrValue_, n); // gradF32 = round(grad * lr)
+        Duplicate(varOutF32, 0.0f, n);       // Fma 的加数 0（独立 buffer，不别名）
+        // dst(accumOutF32) 与 src1(accumF32) 为同一 buffer（调用处传入别名）：
+        // AscendC 矢量 API 支持 dst 别名源操作数，inplace 写回累积量，行为安全。
         Fma(accumOutF32, accumF32, momTensor_, varOutF32, n); // round(accum * mom)
         Sub(accumOutF32, accumOutF32, gradF32, n);            // accum_new
 
