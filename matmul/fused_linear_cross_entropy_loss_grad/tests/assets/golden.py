@@ -27,17 +27,8 @@ __golden__ = {
 
 
 def _unpack_target_mask_vec(target_mask, BT):
-    if target_mask.dtype == np.bool_:
-        return target_mask[:BT].astype(np.float32)
-    elif target_mask.dtype == np.uint8:
-        result = np.zeros(BT, dtype=np.float32)
-        for i in range(BT):
-            byte_idx = i // 8
-            bit_idx = i % 8
-            if byte_idx < target_mask.shape[0]:
-                result[i] = 1.0 if (target_mask[byte_idx] >> bit_idx) & 1 else 0.0
-        return result
-    return target_mask[:BT].astype(np.float32)
+    tm_t = torch.from_numpy(np.ascontiguousarray(target_mask))
+    return _unpack_target_mask_vec_torch(tm_t, BT)
 
 
 def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask,
@@ -67,11 +58,9 @@ def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask
         grad_logits = torch.exp(logits - lm) / se
 
     tm = _unpack_target_mask_vec(target_mask, BT)
-    mt = np.clip(masked_target.astype(np.int64), 0, V - 1)
+    mt = torch.from_numpy(masked_target.astype(np.int64)).clamp(0, V - 1)
     update = 1.0 - tm
-    grad_logits_np = grad_logits.numpy()
-    grad_logits_np[np.arange(BT), mt] -= update
-    grad_logits = torch.from_numpy(grad_logits_np)
+    grad_logits[torch.arange(BT), mt] -= update
     grad_logits = grad_logits * grad_t.unsqueeze(1)
 
     # 对齐 kernel CastVecFull 语义: gl 先量化到输入 dtype 再参与 matmul。
