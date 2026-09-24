@@ -262,10 +262,11 @@ private:
 
     __aicore__ inline void CopyOutFp32(AscendC::GlobalTensor<float> outGm, int64_t offset, int64_t dataCount)
     {
+        // PERF-4: TQue EnQue/DeQue 天然顺序保证缓冲复用安全（对齐 fp32 典型 sibling CopyOut），
+        // 不追加 PIPE_ALL 全流水屏障，避免逐行串行化 MTE3 拷贝
         auto rLocal = outFp32Que_.DeQue<float>();
         AscendC::DataCopy(outGm[offset], rLocal, dataCount);
         outFp32Que_.FreeTensor(rLocal);
-        AscendC::PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void CopyOut(AscendC::GlobalTensor<T> outGm, int64_t offset, int64_t dataCount)
@@ -346,7 +347,9 @@ private:
         outFp32Que_.EnQue(uOutLocal);
         AscendC::Add(sumSquareU, sumSquareU, gradLocal, dataCount);
         inQue_.FreeTensor(gradInLocal);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        // PERF-4: 仅需排空 V 流水保护下一行 MTE2 复用 inQue_ 缓冲（gradInLocal 的 Cast 读），
+        // PIPE_ALL 会连带等待当前行 MTE3 拷贝（CopyOutFp32）完成，逐行串行化；收窄为 PIPE_V
+        AscendC::PipeBarrier<PIPE_V>();
     }
 
     __aicore__ inline void ComputeSumSquareU(AscendC::LocalTensor<float>& sumGradU)
