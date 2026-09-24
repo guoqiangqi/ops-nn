@@ -46,8 +46,9 @@ es::EsTensorHolder CreateConv3DTransposeNode(es::EsGraphBuilder& builder, const 
                                              const es::EsTensorHolder& filter, const es::EsTensorHolder& bias,
                                              std::vector<int64_t> strides, std::vector<int64_t> pads,
                                              std::vector<int64_t> dilations, int64_t groups,
-                                             const std::string& dataFormat, DataType outDtype,
-                                             const std::vector<int64_t>& outShape, Format outFormat)
+                                              const std::string& dataFormat, DataType outDtype,
+                                              const std::vector<int64_t>& outShape, Format outFormat,
+                                              const std::string& padding = "")
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
@@ -85,6 +86,10 @@ es::EsTensorHolder CreateConv3DTransposeNode(es::EsGraphBuilder& builder, const 
     AscendString fmt = dataFormat.c_str();
     node.SetAttr("data_format", fmt);
     node.SetAttr("_op_impl_mode_enum", DEFAULT_IMPL_MODE);
+    if (!padding.empty()) {
+        AscendString paddingStr = padding.c_str();
+        node.SetAttr("padding", paddingStr);
+    }
 
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -98,6 +103,23 @@ bool CheckNodeExists(GraphPtr& graph, const std::string& type)
             return true;
     }
     return false;
+}
+
+std::string GetNodeStringAttr(GraphPtr& graph, const std::string& type, const std::string& attrName)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType.GetString() != type) {
+            continue;
+        }
+        AscendString attrValue;
+        if (node.GetAttr(attrName.c_str(), attrValue) == GRAPH_SUCCESS) {
+            return attrValue.GetString();
+        }
+        return "";
+    }
+    return "";
 }
 
 } // namespace
@@ -439,4 +461,46 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXNoBiasNormalizeSuccess)
     ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
     EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+}
+
+// Test: padding="SAME" + pads全0占位时，padding属性需透传到V2节点（供tiling重算pads）
+TEST_F(Conv3DTransposeToV2FusionPassTest, paddingAttrForwardSuccess)
+{
+    auto builder = es::EsGraphBuilder("paddingAttrForwardSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
+    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
+    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
+
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW, "SAME");
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    EXPECT_EQ(GetNodeStringAttr(graph, "Conv3DTransposeV2", "padding"), "SAME");
+}
+
+// Test: 无padding属性时，V2节点padding属性应为空串（与PrivateAttr默认值一致）
+TEST_F(Conv3DTransposeToV2FusionPassTest, paddingAttrDefaultEmptyWhenAbsent)
+{
+    auto builder = es::EsGraphBuilder("paddingAttrDefaultEmptyWhenAbsent");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
+    auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCDHW, {32, 64, 3, 3, 3});
+    auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
+
+    auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 1, 1, 1},
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 64, 18, 18, 18},
+                                       FORMAT_NCDHW);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    EXPECT_EQ(GetNodeStringAttr(graph, "Conv3DTransposeV2", "padding"), "");
 }
