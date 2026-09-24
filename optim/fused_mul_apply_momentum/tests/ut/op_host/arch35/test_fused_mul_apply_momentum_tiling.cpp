@@ -205,3 +205,27 @@ TEST_F(TestFusedMulApplyMomentumTiling, tiling_empty_tensor_short_circuit)
     std::initializer_list<int64_t> x2Shape = {1};
     DoTilingCaseExpect(inputShape, x2Shape, ge::DT_FLOAT, ge::FORMAT_ND, false, ge::GRAPH_SUCCESS);
 }
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_fp32_tail_4099)
+{
+    std::initializer_list<int64_t> inputShape = {4099};
+    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, false);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_fp16_tail_8195)
+{
+    std::initializer_list<int64_t> inputShape = {8195};
+    DoTilingCase(inputShape, ge::DT_FLOAT16, ge::FORMAT_ND, false);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_fp32_inner3)
+{
+    std::initializer_list<int64_t> inputShape = {100, 100, 3};
+    DoTilingCase(inputShape, ge::DT_FLOAT, ge::FORMAT_ND, true);
+}
+
+TEST_F(TestFusedMulApplyMomentumTiling, tiling_fp16_inner9)
+{
+    std::initializer_list<int64_t> inputShape = {1024, 9};
+    DoTilingCase(inputShape, ge::DT_FLOAT16, ge::FORMAT_ND, false);
+}

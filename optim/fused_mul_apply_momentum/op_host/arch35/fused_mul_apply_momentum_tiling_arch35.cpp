@@ -107,17 +107,17 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
                    std::vector<std::vector<int64_t>>& normal_input_shapes,
                    std::vector<std::vector<int64_t>>& normal_output_shapes)
 {
-    int64_t num_inputs = (int64_t)input_shapes.size();
-    int64_t num_outputs = (int64_t)output_shapes.size();
+    int64_t num_inputs = static_cast<int64_t>(input_shapes.size());
+    int64_t num_outputs = static_cast<int64_t>(output_shapes.size());
     int64_t max_rank = 0;
     for (auto& s : input_shapes)
-        max_rank = std::max(max_rank, (int64_t)s.size());
+        max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
     for (auto& s : output_shapes)
-        max_rank = std::max(max_rank, (int64_t)s.size());
+        max_rank = std::max(max_rank, static_cast<int64_t>(s.size()));
 
     auto pad = [&](const std::vector<int64_t>& s) {
         std::vector<int64_t> p;
-        p.assign(max_rank - (int64_t)s.size(), 1);
+        p.assign(max_rank - static_cast<int64_t>(s.size()), 1);
         p.insert(p.end(), s.begin(), s.end());
         return p;
     };
@@ -132,11 +132,11 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& input_shapes,
     return true;
 }
 
-bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size, int64_t ub_per_core,
-                   int64_t phys_nodes, SplitResult& out)
+bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t comp_dtype_size, int64_t copy_dtype_size,
+                   int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
 {
     int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / phys_nodes) & ~(kUBAlignBytes - 1);
-    int64_t per_buf_elems = per_buf_bytes / dtype_size;
+    int64_t per_buf_elems = per_buf_bytes / comp_dtype_size;
     constexpr int64_t MAX_COUNT = 4096;
     if (per_buf_elems > MAX_COUNT) {
         per_buf_elems = MAX_COUNT;
@@ -144,11 +144,21 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
     if (per_buf_elems < 1) {
         per_buf_elems = 1;
     }
-    int64_t rank = (int64_t)max_bro_shape.size();
+    int64_t rank = static_cast<int64_t>(max_bro_shape.size());
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (max_bro_shape[k] * inner > per_buf_elems) {
             out.a_i = per_buf_elems / inner;
+            if (inner == 1) {
+                int64_t elem_align = kUBAlignBytes / copy_dtype_size;
+                if (elem_align < 1) {
+                    elem_align = 1;
+                }
+                out.a_i = (out.a_i / elem_align) * elem_align;
+                if (out.a_i < 1) {
+                    out.a_i = 1;
+                }
+            }
             out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
             int64_t rem = max_bro_shape[k] % out.a_i;
             out.a_i_tail = (rem == 0) ? out.a_i : rem;
@@ -185,7 +195,7 @@ bool MultiCoreSplit(const std::vector<int64_t>& max_bro_shape, const SplitResult
 
 bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& strides)
 {
-    int64_t rank = (int64_t)s.size();
+    int64_t rank = static_cast<int64_t>(s.size());
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
         if (s[d] == 1) {
@@ -207,8 +217,8 @@ void FillTensorSlots(FusedMulApplyMomentumTilingData<R>* tiling,
                      const std::vector<std::vector<int64_t>>& in_strides,
                      const std::vector<std::vector<int64_t>>& out_strides, int64_t rank_, int64_t delta)
 {
-    int64_t num_in = (int64_t)normal_input_shapes.size();
-    int64_t num_out = (int64_t)normal_output_shapes.size();
+    int64_t num_in = static_cast<int64_t>(normal_input_shapes.size());
+    int64_t num_out = static_cast<int64_t>(normal_output_shapes.size());
 
     for (int64_t i = 0; i < num_in; i++) {
         for (int64_t d = 0; d < delta; d++) {
@@ -257,8 +267,8 @@ void PadAndFillSlots(FusedMulApplyMomentumTilingData<R>* tiling,
     for (int64_t d = 0; d < rank_; d++)
         tiling->max_bro_shape[d + delta] = max_bro_shape[d];
     tiling->split.axis += delta;
-    tiling->num_inputs = (int64_t)normal_input_shapes.size();
-    tiling->num_outputs = (int64_t)normal_output_shapes.size();
+    tiling->num_inputs = static_cast<int64_t>(normal_input_shapes.size());
+    tiling->num_outputs = static_cast<int64_t>(normal_output_shapes.size());
     FillTensorSlots<R>(tiling, normal_input_shapes, normal_output_shapes, in_strides, out_strides, rank_, delta);
 }
 
@@ -415,7 +425,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     }
 
     PadAndSqueeze(rawInputShapes_, rawOutputShapes_, maxBroShape_, normalInputShapes_, normalOutputShapes_);
-    rank_ = (int64_t)maxBroShape_.size();
+    rank_ = static_cast<int64_t>(maxBroShape_.size());
 
     if (rank_ > kMaxRank) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "rank", std::to_string(rank_).c_str(),
@@ -424,7 +434,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::GetShapeInfo()
     }
 
     OP_LOGI(opName, "GetShapeInfo done rank %ld dtype %ld ub %llu core %lu", rank_, dtypeSize_,
-            (unsigned long long)compileInfo->ubSize, compileInfo->coreNum);
+            static_cast<unsigned long long>(compileInfo->ubSize), compileInfo->coreNum);
 
     if (!CheckBroadcastShape(normalInputShapes_, normalOutputShapes_, rank_)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "broadcast_shape", "incompatible",
@@ -455,12 +465,12 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
     auto* compileInfo = reinterpret_cast<const FusedMulApplyMomentumCompileInfo*>(ctx_->GetCompileInfo());
-    int64_t ub_per_core = (int64_t)compileInfo->ubSize;
+    int64_t ub_per_core = static_cast<int64_t>(compileInfo->ubSize);
     int64_t per_buf_bytes = ((ub_per_core - kScalarBufBytes) / kPhysNodes) & ~(kUBAlignBytes - 1);
 
     int64_t comp_dtype_size = kCompDtypeSize;
-    FindSplitAxis(maxBroShape_, comp_dtype_size, ub_per_core, kPhysNodes, tiling->split);
-    if (!MultiCoreSplit(maxBroShape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore)) {
+    FindSplitAxis(maxBroShape_, comp_dtype_size, dtypeSize_, ub_per_core, kPhysNodes, tiling->split);
+    if (!MultiCoreSplit(maxBroShape_, tiling->split, static_cast<int64_t>(compileInfo->coreNum), tiling->multicore)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "coreNum", std::to_string(compileInfo->coreNum),
                                               "must be positive");
         return ge::GRAPH_FAILED;
@@ -470,8 +480,8 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
 
     tiling->use_nesterov = ReadUseNesterovAttr(ctx_);
 
-    int64_t num_in = (int64_t)normalInputShapes_.size();
-    int64_t num_out = (int64_t)normalOutputShapes_.size();
+    int64_t num_in = static_cast<int64_t>(normalInputShapes_.size());
+    int64_t num_out = static_cast<int64_t>(normalOutputShapes_.size());
     std::vector<std::vector<int64_t>> in_strides(num_in), out_strides(num_out);
     for (int64_t i = 0; i < num_in; i++)
         PrecomputeStrides(normalInputShapes_[i], in_strides[i]);
@@ -489,7 +499,7 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
             "use_nesterov=%d max_bro_shape=%s "
             "split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) "
             "multi(cores=%ld tiles=%ld main=%ld core_tail=%ld) num_in=%ld num_out=%ld",
-            tiling->per_buf_bytes, tiling->per_buf_elems, rank_, (int)R, (int)tiling->use_nesterov,
+            tiling->per_buf_bytes, tiling->per_buf_elems, rank_, static_cast<int>(R), static_cast<int>(tiling->use_nesterov),
             Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis, tiling->split.a_i, tiling->split.a_o,
             tiling->split.a_i_tail, tiling->multicore.num_cores, tiling->multicore.total_tiles,
             tiling->multicore.tiles_main, tiling->multicore.cores_tail, num_in, num_out);

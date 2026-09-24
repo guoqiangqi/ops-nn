@@ -30,7 +30,7 @@ struct FusedMulApplyMomentumCompileInfo {
 
 class FusedMulApplyMomentumTiling {
 public:
-    FusedMulApplyMomentumTiling(gert::TilingContext* ctx);
+    explicit FusedMulApplyMomentumTiling(gert::TilingContext* ctx);
     ge::graphStatus RunTiling();
 
 private:
