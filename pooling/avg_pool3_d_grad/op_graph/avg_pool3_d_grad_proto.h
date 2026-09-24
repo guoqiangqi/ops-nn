@@ -37,7 +37,8 @@ namespace ge {
 * For Atlas A2 products: "ksize"
 length is 3. \n
 * For Atlas A3 products: "ksize" length is 3. \n
-* For Ascend 950PR&950DT products: "ksize" length is 1, 3 or 5, without the limit of [1, 255] and must be greater than 0. \n
+* For Ascend 950PR&950DT products: "ksize" length is 1, 3 or 5, without the limit of [1, 255] and must be greater than
+0. \n
 * @li strides: List of ints. The stride of the sliding window for each dimension of the input tensor.
 * Restriction: "strides" value is in the range [1, 63]. \n
 * For Atlas inference products: "strides" length is 5. \n
@@ -45,8 +46,8 @@ length is 3. \n
 * For Atlas A2 products: "strides"
 length is 3. \n
 * For Atlas A3 products: "strides" length is 3. \n
-* For Ascend 950PR&950DT products: "strides" length is 1, 3 or 5, without the limit of [1, 63] and must be greater than 0.
-\n
+* For Ascend 950PR&950DT products: "strides" length is 1, 3 or 5, without the limit of [1, 63] and must be greater than
+0. \n
 * @li pads: List of ints, implicit zero paddings on both sides of the input.
 * Restriction: "pads" is in the range [0, ksize/2]. \n
 * For Atlas inference products: "pads" length is 6. \n
