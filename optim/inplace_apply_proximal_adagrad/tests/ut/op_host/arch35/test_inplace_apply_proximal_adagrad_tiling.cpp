@@ -43,6 +43,8 @@ constexpr int64_t TILE_ELEM_NUM_TARGET = 2048;
 constexpr int64_t UB_BUFFER_COUNT_FP32 = 14;
 constexpr int64_t UB_BUFFER_COUNT_HALF = 12;
 constexpr int64_t SIZE_FP32 = 4;
+// CompareScalar/Select count 需覆盖 256B 对齐区域（256B / 4B = 64 fp32 元素）
+constexpr int64_t CMP_ALIGN_ELEM_FP32 = 256 / SIZE_FP32;
 constexpr int64_t DEFAULT_UB_BLOCK_SIZE = 512;
 constexpr int64_t DEFAULT_CORE_NUM = 28;
 constexpr uint64_t DEFAULT_UB_SIZE = 256 * 1024;
@@ -75,6 +77,14 @@ struct MultiCoreResult {
 static MultiCoreResult ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum, int64_t ubBlockSize)
 {
     MultiCoreResult r;
+    // 对齐真实 tiling 的空 tensor 早退守卫（InplaceApplyProximalAdagradTilingFunc 中
+    // totalElements == 0 时直接 SetBlockDim(1) 返回，不进入本函数）；
+    // 无守卫时 CeilDiv(0, blockFactor=0) 整数除零触发 SIGFPE。
+    if (totalElements == 0) {
+        r.blockFactor = 0;
+        r.usedCoreNum = 0;
+        return r;
+    }
     r.blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
     r.usedCoreNum = CeilDiv(totalElements, r.blockFactor);
     return r;
@@ -92,10 +102,11 @@ static int64_t ComputeUbSplit(uint64_t ubSize, int dataType, int64_t blockFactor
     int64_t ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem) ? TILE_ELEM_NUM_TARGET : ubCapacityElem;
 
     if (ubFactor > blockFactor) {
-        ubFactor = FloorAlign(blockFactor, ubBlockSize);
-        if (ubFactor <= 0) {
-            ubFactor = ubBlockSize;
-        }
+        ubFactor = blockFactor;
+    }
+    ubFactor = FloorAlign(ubFactor, CMP_ALIGN_ELEM_FP32);
+    if (ubFactor < CMP_ALIGN_ELEM_FP32) {
+        ubFactor = CMP_ALIGN_ELEM_FP32;
     }
     return ubFactor;
 }
@@ -139,6 +150,7 @@ TEST(InplaceApplyProximalAdagradTiling, ubsplit_fp32)
     EXPECT_GT(ubFactor, 0);
     EXPECT_LE(ubFactor, TILE_ELEM_NUM_TARGET);
     EXPECT_EQ(ubFactor % DEFAULT_UB_BLOCK_SIZE, 0);
+    EXPECT_EQ(ubFactor % CMP_ALIGN_ELEM_FP32, 0);
 }
 
 TEST(InplaceApplyProximalAdagradTiling, ubsplit_fp16)
@@ -147,6 +159,7 @@ TEST(InplaceApplyProximalAdagradTiling, ubsplit_fp16)
     int64_t ubFactor = ComputeUbSplit(DEFAULT_UB_SIZE, DT_FLOAT16, mc.blockFactor, DEFAULT_UB_BLOCK_SIZE);
     EXPECT_GT(ubFactor, 0);
     EXPECT_LE(ubFactor, TILE_ELEM_NUM_TARGET);
+    EXPECT_EQ(ubFactor % CMP_ALIGN_ELEM_FP32, 0);
 }
 
 TEST(InplaceApplyProximalAdagradTiling, ubsplit_bf16)
@@ -155,6 +168,7 @@ TEST(InplaceApplyProximalAdagradTiling, ubsplit_bf16)
     int64_t ubFactor = ComputeUbSplit(DEFAULT_UB_SIZE, DT_BF16, mc.blockFactor, DEFAULT_UB_BLOCK_SIZE);
     EXPECT_GT(ubFactor, 0);
     EXPECT_LE(ubFactor, TILE_ELEM_NUM_TARGET);
+    EXPECT_EQ(ubFactor % CMP_ALIGN_ELEM_FP32, 0);
 }
 
 TEST(InplaceApplyProximalAdagradTiling, ubsplit_small_block)
@@ -163,6 +177,7 @@ TEST(InplaceApplyProximalAdagradTiling, ubsplit_small_block)
     int64_t ubFactor = ComputeUbSplit(DEFAULT_UB_SIZE, DT_FLOAT, mc.blockFactor, DEFAULT_UB_BLOCK_SIZE);
     EXPECT_GT(ubFactor, 0);
     EXPECT_LE(ubFactor, mc.blockFactor);
+    EXPECT_EQ(ubFactor % CMP_ALIGN_ELEM_FP32, 0);
 }
 
 TEST(InplaceApplyProximalAdagradTiling, ensure_not_scalar_0d)
