@@ -496,8 +496,8 @@ private:
     }
 
     template <int64_t R>
-    void FillSlots(int64_t shapes[][R], int64_t strides[][R], const std::vector<std::vector<int64_t>>& norm,
-                   const std::vector<std::vector<int64_t>>& normStrides, int64_t num, int64_t maxSlots, int64_t delta)
+    void FillSlots(const std::vector<std::vector<int64_t>>& norm, const std::vector<std::vector<int64_t>>& normStrides,
+                   int64_t num, int64_t maxSlots, int64_t delta, int64_t shapes[][R], int64_t strides[][R])
     {
         int64_t rank = R - delta;
         for (int64_t i = 0; i < num; i++) {
@@ -573,10 +573,10 @@ private:
         tiling->numInputs = numIn;
         tiling->numOutputs = numOut;
 
-        FillSlots<R>(tiling->inputShapes, tiling->inputStrides, normalInputShapes_, inStrides, numIn, MAX_INPUT_SLOTS,
-                     delta);
-        FillSlots<R>(tiling->outputShapes, tiling->outputStrides, normalOutputShapes_, outStrides, numOut,
-                     MAX_OUTPUT_SLOTS, delta);
+        FillSlots<R>(normalInputShapes_, inStrides, numIn, MAX_INPUT_SLOTS, delta, tiling->inputShapes,
+                     tiling->inputStrides);
+        FillSlots<R>(normalOutputShapes_, outStrides, numOut, MAX_OUTPUT_SLOTS, delta, tiling->outputShapes,
+                     tiling->outputStrides);
 
         ctx_->SetBlockDim(tiling->multicore.numCores);
 

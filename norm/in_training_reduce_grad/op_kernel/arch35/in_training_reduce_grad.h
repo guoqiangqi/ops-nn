@@ -172,8 +172,8 @@ public:
         const int64_t* dstShape = td_->maxBroShape;
         int64_t k = td_->split.axis;
 
-        // Precompute NDDMA params for T-typed inputs (dy=0, x=1)
-        for (int inp = 0; inp < 2; inp++) {
+        // Precompute NDDMA params for T-typed inputs (dy, x)
+        for (int inp = IN_DY; inp <= IN_X; inp++) {
             int64_t inner = 1;
             int64_t nd = 0;
             for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
@@ -194,8 +194,8 @@ public:
             }
         }
 
-        // Precompute NDDMA params for float-typed inputs (variance=2..gamma=6)
-        for (int inp = 2; inp < MAX_INPUT_SLOTS; inp++) {
+        // Precompute NDDMA params for float-typed inputs (variance..gamma)
+        for (int inp = IN_VAR; inp < MAX_INPUT_SLOTS; inp++) {
             int64_t inner = 1;
             int64_t nd = 0;
             for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
@@ -231,7 +231,7 @@ public:
         for (int64_t d = td_->split.axis + 1; d < RANK; d++)
             innerCount *= td_->maxBroShape[d];
 
-        int64_t coord[8] = {};
+        int64_t coord[RANK] = {};
         float eps = 1e-6f;
         float negOne = -1.0f;
         float numRec = 1.0f / static_cast<float>(td_->numElements);
@@ -352,7 +352,7 @@ private:
         static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
                                                      AscendC::NdDmaConfig::unsetPad, false};
 
-        if (inputIdx <= 1) {
+        if (inputIdx <= IN_X) {
             // T-typed inputs (dy, x)
             auto params = nddmaParamsT_[inputIdx];
             int64_t kNd = RANK - 1 - k;
