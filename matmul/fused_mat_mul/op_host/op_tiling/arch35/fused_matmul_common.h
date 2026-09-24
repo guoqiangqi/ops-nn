@@ -50,7 +50,7 @@ enum class FusedMatmulTrans : std::uint8_t {
 };
 
 enum class FusedOpType : std::uint8_t {
-    NONE = F_OPTYPE_NONE,
+    INVALID = 0,
     ADD = F_OPTYPE_ADD,
     MUL = F_OPTYPE_MUL,
     GELU_ERF = F_OPTYPE_GELU_ERF,
@@ -67,8 +67,7 @@ enum class FusedInnerPrecise : std::uint8_t {
     HIGH_PERFORMANCE = F_INNER_PRECISE_HIGH_PERFORMANCE,
 };
 
-const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::NONE},
-                                                              {"add", FusedOpType::ADD},
+const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"add", FusedOpType::ADD},
                                                               {"mul", FusedOpType::MUL},
                                                               {"gelu_erf", FusedOpType::GELU_ERF},
                                                               {"gelu_tanh", FusedOpType::GELU_TANH},
@@ -78,7 +77,7 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
                                                               {"relu_quant", FusedOpType::RELU_QUANT},
                                                               {"scale_add", FusedOpType::SCALE_ADD}};
 
-const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh"};
+const std::set<std::string> FusedOpTypeSupportStreamK = {"relu", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh"};
 
 inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" || opType == "relu_quant"; }
 
