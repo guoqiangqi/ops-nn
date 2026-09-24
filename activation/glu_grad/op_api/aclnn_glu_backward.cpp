@@ -97,8 +97,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
     return ASCEND950_DTYPE_SUPPORT_LIST;
-  } else if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-             GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+  } else if (curArch == NpuArch::DAV_2201) {
     return ASCEND910B_DTYPE_SUPPORT_LIST;
   } else {
     return ASCEND910_DTYPE_SUPPORT_LIST;
