@@ -25,6 +25,7 @@ const int32_t CONFUSION_TRANSPOSE_ALIGHNED_NUM = 16;
 const int32_t CALC_SIZE = 256;
 const int32_t HALF_CALC_SIZE = CALC_SIZE / 2;
 const int32_t INT64_PER_BLOCK = 4;
+const int32_t GLOBAL_SHAPE_NUM = 2;
 const int32_t WORKSPACE_ALIGNED_SIZE = 512;
 const int32_t FLOAT_SIZE = 4;
 

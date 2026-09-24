@@ -145,7 +145,10 @@ private:
             DataCopyPad(floatLocal[SUMR_OFFSET], sumRWorkspace_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
         }
         if (isInputGlobalShape) {
-            DataCopy(int64Local, globalShapeGm_, INT64_NUM_BLOCK);
+            DataCopyPad(int64Local, globalShapeGm_, {1, (uint32_t)(GLOBAL_SHAPE_NUM * sizeof(int64_t)), 0, 0, 0},
+                        {false, 0, 0, 0});
+            int64Local.SetValue(2, 0);
+            int64Local.SetValue(3, 0);
         }
 
         event_t eventMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));

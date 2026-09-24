@@ -261,7 +261,10 @@ __aicore__ inline void ApplyCamePart2<T>::CopyInScalar()
     // copy global_shape
     if (isInputGlobalShape) {
         LocalTensor<int64_t> int64Local = scalarBuf_.Get<int64_t>();
-        DataCopy(int64Local, globalShapeGm_, INT64_PER_BLOCK);
+        DataCopyPad(int64Local, globalShapeGm_, {1, (uint32_t)(GLOBAL_SHAPE_NUM * sizeof(int64_t)), 0, 0, 0},
+                    {false, 0, 0, 0});
+        int64Local.SetValue(2, 0);
+        int64Local.SetValue(3, 0);
         PipeBarrier<PIPE_ALL>();
         LocalTensor<float> floatLocal = scalarBuf_.Get<float>();
         Cast(floatLocal, int64Local, RoundMode::CAST_ROUND, INT64_PER_BLOCK);
