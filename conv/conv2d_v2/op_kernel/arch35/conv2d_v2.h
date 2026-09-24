@@ -356,43 +356,31 @@ __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
     uint64_t taskIdx)
 {
     uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
-    uint64_t mTile = convTilingData->hoL1;
+    uint32_t mTile = convTilingData->hoL1;
     uint64_t mBlocks = (totalM + mTile - 1) / mTile;
-    uint64_t nTile = convTilingData->nBL1;
-    uint64_t nBlocks = (convTilingData->cout + nTile - 1) / nTile;
-    uint64_t batchTile = convTilingData->innerBatch;
-    uint64_t batchMBlocks = batchTile > 1 ? (convTilingData->batch + batchTile - 1) / batchTile :
+    uint32_t nTile = convTilingData->nBL1;
+    uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, nTile));
+    uint32_t batchTile = convTilingData->innerBatch;
+    uint64_t batchMBlocks = batchTile > 1 ? conv::CeilDiv(convTilingData->batch, batchTile) :
                                             static_cast<uint64_t>(convTilingData->batch) * mBlocks;
-    uint64_t windowSize = convTilingData->mWindows;
-    uint64_t fullWindowTasks = windowSize * nBlocks;
-    uint64_t windowIdx = taskIdx / fullWindowTasks;
-    uint64_t windowMStart = windowIdx * windowSize;
-    uint64_t curWindowM = windowSize < batchMBlocks - windowMStart ? windowSize : batchMBlocks - windowMStart;
-    uint64_t taskInWindow = taskIdx - windowIdx * fullWindowTasks;
-    uint64_t nOrder = taskInWindow / curWindowM;
-    uint64_t mOrder = taskInWindow % curWindowM;
-    uint64_t nBlock = (windowIdx & 1) == 0 ? nOrder : nBlocks - 1 - nOrder;
-    uint64_t batchMBlock = windowMStart + mOrder;
+    conv::ASWTBlockIndex index = conv::CalcASWTBlockIndex(taskIdx, batchMBlocks, nBlocks, convTilingData->mWindows);
 
     if constexpr (CONV_CFG::innerBatch != static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH)) {
         // InnerBatch tiles contain complete output planes. Batch offsets are GM offsets, not M coordinates.
-        batchIdxStart = batchMBlock * batchTile;
-        uint64_t remainBatch = static_cast<uint64_t>(convTilingData->batch) - batchIdxStart;
+        batchIdxStart = index.mBlock * batchTile;
+        uint32_t remainBatch = convTilingData->batch - static_cast<uint32_t>(batchIdxStart);
         singleCoreBatch = batchTile < remainBatch ? batchTile : remainBatch;
         mIdxStart = 0;
         singleCoreM = totalM;
     } else {
-        batchIdxStart = batchMBlock / mBlocks;
+        batchIdxStart = index.mBlock / mBlocks;
         singleCoreBatch = 1;
-        mIdxStart = (batchMBlock % mBlocks) * mTile;
+        mIdxStart = (index.mBlock % mBlocks) * mTile;
         singleCoreM = mTile < totalM - mIdxStart ? mTile : totalM - mIdxStart;
     }
-    nIdxStart = nBlock * nTile;
-    uint64_t remainN = static_cast<uint64_t>(convTilingData->cout) - nIdxStart;
+    nIdxStart = static_cast<uint64_t>(index.nBlock) * nTile;
+    uint32_t remainN = convTilingData->cout - static_cast<uint32_t>(nIdxStart);
     singleCoreN = nTile < remainN ? nTile : remainN;
-    isBatchDimTail = singleCoreBatch != batchTile;
-    isMDimTail = singleCoreM != mTile;
-    isNDimTail = singleCoreN != nTile;
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
@@ -429,11 +417,10 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
 {
     uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
     uint64_t mBlocks = convTilingData->innerBatch > 1 ? 1 : (totalM + convTilingData->hoL1 - 1) / convTilingData->hoL1;
-    uint64_t nBlocks = (convTilingData->cout + convTilingData->nBL1 - 1) / convTilingData->nBL1;
-    uint64_t batchBlocks = (static_cast<uint64_t>(convTilingData->batch) + convTilingData->innerBatch - 1) /
-                           convTilingData->innerBatch;
-    uint64_t totalTasks = batchBlocks * mBlocks * nBlocks;
-    uint64_t blockNum = GetBlockNum();
+    uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, convTilingData->nBL1));
+    uint32_t batchBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->batch, convTilingData->innerBatch));
+    uint64_t totalTasks = static_cast<uint64_t>(batchBlocks) * mBlocks * nBlocks;
+    uint32_t blockNum = GetBlockNum();
     if ASCEND_IS_AIV {
         blockNum /= GetSubBlockNum();
     }

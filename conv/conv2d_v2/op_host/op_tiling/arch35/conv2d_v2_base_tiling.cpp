@@ -568,16 +568,12 @@ void Conv2dBaseTiling::CalcASWTStrategy()
     uint64_t nBlocks = ConvCeilDiv(shapeInfo_.co, tilingData_.get_nBL1());
     uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
     uint64_t totalBlocks = batchBlocks * mBlocks * nBlocks;
-    if (totalBlocks == 0) {
-        return;
-    }
 
-    uint64_t mWindows = 2;
-    while (mWindows * mWindows < opInfo_->aicoreNum) {
-        mWindows += 2;
-    }
-    mWindows = std::min<uint64_t>(batchBlocks * mBlocks, mWindows);
-    tilingData_.set_mWindows(static_cast<uint32_t>(mWindows));
+    // Round sqrt(core count) up to an even window, then limit it to the available logical M blocks.
+    uint32_t mWindows = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(opInfo_->aicoreNum))));
+    mWindows = (mWindows + 1) / 2 * 2;
+    mWindows = static_cast<uint32_t>(std::min<uint64_t>(batchBlocks * mBlocks, mWindows));
+    tilingData_.set_mWindows(mWindows);
     flagInfo_.isASWT = true;
     OP_LOGI(context_->GetNodeName(),
             "[ASWT] enabled, mWindows=%u, totalBlocks=%lu, usedCores=%lu, aicoreNum=%u, innerBatch=%u",
