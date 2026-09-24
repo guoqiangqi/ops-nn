@@ -31,6 +31,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <limits>
 
 // ===================== 测试框架（轻量级，无外部依赖） =====================
 
@@ -119,6 +120,12 @@ static bool IsNegInf(float p) { return p == static_cast<float>(P_NEG_INF); }
 
 // p 值域合法性复制（lp_norm_update_tiling_arch35.cpp）：有限 p 必须 >= 0，-inf 哨兵值（INT_MIN）合法
 static bool IsPLegal(int64_t pRaw) { return !(pRaw < 0 && pRaw != static_cast<int64_t>(P_NEG_INF)); }
+
+// epsilon 值域合法性复制（lp_norm_update_tiling_arch35.cpp）：非 NaN、有限且 >= 0
+static bool IsEpsLegal(float epsilon)
+{
+    return !(std::isnan(epsilon) || std::isinf(epsilon) || epsilon < 0.0f);
+}
 
 /*!
  * \brief CalcTilingKey 逻辑复制（lp_norm_update_tiling_arch35.cpp）
@@ -275,6 +282,20 @@ void test_p_legal_neg1()
     ASSERT_EQ(IsPLegal(3), true);
     ASSERT_EQ(IsPLegal(static_cast<int64_t>(P_POS_INF)), true);
     ASSERT_EQ(IsPLegal(static_cast<int64_t>(P_NEG_INF)), true);
+    TEST_END();
+}
+
+void test_eps_legal()
+{
+    TEST_BEGIN("eps_legal_domain");
+    // epsilon 值域校验复制：非 NaN、有限且 >= 0 合法；NaN/+inf/-inf/负值非法
+    ASSERT_EQ(IsEpsLegal(0.0f), true);
+    ASSERT_EQ(IsEpsLegal(1e-12f), true);
+    ASSERT_EQ(IsEpsLegal(1.0f), true);
+    ASSERT_EQ(IsEpsLegal(-1.0f), false);
+    ASSERT_EQ(IsEpsLegal(std::numeric_limits<float>::quiet_NaN()), false);
+    ASSERT_EQ(IsEpsLegal(std::numeric_limits<float>::infinity()), false);
+    ASSERT_EQ(IsEpsLegal(-std::numeric_limits<float>::infinity()), false);
     TEST_END();
 }
 
@@ -538,6 +559,7 @@ int main()
     test_tiling_key_p3();
     test_tiling_key_p4();
     test_p_legal_neg1();
+    test_eps_legal();
     test_tiling_key_pos_inf();
     test_tiling_key_neg_inf();
 

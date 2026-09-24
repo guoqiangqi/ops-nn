@@ -163,9 +163,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *epsilon = (epsilonPtr == nullptr) ? 1.0e-12f : *epsilonPtr;
 
     // p=0/1/±inf 走恒等路径，p=2 走 Sqrt，其他有限正 p 走 Power（有限负 p 已在上方拦截）
-    // 校验 epsilon 非 NaN 且非负（NaN 与任何数值比较均为 false，须显式拦截）
+    // 校验 epsilon 非 NaN 且非负（NaN 与任何数值比较均为 false，须显式拦截）；+inf 会导致输出全 inf，须拦截
     OP_CHECK_IF(std::isnan(*epsilon),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", "NaN", "must not be NaN"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(std::isinf(*epsilon),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
+                                                      std::to_string(*epsilon).c_str(), "must be finite"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(*epsilon < 0.0f,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
