@@ -22,8 +22,10 @@ constexpr uint64_t TILING_KEY_EMPTY_ELEWISE = 1;
 constexpr uint64_t TILING_KEY_REDUCE_NORMAL = 2;
 constexpr uint64_t TILING_KEY_EMPTY_REDUCTION = 3;
 constexpr uint64_t TILING_KEY_REDUCE_GROUP = 4;
+// SetScheduleMode(1) is the batch schedule mode (BATCH_MODE_SCHEDULE): all cores start simultaneously,
+// which is required by the SyncAll barrier in the Group reduction path.
 constexpr uint32_t SCHEDULE_MODE_NORMAL = 0;
-constexpr uint32_t SCHEDULE_MODE_GROUP = 1;
+constexpr uint32_t SCHEDULE_MODE_BATCH = 1;
 constexpr uint64_t REDUCTION_CACHE_BYTES = 16U * 1024U;
 constexpr uint32_t REDUCTION_SLOT_ELEMENTS = 8U;
 constexpr uint32_t DATA_COPY_BLOCK_BYTES = 32U;

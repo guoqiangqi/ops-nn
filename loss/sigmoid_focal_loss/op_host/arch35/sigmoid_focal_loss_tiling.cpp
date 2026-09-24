@@ -320,7 +320,7 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     tilingKey = TILING_KEY_REDUCE_GROUP;
     blockDim = static_cast<uint32_t>(numBlocks);
     workspaceBytes = inputs.systemWorkspaceSize + rGroupCnt * sizeof(float);
-    scheduleMode = SCHEDULE_MODE_GROUP;
+    scheduleMode = SCHEDULE_MODE_BATCH;
 }
 
 namespace {
@@ -572,7 +572,7 @@ ge::graphStatus FillReduction(const SemanticInfo& semanticInfo, const SigmoidFoc
                          tilingData, branchKey, branchBlockDim, workspaceBytes, scheduleMode);
     if ((branchKey != TILING_KEY_REDUCE_NORMAL && branchKey != TILING_KEY_REDUCE_GROUP) || branchBlockDim == 0 ||
         tilingData.rUbFactor <= 0 || workspaceBytes < info.systemWorkspaceSize ||
-        (branchKey == TILING_KEY_REDUCE_GROUP && scheduleMode != SCHEDULE_MODE_GROUP) ||
+        (branchKey == TILING_KEY_REDUCE_GROUP && scheduleMode != SCHEDULE_MODE_BATCH) ||
         (branchKey == TILING_KEY_REDUCE_NORMAL && scheduleMode != SCHEDULE_MODE_NORMAL)) {
         OP_LOGE("SigmoidFocalLoss",
                 "invalid Reduction result: key=%lu blockDim=%u rFactor=%ld workspace=%lu schedule=%u", branchKey,
@@ -764,7 +764,7 @@ static ge::graphStatus TilingFuncSigmoidFocalLoss(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "failed to set key=%lu or blockDim=%u", key, blockDim);
         return ge::GRAPH_FAILED;
     }
-    if (isGroup && context->SetScheduleMode(SCHEDULE_MODE_GROUP) != ge::GRAPH_SUCCESS) {
+    if (isGroup && context->SetScheduleMode(SCHEDULE_MODE_BATCH) != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "failed to set Group schedule mode for key=%lu", key);
         return ge::GRAPH_FAILED;
     }
