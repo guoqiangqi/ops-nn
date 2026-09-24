@@ -59,7 +59,7 @@
 
 - dy和x的shape和数据类型必须完全一致。
 - variance、mean、res_gamma、res_beta、gamma的shape必须一致，且为通道维度张量：NCHW格式下shape为[N, C, 1, 1]，NHWC格式下shape为[N, 1, 1, C]。仅支持通道张量（空间维为1）沿空间维广播到dy，不支持其他broadcast组合。
-- 输入rank必须为4（仅支持4D NCHW/NHWC）。
+- 输入rank必须为4，仅支持 4 维 NCHW/NHWC 输入。
 - 本算子为Instance Norm训练反向链路的第二段（ReduceGrad），前置算子必须为INTrainingUpdateGrad：其输出res_gamma/res_beta作为本算子的输入。
 - 不满足上述约束（如dy与x的shape不一致、通道张量shape不一致或空间维不为1、rank不为4、dtype不在支持列表、format非NCHW/NHWC）时，算子报错返回（shape_mismatch，见spec error_codes）。
 - 支持动态shape（-1未知维，含动态rank图-2场景）：Tiling阶段运行时读取实际shape进行校验与切分，InferShape输出shape随输入自适应；rank固定为4，非4D输入报错返回。
