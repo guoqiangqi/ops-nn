@@ -554,7 +554,7 @@ void Conv2dBaseTiling::CalcASWTStrategy()
                            (descInfo_.outFormat == ge::FORMAT_NCHW || descInfo_.outFormat == ge::FORMAT_NHWC) &&
                            (descInfo_.weightFormat == ge::FORMAT_FRACTAL_Z ||
                             descInfo_.weightFormat == ge::FORMAT_FRACTAL_Z_C04);
-    bool supported = opInfo_->npuArch == NpuArch::DAV_3510 && flagInfo_.mSplitModeFlag &&
+    bool supported = opInfo_->npuArch == NpuArch::DAV_5102 && flagInfo_.mSplitModeFlag &&
                      flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && attrInfo_.groups == 1 &&
                      !flagInfo_.disContinuousFlag && GetSmallKernelVal() == CONV_NOT_SMALL_KERNEL &&
                      (a16w16 || a8w8 || a16w8) && supportedFormat && opInfo_->aicoreNum != 0 &&
