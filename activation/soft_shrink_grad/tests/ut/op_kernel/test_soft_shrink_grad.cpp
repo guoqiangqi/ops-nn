@@ -24,7 +24,7 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void soft_shrink_grad(GM_ADDR input_grad, GM_ADDR input_x, GM_ADDR output_y,
-                                                      GM_ADDR workspace, GM_ADDR tiling);
+                                                       GM_ADDR workspace, GM_ADDR tiling);
 
 class SoftShrinkGradKernelTest : public testing::Test {
 protected:
@@ -54,7 +54,6 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_basic)
 
     SoftShrinkGradTilingData* td = reinterpret_cast<SoftShrinkGradTilingData*>(tiling);
     td->dim0 = numElements;
-    td->coreNum = 1;
     td->blockFormer = numElements;
     td->blockNum = 1;
     td->ubFormer = numElements;
@@ -92,7 +91,6 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_large_tiled)
 
     SoftShrinkGradTilingData* td = reinterpret_cast<SoftShrinkGradTilingData*>(tiling);
     td->dim0 = numElements;
-    td->coreNum = 1;
     td->blockFormer = numElements;
     td->blockNum = 1;
     td->ubFormer = 512;
@@ -130,7 +128,6 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_zero_lambd)
 
     SoftShrinkGradTilingData* td = reinterpret_cast<SoftShrinkGradTilingData*>(tiling);
     td->dim0 = numElements;
-    td->coreNum = 1;
     td->blockFormer = numElements;
     td->blockNum = 1;
     td->ubFormer = numElements;
@@ -171,7 +168,6 @@ TEST_F(SoftShrinkGradKernelTest, test_fp32_non_aligned)
 
     SoftShrinkGradTilingData* td = reinterpret_cast<SoftShrinkGradTilingData*>(tiling);
     td->dim0 = numElements;
-    td->coreNum = 1;
     td->blockFormer = numElements;
     td->blockNum = 1;
     td->ubFormer = ubFormer;

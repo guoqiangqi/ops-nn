@@ -32,6 +32,11 @@ class SoftShrinkGrad {
     static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
     static constexpr bool NEED_PROMOTE = std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>;
 
+    // calcBuf 布局中的缓冲份数(与 Tiling 侧 bufferDivisor 公式同源)
+    static constexpr int64_t PROMOTE_CALC_BUF_COUNT = 4; // gradFP32 + xFP32 + absX + outFP32
+    static constexpr int64_t FP32_CALC_BUF_COUNT = 1;    // absX
+    static constexpr int64_t MASK_BUF_COUNT = 2;         // cmpMask + nanMask
+
 public:
     __aicore__ inline SoftShrinkGrad(){};
 
@@ -95,11 +100,13 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Init(GM_ADDR inputGrad, G
     if constexpr (NEED_PROMOTE) {
         // FP16/BF16 path: gradFP32 + xFP32 + absX(FP32) + outFP32 = 4 FP32 buffers
         // + cmpMask + nanMask (2 uint8 mask buffers)
-        int64_t calcSize = 4 * ubLength_ * static_cast<int64_t>(sizeof(float)) + 2 * maskBytes_;
+        int64_t calcSize = PROMOTE_CALC_BUF_COUNT * ubLength_ * static_cast<int64_t>(sizeof(float)) +
+                           MASK_BUF_COUNT * maskBytes_;
         pipe.InitBuffer(calcBuf, calcSize);
     } else {
         // FP32 path: absX(FP32) = 1 FP32 buffer + cmpMask + nanMask
-        int64_t calcSize = 1 * ubLength_ * static_cast<int64_t>(sizeof(float)) + 2 * maskBytes_;
+        int64_t calcSize = FP32_CALC_BUF_COUNT * ubLength_ * static_cast<int64_t>(sizeof(float)) +
+                           MASK_BUF_COUNT * maskBytes_;
         pipe.InitBuffer(calcBuf, calcSize);
     }
 }

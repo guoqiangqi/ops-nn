@@ -209,7 +209,10 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataTy
                                         uint32_t* bufferMode)
 {
     int64_t inputElemBytes = GetInputElemBytes(dataType);
-    OP_CHECK_IF(inputElemBytes == 0, OP_LOGE(context, "unsupported dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputElemBytes == 0,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "input_grad",
+                                          std::to_string(static_cast<int>(dataType)), "float16, float32, bfloat16"),
+                return ge::GRAPH_FAILED);
 
     *bufferMode = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
     int64_t bufferDivisorBits = CalcBufferDivisorBits(dataType, *bufferMode != 0);
@@ -234,7 +237,6 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataTy
     int64_t blockNum = CeilDiv(totalIdx, blockFormer);
 
     tiling->dim0 = totalIdx;
-    tiling->coreNum = static_cast<int32_t>(blockNum);
     tiling->blockFormer = blockFormer;
     tiling->blockNum = blockNum;
     tiling->ubFormer = ubFormer;

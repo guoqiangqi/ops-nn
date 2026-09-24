@@ -15,7 +15,6 @@
 
 struct SoftShrinkGradTilingData {
     int64_t dim0;        // Total element count (product of all dims)
-    int32_t coreNum;     // Actual core count used
     int64_t blockFormer; // Elements per core (aligned to 512)
     int64_t blockNum;    // Virtual block count
     int64_t ubFormer;    // Elements per UB iteration (256B aligned)

@@ -20,6 +20,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_softshrink_backward.h"
@@ -28,6 +29,8 @@ using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+constexpr const char* OP_NAME = "aclnnSoftshrinkBackward";
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<DataType> ASCEND910_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
@@ -106,8 +109,8 @@ static inline aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTens
     // 4. 检查输入的lambd不是NaN且大于等于0
     float lambdValue = lambd->ToFloat();
     if (std::isnan(lambdValue) || lambdValue < 0.0f) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lambd must not be NaN and should be greater or equal to 0, but found [%f].",
-                lambdValue);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "lambd", std::to_string(lambdValue).c_str(),
+                                              "lambd must not be NaN and must be greater or equal to 0");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
