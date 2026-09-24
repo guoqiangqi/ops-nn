@@ -277,6 +277,8 @@ __simd_vf__ inline void MbartUpdateVF(__ubuf__ T* uAddr, __ubuf__ T* vAddr /* un
 template <typename T, int64_t RANK>
 class ApplyAdamV2Kernel {
     static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(T);
+    // NDDMA dimension count (max 5); dims beyond ND are covered by the outer loop in CopyInBrc
+    static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
 
     AscendC::TPipe pipe_;
     const ApplyAdamV2TilingData<RANK>* td_;
@@ -285,6 +287,9 @@ class ApplyAdamV2Kernel {
     __gm__ T* gmInPtr_[kMaxInputSlots];
     // TBuf for UB management (Broadcast paradigm: TBuf only, no TQue)
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
+    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
+    int64_t nddmaOuterIters_[kMaxInputSlots];
+    int64_t nddma_dims_;
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
@@ -302,6 +307,35 @@ public:
         // per_buf_bytes = (UB / P) & ~31, computed by host tiling
         for (int i = 0; i < kPhysNodes; i++)
             pipe_.InitBuffer(buf_[i], td_->perBufBytes);
+
+        // NDDMA parameter precomputation (Design Contract §8: NDDMA multi-dim CopyIn)
+        const int64_t* dstShape = td_->maxBroShape;
+        int64_t k = td_->split.axis;
+        nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
+        int64_t ndmaStart = RANK - nddma_dims_;
+        for (int inp = 0; inp < kMaxInputSlots; inp++) {
+            int64_t inner = 1;
+            int64_t nd = 0;
+            for (int64_t d = RANK - 1; d >= ndmaStart && nd < ND; d--) {
+                nddmaParams_[inp].loopInfo.loopSize[nd] = (d == k) ? 0 : dstShape[d];
+                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->inputStrides[inp][d];
+                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
+                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
+                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
+                inner *= (d == k) ? td_->split.aI : dstShape[d];
+                nd++;
+            }
+            for (; nd < ND; nd++) {
+                nddmaParams_[inp].loopInfo.loopSize[nd] = 1;
+                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = 0;
+                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
+                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
+                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
+            }
+            nddmaOuterIters_[inp] = 1;
+            for (int64_t d = k; d < ndmaStart; d++)
+                nddmaOuterIters_[inp] *= (d == k) ? td_->split.aI : dstShape[d];
+        }
     }
 
     template <int KEY>
@@ -606,17 +640,38 @@ private:
     {
         int64_t k = td_->split.axis;
         int64_t off = CalcOffset(coord, td_->inputStrides[inputIdx], RANK);
+        const int64_t* dstShape = td_->maxBroShape;
+        int64_t ndmaStart = RANK - nddma_dims_;
 
-        // Compute total contiguous element count for this tile
-        int64_t inner_count = 1;
-        for (int64_t d = k + 1; d < RANK; d++)
-            inner_count *= td_->maxBroShape[d];
-        int64_t count = a_i_seg * inner_count;
+        auto params = nddmaParams_[inputIdx];
+        int64_t k_nd = RANK - 1 - k;
+        int64_t inner = 1;
+        for (int64_t nd = 0; nd < ND; nd++) {
+            if (nd == k_nd)
+                params.loopInfo.loopSize[nd] = a_i_seg;
+            params.loopInfo.loopDstStride[nd] = inner;
+            inner *= params.loopInfo.loopSize[nd];
+        }
 
-        // Simple 1D DataCopyPad (same pattern as working probe)
-        AscendC::LocalTensor<T> bufLocal = buf_[slot].template Get<T>();
-        AscendC::DataCopyPad(bufLocal, gmIn_[inputIdx][off], {1, static_cast<uint16_t>(count * sizeof(T)), 0, 0},
-                             {false, 0, 0, 0});
+        static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
+                                                     AscendC::NdDmaConfig::unsetPad, false};
+
+        if constexpr (RANK <= 5) {
+            AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmIn_[inputIdx][off], params);
+        } else {
+            AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
+            int64_t elemBase = off;
+            for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
+                int64_t elemAdj = 0;
+                int64_t tmp = oi;
+                for (int64_t d = ndmaStart - 1; d >= k; d--) {
+                    int64_t sz = (d == k) ? a_i_seg : dstShape[d];
+                    elemAdj += (tmp % sz) * td_->inputStrides[inputIdx][d];
+                    tmp /= sz;
+                }
+                AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmIn_[inputIdx][elemBase + elemAdj], params);
+            }
+        }
     }
 
     __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
