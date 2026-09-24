@@ -59,8 +59,11 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
         const int64_t fullLoadCount = inputData->dKernel * hwAlignedMax;
         const int64_t fullKernelBytes = fullLoadCount * baseData.inputBytes;
 
+        // 前向可用预算: 前向/反向队列独立分配(求和记账), 需同时扣除 argmax、maxVal 与反向双缓冲
         const int64_t forwardInputAvailableBytes = std::max<int64_t>(
-            0, (baseData.availableUb - splitData.argmaxBufferSize - BIG_MERGE_BUF_ALIGN) / DOUBLE_BUFFER);
+            0, (baseData.availableUb - splitData.argmaxBufferSize - splitData.gradBufferSize * DOUBLE_BUFFER -
+                splitData.outputBufferSize * DOUBLE_BUFFER - BIG_MERGE_BUF_ALIGN) /
+                   DOUBLE_BUFFER);
         const int64_t maxLoadCount = std::max<int64_t>(1, forwardInputAvailableBytes / baseData.inputBytes);
 
         if (fullKernelBytes <= forwardInputAvailableBytes) {
@@ -68,11 +71,9 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
         } else {
             splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
         }
-
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
         int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
-        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN + sharedSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + forwardSize + backwardSize + BIG_MERGE_BUF_ALIGN;
     } else {
         splitData.inputBufferSize = splitData.highAxisInner *
                                     (splitData.dOutputInner +
@@ -83,8 +84,7 @@ void MaxPool3DGradNCDHWTilingHelper::DoBufferCalculate()
 
         int64_t forwardSize = splitData.inputBufferSize * DOUBLE_BUFFER;
         int64_t backwardSize = splitData.gradBufferSize * DOUBLE_BUFFER + splitData.outputBufferSize * DOUBLE_BUFFER;
-        int64_t sharedSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-        splitData.totalBufferSize = splitData.argmaxBufferSize + BIG_MERGE_BUF_ALIGN + sharedSize;
+        splitData.totalBufferSize = splitData.argmaxBufferSize + forwardSize + backwardSize;
         if (baseData.isPad == 1) {
             splitData.totalBufferSize += splitData.inputBufferSize;
         }

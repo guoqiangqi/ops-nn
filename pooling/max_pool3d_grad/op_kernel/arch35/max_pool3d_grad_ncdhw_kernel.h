@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef MAX_POOL3D_GRAD_SMALL_KERNEL_H
-#define MAX_POOL3D_GRAD_SMALL_KERNEL_H
+#ifndef MAX_POOL3D_GRAD_NCDHW_KERNEL_H
+#define MAX_POOL3D_GRAD_NCDHW_KERNEL_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -40,8 +40,6 @@ public:
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void CopyOut();
     __aicore__ inline void Process();
-    __aicore__ inline void InitForwardStageBuffers();
-    __aicore__ inline void InitBackwardStageBuffers();
     __aicore__ inline void CopyInForward();
     __aicore__ inline void CopyInBackward();
     __aicore__ inline void ForwardCompute();
@@ -122,8 +120,6 @@ public:
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
-    TBufPool<TPosition::VECCALC> forwardBufPool_;
-    TBufPool<TPosition::VECCALC> backwardBufPool_;
     TBuf<TPosition::VECCALC> maxValBuf_;
 
     GlobalTensor<TYPE_ORIG_X> gradGm_;
@@ -201,42 +197,25 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     gradGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)grads);
     yGm_.SetGlobalBuffer((__gm__ TYPE_ORIG_X*)y);
 
+    pipe_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.inputBufferSize));
+    pipe_.InitBuffer(gradQue_, BUFFER_NUM, static_cast<uint32_t>(gradBufferSize_));
+    pipe_.InitBuffer(outputQue_, BUFFER_NUM, static_cast<uint32_t>(outputBufferSize_));
     pipe_.InitBuffer(argmaxBuff_, tilingData_.argmaxBufferSize);
-    pipe_.InitBuffer(maxValBuf_, static_cast<uint32_t>(BK_MERGE_BUF_ALIGN));
     pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
+
     if (IS_PAD && !tilingData_.isBigKernel) {
         pipe_.InitBuffer(inputCalcBuff_, tilingData_.inputBufferSize);
     }
 
-    // TBufPool alias: forward/backward 分时复用同一块 UB
-    int64_t forwardSize = tilingData_.inputBufferSize * BUFFER_NUM;
-    int64_t backwardSize = gradBufferSize_ * BUFFER_NUM + outputBufferSize_ * BUFFER_NUM;
-    const int64_t totalStageBufferSize = (forwardSize > backwardSize) ? forwardSize : backwardSize;
-
-    pipe_.InitBufPool(forwardBufPool_, static_cast<uint32_t>(totalStageBufferSize));
-    pipe_.InitBufPool(backwardBufPool_, static_cast<uint32_t>(totalStageBufferSize), forwardBufPool_);
-
     // 大 kernel 专属变量: maxCount_ 向下对齐到向量寄存器元素数,
     // 保证 ComputeSingleArgmax 的尾部填充区间 [dataCount, num) 不越过 buffer 边界
     if (tilingData_.isBigKernel) {
+        pipe_.InitBuffer(maxValBuf_, static_cast<uint32_t>(BK_MERGE_BUF_ALIGN));
         constexpr int64_t repeatElm = platform::GetVRegSize() / sizeof(float);
         int64_t maxLoadCount = tilingData_.inputBufferSize / sizeof(TYPE_ORIG_X);
         int64_t alignedCount = maxLoadCount / repeatElm * repeatElm;
         maxCount_ = (alignedCount >= repeatElm) ? alignedCount : repeatElm;
     }
-}
-
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::InitForwardStageBuffers()
-{
-    forwardBufPool_.InitBuffer(inputQue_, BUFFER_NUM, static_cast<uint32_t>(tilingData_.inputBufferSize));
-}
-
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::InitBackwardStageBuffers()
-{
-    backwardBufPool_.InitBuffer(outputQue_, BUFFER_NUM, static_cast<uint32_t>(outputBufferSize_));
-    backwardBufPool_.InitBuffer(gradQue_, BUFFER_NUM, static_cast<uint32_t>(gradBufferSize_));
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -475,9 +454,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     LocalTensor<TYPE_ORIG_X> gradLocal = gradQue_.AllocTensor<TYPE_ORIG_X>();
     int64_t planeHW = hArgmax_ * wArgmax_;
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
-    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
 
     DataCopyPadExtParams<TYPE_ORIG_X> paramsT1 = {false, 0, 0, 0};
     LoopModeParams loopModeParamsT1;
@@ -540,35 +516,23 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     for (int64_t loopNum = 0; loopNum < curCoreProcessNum_; loopNum++) {
         ScalarCompute(loopNum);
         if (hArgmaxActual_ <= 0 || wArgmaxActual_ <= 0 || dArgmaxActual_ <= 0) {
-            InitBackwardStageBuffers();
-            event_t eventIDMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-            SetFlag<HardEvent::MTE3_V>(eventIDMte3ToV);
-            WaitFlag<HardEvent::MTE3_V>(eventIDMte3ToV);
-
             ProcessNoArgmaxBlock();
-            backwardBufPool_.Reset();
             continue;
         }
 
         if (tilingData_.isBigKernel) {
-            InitForwardStageBuffers();
             ForwardBigKernel();
-            forwardBufPool_.Reset();
         } else {
             // === 小 kernel 正向：Gather 路径 ===
-            InitForwardStageBuffers();
             CopyInForward();
             ForwardCompute();
-            forwardBufPool_.Reset();
         }
 
         // === Backward: grad → Scatter → output ===
-        InitBackwardStageBuffers();
         CopyInBackward();
         BackwardScatter();
         CopyOut();
-        backwardBufPool_.Reset();
     }
 }
 } // namespace MaxPool3DSmallKernelNameSpace
-#endif // MAX_POOL3D_GRAD_SMALL_KERNEL_H
+#endif // MAX_POOL3D_GRAD_NCDHW_KERNEL_H

@@ -155,10 +155,6 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     int64_t curkD, int64_t curkH, int64_t curkW, int64_t curInOffset, int64_t hwAligned)
 {
     LocalTensor<TYPE_ORIG_X> xLocal = inputQue_.AllocTensor<TYPE_ORIG_X>();
-    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
-
     const TYPE_ORIG_X negInf = static_cast<TYPE_ORIG_X>(AscendC::NumericLimits<float>::NegativeInfinity());
     DataCopyPadExtParams<TYPE_ORIG_X> padExtParams = {true, 0, 0, negInf};
     DataCopyExtParams extParams;
