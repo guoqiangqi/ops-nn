@@ -30,9 +30,6 @@ struct MVNV2TilingData {
 
     int64_t aLoopCntTotal = 0;
     int64_t aSplitChunkCnt = 0;
-    int64_t aBigCoreLoopCnt = 0;
-    int64_t aSmallCoreLoopCnt = 0;
-    int32_t aBigCoreCnt = 0;
     int32_t usedCoreNum = 0;
 
     int32_t aSplitAxisIdx = 0;
@@ -49,7 +46,6 @@ struct MVNV2TilingData {
     int64_t rLoopCntTotal = 0;
 
     int64_t preReduceUbSize = 0;
-    int64_t postReduceUbSize = 0;
     int64_t tmpBufUbSize = 0;
     int64_t cacheBufUbSize = 0;
 

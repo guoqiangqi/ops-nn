@@ -213,7 +213,6 @@ void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, int32_t
 
     int64_t aSmall = aLoopCntTotal / coreNum;
     int64_t aBigCnt = aLoopCntTotal % coreNum;
-    int64_t aBigLoop = aSmall + (aBigCnt > 0 ? 1 : 0);
     int32_t usedCoreNum = (aSmall > 0) ? coreNum : static_cast<int32_t>(aBigCnt);
 
     int64_t outerRProd = 1;
@@ -223,9 +222,6 @@ void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, int32_t
 
     out.aLoopCntTotal = aLoopCntTotal;
     out.aSplitChunkCnt = aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigLoop;
-    out.aSmallCoreLoopCnt = aSmall;
-    out.aBigCoreCnt = static_cast<int32_t>(aBigCnt);
     out.usedCoreNum = usedCoreNum;
     out.rLoopCntTotal = rLoopCntTotal;
 }
@@ -249,7 +245,7 @@ float ComputeInvRTotal(const FuseResult& pat)
     return 1.0f / static_cast<float>(rTotal);
 }
 
-int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
+int32_t ComputeBranchPlainTiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
     FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
@@ -264,7 +260,6 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
     const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
     const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
 
     int64_t stride[MAX_PATTERN_RANK];
     for (int i = 0; i < MAX_PATTERN_RANK; ++i)
@@ -285,9 +280,6 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     }
     out.aLoopCntTotal = mc.aLoopCntTotal;
     out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = mc.aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = mc.aSmallCoreLoopCnt;
-    out.aBigCoreCnt = mc.aBigCoreCnt;
     out.usedCoreNum = mc.usedCoreNum;
     out.aSplitAxisIdx = sp.aSplitAxisIdx;
     out.rSplitAxisIdx = sp.rSplitAxisIdx;
@@ -301,7 +293,6 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     out.innerRProdAlign = sp.innerRProdAlign;
     out.rLoopCntTotal = mc.rLoopCntTotal;
     out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
     out.tmpBufUbSize = tmpBufUbSize;
     out.cacheBufUbSize = CACHE_BUF_UB;
     out.rGroupCnt = 0;
@@ -311,69 +302,7 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     return 0;
 }
 
-int32_t ComputeBranch1Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
-
-    UbSplitResult sp;
-    ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
-
-    MulticoreResult mc;
-    ComputeMulticore(pat, sp, in.coreNum, mc);
-
-    const int64_t eb = ElemBytes(in.dtype);
-    const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
-    const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
-    const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
-
-    int64_t stride[MAX_PATTERN_RANK];
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i)
-        stride[i] = 0;
-    if (pat.axisNum > 0) {
-        stride[pat.axisNum - 1] = 1;
-        for (int i = pat.axisNum - 2; i >= 0; --i) {
-            stride[i] = stride[i + 1] * pat.axisShape[i + 1];
-        }
-    }
-
-    const float invRTotal = ComputeInvRTotal(pat);
-
-    out.axisNum = pat.axisNum;
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
-        out.axisShape[i] = pat.axisShape[i];
-        out.axisStride[i] = stride[i];
-    }
-    out.aLoopCntTotal = mc.aLoopCntTotal;
-    out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = mc.aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = mc.aSmallCoreLoopCnt;
-    out.aBigCoreCnt = mc.aBigCoreCnt;
-    out.usedCoreNum = mc.usedCoreNum;
-    out.aSplitAxisIdx = sp.aSplitAxisIdx;
-    out.rSplitAxisIdx = sp.rSplitAxisIdx;
-    out.aUbFactor = sp.aUbFactor;
-    out.aUbFactorAlign = sp.aUbFactorAlign;
-    out.rUbFactor = sp.rUbFactor;
-    out.rUbFactorAlign = sp.rUbFactorAlign;
-    out.innerAProd = sp.innerAProd;
-    out.innerAProdAlign = sp.innerAProdAlign;
-    out.innerRProd = sp.innerRProd;
-    out.innerRProdAlign = sp.innerRProdAlign;
-    out.rLoopCntTotal = mc.rLoopCntTotal;
-    out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = tmpBufUbSize;
-    out.cacheBufUbSize = CACHE_BUF_UB;
-    out.rGroupCnt = 0;
-    out.invRTotal = invRTotal;
-    out.eps = static_cast<float>(in.eps);
-
-    return 0;
-}
-
-int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
+int32_t ComputeBranchGroupTiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
     FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
@@ -404,15 +333,11 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     if (numBlocks < mc.aLoopCntTotal)
         numBlocks = mc.aLoopCntTotal;
     const int64_t rGroupCnt = numBlocks / mc.aLoopCntTotal;
-    const int64_t aBigCoreLoopCntGrp = 1;
-    const int64_t aSmallCoreLoopCntGrp = 1;
-    const int32_t aBigCoreCntGrp = 0;
 
     const int64_t eb = ElemBytes(in.dtype);
     const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
     const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
     const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
 
     int64_t stride[MAX_PATTERN_RANK];
     for (int i = 0; i < MAX_PATTERN_RANK; ++i)
@@ -433,9 +358,6 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     }
     out.aLoopCntTotal = mc.aLoopCntTotal;
     out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigCoreLoopCntGrp;
-    out.aSmallCoreLoopCnt = aSmallCoreLoopCntGrp;
-    out.aBigCoreCnt = aBigCoreCntGrp;
     out.usedCoreNum = static_cast<int32_t>(numBlocks);
     out.aSplitAxisIdx = sp.aSplitAxisIdx;
     out.rSplitAxisIdx = sp.rSplitAxisIdx;
@@ -449,93 +371,6 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     out.innerRProdAlign = sp.innerRProdAlign;
     out.rLoopCntTotal = mc.rLoopCntTotal;
     out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
-    out.tmpBufUbSize = tmpBufUbSize;
-    out.cacheBufUbSize = CACHE_BUF_UB;
-    out.rGroupCnt = rGroupCnt;
-    out.invRTotal = invRTotal;
-    out.eps = static_cast<float>(in.eps);
-
-    return 0;
-}
-
-int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    FuseResult pat;
-    FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
-
-    UbSplitResult sp;
-    ComputeUbSplit(pat, in.dtype, in.coreNum, in.ubSize, in.blockSize, in.cacheLineSize, sp);
-
-    MulticoreResult mc;
-    ComputeMulticore(pat, sp, in.coreNum, mc);
-
-    const int64_t totalOuter = mc.aLoopCntTotal * mc.rLoopCntTotal;
-    int64_t perCoreNum = CeilDiv(totalOuter, static_cast<int64_t>(in.coreNum));
-    if (perCoreNum < 1)
-        perCoreNum = 1;
-    int64_t numBlocks = CeilDiv(totalOuter, perCoreNum);
-    int64_t ceilAligned = CeilAlign(numBlocks, mc.aLoopCntTotal);
-    int64_t floorAligned = FloorAlign(numBlocks, mc.aLoopCntTotal);
-    if (ceilAligned <= in.coreNum) {
-        numBlocks = ceilAligned;
-    } else {
-        numBlocks = floorAligned;
-    }
-    if (numBlocks < mc.aLoopCntTotal)
-        numBlocks = mc.aLoopCntTotal;
-    if (numBlocks > in.coreNum) {
-        numBlocks = (numBlocks / mc.aLoopCntTotal) * mc.aLoopCntTotal;
-    }
-    if (numBlocks < mc.aLoopCntTotal)
-        numBlocks = mc.aLoopCntTotal;
-    const int64_t rGroupCnt = numBlocks / mc.aLoopCntTotal;
-    const int64_t aBigCoreLoopCntGrp = 1;
-    const int64_t aSmallCoreLoopCntGrp = 1;
-    const int32_t aBigCoreCntGrp = 0;
-
-    const int64_t eb = ElemBytes(in.dtype);
-    const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
-    const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
-    const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
-
-    int64_t stride[MAX_PATTERN_RANK];
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i)
-        stride[i] = 0;
-    if (pat.axisNum > 0) {
-        stride[pat.axisNum - 1] = 1;
-        for (int i = pat.axisNum - 2; i >= 0; --i) {
-            stride[i] = stride[i + 1] * pat.axisShape[i + 1];
-        }
-    }
-
-    const float invRTotal = ComputeInvRTotal(pat);
-
-    out.axisNum = pat.axisNum;
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
-        out.axisShape[i] = pat.axisShape[i];
-        out.axisStride[i] = stride[i];
-    }
-    out.aLoopCntTotal = mc.aLoopCntTotal;
-    out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigCoreLoopCntGrp;
-    out.aSmallCoreLoopCnt = aSmallCoreLoopCntGrp;
-    out.aBigCoreCnt = aBigCoreCntGrp;
-    out.usedCoreNum = static_cast<int32_t>(numBlocks);
-    out.aSplitAxisIdx = sp.aSplitAxisIdx;
-    out.rSplitAxisIdx = sp.rSplitAxisIdx;
-    out.aUbFactor = sp.aUbFactor;
-    out.aUbFactorAlign = sp.aUbFactorAlign;
-    out.rUbFactor = sp.rUbFactor;
-    out.rUbFactorAlign = sp.rUbFactorAlign;
-    out.innerAProd = sp.innerAProd;
-    out.innerAProdAlign = sp.innerAProdAlign;
-    out.innerRProd = sp.innerRProd;
-    out.innerRProdAlign = sp.innerRProdAlign;
-    out.rLoopCntTotal = mc.rLoopCntTotal;
-    out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
     out.tmpBufUbSize = tmpBufUbSize;
     out.cacheBufUbSize = CACHE_BUF_UB;
     out.rGroupCnt = rGroupCnt;
@@ -710,14 +545,10 @@ ge::graphStatus MVNV2Tiling::Run()
     }
 
     int32_t tilingRet;
-    if (useGroup && fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch3Tiling(in, *td);
-    } else if (useGroup && !fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch4Tiling(in, *td);
-    } else if (fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch0Tiling(in, *td);
+    if (useGroup) {
+        tilingRet = mvn_v2_host::ComputeBranchGroupTiling(in, *td);
     } else {
-        tilingRet = mvn_v2_host::ComputeBranch1Tiling(in, *td);
+        tilingRet = mvn_v2_host::ComputeBranchPlainTiling(in, *td);
     }
     if (tilingRet != 0) {
         OP_LOGE(context->GetNodeName(), "ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)", fuse.isTailR,
@@ -746,18 +577,13 @@ ge::graphStatus MVNV2Tiling::Run()
     if (useGroup) {
         context->SetScheduleMode(1);
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
-        int64_t aTotal = 1;
-        for (int i = 0; i < td->axisNum; i += 2)
-            aTotal *= td->axisShape[i];
-        size_t sysWs = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
-        size_t usrWs = static_cast<size_t>(td->rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
-        ws[0] = sysWs + usrWs;
+        ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
         OP_LOGI(context->GetNodeName(),
                 "MVNV2 tiling(group-tail-%c): rank=%d axes=%zu dtype=%d eps=%g "
-                "coreNum=%d axisNum=%d aLoopCnt=%ld rLoopCnt=%ld rGroupCnt=%ld aTotal=%ld "
-                "usedCoreNum=%d usrWs=%zu",
+                "coreNum=%d axisNum=%d aLoopCnt=%ld rLoopCnt=%ld rGroupCnt=%ld "
+                "usedCoreNum=%d",
                 fuse.isTailR ? 'R' : 'A', rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum,
-                td->aLoopCntTotal, td->rLoopCntTotal, td->rGroupCnt, aTotal, td->usedCoreNum, usrWs);
+                td->aLoopCntTotal, td->rLoopCntTotal, td->rGroupCnt, td->usedCoreNum);
     } else {
         int64_t realGroups = 1;
         for (int i = 0; i < td->axisNum; i += 2)

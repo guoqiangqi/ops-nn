@@ -71,9 +71,6 @@ struct UbSplitResult {
 struct MulticoreResult {
     int64_t aLoopCntTotal;
     int64_t aSplitChunkCnt;
-    int64_t aBigCoreLoopCnt;
-    int64_t aSmallCoreLoopCnt;
-    int32_t aBigCoreCnt;
     int32_t usedCoreNum;
     int64_t rLoopCntTotal;
 };
@@ -97,9 +94,6 @@ struct MVNV2TilingData {
     int64_t axisStride[MAX_PATTERN_RANK] = {0};
     int64_t aLoopCntTotal = 0;
     int64_t aSplitChunkCnt = 0;
-    int64_t aBigCoreLoopCnt = 0;
-    int64_t aSmallCoreLoopCnt = 0;
-    int32_t aBigCoreCnt = 0;
     int32_t usedCoreNum = 0;
     int32_t aSplitAxisIdx = 0;
     int32_t rSplitAxisIdx = 0;
@@ -113,7 +107,6 @@ struct MVNV2TilingData {
     int64_t innerRProdAlign = 0;
     int64_t rLoopCntTotal = 0;
     int64_t preReduceUbSize = 0;
-    int64_t postReduceUbSize = 0;
     int64_t tmpBufUbSize = 0;
     int64_t cacheBufUbSize = 0;
     int64_t rGroupCnt = 0;
@@ -291,7 +284,6 @@ static void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, 
 
     int64_t aSmall = aLoopCntTotal / coreNum;
     int64_t aBigCnt = aLoopCntTotal % coreNum;
-    int64_t aBigLoop = aSmall + (aBigCnt > 0 ? 1 : 0);
     int32_t usedCoreNum = (aSmall > 0) ? coreNum : static_cast<int32_t>(aBigCnt);
 
     int64_t outerRProd = 1;
@@ -301,9 +293,6 @@ static void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, 
 
     out.aLoopCntTotal = aLoopCntTotal;
     out.aSplitChunkCnt = aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigLoop;
-    out.aSmallCoreLoopCnt = aSmall;
-    out.aBigCoreCnt = static_cast<int32_t>(aBigCnt);
     out.usedCoreNum = usedCoreNum;
     out.rLoopCntTotal = rLoopCntTotal;
 }
@@ -315,7 +304,6 @@ static void FillTilingData(const Mvnv2TilingInputs& in, const FuseResult& pat, c
     const int64_t unit = sp.aUbFactorAlign * sp.innerAProdAlign * sp.rUbFactorAlign * sp.innerRProdAlign;
     const int64_t preReduceUbSize = CeilAlign(unit * eb, in.blockSize);
     const int64_t tmpBufUbSize = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), in.blockSize);
-    const int64_t postReduceUbSize = CeilAlign(sp.aUbFactorAlign * sp.innerAProdAlign * eb, in.blockSize);
 
     int64_t stride[MAX_PATTERN_RANK];
     for (int i = 0; i < MAX_PATTERN_RANK; ++i)
@@ -336,9 +324,6 @@ static void FillTilingData(const Mvnv2TilingInputs& in, const FuseResult& pat, c
     }
     out.aLoopCntTotal = mc.aLoopCntTotal;
     out.aSplitChunkCnt = mc.aSplitChunkCnt;
-    out.aBigCoreLoopCnt = mc.aBigCoreLoopCnt;
-    out.aSmallCoreLoopCnt = mc.aSmallCoreLoopCnt;
-    out.aBigCoreCnt = mc.aBigCoreCnt;
     out.usedCoreNum = mc.usedCoreNum;
     out.aSplitAxisIdx = sp.aSplitAxisIdx;
     out.rSplitAxisIdx = sp.rSplitAxisIdx;
@@ -352,7 +337,6 @@ static void FillTilingData(const Mvnv2TilingInputs& in, const FuseResult& pat, c
     out.innerRProdAlign = sp.innerRProdAlign;
     out.rLoopCntTotal = mc.rLoopCntTotal;
     out.preReduceUbSize = preReduceUbSize;
-    out.postReduceUbSize = postReduceUbSize;
     out.tmpBufUbSize = tmpBufUbSize;
     out.cacheBufUbSize = CACHE_BUF_UB;
     out.rGroupCnt = rGroupCnt;
@@ -360,7 +344,7 @@ static void FillTilingData(const Mvnv2TilingInputs& in, const FuseResult& pat, c
     out.eps = static_cast<float>(in.eps);
 }
 
-static int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
+static int32_t ComputeBranchPlainTiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
 {
     FuseResult pat;
     FuseAxisFourSteps(in.shape, in.rank, in.axes, in.axesCount, pat);
@@ -471,7 +455,7 @@ TEST(MvnV2Tiling, branch0_normal)
     int64_t axes[3] = {0, 2, 3};
     auto in = MakeInputs(1, 3, 4, 4, axes, 3, DT_FLOAT);
     MVNV2TilingData td;
-    EXPECT_EQ(ComputeBranch0Tiling(in, td), 0);
+    EXPECT_EQ(ComputeBranchPlainTiling(in, td), 0);
     EXPECT_EQ(td.rGroupCnt, 0);
     EXPECT_GT(td.axisNum, 0);
     EXPECT_GE(td.usedCoreNum, 1);
@@ -484,7 +468,7 @@ TEST(MvnV2Tiling, branch0_fp16)
     int64_t axes[3] = {0, 2, 3};
     auto in = MakeInputs(2, 64, 224, 224, axes, 3, DT_FLOAT16);
     MVNV2TilingData td;
-    EXPECT_EQ(ComputeBranch0Tiling(in, td), 0);
+    EXPECT_EQ(ComputeBranchPlainTiling(in, td), 0);
     EXPECT_EQ(td.rGroupCnt, 0);
     EXPECT_GT(td.axisNum, 0);
     EXPECT_GE(td.usedCoreNum, 1);
