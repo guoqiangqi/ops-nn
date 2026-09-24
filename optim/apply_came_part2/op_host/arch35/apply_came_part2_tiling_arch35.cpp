@@ -417,50 +417,83 @@ static bool CheckParamsShape(const gert::TilingContext* context)
     auto cInDimNum = cInShape.GetDimNum();
 
     // check dim num: grad rank==2; r/c/sum_grad_r/sum_grad_c/sum_grad_rc rank==1（spec shape_constraints）
-    OP_TILING_CHECK(gridDimNum != 2,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "grad shape dim must be 2, please check."), return false);
-    OP_TILING_CHECK(
-        sumGradRDimNum != 1 || sumGradCDimNum != 1 || sumGradRcDimNum != 1 || rInDimNum != 1 || cInDimNum != 1,
-        VECTOR_INNER_ERR_REPORT_TILIING(context,
-                                        "r/c/sum_grad_r/sum_grad_c/sum_grad_rc shape dim must be 1, please check."),
-        return false);
+    if (gridDimNum != 2) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME.c_str(), "grad", std::to_string(gridDimNum) + "D", "2D");
+        return false;
+    }
+    if (sumGradRDimNum != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME.c_str(), "sum_grad_r", std::to_string(sumGradRDimNum) + "D", "1D");
+        return false;
+    }
+    if (sumGradCDimNum != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME.c_str(), "sum_grad_c", std::to_string(sumGradCDimNum) + "D", "1D");
+        return false;
+    }
+    if (sumGradRcDimNum != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME.c_str(), "sum_grad_rc", std::to_string(sumGradRcDimNum) + "D", "1D");
+        return false;
+    }
+    if (rInDimNum != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME.c_str(), "r", std::to_string(rInDimNum) + "D", "1D");
+        return false;
+    }
+    if (cInDimNum != 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(OP_NAME.c_str(), "c", std::to_string(cInDimNum) + "D", "1D");
+        return false;
+    }
 
     // check shape equal（spec shape_constraints，直接按 shape[0]/shape[1] 比较）
-    OP_TILING_CHECK(gridShape.GetDim(0) != rInShape.GetDim(0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "grad.shape[0] != r.shape[0], please check."),
-                    return false);
-    OP_TILING_CHECK(gridShape.GetDim(1) != cInShape.GetDim(0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "grad.shape[1] != c.shape[0], please check."),
-                    return false);
-    OP_TILING_CHECK(sumGradRShape.GetDim(0) != gridShape.GetDim(0),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_r.shape[0] != grad.shape[0], please check."),
-                    return false);
-    OP_TILING_CHECK(sumGradCShape.GetDim(0) != gridShape.GetDim(1),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_c.shape[0] != grad.shape[1], please check."),
-                    return false);
+    if (gridShape.GetDim(0) != rInShape.GetDim(0)) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "r", Ops::Base::ToString(rInShape).c_str(),
+                                  ConcatStringImpl("[", gridShape.GetDim(0), "]").c_str());
+        return false;
+    }
+    if (gridShape.GetDim(1) != cInShape.GetDim(0)) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "c", Ops::Base::ToString(cInShape).c_str(),
+                                  ConcatStringImpl("[", gridShape.GetDim(1), "]").c_str());
+        return false;
+    }
+    if (sumGradRShape.GetDim(0) != gridShape.GetDim(0)) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "sum_grad_r", Ops::Base::ToString(sumGradRShape).c_str(),
+                                  ConcatStringImpl("[", gridShape.GetDim(0), "]").c_str());
+        return false;
+    }
+    if (sumGradCShape.GetDim(0) != gridShape.GetDim(1)) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "sum_grad_c", Ops::Base::ToString(sumGradCShape).c_str(),
+                                  ConcatStringImpl("[", gridShape.GetDim(1), "]").c_str());
+        return false;
+    }
 
     // check scalar shape: sum_grad_rc/beta2/sum_r must be [1], global_shape must be [2]（spec shape_constraints）
-    OP_TILING_CHECK(sumGradRcShape.GetDim(0) != 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_grad_rc.shape[0] must be 1, please check."),
-                    return false);
+    if (sumGradRcShape.GetDim(0) != 1) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "sum_grad_rc", Ops::Base::ToString(sumGradRcShape).c_str(), "[1]");
+        return false;
+    }
     auto beta2Shape = context->GetInputShape(INDEX_IN_BETA2);
     OP_TILING_CHECK(beta2Shape == nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(context, "beta2 input shape is nullptr, please check."),
                     return false);
-    OP_TILING_CHECK(beta2Shape->GetStorageShape().GetDimNum() != 1 || beta2Shape->GetStorageShape().GetDim(0) != 1,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context, "beta2 shape must be [1], please check."), return false);
+    if (beta2Shape->GetStorageShape().GetDimNum() != 1 || beta2Shape->GetStorageShape().GetDim(0) != 1) {
+        OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "beta2", Ops::Base::ToString(beta2Shape->GetStorageShape()).c_str(),
+                                  "[1]");
+        return false;
+    }
     // sum_r/global_shape 为可选输入，nullptr 表示缺省，缺省时跳过校验
     auto sumRShape = context->GetOptionalInputShape(INDEX_IN_SUM_R);
     if (sumRShape != nullptr) {
-        OP_TILING_CHECK(sumRShape->GetStorageShape().GetDimNum() != 1 || sumRShape->GetStorageShape().GetDim(0) != 1,
-                        VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_r shape must be [1], please check."),
-                        return false);
+        if (sumRShape->GetStorageShape().GetDimNum() != 1 || sumRShape->GetStorageShape().GetDim(0) != 1) {
+            OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "sum_r",
+                                      Ops::Base::ToString(sumRShape->GetStorageShape()).c_str(), "[1]");
+            return false;
+        }
     }
     auto globalShape = context->GetOptionalInputShape(INDEX_IN_GLOBAL_SHAPE);
     if (globalShape != nullptr) {
-        OP_TILING_CHECK(
-            globalShape->GetStorageShape().GetDimNum() != 1 || globalShape->GetStorageShape().GetDim(0) != 2,
-            VECTOR_INNER_ERR_REPORT_TILIING(context, "global_shape shape must be [2], please check."), return false);
+        if (globalShape->GetStorageShape().GetDimNum() != 1 || globalShape->GetStorageShape().GetDim(0) != 2) {
+            OP_LOGE_FOR_INVALID_SHAPE(OP_NAME.c_str(), "global_shape",
+                                      Ops::Base::ToString(globalShape->GetStorageShape()).c_str(), "[2]");
+            return false;
+        }
     }
 
     // check dtype: grad/r/c 须同 dtype（spec dtype_policy: same_as_first_input）
@@ -473,10 +506,16 @@ static bool CheckParamsShape(const gert::TilingContext* context)
     DataType gradDtype = gradDesc->GetDataType();
     DataType rDtype = rDesc->GetDataType();
     DataType cDtype = cDesc->GetDataType();
-    OP_TILING_CHECK(rDtype != gradDtype || rDtype != cDtype,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context, "grad/r/c dtype must be the same (same_as_first_input), please check."),
-                    return false);
+    if (rDtype != gradDtype) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "r", Ops::Base::ToString(rDtype).c_str(),
+                                  Ops::Base::ToString(gradDtype).c_str());
+        return false;
+    }
+    if (cDtype != gradDtype) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "c", Ops::Base::ToString(cDtype).c_str(),
+                                  Ops::Base::ToString(gradDtype).c_str());
+        return false;
+    }
 
     // check dtype: sum_grad_r/sum_grad_c/sum_grad_rc/beta2/sum_r 须为 FLOAT32，global_shape 须为 INT64
     // （spec dtype_policy）
@@ -487,22 +526,46 @@ static bool CheckParamsShape(const gert::TilingContext* context)
     OP_TILING_CHECK(
         sumGradRDesc == nullptr || sumGradCDesc == nullptr || sumGradRcDesc == nullptr || beta2Desc == nullptr,
         VECTOR_INNER_ERR_REPORT_TILIING(context, "get scalar input desc failed, please check."), return false);
-    OP_TILING_CHECK(sumGradRDesc->GetDataType() != ge::DT_FLOAT || sumGradCDesc->GetDataType() != ge::DT_FLOAT ||
-                        sumGradRcDesc->GetDataType() != ge::DT_FLOAT || beta2Desc->GetDataType() != ge::DT_FLOAT,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context, "sum_grad_r/sum_grad_c/sum_grad_rc/beta2 dtype must be float32, please check."),
-                    return false);
+    if (sumGradRDesc->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "sum_grad_r",
+                                  Ops::Base::ToString(sumGradRDesc->GetDataType()).c_str(), "float32");
+        return false;
+    }
+    if (sumGradCDesc->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "sum_grad_c",
+                                  Ops::Base::ToString(sumGradCDesc->GetDataType()).c_str(), "float32");
+        return false;
+    }
+    if (sumGradRcDesc->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "sum_grad_rc",
+                                  Ops::Base::ToString(sumGradRcDesc->GetDataType()).c_str(), "float32");
+        return false;
+    }
+    if (beta2Desc->GetDataType() != ge::DT_FLOAT) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "beta2", Ops::Base::ToString(beta2Desc->GetDataType()).c_str(),
+                                  "float32");
+        return false;
+    }
     if (sumRShape != nullptr) { // 可选输入已提供时校验 dtype
         auto sumRDesc = context->GetOptionalInputDesc(INDEX_IN_SUM_R);
-        OP_TILING_CHECK(sumRDesc == nullptr || sumRDesc->GetDataType() != ge::DT_FLOAT,
-                        VECTOR_INNER_ERR_REPORT_TILIING(context, "sum_r dtype must be float32, please check."),
-                        return false);
+        OP_TILING_CHECK(sumRDesc == nullptr,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "get sum_r desc failed, please check."), return false);
+        if (sumRDesc->GetDataType() != ge::DT_FLOAT) {
+            OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "sum_r", Ops::Base::ToString(sumRDesc->GetDataType()).c_str(),
+                                      "float32");
+            return false;
+        }
     }
     if (globalShape != nullptr) { // 可选输入已提供时校验 dtype
         auto globalShapeDesc = context->GetOptionalInputDesc(INDEX_IN_GLOBAL_SHAPE);
-        OP_TILING_CHECK(globalShapeDesc == nullptr || globalShapeDesc->GetDataType() != ge::DT_INT64,
-                        VECTOR_INNER_ERR_REPORT_TILIING(context, "global_shape dtype must be int64, please check."),
+        OP_TILING_CHECK(globalShapeDesc == nullptr,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context, "get global_shape desc failed, please check."),
                         return false);
+        if (globalShapeDesc->GetDataType() != ge::DT_INT64) {
+            OP_LOGE_FOR_INVALID_DTYPE(OP_NAME.c_str(), "global_shape",
+                                      Ops::Base::ToString(globalShapeDesc->GetDataType()).c_str(), "int64");
+            return false;
+        }
     }
 
     return true;
