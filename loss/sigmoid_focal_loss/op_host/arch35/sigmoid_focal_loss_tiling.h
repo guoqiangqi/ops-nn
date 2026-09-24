@@ -42,7 +42,8 @@ inline SigmoidFocalLossElewiseUbPlan ComputeElewiseUbPlan(uint64_t ubSize, uint6
                 ubSize, dtypeBytes, powerMaxLiveNodeCount, powerExtraBuffer);
         return {};
     }
-    const uint64_t fixedBytesPerElement = 3U * dtypeBytes + sizeof(int32_t) + 4U * sizeof(float);
+    const uint64_t fixedBytesPerElement = ELEWISE_DATA_BUF_COUNT * dtypeBytes + sizeof(int32_t) +
+                                          ELEWISE_FP32_SCRATCH_SLOT_COUNT * sizeof(float);
     const uint64_t powerBytesPerElement = static_cast<uint64_t>(powerMaxLiveNodeCount) * sizeof(float);
     const uint64_t alignElements = tileAlignBytes / dtypeBytes;
     const uint64_t tile = (ubSize - powerExtraBuffer) / (fixedBytesPerElement + powerBytesPerElement) / alignElements *

@@ -28,6 +28,12 @@ constexpr uint64_t REDUCTION_CACHE_BYTES = 16U * 1024U;
 constexpr uint32_t REDUCTION_SLOT_ELEMENTS = 8U;
 constexpr uint32_t DATA_COPY_BLOCK_BYTES = 32U;
 
+// UB buffer layout accounting, shared by the tiling budget formulas and the kernel InitBuffer calls.
+constexpr uint32_t ELEWISE_DATA_BUF_COUNT = 3U;
+constexpr uint32_t ELEWISE_FP32_SCRATCH_SLOT_COUNT = 4U;
+constexpr uint32_t REDUCE_DATA_BUF_COUNT = 3U;
+constexpr uint32_t REDUCE_FP32_TMP_SLOT_COUNT = 2U;
+
 struct SigmoidFocalLossTilingData {
     // Common semantic fields.
     int64_t totalElements = 0;

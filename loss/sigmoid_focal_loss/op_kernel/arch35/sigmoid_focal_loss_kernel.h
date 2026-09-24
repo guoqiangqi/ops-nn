@@ -371,13 +371,13 @@ public:
             pipe_.InitBuffer(predQue_, 1, tile * sizeof(DType));
             pipe_.InitBuffer(targetQue_, 1, tile * sizeof(int32_t));
             pipe_.InitBuffer(weightQue_, 1, tile * sizeof(DType));
-            pipe_.InitBuffer(tmpBuf_, 4U * tile * sizeof(float));
+            pipe_.InitBuffer(tmpBuf_, ELEWISE_FP32_SCRATCH_SLOT_COUNT * tile * sizeof(float));
             pipe_.InitBuffer(powerTmpBuf_, td_->powerTmpBufferSize);
             pipe_.InitBuffer(outQue_, 1, tile * sizeof(DType));
         } else {
             pipe_.InitBuffer(predQue_, 2, td_->preReduceUbSize);
             pipe_.InitBuffer(targetQue_, 1, td_->preReduceUbSize);
-            pipe_.InitBuffer(tmpBuf_, 2 * td_->tmpBufUbSize);
+            pipe_.InitBuffer(tmpBuf_, REDUCE_FP32_TMP_SLOT_COUNT * td_->tmpBufUbSize);
             pipe_.InitBuffer(cacheBuf_, td_->cacheBufUbSize);
             pipe_.InitBuffer(outQue_, 1, td_->postReduceUbSize);
         }

@@ -36,6 +36,12 @@ namespace {
 constexpr uint32_t ARCH35_POWER_MAX_LIVE_NODE_COUNT = 3U;
 constexpr uint32_t ARCH35_POWER_EXTRA_BUFFER = 0U;
 
+inline uint64_t CeilDiv(uint64_t value, uint64_t divisor) { return value / divisor + (value % divisor != 0 ? 1U : 0U); }
+
+inline uint64_t CeilAlign(uint64_t value, uint64_t alignment) { return CeilDiv(value, alignment) * alignment; }
+
+inline uint64_t FloorAlign(uint64_t value, uint64_t alignment) { return value / alignment * alignment; }
+
 } // namespace
 
 void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, SigmoidFocalLossTilingData& output,
@@ -52,12 +58,6 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
         return;
     }
 
-    const auto ceilDiv = [](uint64_t value, uint64_t divisor) {
-        return value / divisor + (value % divisor != 0 ? 1U : 0U);
-    };
-    const auto ceilAlign = [&ceilDiv](uint64_t value, uint64_t alignment) {
-        return ceilDiv(value, alignment) * alignment;
-    };
     constexpr uint64_t minInputBytesPerCore = 4096;
     constexpr uint64_t blockAlignElements = 512;
     uint32_t powerMaxLiveNodeCount = 0;
@@ -79,10 +79,10 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
 
     const uint64_t total = static_cast<uint64_t>(inputs.totalElements);
     const uint64_t elementsPerMinInput = minInputBytesPerCore / inputs.dtypeBytes;
-    const uint64_t requestedCores = ceilDiv(total, elementsPerMinInput);
+    const uint64_t requestedCores = CeilDiv(total, elementsPerMinInput);
     const uint64_t initialCoreNum = std::max<uint64_t>(1U, std::min<uint64_t>(requestedCores, inputs.availableCoreNum));
-    const uint64_t blockFormer = ceilAlign(ceilDiv(total, initialCoreNum), blockAlignElements);
-    const uint64_t blockNum = ceilDiv(total, blockFormer);
+    const uint64_t blockFormer = CeilAlign(CeilDiv(total, initialCoreNum), blockAlignElements);
+    const uint64_t blockNum = CeilDiv(total, blockFormer);
     const uint64_t blockTail = total - (blockNum - 1U) * blockFormer;
 
     output.totalElements = inputs.totalElements;
@@ -92,10 +92,10 @@ void ComputeBranch0Tiling(const SigmoidFocalLossBranch0TilingInputs& inputs, Sig
     output.blockTail = static_cast<int64_t>(blockTail);
     output.elewiseTile = static_cast<int64_t>(elewiseTile);
     output.powerTmpBufferSize = static_cast<int64_t>(ubPlan.powerTmpBufferSize);
-    output.ubLoopOfFormerBlock = static_cast<int64_t>(ceilDiv(blockFormer, elewiseTile));
+    output.ubLoopOfFormerBlock = static_cast<int64_t>(CeilDiv(blockFormer, elewiseTile));
     output.ubTailOfFormerBlock = static_cast<int64_t>(
         blockFormer - (static_cast<uint64_t>(output.ubLoopOfFormerBlock) - 1U) * elewiseTile);
-    output.ubLoopOfTailBlock = static_cast<int64_t>(ceilDiv(blockTail, elewiseTile));
+    output.ubLoopOfTailBlock = static_cast<int64_t>(CeilDiv(blockTail, elewiseTile));
     output.ubTailOfTailBlock = static_cast<int64_t>(blockTail - (static_cast<uint64_t>(output.ubLoopOfTailBlock) - 1U) *
                                                                     elewiseTile);
     blockDim = output.usedCoreNum;
@@ -149,11 +149,8 @@ void ComputeBranch3Tiling(const SigmoidFocalLossBranch3TilingInputs& inputs, Sig
     output.axisStride[1] = 1;
     output.aUbFactor = 1;
     output.aUbFactorAlign = 1;
-    const auto ceilAlign = [](uint64_t value, uint64_t alignment) {
-        return (value / alignment + (value % alignment != 0 ? 1U : 0U)) * alignment;
-    };
-    output.postReduceUbSize = static_cast<int64_t>(ceilAlign(inputs.dtypeBytes, inputs.blockSize));
-    output.tmpBufUbSize = static_cast<int64_t>(ceilAlign(sizeof(float), inputs.blockSize));
+    output.postReduceUbSize = static_cast<int64_t>(CeilAlign(inputs.dtypeBytes, inputs.blockSize));
+    output.tmpBufUbSize = static_cast<int64_t>(CeilAlign(sizeof(float), inputs.blockSize));
     tilingKey = TILING_KEY_EMPTY_REDUCTION;
     blockDim = 1;
 }
@@ -180,17 +177,9 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         return;
     }
 
-    const auto ceilDiv = [](uint64_t value, uint64_t divisor) {
-        return value / divisor + (value % divisor != 0 ? 1U : 0U);
-    };
-    const auto ceilAlign = [&ceilDiv](uint64_t value, uint64_t alignment) {
-        return ceilDiv(value, alignment) * alignment;
-    };
-    const auto floorAlign = [](uint64_t value, uint64_t alignment) { return value / alignment * alignment; };
-
     const uint64_t preElementBytes = std::max<uint64_t>(inputs.dtypeBytes, sizeof(int32_t));
-    const uint64_t bytesPerR = 3U * preElementBytes + 2U * sizeof(float);
-    const uint64_t postBytes = ceilAlign(inputs.dtypeBytes, inputs.blockSize);
+    const uint64_t bytesPerR = REDUCE_DATA_BUF_COUNT * preElementBytes + REDUCE_FP32_TMP_SLOT_COUNT * sizeof(float);
+    const uint64_t postBytes = CeilAlign(inputs.dtypeBytes, inputs.blockSize);
     if (inputs.ubSize <= REDUCTION_CACHE_BYTES + inputs.dtypeBytes ||
         postBytes > inputs.ubSize - REDUCTION_CACHE_BYTES) {
         OP_LOGE("SigmoidFocalLoss", "Branch4 UB is insufficient: ub=%lu cache=%lu post=%lu dtypeBytes=%lu",
@@ -203,7 +192,7 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
     const uint64_t total = static_cast<uint64_t>(inputs.totalElements);
     uint64_t rFactor = std::min(total, rMax);
     if (rFactor < total) {
-        rFactor = floorAlign(rFactor, blockElements);
+        rFactor = FloorAlign(rFactor, blockElements);
     }
     if (rFactor == 0) {
         OP_LOGE("SigmoidFocalLoss",
@@ -211,10 +200,10 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
                 rMax, blockElements, inputs.ubSize);
         return;
     }
-    uint64_t rFactorAlign = ceilAlign(rFactor, blockElements);
+    uint64_t rFactorAlign = CeilAlign(rFactor, blockElements);
     if (bytesPerR * rFactorAlign + REDUCTION_CACHE_BYTES + postBytes > inputs.ubSize) {
         const uint64_t alignedMax = (inputs.ubSize - REDUCTION_CACHE_BYTES - postBytes) / bytesPerR;
-        rFactor = floorAlign(alignedMax, blockElements);
+        rFactor = FloorAlign(alignedMax, blockElements);
         rFactorAlign = rFactor;
     }
     if (rFactor == 0) {
@@ -225,10 +214,11 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         return;
     }
 
-    const uint64_t rLoopCnt = ceilDiv(total, rFactor);
-    const uint64_t preBytes = ceilAlign(rFactorAlign * preElementBytes, inputs.blockSize);
-    const uint64_t tmpBytes = ceilAlign(rFactorAlign * sizeof(float), inputs.blockSize);
-    const uint64_t ubTotal = 3U * preBytes + 2U * tmpBytes + postBytes + REDUCTION_CACHE_BYTES;
+    const uint64_t rLoopCnt = CeilDiv(total, rFactor);
+    const uint64_t preBytes = CeilAlign(rFactorAlign * preElementBytes, inputs.blockSize);
+    const uint64_t tmpBytes = CeilAlign(rFactorAlign * sizeof(float), inputs.blockSize);
+    const uint64_t ubTotal = REDUCE_DATA_BUF_COUNT * preBytes + REDUCE_FP32_TMP_SLOT_COUNT * tmpBytes + postBytes +
+                             REDUCTION_CACHE_BYTES;
     if (ubTotal > inputs.ubSize) {
         OP_LOGE("SigmoidFocalLoss",
                 "Branch4 UB budget exceeded: used=%lu available=%lu pre=%lu tmp=%lu post=%lu cache=%lu", ubTotal,
@@ -281,10 +271,10 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         return;
     }
     const uint64_t totalOuter = aOuter * rLoopCnt;
-    const uint64_t perCore = ceilDiv(totalOuter, inputs.availableCoreNum);
-    uint64_t numBlocks = ceilDiv(totalOuter, perCore);
-    const uint64_t alignedBlocks = ceilAlign(numBlocks, aOuter);
-    numBlocks = alignedBlocks <= inputs.availableCoreNum ? alignedBlocks : floorAlign(numBlocks, aOuter);
+    const uint64_t perCore = CeilDiv(totalOuter, inputs.availableCoreNum);
+    uint64_t numBlocks = CeilDiv(totalOuter, perCore);
+    const uint64_t alignedBlocks = CeilAlign(numBlocks, aOuter);
+    numBlocks = alignedBlocks <= inputs.availableCoreNum ? alignedBlocks : FloorAlign(numBlocks, aOuter);
     if (numBlocks == 0 || numBlocks > inputs.availableCoreNum || numBlocks % aOuter != 0) {
         OP_LOGI("SigmoidFocalLoss",
                 "Branch4 falls back to Normal route for block split: blocks=%lu cores=%u aOuter=%lu", numBlocks,
@@ -307,7 +297,7 @@ void ComputeBranch4Tiling(const SigmoidFocalLossBranch4TilingInputs& inputs, Sig
         return;
     }
 
-    const uint64_t localRCount = ceilDiv(rLoopCnt, rGroupCnt);
+    const uint64_t localRCount = CeilDiv(rLoopCnt, rGroupCnt);
     uint64_t localRootLevel = 0;
     for (uint64_t value = localRCount; value > 1U; value >>= 1U) {
         ++localRootLevel;
@@ -607,7 +597,8 @@ ge::graphStatus ValidateFinalTiling(const SemanticInfo& semanticInfo, const Sigm
             return ge::GRAPH_FAILED;
         }
         const uint64_t fixedBytes = static_cast<uint64_t>(tilingData.elewiseTile) *
-                                    (3U * semanticInfo.dtypeBytes + sizeof(int32_t) + 4U * sizeof(float));
+                                    (ELEWISE_DATA_BUF_COUNT * semanticInfo.dtypeBytes + sizeof(int32_t) +
+                                     ELEWISE_FP32_SCRATCH_SLOT_COUNT * sizeof(float));
         if (static_cast<uint64_t>(tilingData.powerTmpBufferSize) > info.ubSize ||
             fixedBytes > info.ubSize - static_cast<uint64_t>(tilingData.powerTmpBufferSize)) {
             OP_LOGE("SigmoidFocalLoss", "EleWise UB budget exceeded: fixed=%lu powerTmp=%ld available=%lu", fixedBytes,
@@ -616,8 +607,8 @@ ge::graphStatus ValidateFinalTiling(const SemanticInfo& semanticInfo, const Sigm
         }
     }
     if (key == TILING_KEY_REDUCE_NORMAL || key == TILING_KEY_REDUCE_GROUP) {
-        const uint64_t ubTotal = 3U * static_cast<uint64_t>(tilingData.preReduceUbSize) +
-                                 2U * static_cast<uint64_t>(tilingData.tmpBufUbSize) +
+        const uint64_t ubTotal = REDUCE_DATA_BUF_COUNT * static_cast<uint64_t>(tilingData.preReduceUbSize) +
+                                 REDUCE_FP32_TMP_SLOT_COUNT * static_cast<uint64_t>(tilingData.tmpBufUbSize) +
                                  static_cast<uint64_t>(tilingData.postReduceUbSize) +
                                  static_cast<uint64_t>(tilingData.cacheBufUbSize);
         if (ubTotal > info.ubSize) {
