@@ -45,11 +45,19 @@ __global__ __aicore__ void apply_came_part2(GM_ADDR grad, GM_ADDR sumGradR, GM_A
 
     if constexpr (SCH_MODE == SCH_MODE_EMPTY) {
         // 空 Tensor（n==0 或 m==0）：u 无元素、r/c 一侧为空，仅置 sum_square_u 为 0。
-        // SetValue 为 GM 标量直写，无 TPipe/UB 栈/事件依赖，规避极简特化下 pipe 布局 meta 失配；
-        // DCCI 刷 cache 行，对齐 ifmr / foreach_non_finite_check_and_unscale 的标量输出写法。
+        // 极简特化分支：以最小 TPipe/TBuf 布局写出标量（对齐 pre/post 的标量输出写法），
+        // 不使用 GlobalTensor::SetValue（API 黑名单接口）。
         GlobalTensor<float> gmSumSquareU;
         gmSumSquareU.SetGlobalBuffer((__gm__ float*)sumSquareU);
-        gmSumSquareU.SetValue(0, (float)0);
+        TPipe pipe;
+        TBuf<QuePosition::VECCALC> tmpBuf;
+        pipe.InitBuffer(tmpBuf, ONE_BLK_SIZE);
+        LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
+        tmpLocal.SetValue(0, (float)0);
+        event_t eventVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventVToMte3);
+        WaitFlag<HardEvent::V_MTE3>(eventVToMte3);
+        DataCopyPad(gmSumSquareU, tmpLocal, {1, (uint16_t)sizeof(float), 0, 0});
         DataCacheCleanAndInvalid<float, AscendC::CacheLine::SINGLE_CACHE_LINE>(gmSumSquareU);
         return;
     }
