@@ -30,8 +30,6 @@
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
 #include "../../../../op_host/arch22/scatter_elements_v2_tiling.h"
-#include "../../../../op_host/arch22/scatter_elements_v2_low_memory_policy.h"
-#include "tiling/platform/platform_ascendc.h"
 
 using namespace std;
 using namespace ge;
@@ -74,16 +72,13 @@ struct Arch22TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    size_t workspaceSize = 0;
-    size_t libWorkspaceSize = 0;
 };
 
 static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype, ge::DataType indicesDtype,
                                                          ge::DataType updatesDtype, gert::StorageShape& inputShape,
                                                          gert::StorageShape& indicesShape,
                                                          gert::StorageShape& updatesShape, int64_t axis,
-                                                         const std::string& reduction, int32_t deterministic,
-                                                         const std::string& socVersion = "Ascend910B")
+                                                         const std::string& reduction, int32_t deterministic)
 {
     std::string op_type("ScatterElementsV2");
     EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -102,7 +97,7 @@ static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    map<string, string> soc_version_infos = {{"Short_SoC_version", socVersion}, {"NpuArch", "220"}};
+    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "220"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     fe::PlatFormInfos platform_info;
@@ -160,85 +155,7 @@ static Arch22TilingResult ExecuteArch22DeterministicCase(ge::DataType inputDtype
     result.status = tiling_func(tiling_context);
     result.tilingKey = tiling_context->GetTilingKey();
     result.blockDim = tiling_context->GetBlockDim();
-    if (result.status == ge::GRAPH_SUCCESS) {
-        result.workspaceSize = tiling_context->GetWorkspaceSizes(1)[0];
-        platform_ascendc::PlatformAscendC platform(tiling_context->GetPlatformInfo());
-        result.libWorkspaceSize = platform.GetLibApiWorkSpaceSize();
-    }
     return result;
-}
-
-TEST_F(ScatterElementsV2Tiling, first_axis_sum_large_columns_fit_post_transpose_row)
-{
-    for (const int64_t n : {511, 512}) {
-        gert::StorageShape shape = {{n, n, n}, {n, n, n}};
-        for (const int64_t axis : {0, -3}) {
-            auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, shape, shape, shape,
-                                                         axis, "add", 0);
-            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-            EXPECT_EQ(result.tilingKey, 120U);
-            EXPECT_GT(result.blockDim, 1U);
-            const size_t tileColumns = static_cast<size_t>(n * n / 5);
-            const size_t expectedUserBytes = tileColumns * n * 12 + 8192 + 65536 + 262144;
-            EXPECT_EQ(result.workspaceSize, result.libWorkspaceSize + expectedUserBytes);
-            EXPECT_LT(result.workspaceSize, 512ULL * 1024 * 1024);
-        }
-    }
-}
-
-TEST_F(ScatterElementsV2Tiling, first_axis_sum_a3_large_columns_fit_post_transpose_row)
-{
-    for (const int64_t n : {511, 512}) {
-        gert::StorageShape shape = {{n, n, n}, {n, n, n}};
-        for (const int64_t axis : {0, -3}) {
-            for (const int32_t deterministic : {0, 1}) {
-                auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT,
-                    shape, shape, shape, axis, "add", deterministic, "Ascend910_93");
-                ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-                EXPECT_EQ(result.tilingKey, 120U);
-                EXPECT_GT(result.blockDim, 1U);
-                const size_t tileColumns = static_cast<size_t>(n * n / 5);
-                const size_t expectedUserBytes = tileColumns * n * 12 + 8192 + 65536 + 262144;
-                EXPECT_EQ(result.workspaceSize, result.libWorkspaceSize + expectedUserBytes);
-                EXPECT_LT(result.workspaceSize, 512ULL * 1024 * 1024);
-            }
-        }
-    }
-}
-
-TEST_F(ScatterElementsV2Tiling, bounded_first_axis_soc_policy)
-{
-    using platform_ascendc::SocVersion;
-    using ScatterElementsV2LowMemory::IsSupportedSoc;
-    EXPECT_TRUE(IsSupportedSoc(SocVersion::ASCEND910B));
-    EXPECT_TRUE(IsSupportedSoc(SocVersion::ASCEND910_93));
-    EXPECT_FALSE(IsSupportedSoc(SocVersion::ASCEND310P));
-}
-
-TEST_F(ScatterElementsV2Tiling, bounded_first_axis_policy_rejects_unsafe_or_unrelated_shapes)
-{
-    using ScatterElementsV2LowMemory::IsBoundedFirstAxisShape;
-    const gert::Shape shortRow({255, 40000});
-    const gert::Shape minimumRow({256, 40000});
-    const gert::Shape singleRow({1, 10000001});
-    EXPECT_FALSE(IsBoundedFirstAxisShape(shortRow, shortRow, shortRow, 0, 40));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(singleRow, singleRow, singleRow, 0, 40));
-    EXPECT_TRUE(IsBoundedFirstAxisShape(minimumRow, minimumRow, minimumRow, 0, 40));
-    gert::Shape large = {511, 511, 511};
-    gert::Shape small = {8, 8, 8};
-    gert::Shape mismatch = {510, 511, 511};
-    gert::Shape oversizedRow = {20481, 1024};
-    gert::Shape oversizedScratch = {1024, 1024, 1024};
-    gert::Shape overflow = {511, INT64_MAX, INT64_MAX};
-    EXPECT_TRUE(IsBoundedFirstAxisShape(large, large, large, 0, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(large, large, large, 0, 0));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(large, large, large, 1, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(large, large, large, -1, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(small, small, small, 0, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(large, mismatch, large, 0, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(oversizedRow, oversizedRow, oversizedRow, 0, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(oversizedScratch, oversizedScratch, oversizedScratch, 0, 48));
-    EXPECT_FALSE(IsBoundedFirstAxisShape(overflow, overflow, overflow, 0, 48));
 }
 
 TEST_F(ScatterElementsV2Tiling, test_scatter_elements_v2_float32)
