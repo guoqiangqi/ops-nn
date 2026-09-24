@@ -85,7 +85,8 @@ public:
         InitUBBuffers();
         scalarLocal_ = scalarUbBuf_.Get<float>();
 
-        // 标量读取：DataCopyPad GM→UB 搬运 + MTE2_S 同步 + LocalTensor GetValue（禁止 GlobalTensor::GetValue）
+        // 标量读取：DataCopyPad GM→UB 搬运 + MTE2_S 同步 + LocalTensor GetValue
+        // （禁止 GlobalTensor::GetValue）
         scalarBuf_.SetGlobalBuffer((__gm__ float*)lr, 1);
         DataCopyPad(scalarLocal_, scalarBuf_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
         int32_t mte2ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));

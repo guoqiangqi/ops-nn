@@ -25,7 +25,8 @@
  *
  * UB Buffer 占用（BUFFER_NUM=2 double buffer，含 momTensorBuf 4B/elem）：
  *   FP32: 3 VECIN×2buf×4B + 2 VECOUT×2buf×4B + 1 nesterov TBuf×4B + 1 momTensor TBuf×4B = 48 B/elem
- *   FP16: 3 VECIN×2buf×2B + 2 VECOUT×2buf×2B + 1 nesterov TBuf×4B + 1 momTensor TBuf×4B + 4 FP32 TBuf×4B = 44 B/elem
+ *   FP16: 3 VECIN×2buf×2B + 2 VECOUT×2buf×2B + 1 nesterov TBuf×4B + 1 momTensor TBuf×4B
+ *         + 4 FP32 TBuf×4B = 44 B/elem
  */
 
 #include "register/op_def_registry.h"
@@ -51,7 +52,8 @@ constexpr uint32_t MIN_TILING_BITS = 32768;
 constexpr uint32_t FP32_DTYPE_SIZE = 4;
 constexpr uint32_t HALF_DTYPE_SIZE = 2;
 constexpr size_t USE_NESTEROV_ATTR_INDEX = 1;
-constexpr size_t USE_LOCKING_ATTR_INDEX = 0;
+// use_locking（属性索引 0）按设计忽略不读取：NPU 单流顺序执行无需 Host 侧加锁，
+// 仅保留属性声明以兼容 TensorFlow ResourceApplyKerasMomentum 接口语义。
 constexpr size_t MAX_DIM_NUM = 8;
 
 // UB Buffer per-elem（BUFFER_NUM=2 double buffer，含 momTensorBuf 4B/elem）：
@@ -191,16 +193,13 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// UB 切分：按 dtype 决定 bufferDivisor（44/40），tileLength 256B 对齐
+// UB 切分：按 dtype 决定 bufferDivisor（48/44），tileLength 256B 对齐
 static void CalcUbTiling(InplaceApplyKerasMomentumTilingData* tiling, uint64_t ubSize, uint32_t minDtypeBits,
                          ge::DataType dataType)
 {
     uint32_t bufferDivisor = (dataType == ge::DT_FLOAT) ? FP32_UB_BYTES_PER_ELEM : HALF_UB_BYTES_PER_ELEM;
     uint32_t maxElemNum = static_cast<uint32_t>(ubSize / bufferDivisor);
     maxElemNum = maxElemNum * UB_USAGE_PERCENT / PERCENTAGE_BASE;
-    if (minDtypeBits == 0) {
-        return;
-    }
     uint32_t alignFactor = UB_ALIGN_BITS / minDtypeBits;
     if (alignFactor == 0) {
         alignFactor = 1;
@@ -277,8 +276,8 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
     OP_LOGD(context,
             "InplaceApplyKerasMomentum: dtype=%d | useNesterov=%u | "
             "totalElements=%ld, tileLength=%u, blockFormer=%u, blockNum=%u",
-            static_cast<int>(dataType), useNesterov, totalElements, tiling->tileLength, tiling->blockFormer,
-            tiling->blockNum);
+            static_cast<int>(dataType), static_cast<unsigned int>(useNesterov), totalElements, tiling->tileLength,
+            tiling->blockFormer, tiling->blockNum);
 
     return ge::GRAPH_SUCCESS;
 }
