@@ -48,12 +48,31 @@ def unique_consecutive_golden(
                 bits/dtype are preserved exactly — never cast large ints to float.
       * idx   : inverse indices. This operator never produces idx (return_idx is
                 always False; CheckSupport rejects True). The kernel emits a length-1
-                placeholder (CopyOutShape sets idx DIM0=1) and never writes idxGm_.
-                TTK pre-fills the output HBM buffer with numpy.ones, so the unwritten
-                idx reads back as all-ones -> golden returns ones((1,)) to match.
+                shape descriptor (CopyOutShape sets idx DIM0=1) but NEVER writes the
+                idxGm_ data buffer. Consequences, split by shape vs value:
+                  - SHAPE (1,) is contractual: it is the descriptor the kernel really
+                    emits, and the shape-unknown metadata output is compared against
+                    it, so golden idx must be a real (1,) ndarray (not None, not (0,)).
+                  - VALUE is contractually UNDEFINED: since idxGm_ is never written,
+                    the single element equals whatever pre-fills the HBM buffer. This
+                    was verified empirically on Ascend950PR: default run reads back 1
+                    (TTK's own initial value, output_generation.py "1 is the initial
+                    value for output"), while `--clear-atomic` reads back 0. The value
+                    is therefore NOT an expected result; ones((1,)) is only a
+                    shape-correct placeholder that follows the framework's initial-value
+                    convention. Value-level comparison of idx is not meaningful.
       * count : per-group element counts when return_counts=True (kernel writes it,
-                SHAPE2 DIM0=G); otherwise a length-1 placeholder (SHAPE2 DIM0=1,
-                countGm_ unwritten -> ones((1,))), same reasoning as idx.
+                SHAPE2 DIM0=G) -> real (G,) counts, a genuine expected result.
+                When return_counts=False the kernel emits SHAPE2 DIM0=1 but does not
+                write countGm_ -> its value is undefined exactly like idx, so golden
+                returns a shape-correct (1,) placeholder (not an expected value).
+
+    NOTE (framework limitation, see tests verification notes / minimal repro): on the
+    current ops-test-kit, multi-output shape-unknown comparison cannot reach a value
+    verdict — `standards` is resolved before the shape-metadata output is appended, so
+    compare() indexes standards[len] out of range and returns COMPARE_FAILURE for every
+    such case regardless of golden content. Bit-for-bit agreement of kernel outputs vs
+    this golden was instead verified offline from the dumped tensors.
 
     Adjacent equality mirrors the kernel's Reg::Compare<CMPMODE::NE>:
       * integer dtypes  -> exact bitwise (numpy native !=, no float promotion);
@@ -96,13 +115,14 @@ def unique_consecutive_golden(
     # y: group representatives gathered from x -> bit/dtype exact, no arithmetic.
     y = flat[starts]
 
-    # idx: length-1 placeholder matching the never-written, ones-prefilled buffer.
+    # idx: contractual shape (1,) (kernel emits DIM0=1); value UNDEFINED (idxGm_ never
+    # written) -> shape-correct placeholder only, following the framework initial value.
     idx = np.ones((1,), dtype=idx_dtype)
 
     if return_counts:
-        count = counts
+        count = counts  # kernel-written real per-group counts (G,) -> expected result
     else:
-        # count not produced -> length-1 ones placeholder (same as idx).
+        # count not produced (countGm_ unwritten) -> undefined value, (1,) placeholder.
         count = np.ones((1,), dtype=count_dtype)
 
     return [y, idx, count]
