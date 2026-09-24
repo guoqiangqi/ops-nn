@@ -410,7 +410,7 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcDivisor()
 void AvgPoolCommonNCHWSmallKernelTiling::CalcGatherMode()
 {
     if (inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM] >= maxGatherScatterElm_ / DIGIT_TWO &&
-        divisor_ != 0) {
+        inputData.outShape[H_DIM] * inputData.outShape[W_DIM] <= maxGatherScatterElm_ && divisor_ != 0) {
         gatherMode_ = GATHER_SINGLE_KERNEL;
     } else if (inputData.outShape[H_DIM] * inputData.outShape[W_DIM] <= maxGatherScatterElm_ &&
                splitMode_ == SPLIT_BATCHS) {
