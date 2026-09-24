@@ -507,29 +507,33 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
         return ret;
     }
 
-    int64_t tilingKeyValue = 0;
+    int64_t baseTilingKey = 0;
     if (dtype_size_ == 4) {
-        tilingKeyValue = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP32_ADAM : APPLY_ADAM_V2_FP32_MBART;
+        baseTilingKey = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP32_ADAM : APPLY_ADAM_V2_FP32_MBART;
     } else {
-        tilingKeyValue = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP16_ADAM : APPLY_ADAM_V2_FP16_MBART;
+        baseTilingKey = (adam_mode_flag_ == 0) ? APPLY_ADAM_V2_FP16_ADAM : APPLY_ADAM_V2_FP16_MBART;
     }
 
-    if (is_empty_) {
-        // Design §3.4/§5.4: empty tensor → host-side short-circuit, kernel executes zero iterations
-        auto* tiling = ctx_->GetTilingData<ApplyAdamV2TilingData<8>>();
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
-        *tiling = {};
-        tiling->multicore.numCores = 1;
-        tiling->split.aO = 1;
-        tiling->perBufBytes = (static_cast<int64_t>(ub_size_) / kPhysNodes) & ~31LL;
-        ctx_->SetBlockDim(1);
-        ctx_->SetTilingKey(GET_TPL_TILING_KEY(tilingKeyValue));
-        OP_LOGI(ctx_->GetNodeName(), "ApplyAdamV2 empty tensor short-circuit: blockDim=1, zero tiles");
-        return GRAPH_SUCCESS;
+    // Design §3.2: rank <= 4 maps to TilingData<4>, rank > 4 maps to TilingData<8> (rank tier encoded in TilingKey)
+    if (is_empty_ || rank_ <= 4) {
+        if (is_empty_) {
+            // Design §3.4/§5.4: empty tensor → host-side short-circuit, kernel executes zero iterations
+            auto* tiling = ctx_->GetTilingData<ApplyAdamV2TilingData<4>>();
+            OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
+            *tiling = {};
+            tiling->multicore.numCores = 1;
+            tiling->split.aO = 1;
+            tiling->perBufBytes = (static_cast<int64_t>(ub_size_) / kPhysNodes) & ~31LL;
+            ctx_->SetBlockDim(1);
+            OP_LOGI(ctx_->GetNodeName(), "ApplyAdamV2 empty tensor short-circuit: blockDim=1, zero tiles");
+        } else {
+            ret = DoTilingAndSet<4>();
+        }
+        ctx_->SetTilingKey(GET_TPL_TILING_KEY(baseTilingKey));
+    } else {
+        ret = DoTilingAndSet<8>();
+        ctx_->SetTilingKey(GET_TPL_TILING_KEY(baseTilingKey + APPLY_ADAM_V2_RANK8_OFFSET));
     }
-
-    ret = DoTilingAndSet<8>();
-    ctx_->SetTilingKey(GET_TPL_TILING_KEY(tilingKeyValue));
 
     return ret;
 }

@@ -14,6 +14,7 @@
 #include "arch35/apply_adam_v2_tiling_data.h"
 #include "arch35/apply_adam_v2_struct.h"
 
+using TilingData4 = ApplyAdamV2TilingData<4>;
 using TilingData8 = ApplyAdamV2TilingData<8>;
 
 template <int KEY>
@@ -29,8 +30,15 @@ __global__ __aicore__ void apply_adam_v2(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_A
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
-    GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
-    ApplyAdamV2Kernel<DTYPE_VAR, 8> kernel;
-    kernel.Init(ins, outs, &td);
-    kernel.Process<KEY>();
+    if constexpr (KEY < APPLY_ADAM_V2_RANK8_OFFSET) {
+        GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
+        ApplyAdamV2Kernel<DTYPE_VAR, 4> kernel;
+        kernel.Init(ins, outs, &td);
+        kernel.Process<KEY>();
+    } else {
+        GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
+        ApplyAdamV2Kernel<DTYPE_VAR, 8> kernel;
+        kernel.Init(ins, outs, &td);
+        kernel.Process<KEY - APPLY_ADAM_V2_RANK8_OFFSET>();
+    }
 }
