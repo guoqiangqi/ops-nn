@@ -39,19 +39,24 @@ def _scalar(x):
 
 
 def _pow_neg(base, neg_p):
-    """Faithful CPU replica of the device Vec::Power(base, neg_p).
+    """CPU reference for the device Vec::Power(base, neg_p) used by the kernel.
 
-    The kernel (apply_ftrl_dag.h) evaluates Power via ``Exp(neg_p * Ln(base))``
-    directly on accum / accum_new WITHOUT taking abs. This helper reproduces
-    that exactly:
-        base > 0  -> base ** neg_p
-        base <= 0 -> nan / 0 (Ln of a non-positive value), which downstream
-                     ``|linear_new| > l1`` maps to 0 — matching the device for
-                     out-of-domain (negative) accum. Using np.power or np.abs
-                     here would diverge from the kernel on those inputs.
+    Implemented as the standard power function ``np.power(base, neg_p)``, which
+    is bit-for-bit the semantics of C++ ``std::pow`` / Eigen ``pow`` used by the
+    reference (e.g. TensorFlow ApplyFtrl) and — verified element-wise against
+    real-NPU dumps — matches the device ``Vec::Power`` on integer exponents:
+        base > 0                       -> base ** neg_p
+        base < 0, neg_p integer        -> signed power (e.g. (-2)**1 = -2,
+                                          (-2)**-100 = +2**-100), matching the NPU
+        base < 0, neg_p non-integer    -> nan (out-of-domain), which the NPU also
+                                          produces, so the pair is nan/nan-matched
+        base == 0, neg_p < 0           -> +inf, matching the NPU
+    An earlier revision used ``Exp(neg_p*Ln(base))`` which returns nan for every
+    negative base and diverged from the NPU on legal integer exponents; that was
+    the golden defect this replaces (see PR notes / whitebox case017/028/050/082).
     """
     with np.errstate(divide="ignore", invalid="ignore"):
-        return np.exp(neg_p * np.log(base))
+        return np.power(base, neg_p)
 
 
 def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
@@ -61,10 +66,10 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
     Parameter names / order follow @apply_ftrl_def.cpp inputs
     (var, accum, linear, grad, lr, l1, l2, lr_power). All tensors numpy.ndarray.
 
-    Computation (per-element), mirroring apply_ftrl_dag.h exactly:
+    Computation (per-element), mirroring apply_ftrl_dag.h:
         accum_new = accum + grad * grad
-        pow_old   = Power(accum,     -lr_power)   # device Exp(idx*Ln(base))
-        pow_new   = Power(accum_new, -lr_power)   # no abs on the base
+        pow_old   = Power(accum,     -lr_power)   # np.power == std::pow == NPU
+        pow_new   = Power(accum_new, -lr_power)
         sigma     = (pow_new - pow_old) / lr
         linear_new = linear + grad - sigma * var
         quadratic = pow_new / lr + 2 * l2
@@ -72,10 +77,10 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
                         if |linear_new| > l1 else 0
 
     Precision: the kernel casts U(FP16/BF16) -> float(FP32), computes in FP32,
-    casts back — this golden does the same. Power is evaluated as the device
-    does (Exp∘Ln), so a non-positive base yields nan/0 and the |linear|>l1
-    select then forces var=0, matching the kernel on out-of-domain (negative)
-    accum rather than masking it with abs.
+    casts back — this golden does the same. Power is the standard power function
+    ``np.power`` (see _pow_neg): for legal accum (>= 0) it equals Exp(neg_p*Ln),
+    and for negative accum with an integer exponent it returns the signed power,
+    matching the device Vec::Power verified against real-NPU dumps.
 
     Return contract:
         The operator def declares a single explicit output `var`, and the
@@ -104,7 +109,8 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
 
     with np.errstate(divide="ignore", invalid="ignore"):
         accum_new = accum_c + grad_c * grad_c
-        # No abs: match the device Vec::Power on accum / accum_new directly.
+        # Standard power (np.power) on accum / accum_new, matching the device
+        # Vec::Power and the std::pow/TF reference (signed for integer exponents).
         pow_old = _pow_neg(accum_c, neg_p)
         pow_new = _pow_neg(accum_new, neg_p)
 
@@ -125,8 +131,8 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
 def _ref_full(var, accum, linear, grad, lr, l1, l2, lr_power):
     """Independent fp64 reference returning (var, accum_new, linear_new).
 
-    Valid-domain reference (accum >= 0). Uses np.power directly (no abs), which
-    equals the device Exp(neg_p*Ln(.)) for positive bases used in self-tests.
+    Valid-domain reference (accum >= 0). Uses the standard power function
+    np.power, the same std::pow/TF semantics as the main golden's _pow_neg.
     """
     var = var.astype(np.float64)
     accum = accum.astype(np.float64)
@@ -169,6 +175,15 @@ if __name__ == "__main__":
         assert np.allclose(out.astype(np.float64), ref, rtol=tol, atol=tol), (
             f"value mismatch dt={dt}"
         )
+
+    # regression: Power must be the signed std::pow, NOT Exp(neg_p*Ln(.)).
+    # Integer exponent on a negative base yields a real signed value (matching
+    # the NPU Vec::Power), where Exp∘Ln would wrongly give nan.
+    assert _pow_neg(np.float32(-2.0), 1.0) == np.float32(-2.0), "int-exp neg base"
+    assert np.isclose(_pow_neg(np.float32(-2.0), -2.0), np.float32(0.25)), (
+        "even-int-exp neg base"
+    )
+    assert np.isnan(_pow_neg(np.float32(-2.0), 0.5)), "non-int-exp neg base -> nan"
 
     # boundary: |linear_new| <= l1 -> var forced to 0
     var = np.array([0.0], "float32")
