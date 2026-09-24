@@ -14,9 +14,9 @@
 #include "kernel_operator.h"
 #include "sigmoid_focal_loss_tiling_data.h"
 
-constexpr AscendC::Reg::CastTrait kEmptyCastFromFp32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-                                                     AscendC::Reg::MaskMergeMode::ZEROING,
-                                                     AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait EMPTY_CAST_FROM_FP32_TRAIT{
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 template <typename DType>
 __simd_vf__ inline void DuplicateEmptyROutputVf(__ubuf__ DType* output, float value, uint32_t count)
@@ -29,7 +29,7 @@ __simd_vf__ inline void DuplicateEmptyROutputVf(__ubuf__ DType* output, float va
         AscendC::Reg::StoreAlign(reinterpret_cast<__ubuf__ float*>(output), valueReg, mask);
     } else {
         AscendC::Reg::RegTensor<DType> outputReg;
-        AscendC::Reg::Cast<DType, float, kEmptyCastFromFp32>(outputReg, valueReg, mask);
+        AscendC::Reg::Cast<DType, float, EMPTY_CAST_FROM_FP32_TRAIT>(outputReg, valueReg, mask);
         AscendC::Reg::StoreAlign<DType, AscendC::Reg::StoreDist::DIST_PACK_B32>(output, outputReg, mask);
     }
 }

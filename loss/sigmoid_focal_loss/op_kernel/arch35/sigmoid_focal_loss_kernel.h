@@ -29,14 +29,15 @@ constexpr int GENERIC = 0;
 constexpr int SQUARE = 2;
 constexpr int FIFTH_POWER = 5;
 
-constexpr Reg::CastTrait kCastToFp32{Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-                                     RoundMode::CAST_NONE};
-constexpr Reg::CastTrait kCastI32ToFp32{Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
-                                        RoundMode::CAST_NONE};
-constexpr Reg::CastTrait kCastFromFp32{Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
-                                       RoundMode::CAST_RINT};
-constexpr Reg::DivSpecificMode kDivPrecisionMode{Reg::MaskMergeMode::ZEROING, false, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
-constexpr PowerConfig kPowerPrecisionConfig{PowerAlgo::DOUBLE_FLOAT_TECH};
+constexpr Reg::CastTrait CAST_TO_FP32_TRAIT{Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                            RoundMode::CAST_NONE};
+constexpr Reg::CastTrait CAST_I32_TO_FP32_TRAIT{Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                Reg::MaskMergeMode::ZEROING, RoundMode::CAST_NONE};
+constexpr Reg::CastTrait CAST_FROM_FP32_TRAIT{Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                              RoundMode::CAST_RINT};
+constexpr Reg::DivSpecificMode DIV_PRECISION_MODE{Reg::MaskMergeMode::ZEROING, false,
+                                                  DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+constexpr PowerConfig POWER_PRECISION_CONFIG{PowerAlgo::DOUBLE_FLOAT_TECH};
 
 template <typename DType>
 __simd_vf__ inline void CastInputsVf(__ubuf__ DType* pred, __ubuf__ int32_t* target, __ubuf__ float* predF32,
@@ -53,10 +54,10 @@ __simd_vf__ inline void CastInputsVf(__ubuf__ DType* pred, __ubuf__ int32_t* tar
         } else {
             Reg::RegTensor<DType> predReg;
             Reg::LoadAlign<DType, Reg::LoadDist::DIST_UNPACK_B16>(predReg, pred + off);
-            Reg::Cast<float, DType, kCastToFp32>(logitReg, predReg, mask);
+            Reg::Cast<float, DType, CAST_TO_FP32_TRAIT>(logitReg, predReg, mask);
         }
         Reg::LoadAlign(targetReg, target + off);
-        Reg::Cast<float, int32_t, kCastI32ToFp32>(targetF32Reg, targetReg, mask);
+        Reg::Cast<float, int32_t, CAST_I32_TO_FP32_TRAIT>(targetF32Reg, targetReg, mask);
         Reg::StoreAlign(predF32 + off, logitReg, mask);
         Reg::StoreAlign(targetF32 + off, targetF32Reg, mask);
     }
@@ -77,7 +78,7 @@ __simd_vf__ inline void StableSigmoidVf(__ubuf__ float* pred, __ubuf__ float* pr
         Reg::Exp(expReg, expReg, mask);
         Reg::Adds(denominatorReg, expReg, 1.0f, mask);
         Reg::Duplicate(positiveReg, 1.0f, mask);
-        Reg::Div<float, &kDivPrecisionMode>(positiveReg, positiveReg, denominatorReg, mask);
+        Reg::Div<float, &DIV_PRECISION_MODE>(positiveReg, positiveReg, denominatorReg, mask);
         Reg::Mul(negativeReg, expReg, positiveReg, mask);
         Reg::Duplicate(zeroReg, 0.0f, mask);
         Reg::Compare<float, CMPMODE::GE>(nonNegative, logitReg, zeroReg, mask);
@@ -172,7 +173,7 @@ __simd_vf__ inline void ApplyWeightVf(__ubuf__ DType* weight, __ubuf__ float* lo
         } else {
             Reg::RegTensor<DType> weightReg;
             Reg::LoadAlign<DType, Reg::LoadDist::DIST_UNPACK_B16>(weightReg, weight + off);
-            Reg::Cast<float, DType, kCastToFp32>(weightF32Reg, weightReg, mask);
+            Reg::Cast<float, DType, CAST_TO_FP32_TRAIT>(weightF32Reg, weightReg, mask);
         }
         Reg::LoadAlign(lossReg, loss + off);
         Reg::Mul(lossReg, lossReg, weightF32Reg, mask);
@@ -193,7 +194,7 @@ __simd_vf__ inline void CastOutputVf(__ubuf__ float* loss, __ubuf__ DType* outpu
             Reg::StoreAlign(reinterpret_cast<__ubuf__ float*>(output) + off, lossReg, mask);
         } else {
             Reg::RegTensor<DType> outputReg;
-            Reg::Cast<DType, float, kCastFromFp32>(outputReg, lossReg, mask);
+            Reg::Cast<DType, float, CAST_FROM_FP32_TRAIT>(outputReg, lossReg, mask);
             Reg::StoreAlign<DType, Reg::StoreDist::DIST_PACK_B32>(output + off, outputReg, mask);
         }
     }
@@ -213,18 +214,18 @@ __simd_vf__ inline void FocalPreElewiseVf(__ubuf__ DType* pred, __ubuf__ int32_t
         } else {
             Reg::RegTensor<DType> predReg;
             Reg::LoadAlign<DType, Reg::LoadDist::DIST_UNPACK_B16>(predReg, pred + off);
-            Reg::Cast<float, DType, kCastToFp32>(logitReg, predReg, mask);
+            Reg::Cast<float, DType, CAST_TO_FP32_TRAIT>(logitReg, predReg, mask);
         }
         Reg::RegTensor<int32_t> targetI32Reg;
         Reg::LoadAlign(targetI32Reg, target + off);
-        Reg::Cast<float, int32_t, kCastI32ToFp32>(targetReg, targetI32Reg, mask);
+        Reg::Cast<float, int32_t, CAST_I32_TO_FP32_TRAIT>(targetReg, targetI32Reg, mask);
 
         Reg::Abs(scratchReg3, logitReg, mask);
         Reg::Muls(scratchReg0, scratchReg3, -1.0f, mask);
         Reg::Exp(scratchReg0, scratchReg0, mask);
         Reg::Adds(scratchReg1, scratchReg0, 1.0f, mask);
         Reg::Duplicate(scratchReg2, 1.0f, mask);
-        Reg::Div<float, &kDivPrecisionMode>(scratchReg2, scratchReg2, scratchReg1, mask);
+        Reg::Div<float, &DIV_PRECISION_MODE>(scratchReg2, scratchReg2, scratchReg1, mask);
         Reg::Mul(scratchReg3, scratchReg0, scratchReg2, mask);
         Reg::Duplicate(scratchReg1, 0.0f, mask);
         Reg::MaskReg nonNegative;
@@ -347,7 +348,7 @@ __simd_vf__ inline void PostElewiseVf(__ubuf__ float* src, __ubuf__ DType* outpu
         Reg::StoreAlign(reinterpret_cast<__ubuf__ float*>(output), value, mask);
     } else {
         Reg::RegTensor<DType> narrowed;
-        Reg::Cast<DType, float, kCastFromFp32>(narrowed, value, mask);
+        Reg::Cast<DType, float, CAST_FROM_FP32_TRAIT>(narrowed, value, mask);
         Reg::StoreAlign<DType, Reg::StoreDist::DIST_PACK_B32>(output, narrowed, mask);
     }
 }
@@ -506,7 +507,7 @@ private:
             LocalTensor<float> power = scratch[static_cast<int32_t>(2U * tile)];
             LocalTensor<float> pt = scratch[static_cast<int32_t>(3U * tile)];
             LocalTensor<uint8_t> powerTmp = powerTmpBuf_.Get<uint8_t>();
-            AscendC::Power<float, false, kPowerPrecisionConfig>(power, pt, td_->gamma, powerTmp, count);
+            AscendC::Power<float, false, POWER_PRECISION_CONFIG>(power, pt, td_->gamma, powerTmp, count);
             asc_vf_call<FocalLossVf<PRECOMPUTED_POWER>>(scratchReg1, scratchReg0, scratchReg2, scratchReg3, td_->alpha,
                                                         td_->gamma, count, repeat);
         }

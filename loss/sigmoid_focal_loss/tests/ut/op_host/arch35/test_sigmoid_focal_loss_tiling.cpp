@@ -34,8 +34,8 @@ using namespace ut_util;
 
 namespace {
 
-constexpr uint64_t kUbSize = 192U * 1024U;
-constexpr char kOpType[] = "SigmoidFocalLoss";
+constexpr uint64_t UB_SIZE = 192U * 1024U;
+constexpr char OP_TYPE[] = "SigmoidFocalLoss";
 
 struct TensorMeta {
     std::vector<int64_t> originShape = {2, 3};
@@ -91,7 +91,7 @@ ge::graphStatus RunHostTiling(const HostTilingCase& testCase, bool expectTilingD
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     optiling::SigmoidFocalLossCompileInfo compileInfo;
-    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(kOpType);
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE);
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -114,7 +114,7 @@ ge::graphStatus RunHostTiling(const HostTilingCase& testCase, bool expectTilingD
     std::memset(rawTilingData->GetData(), kTilingSentinel, rawTilingData->GetCapacity());
 
     gert::TilingContextFaker faker;
-    faker.SetOpType(kOpType)
+    faker.SetOpType(OP_TYPE)
         .NodeIoNum(3, 1)
         .IrInstanceNum({1, 1, testCase.hasWeight ? 1U : 0U})
         .InputShapes(inputShapes)
@@ -160,18 +160,18 @@ TEST(SigmoidFocalLossReviewRegression, GenericPowerTileUsesTilingApiFactorFormul
     for (uint64_t dtypeBytes : {sizeof(uint16_t), sizeof(float)}) {
         for (uint32_t maxLiveNodeCount : {1U, 3U, 7U}) {
             for (uint32_t extraBuffer : {0U, 256U}) {
-                const auto plan = optiling::ComputeElewiseUbPlan(kUbSize, dtypeBytes, maxLiveNodeCount, extraBuffer);
+                const auto plan = optiling::ComputeElewiseUbPlan(UB_SIZE, dtypeBytes, maxLiveNodeCount, extraBuffer);
                 const uint64_t fixedPerElement = 3U * dtypeBytes + sizeof(int32_t) + 4U * sizeof(float);
                 const uint64_t powerPerElement = static_cast<uint64_t>(maxLiveNodeCount) * sizeof(float);
                 const uint64_t alignment = 256U / dtypeBytes;
-                const uint64_t expectedTile = ((kUbSize - extraBuffer) / (fixedPerElement + powerPerElement) /
+                const uint64_t expectedTile = ((UB_SIZE - extraBuffer) / (fixedPerElement + powerPerElement) /
                                                alignment) *
                                               alignment;
                 const uint64_t expectedPowerBytes = powerPerElement * expectedTile + extraBuffer;
 
                 EXPECT_EQ(plan.tile, expectedTile);
                 EXPECT_EQ(plan.powerTmpBufferSize, expectedPowerBytes);
-                EXPECT_LE(fixedPerElement * expectedTile + expectedPowerBytes, kUbSize);
+                EXPECT_LE(fixedPerElement * expectedTile + expectedPowerBytes, UB_SIZE);
             }
         }
     }
