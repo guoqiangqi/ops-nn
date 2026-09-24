@@ -33,11 +33,11 @@
 namespace NsLpNormUpdate {
 
 using namespace AscendC;
-static constexpr PowerConfig kPowerHighPrecisionConfig = {PowerAlgo::DOUBLE_FLOAT_TECH};
+static constexpr PowerConfig POWER_HIGH_PRECISION_CONFIG = {PowerAlgo::DOUBLE_FLOAT_TECH};
 
 template <typename T, int TILING_KEY>
 class LpNormUpdate {
-    static constexpr int32_t BUFFER_NUM = 2; // double buffer：CopyIn(i+1) 与 Compute/CopyOut(i) 重叠
+    static constexpr int32_t BUFFER_NUM = 2; // 双份 buffer 容量预留（当前 TQue depth=1 串行流水；双缓冲流水升级见 DESIGN §4.2 待实现）
     static constexpr float ZERO_F = 0.0f; // 防御性兜底：Sqrt/Power 前将负值夹紧到 0
 
 public:
@@ -139,7 +139,7 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
     AscendC::LocalTensor<T> yLocal = outputQueueY.template AllocTensor<T>();
 
     if constexpr (std::is_same_v<T, half>) {
-        // ===== FP16 升精度路径：half → float → 计算 → float → half =====
+        // FP16 升精度路径：half → float → 计算 → float → half
         auto xFp32 = xFp32Buf.template Get<float>();
         auto tFp32 = tFp32Buf.template Get<float>();
         auto yFp32 = yFp32Buf.template Get<float>();
@@ -160,7 +160,7 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
             // Power 不支持 src/dst 地址重叠，使用 yFp32 作为 Power 输出
             Maxs(tFp32, xFp32, ZERO_F, currentNum);
             auto sharedTmp = sharedTmpBuf.template Get<uint8_t>();
-            Power<float, false, kPowerHighPrecisionConfig>(yFp32, tFp32, invP_, sharedTmp,
+            Power<float, false, POWER_HIGH_PRECISION_CONFIG>(yFp32, tFp32, invP_, sharedTmp,
                                                            static_cast<uint32_t>(currentNum));
             Maxs(yFp32, yFp32, epsEff_, currentNum);
         }
@@ -168,7 +168,7 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
         // float → half（CAST_ROUND，四舍五入）
         Cast<half, float>(yLocal, yFp32, RoundMode::CAST_ROUND, static_cast<uint32_t>(currentNum));
     } else {
-        // ===== FP32 原生路径 =====
+        // FP32 原生路径
         if constexpr (TILING_KEY == TILING_KEY_IDENTITY) {
             // 恒等路径：y = max(x, eps_eff)（无 root，无需防御性兜底）
             Maxs(yLocal, xLocal, epsEff_, currentNum);
@@ -183,7 +183,7 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
             auto tLocal = tBuf.template Get<float>();
             Maxs(tLocal, xLocal, ZERO_F, currentNum);
             auto sharedTmp = sharedTmpBuf.template Get<uint8_t>();
-            Power<float, false, kPowerHighPrecisionConfig>(yLocal, tLocal, invP_, sharedTmp,
+            Power<float, false, POWER_HIGH_PRECISION_CONFIG>(yLocal, tLocal, invP_, sharedTmp,
                                                            static_cast<uint32_t>(currentNum));
             Maxs(yLocal, yLocal, epsEff_, currentNum);
         }

@@ -12,7 +12,7 @@
 
 /*!
  * \file lp_norm_update.h
- * \brief
+ * \brief LpNormUpdate L2 l0op 接口声明（AiCore 路由 + AiCpu 兜底分派，公共 aclnn 两段式接口未交付）
  */
 #ifndef OP_API_INC_LEVEL0_LP_NORM_UPDATE_H_
 #define OP_API_INC_LEVEL0_LP_NORM_UPDATE_H_
