@@ -149,6 +149,24 @@ static ge::graphStatus FillSchedule(gert::TilingContext* context, uint64_t ubSiz
     pipelinedMaxTile = pipelinedMaxTile < minTile ? minTile : pipelinedMaxTile;
     pipelinedMaxTile = AlignUp(pipelinedMaxTile, BLOCK_SIZE / sizeof(float));
 
+    // The one-element-group kernel uses two double-buffered queues instead of
+    // the raw single-buffer pair used by the streaming FP32 kernels.  Its
+    // per-element UB footprint is therefore 16 bytes for both FP32 and FP16
+    // (the latter includes the FP32 conversion buffers), not the 8-byte raw
+    // estimate above.  Keep this tile bound separate so a large raw tile does
+    // not over-allocate UB before the scalar fast path starts.
+    const uint32_t singleElementAlign = dtypeSize == sizeof(float) ?
+                                        BLOCK_SIZE / sizeof(float) : BLOCK_SIZE / dtypeSize;
+    const uint32_t singleElementBytesPerElem =
+        BUFFER_NUM * 2U * static_cast<uint32_t>(dtypeSize) +
+        (dtypeSize == sizeof(float) ? 0U : 2U * static_cast<uint32_t>(sizeof(float)));
+    uint32_t singleElementMaxTile = singleElementBytesPerElem == 0 ? 0 :
+        static_cast<uint32_t>(streamTileUb / singleElementBytesPerElem);
+    singleElementMaxTile = (singleElementMaxTile / singleElementAlign) * singleElementAlign;
+    if (singleElementMaxTile < singleElementAlign) {
+        singleElementMaxTile = singleElementAlign;
+    }
+
     bool singlePass = false;
     if (tiling.elementsPerGroup > 1) {
         const uint64_t elemBytes = 4UL * dtypeSize + (dtypeSize == 4UL ? 0UL : sizeof(float));
@@ -262,7 +280,14 @@ static ge::graphStatus FillSchedule(gert::TilingContext* context, uint64_t ubSiz
     uint32_t tilingKey = GROUP_NORM_SCH_GENERAL;
     uint32_t activeBlockNum = blockNum;
     if (tiling.elementsPerGroup == 1) {
-        tiling.tileLength = maxTile;
+        // Only this many groups can be owned by one block.  Capping the tile
+        // at that count avoids reserving a whole raw-tile-sized queue for the
+        // scalar fast path, while retaining a bounded multi-tile fallback for
+        // unusually large group counts.
+        const uint32_t maxGroupsPerCore = tiling.groupPerCore +
+                                           (tiling.groupTailCore == 0 ? 0U : 1U);
+        const uint32_t ownedTile = AlignUp(maxGroupsPerCore, singleElementAlign);
+        tiling.tileLength = ownedTile < singleElementMaxTile ? ownedTile : singleElementMaxTile;
     } else if (singlePass) {
         tiling.tileLength = tiling.elementsPerGroup;
         tilingKey = GROUP_NORM_SCH_SMALL_GROUP;

@@ -253,76 +253,28 @@ __aicore__ inline void GroupNorm<T, schMode>::ProcessSingleElementGroups()
 {
     const uint32_t start = startGroup;
     const uint32_t end = startGroup + groupCount;
-    const uint32_t tileLen = tilingData.tileLength;
-    const float rstdVal = 1.0f / sqrt(tilingData.eps);
-    const float betaVal0 = tilingData.hasBeta == 0 ? 0.0f : LoadScalarAsFloat(betaGm, 0);
-    for (uint32_t offset = start; offset < end; offset += tileLen) {
-        uint32_t currentCount = tileLen;
-        if (offset + currentCount > end) {
-            currentCount = end - offset;
+    // The one-element path needs double-buffered input/output queues, unlike
+    // the raw FP32 path used to size the general tile.  Keep it scalar and
+    // bounded, and retain the same mean/variance/affine arithmetic so special
+    // values do not silently change semantics.
+    for (uint32_t group = start; group < end; ++group) {
+        const float xVal = LoadScalarAsFloat(xGm, group);
+        const float sum = 0.0f + xVal;
+        const float squareSum = 0.0f + xVal * xVal;
+        const float meanVal = sum * tilingData.invElementsPerGroup;
+        float varianceVal = squareSum * tilingData.invElementsPerGroup - meanVal * meanVal;
+        varianceVal = varianceVal < 0.0f ? 0.0f : varianceVal;
+        const float rstdVal = 1.0f / sqrt(varianceVal + tilingData.eps);
+        StoreScalar(meanGm, group, meanVal);
+        StoreScalar(rstdGm, group, rstdVal);
+        const uint32_t channel = tilingData.c == 0 ? 0U : group % tilingData.c;
+        float scaleVal = rstdVal;
+        if (tilingData.hasGamma != 0) {
+            scaleVal *= LoadScalarAsFloat(gammaGm, channel);
         }
-        LocalTensor<T> xLocal = inQueue.AllocTensor<T>();
-        CopyInPad(xLocal, offset, currentCount);
-        inQueue.EnQue(xLocal);
-        xLocal = inQueue.DeQue<T>();
-        CopyOutPad(meanGm, offset, xLocal, currentCount);
-        inQueue.FreeTensor(xLocal);
-
-        LocalTensor<T> rstdLocal = outQueue.AllocTensor<T>();
-        if constexpr (IsSameType<T, float>::value) {
-            Duplicate(rstdLocal, rstdVal, currentCount);
-        } else {
-            LocalTensor<float> rstdFloat = yFloatBuf.Get<float>();
-            Duplicate(rstdFloat, rstdVal, currentCount);
-            PipeBarrier<PIPE_V>();
-            Cast(rstdLocal, rstdFloat, RoundMode::CAST_ROUND, currentCount);
-            PipeBarrier<PIPE_V>();
-        }
-        outQueue.EnQue(rstdLocal);
-        rstdLocal = outQueue.DeQue<T>();
-        CopyOutPad(rstdGm, offset, rstdLocal, currentCount);
-        outQueue.FreeTensor(rstdLocal);
-
-        LocalTensor<T> yLocal = outQueue.AllocTensor<T>();
-        if (tilingData.c == 1 || tilingData.hasBeta == 0) {
-            if constexpr (IsSameType<T, float>::value) {
-                Duplicate(yLocal, betaVal0, currentCount);
-            } else {
-                LocalTensor<float> yFloat = yFloatBuf.Get<float>();
-                Duplicate(yFloat, betaVal0, currentCount);
-                PipeBarrier<PIPE_V>();
-                Cast(yLocal, yFloat, RoundMode::CAST_ROUND, currentCount);
-                PipeBarrier<PIPE_V>();
-            }
-        } else {
-            if constexpr (IsSameType<T, float>::value) {
-                for (uint32_t i = 0; i < currentCount; ++i) {
-                    const uint32_t channel = (offset + i) % tilingData.c;
-                    yLocal.SetValue(i, LoadScalarAsFloat(betaGm, channel));
-                }
-                event_t eventSMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-                SetFlag<HardEvent::S_MTE3>(eventSMte3);
-                WaitFlag<HardEvent::S_MTE3>(eventSMte3);
-            } else {
-                LocalTensor<float> yFloat = yFloatBuf.Get<float>();
-                event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-                SetFlag<HardEvent::V_S>(eventVS);
-                WaitFlag<HardEvent::V_S>(eventVS);
-                for (uint32_t i = 0; i < currentCount; ++i) {
-                    const uint32_t channel = (offset + i) % tilingData.c;
-                    yFloat.SetValue(i, LoadScalarAsFloat(betaGm, channel));
-                }
-                event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-                SetFlag<HardEvent::S_V>(eventSV);
-                WaitFlag<HardEvent::S_V>(eventSV);
-                Cast(yLocal, yFloat, RoundMode::CAST_ROUND, currentCount);
-                PipeBarrier<PIPE_V>();
-            }
-        }
-        outQueue.EnQue(yLocal);
-        yLocal = outQueue.DeQue<T>();
-        CopyOutPad(yGm, offset, yLocal, currentCount);
-        outQueue.FreeTensor(yLocal);
+        const float betaVal = tilingData.hasBeta == 0 ? 0.0f : LoadScalarAsFloat(betaGm, channel);
+        const float yVal = (xVal - meanVal) * scaleVal + betaVal;
+        StoreScalar(yGm, group, yVal);
     }
 }
 
