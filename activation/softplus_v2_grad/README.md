@@ -86,7 +86,7 @@
 - input_gradients和input_features的dtype必须一致，不支持混合精度。
 - input_gradients和input_features满足broadcast关系，broadcast后shape与input_features相同；output_backprops的shape与input_features相同。
 - beta和threshold为Host侧标量属性，非Tensor。
-- 支持动态 Shape（-1）与动态 Rank（-2）。
+- 支持动态Shape（-1）与动态Rank（-2）。
 - 默认确定性实现。
 
 ## 调用说明

@@ -89,7 +89,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
       <td>输入的梯度。公式中的gradOutput。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同（本接口不支持广播，广播能力仅 kernel/GEIR 通路支持）。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与self、gradInput相同（本接口不支持广播，广播能力仅kernel/GEIR通路支持）。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -340,7 +340,7 @@ int main()
     float betaValue = 1.1f;
     float thresholdValue = 1.2f;
 
-    // 创建 gradOutput, self, gradInput aclTensor
+    // 创建gradOutput, self, gradInput aclTensor
     ret = CreateAclTensor(gradOutputHostData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT,
                           &gradOutput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
