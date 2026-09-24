@@ -237,9 +237,9 @@ class ApplyCamePart3KernelSpec:
     golden = staticmethod(apply_came_part3_golden)
     third_party = {"torch": _ApplyCamePart3Compose}
     tolerance = {
-        "float16": {"standard": "cross_check", "level": "L1"},
-        "bfloat16": {"standard": "cross_check", "level": "L1"},
-        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "mix_tolerance"},
+        "bfloat16": {"standard": "mix_tolerance"},
+        "float32": {"standard": "mix_tolerance"},
     }
 
 
