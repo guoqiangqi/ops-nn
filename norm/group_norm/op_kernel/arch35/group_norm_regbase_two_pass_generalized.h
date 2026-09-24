@@ -409,7 +409,9 @@ private:
             for (uint16_t i = 0; i < static_cast<uint16_t>(numPerCoreProcess); i++) {
                 uint32_t sreg0 = elemNum;
                 uint64_t gammaBase = i * shapeD;
-                uint64_t gammaIdx = gammaBase < spanSeg1Len ? gammaBase : spanSeg2Offset + (gammaBase - spanSeg1Len);
+                uint64_t gammaSeg1 = static_cast<uint64_t>(spanSeg1Len);
+                uint64_t gammaWrap = static_cast<uint64_t>(spanSeg2Offset) - gammaSeg1;
+                uint64_t gammaIdx = gammaBase + static_cast<uint64_t>(gammaBase >= gammaSeg1) * gammaWrap;
                 DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mean, meanLocal + i);
                 DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstd, rstdLocal + i);
                 LoadGammaAndBetaData<T2>(gamma, beta, gammaLocal, betaLocal, pregMain,
@@ -450,7 +452,9 @@ private:
             MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(numPerCoreProcess); i++) {
                 uint64_t gammaBase = i * shapeD;
-                uint64_t gammaIdx = gammaBase < spanSeg1Len ? gammaBase : spanSeg2Offset + (gammaBase - spanSeg1Len);
+                uint64_t gammaSeg1 = static_cast<uint64_t>(spanSeg1Len);
+                uint64_t gammaWrap = static_cast<uint64_t>(spanSeg2Offset) - gammaSeg1;
+                uint64_t gammaIdx = gammaBase + static_cast<uint64_t>(gammaBase >= gammaSeg1) * gammaWrap;
                 DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mean, meanLocal + i);
                 DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstd, rstdLocal + i);
                 for (uint16_t d = 0; d < static_cast<uint16_t>(shapeD); d++) {
@@ -494,7 +498,9 @@ private:
             MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
             for (uint16_t i = 0; i < static_cast<uint16_t>(numPerCoreProcess); i++) {
                 uint64_t gammaBase = i * shapeD;
-                uint64_t gammaIdx = gammaBase < spanSeg1Len ? gammaBase : spanSeg2Offset + (gammaBase - spanSeg1Len);
+                uint64_t gammaSeg1 = static_cast<uint64_t>(spanSeg1Len);
+                uint64_t gammaWrap = static_cast<uint64_t>(spanSeg2Offset) - gammaSeg1;
+                uint64_t gammaIdx = gammaBase + static_cast<uint64_t>(gammaBase >= gammaSeg1) * gammaWrap;
                 DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mean, meanLocal + i);
                 DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstd, rstdLocal + i);
                 for (uint16_t c = 0; c < static_cast<uint16_t>(chunkCount); c++) {
