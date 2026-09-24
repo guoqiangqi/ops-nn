@@ -87,9 +87,8 @@ static ge::graphStatus InferShape(gert::InferShapeContext* context)
         }
         // Group场景，scale2固定为三维
         scale2->SetDimNum(3);
-        const int64_t scale2Rows = rows == UNKNOWN_DIM || groupCount == UNKNOWN_DIM
-                                       ? UNKNOWN_DIM
-                                       : rows / SCALE_PACK + groupCount;
+        const int64_t scale2Rows = rows == UNKNOWN_DIM || groupCount == UNKNOWN_DIM ? UNKNOWN_DIM :
+                                                                                      rows / SCALE_PACK + groupCount;
         scale2->SetDim(0, scale2Rows);
         scale2->SetDim(1, width);
         scale2->SetDim(2, SCALE_PAIR);
