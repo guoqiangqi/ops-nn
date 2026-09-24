@@ -20,8 +20,6 @@
 
 #include "kernel_operator.h"
 
-using namespace AscendC;
-
 template <typename T>
 class ApplyCamePart2Pre {
 public:
@@ -34,13 +32,13 @@ private:
     __aicore__ inline void ComputSumR(uint64_t gmOffsets, uint64_t rNum, bool needAtomic);
 
 private:
-    TPipe pipe_;
-    TQue<QuePosition::VECIN, 1> rInQue_;
-    TBuf<QuePosition::VECCALC> castRInBuf_;
-    TBuf<QuePosition::VECCALC> tmpBuf_;
+    AscendC::TPipe pipe_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> rInQue_;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> castRInBuf_;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> tmpBuf_;
 
-    GlobalTensor<float> sumRWorkspace_;
-    GlobalTensor<T> rInGm_;
+    AscendC::GlobalTensor<float> sumRWorkspace_;
+    AscendC::GlobalTensor<T> rInGm_;
 
     int64_t nShape_ = 0;
     int64_t totalCoreNum_ = 0;
@@ -86,8 +84,8 @@ __aicore__ inline void ApplyCamePart2Pre<T>::Process()
     if (g_coreType == AIC) {
         return;
     }
-    if (GetBlockIdx() == 0) {
-        InitOutput<float>(sumRWorkspace_, 1, (float)0);
+    if (AscendC::GetBlockIdx() == 0) {
+        AscendC::InitOutput<float>(sumRWorkspace_, 1, (float)0);
         uint64_t loop_time = (nShape_ + MAX_ONCE_NUM - 1) / MAX_ONCE_NUM;
         uint64_t pre_ele_num = (nShape_ + loop_time - 1) / loop_time;
         uint64_t last_ele_num = nShape_ - pre_ele_num * (loop_time - 1);
@@ -104,40 +102,40 @@ __aicore__ inline void ApplyCamePart2Pre<T>::Process()
         }
     }
 
-    SyncAll();
+    AscendC::SyncAll();
 }
 
 template <typename T>
 __aicore__ inline void ApplyCamePart2Pre<T>::ComputSumR(uint64_t gmOffsets, uint64_t rNum, bool needAtomic)
 {
-    LocalTensor<T> rcInUb = rInQue_.AllocTensor<T>();
-    DataCopyPad(rcInUb, rInGm_[gmOffsets], {1, (uint32_t)(rNum * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
+    AscendC::LocalTensor<T> rcInUb = rInQue_.AllocTensor<T>();
+    AscendC::DataCopyPad(rcInUb, rInGm_[gmOffsets], {1, (uint32_t)(rNum * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
     rInQue_.EnQue(rcInUb);
     rInQue_.DeQue<T>();
 
-    LocalTensor<float> workLocal = tmpBuf_.Get<float>();
-    LocalTensor<float> rInUbFp32;
+    AscendC::LocalTensor<float> workLocal = tmpBuf_.Get<float>();
+    AscendC::LocalTensor<float> rInUbFp32;
     if constexpr (FLOAT16_SCENE) {
-        LocalTensor<float> inputCast = castRInBuf_.Get<float>();
-        Cast(inputCast, rcInUb, RoundMode::CAST_NONE, rNum);
-        PipeBarrier<PIPE_V>();
+        AscendC::LocalTensor<float> inputCast = castRInBuf_.Get<float>();
+        AscendC::Cast(inputCast, rcInUb, AscendC::RoundMode::CAST_NONE, rNum);
+        AscendC::PipeBarrier<PIPE_V>();
         rInUbFp32 = inputCast;
     } else {
         rInUbFp32 = rcInUb;
     }
 
-    ReduceSum(rInUbFp32, rInUbFp32, workLocal, rNum);
+    AscendC::ReduceSum(rInUbFp32, rInUbFp32, workLocal, rNum);
 
-    event_t eventIdVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
-    WaitFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
+    event_t eventIdVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIdVToMTE3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIdVToMTE3);
 
     if (needAtomic) {
-        SetAtomicAdd<float>();
+        AscendC::SetAtomicAdd<float>();
     }
-    DataCopyPad(sumRWorkspace_, rInUbFp32, {1, (uint16_t)(1 * sizeof(float)), 0, 0});
+    AscendC::DataCopyPad(sumRWorkspace_, rInUbFp32, {1, (uint16_t)(1 * sizeof(float)), 0, 0});
     if (needAtomic) {
-        SetAtomicNone();
+        AscendC::SetAtomicNone();
     }
     rInQue_.FreeTensor(rcInUb);
 }
