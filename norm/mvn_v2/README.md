@@ -33,6 +33,7 @@ $$
 ## 约束说明
 
 - 输入x支持1-D至8-D ND张量。
+- 输出y与输入x的shape和dtype完全一致（由InferShape透传）。
 - 支持动态Shape与动态Rank，tiling阶段按实际shape做多核切分。
 - 支持非连续存储输入，内部自动转换为连续张量（AutoContiguous）。
 - axes元素须在[0, rank(x))内，越界会被tiling阶段拒绝。
