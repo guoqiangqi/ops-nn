@@ -91,22 +91,6 @@
                 "remark": "p=3 Power path"
             },
             {
-                "name": "L0_p_neg1_power",
-                "input_shapes": {"x": [[4, 8]]},
-                "input_dtypes": {"x": "float32"},
-                "attrs": {"p": -1, "epsilon": 1e-12},
-                "input_ranges": {"x": [[1, 10]]},
-                "remark": "p=-1 negative p Power path"
-            },
-            {
-                "name": "L0_p_neg2_power",
-                "input_shapes": {"x": [[4, 8]]},
-                "input_dtypes": {"x": "float32"},
-                "attrs": {"p": -2, "epsilon": 1e-12},
-                "input_ranges": {"x": [[1, 10]]},
-                "remark": "p=-2 negative p Power path"
-            },
-            {
                 "name": "L0_p_pos_inf_identity",
                 "input_shapes": {"x": [[4, 8]]},
                 "input_dtypes": {"x": "float32"},

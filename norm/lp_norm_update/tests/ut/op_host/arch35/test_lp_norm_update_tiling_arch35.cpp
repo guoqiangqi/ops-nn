@@ -117,14 +117,18 @@ static bool IsPosInf(float p) { return p == static_cast<float>(P_POS_INF); }
 // 判断 p（int→float 后）是否为 -inf（经 INT_MIN 映射）
 static bool IsNegInf(float p) { return p == static_cast<float>(P_NEG_INF); }
 
+// p 值域合法性复制（lp_norm_update_tiling_arch35.cpp）：有限 p 必须 >= 0，-inf 哨兵值（INT_MIN）合法
+static bool IsPLegal(int64_t pRaw) { return !(pRaw < 0 && pRaw != static_cast<int64_t>(P_NEG_INF)); }
+
 /*!
  * \brief CalcTilingKey 逻辑复制（lp_norm_update_tiling_arch35.cpp）
  *
  * 按 p 值分派计算路径：
  *   p ∈ {1, ±inf} → 恒等路径（TilingKey=0）
  *   p == 2        → Sqrt 快速路径（TilingKey=1）
- *   其他有限非零 p（含负值）→ Power 路径（TilingKey=2）
+ *   其他有限正 p  → Power 路径（TilingKey=2）
  *   p == 0        → 恒等路径（TilingKey=0）
+ * 注：有限负 p 在属性读取阶段（GetShapeAttrsInfo）被 IsPLegal 拦截，不会进入本分派。
  */
 static int32_t CalcTilingKey(float p, float* invP)
 {
@@ -262,36 +266,15 @@ void test_tiling_key_p4()
     TEST_END();
 }
 
-void test_tiling_key_p_neg1()
+void test_p_legal_neg1()
 {
-    TEST_BEGIN("tiling_key_p_neg1_power");
-    // 有限负 p=-1 → Power 路径，invP = -1.0
-    float invP = -1.0f;
-    int32_t tk = CalcTilingKey(static_cast<float>(-1), &invP);
-    ASSERT_EQ(tk, TILING_KEY_POWER);
-    ASSERT_FLOAT_EQ(invP, -1.0f);
-    TEST_END();
-}
-
-void test_tiling_key_p_neg2()
-{
-    TEST_BEGIN("tiling_key_p_neg2_power");
-    // 有限负 p=-2 → Power 路径，invP = -0.5
-    float invP = -1.0f;
-    int32_t tk = CalcTilingKey(static_cast<float>(-2), &invP);
-    ASSERT_EQ(tk, TILING_KEY_POWER);
-    ASSERT_FLOAT_EQ(invP, -0.5f);
-    TEST_END();
-}
-
-void test_tiling_key_p_neg3()
-{
-    TEST_BEGIN("tiling_key_p_neg3_power");
-    // 有限负 p=-3 → Power 路径，invP = -1/3
-    float invP = -1.0f;
-    int32_t tk = CalcTilingKey(static_cast<float>(-3), &invP);
-    ASSERT_EQ(tk, TILING_KEY_POWER);
-    ASSERT_FLOAT_EQ(invP, 1.0f / -3.0f);
+    TEST_BEGIN("p_legal_neg1_rejected");
+    // 有限负 p=-1 非法（值域校验拦截），-inf 哨兵值合法
+    ASSERT_EQ(IsPLegal(-1), false);
+    ASSERT_EQ(IsPLegal(0), true);
+    ASSERT_EQ(IsPLegal(3), true);
+    ASSERT_EQ(IsPLegal(static_cast<int64_t>(P_POS_INF)), true);
+    ASSERT_EQ(IsPLegal(static_cast<int64_t>(P_NEG_INF)), true);
     TEST_END();
 }
 
@@ -554,9 +537,7 @@ int main()
     test_tiling_key_p2();
     test_tiling_key_p3();
     test_tiling_key_p4();
-    test_tiling_key_p_neg1();
-    test_tiling_key_p_neg2();
-    test_tiling_key_p_neg3();
+    test_p_legal_neg1();
     test_tiling_key_pos_inf();
     test_tiling_key_neg_inf();
 

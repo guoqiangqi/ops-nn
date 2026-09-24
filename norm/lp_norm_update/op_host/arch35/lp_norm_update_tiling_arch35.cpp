@@ -153,10 +153,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     } else {
         *p = static_cast<float>(pRaw);
     }
+    // 校验 p 值域：有限 p 必须 >= 0（spec machine_constraint lower_inclusive=0）；-inf 哨兵值（INT_MIN）合法
+    OP_CHECK_IF(pRaw < 0 && pRaw != static_cast<int64_t>(P_NEG_INF),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "p",
+                                                      std::to_string(pRaw).c_str(), "must be >= 0 or -inf"),
+                return ge::GRAPH_FAILED);
+
     auto epsilonPtr = attrs->GetAttrPointer<float>(1);
     *epsilon = (epsilonPtr == nullptr) ? 1.0e-12f : *epsilonPtr;
 
-    // p=0/1/±inf 走恒等路径，p=2 走 Sqrt，其他有限非零 p 走 Power，均合法无需拦截
+    // p=0/1/±inf 走恒等路径，p=2 走 Sqrt，其他有限正 p 走 Power（有限负 p 已在上方拦截）
     // 校验 epsilon 非 NaN 且非负（NaN 与任何数值比较均为 false，须显式拦截）
     OP_CHECK_IF(std::isnan(*epsilon),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon", "NaN", "must not be NaN"),
@@ -200,7 +206,7 @@ static int32_t CalcTilingKey(float p, float* invP)
         *invP = P_ZERO;
         return TILING_KEY_IDENTITY;
     }
-    // 其他有限非零 p（含负值）→ Power 路径
+    // 其他有限正 p → Power 路径（负 p 已在属性校验阶段拦截，此处不会进入）
     *invP = 1.0f / p;
     return TILING_KEY_POWER;
 }
