@@ -41,6 +41,52 @@ namespace optiling {
 
 using Ops::Base::CeilDiv;
 
+static std::string Arr2String(const int64_t* arr, int64_t n)
+{
+    std::ostringstream oss;
+    oss << "[";
+    if (n > 0) {
+        for (int64_t i = 0; i < n - 1; ++i)
+            oss << arr[i] << ",";
+        oss << arr[n - 1];
+    }
+    oss << "]";
+    return oss.str();
+}
+
+static const char* kInputNames[MAX_INPUT_SLOTS] = {"dy", "x", "variance", "mean", "res_gamma", "res_beta", "gamma"};
+
+static std::string DtypeToStr(ge::DataType dt)
+{
+    switch (dt) {
+        case ge::DT_FLOAT16:
+            return "float16";
+        case ge::DT_FLOAT:
+            return "float32";
+        default:
+            return "dtype_" + std::to_string(static_cast<int32_t>(dt));
+    }
+}
+
+static std::string FormatToStr(ge::Format fmt)
+{
+    switch (fmt) {
+        case ge::FORMAT_NCHW:
+            return "FORMAT_NCHW";
+        case ge::FORMAT_NHWC:
+            return "FORMAT_NHWC";
+        default:
+            return "FORMAT_" + std::to_string(static_cast<int>(fmt));
+    }
+}
+
+static std::string ShapeToStr(const std::vector<int64_t>& shape)
+{
+    return Arr2String(shape.data(), static_cast<int64_t>(shape.size()));
+}
+
+static std::string RankDimToStr(int64_t rank) { return std::to_string(rank) + "D"; }
+
 namespace in_training_reduce_grad {
 
 static bool CheckGroupDim(const std::vector<std::vector<int64_t>>& group, int64_t dimIdx, const char* tag, int64_t& ref)
@@ -52,9 +98,9 @@ static bool CheckGroupDim(const std::vector<std::vector<int64_t>>& group, int64_
         if (ref == -1) {
             ref = v;
         } else if (v != ref) {
-            OP_LOGE("PadAndSqueeze", "dim %d broadcast incompatible: %s[%d] size %d != %d",
-                    static_cast<int32_t>(dimIdx), tag, static_cast<int32_t>(i), static_cast<int32_t>(v),
-                    static_cast<int32_t>(ref));
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                "INTrainingReduceGrad", std::string(tag) + "[" + std::to_string(i) + "]", RankDimToStr(dimIdx),
+                "size " + std::to_string(v) + " broadcast incompatible with reference size " + std::to_string(ref));
             return false;
         }
     }
@@ -209,19 +255,6 @@ bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& stri
 
 } // namespace in_training_reduce_grad
 
-static std::string Arr2String(const int64_t* arr, int64_t n)
-{
-    std::ostringstream oss;
-    oss << "[";
-    if (n > 0) {
-        for (int64_t i = 0; i < n - 1; ++i)
-            oss << arr[i] << ",";
-        oss << arr[n - 1];
-    }
-    oss << "]";
-    return oss.str();
-}
-
 class INTrainingReduceGradTiling {
 public:
     explicit INTrainingReduceGradTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
@@ -295,8 +328,7 @@ private:
         ge::Format dyFmt = dyDesc->GetFormat().GetStorageFormat();
 
         if (dyFmt != ge::FORMAT_NCHW && dyFmt != ge::FORMAT_NHWC) {
-            OP_LOGE(ctx_->GetNodeName(), "Unsupported format for dy: %d. Only NCHW(%d) and NHWC(%d) are supported.",
-                    static_cast<int>(dyFmt), static_cast<int>(ge::FORMAT_NCHW), static_cast<int>(ge::FORMAT_NHWC));
+            OP_LOGE_WITH_INVALID_INPUT_FORMAT(ctx_->GetNodeName(), "dy", FormatToStr(dyFmt), "FORMAT_NCHW/FORMAT_NHWC");
             return ge::GRAPH_FAILED;
         }
 
@@ -305,9 +337,8 @@ private:
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             ge::Format iFmt = desc->GetFormat().GetStorageFormat();
             if (iFmt != dyFmt) {
-                OP_LOGE(ctx_->GetNodeName(),
-                        "Input %d format (%d) != dy format (%d). All inputs must share the same format.", i,
-                        static_cast<int>(iFmt), static_cast<int>(dyFmt));
+                OP_LOGE_WITH_INVALID_INPUT_FORMAT(ctx_->GetNodeName(), kInputNames[i], FormatToStr(iFmt),
+                                                  FormatToStr(dyFmt));
                 return ge::GRAPH_FAILED;
             }
         }
@@ -316,8 +347,7 @@ private:
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
         ge::Format pdxFmt = pdxDesc->GetFormat().GetStorageFormat();
         if (pdxFmt != dyFmt) {
-            OP_LOGE(ctx_->GetNodeName(), "pd_x format (%d) != dy format (%d)", static_cast<int>(pdxFmt),
-                    static_cast<int>(dyFmt));
+            OP_LOGE_WITH_INVALID_INPUT_FORMAT(ctx_->GetNodeName(), "pd_x", FormatToStr(pdxFmt), FormatToStr(dyFmt));
             return ge::GRAPH_FAILED;
         }
 
@@ -333,30 +363,30 @@ private:
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, dyDesc);
         ge::DataType dyDtype = dyDesc->GetDataType();
         if (dyDtype != ge::DT_FLOAT16 && dyDtype != ge::DT_FLOAT) {
-            OP_LOGE(ctx_->GetNodeName(), "Unsupported dy dtype: %d", static_cast<int32_t>(dyDtype));
+            OP_LOGE_WITH_INVALID_INPUT_DTYPE(ctx_->GetNodeName(), "dy", DtypeToStr(dyDtype), "float16/float32");
             return ge::GRAPH_FAILED;
         }
         auto xDesc = ctx_->GetInputDesc(1);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, xDesc);
         if (xDesc->GetDataType() != dyDtype) {
-            OP_LOGE(ctx_->GetNodeName(), "x dtype (%d) != dy dtype (%d)", static_cast<int32_t>(xDesc->GetDataType()),
-                    static_cast<int32_t>(dyDtype));
+            OP_LOGE_WITH_INVALID_INPUT_DTYPE(ctx_->GetNodeName(), "x", DtypeToStr(xDesc->GetDataType()),
+                                             DtypeToStr(dyDtype));
             return ge::GRAPH_FAILED;
         }
         for (int i = 2; i < MAX_INPUT_SLOTS; i++) {
             auto desc = ctx_->GetInputDesc(i);
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (desc->GetDataType() != ge::DT_FLOAT) {
-                OP_LOGE(ctx_->GetNodeName(), "Input %d dtype must be fp32, got %d", i,
-                        static_cast<int32_t>(desc->GetDataType()));
+                OP_LOGE_WITH_INVALID_INPUT_DTYPE(ctx_->GetNodeName(), kInputNames[i], DtypeToStr(desc->GetDataType()),
+                                                 "float32");
                 return ge::GRAPH_FAILED;
             }
         }
         auto pdxDesc = ctx_->GetOutputDesc(0);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
         if (pdxDesc->GetDataType() != dyDtype) {
-            OP_LOGE(ctx_->GetNodeName(), "pd_x dtype (%d) != dy dtype (%d)",
-                    static_cast<int32_t>(pdxDesc->GetDataType()), static_cast<int32_t>(dyDtype));
+            OP_LOGE_WITH_INVALID_INPUT_DTYPE(ctx_->GetNodeName(), "pd_x", DtypeToStr(pdxDesc->GetDataType()),
+                                             DtypeToStr(dyDtype));
             return ge::GRAPH_FAILED;
         }
         return ge::GRAPH_SUCCESS;
@@ -369,52 +399,61 @@ private:
         int64_t dyRank = static_cast<int64_t>(dy.size());
 
         if (dyRank != RANK_4) {
-            OP_LOGE(ctx_->GetNodeName(), "rank(dy)=%ld, only rank=4 (NCHW/NHWC) is supported", dyRank);
+            OP_LOGE_FOR_INVALID_SHAPEDIM(ctx_->GetNodeName(), "dy", RankDimToStr(dyRank), "4D");
             return ge::GRAPH_FAILED;
         }
 
         if (dy != x) {
-            OP_LOGE(ctx_->GetNodeName(), "dy shape != x shape");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "dy/x", ShapeToStr(dy) + "/" + ShapeToStr(x),
+                                                   "dy shape must equal x shape");
             return ge::GRAPH_FAILED;
         }
 
         auto& varShape = rawInputShapes_[2];
         if (static_cast<int64_t>(varShape.size()) != dyRank) {
-            OP_LOGE(ctx_->GetNodeName(), "variance rank (%d) != dy rank (%ld)", static_cast<int32_t>(varShape.size()),
-                    dyRank);
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                ctx_->GetNodeName(), "variance/dy",
+                RankDimToStr(static_cast<int64_t>(varShape.size())) + "/" + RankDimToStr(dyRank),
+                "variance rank must equal dy rank");
             return ge::GRAPH_FAILED;
         }
         for (int i = 2; i < MAX_INPUT_SLOTS; i++) {
             if (rawInputShapes_[i] != varShape) {
-                OP_LOGE(ctx_->GetNodeName(), "Input %d shape != variance shape", i);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), std::string("variance/") + kInputNames[i],
+                                                       ShapeToStr(varShape) + "/" + ShapeToStr(rawInputShapes_[i]),
+                                                       "all channel tensors must share the same shape");
                 return ge::GRAPH_FAILED;
             }
         }
 
         if (format_ == FORMAT_NCHW_VAL) {
             if (varShape[2] != 1 || varShape[3] != 1) {
-                OP_LOGE(ctx_->GetNodeName(),
-                        "NCHW: variance spatial dims (H,W) must be 1, got shape[2]=%ld shape[3]=%ld", varShape[2],
-                        varShape[3]);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    ctx_->GetNodeName(), "variance",
+                    "[" + std::to_string(varShape[2]) + "," + std::to_string(varShape[3]) + "]", "[1,1]");
                 return ge::GRAPH_FAILED;
             }
             if (varShape[0] != dy[0] || varShape[1] != dy[1]) {
-                OP_LOGE(ctx_->GetNodeName(),
-                        "NCHW: variance N,C must match dy, got var[N,C]=[%ld,%ld] dy[N,C]=[%ld,%ld]", varShape[0],
-                        varShape[1], dy[0], dy[1]);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "variance/dy",
+                                                       "[" + std::to_string(varShape[0]) + "," +
+                                                           std::to_string(varShape[1]) + "]/[" + std::to_string(dy[0]) +
+                                                           "," + std::to_string(dy[1]) + "]",
+                                                       "NCHW: variance N,C must match dy");
                 return ge::GRAPH_FAILED;
             }
         } else {
             if (varShape[1] != 1 || varShape[2] != 1) {
-                OP_LOGE(ctx_->GetNodeName(),
-                        "NHWC: variance spatial dims (H,W) must be 1, got shape[1]=%ld shape[2]=%ld", varShape[1],
-                        varShape[2]);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    ctx_->GetNodeName(), "variance",
+                    "[" + std::to_string(varShape[1]) + "," + std::to_string(varShape[2]) + "]", "[1,1]");
                 return ge::GRAPH_FAILED;
             }
             if (varShape[0] != dy[0] || varShape[3] != dy[3]) {
-                OP_LOGE(ctx_->GetNodeName(),
-                        "NHWC: variance N,C must match dy, got var[N,C]=[%ld,%ld] dy[N,C]=[%ld,%ld]", varShape[0],
-                        varShape[3], dy[0], dy[3]);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "variance/dy",
+                                                       "[" + std::to_string(varShape[0]) + "," +
+                                                           std::to_string(varShape[3]) + "]/[" + std::to_string(dy[0]) +
+                                                           "," + std::to_string(dy[3]) + "]",
+                                                       "NHWC: variance N,C must match dy");
                 return ge::GRAPH_FAILED;
             }
         }
