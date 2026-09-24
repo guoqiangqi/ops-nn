@@ -54,6 +54,11 @@ struct ApplyAdamV2TilingData {
     int64_t outputShapes[kMaxOutputSlots][kRank];
     int64_t outputStrides[kMaxOutputSlots][kRank];
     int64_t adamModeFlag;
+    // === Design §3.4 S1 决策偏差记录（ABI 预留字段）===
+    // 设计原定 Host 预计算 clip_coeff、kernel 无条件 Muls；但 max_grad_norm/global_grad_norm/lr/step_size
+    // 均为 GM 标量张量，Host 编译期仅可见 shape/dtype，拿不到运行期数值（self-check.md 已证），
+    // 动态 shape 场景下 Host 预计算不可行。故 clip_coeff 保留 kernel 运行时计算（含 NaN/Inf/1e-10 下限保护，
+    // 语义与 spec/golden 一致），以下三字段仅作 ABI 占位，Host 不写入有效值：
     float clipCoeff;
     int64_t hasMaxGradNorm;
     int64_t hasStepSize;

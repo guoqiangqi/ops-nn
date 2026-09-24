@@ -483,6 +483,8 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
 
     // ApplyAdamV2 specific fields
     tiling->adamModeFlag = adam_mode_flag_;
+    // clipCoeff/stepSizeVal/lrVal 为 ABI 预留字段（标量值位于 GM、Host 无法读取，
+    // clip_coeff 由 kernel 运行时计算；见 tiling_data.h 设计偏差记录）
     tiling->clipCoeff = clip_coeff_;
     tiling->hasMaxGradNorm = has_max_grad_norm_ ? 1 : 0;
     tiling->hasStepSize = has_step_size_ ? 1 : 0;
