@@ -188,6 +188,11 @@ case "${task_name}" in
             touch build_out/cann-ops-nn-experimental_linux-aarch64.run
         fi
         ;;
+    Check_Example)
+        bash scripts/ci/check_example_exist.sh "pr_filelist.txt"
+        DP_ASSERT_EQUAL $? 0 "check example ${task_name}"
+        echo "exec cmd: [bash scripts/ci/check_example_exist.sh pr_filelist.txt]"
+        ;;
     Compile_Ascend_ARM_950)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
         bash scripts/ci/compile_ascend950_pkg.sh "pr_filelist.txt" "-j16" "-force_jit" "--no_force"
