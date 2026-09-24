@@ -25,13 +25,13 @@
 
 - 接口功能：完成对称秩k更新（syrk，参考 cublas `?syrk`）计算，计算 $\alpha$ 乘以 A 与其转置的乘积，再与
   $\beta$ 和 C 的乘积求和，结果原地写回 C（输出完整对称矩阵，上三角和下三角均写出，而非只写单个三角）。
-- 计算公式（transposeX = false，a 为 (m, k) 或 (batch, m, k)）：
+- 计算公式（transposeX = false，a 为 (…, m, k)，2-6 维，前面为 batch 轴）：
 
   $$
   C = \alpha \times (A @ A^T) + \beta \times C
   $$
 
-  transposeX = true 时，a 以转置的 (k, m) 或 (batch, k, m) 布局存储，计算
+  transposeX = true 时，a 以转置的 (…, k, m) 布局存储，计算
   $C = \alpha \times (A^T @ A) + \beta \times C$（对应 cublas syrk 的 OP_T 语义）。
 
 ## 函数原型
@@ -88,22 +88,22 @@ aclnnStatus aclnnGemmSyrk(
       <td>输入</td>
       <td>表示矩阵乘的输入矩阵，公式中的A。</td>
       <td><ul><li>数据类型需要与cRef一致（FLOAT16或BFLOAT16），参见<a href="#约束说明">约束说明</a>。</li>
-      <li>transposeX为true时，a为转置的(k, m)或(batch, k, m)存储，m为a的最后一维。</li></ul></td>
+      <li>transposeX为true时，a为转置的(…, k, m)存储（2-6维），m为a的最后一维。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>2~3</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>
       <td>cRef</td>
       <td>输入&输出</td>
       <td>表示对称矩阵C，公式中的C。原地更新：结果直接写回该tensor的内存，输入输出为同一地址。</td>
-      <td><ul><li>shape为(m, m)或(batch, m, m)，最后两维相等且等于a的m轴（transposeX为true时m为a的最后一维）。</li>
+      <td><ul><li>shape为(…, m, m)（2-6维，与a的batch轴一致），最后两维相等且等于a的m轴（transposeX为true时m为a的最后一维）。</li>
       <li>batch轴需要与a一致（原地更新不支持广播）。</li>
       <li>建议输入C为对称矩阵：$\beta \neq 0$时输出矩阵的对称性依赖输入C对称。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>2~3</td>
+      <td>2~6</td>
       <td>√</td>
     </tr>
     <tr>

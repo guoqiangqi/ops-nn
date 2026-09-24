@@ -187,10 +187,13 @@ ge::graphStatus GemmSyrkTiling::ValidateShape() const
                         return ge::GRAPH_FAILED);
     }
     auto isValidDimValue = [](uint64_t dim) -> bool { return dim > 0UL && dim <= INT32_MAX_LIMIT; };
-    OP_TILING_CHECK(!isValidDimValue(m_) || !isValidDimValue(k_) || !isValidDimValue(n_) || batch_ == 0UL,
+    // The batch value is the flattened product of all leading axes (up to 4
+    // axes with 6D inputs) and is narrowed into the uint32 GemmSyrkTilingData
+    // field, so it needs its own upper bound next to the per-dim checks.
+    OP_TILING_CHECK(!isValidDimValue(m_) || !isValidDimValue(k_) || !isValidDimValue(n_) || !isValidDimValue(batch_),
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                                          "m, k, n of a, c must be within the range (0, INT32_MAX] and the batch-axis "
-                                          "must be positive, got m=%lu, k=%lu, n=%lu, batch=%lu",
+                                          "m, k, n of a, c and the product of the batch axes must be within the "
+                                          "range (0, INT32_MAX], got m=%lu, k=%lu, n=%lu, batch=%lu",
                                           m_, k_, n_, batch_),
                     return ge::GRAPH_FAILED);
     // The Blaze syrk path accumulates over k; k == 0 is handled by aclnnGemmSyrk

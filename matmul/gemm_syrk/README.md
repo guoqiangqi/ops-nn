@@ -23,10 +23,10 @@
   C = \alpha \times (A @ A^T) + \beta \times C
   $$
 
-  其中 $A$ 的shape为 $(m, k)$ 或 $(batch, m, k)$，$C$ 为 $(m, m)$ 或 $(batch, m, m)$
+  其中 $A$ 的shape为 $(\dots, m, k)$（2-6 维，前面为 batch 轴），$C$ 为 $(\dots, m, m)$
   的对称矩阵。
 
-- transpose_x 属性为 true 时，$A$ 以转置的 $(k, m)$ 或 $(batch, k, m)$ 布局存储，
+- transpose_x 属性为 true 时，$A$ 以转置的 $(\dots, k, m)$ 布局存储（2-6 维），
   计算 $C = \alpha \times (A^T @ A) + \beta \times C$（对应 cublas syrk 的 OP_T
   语义）。kernel 以 DNExt 视图绑定转置存储，单次搬运走 dn2nz 路径，产生与
   非转置场景字节级相同的双视图 L1 镜像（$NZ(X^T) \equiv ZN(X)$），L0A/L0B
@@ -59,8 +59,8 @@
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | ---- | ---- | ---- | ---- | ---- |
-| a | 输入 | 输入矩阵A，shape为(m, k)或(batch, m, k)；transpose_x为true时为(k, m)或(batch, k, m)。 | FLOAT16, BFLOAT16 | ND |
-| c | 输入&输出 | 对称矩阵C，shape为(m, m)或(batch, m, m)，输入输出同地址原地更新。 | FLOAT16, BFLOAT16 | ND |
+| a | 输入 | 输入矩阵A，shape为(…, m, k)，2-6维，前面为batch轴；transpose_x为true时为(…, k, m)。 | FLOAT16, BFLOAT16 | ND |
+| c | 输入&输出 | 对称矩阵C，shape为(…, m, m)（与a的batch轴一致），输入输出同地址原地更新。 | FLOAT16, BFLOAT16 | ND |
 | alpha | 属性 | 矩阵乘结果的缩放系数，默认1.0。 | FLOAT | - |
 | beta | 属性 | C的缩放系数，默认1.0。 | FLOAT | - |
 | transpose_x | 属性 | 为true时按转置布局解读a，计算C = alpha * (A^T @ A) + beta * C。 | BOOL | - |

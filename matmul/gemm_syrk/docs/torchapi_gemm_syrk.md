@@ -30,13 +30,13 @@
   完整写回整个对称矩阵（上三角和下三角均写出）。transpose_x 为 True 时 a 以转置的
   (k, m) 布局存储，对应 cublas syrk 的 OP_T 语义。
 
-- 计算公式（transpose_x = False，a 为 (m, k) 或 (batch, m, k)）：
+- 计算公式（transpose_x = False，a 为 (…, m, k)，2-6 维，前面为 batch 轴）：
 
   $$
   C = \alpha \times (A @ A^T) + \beta \times C
   $$
 
-  transpose_x = True 时，a 为转置的 (k, m) 或 (batch, k, m) 存储：
+  transpose_x = True 时，a 为转置的 (…, k, m) 存储：
 
   $$
   C = \alpha \times (A^T @ A) + \beta \times C
@@ -76,7 +76,7 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mo
         <td>必选</td>
         <td>输入矩阵A，对应公式中的A。transpose_x为True时为转置的(k, m)存储，m为a的最后一维。数据类型必须与c一致。支持非连续Tensor。</td>
         <td>float16、bfloat16</td>
-        <td>(m, k)、(batch, m, k)；transpose_x=True时为(k, m)、(batch, k, m)</td>
+        <td>(…, m, k)，2-6 维，前面为 batch 轴；transpose_x=True时为(…, k, m)</td>
     </tr>
     <tr>
         <td>c</td>
@@ -84,7 +84,7 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mo
         <td>必选</td>
         <td>对称矩阵C，对应公式中的C。原地更新：计算结果直接写回该tensor的内存。最后两维相等且等于a的m轴，batch轴与a一致（不支持广播）。支持非连续Tensor。</td>
         <td>float16、bfloat16</td>
-        <td>(m, m)、(batch, m, m)</td>
+        <td>(…, m, m)（与 a 的 batch 轴一致）</td>
     </tr>
     <tr>
         <td>alpha</td>
@@ -148,7 +148,7 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False, fill_mo
         <td>必选</td>
         <td>原地更新后的对称矩阵C（即输入的c本身，同一tensor对象）。计算结果完整写回整个对称矩阵。</td>
         <td>float16、bfloat16</td>
-        <td>(m, m)、(batch, m, m)</td>
+        <td>(…, m, m)（与 a 的 batch 轴一致）</td>
     </tr>
 </tbody>
 </table>
