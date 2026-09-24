@@ -57,8 +57,8 @@ static bool CheckScaleParam(const aclScalar* scaleOptional, const char* name)
         return true;
     }
     const auto scaleType = scaleOptional->GetDataType();
-    if (scaleType != DataType::DT_FLOAT && scaleType != DataType::DT_FLOAT16 && scaleType != DataType::DT_BF16) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s only supports float32, float16 or bfloat16.", name);
+    if (scaleType != DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s only supports float32.", name);
         return false;
     }
     return true;
