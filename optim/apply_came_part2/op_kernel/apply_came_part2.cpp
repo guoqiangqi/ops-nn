@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2.cpp
- * \brief
+ * \brief ApplyCamePart2 kernel 入口：SCH_MODE 模板分发 + Pre/主 kernel/Post 三阶段编排（fp32 类实现）
  */
 #include <type_traits>
 #include "arch35/apply_came_part2.h"
@@ -181,7 +181,6 @@ __aicore__ inline void ApplyCamePart2<T>::InitTque()
 template <typename T>
 __aicore__ inline void ApplyCamePart2<T>::CalcWorkLocal()
 {
-    // can be moved to tiling
     int64_t elementsPerBlock = BLOCK_SIZE / sizeof(T);
     int64_t elementsPerRepeat = CALC_SIZE / sizeof(T);
     int64_t handleNum = tilingData_.rRcNumPerLoop * tilingData_.cRcNumPerLoop;
@@ -260,8 +259,8 @@ __aicore__ inline void ApplyCamePart2<T>::CopyInScalar()
         LocalTensor<float> floatLocal = scalarBuf_.Get<float>();
         Cast(floatLocal, int64Local, RoundMode::CAST_ROUND, INT64_PER_BLOCK);
         PipeBarrier<PIPE_ALL>();
-        N_ = floatLocal.GetValue(0);
-        M_ = floatLocal.GetValue(1);
+        n_ = floatLocal.GetValue(0);
+        m_ = floatLocal.GetValue(1);
     } else {
         LocalTensor<int64_t> int64Local = scalarBuf_.Get<int64_t>();
         int64Local.SetValue(0, tilingData_.n);
@@ -270,8 +269,8 @@ __aicore__ inline void ApplyCamePart2<T>::CopyInScalar()
         LocalTensor<float> floatLocal = scalarBuf_.Get<float>();
         Cast(floatLocal, int64Local, RoundMode::CAST_ROUND, INT64_PER_BLOCK);
         PipeBarrier<PIPE_ALL>();
-        N_ = floatLocal.GetValue(0);
-        M_ = floatLocal.GetValue(1);
+        n_ = floatLocal.GetValue(0);
+        m_ = floatLocal.GetValue(1);
     }
     // copy sum_r
     if (isInputSumR_) {
@@ -396,7 +395,7 @@ __aicore__ inline void ApplyCamePart2<T>::ComputeR(int64_t dataCount)
     LocalTensor<T> rOutLocal = outQueR_.AllocTensor<T>();
 
     Muls(rOutLocal, rLocal, beta2_, dataCount);
-    float scalar = (1 - beta2_) / M_;
+    float scalar = (1 - beta2_) / m_;
     PipeBarrier<PIPE_V>();
     Axpy(rOutLocal, sumGradRLocal, scalar, dataCount);
 
@@ -505,7 +504,7 @@ __aicore__ inline void ApplyCamePart2<T>::ComputeC(int64_t dataCount)
     LocalTensor<T> cOutLocal = outQueC_.AllocTensor<T>();
 
     Muls(cOutLocal, cLocal, beta2_, dataCount);
-    float scalar = (1 - beta2_) / N_;
+    float scalar = (1 - beta2_) / n_;
     PipeBarrier<PIPE_V>();
     Axpy(cOutLocal, sumGradCLocal, scalar, dataCount);
 
@@ -643,7 +642,7 @@ __aicore__ inline void ApplyCamePart2<T>::ProcessU()
     }
 
     // calc denominator, not in cycle
-    T denominator = beta2_ * sumR_ / N_ + (1 - beta2_) * sumGradRc_ / (M_ * N_);
+    T denominator = beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_);
     rcCoefficient_ = 1 / denominator;
 
     rRcBlockOffset_ = blockIdx_ * tilingData_.rRcNumPerCore;

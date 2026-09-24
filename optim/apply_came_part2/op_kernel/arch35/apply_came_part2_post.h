@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2_post.h
- * \brief
+ * \brief ApplyCamePart2 Post kernel：sum_square_u 跨核归约
  */
 #ifndef APPLY_CAME_PART2_POST
 #define APPLY_CAME_PART2_POST

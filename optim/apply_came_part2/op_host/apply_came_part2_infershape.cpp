@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2_infershape.cpp
- * \brief
+ * \brief ApplyCamePart2 InferShape 注册：grad rank 校验与 4 输出 shape 推导
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"

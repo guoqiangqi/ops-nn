@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2_typical_net.h
- * \brief
+ * \brief ApplyCamePart2 fp32 TYPICAL 路径 kernel class（典型 shape 快速路径）
  */
 #ifndef _APPLY_CAME_PART2_TYPICAL_NET_H_
 #define _APPLY_CAME_PART2_TYPICAL_NET_H_
@@ -164,11 +164,11 @@ private:
             AscendC::Cast(floatLocal, int64Local, AscendC::RoundMode::CAST_ROUND, INT64_NUM_BLOCK);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
-        N_ = floatLocal.GetValue(0);
-        M_ = floatLocal.GetValue(1);
+        n_ = floatLocal.GetValue(0);
+        m_ = floatLocal.GetValue(1);
 
-        sumGradRWeight_ = (1 - beta2_) / M_;
-        sumGradCWeight_ = (1 - beta2_) / N_;
+        sumGradRWeight_ = (1 - beta2_) / m_;
+        sumGradCWeight_ = (1 - beta2_) / n_;
     }
 
     __aicore__ inline void ProcessR()
@@ -262,7 +262,7 @@ private:
 
         rLocal = inQue_.DeQue<float>();
         auto cLocal = rLocal[BUFFER_SIZE_FP32];
-        rcWeight_ = 1 / (beta2_ * sumR_ / N_ + (1 - beta2_) * sumGradRc_ / (M_ * N_));
+        rcWeight_ = 1 / (beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_));
 
         auto cTmp = ub1Buf_.Get<float>();
         auto rTmp = ub2Buf_.Get<float>();
@@ -365,8 +365,8 @@ private:
     float sumGradRc_;
     float beta2_;
     float sumR_;
-    float M_;
-    float N_;
+    float m_;
+    float n_;
 
     float sumGradRWeight_;
     float sumGradCWeight_;

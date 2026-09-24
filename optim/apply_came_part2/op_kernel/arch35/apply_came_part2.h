@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2.h
- * \brief
+ * \brief ApplyCamePart2 fp32 NORMAL 路径 kernel class（行/列 EMA 更新与 r×c 广播乘）
  */
 #ifndef _APPLY_CAME_PART2_H_
 #define _APPLY_CAME_PART2_H_
@@ -132,8 +132,8 @@ private:
     float sumGradRc_;
     float beta2_;
     float sumR_;
-    float M_;
-    float N_;
+    float m_;
+    float n_;
 
     float rcCoefficient_;
     int64_t blockIdx_;

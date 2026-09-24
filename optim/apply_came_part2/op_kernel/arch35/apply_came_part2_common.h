@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2_common.h
- * \brief
+ * \brief ApplyCamePart2 kernel 公共常量与对齐/整除工具函数
  */
 #ifndef _APPLY_CAME_PART2_COMMON_H_
 #define _APPLY_CAME_PART2_COMMON_H_

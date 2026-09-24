@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2_pre.h
- * \brief
+ * \brief ApplyCamePart2 Pre kernel：sum_r 预计算（sumR==nullptr 时触发）
  */
 
 #ifndef ASCENDC_APPLY_CAME_PART2_PRE_H

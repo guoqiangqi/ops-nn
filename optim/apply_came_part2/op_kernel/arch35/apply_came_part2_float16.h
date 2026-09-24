@@ -12,7 +12,7 @@
 
 /*!
  * \file apply_came_part2_float16.h
- * \brief
+ * \brief ApplyCamePart2 fp16/bf16 NORMAL 路径 kernel class（Cast fp32 中间精度计算）
  */
 #ifndef _APPLY_CAME_PART2_FLOAT16_H_
 #define _APPLY_CAME_PART2_FLOAT16_H_
@@ -132,8 +132,8 @@ private:
     float sumGradRc_;
     float beta2_;
     float sumR_;
-    float M_;
-    float N_;
+    float m_;
+    float n_;
 
     float rcCoefficient_;
     int64_t blockIdx_;
@@ -315,8 +315,8 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CopyInScalar()
         AscendC::LocalTensor<float> floatLocal = scalarBuf_.Get<float>();
         AscendC::Cast(floatLocal, int64Local, AscendC::RoundMode::CAST_ROUND, INT64_PER_BLOCK);
         AscendC::PipeBarrier<PIPE_ALL>();
-        N_ = floatLocal.GetValue(0);
-        M_ = floatLocal.GetValue(1);
+        n_ = floatLocal.GetValue(0);
+        m_ = floatLocal.GetValue(1);
     } else {
         AscendC::LocalTensor<int64_t> int64Local = scalarBuf_.Get<int64_t>();
         int64Local.SetValue(0, tilingData_.n);
@@ -325,8 +325,8 @@ __aicore__ inline void ApplyCamePart2Float16<T>::CopyInScalar()
         AscendC::LocalTensor<float> floatLocal = scalarBuf_.Get<float>();
         AscendC::Cast(floatLocal, int64Local, AscendC::RoundMode::CAST_ROUND, INT64_PER_BLOCK);
         AscendC::PipeBarrier<PIPE_ALL>();
-        N_ = floatLocal.GetValue(0);
-        M_ = floatLocal.GetValue(1);
+        n_ = floatLocal.GetValue(0);
+        m_ = floatLocal.GetValue(1);
     }
     // copy sum_r
     if (isInputSumR_) {
@@ -451,7 +451,7 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ComputeR(int64_t dataCount)
     AscendC::PipeBarrier<PIPE_V>();
 
     AscendC::Muls(outCast, rLocal, beta2_, dataCount);
-    float scalar = (1 - beta2_) / M_;
+    float scalar = (1 - beta2_) / m_;
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Axpy(outCast, sumGradRLocal, scalar, dataCount);
 
@@ -563,7 +563,7 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ComputeC(int64_t dataCount)
     AscendC::PipeBarrier<PIPE_V>();
 
     AscendC::Muls(outCast, cLocal, beta2_, dataCount);
-    float scalar = (1 - beta2_) / N_;
+    float scalar = (1 - beta2_) / n_;
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Axpy(outCast, sumGradCLocal, scalar, dataCount);
     AscendC::PipeBarrier<PIPE_V>();
@@ -704,7 +704,7 @@ __aicore__ inline void ApplyCamePart2Float16<T>::ProcessU()
     }
 
     // calc denominator, not in cycle
-    float denominator = beta2_ * sumR_ / N_ + (1 - beta2_) * sumGradRc_ / (M_ * N_);
+    float denominator = beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_);
     rcCoefficient_ = 1 / denominator;
 
     rRcBlockOffset_ = blockIdx_ * tilingData_.rRcNumPerCore;
