@@ -74,7 +74,7 @@ __aicore__ inline int64_t CalcTransferCount(const int64_t* normal_shape, int64_t
 
 template <typename T>
 __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ubuf__ T* src1, uint32_t count,
-                                         uint32_t VL, uint16_t rep, float beta, float threshold)
+                                         uint32_t VL, uint16_t rep, float beta, float threshold, float clamp)
 {
     // 寄存器声明
     AscendC::Reg::RegTensor<T> src0Reg, src1Reg;
@@ -86,7 +86,9 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
 
     for (uint16_t i = 0; i < rep; i++) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, VL);
-        padMask = AscendC::Reg::UpdateMask<T>(count);
+        // 尾块掩码逐 repeat 收敛: rem = count - i*VL，最后一轮仅覆盖剩余 lane（参照 relu6_d.h canonical 写法）
+        uint32_t rem = count - static_cast<uint32_t>(i) * VL;
+        padMask = AscendC::Reg::UpdateMask<T>(rem);
 
         // --- Load: UB → Reg ---
         AscendC::Reg::LoadAlign(src0Reg, src0, aReg); // 读 input_features
@@ -98,6 +100,10 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
 
         // S2: Neg(T1) → T2
         AscendC::Reg::Neg<T>(regT2, regT1, padMask);
+
+        // S2.5: Mins(T2, clamp) → T2
+        //       eArg = min(nege, clamp)，防 exp 输入上溢（clamp=50.0）
+        AscendC::Reg::Mins<T>(regT2, regT2, static_cast<T>(clamp), padMask);
 
         // S3: Exp(T2) → T3
         AscendC::Reg::Exp<T>(regT3, regT2, padMask);
@@ -193,6 +199,10 @@ public:
 
     __aicore__ inline void Process()
     {
+        // 空 Tensor 短路: Host 侧 numel==0 时 num_cores=0 且 SetBlockDim(1)，直接返回不发起 GM 读写
+        if (td_->multicore.num_cores == 0) {
+            return;
+        }
         int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
         int32_t evVtoMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
         int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
@@ -248,7 +258,7 @@ private:
             asc_vf_call<SoftplusV2GradVF<float>>((__ubuf__ float*)buf_[UB_RESULT].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_SELF].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_GRAD_O].Get<float>().GetPhyAddr(), count,
-                                                 VL_F, rep, beta_, threshold_);
+                                                 VL_F, rep, beta_, threshold_, kExpInputClamp);
 
             // V→MTE3 sync
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
@@ -311,7 +321,7 @@ private:
             asc_vf_call<SoftplusV2GradVF<float>>((__ubuf__ float*)buf_[UB_RESULT].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_SELF_FP32].Get<float>().GetPhyAddr(),
                                                  (__ubuf__ float*)buf_[UB_GRAD_O_FP32].Get<float>().GetPhyAddr(), count,
-                                                 VL_F, rep, beta_, threshold_);
+                                                 VL_F, rep, beta_, threshold_, kExpInputClamp);
 
             // S4: Cast UB_RESULT(fp32)→UB_TEMP(fp16), CAST_RINT（缩精度）
             AscendC::Cast(buf_[UB_TEMP].template Get<T>(), buf_[UB_RESULT].template Get<float>(),
