@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_infershape.cpp
- * \brief
+ * \brief MVNV2 shape and dtype inference.
  */
 
 #include "register/op_impl_registry.h"

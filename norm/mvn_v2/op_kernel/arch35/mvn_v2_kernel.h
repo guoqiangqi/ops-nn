@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_kernel.h
- * \brief
+ * \brief MVNV2 kernel implementation (arch35).
  */
 
 #pragma once
@@ -692,7 +692,8 @@ private:
 
     __aicore__ inline void ProcessGroup(int64_t g)
     {
-        constexpr int64_t ACC_OFF = 0, STDEPS_OFF = 16;
+        constexpr int64_t ACC_OFF = 0;
+        constexpr int64_t STDEPS_OFF = 16;
         AscendC::LocalTensor<F> cache = cacheBuf_.Get<F>();
         int64_t gmBase = GroupGmBase(g);
         int64_t rSplitShape = axisShape_[rSplitAxisIdx_];

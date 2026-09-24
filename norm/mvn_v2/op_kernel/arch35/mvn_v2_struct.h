@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_struct.h
- * \brief
+ * \brief MVNV2 kernel template argument declarations.
  */
 
 #ifndef MVN_V2_STRUCT_H_

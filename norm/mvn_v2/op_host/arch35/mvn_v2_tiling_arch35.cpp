@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_tiling_arch35.cpp
- * \brief
+ * \brief MVNV2 tiling (arch35): axis fusion, UB split and multicore scheduling.
  */
 
 #include "register/op_def_registry.h"

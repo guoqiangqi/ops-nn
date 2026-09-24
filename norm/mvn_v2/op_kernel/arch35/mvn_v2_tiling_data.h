@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_tiling_data.h
- * \brief
+ * \brief Tiling data structures shared by MVNV2 host and kernel.
  */
 
 #ifndef OPS_NORM_MVN_V2_TILING_DATA_H_

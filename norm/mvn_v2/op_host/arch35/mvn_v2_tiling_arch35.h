@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_tiling_arch35.h
- * \brief
+ * \brief MVNV2 tiling (arch35) helper types and declarations.
  */
 #ifndef OPS_NORM_MVN_V2_TILING_ARCH35_H
 #define OPS_NORM_MVN_V2_TILING_ARCH35_H

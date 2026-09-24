@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2.cpp
- * \brief
+ * \brief MVNV2 kernel entry.
  */
 
 #include "kernel_operator.h"
