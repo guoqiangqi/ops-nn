@@ -61,8 +61,7 @@ private:
                                       int64_t curCNumInLoop);
     __aicore__ inline void CalcU(int rLoopIdx, int cLoopIdx, int64_t curRNumInLoop, int64_t curCNumInLoop);
     __aicore__ inline void GetConfusionTransposeTiling(int64_t numR, int64_t numC, const uint32_t stackBufferSize,
-                                                       const uint32_t typeSize,
-                                                       AscendC::ConfusionTransposeTiling& tiling);
+                                                       const uint32_t typeSize, ConfusionTransposeTiling& tiling);
     __aicore__ inline void BroadcastR(AscendC::LocalTensor<T>& dst, AscendC::LocalTensor<T>& src, int64_t numR,
                                       int64_t numC);
     __aicore__ inline void TransposeR(AscendC::LocalTensor<T>& dst, AscendC::LocalTensor<T>& src, int64_t numR,

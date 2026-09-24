@@ -87,7 +87,7 @@ __aicore__ inline void ApplyCamePart2Pre<T>::ParseTilingData(const ApplyCamePart
 template <typename T>
 __aicore__ inline void ApplyCamePart2Pre<T>::Process()
 {
-    if (g_coreType == AIC) {
+    if (g_coreType == AscendC::AIC) {
         return;
     }
     if (AscendC::GetBlockIdx() == 0) {

@@ -61,8 +61,7 @@ private:
                                       int64_t curCNumInLoop);
     __aicore__ inline void CalcU(int rLoopIdx, int cLoopIdx, int64_t curRNumInLoop, int64_t curCNumInLoop);
     __aicore__ inline void GetConfusionTransposeTiling(int64_t numR, int64_t numC, const uint32_t stackBufferSize,
-                                                       const uint32_t typeSize,
-                                                       AscendC::ConfusionTransposeTiling& tiling);
+                                                       const uint32_t typeSize, ConfusionTransposeTiling& tiling);
     __aicore__ inline void BroadcastR(AscendC::LocalTensor<float>& dst, AscendC::LocalTensor<float>& src, int64_t numR,
                                       int64_t numC);
     __aicore__ inline void TransposeR(AscendC::LocalTensor<float>& dst, AscendC::LocalTensor<float>& src, int64_t numR,
@@ -884,7 +883,7 @@ __aicore__ inline void ApplyCamePart2Float16<T>::TransposeR(AscendC::LocalTensor
                                                             AscendC::LocalTensor<float>& src, int64_t numR,
                                                             int64_t numC)
 {
-    AscendC::ConfusionTransposeTiling tiling;
+    ConfusionTransposeTiling tiling;
     GetConfusionTransposeTiling(numR, numC, src.GetSize(), sizeof(float), tiling);
     AscendC::ConfusionTranspose(dst, src, AscendC::TransposeType::TRANSPOSE_ND2ND_ONLY, tiling);
 }
@@ -1012,13 +1011,13 @@ template <typename T>
 __aicore__ inline void ApplyCamePart2Float16<T>::GetConfusionTransposeTiling(int64_t numR, int64_t numC,
                                                                              const uint32_t stackBufferSize,
                                                                              const uint32_t typeSize,
-                                                                             AscendC::ConfusionTransposeTiling& tiling)
+                                                                             ConfusionTransposeTiling& tiling)
 {
     (void)stackBufferSize;
     uint32_t blockSize = AscendC::ONE_BLK_SIZE / typeSize;
     uint32_t height = numC;
     uint32_t width = numR;
-    uint32_t highBlock = height / BLOCK_CUBE;
+    uint32_t highBlock = height / AscendC::BLOCK_CUBE;
     uint32_t stride = height * blockSize * typeSize / AscendC::ONE_BLK_SIZE;
     uint32_t repeat = width / blockSize;
 
