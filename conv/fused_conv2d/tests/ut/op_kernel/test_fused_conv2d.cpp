@@ -732,7 +732,13 @@ TEST_F(FusedConv2dKernelTest, wide1790_streams_channels_without_extra_conv1_work
     ASSERT_EQ(S::PickHb(p, 8, L1_BUDGET_SIM, g), S::RJ_OK);
     ASSERT_EQ(g.nwseg, 8);
     ASSERT_EQ(g.nchunk, 1);
+    // **geom13 的让路点。** 段的预算本来是半个 L0B（腾出第二个槽让 L1->L0B 和
+    // mmad 重叠），那会把 conv1 折成两段、于是 MakeFmLoadSpec 的
+    // 「l0bChunks1 == 1」不成立、下面那个 load.n == 2 的通道流式加载就没了。
+    // DeriveWith 里专门有一条规则：nwseg > 1 时 conv1 退回单段，把 L0B 的
+    // ping-pong 让给更值钱的 fm 流式加载。这两条断言就是钉那条规则的。
     ASSERT_EQ(g.l0bChunks1, 1);
+    ASSERT_EQ(g.l0bPP1, 0) << "切列的形状上 conv1 必须让路给通道流式加载";
 
     S::FlatGeom flat;
     S::Flatten(g, 1, flat);

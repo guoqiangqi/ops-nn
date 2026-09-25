@@ -117,7 +117,7 @@ struct TilingBlob {
     uint32_t relu1, relu2;
 };
 #pragma pack()
-static_assert(sizeof(TilingBlob) == 74 * sizeof(uint32_t), "TilingBlob must be packed");
+static_assert(sizeof(TilingBlob) == 78 * sizeof(uint32_t), "TilingBlob must be packed");
 
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
@@ -817,8 +817,15 @@ TEST_F(FusedConv2dTiling, a16w8_target_shape_uses_mixed_precision_geometry)
     EXPECT_EQ(r.data.tileK1, 32U);
     EXPECT_EQ(r.data.tileK2, 32U);
     EXPECT_EQ(r.data.l0bChunks1, 1U);
-    EXPECT_EQ(r.data.l0bChunks2, 1U);
-    EXPECT_EQ(g.l1Used, 1019904);
+    // geom13：conv2 的整套权重（align16(cout2) * k2 * 1B）装得进整个 L0B 但装不进
+    // 半个，所以从「一段、单缓冲」变成「两段、ping-pong」—— 段数翻倍、总字节不变，
+    // 换来的是第二段的 L1->L0B 能压在第一段的 mmad 底下。
+    EXPECT_EQ(r.data.l0bChunks2, 2U);
+    EXPECT_EQ(r.data.l0bPP1, 0U) << "conv1 只有一段，没有下一段可预灌，PP 必须压平成 0";
+    EXPECT_EQ(r.data.l0bPP2, 1U);
+    EXPECT_EQ(r.data.l0bSlot1Elems, 0U) << "非 ping-pong 的层，槽间距必须是 0（两个槽号同址）";
+    EXPECT_GT(r.data.l0bSlot2Elems, 0U);
+    EXPECT_EQ(g.l1Used, 1019904) << "L0B 的分段不该动 L1 的账";
 }
 
 TEST_F(FusedConv2dTiling, per_channel_scale_inputs_are_conditionally_required)

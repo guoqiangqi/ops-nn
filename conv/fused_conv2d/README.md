@@ -275,6 +275,61 @@ L1=1,019,904 / 1,048,576 bytes
 CPU 仿真环境按 512 KiB L1 建模，会保守退化为 `hb=1, nwseg=1, chunkTotal=88`；
 测试分别钉住仿真几何与板侧 1 MiB 策略，避免把仿真资源上限误当成硬件策略。
 
+### L0B 双缓冲：权重的 L1->L0B 和上一段的 mmad 同时在飞
+
+geom13 之前，**L0B 是整个 kernel 唯一一个单缓冲的级**。`l0bFree` / `l0bReady` 是
+`SEvent`（单 ID），`L0NZ2NZ(l0b, ...)` 的目标没有槽号，于是每个权重段的边界都是一条
+硬串行：
+
+```
+[上一段的 MMA 退休] -> l0bFree -> L0NZ2NZ 灌一整块 -> l0bReady -> [下一段的 MMA 发射]
+                                  ↑ 这段时间 CUBE 完全空
+```
+
+`bb_Conv_179_Conv_184`（x[4,256,16,24] int8、两层 3x3）上这笔有多大：
+
+| | |
+| :-- | --: |
+| 每核灌载 | (9+9) 段 x 65,536 B = 1,179,648 B |
+| 折合（MTE1 190 B/cyc @1.6 GHz） | **3.88 us** |
+| 实测 `mac_exe_time` | 22.447 us |
+| 纯 MMA 发射（29,952 tile-op @1.6 GHz） | 18.72 us |
+| **差** | **3.73 us** |
+
+3.73 对 3.88，差 4%。**停顿藏在 `mac_exe_time` 里面** —— profiler 把 MMA 等操作数的
+时间算进了 cube 忙时，所以从六管数据上看 MTE1 像是「被完全遮住」，实际它正卡在
+mmad 之间。chrome://tracing 上看就是 CUBE 行那些等间距的白隙。
+
+geom13 的做法：**让每段只占半个 L0B**，第二个槽就能同时装下一段。
+
+* `PickL0bChunks` 先按 `L0B_SLOT_BYTES = L0B_BYTES / 2` 找段；装不下才退回整个 L0B、
+  单缓冲（`l0bPP* = 0`，逐字退回 geom12）。**ping-pong 是性能优化，不该让任何一个
+  本来能过的形状被拒。**
+* `l0bFree` / `l0bReady` 换成 `DEvent`。**信用账一个字没改** —— 每个 band 仍然净取一个
+  `l0bFree`，由 chunk 循环末尾那条 `set()` 归还，所以 DEvent 的 wait/set 计数逐 band
+  配平、两个 ID 的奇偶不会错位。
+* 段环里 mmad **落后灌载一段**：本轮灌第 `hc` 段，发的是第 `mc = hc - lag` 段的 mmad。
+
+**故意不动 `PickTileK` 的 `ckMax`**（它仍按整个 L0B 算）。把 ckMax 也减半会让一部分
+形状换 tileK（`62.0_199.0` / `192_295` 的 128 -> 64、`460_462` 的 192 -> 96），而 tileK
+变了 mMax 跟着变、M 子块数跟着变 —— 等于顺手改了几何。代价是 15 个（层, 用例）对
+因为一个 tile 就超过半个 L0B 而退回单缓冲。
+
+34 个板上形状实测：`hb` / `nwseg` / `chunkTotal` / `blockDim` / `chunksPerCore` /
+最忙核 tile-ops / 滚动档 **全部逐字不变**，只有段数和段长变；`49.0_54.0` 和
+`179_184` 的 `l1Used` 还降了（滚动权重缓冲跟着段长减半）。68 个（层, 用例）对里
+38 个开了 ping-pong，模型估算可回收 40.55 us（`179_184` 上 3.66 us = 10.2%）。
+
+**一条让路规则。** `MakeFmLoadSpec` 的通道流式加载要求 `l0bChunks1 == 1`，而
+ping-pong 会把 conv1 折成两段。两者只能要一个：流式加载省的是一整笔 fm 的 GM 读，
+ping-pong 省的是一次 L1->L0B（几十 KB，而且走 MTE1 不是 MTE2）。前者大一个量级，
+所以 `nwseg > 1` 时 conv1 退回单段。只有靠切列才放得进 L1 的极宽形状会走到这里，
+34 个板上形状全是 `nwseg == 1`、一个都不受影响。
+
+**正确性是怎么钉住的。** 把 `l0bSrc1` 改成常量 0（两个槽落到同一块）之后，
+`int8_all_shapes_bitexact` 和 `s8f16_all_shapes_bitexact` 两条数值测试立刻变红 ——
+各 38 个形状逐位比对，踩到别的段的权重藏不住。
+
 ### L0C 双缓冲：conv1 的 fixpipe 和下一个子块的 mmad 同时在飞
 
 原来 conv1 一个 M 子块的账是「mmad… -> 排空 -> fixpipe -> 排空 -> 下一个子块的

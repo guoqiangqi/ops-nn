@@ -205,6 +205,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     const int l0bChunkK1 = g.l0bChunkK1;
     const int tilesPerChunk1 = g.tilesPerChunk1;
     const int l0bChunks2 = g.l0bChunks2;
+    // ping-pong 开关和槽间距。装不下两个槽时 PP=0、Slot=0，两个槽号指向同一块，
+    // 下面的段环逐字退回 geom12 的单缓冲。
+    const int l0bPP1 = g.l0bPP1;
+    const int l0bPP2 = g.l0bPP2;
+    const int l0bSlot1 = g.l0bSlot1Elems;
+    const int l0bSlot2 = g.l0bSlot2Elems;
     const int l0bChunkK2 = g.l0bChunkK2;
     const int tilesPerChunk2 = g.tilesPerChunk2;
     const int l0cStride = g.l0cStride;
@@ -254,8 +260,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> l0Ready1;
-    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE> l0bFree;
-    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY> l0bReady;
+    // geom13：L0B 也双缓冲。信用账没变 —— 每个 band 仍然净取一个 l0bFree，
+    // 由 chunk 循环末尾那条 set() 归还，所以 DEvent 的 wait/set 计数逐 band 配平、
+    // 两个 ID 的奇偶不会错位。换成 DEvent 只是为了让「灌下一段」和「算这一段」
+    // 各拿一个 flag，而不是抢同一个。
+    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> l0bFree;
+    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> l0bReady;
     // L0C 的两个信用 = 两个槽。一个槽从「本子块的第一条 mmad」占到「它的 fixpipe
     // 读完」为止，所以 conv1 的子块 i 在占一个槽的同时，子块 i+1 已经可以在另一个
     // 槽上发 mmad —— 这正是 fixpipe 那 9.14us 能被盖住的原因。
@@ -557,8 +567,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 两个槽号指向同一块，和这一笔之前完全一样。
             LocalTensor<AccT> l0c1t = l0c[(l0cSlot & 1) * l0cStride];
 
-            for (int hc = 0; hc < l0bChunks1; ++hc) {
-                if (!w1Resident) {
+            // **段环：ping-pong 时 mmad 落后灌载一段。** 本轮把第 hc 段灌进
+            // l0b[(hc&1)*l0bSlot1]，发的却是第 mc = hc-1 段的 mmad —— 这笔
+            // L1->L0B 于是压在**上一段的 mmad**底下，而不是卡在两段之间。
+            //
+            // geom12 里 L0B 是整个 kernel 唯一一个单缓冲的级（l0bFree/l0bReady
+            // 是 SEvent，L0NZ2NZ 的目标没有槽号），每个段边界都是「MMA 退休 ->
+            // 灌一整块 -> MMA 发射」。179_184 上这笔是 9+9 段 x 64 KB = 3.88us，
+            // 正好等于实测 mac_exe_time(22.447) 减去纯 MMA 发射(18.72) 的 3.73us。
+            //
+            // l0bPP1 == 0 时 lag1 = 0 且 l0bSlot1 = 0 —— 整个循环逐字退回 geom12。
+            const int lag1 = (l0bPP1 != 0) ? 1 : 0;
+            for (int hc = 0; hc < l0bChunks1 + lag1; ++hc) {
+                if (!w1Resident && hc < l0bChunks1) {
                     if (l0bFirst) {
                         l0bFree.wait();
                         l0bFirst = false;
@@ -568,15 +589,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     }
                     if (w1Stage != 0) {
                         wReady.wait();
-                        L0NZ2NZ(l0b, w1l1[(w1Used & 1) * w1SegElems], cout1A, l0bChunkK1, cout1A,
-                                l0bChunkK1);
+                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems], cout1A,
+                                l0bChunkK1, cout1A, l0bChunkK1);
                         wFree.set();
                         ++w1Used;
                     } else {
-                        L0NZ2NZ(l0b, w1l1[hc * w1SegElems], cout1A, l0bChunkK1, cout1A, l0bChunkK1);
+                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot1], w1l1[hc * w1SegElems], cout1A,
+                                l0bChunkK1, cout1A, l0bChunkK1);
                     }
                     l0bReady.set();
-                    l0bReady.wait();
+                    if (lag1 == 0) {
+                        l0bReady.wait();   // 单缓冲：灌完立刻等，geom12 的行为
+                    }
                     // 预取下一段：这笔 GM->L1 压在紧接着的 img2col / mmad 下面。
                     if (w1Stage != 0 && w1Sent < w1SegTotal) {
                         wFree.wait();
@@ -586,10 +610,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         ++w1Sent;
                     }
                 }
+                const int mc = hc - lag1;   // 本轮发第几段的 mmad
+                if (mc < 0) {
+                    continue;               // ping-pong 的第一轮：只灌，不算
+                }
+                if (lag1 != 0 && !w1Resident) {
+                    l0bReady.wait();        // 等第 mc 段落地 —— 它是**上一轮**灌的
+                }
+                const int l0bSrc1 = (mc & 1) * l0bSlot1;
                 for (int t = 0; t < tilesPerChunk1; ++t) {
                     const int kLocal = t * tileK1;                  // L0B 里的偏移（本段之内）
-                    const int k0 = hc * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
-                    const bool firstConv1Op = rep1 == 0 && ct == 0 && hc == 0 && t == 0;
+                    const int k0 = mc * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
+                    const bool firstConv1Op = rep1 == 0 && ct == 0 && mc == 0 && t == 0;
                     // K tile 1 is the first consumer of the remaining channel
                     // strips.  Its wait can overlap the first full-M MMAD.  The
                     // DEvent alternates IDs for the prefix/remainder credits.
@@ -620,7 +652,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     // independent w2 MTE2 ahead of the earlier MTE1 wait.  This
                     // reverse event is a real hardware dependency, so both w2 and
                     // the remaining fmap channels start only after img2col 0 retires.
-                    if (rep1 == 0 && ct == 0 && hc == 0 && t == 0 && (delayW2 || streamFm)) {
+                    if (rep1 == 0 && ct == 0 && mc == 0 && t == 0 && (delayW2 || streamFm)) {
                         mte2Launch.set();
                         mte2Launch.wait();
                         // Keep conv1's dependency first on the sequential MTE2
@@ -638,7 +670,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         }
                     }
                     l0Ready1.wait();
-                    if (hc == 0 && t == 0) {
+                    if (mc == 0 && t == 0) {
                         // 每个子块的第一条 mmad 负责给 L0C 定初值 —— 它们是各自独立的
                         // 一次累加，不能沿用上一个子块的残留。两条路：
                         //   带 bias  cmatrixSource = 1（C 取自 BT） + cmatrixInitVal = 0
@@ -648,14 +680,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         fixFree.wait();
                         ++l0cSlot;
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[kLocal * cout1A], bt.get(0), mCt, tileK1, cout1A,
-                                      fixShiftIn1);
+                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], bt.get(0), mCt,
+                                      tileK1, cout1A, fixShiftIn1);
                         } else {
-                            MMAD(l0c1t, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A,
+                            MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A,
                                  /*cmatrixInitVal*/ true, fixShiftIn1);
                         }
                     } else {
-                        MMAD(l0c1t, l0a1.get(sl), l0b[kLocal * cout1A], mCt, tileK1, cout1A, false, fixShiftIn1);
+                        MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A, false,
+                             fixShiftIn1);
                     }
                     MmadBarrier();
                 }
@@ -772,21 +805,28 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             const int mQ = S::TileRows(bd.t2, q);
             // w2 装不进 L0B 时按 K 折，每个 M 子块把每一段各灌一遍。要省掉重灌得让
             // hc 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
-            for (int hc = 0; hc < l0bChunks2; ++hc) {
-                if (!w2Resident) {
+            // 和 conv1 那个段环逐字同构：ping-pong 时 mmad 落后灌载一段。
+            // conv2 这边没有 l0bFirst 那一支 —— conv1 一定先跑过，信用已经取到手，
+            // 所以这里恒是「先还再要」，set/wait 逐轮配平。
+            const int lag2 = (l0bPP2 != 0) ? 1 : 0;
+            for (int hc = 0; hc < l0bChunks2 + lag2; ++hc) {
+                if (!w2Resident && hc < l0bChunks2) {
                     l0bFree.set();
                     l0bFree.wait();
                     if (w2Stage != 0) {
                         wReady.wait();
-                        L0NZ2NZ(l0b, w2l1[(w2Used & 1) * w2SegElems], cout2A, l0bChunkK2, cout2A,
-                                l0bChunkK2);
+                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot2], w2l1[(w2Used & 1) * w2SegElems], cout2A,
+                                l0bChunkK2, cout2A, l0bChunkK2);
                         wFree.set();
                         ++w2Used;
                     } else {
-                        L0NZ2NZ(l0b, w2l1[hc * w2SegElems], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
+                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot2], w2l1[hc * w2SegElems], cout2A, l0bChunkK2,
+                                cout2A, l0bChunkK2);
                     }
                     l0bReady.set();
-                    l0bReady.wait();
+                    if (lag2 == 0) {
+                        l0bReady.wait();   // 单缓冲：灌完立刻等，geom12 的行为
+                    }
                     if (w2Stage != 0 && w2Sent < w2SegTotal) {
                         wFree.wait();
                         GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems],
@@ -795,9 +835,17 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         ++w2Sent;
                     }
                 }
+                const int mc2 = hc - lag2;   // 本轮发第几段的 mmad
+                if (mc2 < 0) {
+                    continue;                // ping-pong 的第一轮：只灌，不算
+                }
+                if (lag2 != 0 && !w2Resident) {
+                    l0bReady.wait();         // 等第 mc2 段落地 —— 它是**上一轮**灌的
+                }
+                const int l0bSrc2 = (mc2 & 1) * l0bSlot2;
                 for (int t = 0; t < tilesPerChunk2; ++t) {
                     const int kLocal = t * tileK2;
-                    const int k0 = hc * l0bChunkK2 + kLocal;
+                    const int k0 = mc2 * l0bChunkK2 + kLocal;
                     if (!l0aFirst) {
                         l0Free1.set();
                     }
@@ -810,7 +858,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     IMG2COL_RUN<MidT>(ix2, l0a2.get(sl), mid, k0, run * bd.mRun + mOff, tileK2, mQ);
                     l0Ready1.set();
                     l0Ready1.wait();
-                    if (hc == 0 && t == 0) {
+                    if (mc2 == 0 && t == 0) {
                         // conv2 的一个子块可能比一个 L0C 槽还宽（l0c2 > l0cStride，
                         // a16w8_target 就是 40,960 > 32,768），所以它坐在槽 0 上、
                         // 一次占掉**全部**槽。顺带把 conv1 那两条 fixpipe 都等齐了 ——
@@ -820,14 +868,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                             ++l0cSlot;
                         }
                         if (args.hasBias2) {
-                            MMAD_BIAS(l0c, l0a2.get(sl), l0b[kLocal * cout2A], bt.get(1), mQ, tileK2, cout2A,
-                                      fixShiftIn2);
+                            MMAD_BIAS(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], bt.get(1), mQ,
+                                      tileK2, cout2A, fixShiftIn2);
                         } else {
-                            MMAD(l0c, l0a2.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A,
+                            MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A,
                                  /*cmatrixInitVal*/ true, fixShiftIn2);
                         }
                     } else {
-                        MMAD(l0c, l0a2.get(sl), l0b[kLocal * cout2A], mQ, tileK2, cout2A, false, fixShiftIn2);
+                        MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, false,
+                             fixShiftIn2);
                     }
                     MmadBarrier();
                 }

@@ -94,6 +94,10 @@ TILING_DATA_FIELD_DEF(uint32_t, tilesPerChunk1);
 TILING_DATA_FIELD_DEF(uint32_t, l0bChunks2);
 TILING_DATA_FIELD_DEF(uint32_t, l0bChunkK2);
 TILING_DATA_FIELD_DEF(uint32_t, tilesPerChunk2);
+TILING_DATA_FIELD_DEF(uint32_t, l0bPP1);
+TILING_DATA_FIELD_DEF(uint32_t, l0bPP2);
+TILING_DATA_FIELD_DEF(uint32_t, l0bSlot1Elems);
+TILING_DATA_FIELD_DEF(uint32_t, l0bSlot2Elems);
 TILING_DATA_FIELD_DEF(uint32_t, l0bElems);
 TILING_DATA_FIELD_DEF(uint32_t, l0cElems);
 // L0C 两个槽的元素跨距；0 = 单缓冲。见 shape.h 里算它的那一段。
