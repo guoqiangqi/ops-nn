@@ -349,7 +349,12 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
 
     OP_LOGD("IsExceedL1For3DDx: aL1=%ld, bL1=%ld, fillZero=%ld, l1=%lu, wLimit=%d", est.aL1Size, est.bL1Size,
             est.fillZeroSize, l1Size, est.wSizeLimit ? 1 : 0);
-    return (static_cast<uint64_t>(est.aL1Size + est.bL1Size + est.fillZeroSize) > l1Size) || !est.wSizeLimit;
+    // 估算与 cube tiling 的真实需求仍可能有偏差：留 10% 余量，宁可多走 vector（慢但正确），
+    // 避免漏判后落到 cube 而 tiling 直接失败。既有用例经核验不受影响。
+    constexpr uint64_t kL1MarginNumerator = 9;
+    constexpr uint64_t kL1MarginDenominator = 10;
+    uint64_t l1Threshold = l1Size / kL1MarginDenominator * kL1MarginNumerator;
+    return (static_cast<uint64_t>(est.aL1Size + est.bL1Size + est.fillZeroSize) > l1Threshold) || !est.wSizeLimit;
 }
 
 // vec 兜底能力圈：超 L1 且满足 vector 分支约束（dtype/分组/910b/dx 未被 matmul 承接）才启用
@@ -2988,6 +2993,13 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
     if ((*params.outputMask)[0] && !conv3DBp2MatmulMask[0]) {
         aclnnStatus dxStatus = CalculateConv3DBackwardDx(inputTensor, outputTensor, params, executor, useHf32,
                                                          vecModeFlag, useV2Flag, curArch);
+        if (dxStatus != ACLNN_SUCCESS && !vecModeFlag) {
+            // 准入判据认为 cube 装得下，但 cube tiling 实际失败：说明估算与真实需求不一致、
+            // 且该形状未能进入 vector 兜底，按形状/属性核查（运行时无法在本层安全切换路径）
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+                    "Conv3dBackpropInput cube path failed while the L1 estimate passed, the shape may be out of the "
+                    "cube capability circle, please check the input shape and filter size.");
+        }
         CHECK_RET(dxStatus == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     }
 
