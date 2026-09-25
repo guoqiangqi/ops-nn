@@ -295,8 +295,11 @@ constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFRE
               EVID_WFREE_B = 4;
 constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3,
               EVID_WREADY_A = 4, EVID_WREADY_B = 5;
-constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3;
-constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3;
+// L0B 从 geom13 起也是双缓冲（SEvent -> DEvent），所以各多占一个 ID。
+constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3,
+              EVID_L0BFREE_B = 4;
+constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3,
+              EVID_L0BREADY_B = 4;
 // fixFree / fixReady 各两个 ID —— L0C 双缓冲的两个槽各一个信用。
 // l0cStride == 0（单缓冲）时 kernel 在开头永久扣住一个 fixFree 信用，可用信用
 // 收回 1 个，指令流和双缓冲之前逐字相同。
@@ -328,10 +331,15 @@ static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1
                   EVID_WREADY_A != EVID_WREADY_B && EVID_WREADY_A > EVID_L1READYW2 &&
                   EVID_WREADY_B > EVID_L1READYW2,
               "MTE2_MTE1 事件重号");
-static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B,
+static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B &&
+                  EVID_L0FREE1_A != EVID_L0FREE1_B && EVID_L0BFREE_B != EVID_L0BFREE &&
+                  EVID_L0BFREE_B != EVID_L0FREE1_A && EVID_L0BFREE_B != EVID_L0FREE1_B &&
+                  EVID_L0BFREE_B < EVID_MAX_PER_KIND,
               "M_MTE1 事件重号");
 static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
-                  EVID_L0READY1_A != EVID_L0READY1_B,
+                  EVID_L0READY1_A != EVID_L0READY1_B && EVID_L0BREADY_B != EVID_L0BREADY &&
+                  EVID_L0BREADY_B != EVID_L0READY1_A && EVID_L0BREADY_B != EVID_L0READY1_B &&
+                  EVID_L0BREADY_B < EVID_MAX_PER_KIND,
               "MTE1_M 事件重号");
 static_assert(EVID_FIXFREE != EVID_FIXFREE_B, "FIX_M 事件重号");
 static_assert(EVID_FIXREADY != EVID_FIXREADY_B, "M_FIX 事件重号");

@@ -1548,9 +1548,17 @@ TEST_F(FusedConv2dMovement, probe_constants_match_geometry)
     EXPECT_EQ(G.xRows, P_XROWS);
     EXPECT_EQ(G.m1Max, P_M1);
     EXPECT_EQ(G.fmElems, P_FM_ELEMS);
-    // conv2 的权重在这个形状上装不进 L0B，必须按 K 折两段 —— 探针
-    // weight_path_gm_to_l0b 就是照这个走的。
-    EXPECT_EQ(G.l0bChunks1, 1);
-    EXPECT_EQ(G.l0bChunks2, 2);
-    EXPECT_EQ(G.l0bChunkK2, 288);
+    // 两层的权重都按 K 折段。geom13 起段的预算是**半个** L0B（腾出第二个槽让
+    // L1->L0B 能和 mmad 重叠），所以段数比 geom12 翻了一倍、段长减半：
+    //   conv1  1 段 -> 2 段     conv2  2 段(288) -> 4 段(144)
+    // 总字节不变，探针 weight_path_gm_to_l0b 数的搬运量因此也不变。
+    EXPECT_EQ(G.l0bChunks1, 2);
+    EXPECT_EQ(G.l0bChunks2, 4);
+    EXPECT_EQ(G.l0bChunkK2, 144);
+    EXPECT_EQ(G.l0bPP1, 1);
+    EXPECT_EQ(G.l0bPP2, 1);
+    // 槽间距 = 一段的元素数。ping-pong 时必须 > 0，否则两个槽号会落到同一块，
+    // 「灌下一段」直接踩掉「正在算的这一段」—— 数值会错但不一定错到测出来。
+    EXPECT_EQ(G.l0bSlot1Elems, S::Align(G.p.cout1, 16) * G.l0bChunkK1);
+    EXPECT_EQ(G.l0bSlot2Elems, S::Align(G.p.cout2, 16) * G.l0bChunkK2);
 }
