@@ -30,7 +30,7 @@ std::tuple<aclTensor*, aclTensor*> NpuScatterAddBwdAiCore(const aclTensor* yGrad
                                                           const aclTensor* xGrad, const aclTensor* sGrad,
                                                           aclOpExecutor* executor)
 {
-    L0_DFX(NpuScatterAddBwd, yGrad, x, s, indices);
+    L0_DFX(NpuScatterAddBwdAiCore, yGrad, x, s, indices);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(NpuScatterAddBwd, OP_INPUT(yGrad, x, s, indices), OP_OUTPUT(xGrad, sGrad));
     OP_CHECK(ret == ACLNN_SUCCESS,
