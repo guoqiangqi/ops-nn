@@ -97,11 +97,17 @@ def _flatten_tokens(value):
 
 
 def _resolve_format(kwargs):
-    """Layout of x from framework metadata; NCHW is the canonical spec layout.
+    """Layout of x -- purely format-driven, never guessed.
 
-    Kernel/GEIR pass ``input_formats`` (and ``input_ori_formats``);
-    Only NCHW / NHWC are meaningful for this rank-4 op, so
-    the first such token wins and anything else (e.g. ND) falls back to NCHW.
+    TTK always supplies the input format (``input_formats`` is carried inside the
+    X-Input-Schema and handed to the golden/compose), and for this rank-4 op an
+    ambiguous shape (space dim equal to C) is resolved by the format alone.
+
+    Only NCHW / NHWC are meaningful here, so the first such token wins.  When no
+    format is supplied the golden must fail loudly instead of assuming NCHW:
+    assuming NCHW for an NHWC input reads the channel axis off the wrong dim,
+    which either crashes the competitor outright or -- worse -- lands on a
+    different-but-legal grouping and silently reports a bogus comparison.
     """
     for key in (
         "input_formats",
@@ -113,7 +119,10 @@ def _resolve_format(kwargs):
             token = str(token).upper()
             if token in (_NCHW, _NHWC):
                 return token
-    return _NCHW
+    raise ValueError(
+        "no input format for layout resolution (need input_formats in kwargs): "
+        "format-ish keys present=%s" % sorted(k for k in kwargs if "format" in k)
+    )
 
 
 def _grouped_view(shape, num_groups, fmt):

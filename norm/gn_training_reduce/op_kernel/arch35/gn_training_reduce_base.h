@@ -485,10 +485,17 @@ __aicore__ inline void GNTrainingReduceBaseKernel<DType>::Init(GM_ADDR x, GM_ADD
     sumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(sum));
     squareSumGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(squareSum));
 
-    pipe_->InitBuffer(preInBuf_, td_->preBufSize);
-    pipe_->InitBuffer(preReduceResult_, td_->preBufSize);
-    pipe_->InitBuffer(preReduceResultTail_, td_->preBufSize);
-    pipe_->InitBuffer(cacheBuf_, td_->cacheBufUbSize);
+    // 逻辑大小之外各多分配一个向量的读余量：VF 中无 mask 的 Reg::LoadAlign 按整寄存器
+    // 宽度读取，末次 repeat 的读会越过逻辑元素末尾最多 63 个 fp32（见 VF 实现），这些
+    // 越界 lane 虽被后续 mask 丢弃，但按内存安全契约不得越过本 buffer，故留出余量。
+    // host tiling 以同一常量把这 4 份余量计入 UB 预算，两侧必须保持一致。
+    static_assert(static_cast<int64_t>(VL_BYTES) == GN_TRAINING_REDUCE_UB_READ_SLACK,
+                  "UB read slack must equal one vector register width");
+    const int64_t preBufAllocSize = td_->preBufSize + GN_TRAINING_REDUCE_UB_READ_SLACK;
+    pipe_->InitBuffer(preInBuf_, preBufAllocSize);
+    pipe_->InitBuffer(preReduceResult_, preBufAllocSize);
+    pipe_->InitBuffer(preReduceResultTail_, preBufAllocSize);
+    pipe_->InitBuffer(cacheBuf_, td_->cacheBufUbSize + GN_TRAINING_REDUCE_UB_READ_SLACK);
     pipe_->InitBuffer(outBuf_, td_->postBufSize);
 
     evMTE2toV_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));

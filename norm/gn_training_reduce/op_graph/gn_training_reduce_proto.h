@@ -33,7 +33,9 @@ namespace ge {
 NHWC.
 
 *@par Attributes:
-*num_groups: A optional Int, specifying the num of groups. required, same to GNTrainingUpdate, default to 2 . \n
+*num_groups: An optional Int, specifying the num of groups, default to 2 . \n
+*When the operator is used together with GNTrainingUpdate, its value must be the same as GNTrainingUpdate's
+*num_groups. \n
 
 *@attention Constraints:
 * This operator is a GroupNorm fusion operator for updating the moving averages for training.

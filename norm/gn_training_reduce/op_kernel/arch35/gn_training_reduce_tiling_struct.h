@@ -21,6 +21,12 @@
 // MAX_PATTERN_RANK = 合轴后 pattern 最大可能轴数。
 constexpr int32_t GN_TRAINING_REDUCE_MAX_PATTERN_RANK = 4;
 
+// 无 mask 的 AscendC::Reg::LoadAlign 按整寄存器宽度读取（dav_3510 向量寄存器宽 256B），
+// 末次 repeat 的读会越过逻辑元素末尾至多一个向量，故 pre 阶段三份 buffer 与二分缓存在
+// 逻辑大小之外各留一个向量的读余量。host 侧按 buffer 份数（3 份 pre + 1 份 cache）计入
+// UB 预算，kernel 侧按同一常量分配（见 base.h Init 中的 static_assert）。
+constexpr int64_t GN_TRAINING_REDUCE_UB_READ_SLACK = 256; // 字节
+
 // Base / Group 共用 TilingData。
 struct GNTrainingReduceTilingData {
     // ─── pattern 描述 ───

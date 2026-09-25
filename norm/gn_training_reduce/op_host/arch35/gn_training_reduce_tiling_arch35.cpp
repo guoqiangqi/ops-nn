@@ -26,6 +26,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <string>
+
+using namespace Ops::Base;
 
 namespace optiling {
 
@@ -221,13 +224,16 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     }
     const ge::DataType inDtype = inDesc->GetDataType();
     if (inDtype != ge::DT_FLOAT16 && inDtype != ge::DT_FLOAT) {
-        OP_LOGE(kOpName, "incorrect dtype: x.dtype=%d not in {float16, float32}", static_cast<int32_t>(inDtype));
+        OP_LOGE_FOR_INVALID_DTYPE(kOpName, "x", ToString(inDtype).c_str(), "float16 or float32");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < 2; ++i) {
         auto* outDesc = context->GetOutputDesc(i);
         if (outDesc == nullptr || outDesc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE(kOpName, "incorrect dtype: output[%zu].dtype must be float32", i);
+            const std::string outName = "output[" + std::to_string(i) + "]";
+            const std::string actualDtype = (outDesc == nullptr) ? "nullptr" : ToString(outDesc->GetDataType());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, outName.c_str(), actualDtype.c_str(),
+                                                  "The dtype of output must be float32");
             return ge::GRAPH_FAILED;
         }
     }
@@ -236,13 +242,16 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     // 与 InferShape 保持同一口径，ND 也不接受。
     const ge::Format inFormat = inDesc->GetOriginFormat();
     if (inFormat != ge::FORMAT_NCHW && inFormat != ge::FORMAT_NHWC) {
-        OP_LOGE(kOpName, "incorrect value: x.format=%d not in {NCHW, NHWC}", static_cast<int32_t>(inFormat));
+        OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x", ToString(inFormat).c_str(), "NCHW or NHWC");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < 2; ++i) {
         auto* outDesc = context->GetOutputDesc(i);
         if (outDesc == nullptr || outDesc->GetOriginFormat() != ge::FORMAT_ND) {
-            OP_LOGE(kOpName, "incorrect format: output[%zu].format must be ND", i);
+            const std::string outName = "output[" + std::to_string(i) + "]";
+            const std::string actualFormat = (outDesc == nullptr) ? "nullptr" : ToString(outDesc->GetOriginFormat());
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(kOpName, outName.c_str(), actualFormat.c_str(),
+                                                   "The origin format of output must be ND");
             return ge::GRAPH_FAILED;
         }
     }
@@ -255,13 +264,16 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     const gert::Shape& xOrigin = xShapePtr->GetOriginShape();
     const gert::Shape& xStorage = xShapePtr->GetStorageShape();
     if (xOrigin.GetDimNum() != 4) {
-        OP_LOGE(kOpName, "incorrect shape dim: rank(x)=%zu must be 4", xOrigin.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, "x", std::to_string(xOrigin.GetDimNum()).c_str(),
+                                                 "The shape dim of input x must be 4");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < 4; ++i) {
         const int64_t d = xOrigin.GetDim(i);
         if (d < 0) {
-            OP_LOGE(kOpName, "incorrect shape dim: x[%zu]=%ld is negative/unknown", i, d);
+            const std::string dimName = "x[" + std::to_string(i) + "]";
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, dimName.c_str(), std::to_string(d).c_str(),
+                                                     "The dim of input x must not be negative/unknown");
             return ge::GRAPH_FAILED;
         }
     }
@@ -271,7 +283,8 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     const int64_t* numGroupsPtr = (attrs != nullptr) ? attrs->GetInt(0) : nullptr;
     const int64_t numGroups = (numGroupsPtr != nullptr) ? *numGroupsPtr : 2;
     if (numGroups < 1) {
-        OP_LOGE(kOpName, "num_groups invalid: %ld must be >= 1", numGroups);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "num_groups", std::to_string(numGroups).c_str(),
+                                              "The attribute num_groups must be greater than or equal to 1");
         return ge::GRAPH_FAILED;
     }
     const int64_t N = xOrigin.GetDim(0);
@@ -280,19 +293,31 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     // 整除时才走 EMPTY_A / EMPTY_R（C=0 的空分组合法）。与 A2/A3 TBE 实现行为一致，
     // 也与本算子 InferShape 保持同一口径。
     if (C % numGroups != 0) {
-        OP_LOGE(kOpName, "num_groups invalid: C=%ld not divisible by num_groups=%ld", C, numGroups);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "num_groups", std::to_string(numGroups).c_str(),
+            ("The channel dim C=" + std::to_string(C) + " of input x must be divisible by num_groups").c_str());
         return ge::GRAPH_FAILED;
     }
 
     // shape 一致性：storageShape == originShape (单输入算子)
     if (xStorage.GetDimNum() != xOrigin.GetDimNum()) {
-        OP_LOGE(kOpName, "incorrect shape: storageShape rank != originShape rank");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            kOpName, "x",
+            ("storageShape dim " + std::to_string(xStorage.GetDimNum()) + " vs originShape dim " +
+             std::to_string(xOrigin.GetDimNum()))
+                .c_str(),
+            "The storage shape of input x must have the same dim as its origin shape");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < 4; ++i) {
         if (xStorage.GetDim(i) != xOrigin.GetDim(i)) {
-            OP_LOGE(kOpName, "incorrect shape: storageShape[%zu]=%ld != originShape[%zu]=%ld", i, xStorage.GetDim(i), i,
-                    xOrigin.GetDim(i));
+            const std::string dimName = "x[" + std::to_string(i) + "]";
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                kOpName, dimName.c_str(),
+                ("storageShape " + std::to_string(xStorage.GetDim(i)) + " vs originShape " +
+                 std::to_string(xOrigin.GetDim(i)))
+                    .c_str(),
+                "The storage shape of input x must be identical to its origin shape");
             return ge::GRAPH_FAILED;
         }
     }
@@ -318,14 +343,20 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
         const gert::Shape& outShape = outShapePtr->GetOriginShape();
+        const std::string outName = "output[" + std::to_string(o) + "]";
         if (outShape.GetDimNum() != 5) {
-            OP_LOGE(kOpName, "incorrect shape: output[%zu] rank=%zu must be 5", o, outShape.GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(kOpName, outName.c_str(),
+                                                     std::to_string(outShape.GetDimNum()).c_str(),
+                                                     "The shape dim of output must be 5");
             return ge::GRAPH_FAILED;
         }
         for (size_t i = 0; i < 5; ++i) {
             if (outShape.GetDim(i) != expOutShape[i]) {
-                OP_LOGE(kOpName, "incorrect shape: output[%zu][%zu]=%ld expected %ld", o, i, outShape.GetDim(i),
-                        expOutShape[i]);
+                const std::string dimName = outName + "[" + std::to_string(i) + "]";
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    kOpName, dimName.c_str(),
+                    (std::to_string(outShape.GetDim(i)) + " vs expected " + std::to_string(expOutShape[i])).c_str(),
+                    "The shape of output must be [N, num_groups, 1, 1, 1] (NCHW) or [N, 1, 1, num_groups, 1] (NHWC)");
                 return ge::GRAPH_FAILED;
             }
         }
@@ -403,7 +434,9 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     AxisView fused[kMaxPatternRank + 2];
     const int64_t axisNum = FuseAxes(view, 5, fused);
     if (axisNum < 2 || axisNum > kMaxPatternRank) {
-        OP_LOGE(kOpName, "incorrect shape dim: fused axisNum=%ld out of [2, %d]", axisNum, kMaxPatternRank);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            kOpName, "x", std::to_string(axisNum).c_str(),
+            ("The fused axis num of input x must be in [2, " + std::to_string(kMaxPatternRank) + "]").c_str());
         return ge::GRAPH_FAILED;
     }
     int64_t axisShape[kMaxPatternRank] = {0, 0, 0, 0};
@@ -469,7 +502,11 @@ ge::graphStatus TilingForGNTrainingReduce(gert::TilingContext* context)
     }
 
     // ---- Step 2: ComputeRUbFactor ----
-    const int64_t ubAvailable = ubSize - kCacheBufUbSize;
+    // UB 预算：pre 阶段三份 buffer 与二分缓存除逻辑大小外各多分配一个向量的读余量
+    // （无 mask 的 LoadAlign 读满整个向量寄存器，见 GN_TRAINING_REDUCE_UB_READ_SLACK），
+    // 故可用池要把这 4 份余量一并扣除，避免实际占用越过 ubSize。
+    const int64_t ubReadSlack = (kPpre + kPpreExt + 1) * GN_TRAINING_REDUCE_UB_READ_SLACK;
+    const int64_t ubAvailable = ubSize - kCacheBufUbSize - ubReadSlack;
     int64_t postBufSize = AlignUp(aUnit * maxDtypeSize, blockSize);
     int32_t rSplitIdx = 0;
     int64_t rUbFactor = 0;

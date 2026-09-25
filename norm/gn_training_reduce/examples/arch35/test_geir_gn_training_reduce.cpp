@@ -14,7 +14,7 @@
  */
 
 #include <cstdint>
-#include <iostream>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <utility>
@@ -28,6 +28,12 @@
 #include "types.h"
 
 #include "../../op_graph/gn_training_reduce_proto.h"
+
+// 示例统一走工程专用日志接口（printf 只允许出现在该接口实现内部）。
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
 
 namespace {
 constexpr uint32_t kDeviceId = 0U;
@@ -71,13 +77,13 @@ int main()
         {"ge.graphRunMode", "1"},
     };
     if (ge::GEInitialize(options) != ge::SUCCESS) {
-        std::cerr << "GEInitialize failed." << std::endl;
+        LOG_PRINT("ERROR: GEInitialize failed.\n");
         return 1;
     }
 
     ge::Session session(std::map<ge::AscendString, ge::AscendString>{});
     if (session.AddGraph(0, graph, std::map<ge::AscendString, ge::AscendString>{}) != ge::SUCCESS) {
-        std::cerr << "AddGraph failed." << std::endl;
+        LOG_PRINT("ERROR: AddGraph failed.\n");
         ge::GEFinalize();
         return 1;
     }
@@ -86,14 +92,14 @@ int main()
     const ge::Status status = session.RunGraph(0, {input}, runOutputs);
     ge::GEFinalize();
     if (status != ge::SUCCESS) {
-        std::cerr << "RunGraph failed." << std::endl;
+        LOG_PRINT("ERROR: RunGraph failed.\n");
         return 1;
     }
     if (runOutputs.size() != 2U) {
-        std::cerr << "Unexpected output count: " << runOutputs.size() << std::endl;
+        LOG_PRINT("ERROR: unexpected output count: %zu\n", runOutputs.size());
         return 1;
     }
 
-    std::cout << "GNTrainingReduce graph mode passed, outputs = " << runOutputs.size() << std::endl;
+    LOG_PRINT("GNTrainingReduce graph mode passed, outputs = %zu\n", runOutputs.size());
     return 0;
 }
