@@ -38,24 +38,24 @@ public:
 
         if (tiling_.withValid != 0) {
             AscendC::GlobalTensor<int> validNumTensor;
-            validNumTensor.SetGlobalBuffer((__gm__ int *)(validTokenNum));
+            validNumTensor.SetGlobalBuffer((__gm__ int*)(validTokenNum));
             total_rows_ = validNumTensor.GetValue(0);
         }
         rows_per_core_ = (total_rows_ + use_core_num_ - 1) / use_core_num_;
 
         // init global tensor
-        x_gm_.SetGlobalBuffer((__gm__ DataType *)(x));
-        y_gm_.SetGlobalBuffer((__gm__ DataType *)(y));
+        x_gm_.SetGlobalBuffer((__gm__ DataType*)(x));
+        y_gm_.SetGlobalBuffer((__gm__ DataType*)(y));
         if constexpr (WithScale) {
-            s_gm_.SetGlobalBuffer((__gm__ DataType *)(s));
+            s_gm_.SetGlobalBuffer((__gm__ DataType*)(s));
         }
-        indices_gm_.SetGlobalBuffer((__gm__ int *)(indices));
-        sort_idx_gm_.SetGlobalBuffer((__gm__ int *)sortIdx);
+        indices_gm_.SetGlobalBuffer((__gm__ int*)(indices));
+        sort_idx_gm_.SetGlobalBuffer((__gm__ int*)sortIdx);
 
         const uint64_t reduceOffset = static_cast<uint64_t>(GetBlockIdx()) * sizeof(DataType) * align_hidden_state_;
-        reduce_gm_.SetGlobalBuffer((__gm__ DataType *)(workspace + reduceOffset));
-        token_idx_gm_.SetGlobalBuffer((__gm__ int *)(workspace + sizeof(DataType) * align_hidden_state_ *
-                                                         use_core_num_));
+        reduce_gm_.SetGlobalBuffer((__gm__ DataType*)(workspace + reduceOffset));
+        token_idx_gm_.SetGlobalBuffer(
+            (__gm__ int*)(workspace + sizeof(DataType) * align_hidden_state_ * use_core_num_));
 
         // init ub
         pipe_.InitBuffer(x_buf_, sizeof(DataType) * align_hidden_state_);
@@ -100,16 +100,16 @@ public:
 
             if (i == endRow) {
             } else if (!hasIdxChange) {
-                DataCopyPad(y_local_, reduce_gm_,
-                            {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0, 0},
-                            {true, 0, static_cast<uint8_t>(align_hidden_state_ - hidden_state_),
-                             static_cast<DataType>(0)});
+                DataCopyPad(
+                    y_local_, reduce_gm_,
+                    {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0, 0},
+                    {true, 0, static_cast<uint8_t>(align_hidden_state_ - hidden_state_), static_cast<DataType>(0)});
             } else {
                 // 一般的case
-                DataCopyPad(y_local_, y_gm_[dstIdx * hidden_state_],
-                            {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0, 0},
-                            {true, 0, static_cast<uint8_t>(align_hidden_state_ - hidden_state_),
-                             static_cast<DataType>(0)});
+                DataCopyPad(
+                    y_local_, y_gm_[dstIdx * hidden_state_],
+                    {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0, 0},
+                    {true, 0, static_cast<uint8_t>(align_hidden_state_ - hidden_state_), static_cast<DataType>(0)});
             }
 
             SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -153,20 +153,22 @@ public:
             WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
 
             if (hasIdxChange) {
-                DataCopyPad(y_gm_[dstIdx * hidden_state_], y_local_,
-                            {static_cast<uint16_t>(1), // blockCount
-                             static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), // blockLen
-                             static_cast<uint32_t>((align_hidden_state_ - hidden_state_) * sizeof(DataType) / 32), // srcStride
-                             0, // dstStride
-                             0});
+                DataCopyPad(
+                    y_gm_[dstIdx * hidden_state_], y_local_,
+                    {static_cast<uint16_t>(1),                                                             // blockCount
+                     static_cast<uint32_t>(hidden_state_ * sizeof(DataType)),                              // blockLen
+                     static_cast<uint32_t>((align_hidden_state_ - hidden_state_) * sizeof(DataType) / 32), // srcStride
+                     0,                                                                                    // dstStride
+                     0});
             } else {
                 // write to reduce workspace
-                DataCopyPad(reduce_gm_, y_local_,
-                            {static_cast<uint16_t>(1), // blockCount
-                             static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), // blockLen
-                             static_cast<uint32_t>((align_hidden_state_ - hidden_state_) * sizeof(DataType) / 32), // srcStride
-                             0, // dstStride
-                             0});
+                DataCopyPad(
+                    reduce_gm_, y_local_,
+                    {static_cast<uint16_t>(1),                                                             // blockCount
+                     static_cast<uint32_t>(hidden_state_ * sizeof(DataType)),                              // blockLen
+                     static_cast<uint32_t>((align_hidden_state_ - hidden_state_) * sizeof(DataType) / 32), // srcStride
+                     0,                                                                                    // dstStride
+                     0});
             }
 
             if (i >= startRow + 1) {
@@ -177,8 +179,7 @@ public:
 
     __aicore__ void Process()
     {
-        if ASCEND_IS_AIV
-        {
+        if ASCEND_IS_AIV {
             int startRow = GetBlockIdx() * rows_per_core_;
 
             auto endRow = startRow + rows_per_core_;
@@ -203,8 +204,7 @@ public:
         }
 
         // reduce final result
-        if ASCEND_IS_AIV
-        {
+        if ASCEND_IS_AIV {
             if (GetBlockIdx() != 0) {
                 return;
             }
@@ -222,15 +222,15 @@ public:
                 // copy reduce to final result
                 y_local_ = y_buf_.Get<DataType>(align_hidden_state_);
                 reduce_local_ = reduce_buf_.Get<DataType>(align_hidden_state_);
-                DataCopyPad(y_local_, y_gm_[dstIdx * hidden_state_],
-                            {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0,
-                             0},
-                            {false, 0, 0, 0});
+                DataCopyPad(
+                    y_local_, y_gm_[dstIdx * hidden_state_],
+                    {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0, 0},
+                    {false, 0, 0, 0});
                 const auto reduceGmOffset = i * align_hidden_state_;
-                DataCopyPad(reduce_local_, reduce_gm_[reduceGmOffset],
-                            {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0,
-                             0},
-                            {false, 0, 0, 0});
+                DataCopyPad(
+                    reduce_local_, reduce_gm_[reduceGmOffset],
+                    {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)), 0, 0, 0},
+                    {false, 0, 0, 0});
                 SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
 
@@ -250,10 +250,10 @@ public:
                 SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
                 WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
                 // copy to gm
-                DataCopyPad(y_gm_[dstIdx * hidden_state_], y_local_,
-                            {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)),
-                             static_cast<uint32_t>((align_hidden_state_ - hidden_state_) * sizeof(DataType) / 32), 0,
-                             0});
+                DataCopyPad(
+                    y_gm_[dstIdx * hidden_state_], y_local_,
+                    {static_cast<uint16_t>(1), static_cast<uint32_t>(hidden_state_ * sizeof(DataType)),
+                     static_cast<uint32_t>((align_hidden_state_ - hidden_state_) * sizeof(DataType) / 32), 0, 0});
                 SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
             }
 

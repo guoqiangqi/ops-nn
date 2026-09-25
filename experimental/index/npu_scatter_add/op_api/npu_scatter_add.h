@@ -19,9 +19,8 @@
 
 namespace l0op {
 const aclTensor* NpuScatterAddAiCore(const aclTensor* x, const aclTensor* y, const aclTensor* s,
-                                     const aclTensor* indices, const aclTensor* sortIdx,
-                                     const aclTensor* validTokenNum, const bool useHighPrecision,
-                                     aclOpExecutor* executor);
+                                     const aclTensor* indices, const aclTensor* sortIdx, const aclTensor* validTokenNum,
+                                     const bool useHighPrecision, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_OP_NPU_SCATTER_ADD_H_

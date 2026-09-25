@@ -19,8 +19,7 @@ extern "C" __global__ __aicore__ void npu_scatter_add_bwd(GM_ADDR y_grad, GM_ADD
                                                           GM_ADDR x_grad, GM_ADDR s_grad, GM_ADDR workspace,
                                                           GM_ADDR tiling)
 {
-    if ASCEND_IS_AIC
-    {
+    if ASCEND_IS_AIC {
         return;
     }
 

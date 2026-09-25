@@ -165,8 +165,8 @@ static ge::graphStatus Tiling4NpuScatterAdd(gert::TilingContext* context)
     const uint32_t totalRows = static_cast<uint32_t>(xShape.GetDim(0));
     const uint32_t hiddenState = static_cast<uint32_t>(xShape.GetDim(1));
     const uint32_t bytesPerEle = (xDtype == ge::DT_BF16 || xDtype == ge::DT_FLOAT16) ? BYTES_PER_ELEMENT : 0;
-    const uint32_t alignHiddenState =
-        (hiddenState * bytesPerEle + BYTES_ALIGN - 1) / BYTES_ALIGN * BYTES_ALIGN / bytesPerEle;
+    const uint32_t alignHiddenState = (hiddenState * bytesPerEle + BYTES_ALIGN - 1) / BYTES_ALIGN * BYTES_ALIGN /
+                                      bytesPerEle;
 
     // Kernel allocates 6 UB buffers: 3 x DataType + 3 x float, each of size
     // alignHiddenState, plus a 32-byte reduce_row_id buffer.
@@ -187,7 +187,7 @@ static ge::graphStatus Tiling4NpuScatterAdd(gert::TilingContext* context)
     // set workspace
     size_t* workspaces = context->GetWorkspaceSizes(1);
     workspaces[0] = SYS_WORKSPACE_SIZE + coreNum * alignHiddenState * bytesPerEle // reduce space
-        + coreNum * sizeof(int32_t); // idx space
+                    + coreNum * sizeof(int32_t);                                  // idx space
 
     return ge::GRAPH_SUCCESS;
 }

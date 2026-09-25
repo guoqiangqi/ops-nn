@@ -26,14 +26,12 @@ namespace l0op {
 OP_TYPE_REGISTER(NpuScatterAdd);
 // AICORE算子kernel
 const aclTensor* NpuScatterAddAiCore(const aclTensor* x, const aclTensor* y, const aclTensor* s,
-                                     const aclTensor* indices, const aclTensor* sortIdx,
-                                     const aclTensor* validTokenNum, const bool useHighPrecision,
-                                     aclOpExecutor* executor)
+                                     const aclTensor* indices, const aclTensor* sortIdx, const aclTensor* validTokenNum,
+                                     const bool useHighPrecision, aclOpExecutor* executor)
 {
     L0_DFX(NpuScatterAddAiCore, x, y, s, indices, sortIdx, validTokenNum);
     auto npuScatterAddOut = const_cast<aclTensor*>(y);
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(NpuScatterAdd,
-                                           OP_INPUT(x, y, s, indices, sortIdx, validTokenNum),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(NpuScatterAdd, OP_INPUT(x, y, s, indices, sortIdx, validTokenNum),
                                            OP_OUTPUT(npuScatterAddOut), OP_ATTR(useHighPrecision));
     OP_CHECK(ret == ACLNN_SUCCESS,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "NpuScatterAddAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),

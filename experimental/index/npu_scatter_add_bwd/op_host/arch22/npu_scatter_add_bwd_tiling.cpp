@@ -68,8 +68,7 @@ static ge::graphStatus Tiling4NpuScatterAddBwd(gert::TilingContext* context)
     if (xShape.GetDim(0) != sShape.GetDim(0) || xShape.GetDim(0) != indicesShape.GetDim(0) ||
         xShape.GetDim(0) != xGradShape.GetDim(0) || xShape.GetDim(0) != sGradShape.GetDim(0)) {
         OP_LOGE(context, "Expect x,s,indices,x_grad,s_grad's dim[0] to be same, but now is [%ld,%ld,%ld,%ld,%ld].",
-                xShape.GetDim(0), sShape.GetDim(0), indicesShape.GetDim(0), xGradShape.GetDim(0),
-                sGradShape.GetDim(0));
+                xShape.GetDim(0), sShape.GetDim(0), indicesShape.GetDim(0), xGradShape.GetDim(0), sGradShape.GetDim(0));
         return ge::GRAPH_FAILED;
     }
 
@@ -109,8 +108,8 @@ static ge::graphStatus Tiling4NpuScatterAddBwd(gert::TilingContext* context)
     const uint32_t totalRows = static_cast<uint32_t>(xShape.GetDim(0));
     const uint32_t rowsPerCore = (totalRows + coreNum - 1) / coreNum;
     const uint32_t hiddenState = static_cast<uint32_t>(xShape.GetDim(1));
-    const uint32_t alignHiddenState =
-        (hiddenState * BYTES_PER_ELEMENT + BYTES_ALIGN - 1) / BYTES_ALIGN * BYTES_ALIGN / BYTES_PER_ELEMENT;
+    const uint32_t alignHiddenState = (hiddenState * BYTES_PER_ELEMENT + BYTES_ALIGN - 1) / BYTES_ALIGN * BYTES_ALIGN /
+                                      BYTES_PER_ELEMENT;
 
     // Kernel allocates 8 UB buffers: 4 x DataType + 4 x float, each of size
     // alignHiddenState, plus a 32-byte work buffer.

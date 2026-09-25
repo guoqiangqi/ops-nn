@@ -25,9 +25,10 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(NpuScatterAddBwd);
 // AICORE算子kernel
-std::tuple<aclTensor*, aclTensor*> NpuScatterAddBwdAiCore(const aclTensor* yGrad, const aclTensor* x, const aclTensor* s,
-                                                          const aclTensor* indices, const aclTensor* xGrad,
-                                                          const aclTensor* sGrad, aclOpExecutor* executor)
+std::tuple<aclTensor*, aclTensor*> NpuScatterAddBwdAiCore(const aclTensor* yGrad, const aclTensor* x,
+                                                          const aclTensor* s, const aclTensor* indices,
+                                                          const aclTensor* xGrad, const aclTensor* sGrad,
+                                                          aclOpExecutor* executor)
 {
     L0_DFX(NpuScatterAddBwd, yGrad, x, s, indices);
 

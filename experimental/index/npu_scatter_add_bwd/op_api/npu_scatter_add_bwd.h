@@ -19,9 +19,10 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-std::tuple<aclTensor*, aclTensor*> NpuScatterAddBwdAiCore(const aclTensor* yGrad, const aclTensor* x, const aclTensor* s,
-                                                          const aclTensor* indices, const aclTensor* xGrad,
-                                                          const aclTensor* sGrad, aclOpExecutor* executor);
+std::tuple<aclTensor*, aclTensor*> NpuScatterAddBwdAiCore(const aclTensor* yGrad, const aclTensor* x,
+                                                          const aclTensor* s, const aclTensor* indices,
+                                                          const aclTensor* xGrad, const aclTensor* sGrad,
+                                                          aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_INC_LEVEL0_OP_NPU_SCATTER_ADD_BWD_H_

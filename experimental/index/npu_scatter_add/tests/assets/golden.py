@@ -10,8 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import numpy as np
-
 __golden__ = {
     "aclnn": {
         "aclnnNpuScatterAdd": "aclnn_npu_scatter_add_golden",
@@ -37,7 +35,9 @@ def _scatter_add_reference(x, y, s, indices, valid_rows):
     return result
 
 
-def npu_scatter_add_golden(x, y, s, indices, sort_idx, valid_token_num, *, use_high_precision=False, **kwargs):
+def npu_scatter_add_golden(
+    x, y, s, indices, sort_idx, valid_token_num, *, use_high_precision=False, **kwargs
+):
     """
     Golden function for npu_scatter_add.
     All the parameters (names and order) follow @npu_scatter_add_def.cpp without outputs.
@@ -56,7 +56,9 @@ def npu_scatter_add_golden(x, y, s, indices, sort_idx, valid_token_num, *, use_h
     return result.astype(y_dtype, copy=False)
 
 
-def aclnn_npu_scatter_add_golden(x, y, s, indices, sortIdx, validTokenNum, useHighPrecision, **kwargs):
+def aclnn_npu_scatter_add_golden(
+    x, y, s, indices, sortIdx, validTokenNum, useHighPrecision, **kwargs
+):
     """
     Aclnn golden for aclnnNpuScatterAdd.
     Parameters follow @aclnnNpuScatterAddGetWorkspaceSize without workspaceSize & executor.

@@ -37,7 +37,5 @@ static ge::graphStatus InferShape4NpuScatterAdd(gert::InferShapeContext* context
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(NpuScatterAdd)
-    .InferShape(InferShape4NpuScatterAdd)
-    .InferDataType(InferDataType4NpuScatterAdd);
+IMPL_OP_INFERSHAPE(NpuScatterAdd).InferShape(InferShape4NpuScatterAdd).InferDataType(InferDataType4NpuScatterAdd);
 } // namespace ops

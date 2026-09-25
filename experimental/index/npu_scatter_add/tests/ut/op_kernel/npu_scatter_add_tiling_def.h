@@ -36,6 +36,6 @@ inline void InitNpuScatterAddTilingData(uint8_t* tiling, NpuScatterAddTilingData
 }
 
 #define GET_TILING_DATA(tiling_data, tiling_arg) \
-    NpuScatterAddTilingData tiling_data;          \
+    NpuScatterAddTilingData tiling_data;         \
     InitNpuScatterAddTilingData(tiling_arg, &tiling_data)
 #endif // _TEST_NPU_SCATTER_ADD_TILING_DEF_H_

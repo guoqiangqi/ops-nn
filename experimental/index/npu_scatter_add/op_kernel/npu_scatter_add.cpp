@@ -19,8 +19,7 @@ extern "C" __global__ __aicore__ void npu_scatter_add(GM_ADDR x, GM_ADDR y, GM_A
                                                       GM_ADDR sort_idx, GM_ADDR valid_token_num, GM_ADDR y_ref,
                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
-    if ASCEND_IS_AIC
-    {
+    if ASCEND_IS_AIC {
         return;
     }
 

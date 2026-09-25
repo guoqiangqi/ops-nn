@@ -34,8 +34,8 @@ TEST_F(l2_npu_scatter_add_bwd_test, case_y_grad_nullptr)
     auto x_grad_desc = TensorDesc({8, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto s_grad_desc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAddBwd,
-                        INPUT(nullptr, x_desc, s_desc, indices_desc, x_grad_desc, s_grad_desc), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAddBwd, INPUT(nullptr, x_desc, s_desc, indices_desc, x_grad_desc, s_grad_desc),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);

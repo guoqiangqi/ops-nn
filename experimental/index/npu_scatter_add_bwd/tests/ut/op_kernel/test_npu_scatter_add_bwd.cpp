@@ -142,15 +142,15 @@ protected:
         vector<int32_t> indicesData(static_cast<size_t>(N));
         for (int64_t i = 0; i < D; i++) {
             for (int64_t j = 0; j < H; j++) {
-                yGradData[static_cast<size_t>(i * H + j)] =
-                    params.isBf16 ? FloatToBf16Bits(static_cast<float>(i + 1)) : FloatToFp16Bits(static_cast<float>(i + 1));
+                yGradData[static_cast<size_t>(i * H + j)] = params.isBf16 ? FloatToBf16Bits(static_cast<float>(i + 1)) :
+                                                                            FloatToFp16Bits(static_cast<float>(i + 1));
             }
         }
         for (int64_t i = 0; i < N; i++) {
             float rowValue = static_cast<float>(i + 1);
             for (int64_t j = 0; j < H; j++) {
-                xData[static_cast<size_t>(i * H + j)] =
-                    params.isBf16 ? FloatToBf16Bits(rowValue) : FloatToFp16Bits(rowValue);
+                xData[static_cast<size_t>(i * H + j)] = params.isBf16 ? FloatToBf16Bits(rowValue) :
+                                                                        FloatToFp16Bits(rowValue);
             }
             sData[static_cast<size_t>(i)] = params.isBf16 ? FloatToBf16Bits(1.0f) : FloatToFp16Bits(1.0f);
             indicesData[static_cast<size_t>(i)] = static_cast<int32_t>((i * 7 + 3) % D);
@@ -184,12 +184,11 @@ protected:
             int64_t dst = indicesData[static_cast<size_t>(i)];
             float xGradVal = static_cast<float>(dst + 1); // y_grad[dst] * s[i] = (dst+1)*1
             for (int64_t j = 0; j < H; j++) {
-                xGradGolden[static_cast<size_t>(i * H + j)] =
-                    params.isBf16 ? FloatToBf16Bits(xGradVal) : FloatToFp16Bits(xGradVal);
+                xGradGolden[static_cast<size_t>(i * H + j)] = params.isBf16 ? FloatToBf16Bits(xGradVal) :
+                                                                              FloatToFp16Bits(xGradVal);
             }
             float sGradVal = static_cast<float>(H) * static_cast<float>(i + 1) * static_cast<float>(dst + 1);
-            sGradGolden[static_cast<size_t>(i)] =
-                params.isBf16 ? FloatToBf16Bits(sGradVal) : FloatToFp16Bits(sGradVal);
+            sGradGolden[static_cast<size_t>(i)] = params.isBf16 ? FloatToBf16Bits(sGradVal) : FloatToFp16Bits(sGradVal);
         }
 
         // 比对结果

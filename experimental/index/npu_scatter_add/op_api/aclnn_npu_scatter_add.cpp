@@ -36,8 +36,7 @@ static constexpr size_t EXPECTED_Y_DIM_NUM = 2;
 static constexpr size_t EXPECTED_INDEX_DIM_NUM = 1;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16,
-                                                                       op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
 
@@ -51,9 +50,8 @@ static inline bool CheckNotNull(const aclTensor* x, const aclTensor* y, const ac
     return true;
 }
 
-static inline bool CheckDtypeValid(const aclTensor* x, const aclTensor* y, const aclTensor* s,
-                                   const aclTensor* indices, const aclTensor* sortIdx,
-                                   const aclTensor* validTokenNum)
+static inline bool CheckDtypeValid(const aclTensor* x, const aclTensor* y, const aclTensor* s, const aclTensor* indices,
+                                   const aclTensor* sortIdx, const aclTensor* validTokenNum)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
@@ -71,14 +69,14 @@ static inline bool CheckDtypeValid(const aclTensor* x, const aclTensor* y, const
 static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* s, const aclTensor* indices,
                        const aclTensor* sortIdx, const aclTensor* validTokenNum)
 {
-    OP_CHECK(x->GetViewShape().GetDimNum() == EXPECTED_X_DIM_NUM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x should be a 2d tensor, but got %zu dims.",
-                     x->GetViewShape().GetDimNum()),
-             return false);
-    OP_CHECK(y->GetViewShape().GetDimNum() == EXPECTED_Y_DIM_NUM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y should be a 2d tensor, but got %zu dims.",
-                     y->GetViewShape().GetDimNum()),
-             return false);
+    OP_CHECK(
+        x->GetViewShape().GetDimNum() == EXPECTED_X_DIM_NUM,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x should be a 2d tensor, but got %zu dims.", x->GetViewShape().GetDimNum()),
+        return false);
+    OP_CHECK(
+        y->GetViewShape().GetDimNum() == EXPECTED_Y_DIM_NUM,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y should be a 2d tensor, but got %zu dims.", y->GetViewShape().GetDimNum()),
+        return false);
     OP_CHECK(indices->GetViewShape().GetDimNum() == EXPECTED_INDEX_DIM_NUM,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices should be a 1d tensor, but got %zu dims.",
                      indices->GetViewShape().GetDimNum()),
@@ -89,19 +87,16 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
              return false);
 
     OP_CHECK(x->GetViewShape().GetDim(1) == y->GetViewShape().GetDim(1),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "x's dim[1](%ld) and y's dim[1](%ld) should be the same.", x->GetViewShape().GetDim(1),
-                     y->GetViewShape().GetDim(1)),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x's dim[1](%ld) and y's dim[1](%ld) should be the same.",
+                     x->GetViewShape().GetDim(1), y->GetViewShape().GetDim(1)),
              return false);
     OP_CHECK(x->GetViewShape().GetDim(0) == indices->GetViewShape().GetDim(0),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "x's dim[0](%ld) and indices' dim[0](%ld) should be the same.", x->GetViewShape().GetDim(0),
-                     indices->GetViewShape().GetDim(0)),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x's dim[0](%ld) and indices' dim[0](%ld) should be the same.",
+                     x->GetViewShape().GetDim(0), indices->GetViewShape().GetDim(0)),
              return false);
     OP_CHECK(x->GetViewShape().GetDim(0) == sortIdx->GetViewShape().GetDim(0),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "x's dim[0](%ld) and sort_idx's dim[0](%ld) should be the same.", x->GetViewShape().GetDim(0),
-                     sortIdx->GetViewShape().GetDim(0)),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x's dim[0](%ld) and sort_idx's dim[0](%ld) should be the same.",
+                     x->GetViewShape().GetDim(0), sortIdx->GetViewShape().GetDim(0)),
              return false);
 
     if (s != nullptr) {
@@ -110,9 +105,8 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
                          s->GetViewShape().GetDimNum()),
                  return false);
         OP_CHECK(s->GetViewShape().GetDim(0) == x->GetViewShape().GetDim(0),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "s's dim[0](%ld) and x's dim[0](%ld) should be the same.", s->GetViewShape().GetDim(0),
-                         x->GetViewShape().GetDim(0)),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "s's dim[0](%ld) and x's dim[0](%ld) should be the same.",
+                         s->GetViewShape().GetDim(0), x->GetViewShape().GetDim(0)),
                  return false);
     }
 

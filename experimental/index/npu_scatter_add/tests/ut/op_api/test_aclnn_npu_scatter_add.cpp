@@ -33,8 +33,8 @@ TEST_F(l2_npu_scatter_add_test, case_x_nullptr)
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(nullptr, y_desc, s_desc, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(nullptr, y_desc, s_desc, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -49,8 +49,8 @@ TEST_F(l2_npu_scatter_add_test, case_y_nullptr)
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, nullptr, s_desc, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, nullptr, s_desc, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -65,8 +65,8 @@ TEST_F(l2_npu_scatter_add_test, case_indices_nullptr)
     auto s_desc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, s_desc, nullptr, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, s_desc, nullptr, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -81,8 +81,8 @@ TEST_F(l2_npu_scatter_add_test, case_sort_idx_nullptr)
     auto s_desc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, s_desc, indices_desc, nullptr, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, s_desc, indices_desc, nullptr, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -98,8 +98,8 @@ TEST_F(l2_npu_scatter_add_test, case_bfloat16_with_scale)
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, s_desc, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, s_desc, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -131,8 +131,8 @@ TEST_F(l2_npu_scatter_add_test, case_x_float32_invalid)
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -147,8 +147,8 @@ TEST_F(l2_npu_scatter_add_test, case_indices_int64_invalid)
     auto indices_desc = TensorDesc({8}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -163,8 +163,8 @@ TEST_F(l2_npu_scatter_add_test, case_x_dim3_invalid)
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
@@ -179,8 +179,8 @@ TEST_F(l2_npu_scatter_add_test, case_dim1_mismatch_invalid)
     auto indices_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 4);
     auto sort_idx_desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 8);
 
-    auto ut = OP_API_UT(aclnnNpuScatterAdd,
-                        INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false), OUTPUT());
+    auto ut = OP_API_UT(aclnnNpuScatterAdd, INPUT(x_desc, y_desc, nullptr, indices_desc, sort_idx_desc, nullptr, false),
+                        OUTPUT());
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);

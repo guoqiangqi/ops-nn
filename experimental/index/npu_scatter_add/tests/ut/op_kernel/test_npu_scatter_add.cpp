@@ -147,8 +147,8 @@ protected:
         for (int64_t i = 0; i < S; i++) {
             float rowValue = static_cast<float>(i + 1);
             for (int64_t j = 0; j < H; j++) {
-                xData[static_cast<size_t>(i * H + j)] =
-                    params.isBf16 ? FloatToBf16Bits(rowValue) : FloatToFp16Bits(rowValue);
+                xData[static_cast<size_t>(i * H + j)] = params.isBf16 ? FloatToBf16Bits(rowValue) :
+                                                                        FloatToFp16Bits(rowValue);
             }
             sData[static_cast<size_t>(i)] = params.isBf16 ? FloatToBf16Bits(1.0f) : FloatToFp16Bits(1.0f);
             indicesData[static_cast<size_t>(i)] = static_cast<int32_t>((i * 7 + 3) % D);
@@ -219,47 +219,46 @@ protected:
 // tilingKey 1: fp16 + scale
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_with_scale)
 {
-    NpuScatterAddTestParams params = {.S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false,
-                                      .validTokenNum = 0};
+    NpuScatterAddTestParams params = {
+        .S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false, .validTokenNum = 0};
     RunTest(params, 1, 8);
 }
 
 // tilingKey 3: fp16 无scale
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_no_scale)
 {
-    NpuScatterAddTestParams params = {.S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false,
-                                      .validTokenNum = 0};
+    NpuScatterAddTestParams params = {
+        .S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false, .validTokenNum = 0};
     RunTest(params, 3, 8);
 }
 
 // tilingKey 5: fp16 + scale + 高精度模式（整数数据下与普通模式结果一致）
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_with_scale_high_precision)
 {
-    NpuScatterAddTestParams params = {.S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false,
-                                      .validTokenNum = 0};
+    NpuScatterAddTestParams params = {
+        .S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false, .validTokenNum = 0};
     RunTest(params, 5, 8);
 }
 
 // tilingKey 1: fp16 + scale + valid_token_num（仅处理前10行）
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_valid_token_num)
 {
-    NpuScatterAddTestParams params = {.S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = true,
-                                      .validTokenNum = 10};
+    NpuScatterAddTestParams params = {
+        .S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = true, .validTokenNum = 10};
     RunTest(params, 1, 8);
 }
 
 // tilingKey 0: bf16 + scale（小规模数据，bf16整数精确表示范围）
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_bf16_with_scale)
 {
-    NpuScatterAddTestParams params = {.S = 8, .D = 4, .H = 32, .isBf16 = true, .withValid = false,
-                                      .validTokenNum = 0};
+    NpuScatterAddTestParams params = {.S = 8, .D = 4, .H = 32, .isBf16 = true, .withValid = false, .validTokenNum = 0};
     RunTest(params, 0, 4);
 }
 
 // tilingKey 1: fp16 + scale，单核场景
 TEST_F(npu_scatter_add_test, npu_scatter_add_kernel_test_fp16_single_core)
 {
-    NpuScatterAddTestParams params = {.S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false,
-                                      .validTokenNum = 0};
+    NpuScatterAddTestParams params = {
+        .S = 16, .D = 8, .H = 32, .isBf16 = false, .withValid = false, .validTokenNum = 0};
     RunTest(params, 1, 1);
 }

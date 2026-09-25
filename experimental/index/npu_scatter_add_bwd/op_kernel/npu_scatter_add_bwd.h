@@ -37,12 +37,12 @@ public:
         useCoreNum_ = tiling.usedCoreNum;
 
         // init global tensor
-        yGradGm_.SetGlobalBuffer((__gm__ DataType *)(yGrad));
-        xGm_.SetGlobalBuffer((__gm__ DataType *)(x));
-        sGm_.SetGlobalBuffer((__gm__ DataType *)(s));
-        indicesGm_.SetGlobalBuffer((__gm__ int *)(indices));
-        xGradGm_.SetGlobalBuffer((__gm__ DataType *)xGrad);
-        sGradGm_.SetGlobalBuffer((__gm__ DataType *)(sGrad));
+        yGradGm_.SetGlobalBuffer((__gm__ DataType*)(yGrad));
+        xGm_.SetGlobalBuffer((__gm__ DataType*)(x));
+        sGm_.SetGlobalBuffer((__gm__ DataType*)(s));
+        indicesGm_.SetGlobalBuffer((__gm__ int*)(indices));
+        xGradGm_.SetGlobalBuffer((__gm__ DataType*)xGrad);
+        sGradGm_.SetGlobalBuffer((__gm__ DataType*)(sGrad));
 
         // init ub
         pipe_.InitBuffer(yGradBuf_, sizeof(DataType) * alignHiddenState_);
@@ -124,10 +124,10 @@ public:
 
             // write to gm
             DataCopyPad(xGradGm_[xIdx * hiddenState_], xGradLocal_,
-                        {static_cast<uint16_t>(1), // blockCount
+                        {static_cast<uint16_t>(1),                               // blockCount
                          static_cast<uint32_t>(hiddenState_ * sizeof(DataType)), // blockLen
                          static_cast<uint32_t>((alignHiddenState_ - hiddenState_) * sizeof(DataType) / 32), // srcStride
-                         0, // dstStride
+                         0,                                                                                 // dstStride
                          0});
             DataCopyPad(sGradGm_[sIdx], sGradLocal_,
                         {static_cast<uint16_t>(1), static_cast<uint32_t>(1 * sizeof(DataType)), 0, 0, 0});
@@ -140,8 +140,7 @@ public:
 
     __aicore__ void Process()
     {
-        if ASCEND_IS_AIV
-        {
+        if ASCEND_IS_AIV {
             int startRow = GetBlockIdx() * rowsPerCore_;
             auto endRow = startRow + rowsPerCore_;
             if (endRow > totalRows_) {

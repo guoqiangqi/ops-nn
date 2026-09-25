@@ -34,13 +34,12 @@ static constexpr size_t EXPECTED_X_DIM_NUM = 2;
 static constexpr size_t EXPECTED_INDEX_DIM_NUM = 1;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16,
-                                                                       op::DataType::DT_FLOAT16};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32};
 
-static inline bool CheckNotNull(const aclTensor* yGrad, const aclTensor* x, const aclTensor* s, const aclTensor* indices,
-                                const aclTensor* xGrad, const aclTensor* sGrad)
+static inline bool CheckNotNull(const aclTensor* yGrad, const aclTensor* x, const aclTensor* s,
+                                const aclTensor* indices, const aclTensor* xGrad, const aclTensor* sGrad)
 {
     OP_CHECK_NULL(yGrad, return false);
     OP_CHECK_NULL(x, return false);
@@ -51,8 +50,8 @@ static inline bool CheckNotNull(const aclTensor* yGrad, const aclTensor* x, cons
     return true;
 }
 
-static inline bool CheckDtypeValid(const aclTensor* yGrad, const aclTensor* x, const aclTensor* s, const aclTensor* indices,
-                                   const aclTensor* xGrad, const aclTensor* sGrad)
+static inline bool CheckDtypeValid(const aclTensor* yGrad, const aclTensor* x, const aclTensor* s,
+                                   const aclTensor* indices, const aclTensor* xGrad, const aclTensor* sGrad)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(yGrad, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_MATCH(x, yGrad->GetDataType(), return false);
@@ -70,14 +69,14 @@ static bool CheckShape(const aclTensor* yGrad, const aclTensor* x, const aclTens
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y_grad should be a 2d tensor, but got %zu dims.",
                      yGrad->GetViewShape().GetDimNum()),
              return false);
-    OP_CHECK(x->GetViewShape().GetDimNum() == EXPECTED_X_DIM_NUM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x should be a 2d tensor, but got %zu dims.",
-                     x->GetViewShape().GetDimNum()),
-             return false);
-    OP_CHECK(s->GetViewShape().GetDimNum() == EXPECTED_INDEX_DIM_NUM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "s should be a 1d tensor, but got %zu dims.",
-                     s->GetViewShape().GetDimNum()),
-             return false);
+    OP_CHECK(
+        x->GetViewShape().GetDimNum() == EXPECTED_X_DIM_NUM,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x should be a 2d tensor, but got %zu dims.", x->GetViewShape().GetDimNum()),
+        return false);
+    OP_CHECK(
+        s->GetViewShape().GetDimNum() == EXPECTED_INDEX_DIM_NUM,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "s should be a 1d tensor, but got %zu dims.", s->GetViewShape().GetDimNum()),
+        return false);
     OP_CHECK(indices->GetViewShape().GetDimNum() == EXPECTED_INDEX_DIM_NUM,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "indices should be a 1d tensor, but got %zu dims.",
                      indices->GetViewShape().GetDimNum()),
@@ -98,12 +97,10 @@ static bool CheckShape(const aclTensor* yGrad, const aclTensor* x, const aclTens
     OP_CHECK(xGrad->GetViewShape().GetDimNum() == EXPECTED_X_DIM_NUM &&
                  xGrad->GetViewShape().GetDim(0) == x->GetViewShape().GetDim(0) &&
                  xGrad->GetViewShape().GetDim(1) == x->GetViewShape().GetDim(1),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x_grad's shape should be the same as x's shape."),
-             return false);
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x_grad's shape should be the same as x's shape."), return false);
     OP_CHECK(sGrad->GetViewShape().GetDimNum() == EXPECTED_INDEX_DIM_NUM &&
                  sGrad->GetViewShape().GetDim(0) == s->GetViewShape().GetDim(0),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "s_grad's shape should be the same as s's shape."),
-             return false);
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "s_grad's shape should be the same as s's shape."), return false);
     return true;
 }
 

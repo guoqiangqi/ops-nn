@@ -15,7 +15,9 @@ import numpy as np
 __input__ = {"kernel": {"npu_scatter_add": "npu_scatter_add_input"}}
 
 
-def npu_scatter_add_input(x, y, s, indices, sort_idx, valid_token_num, *, use_high_precision=False, **kwargs):
+def npu_scatter_add_input(
+    x, y, s, indices, sort_idx, valid_token_num, *, use_high_precision=False, **kwargs
+):
     """
     Input function for npu_scatter_add.
     All the parameters (names and order) follow @npu_scatter_add_def.cpp without outputs.
@@ -38,7 +40,8 @@ def npu_scatter_add_input(x, y, s, indices, sort_idx, valid_token_num, *, use_hi
     # 3. valid_token_num不超过源行数
     if valid_token_num is not None:
         valid_token_num = np.array(
-            [min(max(int(valid_token_num.flat[0]), 0), x.shape[0])], dtype=valid_token_num.dtype
+            [min(max(int(valid_token_num.flat[0]), 0), x.shape[0])],
+            dtype=valid_token_num.dtype,
         )
 
     return [x, y, s, indices, sort_idx, valid_token_num]
