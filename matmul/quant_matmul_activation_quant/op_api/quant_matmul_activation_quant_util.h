@@ -17,7 +17,7 @@
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "aclnn_kernels/contiguous.h"
-#include "quant_matmul_activation_quant_check.h"
+#include "quant_matmul_activation_quant_checker.h"
 #include "log/log.h"
 
 namespace QBMMActivationQuant {
@@ -67,6 +67,7 @@ constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr int64_t MXFP_MULTI_BASE_SIZE = 2L;
+constexpr int64_t SWIGLU_BRANCH_COUNT = 2L;
 constexpr int64_t SPLIT_SIZE = 64L;
 static constexpr int PENULTIMATE_DIM = 2;
 
@@ -78,6 +79,11 @@ static const size_t MX_SCALE_MAX_DIM = 3;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
 
 static inline bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::numeric_limits<float>::epsilon(); }
+
+static inline bool IsSwiGluActivation(const QuantMatmulActivationQuantWeightNzParams& params)
+{
+    return params.activationType != nullptr && std::string(params.activationType) == "swiglu";
+}
 
 struct MatmulShapeInfo {
     int64_t mDim;
@@ -235,7 +241,7 @@ static inline void GetExpectedScaleShape(const QuantMatmulActivationQuantWeightN
     x2ScaleExpectShape.AppendDim(MXFP_MULTI_BASE_SIZE);
 }
 
-static inline int64_t InferOutputShape(const QuantMatmulActivationQuantWeightNzParams& params)
+static inline int64_t InferOutputShape(const QuantMatmulActivationQuantWeightNzParams& params, const char* apiName)
 {
     int64_t inferredOutbatchValue = 1;
     auto x1DimNum = params.x1->GetViewShape().GetDimNum();
@@ -248,18 +254,25 @@ static inline int64_t InferOutputShape(const QuantMatmulActivationQuantWeightNzP
         auto shortDimValue = i < validOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - validOffset);
         auto longDimValue = longShapeTensor->GetViewShape().GetDim(i);
         if (shortDimValue > 1 && longDimValue > 1 && shortDimValue != longDimValue) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Current short dim value %ld and long dim value %ld are not supported for broadcasting.",
-                    shortDimValue, longDimValue);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName, "x1/x2 batch dim",
+                                                   FormatString("%ld, %ld", shortDimValue, longDimValue).c_str(),
+                                                   "the batch dimensions of x1 and x2 must be broadcastable");
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimValue, longDimValue));
+        if (shortDimValue <= 0 || longDimValue <= 0 ||
+            inferredOutbatchValue > std::numeric_limits<uint32_t>::max() / curBatchValue) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                apiName, "x1/x2 batch dim", FormatString("%ld, %ld", shortDimValue, longDimValue).c_str(),
+                "the batch dimensions must be positive and the broadcast batch size must fit the uint32 tiling range");
+            return OUTPUT_INFER_FAIL;
+        }
         inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
     }
     return inferredOutbatchValue;
 }
 
-static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, bool transpose, aclOpExecutor* executor)
+static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
 {
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
         OP_LOGD("MX scale no need to do contiguous process.");
@@ -270,14 +283,13 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum -
                                                                  QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
-    // 3: 倒数第3维
-    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&
+    int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3); // 3: 倒数第3维
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&            // 3： 倒数第3维
         mxScaleTensor->GetViewStrides()[dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM] ==
             lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
-        // 4: batch维度从倒数第4维起
+        // 4：batch维度从倒数第4维起
         for (int64_t batchDim = dimNum - 4; batchDim >= 0; batchDim--) {
             if (mxScaleTensor->GetViewStrides()[batchDim] != tmpNxD) {
                 transposeFlag = false;
@@ -285,22 +297,14 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, boo
             }
             tmpNxD *= mxScaleTensor->GetViewShape().GetDim(batchDim);
         }
-        if (transpose) {
-            if (lastSecondDim == 1 && lastThirdDim == 1) {
-                transposeFlag = false;
-            }
-        } else {
-            if (lastSecondDim == 1 || lastThirdDim == 1) {
-                transposeFlag = false;
-            }
+        if (lastSecondDim == 1 && lastThirdDim == 1) {
+            transposeFlag = false;
         }
     }
-
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
         swapedShape.SetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM, lastThirdDim);
-        // 3: 倒数第3维
-        swapedShape.SetDim(dimNum - 3, lastSecondDim);
+        swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -377,8 +381,7 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
 
     if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale) ||
         IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
-        CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
-                   "Check IsMxQuantDim failed.");
+        CHECK_RET(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "bias", op::ToString(params.bias->GetDataType()).GetString(),
                                                   "the dtype of bias must be FLOAT");
@@ -428,9 +431,23 @@ static inline aclnnStatus CheckOptionalAlg(const QuantMatmulActivationQuantWeigh
 {
     CHECK_RET(params.activationType != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     const std::string activationType(params.activationType);
-    if (activationType != "gelu_tanh" && activationType != "gelu_erf") {
+    if (activationType != "gelu_tanh" && activationType != "gelu_erf" && activationType != "swiglu") {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "activationType", activationType,
-                                              "The activationType must be gelu_tanh or gelu_erf");
+                                              "The activationType must be gelu_tanh, gelu_erf or swiglu");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    const bool isWeightNz = params.x2 != nullptr &&
+                            ge::GetPrimaryFormat(params.x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    if (activationType == "swiglu" &&
+        ((params.transposeX1 && isWeightNz) || (params.scaleAlg != 0 && params.scaleAlg != 1) ||
+         (params.roundMode != nullptr && std::string(params.roundMode) != "rint"))) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "swiglu constraints", "unsupported",
+                                              "SwiGLU MX requires transposeX1=false for WeightNZ, scaleAlg=0/1 and "
+                                              "roundMode=rint");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (activationType == "swiglu" && (!IsMxFp8Input(params.x1, params.x2, params.y, params.yScale))) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "x1/x2/y", "non-MXFP8", "SwiGLU MX only supports MXFP8");
         return ACLNN_ERR_PARAM_INVALID;
     }
     CHECK_RET(params.quantMode != nullptr, ACLNN_ERR_PARAM_NULLPTR);
@@ -464,7 +481,7 @@ static inline aclnnStatus CheckOptionalAlg(const QuantMatmulActivationQuantWeigh
         }
     }
     if (params.scaleAlg == 2) {
-        if (!IsFloatEqual(params.dstTypeMax, 0.0) && (params.dstTypeMax < 6.0 || params.dstTypeMax > 12.0)) {
+        if (!IsFloatEqual(params.dstTypeMax, 0.0) && !(params.dstTypeMax >= 6.0 && params.dstTypeMax <= 12.0)) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "dstTypeMax", std::to_string(params.dstTypeMax),
                                                   "when scaleAlg is 2, dstTypeMax must be 0.0 or in range [6.0, 12.0]");
             return ACLNN_ERR_PARAM_INVALID;
@@ -513,6 +530,12 @@ static inline aclnnStatus CheckShapeInfoMatch(const QuantMatmulActivationQuantWe
 
 static inline bool CheckMKN(int64_t m, int64_t k, int64_t n, const char* apiName)
 {
+    if (m > std::numeric_limits<uint32_t>::max() || k > std::numeric_limits<uint32_t>::max() ||
+        n > std::numeric_limits<uint32_t>::max()) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName, "M, K, N", FormatString("%ld, %ld, %ld", m, k, n).c_str(),
+                                               "M, K and N must fit the uint32 tiling fields");
+        return false;
+    }
     if (m <= 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x1 M", std::to_string(m).c_str(),
                                               "the M dimension of x1 must be positive");
@@ -568,7 +591,12 @@ static inline aclnnStatus CheckExpectedShapes(const QuantMatmulActivationQuantWe
     int64_t x2DimNum = x2View.GetDimNum();
 
     if (x1DimNum < MX_X1_DIM || x2DimNum < MX_X1_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "unsupported dim combination: x1DimNum=%ld, x2DimNum=%ld", x1DimNum, x2DimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(apiName, "x1, x2",
+                                                  FormatString("%ldD, %ldD", x1DimNum, x2DimNum).c_str(),
+                                                  "the shape dims of x1 and x2 must be at least 2D");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (InferOutputShape(params, apiName) == OUTPUT_INFER_FAIL) {
         return ACLNN_ERR_PARAM_INVALID;
     }
 
@@ -581,7 +609,9 @@ static inline aclnnStatus CheckExpectedShapes(const QuantMatmulActivationQuantWe
         int64_t x1BatchDim = (x1Idx >= 0) ? x1View.GetDim(x1Idx) : 1;
         int64_t x2BatchDim = (x2Idx >= 0) ? x2View.GetDim(x2Idx) : 1;
         if (x1BatchDim != x2BatchDim && x1BatchDim != 1 && x2BatchDim != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch dim %ld mismatch: x1=%ld, x2=%ld", i, x1BatchDim, x2BatchDim);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName, "x1/x2 batch dim",
+                                                   FormatString("dim %ld: %ld, %ld", i, x1BatchDim, x2BatchDim).c_str(),
+                                                   "the batch dimensions of x1 and x2 must be broadcastable");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -634,10 +664,41 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeigh
 {
     auto& yView = params.y->GetViewShape();
     int64_t yDimNum = yView.GetDimNum();
-    if (yView.GetDim(yDimNum - 2) != shapeInfo.mDim || yView.GetDim(yDimNum - 1) != shapeInfo.nDim) {
+    const auto& x1View = params.x1->GetViewShape();
+    const auto& x2View = params.x2->GetViewShape();
+    const int64_t expectedRank = std::max(x1View.GetDimNum(), x2View.GetDimNum());
+    const auto& yScaleView = params.yScale->GetViewShape();
+    if (yDimNum != expectedRank || yScaleView.GetDimNum() != static_cast<size_t>(expectedRank + 1)) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            apiName, "y/yScale rank",
+            FormatString("%ld, %ld", yDimNum, static_cast<int64_t>(yScaleView.GetDimNum())).c_str(),
+            FormatString("the ranks of y and yScale must be %ld and %ld", expectedRank, expectedRank + 1).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    for (int64_t i = 0; i < expectedRank - 2; ++i) {
+        const int64_t x1Index = i - (expectedRank - static_cast<int64_t>(x1View.GetDimNum()));
+        const int64_t x2Index = i - (expectedRank - static_cast<int64_t>(x2View.GetDimNum()));
+        const int64_t batchDim = std::max(x1Index >= 0 ? x1View.GetDim(x1Index) : 1,
+                                          x2Index >= 0 ? x2View.GetDim(x2Index) : 1);
+        if (yView.GetDim(i) != batchDim || yScaleView.GetDim(i) != batchDim) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                apiName, "y/yScale batch dim",
+                FormatString("dim %ld: %ld, %ld, expected %ld", i, yView.GetDim(i), yScaleView.GetDim(i), batchDim)
+                    .c_str(),
+                "the batch dimensions of y and yScale must match the broadcast batch dimensions of x1 and x2");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    const int64_t outputN = IsSwiGluActivation(params) ? shapeInfo.nDim / SWIGLU_BRANCH_COUNT : shapeInfo.nDim;
+    if (IsSwiGluActivation(params) && (shapeInfo.nDim <= 0 || shapeInfo.nDim % SPLIT_SIZE != 0)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x2 N", std::to_string(shapeInfo.nDim).c_str(),
+                                              "SwiGLU requires positive pre-activation N divisible by 64");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (yView.GetDim(yDimNum - 2) != shapeInfo.mDim || yView.GetDim(yDimNum - 1) != outputN) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             apiName, "y", op::ToString(yView).GetString(),
-            FormatString("y last two dims must be [%ld, %ld], but got [%ld, %ld]", shapeInfo.mDim, shapeInfo.nDim,
+            FormatString("y last two dims must be [%ld, %ld], but got [%ld, %ld]", shapeInfo.mDim, outputN,
                          yView.GetDim(yDimNum - 2), yView.GetDim(yDimNum - 1))
                 .c_str());
         return ACLNN_ERR_PARAM_INVALID;
@@ -649,9 +710,8 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeigh
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    auto& yScaleView = params.yScale->GetViewShape();
     int64_t yScaleDimNum = yScaleView.GetDimNum();
-    int64_t expectedScaleN = Ops::Base::CeilDiv(shapeInfo.nDim, SPLIT_SIZE);
+    int64_t expectedScaleN = Ops::Base::CeilDiv(outputN, SPLIT_SIZE);
     if (yScaleView.GetDim(yScaleDimNum - 3) != shapeInfo.mDim ||
         yScaleView.GetDim(yScaleDimNum - 2) != expectedScaleN ||
         yScaleView.GetDim(yScaleDimNum - 1) != MXFP_MULTI_BASE_SIZE) {
@@ -679,10 +739,11 @@ static inline bool CheckGroupSize(QuantMatmulActivationQuantWeightNzParams& para
     uint64_t groupSizeN = (static_cast<uint64_t>(groupSize) >> GROUP_N_OFFSET) & GROUP_MNK_BIT_SIZE;
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
 
-    if (groupSizeK == 0 && groupSizeM == 0 && groupSizeN == 0) {
+    if (groupSize == 0) {
         params.groupSize = (1UL << GROUP_M_OFFSET) | (1UL << GROUP_N_OFFSET) |
                            static_cast<uint64_t>(PERGROUP_GROUP_SIZE);
-    } else if (groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1UL || groupSizeN != 1UL) {
+    } else if ((static_cast<uint64_t>(groupSize) >> 48U) != 0 ||
+               groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1UL || groupSizeN != 1UL) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName, "groupSize, groupSizeM, groupSizeN, groupSizeK",
             FormatString("%ld, %lu, %lu, %lu", groupSize, groupSizeM, groupSizeN, groupSizeK).c_str(),
