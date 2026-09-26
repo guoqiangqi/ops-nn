@@ -55,6 +55,12 @@ static int64_t SameUpdateDim(const int64_t ksize, const int64_t strides, int64_t
     return (strides == 0) ? (dim_size - ksize + 1) : ((dim_size - ksize + strides) / strides);
 }
 
+static int64_t ValidUpdateDim(const int64_t ksize, const int64_t strides, const int64_t dilation, int64_t dim_size)
+{
+    const int64_t effective_ksize = dilation * (ksize - 1) + 1;
+    return (strides == 0) ? (dim_size - effective_ksize + 1) : ((dim_size - effective_ksize + strides) / strides);
+}
+
 static void CalculateUpdateDim(const int64_t ksize, const int64_t stride, const int64_t dilation, const bool ceil_mode,
                                int64_t& dim_size)
 {
@@ -178,6 +184,15 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
         },
         return GRAPH_FAILED);
 
+    auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_DILATION);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dilations);
+    OP_CHECK_IF(
+        ((dilations->GetSize() != SHAPE_SIZE) && (dilations->GetSize() != DIM_SIZE6)),
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "dilation", std::to_string(dilations->GetSize()).c_str(),
+                                     std::to_string(SHAPE_SIZE).c_str()),
+        return GRAPH_FAILED);
+    auto dilations_data = static_cast<const int64_t*>(dilations->GetData());
+
     auto in_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     auto out_shape = context->GetOutputShape(0);
@@ -186,11 +201,11 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
     *out_shape = *in_shape;
 
     int64_t dim_size = in_shape->GetDim(d_dim);
-    out_shape->SetDim(d_dim, SameUpdateDim(ksize_data[d_dim], strides_data[d_dim], dim_size));
+    out_shape->SetDim(d_dim, ValidUpdateDim(ksize_data[d_dim], strides_data[d_dim], dilations_data[d_dim], dim_size));
     dim_size = in_shape->GetDim(h_dim);
-    out_shape->SetDim(h_dim, SameUpdateDim(ksize_data[h_dim], strides_data[h_dim], dim_size));
+    out_shape->SetDim(h_dim, ValidUpdateDim(ksize_data[h_dim], strides_data[h_dim], dilations_data[h_dim], dim_size));
     dim_size = in_shape->GetDim(w_dim);
-    out_shape->SetDim(w_dim, SameUpdateDim(ksize_data[w_dim], strides_data[w_dim], dim_size));
+    out_shape->SetDim(w_dim, ValidUpdateDim(ksize_data[w_dim], strides_data[w_dim], dilations_data[w_dim], dim_size));
 
     return ge::GRAPH_SUCCESS;
 }
