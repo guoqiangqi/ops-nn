@@ -8,12 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cstring>
+#include <string>
 #include <fstream>
 #include <vector>
 #include "gtest/gtest.h"
 
-#include "../../../op_api/aclnn_quant_matmul_activation_quant_weight_nz.h"
+#include "../../../op_api/aclnn_quant_matmul_activation_quant.h"
+#include "../../../op_api/quant_matmul_activation_quant_util.h"
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -78,14 +79,17 @@ static TensorDesc BuildTensorDesc(const string& shapeStr, const string& dtypeStr
     return TensorDesc(shape, dtype, format);
 }
 
+static std::vector<std::string> g_csvLoadErrors;
+
 static vector<QuantMatmulActivationQuantTestParam> GetParams()
 {
     vector<QuantMatmulActivationQuantTestParam> params;
     string rootPath(ut_str::GetExeDirPath() + "../../../../");
-    string casePath(rootPath + "matmul/quant_matmul_activation_quant/tests/ut/op_host/"
+    string casePath(rootPath + "matmul/quant_matmul_activation_quant/tests/ut/op_api/"
                                "test_aclnn_quant_matmul_activation_quant.csv");
     ifstream csvData(casePath, ios::in);
     if (!csvData.is_open()) {
+        g_csvLoadErrors.push_back("cannot open case file: " + casePath);
         return params;
     }
 
@@ -102,7 +106,8 @@ static vector<QuantMatmulActivationQuantTestParam> GetParams()
         }
         vector<string> cols;
         SplitStr2Vec(line, ",", cols);
-        if (cols.size() < 35UL) {
+        if (cols.size() != 35UL) {
+            g_csvLoadErrors.push_back("invalid CSV column count: " + line);
             continue;
         }
 
@@ -180,36 +185,74 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
     bool transposeX2 = ParseBool(param.transposeX2Str);
     int64_t groupSize = ParseInt64OrDefault(param.groupSizeStr, 0);
     int64_t scaleAlg = ParseInt64OrDefault(param.scaleAlgStr, 0);
-    char* activationType = new char[param.activationType.size() + 1];
-    strcpy(activationType, param.activationType.c_str());
-    char* quantMode = new char[param.quantMode.size() + 1];
-    strcpy(quantMode, param.quantMode.c_str());
-    char* roundMode = new char[param.roundMode.size() + 1];
-    strcpy(roundMode, param.roundMode.c_str());
+    auto activationTypeString = param.activationType;
+    auto quantModeString = param.quantMode;
+    auto roundModeString = param.roundMode;
+    char* activationType = activationTypeString.data();
+    char* quantMode = quantModeString.data();
+    char* roundMode = roundModeString.data();
     double dstTypeMax = param.dstTypeMaxStr.empty() ? 6.0 : stod(param.dstTypeMaxStr);
     aclnnStatus expectRet = ParseAclnnStatus(param.expectRetStr);
 
-    aclnnStatus aclRet = ACLNN_ERR_PARAM_INVALID;
     uint64_t workspaceSize = 0;
-    if (hasBias) {
-        auto ut = OP_API_UT(aclnnQuantMatmulActivationQuantWeightNz,
-                            INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasDesc, transposeX1, transposeX2,
-                                  groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax),
-                            OUTPUT(hasY ? yDesc : TensorDesc(), hasYScale ? yScaleDesc : TensorDesc()));
-        aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    } else {
-        auto ut = OP_API_UT(aclnnQuantMatmulActivationQuantWeightNz,
-                            INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, transposeX1, transposeX2,
-                                  groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax),
-                            OUTPUT(hasY ? yDesc : TensorDesc(), hasYScale ? yScaleDesc : TensorDesc()));
-        aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    }
+    const auto outputs = OUTPUT(hasY ? yDesc : TensorDesc(), hasYScale ? yScaleDesc : TensorDesc());
+    const auto testWorkspaceSize = [&](const auto& biasInput) {
+        const auto inputs = INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasInput, transposeX1, transposeX2,
+                                  groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax);
+        auto ut = OP_API_UT(aclnnQuantMatmulActivationQuant, inputs, outputs);
+        return ut.TestGetWorkspaceSize(&workspaceSize);
+    };
+    const aclnnStatus aclRet = hasBias ? testWorkspaceSize(biasDesc) : testWorkspaceSize(nullptr);
 
-    delete[] activationType;
-    delete[] quantMode;
-    delete[] roundMode;
     EXPECT_EQ(aclRet, expectRet) << "caseName=" << param.caseName;
 }
 
+static const auto kCsvCases = GetParams();
+
+TEST(QuantMatmulActivationQuantAclnnCsv, ShouldLoadValidCases)
+{
+    for (const auto& error : g_csvLoadErrors) {
+        ADD_FAILURE() << error;
+    }
+    EXPECT_FALSE(kCsvCases.empty());
+}
+
+TEST(QuantMatmulActivationQuantAclnnStride, SquareScaleAxesRequireMatchingTranspose)
+{
+    // Shape alone cannot distinguish these scales: both views are [K/64, N, 2] = [2, 2, 2].
+    auto x2Normal = TensorDesc({128, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ToAclType();
+    auto x2Transposed = TensorDesc({128, 2}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, {1, 128}).ToAclType();
+    auto x1Normal = TensorDesc({2, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND).ToAclType();
+    auto x1Transposed = TensorDesc({2, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, {1, 2}).ToAclType();
+    auto scaleNormal = TensorDesc({2, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND).ToAclType();
+    auto scaleTransposed = TensorDesc({2, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {2, 4, 1}).ToAclType();
+    auto scaleWithStridedPair = TensorDesc({2, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {2, 4, 3}, 0, {2, 2, 3})
+                                    .ToAclType();
+    ASSERT_NE(x2Normal.get(), nullptr);
+    ASSERT_NE(x2Transposed.get(), nullptr);
+    ASSERT_NE(x1Normal.get(), nullptr);
+    ASSERT_NE(x1Transposed.get(), nullptr);
+    ASSERT_NE(scaleNormal.get(), nullptr);
+    ASSERT_NE(scaleTransposed.get(), nullptr);
+    ASSERT_NE(scaleWithStridedPair.get(), nullptr);
+
+    using QBMMActivationQuant::CheckMxScaleTransposeMatchesInput;
+    EXPECT_FALSE(QBMMActivationQuant::IsMxScaleTransposeView(scaleWithStridedPair.get()));
+    EXPECT_EQ(CheckMxScaleTransposeMatchesInput(x2Normal.get(), scaleNormal.get(), "x2", "test"), ACLNN_SUCCESS);
+    EXPECT_EQ(CheckMxScaleTransposeMatchesInput(x2Transposed.get(), scaleTransposed.get(), "x2", "test"),
+              ACLNN_SUCCESS);
+    EXPECT_EQ(CheckMxScaleTransposeMatchesInput(x2Normal.get(), scaleTransposed.get(), "x2", "test"),
+              ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(CheckMxScaleTransposeMatchesInput(x2Transposed.get(), scaleNormal.get(), "x2", "test"),
+              ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(CheckMxScaleTransposeMatchesInput(x1Normal.get(), scaleTransposed.get(), "x1", "test"),
+              ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(CheckMxScaleTransposeMatchesInput(x1Transposed.get(), scaleNormal.get(), "x1", "test"),
+              ACLNN_ERR_PARAM_INVALID);
+}
+
 INSTANTIATE_TEST_SUITE_P(QuantMatmulActivationQuantAclnn, QuantMatmulActivationQuantAclnnTest,
-                         testing::ValuesIn(GetParams()));
+                         testing::ValuesIn(kCsvCases),
+                         [](const testing::TestParamInfo<QuantMatmulActivationQuantTestParam>& info) {
+                             return info.param.caseName;
+                         });
