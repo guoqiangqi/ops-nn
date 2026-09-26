@@ -57,6 +57,7 @@
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
 | aclnn调用 | [test_aclnn_npu_scatter_add.cpp](./examples/test_aclnn_npu_scatter_add.cpp) | 通过[aclnnNpuScatterAdd](./docs/aclnnNpuScatterAdd.md)接口调用并校验输出。 |
+| PTA调用 | [npu_scatter_add](./torch_extension/npu_scatter_add.py) | 通过`torch.ops.cann_ops_nn.npu_scatter_add(x, y, indices, sort_idx)`调用，结果 in-place 累加写入`y`并返回`y`。 |
 
 ## 贡献说明
 
