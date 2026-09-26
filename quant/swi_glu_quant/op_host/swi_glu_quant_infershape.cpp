@@ -43,6 +43,10 @@ static ge::graphStatus InferShapeForSwiGluQuant(gert::InferShapeContext* context
         return GRAPH_FAILED;
     }
     *y_shape = *x_shape;
+    scale_shape->SetDimNum(0);
+    for (int i = 0; i < in_dim - 1; i++) {
+        scale_shape->AppendDim(x_shape->GetDim(i));
+    }
     // dynamic shape
     if (x_shape->GetDim(split_dim) == -1) {
         return ge::GRAPH_SUCCESS;
@@ -52,10 +56,6 @@ static ge::graphStatus InferShapeForSwiGluQuant(gert::InferShapeContext* context
         return ge::GRAPH_FAILED;
     }
     y_shape->SetDim(split_dim, x_shape->GetDim(split_dim) / SPLIT_NUM);
-    scale_shape->SetDimNum(0);
-    for (int i = 0; i < in_dim - 1; i++) {
-        scale_shape->AppendDim(x_shape->GetDim(i));
-    }
     return ge::GRAPH_SUCCESS;
 }
 
