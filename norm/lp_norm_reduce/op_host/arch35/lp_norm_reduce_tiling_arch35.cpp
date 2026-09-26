@@ -1090,6 +1090,24 @@ static bool ComputeGroupSplit(LpNormReduceCtx& ctx)
 // Buffer 大小计算 + 填 TilingData（范式 §5.1 / [8.1]）
 // ---------------------------------------------------------------------------
 
+// Each binary-tree level stores one block-aligned A row in the fixed cache.
+// Group phase 1 uses the largest local R range, not the global R loop count.
+// Check metadata before launching kernels for shapes too large to allocate here.
+static ge::graphStatus CheckCacheCapacity(gert::TilingContext* context, const LpNormReduceCtx& ctx)
+{
+    const int64_t localRLoops = ctx.isGroup ? Ops::Base::CeilDiv(ctx.rLoopCntTotal, ctx.rGroupCnt) : ctx.rLoopCntTotal;
+    int64_t cacheLevels = 1;
+    for (int64_t remaining = localRLoops - 1; remaining > 1; remaining >>= 1) {
+        ++cacheLevels;
+    }
+    const int64_t levelStride = Ops::Base::CeilAlign(ctx.aUbFactor * ctx.innerAProdAlign, ctx.blockSize / FP32_BYTES);
+    OP_CHECK_IF(levelStride <= 0 || levelStride > CACHE_BUF_BYTES / FP32_BYTES / cacheLevels,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(localRLoops),
+                                                         "reduction tree exceeds the fixed UB cache capacity"),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // 计算 UB buffer 尺寸：preBufSize = aUnit × rPaddedElems × maxDtypeSize
 // （preIn / preRes / preResTail 三个 buffer 同尺寸，统一按 maxDtypeSize 预算，b16 也
 // 按 4B 计）；postBufSize = CeilAlign(aUnit × maxDtypeSize, blockSize)（1D，block 对齐）。
@@ -1226,6 +1244,7 @@ static ge::graphStatus TilingFuncLpNormReduce(gert::TilingContext* context)
         OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
     }
+    OP_CHECK_IF(CheckCacheCapacity(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     ComputeUbSizes(ctx);
     OP_LOGD(context->GetNodeName(), "UbSizes: preBufSize=%ld postBufSize=%ld", ctx.preBufSize, ctx.postBufSize);
 
