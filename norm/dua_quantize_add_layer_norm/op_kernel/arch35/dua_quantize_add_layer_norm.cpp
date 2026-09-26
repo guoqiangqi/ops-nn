@@ -26,8 +26,7 @@ __global__ __aicore__ void dua_quantize_add_layer_norm(GM_ADDR x1, GM_ADDR x2, G
                                                        GM_ADDR zero_points1, GM_ADDR zero_points2, GM_ADDR y1,
                                                        GM_ADDR y2, GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_NONE_TILING;    // 2 份 TilingData → NONE，各分支自取
-    AscendC::InitSocState(); // SoC 状态初始化（真机流程要求）
+    REGISTER_NONE_TILING; // 2 份 TilingData → NONE，各分支自取
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     AscendC::TPipe pipe; // base 分支指针传入；group 类内自管、empty 零分配
     using namespace NsDuaQuantizeAddLayerNorm;
