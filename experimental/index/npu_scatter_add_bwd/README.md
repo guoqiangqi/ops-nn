@@ -51,6 +51,7 @@
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
 | aclnn调用 | [test_aclnn_npu_scatter_add_bwd.cpp](./examples/test_aclnn_npu_scatter_add_bwd.cpp) | 通过[aclnnNpuScatterAddBwd](./docs/aclnnNpuScatterAddBwd.md)接口调用并校验输出。 |
+| PTA调用 | [npu_scatter_add_bwd](./torch_extension/npu_scatter_add_bwd.py) | 通过`torch.ops.cann_ops_nn.npu_scatter_add_bwd(y_grad, x, s, indices)`调用，返回`(x_grad, s_grad)`。 |
 
 ## 贡献说明
 
