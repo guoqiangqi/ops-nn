@@ -60,8 +60,8 @@ std::tuple<at::Tensor, at::Tensor> npu_scatter_add_bwd(const at::Tensor& y_grad,
                 ") and x's dim[1](", x.size(1), ") should be the same.");
     TORCH_CHECK(x.size(0) == s.size(0), "npu_scatter_add_bwd: x's dim[0](", x.size(0), ") and s's dim[0](", s.size(0),
                 ") should be the same.");
-    TORCH_CHECK(x.size(0) == indices.size(0), "npu_scatter_add_bwd: x's dim[0](", x.size(0),
-                ") and indices' dim[0](", indices.size(0), ") should be the same.");
+    TORCH_CHECK(x.size(0) == indices.size(0), "npu_scatter_add_bwd: x's dim[0](", x.size(0), ") and indices' dim[0](",
+                indices.size(0), ") should be the same.");
 
     // 输出: x_grad 与 x 同 shape, s_grad 与 s 同 shape
     at::Tensor x_grad = at::empty(x.sizes(), at::TensorOptions().dtype(x.dtype()).device(x.device()));

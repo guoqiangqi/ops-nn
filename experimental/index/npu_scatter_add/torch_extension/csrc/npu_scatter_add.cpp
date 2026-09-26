@@ -68,8 +68,8 @@ at::Tensor npu_scatter_add(const at::Tensor& x, const at::Tensor& y, const at::T
     TORCH_CHECK(sort_idx.scalar_type() == at::kInt, "npu_scatter_add: sort_idx dtype must be int32, got ",
                 sort_idx.scalar_type());
     if (hasS) {
-        TORCH_CHECK(s.value().scalar_type() == x.scalar_type(),
-                    "npu_scatter_add: s dtype must be the same as x, got ", s.value().scalar_type());
+        TORCH_CHECK(s.value().scalar_type() == x.scalar_type(), "npu_scatter_add: s dtype must be the same as x, got ",
+                    s.value().scalar_type());
     }
     if (hasValidTokenNum) {
         TORCH_CHECK(valid_token_num.value().scalar_type() == at::kInt,
@@ -90,21 +90,21 @@ at::Tensor npu_scatter_add(const at::Tensor& x, const at::Tensor& y, const at::T
                     ") and x's dim[0](", x.size(0), ") should be the same.");
     }
     if (hasValidTokenNum) {
-        TORCH_CHECK(valid_token_num.value().dim() == kIndexDimNum &&
-                        valid_token_num.value().numel() == kValidTokenNumElements,
-                    "npu_scatter_add: valid_token_num should be a 1d tensor with 1 element.");
+        TORCH_CHECK(
+            valid_token_num.value().dim() == kIndexDimNum && valid_token_num.value().numel() == kValidTokenNumElements,
+            "npu_scatter_add: valid_token_num should be a 1d tensor with 1 element.");
     }
 
     TORCH_CHECK(x.size(1) == y.size(1), "npu_scatter_add: x's dim[1](", x.size(1), ") and y's dim[1](", y.size(1),
                 ") should be the same.");
-    TORCH_CHECK(x.size(0) == indices.size(0), "npu_scatter_add: x's dim[0](", x.size(0),
-                ") and indices' dim[0](", indices.size(0), ") should be the same.");
-    TORCH_CHECK(x.size(0) == sort_idx.size(0), "npu_scatter_add: x's dim[0](", x.size(0),
-                ") and sort_idx's dim[0](", sort_idx.size(0), ") should be the same.");
+    TORCH_CHECK(x.size(0) == indices.size(0), "npu_scatter_add: x's dim[0](", x.size(0), ") and indices' dim[0](",
+                indices.size(0), ") should be the same.");
+    TORCH_CHECK(x.size(0) == sort_idx.size(0), "npu_scatter_add: x's dim[0](", x.size(0), ") and sort_idx's dim[0](",
+                sort_idx.size(0), ") should be the same.");
 
-    // ACLNN_CMD 内部: 找 aclnnNpuScatterAdd{GetWorkspaceSize} 符号 → ConvertTypes 转参(s/valid_token_num 为空时转 nullptr)
-    // → 调 GetWorkspaceSize(x/y/s/indices/sort_idx/valid_token_num/use_high_precision, ws, exec) → 调 aclnnNpuScatterAdd
-    // 注意: ACLNN_CMD 参数顺序须与 aclnnNpuScatterAddGetWorkspaceSize 一致(s 位于 indices 之前)
+    // ACLNN_CMD 内部: 找 aclnnNpuScatterAdd{GetWorkspaceSize} 符号 → ConvertTypes 转参(s/valid_token_num 为空时转
+    // nullptr) → 调 GetWorkspaceSize(x/y/s/indices/sort_idx/valid_token_num/use_high_precision, ws, exec) → 调
+    // aclnnNpuScatterAdd 注意: ACLNN_CMD 参数顺序须与 aclnnNpuScatterAddGetWorkspaceSize 一致(s 位于 indices 之前)
     ACLNN_CMD(aclnnNpuScatterAdd, x, y, s, indices, sort_idx, valid_token_num, use_high_precision);
     return y;
 }

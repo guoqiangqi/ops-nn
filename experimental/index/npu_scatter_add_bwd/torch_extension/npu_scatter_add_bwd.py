@@ -30,35 +30,65 @@ class NpuScatterAddBwdOpBuilder(OpBuilder):
 
     def schema(self) -> str:
         """PyTorch 算子签名。多输出: 返回 (x_grad, s_grad)。"""
-        return ("npu_scatter_add_bwd(Tensor y_grad, Tensor x, Tensor s, Tensor indices) "
-                "-> (Tensor x_grad, Tensor s_grad)")
+        return (
+            "npu_scatter_add_bwd(Tensor y_grad, Tensor x, Tensor s, Tensor indices) "
+            "-> (Tensor x_grad, Tensor s_grad)"
+        )
 
     def register_meta(self):
         """Meta 实现: x_grad 与 x 同 shape, s_grad 与 s 同 shape。对 Autograd/FakeTensor/graph capture 必需。"""
 
         @impl(get_as_library(), "npu_scatter_add_bwd", "Meta")
-        def npu_scatter_add_bwd_meta(y_grad: torch.Tensor, x: torch.Tensor, s: torch.Tensor,
-                                     indices: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-            torch._check(y_grad.dim() == 2,
-                         lambda: f"y_grad must be a 2d tensor (D, H), but got {y_grad.dim()} dims.")
-            torch._check(x.dim() == 2, lambda: f"x must be a 2d tensor (N, H), but got {x.dim()} dims.")
-            torch._check(s.dim() == 1, lambda: f"s must be a 1d tensor (N,), but got {s.dim()} dims.")
-            torch._check(indices.dim() == 1,
-                         lambda: f"indices must be a 1d tensor (N,), but got {indices.dim()} dims.")
-            torch._check(y_grad.dtype in (torch.bfloat16, torch.float16),
-                         lambda: f"y_grad dtype must be bfloat16 or float16, but got {y_grad.dtype}.")
-            torch._check(x.dtype == y_grad.dtype,
-                         lambda: f"x dtype must be the same as y_grad, but got {x.dtype}.")
-            torch._check(s.dtype == y_grad.dtype,
-                         lambda: f"s dtype must be the same as y_grad, but got {s.dtype}.")
-            torch._check(indices.dtype == torch.int32,
-                         lambda: f"indices dtype must be int32, but got {indices.dtype}.")
-            torch._check(y_grad.size(1) == x.size(1),
-                         lambda: f"y_grad's dim[1]({y_grad.size(1)}) and x's dim[1]({x.size(1)}) should be the same.")
-            torch._check(x.size(0) == s.size(0),
-                         lambda: f"x's dim[0]({x.size(0)}) and s's dim[0]({s.size(0)}) should be the same.")
-            torch._check(x.size(0) == indices.size(0),
-                         lambda: f"x's dim[0]({x.size(0)}) and indices' dim[0]({indices.size(0)}) should be the same.")
+        def npu_scatter_add_bwd_meta(
+            y_grad: torch.Tensor,
+            x: torch.Tensor,
+            s: torch.Tensor,
+            indices: torch.Tensor,
+        ) -> Tuple[torch.Tensor, torch.Tensor]:
+            torch._check(
+                y_grad.dim() == 2,
+                lambda: f"y_grad must be a 2d tensor (D, H), but got {y_grad.dim()} dims.",
+            )
+            torch._check(
+                x.dim() == 2,
+                lambda: f"x must be a 2d tensor (N, H), but got {x.dim()} dims.",
+            )
+            torch._check(
+                s.dim() == 1,
+                lambda: f"s must be a 1d tensor (N,), but got {s.dim()} dims.",
+            )
+            torch._check(
+                indices.dim() == 1,
+                lambda: f"indices must be a 1d tensor (N,), but got {indices.dim()} dims.",
+            )
+            torch._check(
+                y_grad.dtype in (torch.bfloat16, torch.float16),
+                lambda: f"y_grad dtype must be bfloat16 or float16, but got {y_grad.dtype}.",
+            )
+            torch._check(
+                x.dtype == y_grad.dtype,
+                lambda: f"x dtype must be the same as y_grad, but got {x.dtype}.",
+            )
+            torch._check(
+                s.dtype == y_grad.dtype,
+                lambda: f"s dtype must be the same as y_grad, but got {s.dtype}.",
+            )
+            torch._check(
+                indices.dtype == torch.int32,
+                lambda: f"indices dtype must be int32, but got {indices.dtype}.",
+            )
+            torch._check(
+                y_grad.size(1) == x.size(1),
+                lambda: f"y_grad's dim[1]({y_grad.size(1)}) and x's dim[1]({x.size(1)}) should be the same.",
+            )
+            torch._check(
+                x.size(0) == s.size(0),
+                lambda: f"x's dim[0]({x.size(0)}) and s's dim[0]({s.size(0)}) should be the same.",
+            )
+            torch._check(
+                x.size(0) == indices.size(0),
+                lambda: f"x's dim[0]({x.size(0)}) and indices' dim[0]({indices.size(0)}) should be the same.",
+            )
             x_grad = torch.empty(x.shape, dtype=x.dtype, device="meta")
             s_grad = torch.empty(s.shape, dtype=s.dtype, device="meta")
             return x_grad, s_grad
@@ -71,8 +101,9 @@ builder._ensure_initialized()
 
 
 @impl(get_as_library(), "npu_scatter_add_bwd", "PrivateUse1")
-def npu_scatter_add_bwd(y_grad: torch.Tensor, x: torch.Tensor, s: torch.Tensor,
-                        indices: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+def npu_scatter_add_bwd(
+    y_grad: torch.Tensor, x: torch.Tensor, s: torch.Tensor, indices: torch.Tensor
+) -> Tuple[torch.Tensor, torch.Tensor]:
     """
     NpuScatterAddBwd: NpuScatterAdd(带缩放因子散射累加, MoE token 聚合)的反向算子。
 
