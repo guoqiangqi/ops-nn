@@ -19,8 +19,8 @@
  * 而 ascend950 → arch35、ascend910b → arch22，因此 arch22/ 下的用例不会编入 950 的 UT。
  *
  * CompileInfo 直接取 arch35 tiling 头中的真实定义，不手工重复声明：
- * 该结构体由 TilingPrepare 按字段逐个写入，测试侧若声明成更小的结构体（例如 arch22 的空结构体）
- * 会导致 TilingPrepare 越界写栈，实测为 SIGSEGV。
+ * TilingParse 已改为空实现（不写 CompileInfo），但测试侧仍须与注册的 CompileInfo 类型保持一致，
+ * 避免类型/尺寸不一致（例如误用 arch22 的空结构体）导致未定义行为。
  */
 #include <iostream>
 #include <vector>
@@ -76,7 +76,7 @@ static void RunArch35Tiling(int64_t axisAttr, uint32_t& outKey)
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    // 取 arch35 tiling 头中的真实定义：尺寸与 TilingPrepare 的写入完全一致
+    // 取 arch35 tiling 头中的真实定义（与注册的 CompileInfo 类型一致；TilingParse 为空实现）
     optiling::DuaQuantizeAddLayerNormCompileInfo compile_info;
 
     std::string op_type("DuaQuantizeAddLayerNorm");
