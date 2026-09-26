@@ -30,9 +30,16 @@ constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t Y_SCALE_INDEX = 1;
 
 constexpr uint32_t Y_DTYPE_INDEX = 4;
+constexpr uint32_t ACTIVATION_TYPE_INDEX = 3;
+constexpr uint32_t GROUP_SIZE_INDEX = 2;
+constexpr uint32_t QUANT_MODE_INDEX = 5;
+constexpr uint32_t ROUND_MODE_INDEX = 6;
+constexpr uint32_t SCALE_ALG_INDEX = 7;
+constexpr int64_t MX_GROUP_SIZE = 4295032864;
 
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
+constexpr int64_t SWIGLU_N_ALIGN = 64;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
 constexpr size_t QUANT_MATMUL_MIN_SHAPE_SIZE = 2;
@@ -63,6 +70,75 @@ const char* GetValidOpNameForInferDataType(gert::InferDataTypeContext* context)
     return OP_NAME;
 }
 
+template <typename Context>
+static bool CheckSwiGluAttrs(Context* context, const char* opName)
+{
+    const auto* attrs = context->GetAttrs();
+    const auto* activation = attrs == nullptr ? nullptr : attrs->template GetAttrPointer<char>(ACTIVATION_TYPE_INDEX);
+    if (activation == nullptr || std::string(activation) != "swiglu") {
+        return true;
+    }
+    const auto* groupSize = attrs->template GetAttrPointer<int64_t>(GROUP_SIZE_INDEX);
+    const auto* quantMode = attrs->template GetAttrPointer<char>(QUANT_MODE_INDEX);
+    const auto* roundMode = attrs->template GetAttrPointer<char>(ROUND_MODE_INDEX);
+    const auto* scaleAlg = attrs->template GetAttrPointer<int64_t>(SCALE_ALG_INDEX);
+    const auto* yDtype = attrs->template GetAttrPointer<int64_t>(Y_DTYPE_INDEX);
+    if ((groupSize != nullptr && *groupSize != 0 && *groupSize != MX_GROUP_SIZE) ||
+        (quantMode != nullptr && std::string(quantMode) != "mx") ||
+        (roundMode != nullptr && std::string(roundMode) != "rint") ||
+        (scaleAlg != nullptr && *scaleAlg != 0 && *scaleAlg != 1) ||
+        (yDtype != nullptr && *yDtype != ge::DT_FLOAT8_E4M3FN && *yDtype != ge::DT_FLOAT8_E5M2)) {
+        OP_LOGE(opName, "Invalid SwiGLU MX attributes: require FP8, group_size=[1,1,32], "
+                        "quant_mode=mx, round_mode=rint and scale_alg=0/1");
+        return false;
+    }
+    return true;
+}
+
+static bool CheckSwiGluInputTypes(gert::InferShapeContext* context, const char* opName)
+{
+    const auto isFp8 = [](const auto* desc) {
+        return desc != nullptr &&
+               (desc->GetDataType() == ge::DT_FLOAT8_E4M3FN || desc->GetDataType() == ge::DT_FLOAT8_E5M2);
+    };
+    const auto* x1Desc = context->GetInputDesc(X1_INDEX);
+    const auto* x2Desc = context->GetInputDesc(X2_INDEX);
+    const auto x2Format = x2Desc == nullptr ? ge::FORMAT_RESERVED : ge::GetPrimaryFormat(x2Desc->GetStorageFormat());
+    const bool isSupportedX2Format = x2Format == ge::FORMAT_ND || (x2Format == ge::FORMAT_FRACTAL_NZ &&
+                                                                   x2Desc->GetDataType() == ge::DT_FLOAT8_E4M3FN);
+    if (!isFp8(x1Desc) || ge::GetPrimaryFormat(x1Desc->GetStorageFormat()) != ge::FORMAT_ND || !isFp8(x2Desc) ||
+        !isSupportedX2Format) {
+        OP_LOGE(opName, "SwiGLU requires FP8 x1/x2, ND x1, and ND x2 or E4M3FN FRACTAL_NZ x2");
+        return false;
+    }
+    const auto* attrs = context->GetAttrs();
+    const auto* transposeX1 = attrs == nullptr ? nullptr : attrs->GetAttrPointer<bool>(0);
+    if (x2Format == ge::FORMAT_FRACTAL_NZ && transposeX1 != nullptr && *transposeX1) {
+        OP_LOGE(opName, "SwiGLU WeightNZ requires transpose_x1=false");
+        return false;
+    }
+    const auto* yDtype = attrs == nullptr ? nullptr : attrs->GetAttrPointer<int64_t>(Y_DTYPE_INDEX);
+    if (yDtype == nullptr || *yDtype != static_cast<int64_t>(x1Desc->GetDataType())) {
+        OP_LOGE(opName, "SwiGLU requires y_dtype to match x1");
+        return false;
+    }
+    for (uint32_t index : {X1_SCALE_INDEX, X2_SCALE_INDEX}) {
+        const auto* desc = context->GetOptionalInputDesc(index);
+        if (desc == nullptr || desc->GetDataType() != ge::DT_FLOAT8_E8M0) {
+            OP_LOGE(opName, "SwiGLU input scales must have FLOAT8_E8M0 dtype");
+            return false;
+        }
+    }
+    const auto* bias = context->GetOptionalInputShape(BIAS_INDEX);
+    const auto* biasDesc = context->GetOptionalInputDesc(BIAS_INDEX);
+    const bool hasBias = bias != nullptr && bias->GetDimNum() > 0;
+    if (hasBias && (biasDesc == nullptr || biasDesc->GetDataType() != ge::DT_FLOAT)) {
+        OP_LOGE(opName, "SwiGLU bias must have FLOAT dtype");
+        return false;
+    }
+    return true;
+}
+
 static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeContext* context)
 {
     OP_LOGI(context, "Begin to do InferShape4QuantMatmulActivationQuant");
@@ -88,6 +164,15 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     auto out_shape_y_scale = context->GetOutputShape(Y_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y);
     OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y_scale);
+    if (!CheckSwiGluAttrs(context, opName)) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto* shapeAttrs = context->GetAttrs();
+    const auto* activation = shapeAttrs == nullptr ? nullptr : shapeAttrs->GetAttrPointer<char>(ACTIVATION_TYPE_INDEX);
+    const bool is_swiglu = activation != nullptr && std::string(activation) == "swiglu";
+    if (is_swiglu && !CheckSwiGluInputTypes(context, opName)) {
+        return ge::GRAPH_FAILED;
+    }
 
     if (!any_unknown_rank && (dim_a < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_a > QUANT_MATMUL_MAX_SHAPE_SIZE ||
                               dim_b < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_b > QUANT_MATMUL_MAX_SHAPE_SIZE)) {
@@ -132,6 +217,11 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         OP_LOGE(opName, "K dimension mismatch: x1.K=%ld, x2.K=%ld", K, K_x2);
         return ge::GRAPH_FAILED;
     }
+    if (is_swiglu && N != UNKNOWN_DIM && (N <= 0 || N % SWIGLU_N_ALIGN != 0)) {
+        OP_LOGE(opName, "SwiGLU requires positive pre-activation N divisible by 64, but got %ld", N);
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t outputN = is_swiglu && N >= 0 ? N / 2 : N;
 
     size_t num_dim = std::max(dim_a, dim_b);
     out_shape_y->SetDimNum(num_dim);
@@ -167,14 +257,33 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     }
 
     out_shape_y->SetDim(num_dim - 2, M);
-    out_shape_y->SetDim(num_dim - 1, N);
+    out_shape_y->SetDim(num_dim - 1, outputN);
+
+    if (is_swiglu) {
+        const auto* bias = context->GetOptionalInputShape(BIAS_INDEX);
+        if (bias != nullptr && bias->GetDimNum() > 0 && !Ops::NN::CheckIsUnknownDimNum(*bias)) {
+            const size_t biasRank = bias->GetDimNum();
+            const bool validRank = biasRank == 1 || (num_dim == 3 && biasRank == 3);
+            if (!validRank) {
+                OP_LOGE(opName, "SwiGLU bias must be [N], or [B,1,N] for a rank-3 output");
+                return ge::GRAPH_FAILED;
+            }
+            const auto matches = [](int64_t a, int64_t b) { return a == UNKNOWN_DIM || b == UNKNOWN_DIM || a == b; };
+            if (!matches(bias->GetDim(biasRank - 1), N) ||
+                (biasRank == 3 &&
+                 (!matches(bias->GetDim(0), out_shape_y->GetDim(0)) || !matches(bias->GetDim(1), 1)))) {
+                OP_LOGE(opName, "SwiGLU bias dimensions do not match the pre-split matmul output");
+                return ge::GRAPH_FAILED;
+            }
+        }
+    }
 
     OP_LOGD(opName, "output y shape: %s", Ops::Base::ToString(*out_shape_y).c_str());
 
     int64_t scale_n = UNKNOWN_DIM;
-    if (N != UNKNOWN_DIM && N != UNKNOWN_DIM_NUM) {
-        scale_n = (N + MX_BLOCK_SIZE - 1) / MX_BLOCK_SIZE;
-        scale_n = (scale_n + ALIGN_NUM - 1) / ALIGN_NUM;
+    if (outputN != UNKNOWN_DIM && outputN != UNKNOWN_DIM_NUM) {
+        constexpr int64_t SCALE_STORAGE_GROUP = MX_BLOCK_SIZE * ALIGN_NUM;
+        scale_n = outputN / SCALE_STORAGE_GROUP + (outputN % SCALE_STORAGE_GROUP != 0);
     }
 
     size_t y_scale_dim = num_dim + 1;
@@ -200,6 +309,9 @@ static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataT
 
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const char* opName = GetValidOpNameForInferDataType(context);
+    if (!CheckSwiGluAttrs(context, opName)) {
+        return ge::GRAPH_FAILED;
+    }
 
     auto attrs = context->GetAttrs();
     int64_t y_dtype = -1;
@@ -212,6 +324,12 @@ static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataT
 
     if (y_dtype < 0) {
         OP_LOGE(opName, "Failed to get y_dtype attr");
+        return ge::GRAPH_FAILED;
+    }
+    const auto* activation = attrs->GetAttrPointer<char>(ACTIVATION_TYPE_INDEX);
+    if (activation != nullptr && std::string(activation) == "swiglu" &&
+        y_dtype != static_cast<int64_t>(context->GetInputDataType(X1_INDEX))) {
+        OP_LOGE(opName, "SwiGLU requires y_dtype to match x1");
         return ge::GRAPH_FAILED;
     }
 
