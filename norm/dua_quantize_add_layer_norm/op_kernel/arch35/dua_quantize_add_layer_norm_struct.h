@@ -19,8 +19,6 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-constexpr int64_t MUL_MODE_AXIS = -65535; // axis == -65535 → Mul 模式；其他任意值 → Div 模式（不报错）
-
 // TilingKey 声明：3 个 bool 字段（模板参数顺序与 DECL 声明一致）
 // isGroup : 0=base/empty, 1=group（A×R 2D 分核，核间依赖二次 reduce）
 // isEmptyTensor : 0=非空, 1=空 tensor（本算子只实例化 EMPTY_A：前导维 A==0；
