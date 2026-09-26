@@ -18,12 +18,12 @@
 
 #include "dua_quantize_add_layer_norm_tiling_arch35.h"
 #include "../../op_kernel/arch35/dua_quantize_add_layer_norm_tiling_data.h" // 与 kernel 共用 TilingData 结构
-#include "../../op_kernel/arch35/dua_quantize_add_layer_norm_struct.h"      // GET_TPL_TILING_KEY / MUL_MODE_AXIS
+#include "../../op_kernel/arch35/dua_quantize_add_layer_norm_struct.h"      // GET_TPL_TILING_KEY
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "op_common/op_host/util/platform_util.h" // Ops::Base::GetUbBlockSize/GetCacheLineSize/GetVRegSize
 #include "op_common/log/log.h"                    // OP_LOGE_FOR_* 结构化预定义错误码（EZ00xx）
-#include "graph/utils/type_utils.h"               // ge::TypeUtils::DataTypeToSerialString / FormatToSerialString
+#include "graph/utils/type_utils.h"               // ge::TypeUtils::DataTypeToSerialString
 
 namespace optiling {
 
@@ -34,6 +34,17 @@ constexpr int64_t kCacheBufBytes = 16 * 1024;
 // UB 池槽位总数 = 5×pre(preRes_/preTail_/prePool_[3]) + 6×post(postIn_[3]/postOut_[3])，
 // 与 kernel 侧槽注册一一对应（base.h:522-529、group.h:122-128），槽数改动须同步此值。
 constexpr int64_t kUbSlotCnt = 11;
+
+// axis == -65535 → Mul 模式；其他任意值 → Div 模式（不报错）。
+// 仅 host tiling 消费（kernel 侧只读模板参数 isMulMode），故定义在 host 侧。
+constexpr int64_t MUL_MODE_AXIS = -65535;
+
+// scalar shape（rank=0）规范化为 {1}，与 add_layer_norm/elu 等 arch35 tiling 同惯例。
+const gert::Shape g_vec_1_shape = {1};
+inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
+{
+    return inShape.IsScalar() ? g_vec_1_shape : inShape;
+}
 } // namespace
 
 // 中间量容器（host tiling 全量上下文的精简形态）
@@ -221,8 +232,9 @@ static std::string ShapeToStr(const gert::Shape& s)
     return out + "]";
 }
 
-// 异常值校验（顺序不可换：dtype → format → 维度 → attr → shape，任一失败 return GRAPH_FAILED）。
-// 覆盖非广播兼容 shape 与 rank=0 标量两类拒收路径。
+// 异常值校验（顺序不可换：dtype → 维度 → shape，任一失败 return GRAPH_FAILED）。
+// 覆盖 dtype 不一致、W<=0、x2/[W] 参数 shape 不匹配等拒收路径；rank=0 标量按 {1} 处理。
+// epsilon 不做值域校验（与 arch22 一致，直接透传；var+eps<=0 的 inf/NaN 由用户承担）。
 // 用户可触发的失败点一律经 OP_LOGE_FOR_* 上报结构化预定义错误码（EZ00xx）；
 // 纯防御性分支（框架未下发必选输入等，非用户输入错误）保持静默 return。
 static ge::graphStatus CheckSupported(gert::TilingContext* context)
@@ -235,9 +247,7 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
     // with that defined in the operator prototype OpDef"），到不了本函数。保留作防御，勿当主校验。
     // Dtype/Format 一律取 desc：GetInputTensor 在某些场景下可能返回无效数据
     const auto* x1Desc = context->GetInputDesc(0);
-    if (x1Desc == nullptr) { // 防御：框架未下发必选输入，非用户可触发
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc); // 防御：框架未下发必选输入，非用户可触发
     const ge::DataType refDt = x1Desc->GetDataType();
     if (refDt != ge::DT_FLOAT16 && refDt != ge::DT_BF16 && refDt != ge::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE(opName, "x1", ge::TypeUtils::DataTypeToSerialString(refDt).c_str(),
@@ -245,9 +255,9 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     for (int32_t i = 0; i < 9; ++i) {
-        // 必选输入走 desc；可选输入（i>=7）的 desc 由框架以默认值填充（实测 GetDataType() 返回
-        // DT_FLOAT，与真实张量 dtype 不符，会把 fp16/bf16 用例误判为 dtype 不一致），故取运行时张量。
-        const gert::Tensor* t = context->GetInputTensor(i);
+        // 必选输入（i<7）按 runtime 序号取；可选输入（i>=7）必须用 GetOptionalInputTensor：
+        // 缺省的可选输入不占 runtime slot，按 IR 序号调 GetInputTensor 会串到后面的输入/输出。
+        const gert::Tensor* t = (i >= 7) ? context->GetOptionalInputTensor(i) : context->GetInputTensor(i);
         if (t == nullptr) { // 可选输入缺省
             continue;
         }
@@ -266,51 +276,20 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
     }
+    // 注：format 由 OpDef 的 .Format({FORMAT_ND}) 在框架层校验，host 侧不再重复校验。
 
-    // —— 2. format 校验：仅 ND ——【防御性，同 §1：OpDef 已按 .Format(…) 声明，实测不可达】
-    for (int32_t i = 0; i < 9; ++i) {
-        const gert::Tensor* t = context->GetInputTensor(i); // 同 §1：可选输入的 desc 不可靠
-        if (t == nullptr) {                                 // 可选输入缺省
-            continue;
-        }
-        const ge::Format f = static_cast<ge::Format>(t->GetStorageFormat());
-        if (f != ge::FORMAT_ND) {
-            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName, kInNames[i], ge::TypeUtils::FormatToSerialString(f).c_str(),
-                                                    "Only FORMAT_ND is supported");
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    // —— 3. 维度校验：rank=0 标量 → FAIL（独立分支，与设计 framework.md:128-133 一致）；
-    //        其余 rank ∉ [1,8] → FAIL。两者均在一切归一化之前 ——
+    // —— 2. 维度校验：rank ∉ [1,8] → FAIL；rank=0 标量按 {1} 处理（EnsureNotScalar）——
     const gert::StorageShape* s1 = context->GetInputShape(0);
-    if (s1 == nullptr) { // 防御：框架未下发必选输入，非用户可触发
-        return ge::GRAPH_FAILED;
-    }
-    const size_t rank = s1->GetStorageShape().GetDimNum();
-    if (rank == 0) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "x1", "0",
-                                               "shape_mismatch: rank=0 scalar input has no last dim to reduce; "
-                                               "rank_range [0, 8] with rank 0 rejected");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, s1); // 防御：框架未下发必选输入，非用户可触发
+    const gert::Shape& x1Shape = EnsureNotScalar(s1->GetStorageShape());
+    const size_t rank = x1Shape.GetDimNum();
     if (rank > 8) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x1", std::to_string(rank).c_str(), "within the range [1, 8]");
         return ge::GRAPH_FAILED;
     }
 
-    // —— 4. attr 校验：epsilon 必须为正 ——
-    const auto* attrs = context->GetAttrs();
-    if (attrs != nullptr) {
-        const float* eps = attrs->GetAttrPointer<float>(2);
-        if (eps != nullptr && !(*eps > 0.0f)) {
-            OP_LOGE_FOR_INVALID_VALUE(opName, "epsilon", std::to_string(*eps).c_str(), "greater than 0");
-            return ge::GRAPH_FAILED;
-        }
-    }
-
-    // —— 5. shape 校验：W > 0 硬校验；x2.shape == x1.shape；[W] 参数长度 == x1.shape[-1] ——
-    const int64_t w = s1->GetStorageShape().GetDim(rank - 1);
+    // —— 3. shape 校验：W > 0 硬校验；x2.shape == x1.shape；[W] 参数长度 == x1.shape[-1] ——
+    const int64_t w = x1Shape.GetDim(rank - 1);
     // W > 0 为硬校验：
     // 该校验在空 tensor 路由之前执行，
     // 故 W=0 属域外输入，应拒收——它到不了 empty 分支。
@@ -322,20 +301,19 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* s2 = context->GetInputShape(1);
-    if (s2 == nullptr) { // 防御：框架未下发必选输入，非用户可触发
-        return ge::GRAPH_FAILED;
-    }
-    if (s2->GetStorageShape() != s1->GetStorageShape()) {
+    OP_CHECK_NULL_WITH_CONTEXT(context, s2); // 防御：框架未下发必选输入，非用户可触发
+    if (EnsureNotScalar(s2->GetStorageShape()) != x1Shape) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "x2", ShapeToStr(s2->GetStorageShape()).c_str(),
                                                "x2.shape must equal x1.shape");
         return ge::GRAPH_FAILED;
     }
     for (int32_t i = 2; i < 9; ++i) { // gamma/beta/bias/scales1/2/zp1/zp2 均为 [W]
-        const gert::StorageShape* si = context->GetInputShape(i);
+        // i>=7 为可选输入：缺省不占 runtime slot，必须用 GetOptionalInputShape（同 §1 索引规则）
+        const gert::StorageShape* si = (i >= 7) ? context->GetOptionalInputShape(i) : context->GetInputShape(i);
         if (si == nullptr) { // 可选输入缺省
             continue;
         }
-        const gert::Shape& ps = si->GetStorageShape();
+        const gert::Shape& ps = EnsureNotScalar(si->GetStorageShape());
         if (ps.GetDimNum() != 1) {
             OP_LOGE_FOR_INVALID_SHAPEDIM(opName, kInNames[i], std::to_string(ps.GetDimNum()).c_str(), "1");
             return ge::GRAPH_FAILED;
@@ -347,24 +325,20 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
         }
     }
 
-    // —— 6. 输出校验：三输出 shape 均 == x1.shape；y1/y2 固定 INT8，x 随 x1 dtype ——
+    // —— 4. 输出校验：三输出 shape 均 == x1.shape；y1/y2 固定 INT8，x 随 x1 dtype ——
     // 调用方传入的输出缓冲若小于 tiling 写入量，kernel 会越界写，故必须拦截。
     // 可达性：**shape 分支可达**（实测三输出各自形状非法均在此拦下）；
     //         **dtype 分支为防御性**——OpDef 已声明输出 dtype，违规在框架层先被拦。
     for (int32_t i = 0; i < 3; ++i) {
         const gert::StorageShape* os = context->GetOutputShape(i);
-        if (os == nullptr) { // 防御：框架未下发必选输出，非用户可触发
-            return ge::GRAPH_FAILED;
-        }
-        if (os->GetStorageShape() != s1->GetStorageShape()) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, os); // 防御：框架未下发必选输出，非用户可触发
+        if (EnsureNotScalar(os->GetStorageShape()) != x1Shape) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, kOutNames[i], ShapeToStr(os->GetStorageShape()).c_str(),
                                                    "output shape must equal x1.shape");
             return ge::GRAPH_FAILED;
         }
-        const auto* od = context->GetOutputDesc(i); // const gert::CompileTimeTensorDesc*
-        if (od == nullptr) {                        // 防御，同上
-            return ge::GRAPH_FAILED;
-        }
+        const auto* od = context->GetOutputDesc(i);              // const gert::CompileTimeTensorDesc*
+        OP_CHECK_NULL_WITH_CONTEXT(context, od);                 // 防御，同上
         const ge::DataType want = (i < 2) ? ge::DT_INT8 : refDt; // y1/y2 固定 INT8；x 随 x1
         const ge::DataType got = od->GetDataType();
         if (got != want) {
@@ -384,14 +358,10 @@ static ge::graphStatus CheckSupported(gert::TilingContext* context)
 static ge::graphStatus PreProcessFuseAxis(gert::TilingContext* context, PreInfo& pp, bool& isEmpty)
 {
     const gert::StorageShape* ss = context->GetInputShape(0); // x1
-    if (ss == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    const gert::Shape& s = ss->GetStorageShape();
+    OP_CHECK_NULL_WITH_CONTEXT(context, ss);
+    // rank=0 标量按 {1} 处理（与 CheckSupported 同口径），故 rank 恒 >= 1
+    const gert::Shape& s = EnsureNotScalar(ss->GetStorageShape());
     const size_t rank = s.GetDimNum();
-    if (rank < 1) { // rank=0 标量 → 无归约维
-        return ge::GRAPH_FAILED;
-    }
 
     // 1~2. 去 1 维 + 合轴：前导各维连乘为 A，最后一维为 W
     int64_t aProd = 1;
@@ -802,25 +772,11 @@ ge::graphStatus TilingFuncDuaQuantizeAddLayerNorm(gert::TilingContext* context)
     return ge::GRAPH_FAILED;
 }
 
-// TilingPrepare：平台信息解析
-// 本函数由文件末的 IMPL_OP_OPTILING 注册为 TilingParse。
-// 注意：TilingFunc 仍就地获取平台信息（见 TilingFunc 入口的 ciLocal），不依赖此处解析结果——
-// 两条路径口径一致（均走 `Ops::Base::Get*`），互不冲突。
+// TilingPrepare：空实现（TilingParse 注册必须保留，框架侧 CompileInfo 构造依赖它）。
+// 平台信息由 TilingFunc 就地获取（见 TilingFunc 入口 ciLocal），本函数不消费 CompileInfo。
 ge::graphStatus TilingPrepareForDuaQuantizeAddLayerNorm(gert::TilingParseContext* context)
 {
-    auto compileInfo = context->GetCompiledInfo<DuaQuantizeAddLayerNormCompileInfo>();
-    if (compileInfo == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    compileInfo->coreNum = platform.GetCoreNumAiv();
-    uint64_t ubSize = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    // 与 TilingFunc 入口的 ciLocal 同口径（一律走 Ops::Base 权威 API）。
-    compileInfo->blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
-    compileInfo->cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
-    compileInfo->vectorSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
+    (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
