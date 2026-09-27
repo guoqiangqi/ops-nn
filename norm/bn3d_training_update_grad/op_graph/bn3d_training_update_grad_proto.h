@@ -12,7 +12,7 @@
 
 /*!
  * \file bn3d_training_update_grad_proto.h
- * \brief Bn3dTrainingUpdateGrad 的图 IR 原型注册（REG_OP）
+ * \brief BN3DTrainingUpdateGrad 的图 IR 原型注册（REG_OP）
  */
 
 #ifndef OPS_OP_PROTO_INC_BN3D_TRAINING_UPDATE_GRAD_H_
@@ -50,7 +50,7 @@ namespace ge {
 */
 #ifndef OPS_PROTO_DEF_BN3DTRAININGUPDATEGRAD
 #define OPS_PROTO_DEF_BN3DTRAININGUPDATEGRAD
-REG_OP(Bn3dTrainingUpdateGrad)
+REG_OP(BN3DTrainingUpdateGrad)
     .INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(batch_mean, TensorType({DT_FLOAT}))
@@ -58,7 +58,7 @@ REG_OP(Bn3dTrainingUpdateGrad)
     .OUTPUT(diff_scale, TensorType({DT_FLOAT}))
     .OUTPUT(diff_offset, TensorType({DT_FLOAT}))
     .ATTR(epsilon, Float, 0.0001)
-    .OP_END_FACTORY_REG(Bn3dTrainingUpdateGrad)
+    .OP_END_FACTORY_REG(BN3DTrainingUpdateGrad)
 #endif // OPS_PROTO_DEF_BN3DTRAININGUPDATEGRAD
 } // namespace ge
 

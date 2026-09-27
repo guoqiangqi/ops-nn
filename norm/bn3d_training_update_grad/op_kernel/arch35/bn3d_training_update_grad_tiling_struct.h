@@ -13,7 +13,7 @@
 // =============================================================================
 //
 // ROLE: Tiling data structures shared between host-side tiling and device-side
-//   kernel for the Bn3dTrainingUpdateGrad operator on arch35 (Ascend 950).
+//   kernel for the BN3DTrainingUpdateGrad operator on arch35 (Ascend 950).
 //
 //   AUTHORITATIVE ("份数终值 = 2 份"):
 //     - BN3DTrainingUpdateGradTilingData        (base/group shared, 22 fields)
