@@ -25,6 +25,8 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -547,23 +549,17 @@ std::string Join(const std::vector<T>& sequence, std::string const& separator)
     return result.str();
 }
 
-inline void ToJson(std::string& jsonStr, const std::vector<TensorSpec>& result)
+// 由nlohmann序列化，字符串转义由库保证
+inline void ToJson(nlohmann::json& jsonResult, const std::vector<TensorSpec>& result)
 {
-    jsonStr.clear();
-    jsonStr.push_back('{');
-    for (size_t i = 0; i < result.size(); i++) {
-        const auto& op = result[i];
-        if (i > 0) {
-            jsonStr.push_back(',');
-        }
-        jsonStr += "\"" + op.classify + "\":{";
-        jsonStr += "\"name\":\"" + op.desc.name + "\",";
-        jsonStr += "\"dtype\":\"" + Join(op.desc.dtypes, ",") + "\",";
-        jsonStr += "\"format\":\"" + Join(op.desc.formats, ",") + "\",";
-        jsonStr += "\"unknownshape_format\":\"" + Join(op.desc.dynFormats, ",") + "\"";
-        jsonStr.push_back('}');
+    for (const auto& op : result) {
+        jsonResult[op.classify] = {
+            {"name", op.desc.name},
+            {"dtype", Join(op.desc.dtypes, ",")},
+            {"format", Join(op.desc.formats, ",")},
+            {"unknownshape_format", Join(op.desc.dynFormats, ",")},
+        };
     }
-    jsonStr.push_back('}');
 }
 
 inline TensorSpec GenTensorSpec(const std::string& classify, const std::string& name,
@@ -790,6 +786,8 @@ std::vector<T> FilterListByC04Flag(const std::vector<T>& list, bool c04EnableFla
 }
 }  // namespace
 
+static ge::graphStatus ExtendConv2dOpSelectFormatByFlag(bool c04EnableFlag, ge::AscendString& result);
+
 static ge::graphStatus ExtendConv2dOpSelectFormat(const gert::OpCheckContext* context, ge::AscendString& result)
 {
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
@@ -845,6 +843,16 @@ static ge::graphStatus ExtendConv2dOpSelectFormat(const gert::OpCheckContext* co
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
             "[OpSelectFormat] ExtendConv2dOpSelectFormat: c04EnableFlag=%d, filter all lists by weight format.",
             c04EnableFlag);
+    ge::graphStatus ret = ExtendConv2dOpSelectFormatByFlag(c04EnableFlag, result);
+    OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
+            "[OpSelectFormat] ExtendConv2dOpSelectFormat: json result = %s",
+            result.GetString() == nullptr ? "(null)" : result.GetString());
+    return ret;
+}
+
+// 按已判定的c04标志过滤12张列表并拼出算子信息库JSON，与context无关，便于直接驱动两个分支
+static ge::graphStatus ExtendConv2dOpSelectFormatByFlag(bool c04EnableFlag, ge::AscendString& result)
+{
     auto fmapDataTypeList        = FilterListByC04Flag(extendConv2dFmpDataTypeList, c04EnableFlag);
     auto weightDataTypeList      = FilterListByC04Flag(extendConv2dWeightDataTypeList, c04EnableFlag);
     auto biasDataTypeList        = FilterListByC04Flag(extendConv2dBiasDataTypeList, c04EnableFlag);
@@ -857,8 +865,7 @@ static ge::graphStatus ExtendConv2dOpSelectFormat(const gert::OpCheckContext* co
     auto weightFormatList        = FilterListByC04Flag(extendConv2dWeightFormatList, c04EnableFlag);
     auto ndFormatList            = FilterListByC04Flag(extendConv2dNDFormatList, c04EnableFlag);
     auto outputFormatList        = FilterListByC04Flag(extendConv2dOutputFormatList, c04EnableFlag);
-    OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
-            "[OpSelectFormat] ExtendConv2dOpSelectFormat: after filter, list size=%zu (origin=%zu).",
+    OP_LOGD("", "[OpSelectFormat] ExtendConv2dOpSelectFormatByFlag: after filter, list size=%zu (origin=%zu).",
             fmapDataTypeList.size(), extendConv2dFmpDataTypeList.size());
 
     std::vector<TensorSpec> opInfo;
@@ -875,11 +882,10 @@ static ge::graphStatus ExtendConv2dOpSelectFormat(const gert::OpCheckContext* co
     opInfo.push_back(GenTensorSpec("output0", "y0", output0DataTypeList, outputFormatList));
     opInfo.push_back(GenTensorSpec("output1", "y1", output1DataTypeList, outputFormatList));
 
-    std::string jsonResult;
+    nlohmann::json jsonResult = nlohmann::json::object();
     ToJson(jsonResult, opInfo);
-    OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
-            "[OpSelectFormat] ExtendConv2dOpSelectFormat: json result = %s", jsonResult.c_str());
-    result = ge::AscendString(jsonResult.c_str());
+    const std::string jsonStr = jsonResult.dump();
+    result = ge::AscendString(jsonStr.c_str());
     return ge::GRAPH_SUCCESS;
 }
 

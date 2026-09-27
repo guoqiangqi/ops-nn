@@ -22,6 +22,8 @@
 #include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -68,23 +70,17 @@ std::string Join(const std::vector<T>& sequence, std::string const& separator)
     return result.str();
 }
 
-inline void ToJson(std::string& jsonStr, const std::vector<TensorSpec>& result)
+// 由nlohmann序列化，字符串转义由库保证
+inline void ToJson(nlohmann::json& jsonResult, const std::vector<TensorSpec>& result)
 {
-    jsonStr.clear();
-    jsonStr.push_back('{');
-    for (size_t i = 0; i < result.size(); i++) {
-        const auto& op = result[i];
-        if (i > 0) {
-            jsonStr.push_back(',');
-        }
-        jsonStr += "\"" + op.classify + "\":{";
-        jsonStr += "\"name\":\"" + op.desc.name + "\",";
-        jsonStr += "\"dtype\":\"" + Join(op.desc.dtypes, ",") + "\",";
-        jsonStr += "\"format\":\"" + Join(op.desc.formats, ",") + "\",";
-        jsonStr += "\"unknownshape_format\":\"" + Join(op.desc.dynFormats, ",") + "\"";
-        jsonStr.push_back('}');
+    for (const auto& op : result) {
+        jsonResult[op.classify] = {
+            {"name", op.desc.name},
+            {"dtype", Join(op.desc.dtypes, ",")},
+            {"format", Join(op.desc.formats, ",")},
+            {"unknownshape_format", Join(op.desc.dynFormats, ",")},
+        };
     }
-    jsonStr.push_back('}');
 }
 
 using DtFmtSpecList = std::vector<std::array<DtFmtSpec, TensorIdx::END>>;
@@ -302,18 +298,8 @@ inline bool CheckC04HwSplitModeL1Valid(const gert::OpCheckContext* context)
     return valid;
 }
 
-class Conv2dV2CheckHelper {
-public:
-    explicit Conv2dV2CheckHelper(const gert::OpCheckContext* context);
-    virtual ~Conv2dV2CheckHelper() = default;
-    ge::graphStatus OpSelectFormat(ge::AscendString& result) const;
-    DtFmtSpecList GetDtFmtSpecList() const;
-
-private:
-    DtFmtSpecList dtFmtSpecList_;
-};
-
-Conv2dV2CheckHelper::Conv2dV2CheckHelper(const gert::OpCheckContext* context)
+// 从context判定是否走FRACTAL_Z_C04分支（c04 HwSplit模式条件全满足时使能）
+bool GetC04EnableFlag(const gert::OpCheckContext* context)
 {
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(), "[OpSelectFormat] Conv2dV2CheckHelper enter, context=%p.",
             context);
@@ -364,9 +350,25 @@ Conv2dV2CheckHelper::Conv2dV2CheckHelper(const gert::OpCheckContext* context)
                     fmapDesc, fmapShape, attrs);
         }
     }
-    dtFmtSpecList_ = c04EnableFlag ? listConv2DV2FractalZC04 : listConv2DV2FractalZ;
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
-            "[OpSelectFormat] Conv2dV2CheckHelper: c04EnableFlag=%d, dtFmtSpecList_ selected.", c04EnableFlag);
+            "[OpSelectFormat] GetC04EnableFlag: c04EnableFlag=%d.", c04EnableFlag);
+    return c04EnableFlag;
+}
+
+class Conv2dV2CheckHelper {
+public:
+    explicit Conv2dV2CheckHelper(bool c04EnableFlag);
+    virtual ~Conv2dV2CheckHelper() = default;
+    ge::graphStatus OpSelectFormat(ge::AscendString& result) const;
+    DtFmtSpecList GetDtFmtSpecList() const;
+
+private:
+    DtFmtSpecList dtFmtSpecList_;
+};
+
+Conv2dV2CheckHelper::Conv2dV2CheckHelper(bool c04EnableFlag)
+{
+    dtFmtSpecList_ = c04EnableFlag ? listConv2DV2FractalZC04 : listConv2DV2FractalZ;
 }
 
 DtFmtSpecList Conv2dV2CheckHelper::GetDtFmtSpecList() const { return dtFmtSpecList_; }
@@ -412,16 +414,17 @@ ge::graphStatus Conv2dV2CheckHelper::OpSelectFormat(ge::AscendString& result) co
     opInfo.push_back(genTensorSpec("input3", "offset_w", TensorIdx::OFFSET_W));
     opInfo.push_back(genTensorSpec("output0", "y", TensorIdx::Y));
 
-    std::string jsonResult;
+    nlohmann::json jsonResult = nlohmann::json::object();
     ToJson(jsonResult, opInfo);
-    result = ge::AscendString(jsonResult.c_str());
+    const std::string jsonStr = jsonResult.dump();
+    result = ge::AscendString(jsonStr.c_str());
     return ge::GRAPH_SUCCESS;
 }
 }  // namespace
 
 static ge::graphStatus Conv2dV2OpSelectFormat(const gert::OpCheckContext* context, ge::AscendString& result)
 {
-    Conv2dV2CheckHelper helper(context);
+    Conv2dV2CheckHelper helper(GetC04EnableFlag(context));
     ge::graphStatus ret = helper.OpSelectFormat(result);
     OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
             "[OpSelectFormat] Conv2dV2OpSelectFormat: json result = %s", result.GetString());
