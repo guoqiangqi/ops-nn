@@ -12,7 +12,7 @@
 // bn3d_training_update_grad_package/op_graph/bn3d_training_update_grad_graph_infer.cpp
 // =============================================================================
 //
-// ROLE: Graph-level data type inference for the Bn3dTrainingUpdateGrad operator.
+// ROLE: Graph-level data type inference for the BN3DTrainingUpdateGrad operator.
 //   GE needs the output data types before execution. This host-side callback
 //   tells GE what dtype each output carries. It is loaded via op_build and run
 //   during graph compilation (never on the device).
@@ -22,8 +22,8 @@
 //   callback sets DT_FLOAT unconditionally rather than following any input.
 //
 // CONTENTS:
-//   - InferDataTypeForBn3dTrainingUpdateGrad() — the type inference function
-//   - IMPL_OP(Bn3dTrainingUpdateGrad).InferDataType(...) — registration macro
+//   - InferDataTypeForBN3DTrainingUpdateGrad() — the type inference function
+//   - IMPL_OP(BN3DTrainingUpdateGrad).InferDataType(...) — registration macro
 //
 // =============================================================================
 
@@ -43,13 +43,13 @@ constexpr size_t OUTPUT_DIFF_SCALE_INDEX = 0;
 constexpr size_t OUTPUT_DIFF_OFFSET_INDEX = 1;
 
 // ---------------------------------------------------------------------------
-// InferDataTypeForBn3dTrainingUpdateGrad(context) — data type inference callback
+// InferDataTypeForBN3DTrainingUpdateGrad(context) — data type inference callback
 //
 // diff_scale.dtype = diff_offset.dtype = float32, unconditionally. The op has no
 // dtype promotion (dtype_policy.promotion = fixed): regardless of whether
 // grads/x are fp16/fp32/bf16, both parameter-gradient outputs are fp32.
 // ---------------------------------------------------------------------------
-static ge::graphStatus InferDataTypeForBn3dTrainingUpdateGrad(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataTypeForBN3DTrainingUpdateGrad(gert::InferDataTypeContext* context)
 {
     // Input-legality check: grads and x must carry the SAME dtype.
     //   The proto declares "grads: same dtype as x" and the supported combinations are
@@ -59,7 +59,7 @@ static ge::graphStatus InferDataTypeForBn3dTrainingUpdateGrad(gert::InferDataTyp
     //   compilation instead of executing an unsupported combination.
     const ge::DataType grads_dtype = context->GetInputDataType(INPUT_GRADS_INDEX);
     const ge::DataType x_dtype = context->GetInputDataType(INPUT_X_INDEX);
-    const char* node = (context->GetNodeName() == nullptr) ? "Bn3dTrainingUpdateGrad" : context->GetNodeName();
+    const char* node = (context->GetNodeName() == nullptr) ? "BN3DTrainingUpdateGrad" : context->GetNodeName();
     OP_CHECK_IF(grads_dtype != x_dtype,
                 OP_LOGE(node, "grads dtype (%d) must equal x dtype (%d).", static_cast<int32_t>(grads_dtype),
                         static_cast<int32_t>(x_dtype)),
@@ -70,8 +70,8 @@ static ge::graphStatus InferDataTypeForBn3dTrainingUpdateGrad(gert::InferDataTyp
     return ge::GRAPH_SUCCESS;
 }
 
-// IMPL_OP(Bn3dTrainingUpdateGrad).InferDataType(func):
-//   Registers InferDataTypeForBn3dTrainingUpdateGrad as the type inference
-//   function for the Bn3dTrainingUpdateGrad operator type.
-IMPL_OP(Bn3dTrainingUpdateGrad).InferDataType(InferDataTypeForBn3dTrainingUpdateGrad);
+// IMPL_OP(BN3DTrainingUpdateGrad).InferDataType(func):
+//   Registers InferDataTypeForBN3DTrainingUpdateGrad as the type inference
+//   function for the BN3DTrainingUpdateGrad operator type.
+IMPL_OP(BN3DTrainingUpdateGrad).InferDataType(InferDataTypeForBN3DTrainingUpdateGrad);
 } // namespace ops
