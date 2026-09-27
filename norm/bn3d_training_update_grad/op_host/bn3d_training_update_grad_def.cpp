@@ -10,7 +10,7 @@
 
 /*!
  * \file bn3d_training_update_grad_def.cpp
- * \brief Bn3dTrainingUpdateGrad 算子定义，声明输入输出、属性与算子配置
+ * \brief BN3DTrainingUpdateGrad 算子定义，声明输入输出、属性与算子配置
  */
 
 #include <vector>                     // std::vector (dtype/format slot lists)
@@ -19,7 +19,7 @@
 namespace ops {
 
 // ---------------------------------------------------------------------------
-// class Bn3dTrainingUpdateGrad : public OpDef
+// class BN3DTrainingUpdateGrad : public OpDef
 //
 // Operator definition class. The constructor chain-calls methods to define
 // inputs, outputs, and attributes using a builder pattern.
@@ -52,9 +52,9 @@ namespace ops {
 //
 //   this->AICore().AddConfig("chipname", config) — associate AICore config with a chip
 // ---------------------------------------------------------------------------
-class Bn3dTrainingUpdateGrad : public OpDef {
+class BN3DTrainingUpdateGrad : public OpDef {
 public:
-    explicit Bn3dTrainingUpdateGrad(const char* name) : OpDef(name)
+    explicit BN3DTrainingUpdateGrad(const char* name) : OpDef(name)
     {
         // grads/x：3 dtype(fp16/fp32/bf16) × 3 format(NCDHW/NCHW/NHWC) = 9 槽。
         // 显式声明具名 format（不用 FORMAT_ND）——通道轴由 format 唯一确定（NCDHW/NCHW→轴1、
@@ -113,5 +113,5 @@ public:
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
-OP_ADD(Bn3dTrainingUpdateGrad);
+OP_ADD(BN3DTrainingUpdateGrad);
 } // namespace ops

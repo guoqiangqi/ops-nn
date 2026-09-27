@@ -96,9 +96,9 @@ import torch
 
 __spec__ = {
     # Kernel / GEIR path — CSV op_name (kernel 与 geir 共用同一注册键与 TestSpec 类)。
-    # 本算子 GEIR-only 交付：不提供 aclnn 通路，故不注册 aclnnBn3dTrainingUpdateGrad 条目
+    # 本算子 GEIR-only 交付：不提供 aclnn 通路，故不注册 aclnnBN3DTrainingUpdateGrad 条目
     # （留空壳 TTK 会加载到空实现）。
-    "bn3d_training_update_grad": "Bn3dTrainingUpdateGradTestSpec",
+    "bn3d_training_update_grad": "BN3DTrainingUpdateGradTestSpec",
 }
 
 
@@ -406,7 +406,7 @@ class _ThirdPartyBnBackward:
         return [diff_scale, diff_offset]
 
 
-class Bn3dTrainingUpdateGradTestSpec:
+class BN3DTrainingUpdateGradTestSpec:
     """BN3DTrainingUpdateGrad — TTK TestSpec golden (Tier-3 PyTorch composition)."""
 
     def golden(
