@@ -58,8 +58,7 @@ public:
     {
         // grads/x：3 dtype(fp16/fp32/bf16) × 3 format(NCDHW/NCHW/NHWC) = 9 槽。
         // 显式声明具名 format（不用 FORMAT_ND）——通道轴由 format 唯一确定（NCDHW/NCHW→轴1、
-        // NHWC→末轴），ND 通道轴不可判、不受支持（design/Interface.md 数据 Format 支持 /
-        // Validation.md C8 / HostTiling.md §3 白名单）。
+        // NHWC→末轴），ND 通道轴不可判、不受支持。
         const std::vector<ge::DataType> gxDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,  // NCDHW × 3 dtype
                                                     ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,  // NCHW  × 3 dtype
                                                     ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16}; // NHWC  × 3 dtype
@@ -99,7 +98,7 @@ public:
         // —— Attr 声明 ——
         this->Attr("epsilon").AttrType(OPTIONAL).Float(0.0001);
 
-        // —— AICore 配置（ascend950，参照 REQUIREMENTS §5.4.2）——
+        // —— AICore 配置（ascend950）——
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig
             .DynamicCompileStaticFlag(true) // 静态 shape 统一 kernel，避免 per-shape JIT

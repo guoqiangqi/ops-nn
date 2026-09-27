@@ -15,12 +15,12 @@
 // ROLE: Tiling data structures shared between host-side tiling and device-side
 //   kernel for the Bn3dTrainingUpdateGrad operator on arch35 (Ascend 950).
 //
-//   AUTHORITATIVE (design/TilingData.md §1, "份数终值 = 2 份"):
+//   AUTHORITATIVE ("份数终值 = 2 份"):
 //     - BN3DTrainingUpdateGradTilingData        (base/group shared, 22 fields)
 //     - BN3DTrainingUpdateGradEmptyTilingData   (empty EMPTY_A/EMPTY_R, 7 fields)
 //   Struct names copied verbatim from REG_OP(BN3DTrainingUpdateGrad) (⛔ NOT the
-//   auto Bn3d* camel form). Field order/type mirror design/TilingData.md §1
-//   field-for-field (no missing, no extra); units per §2. The host TilingFunc
+//   auto Bn3d* camel form). Field order/type mirror the field contract
+//   field-for-field (no missing, no extra). The host TilingFunc
 //   (bn3d_training_update_grad_tiling_arch35.cpp) fills exactly these and the
 //   device kernel reads them.
 //
@@ -37,17 +37,17 @@
 #include <cstdint>
 
 // ---------------------------------------------------------------------------
-// Shared compile-time constants (design/TilingData.md §1 「共享常量契约」, verbatim)
+// Shared compile-time constants
 // ---------------------------------------------------------------------------
 // 本算子单 A(通道)轴、通道居中最坏 ARAR=4 → base/group pattern 上界 4。
 constexpr int32_t MAX_PATTERN_RANK = 4;        // base/group 用；empty struct 线性、无 pattern 数组
 constexpr int64_t kFp32Bytes = 4;              // sizeof(float)
-constexpr int64_t kCacheBufUbSize = 16 * 1024; // 二分缓存树固定 16KB（reduction-binary-base §5.1）
+constexpr int64_t kCacheBufUbSize = 16 * 1024; // 二分缓存树固定 16KB
 constexpr int64_t kNPreTile = 7;               // ⑤ VF 融合后动态 tile buffer 份数（= dynamicNode）
 
 // ===========================================================================
 // (1.1) base/group 共用 struct（BN3DTrainingUpdateGradTilingData，22 字段；
-//       对齐 reduction ReduceGenericTilingData）。字段顺序/类型 = TilingData.md §1.1。
+//       对齐 reduction ReduceGenericTilingData）。
 //       单位：元素数（coreNum/idx/count 为核数/下标/计数；字节字段以 Bytes/UbSize 命名）。
 // ===========================================================================
 struct BN3DTrainingUpdateGradTilingData {
@@ -87,7 +87,7 @@ struct BN3DTrainingUpdateGradTilingData {
     // ─── group workspace 维度（跨 kernel 共用 struct：与 base 22 字段布局逐字段一致）───
     int64_t aTotal; // ∏(所有 A 轴 axisShape)：A/通道轴线性元素总数
 
-    // ─── ATTR 透传（design/Kernel.md §9.6.1「eps 由 host 透传」）───
+    // ─── ATTR 透传（eps 由 host 透传）───
     // rstd = 1/sqrt(batch_variance + epsilon)。host 从 attr epsilon（GetFloat(0)，
     // nullptr→默认 0.0001）读取并填此字段，kernel 逐用例读取，禁止硬编码默认值。
     // 追加在 22 字段末尾：不改动既有字段偏移（tiling UT 按字段名读取，容量充裕）。
@@ -96,7 +96,7 @@ struct BN3DTrainingUpdateGradTilingData {
 
 // ===========================================================================
 // (1.2) empty 独立 struct（BN3DTrainingUpdateGradEmptyTilingData，7 字段；
-//       对齐 reduction ReduceEmptyTilingData）。字段顺序/类型 = TilingData.md §1.2。
+//       对齐 reduction ReduceEmptyTilingData）。
 //       EMPTY_A / EMPTY_R 共用：EMPTY_A usedCoreNum=0、其余填 0；EMPTY_R 填切分产出。
 // ===========================================================================
 struct BN3DTrainingUpdateGradEmptyTilingData {
