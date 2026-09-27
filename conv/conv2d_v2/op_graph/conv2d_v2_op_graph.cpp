@@ -338,11 +338,16 @@ Conv2dV2CheckHelper::Conv2dV2CheckHelper(const gert::OpCheckContext* context)
                     constexpr int64_t kLoad3dv2WinLimit = 32767;
                     bool load3dv2WinLimitFlag = (fmapW <= kLoad3dv2WinLimit);
                     bool c04LoadL1ValidFlag = CheckC04HwSplitModeL1Valid(context);
-                    c04EnableFlag = (fmapC <= 4 && *groupsPtr == 1 && load3dv2WinLimitFlag && c04LoadL1ValidFlag);
+                    // weight为int8时不走c04
+                    const auto* weightDesc = context->GetInputDesc(1);
+                    bool weightNotInt8Flag = (weightDesc != nullptr && weightDesc->GetDataType() != ge::DT_INT8);
+                    c04EnableFlag = (fmapC <= 4 && *groupsPtr == 1 && load3dv2WinLimitFlag && c04LoadL1ValidFlag &&
+                                     weightNotInt8Flag);
                     OP_LOGD(context->GetNodeName(),
                             "[OpSelectFormat] Conv2dV2CheckHelper: fmapC=%ld, fmapW=%ld, groups=%ld, "
-                            "load3dv2WinLimitFlag=%d, c04LoadL1ValidFlag=%d, c04EnableFlag=%d.",
-                            fmapC, fmapW, *groupsPtr, load3dv2WinLimitFlag, c04LoadL1ValidFlag, c04EnableFlag);
+                            "load3dv2WinLimitFlag=%d, c04LoadL1ValidFlag=%d, weightNotInt8Flag=%d, c04EnableFlag=%d.",
+                            fmapC, fmapW, *groupsPtr, load3dv2WinLimitFlag, c04LoadL1ValidFlag, weightNotInt8Flag,
+                            c04EnableFlag);
                 } else {
                     OP_LOGD(context->GetNodeName(),
                             "[OpSelectFormat] Conv2dV2CheckHelper: skip c04 check, groupsPtr=%p, fmapC=%ld, fmapW=%ld.",
