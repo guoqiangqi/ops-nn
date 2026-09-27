@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,334 +10,204 @@
 
 /*!
  * \file conv_bp_sub_func_deterministic_common.h
- * \brief
+ * \brief 确定性累加的跨核编排层: 跨核同步、切块、L0C输出与累加树寻址, 并聚合 def/simd/ub2gm
  */
 
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_COMMON_H
 #define CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_COMMON_H
-
-constexpr uint8_t SREG_PROC_NUM = 64;
+#include "conv_bp_sub_func_deterministic_def.h"
+#include "conv_bp_sub_func_deterministic_simd.h"
+#include "conv_bp_sub_func_deterministic_ub2gm.h"
 
 namespace ConvolutionBackpropFunc {
-constexpr uint8_t SYNC_MODE0 = 0;
-constexpr uint8_t SYNC_MODE2 = 2;
-constexpr uint8_t SYNC_MODE4 = 4;
-constexpr uint8_t DST_DTYPE_BYTES = 4;
-constexpr uint8_t ONE_BLK_SHIFT_SIZE = 5;
-constexpr uint32_t VECTOR_UB_SIZE_HALF = AscendC::TOTAL_UB_SIZE >> 1; // UB大小的一半
-constexpr uint32_t FLOAT_SHIFT_SIZE = 2;
-constexpr uint32_t CUT_FOUR = 4;
-constexpr uint32_t RELATED_CORE_NUM = 2;
-constexpr uint32_t DOUBLE = 2;
-constexpr uint32_t PINGPONG_NUM = 2;
-constexpr uint64_t CUBE_WORKSPACE = AscendC::TOTAL_L0C_SIZE >> 2; // 2: sizeof(float)
-constexpr uint64_t HALF_CUBE_WORKSPACE = CUBE_WORKSPACE >> 1;
-constexpr uint64_t QUARTER_CUBE_WORKSPACE = CUBE_WORKSPACE >> 2;
-constexpr FixpipeConfig CFG_NZ = {CO2Layout::NZ, true};
-static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
-
-struct DeterMinisticShape {
-    uint32_t mSize[CUT_FOUR] = {0, 0, 0, 0};
-    uint32_t nSize[CUT_FOUR] = {0, 0, 0, 0};
-    uint64_t mnSize[CUT_FOUR] = {0, 0, 0, 0};
-    uint64_t addrOffset[CUT_FOUR] = {0, 0, 0, 0};
-    uint32_t usedMSize[CUT_FOUR] = {0, 0, 0, 0};
-    uint32_t usedNSize[CUT_FOUR] = {0, 0, 0, 0};
-    bool isNTail[CUT_FOUR] = {false, false, false, false};
-};
-
-struct CutDeterMinisticMNSize {
-    uint32_t curMSize = 0;
-    uint32_t curNSize = 0;
-    uint32_t usedMSize = 0;
-    uint32_t usedNSize = 0;
-    bool isNTail = false;
-};
-
-template <typename DstT>
-struct ScatterDeterCtx {
-    uint64_t baseCin;
-    uint64_t coutNum;
-    __ubuf__ uint32_t* indexPtr;
-    __ubuf__ DstT* srcPtr;
-    __ubuf__ DstT* dstPtr;
-    uint32_t c0PerReg;
-    uint32_t sreg;
-    uint32_t tailSreg;
-};
-
-template <typename DstT>
-__simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr, __ubuf__ uint32_t* indexPtr,
-                                              uint32_t sreg, uint32_t sregTail, uint16_t indexLength, uint16_t loopSize,
-                                              uint32_t hwkSrcStride, uint32_t strideHwk, uint32_t baseUseM)
+static __aicore__ inline void BarrierVector()
 {
-    Reg::RegTensor<DstT> srcReg;
-    Reg::RegTensor<uint32_t> vIndexReg;
-    Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
-    Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(sregTail);
-    Reg::LoadAlign(vIndexReg, indexPtr);
-
-    Reg::UnalignRegForStore u0;
-    for (uint16_t i = 0; i < static_cast<uint16_t>(baseUseM); i++) {
-        uint32_t iBlockOffset = i * BLOCK_CUBE + i;
-        uint32_t iDstOffset = i * strideHwk;
-        uint16_t j = 0;
-        for (j = 0; j < (uint16_t)(loopSize - 1); j++) {
-            uint32_t srcoffset = iBlockOffset + j * hwkSrcStride;
-            uint32_t dstoffset = iDstOffset + j * indexLength;
-            Reg::Gather(srcReg, srcPtr + srcoffset, vIndexReg, preg);
-            auto tmp = dstPtr + dstoffset;
-            Reg::StoreUnAlign(tmp, srcReg, u0, indexLength);
-            Reg::StoreUnAlignPost(tmp, u0, 0);
-        }
-        uint32_t srcoffset = iBlockOffset + j * hwkSrcStride;
-        uint32_t dstoffset = iDstOffset + j * indexLength;
-        Reg::Gather(srcReg, srcPtr + srcoffset, vIndexReg, pregTail);
-        auto tmp = dstPtr + dstoffset;
-        Reg::StoreUnAlign(tmp, srcReg, u0, indexLength);
-        Reg::StoreUnAlignPost(tmp, u0, 0);
-    }
-}
-
-template <typename DstT>
-__simd_vf__ inline void Rearrange2GmScatterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
-                                                  __ubuf__ uint32_t* indexPtr, uint32_t sreg, uint32_t tailSreg,
-                                                  uint16_t iterCin, uint16_t iterCout, uint8_t sregU8,
-                                                  uint32_t coutDstStride, uint32_t hwkSrcStride, uint32_t cinSrcStride,
-                                                  uint32_t cinDstStride, uint16_t indexLength,
-                                                  bool enableVecRegWidthMin, uint32_t hwK)
-{
-    Reg::RegTensor<DstT> srcReg;
-    Reg::RegTensor<uint32_t> vIndexReg;
-    Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
-    Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
-    Reg::LoadAlign(vIndexReg, indexPtr);
-
-    for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
-        uint32_t srcOffsetCin = enableVecRegWidthMin ?
-                                    ((cinIndex / DOUBLE) * cinSrcStride + (cinIndex % DOUBLE) * indexLength) :
-                                    (cinIndex * cinSrcStride);
-        uint32_t dstOffsetCin = cinIndex * cinDstStride;
-        for (uint16_t hwkIndex = 0; hwkIndex < static_cast<uint16_t>(hwK); hwkIndex++) {
-            uint32_t hwkSrcOffset = hwkIndex * hwkSrcStride;
-            uint32_t hwkDstOffset = hwkIndex;
-            uint16_t coutIndex = 0;
-            for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = srcOffsetCin + hwkSrcOffset + coutIndex * sregU8;
-                uint32_t dstOffset = dstOffsetCin + hwkDstOffset + coutIndex * coutDstStride;
-                Reg::LoadAlign(srcReg, srcPtr + srcOffset);
-                Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
-            }
-            uint32_t srcOffset = srcOffsetCin + hwkSrcOffset + coutIndex * sregU8;
-            uint32_t dstOffset = dstOffsetCin + hwkDstOffset + coutIndex * coutDstStride;
-
-            Reg::LoadAlign(srcReg, srcPtr + srcOffset);
-            Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, pregTail);
-        }
-    }
-}
-
-template <typename DstT>
-__simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
-                                                                __ubuf__ uint32_t* indexPtr, uint32_t sreg,
-                                                                uint32_t tailSreg, uint16_t iterWk, uint16_t iterCout,
-                                                                uint16_t wkSrcStride, uint16_t coutDstStride)
-{
-    Reg::RegTensor<DstT> srcReg;
-    Reg::RegTensor<uint32_t> vIndexReg;
-    Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
-    Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
-    Reg::LoadAlign(vIndexReg, indexPtr);
-
-    for (uint16_t wkIndex = 0; wkIndex < iterWk; wkIndex++) {
-        uint32_t wkSrcOffset = wkIndex * wkSrcStride;
-        uint32_t wkDstOffset = wkIndex * BLOCK_CUBE;
-        uint16_t coutIndex = 0;
-        for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-            uint32_t srcOffset = coutIndex * SREG_PROC_NUM + wkSrcOffset;
-            uint32_t dstOffset = coutIndex * coutDstStride + wkDstOffset;
-            Reg::LoadAlign(srcReg, srcPtr + srcOffset);
-            Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
-        }
-        uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + wkSrcOffset;
-        uint32_t dstOffsetTail = coutIndex * coutDstStride + wkDstOffset;
-        Reg::LoadAlign(srcReg, srcPtr + srcOffsetTail);
-        Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
-    }
-}
-
-template <typename DstT>
-__simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
-                                                               __ubuf__ uint32_t* indexPtr, uint32_t sreg,
-                                                               uint32_t tailSreg, uint16_t iterCin, uint16_t iterCout,
-                                                               uint16_t iterHkWk, uint16_t hkWkSrcStride,
-                                                               uint16_t cinSrcStride, uint16_t coutDstStride,
-                                                               uint16_t hkWkDstStride)
-{
-    Reg::RegTensor<DstT> srcReg;
-    Reg::RegTensor<uint32_t> vIndexReg;
-    Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
-    Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
-    Reg::LoadAlign(vIndexReg, indexPtr);
-
-    for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
-        uint32_t cinSrcOffset = cinIndex * cinSrcStride;
-        uint32_t cinDstOffset = cinIndex * BLOCK_CUBE;
-        for (uint16_t hkWkIndex = 0; hkWkIndex < iterHkWk; hkWkIndex++) {
-            uint32_t hkWkSrcOffset = hkWkIndex * hkWkSrcStride;
-            uint32_t hkWkDstOffset = hkWkIndex * hkWkDstStride;
-            uint16_t coutIndex = 0;
-            for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
-                uint32_t dstOffset = coutIndex * coutDstStride + cinDstOffset + hkWkDstOffset;
-                Reg::LoadAlign(srcReg, srcPtr + srcOffset);
-                Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
-            }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
-            uint32_t dstOffsetTail = coutIndex * coutDstStride + cinDstOffset + hkWkDstOffset;
-            Reg::LoadAlign(srcReg, srcPtr + srcOffsetTail);
-            Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
-        }
-    }
-}
-
-template <typename DstT>
-__simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
-                                                               __ubuf__ uint32_t* indexPtr, uint32_t sreg,
-                                                               uint32_t tailSreg, uint16_t iterCin, uint16_t iterCout,
-                                                               uint16_t hkWkSrcStride, uint16_t cinSrcStride,
-                                                               uint32_t srcStride, uint64_t baseCin, uint64_t coutNum,
-                                                               uint32_t c0PerReg)
-{
-    Reg::RegTensor<DstT> srcReg;
-    Reg::RegTensor<uint32_t> vIndexReg;
-    Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
-    Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
-    Reg::LoadAlign(vIndexReg, indexPtr);
-
-    for (uint32_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
-        uint32_t cinSrcOffset = cinIndex * cinSrcStride;
-        uint64_t cinDstOffset = cinIndex * BLOCK_CUBE * coutNum;
-        for (uint32_t hkWkIndex = 0; hkWkIndex < srcStride; hkWkIndex++) {
-            uint32_t hkWkSrcOffset = hkWkIndex * hkWkSrcStride;
-            uint64_t hkWkDstOffset = hkWkIndex * baseCin * coutNum;
-            uint16_t coutIndex = 0;
-            for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
-                uint32_t dstOffset = hkWkDstOffset + cinDstOffset + coutIndex * c0PerReg;
-                Reg::LoadAlign(srcReg, srcPtr + srcOffset);
-                Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
-            }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
-            uint32_t dstOffsetTail = hkWkDstOffset + cinDstOffset + coutIndex * c0PerReg;
-            Reg::LoadAlign(srcReg, srcPtr + srcOffsetTail);
-            Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
-        }
-    }
-}
-
-template <typename DstT>
-__simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
-                                                       __ubuf__ uint32_t* indexPtr, uint32_t sreg, uint32_t tailSreg,
-                                                       uint16_t iterCin, uint16_t iterCout, uint16_t hkWkSrcStride,
-                                                       uint16_t cinSrcStride, uint16_t cinDstStride,
-                                                       uint16_t coutDstStride, uint32_t hwK)
-{
-    Reg::RegTensor<DstT> srcReg;
-    Reg::RegTensor<uint32_t> vIndexReg;
-    Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
-    Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
-    Reg::LoadAlign(vIndexReg, indexPtr);
-
-    for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
-        uint32_t cinSrcOffset = cinIndex * cinSrcStride;
-        uint32_t cinDstOffset = cinIndex * cinDstStride;
-        for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(hwK); hkWkIndex++) {
-            uint32_t hkWkSrcOffset = hkWkIndex * hkWkSrcStride;
-            uint32_t hkWkDstOffset = hkWkIndex;
-            uint16_t coutIndex = 0;
-            for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
-                uint32_t dstOffset = coutIndex * coutDstStride + hkWkDstOffset + cinDstOffset;
-                Reg::LoadAlign(srcReg, srcPtr + srcOffset);
-                Reg::Scatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
-            }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkSrcOffset + cinSrcOffset;
-            uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkDstOffset + cinDstOffset;
-            Reg::LoadAlign(srcReg, srcPtr + srcOffsetTail);
-            Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
-        }
-    }
-}
-
-static __aicore__ inline bool IsDivisible2(const uint64_t a) { return a == ((a >> 1) << 1); }
-
-static __aicore__ inline void DivTwoNumersInHalf(uint64_t& a, uint64_t& b)
-{
-    // 能对半切就切，不能就切大的数
-    if (IsDivisible2(b)) {
-        b = b >> 1;
-    } else if (IsDivisible2(a)) {
-        a = a >> 1;
-    } else if (b > a) {
-        b = (b + 1) >> 1;
-    } else {
-        a = (a + 1) >> 1;
-    }
-    // 最小要为1， 不能是0
-    a = a < 1 ? 1 : a;
-    b = b < 1 ? 1 : b;
+#ifndef __CCE_KT_TEST__
+    static constexpr uint16_t SYNC_AIV_BAR_FLAG = 0;
+    CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(SYNC_AIV_BAR_FLAG);
+    CrossCoreWaitFlag(SYNC_AIV_BAR_FLAG);
+#endif
 }
 
 template <class Intf>
-static __aicore__ inline void CalcL0cParams(Intf* self, bool tailCinExist)
+static __aicore__ inline void GetCutShape(Intf* self, DeterMinisticShape& deterShape)
 {
-    bool isNLoop = (self->ctx.lastNIdx_ != self->ctx.curNIdx_);
-    // 若cin有尾块，在cin循环开始时对其进行赋值初始化
-    if (tailCinExist && isNLoop && (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_ == 0)) {
-        self->ctx.cinRemainLen_ = self->ctx.singleShapeCin_;
+    uint64_t splitedCin1 = ShiftCeilM0(Ceil(Ceil(self->ctx.baseUseN_, self->ctx.curSingleCoreDk_), self->ctx.hwK_),
+                                       BLOCK_CUBE);
+    uint64_t splitedCout1 = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE);
+    // 扩维场景在host侧已经保证的数据不超UBsize，因此不需要对数据做切分
+    if constexpr (!Intf::conv3ddwConfig.groupEnlarge) {
+        // 默认切2份，L0C不开double buffer时切4份
+        DivTwoNumersInHalf(splitedCin1, splitedCout1);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if (self->ctx.tiling_->cl0Pbuffer <= 1) {
+            DivTwoNumersInHalf(splitedCin1, splitedCout1);
+        }
+#endif
     }
 
-    // LOC的搬运次数是nIter*mIter，当mIter循环时，head不应该发生变化
-    if (isNLoop) {
-        // 当N循环时，更新head和cinRemainLen的值，否则还按照上次循环的值作为head和cinRemainLen的值
-        self->ctx.nLoopHead_ = self->ctx.head_;
-        self->ctx.nLoopCinRemainLen_ = self->ctx.cinRemainLen_;
+    uint64_t cutNSize = ShiftMulM0(splitedCin1 * self->ctx.curSingleCoreDk_ * self->ctx.hwK_, BLOCK_CUBE);
+    cutNSize = self->ctx.baseUseN_ < cutNSize ? self->ctx.baseUseN_ : cutNSize;
+    uint64_t cutMSize = ShiftMulM0(splitedCout1, BLOCK_CUBE);
+    uint64_t splitedMIter = Ceil(self->ctx.baseUseM_, cutMSize);
+    uint64_t splitedNIter = Ceil(self->ctx.baseUseN_, cutNSize);
+    uint64_t workspaceOffset = 0;
+    uint64_t pingpongIdx = 0;
+
+    for (uint64_t i = 0; i < splitedNIter; i++) {
+        for (uint64_t j = 0; j < splitedMIter; j++) {
+            uint64_t inx = pingpongIdx + i * splitedMIter + j;
+            deterShape.mSize[inx] = (j == (splitedMIter - 1)) ? (self->ctx.baseUseM_ - cutMSize * j) : cutMSize;
+            deterShape.nSize[inx] = (i == (splitedNIter - 1)) ? (self->ctx.baseUseN_ - cutNSize * i) : cutNSize;
+            deterShape.mnSize[inx] = deterShape.mSize[inx] * deterShape.nSize[inx];
+            deterShape.usedMSize[inx] = j * cutMSize;
+            deterShape.usedNSize[inx] = i * cutNSize;
+            deterShape.addrOffset[inx] = workspaceOffset;
+            deterShape.isNTail[inx] = (self->ctx.curNIdx_ == self->ctx.nIter_ - 1) && (i == splitedNIter - 1);
+            workspaceOffset += deterShape.mnSize[inx];
+        }
     }
-    self->ctx.head_ = self->ctx.nLoopHead_;
-    self->ctx.cinRemainLen_ = self->ctx.nLoopCinRemainLen_;
-    return;
 }
 
 template <class Intf>
-static __aicore__ inline void GatherDepthwise(Intf* self, uint32_t hwkLength, uint32_t srcSize, uint32_t strideHwk)
+static __aicore__ inline void MovOutL0cForDeterministicRefactor(Intf* self, LocalTensor<typename Intf::L0cT>& l0c,
+                                                                const GlobalTensor<typename Intf::DstT>& output)
 {
-    uint16_t vLoop = AscendC::VECTOR_REG_WIDTH / sizeof(typename Intf::DstT);
-    uint16_t loopSize = CeilDivision(hwkLength, vLoop);
-    uint16_t indexLength = vLoop > hwkLength ? hwkLength : vLoop;
+    uint64_t splitedCin1 = ShiftCeilM0(Ceil(Ceil(self->ctx.baseUseN_, self->ctx.curSingleCoreDk_), self->ctx.hwK_),
+                                       BLOCK_CUBE);
+    uint64_t splitedCout1 = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE);
+    // 扩维场景在host侧已经保证的数据不超UBsize，因此不需要对数据做切分
+    if constexpr (!Intf::conv3ddwConfig.groupEnlarge) {
+        // 默认切2份，L0C不开double buffer时切4份
+        DivTwoNumersInHalf(splitedCin1, splitedCout1);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if (self->ctx.tiling_->cl0Pbuffer <= 1) {
+            DivTwoNumersInHalf(splitedCin1, splitedCout1);
+        }
+#endif
+    }
 
-    uint32_t coutCin0 = self->ctx.baseUseM_ * BLOCK_CUBE;
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    auto indexPtr = (__ubuf__ uint32_t*)indexBuf[0].GetPhyAddr();
-    auto srcPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
-    auto dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
+    uint64_t cutNSize = ShiftMulM0(static_cast<uint64_t>(splitedCin1) * self->ctx.curSingleCoreDk_ * self->ctx.hwK_,
+                                   BLOCK_CUBE);
 
-    CreateVecIndex(indexBuf[0], (int32_t)0, indexLength); // 从0依次递增到indexLength
-    PipeBarrier<PIPE_V>();
-    Muls(indexBuf[0], indexBuf[0], (int32_t)coutCin0, indexLength); // 每个元素相乘coutCin0
-    PipeBarrier<PIPE_V>();
+    cutNSize = self->ctx.baseUseN_ < cutNSize ? self->ctx.baseUseN_ : cutNSize;
+    uint64_t cutMSize = ShiftMulM0(splitedCout1, BLOCK_CUBE);
 
-    uint32_t sreg = indexLength;
-    uint32_t sregTail = (hwkLength % vLoop == 0) ? indexLength : (hwkLength % vLoop);
-    uint32_t hwkSrcStride = indexLength * coutCin0;
-    GatherDepthwiseSimdVf<typename Intf::DstT>(srcPtr, dstPtr, indexPtr, sreg, sregTail, indexLength, loopSize,
-                                               hwkSrcStride, strideHwk, self->ctx.baseUseM_);
+    FixpipeParamsArch3510<CO2Layout::NZ> fixPipeParams;
+    fixPipeParams.quantPre = QuantMode_t::NoQuant;
+    fixPipeParams.unitFlag = 0;
+
+    uint64_t splitedMIter = Ceil(self->ctx.baseUseM_, cutMSize);
+    uint64_t splitedNIter = Ceil(self->ctx.baseUseN_, cutNSize);
+    uint64_t workspaceOffset = 0;
+
+    uint64_t alignedUseM = ShiftMulM0(ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE), BLOCK_CUBE);
+    for (uint64_t i = 0; i < splitedNIter; i++) {
+        fixPipeParams.nSize = (i == (splitedNIter - 1)) ? (self->ctx.baseUseN_ - cutNSize * i) : cutNSize;
+        for (uint64_t j = 0; j < splitedMIter; j++) {
+            fixPipeParams.mSize = (j == (splitedMIter - 1)) ? (self->ctx.baseUseM_ - cutMSize * j) : cutMSize;
+            fixPipeParams.srcStride = alignedUseM;
+            fixPipeParams.dstStride = ShiftMulM0(fixPipeParams.mSize, BLOCK_CUBE);
+            // l0c: cin1 hkwk cout1 cout0 cin0, gm: cin1 hkwk cout cin0, cin0=16
+            uint64_t l0cAddress = i * cutNSize * alignedUseM + ShiftMulM0(j * cutMSize, BLOCK_CUBE);
+            Fixpipe<typename Intf::DstT, float, CFG_NZ>(output[workspaceOffset], l0c[l0cAddress], fixPipeParams);
+            workspaceOffset += fixPipeParams.mSize * fixPipeParams.nSize;
+        }
+    }
+}
+
+template <class Intf>
+static __aicore__ inline void DeterministicUb2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
+                                                 DeterMinisticShape& deterShape)
+{
+    DataCopyExtParams ub2GmParams;
+    ub2GmParams.srcStride = 0;
+    ub2GmParams.dstStride = 0;
+    ub2GmParams.blockCount = 1;
+    ub2GmParams.blockLen = deterShape.mnSize[self->ctx.subCoreInx_] * sizeof(typename Intf::DstT);
+
     event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
     SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
+    DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm, self->ctx.vecOutBuf_, ub2GmParams);
 }
 
+template <class Intf>
+static __aicore__ inline void DeterministicUb2GmNoPingPong(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
+                                                           DeterMinisticShape& deterShape)
+{
+    DataCopyExtParams ub2GmParams;
+    ub2GmParams.srcStride = 0;
+    ub2GmParams.dstStride = 0;
+    ub2GmParams.blockCount = 1;
+    ub2GmParams.blockLen = deterShape.mnSize[self->ctx.subCoreInx_ + RELATED_CORE_NUM] * sizeof(typename Intf::DstT);
+
+    auto vecMiddleBuf = self->ctx.vecBuf_.template GetWithOffset<float>(VECTOR_UB_SIZE_HALF >> FLOAT_SHIFT_SIZE,
+                                                                        VECTOR_UB_SIZE_HALF);
+    DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm, vecMiddleBuf, ub2GmParams);
+}
+
+static __aicore__ inline bool IsAddTreeLoopEnd(const uint64_t coreAddCnt, const uint64_t deterAddCoreNum)
+{
+    return (coreAddCnt << 1) >= deterAddCoreNum;
+}
+
+template <class Intf>
+static __aicore__ inline bool GetIsLastPieceOut(Intf* self, const uint64_t coreAddCnt,
+                                                const uint64_t coreRelatedIndexTotal)
+{
+    return coreAddCnt == 1 && self->ctx.tiling_->cl0Pbuffer == 1 && (self->ctx.deterAddCoreNum_ & 1) != 0 &&
+           self->ctx.deterAddCoreNum_ == coreRelatedIndexTotal - self->ctx.coreStartIndexTotal_;
+}
+
+template <class Intf>
+static __aicore__ inline bool GetLoopEndFlag(Intf* self, const uint64_t coreAddCnt)
+{
+    // 1、二叉树计算中是输出核，需要提前退出累加过程
+    // 2、累加核数量为奇数时，最后一个核只需要提前输出一次，提前退出累加过程
+    uint64_t doublecoreAddCnt = (coreAddCnt << 1);
+    bool isLastCoreOdd = (self->ctx.deterAddCoreIndex_ == self->ctx.deterAddCoreNum_ - 1) &&
+                         (self->ctx.deterAddCoreNum_ & 1) != 0;
+    if (((self->ctx.deterAddCoreIndex_ >> 1) % doublecoreAddCnt > 0) || isLastCoreOdd) {
+        return true;
+    }
+    // 3、累加核数量超过累加次数，完成计算退出
+    if (IsAddTreeLoopEnd(coreAddCnt, self->ctx.deterAddCoreNum_)) {
+        return true;
+    }
+
+    return false;
+}
+
+template <class Intf>
+static __aicore__ inline uint64_t GetRdGmAddr(Intf* self, const uint64_t coreRelatedIndexTotal,
+                                              DeterMinisticShape& deterShape)
+{
+    uint64_t cubeUserGmSize = GetBlockNum() * CUBE_WORKSPACE; // cube输出gm总大小
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    return cubeUserGmSize + ((coreRelatedIndexTotal << 1) + GetSubBlockIdx()) * QUARTER_CUBE_WORKSPACE;
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    uint64_t addCoreRdGmAddr = 0;
+    if ((coreRelatedIndexTotal - self->ctx.coreStartIndexTotal_ == self->ctx.deterAddCoreNum_ - 1) &&
+        (self->ctx.deterAddCoreNum_ & 1) != 0) { // 最后一个奇数核需要从CUBE_WORKSPACE搬入
+        addCoreRdGmAddr = coreRelatedIndexTotal * CUBE_WORKSPACE + deterShape.addrOffset[self->ctx.subCoreInx_];
+    } else {
+        addCoreRdGmAddr = cubeUserGmSize + ((coreRelatedIndexTotal << 1) + self->ctx.subCoreInx_) * HALF_CUBE_WORKSPACE;
+    }
+    return addCoreRdGmAddr;
+#endif
+}
+
+template <class Intf>
+static __aicore__ inline uint64_t GetStGmAddr(Intf* self, const uint64_t cubeUserGmSize)
+{
+    uint64_t coreIndexTotal = self->ctx.coreStartIndexTotal_ + self->ctx.deterAddCoreIndex_; // 当前核的索引
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    return cubeUserGmSize + ((coreIndexTotal << 1) + GetSubBlockIdx()) * QUARTER_CUBE_WORKSPACE;
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    return cubeUserGmSize + ((coreIndexTotal << 1) + self->ctx.subCoreInx_) * HALF_CUBE_WORKSPACE;
+#endif
+}
 } // namespace ConvolutionBackpropFunc
 
 #endif
