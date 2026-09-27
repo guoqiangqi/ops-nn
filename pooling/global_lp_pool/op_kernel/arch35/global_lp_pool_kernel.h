@@ -19,6 +19,16 @@ using namespace AscendC;
 static constexpr int32_t VF_VL_F32 = 64;   // 256 / sizeof(float)
 static constexpr int32_t VF_BLK_SIZE = 32; // bytes per dataBlock
 
+// FTZ_FALSE 档：dav_3510 上 Ln/Exp/Sqrt 的默认 INTRINSIC 档会把次正规输入/输出
+// 冲刷成 0（|x|^p 或 Σ 落次正规区时结果整段失真），故统一改用 FTZ_FALSE 档。
+// mode 仅作编译期模板实参（Reg::Ln/Exp/Sqrt 的 NTTP），不产生运行时访问。
+static constexpr AscendC::Reg::LnSpecificMode kLnFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                             AscendC::LnAlgo::PRECISION_1ULP_FTZ_FALSE};
+static constexpr AscendC::Reg::ExpSpecificMode kExpFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                               AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
+static constexpr AscendC::Reg::SqrtSpecificMode kSqrtFtzFalse = {
+    AscendC::Reg::MaskMergeMode::ZEROING, false, AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+
 // ─── FindNearestPower2 (using ScalarCountLeadingZero) ──────────────────────
 __aicore__ static inline uint64_t FindNearestPower2(uint64_t value)
 {
@@ -310,12 +320,6 @@ private:
     {
         __VEC_SCOPE__
         {
-            // FTZ_FALSE 档：默认 INTRINSIC 档会把次正规输入/输出冲刷成 0，
-            // 使 |x|^p 在 |x| 接近 0 或结果落次正规区时整段失真（与 CPU/ONNX 参考不一致）。
-            static constexpr AscendC::Reg::LnSpecificMode kLnFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                         AscendC::LnAlgo::PRECISION_1ULP_FTZ_FALSE};
-            static constexpr AscendC::Reg::ExpSpecificMode kExpFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                           AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
             Reg::RegTensor<float> vx;
             Reg::RegTensor<float> vp;
             Reg::MaskReg mask;
@@ -420,9 +424,6 @@ private:
         } else if (invPVal == 0.5f) {
             __VEC_SCOPE__
             {
-                // FTZ_FALSE 档：Σx² 落次正规区时默认 vsqrt 会冲刷成 0（正确结果 |x| 是正规数）。
-                static constexpr AscendC::Reg::SqrtSpecificMode kSqrtFtzFalse = {
-                    AscendC::Reg::MaskMergeMode::ZEROING, false, AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
                 AscendC::Reg::RegTensor<float> f32Reg;
                 AscendC::Reg::MaskReg mask;
                 uint32_t remaining = laneN;
@@ -437,12 +438,6 @@ private:
         } else {
             __VEC_SCOPE__
             {
-                // FTZ_FALSE 档：Σ 落次正规区时默认 Ln 会冲刷成 ln(0)=-inf，
-                // 且 1/p 后的 exp 结果落次正规区时默认 Exp 也会冲刷成 0。
-                static constexpr AscendC::Reg::LnSpecificMode kLnFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
-                                                                             AscendC::LnAlgo::PRECISION_1ULP_FTZ_FALSE};
-                static constexpr AscendC::Reg::ExpSpecificMode kExpFtzFalse = {
-                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
                 AscendC::Reg::RegTensor<float> f32Reg;
                 AscendC::Reg::RegTensor<float> f32Exp;
                 AscendC::Reg::MaskReg mask;
