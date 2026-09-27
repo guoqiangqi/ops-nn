@@ -1,4 +1,4 @@
-# Bn3dTrainingUpdateGrad
+# BN3DTrainingUpdateGrad
 
 ## 产品支持情况
 
@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：Bn3dTrainingUpdateGrad是3D Batch Normalization（BN3D，对5D张量按通道归一化）训练反向传播的逐通道参数梯度归约算子。该算子把损失对BN前向输出y的梯度grads与前向输入x，结合逐通道统计量batch_mean、batch_variance，沿批与空间维（N、D、H、W）归约，得到损失对缩放参数gamma的梯度diff_scale与对偏置参数beta的梯度diff_offset。通道轴由grads的数据格式确定（NCDHW/NCHW位于dim1，NHWC位于末轴），常用于BN3D训练反向链中参数梯度的收集环节。
+- 算子功能：BN3DTrainingUpdateGrad是3D Batch Normalization（BN3D，对5D张量按通道归一化）训练反向传播的逐通道参数梯度归约算子。该算子把损失对BN前向输出y的梯度grads与前向输入x，结合逐通道统计量batch_mean、batch_variance，沿批与空间维（N、D、H、W）归约，得到损失对缩放参数gamma的梯度diff_scale与对偏置参数beta的梯度diff_offset。通道轴由grads的数据格式确定（NCDHW/NCHW位于dim1，NHWC位于末轴），常用于BN3D训练反向链中参数梯度的收集环节。
 
 - float16/bfloat16输入在kernel内先升位为float32参与全部中间运算与归约，输出diff_scale/diff_offset恒为float32。
 
@@ -117,4 +117,4 @@
 
 | 调用方式 | 调用接口 | 说明 |
 | -------- | -------- | ---- |
-| 图模式调用（GEIR） | 通过`op::Bn3dTrainingUpdateGrad`构图，参见`examples/arch35/test_geir_bn3d_training_update_grad.cpp` | 通过Ascend Graph（GE IR）方式调用，编译并执行图。 |
+| 图模式调用（GEIR） | 通过`op::BN3DTrainingUpdateGrad`构图，参见`examples/arch35/test_geir_bn3d_training_update_grad.cpp` | 通过Ascend Graph（GE IR）方式调用，编译并执行图。 |

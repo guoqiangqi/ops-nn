@@ -33,14 +33,14 @@
 
 namespace optiling {
 
-// Bn3dTrainingUpdateGradCompileInfo — empty compile-info type.
+// BN3DTrainingUpdateGradCompileInfo — empty compile-info type.
 //
 // A TilingParse<CompileInfo> registration is required by the op-tiling compile
 // interface (TbeOptilingPyInterfaceNew), so this type exists solely as the
 // template parameter. It carries NO platform facts: platform info (coreNum /
-// ubSize) is read directly inside TilingFuncBn3dTrainingUpdateGrad via
+// ubSize) is read directly inside TilingFuncBN3DTrainingUpdateGrad via
 // GetPlatformInfo(), never through compile info (HOST-4).
-struct Bn3dTrainingUpdateGradCompileInfo {};
+struct BN3DTrainingUpdateGradCompileInfo {};
 
 } // namespace optiling
 
