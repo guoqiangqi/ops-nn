@@ -60,7 +60,7 @@ constexpr int kMaxRank = 8;
 const char* NodeName(gert::TilingContext* context)
 {
     const char* n = (context == nullptr) ? nullptr : context->GetNodeName();
-    return (n == nullptr) ? "Bn3dTrainingUpdateGrad" : n;
+    return (n == nullptr) ? "BN3DTrainingUpdateGrad" : n;
 }
 
 // origin format → channel(A) axis 物理位置
@@ -294,15 +294,15 @@ ge::graphStatus FillEmptyA(gert::TilingContext* context)
 } // namespace
 
 // ---------------------------------------------------------------------------
-// TilingFuncBn3dTrainingUpdateGrad — real host tiling entry point.
+// TilingFuncBN3DTrainingUpdateGrad — real host tiling entry point.
 // ---------------------------------------------------------------------------
-static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* context)
+static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* context)
 {
     if (context == nullptr) {
         return ge::GRAPH_FAILED; // nullptr guard (A10)
     }
     const char* node = NodeName(context);
-    OP_LOGI(node, "Enter TilingFuncBn3dTrainingUpdateGrad");
+    OP_LOGI(node, "Enter TilingFuncBN3DTrainingUpdateGrad");
 
     // ---- platform facts (GetPlatformInfo + PlatformAscendC; TilingParse-free path) ----
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
@@ -702,17 +702,17 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
 // TilingParse is required by the op-tiling compile interface
 // (TbeOptilingPyInterfaceNew, used by binary/kernel compilation). It is a no-op
 // here: platform facts (coreNum / ubSize) are NOT obtained via compile info —
-// they are read directly inside TilingFuncBn3dTrainingUpdateGrad via
+// they are read directly inside TilingFuncBN3DTrainingUpdateGrad via
 // GetPlatformInfo() (HOST-4: platform params obtained in the Tiling method,
 // never via TilingParse compileInfo).
-ge::graphStatus TilingPrepareForBn3dTrainingUpdateGrad(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForBN3DTrainingUpdateGrad(gert::TilingParseContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Bn3dTrainingUpdateGrad)
-    .Tiling(TilingFuncBn3dTrainingUpdateGrad)
-    .TilingParse<Bn3dTrainingUpdateGradCompileInfo>(TilingPrepareForBn3dTrainingUpdateGrad);
+IMPL_OP_OPTILING(BN3DTrainingUpdateGrad)
+    .Tiling(TilingFuncBN3DTrainingUpdateGrad)
+    .TilingParse<BN3DTrainingUpdateGradCompileInfo>(TilingPrepareForBN3DTrainingUpdateGrad);
 
 } // namespace optiling

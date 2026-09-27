@@ -1,8 +1,8 @@
 {
-  "op_type": "Bn3dTrainingUpdateGrad",
+  "op_type": "BN3DTrainingUpdateGrad",
   "op_list": [
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_34ff4df544c2a395cc49b14778656918",
+      "bin_filename": "BN3DTrainingUpdateGrad_34ff4df544c2a395cc49b14778656918",
       "inputs": [
         {
           "name": "grads",
@@ -82,7 +82,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_6997906dfc4ccd435fa01f7658f76fe4",
+      "bin_filename": "BN3DTrainingUpdateGrad_6997906dfc4ccd435fa01f7658f76fe4",
       "inputs": [
         {
           "name": "grads",
@@ -162,7 +162,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_8dd0afb4162dc837404ff99fbb243b8c",
+      "bin_filename": "BN3DTrainingUpdateGrad_8dd0afb4162dc837404ff99fbb243b8c",
       "inputs": [
         {
           "name": "grads",
@@ -242,7 +242,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_a0fc6aeab50b357779faa61d0163e1c9",
+      "bin_filename": "BN3DTrainingUpdateGrad_a0fc6aeab50b357779faa61d0163e1c9",
       "inputs": [
         {
           "name": "grads",
@@ -322,7 +322,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_b091fe1d4ba600727426630e66435307",
+      "bin_filename": "BN3DTrainingUpdateGrad_b091fe1d4ba600727426630e66435307",
       "inputs": [
         {
           "name": "grads",
@@ -402,7 +402,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_b47f87a8560f91d764f636a0756df9fa",
+      "bin_filename": "BN3DTrainingUpdateGrad_b47f87a8560f91d764f636a0756df9fa",
       "inputs": [
         {
           "name": "grads",
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_d5d97e6d8f4d263a96b79d0c46b3ddba",
+      "bin_filename": "BN3DTrainingUpdateGrad_d5d97e6d8f4d263a96b79d0c46b3ddba",
       "inputs": [
         {
           "name": "grads",
@@ -562,7 +562,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_e4c934c934b739f17526f1527206eb57",
+      "bin_filename": "BN3DTrainingUpdateGrad_e4c934c934b739f17526f1527206eb57",
       "inputs": [
         {
           "name": "grads",
@@ -642,7 +642,7 @@
       ]
     },
     {
-      "bin_filename": "Bn3dTrainingUpdateGrad_f7d594a6c7d3f9b9316595e8e5099afb",
+      "bin_filename": "BN3DTrainingUpdateGrad_f7d594a6c7d3f9b9316595e8e5099afb",
       "inputs": [
         {
           "name": "grads",
