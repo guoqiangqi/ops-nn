@@ -13,7 +13,7 @@
 // =============================================================================
 //
 // ROLE: Ascend C template-parameter (TPL) declarations for BN3DTrainingUpdateGrad.
-//   Per design/TilingKey.md: 2 bool selection bits (isGroup, isEmptyTensor),
+//   2 bool selection bits (isGroup, isEmptyTensor),
 //   bit0=isGroup, bit1=isEmptyTensor. Three legal combinations:
 //     (0,0) -> key 0 = base
 //     (1,0) -> key 1 = group
