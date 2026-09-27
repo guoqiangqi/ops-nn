@@ -23,7 +23,7 @@
 //   断言口径（对齐 op/tests/tiling/test_tiling_gtest.cpp 的测试点，但换成 faker 等价断言）：
 //     - 成功例：tiling 返回 GRAPH_SUCCESS；tilingKey ∈ {0=base,1=group,2=empty} 与分支预期一致；
 //       usedCoreNum(=SetBlockDim) 落在 [1, coreNum]；empty 例逐字段核对 EMPTY struct。
-//     - 拒绝例：TilingFunc 返回 GRAPH_FAILED（tilingKey.md 校验序：dtype→format→rank→
+//     - 拒绝例：TilingFunc 返回 GRAPH_FAILED（校验序：dtype→format→rank→
 //       stats-channel→empty；UB 预算不足亦拒绝）。
 //   op type / 输入序 / tilingKey 事实见 op_host/arch35/bn3d_training_update_grad_tiling_arch35.cpp。
 // =============================================================================
@@ -53,12 +53,12 @@ constexpr int64_t kDefaultCoreNum = 24;
 constexpr int64_t kDefaultUbSize = 196608;
 
 // tilingKey 编码（GET_TPL_TILING_KEY(isGroup, isEmptyTensor)）：
-//   base=(0,0)=0, group=(1,0)=1, empty=(0,1)=2（TilingKey.md）。
+//   base=(0,0)=0, group=(1,0)=1, empty=(0,1)=2。
 constexpr uint64_t kKeyBase = 0;
 constexpr uint64_t kKeyGroup = 1;
 constexpr uint64_t kKeyEmpty = 2;
 
-// EMPTY struct（tiling_struct.h §1.2，7 字段）——EMPTY_A/EMPTY_R 断言用镜像。
+// EMPTY struct（7 字段）——EMPTY_A/EMPTY_R 断言用镜像。
 struct EmptyTilingMirror {
     int32_t usedCoreNum;
     int64_t aTotal;
@@ -285,7 +285,7 @@ protected:
 // 成功例
 // ===========================================================================
 
-// key 0 (base) + fp16 + NCDHW（design base 例 [8,64,16,56,56]）。
+// key 0 (base) + fp16 + NCDHW（base 例 [8,64,16,56,56]）。
 TEST_F(Bn3dTrainingUpdateGradTiling, Success_Base_Fp16_NCDHW)
 {
     CaseIn c = StdCase({8, 64, 16, 56, 56}, ge::DT_FLOAT16, ge::FORMAT_NCDHW);
