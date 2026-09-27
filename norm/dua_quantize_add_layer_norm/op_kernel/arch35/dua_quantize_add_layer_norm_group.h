@@ -343,8 +343,8 @@ template <typename D_T, bool IS_MUL_MODE>
 __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::ClearPadG(__ubuf__ float* base,
                                                                                        int64_t rLen)
 {
-    // 门控同 base：按区间判空（tiling Step 2d 抬高
-    // rUbFactorAlign ≥32 后，[rLen, rUbFactorAlign) 成为非空 pad 区，漏清污染 mu/rstd）。
+    // 门控同 base：按区间判空。[rLen, rUbFactorAlign) 为非空 pad 区时漏清会污染 mu/rstd
+    // （整轴装入且轴上界非 block 对齐时 rUbFactorAlign > rUbFactor）。
     if (rLen >= td_->rUbFactorAlign) {
         return;
     }
@@ -431,9 +431,9 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
     __ubuf__ D_T* t2 = reinterpret_cast<__ubuf__ D_T*>(ubPrePool_[1].Get<D_T>().GetPhyAddr());
     __ubuf__ D_T* tb = reinterpret_cast<__ubuf__ D_T*>(ubPrePool_[2].Get<D_T>().GetPhyAddr());
     __ubuf__ float* preRes = reinterpret_cast<__ubuf__ float*>(preReduceResult_.Get<float>().GetPhyAddr());
-    __ubuf__ float* cachePtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
-    const uint16_t repA = static_cast<uint16_t>((laneA + kRepF32U - 1) / kRepF32U);
+    __ubuf__ float* preTail = reinterpret_cast<__ubuf__ float*>(preReduceResultTail_.Get<float>().GetPhyAddr());
 
+    // reduction 基础范式：每个 chunk 先 copy+pre+pad 清零，主尾配对先 Merge，再 Reduce，再 DoCaching
     for (int64_t i = 0; i < bisectionPos; ++i) {
         const int64_t rIdxMain = rStart + i;
         const int64_t rOffMain = rIdxMain * td_->rUbFactor;
@@ -447,10 +447,6 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
         asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preRes, total, rep);
         ClearPadG(preRes, rLenMain);
         ClearBurstPadG(preRes, rLenMain); // VF3
-
-        const uint16_t cacheID = GetCacheID(i);
-        const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride);
-        ReduceIntoG(cacheBuf_.Get<float>()[levelOff], preReduceResult_, laneA);
 
         if (i < bisectionTail) { // Phase A 尾块配对
             const int64_t rIdxT = rStart + i + bisectionPos;
@@ -466,13 +462,15 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
             DoCopyInParamG(rOffT, aLen, rLenT, biasGm_, ubPrePool_[2]);
             SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
             WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-            asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preRes, total, rep);
-            ClearPadG(preRes, rLenT);
-            ClearBurstPadG(preRes, rLenT); // VF3
-            __ubuf__ float* tailPtr = reinterpret_cast<__ubuf__ float*>(ubRstd_.Get<float>().GetPhyAddr());
-            ReduceIntoG(ubRstd_.Get<float>(), preReduceResult_, laneA);
-            asc_vf_call<AccumIntoImpl>(cachePtr + levelOff, tailPtr, static_cast<uint32_t>(laneA), repA);
+            asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preTail, total, rep);
+            ClearPadG(preTail, rLenT);
+            ClearBurstPadG(preTail, rLenT);                              // VF3
+            asc_vf_call<MergeTmpBufVfImpl>(preRes, preTail, total, rep); // VF4：主尾先合并
         }
+
+        const uint16_t cacheID = GetCacheID(i);
+        const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride);
+        ReduceIntoG(cacheBuf_.Get<float>()[levelOff], preReduceResult_, laneA);
         DoCachingG(cacheID, laneA, levelStride);
         SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
@@ -616,10 +614,10 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
     __ubuf__ D_T* t2 = reinterpret_cast<__ubuf__ D_T*>(ubPrePool_[1].Get<D_T>().GetPhyAddr());
     __ubuf__ D_T* tb = reinterpret_cast<__ubuf__ D_T*>(ubPrePool_[2].Get<D_T>().GetPhyAddr());
     __ubuf__ float* preRes = reinterpret_cast<__ubuf__ float*>(preReduceResult_.Get<float>().GetPhyAddr());
+    __ubuf__ float* preTail = reinterpret_cast<__ubuf__ float*>(preReduceResultTail_.Get<float>().GetPhyAddr());
     __ubuf__ float* mu = reinterpret_cast<__ubuf__ float*>(ubMu_.Get<float>().GetPhyAddr());
-    __ubuf__ float* cachePtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
-    const uint16_t repA = static_cast<uint16_t>((laneA + kRepF32U - 1) / kRepF32U);
 
+    // reduction 基础范式：每个 chunk 先 copy+pre+pad 清零，主尾配对先 Merge，再 Reduce，再 DoCaching
     for (int64_t i = 0; i < bisectionPos; ++i) {
         const int64_t rOffMain = (rStart + i) * td_->rUbFactor;
         const int64_t rLenMain = min(td_->rUbFactor, td_->axisShape[td_->rSplitIdx] - rOffMain);
@@ -642,10 +640,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
             asc_vf_call<VF7SqFromXfImpl<D_T, false>>(preRes, mu, preRes, static_cast<uint16_t>(1),
                                                      static_cast<uint32_t>(laneA), static_cast<uint32_t>(rLenMain));
         }
-        const uint16_t cacheID = GetCacheID(i);
-        const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride);
-        ReduceIntoG(cacheBuf_.Get<float>()[levelOff], preReduceResult_, laneA);
-        if (i < bisectionTail) {
+
+        if (i < bisectionTail) { // Phase A 尾块配对
             const int64_t rOffT = (rStart + i + bisectionPos) * td_->rUbFactor;
             const int64_t rLenT = min(td_->rUbFactor, td_->axisShape[td_->rSplitIdx] - rOffT);
             const int64_t gmT = a0 * td_->rDim + rOffT;
@@ -658,20 +654,22 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
             DoCopyInParamG(rOffT, aLen, rLenT, biasGm_, ubPrePool_[2]);
             SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
             WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-            asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preRes, total, rep);
-            ClearPadG(preRes, rLenT);
-            ClearBurstPadG(preRes, rLenT); // VF3
+            asc_vf_call<VF1PreImpl<D_T>>(t1, t2, tb, preTail, total, rep); // x_f32 → preTail
+            ClearPadG(preTail, rLenT);
+            ClearBurstPadG(preTail, rLenT); // VF3
             if (isTailR_) {
-                asc_vf_call<VF7SqFromXfImpl<D_T, true>>(preRes, mu, preRes, static_cast<uint16_t>(laneA), rowF32,
+                asc_vf_call<VF7SqFromXfImpl<D_T, true>>(preTail, mu, preTail, static_cast<uint16_t>(laneA), rowF32,
                                                         static_cast<uint32_t>(rLenT));
             } else {
-                asc_vf_call<VF7SqFromXfImpl<D_T, false>>(preRes, mu, preRes, static_cast<uint16_t>(1),
+                asc_vf_call<VF7SqFromXfImpl<D_T, false>>(preTail, mu, preTail, static_cast<uint16_t>(1),
                                                          static_cast<uint32_t>(laneA), static_cast<uint32_t>(rLenT));
             }
-            __ubuf__ float* tailPtr = reinterpret_cast<__ubuf__ float*>(ubRstd_.Get<float>().GetPhyAddr());
-            ReduceIntoG(ubRstd_.Get<float>(), preReduceResult_, laneA);
-            asc_vf_call<AccumIntoImpl>(cachePtr + levelOff, tailPtr, static_cast<uint32_t>(laneA), repA);
+            asc_vf_call<MergeTmpBufVfImpl>(preRes, preTail, total, rep); // VF4：主尾先合并
         }
+
+        const uint16_t cacheID = GetCacheID(i);
+        const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride);
+        ReduceIntoG(cacheBuf_.Get<float>()[levelOff], preReduceResult_, laneA);
         DoCachingG(cacheID, laneA, levelStride);
         SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
