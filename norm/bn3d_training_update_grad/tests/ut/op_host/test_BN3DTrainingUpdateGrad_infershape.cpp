@@ -23,11 +23,11 @@
 using namespace std;
 using namespace ge;
 
-class Bn3dTrainingUpdateGradInfershapeTest : public testing::Test {
+class BN3DTrainingUpdateGradInfershapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "Bn3dTrainingUpdateGradInfershapeTest SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "BN3DTrainingUpdateGradInfershapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "Bn3dTrainingUpdateGradInfershapeTest TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "BN3DTrainingUpdateGradInfershapeTest TearDown" << std::endl; }
 };
 
 // ============================================================================
@@ -42,10 +42,10 @@ protected:
 // ----------------------------------------------------------------------------
 // 正例：batch_mean = [C]（1D 通道向量）→ 两输出均 = [C]
 // ----------------------------------------------------------------------------
-TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_1d)
+TEST_F(BN3DTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_1d)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("Bn3dTrainingUpdateGrad"), nullptr);
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bn3dTrainingUpdateGrad")->infer_shape;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BN3DTrainingUpdateGrad"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BN3DTrainingUpdateGrad")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     gert::StorageShape gradsShape = {{2, 64, 4, 8, 8}, {2, 64, 4, 8, 8}};
@@ -76,9 +76,9 @@ TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_1d)
 // ----------------------------------------------------------------------------
 // 正例：batch_mean = 广播秩 [1,C,1,1,1] → 两输出均逐维等于该 shape（透传，不 squeeze）
 // ----------------------------------------------------------------------------
-TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_broadcast_rank5)
+TEST_F(BN3DTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_broadcast_rank5)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bn3dTrainingUpdateGrad")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BN3DTrainingUpdateGrad")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     gert::StorageShape gradsShape = {{2, 32, 8, 8, 8}, {2, 32, 8, 8, 8}};
@@ -112,9 +112,9 @@ TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_broadcast
 // ----------------------------------------------------------------------------
 // 动态 shape：batch_mean 含 -1 → 两输出透传 -1（shape-follow 复制哨兵）
 // ----------------------------------------------------------------------------
-TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_dynamic)
+TEST_F(BN3DTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_dynamic)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bn3dTrainingUpdateGrad")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BN3DTrainingUpdateGrad")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     gert::StorageShape gradsShape = {{-1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1}};
@@ -145,9 +145,9 @@ TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_dynamic)
 // ----------------------------------------------------------------------------
 // 未知秩：batch_mean = [-2] → 两输出透传 UNKNOWN_RANK 哨兵
 // ----------------------------------------------------------------------------
-TEST_F(Bn3dTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_unknown_rank)
+TEST_F(BN3DTrainingUpdateGradInfershapeTest, outputs_follow_batch_mean_unknown_rank)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Bn3dTrainingUpdateGrad")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BN3DTrainingUpdateGrad")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     gert::StorageShape gradsShape = {{-2}, {-2}};

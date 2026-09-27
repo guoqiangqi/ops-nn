@@ -12,7 +12,7 @@
 // bn3d_training_update_grad_package/op_host/bn3d_training_update_grad_infershape.cpp
 // =============================================================================
 //
-// ROLE: Shape inference for the Bn3dTrainingUpdateGrad operator.
+// ROLE: Shape inference for the BN3DTrainingUpdateGrad operator.
 //   When the Graph Engine compiles a graph (static or dynamic shape), it calls
 //   this InferShape function to determine the output shapes from the inputs.
 //
@@ -27,8 +27,8 @@
 //   (-2) shapes because gert::Shape assignment copies those sentinels through.
 //
 // CONTENTS:
-//   - InferShapeBn3dTrainingUpdateGrad() — copies batch_mean shape to both outputs
-//   - IMPL_OP_INFERSHAPE(Bn3dTrainingUpdateGrad).InferShape(...) — registration
+//   - InferShapeBN3DTrainingUpdateGrad() — copies batch_mean shape to both outputs
+//   - IMPL_OP_INFERSHAPE(BN3DTrainingUpdateGrad).InferShape(...) — registration
 //
 // =============================================================================
 
@@ -46,7 +46,7 @@ constexpr size_t OUTPUT_DIFF_SCALE_INDEX = 0;
 constexpr size_t OUTPUT_DIFF_OFFSET_INDEX = 1;
 
 // ---------------------------------------------------------------------------
-// InferShapeBn3dTrainingUpdateGrad(context) — shape inference function
+// InferShapeBN3DTrainingUpdateGrad(context) — shape inference function
 //
 // Both outputs (diff_scale idx0, diff_offset idx1) take the shape of the
 // channel statistic batch_mean (input idx2). The reduced grads/x spatial dims
@@ -55,7 +55,7 @@ constexpr size_t OUTPUT_DIFF_OFFSET_INDEX = 1;
 // dims and the unknown-rank (-2) sentinel, so static / dynamic / unknown-rank
 // are all handled by the single assignment.
 // ---------------------------------------------------------------------------
-static ge::graphStatus InferShapeBn3dTrainingUpdateGrad(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeBN3DTrainingUpdateGrad(gert::InferShapeContext* context)
 {
     // Read the channel statistic (batch_mean) shape — the sole source of the
     // two output shapes.
@@ -74,9 +74,9 @@ static ge::graphStatus InferShapeBn3dTrainingUpdateGrad(gert::InferShapeContext*
     return ge::GRAPH_SUCCESS;
 }
 
-// IMPL_OP_INFERSHAPE(Bn3dTrainingUpdateGrad).InferShape(func):
-//   Registers InferShapeBn3dTrainingUpdateGrad as the shape inference function
-//   for the Bn3dTrainingUpdateGrad operator type.
-IMPL_OP_INFERSHAPE(Bn3dTrainingUpdateGrad).InferShape(InferShapeBn3dTrainingUpdateGrad);
+// IMPL_OP_INFERSHAPE(BN3DTrainingUpdateGrad).InferShape(func):
+//   Registers InferShapeBN3DTrainingUpdateGrad as the shape inference function
+//   for the BN3DTrainingUpdateGrad operator type.
+IMPL_OP_INFERSHAPE(BN3DTrainingUpdateGrad).InferShape(InferShapeBN3DTrainingUpdateGrad);
 
 } // namespace ops
