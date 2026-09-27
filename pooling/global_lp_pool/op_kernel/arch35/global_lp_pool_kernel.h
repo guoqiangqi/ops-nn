@@ -26,8 +26,8 @@ static constexpr AscendC::Reg::LnSpecificMode kLnFtzFalse = {AscendC::Reg::MaskM
                                                              AscendC::LnAlgo::PRECISION_1ULP_FTZ_FALSE};
 static constexpr AscendC::Reg::ExpSpecificMode kExpFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
                                                                AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
-static constexpr AscendC::Reg::SqrtSpecificMode kSqrtFtzFalse = {
-    AscendC::Reg::MaskMergeMode::ZEROING, false, AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+static constexpr AscendC::Reg::SqrtSpecificMode kSqrtFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                                 AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 // ─── FindNearestPower2 (using ScalarCountLeadingZero) ──────────────────────
 __aicore__ static inline uint64_t FindNearestPower2(uint64_t value)
