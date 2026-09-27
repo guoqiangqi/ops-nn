@@ -299,8 +299,14 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
 
 uint64_t MatMulV3TilingHelper::SelectSplitKBase(uint64_t mValue, uint64_t nValue, uint64_t kValue)
 {
-    // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
     static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    bool isSmallMNK = ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) * ops::CeilAlign(nValue, BASIC_BLOCK_SIZE_16) <=
+                          BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 &&
+                      kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0];
+    if (isSmallMNK) {
+        return splitKBaseList[1];
+    }
+    // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
     static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
     for (int i = 0; i < splitKBaseCount - 1; ++i) {
         uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
@@ -321,13 +327,15 @@ MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& comp
     return iter(compileInfo, args, runInfo, isSplitK);
 }
 
+// SK场景需要传入singleCoreK
 bool MatMulV3TilingHelper::IsSplitSingleCoreK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                              bool isTensorApi)
+                                              bool isTensorApi, uint64_t singleCoreK)
 {
     bool isNdFormat = (args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND);
     bool isFp32 = (args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT);
+    uint64_t realSingleCoreK = singleCoreK != 0 ? singleCoreK : args.kValue;
     if (isFp32 && !args.isHf32 && isNdFormat && isTensorApi &&
-        (args.kValue >= compileInfo.aicNum * BASIC_BLOCK_SIZE_16)) {
+        (realSingleCoreK >= compileInfo.aicNum * BASIC_BLOCK_SIZE_16)) {
         return true;
     } else {
         return false;
