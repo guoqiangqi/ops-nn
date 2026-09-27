@@ -14,12 +14,10 @@
 //
 // Host-side TilingFunc for BN3DTrainingUpdateGrad (arch35 / Ascend950).
 //
-//   Transcribed from design/HostTiling.md (§3 validation order + 四步合轴 + §4 UB
-//   double-split + §5 multicore + §6 group + §7 fill/SetTilingKey), design/
-//   TilingKey.md + design/BranchRoute.md (key set {0=base,1=group,2=empty};
-//   routing empty>group>base via ShouldUseGroup) and design/branches/
-//   DESIGN-BRANCH-{0,1,2}.md 「具体切分计算」. The tiling gtest UT
-//   (tests/tiling/test_tiling_gtest.cpp) is the pinned oracle.
+//   Tiling flow: validation order + 四步合轴 + UB double-split + multicore +
+//   group + fill/SetTilingKey. TilingKey set {0=base,1=group,2=empty};
+//   routing empty>group>base via ShouldUseGroup. The tiling gtest UT is the
+//   pinned oracle.
 //
 //   Platform facts (coreNum / ubSize) are read from context->GetPlatformInfo()
 //   via platform_ascendc::PlatformAscendC (the aclnn/OpTilingContextBuilder path
@@ -29,7 +27,7 @@
 //   axisNum<=MAX_PATTERN_RANK) — no std::vector — to keep the tiling deterministic
 //   and avoid perturbing the process allocator.
 //
-//   Validation order (design §3, any failure -> GRAPH_FAILED with an OP_LOGE
+//   Validation order (any failure -> GRAPH_FAILED with an OP_LOGE
 //   root-cause anchor visible on stdout via ASCEND_SLOG_PRINT_TO_STDOUT):
 //     dtype -> format -> rank/shape -> stats-channel -> empty short-circuit.
 // =============================================================================
@@ -47,12 +45,12 @@ namespace optiling {
 
 namespace {
 
-// ---- arithmetic helpers (design §1.6 口径) --------------------------------
+// ---- arithmetic helpers ---------------------------------------------------
 inline int64_t CeilDiv(int64_t a, int64_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
 inline int64_t CeilAlign(int64_t v, int64_t f) { return (f == 0) ? v : CeilDiv(v, f) * f; }
 inline int64_t FloorAlign(int64_t v, int64_t f) { return (f == 0) ? v : (v / f) * f; }
 
-// ---- platform / paradigm constants (design/HostTiling.md §4,§7) -----------
+// ---- platform / paradigm constants ----------------------------------------
 constexpr int64_t kBlockSize = 32;   // UB block bytes (Ascend950)
 constexpr int64_t kMaxDtypeSize = 4; // compute dtype 恒 fp32 → max(sizeof(D_T),4)=4
 constexpr int64_t kCacheLineSize = 512; // arch35 cache line bytes（Step1 联合爬坡上界；GAP：非 oracle 断言项）
@@ -65,7 +63,7 @@ const char* NodeName(gert::TilingContext* context)
     return (n == nullptr) ? "Bn3dTrainingUpdateGrad" : n;
 }
 
-// origin format → channel(A) axis 物理位置（design §3 LocateChannelAxis）
+// origin format → channel(A) axis 物理位置
 int LocateChannelAxis(int32_t fmt, int rank)
 {
     if (fmt == static_cast<int32_t>(ge::FORMAT_NCDHW) || fmt == static_cast<int32_t>(ge::FORMAT_NCHW)) {
@@ -110,7 +108,7 @@ bool ShapeEqual(const ShapeBuf& a, const ShapeBuf& b)
     return true;
 }
 
-// batch_mean/batch_variance 通道维 == C 且非通道维恒 1（design §3 CheckStatsChannelConsistency）
+// batch_mean/batch_variance 通道维 == C 且非通道维恒 1
 bool MatchesC(const ShapeBuf& ss, int64_t C)
 {
     int64_t nonOne = 0, nonOneVal = 1;
@@ -127,7 +125,7 @@ bool MatchesC(const ShapeBuf& ss, int64_t C)
 }
 
 // -------------------------------------------------------------------------
-// 四步合轴（design §3 / DESIGN-BRANCH-0 §2.1）→ axisNum/axisShape[4]/aTotal/isTailR。
+// 四步合轴 → axisNum/axisShape[4]/aTotal/isTailR。
 // 与 UT oracle OracleFuse 同算法（axisNum/axisShape/aTotal 为 pinned 断言项）。定长数组实现。
 // -------------------------------------------------------------------------
 struct FusedAxes {
@@ -232,7 +230,7 @@ FusedAxes FuseAxes(const ShapeBuf& g, int chAxis)
     return f;
 }
 
-// EMPTY_R tiling（DESIGN-BRANCH-2 §2；D_T=fp32）
+// EMPTY_R tiling（D_T=fp32）
 ge::graphStatus FillEmptyR(gert::TilingContext* context, int64_t C, int64_t coreNum, int64_t ubSize)
 {
     auto* e = context->GetTilingData<BN3DTrainingUpdateGradEmptyTilingData>();
@@ -264,7 +262,7 @@ ge::graphStatus FillEmptyR(gert::TilingContext* context, int64_t C, int64_t core
     e->postBufSize = postBufSize;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    context->SetTilingKey(2); // (isGroup=0, isEmptyTensor=1) → key 2 (TilingKey.md)
+    context->SetTilingKey(2); // (isGroup=0, isEmptyTensor=1) → key 2
     size_t* ws = context->GetWorkspaceSizes(1);
     if (ws != nullptr) {
         ws[0] = static_cast<size_t>(kSysWorkspace);
@@ -272,7 +270,7 @@ ge::graphStatus FillEmptyR(gert::TilingContext* context, int64_t C, int64_t core
     return ge::GRAPH_SUCCESS;
 }
 
-// EMPTY_A tiling（DESIGN-BRANCH-2 §2：零工作量，usedCoreNum=0，其余 0，SetBlockDim(1)）
+// EMPTY_A tiling（零工作量，usedCoreNum=0，其余 0，SetBlockDim(1)）
 ge::graphStatus FillEmptyA(gert::TilingContext* context)
 {
     auto* e = context->GetTilingData<BN3DTrainingUpdateGradEmptyTilingData>();
@@ -366,7 +364,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
         return ge::GRAPH_FAILED;
     }
 
-    // ===== (2) format 校验（design/HostTiling.md §3：读 origin format，白名单仅 NCDHW/NCHW/NHWC）=====
+    // ===== (2) format 校验（读 origin format，白名单仅 NCDHW/NCHW/NHWC）=====
     // ⛔ 用 GetOriginFormat()（不用 GetStorageFormat()）：OpDef 声明 grads/x storage=ND
     // 且 DynamicFormatFlag(false)，逻辑通道位仅由 origin format 反映（对齐 CANN 先例
     // bn_training_update_grad 读 ori_format）。ND/NDHWC/其它 → 通道轴不可判别，拒绝。
@@ -382,7 +380,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
     const int32_t fmt = ge::GetPrimaryFormat(static_cast<int32_t>(gradsT->GetOriginFormat()));
 
     // format 白名单：rank>=2 时 origin format 仅 NCDHW/NCHW/NHWC；ND/NDHWC/其它拒绝
-    // （design/HostTiling.md §3 + Validation C8 unsupported_format；rank<=1 单轴无歧义豁免）。
+    // （unsupported_format；rank<=1 单轴无歧义豁免）。
     if (rank >= 2 && fmt != static_cast<int32_t>(ge::FORMAT_NCDHW) && fmt != static_cast<int32_t>(ge::FORMAT_NCHW) &&
         fmt != static_cast<int32_t>(ge::FORMAT_NHWC)) {
         OP_LOGE(
@@ -391,16 +389,16 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
         return ge::GRAPH_FAILED;
     }
 
-    // ===== (2b) grads/x format 一致性（spec global_constraints「grads 与 x 同 dtype/shape/format」）=====
+    // ===== (2b) grads/x format 一致性（grads 与 x 同 dtype/shape/format）=====
     // grads 与 x 必须同 origin format；否则通道轴口径不一致，属非法输入（例：grads=NHWC 而 x=NCHW）。
-    // 仅 rank>=2 生效（与 format 白名单一致；design §3「rank≤1 单轴无歧义豁免」）。
+    // 仅 rank>=2 生效（与 format 白名单一致；rank≤1 单轴无歧义豁免）。
     const int32_t xFmt = ge::GetPrimaryFormat(static_cast<int32_t>(xT->GetOriginFormat()));
     if (rank >= 2 && fmt != xFmt) {
         OP_LOGE(node, "unsupported format: grads and x must share the same format");
         return ge::GRAPH_FAILED;
     }
 
-    // ===== (2c) format/rank 一致性（spec format_variants: NCHW/NHWC→rank4, NCDHW→rank5）=====
+    // ===== (2c) format/rank 一致性（NCHW/NHWC→rank4, NCDHW→rank5）=====
     // 具名空间 format 其秩由 format 唯一确定，秩不符即拒绝（NCHW/NHWC 必 rank4、NCDHW 必 rank5）。
     // 叠加上面白名单，grads rank 被强制收敛到 {4,5}：rank2/3/6/7/8 无法命中任一具名 format
     // （rank!=4 的 NCHW/NHWC 与 rank!=5 的 NCDHW 均在此拒绝，log 含 "format"）。
@@ -471,7 +469,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
         }
     }
 
-    // ===== (7) UB 切分（design §4 / DESIGN-BRANCH-0 §2.2）=====
+    // ===== (7) UB 切分 =====
     const int64_t dtypeSize = (gDtype == ge::DT_FLOAT) ? 4 : 2;
     const int64_t bsElem = kBlockSize / dtypeSize; // fp32=8, fp16/bf16=16
     const int64_t cachelineTmp = FloorAlign(kCacheLineSize / dtypeSize, bsElem);
@@ -557,7 +555,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
             rSplitIdx = idx;
             break;
         }
-        // innerRProdAlign is PADDED (design §2.2: innermost burst-tail R CeilAligned to block);
+        // innerRProdAlign is PADDED (innermost burst-tail R CeilAligned to block);
         // use eff (== CeilAlign at t==0, actual otherwise) so it matches the kernel's physical
         // UB row stride (BuildUBAxes pads the burst-tail R to block).
         if (t + 1 < rN) {
@@ -602,7 +600,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
     const int64_t preBufSize = CeilAlign(aUnit * rUbFactorAlign * innerRProdAlign * kMaxDtypeSize, kBlockSize);
     const int64_t postBufSize = CeilAlign(aUnit * kMaxDtypeSize, kBlockSize);
 
-    // ===== (8) 多核切分（base 口径；design §5 / DESIGN-BRANCH-0 §2.3）=====
+    // ===== (8) 多核切分（base 口径）=====
     int64_t outerAProd = 1;
     for (int i = 0; i < aSplitIdx; i += 2) {
         outerAProd *= axisShape[i];
@@ -625,7 +623,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
     const int64_t aOuter = aLoopCntTotal;
     const int64_t rOuter = rLoopCntTotal;
 
-    // ===== (9) 路由：ShouldUseGroup (design §6) → group；否则 base 兜底 =====
+    // ===== (9) 路由：ShouldUseGroup → group；否则 base 兜底 =====
     bool useGroup = false;
     int64_t numBlocks = 0;
     int64_t rGroupCnt = 0;
@@ -642,7 +640,7 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
         }
     }
 
-    // ===== (10) 填 TilingData + SetBlockDim + SetTilingKey（design §7）=====
+    // ===== (10) 填 TilingData + SetBlockDim + SetTilingKey =====
     auto* td = context->GetTilingData<BN3DTrainingUpdateGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
@@ -673,8 +671,8 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
     td->rGroupCnt = useGroup ? rGroupCnt : 0;
     td->aTotal = aTotal;
 
-    // attr epsilon 透传（design/Kernel.md §9.6.1；HostTiling.md §值依赖：GetFloat(0)，
-    // nullptr→默认 0.0001）。kernel 用其算 rstd=1/sqrt(var+epsilon)，逐用例生效。
+    // attr epsilon 透传（GetFloat(0)，nullptr→默认 0.0001）。
+    // kernel 用其算 rstd=1/sqrt(var+epsilon)，逐用例生效。
     float epsilon = 0.0001f;
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
@@ -686,11 +684,11 @@ static ge::graphStatus TilingFuncBn3dTrainingUpdateGrad(gert::TilingContext* con
     td->epsilon = epsilon;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    context->SetTilingKey(useGroup ? 1 : 0); // group=(1,0)=1 / base=(0,0)=0 (TilingKey.md)
+    context->SetTilingKey(useGroup ? 1 : 0); // group=(1,0)=1 / base=(0,0)=0
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     if (useGroup) {
-        context->SetScheduleMode(1); // SyncAll 要求（design §6）
+        context->SetScheduleMode(1); // SyncAll 要求
     }
     if (currentWorkspace != nullptr) {
         currentWorkspace[0] = useGroup ? static_cast<size_t>(rGroupCnt * aTotal * static_cast<int64_t>(sizeof(float)) +
