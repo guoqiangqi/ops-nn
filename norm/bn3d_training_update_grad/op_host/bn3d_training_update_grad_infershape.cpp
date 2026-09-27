@@ -16,7 +16,6 @@
 //   When the Graph Engine compiles a graph (static or dynamic shape), it calls
 //   this InferShape function to determine the output shapes from the inputs.
 //
-//   Semantics authority: design/InferShapeDtype.md.
 //   BN3D training-backward parameter-gradient reduction keeps the Channel axis
 //   and reduces Batch + all spatial dims (N,D,H,W). Both outputs are therefore
 //   per-channel vectors whose shape follows the channel statistic batch_mean,
@@ -41,7 +40,7 @@ using namespace ge;
 
 namespace ops {
 
-// Input / output index constants (design/InferShapeDtype.md, aligned with 4D reference).
+// Input / output index constants.
 constexpr size_t INPUT_BATCH_MEAN_INDEX = 2;
 constexpr size_t OUTPUT_DIFF_SCALE_INDEX = 0;
 constexpr size_t OUTPUT_DIFF_OFFSET_INDEX = 1;

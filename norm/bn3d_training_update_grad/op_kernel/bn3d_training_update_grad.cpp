@@ -13,9 +13,8 @@
 // =============================================================================
 //
 // Ascend C kernel entry for BN3DTrainingUpdateGrad (arch35 / Ascend950).
-// Transcribed from design/Kernel.md §1 「Kernel 入口」.
 //
-//   Key 传递: TilingKey.md ASCENDC_TPL_ARGS_DECL(isGroup, isEmptyTensor)
+//   Key 传递: ASCENDC_TPL_ARGS_DECL(isGroup, isEmptyTensor)
 //             -> template <bool isGroup, bool isEmptyTensor>
 //   2 份 TilingData（base/group 共用 BN3DTrainingUpdateGradTilingData；empty 独立
 //     BN3DTrainingUpdateGradEmptyTilingData）=> REGISTER_NONE_TILING
