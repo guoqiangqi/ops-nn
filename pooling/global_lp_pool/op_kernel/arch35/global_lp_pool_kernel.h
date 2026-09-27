@@ -310,17 +310,26 @@ private:
     {
         __VEC_SCOPE__
         {
+            // FTZ_FALSE 档：默认 INTRINSIC 档会把次正规输入/输出冲刷成 0，
+            // 使 |x|^p 在 |x| 接近 0 或结果落次正规区时整段失真（与 CPU/ONNX 参考不一致）。
+            static constexpr AscendC::Reg::LnSpecificMode kLnFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                         AscendC::LnAlgo::PRECISION_1ULP_FTZ_FALSE};
+            static constexpr AscendC::Reg::ExpSpecificMode kExpFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                           AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
             Reg::RegTensor<float> vx;
+            Reg::RegTensor<float> vp;
             Reg::MaskReg mask;
             uint32_t remain = pwrRemaining;
             for (uint16_t i = 0; i < pwrLoopNum; i++) {
                 mask = Reg::UpdateMask<float>(remain);
                 Reg::LoadAlign<float>(vx, pwrAddr + static_cast<int32_t>(i) * VF_VL_F32);
                 Reg::Abs(vx, vx, mask);
-                Reg::Ln(vx, vx, mask);
+                Reg::Ln<float, &kLnFtzFalse>(vx, vx, mask);
                 Reg::Muls(vx, vx, static_cast<float>(pVal), mask);
-                Reg::Exp(vx, vx, mask);
-                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vx, mask);
+                // Exp 必须非原地（dst != src）：FTZ_FALSE 档内部先 vexp(dst,src) 再按 src 重算
+                // 次正规 lane，原地调用会读到已被冲刷的 src，得 exp(0)^2 = 1.0。
+                Reg::Exp<float, &kExpFtzFalse>(vp, vx, mask);
+                Reg::StoreAlign<float>(pwrAddr + static_cast<int32_t>(i) * VF_VL_F32, vp, mask);
             }
         }
     }
@@ -411,6 +420,9 @@ private:
         } else if (invPVal == 0.5f) {
             __VEC_SCOPE__
             {
+                // FTZ_FALSE 档：Σx² 落次正规区时默认 vsqrt 会冲刷成 0（正确结果 |x| 是正规数）。
+                static constexpr AscendC::Reg::SqrtSpecificMode kSqrtFtzFalse = {
+                    AscendC::Reg::MaskMergeMode::ZEROING, false, AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
                 AscendC::Reg::RegTensor<float> f32Reg;
                 AscendC::Reg::MaskReg mask;
                 uint32_t remaining = laneN;
@@ -418,26 +430,33 @@ private:
                     int32_t off = static_cast<int32_t>(i) * VF_VL_F32;
                     mask = AscendC::Reg::UpdateMask<float>(remaining);
                     AscendC::Reg::LoadAlign(f32Reg, rootPtr + off);
-                    AscendC::Reg::Sqrt(f32Reg, f32Reg, mask);
+                    AscendC::Reg::Sqrt<float, &kSqrtFtzFalse>(f32Reg, f32Reg, mask);
                     PostCastAndStoreVf<D_T, kNeedCast>(f32Reg, mask, outPtr, off);
                 }
             }
         } else {
             __VEC_SCOPE__
             {
+                // FTZ_FALSE 档：Σ 落次正规区时默认 Ln 会冲刷成 ln(0)=-inf，
+                // 且 1/p 后的 exp 结果落次正规区时默认 Exp 也会冲刷成 0。
+                static constexpr AscendC::Reg::LnSpecificMode kLnFtzFalse = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                                             AscendC::LnAlgo::PRECISION_1ULP_FTZ_FALSE};
+                static constexpr AscendC::Reg::ExpSpecificMode kExpFtzFalse = {
+                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
                 AscendC::Reg::RegTensor<float> f32Reg;
+                AscendC::Reg::RegTensor<float> f32Exp;
                 AscendC::Reg::MaskReg mask;
                 uint32_t remaining = laneN;
                 for (uint16_t i = 0; i < repeatTime; ++i) {
                     int32_t off = static_cast<int32_t>(i) * VF_VL_F32;
                     mask = AscendC::Reg::UpdateMask<float>(remaining);
                     AscendC::Reg::LoadAlign(f32Reg, rootPtr + off);
-                    // (Σ)^(1/p) = exp(ln(Σ)/p)，同为 Reg:: 寄存器级链，精度档为默认。
-                    // 同一风险点：Σ 若被上游刷成 0，Ln(0) = -inf 会污染整个元素。
-                    AscendC::Reg::Ln(f32Reg, f32Reg, mask);
+                    // (Σ)^(1/p) = exp(ln(Σ)/p)，同为 Reg:: 寄存器级链。
+                    AscendC::Reg::Ln<float, &kLnFtzFalse>(f32Reg, f32Reg, mask);
                     AscendC::Reg::Muls(f32Reg, f32Reg, static_cast<float>(invPVal), mask);
-                    AscendC::Reg::Exp(f32Reg, f32Reg, mask);
-                    PostCastAndStoreVf<D_T, kNeedCast>(f32Reg, mask, outPtr, off);
+                    // 同 Pre：FTZ_FALSE 档 Exp 必须非原地（dst != src）。
+                    AscendC::Reg::Exp<float, &kExpFtzFalse>(f32Exp, f32Reg, mask);
+                    PostCastAndStoreVf<D_T, kNeedCast>(f32Exp, mask, outPtr, off);
                 }
             }
         }
