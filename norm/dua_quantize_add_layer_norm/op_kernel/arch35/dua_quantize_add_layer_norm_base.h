@@ -367,20 +367,23 @@ __simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* cacheBuf, uint32_t laneN
     }
 }
 
-// 尾块累加（Phase A）：cacheBuf[levelOff] += 尾块 reduce 结果（VF4 Merge 语义，reduce 后累加变体）
-__simd_vf__ inline void AccumIntoImpl(__ubuf__ float* dst, const __ubuf__ float* src, uint32_t laneN, uint16_t rep)
+// VF4 MergeTmpBufVfImpl（Phase A 主尾合并）：main += tail（padded 全区逐元素）。
+// reduction 基础范式：每个 R chunk 先各自 CopyIn+Pre+pad 清零（写 preRes_/preTail_），
+// 主尾配对在 Reduce 之前合并，取代「两次 reduce 后再累加」的偏离范式写法。
+__simd_vf__ inline void MergeTmpBufVfImpl(__ubuf__ float* mainBuf, const __ubuf__ float* tailBuf, uint32_t total,
+                                          uint16_t rep)
 {
-    __ubuf__ float* srcRd = const_cast<__ubuf__ float*>(src);
-    AscendC::Reg::RegTensor<float> aReg, bReg;
+    __ubuf__ float* tailRd = const_cast<__ubuf__ float*>(tailBuf);
+    AscendC::Reg::RegTensor<float> vMain, vTail;
     AscendC::Reg::MaskReg mask;
-    uint32_t remaining = laneN;
+    uint32_t remaining = total;
     for (uint16_t i = 0; i < rep; ++i) {
         int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
-        AscendC::Reg::LoadAlign(aReg, dst + off);
-        AscendC::Reg::LoadAlign(bReg, srcRd + off);
-        AscendC::Reg::Add(aReg, aReg, bReg, mask);
-        AscendC::Reg::StoreAlign(dst + off, aReg, mask);
+        AscendC::Reg::LoadAlign(vMain, mainBuf + off);
+        AscendC::Reg::LoadAlign(vTail, tailRd + off);
+        AscendC::Reg::Add(vMain, vMain, vTail, mask);
+        AscendC::Reg::StoreAlign(mainBuf + off, vMain, mask);
     }
 }
 
@@ -500,7 +503,12 @@ private:
     __aicore__ inline void DoCachingVf(uint16_t cacheID);
     __aicore__ inline void ClearChunkExtensionVf(__ubuf__ float* base, int64_t rLen);
     __aicore__ inline void ClearInnerBurstTailPadVf(__ubuf__ float* base, int64_t rLen);
-    __aicore__ inline void ProcessOneRChunk(int64_t rOff, int64_t aLen, int64_t rLen, bool pass2);
+    // 范式（同 lp_norm_reduce）：ProcessOneRChunk 只做 CopyIn+PreElewise+pad 清零（写 dst）；
+    // 调用循环内按 MergeTmpBufVf → ReduceChunk → DoCachingVf 三步走，本函数内不做 reduce。
+    __aicore__ inline void ProcessOneRChunk(int64_t rOff, int64_t aLen, int64_t rLen, bool pass2,
+                                            TBuf<TPosition::VECCALC>& dst);
+    __aicore__ inline void MergeTmpBufVf();               // Phase A：preRes_ += preTail_
+    __aicore__ inline void ReduceChunk(uint16_t cacheID); // ReduceSum → cacheBuf_[cacheID×levelStride]
     __aicore__ inline void TreeEpilogueMu();
     __aicore__ inline void TreeEpilogueRstd();
     __aicore__ inline void PostChunk(int64_t a0, int64_t aLen, int64_t rOff, int64_t rLen);
@@ -701,29 +709,38 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
         const int64_t a0 = aIdx + aSplitChunkIdx * td_->aUbFactor; // 本 tile 起始行
         const int64_t aLen = min(td_->aUbFactor, td_->aDim - a0);  // B2：aLoop 尾块
         curA0_ = a0;                                               // 供 pass1/pass2 chunk 处理定位 GM 行
-        // pass1（sum 遍）：x_f32 树归约 → mu
+        // pass1（sum 遍）：每个 chunk 先 copy+pre+pad 清零，主尾配对先 Merge，
+        // 再 ReduceSum 写 cache 槽，最后 DoCaching 吸收低层（reduction 基础范式）
         for (int64_t rIdx = 0; rIdx < bisectionPos_; ++rIdx) {
-            ProcessOneRChunk(rIdx * td_->rUbFactor, aLen, min(td_->rUbFactor, td_->rDim - rIdx * td_->rUbFactor),
-                             /*pass2=*/false);
+            const int64_t rOffMain = rIdx * td_->rUbFactor;
+            const int64_t rLenMain = min(td_->rUbFactor, td_->rDim - rOffMain);
+            ProcessOneRChunk(rOffMain, aLen, rLenMain, /*pass2=*/false, preRes_);
             if (rIdx < bisectionTail_) { // B8 Phase A：配对二分尾块
-                ProcessOneRChunk((rIdx + bisectionPos_) * td_->rUbFactor, aLen,
-                                 min(td_->rUbFactor, td_->rDim - (rIdx + bisectionPos_) * td_->rUbFactor),
-                                 /*pass2=*/false);
+                const int64_t rOffTail = (rIdx + bisectionPos_) * td_->rUbFactor;
+                const int64_t rLenTail = min(td_->rUbFactor, td_->rDim - rOffTail);
+                ProcessOneRChunk(rOffTail, aLen, rLenTail, /*pass2=*/false, preTail_);
+                MergeTmpBufVf(); // VF4：preRes_ += preTail_
             }
-            DoCachingVf(GetCacheID(rIdx));
+            const uint16_t cacheID = GetCacheID(rIdx);
+            ReduceChunk(cacheID);
+            DoCachingVf(cacheID);
         }
         TreeEpilogueMu(); // VF6：mu = 树根×invRTotal → ub_mu
 
-        // pass2（sumsq 遍，cacheBuf 串行复用）
+        // pass2（sumsq 遍，cacheBuf 串行复用）：同 pass1 范式
         for (int64_t rIdx = 0; rIdx < bisectionPos_; ++rIdx) {
-            ProcessOneRChunk(rIdx * td_->rUbFactor, aLen, min(td_->rUbFactor, td_->rDim - rIdx * td_->rUbFactor),
-                             /*pass2=*/true);
+            const int64_t rOffMain = rIdx * td_->rUbFactor;
+            const int64_t rLenMain = min(td_->rUbFactor, td_->rDim - rOffMain);
+            ProcessOneRChunk(rOffMain, aLen, rLenMain, /*pass2=*/true, preRes_);
             if (rIdx < bisectionTail_) {
-                ProcessOneRChunk((rIdx + bisectionPos_) * td_->rUbFactor, aLen,
-                                 min(td_->rUbFactor, td_->rDim - (rIdx + bisectionPos_) * td_->rUbFactor),
-                                 /*pass2=*/true);
+                const int64_t rOffTail = (rIdx + bisectionPos_) * td_->rUbFactor;
+                const int64_t rLenTail = min(td_->rUbFactor, td_->rDim - rOffTail);
+                ProcessOneRChunk(rOffTail, aLen, rLenTail, /*pass2=*/true, preTail_);
+                MergeTmpBufVf(); // VF4：preRes_ += preTail_
             }
-            DoCachingVf(GetCacheID(rIdx));
+            const uint16_t cacheID = GetCacheID(rIdx);
+            ReduceChunk(cacheID);
+            DoCachingVf(cacheID);
         }
         TreeEpilogueRstd(); // VF8：var→ve→rstd → ub_rstd
 
@@ -738,16 +755,12 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
 
 // 段函数体实现
 
+// ProcessOneRChunk（reduction 基础范式）：只做 CopyIn + PreElewise（VF1/VF7）+ pad 清零，
+// 结果写 dst（preRes_ 或 preTail_）；reduce 由调用循环在 Merge 之后统一做。
 template <typename D_T, bool IS_MUL_MODE>
-__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ProcessOneRChunk(int64_t rOff, int64_t aLen,
-                                                                                             int64_t rLen, bool pass2)
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ProcessOneRChunk(
+    int64_t rOff, int64_t aLen, int64_t rLen, bool pass2, TBuf<TPosition::VECCALC>& dst)
 {
-    // 本 chunk 归属：main（globalRIdx<bisectionPos，覆盖写 cache 槽）/ tail（Phase A，累加进配对槽）
-    const int64_t globalRIdx = rOff / td_->rUbFactor;
-    const bool isTail = (globalRIdx >= bisectionPos_);
-    const int64_t pairIdx = isTail ? (globalRIdx - bisectionPos_) : globalRIdx;
-    const uint16_t cacheID = GetCacheID(pairIdx);
-
     const int64_t inGmOff = InGmOffMain(curA0_, 0, rOff);
 
     // CopyIn x1/x2/bias → prePool（晚用前置：VF1 融合要求三输入同时就位）
@@ -760,7 +773,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
     __ubuf__ D_T* t1 = reinterpret_cast<__ubuf__ D_T*>(prePool_[0].Get<D_T>().GetPhyAddr());
     __ubuf__ D_T* t2 = reinterpret_cast<__ubuf__ D_T*>(prePool_[1].Get<D_T>().GetPhyAddr());
     __ubuf__ D_T* tb = reinterpret_cast<__ubuf__ D_T*>(prePool_[2].Get<D_T>().GetPhyAddr());
-    __ubuf__ float* preRes = reinterpret_cast<__ubuf__ float*>(preRes_.Get<float>().GetPhyAddr());
+    __ubuf__ float* preRes = reinterpret_cast<__ubuf__ float*>(dst.Get<float>().GetPhyAddr());
 
     const uint32_t total = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
                                                  td_->innerRProdAlign);
@@ -791,40 +804,43 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
         ClearInnerBurstTailPadVf(preRes, rLen);
     }
 
-    // ReduceSum 高阶（AR/RA）：src=preRes_，sharedTmp=preTail_，dst=cache 槽 或 tail scratch(rstdBuf_)
-    const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride_);
-    if (!isTail) {
-        if (isTailR_) {
-            uint32_t srcShape[2] = {laneA, rowF32};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
-                cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape,
-                /*srcInnerPad=*/true);
-        } else {
-            uint32_t srcShape[2] = {rowF32, laneA};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
-                cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape,
-                /*srcInnerPad=*/true);
-        }
-    } else {
-        if (isTailR_) {
-            uint32_t srcShape[2] = {laneA, rowF32};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
-                rstdBuf_.Get<float>(), preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
-        } else {
-            uint32_t srcShape[2] = {rowF32, laneA};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
-                rstdBuf_.Get<float>(), preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape, /*srcInnerPad=*/true);
-        }
-        // 尾块累加进配对 cache 槽（Phase A：cacheBuf[cacheID] += tail reduce）
-        __ubuf__ float* cachePtr = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr());
-        __ubuf__ float* tailPtr = reinterpret_cast<__ubuf__ float*>(rstdBuf_.Get<float>().GetPhyAddr());
-        const uint16_t repA = static_cast<uint16_t>((laneA + kRepF32U - 1) / kRepF32U);
-        asc_vf_call<AccumIntoImpl>(cachePtr + levelOff, tailPtr, laneA, repA);
-    }
-
-    // prePool 释放：本轮 VF 已消费完，发屏障供下轮 CopyIn 覆写（自足屏障，保守正确）
+    // prePool 释放：本 chunk 的 VF 已消费完，发屏障供下一次 CopyIn 覆写（自足屏障，保守正确）
     SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
     WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+}
+
+// MergeTmpBufVf（Phase A 主尾合并）：preRes_ += preTail_（padded 全区）
+template <typename D_T, bool IS_MUL_MODE>
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::MergeTmpBufVf()
+{
+    const uint32_t total = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign * td_->rUbFactorAlign *
+                                                 td_->innerRProdAlign);
+    const uint16_t rep = static_cast<uint16_t>((total + kRepF32U - 1) / kRepF32U);
+    __ubuf__ float* mainBuf = reinterpret_cast<__ubuf__ float*>(preRes_.Get<float>().GetPhyAddr());
+    __ubuf__ float* tailBuf = reinterpret_cast<__ubuf__ float*>(preTail_.Get<float>().GetPhyAddr());
+    asc_vf_call<MergeTmpBufVfImpl>(mainBuf, tailBuf, total, rep);
+}
+
+// ReduceChunk：ReduceSum 高阶（AR/RA）→ cacheBuf_[cacheID×levelStride]，
+// src=preRes_（主尾已合并），sharedTmp=preTail_（Merge 已消费完，复用不增加 UB 开销）。
+// srcShape 按 padded 行宽传（rUbFactorAlign×innerRProdAlign）；pad 区已由 VF2/VF3 清零。
+template <typename D_T, bool IS_MUL_MODE>
+__aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ReduceChunk(uint16_t cacheID)
+{
+    const uint32_t laneA = static_cast<uint32_t>(td_->aUbFactor * td_->innerAProdAlign);
+    const uint32_t rowF32 = static_cast<uint32_t>(td_->rUbFactorAlign * td_->innerRProdAlign);
+    const int32_t levelOff = static_cast<int32_t>(cacheID) * static_cast<int32_t>(levelStride_);
+    if (isTailR_) {
+        uint32_t srcShape[2] = {laneA, rowF32};
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
+            cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape,
+            /*srcInnerPad=*/true);
+    } else {
+        uint32_t srcShape[2] = {rowF32, laneA};
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
+            cacheBuf_.Get<float>()[levelOff], preRes_.Get<float>(), preTail_.Get<uint8_t>(), srcShape,
+            /*srcInnerPad=*/true);
+    }
 }
 
 // ExtensionPad 清零（partial chunk）：tail-R 逐 A entry 清尾 / tail-A 线性清尾
@@ -832,7 +848,8 @@ template <typename D_T, bool IS_MUL_MODE>
 __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::ClearChunkExtensionVf(__ubuf__ float* base,
                                                                                                   int64_t rLen)
 {
-    // 门控按区间判空：pad 区为 [rLen, rUbFactorAlign)。rUbFactorAlign 被抬到 ≥32 后，
+    // 门控按区间判空：pad 区为 [rLen, rUbFactorAlign)。整轴装入且轴上界非 block 对齐时
+    // rUbFactorAlign = CeilAlign(rUbFactor, bsElem) > rUbFactor，此时
     // rLen == rUbFactor < rUbFactorAlign 同样是非空 pad 区，而 ReduceSum 会整行 rUbFactorAlign
     // 个元素求和，漏清即污染 mu/rstd。
     // 本函数与 ClearInnerBurstTailPadVf（清 [rLen, CeilAlign(rLen, bsInput))）成对，
