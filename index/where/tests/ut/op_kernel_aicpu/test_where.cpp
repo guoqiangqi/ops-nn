@@ -301,3 +301,15 @@ TEST_F(TEST_WHERE_UT, Unsupport_DataType)
     CREATE_NODEDEF(shape9, data_types, datas);
     RUN_KERNEL(node_def, HOST, KERNEL_STATUS_INNER_ERROR);
 }
+TEST_F(TEST_WHERE_UT, EmptyWithUnknownOutputShape)
+{
+    vector<DataType> data_types = {DT_INT32, DT_INT64};
+    vector<vector<int64_t>> shapes = {{0, 2}, {-1, 2}};
+    int64_t output[8] = {0};
+    vector<void*> datas = {nullptr, (void*)output};
+    CREATE_NODEDEF(shapes, data_types, datas);
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+
+    auto actual_shape = ctx.Output(0)->GetTensorShape()->GetDimSizes();
+    EXPECT_EQ(actual_shape, (vector<int64_t>{0, 2}));
+}

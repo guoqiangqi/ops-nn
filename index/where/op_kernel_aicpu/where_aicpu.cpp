@@ -137,6 +137,13 @@ uint32_t WhereCpuKernel::Compute(CpuKernelContext& ctx)
     auto dims = ctx.Input(0)->GetTensorShape()->GetDimSizes();
     for (uint32_t i = 0; i < dims.size(); i++) {
         if (dims[i] == 0) {
+            Tensor* output = ctx.Output(0);
+            std::shared_ptr<TensorShape> output_shape = output->GetTensorShape();
+            output_shape->SetDimSizes({0, static_cast<int64_t>(dims.size())});
+            if (!output->SetTensorShape(output_shape.get())) {
+                KERNEL_LOG_ERROR("Set output shape [0] [%zu] failed", dims.size());
+                return KERNEL_STATUS_INNER_ERROR;
+            }
             return KERNEL_STATUS_OK;
         }
     }
