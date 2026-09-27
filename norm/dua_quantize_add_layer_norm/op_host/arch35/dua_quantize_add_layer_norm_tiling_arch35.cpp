@@ -445,13 +445,11 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
         rUb = pp.rDim;
     }
     v.rUbFactor = rUb;
-    // burst 尾轴为 R（AR，axisNum 偶）且整轴装入时，
-    // rUbFactorAlign = CeilAlign(rUbFactor, bsElem)（padded 列数），
-    // （padded 列数），因为 UB 行 stride 必须是 block 对齐的。valid≠padded 时两者的分离正是
-    // 因为 UB 行 stride 必须是 block 对齐的。valid ≠ padded 时两者的分离即为此用途。
-    // 该缺陷的实际后果：非对齐 b16 行（如 W=65 fp16）`rowBytes=rUbFactorAlign*2=130B` 小于
-    // 例：W=65 fp16 时 rowBytes=rUbFactorAlign×2=130B < copyBytes=CeilAlign(130,32)=160B
-    // 只在 aUbFactor>1（多行）时暴露——这解释了「aUbFactor=1 通过、>1 崩溃」。
+    // burst 尾轴为 R（AR，axisNum 偶）时，valid 行宽与 padded 行宽（UB 行 stride）必须分离：
+    //   · 切多 chunk：rUbFactor 先 FloorAlign 到 bsElem（UB 行 stride 为 block 对齐的硬约束），
+    //     此时 rUbFactorAlign = rUbFactor；
+    //   · 整轴装入：rUbFactorAlign = CeilAlign(rUbFactor, bsElem)，valid ≠ padded，
+    //     pad 区 [rLen, rUbFactorAlign) 由 kernel 侧 VF2/VF3 清零（归约按 padded 行宽进行）。
     const bool isBurstTailR = (pp.axisNum % 2 == 0) && (v.rSplitIdx == pp.axisNum - 1);
     if (isBurstTailR) {
         if (v.rUbFactor < pp.axisShape[v.rSplitIdx]) { // 切多 chunk：尾轴方向 FloorAlign
@@ -474,22 +472,11 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
         v.rUbFactorAlign = v.rUbFactor; // 非 burst 尾轴（tail-A）不需对齐
     }
 
-    // 高阶 ReduceSum<float, AR> 在 dimR < vlSize/2 (=32) 时改走 GroupReduce 分支
-    // （CANN：reduce_common_ar_reuse_align_less_than_vl_3510_impl.h:178-188），该分支 dst 契约
-    // 为「一次融合 blockNumInVl=8 个 A 行、写 8 个值」，而本 kernel 的 mu/rstd 消费者
-    // （VF6/VF7/VF10）一律按「每行一标量」读 → dimR<32 时 mu/rstd 从第 1 行起全错
-    // （且以 aUbFactor 为周期出现"段首行恰好正确"，laneA==1 时侥幸全对）。
-    // 仅对 burst 尾轴（tail-R，AR 形态）施加：tail-A（RA 形态）的 dimR 语义不同，另行处理。
-    // 32 是 bsElem（16 / 8）的整数倍，抬高后不破坏 burst 对齐。
-    if (isBurstTailR) {
-        const int64_t kRedMinDimR = plat.vectorSize / static_cast<int64_t>(sizeof(float)) / 2;
-        if (v.rUbFactorAlign < kRedMinDimR) {
-            v.rUbFactorAlign = kRedMinDimR;
-        }
-        if (v.rUbFactorAlign * v.innerRProdAlign > rAlignMax) { // 抬高后必须重校预算
-            return ge::GRAPH_FAILED;
-        }
-    }
+    // 注：此处曾把 rUbFactorAlign 抬到 vlSize/2 (=32)，以规避「dimR<32 时 ReduceSum 走
+    // GroupReduce、dst 契约与 mu/rstd 消费者不符」的假设（review 意见 8）。经核实：
+    // 高阶 ReduceSum<float, AR> 严格按 srcShape 归约，dst 为每行一值的 dense 布局，
+    // dimR<32 同样成立；且 src 已按 padded 行宽传入、pad 区已清零。
+    // 故该抬高无依据，直接删除（原抬高在超预算时还会把正常 case 判 GRAPH_FAILED）。
     // 输出槽 32B 行距（UB 行 stride 的字节数须为 32 的整数倍）
     // 同一条 UB 槽位行宽 = rUbFactorAlign（元素），但各槽换成字节行距后不同：
     //   主/参数槽 = UF×sizeof(D_T)（bsElem 推导已保证 32 倍数）；归约/中间槽 = UF×4（同理）；
@@ -500,8 +487,11 @@ static ge::graphStatus ComputeRUbFactor(const DuaQuantizeAddLayerNormCompileInfo
     // 被 C++ 整数除法向零截断成 0 → 行 k 从 UB 偏移 CeilAlign(rLen,32)×k 读、真实位置 UF×k
     // → 每行偏移 (CeilAlign(rLen,32) − UF)×k 字节。仅 aUbFactor ≥ 2 时显现（blockCount>1）。
     // 实测反例：W=33/fp16 ⇒ UF=48、CeilAlign(33,32)=64 ⇒ 偏移 16 元素/行，Δmax 打满 int8 量程。
-    // 32 是 bsElem（16 / 8）的整数倍，抬高后不破坏既有 burst 对齐（同上述 dimR 下界抬高的理由）。
-    // 施加条件与上述 dimR 下界抬高一致（仅 burst 尾轴），且只在必要条件下施加：
+    // 32 是 bsElem（16 / 8）的整数倍，抬高后不破坏既有 burst 对齐。
+    // 注（review 意见 8）：该抬高是当前 kernel 实现（y1/y2 输出槽仍按 UF 元素行距裸写 int8）的
+    // 必要约束，予以保留并单独论证；若后续 kernel 侧给 y1/y2 单独开 32B 对齐的行距
+    // （一行数据 + yRowStride 写回），则本抬高可一并删除。
+    // 施加条件仅在必要时（仅 burst 尾轴）：
     //   · tail-A（ARA/W==1 退化，isBurstTailR=false）走 1D 连续搬运，不经 2D 行距，且该路
     //     布局契约要求 `rUbFactorAlign ≡ 1`（design kernel_code.md §7「tail-A 用 1」），
     //     抬高会破坏它 —— 必须排除。
