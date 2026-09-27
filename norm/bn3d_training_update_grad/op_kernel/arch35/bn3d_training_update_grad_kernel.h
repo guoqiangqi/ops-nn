@@ -15,7 +15,7 @@
 // Ascend C kernel implementation for BN3DTrainingUpdateGrad on arch35 (Ascend950).
 // Reduction (binary-cache-tree) + Broadcast (mean NDDMA / inv_std UB broadcast) paradigm.
 //
-//   Math (per design/Overview.md / golden.py):
+//   Math (per golden.py):
 //     rstd_c      = 1 / sqrt(batch_variance_c + epsilon)          (per channel C=A axis)
 //     x_norm      = (x - batch_mean) * rstd                       (broadcast mean/rstd over R)
 //     diff_scale  = sum_over_R( grads * x_norm )                  (keep C)
@@ -25,12 +25,11 @@
 //     processIdx 0 (p_offset): preOut = cast(grads)          -> Sum_R -> diff_offset
 //     processIdx 1 (p_scale) : preOut = cast(grads) * x_norm -> Sum_R -> diff_scale
 //
-//   Faithful projection of design/Kernel.md §9 + design/branches/DESIGN-BRANCH-0.md §5,
-//   structurally adapted from the reduction binary-base reference kernel
+//   Structurally adapted from the reduction binary-base reference kernel
 //   (euclidean_norm_base.h): TBuf + Mutex Lock/Unlock segment sync, ReduceSum(AR/RA),
 //   DataCopyPad+Loop transpose CopyIn, NDDMA broadcast, __simd_vf__ + asc_vf_call VF.
 //
-//   NOTE (epsilon): per design/Kernel.md §9.6.1「eps 由 host 透传」, the attr epsilon is
+//   NOTE (epsilon): 「eps 由 host 透传」, the attr epsilon is
 //   read on host (GetFloat(0), nullptr→default 0.0001) into TilingData.epsilon and the
 //   kernel consumes td_->epsilon per case for rstd=1/sqrt(batch_variance+epsilon).
 // =============================================================================
@@ -61,7 +60,7 @@ constexpr float kPadClearValue = 0.0f; // sum reducer pad value
 __aicore__ inline int64_t Bn3dCeilDiv(int64_t a, int64_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
 __aicore__ inline int64_t Bn3dCeilAlign(int64_t v, int64_t f) { return (f == 0) ? v : Bn3dCeilDiv(v, f) * f; }
 
-// Binary-cache-tree helpers (design/Kernel.md §9.1, loop form).
+// Binary-cache-tree helpers (loop form).
 __aicore__ inline int64_t Bn3dFindNearestPower2(int64_t v)
 {
     if (v == 0)
@@ -91,7 +90,7 @@ __aicore__ inline int64_t Bn3dCalLog2(int64_t v)
     return l;
 }
 
-// b16 -> fp32 widen / fp32 -> b16 narrow cast traits (cast-rules §4.1).
+// b16 -> fp32 widen / fp32 -> b16 narrow cast traits.
 constexpr AscendC::Reg::CastTrait kCastTraitToFp32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
                                                    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE};
 
@@ -1066,7 +1065,7 @@ private:
 // ===========================================================================
 // BN3DTrainingUpdateGradGroupKernel<DType> — group (tilingKey 1).
 // A 小借 R：Phase1 局部 R 段二分缓存树 partial reduce → GM workspace → SyncAll(B1)
-// → Phase2 沿 rGroupCnt final reduce → GM。忠实落 DESIGN-BRANCH-1.md §3–§5：
+// → Phase2 沿 rGroupCnt final reduce → GM：
 // Init/InitGroup、UnravelBlockLoop2D、Phase1(局部 rCount)、Phase2(现算 tiling)、
 // CopyInWorkspaceTile/CopyOutWorkspace、B1/B2 SyncAll。PreElewise/二分树/Reduce/pad
 // 清零/VF 链与 base 逐字复用（同名 Bn3d*VfImpl free function + asc_vf_call）。
