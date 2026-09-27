@@ -193,7 +193,7 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
     }
     // fusedMatMul do not checkout to tensor api
     bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
-    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi);
+    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi, runInfo_.singleCoreK);
     if (isSplitK_) {
         model_ = MatMulV3Model::SK_SPLIT_K;
         runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, runInfo_.singleCoreK);
