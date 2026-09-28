@@ -38,7 +38,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -60,7 +59,6 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "FusedMatMulFusionPass";
-constexpr char kOpTypeMatMulV3[] = "MatMulV3";
 constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
 constexpr char kOpTypeRelu[] = "Relu";
 constexpr char kFusedOpTypeRelu[] = "relu";
@@ -74,8 +72,7 @@ constexpr uint32_t kMatmulCheckNumNoBias = 3;
 constexpr uint32_t kMatmulCheckNumBias = 4;
 constexpr size_t kBiasDimNumMax = 2;
 constexpr size_t kMatmulDimNum = 2;
-constexpr int64_t kBiasBroadcastMDim = 1;
-constexpr int64_t kMaxMergedMDim = 0x7fffffffL; // INT32_MAX
+constexpr int64_t kMaxMergedMDim = INT32_MAX;
 
 // x1/x2/out/bias dtype must be one of the combinations below on DAV_3510.
 const std::vector<std::vector<DataType>> kDav3510ReluSupportDtypes = {{DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
@@ -95,10 +92,11 @@ bool IsBatchMatMulV3Type(const GNode& node)
 // DAV_3510 platform check: query npu arch from runtime first, then fall back to platform info.
 bool IsDav3510Platform()
 {
+    static const std::string kDav3510ArchStr = std::to_string(static_cast<int32_t>(NpuArch::DAV_3510));
     constexpr uint32_t kNpuArchStrMaxLen = 32;
     char npuArchStr[kNpuArchStrMaxLen] = {0};
     if (rtGetSocSpec("version", "NpuArch", npuArchStr, kNpuArchStrMaxLen) == 0) {
-        return std::string(npuArchStr) == std::to_string(static_cast<int32_t>(NpuArch::DAV_3510));
+        return std::string(npuArchStr) == kDav3510ArchStr;
     }
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -346,10 +344,11 @@ bool CheckMatmulFormat(const GNode& matmulNode)
     return true;
 }
 
-bool GetTransposeAttrs(const GNode& matmulNode, bool& transX1, bool& transX2)
+// Read the transpose attrs of the matmul node. The ES builder skips setting an attr when it
+// equals the IR default value, so a failed GetAttr means the attr is absent and the default
+// value (false) applies, same as canndev.
+void GetTransposeAttrs(const GNode& matmulNode, bool& transX1, bool& transX2)
 {
-    // The ES builder skips setting an attr when it equals the IR default value, so a failed
-    // GetAttr means the attr is absent and the default value (false) applies, same as canndev.
     const char* transStrX1 = IsBatchMatMulV3Type(matmulNode) ? kAttrAdjX1 : kAttrTransposeX1;
     const char* transStrX2 = IsBatchMatMulV3Type(matmulNode) ? kAttrAdjX2 : kAttrTransposeX2;
     if (matmulNode.GetAttr(transStrX1, transX1) != SUCCESS) {
@@ -358,7 +357,6 @@ bool GetTransposeAttrs(const GNode& matmulNode, bool& transX1, bool& transX2)
     if (matmulNode.GetAttr(transStrX2, transX2) != SUCCESS) {
         transX2 = false;
     }
-    return true;
 }
 
 void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
@@ -396,9 +394,6 @@ bool FusedMatMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     GNode matmulNode;
     FUSION_PASS_CHECK(!GetCapturedNode(matchResult, kCaptureTensorIdxMatmul, matmulNode),
                       OPS_LOG_E(kPassName, "Failed to get matmul node."), return false);
-    GNode reluNode;
-    FUSION_PASS_CHECK(!GetCapturedNode(matchResult, kCaptureTensorIdxRelu, reluNode),
-                      OPS_LOG_E(kPassName, "Failed to get relu node."), return false);
 
     FUSION_PASS_CHECK(!CheckMatmulOutputOnlyRelu(matmulNode),
                       OPS_LOG_D(kPassName, "Matmul output check failed, no fusion."), return false);
@@ -407,7 +402,7 @@ bool FusedMatMulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     // IR default value (false) applies, which is enough for the shape check.
     bool transX1 = false;
     bool transX2 = false;
-    (void)GetTransposeAttrs(matmulNode, transX1, transX2);
+    GetTransposeAttrs(matmulNode, transX1, transX2);
 
     FUSION_PASS_CHECK(!CheckMatmulShape(matmulNode, transX1),
                       OPS_LOG_D(kPassName, "Matmul shape not supported, no fusion."), return false);
@@ -439,8 +434,7 @@ GraphUniqPtr FusedMatMulFusionPass::Replacement(const std::unique_ptr<MatchResul
 
     bool transX1 = false;
     bool transX2 = false;
-    FUSION_PASS_CHECK(!GetTransposeAttrs(matmulNode, transX1, transX2),
-                      OPS_LOG_E(kPassName, "Get transpose attrs failed."), return nullptr);
+    GetTransposeAttrs(matmulNode, transX1, transX2);
     // Aligned with canndev: enable_hf32 is only read from the matmul node for the FP32
     // input, otherwise FusedMatMul keeps the default value (false).
     TensorDesc matmulX1Desc;
