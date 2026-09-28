@@ -454,7 +454,17 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::SetCoreMemSizeInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, platformInfo_.l1_size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, platformInfo_.ub_size);
 
-    OP_LOGD(opName_, "L0ab size:%d, L0c size:%d, L1 size:%d, UB size:%d", platformInfo_.l0_ab_size,
+    // GetCoreMemSize 返回 void，无返回值可检查；改为校验查询结果有效性，
+    // 防止平台信息异常时 0 值流入下游除零链（baseM/baseN 收缩、CheckC04Enable 回绕等）
+    OP_TILING_CHECK(platformInfo_.l0_ab_size == 0 || platformInfo_.l0_c_size == 0 || platformInfo_.l1_size == 0 ||
+                        platformInfo_.ub_size == 0,
+                    CUBE_INNER_ERR_REPORT(this->opName_,
+                                          "Failed to get valid core memory size. l0_ab:%lu, l0_c:%lu, l1:%lu, ub:%lu",
+                                          platformInfo_.l0_ab_size, platformInfo_.l0_c_size, platformInfo_.l1_size,
+                                          platformInfo_.ub_size),
+                    return ge::GRAPH_FAILED);
+
+    OP_LOGD(opName_, "L0ab size:%lu, L0c size:%lu, L1 size:%lu, UB size:%lu", platformInfo_.l0_ab_size,
             platformInfo_.l0_c_size, platformInfo_.l1_size, platformInfo_.ub_size);
     return ge::GRAPH_SUCCESS;
 }
@@ -681,7 +691,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetCVRation()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_IF(platformInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfoPtr is null"),
-                return ge::GRAPH_FAILED);
+                return 2); // v100, v120 C:V=1:2，平台信息异常时返回默认比值，避免错误码-1隐式转换为巨值参与除法
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
 
     uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();

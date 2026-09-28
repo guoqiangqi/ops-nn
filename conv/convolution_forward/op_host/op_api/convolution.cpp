@@ -1321,10 +1321,10 @@ aclnnStatus N2HChangeInput(const aclTensor*& input, aclOpExecutor* executor)
     auto permInput = executor->AllocIntArray(INPUT_N2H_SHAPE_DIMS.data(), INPUT_N2H_SHAPE_DIMS.size());
     CHECK_RET(permInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     input = l0op::Transpose(input, permInput, executor);
+    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     input->SetStorageShape(originShape);
     input->SetOriginalShape(originShape);
     // change input format
-    CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const_cast<aclTensor*>(input)->SetViewFormat(Format::FORMAT_NDHWC);
     return ACLNN_SUCCESS;
 }

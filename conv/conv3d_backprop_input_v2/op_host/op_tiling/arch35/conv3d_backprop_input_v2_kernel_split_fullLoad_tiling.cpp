@@ -112,7 +112,9 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
                                                          ge::GetSizeByDataType(ge::DT_FLOAT),
                                                      static_cast<uint64_t>(platformInfo_.l0_c_size)) *
                                   runInfo_.batch_n * runInfo_.dedx_d;
-        if (expectedMaxCnt < 1U) { // 经验值，平均任务轮次不足一轮，计算量较小
+        // CeilDiv 上取整 >=1 且 batch_n/dedx_d >=1，原条件 expectedMaxCnt < 1U 恒 false 为死分支；
+        // 按注释意图"平均任务轮次不足一轮"改为与核数比较
+        if (expectedMaxCnt < static_cast<uint64_t>(coreNum_)) { // 经验值，平均任务轮次不足一轮，计算量较小
             l0Params.al0Pbuffer = DB_OFF;
             l0Params.bl0Pbuffer = DB_OFF;
             l0Params.cl0Pbuffer = DB_OFF;

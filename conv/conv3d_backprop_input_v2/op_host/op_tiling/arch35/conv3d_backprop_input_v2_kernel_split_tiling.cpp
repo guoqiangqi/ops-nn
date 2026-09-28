@@ -556,9 +556,11 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
     }
 
     if (tilingRunInfo_.lenHkWkC0 != kernelSplitPara_.subSplitHkWkC0 && l0Params.baseK != tilingRunInfo_.k0) {
-        // 子kernel不对齐，需要调整baseK确保完整加载hkwk
-        uint32_t cout1A1 = l1Params.stepKa * l0Params.baseK / tilingRunInfo_.lenHkWkC0;
-        uint32_t cout1B1 = l1Params.stepKb * l0Params.baseK / tilingRunInfo_.lenHkWkC0;
+        // 子kernel不对齐，需要调整baseK确保完整加载hkwk；cout1 整除截断可为 0，
+        // 需钳到下界 1（对照公共路径 EqualL1MatchStepMNKCore 的 std::max(ONE_U64, ...) 保护），
+        // 否则 ShrinkBaseKForKernelSplit 短路且 stepKa/stepKb=0 直接下发，kernel 侧 DivCeil(kIter_, 0) 除零
+        uint32_t cout1A1 = std::max(ONE_U64, l1Params.stepKa * l0Params.baseK / tilingRunInfo_.lenHkWkC0);
+        uint32_t cout1B1 = std::max(ONE_U64, l1Params.stepKb * l0Params.baseK / tilingRunInfo_.lenHkWkC0);
         // cout1不变，更新baseK,stepka,stepkb,满足完整加载hkwk要求
         ShrinkBaseKForKernelSplit(l1Params, l0Params, cout1A1, cout1B1);
     }
@@ -741,10 +743,10 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
     }
 
     l0Params.baseK = baseKStart;
-    l1Params.stepKa = Ops::Base::CeilDiv(static_cast<uint64_t>(coutA1 * kernelSplitPara_.splitHkWkC0),
-                                         static_cast<uint64_t>(l0Params.baseK));
-    l1Params.stepKb = Ops::Base::CeilDiv(static_cast<uint64_t>(coutB1 * kernelSplitPara_.splitHkWkC0),
-                                         static_cast<uint64_t>(l0Params.baseK));
+    l1Params.stepKa = std::max(ONE_U64, Ops::Base::CeilDiv(static_cast<uint64_t>(coutA1 * kernelSplitPara_.splitHkWkC0),
+                                                           static_cast<uint64_t>(l0Params.baseK)));
+    l1Params.stepKb = std::max(ONE_U64, Ops::Base::CeilDiv(static_cast<uint64_t>(coutB1 * kernelSplitPara_.splitHkWkC0),
+                                                           static_cast<uint64_t>(l0Params.baseK)));
 }
 
 void Conv3DDXV2KernelSplitTiling::UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1,

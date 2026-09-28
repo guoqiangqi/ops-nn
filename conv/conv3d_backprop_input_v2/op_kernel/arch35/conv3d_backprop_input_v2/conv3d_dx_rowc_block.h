@@ -173,12 +173,8 @@ protected:
         this->nCnt_ = DivCeil(n, this->singleShapeN_);
         this->nTailCnt_ = DivCeil(tailN, this->singleShapeN_);
         this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
-        if (tiling->loadB1FractalZ == 1) {
-            // 尾块按照完整块搬运
-            this->nGroupCoreTail_ = tailN - (this->nTailCnt_ - 1) * this->singleShapeN_;
-        } else {
-            this->nGroupCoreTail_ = tailN % this->singleShapeN_;
-        }
+        // 尾组最后一个N块的长度使用标准尾块公式：tailN 整除 singleShapeN_ 时取整块长度而非 0
+        this->nGroupCoreTail_ = tailN - (this->nTailCnt_ - 1) * this->singleShapeN_;
 
         uint64_t k = static_cast<uint64_t>(tiling->cout) * tiling->hk * tiling->wk;
         if constexpr (b1Condition == TPL_GM_TO_L1_NO_HK) {
@@ -373,6 +369,10 @@ protected:
         const uint64_t singleCoreM = tiling->singleCoreM;
         const uint32_t singleCoreCin = tiling->singleCoreCin;
 
+        // 等待AIV前置transdata完成须先于循环内任何 filter 读取；
+        // 原先仅在 j==0 且该轮未被 continue 跳过时等待，首轮为空N块的核心将永久漏等
+        this->CrossCoreWaitVecTrans();
+
         for (uint64_t j = 0; j < this->calRound_; ++j) {
             this->CalBasicBlockIdx(basicIdx);
             basicIdx += blockNum;
@@ -411,10 +411,6 @@ protected:
                 }
             }
 #endif
-
-            if (j == 0) {
-                this->CrossCoreWaitVecTrans();
-            }
 
             if (unlikely(this->hasBias_)) {
                 this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);

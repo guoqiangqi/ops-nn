@@ -258,7 +258,7 @@ bool DeformableConv2dBackwardChecker::CheckShape()
              return false);
     OP_CHECK(inSize <= INT_MAX_VALUE,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW",
-                                                    (std::to_string(inC) + "," + std::to_string(outC)).c_str(),
+                                                    (std::to_string(inH) + "," + std::to_string(inW)).c_str(),
                                                     "inH * inW must be not greater than 2147483647"),
              return false);
 

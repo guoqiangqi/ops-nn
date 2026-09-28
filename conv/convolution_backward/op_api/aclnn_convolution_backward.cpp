@@ -3618,11 +3618,11 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor& 
         if (!params.transposed) {
             OP_LOGD("Entering CalculateConv1DBackward");
             auto ret = CalculateConv1DBackward(inputTensor, resultTensor, params, executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
         } else {
             OP_LOGD("Entering CalculateConv1DTransposeBackward");
             auto ret = CalculateConv1DTransposeBackward(inputTensor, resultTensor, params, executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
     } else if (inputDim == CONV2DINPUTDIM) { // inputDim 为 4 时，非ASCEND950平台进行2D卷积反向
         auto ret = CalculateConv2DBp(inputTensor, resultTensor, params, executor);
@@ -3696,10 +3696,13 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
 {
     aclTensor* gradInputNcl = executor->AllocTensor(inputTensor.input->GetViewShape(),
                                                     inputTensor.input->GetDataType());
+    CHECK_RET(gradInputNcl != nullptr, ACLNN_ERR_INNER_NULLPTR);
     aclTensor* gradWeightNcl = executor->AllocTensor(inputTensor.weight->GetViewShape(),
                                                      inputTensor.weight->GetDataType());
+    CHECK_RET(gradWeightNcl != nullptr, ACLNN_ERR_INNER_NULLPTR);
     aclTensor* gradBiasNcl = executor->AllocTensor(finalTensor.gradBias->GetViewShape(),
                                                    finalTensor.gradBias->GetDataType());
+    CHECK_RET(gradBiasNcl != nullptr, ACLNN_ERR_INNER_NULLPTR);
     ConvolutionBackwardResult resultTensor = {gradInputNcl, gradWeightNcl, gradBiasNcl};
     auto inputDim = inputTensor.input->GetViewShape().GetDimNum();
     // inputDim 为 3 时，进行1D卷积反向
@@ -3707,11 +3710,11 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
         if (!params.transposed) {
             OP_LOGD("Entering CalculateConv1DBackward");
             auto ret = CalculateConv1DBackward(inputTensor, resultTensor, params, executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
         } else {
             OP_LOGD("Entering CalculateConv1DTransposeBackward");
             auto ret = CalculateConv1DTransposeBackward(inputTensor, resultTensor, params, executor);
-            CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
     } else {
         OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, "input", std::to_string(inputDim).c_str(), "3");
@@ -3728,9 +3731,11 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
     // transdata: change result format --> out format
     if (gradInputTbc->GetStorageFormat() != finalTensor.gradInput->GetStorageFormat()) {
         gradInputTbc = l0op::ReFormat(gradInputTbc, finalTensor.gradInput->GetStorageFormat());
+        CHECK_RET(gradInputTbc != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (gradWeightTbc->GetStorageFormat() != finalTensor.gradWeight->GetStorageFormat()) {
         gradWeightTbc = l0op::ReFormat(gradWeightTbc, finalTensor.gradWeight->GetStorageFormat());
+        CHECK_RET(gradWeightTbc != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     // viewcopy
@@ -3800,7 +3805,7 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
         CHECK_RET(convolutionBackwardChecker.CheckEmptyTensor(), ACLNN_ERR_PARAM_INVALID);
         ret = CalculateConvolutionBackwardWithEmpty(inputTensor, outputTensor, params, uniqueExecutor.get());
     } else {
-        OP_LOGD("Entering CalculateConvolutionBackward 0419");
+        OP_LOGD("Entering CalculateConvolutionBackward");
         ret = CalculateConvolutionBackward(inputTensor, outputTensor, params, uniqueExecutor.get());
     }
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -3866,10 +3871,13 @@ static aclnnStatus CalculateConvolutionTbcBackwardBy3D(ConvolutionBackwardInputT
                                                        ConvolutionBackwardParams& params, aclOpExecutor* executor)
 {
     aclTensor* gradInput = executor->AllocTensor(inputTensor.input->GetViewShape(), inputTensor.input->GetDataType());
+    CHECK_RET(gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     aclTensor* gradWeight = executor->AllocTensor(inputTensor.weight->GetViewShape(),
                                                   inputTensor.weight->GetDataType());
+    CHECK_RET(gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
     aclTensor* gradBias = executor->AllocTensor(finalTensor.gradBias->GetViewShape(),
                                                 finalTensor.gradBias->GetDataType());
+    CHECK_RET(gradBias != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     ConvolutionBackwardResult resultTensor = {gradInput, gradWeight, gradBias};
 
@@ -3897,7 +3905,7 @@ static aclnnStatus CalculateConvolutionTbcBackwardBy3D(ConvolutionBackwardInputT
     resultTensor.gradBias = gradBias;
 
     auto ret = CalculateConv3DBackward(inputTensor, resultTensor, params, executor);
-    CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if ((*params.outputMask)[0]) {
         resultTensor.gradInput = Reshape3DFormatToTBC(resultTensor.gradInput, finalTensor.gradInput->GetStorageFormat(),
@@ -3974,16 +3982,22 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self, const ac
     FVector<bool> newOutputMask = {1, 1, 1};
     FVector<int64_t> newBias = {bias->Size()};
     auto* stride = uniqueExecutor.get()->AllocIntArray(newStride.data(), 1);
+    CHECK_RET(stride != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto* padding = uniqueExecutor.get()->AllocIntArray(newPadding.data(), 1);
+    CHECK_RET(padding != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto* dilation = uniqueExecutor.get()->AllocIntArray(newDilation.data(), 1);
+    CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto* outputPadding = uniqueExecutor.get()->AllocIntArray(newOutputPadding.data(), 1);
+    CHECK_RET(outputPadding != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto* outputMask = uniqueExecutor.get()->AllocBoolArray(newOutputMask.data(), 3);
+    CHECK_RET(outputMask != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto biasSizes = uniqueExecutor.get()->AllocIntArray(newBias.data(), 1);
+    CHECK_RET(biasSizes != nullptr, ACLNN_ERR_INNER_NULLPTR);
     ConvolutionBackwardParams params = {biasSizes,     stride, padding,    dilation,    0,
                                         outputPadding, 1,      outputMask, cubeMathType}; // transposed = 0， groups = 1
     ConvolutionBackwardOutput finalTensor = {gradInput, gradWeight, gradBias};
 
-    if (input->Size() == 0 || weight->Size() == 0 || bias->Size() == 0) {
+    if (input->Size() == 0 || weight->Size() == 0 || bias->Size() == 0 || self->Size() == 0) {
         OP_LOGD("Entering CalculateConvolutionTbcBackwardWithEmpty");
         ret = CalculateConvolutionTbcBackwardWithEmpty(gradInput, gradWeight, gradBias, pad, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -4120,6 +4134,7 @@ static aclnnStatus CalculateDeformableOffsetsGrad(Ops::NN::Conv::DeformableConv2
         params.kernelSize, params.dilation, params.modulated, params.deformableGroups, executor);
     *gradInput = std::get<0>(deformableResult);
     *gradOffset = std::get<1>(deformableResult);
+    CHECK_RET(*gradInput != nullptr && *gradOffset != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -4134,6 +4149,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(Ops::NN::Conv::DeformableCo
     OP_LOGD("Enter CalculateConvolutionBackward for CalculateDeformableConv2dBackward.");
     auto bp_gradInput = executor->AllocTensor(inputTensor.offsetOut->GetViewShape(),
                                               inputTensor.offsetOut->GetDataType());
+    OP_CHECK_NULL(bp_gradInput, return ACLNN_ERR_INNER_NULLPTR);
     FVector<int64_t> newbiasSize = {0};
     auto* bp_biasSizes = executor->AllocIntArray(newbiasSize.data(), 1);
     OP_CHECK_NULL(bp_biasSizes, return ACLNN_ERR_INNER_NULLPTR);

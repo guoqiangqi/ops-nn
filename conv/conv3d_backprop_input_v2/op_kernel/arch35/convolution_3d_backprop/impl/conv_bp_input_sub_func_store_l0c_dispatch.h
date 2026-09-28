@@ -55,7 +55,7 @@ static __aicore__ inline void L0CDeQue(Intf* self, LocalTensor<typename Intf::L0
 }
 
 template <class Intf>
-static __aicore__ inline void SetEnAtomic(Intf* self, uint8_t enAtomic)
+static __aicore__ inline uint8_t SetEnAtomic(Intf* self, uint8_t enAtomic)
 {
     if constexpr (std::is_same<typename Intf::DstT, float>::value) {
         if (enAtomic == 1) {
@@ -80,6 +80,9 @@ static __aicore__ inline void SetEnAtomic(Intf* self, uint8_t enAtomic)
             }
         }
     }
+    // 返回实际生效的 enAtomic：内部分支可能改写入参（如 splitDk 非首 Din 强制开启），
+    // 调用方需以生效值决定是否 SetAtomicNone，否则会出现"内部开启、外部不关闭"的原子状态泄漏
+    return enAtomic;
 }
 
 template <class Intf>
@@ -123,7 +126,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
 
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
-    SetEnAtomic<Intf>(self, enAtomic);
+    uint8_t enAtomicEff = SetEnAtomic<Intf>(self, enAtomic);
     if (Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
         static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
@@ -137,8 +140,10 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
     }
     if constexpr (std::is_same<typename Intf::DstT, float>::value ||
                   std::is_same<typename Intf::DstT, bfloat16_t>::value ||
-                  std::is_same<typename Intf::DstT, half>::value) {
-        if (enAtomic == 1) {
+                  std::is_same<typename Intf::DstT, half>::value ||
+                  std::is_same<typename Intf::DstT, hifloat8_t>::value ||
+                  std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value) {
+        if (enAtomicEff == 1) {
             SetAtomicNone();
         }
     }
@@ -161,7 +166,7 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
 
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
-    SetEnAtomic<Intf>(self, enAtomic);
+    uint8_t enAtomicEff = SetEnAtomic<Intf>(self, enAtomic);
     using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
     bool hasVectorScale = self->ctx.tiling_->quantMode0 ==
                               static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
@@ -189,7 +194,7 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
 #endif
     }
 
-    if (enAtomic == 1) {
+    if (enAtomicEff == 1) {
         SetAtomicNone();
     }
     FreeTensorC1Buf(self, useC1Buf);

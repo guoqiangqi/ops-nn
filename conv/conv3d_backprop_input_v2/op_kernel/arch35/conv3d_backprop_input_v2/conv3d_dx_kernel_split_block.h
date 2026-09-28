@@ -181,12 +181,26 @@ protected:
         uint64_t mnCnt = this->mCnt_ * this->nCnt_;
         uint64_t depthMNCnt = this->dinCnt_ * mnCnt;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-            uint64_t batchDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) * depthMNCnt;
-            this->kSCoreIdx_ = basicBlockIdx / batchDepthMNCnt;
-            basicBlockIdx -= this->kSCoreIdx_ * batchDepthMNCnt;
+            // totalCnt_ 含 group 因子，kSCoreIdx_ 的除数必须同步包含 group，
+            // 否则 group 维度折叠进 kSCoreIdx_ 高位，下游 kernelIdx/offsetB_/SetSingleShape 全部错乱
+            uint64_t batchGroupDepthMNCnt = static_cast<uint64_t>(this->tiling_->batch) *
+                                            static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
+            this->kSCoreIdx_ = basicBlockIdx / batchGroupDepthMNCnt;
+            basicBlockIdx -= this->kSCoreIdx_ * batchGroupDepthMNCnt;
         }
-        this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
-        basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+        if (unlikely(this->tiling_->group > 1)) {
+            // group 维度需独立分解（与 rowc 版一致），保证 groupCoreIdx_ 正确参与
+            // CalcGroupBlockOffset/CalcBiasOffset/CalcScaleOffset 的偏移计算
+            uint64_t groupDepthMNCnt = static_cast<uint64_t>(this->tiling_->group) * depthMNCnt;
+            this->batchCoreIdx_ = basicBlockIdx / groupDepthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * groupDepthMNCnt;
+            this->groupCoreIdx_ = basicBlockIdx / depthMNCnt;
+            basicBlockIdx -= this->groupCoreIdx_ * depthMNCnt;
+        } else {
+            this->batchCoreIdx_ = basicBlockIdx / depthMNCnt;
+            basicBlockIdx -= this->batchCoreIdx_ * depthMNCnt;
+            this->groupCoreIdx_ = 0;
+        }
         if (this->loopDirect_ == LOOP_MDN) {
             uint64_t depthNcnt = this->dinCnt_ * this->nCnt_;
             this->mCoreIdx_ = basicBlockIdx / depthNcnt;
@@ -219,7 +233,6 @@ protected:
             basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
             this->mCoreIdx_ = basicBlockIdx;
         }
-        this->groupCoreIdx_ = 0;
     }
 
     static __aicore__ inline int32_t CalcSubKernelBackPadUp(int32_t kernelSize, int32_t stride, int32_t backPad,

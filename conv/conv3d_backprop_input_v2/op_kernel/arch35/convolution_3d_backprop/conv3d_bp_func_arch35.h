@@ -843,6 +843,10 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
          kIdx += self->ctx.tiling_->kSegment) {
         self->ctx.curCoutStartIdx_ = kIdx;
         UpdateSplitKTail<Intf>(self, kIdx);
+        // enableSplitDk_ 时每段需与 VecPostProcess 的 SetFlag(FLAG_FIXP_ID) 配对执行 WaitFlag，
+        // 否则 AIV 每段一次 Set 仅剩 End 一次 Wait，flag 残留且事件下发深度可能超限；
+        // 非 splitDk 配置下 VecPreProcess 为空操作
+        self->template VecPreProcess<sync>(output, enAtomic);
         // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
         enAtomic = (kIdx == 0) ? 0 : 1;
         uint32_t iterCnt = 0;
