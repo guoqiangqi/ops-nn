@@ -61,7 +61,7 @@ jobs:
             echo "===== start CPU monitor (background sampling) ====="
             cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
             #!/bin/bash
-            INTERVAL=5
+            INTERVAL=2
             PREV_TOTAL=0
             PREV_IDLE=0
             PREV_CTXT=0
@@ -96,8 +96,8 @@ jobs:
             cp /tmp/cpu_monitor.log "${WORKSPACE}"/cpu_monitor.log
             echo "===== build duration: $((BUILD_END - BUILD_START)) seconds ====="
             echo "===== CPU monitor log saved to ${WORKSPACE}/cpu_monitor.log ====="
-            echo "===== tail of CPU monitor log ====="
-            tail -60 "${WORKSPACE}"/cpu_monitor.log
+            echo "===== full CPU monitor log ====="
+            cat "${WORKSPACE}"/cpu_monitor.log
             ls -al "${WORKSPACE}"/third_party || true
             cat /tmp/xcache_tele.log
             ulimit -n
