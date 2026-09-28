@@ -336,6 +336,28 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
 
     uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
     uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW;
+    if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
+        // M 模式：WeightUbTrans=OPEN 走 5HD 数据通路（AIV 转 5HD 到 GM workspace，AIC Nd2Nz 到 L1）。
+        // bUbKStep/bUbNStep 仅作模式标记（>0 即 OPEN），kernel 侧 vector 只感知 kBL1/(kh*kw)。
+        bool is5HD = IsWeight5HDMode(true, static_cast<uint64_t>(attrInfo.groups), descInfo.weightType.format,
+                                     descInfo.weightType.dtype, kernelHxkernelW,
+                                     static_cast<uint64_t>(shapeInfo.orgCi), cubeInfo.k0, l1TilingInfo.kBL1,
+                                     weightKSize, dbValue.pbBL1);
+        OP_LOGI(nodeType,
+                "conv2d weight 5hd mode check: selected=%d, kBL1=%lu, weightKSize=%lu, pbBL1=%lu, khkw=%lu, "
+                "orgCi=%lu, dtype=%d, format=%d.",
+                static_cast<int>(is5HD), l1TilingInfo.kBL1, weightKSize, static_cast<uint64_t>(dbValue.pbBL1),
+                kernelHxkernelW, static_cast<uint64_t>(shapeInfo.orgCi),
+                static_cast<int>(descInfo.weightType.dtype), static_cast<int>(descInfo.weightType.format));
+        if (is5HD) {
+            tiling.set_bUbKStep(static_cast<uint32_t>(l1TilingInfo.kBL1));
+            tiling.set_bUbNStep(static_cast<uint32_t>(l1TilingInfo.nBL1));
+            return;
+        }
+        tiling.set_bUbNStep(0);
+        tiling.set_bUbKStep(0);
+        return;
+    }
     bool weightUbSizeLimit = kernelHxkernelW * cubeInfo.k0 * cubeInfo.n0 * platformInfo.aivPerAic *
                                  DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) <=
                              (platformInfo.ubSize - VGATHER_REGISTER_SIZE);

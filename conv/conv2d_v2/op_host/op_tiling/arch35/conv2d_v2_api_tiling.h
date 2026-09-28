@@ -69,6 +69,19 @@ struct Conv2DBasicBlockInfo : public Conv2DBasicBlockTilingParams,
                               public Conv2DBasicNumBlocks,
                               public Conv2DBasicBlockMinLoadStrategy {};
 
+// Weight 5HD 模式判定：M 模式下 NCHW weight 由 AIV 转成 5HD(NC1HWC0) 写入 GM workspace，
+// AIC 再通过 Nd2Nz 从 GM 搬运到 L1。api tiling 与 repo tiling 两个调用点需保持一致。
+// kBL1 == weightKSize（BL1 fullload，单轮转换）或 K 切分且 BL1 双缓冲（多轮流水）。
+inline bool IsWeight5HDMode(bool isMmode, uint64_t groups, ConvFormat weightFormat, ConvDtype weightDtype,
+                            uint64_t kernelHxkernelW, uint64_t orgCi, uint64_t k0, uint64_t kBL1,
+                            uint64_t weightKSize, uint64_t pbBL1)
+{
+    return isMmode && groups == 1 && weightFormat == ConvFormat::NCHW &&
+           (weightDtype == ConvDtype::FLOAT16 || weightDtype == ConvDtype::BFLOAT16) &&
+           kernelHxkernelW >= 2 && kernelHxkernelW <= 16 && orgCi % k0 == 0 &&
+           (kBL1 == weightKSize || pbBL1 == DOUBLE_BUFFER_NUM);
+}
+
 class Conv2dTiling : public ConvTilingBase {
 public:
     Conv2dTiling(){};

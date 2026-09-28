@@ -605,6 +605,22 @@ ge::graphStatus Conv2dBaseTiling::GetWorkspaceSize()
         OP_LOGD(context_->GetNodeName(), "%s AscendC: Fuse workspace size is 0.", paramInfo_.nodeType.c_str());
     } else {
         workspaces[0] = MIN_WORKSPACE_SIZE;
+        // NCHW weight 场景追加 5HD 中间 weight 缓冲：AIV 将 NCHW weight 转成 5HD(NC1HWC0) 写入
+        // workspace（偏移 MIN_WORKSPACE_SIZE 处），AIC 通过 Nd2Nz 从该区域搬运到 L1。
+        // 5HD 元素数与原 NCHW weight 相同（COUT * C1 * HW * C0 == COUT * CIN * KH * KW）。
+        if (GetWeightFormat() == ge::Format::FORMAT_NCHW) {
+            const gert::StorageShape* weightShapePtr = context_->GetInputShape(INPUT_WEIGHT_INDEX);
+            if (weightShapePtr != nullptr) {
+                gert::Shape weightShape = GetWeightShape(weightShapePtr);
+                if (weightShape.GetDimNum() == 4U && weightShape.GetDim(0) > 0 && weightShape.GetDim(1) > 0 &&
+                    weightShape.GetDim(2) > 0 && weightShape.GetDim(3) > 0) {
+                    size_t weight5HDSize = static_cast<size_t>(weightShape.GetDim(0)) * weightShape.GetDim(1) *
+                                            weightShape.GetDim(2) * weightShape.GetDim(3) *
+                                            dtypeSizeTab.at(context_->GetInputDesc(INPUT_WEIGHT_INDEX)->GetDataType());
+                    workspaces[0] += weight5HDSize;
+                }
+            }
+        }
     }
 
     return ge::GRAPH_SUCCESS;
