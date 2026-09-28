@@ -27,7 +27,10 @@ namespace {
 
 constexpr int64_t INPUT_SIZE_DIM = 4;
 constexpr int32_t EXTEND_CONV_TRANSPOSE_INPUT_SIZE_INDEX = 0;
+constexpr int32_t EXTEND_CONV_TRANSPOSE_X_INDEX = 1;
+constexpr int32_t EXTEND_CONV_TRANSPOSE_FILTER_INDEX = 2;
 constexpr int32_t EXTEND_CONV_TRANSPOSE_SCALE_INDEX = 4;
+constexpr int64_t REARRANGE_REVERSE_MODE_VALUE = 1;
 constexpr int32_t RELU_FUSION_MODE_VALUE = 1;
 constexpr int32_t DEFAULT_FUSION_MODE_VALUE = 0;
 
@@ -389,6 +392,9 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualPostCubeSkip)
                      .SetOutput("AscendRequant")
                      .Build();
     RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+    // the skip decision is made before the FixPipe creation, no engine-less FixPipe node is
+    // left in the graph (otherwise the graph compile fails with "cannot find engine")
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
 }
 
 // Test 17: postCubeWithOtherConsumerSkip - conv2dtranspose output has both postcube and other consumer,
@@ -404,9 +410,29 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, postCubeWithOtherConsumerSkip)
                      .SetOutput("AscendDequant")
                      .Build();
     RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+    // the skip decision is made before the FixPipe creation, no engine-less FixPipe node is
+    // left in the graph (otherwise the graph compile fails with "cannot find engine")
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
 }
 
-// Test 18: setM1RequantOffsetFromSetM1Success - requant scenario (postcube with int8 output),
+// Test 18: postCubeOutputDtypeSkip - the postcube output dtype is not supported by
+// ExtendConvTranspose, the skip decision must happen before the FixPipe creation, otherwise
+// the engine-less FixPipe node stays in the graph and the compile fails with "cannot find engine"
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, postCubeOutputDtypeSkip)
+{
+    TestGraph builder("postCubeOutputDtypeSkip");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT))
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
+}
+
+// Test 19: setM1RequantOffsetFromSetM1Success - requant scenario (postcube with int8 output),
 // the rebuilt SetM1Dequant keeps the offset attr carried by the original SetM1Dequant node
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetFromSetM1Success)
 {
@@ -436,7 +462,7 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetFromSetM1Success)
     EXPECT_FLOAT_EQ(offset, 2.5f);
 }
 
-// Test 19: setM1RequantOffsetMissingSkip - the original SetM1Dequant carries no offset in the
+// Test 20: setM1RequantOffsetMissingSkip - the original SetM1Dequant carries no offset in the
 // requant scenario, the conversion is skipped instead of guessing a zero point
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingSkip)
 {
@@ -463,7 +489,7 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingSkip)
     EXPECT_STREQ(keptName.GetString(), "SetM1Dequant");
 }
 
-// Test 20: setM1FloatOutputWithoutOffsetSuccess - float output scenario, the offset attr must
+// Test 21: setM1FloatOutputWithoutOffsetSuccess - float output scenario, the offset attr must
 // not be set on the rebuilt SetM1Dequant even when the original node carries none
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSuccess)
 {
@@ -489,4 +515,105 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSucces
     EXPECT_EQ(outDtype, static_cast<int64_t>(DT_FLOAT16));
     float offset = 0.0f;
     EXPECT_NE(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+}
+
+// Test 22: a16w8RearrangeWeightFusionSuccess - fp16 x + int8 filter (A16W8) with groups == 1,
+// the int8 weight is rearranged by the RearrangeA16W8WeightFzOp host node before ExtendConvTranspose
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8RearrangeWeightFusionSuccess)
+{
+    TestGraph builder("a16w8RearrangeWeightFusionSuccess");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT16, DT_INT8, DT_FLOAT16),
+                              {0, 1, 2})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the rearrange node exists with the groups and reverse mode attrs of the original pass
+    GNode rearrangeNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "RearrangeA16W8WeightFzOp", rearrangeNode));
+    int64_t groups = 0;
+    EXPECT_EQ(rearrangeNode.GetAttr(AscendString("groups"), groups), GRAPH_SUCCESS);
+    EXPECT_EQ(groups, 1);
+    int64_t reverseMode = 0;
+    EXPECT_EQ(rearrangeNode.GetAttr(AscendString("attrReverseMode"), reverseMode), GRAPH_SUCCESS);
+    EXPECT_EQ(reverseMode, REARRANGE_REVERSE_MODE_VALUE);
+
+    // the filter input of ExtendConvTranspose comes from the rearrange node with the int8 dtype
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    std::string filterProducerType;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(extendNode, EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterProducerType));
+    EXPECT_EQ(filterProducerType, "RearrangeA16W8WeightFzOp");
+    TensorDesc filterDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetDataType(), DT_INT8);
+    EXPECT_EQ(filterDesc.GetShape().GetDims(), std::vector<int64_t>({16, 32, 1, 3, 3}));
+
+    // the x input keeps the fp16 dtype and expands to the 3D NCDHW desc by Unsqueeze
+    TensorDesc xDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_X_INDEX, xDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(xDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(xDesc.GetFormat(), FORMAT_NCDHW);
+    EXPECT_EQ(xDesc.GetShape().GetDims(), std::vector<int64_t>({1, 16, 1, 16, 16}));
+}
+
+// Test 23: a16w8GroupsNotOneFusionSuccess - fp16 x + int8 filter with groups > 1, the weight is
+// not rearranged and the unsqueezed weight enters ExtendConvTranspose directly
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8GroupsNotOneFusionSuccess)
+{
+    TestGraph builder("a16w8GroupsNotOneFusionSuccess");
+    Conv2DTransposeConfig config = Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT16, DT_INT8, DT_FLOAT16,
+                                                                FORMAT_NCHW, {1, 16, 16, 16}, {16, 4, 3, 3},
+                                                                {1, 32, 32, 32});
+    config.SetAttr("groups", int64_t(4));
+    auto graph = builder.SetSocAscend950().AddNode(config, {0, 1, 2}).SetOutput("Conv2DTranspose").Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the multi-group A16W8 scenario keeps the original weight layout, no rearrange node is created
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    std::string filterProducerType;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(extendNode, EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterProducerType));
+    EXPECT_EQ(filterProducerType, "Unsqueeze");
+    TensorDesc filterDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetDataType(), DT_INT8);
+}
+
+// Test 24: a16w8DequantPostCubeFusionSuccess - A16W8 x fused with the dequant postcube, the scale
+// input and the rearrange weight node coexist in the replacement graph
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8DequantPostCubeFusionSuccess)
+{
+    TestGraph builder("a16w8DequantPostCubeFusionSuccess");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT16, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendDequant"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+
+    // the scale input of ExtendConvTranspose comes from the dequant scale input
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    TensorDesc scaleDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_SCALE_INDEX, scaleDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(scaleDesc.GetDataType(), DT_UINT64);
+}
+
+// Test 25: fp16FilterNotSupportedSkip - int8 x + fp16 filter is not supported by ExtendConvTranspose
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp16FilterNotSupportedSkip)
+{
+    TestGraph builder("fp16FilterNotSupportedSkip");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_FLOAT16, DT_FLOAT16),
+                              {0, 1, 2})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
 }

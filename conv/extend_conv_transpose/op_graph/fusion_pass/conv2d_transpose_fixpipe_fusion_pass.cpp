@@ -11,7 +11,8 @@
 /*!
  * \file conv2d_transpose_fixpipe_fusion_pass.cpp
  * \brief conv2dtranspose to extendconvtranspose fusion pass
- * (conv2dtranspose -> postcube ===> extendConvTranspose, 2D input expand to 3D, 3D output squeeze to 2D)
+ * (conv2dtranspose -> postcube ===> extendConvTranspose, 2D input expand to 3D, 3D output squeeze to 2D,
+ * A16W8 weight rearranged by the RearrangeA16W8WeightFzOp host node before ExtendConvTranspose)
  */
 #include "conv2d_transpose_fixpipe_fusion_pass.h"
 
@@ -66,6 +67,7 @@ void Conv2DTransposeFixpipeFusionPass::InitMember()
     hasPostCube = false;
     hasScale = false;
     hasBias = false;
+    hasRearrangeWeight = false;
     biasDesc = TensorDesc();
     outputPadding = {0, 0, 0, 0};
     offsetX = 0;
@@ -98,12 +100,17 @@ bool Conv2DTransposeFixpipeFusionPass::CheckNodeSupport(const GNode& convTranspo
                           convTransposeNode.GetOutputDesc(OUTPUT_INDEX, yDesc) != GRAPH_SUCCESS,
                       OP_LOGE(GetNodeType().GetString(), "Get x/filter/y tensor desc failed."), return false);
 
-    // ExtendConvTranspose only supports int8 x/filter, the other dtypes are handled by the Conv3DTranspose pass
-    if (xDesc.GetDataType() != SUPPORT_X_FILTER_DTYPE || filterDesc.GetDataType() != SUPPORT_X_FILTER_DTYPE) {
-        std::vector<DataType> checkDtypes = {xDesc.GetDataType(), filterDesc.GetDataType()};
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeNameStr, "x, filter",
-                                               ConvFusionUtilsAlias::VectorToString(checkDtypes),
-                                               "ExtendConvTranspose only supports the INT8 dtype for x and filter");
+    // ExtendConvTranspose supports int8 x + int8 filter (quant scenario) and float16 x + int8 filter
+    // (A16W8 scenario), the other dtypes are handled by the Conv2DTransposeToV2FusionPass
+    DataType xDtype = xDesc.GetDataType();
+    DataType filterDtype = filterDesc.GetDataType();
+    if (std::find(SUPPORT_X_DTYPES.begin(), SUPPORT_X_DTYPES.end(), xDtype) == SUPPORT_X_DTYPES.end() ||
+        filterDtype != SUPPORT_FILTER_DTYPE) {
+        std::vector<DataType> checkDtypes = {xDtype, filterDtype};
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            nodeNameStr, "x, filter", ConvFusionUtilsAlias::VectorToString(checkDtypes),
+            "ExtendConvTranspose only supports " + ConvFusionUtilsAlias::VectorToString(SUPPORT_X_DTYPES) +
+                " for x and " + ConvFusionUtilsAlias::GeDtypeToString(SUPPORT_FILTER_DTYPE) + " for filter");
         return false;
     }
 
@@ -192,7 +199,8 @@ bool Conv2DTransposeFixpipeFusionPass::GetNodeDesc(const GNode& node)
 bool Conv2DTransposeFixpipeFusionPass::GetNodeAttrs(const GNode& node)
 {
     // the base pass also reads hf32/_op_impl_mode_enum/padding, they are not propagated to
-    // ExtendConvTranspose: only int8 x/filter is fused by this pass, so there is no fp32 or hf32 path
+    // ExtendConvTranspose: only int8 x + int8 filter and fp16 x + int8 filter (A16W8) are fused
+    // by this pass, so there is no fp32 or hf32 path
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
@@ -306,6 +314,59 @@ bool Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
     OP_LOGW(GetNodeType().GetString(), "No requant offset found on node[%s], skip converting node[%s].",
             SET_M1_DEQUANT_OP.GetString(), nodeNameStr.c_str());
     return false;
+}
+
+bool Conv2DTransposeFixpipeFusionPass::NeedRearrangeWeightNode() const
+{
+    // A16W8 weight trans: only the fp16 x + int8 filter + groups == 1 scenario rearranges the
+    // weight for the AIC, the multi-group scenario keeps the original weight layout
+    return input1Desc.GetDataType() == ge::DT_FLOAT16 && input2Desc.GetDataType() == SUPPORT_FILTER_DTYPE &&
+           convBpAttr.groups == A16W8_REARRANGE_GROUPS;
+}
+
+bool Conv2DTransposeFixpipeFusionPass::CreateRearrangeWeightNode(EsGraphBuilder& builder,
+                                                                 UnsqueezeNodeInfo& unsqueezeFilterInfo,
+                                                                 const std::string& nodeNamePrefix,
+                                                                 EsTensorHolder& rearrangeOutput)
+{
+    auto* innerGraph = builder.GetCGraphBuilder()->GetGraph();
+    OP_CHECK_IF(innerGraph == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Get inner graph of replacement builder failed."), return false);
+
+    // the rearrange op input/output desc follows the 3D filter desc of ExtendConvTranspose, the
+    // output dtype is int8 which the AIC requires for the A16W8 weight
+    TensorDesc rearrangeOutDesc = unsqueezeFilterInfo.outDesc;
+    rearrangeOutDesc.SetDataType(SUPPORT_FILTER_DTYPE);
+
+    std::string rearrangeName = nodeNamePrefix + "_BEFORE_rearrange_a16w8_weight";
+    ge::GNode rearrangeNode = ge::es::CompliantNodeBuilder(innerGraph)
+                                  .OpType(REARRANGE_A16W8_WEIGHT_FZ_OP.GetString())
+                                  .Name(rearrangeName.c_str())
+                                  .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                  .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                  .Build();
+
+    // conv2dtranspose consumes the weight in reverse order, the reverse mode and groups attrs
+    // keep consistent with the original fixpipe pass
+    int64_t rearrangeGroups = convBpAttr.groups;
+    int64_t reverseMode = REARRANGE_REVERSE_MODE;
+    OP_CHECK_IF(rearrangeNode.SetAttr(kAttrRearrangeGroups, rearrangeGroups) != GRAPH_SUCCESS ||
+                    rearrangeNode.SetAttr(kAttrReverseMode, reverseMode) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Set attrs for rearrange weight node failed."), return false);
+
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, unsqueezeFilterInfo.node, OUTPUT_INDEX, rearrangeNode,
+                                                 REARRANGE_INPUT_X_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge from unsqueeze filter to rearrange weight node failed."),
+                return false);
+    OP_CHECK_IF(rearrangeNode.UpdateInputDesc(REARRANGE_INPUT_X_INDEX, unsqueezeFilterInfo.outDesc) != GRAPH_SUCCESS ||
+                    rearrangeNode.UpdateOutputDesc(OUTPUT_INDEX, rearrangeOutDesc) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Update rearrange weight node desc failed."), return false);
+
+    auto* rearrangeOutHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(rearrangeNode, OUTPUT_INDEX);
+    OP_CHECK_IF(rearrangeOutHolder == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Get rearrange weight output tensor holder failed."), return false);
+    rearrangeOutput = EsTensorHolder(rearrangeOutHolder);
+    return true;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::ReadAndCheckPostCubeFusionOps()
@@ -446,6 +507,16 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
         return PostCubeFusionResult::kNoPostCube;
     }
 
+    // [Step 3.5] all skip decisions are made before the creation: CreatePostCubeNode deletes the
+    // folded post op chain and the graph cannot be restored afterwards, a skip after it would
+    // leave the engine-less FixPipe node in the graph and the graph compile fails with "cannot
+    // find engine", so every post-creation check is derived from the selected passes and the
+    // original graph before the graph is changed
+    if (!CheckPostCubePassesPrepared(convTransposeNode, postCubeUtils.m_matchpasses_)) {
+        OP_LOGW(GetNodeType().GetString(), "PostCube case not supported before creation, skip this node.");
+        return PostCubeFusionResult::kSkipNode;
+    }
+
     // [Step 4] Create the PostCube operator node and modify the graph, the graph may have been changed
     // even when it fails, so the created nodes are checked in both cases by GetPostCubeNodes
     std::vector<GNodePtr> newNodes;
@@ -455,6 +526,142 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
 
     // [Step 5] Get the created PostCube node and check the support case
     return GetPostCubeNodes(convTransposeNode);
+}
+
+bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
+    const GNode& convTransposeNode, const std::vector<ops::PostCubePassInfo>& matchLists) const
+{
+    // no matched pass: the creation below builds nothing and GetPostCubeNodes only adopts a
+    // pre-existing FixPipe node, the graph is not changed by this pass
+    if (matchLists.empty()) {
+        return true;
+    }
+
+    // each selected pass creates one FixPipe node consuming the conv2dtranspose output, only one
+    // postcube output is supported (pre-check of the dual postcube case in GetPostCubeNodes)
+    if (matchLists.size() >= DUAL_OUTPUT_NUM) {
+        std::stringstream reason;
+        reason << "In the fusion pass " << FUSION_NAME << ", only one postcube output of Conv2DTranspose is supported, "
+               << "but got " << matchLists.size() << " postcube nodes";
+        OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+        return false;
+    }
+
+    // collect the folded post ops of the selected passes: the creation builds the FixPipe
+    // fusion_op_list from their types, copies the FixPipe output desc from the last one and
+    // deletes all of them from the graph
+    std::vector<GNodePtr> foldedNodes;
+    std::vector<AscendString> foldedOpTypes;
+    std::vector<AscendString> foldedNodeNames;
+    GNodePtr scaleNode = nullptr;
+    for (auto& postCubePass : matchLists) {
+        for (size_t index = 1; index < postCubePass.m_opnodes.size(); ++index) {
+            auto foldedNode = postCubePass.m_opnodes[index].GetNode();
+            FUSION_PASS_CHECK(foldedNode == nullptr, OP_LOGE(GetNodeType().GetString(), "Get folded post node failed."),
+                              return false);
+            AscendString foldedType;
+            FUSION_PASS_CHECK(foldedNode->GetType(foldedType) != GRAPH_SUCCESS,
+                              OP_LOGE(GetNodeType().GetString(), "Get folded post node type failed."), return false);
+            AscendString foldedName;
+            FUSION_PASS_CHECK(foldedNode->GetName(foldedName) != GRAPH_SUCCESS,
+                              OP_LOGE(GetNodeType().GetString(), "Get folded post node name failed."), return false);
+            foldedNodes.push_back(foldedNode);
+            foldedOpTypes.push_back(foldedType);
+            foldedNodeNames.push_back(foldedName);
+            // the first dequant/requant/quant op is the quant_scale_0 source of the FixPipe
+            if (scaleNode == nullptr &&
+                (foldedType == kAscendDequantOp || foldedType == kAscendRequantOp || foldedType == kAscendQuantOp)) {
+                scaleNode = foldedNode;
+            }
+        }
+    }
+
+    // the postcube fusion op list can only contain the supported types (pre-check of the white
+    // list in ReadAndCheckPostCubeFusionOps)
+    AscendString supportedListStr = ConvFusionUtilsPassAlias::ListToAscendString(SUPPORTED_NODE_TYPES);
+    for (auto& foldedOpType : foldedOpTypes) {
+        if (std::find(SUPPORTED_NODE_TYPES.begin(), SUPPORTED_NODE_TYPES.end(), foldedOpType) ==
+            SUPPORTED_NODE_TYPES.end()) {
+            std::stringstream reason;
+            reason << "In the fusion pass " << FUSION_NAME
+                   << ", the postcube fusion op list can only contain the following types: "
+                   << supportedListStr.GetString() << ", but got " << foldedOpType.GetString();
+            OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+            return false;
+        }
+    }
+
+    // every consumer of the conv2dtranspose output must be folded into the FixPipe, otherwise
+    // the subgraph is not self-contained (pre-check of the other consumer case in GetPostCubeNodes)
+    auto convOutputNodes = convTransposeNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
+    for (auto& outputNode : convOutputNodes) {
+        // GNode handles returned by different apis are distinct objects of the same node, the
+        // absorption is decided by the node name instead of the pointer
+        AscendString consumerName;
+        if (outputNode.first == nullptr || outputNode.first->GetName(consumerName) != GRAPH_SUCCESS ||
+            std::find(foldedNodeNames.begin(), foldedNodeNames.end(), consumerName) == foldedNodeNames.end()) {
+            std::stringstream reason;
+            reason << "In the fusion pass " << FUSION_NAME
+                   << ", the Conv2DTranspose output consumed by both postcube and other nodes is not supported";
+            OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+            return false;
+        }
+    }
+    // a selected pass without any folded op would create a meaningless FixPipe which folds
+    // nothing, the conv2dtranspose output consumers above cannot be folded by such a pass either
+    FUSION_PASS_CHECK(foldedNodes.empty(),
+                      OP_LOGE(GetNodeType().GetString(), "No folded post node in the selected passes."), return false);
+
+    // the FixPipe quant_scale_0 desc is copied from the scale input of the first dequant/requant
+    // op with the dtype forced to uint64, its format is carried over, so the scale input must
+    // have a producer and a supported format (pre-check of the quant_scale_0 case in
+    // ReadAndCheckPostCubeFusionOps; the AscendQuant scale is generated from its attrs and has
+    // no original graph source, so it is not checked here)
+    if (scaleNode != nullptr) {
+        AscendString scaleNodeType;
+        FUSION_PASS_CHECK(scaleNode->GetType(scaleNodeType) != GRAPH_SUCCESS,
+                          OP_LOGE(GetNodeType().GetString(), "Get scale node type failed."), return false);
+        if (scaleNodeType == kAscendDequantOp || scaleNodeType == kAscendRequantOp) {
+            auto scaleInput = scaleNode->GetInDataNodesAndPortIndexs(QUANT_OP_SCALE_INPUT_INDEX);
+            FUSION_PASS_CHECK(scaleInput.first == nullptr,
+                              OP_LOGE(GetNodeType().GetString(), "Get scale input producer failed."), return false);
+            TensorDesc quantScale0Desc;
+            FUSION_PASS_CHECK(scaleNode->GetInputDesc(QUANT_OP_SCALE_INPUT_INDEX, quantScale0Desc) != GRAPH_SUCCESS,
+                              OP_LOGE(GetNodeType().GetString(), "Get PostCube quant_scale_0 tensor desc failed."),
+                              return false);
+            Format quantScale0Format = quantScale0Desc.GetFormat();
+            if (quantScale0Format != FORMAT_ND && quantScale0Format != FORMAT_NCHW) {
+                std::string correctFormat = ConvFusionUtilsAlias::GeFormatToString(FORMAT_ND) + ", " +
+                                            ConvFusionUtilsAlias::GeFormatToString(FORMAT_NCHW);
+                OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "quant_scale_0",
+                                           ConvFusionUtilsAlias::GeFormatToString(quantScale0Format), correctFormat);
+                return false;
+            }
+        }
+    }
+
+    // the FixPipe output desc is copied from the output desc of the last folded op, the final
+    // output dtype/format check of the conversion is derived here (pre-check of the postcube
+    // case in CheckOutputDesc)
+    GNodePtr tailNode = foldedNodes.back();
+    TensorDesc tailOutputDesc;
+    FUSION_PASS_CHECK(tailNode->GetOutputDesc(OUTPUT_INDEX, tailOutputDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(GetNodeType().GetString(), "Get postcube output tensor desc failed."), return false);
+    DataType outDtype = tailOutputDesc.GetDataType();
+    if (std::find(SUPPORT_OUTPUT_DTYPES.begin(), SUPPORT_OUTPUT_DTYPES.end(), outDtype) ==
+        SUPPORT_OUTPUT_DTYPES.end()) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeNameStr, "y", ConvFusionUtilsAlias::GeDtypeToString(outDtype),
+                                              "The output dtype of ExtendConvTranspose should be within the range " +
+                                                  ConvFusionUtilsAlias::VectorToString(SUPPORT_OUTPUT_DTYPES));
+        return false;
+    }
+    if (tailOutputDesc.GetFormat() != SUPPORT_FORMAT_2D) {
+        OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "y", ConvFusionUtilsAlias::GeFormatToString(tailOutputDesc.GetFormat()),
+                                   ConvFusionUtilsAlias::GeFormatToString(SUPPORT_FORMAT_2D));
+        return false;
+    }
+
+    return true;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::UpdateExtendConvTransposeDesc(GNode& extendConvTransposeNode,
@@ -471,7 +678,8 @@ bool Conv2DTransposeFixpipeFusionPass::UpdateExtendConvTransposeDesc(GNode& exte
     OP_CHECK_IF(extendConvTransposeNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Update x tensor desc failed."), return false);
 
-    // step3: update filter, 2D desc expand to 3D desc by Unsqueeze
+    // step3: update filter, 2D desc expand to 3D desc by Unsqueeze; the A16W8 rearrange weight node
+    // reuses the same desc with the int8 dtype, which is already int8 for both supported scenarios
     OP_CHECK_IF(extendConvTransposeNode.UpdateInputDesc(FILTER_INDEX, unsqueezeFilterOutDesc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Update filter tensor desc failed."), return false);
 
@@ -661,6 +869,17 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     auto unsqueezeFilterOutput = EsTensorHolder(
         builder.GetCGraphBuilder()->GetTensorHolderFromNode(unsqueezeFilterInfo.node, OUTPUT_INDEX));
 
+    // A16W8 weight trans (fp16 x + int8 filter + groups == 1): the int8 weight is rearranged by
+    // the RearrangeA16W8WeightFzOp host node before entering ExtendConvTranspose, the host op has
+    // no registered op_proto so it is rebuilt inside the replacement graph; the int8 x scenario
+    // and the multi-group A16W8 scenario keep the unsqueezed weight directly
+    EsTensorHolder rearrangeWeightOutput;
+    if (hasRearrangeWeight) {
+        OP_CHECK_IF(!CreateRearrangeWeightNode(builder, unsqueezeFilterInfo, nodeNamePrefix, rearrangeWeightOutput),
+                    OP_LOGE(GetNodeType().GetString(), "Create rearrange weight node failed."), return nullptr);
+    }
+    auto filterArg = hasRearrangeWeight ? rearrangeWeightOutput : unsqueezeFilterOutput;
+
     // output side: 2D output desc expands to the 3D desc of ExtendConvTranspose, which is NCDHW
     // because only NCHW input is accepted by CheckNodeSupport
     TensorDesc output3DTensor;
@@ -668,10 +887,10 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
 
     // create ExtendConvTranspose: input_size, x, filter, bias, scale + 3D attrs
     auto scaleArg = setM1Node != nullptr ? scaleOutput : iScale;
-    auto extendConvTransposeOp = es::ExtendConvTranspose(
-        iInputSize, unsqueezeXOutput, unsqueezeFilterOutput, iBias, scaleArg, convBpAttr.strides, convBpAttr.pads,
-        convBpAttr.dilations, convBpAttr.groups, convBpAttr.dataFormat.c_str(), outputPadding, offsetX, fusionMode,
-        DEFAULT_Y_QUANT_MODE);
+    auto extendConvTransposeOp = es::ExtendConvTranspose(iInputSize, unsqueezeXOutput, filterArg, iBias, scaleArg,
+                                                         convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
+                                                         convBpAttr.groups, convBpAttr.dataFormat.c_str(),
+                                                         outputPadding, offsetX, fusionMode, DEFAULT_Y_QUANT_MODE);
 
     auto extendConvTransposeNode = extendConvTransposeOp.GetProducer();
     OP_CHECK_IF(extendConvTransposeNode == nullptr,
@@ -716,6 +935,10 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
 
         OP_CHECK_IF(!GetNodeDesc(node), OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed."), return FAILED);
         OP_CHECK_IF(!GetNodeAttrs(node), OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed."), return FAILED);
+
+        // A16W8 weight trans scenario flag, the RearrangeA16W8WeightFzOp host node is rebuilt in
+        // Replacement when the flag is set
+        hasRearrangeWeight = NeedRearrangeWeightNode();
 
         // postcube fusion for the post nodes of conv2dtranspose, the graph may have been changed by
         // PostCubeUtils, so the conversion must be skipped when postcube fusion is not supported
