@@ -55,7 +55,7 @@ __aicore__ inline void BatchMatMulIterBatchKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
 
     // MIX(非ON_THE_FLY)场景AIV侧ND epilogue搬出，ON_THE_FLY场景AIC直出GM
     using BlockEpilogue = AscendC::Std::conditional_t<(L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY),
-                                                      Blaze::Gemm::Block::BlockEpilogueIterbatch<OutType, OutType>,
+                                                      Blaze::Epilogue::Block::BlockEpilogueIterbatch<OutType, OutType>,
                                                       Blaze::Epilogue::Block::BlockEpilogueEmpty>;
 
     // 定义Kernel类型
