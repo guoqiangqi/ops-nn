@@ -44,9 +44,9 @@ es::EsTensorHolder CreateConv3dBpInputNode(es::EsGraphBuilder& builder, const ch
                                            const es::EsTensorHolder& inputSize, const es::EsTensorHolder& filter,
                                            const es::EsTensorHolder& dedy, std::vector<int64_t> strides,
                                            std::vector<int64_t> pads, std::vector<int64_t> dilations, int64_t groups,
-                                            const std::string& dataFormat, DataType outDtype,
-                                            const std::vector<int64_t>& outShape, Format outFormat,
-                                            const std::string& padding = "")
+                                           const std::string& dataFormat, DataType outDtype,
+                                           const std::vector<int64_t>& outShape, Format outFormat,
+                                           const std::string& padding = "")
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)

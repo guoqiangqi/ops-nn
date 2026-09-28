@@ -46,8 +46,8 @@ es::EsTensorHolder CreateConv3DTransposeNode(es::EsGraphBuilder& builder, const 
                                              const es::EsTensorHolder& filter, const es::EsTensorHolder& bias,
                                              std::vector<int64_t> strides, std::vector<int64_t> pads,
                                              std::vector<int64_t> dilations, int64_t groups,
-                                              const std::string& dataFormat, DataType outDtype,
-                                              const std::vector<int64_t>& outShape, Format outFormat)
+                                             const std::string& dataFormat, DataType outDtype,
+                                             const std::vector<int64_t>& outShape, Format outFormat)
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
@@ -440,4 +440,3 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, unknownRankXNoBiasNormalizeSuccess)
     EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
 }
-
