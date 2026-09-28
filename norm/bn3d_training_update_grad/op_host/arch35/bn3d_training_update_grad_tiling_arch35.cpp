@@ -291,20 +291,17 @@ ge::graphStatus FillEmptyA(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-} // namespace
+// -------------------------------------------------------------------------
+// 平台参数（coreNum / ubSize）：GetPlatformInfo + PlatformAscendC 直读，
+// 不经 TilingParse compileInfo（HOST-4）。
+// -------------------------------------------------------------------------
+struct PlatformFacts {
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+};
 
-// ---------------------------------------------------------------------------
-// TilingFuncBN3DTrainingUpdateGrad — real host tiling entry point.
-// ---------------------------------------------------------------------------
-static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* context)
+ge::graphStatus GetPlatformFacts(gert::TilingContext* context, const char* node, PlatformFacts& out)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED; // nullptr guard (A10)
-    }
-    const char* node = NodeName(context);
-    OP_LOGI(node, "Enter TilingFuncBN3DTrainingUpdateGrad");
-
-    // ---- platform facts (GetPlatformInfo + PlatformAscendC; TilingParse-free path) ----
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
@@ -320,11 +317,32 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
         OP_LOGE(node, "invalid platform: ubSize must be > 0");
         return ge::GRAPH_FAILED;
     }
-    int64_t ubSize = static_cast<int64_t>(ubU);
+    out.coreNum = coreNum;
+    out.ubSize = static_cast<int64_t>(ubU);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // ---- inputs: dtype from GetInputDesc(); origin format from Tensor; shapes from GetInputShape()->GetStorageShape()
-    // ---- ⛔ TOPK-2: Dtype 必须经 GetInputDesc(i)->GetDataType() 获取（GetInputTensor 在部分 tiling context
-    // 下可能返回无效 dtype）。
+// -------------------------------------------------------------------------
+// 输入获取：4 输入的 Tensor / Desc / StorageShape 判空 + dtype 读取 + shape 快照。
+// ⛔ TOPK-2: Dtype 必须经 GetInputDesc(i)->GetDataType() 获取（GetInputTensor 在部分
+// tiling context 下可能返回无效 dtype）。ReadShape 为纯计算（无日志/无返回），先于
+// 校验执行不改变可观测行为。
+// -------------------------------------------------------------------------
+struct InputFacts {
+    const gert::Tensor* gradsT = nullptr; // origin format 读取用
+    const gert::Tensor* xT = nullptr;     // origin format 读取用
+    ge::DataType gDtype = ge::DT_UNDEFINED;
+    ge::DataType xDtype = ge::DT_UNDEFINED;
+    ge::DataType mDtype = ge::DT_UNDEFINED;
+    ge::DataType vDtype = ge::DT_UNDEFINED;
+    ShapeBuf gradsShape{};
+    ShapeBuf xShape{};
+    ShapeBuf meanShape{};
+    ShapeBuf varShape{};
+};
+
+ge::graphStatus GetInputFacts(gert::TilingContext* context, InputFacts& out)
+{
     const gert::Tensor* gradsT = context->GetInputTensor(0);
     const gert::Tensor* xT = context->GetInputTensor(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradsT);
@@ -348,18 +366,39 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
     OP_CHECK_NULL_WITH_CONTEXT(context, meanSs);
     OP_CHECK_NULL_WITH_CONTEXT(context, varSs);
 
-    const ge::DataType gDtype = gradsD->GetDataType();
-    const ge::DataType xDtype = xD->GetDataType();
-    const ge::DataType mDtype = meanD->GetDataType();
-    const ge::DataType vDtype = varD->GetDataType();
+    out.gradsT = gradsT;
+    out.xT = xT;
+    out.gDtype = gradsD->GetDataType();
+    out.xDtype = xD->GetDataType();
+    out.mDtype = meanD->GetDataType();
+    out.vDtype = varD->GetDataType();
+    out.gradsShape = ReadShape(gradsSs->GetStorageShape());
+    out.xShape = ReadShape(xSs->GetStorageShape());
+    out.meanShape = ReadShape(meanSs->GetStorageShape());
+    out.varShape = ReadShape(varSs->GetStorageShape());
+    return ge::GRAPH_SUCCESS;
+}
 
+// -------------------------------------------------------------------------
+// (1)~(4) 输入校验：dtype → format 白名单/一致性/秩一致 → rank/shape → 统计量通道。
+// 拦截序（dtype→format→rank→stats）与 OP_LOGE 文案逐字保留；通过后产出
+// rank / chAxis / C 供空 tensor 短路与合轴使用。
+// -------------------------------------------------------------------------
+struct CheckedShape {
+    int rank = 0;
+    int chAxis = 1;
+    int64_t C = 1;
+};
+
+ge::graphStatus CheckInputs(const char* node, const InputFacts& in, CheckedShape& out)
+{
     // ===== (1) dtype 校验（grads/x∈{fp16,fp32,bf16} 且同 dtype；stats 恒 fp32）=====
-    const bool gxOk = (gDtype == ge::DT_FLOAT16 || gDtype == ge::DT_FLOAT || gDtype == ge::DT_BF16);
-    if (!gxOk || gDtype != xDtype) {
+    const bool gxOk = (in.gDtype == ge::DT_FLOAT16 || in.gDtype == ge::DT_FLOAT || in.gDtype == ge::DT_BF16);
+    if (!gxOk || in.gDtype != in.xDtype) {
         OP_LOGE(node, "invalid dtype: grads/x must be one of {float16,float32,bfloat16} and share the same dtype");
         return ge::GRAPH_FAILED;
     }
-    if (mDtype != ge::DT_FLOAT || vDtype != ge::DT_FLOAT) {
+    if (in.mDtype != ge::DT_FLOAT || in.vDtype != ge::DT_FLOAT) {
         OP_LOGE(node, "invalid dtype: batch_mean/batch_variance must be float32");
         return ge::GRAPH_FAILED;
     }
@@ -368,16 +407,12 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
     // ⛔ 用 GetOriginFormat()（不用 GetStorageFormat()）：OpDef 声明 grads/x storage=ND
     // 且 DynamicFormatFlag(false)，逻辑通道位仅由 origin format 反映（对齐 CANN 先例
     // bn_training_update_grad 读 ori_format）。ND/NDHWC/其它 → 通道轴不可判别，拒绝。
-    const ShapeBuf gradsShape = ReadShape(gradsSs->GetStorageShape());
-    const ShapeBuf xShape = ReadShape(xSs->GetStorageShape());
-    const ShapeBuf meanShape = ReadShape(meanSs->GetStorageShape());
-    const ShapeBuf varShape = ReadShape(varSs->GetStorageShape());
-    if (gradsShape.n < 0 || xShape.n < 0 || meanShape.n < 0 || varShape.n < 0) {
+    if (in.gradsShape.n < 0 || in.xShape.n < 0 || in.meanShape.n < 0 || in.varShape.n < 0) {
         OP_LOGE(node, "invalid shape: rank exceeds 8");
         return ge::GRAPH_FAILED;
     }
-    const int rank = gradsShape.n;
-    const int32_t fmt = ge::GetPrimaryFormat(static_cast<int32_t>(gradsT->GetOriginFormat()));
+    const int rank = in.gradsShape.n;
+    const int32_t fmt = ge::GetPrimaryFormat(static_cast<int32_t>(in.gradsT->GetOriginFormat()));
 
     // format 白名单：rank>=2 时 origin format 仅 NCDHW/NCHW/NHWC；ND/NDHWC/其它拒绝
     // （unsupported_format；rank<=1 单轴无歧义豁免）。
@@ -392,7 +427,7 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
     // ===== (2b) grads/x format 一致性（grads 与 x 同 dtype/shape/format）=====
     // grads 与 x 必须同 origin format；否则通道轴口径不一致，属非法输入（例：grads=NHWC 而 x=NCHW）。
     // 仅 rank>=2 生效（与 format 白名单一致；rank≤1 单轴无歧义豁免）。
-    const int32_t xFmt = ge::GetPrimaryFormat(static_cast<int32_t>(xT->GetOriginFormat()));
+    const int32_t xFmt = ge::GetPrimaryFormat(static_cast<int32_t>(in.xT->GetOriginFormat()));
     if (rank >= 2 && fmt != xFmt) {
         OP_LOGE(node, "unsupported format: grads and x must share the same format");
         return ge::GRAPH_FAILED;
@@ -417,71 +452,40 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
         OP_LOGE(node, "invalid shape: rank-0 scalar grads is not supported");
         return ge::GRAPH_FAILED;
     }
-    if (!ShapeEqual(gradsShape, xShape)) {
+    if (!ShapeEqual(in.gradsShape, in.xShape)) {
         OP_LOGE(node, "invalid shape: grads and x must have identical shape");
         return ge::GRAPH_FAILED;
     }
 
     // ===== (4) 统计量通道一致性（step 2.5） =====
     const int chAxis = LocateChannelAxis(fmt, rank);
-    const int64_t C = (chAxis >= 0 && chAxis < rank) ? gradsShape.d[chAxis] : 1;
-    if (!MatchesC(meanShape, C) || !MatchesC(varShape, C)) {
+    const int64_t C = (chAxis >= 0 && chAxis < rank) ? in.gradsShape.d[chAxis] : 1;
+    if (!MatchesC(in.meanShape, C) || !MatchesC(in.varShape, C)) {
         OP_LOGE(node, "batch_mean/batch_variance channel dim mismatch: must equal grads channel dim C, non-channel "
                       "dims must be 1");
         return ge::GRAPH_FAILED;
     }
 
-    // ===== (5) 空 tensor 短路（合轴之前，原始轴；EMPTY_A 优先于 EMPTY_R）=====
-    bool emptyR = false;
-    for (int i = 0; i < rank; ++i) {
-        if (i != chAxis && gradsShape.d[i] == 0) {
-            emptyR = true;
-        }
-    }
-    if (C == 0) {
-        return FillEmptyA(context);
-    }
-    if (emptyR) {
-        return FillEmptyR(context, C, coreNum, ubSize);
-    }
+    out.rank = rank;
+    out.chAxis = chAxis;
+    out.C = C;
+    return ge::GRAPH_SUCCESS;
+}
 
-    // ===== (6) 四步合轴 =====
-    FusedAxes f = FuseAxes(gradsShape, chAxis);
-    if (!f.ok) {
-        OP_LOGE(node, "invalid shape: fused axisNum out of [1, MAX_PATTERN_RANK]");
-        return ge::GRAPH_FAILED;
-    }
-    const int32_t axisNum = f.axisNum;
-    int64_t axisShape[MAX_PATTERN_RANK];
-    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
-        axisShape[i] = f.axisShape[i];
-    }
-    const bool isTailR = f.isTailR;
-    const int64_t aTotal = f.aTotal;
-
-    // GM stride（row-major；未用位填 0）
-    int64_t axisStride[MAX_PATTERN_RANK] = {0, 0, 0, 0};
-    {
-        int64_t acc = 1;
-        for (int i = axisNum - 1; i >= 0; --i) {
-            axisStride[i] = acc;
-            acc *= axisShape[i];
-        }
-    }
-
-    // ===== (7) UB 切分 =====
-    const int64_t dtypeSize = (gDtype == ge::DT_FLOAT) ? 4 : 2;
-    const int64_t bsElem = kBlockSize / dtypeSize; // fp32=8, fp16/bf16=16
-    const int64_t cachelineTmp = FloorAlign(kCacheLineSize / dtypeSize, bsElem);
-    const int64_t ubAvailable = ubSize - kCacheBufUbSize;
-    if (ubAvailable <= 0) {
-        OP_LOGE(node, "UB budget exhausted: ubSize below fixed cacheBuf (16KB); no room for pre tiles");
-        return ge::GRAPH_FAILED;
-    }
-
-    // Step1 ComputeAUbFactor（联合爬坡，最内向外）
+// -------------------------------------------------------------------------
+// Step1 ComputeAUbFactor（联合爬坡，最内向外）：定 aSplitIdx / aUbFactor，
+// 并按 tail-A padding 口径求 innerAProdAlign（严格内层 A 轴乘积）与 aUnit。
+// -------------------------------------------------------------------------
+struct AUbSplit {
     int aSplitIdx = 0;
     int64_t aUbFactor = 1;
+    int64_t innerAProdAlign = 1;
+    int64_t aUnit = 1; // aUbFactor * innerAProdAlign
+};
+
+AUbSplit ComputeAUbFactor(const int64_t axisShape[], int32_t axisNum, int64_t cachelineTmp, int64_t bsElem)
+{
+    AUbSplit s;
     {
         int64_t product = 1;
         int stopIdx = -1;
@@ -495,23 +499,23 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
             product *= eff;
         }
         if (stopIdx < 0) {
-            aSplitIdx = 0;
-            aUbFactor = axisShape[0];
+            s.aSplitIdx = 0;
+            s.aUbFactor = axisShape[0];
         } else if (stopIdx % 2 == 0) { // 停止轴为 A
-            aSplitIdx = stopIdx;
-            aUbFactor = std::min<int64_t>(cachelineTmp / std::max<int64_t>(product, 1), axisShape[stopIdx]);
-            if (aUbFactor < 1) {
-                aUbFactor = 1;
+            s.aSplitIdx = stopIdx;
+            s.aUbFactor = std::min<int64_t>(cachelineTmp / std::max<int64_t>(product, 1), axisShape[stopIdx]);
+            if (s.aUbFactor < 1) {
+                s.aUbFactor = 1;
             }
         } else { // 停止轴为 R → 左移到左邻 A，每 chunk 取 1
-            aSplitIdx = stopIdx - 1;
-            aUbFactor = 1;
+            s.aSplitIdx = stopIdx - 1;
+            s.aUbFactor = 1;
         }
-        if (aSplitIdx < 0) {
-            aSplitIdx = 0;
+        if (s.aSplitIdx < 0) {
+            s.aSplitIdx = 0;
         }
-        if (aUbFactor < 1) {
-            aUbFactor = 1;
+        if (s.aUbFactor < 1) {
+            s.aUbFactor = 1;
         }
     }
     // innerAProdAlign = ∏(严格内层 A 轴)，其中 tail-A 时最内 A（=通道，UB burst 尾轴）
@@ -520,17 +524,33 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
     // UB 实排布行 stride 不符 → RA ReduceSum 越界 507035）。tail-R 时最内是 R 轴、内层 A
     // 稠密，本 CeilAlign 分支不触发（k 恒 != axisNum-1），保持原行为。
     const bool isTailAForPad = (axisNum % 2 == 1);
-    int64_t innerAProdAlign = 1;
-    for (int k = aSplitIdx + 2; k < axisNum; k += 2) {
+    for (int k = s.aSplitIdx + 2; k < axisNum; k += 2) {
         int64_t v = axisShape[k];
         if (isTailAForPad && k == axisNum - 1) {
             v = CeilAlign(v, bsElem);
         }
-        innerAProdAlign *= v;
+        s.innerAProdAlign *= v;
     }
-    const int64_t aUnit = aUbFactor * innerAProdAlign;
+    s.aUnit = s.aUbFactor * s.innerAProdAlign;
+    return s;
+}
 
-    // Step2 ComputeRUbFactor（UB 预算反解 r_i_max，R 端 climb）
+// -------------------------------------------------------------------------
+// Step2 ComputeRUbFactor（UB 预算反解 r_i_max，R 端 climb）：
+// rSplitIdx / rUbFactor / rUbFactorAlign / innerRProdAlign + pre/postBufSize。
+// -------------------------------------------------------------------------
+struct RUbSplit {
+    int rSplitIdx = 0;
+    int64_t rUbFactor = 0;
+    int64_t rUbFactorAlign = 0;
+    int64_t innerRProdAlign = 1;
+    int64_t preBufSize = 0;
+    int64_t postBufSize = 0;
+};
+
+ge::graphStatus ComputeRUbFactor(const int64_t axisShape[], int32_t axisNum, bool isTailR, int64_t ubAvailable,
+                                 int64_t aUnit, int64_t bsElem, const char* node, RUbSplit& out)
+{
     const int64_t bytesPerRElem = kNPreTile * aUnit * kMaxDtypeSize;
     const int64_t r_i_max = ubAvailable / std::max<int64_t>(bytesPerRElem, 1);
     if (r_i_max < bsElem) {
@@ -597,36 +617,66 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
         }
     }
 
-    const int64_t preBufSize = CeilAlign(aUnit * rUbFactorAlign * innerRProdAlign * kMaxDtypeSize, kBlockSize);
-    const int64_t postBufSize = CeilAlign(aUnit * kMaxDtypeSize, kBlockSize);
+    out.rSplitIdx = rSplitIdx;
+    out.rUbFactor = rUbFactor;
+    out.rUbFactorAlign = rUbFactorAlign;
+    out.innerRProdAlign = innerRProdAlign;
+    out.preBufSize = CeilAlign(aUnit * rUbFactorAlign * innerRProdAlign * kMaxDtypeSize, kBlockSize);
+    out.postBufSize = CeilAlign(aUnit * kMaxDtypeSize, kBlockSize);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // ===== (8) 多核切分（base 口径）=====
+// -------------------------------------------------------------------------
+// (8) 多核切分（base 口径）：A 端大核/小核负载均衡 + R 端总循环数。
+// -------------------------------------------------------------------------
+struct MulticoreSplit {
+    int64_t aSplitChunkCnt = 1;
+    int64_t aLoopCntTotal = 1;
+    int64_t aSmallCoreLoopCnt = 0;
+    int64_t aBigCoreCnt = 0;
+    int64_t aBigCoreLoopCnt = 0;
+    int64_t usedCoreNumBase = 1;
+    int64_t rLoopCntTotal = 1;
+};
+
+MulticoreSplit ComputeMulticoreSplit(const int64_t axisShape[], int aSplitIdx, int rSplitIdx, int64_t aUbFactor,
+                                     int64_t rUbFactor, int64_t coreNum)
+{
+    MulticoreSplit m;
     int64_t outerAProd = 1;
     for (int i = 0; i < aSplitIdx; i += 2) {
         outerAProd *= axisShape[i];
     }
-    const int64_t aSplitChunkCnt = CeilDiv(axisShape[aSplitIdx], aUbFactor);
-    const int64_t aLoopCntTotal = outerAProd * aSplitChunkCnt;
-    const int64_t aSmallCoreLoopCnt = aLoopCntTotal / coreNum;
-    const int64_t aBigCoreCnt = aLoopCntTotal % coreNum;
-    const int64_t aBigCoreLoopCnt = aSmallCoreLoopCnt + (aBigCoreCnt > 0 ? 1 : 0);
-    int64_t usedCoreNumBase = (aSmallCoreLoopCnt > 0) ? coreNum : aBigCoreCnt;
-    if (usedCoreNumBase < 1) {
-        usedCoreNumBase = 1;
+    m.aSplitChunkCnt = CeilDiv(axisShape[aSplitIdx], aUbFactor);
+    m.aLoopCntTotal = outerAProd * m.aSplitChunkCnt;
+    m.aSmallCoreLoopCnt = m.aLoopCntTotal / coreNum;
+    m.aBigCoreCnt = m.aLoopCntTotal % coreNum;
+    m.aBigCoreLoopCnt = m.aSmallCoreLoopCnt + (m.aBigCoreCnt > 0 ? 1 : 0);
+    m.usedCoreNumBase = (m.aSmallCoreLoopCnt > 0) ? coreNum : m.aBigCoreCnt;
+    if (m.usedCoreNumBase < 1) {
+        m.usedCoreNumBase = 1;
     }
     int64_t outerRProd = 1;
     for (int i = 1; i < rSplitIdx; i += 2) {
         outerRProd *= axisShape[i];
     }
-    const int64_t rLoopCntTotal = outerRProd * CeilDiv(axisShape[rSplitIdx], rUbFactor);
+    m.rLoopCntTotal = outerRProd * CeilDiv(axisShape[rSplitIdx], rUbFactor);
+    return m;
+}
 
-    const int64_t aOuter = aLoopCntTotal;
-    const int64_t rOuter = rLoopCntTotal;
-
-    // ===== (9) 路由：ShouldUseGroup → group；否则 base 兜底 =====
+// -------------------------------------------------------------------------
+// (9) 路由：ShouldUseGroup（A 端 outer 过少且 R 端可切）→ group 多块借 R；
+// ComputeGroupSplit 红线不通过则 base 兜底。
+// -------------------------------------------------------------------------
+struct GroupSplit {
     bool useGroup = false;
     int64_t numBlocks = 0;
     int64_t rGroupCnt = 0;
+};
+
+GroupSplit ComputeGroupSplit(int64_t aOuter, int64_t rOuter, int64_t coreNum)
+{
+    GroupSplit g;
     if (aOuter <= coreNum / 2 && rOuter > 1) { // ShouldUseGroup = true
         const int64_t totalOuter = aOuter * rOuter;
         const int64_t perCoreNum = CeilDiv(totalOuter, coreNum);
@@ -634,13 +684,21 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
         const int64_t ca = CeilAlign(nb, aOuter);
         nb = (ca <= coreNum) ? ca : FloorAlign(nb, aOuter);
         if (nb > 0 && aOuter > 0 && nb <= coreNum) { // ComputeGroupSplit 红线通过
-            useGroup = true;
-            numBlocks = nb;
-            rGroupCnt = nb / aOuter;
+            g.useGroup = true;
+            g.numBlocks = nb;
+            g.rGroupCnt = nb / aOuter;
         }
     }
+    return g;
+}
 
-    // ===== (10) 填 TilingData + SetBlockDim + SetTilingKey =====
+// -------------------------------------------------------------------------
+// (10) 填 TilingData + SetBlockDim + SetTilingKey + workspace。
+// -------------------------------------------------------------------------
+ge::graphStatus FillTilingData(gert::TilingContext* context, int32_t axisNum, const int64_t axisShape[],
+                               const int64_t axisStride[], int64_t aTotal, const AUbSplit& a, const RUbSplit& r,
+                               const MulticoreSplit& m, const GroupSplit& g)
+{
     auto* td = context->GetTilingData<BN3DTrainingUpdateGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
@@ -649,26 +707,26 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
         td->axisShape[i] = axisShape[i];
         td->axisStride[i] = axisStride[i];
     }
-    td->aLoopCntTotal = aLoopCntTotal;
-    td->aSplitChunkCnt = aSplitChunkCnt;
-    td->aBigCoreLoopCnt = aBigCoreLoopCnt;
-    td->aSmallCoreLoopCnt = aSmallCoreLoopCnt;
-    td->aBigCoreCnt = static_cast<int32_t>(aBigCoreCnt);
+    td->aLoopCntTotal = m.aLoopCntTotal;
+    td->aSplitChunkCnt = m.aSplitChunkCnt;
+    td->aBigCoreLoopCnt = m.aBigCoreLoopCnt;
+    td->aSmallCoreLoopCnt = m.aSmallCoreLoopCnt;
+    td->aBigCoreCnt = static_cast<int32_t>(m.aBigCoreCnt);
 
-    const int64_t usedCoreNum = useGroup ? numBlocks : usedCoreNumBase;
+    const int64_t usedCoreNum = g.useGroup ? g.numBlocks : m.usedCoreNumBase;
     td->usedCoreNum = static_cast<int32_t>(usedCoreNum);
-    td->aSplitIdx = static_cast<int32_t>(aSplitIdx);
-    td->rSplitIdx = static_cast<int32_t>(rSplitIdx);
-    td->aUbFactor = aUbFactor;
-    td->rUbFactor = rUbFactor;
-    td->rUbFactorAlign = rUbFactorAlign;
-    td->innerAProdAlign = innerAProdAlign;
-    td->innerRProdAlign = innerRProdAlign;
-    td->rLoopCntTotal = rLoopCntTotal;
-    td->preBufSize = preBufSize;
-    td->postBufSize = postBufSize;
+    td->aSplitIdx = static_cast<int32_t>(a.aSplitIdx);
+    td->rSplitIdx = static_cast<int32_t>(r.rSplitIdx);
+    td->aUbFactor = a.aUbFactor;
+    td->rUbFactor = r.rUbFactor;
+    td->rUbFactorAlign = r.rUbFactorAlign;
+    td->innerAProdAlign = a.innerAProdAlign;
+    td->innerRProdAlign = r.innerRProdAlign;
+    td->rLoopCntTotal = m.rLoopCntTotal;
+    td->preBufSize = r.preBufSize;
+    td->postBufSize = r.postBufSize;
     td->cacheBufUbSize = kCacheBufUbSize;
-    td->rGroupCnt = useGroup ? rGroupCnt : 0;
+    td->rGroupCnt = g.useGroup ? g.rGroupCnt : 0;
     td->aTotal = aTotal;
 
     // attr epsilon 透传（GetFloat(0)，nullptr→默认 0.0001）。
@@ -684,19 +742,125 @@ static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* con
     td->epsilon = epsilon;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
-    context->SetTilingKey(useGroup ? 1 : 0); // group=(1,0)=1 / base=(0,0)=0
+    context->SetTilingKey(g.useGroup ? 1 : 0); // group=(1,0)=1 / base=(0,0)=0
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    if (useGroup) {
+    if (g.useGroup) {
         context->SetScheduleMode(1); // SyncAll 要求
     }
     if (currentWorkspace != nullptr) {
-        currentWorkspace[0] = useGroup ? static_cast<size_t>(rGroupCnt * aTotal * static_cast<int64_t>(sizeof(float)) +
-                                                             kSysWorkspace) :
-                                         static_cast<size_t>(kSysWorkspace);
+        currentWorkspace[0] = g.useGroup ?
+                                  static_cast<size_t>(g.rGroupCnt * aTotal * static_cast<int64_t>(sizeof(float)) +
+                                                      kSysWorkspace) :
+                                  static_cast<size_t>(kSysWorkspace);
     }
 
     return ge::GRAPH_SUCCESS;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// TilingFuncBN3DTrainingUpdateGrad — real host tiling entry point.
+// ---------------------------------------------------------------------------
+static ge::graphStatus TilingFuncBN3DTrainingUpdateGrad(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED; // nullptr guard (A10)
+    }
+    const char* node = NodeName(context);
+    OP_LOGI(node, "Enter TilingFuncBN3DTrainingUpdateGrad");
+
+    // ---- platform facts (GetPlatformInfo + PlatformAscendC; TilingParse-free path) ----
+    PlatformFacts pf;
+    if (GetPlatformFacts(context, node, pf) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t coreNum = pf.coreNum;
+    const int64_t ubSize = pf.ubSize;
+
+    // ---- inputs: Tensor/Desc/StorageShape 判空 + dtype/shape 快照（TOPK-2 见 GetInputFacts）----
+    InputFacts in;
+    if (GetInputFacts(context, in) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // ===== (1)~(4) 输入校验（dtype → format → rank/shape → stats-channel，拦截序不变）=====
+    CheckedShape cs;
+    if (CheckInputs(node, in, cs) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const int rank = cs.rank;
+    const int chAxis = cs.chAxis;
+    const int64_t C = cs.C;
+
+    // ===== (5) 空 tensor 短路（合轴之前，原始轴；EMPTY_A 优先于 EMPTY_R）=====
+    bool emptyR = false;
+    for (int i = 0; i < rank; ++i) {
+        if (i != chAxis && in.gradsShape.d[i] == 0) {
+            emptyR = true;
+        }
+    }
+    if (C == 0) {
+        return FillEmptyA(context);
+    }
+    if (emptyR) {
+        return FillEmptyR(context, C, coreNum, ubSize);
+    }
+
+    // ===== (6) 四步合轴 =====
+    FusedAxes f = FuseAxes(in.gradsShape, chAxis);
+    if (!f.ok) {
+        OP_LOGE(node, "invalid shape: fused axisNum out of [1, MAX_PATTERN_RANK]");
+        return ge::GRAPH_FAILED;
+    }
+    const int32_t axisNum = f.axisNum;
+    int64_t axisShape[MAX_PATTERN_RANK];
+    for (int i = 0; i < MAX_PATTERN_RANK; ++i) {
+        axisShape[i] = f.axisShape[i];
+    }
+    const bool isTailR = f.isTailR;
+    const int64_t aTotal = f.aTotal;
+
+    // GM stride（row-major；未用位填 0）
+    int64_t axisStride[MAX_PATTERN_RANK] = {0, 0, 0, 0};
+    {
+        int64_t acc = 1;
+        for (int i = axisNum - 1; i >= 0; --i) {
+            axisStride[i] = acc;
+            acc *= axisShape[i];
+        }
+    }
+
+    // ===== (7) UB 切分 =====
+    const int64_t dtypeSize = (in.gDtype == ge::DT_FLOAT) ? 4 : 2;
+    const int64_t bsElem = kBlockSize / dtypeSize; // fp32=8, fp16/bf16=16
+    const int64_t cachelineTmp = FloorAlign(kCacheLineSize / dtypeSize, bsElem);
+    const int64_t ubAvailable = ubSize - kCacheBufUbSize;
+    if (ubAvailable <= 0) {
+        OP_LOGE(node, "UB budget exhausted: ubSize below fixed cacheBuf (16KB); no room for pre tiles");
+        return ge::GRAPH_FAILED;
+    }
+
+    // Step1 ComputeAUbFactor（联合爬坡，最内向外）→ Step2 ComputeRUbFactor（UB 预算反解，R 端 climb）
+    const AUbSplit aUb = ComputeAUbFactor(axisShape, axisNum, cachelineTmp, bsElem);
+    RUbSplit rUb;
+    if (ComputeRUbFactor(axisShape, axisNum, isTailR, ubAvailable, aUb.aUnit, bsElem, node, rUb) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // ===== (8) 多核切分（base 口径）=====
+    const MulticoreSplit mc = ComputeMulticoreSplit(axisShape, aUb.aSplitIdx, rUb.rSplitIdx, aUb.aUbFactor,
+                                                    rUb.rUbFactor, coreNum);
+
+    const int64_t aOuter = mc.aLoopCntTotal;
+    const int64_t rOuter = mc.rLoopCntTotal;
+
+    // ===== (9) 路由：ShouldUseGroup → group；否则 base 兜底 =====
+    const GroupSplit grp = ComputeGroupSplit(aOuter, rOuter, coreNum);
+
+    // ===== (10) 填 TilingData + SetBlockDim + SetTilingKey =====
+    return FillTilingData(context, axisNum, axisShape, axisStride, aTotal, aUb, rUb, mc, grp);
 }
 
 // TilingParse is required by the op-tiling compile interface
