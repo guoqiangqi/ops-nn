@@ -644,8 +644,15 @@ public:
                                     Mul(regX, regX, regRstd, pregMask);
                                     Mul(regX, regX, regDgammaTmp, pregMask);
                                     Muls(regX, regX, hRecipVal_, pregMask);
-                                    Sub(regX, regDy, regX, pregMask);
-                                    Sub(regX, regX, regGm, pregMask);
+// 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+// (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+if ((static_cast<int64_t>(tilingData_->aDim) * tilingData_->r1Dim * tilingData_->r0Dim) >= 2147483647LL) {
+                                        Sub(regDy, regDy, regGm, pregMask);
+                                        Sub(regX, regDy, regX, pregMask);
+} else {
+                                        Sub(regX, regDy, regX, pregMask);
+                                        Sub(regX, regX, regGm, pregMask);
+}
                                     Mul(regX, regX, regGs, pregMask);
 
                                     StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);

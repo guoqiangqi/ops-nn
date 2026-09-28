@@ -777,8 +777,15 @@ private:
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                     Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, reciprocal, pMask);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg, pMask);
+// 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+// (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+if ((tilingData_->aDim * tilingData_->rDim) >= 2147483647LL) {
+                        Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg, pMask);
+                        Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+} else {
+                        Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                        Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, dbetaReg, pMask);
+}
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);

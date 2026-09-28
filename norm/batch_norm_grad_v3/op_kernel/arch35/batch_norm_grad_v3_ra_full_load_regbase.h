@@ -45,8 +45,15 @@ public:
         Muls<float, float, MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
         Muls<float, float, MaskMergeMode::ZEROING>(gmReg, dbetaReg, reciprocal, pMask);
         Mul<float, MaskMergeMode::ZEROING>(gsReg, rstdReg, gammaReg, pMask);
-        Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-        Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gmReg, pMask);
+// 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+// (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+if ((aDim_ * rDim_) >= 2147483647LL) {
+            Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gmReg, pMask);
+            Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+} else {
+            Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+            Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gmReg, pMask);
+}
         Mul<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gsReg, pMask);
         StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, offset);
     }
@@ -222,8 +229,13 @@ public:
                     Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                     Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(gmReg1, dbetaReg, reciprocal, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(gsReg1, rstdReg, gammaReg, pMask);
-                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gmReg1, pMask);
+                    if (aDim_ * rDim_ >= 2147483647LL) {
+                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gmReg1, pMask);
+                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    } else {
+                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gmReg1, pMask);
+                    }
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gsReg1, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, i * outerStride);
                 }

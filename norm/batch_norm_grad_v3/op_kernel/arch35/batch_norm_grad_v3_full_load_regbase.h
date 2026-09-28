@@ -496,9 +496,15 @@ public:
                     Mul(t1, xhat, rstdValue, pregR);
                     Mul(proj, t1, dgammaValue, pregR);
                     Muls(proj, proj, hRecipValue, pregR);
-                    // correction = (dy − proj) − grad_mean：分离减，先减 proj
-                    Sub(t1, dy, proj, pregR);
-                    Sub(subDy, t1, gmH, pregR);
+// 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+// (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+if ((static_cast<int64_t>(aDim_) * r1Dim_ * r0Dim_) >= 2147483647LL) {
+                        Sub(t1, dy, gmH, pregR);
+                        Sub(subDy, t1, proj, pregR);
+} else {
+                        Sub(t1, dy, proj, pregR);
+                        Sub(subDy, t1, gmH, pregR);
+}
                     // dx = correction * grad_scale
                     Mul(dx, subDy, gradScale, pregR);
                     StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);

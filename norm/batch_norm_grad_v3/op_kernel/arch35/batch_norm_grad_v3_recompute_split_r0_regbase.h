@@ -913,9 +913,15 @@ public:
                 Reg::Mul(xHat, xSubMean, rstdValue, pregR);
                 Reg::Mul(mulDgamma, xHat, dgammaValue, pregR);
                 Reg::Muls(proj, mulDgamma, hRecipValue, pregR);
-                // correction = (dy - proj) - gm: 分离减, 先减 proj (native cuh:438)
-                Reg::Sub(divH, dy, proj, pregR);
-                Reg::Sub(subDy, divH, gmH, pregR);
+// 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+// (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+if ((aDim_ * r1Dim_ * r0Dim_) >= 2147483647LL) {
+                    Reg::Sub(divH, dy, gmH, pregR);
+                    Reg::Sub(subDy, divH, proj, pregR);
+} else {
+                    Reg::Sub(divH, dy, proj, pregR);
+                    Reg::Sub(subDy, divH, gmH, pregR);
+}
                 // dx = correction * grad_scale
                 Reg::Mul(dx, subDy, gradScale, pregR);
                 StoreOneTensor<DY_TYPE>(xDstAddr, dx, pregR, VL_FP32 * j);
