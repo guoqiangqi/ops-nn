@@ -459,9 +459,6 @@ ge::graphStatus PostCubeUtils::FiltrNodeStrategy(const PostCubeNodeInfo& node) c
     if (node_type == kAdd || node_type == kSub || node_type == ELTWISE) {
         return FiltrNodeStrategyForEltWise(node);
     }
-    if (node_type == kPRelu || node_type == kLeakyRelu || node_type == RELU6) {
-        return FiltrNodeStrategyForRelu(node);
-    }
     if (node_type == CAST) {
         return FiltrNodeStrategyForCast(node);
     }
@@ -510,21 +507,6 @@ ge::graphStatus PostCubeUtils::FiltrNodeStrategyForQuant(const PostCubeNodeInfo&
         }
     }
     return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus PostCubeUtils::FiltrNodeStrategyForRelu(const PostCubeNodeInfo& node) const
-{
-    ge::TensorDesc input_desc;
-    if (node.GetNode()->GetInputDesc(0, input_desc) != ge::GRAPH_SUCCESS) {
-        PrintNodeFilterReason(node, "input 0 is empty");
-        return ge::GRAPH_FAILED;
-    }
-    if (input_desc.GetDataType() == ge::DT_FLOAT16 || input_desc.GetDataType() == ge::DT_INT8) {
-        return ge::GRAPH_SUCCESS;
-    }
-    PrintNodeFilterReason(node, "input data type is not fp16 or int8, cur input datatype is ",
-                          PostCubeComm::GetStrByDataTypeVec({input_desc.GetDataType()}));
-    return ge::GRAPH_FAILED;
 }
 
 ge::graphStatus PostCubeUtils::FiltrNodeStrategyForCast(const PostCubeNodeInfo& node) const
