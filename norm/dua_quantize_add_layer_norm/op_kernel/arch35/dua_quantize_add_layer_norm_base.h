@@ -62,6 +62,17 @@ constexpr AscendC::Reg::CastTrait kCastTraitHalfToInt8Sat{
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC};
 
+// 正确舍入的 fp32 除/开方：硬件默认（INTRINSIC）是近似实现，golden 的 numpy 是 IEEE 正确舍入；
+// 0ULP FTZ-false 模式与 IEEE 结果逐位一致（mean/var/rstd 与量化除法都依赖该口径）。
+static constexpr AscendC::Reg::DivSpecificMode kDiv0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                           AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+static constexpr AscendC::Reg::SqrtSpecificMode kSqrt0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, false,
+                                                             AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+
+// i32 幅值上界（2^31）：|q|≥2^31（含 ±Inf）时 fp32 已是整数（rint 恒等），必须保留原值——
+// f32→i32 的 NO_SAT 往返会把越界值丢成垃圾（+Inf 经后续 +zp/饱和可能翻成 -128）。
+constexpr float kI32SatBoundF = 2147483648.0f;
+
 constexpr float kPadClearValue = 0.0f; // pad_value（sum reducer 用）
 
 // UB 池槽位数：prePool_ / postIn_ / postOut_ 各占 kPoolSlotCnt 槽（连同 preRes_/preTail_ 共 5 pre + 6 post 槽），
@@ -140,21 +151,31 @@ __simd_vf__ inline void VF10PostNormImpl(const __ubuf__ float* xf, const __ubuf_
     }
 }
 
-// VF11/VF13 量化缩放+rint（IS_MUL_MODE 编译期两实例；链长 4/3）
-template <typename D_T, bool IS_MUL_MODE>
-__simd_vf__ inline void VFQuantScaleImpl(const __ubuf__ float* no, const __ubuf__ D_T* s, __ubuf__ float* m,
-                                         uint32_t total, uint16_t rep)
+// VF11/VF13 量化缩放+加 zp+rint（IS_MUL_MODE × HAS_ZP 编译期实例）：
+//   q = rint(norm/scale (+zp))（Mul 模式 rint(norm*scale + zp)），zp 在 rint 之前加入
+//   （对齐 ops-nn README/arch22/quantize_add_layer_norm 的 round((norm/scale)+zp)，见 todo.md §7）。
+// 退化输入语义（对齐 golden 的 IEEE/astype 口径）：
+//   · scale=0 → ±Inf/NaN，不加守卫；rint 后用 Select 还原（下条），±Inf 最终饱和到 ±127/-128，
+//     0/0=NaN 最终由 VF12/VF14 归 0；
+//   · |q|≥2^31（含 ±Inf）与 NaN：f32→i32 RINT 的 NO_SAT 往返会丢值（+Inf 可能翻成 -128），
+//     这些 lane 还原为原 f32（该量级 fp32 已是整数，rint 恒等），供下游 NaN→0 / 饱和使用；
+//   · Div 用 0ULP 正确舍入（golden 为 numpy IEEE 除法）。
+// 链长（Div/Mul→Add→i32 cast→f32 cast→2×(Compare+Select)→(Compare+Select)）允许超 7（用户已确认）。
+template <typename D_T, bool IS_MUL_MODE, bool HAS_ZP>
+__simd_vf__ inline void VFQuantScaleZpImpl(const __ubuf__ float* no, const __ubuf__ D_T* s, const __ubuf__ D_T* z,
+                                           __ubuf__ float* m, uint32_t total, uint16_t rep)
 {
     // 同 VF10：b32 不得用 DIST_UNPACK_B16，按 IsFp32 分派。
     constexpr bool IsFp32 = std::is_same_v<D_T, float>;
     __ubuf__ float* noRd = const_cast<__ubuf__ float*>(no);
     __ubuf__ D_T* sRd = const_cast<__ubuf__ D_T*>(s);
-    AscendC::Reg::RegTensor<float> vNo, vS, vM;
-    AscendC::Reg::RegTensor<float> vOne; // TOPK-6 非零守卫：常量 1.0f（仅 IS_MUL_MODE=false 实例使用）
+    __ubuf__ D_T* zRd = const_cast<__ubuf__ D_T*>(z);
+    AscendC::Reg::RegTensor<float> vNo, vS, vZ, vQ, vM, vSatBound, vNegSatBound;
     AscendC::Reg::RegTensor<int32_t> vI32;
     AscendC::Reg::RegTensor<D_T> vRaw;
-    AscendC::Reg::MaskReg mask;
-    AscendC::Reg::MaskReg zeroS; // TOPK-6 非零守卫：s == 0 的 lane 掩码
+    AscendC::Reg::MaskReg mask, selMask;
+    AscendC::Reg::Duplicate(vSatBound, kI32SatBoundF);
+    AscendC::Reg::Duplicate(vNegSatBound, -kI32SatBoundF);
     uint32_t remaining = total;
     for (uint16_t i = 0; i < rep; ++i) {
         int32_t off = static_cast<int32_t>(i) * kRepF32;
@@ -167,43 +188,10 @@ __simd_vf__ inline void VFQuantScaleImpl(const __ubuf__ float* no, const __ubuf_
         }
         AscendC::Reg::LoadAlign(vNo, noRd + off);
         if constexpr (IS_MUL_MODE) {
-            AscendC::Reg::Mul(vM, vNo, vS, mask); // P1：norm_out·s
+            AscendC::Reg::Mul(vQ, vNo, vS, mask); // P1：norm_out·s
         } else {
-            // [TOPK-6] s 取自用户输入 scales，可能含 0；除零得 ±inf/NaN，而下游 rint Cast 为 NO_SAT 不饱和，
-            // 越界值经 i32 回绕后无法恢复（+inf 可能落成 -128 而非 README 承诺的饱和 127）且不报错。
-            // 守卫只把 s==0 的 lane 替换为 1.0f，语义等价 dequant_situ_quant.h:674 标量写法
-            // (scaleVal == 0.0f) ? 1.0f；s 非零时 EQ 比较全假 ⇒ Select 取回 src1（vS 原值），逐比特不变；
-            // NaN 比较为假故原样保留（不做 NaN 夹取）；MUL 分支不加此步。
-            AscendC::Reg::Compares<float, AscendC::CMPMODE::EQ>(zeroS, vS, 0.0f, mask);
-            AscendC::Reg::Duplicate(vOne, 1.0f);
-            AscendC::Reg::Select<float>(vS, vOne, vS, zeroS);
-            AscendC::Reg::Div(vM, vNo, vS, mask); // D1：norm_out/s
+            AscendC::Reg::Div<float, &kDiv0ULP>(vQ, vNo, vS, mask); // D1：norm_out/s（零值不守卫，IEEE）
         }
-        AscendC::Reg::Cast<int32_t, float, kCastTraitF32ToInt32Rint>(vI32, vM, mask); // rint 步1
-        AscendC::Reg::Cast<float, int32_t, kCastTraitInt32ToF32>(vM, vI32, mask);     // rint 步2
-        AscendC::Reg::StoreAlign(m + off, vM, mask);
-    }
-}
-
-// VF12/VF14 zp+饱和转 int8（HAS_ZP 两实例；链长 4/2）
-template <typename D_T, bool HAS_ZP>
-__simd_vf__ inline void VFQuantSatZpImpl(const __ubuf__ float* m, const __ubuf__ D_T* z, __ubuf__ int8_t* y,
-                                         uint32_t total, uint16_t rep)
-{
-    // 同 VF10：b32 不得用 DIST_UNPACK_B16，按 IsFp32 分派。
-    constexpr bool IsFp32 = std::is_same_v<D_T, float>;
-    __ubuf__ float* mRd = const_cast<__ubuf__ float*>(m);
-    __ubuf__ D_T* zRd = const_cast<__ubuf__ D_T*>(z);
-    AscendC::Reg::RegTensor<float> vM, vZ;
-    AscendC::Reg::RegTensor<half> vH;
-    AscendC::Reg::RegTensor<D_T> vRaw;
-    AscendC::Reg::RegTensor<int8_t> vY;
-    AscendC::Reg::MaskReg mask;
-    uint32_t remaining = total;
-    for (uint16_t i = 0; i < rep; ++i) {
-        int32_t off = static_cast<int32_t>(i) * kRepF32;
-        mask = AscendC::Reg::UpdateMask<float>(remaining);
-        AscendC::Reg::LoadAlign(vM, mRd + off);
         if constexpr (HAS_ZP) {
             if constexpr (IsFp32) {
                 AscendC::Reg::LoadAlign(vZ, zRd + off);
@@ -211,10 +199,41 @@ __simd_vf__ inline void VFQuantSatZpImpl(const __ubuf__ float* m, const __ubuf__
                 AscendC::Reg::LoadAlign<D_T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vRaw, zRd + off);
                 AscendC::Reg::Cast<float, D_T, kCastTraitB16ToF32>(vZ, vRaw, mask);
             }
-            AscendC::Reg::Add(vM, vM, vZ, mask); // Z1：+zp（缺省实例无此步）
+            AscendC::Reg::Add(vQ, vQ, vZ, mask); // Z1：+zp（rint 之前）
         }
-        AscendC::Reg::Cast<half, float, kCastTraitF32ToHalfTrunc>(vH, vM, mask); // T1 步1：f32→half TRUNC
-        AscendC::Reg::Cast<int8_t, half, kCastTraitHalfToInt8Sat>(vY, vH, mask); // T1/Y1 步2：TRUNC+SAT=clip
+        AscendC::Reg::Cast<int32_t, float, kCastTraitF32ToInt32Rint>(vI32, vQ, mask); // rint 步1
+        AscendC::Reg::Cast<float, int32_t, kCastTraitInt32ToF32>(vM, vI32, mask);     // rint 步2
+        // |q|≥2^31（含 ±Inf）与 NaN 还原原 f32（rint 恒等；NO_SAT 往返对这些 lane 无意义）
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::GE>(selMask, vQ, vSatBound, mask);
+        AscendC::Reg::Select(vM, vQ, vM, selMask);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::LE>(selMask, vQ, vNegSatBound, mask);
+        AscendC::Reg::Select(vM, vQ, vM, selMask);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(selMask, vQ, vQ, mask); // NaN：NE 为真
+        AscendC::Reg::Select(vM, vQ, vM, selMask);
+        AscendC::Reg::StoreAlign(m + off, vM, mask);
+    }
+}
+
+// VF12/VF14 纯 int8 输出（q 已在 VF11/VF13 rint，本函数不再加 zp）：
+//   NaN→0（对齐 numpy clip(NaN).astype(int8)==0）；half TRUNC → int8 SAT（±Inf/大值落 ±127/-128，同 clip）。
+template <typename D_T>
+__simd_vf__ inline void VFQuantInt8Impl(const __ubuf__ float* m, __ubuf__ int8_t* y, uint32_t total, uint16_t rep)
+{
+    __ubuf__ float* mRd = const_cast<__ubuf__ float*>(m);
+    AscendC::Reg::RegTensor<float> vM, vZeroF;
+    AscendC::Reg::RegTensor<half> vH;
+    AscendC::Reg::RegTensor<int8_t> vY;
+    AscendC::Reg::MaskReg mask, nanMask;
+    AscendC::Reg::Duplicate(vZeroF, 0.0f);
+    uint32_t remaining = total;
+    for (uint16_t i = 0; i < rep; ++i) {
+        int32_t off = static_cast<int32_t>(i) * kRepF32;
+        mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign(vM, mRd + off);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(nanMask, vM, vM, mask); // NaN：自比较 NE 为真
+        AscendC::Reg::Select(vM, vZeroF, vM, nanMask);
+        AscendC::Reg::Cast<half, float, kCastTraitF32ToHalfTrunc>(vH, vM, mask); // 步1：f32→half TRUNC
+        AscendC::Reg::Cast<int8_t, half, kCastTraitHalfToInt8Sat>(vY, vH, mask); // 步2：TRUNC+SAT=clip
         AscendC::Reg::StoreAlign<int8_t, AscendC::Reg::StoreDist::DIST_PACK4_B32>(y + off, vY, mask);
     }
 }
@@ -440,42 +459,45 @@ __simd_vf__ inline void ClearInnerBurstTailPadVfImpl(__ubuf__ float* base, uint1
     }
 }
 
-// VF6 mu = 树根 × invRTotal（treeFinal）
-__simd_vf__ inline void VF6MuImpl(const __ubuf__ float* root, __ubuf__ float* mu, float invR, uint32_t laneN,
+// VF6 mu = 树根 / rDim（treeFinal）。Div 用 0ULP：golden 的 np.mean = sum/n 是 IEEE 除法，
+// 与 `Muls(sum, 1/n)` 的舍入不同（差异会在 x_==mu 的量化边界处翻 int8）。
+__simd_vf__ inline void VF6MuImpl(const __ubuf__ float* root, __ubuf__ float* mu, float rDimF, uint32_t laneN,
                                   uint16_t rep)
 {
     __ubuf__ float* rootRd = const_cast<__ubuf__ float*>(root);
-    AscendC::Reg::RegTensor<float> v;
+    AscendC::Reg::RegTensor<float> v, vR;
     AscendC::Reg::MaskReg mask;
+    AscendC::Reg::Duplicate(vR, rDimF);
     uint32_t remaining = laneN;
     for (uint16_t i = 0; i < rep; ++i) {
         int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::LoadAlign(v, rootRd + off);
-        AscendC::Reg::Muls(v, v, invR, mask);
+        AscendC::Reg::Div<float, &kDiv0ULP>(v, v, vR, mask); // mu = Σ/W
         AscendC::Reg::StoreAlign(mu + off, v, mask);
     }
 }
 
-// VF8 rstd = 1/sqrt(var+ε)（treeFinal，Rsqrt 拆解 Sqrt+Duplicate(1)+Div）
+// VF8 rstd = 1/sqrt(var+ε)（treeFinal，Rsqrt 拆解 Sqrt+Duplicate(1)+Div；Div/Sqrt 均 0ULP 对齐 IEEE）
 // [RegBase-native] 拆解源于本代际 Reg 无 Rsqrt/Reciprocal 原语的架构缺口，属 arch35 实现约束，
 // 不是通用算法选择；跨代际复用前须先复核该缺口是否仍然存在。
-__simd_vf__ inline void VF8RstdImpl(const __ubuf__ float* root, __ubuf__ float* rstd, float invR, float eps,
+__simd_vf__ inline void VF8RstdImpl(const __ubuf__ float* root, __ubuf__ float* rstd, float rDimF, float eps,
                                     uint32_t laneN, uint16_t rep)
 {
     __ubuf__ float* rootRd = const_cast<__ubuf__ float*>(root);
-    AscendC::Reg::RegTensor<float> v, one;
+    AscendC::Reg::RegTensor<float> v, vR, one;
     AscendC::Reg::MaskReg mask;
+    AscendC::Reg::Duplicate(vR, rDimF);
     uint32_t remaining = laneN;
     for (uint16_t i = 0; i < rep; ++i) {
         int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::LoadAlign(v, rootRd + off);
-        AscendC::Reg::Muls(v, v, invR, mask); // var = Σ(xc²)/W
-        AscendC::Reg::Adds(v, v, eps, mask);  // ve = var + ε
-        AscendC::Reg::Sqrt(v, v, mask);       // sqrt(ve)
+        AscendC::Reg::Div<float, &kDiv0ULP>(v, v, vR, mask); // var = Σ(xc²)/W
+        AscendC::Reg::Adds(v, v, eps, mask);                 // ve = var + ε
+        AscendC::Reg::Sqrt<float, &kSqrt0ULP>(v, v, mask);   // sqrt(ve)
         AscendC::Reg::Duplicate(one, 1.0f);
-        AscendC::Reg::Div(v, one, v, mask); // rstd = 1/sqrt(ve)
+        AscendC::Reg::Div<float, &kDiv0ULP>(v, one, v, mask); // rstd = 1/sqrt(ve)
         AscendC::Reg::StoreAlign(rstd + off, v, mask);
     }
 }
@@ -725,7 +747,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Proc
             ReduceChunk(cacheID);
             DoCachingVf(cacheID);
         }
-        TreeEpilogueMu(); // VF6：mu = 树根×invRTotal → ub_mu
+        TreeEpilogueMu(); // VF6：mu = 树根/rDim → ub_mu
 
         // pass2（sumsq 遍，cacheBuf 串行复用）：同 pass1 范式
         for (int64_t rIdx = 0; rIdx < bisectionPos_; ++rIdx) {
@@ -919,7 +941,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Tree
     const uint16_t rep = static_cast<uint16_t>((laneN + kRepF32U - 1) / kRepF32U);
     __ubuf__ float* root = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) + rootOff;
     __ubuf__ float* mu = reinterpret_cast<__ubuf__ float*>(muBuf_.Get<float>().GetPhyAddr());
-    asc_vf_call<VF6MuImpl>(root, mu, td_->invRTotal, laneN, rep);
+    asc_vf_call<VF6MuImpl>(root, mu, static_cast<float>(td_->rDim), laneN, rep);
 }
 
 template <typename D_T, bool IS_MUL_MODE>
@@ -930,7 +952,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Tree
     const uint16_t rep = static_cast<uint16_t>((laneN + kRepF32U - 1) / kRepF32U);
     __ubuf__ float* root = reinterpret_cast<__ubuf__ float*>(cacheBuf_.Get<float>().GetPhyAddr()) + rootOff;
     __ubuf__ float* rstd = reinterpret_cast<__ubuf__ float*>(rstdBuf_.Get<float>().GetPhyAddr());
-    asc_vf_call<VF8RstdImpl>(root, rstd, td_->invRTotal, td_->epsilon, laneN, rep);
+    asc_vf_call<VF8RstdImpl>(root, rstd, static_cast<float>(td_->rDim), td_->epsilon, laneN, rep);
 }
 
 template <typename D_T, bool IS_MUL_MODE>
@@ -1001,51 +1023,48 @@ __aicore__ inline void DuaQuantizeAddLayerNormBaseKernel<D_T, IS_MUL_MODE>::Post
     SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
     WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
 
-    // 量化路 1：scales1 → VF11(mul1=O6) → zp1 → VF12(y1=O4 int8) → CopyOut y1
+    // 量化路 1：scales1/zp1 同批搬入（槽 0/1）→ VF11(q=rint(norm/scale+zp)，O6)
+    //           → VF12(y1=O4 int8) → CopyOut y1
     DoCopyInParam(parGmOff, aLen, rLen, scales1Gm_, postIn_[0]);
-    SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
-    WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-    asc_vf_call<VFQuantScaleImpl<D_T, IS_MUL_MODE>>(o5, i1, o6, total, rep);
-    // WAR（V→MTE2）：VF11 是 i1(scales1) 的末次消费，同一槽被 scales2 覆写前必须无条件发此 Set，
-    // 不得关进 hasZp1 分支：否则 hasZp1==false 时 scales2 的 CopyIn 可与 VF11 的读乱序，
-    // 使 y1 用 scales2 量化（y2 本就用 s2 故不受影响）。
-    SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-    WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
     if (td_->hasZp1) {
         DoCopyInParam(parGmOff, aLen, rLen, zp1Gm_, postIn_[1]);
-        SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
-        WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-        __ubuf__ int8_t* y = reinterpret_cast<__ubuf__ int8_t*>(postOut_[0].Get<int8_t>().GetPhyAddr());
-        asc_vf_call<VFQuantSatZpImpl<D_T, true>>(o6, i2, y, total, rep);
-    } else {
-        __ubuf__ int8_t* y = reinterpret_cast<__ubuf__ int8_t*>(postOut_[0].Get<int8_t>().GetPhyAddr());
-        asc_vf_call<VFQuantSatZpImpl<D_T, false>>(o6, i2, y, total, rep);
     }
+    SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
+    WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
+    if (td_->hasZp1) {
+        asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, true>>(o5, i1, i2, o6, total, rep);
+    } else {
+        asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, false>>(o5, i1, i2, o6, total, rep);
+    }
+    // WAR（V→MTE2）：槽 0/1 已被 VF11 消费，量化路 2 覆写前必须无条件发此 Set，
+    // 不得关进 hasZp1 分支：否则 hasZp1==false 时 scales2/zp2 的 CopyIn 可与 VF11 的读乱序。
+    SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+    WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+    __ubuf__ int8_t* y1 = reinterpret_cast<__ubuf__ int8_t*>(postOut_[0].Get<int8_t>().GetPhyAddr());
+    asc_vf_call<VFQuantInt8Impl<D_T>>(o6, y1, total, rep);
     SetFlag<HardEvent::V_MTE3>(evVtoMTE3_);
     WaitFlag<HardEvent::V_MTE3>(evVtoMTE3_);
     DoCopyOutMain(postOut_[0].Get<int8_t>(), y1Gm_[outGmOff], aLen, rLen);
     SetFlag<HardEvent::MTE3_V>(evMte3toV_);
     WaitFlag<HardEvent::MTE3_V>(evMte3toV_);
 
-    // 量化路 2：scales2 → VF13(mul2=O6) → zp2 → VF14(y2=O4 int8) → CopyOut y2
+    // 量化路 2：scales2/zp2 同批搬入 → VF13 → VF14 → CopyOut y2
     DoCopyInParam(parGmOff, aLen, rLen, scales2Gm_, postIn_[0]);
+    if (td_->hasZp2) {
+        DoCopyInParam(parGmOff, aLen, rLen, zp2Gm_, postIn_[1]);
+    }
     SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
     WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-    asc_vf_call<VFQuantScaleImpl<D_T, IS_MUL_MODE>>(o5, i1, o6, total, rep);
     if (td_->hasZp2) {
-        // WAR（V→MTE2）：VF12 是 i2(zp1) 的末次消费，同一槽被 zp2 覆写前必须发此 Set：
-        // 否则 zp2 的 CopyIn 可与 VF12 的读乱序，使 y1 用 zp2 偏移（y2 本就用 zp2 故不受影响）。
-        SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-        WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-        DoCopyInParam(parGmOff, aLen, rLen, zp2Gm_, postIn_[1]);
-        SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
-        WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-        __ubuf__ int8_t* y = reinterpret_cast<__ubuf__ int8_t*>(postOut_[0].Get<int8_t>().GetPhyAddr());
-        asc_vf_call<VFQuantSatZpImpl<D_T, true>>(o6, i2, y, total, rep);
+        asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, true>>(o5, i1, i2, o6, total, rep);
     } else {
-        __ubuf__ int8_t* y = reinterpret_cast<__ubuf__ int8_t*>(postOut_[0].Get<int8_t>().GetPhyAddr());
-        asc_vf_call<VFQuantSatZpImpl<D_T, false>>(o6, i2, y, total, rep);
+        asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, false>>(o5, i1, i2, o6, total, rep);
     }
+    // WAR（V→MTE2）：槽 0/1 释放（同量化路 1）
+    SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+    WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+    __ubuf__ int8_t* y2 = reinterpret_cast<__ubuf__ int8_t*>(postOut_[0].Get<int8_t>().GetPhyAddr());
+    asc_vf_call<VFQuantInt8Impl<D_T>>(o6, y2, total, rep);
     SetFlag<HardEvent::V_MTE3>(evVtoMTE3_);
     WaitFlag<HardEvent::V_MTE3>(evVtoMTE3_);
     DoCopyOutMain(postOut_[0].Get<int8_t>(), y2Gm_[outGmOff], aLen, rLen);
