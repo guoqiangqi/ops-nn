@@ -83,6 +83,28 @@ def _compute(x1, x2, gamma, smooth_scale1=None, smooth_scale2=None, **kwargs):
     """torch.Tensor 进 / 出（x1 为 list[Tensor]），返回 [y1, y2, x, y, scale1, scale2]，
     顺序照 def.cpp；y2/scale2 在 smooth_scale2 缺省时为 None 哨兵。
     全程 fp32 累加是 A2 权威语义（算子定义如此，非精度决策）。"""
+    # 空 tensor: 需求 01_requirement §3/§4 明写 A5 **支持空进空出**(任一轴为 0 时输出同形空
+    # 张量, 不做计算不报错), 内核实测 tilingKey=199(UNRUN) 正是这条短路。golden 必须同样短路 ——
+    # 否则 quant() 里的 amax(dim=-1) 在空归约轴上抛
+    # "IndexError: amax(): Expected reduction dim -1 to have non-zero size", 整档拿不到 golden,
+    # 用例被记成 FAIL 而与算子行为无关(实测 6 例如此)。
+    _x1_probe = (list(x1) if isinstance(x1, (list, tuple)) else [x1])[0]
+    if getattr(_x1_probe, "numel", None) is not None:
+        _empty = _x1_probe.numel() == 0
+    else:
+        _empty = int(getattr(_x1_probe, "size", 1)) == 0
+    if _empty:
+        _sh = tuple(_x1_probe.shape)
+        _row = _sh[:-1] if len(_sh) > 1 else (0,)
+        _dt = _x1_probe.dtype
+        return [
+            torch.zeros(_sh, dtype=torch.int8),
+            torch.zeros(_sh, dtype=torch.int8),
+            torch.zeros(_sh, dtype=_dt),
+            torch.zeros(_sh, dtype=_dt),
+            torch.zeros(_row, dtype=torch.float32),
+            torch.zeros(_row, dtype=torch.float32),
+        ]
     epsilon = float(_attr(kwargs, "epsilon", 1e-6))
 
     x1_list = list(x1) if isinstance(x1, (list, tuple)) else [x1]
@@ -135,6 +157,22 @@ class _MarndqCompose:
 
     def _impl(self, x1, x2, gamma, smooth_scale1=None, smooth_scale2=None):
         x1_list = list(x1) if isinstance(x1, (list, tuple)) else [x1]
+        # 空 tensor 短路: 与 golden 侧同一条(需求明写 A5 支持空进空出)。不短路的话
+        # quant() 里的 amax(dim=-1) 在空归约轴上抛 IndexError, 三方腿整例取不到值 ->
+        # 所有 cross_check 输出记成 "third_party unavailable"(实测 emptyD 例的 scale1/scale2 即此)。
+        if x1_list[0].numel() == 0:
+            _sh = tuple(x1_list[0].shape)
+            _row = _sh[:-1] if len(_sh) > 1 else (0,)
+            _dt = x1_list[0].dtype
+            _dev = x1_list[0].device
+            return [
+                torch.zeros(_sh, dtype=torch.int8, device=_dev),
+                torch.zeros(_sh, dtype=torch.int8, device=_dev),
+                torch.zeros(_sh, dtype=_dt, device=_dev),
+                torch.zeros(_sh, dtype=_dt, device=_dev),
+                torch.zeros(_row, dtype=torch.float32, device=_dev),
+                torch.zeros(_row, dtype=torch.float32, device=_dev),
+            ]
         x_fp32 = x1_list[0].to(torch.float32) + x2.to(torch.float32)
         for t in x1_list[1:]:
             x_fp32 = x_fp32 + t.to(torch.float32)
