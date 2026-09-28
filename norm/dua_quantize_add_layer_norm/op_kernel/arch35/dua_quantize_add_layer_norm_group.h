@@ -491,7 +491,7 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pha
     WaitFlag<HardEvent::MTE3_V>(evMTE3toV_);
 }
 
-// A 切 merge：ws_psum(RA, blockCount=rGroupCnt) → ReduceSum(RA) → VF6 mu=×invRTotal → ws_mean(region2)。
+// A 切 merge：ws_psum(RA, blockCount=rGroupCnt) → ReduceSum(RA) → VF6 mu=Σ/rDim（0ULP）→ ws_mean(region2)。
 template <typename D_T, bool IS_MUL_MODE>
 __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::MergeMuToWs()
 {
@@ -553,7 +553,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Mer
         SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         const uint16_t repA = static_cast<uint16_t>((aLenUb + kRepF32U - 1) / kRepF32U);
-        asc_vf_call<VF6MuImpl>(cachePtr, mu, td_->invRTotal, static_cast<uint32_t>(aLenUb), repA); // mu=Σ×1/W
+        asc_vf_call<VF6MuImpl>(cachePtr, mu, static_cast<float>(td_->rDim), static_cast<uint32_t>(aLenUb),
+                               repA); // mu=Σ/W（0ULP）
         SetFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         WaitFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         DataCopyExtParams o{};
@@ -747,7 +748,8 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Mer
         SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         const uint16_t repA = static_cast<uint16_t>((aLenUb + kRepF32U - 1) / kRepF32U);
-        asc_vf_call<VF8RstdImpl>(cachePtr, rstd, td_->invRTotal, td_->epsilon, static_cast<uint32_t>(aLenUb),
+        asc_vf_call<VF8RstdImpl>(cachePtr, rstd, static_cast<float>(td_->rDim), td_->epsilon,
+                                 static_cast<uint32_t>(aLenUb),
                                  repA); // rstd=rsqrt(Σ/W+ε)
         SetFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         WaitFlag<HardEvent::V_MTE3>(evVtoMTE3_);
@@ -851,48 +853,45 @@ __aicore__ inline void DuaQuantizeAddLayerNormGroupKernel<D_T, IS_MUL_MODE>::Pos
         // VF10 已消费槽 0/1，覆写前释放
         SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
         WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-        // 量化路 1
+        // 量化路 1：scales1/zp1 同批搬入（槽 0/1）→ VF11(q=rint(norm/scale+zp)) → VF12(int8)
         DoCopyInParamG(rOff, aLen, rLen, scales1Gm_, ubPostPool_[0]);
+        if (hasZp1_) {
+            DoCopyInParamG(rOff, aLen, rLen, zp1Gm_, ubPostPool_[1]);
+        }
         SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
         WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-        asc_vf_call<VFQuantScaleImpl<D_T, IS_MUL_MODE>>(o5, i1, o6, total, rep);
-        __ubuf__ int8_t* y1 = reinterpret_cast<__ubuf__ int8_t*>(ubPostPool_[3].Get<int8_t>().GetPhyAddr());
         if (hasZp1_) {
-            // VFQuantScale 已消费槽 0，覆写槽 1 前释放
-            SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-            WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-            DoCopyInParamG(rOff, aLen, rLen, zp1Gm_, ubPostPool_[1]);
-            SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
-            WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-            asc_vf_call<VFQuantSatZpImpl<D_T, true>>(o6, i2, y1, total, rep);
+            asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, true>>(o5, i1, i2, o6, total, rep);
         } else {
-            asc_vf_call<VFQuantSatZpImpl<D_T, false>>(o6, i2, y1, total, rep);
+            asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, false>>(o5, i1, i2, o6, total, rep);
         }
+        // 槽 0/1 已被 VF11 消费，量化路 2 覆写前释放
+        SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+        WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+        __ubuf__ int8_t* y1 = reinterpret_cast<__ubuf__ int8_t*>(ubPostPool_[3].Get<int8_t>().GetPhyAddr());
+        asc_vf_call<VFQuantInt8Impl<D_T>>(o6, y1, total, rep);
         SetFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         WaitFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         DoCopyOutMainG(ubPostPool_[3].Get<int8_t>(), y1Gm_[gm], aLen, rLen);
         SetFlag<HardEvent::MTE3_V>(evMTE3toV_);
         WaitFlag<HardEvent::MTE3_V>(evMTE3toV_);
-        // VF12 已消费 o5/i2，量化路 2 覆写槽 0 前释放
-        SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-        WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-        // 量化路 2
+        // 量化路 2：scales2/zp2 同批搬入 → VF13 → VF14 → CopyOut y2
         DoCopyInParamG(rOff, aLen, rLen, scales2Gm_, ubPostPool_[0]);
+        if (hasZp2_) {
+            DoCopyInParamG(rOff, aLen, rLen, zp2Gm_, ubPostPool_[1]);
+        }
         SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
         WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-        asc_vf_call<VFQuantScaleImpl<D_T, IS_MUL_MODE>>(o5, i1, o6, total, rep);
-        __ubuf__ int8_t* y2 = reinterpret_cast<__ubuf__ int8_t*>(ubPostPool_[3].Get<int8_t>().GetPhyAddr());
         if (hasZp2_) {
-            // VF13 已消费槽 0，覆写槽 1 前释放
-            SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-            WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
-            DoCopyInParamG(rOff, aLen, rLen, zp2Gm_, ubPostPool_[1]);
-            SetFlag<HardEvent::MTE2_V>(evMTE2toV_);
-            WaitFlag<HardEvent::MTE2_V>(evMTE2toV_);
-            asc_vf_call<VFQuantSatZpImpl<D_T, true>>(o6, i2, y2, total, rep);
+            asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, true>>(o5, i1, i2, o6, total, rep);
         } else {
-            asc_vf_call<VFQuantSatZpImpl<D_T, false>>(o6, i2, y2, total, rep);
+            asc_vf_call<VFQuantScaleZpImpl<D_T, IS_MUL_MODE, false>>(o5, i1, i2, o6, total, rep);
         }
+        // 槽 0/1 释放（同量化路 1）
+        SetFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+        WaitFlag<HardEvent::V_MTE2>(evVtoMTE2_);
+        __ubuf__ int8_t* y2 = reinterpret_cast<__ubuf__ int8_t*>(ubPostPool_[3].Get<int8_t>().GetPhyAddr());
+        asc_vf_call<VFQuantInt8Impl<D_T>>(o6, y2, total, rep);
         SetFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         WaitFlag<HardEvent::V_MTE3>(evVtoMTE3_);
         DoCopyOutMainG(ubPostPool_[3].Get<int8_t>(), y2Gm_[gm], aLen, rLen);
