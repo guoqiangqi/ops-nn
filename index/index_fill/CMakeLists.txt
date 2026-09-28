@@ -14,7 +14,7 @@ set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950" "ascend350" "as
 set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35" "arch35" "arch35" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE index_fill ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
 
-# Ascend 960(DAV_9201) 在 arch35 的公共/SIMT/SIMD tiling 之外，额外依赖 arch92 的 SIMD DMA tiling，
+# Ascend 960(DAV_9201/DAV_9202) 在 arch35 的公共/SIMT/SIMD tiling 之外，额外依赖 arch92 的 SIMD DMA tiling，
 # 因此仅在 960 上追加 arch92，避免其他架构编译到 960 专属实现。
 if("ascend960dt" IN_LIST ASCEND_COMPUTE_UNIT OR "ascend960pr" IN_LIST ASCEND_COMPUTE_UNIT)
     if(TARGET ${OPHOST_NAME}_tiling_obj)

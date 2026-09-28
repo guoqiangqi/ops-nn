@@ -48,7 +48,8 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    bool isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                         ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
 
     OP_CHECK_IF(
         !isAscend960DT,
@@ -179,7 +180,8 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
         sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        inputData.isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+        inputData.isAscend960DT = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                                  ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
         coreNum_ = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);

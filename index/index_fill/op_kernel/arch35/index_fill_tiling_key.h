@@ -65,8 +65,8 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_TEMPLATE_SIMT_DENSE_INDICES),
                          ASCENDC_TPL_DTYPE_SEL(DYTPE_MODE, TPL_MODE_DTYPE_B64),
                          ASCENDC_TPL_TILING_STRUCT_SEL(IndexFillSimtDenseIndicesTilingData)),
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
-    // SIMD DMA模板只在Ascend 960(DAV_9201)上支持，其他架构不生成该模板的kernel入口
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    // SIMD DMA模板只在Ascend 960(DAV_9201/DAV_9202)上支持，其他架构不生成该模板的kernel入口
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
                          ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_TEMPLATE_SIMD_DMA),
                          ASCENDC_TPL_DTYPE_SEL(DYTPE_MODE, TPL_MODE_DTYPE_B32),
