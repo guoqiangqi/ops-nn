@@ -445,6 +445,22 @@ TEST_F(FusedConv2dTiling, accepts_every_generalised_shape)
             EXPECT_GE(r.data.chunksPerCore * r.data.blockDim, r.data.chunkTotal) << c.Text();
             EXPECT_EQ(r.blockDim, r.data.blockDim) << c.Text();
             EXPECT_LE(r.data.blockDim, AIC_NUM_5102) << c.Text();
+            // 段必须**恰好**盖满整套权重。kernel 侧「整套常驻」那一支现在是按段发
+            // GM->L1 的（w1l1[c * l0bChunkK1 * align16(cout1)]，c 从 0 数到
+            // l0bChunks1-1），覆盖不精确就会少搬一截（算错）或者越过 w1 在 GM 上的
+            // 尾巴去读（越界）—— 两种都不报错。PickL0bChunksIn 里那条
+            // k % chunks == 0 是这件事的唯一保证，这里把它钉在所有形状上。
+            EXPECT_EQ(g.l0bChunks1 * g.l0bChunkK1, g.k1) << c.Text() << " eb=" << eb;
+            EXPECT_EQ(g.l0bChunks2 * g.l0bChunkK2, g.k2) << c.Text() << " eb=" << eb;
+            // 整套常驻时 L1 里那块要放得下**所有**段（滚动时只有两个槽，不适用）。
+            if (g.w1Stage == 0) {
+                EXPECT_EQ(g.l0bChunks1 * g.l0bChunkK1 * S::Align(c.cout1, S::MMAD_M0), g.w1Elems)
+                    << c.Text() << " eb=" << eb;
+            }
+            if (g.w2Stage == 0) {
+                EXPECT_EQ(g.l0bChunks2 * g.l0bChunkK2 * S::Align(c.cout2, S::MMAD_M0), g.w2Elems)
+                    << c.Text() << " eb=" << eb;
+            }
             ++n;
         }
     }
