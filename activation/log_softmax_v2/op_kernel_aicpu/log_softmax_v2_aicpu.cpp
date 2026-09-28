@@ -98,12 +98,11 @@ aicpu::KernelStatus ComputeSequential(T* input, T* output, T* dims_exp_sum, T* d
                        dims_exp_sum[index_dst] += (*(output + index));
                    });
 
-    dims_sum = dims_sum.inverse();
+    dims_sum = dims_sum.log();
 
     IterateBatches(info.total, info.inner_size, info.dims[info.pivot],
-                   [&output, &dims_exp_sum](int64_t index, int64_t index_dst) {
-                       *(output + index) = (*(output + index)) * (dims_exp_sum[index_dst]);
-                       *(output + index) = Eigen::numext::log(*(output + index));
+                   [&input, &output, &dims_maximum, &dims_exp_sum](int64_t index, int64_t index_dst) {
+                       *(output + index) = *(input + index) - dims_maximum[index_dst] - dims_exp_sum[index_dst];
                    });
 
     return aicpu::KERNEL_STATUS_OK;
@@ -133,10 +132,9 @@ void ComputeOneBatch(T* input, T* output, T* dims_exp_sum, T* dims_maximum, int6
         failed.store(true, std::memory_order_relaxed);
         return;
     }
-    dims_exp_sum[index] = static_cast<T>(1.0) / dims_exp_sum[index];
+    dims_exp_sum[index] = Eigen::numext::log(dims_exp_sum[index]);
     for (int64_t inner_index = 0, index_dst = index_base; inner_index < dim_length; ++inner_index) {
-        *(output + index_dst) = *(output + index_dst) * dims_exp_sum[index];
-        *(output + index_dst) = Eigen::numext::log(*(output + index_dst));
+        *(output + index_dst) = *(input + index_dst) - dims_maximum[index] - dims_exp_sum[index];
         index_dst += inner_size;
     }
 }
