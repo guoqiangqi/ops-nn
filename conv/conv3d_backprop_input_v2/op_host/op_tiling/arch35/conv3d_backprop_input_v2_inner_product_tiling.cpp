@@ -812,7 +812,7 @@ bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
     if (!isBf16 || !hasBiasFlag_) {
         return isBf16;
     }
-    const auto* biasDesc = context_->GetOptionalInputDesc(BAIS_INDEX);
+    const auto* biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
     return biasDesc != nullptr && biasDesc->GetDataType() == ge::DT_FLOAT;
 }
 
@@ -2488,7 +2488,7 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
     dxt.set_hkWk(static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w);
 }
 
-bool Conv3DDXV2InnerProductTiling::IsArchAfter35()
+bool Conv3DDXV2InnerProductTiling::IsArchAfter35() const
 {
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch ==
                NpuArch::DAV_3510 ||
@@ -2498,7 +2498,7 @@ bool Conv3DDXV2InnerProductTiling::IsArchAfter35()
                NpuArch::DAV_9202;
 }
 
-bool Conv3DDXV2InnerProductTiling::IsSocVersion960()
+bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 {
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch ==
            NpuArch::DAV_9201 ||
