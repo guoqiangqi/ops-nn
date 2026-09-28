@@ -28,246 +28,6 @@ using AscendC::ONE_BLK_SIZE; // uint32_t
 namespace optiling {
 using namespace matmul_v4;
 
-namespace {
-// Host mirrors of the device BlockSchedulerMatmulSwatWithTailSplit tail logic (tensor repo,
-// blaze/gemm/block/block_scheduler_matmul_swat_with_tail_split.h): the host must reproduce
-// the scheduler's tile counting exactly to choose the tail merge/split params and the
-// launch core count. SWAT_WINDOW_LEN mirrors blaze WINDOW_LEN (common_utils.h).
-constexpr uint64_t SWAT_WINDOW_LEN = 4UL;
-constexpr uint64_t SWAT_ALIGN_16 = 16UL;
-constexpr uint64_t SWAT_ALIGN_32 = 32UL;
-constexpr uint64_t SWAT_CACHE_LINE = 128UL;
-
-struct SwatTailParam {
-    uint64_t mSize{0};
-    uint64_t nSize{0};
-    uint64_t kSize{0};
-    uint64_t baseM{0};
-    uint64_t baseN{0};
-    uint64_t aicNum{0};
-    bool weightNz{false};
-
-    uint64_t mCnt{1};
-    uint64_t nCnt{1};
-    uint64_t totalCnt{1};
-    uint64_t tailBlockCnt{0};
-    uint64_t mTailSize{0};
-    uint64_t nTailSize{0};
-    uint64_t mBaseTailSplitCnt{1};
-    uint64_t nBaseTailSplitCnt{1};
-    uint64_t mTailMain{0};
-    uint64_t nTailMain{0};
-    uint64_t mTailTile{1};
-    uint64_t nTailTile{1};
-};
-
-// Mirrors the scheduler GetSingleCoreM: merged tail rows carry mTailMain instead of baseM.
-uint64_t GetSwatSingleCoreM(const SwatTailParam& p, uint64_t mTileIdx)
-{
-    uint64_t mBaseNormCnt = p.mCnt - p.mBaseTailSplitCnt;
-    if (mTileIdx >= mBaseNormCnt) {
-        uint64_t mMergeSize = p.mSize - mBaseNormCnt * p.baseM;
-        uint64_t mBaseTailMain = p.mBaseTailSplitCnt == 1UL ? mMergeSize : p.mTailMain;
-        uint64_t mBaseTailLast = mMergeSize - (p.mBaseTailSplitCnt - 1UL) * mBaseTailMain;
-        return mTileIdx < p.mCnt - 1UL ? mBaseTailMain : mBaseTailLast;
-    }
-    return p.baseM;
-}
-
-uint64_t GetSwatSingleCoreN(const SwatTailParam& p, uint64_t nTileIdx)
-{
-    uint64_t nBaseNormCnt = p.nCnt - p.nBaseTailSplitCnt;
-    if (nTileIdx >= nBaseNormCnt) {
-        uint64_t nMergeSize = p.nSize - nBaseNormCnt * p.baseN;
-        uint64_t nBaseTailMain = p.nBaseTailSplitCnt == 1UL ? nMergeSize : p.nTailMain;
-        uint64_t nBaseTailLast = nMergeSize - (p.nBaseTailSplitCnt - 1UL) * nBaseTailMain;
-        return nTileIdx < p.nCnt - 1UL ? nBaseTailMain : nBaseTailLast;
-    }
-    return p.baseN;
-}
-
-// Mirrors the scheduler GetLogicalTileCoord: windowed M-fast traversal with N reversal on
-// odd window rows; identifies which base tiles the global tail-block range covers.
-void GetSwatLogicalTileCoord(const SwatTailParam& p, uint64_t tileIdx, uint64_t& mTileIdx, uint64_t& nTileIdx)
-{
-    uint64_t mCoreNum = std::min(SWAT_WINDOW_LEN, p.mCnt);
-    uint64_t mainRow = p.mCnt / mCoreNum - 1UL;
-    uint64_t mTailCoreNum = p.mCnt - mCoreNum * mainRow;
-    uint64_t rowIdx = tileIdx / (mCoreNum * p.nCnt);
-    if (rowIdx < mainRow) {
-        uint64_t localTileIdx = tileIdx - rowIdx * mCoreNum * p.nCnt;
-        mTileIdx = rowIdx * mCoreNum + localTileIdx % mCoreNum;
-        nTileIdx = (localTileIdx / mCoreNum) % p.nCnt;
-    } else {
-        rowIdx = mainRow;
-        uint64_t tailIdx = tileIdx - mainRow * mCoreNum * p.nCnt;
-        mTileIdx = mainRow * mCoreNum + tailIdx % mTailCoreNum;
-        nTileIdx = (tailIdx / mTailCoreNum) % p.nCnt;
-    }
-    if ((rowIdx & 1UL) != 0UL) {
-        nTileIdx = p.nCnt - 1UL - nTileIdx;
-    }
-}
-
-// Mirrors the scheduler CalcValidSplit: how many valid sub-tiles one base tile splits into.
-uint64_t CalcSwatValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t mTile, uint64_t nTile)
-{
-    uint64_t singleCoreMSplit = ops::CeilAlign(ops::CeilDiv(singleCoreM, mTile), SWAT_ALIGN_16);
-    uint64_t singleCoreNSplit = ops::CeilAlign(ops::CeilDiv(singleCoreN, nTile), SWAT_ALIGN_16);
-    uint64_t validM = std::min(mTile, ops::CeilDiv(singleCoreM, singleCoreMSplit));
-    uint64_t validN = std::min(nTile, ops::CeilDiv(singleCoreN, singleCoreNSplit));
-    return validM * validN;
-}
-
-// Mirrors the scheduler tail tile counting: the compact sub-tile count of the global tail
-// blocks (equals the device totalTileNum when every base tile is a tail block, i.e. when
-// totalCnt < aicNum).
-uint64_t CalcSwatTailTileNum(const SwatTailParam& p, uint64_t mTile, uint64_t nTile)
-{
-    uint64_t tailTileNum = 0UL;
-    uint64_t baseRoundTileNum = p.totalCnt - p.tailBlockCnt;
-    for (uint64_t tailIdx = 0UL; tailIdx < p.tailBlockCnt; ++tailIdx) {
-        uint64_t mTileIdx = 0UL;
-        uint64_t nTileIdx = 0UL;
-        GetSwatLogicalTileCoord(p, baseRoundTileNum + tailIdx, mTileIdx, nTileIdx);
-        tailTileNum += CalcSwatValidSplitCount(GetSwatSingleCoreM(p, mTileIdx), GetSwatSingleCoreN(p, nTileIdx), mTile,
-                                               nTile);
-    }
-    return tailTileNum;
-}
-
-// Tail merge (MX WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock pattern): repack the
-// trailing window rows at a smaller aligned pitch so near-empty tail rows waste less padded
-// compute. The merge moves tail-row origins off the base pitch, so require the inner (K)
-// axis to be cache-line aligned (fp8 A rows are k bytes).
-void OptimizeSwatEdgeBasicBlock(SwatTailParam& p)
-{
-    if (p.mCnt == 1UL && p.nCnt == 1UL) {
-        return;
-    }
-    bool isInnerAxisAlign = (p.kSize % SWAT_CACHE_LINE) == 0UL;
-
-    if (p.mCnt > 1UL && p.mTailSize > 0UL && isInnerAxisAlign) {
-        uint64_t baseTailCntMax = std::min((p.baseM - p.mTailSize) / SWAT_ALIGN_16, p.mCnt);
-        uint64_t windowSize = std::min(SWAT_WINDOW_LEN, p.mCnt);
-        uint64_t mainWindowNum = p.mCnt / windowSize - 1UL;
-        uint64_t tailWindowSize = p.mCnt - mainWindowNum * windowSize;
-        uint64_t perfRes = (mainWindowNum + 1UL) * p.baseM;
-        uint64_t mergeWindowNum = 1UL;
-        for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
-             mergeLen += windowSize, ++mergeWindowNum) {
-            uint64_t newTailMain = ops::CeilAlign(ops::CeilDiv(mergeLen * p.baseM + p.mTailSize, mergeLen + 1UL),
-                                                  SWAT_ALIGN_16);
-            uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * p.baseM + mergeWindowNum * newTailMain;
-            if (curPerf <= perfRes) {
-                perfRes = curPerf;
-                p.mTailMain = newTailMain;
-                p.mBaseTailSplitCnt = mergeLen + 1UL;
-            }
-        }
-    }
-
-    // NZ keeps the merged N pitch on the 32-wide fractal boundary (tile nOffset must stay
-    // n1-aligned); skip the N merge entirely unless baseN itself is 32-aligned.
-    bool nMergeAllowed = isInnerAxisAlign && (!p.weightNz || p.baseN % SWAT_ALIGN_32 == 0UL);
-    if (p.nCnt > 1UL && p.nTailSize > 0UL && nMergeAllowed) {
-        uint64_t alignSize = p.weightNz ? SWAT_ALIGN_32 : SWAT_ALIGN_16;
-        uint64_t baseTailCntMax = std::min((p.baseN - p.nTailSize) / alignSize, p.nCnt);
-        uint64_t windowSize = std::min(SWAT_WINDOW_LEN, p.nCnt);
-        uint64_t mainWindowNum = p.nCnt / windowSize - 1UL;
-        uint64_t tailWindowSize = p.nCnt - mainWindowNum * windowSize;
-        uint64_t perfRes = (mainWindowNum + 1UL) * p.baseN;
-        uint64_t mergeWindowNum = 1UL;
-        for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
-             mergeLen += windowSize, ++mergeWindowNum) {
-            uint64_t newTailMain = ops::CeilAlign(ops::CeilDiv(mergeLen * p.baseN + p.nTailSize, mergeLen + 1UL),
-                                                  alignSize);
-            uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * p.baseN + mergeWindowNum * newTailMain;
-            if (curPerf <= perfRes) {
-                perfRes = curPerf;
-                p.nTailMain = newTailMain;
-                p.nBaseTailSplitCnt = mergeLen + 1UL;
-            }
-        }
-    }
-}
-
-// Tail split (MX WeightQuantMxSwatTilingSolver::CalcTailBasicBlock pattern): split the
-// global tail tiles into mTile x nTile sub-tiles to keep idle cores busy, growing the
-// split factors while the resulting tail tile count stays within aicNum. The N axis never
-// splits under NZ: split sub-tile origins are only 16-aligned, but NZ needs 32.
-void CalcSwatTailBasicBlock(SwatTailParam& p)
-{
-    OP_LOGD("product CalcSwatTailBasicBlock.....");
-    if (p.tailBlockCnt == 0UL) {
-        return;
-    }
-    uint64_t mTile = 1UL;
-    uint64_t nTile = 1UL;
-    uint64_t preSplit = 1UL;
-    uint64_t secSplit = 1UL;
-    uint64_t& preSplitValid = p.mTailSize >= p.nTailSize ? mTile : nTile;
-    uint64_t& secSplitValid = p.mTailSize >= p.nTailSize ? nTile : mTile;
-    uint64_t mTileMax = ops::CeilDiv(p.baseM, SWAT_ALIGN_16);
-    uint64_t nTileMax = p.weightNz ? 1UL : ops::CeilDiv(p.baseN, SWAT_ALIGN_16);
-    uint64_t preSplitMax = p.mTailSize >= p.nTailSize ? mTileMax : nTileMax;
-    uint64_t secSplitMax = p.mTailSize >= p.nTailSize ? nTileMax : mTileMax;
-    bool splitMFirst = p.mTailSize >= p.nTailSize;
-    bool updated = true;
-    while (updated) {
-        updated = false;
-        uint64_t currentUsedCoreNum = CalcSwatTailTileNum(p, mTile, nTile);
-        uint64_t preCandidateM = splitMFirst ? preSplit + 1UL : secSplit;
-        uint64_t preCandidateN = splitMFirst ? secSplit : preSplit + 1UL;
-        uint64_t preCandidateUsedCoreNum = CalcSwatTailTileNum(p, preCandidateM, preCandidateN);
-        if (preSplit < preSplitMax && preCandidateUsedCoreNum <= p.aicNum &&
-            preCandidateUsedCoreNum > currentUsedCoreNum) {
-            preSplitValid = ++preSplit;
-            updated = true;
-            currentUsedCoreNum = preCandidateUsedCoreNum;
-        }
-        uint64_t secCandidateM = splitMFirst ? preSplit : secSplit + 1UL;
-        uint64_t secCandidateN = splitMFirst ? secSplit + 1UL : preSplit;
-        uint64_t secCandidateUsedCoreNum = CalcSwatTailTileNum(p, secCandidateM, secCandidateN);
-        if (secSplit < secSplitMax && secCandidateUsedCoreNum <= p.aicNum &&
-            secCandidateUsedCoreNum > currentUsedCoreNum) {
-            secSplitValid = ++secSplit;
-            updated = true;
-        }
-    }
-    p.mTailTile = mTile;
-    p.nTailTile = nTile;
-}
-
-SwatTailParam BuildSwatTailParam(const qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams& tilingData, uint32_t aicNum,
-                                 bool weightNz)
-{
-    SwatTailParam p;
-    p.mSize = tilingData.mSize;
-    p.nSize = tilingData.nSize;
-    p.kSize = tilingData.kSize;
-    p.baseM = static_cast<uint64_t>(tilingData.matmulTiling.baseM);
-    p.baseN = static_cast<uint64_t>(tilingData.matmulTiling.baseN);
-    p.aicNum = aicNum;
-    p.weightNz = weightNz;
-    // Carry the current tail params so the counting mirrors see the merge state; when the
-    // params are still the struct defaults this is the degenerate natural-remainder view.
-    p.mBaseTailSplitCnt = tilingData.mBaseTailSplitCnt;
-    p.nBaseTailSplitCnt = tilingData.nBaseTailSplitCnt;
-    p.mTailMain = tilingData.mTailMain;
-    p.nTailMain = tilingData.nTailMain;
-    p.mTailTile = tilingData.mTailTile;
-    p.nTailTile = tilingData.nTailTile;
-    p.mCnt = ops::CeilDiv(p.mSize, p.baseM);
-    p.nCnt = ops::CeilDiv(p.nSize, p.baseN);
-    p.totalCnt = p.mCnt * p.nCnt;
-    p.tailBlockCnt = p.totalCnt % p.aicNum;
-    p.mTailSize = p.mSize - (p.mCnt - 1UL) * p.baseM;
-    p.nTailSize = p.nSize - (p.nCnt - 1UL) * p.baseN;
-    return p;
-}
-} // namespace
-
 bool QuantBatchMatmulV4RegBase::IsCapable() { return true; }
 
 ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
@@ -314,7 +74,6 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
                 return ge::GRAPH_FAILED);
     SetMatmulTiling();
     SetBubTiling();
-    SetSwatTailTiling();
 
     return ge::GRAPH_SUCCESS;
 }
@@ -331,41 +90,13 @@ ge::graphStatus QuantBatchMatmulV4RegBase::PostTiling()
     // SWAT launch core count (MX pattern): launch every AIC when the base tiles cover them,
     // otherwise the split-aware tail tile count (the device scheduler's GetTileCount);
     // blocks past tileNum retire before InitSync on both core types.
-    auto status = SerializeTilingData(&tilingData_, sizeof(tilingData_), GetSwatLaunchCoreNum());
+    auto status = SerializeTilingData(&tilingData_, sizeof(tilingData_),
+                                      static_cast<uint32_t>(tilingSolver_.GetTilingResult().swatLaunchCoreNum));
     if (status != ge::GRAPH_SUCCESS) {
         return status;
     }
     PrintCVTilingData(true);
     return ge::GRAPH_SUCCESS;
-}
-
-// Chooses the SWAT tail params: edge merge first (repack near-empty trailing windows at a
-// smaller pitch), then tail split (grow sub-tile factors while the tail tile count stays
-// within aicNum). Degenerate results (all-ones) keep the natural-remainder tail geometry.
-void QuantBatchMatmulV4RegBase::SetSwatTailTiling()
-{
-    SwatTailParam p = BuildSwatTailParam(tilingData_, aicNum_, inputParams_.weightNz);
-    OptimizeSwatEdgeBasicBlock(p);
-    CalcSwatTailBasicBlock(p);
-
-    tilingData_.mTailTile = p.mTailTile;
-    tilingData_.nTailTile = p.nTailTile;
-    tilingData_.mBaseTailSplitCnt = p.mBaseTailSplitCnt;
-    tilingData_.nBaseTailSplitCnt = p.nBaseTailSplitCnt;
-    tilingData_.mTailMain = p.mTailMain;
-    tilingData_.nTailMain = p.nTailMain;
-}
-
-// Mirrors the device tile total under the chosen split factors: with enough base tiles
-// every core launches; otherwise the compact tail tile count is the tile total (all base
-// tiles are tail blocks when totalCnt < aicNum).
-uint32_t QuantBatchMatmulV4RegBase::GetSwatLaunchCoreNum() const
-{
-    SwatTailParam p = BuildSwatTailParam(tilingData_, aicNum_, inputParams_.weightNz);
-    if (p.totalCnt >= p.aicNum) {
-        return aicNum_;
-    }
-    return static_cast<uint32_t>(CalcSwatTailTileNum(p, tilingData_.mTailTile, tilingData_.nTailTile));
 }
 
 void QuantBatchMatmulV4RegBase::SetBubTiling()
@@ -419,6 +150,14 @@ void QuantBatchMatmulV4RegBase::SetMatmulTiling()
     tilingData_.matmulTiling.mxTypePara = (scaleFactorB << B8_BITS) + scaleFactorA;
     tilingData_.AL1Pingpong = tilingRes.l1Param.A1BufferNum;
     tilingData_.BL1Pingpong = tilingRes.l1Param.B1BufferNum;
+    // SWAT scheduler tail params from the solver's tail stage (SetSwatTailTiling of
+    // GetBasicBlockTiling); degenerate values mean natural-remainder tails only.
+    tilingData_.mTailTile = static_cast<uint64_t>(tilingRes.mTailTile);
+    tilingData_.nTailTile = static_cast<uint64_t>(tilingRes.nTailTile);
+    tilingData_.mBaseTailSplitCnt = static_cast<uint64_t>(tilingRes.mBaseTailSplitCnt);
+    tilingData_.nBaseTailSplitCnt = static_cast<uint64_t>(tilingRes.nBaseTailSplitCnt);
+    tilingData_.mTailMain = static_cast<uint64_t>(tilingRes.mTailMain);
+    tilingData_.nTailMain = static_cast<uint64_t>(tilingRes.nTailMain);
     tilingData_.mAL1Size = tilingRes.l1Param.stepM * tilingRes.basicBlock.baseM;
     tilingData_.kAL1Size = std::min(tilingRes.l1Param.stepKa * tilingRes.basicBlock.baseK, tilingRes.singleK);
     tilingData_.nBL1Size = tilingRes.l1Param.stepN * tilingRes.basicBlock.baseN;
