@@ -28,6 +28,7 @@ static __aicore__ inline void BarrierVector()
     CrossCoreWaitFlag(SYNC_AIV_BAR_FLAG);
 #endif
 }
+template <class Intf>
 static __aicore__ inline void GetCutShape(Intf* self, DeterMinisticShape& deterShape)
 {
     uint64_t splitedCin1 = ShiftCeilM0(Ceil(Ceil(self->ctx.baseUseN_, self->ctx.curSingleCoreDk_), self->ctx.hwK_),
@@ -66,6 +67,7 @@ static __aicore__ inline void GetCutShape(Intf* self, DeterMinisticShape& deterS
         }
     }
 }
+template <class Intf>
 static __aicore__ inline void MovOutL0cForDeterministicRefactor(Intf* self, LocalTensor<typename Intf::L0cT>& l0c,
                                                                 const GlobalTensor<typename Intf::DstT>& output)
 {
@@ -111,6 +113,7 @@ static __aicore__ inline void MovOutL0cForDeterministicRefactor(Intf* self, Loca
         }
     }
 }
+template <class Intf>
 static __aicore__ inline void DeterministicUb2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
                                                  DeterMinisticShape& deterShape)
 {
@@ -125,6 +128,7 @@ static __aicore__ inline void DeterministicUb2Gm(Intf* self, const GlobalTensor<
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm, self->ctx.vecOutBuf_, ub2GmParams);
 }
+template <class Intf>
 static __aicore__ inline void DeterministicUb2GmNoPingPong(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
                                                            DeterMinisticShape& deterShape)
 {
@@ -142,12 +146,14 @@ static __aicore__ inline bool IsAddTreeLoopEnd(const uint64_t coreAddCnt, const 
 {
     return (coreAddCnt << 1) >= deterAddCoreNum;
 }
+template <class Intf>
 static __aicore__ inline bool GetIsLastPieceOut(Intf* self, const uint64_t coreAddCnt,
                                                 const uint64_t coreRelatedIndexTotal)
 {
     return coreAddCnt == 1 && self->ctx.tiling_->cl0Pbuffer == 1 && (self->ctx.deterAddCoreNum_ & 1) != 0 &&
            self->ctx.deterAddCoreNum_ == coreRelatedIndexTotal - self->ctx.coreStartIndexTotal_;
 }
+template <class Intf>
 static __aicore__ inline bool GetLoopEndFlag(Intf* self, const uint64_t coreAddCnt)
 {
     // 1、二叉树计算中是输出核，需要提前退出累加过程
@@ -165,6 +171,7 @@ static __aicore__ inline bool GetLoopEndFlag(Intf* self, const uint64_t coreAddC
 
     return false;
 }
+template <class Intf>
 static __aicore__ inline uint64_t GetRdGmAddr(Intf* self, const uint64_t coreRelatedIndexTotal,
                                               DeterMinisticShape& deterShape)
 {
@@ -182,6 +189,7 @@ static __aicore__ inline uint64_t GetRdGmAddr(Intf* self, const uint64_t coreRel
     return addCoreRdGmAddr;
 #endif
 }
+template <class Intf>
 static __aicore__ inline uint64_t GetStGmAddr(Intf* self, const uint64_t cubeUserGmSize)
 {
     uint64_t coreIndexTotal = self->ctx.coreStartIndexTotal_ + self->ctx.deterAddCoreIndex_; // 当前核的索引

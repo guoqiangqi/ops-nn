@@ -18,6 +18,7 @@
 #include "conv_bp_sub_func_deterministic_def.h"
 
 namespace ConvolutionBackpropFunc {
+template <typename DstT>
 __simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr, __ubuf__ uint32_t* indexPtr,
                                               uint32_t sreg, uint32_t sregTail, uint16_t indexLength, uint16_t loopSize,
                                               uint32_t hwkSrcStride, uint32_t strideHwk, uint32_t baseUseM)
@@ -49,6 +50,7 @@ __simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ Ds
         Reg::StoreUnAlignPost(tmp, u0, 0);
     }
 }
+template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                   __ubuf__ uint32_t* indexPtr, uint32_t sreg, uint32_t tailSreg,
                                                   uint16_t iterCin, uint16_t iterCout, uint8_t sregU8,
@@ -85,6 +87,7 @@ __simd_vf__ inline void Rearrange2GmScatterSimdVf(__ubuf__ DstT* srcPtr, __ubuf_
         }
     }
 }
+template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                 __ubuf__ uint32_t* indexPtr, uint32_t sreg,
                                                                 uint32_t tailSreg, uint16_t iterWk, uint16_t iterCout,
@@ -112,6 +115,7 @@ __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* s
         Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
     }
 }
+template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                __ubuf__ uint32_t* indexPtr, uint32_t sreg,
                                                                uint32_t tailSreg, uint16_t iterCin, uint16_t iterCout,
@@ -145,6 +149,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* sr
         }
     }
 }
+template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                __ubuf__ uint32_t* indexPtr, uint32_t sreg,
                                                                uint32_t tailSreg, uint16_t iterCin, uint16_t iterCout,
@@ -178,6 +183,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
         }
     }
 }
+template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                        __ubuf__ uint32_t* indexPtr, uint32_t sreg, uint32_t tailSreg,
                                                        uint16_t iterCin, uint16_t iterCout, uint16_t hkWkSrcStride,

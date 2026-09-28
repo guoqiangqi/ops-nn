@@ -50,78 +50,6 @@ constexpr FixpipeConfig CFG_NZ = {CO2Layout::NZ, true};
 
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 
-template <typename DstT>
-
-template <typename DstT>
-
-template <typename DstT>
-
-template <typename DstT>
-
-template <typename DstT>
-
-template <typename DstT>
-
-template <typename DstT>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
-template <class Intf>
-
 struct DeterMinisticShape {
     uint32_t mSize[CUT_FOUR] = {0, 0, 0, 0};
     uint32_t nSize[CUT_FOUR] = {0, 0, 0, 0};
@@ -131,6 +59,7 @@ struct DeterMinisticShape {
     uint32_t usedNSize[CUT_FOUR] = {0, 0, 0, 0};
     bool isNTail[CUT_FOUR] = {false, false, false, false};
 };
+
 struct CutDeterMinisticMNSize {
     uint32_t curMSize = 0;
     uint32_t curNSize = 0;
@@ -138,6 +67,8 @@ struct CutDeterMinisticMNSize {
     uint32_t usedNSize = 0;
     bool isNTail = false;
 };
+
+template <typename DstT>
 struct ScatterDeterCtx {
     uint64_t baseCin;
     uint64_t coutNum;
@@ -148,6 +79,7 @@ struct ScatterDeterCtx {
     uint32_t sreg;
     uint32_t tailSreg;
 };
+
 static __aicore__ inline bool IsDivisible2(const uint64_t a) { return a == ((a >> 1) << 1); }
 static __aicore__ inline void DivTwoNumersInHalf(uint64_t& a, uint64_t& b)
 {
