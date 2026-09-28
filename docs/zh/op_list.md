@@ -3689,6 +3689,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/gn_training_reduce/README.md">gn_training_reduce</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>GNTrainingReduce是GroupNorm训练前向的统计归约算子，按num_groups将输入x的通道维分组，在每组内求Σx与Σx²两个原始矩并输出为fp32，与配套算子GNTrainingUpdate成对使用。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/gn_training_update/README.md">gn_training_update</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5440,6 +5450,16 @@
   </tr>
   <tr>
     <td>rnn</td>
+    <td><a href="../../rnn/dynamic_augru/README.md">dynamic_augru</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现由注意力分数调节更新门的门控循环单元，返回完整隐藏状态序列及门控中间结果，支持有效序列长度和逐元素掩码控制。</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
     <td><a href="../../rnn/dynamic_augru_grad/README.md">dynamic_augru_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5487,6 +5507,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>实现门控循环单元（Gated Recurrent Unit, GRU）计算，支持多层堆叠、双向、定长序列和不定长序列（PackedSequence）两种输入模式。训练模式下可输出各门控中间结果（r、z、n、hn、h），用于反向传播。</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/gru_block_cell/README.md">gru_block_cell</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>GRU单步前向全融合算子（reset_before语义），对标TensorFlow的GRUBlockCell：单次调用融合门控GEMM、候选GEMM、sigmoid/tanh门控激活与隐状态更新，输出r/u/c/h四个[B, H]张量。仅支持float32与ND格式，GEIR-only交付。</td>
   </tr>
   <tr>
     <td>rnn</td>
@@ -5560,6 +5590,16 @@
   </tr>
   <tr>
     <td>rnn</td>
+    <td><a href="../../rnn/thnn_fused_gru_cell/README.md">thnn_fused_gru_cell</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对GRU（Gated Recurrent Unit）的单个时间步执行门控融合计算，输入两路门控预激活（输入侧与隐层侧）、上一步隐状态及可选的两路bias，一次计算产出新隐状态hy与反向计算复用的中间量storage。</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
     <td><a href="../../rnn/thnn_fused_lstm_cell/README.md">thnn_fused_lstm_cell</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5577,6 +5617,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>LSTMCell中四个门中matmul后剩余计算的反向传播，计算正向输出四个门激活前的值gates、输入cx、偏置b的梯度。</td>
+  </tr>
+  <tr>
+    <td>rnn</td>
+    <td><a href="../../rnn/thnn_fused_gru_cell_grad/README.md">thnn_fused_gru_cell_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>GRUCell中三个门中matmul后剩余计算的反向传播，计算正向输出三个门激活前的值gates、前向workspace（[r,z,n,hx,hn]五平面）的梯度，以及输入hx与偏置b的梯度。</td>
   </tr>
   <tr>
     <td>vfusion</td>

@@ -234,37 +234,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
 #endif
 
 /**
- * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
- * @par Inputs:
- * Two inputs, including:
- * @li x1: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @li x2: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @par Attributes:
- * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K]
- * to [B, K, M] before multiplication.
- * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N]
- * to [B, N, K] before multiplication.
- * @par Outputs:
- * y: The result matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW]. BatchMatMul supports broadcasting in the
- * batch dimensions.
- * @par Third-party framework compatibility
- * Compatible with the TensorFlow operator BatchMatmul.
- */
-#ifndef OPS_PROTO_DEF_BATCHMATMUL
-#define OPS_PROTO_DEF_BATCHMATMUL
-        REG_OP(BatchMatMul)
-    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .ATTR(adj_x1, Bool, false)
-    .ATTR(adj_x2, Bool, false)
-    .OP_END_FACTORY_REG(BatchMatMul)
-#endif
-
-/**
  * @brief Computes a 2D deformable convolution given 4D "x", "filter" and
  *  "offsets" tensors.
  * @par Inputs:
@@ -664,48 +633,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .REQUIRED_ATTR(hidden_size, Int)
     .ATTR(input_forget, Int, 0)
     .OP_END_FACTORY_REG(CommonLSTM)
-#endif
-
-/**
- * @brief Multiplies matrix "a" by matrix "b", producing "a @ b" .
- * @par Inputs:
- * Four inputs, including:
- * @li x1: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @li x2: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @li bias: A optional Tensor. Must be one of the following types:
- * float16, float32, int32, bfloat16. Has format [ND, NHWC, NCHW].
- * @li offset_w: A optional Tensor. Must be one of the following types:
- * int8, int4. Has format [ND, NHWC, NCHW].
- * @par Attributes:
- * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K] to
- * [B, K, M] before multiplication.
- * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N] to
- * [B, N, K] before multiplication.
- * @li offset_x: An optional integer for quantized BatchMatMulV2.
- * @par Outputs:
- * y: The result matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC]. Has the same shape
- * length as "x1" and "x2".
- * @attention Constraints:
- * if performances better in format NZ, please close
- * "MatmulTransdataFusionPass" in fusion configuration.
- * @par Third-party framework compatibility
- * Compatible with the TensorFlow operator BatchMatmul.
- */
-#ifndef OPS_PROTO_DEF_BATCHMATMULV2
-#define OPS_PROTO_DEF_BATCHMATMULV2
-        REG_OP(BatchMatMulV2)
-    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .ATTR(adj_x1, Bool, false)
-    .ATTR(adj_x2, Bool, false)
-    .ATTR(offset_x, Int, 0)
-    .OP_END_FACTORY_REG(BatchMatMulV2)
 #endif
 
 /**
@@ -1564,39 +1491,6 @@ currently supported.
     .OP_END_FACTORY_REG(AxpyWithSoftmaxAndDropOutDoMask)
 #endif
 
-    /**
-    * @brief Return the unique elements of the input tensor with counts and sorted elements. \n
-
-    * @par Inputs:
-    * x: A tensor. Input "x" is a k-dimensional tensor. \n
-
-    * @par Attributes:
-    * @li return_inverse: An optional DType from: "bool". Defaults to False.
-    * @li return_counts: An optional DType from: "bool". Defaults to False.
-    * @li sorted: An optional DType from "bool". Defaults to True. \n
-    * @li out_idx: Output index/count's datatype. Defaults to DT_INT64.
-
-    * @par Outputs:
-    * @li y: A Tensor. The output list of unique scalar elements. Has the same type as "x".
-    * @li indices: A tensor of type DT_INT32, DT_INT64.
-    *              Representing the indices for where elements in the original input map to in the output.
-    * @li counts: A tensor of type DT_INT32, DT_INT64.
-                    Representing the number of occurrences for each unique value or tensor. \n
-
-    * @par Third-party framework compatibility
-    * Compatible with Pytorch operator _unique2.
-    */
-    REG_OP(UniqueWithCountsAndSorting)
-    .INPUT(x, TensorType({BasicType(), DT_BF16}))
-    .OUTPUT(y, TensorType({BasicType(), DT_BF16}))
-    .OUTPUT(indices, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(counts, TensorType({DT_INT32, DT_INT64}))
-    .ATTR(return_inverse, Bool, false)
-    .ATTR(return_counts, Bool, false)
-    .ATTR(sorted, Bool, true)
-    .ATTR(out_idx, Type, DT_INT64)
-    .OP_END_FACTORY_REG(UniqueWithCountsAndSorting)
-
 /**
 *@brief Creates a tensor with the given "shape" and "dtype". \n
 
@@ -1623,53 +1517,6 @@ currently supported.
     .ATTR(dtype, Int, DT_INT32)
     .ATTR(init, Bool, false)
     .OP_END_FACTORY_REG(Empty)
-#endif
-
-/**
-* @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
-* @par Inputs:
-* Four inputs, including:
-* @li x1: A matrix Tensor. 2D. Must be one of the following types: float32,
-* float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-* @li x2: A matrix Tensor. 2D. Must be one of the following types: float32,
-* float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-* @li bias: A 1D Tensor. Must be one of the following types: float32,
-* float16, int32, bfloat16. Has format [ND, NHWC, NCHW].
-* @li offset_w: A Optional 1D Tensor for quantized inference. Type is int8, int4, bfloat16.
-* Reserved.
-
-* @par Attributes:
-* @li transpose_x1: A bool. If True, changes the shape of "x1" from [K, M] to
-* [M, K] before multiplication.
-* @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
-* [K, N] before multiplication.
-* @li offset_x: An optional integer for quantized MatMulV2.
-* The negative offset added to the input x1 for int8 type. Ensure offset_x
-* within the effective range of int8 [-128, 127]. Defaults to "0".
-
-* @par Outputs:
-* y: The result matrix Tensor. 2D. Must be one of the following types: float32,
-* float16, int32, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-
-* @attention Constraints:
-* if performances better in format NZ, please close
-* "MatmulTransdataFusionPass" in fusion configuration.
-
-* @par Third-party framework compatibility
-* Compatible with the TensorFlow operator MatMul.
-*/
-#ifndef OPS_PROTO_DEF_MATMULV2
-#define OPS_PROTO_DEF_MATMULV2
-        REG_OP(MatMulV2)
-    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
-    .ATTR(transpose_x1, Bool, false)
-    .ATTR(transpose_x2, Bool, false)
-    .ATTR(offset_x, Int, 0)
-    .OP_END_FACTORY_REG(MatMulV2)
 #endif
 
     /**
@@ -2999,31 +2846,6 @@ currently supported.
     .OUTPUT(pd_gamma, TensorType({DT_FLOAT}))
     .OUTPUT(pd_beta, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(INTrainingUpdateGradGammaBeta)
-
-    /**
-    *@brief Performs reduced group normalization.
-
-    *@par Inputs:
-    *x: A Tensor of type float16 or float32, with format NCHW NHWC . \n
-
-    *@par Outputs:
-    *@li sum: A Tensor of type float32 for SUM reduced "x". shape is [N, G, 1, 1, 1] for NCHW, [N, 1, 1, G, 1] for NHWC.
-    *@li square_sum: A Tensor of type float32 for SUMSQ reduced "x".shape is [N, G, 1, 1, 1] for NCHW, [N, 1, 1, G, 1]
-    for NHWC.
-
-    *@par Attributes:
-    *num_groups: A optional Int, specifying the num of groups. required, same to GNTrainingUpdate, default to 2 . \n
-
-    *@attention Constraints:
-    * This operator is a GroupNorm fusion operator for updating the moving averages for training.
-    * This operator is used in conjunction with GNTrainingUpdate.
-    */
-    REG_OP(GNTrainingReduce)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(sum, TensorType({DT_FLOAT}))
-    .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .ATTR(num_groups, Int, 2)
-    .OP_END_FACTORY_REG(GNTrainingReduce)
 
     /**
     *@brief Performs update group normalization .
