@@ -464,7 +464,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                    MathUtil::CeilDivision(args.nValue, curBaseN);
             skipCond = skipCond || (isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
                                     ((curBaseM < FP32_MIN_BASE_BLOCK && args.mValue > FP32_MIN_BASE_BLOCK) ||
-                                     (curBaseN < FP32_MIN_BASE_BLOCK && ARGS.nValue > FP32_MIN_BASE_BLOCK) &&
+                                     (curBaseN < FP32_MIN_BASE_BLOCK && args.nValue > FP32_MIN_BASE_BLOCK) &&
                                          usedCoreTmp > compileInfo.aicNum));
             if (skipCond) {
                 continue;
