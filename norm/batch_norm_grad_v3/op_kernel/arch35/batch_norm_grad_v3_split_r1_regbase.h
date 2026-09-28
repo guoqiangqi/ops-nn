@@ -784,6 +784,12 @@ public:
                 Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
                 Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
 
+                Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
+                Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
+
+                Reg::Sub(binaryAddR2Tail, binaryAddR2Tail, meanValue, pregTailReminderLoop);
+                Reg::Mul(binaryAddR2Tail, binaryAddR2Tail, binaryAddR1Tail, pregTailReminderLoop);
+
                 // 对齐 CUDA native: 段内不乘 rstd, 归约完成后统一乘一次(先归约后乘)
 
                 Reg::Add(tmp1, binaryAddQ2, binaryAddQ2Tail, pregTailLoop);
