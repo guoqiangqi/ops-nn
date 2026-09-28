@@ -122,6 +122,8 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         aicConfig.ExtendCfgInfo("opFile.value", "transpose_batch_mat_mul");
         this->AICore().AddConfig("ascend950", aicConfig);
+        this->AICore().AddConfig("ascend960dt", aicConfig);
+        this->AICore().AddConfig("ascend960pr", aicConfig);
         this->AICore().AddConfig("ascend350", aicConfig);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
