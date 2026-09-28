@@ -219,6 +219,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 「!wXResident」那一支里 —— 下面不需要为 wXResident 再分情形。
     const int w1Stage = g.w1Stage;
     const int w2Stage = g.w2Stage;
+    // 一个 L0B 段在 L1 里的元素数。**常驻和滚动两支共用** —— 常驻那支按
+    // w1l1[c * w1SegElems] 摆（各段各自的位置），滚动那支按 (sent & 1) 摆（两个槽）。
+    // PickL0bChunksIn 要求 k1 % l0bChunks1 == 0，所以 l0bChunks1 * w1SegElems
+    // 恰好等于 w1Full = cout1A * k1，分段覆盖整套、不多不少。
+    const int w1SegElems = l0bChunkK1 * cout1A;
+    // w1 分段常驻：整套常驻、且不止一段时，前缀那条整套 GM->L1 拆成按段发（见下面
+    // 「常驻 w1 的头两段」和 hc 循环里的 landing 分支）。
+    const bool w1Piecewise = (w1Stage == 0) && (l0bChunks1 > 1);
     const int xPlane = g.xPlane;
     const int yPlane = g.yPlane;
     const int yPlaneM = g.yPlaneM;
@@ -368,7 +376,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     l1Free0.wait();
     // 滚动时 w1l1 只有两个段那么大，整套搬进去会越界 —— 那一支的搬运在 conv1 的
     // hc 循环里逐段发。
-    if (w1Stage == 0) {
+    //
+    // w1 分段常驻：**整套常驻那一支也不在这里灌了**。它原来是一条阻塞的整套 GM->L1，
+    // 排在前缀里、在下面那条 PipeBarrier<PIPE_ALL> **之前** —— 于是第一条 mmad 要
+    // 等全部 w1 落地，而它只需要第一段。179_184 上整套是 589,824 B = 3.07us，第一段
+    // 只有 32,768 B = 0.17us。搬运因此挪进 band 循环、排在 fm 后面按段发，和滚动那
+    // 一支共用 wReady / wFree，整个 kernel 只发一轮、之后直接读 L1。
+    // l0bChunks1 == 1 时一段就是整套，拆不出东西来，保持原样。
+    if (w1Stage == 0 && !w1Piecewise) {
         GM2L1(w1l1, w1, 1, g.w1Elems * WEIGHT_BYTES / 32, 0, 0);
     }
     // bias 是可选的。不带 bias 时这两条搬运和下面的 L1->BT 都不发 —— 累加初值
@@ -448,6 +463,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         ++l0cSlot;
     }
 
+    // w1 分段常驻：常驻 w1 分段灌载的进度。两个计数器和滚动那一支同名同义：
+    //   w1Sent0  已经**发出**的段数        w1Done0  已经**等到落地**的段数
+    // 都是 kernel 级的 —— 第一遍 hc 扫完就都等于 l0bChunks1，之后每一遍
+    // （rep1 / ct / 下一个 chunk）整套已经常驻，一条事件都不再发。
+    int w1Sent0 = 0;
+    int w1Done0 = 0;
+
     for (int chunk = cLo; chunk < cHi; ++chunk) {
         if (chunk > cLo) {
             PipeBarrier<PIPE_ALL>();
@@ -494,6 +516,25 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // Emit the consumer wait immediately.  Placing w2 before this wait made
         // the real 5102 front end drain w2 before conv1 became runnable.
         l1Ready1.wait();
+
+        // ---- 常驻 w1 的头两段 ----
+        // 位置是刻意的，**排在 fm 后面、w2 前面**：
+        //   * 在 fm 后面 —— MTE1 的第一条是 L0NZ2NZ、第二条才是 img2col，而
+        //     img2col 等的是 fm。把权重抢到 fm 前面，img2col 就晚一个段的时间，
+        //     第一条 mmad 反而不会更早（它两个操作数都要）。
+        //   * 在 w2 前面 —— MTE2 是**顺序**流水。w2 整套排在前面，第一条 L0NZ2NZ
+        //     就得等完一整套 w2，正是上面那条 delayW2 注释说的同一件事。
+        // 只发两段 = wFree 的信用数（DEvent 预置 2），outstanding 恒 <= 2，和滚动
+        // 那一支同一笔账。w1Piecewise 蕴含 l0bChunks1 >= 2，所以这个 while 发得满。
+        if (w1Piecewise && w1Sent0 == 0) {
+            while (w1Sent0 < 2) {
+                wFree.wait();
+                GM2L1(w1l1[w1Sent0 * w1SegElems], w1[w1Sent0 * w1SegElems], 1,
+                      w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+                wReady.set();
+                ++w1Sent0;
+            }
+        }
         bool fmChannelsPending = false;
 
         // If conv1 has no work beyond its first img2col, there is nothing with
@@ -533,7 +574,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // total 个 wait 对 total 个 set。outstanding 恒 <= 2。
         // 循环结束时两个计数器都等于 total，wFree 回到 2 个信用、wReady 回到 0 ——
         // 所以 conv2 可以接着用同一对事件。
-        const int w1SegElems = l0bChunkK1 * cout1A;
         const int w1SegTotal = (w1Stage != 0) ? bd.t1.n * l0bChunks1 * REP1 : 0;
         int w1Sent = 0;
         int w1Used = 0;
@@ -594,8 +634,35 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         wFree.set();
                         ++w1Used;
                     } else {
+                        // w1 分段常驻：第一遍 hc 扫过去的时候段还在飞，逐段等；扫完一遍
+                        // （w1Done0 == l0bChunks1）之后整套已经常驻在 L1 里，后面每
+                        // 一遍直接读，一条事件都不发。landing 为真的次数**恰好**是
+                        // l0bChunks1，因为 w1Done0 和 hc 在第一遍里同步自增。
+                        const bool landing = w1Piecewise && (w1Done0 < l0bChunks1);
+                        if (landing) {
+                            wReady.wait();   // 第 hc 段落地 —— 发的顺序就是 hc 的顺序
+                            ++w1Done0;
+                        }
                         L0NZ2NZ(l0b[(hc & 1) * l0bSlot1], w1l1[hc * w1SegElems], cout1A,
                                 l0bChunkK1, cout1A, l0bChunkK1);
+                        if (landing) {
+                            // 归还的**不是**「这个槽可以覆盖」—— 常驻各段各自的位置，
+                            // 谁也不覆盖谁。归还的是「MTE2 可以再跑一段」：没有它，
+                            // MTE2 会跑到 MTE1 前面两段以上，把 wReady 的同一个 flag
+                            // 连 set 两次，丢掉一次、下一个 wait 挂死。和滚动那一支
+                            // 里 wFree 的作用完全一样（见事件声明处那段注释）。
+                            wFree.set();
+                            if (w1Sent0 < l0bChunks1) {
+                                wFree.wait();
+                                GM2L1(w1l1[w1Sent0 * w1SegElems], w1[w1Sent0 * w1SegElems], 1,
+                                      w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+                                wReady.set();
+                                ++w1Sent0;
+                            }
+                        }
+                        // 账：wReady  2(头) + (l0bChunks1-2)(尾) 个 set 对 l0bChunks1 个 wait
+                        //     wFree   2(头) + (l0bChunks1-2)(尾) 个 wait 对 l0bChunks1 个 set
+                        // 第一遍结束时两个都回到初值，conv2 可以接着用同一对事件。
                     }
                     l0bReady.set();
                     if (lag1 == 0) {
