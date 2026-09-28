@@ -69,10 +69,6 @@ static constexpr AscendC::Reg::DivSpecificMode kDiv0ULP = {AscendC::Reg::MaskMer
 static constexpr AscendC::Reg::SqrtSpecificMode kSqrt0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, false,
                                                              AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
-// i32 幅值上界（2^31）：|q|≥2^31（含 ±Inf）时 fp32 已是整数（rint 恒等），必须保留原值——
-// f32→i32 的 NO_SAT 往返会把越界值丢成垃圾（+Inf 经后续 +zp/饱和可能翻成 -128）。
-constexpr float kI32SatBoundF = 2147483648.0f;
-
 constexpr float kPadClearValue = 0.0f; // pad_value（sum reducer 用）
 
 // UB 池槽位数：prePool_ / postIn_ / postOut_ 各占 kPoolSlotCnt 槽（连同 preRes_/preTail_ 共 5 pre + 6 post 槽），
@@ -170,12 +166,10 @@ __simd_vf__ inline void VFQuantScaleZpImpl(const __ubuf__ float* no, const __ubu
     __ubuf__ float* noRd = const_cast<__ubuf__ float*>(no);
     __ubuf__ D_T* sRd = const_cast<__ubuf__ D_T*>(s);
     __ubuf__ D_T* zRd = const_cast<__ubuf__ D_T*>(z);
-    AscendC::Reg::RegTensor<float> vNo, vS, vZ, vQ, vM, vSatBound, vNegSatBound;
+    AscendC::Reg::RegTensor<float> vNo, vS, vZ, vQ, vM;
     AscendC::Reg::RegTensor<int32_t> vI32;
     AscendC::Reg::RegTensor<D_T> vRaw;
     AscendC::Reg::MaskReg mask, selMask;
-    AscendC::Reg::Duplicate(vSatBound, kI32SatBoundF);
-    AscendC::Reg::Duplicate(vNegSatBound, -kI32SatBoundF);
     uint32_t remaining = total;
     for (uint16_t i = 0; i < rep; ++i) {
         int32_t off = static_cast<int32_t>(i) * kRepF32;
@@ -203,11 +197,6 @@ __simd_vf__ inline void VFQuantScaleZpImpl(const __ubuf__ float* no, const __ubu
         }
         AscendC::Reg::Cast<int32_t, float, kCastTraitF32ToInt32Rint>(vI32, vQ, mask); // rint 步1
         AscendC::Reg::Cast<float, int32_t, kCastTraitInt32ToF32>(vM, vI32, mask);     // rint 步2
-        // |q|≥2^31（含 ±Inf）与 NaN 还原原 f32（rint 恒等；NO_SAT 往返对这些 lane 无意义）
-        AscendC::Reg::Compare<float, AscendC::CMPMODE::GE>(selMask, vQ, vSatBound, mask);
-        AscendC::Reg::Select(vM, vQ, vM, selMask);
-        AscendC::Reg::Compare<float, AscendC::CMPMODE::LE>(selMask, vQ, vNegSatBound, mask);
-        AscendC::Reg::Select(vM, vQ, vM, selMask);
         AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(selMask, vQ, vQ, mask); // NaN：NE 为真
         AscendC::Reg::Select(vM, vQ, vM, selMask);
         AscendC::Reg::StoreAlign(m + off, vM, mask);
