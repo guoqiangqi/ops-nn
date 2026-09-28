@@ -16,7 +16,9 @@
 #include "arch35/index_fill_struct.h"
 #include "arch35/index_fill_simt.h"
 #include "arch35/index_fill_simd.h"
-#include "arch35/index_fill_simd_dma.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#include "arch92/index_fill_simd_dma.h"
+#endif
 #include "arch35/index_fill_simt_dense_indices.h"
 
 using namespace IndexFill;
@@ -81,7 +83,10 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
         IndexFillSimtImpl<T, DTYPE_INDICES, uint64_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value, workspace);
         op.Process((__gm__ T*)y, workspace);
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
+    }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    // SIMD DMA模板只在Ascend 960(DAV_9201)上支持，其他架构不实例化
+    else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
         // simddma模板
         REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B32",
                                       IndexFillSimdDmaTilingData);
@@ -98,4 +103,5 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
         op.Init(x, indices, value, y, workspace);
         op.Process();
     }
+#endif
 }

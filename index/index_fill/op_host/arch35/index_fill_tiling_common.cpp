@@ -168,9 +168,6 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus IndexFillCommonTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()

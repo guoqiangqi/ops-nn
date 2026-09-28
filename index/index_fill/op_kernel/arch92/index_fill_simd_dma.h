@@ -19,7 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
-#include "index_fill_struct.h"
+#include "../arch35/index_fill_struct.h"
 #include "simt_api/asc_simt.h"
 #include "../inc/platform.h"
 #include "op_kernel/platform_util.h"

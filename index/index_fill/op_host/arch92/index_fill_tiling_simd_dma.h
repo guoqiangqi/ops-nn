@@ -16,7 +16,7 @@
 #ifndef INDEX_FILL_TILING_SIMD_DMA_H_
 #define INDEX_FILL_TILING_SIMD_DMA_H_
 
-#include "index_fill_tiling_common.h"
+#include "../arch35/index_fill_tiling_common.h"
 
 namespace optiling {
 class IndexFillSimdDmaTiling : public IndexFillCommonTiling {
