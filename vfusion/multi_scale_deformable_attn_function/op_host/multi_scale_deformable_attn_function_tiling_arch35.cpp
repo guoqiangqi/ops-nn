@@ -166,7 +166,7 @@ ge::graphStatus Tiling4MultiScaleDeformableAttnArch35(gert::TilingContext* conte
         levelStartIndexNumLevels != dims.numLevels) {
         OP_LOGE(context->GetNodeName(),
                 "numLevels dimensions must be equal: spatialShape[0]=%lu, attnWeightLevels=%lu, locationLevels=%lu, "
-                "levelStartIndex[0]=%lu",
+                "levelStartIndex.numLevels=%lu",
                 dims.numLevels, dims.realLevels, dims.locationLevels, levelStartIndexNumLevels);
         return ge::GRAPH_FAILED;
     }
