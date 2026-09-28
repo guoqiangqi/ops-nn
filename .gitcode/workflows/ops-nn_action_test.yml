@@ -34,7 +34,7 @@ stages:
     jobs:
       JOB_x86_compile_ubuntu24_dis:
         name: Compile_X86_ubuntu24_dis
-        uses: .gitcode/workflows/compile_action_test.yml
+        uses: .gitcode/workflows/compile_action_test.yml@dev_ljc
         with:
           task_name: 'x86_compile_ubuntu24'
           arch: 'x64'
