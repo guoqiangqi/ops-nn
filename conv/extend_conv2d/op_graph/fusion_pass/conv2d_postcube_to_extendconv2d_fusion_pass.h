@@ -43,6 +43,8 @@ const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::
                                                          {"Ascend350", NpuArch::DAV_3510}};
 const std::string FUSION_NAME = "Conv2DPostCubeToExtendConv2DFusionPass";
 
+const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
+
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_0_INDEX = 4;
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_1_INDEX = 7;
 constexpr int32_t EXTENDCONV2D_RELU_WEIGHT_0_INDEX = 5;
@@ -127,6 +129,9 @@ private:
     bool UpdateExtendConv2DDesc(ge::GNode* extendConv2D) const;
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode* extendConv2D, const int32_t getIndex,
                              const int32_t updateIndex, const ge::AscendString& name) const;
+
+    bool AdjustLayout(const ge::GraphPtr& graph, ge::GNode& fusedNode);
+    bool InsertA16W8WeightRearrange(const ge::GraphPtr& graph, ge::GNode& extendConv2DNode);
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};

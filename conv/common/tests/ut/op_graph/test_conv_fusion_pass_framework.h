@@ -699,6 +699,97 @@ struct TransDataConfig : public NodeConfig {
     TensorDesc dstDesc;
 };
 
+struct TransposeConfig : public NodeConfig {
+    TransposeConfig()
+    {
+        name = "Transpose";
+        opType = "Transpose";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"perm", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static TransposeConfig NchwToNhwc(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                      const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, FORMAT_NCHW, shape, nodeName + "_x")
+            .AddOutput(dataType, FORMAT_NHWC, {shape[0], shape[2], shape[3], shape[1]}, nodeName + "_y");
+        return config;
+    }
+
+    static TransposeConfig NhwcToNchw(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                      const std::vector<int64_t>& shape = {1, 244, 244, 3})
+    {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, FORMAT_NHWC, shape, nodeName + "_x")
+            .AddOutput(dataType, FORMAT_NCHW, {shape[0], shape[3], shape[1], shape[2]}, nodeName + "_y");
+        return config;
+    }
+};
+
+struct Conv2DV2Config : public NodeConfig {
+    Conv2DV2Config()
+    {
+        name = "Conv2DV2";
+        opType = "Conv2DV2";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static Conv2DV2Config Basic(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                DataType outDataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                                const std::vector<int64_t>& inputShape = {1, 16, 244, 244},
+                                const std::vector<int64_t>& filterShape = {3, 16, 3, 3},
+                                const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        Conv2DV2Config config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, inputShape, nodeName + "_x")
+            .AddInput(dataType, format == FORMAT_NHWC ? FORMAT_HWCN : format, filterShape, nodeName + "_filter")
+            .AddOutput(outDataType, format, shape, nodeName + "_y");
+        return config;
+    }
+};
+
+struct ExtendConv2DConfig : public NodeConfig {
+    ExtendConv2DConfig()
+    {
+        name = "ExtendConv2D";
+        opType = "ExtendConv2D";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"scale0", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"relu_weight0", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"clip_value0", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"scale1", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"relu_weight1", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                     {"clip_value1", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y0", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    }
+
+    static ExtendConv2DConfig Basic(const std::string& nodeName, DataType dataType = DT_FLOAT16,
+                                    DataType outDataType = DT_FLOAT16, Format format = FORMAT_NCHW,
+                                    const std::vector<int64_t>& inputShape = {1, 16, 244, 244},
+                                    const std::vector<int64_t>& filterShape = {3, 16, 3, 3},
+                                    const std::vector<int64_t>& shape = {1, 3, 244, 244})
+    {
+        ExtendConv2DConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, inputShape, nodeName + "_x")
+            .AddInput(dataType, format == FORMAT_NHWC ? FORMAT_HWCN : format, filterShape, nodeName + "_filter")
+            .AddOutput(outDataType, format, shape, nodeName + "_y0");
+        return config;
+    }
+};
+
 struct IFMRConfig : public NodeConfig {
     IFMRConfig()
     {
@@ -1060,6 +1151,11 @@ public:
     TestGraph& AddTransData(const TransDataConfig& transDataConfig, bool autoSrc = true)
     {
         return AddNodeImpl(transDataConfig, autoSrc ? std::vector<int>{0} : std::vector<int>{});
+    }
+
+    TestGraph& AddTranspose(const TransposeConfig& transposeConfig, bool autoInputs = true)
+    {
+        return AddNodeImpl(transposeConfig, autoInputs ? std::vector<int>{0} : std::vector<int>{});
     }
 
     TestGraph& AddIFMR(const IFMRConfig& ifmrConfig, bool autoInputs = true)
