@@ -24,7 +24,6 @@
  *        索引宽度: R/M ≤ INT32_MAX 恒成立(srcRowTab int32), 扫描/展开路径全部 32 位;
  *        仅主拷贝的输出编号/坐标/地址经模板 IdxT 选宽(tiling key 301=int32/302=int64,
  *        由输出元素总数与 x 视图跨度是否 ≤ INT32_MAX 决定)。
- *        详见 docs/repeat_interleave_simt_无状态逐元素映射方案.md §5/§12/§13
  */
 
 #ifndef REPEAT_INTERLEAVE_SIMT_H
