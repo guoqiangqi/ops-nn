@@ -43,6 +43,11 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_L
     op::DataType::DT_INT64,    op::DataType::DT_INT8,    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
     op::DataType::DT_HIFLOAT8, op::DataType::DT_UINT8};
 
+static const std::initializer_list<op::DataType> ASCEND960_DTYPE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT,    op::DataType::DT_FLOAT16,  op::DataType::DT_BOOL,        op::DataType::DT_BF16,
+    op::DataType::DT_INT64,    op::DataType::DT_INT8,     op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
+    op::DataType::DT_HIFLOAT8, op::DataType::DT_HIFLOAT4};
+
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
 
@@ -57,6 +62,9 @@ static bool CheckNotNull(aclTensor* varRef, const aclTensor* indices, const aclT
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto socVersion = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (socVersion == NpuArch::DAV_9201) {
+        return ASCEND960_DTYPE_DTYPE_SUPPORT_LIST;
+    }
     if (socVersion == NpuArch::DAV_3510) {
         return ASCEND950_DTYPE_DTYPE_SUPPORT_LIST;
     }
@@ -85,6 +93,38 @@ static bool CheckDtypeValid(aclTensor* varRef, const aclTensor* indices, const a
     return true;
 }
 
+static bool IsNonContiguous(const aclTensor* varRef)
+{
+    constexpr int64_t DIM_TWO = 2;
+    op::Shape shapeI = varRef->GetViewShape();
+    auto dimNum = static_cast<int64_t>(shapeI.GetDimNum());
+    auto shapeIStride = varRef->GetViewStrides();
+    // 尾轴stride不为1，非连续
+    if (shapeIStride[dimNum - 1] != 1) {
+        return true;
+    }
+    // 其他轴的stride[i]!=shape[i+1]*stride[i+1]，非连续
+    for (int64_t j = dimNum - DIM_TWO; j >= 0; j--) {
+        if (shapeIStride[j] != shapeIStride[j + 1] * shapeI[j + 1]) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool CheckContiguousSupport(aclTensor* varRef, const aclTensor* updates)
+{
+    auto varIsNonCon = IsNonContiguous(varRef);
+    auto updatesIsNonCon = IsNonContiguous(updates);
+    if (varRef->GetDataType() == op::DataType::DT_HIFLOAT4 && (varIsNonCon || updatesIsNonCon)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "varRef and updates dtype is hifloat4, non-continuous is not supported.");
+        return false;
+    }
+
+    return true;
+}
+
 static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates)
 {
     // 1. 检查参数是否为空指针
@@ -92,6 +132,9 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(varRef, indices, updates), ACLNN_ERR_PARAM_INVALID);
+
+    // 3. 检查hifloat4仅支持连续
+    CHECK_RET(CheckContiguousSupport(varRef, updates), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
