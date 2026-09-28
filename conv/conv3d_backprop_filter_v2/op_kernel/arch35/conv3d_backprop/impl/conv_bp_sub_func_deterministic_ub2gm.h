@@ -19,7 +19,7 @@
 #include "conv_bp_sub_func_deterministic_simd.h"
 
 namespace ConvolutionBackpropFunc {
-// ---- L0C参数准备 ----
+
 template <class Intf>
 static __aicore__ inline void CalcL0cParams(Intf* self, bool tailCinExist)
 {
@@ -39,7 +39,7 @@ static __aicore__ inline void CalcL0cParams(Intf* self, bool tailCinExist)
     self->ctx.cinRemainLen_ = self->ctx.nLoopCinRemainLen_;
     return;
 }
-// ---- 微码驱动: 非确定性路径 ----
+
 template <class Intf>
 static __aicore__ inline void GatherDepthwise(Intf* self, uint32_t hwkLength, uint32_t srcSize, uint32_t strideHwk)
 {
@@ -68,6 +68,7 @@ static __aicore__ inline void GatherDepthwise(Intf* self, uint32_t hwkLength, ui
     SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmDepthwise(Intf* self, const GlobalTensor<typename Intf::DstT>& output)
 {
@@ -116,6 +117,7 @@ static __aicore__ inline void Rearrange2GmDepthwise(Intf* self, const GlobalTens
                                                            ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
+
 template <class Intf>
 static __aicore__ inline void NormalGroupDataCopyPadDkEqOne(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                             uint32_t srcStride, uint32_t coutNum)
@@ -146,6 +148,7 @@ static __aicore__ inline void NormalGroupDataCopyPadDkEqOne(Intf* self, const Gl
     DataCopyPad<typename Intf::DstT>(output[0], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
+
 template <class Intf>
 static __aicore__ inline void NormalGroupDataCopyPad(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                      uint32_t srcStride, uint32_t coutNum)
@@ -178,6 +181,7 @@ static __aicore__ inline void NormalGroupDataCopyPad(Intf* self, const GlobalTen
     DataCopyPad<typename Intf::DstT>(output[0], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmScatter(Intf* self, uint32_t srcStride, uint16_t loopSize,
                                                   uint16_t indexLength, uint32_t coutNum)
@@ -207,6 +211,7 @@ static __aicore__ inline void Rearrange2GmScatter(Intf* self, uint32_t srcStride
                                                    coutDstStride, hwkSrcStride, cinSrcStride, cinDstStride, indexLength,
                                                    enableVecRegWidthMin, self->ctx.hwK_);
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmNormalGroup(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                       bool isCoutNumAligned)
@@ -254,6 +259,7 @@ static __aicore__ inline void Rearrange2GmNormalGroup(Intf* self, const GlobalTe
         NormalGroupDataCopyPad(self, output, srcStride, coutNum);
     }
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                            uint8_t enAtomic = 0, bool isCoutNumAligned = 1)
@@ -281,7 +287,7 @@ static __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typena
         SetAtomicNone();
     }
 }
-// ---- 微码驱动: 确定性路径 ----
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf* self, const uint32_t srcStride,
                                                                 const GlobalTensor<typename Intf::DstT>& output,
@@ -317,6 +323,7 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf* self, cons
         DataCopyPadBaseNUndividedForNDHWC(self, output, srcStride, cutMNSize);
     }
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(Intf* self, const uint32_t srcStride,
                                                                const GlobalTensor<typename Intf::DstT>& output,
@@ -342,6 +349,7 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(Intf* self, const
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     DataCopyPadDkEqOneForNDHWC(self, output, cutMNSize, ctx.baseCin);
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(Intf* self, const uint32_t srcStride,
                                                                const GlobalTensor<typename Intf::DstT>& output,
@@ -364,6 +372,7 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(Intf* self, const
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     DataCopyPadDkEqOneForDHWCN(self, output, cutMNSize, srcStride);
 }
+
 template <class Intf>
 static __aicore__ inline void Rearrange2GmScatterDeter(Intf* self, const uint32_t srcStride,
                                                        const GlobalTensor<typename Intf::DstT>& output,
@@ -389,7 +398,7 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf* self, const uint32_
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     DataCopyPadDkEqOne(self, output, cutMNSize, ctx.baseCin);
 }
-// ---- GM落盘 ----
+
 template <class Intf>
 static __aicore__ inline void DataCopyPadBaseNUndivided(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                         const uint32_t srcStride,
@@ -424,6 +433,7 @@ static __aicore__ inline void DataCopyPadBaseNUndivided(Intf* self, const Global
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     }
 }
+
 template <class Intf>
 static __aicore__ inline void DataCopyPadBaseNUndividedForNDHWC(Intf* self,
                                                                 const GlobalTensor<typename Intf::DstT>& output,
@@ -453,6 +463,7 @@ static __aicore__ inline void DataCopyPadBaseNUndividedForNDHWC(Intf* self,
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
+
 template <class Intf>
 static __aicore__ inline void DataCopyPadDkEqOne(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                  const CutDeterMinisticMNSize& cutMNSize, const uint64_t baseCin)
@@ -478,6 +489,7 @@ static __aicore__ inline void DataCopyPadDkEqOne(Intf* self, const GlobalTensor<
     ub2GmParams.blockCount = cutMNSize.curMSize;
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
 }
+
 template <class Intf>
 static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                          const CutDeterMinisticMNSize& cutMNSize,
@@ -515,6 +527,7 @@ static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf* self, const Globa
                                                            ub2GmParams);
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
 }
+
 template <class Intf>
 static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                                          const CutDeterMinisticMNSize& cutMNSize,
@@ -540,7 +553,7 @@ static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(Intf* self, const Globa
     ub2GmParams.blockCount = cutMNSize.curMSize * self->ctx.hwK_;
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
 }
-// ---- 场景分发 ----
+
 template <class Intf>
 static __aicore__ inline void UBRearrange2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
                                              const DeterMinisticShape& deterShape)
@@ -580,6 +593,6 @@ static __aicore__ inline void UBRearrange2Gm(Intf* self, const GlobalTensor<type
     SetFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
     WaitFlag<HardEvent::MTE3_MTE2>(eventIdMte3ToMte2);
 }
-} // namespace ConvolutionBackpropFunc
+}
 
 #endif

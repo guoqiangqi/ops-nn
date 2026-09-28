@@ -28,6 +28,7 @@ static __aicore__ inline void BarrierVector()
     CrossCoreWaitFlag(SYNC_AIV_BAR_FLAG);
 #endif
 }
+
 template <class Intf>
 static __aicore__ inline void GetCutShape(Intf* self, DeterMinisticShape& deterShape)
 {
@@ -67,6 +68,7 @@ static __aicore__ inline void GetCutShape(Intf* self, DeterMinisticShape& deterS
         }
     }
 }
+
 template <class Intf>
 static __aicore__ inline void MovOutL0cForDeterministicRefactor(Intf* self, LocalTensor<typename Intf::L0cT>& l0c,
                                                                 const GlobalTensor<typename Intf::DstT>& output)
@@ -113,6 +115,7 @@ static __aicore__ inline void MovOutL0cForDeterministicRefactor(Intf* self, Loca
         }
     }
 }
+
 template <class Intf>
 static __aicore__ inline void DeterministicUb2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
                                                  DeterMinisticShape& deterShape)
@@ -128,6 +131,7 @@ static __aicore__ inline void DeterministicUb2Gm(Intf* self, const GlobalTensor<
     WaitFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm, self->ctx.vecOutBuf_, ub2GmParams);
 }
+
 template <class Intf>
 static __aicore__ inline void DeterministicUb2GmNoPingPong(Intf* self, const GlobalTensor<typename Intf::DstT>& userGm,
                                                            DeterMinisticShape& deterShape)
@@ -142,10 +146,12 @@ static __aicore__ inline void DeterministicUb2GmNoPingPong(Intf* self, const Glo
                                                                         VECTOR_UB_SIZE_HALF);
     DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(userGm, vecMiddleBuf, ub2GmParams);
 }
+
 static __aicore__ inline bool IsAddTreeLoopEnd(const uint64_t coreAddCnt, const uint64_t deterAddCoreNum)
 {
     return (coreAddCnt << 1) >= deterAddCoreNum;
 }
+
 template <class Intf>
 static __aicore__ inline bool GetIsLastPieceOut(Intf* self, const uint64_t coreAddCnt,
                                                 const uint64_t coreRelatedIndexTotal)
@@ -153,6 +159,7 @@ static __aicore__ inline bool GetIsLastPieceOut(Intf* self, const uint64_t coreA
     return coreAddCnt == 1 && self->ctx.tiling_->cl0Pbuffer == 1 && (self->ctx.deterAddCoreNum_ & 1) != 0 &&
            self->ctx.deterAddCoreNum_ == coreRelatedIndexTotal - self->ctx.coreStartIndexTotal_;
 }
+
 template <class Intf>
 static __aicore__ inline bool GetLoopEndFlag(Intf* self, const uint64_t coreAddCnt)
 {
@@ -171,6 +178,7 @@ static __aicore__ inline bool GetLoopEndFlag(Intf* self, const uint64_t coreAddC
 
     return false;
 }
+
 template <class Intf>
 static __aicore__ inline uint64_t GetRdGmAddr(Intf* self, const uint64_t coreRelatedIndexTotal,
                                               DeterMinisticShape& deterShape)
@@ -189,6 +197,7 @@ static __aicore__ inline uint64_t GetRdGmAddr(Intf* self, const uint64_t coreRel
     return addCoreRdGmAddr;
 #endif
 }
+
 template <class Intf>
 static __aicore__ inline uint64_t GetStGmAddr(Intf* self, const uint64_t cubeUserGmSize)
 {
@@ -199,6 +208,6 @@ static __aicore__ inline uint64_t GetStGmAddr(Intf* self, const uint64_t cubeUse
     return cubeUserGmSize + ((coreIndexTotal << 1) + self->ctx.subCoreInx_) * HALF_CUBE_WORKSPACE;
 #endif
 }
-} // namespace ConvolutionBackpropFunc
+}
 
 #endif

@@ -10,7 +10,7 @@
 
 /*!
  * \file conv_bp_sub_func_deterministic_simd.h
- * \brief 确定性计算的VB微码原语层: 索引表构造、Scatter上下文初始化与 Gather/Scatter 指令序列
+ * \brief 确定性计算的VB微码原语层: 索引表驱动的 Gather/Scatter 指令序列, 以及索引表构造与搬运上下文准备
  */
 
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_SIMD_H
@@ -18,6 +18,62 @@
 #include "conv_bp_sub_func_deterministic_def.h"
 
 namespace ConvolutionBackpropFunc {
+template <class Intf>
+static __aicore__ inline void CreateIndexBuf4BaseNUndivided(Intf* self, const uint32_t srcStride,
+                                                            const uint64_t baseCin)
+{
+    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
+        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
+    uint64_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
+    uint64_t dstAddr = 0;
+    for (uint64_t i = 0; i < C0_PER_REG; i++) {
+        CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
+        PipeBarrier<PIPE_V>();
+        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride * baseCin * i), BLOCK_CUBE); // srcStride * 16
+        PipeBarrier<PIPE_V>();
+        dstAddr += BLOCK_CUBE;
+    }
+}
+
+template <class Intf>
+static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf* self, const uint32_t mulStride,
+                                                          const uint64_t addStride)
+{
+    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
+        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
+    uint64_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
+    uint64_t dstAddr = 0;
+    for (uint64_t i = 0; i < C0_PER_REG; i++) {
+        CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE);
+        PipeBarrier<PIPE_V>();
+        Muls(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(mulStride), BLOCK_CUBE);
+        PipeBarrier<PIPE_V>();
+        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(addStride * i), BLOCK_CUBE);
+        PipeBarrier<PIPE_V>();
+        dstAddr += BLOCK_CUBE;
+    }
+}
+
+template <class Intf>
+static __aicore__ inline ScatterDeterCtx<typename Intf::DstT> InitScatterDeterCtx(
+    Intf* self, const CutDeterMinisticMNSize& cutMNSize, uint32_t hkDivisor)
+{
+    ScatterDeterCtx<typename Intf::DstT> ctx;
+    ctx.baseCin = CeilHkWk(cutMNSize.curNSize, hkDivisor); // Cin1*Cin0
+    ctx.coutNum = cutMNSize.curMSize;
+    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
+        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
+    ctx.indexPtr = (__ubuf__ uint32_t*)indexBuf[0].GetPhyAddr();
+    ctx.srcPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
+    uint64_t srcSize = cutMNSize.curNSize * ctx.coutNum;
+    ctx.dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
+    ctx.c0PerReg = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
+    ctx.sreg = 64;
+    uint32_t tailNum = ctx.coutNum % ctx.c0PerReg;
+    ctx.tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
+    return ctx;
+}
+
 template <typename DstT>
 __simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr, __ubuf__ uint32_t* indexPtr,
                                               uint32_t sreg, uint32_t sregTail, uint16_t indexLength, uint16_t loopSize,
@@ -50,6 +106,7 @@ __simd_vf__ inline void GatherDepthwiseSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ Ds
         Reg::StoreUnAlignPost(tmp, u0, 0);
     }
 }
+
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                   __ubuf__ uint32_t* indexPtr, uint32_t sreg, uint32_t tailSreg,
@@ -87,6 +144,7 @@ __simd_vf__ inline void Rearrange2GmScatterSimdVf(__ubuf__ DstT* srcPtr, __ubuf_
         }
     }
 }
+
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                 __ubuf__ uint32_t* indexPtr, uint32_t sreg,
@@ -115,6 +173,7 @@ __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* s
         Reg::Scatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
     }
 }
+
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                __ubuf__ uint32_t* indexPtr, uint32_t sreg,
@@ -149,6 +208,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* sr
         }
     }
 }
+
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                                __ubuf__ uint32_t* indexPtr, uint32_t sreg,
@@ -183,6 +243,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
         }
     }
 }
+
 template <typename DstT>
 __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __ubuf__ DstT* dstPtr,
                                                        __ubuf__ uint32_t* indexPtr, uint32_t sreg, uint32_t tailSreg,
@@ -216,63 +277,6 @@ __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __
         }
     }
 }
-// ---- 索引表构造 ----
-template <class Intf>
-static __aicore__ inline void CreateIndexBuf4BaseNUndivided(Intf* self, const uint32_t srcStride,
-                                                            const uint64_t baseCin)
-{
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    uint64_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint64_t dstAddr = 0;
-    for (uint64_t i = 0; i < C0_PER_REG; i++) {
-        CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
-        PipeBarrier<PIPE_V>();
-        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(srcStride * baseCin * i), BLOCK_CUBE); // srcStride * 16
-        PipeBarrier<PIPE_V>();
-        dstAddr += BLOCK_CUBE;
-    }
 }
-
-template <class Intf>
-static __aicore__ inline void CreateIndexBuf4BaseNDivided(Intf* self, const uint32_t mulStride,
-                                                          const uint64_t addStride)
-{
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    uint64_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint64_t dstAddr = 0;
-    for (uint64_t i = 0; i < C0_PER_REG; i++) {
-        CreateVecIndex(indexBuf[dstAddr], (int32_t)0, BLOCK_CUBE); // 从0依次递增
-        PipeBarrier<PIPE_V>();
-        Muls(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(mulStride), BLOCK_CUBE);
-        PipeBarrier<PIPE_V>();
-        Adds(indexBuf[dstAddr], indexBuf[dstAddr], (int32_t)(addStride * i), BLOCK_CUBE); // srcStride * 16
-        PipeBarrier<PIPE_V>();
-        dstAddr += BLOCK_CUBE;
-    }
-}
-
-template <class Intf>
-static __aicore__ inline ScatterDeterCtx<typename Intf::DstT> InitScatterDeterCtx(
-    Intf* self, const CutDeterMinisticMNSize& cutMNSize, uint32_t hkDivisor)
-{
-    ScatterDeterCtx<typename Intf::DstT> ctx;
-    ctx.baseCin = CeilHkWk(cutMNSize.curNSize, hkDivisor); // Cin1*Cin0
-    ctx.coutNum = cutMNSize.curMSize;
-    auto indexBuf = self->ctx.vecBuf_.template GetWithOffset<int32_t>(
-        AscendC::VECTOR_REG_WIDTH >> FLOAT_SHIFT_SIZE, AscendC::TOTAL_UB_SIZE - AscendC::VECTOR_REG_WIDTH);
-    ctx.indexPtr = (__ubuf__ uint32_t*)indexBuf[0].GetPhyAddr();
-    ctx.srcPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
-    uint64_t srcSize = cutMNSize.curNSize * ctx.coutNum;
-    ctx.dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
-    ctx.c0PerReg = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    ctx.sreg = 64; // 64: reg处理的数目
-    uint32_t tailNum = ctx.coutNum % ctx.c0PerReg;
-    ctx.tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
-    return ctx;
-}
-
-} // namespace ConvolutionBackpropFunc
 
 #endif

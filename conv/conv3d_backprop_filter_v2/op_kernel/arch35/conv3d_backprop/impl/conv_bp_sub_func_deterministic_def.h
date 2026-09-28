@@ -97,6 +97,6 @@ static __aicore__ inline void DivTwoNumersInHalf(uint64_t& a, uint64_t& b)
     a = a < 1 ? 1 : a;
     b = b < 1 ? 1 : b;
 }
-} // namespace ConvolutionBackpropFunc
+}
 
 #endif
