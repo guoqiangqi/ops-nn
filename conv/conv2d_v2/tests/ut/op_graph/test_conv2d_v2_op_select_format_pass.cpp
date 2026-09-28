@@ -140,10 +140,8 @@ TEST_F(Conv2DV2OpSelectFormatTest, branch_differ_only_in_filter_format)
     Json fractalZ = BuildJson(false);
     Json fractalZC04 = BuildJson(true);
 
-    EXPECT_EQ(GetField(fractalZ, "input1", "format"),
-              std::vector<std::string>(COMBINATION_NUM, "FRACTAL_Z"));
-    EXPECT_EQ(GetField(fractalZC04, "input1", "format"),
-              std::vector<std::string>(COMBINATION_NUM, "FRACTAL_Z_C04"));
+    EXPECT_EQ(GetField(fractalZ, "input1", "format"), std::vector<std::string>(COMBINATION_NUM, "FRACTAL_Z"));
+    EXPECT_EQ(GetField(fractalZC04, "input1", "format"), std::vector<std::string>(COMBINATION_NUM, "FRACTAL_Z_C04"));
 
     for (const auto& tensor : TENSOR_NAME_MAP) {
         SCOPED_TRACE(tensor.first);

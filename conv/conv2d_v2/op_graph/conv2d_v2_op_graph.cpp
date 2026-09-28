@@ -96,18 +96,50 @@ using DtFmtSpecList = std::vector<std::array<DtFmtSpec, TensorIdx::END>>;
 // filter为FRACTAL_Z_C04的组合进listConv2DV2FractalZC04
 const DtFmtSpecList listConv2DV2FractalZ = {
     // {{[X],              [FILTER],                 [BIAS],          [OFFSET_W],      [Y]}}
-    {{{kFp16, kNchw, kNchw}, {kFp16, kFractalZ, kFractalZ}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNchw, kNchw}}},
-    {{{kFp16, kNhwc, kNhwc}, {kFp16, kFractalZ, kFractalZ}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNhwc, kNhwc}}},
-    {{{kFp16, kNchw, kNchw}, {kFp16, kFractalZ, kFractalZ}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNhwc, kNhwc}}},
-    {{{kFp16, kNhwc, kNhwc}, {kFp16, kFractalZ, kFractalZ}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNchw, kNchw}}},
+    {{{kFp16, kNchw, kNchw},
+      {kFp16, kFractalZ, kFractalZ},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNchw, kNchw}}},
+    {{{kFp16, kNhwc, kNhwc},
+      {kFp16, kFractalZ, kFractalZ},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNhwc, kNhwc}}},
+    {{{kFp16, kNchw, kNchw},
+      {kFp16, kFractalZ, kFractalZ},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNhwc, kNhwc}}},
+    {{{kFp16, kNhwc, kNhwc},
+      {kFp16, kFractalZ, kFractalZ},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNchw, kNchw}}},
 };
 
 const DtFmtSpecList listConv2DV2FractalZC04 = {
     // {{[X],              [FILTER],                       [BIAS],          [OFFSET_W],      [Y]}}
-    {{{kFp16, kNchw, kNchw}, {kFp16, kFractalZC04, kFractalZC04}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNchw, kNchw}}},
-    {{{kFp16, kNhwc, kNhwc}, {kFp16, kFractalZC04, kFractalZC04}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNhwc, kNhwc}}},
-    {{{kFp16, kNchw, kNchw}, {kFp16, kFractalZC04, kFractalZC04}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNhwc, kNhwc}}},
-    {{{kFp16, kNhwc, kNhwc}, {kFp16, kFractalZC04, kFractalZC04}, {kFp16,  kNd, kNd}, {kInt8, kNd, kNd}, {kFp16,  kNchw, kNchw}}},
+    {{{kFp16, kNchw, kNchw},
+      {kFp16, kFractalZC04, kFractalZC04},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNchw, kNchw}}},
+    {{{kFp16, kNhwc, kNhwc},
+      {kFp16, kFractalZC04, kFractalZC04},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNhwc, kNhwc}}},
+    {{{kFp16, kNchw, kNchw},
+      {kFp16, kFractalZC04, kFractalZC04},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNhwc, kNhwc}}},
+    {{{kFp16, kNhwc, kNhwc},
+      {kFp16, kFractalZC04, kFractalZC04},
+      {kFp16, kNd, kNd},
+      {kInt8, kNd, kNd},
+      {kFp16, kNchw, kNchw}}},
 };
 
 struct CubeMkn {
@@ -266,8 +298,8 @@ inline bool CheckC04HwSplitModeL1Valid(const gert::OpCheckContext* context)
     int64_t wkDilation = (wK - 1) * dilateW + 1;
     int64_t wOut = (wIn + padLeft + padRight - wkDilation) / strideW + 1;
     if (wOut <= 0) {
-        OP_LOGD(context->GetNodeName(),
-                "[OpSelectFormat] CheckC04HwSplitModeL1Valid: wOut=%ld <= 0, return false.", wOut);
+        OP_LOGD(context->GetNodeName(), "[OpSelectFormat] CheckC04HwSplitModeL1Valid: wOut=%ld <= 0, return false.",
+                wOut);
         return false;
     }
 
@@ -286,7 +318,7 @@ inline bool CheckC04HwSplitModeL1Valid(const gert::OpCheckContext* context)
     int64_t fmapUsedL1Size = AlignB(hiAl1Min * wIn * kC04CinValue * fmapBitRatio, k0);
     int64_t minL1LoadSize = fmapUsedL1Size + weightUsedL1Size;
 
-    constexpr int64_t kL1BufferSize = 1048576;  // 1M
+    constexpr int64_t kL1BufferSize = 1048576; // 1M
     constexpr int64_t kFb0Size = 4096;
     constexpr int64_t kFb1Size = 2048;
     constexpr int64_t kBtSize = 4096;
@@ -352,13 +384,14 @@ bool GetC04EnableFlag(const gert::OpCheckContext* context)
                         originShape.GetDimNum(), wIndex);
             }
         } else {
-            OP_LOGD(context->GetNodeName(),
-                    "[OpSelectFormat] Conv2dV2CheckHelper: nullptr desc/shape/attrs, fmapDesc=%p, fmapShape=%p, attrs=%p.",
-                    fmapDesc, fmapShape, attrs);
+            OP_LOGD(
+                context->GetNodeName(),
+                "[OpSelectFormat] Conv2dV2CheckHelper: nullptr desc/shape/attrs, fmapDesc=%p, fmapShape=%p, attrs=%p.",
+                fmapDesc, fmapShape, attrs);
         }
     }
-    OP_LOGD(context == nullptr ? "" : context->GetNodeName(),
-            "[OpSelectFormat] GetC04EnableFlag: c04EnableFlag=%d.", c04EnableFlag);
+    OP_LOGD(context == nullptr ? "" : context->GetNodeName(), "[OpSelectFormat] GetC04EnableFlag: c04EnableFlag=%d.",
+            c04EnableFlag);
     return c04EnableFlag;
 }
 
@@ -429,7 +462,7 @@ ge::graphStatus Conv2dV2CheckHelper::OpSelectFormat(ge::AscendString& result) co
     result = ge::AscendString(jsonStr.c_str());
     return ge::GRAPH_SUCCESS;
 }
-}  // namespace
+} // namespace
 
 static ge::graphStatus Conv2dV2OpSelectFormat(const gert::OpCheckContext* context, ge::AscendString& result)
 {
@@ -442,4 +475,4 @@ static ge::graphStatus Conv2dV2OpSelectFormat(const gert::OpCheckContext* contex
 
 // OpSelectFormat仅在算子信息库format、unknownShapeFormat为空时生效
 IMPL_OP(Conv2DV2).OpSelectFormat(Conv2dV2OpSelectFormat);
-}  // namespace ops
+} // namespace ops

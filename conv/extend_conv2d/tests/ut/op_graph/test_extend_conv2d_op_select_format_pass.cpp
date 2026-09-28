@@ -36,10 +36,10 @@ using Json = nlohmann::json;
 namespace {
 // 算子信息库JSON的12个tensor：classify -> name（顺序即IR输入输出顺序）
 const std::vector<std::pair<std::string, std::string>> TENSOR_NAME_MAP = {
-    {"input0", "x"},           {"input1", "filter"},      {"input2", "bias"},
-    {"input3", "offset_w"},    {"input4", "scale0"},      {"input5", "relu_weight0"},
-    {"input6", "clip_value0"}, {"input7", "scale1"},      {"input8", "relu_weight1"},
-    {"input9", "clip_value1"}, {"output0", "y0"},         {"output1", "y1"}};
+    {"input0", "x"},           {"input1", "filter"}, {"input2", "bias"},
+    {"input3", "offset_w"},    {"input4", "scale0"}, {"input5", "relu_weight0"},
+    {"input6", "clip_value0"}, {"input7", "scale1"}, {"input8", "relu_weight1"},
+    {"input9", "clip_value1"}, {"output0", "y0"},    {"output1", "y1"}};
 
 // 每个分支的组合数（全量192按filter格式二分）
 constexpr size_t COMBINATION_NUM = 96;
@@ -176,7 +176,8 @@ TEST_F(ExtendConv2DOpSelectFormatTest, filter_format_follows_c04_flag)
     // y0/y1为NCHW/NHWC（支持format混合进出），bias/offset_w/scale/relu_weight/clip_value为ND
     for (const char* ndTensor : {"input2", "input3", "input4", "input5", "input6", "input7", "input8", "input9"}) {
         EXPECT_EQ(GetField(fractalZ, ndTensor, "format"), std::vector<std::string>(COMBINATION_NUM, "ND")) << ndTensor;
-        EXPECT_EQ(GetField(fractalZC04, ndTensor, "format"), std::vector<std::string>(COMBINATION_NUM, "ND")) << ndTensor;
+        EXPECT_EQ(GetField(fractalZC04, ndTensor, "format"), std::vector<std::string>(COMBINATION_NUM, "ND"))
+            << ndTensor;
     }
 
     // (x_dtype, x_format, y0_dtype, y0_format) 三元组集合两分支一致，仅组内顺序不同
@@ -222,9 +223,8 @@ TEST_F(ExtendConv2DOpSelectFormatTest, tensor_dtype_invariants)
 
     // 取值域：输入/输出为float16或int8，bias为float16或int32，scale为int64或uint64
     const std::vector<std::pair<std::string, std::set<std::string>>> expectDomain = {
-        {"input0", {"float16", "int8"}},  {"input1", {"float16", "int8"}},
-        {"output0", {"float16", "int8"}}, {"output1", {"float16", "int8"}},
-        {"input2", {"float16", "int32"}}, {"input4", {"int64", "uint64"}}};
+        {"input0", {"float16", "int8"}},  {"input1", {"float16", "int8"}},  {"output0", {"float16", "int8"}},
+        {"output1", {"float16", "int8"}}, {"input2", {"float16", "int32"}}, {"input4", {"int64", "uint64"}}};
     for (const auto& item : expectDomain) {
         std::set<std::string> dtypes;
         for (const auto& value : GetField(json, item.first, "dtype")) {
