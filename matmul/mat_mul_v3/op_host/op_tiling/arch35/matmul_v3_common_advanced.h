@@ -55,6 +55,7 @@ constexpr uint64_t KB_SIZE = 1024UL;
 constexpr uint64_t MIN_TATL_BLOCK_SIZE = 4096UL;
 constexpr double CUBE_BOUND_RATIO = 0.85;
 constexpr double EPSILON = 1e-9;
+constexpr double TIME_CONVERT_UNIT = 1000;
 constexpr int64_t FP32_SPLIT_K_THRESHOLD = 2048UL;
 constexpr int64_t FP32_K_SWITCH_BASE = 268435456; // 1024 * 32 * 8192
 constexpr uint64_t FP32_SPLIT_K_BASE1 = 1024UL;

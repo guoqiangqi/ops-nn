@@ -111,6 +111,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicStreamKTiling, DAV_3510, BASIC_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3BasicStreamKTiling, DAV_9201, BASIC_STREAM_K);
 
 bool MatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 {
@@ -151,8 +152,9 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
         OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
         return false;
     }
-    if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
-        OP_LOGD(args_.opName, "streamk only support aivNum == aicNum * 2");
+    uint64_t aivToAicRatio = (compileInfo_.npuArch == NpuArch::DAV_3510) ? NUM_TWO : NUM_ONE;
+    if (compileInfo_.aivNum != (compileInfo_.aicNum * aivToAicRatio)) {
+        OP_LOGD(args_.opName, "streamk only support aivNum == aicNum * %lu", aivToAicRatio);
         return false;
     }
     return CheckStreamKSKTiling() || CheckStreamKDPSKTiling();
