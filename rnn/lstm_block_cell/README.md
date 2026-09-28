@@ -90,8 +90,8 @@ Ascend 950PR&950DT系列产品：
 
 | 调用方式 | 调用样例 | 说明 |
 |---------|---------|------|
-| GE图模式 | [test_geir_lstm_block_cell](examples/test_geir_lstm_block_cell.cpp) | 通过[算子IR](op_graph/lstm_block_cell_proto.h)以`op::LstmBlockCell`构图，经`ge::Session`编译执行 |
-| GE图模式（动态shape） | [test_geir_lstm_block_cell_dynamic](examples/test_geir_lstm_block_cell_dynamic.cpp) | -1未知维/-2未知rank声明，同一图多次`RunGraph`换shape执行 |
+| GE图模式 | [test_geir_lstm_block_cell](examples/arch35/test_geir_lstm_block_cell.cpp) | 通过[算子IR](op_graph/lstm_block_cell_proto.h)以`op::LstmBlockCell`构图，经`ge::Session`编译执行 |
+| GE图模式（动态shape） | [test_geir_lstm_block_cell_dynamic](examples/arch35/test_geir_lstm_block_cell_dynamic.cpp) | -1未知维/-2未知rank声明，同一图多次`RunGraph`换shape执行 |
 | TensorFlow原生接口 | [lstm_block_cell_tf_plugin](framework/lstm_block_cell_tf_plugin.cpp) | TF侧同名算子`LstmBlockCell`经TF插件自动映射为本算子 |
 
 本算子仅提供上述两条GE图模式通路，不提供单算子C API直调。
@@ -134,7 +134,7 @@ session.AddGraph(graphId, graph, options);  // 编译（含InferShape/tiling/ker
 session.RunGraph(graphId, feeds, outputs);  // 执行；outputs依次为i/cs/f/o/ci/co/h
 ```
 
-完整可运行样例（含确定性输入构造与独立双精度golden数值比对，容差rtol=1e-5/atol=1e-6）见[test_geir_lstm_block_cell.cpp](examples/test_geir_lstm_block_cell.cpp)。
+完整可运行样例（含确定性输入构造与独立双精度golden数值比对，容差rtol=1e-5/atol=1e-6）见[test_geir_lstm_block_cell.cpp](examples/arch35/test_geir_lstm_block_cell.cpp)。
 
 ### TensorFlow接入
 
