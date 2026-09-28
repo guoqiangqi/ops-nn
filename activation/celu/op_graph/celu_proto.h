@@ -35,7 +35,7 @@ namespace ge {
  * y: A tensor of the same type, shape and format as input x.
  *
  * @par Third-party framework compatibility
- * @li Compatible with ONNX's Celu operator when alpha1 == alpha2 and alpha3 == 1
+ * @li None
  */
 REG_OP(Celu)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
