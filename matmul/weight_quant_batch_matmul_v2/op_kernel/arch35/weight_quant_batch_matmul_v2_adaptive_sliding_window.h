@@ -42,15 +42,13 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 
 LOCAL_TEMPLATE_CLASS_PARAMS
 class WeightQuantBatchMatmulV2ASWKernel {
-    // int4场景下1Byte存放2个元素
-    constexpr static uint64_t W_ELEMS_PER_BYTE = AscendC::IsSameType<wType, AscendC::int4b_t>::value ? 2UL : 1UL;
     constexpr static uint64_t C0_SIZE_A = AscendC::AuxGetC0Size<xType>();
     constexpr static uint64_t C0_SIZE_W = AscendC::AuxGetC0Size<wType>();
     constexpr static uint64_t C0_SIZE_BIAS = AscendC::AuxGetC0Size<biasType>();
     constexpr static uint64_t BLOCK_CUBE_SIZE = AscendC::BLOCK_CUBE;
     // L0A/L0B开启双缓冲，L0C按tiling l0cDB使能乒乓双缓冲
     constexpr static uint64_t HALF_L0A_ELEMS = 64 * 1024 / 2 / sizeof(xType);
-    constexpr static uint64_t HALF_L0B_ELEMS = 64 * 1024 / 2 * W_ELEMS_PER_BYTE / sizeof(wType);
+    constexpr static uint64_t HALF_L0B_ELEMS = 64 * 1024 / 2 / sizeof(wType);
     // L0C乒乓时单个半区的元素数（int32累加）
     constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / 2 / sizeof(int32_t);
     // 硬事件flag id
@@ -70,7 +68,7 @@ class WeightQuantBatchMatmulV2ASWKernel {
     constexpr static uint32_t NON_FINAL_ACCUMULATION = 2;
 #if __NPU_ARCH__ == 5102
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
-    // 本kernel固定为A16W8路径（x为fp16、weight为int8/int4），bias搬运定点位宽取29
+    // 本kernel固定为A16W8路径（x为fp16、weight为int8），bias搬运定点位宽取29
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W8 = 29;
 #endif
 
@@ -229,7 +227,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     // l1BufferNum仅支持2/4（2的幂，& (l1BufNum_-1)取模），非法值回退2
     l1BufNum_ = tiling_->l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
     uint64_t aL1Bytes = l1BufNum_ * aL1BufElems_ * sizeof(xType);
-    uint64_t bL1Bytes = l1BufNum_ * bL1BufElems_ * sizeof(wType) / W_ELEMS_PER_BYTE;
+    uint64_t bL1Bytes = l1BufNum_ * bL1BufElems_ * sizeof(wType);
     bL1ByteOffset_ = aL1Bytes;
     scaleL1ByteOffset_ = aL1Bytes + bL1Bytes;
     // scale单buffer为baseN_个uint64_t，总区域随l1BufferNum翻倍
@@ -490,30 +488,19 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         loadDataParams.dstStride = CeilDiv(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.ifTranspose = true;
         uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, BLOCK_CUBE_SIZE));
-        if constexpr (AscendC::IsSameType<wType, int8_t>::value || AscendC::IsSameType<wType, uint8_t>::value) {
-            // int8 转置加载 mStep 最小为 2，按 2 个分型为步长循环加载
-            constexpr uint16_t M_STEP_MIN_VAL_B8 = 2;
-            uint16_t l0BLoop = static_cast<uint16_t>(
-                CeilDiv(static_cast<uint64_t>(fullMStep), static_cast<uint64_t>(M_STEP_MIN_VAL_B8)));
-            loadDataParams.mStep = M_STEP_MIN_VAL_B8;
-            uint64_t dstOffset = 0;
-            // dst 每次步进 Align(n, 16) 个 32B 块
-            uint64_t dstAddrStride = CeilAlign(singleN_, BLOCK_CUBE_SIZE) * ONE_BLK_SIZE / sizeof(wType);
-            uint16_t oriMstartPos = static_cast<uint16_t>(CeilDiv(kL1Offset, BLOCK_CUBE_SIZE));
-            for (uint16_t idx = 0; idx < l0BLoop; ++idx) {
-                loadDataParams.mStartPosition = oriMstartPos + M_STEP_MIN_VAL_B8 * idx;
-                AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS + dstOffset], bL1_[bL1Offset], loadDataParams);
-                dstOffset += dstAddrStride;
-            }
-        } else {
-            // int4(b4) 转置加载 mStep 需按 4 对齐
-            if constexpr (AscendC::IsSameType<wType, AscendC::int4b_t>::value) {
-                constexpr uint16_t M_STEP_MIN_VAL_B4 = 4;
-                fullMStep = CeilAlign(fullMStep, M_STEP_MIN_VAL_B4);
-            }
-            loadDataParams.mStep = fullMStep;
-            bL1Offset += kL1Offset * C0_SIZE_W;
-            AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
+        // int8 转置加载 mStep 最小为 2，按 2 个分型为步长循环加载
+        constexpr uint16_t M_STEP_MIN_VAL_B8 = 2;
+        uint16_t l0BLoop = static_cast<uint16_t>(
+            CeilDiv(static_cast<uint64_t>(fullMStep), static_cast<uint64_t>(M_STEP_MIN_VAL_B8)));
+        loadDataParams.mStep = M_STEP_MIN_VAL_B8;
+        uint64_t dstOffset = 0;
+        // dst 每次步进 Align(n, 16) 个 32B 块
+        uint64_t dstAddrStride = CeilAlign(singleN_, BLOCK_CUBE_SIZE) * ONE_BLK_SIZE / sizeof(wType);
+        uint16_t oriMstartPos = static_cast<uint16_t>(CeilDiv(kL1Offset, BLOCK_CUBE_SIZE));
+        for (uint16_t idx = 0; idx < l0BLoop; ++idx) {
+            loadDataParams.mStartPosition = oriMstartPos + M_STEP_MIN_VAL_B8 * idx;
+            AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS + dstOffset], bL1_[bL1Offset], loadDataParams);
+            dstOffset += dstAddrStride;
         }
     }
 }
