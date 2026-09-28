@@ -24,9 +24,15 @@ This golden is an INDEPENDENT CPU reference. It never invokes the NPU operator
 under test. Every function is composed from already-merged sibling goldens that
 share one MX element-quantization core, so there is no algorithm drift:
 
-    - SwiGLU (mode 0)         <- quant/swiglu_mx_quant/golden.py::_swiglu
+    - SwiGLU (mode 0) body    <- torch.nn.functional.silu (Torch SiLU/Swish),
+                                 semantics per quant/swiglu_mx_quant/golden.py::_swiglu
     - -1 / -2 axis quant      <- quant/dynamic_mx_quant_with_dual_axis/golden.py::_mx_quantize
     - grouped -2 axis quant   <- quant/grouped_dynamic_mx_quant/golden.py::_grouped_mx_quantize
+
+MX/FP4 quantization keeps the standard NumPy implementation on purpose: the
+fused op is NOT required to be a single Torch API. Only the SwiGLU activation
+body is expressed with Torch F.silu; block quant, E8M0 scale encoding and the
+dual-axis / grouped packing remain the merged NumPy sibling-golden code above.
 
 Inputs (positional, in op-def order):
     x           : numpy array (fp16/bf16), 2-D [M, 2N]
@@ -44,8 +50,9 @@ Semantics note (documented conflict, resolved by evidence):
     README stage-1 text writes the Swish target on the wrong half. The kernel
     (regbase.h ComputeVfSwiglu), docs/aclnnSwigluMxQuantWithDualAxis.md, and the
     sibling golden swiglu_mx_quant all agree that activate_left=True applies
-    Swish to the FRONT half: res = sigmoid(front) * front * back. This golden
-    follows the kernel/aclnn semantics, not the README prose.
+    SiLU/Swish to the FRONT half: res = silu(front) * back, where
+    silu(x) = x * sigmoid(x). This golden follows the kernel/aclnn semantics,
+    not the README prose.
 """
 
 import copy
@@ -122,28 +129,38 @@ def _get_dtype_range(dt):
 
 
 # ---------------------------------------------------------------------------
-# SwiGLU (mode 0) -- from quant/swiglu_mx_quant/golden.py
+# SwiGLU (mode 0) activation body -- torch.nn.functional.silu
+#   The gated half is activated with the standard Torch SiLU/Swish op
+#   (silu(x) = x * sigmoid(x)) rather than a hand-rolled sigmoid, per the
+#   reference standard "SwiGLU body uses Torch F.silu". The half-selection and
+#   the element-wise product with the linear half stay in fp32. Semantics match
+#   the kernel (regbase.h ComputeVfSwiglu) and the sibling golden
+#   quant/swiglu_mx_quant/golden.py::_swiglu (mode 0): silu(gate) * linear.
 # ---------------------------------------------------------------------------
-def _sigmoid(x):
-    with np.errstate(over="ignore", invalid="ignore"):
-        return 1.0 / (1.0 + np.exp(-x))
-
-
 def _swiglu_mode0(x_fp32, activate_left):
     """SwiGLU mode 0 on a 2-D [M, 2N] tensor, split on the last axis.
 
-    activate_left=True  -> sigmoid(front) * front * back   (Swish on front half)
-    activate_left=False -> sigmoid(back)  * front * back   (Swish on back half)
+    activate_left=True  -> silu(front) * back   (gate = front half)
+    activate_left=False -> silu(back)  * front  (gate = back half)
+
+    The activation is computed by ``torch.nn.functional.silu`` in fp32; the
+    result is returned as a fp32 numpy array so the downstream MX quantization
+    (NumPy) is untouched.
     """
-    xf = x_fp32.astype(np.float32)
+    import torch
+    import torch.nn.functional as F
+
+    xf = np.ascontiguousarray(x_fp32.astype(np.float32))
     h = xf.shape[-1] // 2
     a = xf[:, :h]
     b = xf[:, h:]
+    t_a = torch.from_numpy(np.ascontiguousarray(a))
+    t_b = torch.from_numpy(np.ascontiguousarray(b))
     if activate_left:
-        res = _sigmoid(a) * a * b
+        res = F.silu(t_a) * t_b
     else:
-        res = _sigmoid(b) * a * b
-    return res.astype(np.float32)
+        res = F.silu(t_b) * t_a
+    return res.detach().cpu().numpy().astype(np.float32)
 
 
 # ---------------------------------------------------------------------------
