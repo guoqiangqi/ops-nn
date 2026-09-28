@@ -12,7 +12,9 @@
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "es_nn_ops.h"
+#include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
+#include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
@@ -130,7 +132,31 @@ Status Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph
 bool Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode,
                                                                    CustomPassContext& passContext)
 {
-    return DefaultConvFusionReplaceImpl(convNode, passContext);
+    FUSION_PASS_CHECK(graph == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Graph is nullptr."), return false);
+
+    auto boundary = ConstructBoundary(convNode);
+    FUSION_PASS_CHECK(boundary == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Construct boundary failed."),
+                      return false);
+
+    auto replacement = Replacement(convNode);
+    FUSION_PASS_CHECK(replacement == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Construct replacement failed."),
+                      return false);
+
+    auto extendConv2DNamesBefore = ConvFusionUtilsPass::CollectNodeTypeNames(graph, EXTENDCONV2D);
+
+    FUSION_PASS_CHECK(!ReplaceSubgraphWithFallback(boundary, replacement, passContext),
+                      OP_LOGE(convDescInfo.nodeNameStr, "SubgraphRewriter::Replace failed."), return false);
+
+    GNode extendConv2DNode;
+    FUSION_PASS_CHECK(
+        !ConvFusionUtilsPass::FindNewNodeOfType(graph, EXTENDCONV2D, extendConv2DNamesBefore, extendConv2DNode),
+        OP_LOGE(convDescInfo.nodeNameStr, "Find new ExtendConv2D node after replace failed."), return false);
+
+    FUSION_PASS_CHECK_NOLOG(!AdjustLayout(graph, extendConv2DNode), return false);
+    FUSION_PASS_CHECK_NOLOG(!InsertA16W8WeightRearrange(graph, extendConv2DNode), return false);
+
+    OP_LOGD(convDescInfo.nodeNameStr, "Conv2DPostCubeToExtendConv2DFusionPass replace success.");
+    return true;
 }
 
 std::unique_ptr<SubgraphBoundary> Conv2DPostCubeToExtendConv2DFusionPass::ConstructBoundary(const GNode& convNode)
@@ -203,6 +229,18 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode& co
     FUSION_PASS_CHECK(output0->SetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set _op_impl_mode_enum for ExtendConv2D failed."),
                       return nullptr);
+
+    int64_t fixedShiftValue = 0;
+    (void)convNode.GetAttr(FIXED_SHIFT_VALUE.GetString(), fixedShiftValue);
+    if (fixedShiftValue == 0) {
+        fixedShiftValue = (convDescInfo.filterDtype == DT_FLOAT16) ? FIXED_SHIFT_VALUE_DEFAULT_A16W16 :
+                                                                     FIXED_SHIFT_VALUE_DEFAULT_A16W8;
+    }
+    FUSION_PASS_CHECK(output0->SetAttr(FIXED_SHIFT_VALUE.GetString(), fixedShiftValue) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set fixed_shift_value for ExtendConv2D failed."),
+                      return nullptr);
+
+    (void)ConvFusionUtilsPass::CopyConvOtherAttrs(convNode, *output0);
 
     std::vector<es::EsTensorHolder> replaceOutput = {extendConv2D.y0};
     if (dualOutput) {
@@ -560,4 +598,88 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
     return true;
 }
 
+bool Conv2DPostCubeToExtendConv2DFusionPass::AdjustLayout(const GraphPtr& graph, GNode& fusedNode)
+{
+    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::AdjustConvInputLayout(graph, fusedNode, npuArch), return false);
+
+    FUSION_PASS_CHECK(outputCase != OutputCase::SINGLE,
+                      OP_LOGD(convDescInfo.nodeNameStr, "Multi output, skip post transpose."), return true);
+
+    auto outNodes = fusedNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
+    FUSION_PASS_CHECK(outNodes.size() != 1, OP_LOGD(convDescInfo.nodeNameStr, "Output consumers != 1, skip transpose."),
+                      return true);
+    auto postNode = outNodes[0].first;
+    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::CheckTransposeValid(*postNode), return true);
+
+    GNode transposeNode = *postNode;
+    TensorDesc transOutDesc;
+    FUSION_PASS_CHECK(transposeNode.GetOutputDesc(OUTPUT_INDEX, transOutDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Get Transpose output desc failed."), return false);
+    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::RemoveTransposeNode(graph, transposeNode), return false);
+    FUSION_PASS_CHECK(fusedNode.UpdateOutputDesc(OUTPUT_0_INDEX, transOutDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Update ExtendConv2D output0 desc failed."), return false);
+    if (fusedNode.GetOutputsSize() > 1) {
+        FUSION_PASS_CHECK(fusedNode.UpdateOutputDesc(OUTPUT_1_INDEX, transOutDesc) != GRAPH_SUCCESS,
+                          OP_LOGE(convDescInfo.nodeNameStr, "Update ExtendConv2D output1 desc failed."), return false);
+    }
+    OP_LOGD(convDescInfo.nodeNameStr, "AdjustLayout post transpose success.");
+    return true;
+}
+
+bool Conv2DPostCubeToExtendConv2DFusionPass::InsertA16W8WeightRearrange(const GraphPtr& graph, GNode& extendConv2DNode)
+{
+    if (convDescInfo.fmapDtype != DT_FLOAT16 || convDescInfo.filterDtype != DT_INT8) {
+        OP_LOGD(convDescInfo.nodeNameStr, "No need to insert a16w8 weight rearrange op.");
+        return true;
+    }
+
+    TensorDesc weightDesc;
+    FUSION_PASS_CHECK(extendConv2DNode.GetInputDesc(INPUT_FILTER_INDEX, weightDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Get weight desc failed."), return false);
+
+    std::string rearrangeName = convDescInfo.nodeNameStr + "_rearrange_a16w8_weight";
+    GNode rearrangeNode = es::CompliantNodeBuilder(graph.get())
+                              .OpType(REARRANGE_A16W8_WEIGHT_FZ_OP.GetString())
+                              .Name(rearrangeName.c_str())
+                              .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                              .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                              .Build();
+
+    TensorDesc rearrangeOutDesc = weightDesc;
+    rearrangeOutDesc.SetDataType(DT_INT8);
+    rearrangeOutDesc.SetOriginFormat(rearrangeOutDesc.GetFormat());
+    FUSION_PASS_CHECK(rearrangeNode.UpdateOutputDesc(OUTPUT_INDEX, rearrangeOutDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Update rearrange output desc failed."), return false);
+
+    ConvBaseAttrs baseAttrs;
+    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvBaseAttr(extendConv2DNode, baseAttrs, convDescInfo),
+                            return false);
+    FUSION_PASS_CHECK(rearrangeNode.SetAttr(GROUPS, baseAttrs.groups) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Set groups for rearrange node failed."), return false);
+
+    auto weightPair = extendConv2DNode.GetInDataNodesAndPortIndexs(INPUT_FILTER_INDEX);
+    FUSION_PASS_CHECK(weightPair.first == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "Get weight producer failed."),
+                      return false);
+    auto weightProducer = weightPair.first;
+    int32_t weightPort = weightPair.second;
+
+    FUSION_PASS_CHECK(
+        graph->RemoveEdge(*weightProducer, weightPort, extendConv2DNode, INPUT_FILTER_INDEX) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Remove old weight edge failed."), return false);
+    FUSION_PASS_CHECK(graph->AddDataEdge(*weightProducer, weightPort, rearrangeNode, INPUT_INDEX_0) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Add weight->rearrange edge failed."), return false);
+    FUSION_PASS_CHECK(
+        graph->AddDataEdge(rearrangeNode, OUTPUT_INDEX, extendConv2DNode, INPUT_FILTER_INDEX) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Add rearrange->extendconv2d edge failed."), return false);
+
+    FUSION_PASS_CHECK(extendConv2DNode.UpdateInputDesc(INPUT_FILTER_INDEX, rearrangeOutDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Update weight input desc failed."), return false);
+
+    OP_LOGD(convDescInfo.nodeNameStr, "Insert a16w8 weight rearrange node success.");
+    return true;
+}
+
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+REG_FUSION_PASS(Conv2DPostCubeToExtendConv2DFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace Ops
