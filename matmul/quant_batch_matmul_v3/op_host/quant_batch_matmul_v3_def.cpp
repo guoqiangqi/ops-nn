@@ -1071,8 +1071,8 @@ public:
         this->AICore().AddConfig("ascend950", config950);
         this->AICore().AddConfig("ascend350", config950);
 
-        OpAICoreConfig config960DT;
-        config960DT.Input("x1")
+        OpAICoreConfig config960;
+        config960.Input("x1")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8,          ge::DT_INT8,          ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E4M3FN,
                        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
@@ -1174,7 +1174,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND})
             .IgnoreContiguous();
 
-        config960DT.Input("x2")
+        config960.Input("x2")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT8,          ge::DT_INT8,          ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
                        ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
@@ -1302,7 +1302,7 @@ public:
                  ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
             .IgnoreContiguous();
 
-        config960DT.Input("scale")
+        config960.Input("scale")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16,           ge::DT_FLOAT,          ge::DT_FLOAT,       ge::DT_FLOAT8_E8M0,
                        ge::DT_INT64,          ge::DT_INT64,          ge::DT_INT64,       ge::DT_FLOAT8_E8M0,
@@ -1429,7 +1429,7 @@ public:
                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
                  ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND});
 
-        config960DT.Input("offset")
+        config960.Input("offset")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
                        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
@@ -1513,7 +1513,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND});
 
-        config960DT.Input("bias")
+        config960.Input("bias")
             .ParamType(OPTIONAL)
             .DataType(
                 {ge::DT_INT32, ge::DT_INT32, ge::DT_FLOAT,   ge::DT_FLOAT, ge::DT_FLOAT,   ge::DT_FLOAT, ge::DT_FLOAT,
@@ -1598,7 +1598,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND});
 
-        config960DT.Input("pertoken_scale")
+        config960.Input("pertoken_scale")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT,          ge::DT_FLOAT,          ge::DT_FLOAT,       ge::DT_FLOAT8_E8M0,
                        ge::DT_FLOAT,          ge::DT_FLOAT,          ge::DT_FLOAT,       ge::DT_FLOAT8_E8M0,
@@ -1699,7 +1699,7 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND});
 
-        config960DT.Output("y")
+        config960.Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT32,   ge::DT_INT32,   ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_FLOAT16,
                        ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16,
@@ -1787,14 +1787,15 @@ public:
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND});
 
-        config960DT.DynamicCompileStaticFlag(true)
+        config960.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend960dt", config960DT);
+        this->AICore().AddConfig("ascend960dt", config960);
+        this->AICore().AddConfig("ascend960pr", config960);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
