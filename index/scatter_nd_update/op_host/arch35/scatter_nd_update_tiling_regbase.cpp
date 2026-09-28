@@ -267,6 +267,9 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     varStorageInAxis_ = outputStorageShapeSize_ / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
+    OP_CHECK_IF(CheckShapeForHif4(varDtype_) != ge::GRAPH_SUCCESS,
+                OP_LOGE(opName, "var type hifloat4 check fail."), return ge::GRAPH_FAILED);
+
     if (context_->GetDeterministic() == 1 && indicesAxis_ > 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
@@ -288,6 +291,35 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::CheckNpuArch()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                     ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ScatterNdUpdateTiling::CheckShapeForHif4(ge::DataType varDtype)
+{
+    if (varDtype != ge::DT_HIFLOAT4) {
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(CheckNpuArch() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "npu 960DT check fail."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(isAscend960DT_ && afterAxis_ % TWO != 0,
+                OP_LOGE(opName, "The number of vars in each line must be an even number."),
+                return ge::GRAPH_FAILED);
+    afterAxis_ /= TWO;
+    sliceSize = static_cast<uint64_t>(afterAxis_);
+    varTypeSize_ = ge::GetSizeByDataType(ge::DT_INT8);
+    updateDtype_ = ge::DT_INT8;
+    updateShapeSize /= TWO;
+    outputShapeSize /= TWO;
     return ge::GRAPH_SUCCESS;
 }
 
