@@ -241,15 +241,32 @@ ge::graphStatus IndexNoConBroadcastTiling::DoOpTiling()
 
 uint64_t IndexNoConBroadcastTiling::GetTilingKey() const
 {
-    auto idxDesc = context_->GetInputDesc(paramIndicesIdx_);
-    uint32_t isOverlength = 0;
-    if (idxDesc != nullptr) {
-        isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX ||
-                       idxDesc->GetDataType() == ge::DT_INT64;
-    } else {
-        isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX;
+    // 基于真实最大地址偏移选择 uint32/uint64 寻址，不再按 indices dtype 强制 uint64（同 nocon）：
+    // x 侧 kernel 内 inputIndex 上界为 strided view 最大偏移 Σ(xShape[i]-1)*xStride[i]；
+    // indices 侧 idx 累加上界为各 index tensor 广播寻址最大偏移 Σ(B[d]-1)*indexBcStride[j][d]
+    // （广播维 stride=0 自然为 0）；负索引在 kernel 内先回绕为非负再累加，各项均非负。
+    int64_t maxInputOffset = 0;
+    bool hasNegStride = false;
+    for (uint32_t i = 0; i < inputDimNum_ && i < NOCON_BC_MAX_DIM; ++i) {
+        hasNegStride = hasNegStride || (xStride_[i] < 0);
+        maxInputOffset += (xShape_[i] > 0 ? xShape_[i] - 1 : 0) * xStride_[i];
     }
+    int64_t maxIdxOffset = 0;
+    const int64_t idxTensorNum = std::min<int64_t>(tensorNum_, NOCON_BC_MAX_DIM);
+    for (int64_t j = 0; j < idxTensorNum; ++j) {
+        int64_t curOffset = 0;
+        for (uint32_t d = 0; d < broadcastDimNum_; ++d) {
+            hasNegStride = hasNegStride || (indexBcStride_[j][d] < 0);
+            curOffset += (broadcastShape_[d] > 0 ? broadcastShape_[d] - 1 : 0) * indexBcStride_[j][d];
+        }
+        maxIdxOffset = std::max(maxIdxOffset, curOffset);
+    }
+    uint32_t isOverlength = (hasNegStride || maxInputOffset > static_cast<int64_t>(UINT32_MAX) ||
+                             maxIdxOffset > static_cast<int64_t>(UINT32_MAX) || outputLength_ > UINT32_MAX) ?
+                                1 :
+                                0;
     uint32_t xDtype = GenXDtype();
+    // IS_NOCON=1 && IS_BROADCAST=1（与 nocon 一致不做 dtype 提升，X_DTYPE ≤ B64）
     return GET_TPL_TILING_KEY(xDtype, 0, 0, 0, 1, 0, isOverlength, 1);
 }
 
