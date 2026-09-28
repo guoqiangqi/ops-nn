@@ -383,21 +383,57 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
 }
 
 template <class Intf>
-__aicore__ inline void InitBiasTque(Intf* self)
+__aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
 {
     // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
+    return AlignUp(biasSize, ONE_BLK_SIZE);
+}
+
+template <class Intf>
+__aicore__ inline uint32_t CalcScaleBufSize(Intf* self)
+{
+    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
+                         ONE_BLK_SIZE;
+    return AlignUp(scaleSize, ONE_BLK_SIZE);
+}
+
+template <class Intf>
+__aicore__ inline void InitBiasTque(Intf* self)
+{
+    uint32_t biasSize = CalcBiasL1Size<Intf>(self);
     self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
     self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
 }
 
 template <class Intf>
+__aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
+{
+    uint32_t totalScaleSize = 0;
+    uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
+    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            totalScaleSize += scaleSize;
+        }
+    }
+#ifdef DTYPE_Y1
+    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if (self->ctx.hasSecondOutput_ &&
+            self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            totalScaleSize += scaleSize;
+        }
+    }
+#endif
+    return totalScaleSize;
+}
+
+template <class Intf>
 __aicore__ inline void InitScaleTque(Intf* self)
 {
-    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
-                         ONE_BLK_SIZE;
+    uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, 1, scaleSize);
@@ -416,45 +452,9 @@ __aicore__ inline void InitScaleTque(Intf* self)
 }
 
 template <class Intf>
-__aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
-{
-    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
-                            (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
-                            (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    return AlignUp(biasSize, ONE_BLK_SIZE);
-}
-
-template <class Intf>
-__aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
-{
-    uint32_t totalScaleSize = 0;
-    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
-                         ONE_BLK_SIZE;
-    scaleSize = AlignUp(scaleSize, ONE_BLK_SIZE);
-    if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            totalScaleSize += scaleSize;
-        }
-    }
-#ifdef DTYPE_Y1
-    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-    if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (self->ctx.hasSecondOutput_ &&
-            self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            totalScaleSize += scaleSize;
-        }
-    }
-#endif
-    return totalScaleSize;
-}
-
-// 占用大小须与 CalcScaleL1Size 保持一致
-template <class Intf>
 __aicore__ inline void InitScaleL1Tque(Intf* self, uint32_t scaleOffset)
 {
-    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
-                         ONE_BLK_SIZE;
-    scaleSize = AlignUp(scaleSize, ONE_BLK_SIZE);
+    uint32_t scaleSize = CalcScaleBufSize<Intf>(self);
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, Std::make_tuple(scaleOffset, scaleSize));
