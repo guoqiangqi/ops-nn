@@ -310,7 +310,7 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 // 非连续视图输入走 SIMT 路径的判定:
 // 1. SIMT kernel/tiling 仅存在于 ascend950(arch35), 其他 soc 回退物化路径;
 // 2. x 视图 stride 非连续; 3. 无零 stride(broadcast/expand 视图回退老路径);
-// 4. 维度不超过 4; 5. repeat 轴大小与 outputSize 在 int32 范围内(srcRowTab 为 int32 索引)
+// 4. 维度不超过 4;
 static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
@@ -321,9 +321,6 @@ static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t
     }
     int64_t dimNum = GetTensorDimNum(self);
     if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
-        return false;
-    }
-    if (outputSize > INT32_MAX_NUM || (self->GetViewShape())[axis] > INT32_MAX_NUM) {
         return false;
     }
     auto viewStrides = self->GetViewStrides();
