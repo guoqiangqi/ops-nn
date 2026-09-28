@@ -1,0 +1,28 @@
+[
+  {
+    "command": [
+      "bash",
+      "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/run_python.sh",
+      "/home/sunduiyang/mxa8w4-dt/packages/cmct/vendors/custom_nn",
+      "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/bench_focus_hashes.py",
+      "--cases",
+      "/home/sunduiyang/mxa8w4-tune-20260918/final_confirmation_cases.json",
+      "--group",
+      "all",
+      "--version",
+      "cmct_before",
+      "--package",
+      "/home/sunduiyang/mxa8w4-dt/packages/cmct/vendors/custom_nn",
+      "--output",
+      "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/cmct_before.json",
+      "--reference",
+      "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/references",
+      "--reference-metadata-only",
+      "--save-reference"
+    ],
+    "started": 1789775738.6726713,
+    "log": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/cmct_before_attempt1.log",
+    "ended": 1789775738.6810622,
+    "returncode": 1
+  }
+]

@@ -1,0 +1,32 @@
+{
+  "baseline/PR.jsonl": {
+    "path": "/home/s00940320/mxa8w4_refactor_20260922/baseline/PR.jsonl",
+    "sha256": "40706b5e4f2c070725a982c1a9a8d19bf063ba6295c3d6069e1868f1778730cd",
+    "records": 5679
+  },
+  "baseline/DT9582.jsonl": {
+    "path": "/home/s00940320/mxa8w4_refactor_20260922/baseline/DT9582.jsonl",
+    "sha256": "e9fcd9675ad9737fc893beeead91b7d6f5064a136453cdf3a6dbd99c58b07c29",
+    "records": 5679
+  },
+  "baseline/DT9583.jsonl": {
+    "path": "/home/s00940320/mxa8w4_refactor_20260922/baseline/DT9583.jsonl",
+    "sha256": "9f2d9239f0b0f701ab99c452eacd05831ba6fdd090875803fd52d4ea5fa05092",
+    "records": 5679
+  },
+  "candidate/PR.jsonl": {
+    "path": "/home/s00940320/mxa8w4_refactor_20260922/candidate/PR.jsonl",
+    "sha256": "40706b5e4f2c070725a982c1a9a8d19bf063ba6295c3d6069e1868f1778730cd",
+    "records": 5679
+  },
+  "candidate/DT9582.jsonl": {
+    "path": "/home/s00940320/mxa8w4_refactor_20260922/candidate/DT9582.jsonl",
+    "sha256": "e9fcd9675ad9737fc893beeead91b7d6f5064a136453cdf3a6dbd99c58b07c29",
+    "records": 5679
+  },
+  "candidate/DT9583.jsonl": {
+    "path": "/home/s00940320/mxa8w4_refactor_20260922/candidate/DT9583.jsonl",
+    "sha256": "9f2d9239f0b0f701ab99c452eacd05831ba6fdd090875803fd52d4ea5fa05092",
+    "records": 5679
+  }
+}

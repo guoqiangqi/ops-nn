@@ -1,0 +1,4 @@
+# Preserve frozen case, runner and evidence hashes across Git checkouts.
+* -text
+# csv.DictWriter emits CRLF; retain the recorded bytes and recognize that EOL.
+*.csv whitespace=trailing-space,space-before-tab,cr-at-eol

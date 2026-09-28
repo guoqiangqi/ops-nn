@@ -1,0 +1,326 @@
+{
+  "version": "candidate_precondition_smoke",
+  "package": "/home/s00940320/mxa8w4_m1_opt_20260917/package",
+  "configuration": {
+    "cache_precondition_mib": 512,
+    "version": "candidate_precondition_smoke",
+    "package": "/home/s00940320/mxa8w4_m1_opt_20260917/package",
+    "output": "/home/s00940320/mxa8w4_m1_opt_20260917/precondition_smoke.json",
+    "cases": [
+      "MAIN01"
+    ],
+    "warmup": 30,
+    "iterations": 60,
+    "repeats": 5,
+    "check_cols": 16,
+    "seed": 20260914,
+    "device": 0,
+    "reference": "/home/s00940320/mxa8w4_baseline583_20260917/cmct_outputs",
+    "save_outputs": null
+  },
+  "metadata": {
+    "utc": "2026-09-17T19:34:23.273390+00:00",
+    "hostname": "84d20579c8ef",
+    "platform": "Linux-5.4.0-125-generic-x86_64-with-glibc2.35",
+    "python": "3.10.12 (main, Jun 22 2026, 18:55:27) [GCC 11.4.0]",
+    "python_executable": "/usr/bin/python3",
+    "torch": "2.13.0+cpu",
+    "torch_npu": "2.13.0.rc1",
+    "numpy": "1.21.5",
+    "torch_path": "/usr/local/lib/python3.10/dist-packages/torch/__init__.py",
+    "torch_npu_path": "/usr/local/lib/python3.10/dist-packages/torch_npu/__init__.py",
+    "device_index": 0,
+    "device_name": "Ascend950PR_9589",
+    "device_properties": "_NPUDeviceProperties(name='Ascend950PR_9589', total_memory=126112MB, cube_core_num=32, vector_core_num=64, uuid=0008d80a-d200-0000-0000-000000000100, L2_cache_size=128MB)",
+    "environment": {
+      "ASCEND_CUSTOM_OPP_PATH": "/home/s00940320/mxa8w4_m1_opt_20260917/package",
+      "ASCEND_OPP_PATH": "/usr/local/Ascend/cann-9.2.0/opp",
+      "ASCEND_HOME_PATH": "/usr/local/Ascend/cann-9.2.0",
+      "ASCEND_TOOLKIT_HOME": "/usr/local/Ascend/cann-9.2.0",
+      "ASCEND_AICPU_PATH": "/usr/local/Ascend/cann-9.2.0",
+      "ASCEND_RT_VISIBLE_DEVICES": null,
+      "ASCEND_VISIBLE_DEVICES": null,
+      "ASCEND_LAUNCH_BLOCKING": null,
+      "ASCEND_SLOG_PRINT_TO_STDOUT": null,
+      "LD_LIBRARY_PATH": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib:/usr/local/Ascend/cann-9.2.0/lib64:/usr/local/Ascend/cann-9.2.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.2.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.2.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver",
+      "LD_PRELOAD": null,
+      "PATH": "/usr/local/Ascend/cann-9.2.0/bin:/usr/local/Ascend/cann-9.2.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.2.0/tools/profiler/bin:/usr/local/Ascend/cann-9.2.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.2.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.2.0/tools/msobjdump:/root/.nvm/versions/node/v24.18.1/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/codex-path:/root/.codex/tmp/arg0/codex-arg0iqIECe:/root/.local/bin:/root/.nvm/versions/node/v24.18.1/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+      "PYTHONPATH": "/usr/local/Ascend/cann-9.2.0/python/site-packages:/usr/local/Ascend/cann-9.2.0/opp/built-in/op_impl/ai_core/tbe:",
+      "TORCH_DEVICE_BACKEND_AUTOLOAD": "1",
+      "TASK_QUEUE_ENABLE": "0",
+      "COMBINED_ENABLE": null,
+      "ACL_OP_COMPILER_CACHE_MODE": null,
+      "ACL_OP_COMPILER_CACHE_DIR": null,
+      "ASCEND_WORK_PATH": null
+    },
+    "toolkit_version_files": {
+      "/usr/local/Ascend/cann-9.2.0/opp/version.info": "Version=9.2.0\nversion_dir=cann\nrequired_package_runtime_version=\">=8.5\"\nrequired_package_ge-executor_version=\">=8.5\"\nrequired_package_metadef_version=\">=8.5\"\nrequired_package_asc-devkit_version=\">=8.5\"\nrequired_package_bisheng-compiler_version=\">=8.5\"\ntimestamp=20260909_090007013\n",
+      "/usr/local/Ascend/cann-9.2.0/share/info/asc-devkit/version.info": "Version=9.2.0\nversion_dir=cann\nrequired_package_runtime_version=\"9.2\"\nrequired_package_ge-executor_version=\"9.2\"\nrequired_package_metadef_version=\"9.2\"\nrequired_package_bisheng-compiler_version=\"9.2\"\nrequired_package_tbe-tik_version=\"9.2\"\ntimestamp=20260909_090007013\n"
+    },
+    "source": {
+      "commit": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+      "dirty_status": "M matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp\n M matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+    },
+    "script": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/bench.py",
+    "script_sha256": "698c7a8536bbf4c3d67c24721d850210f4881a9e4ab794b67059b11f86c9c2fa",
+    "command": [
+      "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/m1_stream_20260917/batch_bench.py",
+      "--version",
+      "candidate_precondition_smoke",
+      "--package",
+      "/home/s00940320/mxa8w4_m1_opt_20260917/package",
+      "--cases",
+      "MAIN01",
+      "--output",
+      "/home/s00940320/mxa8w4_m1_opt_20260917/precondition_smoke.json",
+      "--cache-precondition-mib",
+      "512",
+      "--warmup",
+      "30",
+      "--iterations",
+      "60",
+      "--repeats",
+      "5",
+      "--reference",
+      "/home/s00940320/mxa8w4_baseline583_20260917/cmct_outputs"
+    ],
+    "seed": 20260914,
+    "platform_interpretation": "Measured on the recorded device; no 950PR-to-950DT scaling is applied.",
+    "loaded_libraries": {
+      "maps": [
+        "7fe11c57f000-7fe11c58c000 r--p 00000000 fd:00 55335511                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so",
+        "7fe11c58c000-7fe11c6c4000 r-xp 0000d000 fd:00 55335511                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so",
+        "7fe11c6c4000-7fe11c719000 r--p 00145000 fd:00 55335511                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so",
+        "7fe11c719000-7fe11c71c000 r--p 00199000 fd:00 55335511                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so",
+        "7fe11c71c000-7fe11c71d000 rw-p 0019c000 fd:00 55335511                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so",
+        "7fe13e2f1000-7fe13e312000 r--p 00000000 fd:00 55335465                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7fe13e312000-7fe13e711000 r-xp 00021000 fd:00 55335465                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7fe13e711000-7fe13e7f6000 r--p 00420000 fd:00 55335465                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7fe13e7f6000-7fe13e7f7000 ---p 00505000 fd:00 55335465                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7fe13e7f7000-7fe13e7fe000 r--p 00505000 fd:00 55335465                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7fe13e7fe000-7fe13e7ff000 rw-p 0050c000 fd:00 55335465                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7fe13f5da000-7fe13f5f1000 r--p 00000000 fd:00 55333622                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7fe13f5f1000-7fe13f78c000 r-xp 00017000 fd:00 55333622                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7fe13f78c000-7fe13f7e3000 r--p 001b2000 fd:00 55333622                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7fe13f7e3000-7fe13f7e8000 r--p 00208000 fd:00 55333622                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7fe13f7e8000-7fe13f7e9000 rw-p 0020d000 fd:00 55333622                   /home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7fe15d04f000-7fe15d05d000 r--p 00000000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7fe15d05d000-7fe15d262000 r-xp 0000e000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7fe15d262000-7fe15d2ad000 r--p 00213000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7fe15d2ad000-7fe15d2af000 r--p 0025e000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7fe15d2af000-7fe15d2b0000 rw-p 00260000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7fe15d2b6000-7fe15d380000 r--p 00000000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7fe15d380000-7fe15dc52000 r-xp 000ca000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7fe15dc52000-7fe15de07000 r--p 0099c000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7fe15de07000-7fe15de3a000 r--p 00b50000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7fe15de3a000-7fe15ded7000 rw-p 00b83000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7fe177300000-7fe177355000 r--p 00000000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7fe177355000-7fe177e05000 r-xp 00055000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7fe177e05000-7fe177fd0000 r--p 00b05000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7fe177fd0000-7fe177fd8000 r--p 00ccf000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7fe177fd8000-7fe177fdb000 rw-p 00cd7000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7fe17c0a4000-7fe17c104000 r--p 00000000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7fe17c104000-7fe17cfd4000 r-xp 00060000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7fe17cfd4000-7fe17d275000 r--p 00f30000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7fe17d275000-7fe17d292000 r--p 011d0000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7fe17d292000-7fe17d2a5000 rw-p 011ed000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7fe180be1000-7fe180bf6000 r--p 00000000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7fe180bf6000-7fe180c2e000 r-xp 00015000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7fe180c2e000-7fe180c3c000 r--p 0004d000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7fe180c3c000-7fe180c3e000 r--p 0005b000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7fe180c3e000-7fe180c3f000 rw-p 0005d000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7fe1962fb000-7fe196306000 r--p 00000000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7fe196306000-7fe196362000 r-xp 0000b000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7fe196362000-7fe196374000 r--p 00067000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7fe196374000-7fe196375000 r--p 00079000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7fe196375000-7fe196376000 rw-p 0007a000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so"
+      ],
+      "files": [
+        {
+          "path": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so",
+          "size": 1690352,
+          "mtime_ns": 1789407195000000000,
+          "sha256": "585da820c00499c8cb6f24fae9c70788a839bce51a6e70ac6d455c8e9d20ce8e",
+          "resolved_path": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_api/lib/libcust_opapi.so"
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+          "size": 5294248,
+          "mtime_ns": 1789673312034811003,
+          "sha256": "73a8e7056528f68dabada03815418cb99adfa431978e21198e59366b94905819",
+          "resolved_path": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so"
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+          "size": 2152584,
+          "mtime_ns": 1789407210000000000,
+          "sha256": "1013db073d4b08f09ac04648740925cb9ab65dd6bd775a8563a9784f75973a13",
+          "resolved_path": "/home/s00940320/mxa8w4_m1_opt_20260917/package/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+          "size": 382872,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "b7b9b52f65169e7ac80c04b4ff0a3c73ebe3b12ce15e5b36654cf40ee8aa228f",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+          "size": 2493488,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "dda28d9149da396dea3f0ab609b26149c0178c237ca0af8584dd06ae78ed42bc",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+          "size": 13475232,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "165e6a2eaca19939c0d6a530b0c1a2924545e3fc0206c49cd3f5815d72d41fb5",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+          "size": 18872648,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "7ed26552b3b81db0fa67d36e8776f80d5007f4015c568cbfdc49eab0fdba5997",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+          "size": 501648,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "6418a213c473a399781b9c979d2a39b7eb6c45019948d929958cfb13b00b671f",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+          "size": 12715464,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "8c7a0f7f212173a189e3476e7bbf179028aa609a8f3c4af512b13004bd0396db",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so"
+        }
+      ]
+    }
+  },
+  "runner_sha256": "704af5cb7033371f23dde34f70b35ae6818e509a3ab667e79bb608c6c26b531c",
+  "completed": true,
+  "all_pass": true,
+  "cases": [
+    {
+      "tag": "MAIN01",
+      "shape_mkn": [
+        1,
+        7168,
+        36864
+      ],
+      "dtype": "bf16",
+      "seed": 1984721038,
+      "input_sha256": "1f131149353ff242c805639b3aca4a1aec184e8ecb1f232564763d4b0ddb2180",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          3584,
+          36864
+        ],
+        "weight_stride": [
+          1,
+          3584
+        ],
+        "weight_storage_bytes": 132120576,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1,
+          112,
+          2
+        ],
+        "weight_scale_shape": [
+          112,
+          36864,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 7168,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          5266,
+          8160,
+          10532,
+          15798,
+          16137,
+          21064,
+          26330,
+          31596,
+          36860,
+          36861,
+          36862,
+          36863
+        ]
+      },
+      "actual_sha256": "88620484ab6642385967482a5de25490ef2f814fdf971235b8a75e7fbedb685f",
+      "reference_exact_equal": true,
+      "reference_accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 36864,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0
+      },
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 50.08182666666667,
+          "median_us": 50.0325,
+          "std_us": 0.6788831152977243,
+          "standard_error_us": 0.03919533493654328,
+          "min_us": 48.463,
+          "max_us": 52.627,
+          "p10_us": 49.2409,
+          "p90_us": 50.978100000000005,
+          "p95_us": 51.21015,
+          "p99_us": 51.72395999999999
+        },
+        "repeat_means_us": [
+          50.146166666666666,
+          50.03335,
+          49.98501666666667,
+          50.03968333333333,
+          50.20491666666667
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    }
+  ],
+  "task_csv": "/home/s00940320/mxa8w4_m1_opt_20260917/precondition_smoke_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_m1_opt_20260917/precondition_smoke_profiles/84d20579c8ef_1941717_20260917193424970_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ],
+  "raw_tasks": 330,
+  "measured_tasks": 300
+}

@@ -206,6 +206,11 @@ struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
     uint32_t weightNz = 0;
     uint32_t yDtype = 0;
     uint32_t l1BufferNum = 0;
+    // 0: normal caching; 1: bypass all NZ weight reads; otherwise a KL1-aligned
+    // K prefix uses normal caching and the remaining weight reads bypass L2.
+    uint32_t weightCachePolicy = 0;
+    // Zero inherits l1BufferNum; otherwise selects two or four UB input/output buffers.
+    uint32_t ubBufferNum = 0;
     uint32_t reserved = 0;
 };
 #pragma pack(pop)

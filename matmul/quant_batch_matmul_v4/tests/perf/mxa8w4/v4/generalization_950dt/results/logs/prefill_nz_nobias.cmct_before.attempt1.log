@@ -1,0 +1,413 @@
+{"stage": "prepare", "utc_seconds": 1789716945.617773, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_000"}
+{"stage": "prepare", "utc_seconds": 1789716947.1237833, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_001"}
+{"stage": "prepare", "utc_seconds": 1789716947.6166391, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_002"}
+{"stage": "prepare", "utc_seconds": 1789716948.2235017, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_003"}
+{"stage": "prepare", "utc_seconds": 1789716948.4651256, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_004"}
+{"stage": "prepare", "utc_seconds": 1789716948.6960573, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_005"}
+{"stage": "prepare", "utc_seconds": 1789716949.7642343, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_006"}
+{"stage": "prepare", "utc_seconds": 1789716950.094674, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_007"}
+{"stage": "prepare", "utc_seconds": 1789716950.248252, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_008"}
+{"stage": "prepare", "utc_seconds": 1789716950.509967, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_009"}
+{"stage": "prepare", "utc_seconds": 1789716950.9337032, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_010"}
+{"stage": "prepare", "utc_seconds": 1789716951.823951, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_011"}
+{"stage": "prepare", "utc_seconds": 1789716952.1634183, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_012"}
+{"stage": "prepare", "utc_seconds": 1789716953.1928647, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_013"}
+{"stage": "prepare", "utc_seconds": 1789716953.3909886, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_014"}
+{"stage": "prepare", "utc_seconds": 1789716953.5923102, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_015"}
+{"stage": "prepare", "utc_seconds": 1789716956.5734715, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_016"}
+{"stage": "prepare", "utc_seconds": 1789716956.8763108, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_017"}
+{"stage": "prepare", "utc_seconds": 1789716957.1648786, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_018"}
+{"stage": "prepare", "utc_seconds": 1789716958.5983605, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_019"}
+{"stage": "prepare", "utc_seconds": 1789716958.7981653, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_020"}
+{"stage": "prepare", "utc_seconds": 1789716959.817448, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_021"}
+{"stage": "prepare", "utc_seconds": 1789716960.7203124, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_022"}
+{"stage": "prepare", "utc_seconds": 1789716961.0123377, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "tag": "PREFILL_NZ_NOBIAS_023"}
+{"stage": "profile_start", "utc_seconds": 1789716963.0991726, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 0, "count": 24}
+[2026-09-18 07:36:03] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:36:04] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:36:05] [INFO] [374556] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_000/c6521c6f2ecf_374155_20260918073603103_ascend_pt
+|/-\|/-[2026-09-18 07:36:11] [INFO] [374565] profiler.py: CANN profiling data parsed in a total time of 0:00:06.046128
+\|[2026-09-18 07:36:13] [INFO] [374556] profiler.py: All profiling data parsed in a total time of 0:00:08.232571
+{"stage": "batch_complete", "utc_seconds": 1789716975.1511524, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 0, "cases": 24}
+{"stage": "prepare", "utc_seconds": 1789716975.3827138, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_024"}
+{"stage": "prepare", "utc_seconds": 1789716978.6895382, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_025"}
+{"stage": "prepare", "utc_seconds": 1789716979.3488798, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_026"}
+{"stage": "prepare", "utc_seconds": 1789716979.5264943, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_027"}
+{"stage": "prepare", "utc_seconds": 1789716979.7034028, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_028"}
+{"stage": "prepare", "utc_seconds": 1789716980.0517168, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_029"}
+{"stage": "prepare", "utc_seconds": 1789716980.6802638, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_030"}
+{"stage": "prepare", "utc_seconds": 1789716980.92377, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_031"}
+{"stage": "prepare", "utc_seconds": 1789716981.2736075, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_032"}
+{"stage": "prepare", "utc_seconds": 1789716981.6989965, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_033"}
+{"stage": "prepare", "utc_seconds": 1789716982.1596832, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_034"}
+{"stage": "prepare", "utc_seconds": 1789716983.3913028, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_035"}
+{"stage": "prepare", "utc_seconds": 1789716983.607842, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_036"}
+{"stage": "prepare", "utc_seconds": 1789716983.9447458, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_037"}
+{"stage": "prepare", "utc_seconds": 1789716984.6237931, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_038"}
+{"stage": "prepare", "utc_seconds": 1789716984.86774, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_039"}
+{"stage": "prepare", "utc_seconds": 1789716985.1965318, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_040"}
+{"stage": "prepare", "utc_seconds": 1789716985.5892386, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_041"}
+{"stage": "prepare", "utc_seconds": 1789716986.0136766, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_042"}
+{"stage": "prepare", "utc_seconds": 1789716987.2466156, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_043"}
+{"stage": "prepare", "utc_seconds": 1789716987.93842, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_044"}
+{"stage": "prepare", "utc_seconds": 1789716991.7501693, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_045"}
+{"stage": "prepare", "utc_seconds": 1789716992.1532464, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_046"}
+{"stage": "prepare", "utc_seconds": 1789716992.4024858, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "tag": "PREFILL_NZ_NOBIAS_047"}
+{"stage": "profile_start", "utc_seconds": 1789716993.0062554, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 1, "count": 24}
+[2026-09-18 07:36:33] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:36:34] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:36:35] [INFO] [374774] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_001/c6521c6f2ecf_374155_20260918073633006_ascend_pt
+|/-\|/-[2026-09-18 07:36:41] [INFO] [374783] profiler.py: CANN profiling data parsed in a total time of 0:00:06.046741
+\|[2026-09-18 07:36:43] [INFO] [374774] profiler.py: All profiling data parsed in a total time of 0:00:08.166171
+{"stage": "batch_complete", "utc_seconds": 1789717005.5605984, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 1, "cases": 48}
+{"stage": "prepare", "utc_seconds": 1789717005.8142946, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_048"}
+{"stage": "prepare", "utc_seconds": 1789717006.5803926, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_049"}
+{"stage": "prepare", "utc_seconds": 1789717006.8114512, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_050"}
+{"stage": "prepare", "utc_seconds": 1789717007.1237144, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_051"}
+{"stage": "prepare", "utc_seconds": 1789717007.986519, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_052"}
+{"stage": "prepare", "utc_seconds": 1789717012.61003, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_053"}
+{"stage": "prepare", "utc_seconds": 1789717013.2126002, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_054"}
+{"stage": "prepare", "utc_seconds": 1789717013.4456792, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_055"}
+{"stage": "prepare", "utc_seconds": 1789717013.7916327, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_056"}
+{"stage": "prepare", "utc_seconds": 1789717014.021674, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_057"}
+{"stage": "prepare", "utc_seconds": 1789717014.3074818, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_058"}
+{"stage": "prepare", "utc_seconds": 1789717017.536755, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_059"}
+{"stage": "prepare", "utc_seconds": 1789717018.3929667, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_060"}
+{"stage": "prepare", "utc_seconds": 1789717018.9135234, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_061"}
+{"stage": "prepare", "utc_seconds": 1789717019.138949, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_062"}
+{"stage": "prepare", "utc_seconds": 1789717019.5607493, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_063"}
+{"stage": "prepare", "utc_seconds": 1789717020.0149317, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_064"}
+{"stage": "prepare", "utc_seconds": 1789717020.5864744, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_065"}
+{"stage": "prepare", "utc_seconds": 1789717020.869219, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_066"}
+{"stage": "prepare", "utc_seconds": 1789717021.997712, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_067"}
+{"stage": "prepare", "utc_seconds": 1789717022.8935034, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_068"}
+{"stage": "prepare", "utc_seconds": 1789717023.6717355, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_069"}
+{"stage": "prepare", "utc_seconds": 1789717024.663546, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_070"}
+{"stage": "prepare", "utc_seconds": 1789717024.9396517, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "tag": "PREFILL_NZ_NOBIAS_071"}
+{"stage": "profile_start", "utc_seconds": 1789717026.0288994, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 2, "count": 24}
+[2026-09-18 07:37:06] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:37:08] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:37:08] [INFO] [375256] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_002/c6521c6f2ecf_374155_20260918073706029_ascend_pt
+|/-\|/[2026-09-18 07:37:14] [INFO] [375265] profiler.py: CANN profiling data parsed in a total time of 0:00:06.049263
+-\[2026-09-18 07:37:16] [INFO] [375256] profiler.py: All profiling data parsed in a total time of 0:00:08.084182
+{"stage": "batch_complete", "utc_seconds": 1789717038.5012872, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 2, "cases": 72}
+{"stage": "prepare", "utc_seconds": 1789717038.7248502, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_072"}
+{"stage": "prepare", "utc_seconds": 1789717038.9542408, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_073"}
+{"stage": "prepare", "utc_seconds": 1789717039.4294047, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_074"}
+{"stage": "prepare", "utc_seconds": 1789717040.0585954, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_075"}
+{"stage": "prepare", "utc_seconds": 1789717040.346944, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_076"}
+{"stage": "prepare", "utc_seconds": 1789717040.7473254, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_077"}
+{"stage": "prepare", "utc_seconds": 1789717041.129279, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_078"}
+{"stage": "prepare", "utc_seconds": 1789717041.4595947, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_079"}
+{"stage": "prepare", "utc_seconds": 1789717045.291146, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_080"}
+{"stage": "prepare", "utc_seconds": 1789717045.6075623, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_081"}
+{"stage": "prepare", "utc_seconds": 1789717046.4464827, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_082"}
+{"stage": "prepare", "utc_seconds": 1789717048.3954864, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_083"}
+{"stage": "prepare", "utc_seconds": 1789717049.7439792, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_084"}
+{"stage": "prepare", "utc_seconds": 1789717050.0513136, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_085"}
+{"stage": "prepare", "utc_seconds": 1789717051.8711784, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_086"}
+{"stage": "prepare", "utc_seconds": 1789717052.701291, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_087"}
+{"stage": "prepare", "utc_seconds": 1789717054.7546878, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_088"}
+{"stage": "prepare", "utc_seconds": 1789717059.1221464, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_089"}
+{"stage": "prepare", "utc_seconds": 1789717060.3475559, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_090"}
+{"stage": "prepare", "utc_seconds": 1789717060.8996818, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_091"}
+{"stage": "prepare", "utc_seconds": 1789717061.4275742, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_092"}
+{"stage": "prepare", "utc_seconds": 1789717062.698993, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_093"}
+{"stage": "prepare", "utc_seconds": 1789717063.3513684, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_094"}
+{"stage": "prepare", "utc_seconds": 1789717064.7075732, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "tag": "PREFILL_NZ_NOBIAS_095"}
+{"stage": "profile_start", "utc_seconds": 1789717065.5578086, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 3, "count": 24}
+[2026-09-18 07:37:45] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:37:47] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:37:48] [INFO] [375475] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_003/c6521c6f2ecf_374155_20260918073745558_ascend_pt
+|/-\|/[2026-09-18 07:37:54] [INFO] [375484] profiler.py: CANN profiling data parsed in a total time of 0:00:06.051827
+-\[2026-09-18 07:37:56] [INFO] [375475] profiler.py: All profiling data parsed in a total time of 0:00:08.205300
+{"stage": "batch_complete", "utc_seconds": 1789717078.468992, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 3, "cases": 96}
+{"stage": "prepare", "utc_seconds": 1789717078.7052658, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_096"}
+{"stage": "prepare", "utc_seconds": 1789717079.2431815, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_097"}
+{"stage": "prepare", "utc_seconds": 1789717079.4762259, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_098"}
+{"stage": "prepare", "utc_seconds": 1789717079.9968343, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_099"}
+{"stage": "prepare", "utc_seconds": 1789717080.3050058, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_100"}
+{"stage": "prepare", "utc_seconds": 1789717080.958401, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_101"}
+{"stage": "prepare", "utc_seconds": 1789717081.1985836, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_102"}
+{"stage": "prepare", "utc_seconds": 1789717081.4899437, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_103"}
+{"stage": "prepare", "utc_seconds": 1789717081.7355154, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_104"}
+{"stage": "prepare", "utc_seconds": 1789717082.192977, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_105"}
+{"stage": "prepare", "utc_seconds": 1789717086.3061705, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_106"}
+{"stage": "prepare", "utc_seconds": 1789717086.5679502, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_107"}
+{"stage": "prepare", "utc_seconds": 1789717086.9363215, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_108"}
+{"stage": "prepare", "utc_seconds": 1789717087.486497, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_109"}
+{"stage": "prepare", "utc_seconds": 1789717088.3334663, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_110"}
+{"stage": "prepare", "utc_seconds": 1789717088.9805067, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_111"}
+{"stage": "prepare", "utc_seconds": 1789717089.5845294, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_112"}
+{"stage": "prepare", "utc_seconds": 1789717090.026837, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_113"}
+{"stage": "prepare", "utc_seconds": 1789717090.2640624, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_114"}
+{"stage": "prepare", "utc_seconds": 1789717091.8708746, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_115"}
+{"stage": "prepare", "utc_seconds": 1789717092.6527138, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_116"}
+{"stage": "prepare", "utc_seconds": 1789717096.234268, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_117"}
+{"stage": "prepare", "utc_seconds": 1789717096.7597432, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_118"}
+{"stage": "prepare", "utc_seconds": 1789717098.8032475, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "tag": "PREFILL_NZ_NOBIAS_119"}
+{"stage": "profile_start", "utc_seconds": 1789717101.3648062, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 4, "count": 24}
+[2026-09-18 07:38:21] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:38:23] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:38:24] [INFO] [375694] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_004/c6521c6f2ecf_374155_20260918073821365_ascend_pt
+|/-\|/-[2026-09-18 07:38:30] [INFO] [375703] profiler.py: CANN profiling data parsed in a total time of 0:00:06.048953
+\[2026-09-18 07:38:32] [INFO] [375694] profiler.py: All profiling data parsed in a total time of 0:00:08.036150
+{"stage": "batch_complete", "utc_seconds": 1789717113.2213004, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 4, "cases": 120}
+{"stage": "prepare", "utc_seconds": 1789717113.4626622, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_120"}
+{"stage": "prepare", "utc_seconds": 1789717115.632128, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_121"}
+{"stage": "prepare", "utc_seconds": 1789717115.9913242, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_122"}
+{"stage": "prepare", "utc_seconds": 1789717116.2991645, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_123"}
+{"stage": "prepare", "utc_seconds": 1789717116.742493, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_124"}
+{"stage": "prepare", "utc_seconds": 1789717117.1839936, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_125"}
+{"stage": "prepare", "utc_seconds": 1789717117.4672472, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_126"}
+{"stage": "prepare", "utc_seconds": 1789717119.1795154, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_127"}
+{"stage": "prepare", "utc_seconds": 1789717119.591798, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_128"}
+{"stage": "prepare", "utc_seconds": 1789717120.1071198, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_129"}
+{"stage": "prepare", "utc_seconds": 1789717121.4033947, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_130"}
+{"stage": "prepare", "utc_seconds": 1789717122.649891, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_131"}
+{"stage": "prepare", "utc_seconds": 1789717123.6596322, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_132"}
+{"stage": "prepare", "utc_seconds": 1789717125.0000706, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_133"}
+{"stage": "prepare", "utc_seconds": 1789717125.2517521, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_134"}
+{"stage": "prepare", "utc_seconds": 1789717128.1674666, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_135"}
+{"stage": "prepare", "utc_seconds": 1789717128.4501557, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_136"}
+{"stage": "prepare", "utc_seconds": 1789717129.297791, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_137"}
+{"stage": "prepare", "utc_seconds": 1789717133.7511044, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_138"}
+{"stage": "prepare", "utc_seconds": 1789717134.3734825, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_139"}
+{"stage": "prepare", "utc_seconds": 1789717135.079222, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_140"}
+{"stage": "prepare", "utc_seconds": 1789717135.4913824, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_141"}
+{"stage": "prepare", "utc_seconds": 1789717136.3819547, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_142"}
+{"stage": "prepare", "utc_seconds": 1789717136.6589482, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "tag": "PREFILL_NZ_NOBIAS_143"}
+{"stage": "profile_start", "utc_seconds": 1789717137.1107938, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 5, "count": 24}
+[2026-09-18 07:38:57] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:38:59] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:38:59] [INFO] [376174] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_005/c6521c6f2ecf_374155_20260918073857111_ascend_pt
+|/-\|/[2026-09-18 07:39:06] [INFO] [376183] profiler.py: CANN profiling data parsed in a total time of 0:00:06.047432
+-\|[2026-09-18 07:39:08] [INFO] [376174] profiler.py: All profiling data parsed in a total time of 0:00:08.554817
+{"stage": "batch_complete", "utc_seconds": 1789717150.2136607, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 5, "cases": 144}
+{"stage": "prepare", "utc_seconds": 1789717150.4619188, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_144"}
+{"stage": "prepare", "utc_seconds": 1789717151.6034122, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_145"}
+{"stage": "prepare", "utc_seconds": 1789717154.2998946, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_146"}
+{"stage": "prepare", "utc_seconds": 1789717154.9409947, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_147"}
+{"stage": "prepare", "utc_seconds": 1789717155.4095106, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_148"}
+{"stage": "prepare", "utc_seconds": 1789717157.5643804, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_149"}
+{"stage": "prepare", "utc_seconds": 1789717157.8436656, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_150"}
+{"stage": "prepare", "utc_seconds": 1789717158.6649687, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_151"}
+{"stage": "prepare", "utc_seconds": 1789717160.4955316, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_152"}
+{"stage": "prepare", "utc_seconds": 1789717160.8994112, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_153"}
+{"stage": "prepare", "utc_seconds": 1789717161.307926, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_154"}
+{"stage": "prepare", "utc_seconds": 1789717163.5509555, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_155"}
+{"stage": "prepare", "utc_seconds": 1789717164.753585, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_156"}
+{"stage": "prepare", "utc_seconds": 1789717166.2467759, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_157"}
+{"stage": "prepare", "utc_seconds": 1789717166.7238717, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_158"}
+{"stage": "prepare", "utc_seconds": 1789717168.1941357, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_159"}
+{"stage": "prepare", "utc_seconds": 1789717168.6453927, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_160"}
+{"stage": "prepare", "utc_seconds": 1789717169.2944582, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_161"}
+{"stage": "prepare", "utc_seconds": 1789717169.6551328, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_162"}
+{"stage": "prepare", "utc_seconds": 1789717170.3004649, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_163"}
+{"stage": "prepare", "utc_seconds": 1789717170.5952313, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_164"}
+{"stage": "prepare", "utc_seconds": 1789717171.9596975, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_165"}
+{"stage": "prepare", "utc_seconds": 1789717174.0399709, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_166"}
+{"stage": "prepare", "utc_seconds": 1789717174.6076906, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "tag": "PREFILL_NZ_NOBIAS_167"}
+{"stage": "profile_start", "utc_seconds": 1789717178.0452547, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 6, "count": 24}
+[2026-09-18 07:39:38] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:39:40] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:39:40] [INFO] [376653] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_006/c6521c6f2ecf_374155_20260918073938045_ascend_pt
+|/-\|/-[2026-09-18 07:39:47] [INFO] [376662] profiler.py: CANN profiling data parsed in a total time of 0:00:06.048032
+\|[2026-09-18 07:39:49] [INFO] [376653] profiler.py: All profiling data parsed in a total time of 0:00:08.549994
+{"stage": "batch_complete", "utc_seconds": 1789717191.2070084, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 6, "cases": 168}
+{"stage": "prepare", "utc_seconds": 1789717191.4315963, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_168"}
+{"stage": "prepare", "utc_seconds": 1789717192.0124662, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_169"}
+{"stage": "prepare", "utc_seconds": 1789717192.6528075, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_170"}
+{"stage": "prepare", "utc_seconds": 1789717193.4694915, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_171"}
+{"stage": "prepare", "utc_seconds": 1789717194.1278129, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_172"}
+{"stage": "prepare", "utc_seconds": 1789717195.0248606, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_173"}
+{"stage": "prepare", "utc_seconds": 1789717197.635995, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_174"}
+{"stage": "prepare", "utc_seconds": 1789717198.1033347, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_175"}
+{"stage": "prepare", "utc_seconds": 1789717198.6853874, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_176"}
+{"stage": "prepare", "utc_seconds": 1789717199.582852, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_177"}
+{"stage": "prepare", "utc_seconds": 1789717199.9087315, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_178"}
+{"stage": "prepare", "utc_seconds": 1789717200.3149993, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_179"}
+{"stage": "prepare", "utc_seconds": 1789717202.1522536, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_180"}
+{"stage": "prepare", "utc_seconds": 1789717203.4689007, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_181"}
+{"stage": "prepare", "utc_seconds": 1789717205.5851874, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_182"}
+{"stage": "prepare", "utc_seconds": 1789717206.1512191, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_183"}
+{"stage": "prepare", "utc_seconds": 1789717210.1068604, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_184"}
+{"stage": "prepare", "utc_seconds": 1789717210.9908097, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_185"}
+{"stage": "prepare", "utc_seconds": 1789717211.4582448, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_186"}
+{"stage": "prepare", "utc_seconds": 1789717211.694307, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_187"}
+{"stage": "prepare", "utc_seconds": 1789717213.1335492, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_188"}
+{"stage": "prepare", "utc_seconds": 1789717213.492955, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_189"}
+{"stage": "prepare", "utc_seconds": 1789717213.7863526, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_190"}
+{"stage": "prepare", "utc_seconds": 1789717214.1081946, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "tag": "PREFILL_NZ_NOBIAS_191"}
+{"stage": "profile_start", "utc_seconds": 1789717215.0757356, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 7, "count": 24}
+[2026-09-18 07:40:15] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:40:16] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:40:17] [INFO] [376871] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_007/c6521c6f2ecf_374155_20260918074015076_ascend_pt
+|/-\|/-[2026-09-18 07:40:23] [INFO] [376880] profiler.py: CANN profiling data parsed in a total time of 0:00:06.050507
+\|[2026-09-18 07:40:26] [INFO] [376871] profiler.py: All profiling data parsed in a total time of 0:00:08.381021
+{"stage": "batch_complete", "utc_seconds": 1789717227.9240592, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 7, "cases": 192}
+{"stage": "prepare", "utc_seconds": 1789717228.1490245, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_192"}
+{"stage": "prepare", "utc_seconds": 1789717228.9940796, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_193"}
+{"stage": "prepare", "utc_seconds": 1789717229.93071, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_194"}
+{"stage": "prepare", "utc_seconds": 1789717230.7492032, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_195"}
+{"stage": "prepare", "utc_seconds": 1789717231.1719873, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_196"}
+{"stage": "prepare", "utc_seconds": 1789717236.3685706, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_197"}
+{"stage": "prepare", "utc_seconds": 1789717236.9776764, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_198"}
+{"stage": "prepare", "utc_seconds": 1789717237.2765417, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_199"}
+{"stage": "prepare", "utc_seconds": 1789717239.0258713, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_200"}
+{"stage": "prepare", "utc_seconds": 1789717239.7606018, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_201"}
+{"stage": "prepare", "utc_seconds": 1789717240.381927, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_202"}
+{"stage": "prepare", "utc_seconds": 1789717241.035047, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_203"}
+{"stage": "prepare", "utc_seconds": 1789717241.346577, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_204"}
+{"stage": "prepare", "utc_seconds": 1789717244.2579377, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_205"}
+{"stage": "prepare", "utc_seconds": 1789717244.7994184, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_206"}
+{"stage": "prepare", "utc_seconds": 1789717245.2145007, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_207"}
+{"stage": "prepare", "utc_seconds": 1789717245.694951, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_208"}
+{"stage": "prepare", "utc_seconds": 1789717246.1890626, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_209"}
+{"stage": "prepare", "utc_seconds": 1789717246.4975564, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_210"}
+{"stage": "prepare", "utc_seconds": 1789717247.0228634, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_211"}
+{"stage": "prepare", "utc_seconds": 1789717250.451452, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_212"}
+{"stage": "prepare", "utc_seconds": 1789717250.7593632, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_213"}
+{"stage": "prepare", "utc_seconds": 1789717252.5550482, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_214"}
+{"stage": "prepare", "utc_seconds": 1789717253.1473541, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "tag": "PREFILL_NZ_NOBIAS_215"}
+{"stage": "profile_start", "utc_seconds": 1789717254.016263, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 8, "count": 24}
+[2026-09-18 07:40:54] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:40:56] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:40:56] [INFO] [377353] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_008/c6521c6f2ecf_374155_20260918074054016_ascend_pt
+|/-\|/-[2026-09-18 07:41:02] [INFO] [377362] profiler.py: CANN profiling data parsed in a total time of 0:00:06.044871
+\|[2026-09-18 07:41:05] [INFO] [377353] profiler.py: All profiling data parsed in a total time of 0:00:08.217224
+{"stage": "batch_complete", "utc_seconds": 1789717266.9304838, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 8, "cases": 216}
+{"stage": "prepare", "utc_seconds": 1789717267.1591103, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_216"}
+{"stage": "prepare", "utc_seconds": 1789717267.7235596, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_217"}
+{"stage": "prepare", "utc_seconds": 1789717269.3347182, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_218"}
+{"stage": "prepare", "utc_seconds": 1789717269.9263394, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_219"}
+{"stage": "prepare", "utc_seconds": 1789717272.9743216, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_220"}
+{"stage": "prepare", "utc_seconds": 1789717274.4067543, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_221"}
+{"stage": "prepare", "utc_seconds": 1789717274.7454321, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_222"}
+{"stage": "prepare", "utc_seconds": 1789717275.0898364, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_223"}
+{"stage": "prepare", "utc_seconds": 1789717275.5553584, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_224"}
+{"stage": "prepare", "utc_seconds": 1789717275.8992229, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_225"}
+{"stage": "prepare", "utc_seconds": 1789717276.2349772, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_226"}
+{"stage": "prepare", "utc_seconds": 1789717277.3749645, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_227"}
+{"stage": "prepare", "utc_seconds": 1789717277.7518206, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_228"}
+{"stage": "prepare", "utc_seconds": 1789717278.096752, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_229"}
+{"stage": "prepare", "utc_seconds": 1789717278.5530584, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_230"}
+{"stage": "prepare", "utc_seconds": 1789717279.3783247, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_231"}
+{"stage": "prepare", "utc_seconds": 1789717282.2380145, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_232"}
+{"stage": "prepare", "utc_seconds": 1789717283.64403, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_233"}
+{"stage": "prepare", "utc_seconds": 1789717284.249294, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_234"}
+{"stage": "prepare", "utc_seconds": 1789717284.577362, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_235"}
+{"stage": "prepare", "utc_seconds": 1789717284.973805, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_236"}
+{"stage": "prepare", "utc_seconds": 1789717285.5148227, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_237"}
+{"stage": "prepare", "utc_seconds": 1789717285.9474666, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_238"}
+{"stage": "prepare", "utc_seconds": 1789717286.659744, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "tag": "PREFILL_NZ_NOBIAS_239"}
+{"stage": "profile_start", "utc_seconds": 1789717287.5713544, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 9, "count": 24}
+[2026-09-18 07:41:27] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:41:29] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:41:29] [INFO] [377571] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_009/c6521c6f2ecf_374155_20260918074127571_ascend_pt
+|/-\|/[2026-09-18 07:41:36] [INFO] [377580] profiler.py: CANN profiling data parsed in a total time of 0:00:06.051493
+-\[2026-09-18 07:41:38] [INFO] [377571] profiler.py: All profiling data parsed in a total time of 0:00:08.236671
+{"stage": "batch_complete", "utc_seconds": 1789717299.091569, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 9, "cases": 240}
+{"stage": "prepare", "utc_seconds": 1789717299.276126, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_240"}
+{"stage": "prepare", "utc_seconds": 1789717299.6478982, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_241"}
+{"stage": "prepare", "utc_seconds": 1789717301.2435687, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_242"}
+{"stage": "prepare", "utc_seconds": 1789717301.5828443, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_243"}
+{"stage": "prepare", "utc_seconds": 1789717301.9197266, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_244"}
+{"stage": "prepare", "utc_seconds": 1789717302.5706654, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_245"}
+{"stage": "prepare", "utc_seconds": 1789717303.6244109, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_246"}
+{"stage": "prepare", "utc_seconds": 1789717304.561603, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_247"}
+{"stage": "prepare", "utc_seconds": 1789717305.6401513, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_248"}
+{"stage": "prepare", "utc_seconds": 1789717306.1709433, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_249"}
+{"stage": "prepare", "utc_seconds": 1789717306.7338626, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_250"}
+{"stage": "prepare", "utc_seconds": 1789717307.3976464, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_251"}
+{"stage": "prepare", "utc_seconds": 1789717308.6356232, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_252"}
+{"stage": "prepare", "utc_seconds": 1789717309.020537, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_253"}
+{"stage": "prepare", "utc_seconds": 1789717309.8103101, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_254"}
+{"stage": "prepare", "utc_seconds": 1789717310.4376173, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_255"}
+{"stage": "prepare", "utc_seconds": 1789717311.0244904, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_256"}
+{"stage": "prepare", "utc_seconds": 1789717311.3510282, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_257"}
+{"stage": "prepare", "utc_seconds": 1789717311.6782694, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_258"}
+{"stage": "prepare", "utc_seconds": 1789717312.0073855, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_259"}
+{"stage": "prepare", "utc_seconds": 1789717312.337144, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_260"}
+{"stage": "prepare", "utc_seconds": 1789717312.6680346, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_261"}
+{"stage": "prepare", "utc_seconds": 1789717313.0235982, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_262"}
+{"stage": "prepare", "utc_seconds": 1789717313.4567034, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "tag": "PREFILL_NZ_NOBIAS_263"}
+{"stage": "profile_start", "utc_seconds": 1789717313.9787471, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 10, "count": 24}
+[2026-09-18 07:41:53] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:41:54] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:41:55] [INFO] [377786] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_010/c6521c6f2ecf_374155_20260918074153979_ascend_pt
+|/-\|/[2026-09-18 07:42:01] [INFO] [377795] profiler.py: CANN profiling data parsed in a total time of 0:00:06.050594
+-\[2026-09-18 07:42:03] [INFO] [377786] profiler.py: All profiling data parsed in a total time of 0:00:08.217325
+{"stage": "batch_complete", "utc_seconds": 1789717325.269593, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 10, "cases": 264}
+{"stage": "prepare", "utc_seconds": 1789717325.491158, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_264"}
+{"stage": "prepare", "utc_seconds": 1789717325.8221903, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_265"}
+{"stage": "prepare", "utc_seconds": 1789717326.1610277, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_266"}
+{"stage": "prepare", "utc_seconds": 1789717326.5020368, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_267"}
+{"stage": "prepare", "utc_seconds": 1789717326.8379216, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_268"}
+{"stage": "prepare", "utc_seconds": 1789717327.1786044, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_269"}
+{"stage": "prepare", "utc_seconds": 1789717327.5247004, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_270"}
+{"stage": "prepare", "utc_seconds": 1789717327.8633516, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_271"}
+{"stage": "prepare", "utc_seconds": 1789717328.2260814, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_272"}
+{"stage": "prepare", "utc_seconds": 1789717328.5921404, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_273"}
+{"stage": "prepare", "utc_seconds": 1789717328.9643042, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_274"}
+{"stage": "prepare", "utc_seconds": 1789717329.3245595, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_275"}
+{"stage": "prepare", "utc_seconds": 1789717329.7899518, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_276"}
+{"stage": "prepare", "utc_seconds": 1789717330.2336998, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_277"}
+{"stage": "prepare", "utc_seconds": 1789717330.6878977, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_278"}
+{"stage": "prepare", "utc_seconds": 1789717331.4502678, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_279"}
+{"stage": "prepare", "utc_seconds": 1789717331.9625518, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_280"}
+{"stage": "prepare", "utc_seconds": 1789717332.9768212, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_281"}
+{"stage": "prepare", "utc_seconds": 1789717333.5656047, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_282"}
+{"stage": "prepare", "utc_seconds": 1789717334.7429557, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_283"}
+{"stage": "prepare", "utc_seconds": 1789717335.60156, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_284"}
+{"stage": "prepare", "utc_seconds": 1789717337.0990694, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_285"}
+{"stage": "prepare", "utc_seconds": 1789717338.447461, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_286"}
+{"stage": "prepare", "utc_seconds": 1789717340.4389708, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "tag": "PREFILL_NZ_NOBIAS_287"}
+{"stage": "profile_start", "utc_seconds": 1789717344.0458758, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 11, "count": 24}
+[2026-09-18 07:42:24] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:42:25] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:42:26] [INFO] [378267] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_011/c6521c6f2ecf_374155_20260918074224046_ascend_pt
+|/-\|/[2026-09-18 07:42:32] [INFO] [378276] profiler.py: CANN profiling data parsed in a total time of 0:00:06.045488
+-\[2026-09-18 07:42:34] [INFO] [378267] profiler.py: All profiling data parsed in a total time of 0:00:08.177491
+{"stage": "batch_complete", "utc_seconds": 1789717355.406531, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 11, "cases": 288}
+{"stage": "prepare", "utc_seconds": 1789717355.6283884, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_288"}
+{"stage": "prepare", "utc_seconds": 1789717360.741787, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_289"}
+{"stage": "prepare", "utc_seconds": 1789717366.6157691, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_290"}
+{"stage": "prepare", "utc_seconds": 1789717372.5401332, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_291"}
+{"stage": "prepare", "utc_seconds": 1789717378.2470887, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_292"}
+{"stage": "prepare", "utc_seconds": 1789717380.9589672, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_293"}
+{"stage": "prepare", "utc_seconds": 1789717382.5746245, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_294"}
+{"stage": "prepare", "utc_seconds": 1789717385.5701816, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_295"}
+{"stage": "prepare", "utc_seconds": 1789717387.8654025, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_296"}
+{"stage": "prepare", "utc_seconds": 1789717391.2427955, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_297"}
+{"stage": "prepare", "utc_seconds": 1789717395.0952628, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "tag": "PREFILL_NZ_NOBIAS_298"}
+{"stage": "profile_start", "utc_seconds": 1789717396.8059888, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 12, "count": 11}
+[2026-09-18 07:43:16] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:43:22] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:43:23] [INFO] [378488] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_012/c6521c6f2ecf_374155_20260918074316806_ascend_pt
+|/-\|[2026-09-18 07:43:27] [INFO] [378497] profiler.py: CANN profiling data parsed in a total time of 0:00:04.039346
+/-[2026-09-18 07:43:29] [INFO] [378488] profiler.py: All profiling data parsed in a total time of 0:00:06.284664
+{"stage": "batch_complete", "utc_seconds": 1789717410.9555852, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 12, "cases": 299}
+{"stage": "prepare", "utc_seconds": 1789717411.1782348, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 13, "tag": "PREFILL_NZ_NOBIAS_299"}
+{"stage": "profile_start", "utc_seconds": 1789717414.131065, "group": "prefill_nz_nobias", "version": "cmct_before", "batch": 13, "count": 1}
+[2026-09-18 07:43:34] [WARNING] [374155] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:43:34] [WARNING] [374155] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:43:35] [INFO] [378962] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nz_nobias.cmct_before/profile_013/c6521c6f2ecf_374155_20260918074334131_ascend_pt
+|/-\[2026-09-18 07:43:38] [INFO] [378971] profiler.py: CANN profiling data parsed in a total time of 0:00:03.037137
+|[2026-09-18 07:43:40] [INFO] [378962] profiler.py: All profiling data parsed in a total time of 0:00:04.908440
+{"stage": "batch_complete", "utc_seconds": 1789717420.5961783, "version": "cmct_before", "group": "prefill_nz_nobias", "batch": 13, "cases": 300}
+{"stage": "complete", "utc_seconds": 1789717420.897168, "group": "prefill_nz_nobias", "version": "cmct_before", "count": 300}

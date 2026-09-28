@@ -1,0 +1,41 @@
+{
+  "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/m1_study_20260917/results/m1_search_candidates.json",
+  "source_sha256": "7d2a0e855838d460d2f5d81768796c470059c14eff10341c4eca92b22cd56cc3",
+  "candidate_count": 18,
+  "profiles": {
+    "PR": {},
+    "DT": {
+      "hbm": 2240
+    },
+    "PR_no_latency": {
+      "latency": false
+    },
+    "PR_infinite_B_credits": {
+      "infinite": true
+    },
+    "PR_per_N_barrier": {
+      "fullnbarrier": true
+    },
+    "PR_L0C_DB": {
+      "l0cdb": true
+    },
+    "PR_cold": {
+      "allcold": true
+    },
+    "PR_common_prefix3072": {
+      "cache_override": 3072
+    },
+    "PR_common_prefix3584": {
+      "cache_override": 3584
+    }
+  },
+  "production_edits": false,
+  "NPU_actions": false,
+  "scope": "Uncalibrated max-plus dependencies; no absolute performance prediction",
+  "model_sha256": "1f1b49ad98ef9311af3ec0365030002a119880f574b8bd915f98c358994519e1",
+  "validation": {
+    "all_scores_finite_positive": true,
+    "critical_core_packed_B_bytes_conserved": true,
+    "initial18_valid": true
+  }
+}

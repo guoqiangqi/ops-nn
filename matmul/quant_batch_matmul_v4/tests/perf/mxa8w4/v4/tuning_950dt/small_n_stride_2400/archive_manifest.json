@@ -1,0 +1,39 @@
+{
+  "created_utc": "2026-09-18T16:46:14.004261+00:00",
+  "artifacts": [
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/DIMENSIONS.md",
+      "sha256": "b20bf20536f1e3e2708a7f2ab956d6a66fc830ac5b0d3c32b37599b03a9f2f6b"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/REPORT.md",
+      "sha256": "76451ee972dbdebfb14924d97081387a5bca0e3c0f0a2a6b59d4521eee866a11"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/comparison.csv",
+      "sha256": "01fbf640be110480e46dd8a96861ad423a4639a422075e6bcebd761204f89973"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/dimensions.csv",
+      "sha256": "632578e8cef5188d3875d426f378931eb191eb0cbd8d47040f5aec759d916a83"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/dimensions_manifest.json",
+      "sha256": "d1d1d47fcc38b05e6625614023bd51f54a596d0923aaf5dc7b4fd5f2bccbfc78"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/summary.json",
+      "sha256": "dd5364b5dd3510ed544cd588e474c379fd2b87f98e2ece5a746c2bed717ef511"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/comparison_with_v4.csv",
+      "sha256": "bb67d588f50b97dde1900530438861cae207a6c2b3b381ec70b07ffe0f65b48d"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/comparison_with_v4_summary.json",
+      "sha256": "b1f5aafa3c633dabc4261dd820394441fc7a87cb05a53d3fbe3f621641340255"
+    }
+  ],
+  "source_run": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/all.json",
+  "source_run_sha256": "f8a7338d43b40bd9ff1b03f9b52acf1e53ed685c1e657d3edb1e46a04a12406f"
+}

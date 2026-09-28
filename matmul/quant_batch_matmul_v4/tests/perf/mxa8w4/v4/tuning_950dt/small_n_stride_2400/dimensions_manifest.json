@@ -1,0 +1,6 @@
+{
+  "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/analysis/comparison.csv",
+  "source_sha256": "01fbf640be110480e46dd8a96861ad423a4639a422075e6bcebd761204f89973",
+  "count": 2400,
+  "note": "Descriptive subgroup analysis; buckets overlap between dimensions. Core count equality does not establish utilization or a performance cause."
+}

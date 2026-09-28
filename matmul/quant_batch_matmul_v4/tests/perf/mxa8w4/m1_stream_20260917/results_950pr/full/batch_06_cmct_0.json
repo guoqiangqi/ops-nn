@@ -1,0 +1,5058 @@
+{
+  "version": "cmct",
+  "package": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+  "configuration": {
+    "cache_precondition_mib": 0,
+    "version": "cmct",
+    "package": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+    "output": "/home/s00940320/mxa8w4_m1_opt_20260917/final_full/batch_06_cmct_0.json",
+    "cases": [
+      "D214",
+      "D358",
+      "D502",
+      "D071",
+      "D215",
+      "D359",
+      "D503",
+      "D072",
+      "D216",
+      "D360",
+      "D504",
+      "D073",
+      "D217",
+      "D361",
+      "D505",
+      "D074",
+      "D218",
+      "D362",
+      "D506",
+      "D075",
+      "D219",
+      "D363",
+      "D507",
+      "D076",
+      "D220",
+      "D364",
+      "D508",
+      "D077",
+      "D221",
+      "D365",
+      "D509",
+      "D078",
+      "D222",
+      "D366",
+      "D510",
+      "D079",
+      "D223",
+      "D367",
+      "D511",
+      "D080",
+      "D224",
+      "D368",
+      "D512",
+      "D081",
+      "D225",
+      "D369",
+      "D513",
+      "D082"
+    ],
+    "warmup": 30,
+    "iterations": 60,
+    "repeats": 5,
+    "check_cols": 16,
+    "seed": 20260914,
+    "device": 0,
+    "reference": null,
+    "save_outputs": "/home/s00940320/mxa8w4_m1_opt_20260917/final_full/cmct_outputs"
+  },
+  "metadata": {
+    "utc": "2026-09-17T19:47:02.210429+00:00",
+    "hostname": "84d20579c8ef",
+    "platform": "Linux-5.4.0-125-generic-x86_64-with-glibc2.35",
+    "python": "3.10.12 (main, Jun 22 2026, 18:55:27) [GCC 11.4.0]",
+    "python_executable": "/usr/bin/python3",
+    "torch": "2.13.0+cpu",
+    "torch_npu": "2.13.0.rc1",
+    "numpy": "1.21.5",
+    "torch_path": "/usr/local/lib/python3.10/dist-packages/torch/__init__.py",
+    "torch_npu_path": "/usr/local/lib/python3.10/dist-packages/torch_npu/__init__.py",
+    "device_index": 0,
+    "device_name": "Ascend950PR_9589",
+    "device_properties": "_NPUDeviceProperties(name='Ascend950PR_9589', total_memory=126112MB, cube_core_num=32, vector_core_num=64, uuid=0008d80a-d200-0000-0000-000000000100, L2_cache_size=128MB)",
+    "environment": {
+      "ASCEND_CUSTOM_OPP_PATH": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+      "ASCEND_OPP_PATH": "/usr/local/Ascend/cann-9.2.0/opp",
+      "ASCEND_HOME_PATH": "/usr/local/Ascend/cann-9.2.0",
+      "ASCEND_TOOLKIT_HOME": "/usr/local/Ascend/cann-9.2.0",
+      "ASCEND_AICPU_PATH": "/usr/local/Ascend/cann-9.2.0",
+      "ASCEND_RT_VISIBLE_DEVICES": null,
+      "ASCEND_VISIBLE_DEVICES": null,
+      "ASCEND_LAUNCH_BLOCKING": null,
+      "ASCEND_SLOG_PRINT_TO_STDOUT": null,
+      "LD_LIBRARY_PATH": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib:/usr/local/Ascend/cann-9.2.0/lib64:/usr/local/Ascend/cann-9.2.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.2.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.2.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver",
+      "LD_PRELOAD": null,
+      "PATH": "/usr/local/Ascend/cann-9.2.0/bin:/usr/local/Ascend/cann-9.2.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.2.0/tools/profiler/bin:/usr/local/Ascend/cann-9.2.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.2.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.2.0/tools/msobjdump:/root/.nvm/versions/node/v24.18.1/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/codex-path:/root/.codex/tmp/arg0/codex-arg0iqIECe:/root/.local/bin:/root/.nvm/versions/node/v24.18.1/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+      "PYTHONPATH": "/usr/local/Ascend/cann-9.2.0/python/site-packages:/usr/local/Ascend/cann-9.2.0/opp/built-in/op_impl/ai_core/tbe:",
+      "TORCH_DEVICE_BACKEND_AUTOLOAD": "1",
+      "TASK_QUEUE_ENABLE": "0",
+      "COMBINED_ENABLE": null,
+      "ACL_OP_COMPILER_CACHE_MODE": null,
+      "ACL_OP_COMPILER_CACHE_DIR": null,
+      "ASCEND_WORK_PATH": null
+    },
+    "toolkit_version_files": {
+      "/usr/local/Ascend/cann-9.2.0/opp/version.info": "Version=9.2.0\nversion_dir=cann\nrequired_package_runtime_version=\">=8.5\"\nrequired_package_ge-executor_version=\">=8.5\"\nrequired_package_metadef_version=\">=8.5\"\nrequired_package_asc-devkit_version=\">=8.5\"\nrequired_package_bisheng-compiler_version=\">=8.5\"\ntimestamp=20260909_090007013\n",
+      "/usr/local/Ascend/cann-9.2.0/share/info/asc-devkit/version.info": "Version=9.2.0\nversion_dir=cann\nrequired_package_runtime_version=\"9.2\"\nrequired_package_ge-executor_version=\"9.2\"\nrequired_package_metadef_version=\"9.2\"\nrequired_package_bisheng-compiler_version=\"9.2\"\nrequired_package_tbe-tik_version=\"9.2\"\ntimestamp=20260909_090007013\n"
+    },
+    "source": {
+      "commit": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+      "dirty_status": "M matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp\n M matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+    },
+    "script": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/bench.py",
+    "script_sha256": "698c7a8536bbf4c3d67c24721d850210f4881a9e4ab794b67059b11f86c9c2fa",
+    "command": [
+      "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/m1_stream_20260917/batch_bench.py",
+      "--version",
+      "cmct",
+      "--package",
+      "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+      "--cases",
+      "D214",
+      "D358",
+      "D502",
+      "D071",
+      "D215",
+      "D359",
+      "D503",
+      "D072",
+      "D216",
+      "D360",
+      "D504",
+      "D073",
+      "D217",
+      "D361",
+      "D505",
+      "D074",
+      "D218",
+      "D362",
+      "D506",
+      "D075",
+      "D219",
+      "D363",
+      "D507",
+      "D076",
+      "D220",
+      "D364",
+      "D508",
+      "D077",
+      "D221",
+      "D365",
+      "D509",
+      "D078",
+      "D222",
+      "D366",
+      "D510",
+      "D079",
+      "D223",
+      "D367",
+      "D511",
+      "D080",
+      "D224",
+      "D368",
+      "D512",
+      "D081",
+      "D225",
+      "D369",
+      "D513",
+      "D082",
+      "--output",
+      "/home/s00940320/mxa8w4_m1_opt_20260917/final_full/batch_06_cmct_0.json",
+      "--device",
+      "0",
+      "--cache-precondition-mib",
+      "0",
+      "--save-outputs",
+      "/home/s00940320/mxa8w4_m1_opt_20260917/final_full/cmct_outputs"
+    ],
+    "seed": 20260914,
+    "platform_interpretation": "Measured on the recorded device; no 950PR-to-950DT scaling is applied.",
+    "loaded_libraries": {
+      "maps": [
+        "7f5bf8658000-7f5bf8665000 r--p 00000000 fd:00 50413114                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so",
+        "7f5bf8665000-7f5bf879e000 r-xp 0000d000 fd:00 50413114                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so",
+        "7f5bf879e000-7f5bf87f3000 r--p 00146000 fd:00 50413114                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so",
+        "7f5bf87f3000-7f5bf87f6000 r--p 0019a000 fd:00 50413114                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so",
+        "7f5bf87f6000-7f5bf87f7000 rw-p 0019d000 fd:00 50413114                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so",
+        "7f5c2fc05000-7f5c2fc26000 r--p 00000000 fd:00 50411563                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7f5c2fc26000-7f5c30022000 r-xp 00021000 fd:00 50411563                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7f5c30022000-7f5c30104000 r--p 0041d000 fd:00 50411563                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7f5c30104000-7f5c30105000 ---p 004ff000 fd:00 50411563                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7f5c30105000-7f5c3010c000 r--p 004ff000 fd:00 50411563                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7f5c3010c000-7f5c3010d000 rw-p 00506000 fd:00 50411563                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "7f5c30f7c000-7f5c30f93000 r--p 00000000 fd:00 50411530                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7f5c30f93000-7f5c31130000 r-xp 00017000 fd:00 50411530                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7f5c31130000-7f5c31187000 r--p 001b4000 fd:00 50411530                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7f5c31187000-7f5c3118c000 r--p 0020a000 fd:00 50411530                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7f5c3118c000-7f5c3118d000 rw-p 0020f000 fd:00 50411530                   /home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+        "7f5c4e86a000-7f5c4e878000 r--p 00000000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7f5c4e878000-7f5c4ea7d000 r-xp 0000e000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7f5c4ea7d000-7f5c4eac8000 r--p 00213000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7f5c4eac8000-7f5c4eaca000 r--p 0025e000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7f5c4eaca000-7f5c4eacb000 rw-p 00260000 00:3a 85749795                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+        "7f5c4ead1000-7f5c4eb9b000 r--p 00000000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7f5c4eb9b000-7f5c4f46d000 r-xp 000ca000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7f5c4f46d000-7f5c4f622000 r--p 0099c000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7f5c4f622000-7f5c4f655000 r--p 00b50000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7f5c4f655000-7f5c4f6f2000 rw-p 00b83000 00:3a 85749829                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+        "7f5c6cbf9000-7f5c6cc4e000 r--p 00000000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7f5c6cc4e000-7f5c6d6fe000 r-xp 00055000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7f5c6d6fe000-7f5c6d8c9000 r--p 00b05000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7f5c6d8c9000-7f5c6d8d1000 r--p 00ccf000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7f5c6d8d1000-7f5c6d8d4000 rw-p 00cd7000 00:3a 85749763                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+        "7f5c6d8f9000-7f5c6d959000 r--p 00000000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7f5c6d959000-7f5c6e829000 r-xp 00060000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7f5c6e829000-7f5c6eaca000 r--p 00f30000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7f5c6eaca000-7f5c6eae7000 r--p 011d0000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7f5c6eae7000-7f5c6eafa000 rw-p 011ed000 00:3a 85749792                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+        "7f5c72436000-7f5c7244b000 r--p 00000000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7f5c7244b000-7f5c72483000 r-xp 00015000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7f5c72483000-7f5c72491000 r--p 0004d000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7f5c72491000-7f5c72493000 r--p 0005b000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7f5c72493000-7f5c72494000 rw-p 0005d000 00:3a 85749839                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+        "7f5c87b54000-7f5c87b5f000 r--p 00000000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7f5c87b5f000-7f5c87bbb000 r-xp 0000b000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7f5c87bbb000-7f5c87bcd000 r--p 00067000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7f5c87bcd000-7f5c87bce000 r--p 00079000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+        "7f5c87bce000-7f5c87bcf000 rw-p 0007a000 00:3a 85750003                   /usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so"
+      ],
+      "files": [
+        {
+          "path": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so",
+          "size": 1694448,
+          "mtime_ns": 1789127613669708345,
+          "sha256": "a834baa2753dc7c22d45bac39ce742b1ada4686aa0c7038b789946bf06dfcf24",
+          "resolved_path": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_api/lib/libcust_opapi.so"
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+          "size": 5269672,
+          "mtime_ns": 1789127613609706789,
+          "sha256": "194648531912a3bd406ff1841e9d417d691f04eeed10f7f5af44d19fbe25883d",
+          "resolved_path": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so"
+        },
+        {
+          "path": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+          "size": 2160776,
+          "mtime_ns": 1789127613433702227,
+          "sha256": "cc9342816e1d630effac70b2a777791f6bb446d50b2f5e5e14ddad857f283560",
+          "resolved_path": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so",
+          "size": 382872,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "b7b9b52f65169e7ac80c04b4ff0a3c73ebe3b12ce15e5b36654cf40ee8aa228f",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libcustom_op_runtime.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so",
+          "size": 2493488,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "dda28d9149da396dea3f0ab609b26149c0178c237ca0af8584dd06ae78ed42bc",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_cv.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so",
+          "size": 13475232,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "165e6a2eaca19939c0d6a530b0c1a2924545e3fc0206c49cd3f5815d72d41fb5",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_math.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so",
+          "size": 18872648,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "7ed26552b3b81db0fa67d36e8776f80d5007f4015c568cbfdc49eab0fdba5997",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_nn.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so",
+          "size": 501648,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "6418a213c473a399781b9c979d2a39b7eb6c45019948d929958cfb13b00b671f",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_oam.so"
+        },
+        {
+          "path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so",
+          "size": 12715464,
+          "mtime_ns": 1770566400000000000,
+          "sha256": "8c7a0f7f212173a189e3476e7bbf179028aa609a8f3c4af512b13004bd0396db",
+          "resolved_path": "/usr/local/Ascend/cann-9.2.0/x86_64-linux/lib64/libopapi_transformer.so"
+        }
+      ]
+    }
+  },
+  "runner_sha256": "704af5cb7033371f23dde34f70b35ae6818e509a3ab667e79bb608c6c26b531c",
+  "completed": true,
+  "all_pass": true,
+  "cases": [
+    {
+      "tag": "D214",
+      "shape_mkn": [
+        64,
+        4808,
+        7656
+      ],
+      "dtype": "fp16",
+      "seed": 4134140609,
+      "input_sha256": "7c8a3f331389f661bcbee0047bdb04b22e68d587a59d4f50e87fb9bf29350780",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2404,
+          7656
+        ],
+        "weight_stride": [
+          1,
+          2404
+        ],
+        "weight_storage_bytes": 18516224,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          76,
+          2
+        ],
+        "weight_scale_shape": [
+          76,
+          7656,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4808,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          37,
+          1093,
+          2187,
+          3280,
+          3538,
+          4374,
+          5467,
+          6561,
+          7652,
+          7653,
+          7654,
+          7655
+        ]
+      },
+      "actual_sha256": "71dca4bffdfd1f928e91b1fe857f9b6c10cca011aadd5906fffff702955b79e9",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 14.170923333333333,
+          "median_us": 14.102,
+          "std_us": 0.493841176710629,
+          "standard_error_us": 0.028511933631080316,
+          "min_us": 12.945,
+          "max_us": 15.577,
+          "p10_us": 13.5509,
+          "p90_us": 14.849800000000002,
+          "p95_us": 15.0405,
+          "p99_us": 15.521170000000001
+        },
+        "repeat_means_us": [
+          14.121216666666667,
+          14.1936,
+          14.179233333333334,
+          14.205033333333333,
+          14.155533333333333
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D358",
+      "shape_mkn": [
+        128,
+        4816,
+        7880
+      ],
+      "dtype": "fp16",
+      "seed": 2590071241,
+      "input_sha256": "f5436e706a4c02185d5ad738489f4067eca026531ed6f2b259e70498764b7911",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2408,
+          7880
+        ],
+        "weight_stride": [
+          1,
+          2408
+        ],
+        "weight_storage_bytes": 19057408,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          76,
+          2
+        ],
+        "weight_scale_shape": [
+          76,
+          7880,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4816,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          254,
+          1125,
+          1633,
+          2251,
+          3376,
+          4502,
+          5627,
+          6753,
+          7876,
+          7877,
+          7878,
+          7879
+        ]
+      },
+      "actual_sha256": "e40175b2f3903fc7e7958b1a6fb0cc675b37263fc55f9762793f611ac89de832",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 19.40913,
+          "median_us": 19.3635,
+          "std_us": 0.47985178149857677,
+          "standard_error_us": 0.027704255521932477,
+          "min_us": 18.048,
+          "max_us": 20.931,
+          "p10_us": 18.7867,
+          "p90_us": 20.097800000000003,
+          "p95_us": 20.2751,
+          "p99_us": 20.491379999999996
+        },
+        "repeat_means_us": [
+          19.421983333333333,
+          19.356733333333334,
+          19.450833333333332,
+          19.389333333333333,
+          19.426766666666666
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D502",
+      "shape_mkn": [
+        1024,
+        4952,
+        7440
+      ],
+      "dtype": "fp16",
+      "seed": 20478128,
+      "input_sha256": "95e980135fee60abbc3a167289ba111d1724c6776b0ef756d0cb7b639a75a8b8",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2476,
+          7440
+        ],
+        "weight_stride": [
+          1,
+          2476
+        ],
+        "weight_storage_bytes": 18451200,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          78,
+          2
+        ],
+        "weight_scale_shape": [
+          78,
+          7440,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4952,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          976,
+          1062,
+          2125,
+          3188,
+          4250,
+          5313,
+          6246,
+          6376,
+          7436,
+          7437,
+          7438,
+          7439
+        ]
+      },
+      "actual_sha256": "2367084b0fa4856c29d32b27ddefb8465445e28d01cbbb94504c5bc9997ec0dc",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 99.86255000000001,
+          "median_us": 99.8985,
+          "std_us": 0.6479227891002538,
+          "standard_error_us": 0.037407839670112464,
+          "min_us": 98.465,
+          "max_us": 101.546,
+          "p10_us": 98.92070000000001,
+          "p90_us": 100.7526,
+          "p95_us": 100.89205000000001,
+          "p99_us": 101.25023
+        },
+        "repeat_means_us": [
+          99.91038333333333,
+          99.93256666666667,
+          99.87126666666667,
+          99.81303333333334,
+          99.7855
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D071",
+      "shape_mkn": [
+        4,
+        4696,
+        8056
+      ],
+      "dtype": "bf16",
+      "seed": 3518332442,
+      "input_sha256": "8ded9db21d95341470aa14b73f7439277d3b8a8c5ffb239be3a2285ca8d99b34",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2348,
+          8056
+        ],
+        "weight_stride": [
+          1,
+          2348
+        ],
+        "weight_storage_bytes": 18966528,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          74,
+          2
+        ],
+        "weight_scale_shape": [
+          74,
+          8056,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4696,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          691,
+          1150,
+          2301,
+          3452,
+          4602,
+          5753,
+          6601,
+          6904,
+          8052,
+          8053,
+          8054,
+          8055
+        ]
+      },
+      "actual_sha256": "3175f674beca1c08d1e30d3c19ce4f53a6c43daad72844b37dda44de10e0570c",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 11.657973333333334,
+          "median_us": 11.599,
+          "std_us": 0.5158246759088568,
+          "standard_error_us": 0.029781151549062992,
+          "min_us": 10.576,
+          "max_us": 12.998,
+          "p10_us": 11.0181,
+          "p90_us": 12.4519,
+          "p95_us": 12.58705,
+          "p99_us": 12.812019999999999
+        },
+        "repeat_means_us": [
+          11.6351,
+          11.609433333333333,
+          11.644033333333333,
+          11.67905,
+          11.72225
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D215",
+      "shape_mkn": [
+        64,
+        4808,
+        8016
+      ],
+      "dtype": "fp16",
+      "seed": 2204699211,
+      "input_sha256": "ef94e913af07c762f2ba3d6a7c5748e82cd59c3c891f8842409146f17e0db606",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2404,
+          8016
+        ],
+        "weight_stride": [
+          1,
+          2404
+        ],
+        "weight_storage_bytes": 19366656,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          76,
+          2
+        ],
+        "weight_scale_shape": [
+          76,
+          8016,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4808,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1145,
+          2290,
+          3435,
+          4580,
+          4731,
+          5451,
+          5725,
+          6870,
+          8012,
+          8013,
+          8014,
+          8015
+        ]
+      },
+      "actual_sha256": "0c75e651106e7d881ae5a0e92437b2579c85cff06caeb716881884a6dfedba16",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 14.658130000000002,
+          "median_us": 14.617,
+          "std_us": 0.518525378672789,
+          "standard_error_us": 0.029937076695838734,
+          "min_us": 13.703,
+          "max_us": 16.361,
+          "p10_us": 13.9959,
+          "p90_us": 15.3865,
+          "p95_us": 15.58505,
+          "p99_us": 15.974519999999997
+        },
+        "repeat_means_us": [
+          14.6507,
+          14.684616666666667,
+          14.68275,
+          14.62215,
+          14.650433333333334
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D359",
+      "shape_mkn": [
+        128,
+        4816,
+        8344
+      ],
+      "dtype": "bf16",
+      "seed": 4016056627,
+      "input_sha256": "1473c67ef2e6a50401faf8e2a773378e9e3f7d1320fafc1cd0896a7d25118add",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2408,
+          8344
+        ],
+        "weight_stride": [
+          1,
+          2408
+        ],
+        "weight_storage_bytes": 20178432,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          76,
+          2
+        ],
+        "weight_scale_shape": [
+          76,
+          8344,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4816,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1191,
+          2201,
+          2383,
+          3575,
+          4205,
+          4767,
+          5959,
+          7151,
+          8340,
+          8341,
+          8342,
+          8343
+        ]
+      },
+      "actual_sha256": "1fa55883272b4b8f6f2c3a54f9fb643f38492feeb2d341151eb15594c76fc4ec",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 22.141296666666666,
+          "median_us": 22.060499999999998,
+          "std_us": 0.5246025748386233,
+          "standard_error_us": 0.03028794378006499,
+          "min_us": 21.04,
+          "max_us": 23.75,
+          "p10_us": 21.4487,
+          "p90_us": 22.8443,
+          "p95_us": 23.0866,
+          "p99_us": 23.44384
+        },
+        "repeat_means_us": [
+          22.180033333333334,
+          22.152916666666666,
+          22.117316666666667,
+          22.1271,
+          22.12911666666667
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D503",
+      "shape_mkn": [
+        1024,
+        4952,
+        8344
+      ],
+      "dtype": "fp16",
+      "seed": 2017036570,
+      "input_sha256": "50d320e36f5a02d1e6014bbf6ec23dc4c8a988cf3a3a4379062a79f9569fd622",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2476,
+          8344
+        ],
+        "weight_stride": [
+          1,
+          2476
+        ],
+        "weight_storage_bytes": 20712960,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          78,
+          2
+        ],
+        "weight_scale_shape": [
+          78,
+          8344,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999999,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 4952,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1191,
+          2383,
+          2568,
+          3575,
+          3785,
+          4767,
+          5959,
+          7151,
+          8340,
+          8341,
+          8342,
+          8343
+        ]
+      },
+      "actual_sha256": "636e9e3d62c5e198441848eb812ffaafaa97fd2ba4c94499b9b60b574968a527",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 111.52704,
+          "median_us": 111.5325,
+          "std_us": 0.6159597441565515,
+          "standard_error_us": 0.0355624524098758,
+          "min_us": 110.135,
+          "max_us": 113.127,
+          "p10_us": 110.7303,
+          "p90_us": 112.3179,
+          "p95_us": 112.51010000000001,
+          "p99_us": 112.94189
+        },
+        "repeat_means_us": [
+          111.52576666666667,
+          111.51546666666667,
+          111.51518333333334,
+          111.52961666666667,
+          111.54916666666666
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D072",
+      "shape_mkn": [
+        4,
+        5376,
+        1856
+      ],
+      "dtype": "fp16",
+      "seed": 1253977220,
+      "input_sha256": "e837889d5d39bc3c048bdca721b40382010a0e0edfa5623384e0d6ff2d565d59",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          1856
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 4988928,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          1856,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          138,
+          265,
+          530,
+          795,
+          891,
+          1060,
+          1325,
+          1590,
+          1852,
+          1853,
+          1854,
+          1855
+        ]
+      },
+      "actual_sha256": "74aa1097372150cff129a5bad84ea2d6d9e0f1faeb83bd902428d3dc06dc03fc",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 6.4187433333333335,
+          "median_us": 6.3605,
+          "std_us": 0.46129341657576545,
+          "standard_error_us": 0.026632787823542035,
+          "min_us": 5.575,
+          "max_us": 7.769,
+          "p10_us": 5.8681,
+          "p90_us": 7.075000000000001,
+          "p95_us": 7.23845,
+          "p99_us": 7.608419999999999
+        },
+        "repeat_means_us": [
+          6.412283333333333,
+          6.437716666666667,
+          6.42915,
+          6.408683333333333,
+          6.405883333333334
+        ],
+        "block_nums": [
+          "29"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D216",
+      "shape_mkn": [
+        64,
+        5384,
+        2072
+      ],
+      "dtype": "fp16",
+      "seed": 477092821,
+      "input_sha256": "e92be36f5d04c07b9a58d12465750c2b78fad7332759084dafff922e06569916",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          2072
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 5624320,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          2072,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          256,
+          295,
+          363,
+          591,
+          887,
+          1183,
+          1479,
+          1775,
+          2068,
+          2069,
+          2070,
+          2071
+        ]
+      },
+      "actual_sha256": "a6b393f985d271e22b230259ce78e366d3dff5d9f70df310d8e135cce0e6a391",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 10.400626666666666,
+          "median_us": 10.362,
+          "std_us": 0.4866656609082321,
+          "standard_error_us": 0.02809765503307149,
+          "min_us": 9.149,
+          "max_us": 11.635,
+          "p10_us": 9.7756,
+          "p90_us": 11.130600000000001,
+          "p95_us": 11.246,
+          "p99_us": 11.51607
+        },
+        "repeat_means_us": [
+          10.428933333333333,
+          10.42985,
+          10.338083333333334,
+          10.427283333333333,
+          10.378983333333334
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D360",
+      "shape_mkn": [
+        128,
+        5608,
+        1880
+      ],
+      "dtype": "fp16",
+      "seed": 3188724376,
+      "input_sha256": "f9d5322cf527f596c63bee6da9ed6fb699781be2dce6401aea22335083697c0d",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          1880
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 5316608,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          1880,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          268,
+          536,
+          737,
+          805,
+          924,
+          1073,
+          1342,
+          1610,
+          1876,
+          1877,
+          1878,
+          1879
+        ]
+      },
+      "actual_sha256": "35a28787744008ca5ec9ef7c324a2003ca4f6bfc4fa3d5f84638aeafbf5fe9dc",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 10.882023333333333,
+          "median_us": 10.822500000000002,
+          "std_us": 0.4804680161091911,
+          "standard_error_us": 0.02773983384376469,
+          "min_us": 9.75,
+          "max_us": 12.481,
+          "p10_us": 10.238900000000001,
+          "p90_us": 11.5423,
+          "p95_us": 11.7813,
+          "p99_us": 12.01718
+        },
+        "repeat_means_us": [
+          10.8748,
+          10.9351,
+          10.856366666666666,
+          10.866483333333333,
+          10.877366666666667
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D504",
+      "shape_mkn": [
+        1024,
+        5256,
+        2296
+      ],
+      "dtype": "fp16",
+      "seed": 3935706493,
+      "input_sha256": "d635092f0e7b89643fcbc17eaa7abf3fc40be2310b185ccc3dc6350dedbc2deb",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          2296
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 6082560,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          2296,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          327,
+          655,
+          747,
+          983,
+          1168,
+          1311,
+          1639,
+          1967,
+          2292,
+          2293,
+          2294,
+          2295
+        ]
+      },
+      "actual_sha256": "31c4ca9b3072e08ce4889b1c8c6f8b170621e5e9f5e7ffcad7bf13e4dcf62521",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 36.80462333333333,
+          "median_us": 36.7525,
+          "std_us": 0.5117315952144164,
+          "standard_error_us": 0.029544837424987987,
+          "min_us": 35.753,
+          "max_us": 38.237,
+          "p10_us": 36.1308,
+          "p90_us": 37.5447,
+          "p95_us": 37.700050000000005,
+          "p99_us": 38.075050000000005
+        },
+        "repeat_means_us": [
+          36.75738333333333,
+          36.82641666666667,
+          36.78805,
+          36.792366666666666,
+          36.8589
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D073",
+      "shape_mkn": [
+        4,
+        5376,
+        2376
+      ],
+      "dtype": "bf16",
+      "seed": 1069767926,
+      "input_sha256": "1631b79961fc72800c51ca52017cad0639263583821e7e0a27509622a1b0c33d",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          2376
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 6408192,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          2376,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999999,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          339,
+          646,
+          678,
+          1017,
+          1357,
+          1675,
+          1696,
+          2035,
+          2372,
+          2373,
+          2374,
+          2375
+        ]
+      },
+      "actual_sha256": "5f2599f9dde03798c5a3526f9eb1261bffdf8a2fb826335359f046127133a714",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 7.014353333333333,
+          "median_us": 6.9595,
+          "std_us": 0.4930870354925097,
+          "standard_error_us": 0.0284683932675515,
+          "min_us": 6.058,
+          "max_us": 8.378,
+          "p10_us": 6.3859,
+          "p90_us": 7.716000000000001,
+          "p95_us": 7.8344499999999995,
+          "p99_us": 8.20857
+        },
+        "repeat_means_us": [
+          7.0339,
+          7.0315666666666665,
+          6.9951,
+          6.981366666666666,
+          7.029833333333333
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D217",
+      "shape_mkn": [
+        64,
+        5384,
+        2680
+      ],
+      "dtype": "bf16",
+      "seed": 1836231527,
+      "input_sha256": "8fe01069cf49281e9850f5d6c67c8dbcbe1e2abf922ab9124f3d9a13bb23017b",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          2680
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 7268352,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          2680,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          382,
+          394,
+          765,
+          1148,
+          1530,
+          1913,
+          2288,
+          2296,
+          2676,
+          2677,
+          2678,
+          2679
+        ]
+      },
+      "actual_sha256": "fef13ca28ca03ca64957a849836aa509da82d4672fc98eee091317d80c4dca29",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 11.431646666666666,
+          "median_us": 11.371,
+          "std_us": 0.5296086601746571,
+          "standard_error_us": 0.03057697025169953,
+          "min_us": 10.233,
+          "max_us": 12.912,
+          "p10_us": 10.7515,
+          "p90_us": 12.1844,
+          "p95_us": 12.36245,
+          "p99_us": 12.63739
+        },
+        "repeat_means_us": [
+          11.463716666666667,
+          11.428416666666667,
+          11.362616666666666,
+          11.424866666666667,
+          11.478616666666667
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D361",
+      "shape_mkn": [
+        128,
+        5608,
+        2608
+      ],
+      "dtype": "fp16",
+      "seed": 3440575266,
+      "input_sha256": "a69720226de194dd65ed5faff57061c8f20220e5cc9e362b3b41d7797aca73e5",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          2608
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 7344128,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          2608,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          372,
+          744,
+          1023,
+          1117,
+          1444,
+          1489,
+          1862,
+          2234,
+          2604,
+          2605,
+          2606,
+          2607
+        ]
+      },
+      "actual_sha256": "788483e130b9ca2ab68f9d6a35bd614ae9a25220ac3674f29b05959df29c95f5",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 12.90328,
+          "median_us": 12.8585,
+          "std_us": 0.47338522739065875,
+          "standard_error_us": 0.0273309088464389,
+          "min_us": 11.813,
+          "max_us": 14.285,
+          "p10_us": 12.3177,
+          "p90_us": 13.5552,
+          "p95_us": 13.7531,
+          "p99_us": 14.06124
+        },
+        "repeat_means_us": [
+          12.893816666666666,
+          12.92885,
+          12.93735,
+          12.852783333333333,
+          12.903599999999999
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D505",
+      "shape_mkn": [
+        1024,
+        5256,
+        2424
+      ],
+      "dtype": "bf16",
+      "seed": 2677861903,
+      "input_sha256": "d45063fe803ba8251ce5b6ebd7824fa24fef33b0b20265ffccc13e64a050bcce",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          2424
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 6420480,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          2424,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          135,
+          346,
+          692,
+          977,
+          1038,
+          1384,
+          1730,
+          2076,
+          2420,
+          2421,
+          2422,
+          2423
+        ]
+      },
+      "actual_sha256": "8dc5e43f1448d320bc17a039bc95d717c66797a2681715244bb99310e962e53c",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 39.002023333333334,
+          "median_us": 38.929500000000004,
+          "std_us": 0.5384459517277435,
+          "standard_error_us": 0.03108719151740769,
+          "min_us": 37.994,
+          "max_us": 40.616,
+          "p10_us": 38.3679,
+          "p90_us": 39.7375,
+          "p95_us": 39.9282,
+          "p99_us": 40.468740000000004
+        },
+        "repeat_means_us": [
+          39.05278333333333,
+          39.036433333333335,
+          39.00776666666667,
+          38.95506666666667,
+          38.95806666666667
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D074",
+      "shape_mkn": [
+        4,
+        5376,
+        3136
+      ],
+      "dtype": "bf16",
+      "seed": 2719992217,
+      "input_sha256": "23f345058847bcd7a9df3e55d69eef88a87b5ffc410d3e808e10d8b83e6d11da",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          3136
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 8429568,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          3136,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999998,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          447,
+          895,
+          1343,
+          1392,
+          1791,
+          1878,
+          2239,
+          2687,
+          3132,
+          3133,
+          3134,
+          3135
+        ]
+      },
+      "actual_sha256": "b915cec04809b6b4a2e2bbef2ebb324ba6274f6db7c66a9d5c929b03f773bd25",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 8.172460000000001,
+          "median_us": 8.1455,
+          "std_us": 0.43038661362853226,
+          "standard_error_us": 0.024848382723404453,
+          "min_us": 7.147,
+          "max_us": 9.278,
+          "p10_us": 7.6039,
+          "p90_us": 8.7756,
+          "p95_us": 8.87825,
+          "p99_us": 9.21413
+        },
+        "repeat_means_us": [
+          8.18925,
+          8.201266666666667,
+          8.141516666666666,
+          8.162716666666666,
+          8.16755
+        ],
+        "block_nums": [
+          "28"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D218",
+      "shape_mkn": [
+        64,
+        5384,
+        3056
+      ],
+      "dtype": "bf16",
+      "seed": 4256679638,
+      "input_sha256": "fefc27736051d7453e73ab00f801892bf6cfbc32f85c7dcc33785835f3816d80",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          3056
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 8263424,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          3056,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          436,
+          872,
+          955,
+          1309,
+          1745,
+          2110,
+          2182,
+          2618,
+          3052,
+          3053,
+          3054,
+          3055
+        ]
+      },
+      "actual_sha256": "c38eb4f97e07d79e752adcf2afae2e853e3b2c20447c988fe78f7b0ef51eecd1",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 10.721983333333334,
+          "median_us": 10.641,
+          "std_us": 0.5314548307988998,
+          "standard_error_us": 0.030683558962387177,
+          "min_us": 9.664,
+          "max_us": 12.438,
+          "p10_us": 10.1068,
+          "p90_us": 11.444,
+          "p95_us": 11.72645,
+          "p99_us": 12.054149999999998
+        },
+        "repeat_means_us": [
+          10.722916666666666,
+          10.733166666666667,
+          10.6303,
+          10.706516666666667,
+          10.817016666666667
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D362",
+      "shape_mkn": [
+        128,
+        5608,
+        3032
+      ],
+      "dtype": "fp16",
+      "seed": 1409921916,
+      "input_sha256": "b01bf4d84d6c93b1ee267c328bc4c5ec6f2029a1ad7f0d64d0a40e2358054702",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          3032
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 8560640,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          3032,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          433,
+          866,
+          1079,
+          1299,
+          1732,
+          2000,
+          2165,
+          2598,
+          3028,
+          3029,
+          3030,
+          3031
+        ]
+      },
+      "actual_sha256": "6e3aa70131bdbab00d5760f3b2b3f1367aea384f2fe30193c5d02aa8ecca27c6",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 13.59722,
+          "median_us": 13.583,
+          "std_us": 0.5084396863432569,
+          "standard_error_us": 0.02935477897769682,
+          "min_us": 12.561,
+          "max_us": 15.405,
+          "p10_us": 12.9108,
+          "p90_us": 14.264899999999999,
+          "p95_us": 14.455100000000002,
+          "p99_us": 14.829049999999999
+        },
+        "repeat_means_us": [
+          13.61565,
+          13.5405,
+          13.5842,
+          13.656033333333333,
+          13.589716666666666
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D506",
+      "shape_mkn": [
+        1024,
+        5256,
+        3240
+      ],
+      "dtype": "bf16",
+      "seed": 144948377,
+      "input_sha256": "b0a6b72d29546c6424b1b7c23d8125f86ce97ccb2f2799c7fe26d659c307af88",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          3240
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 8574720,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          3240,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          180,
+          462,
+          925,
+          1388,
+          1400,
+          1850,
+          2313,
+          2776,
+          3236,
+          3237,
+          3238,
+          3239
+        ]
+      },
+      "actual_sha256": "7435d9b024fdf90f26f27d58e33a7e8b482584c6f978fff01f476f097f1e904e",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 49.74109666666667,
+          "median_us": 49.6785,
+          "std_us": 0.4899546433061053,
+          "standard_error_us": 0.028287544520348692,
+          "min_us": 48.716,
+          "max_us": 51.346,
+          "p10_us": 49.128,
+          "p90_us": 50.416,
+          "p95_us": 50.600249999999996,
+          "p99_us": 50.87003
+        },
+        "repeat_means_us": [
+          49.7314,
+          49.702333333333335,
+          49.79443333333333,
+          49.73455,
+          49.74276666666667
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D075",
+      "shape_mkn": [
+        4,
+        5376,
+        3536
+      ],
+      "dtype": "bf16",
+      "seed": 3642931747,
+      "input_sha256": "83fd045206d222fd1cc09c04a1208acd9cf3e4f2b2ce7ec4927e932287126aa3",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          3536
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 9504768,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          3536,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          505,
+          1010,
+          1158,
+          1515,
+          2020,
+          2525,
+          2677,
+          3030,
+          3532,
+          3533,
+          3534,
+          3535
+        ]
+      },
+      "actual_sha256": "61b82cac2f9d0955549a60f5034c5300e4ad400a391dfe0a7fc38f607614c4a6",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 8.443650000000002,
+          "median_us": 8.388,
+          "std_us": 0.5201669922561176,
+          "standard_error_us": 0.030031855300262745,
+          "min_us": 7.027,
+          "max_us": 10.063,
+          "p10_us": 7.7959000000000005,
+          "p90_us": 9.115200000000002,
+          "p95_us": 9.306099999999999,
+          "p99_us": 9.765789999999999
+        },
+        "repeat_means_us": [
+          8.4595,
+          8.411183333333334,
+          8.440616666666667,
+          8.465516666666666,
+          8.441433333333332
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D219",
+      "shape_mkn": [
+        64,
+        5384,
+        3704
+      ],
+      "dtype": "fp16",
+      "seed": 2361054820,
+      "input_sha256": "69d81f1c3aa3c289ce4558c7d84b89c63b65b960e31e146926527697f23ff5c1",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          3704
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 10037248,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          3704,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          529,
+          1058,
+          1587,
+          2116,
+          2645,
+          2742,
+          3174,
+          3672,
+          3700,
+          3701,
+          3702,
+          3703
+        ]
+      },
+      "actual_sha256": "5f6c8a70683fd3e4bfae116d8d366f8a37f18d50326996a8e3fb546ab22abf28",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 11.234466666666668,
+          "median_us": 11.178,
+          "std_us": 0.4474838412533258,
+          "standard_error_us": 0.02583549162056154,
+          "min_us": 10.332,
+          "max_us": 12.771,
+          "p10_us": 10.7136,
+          "p90_us": 11.839,
+          "p95_us": 11.990200000000002,
+          "p99_us": 12.51629
+        },
+        "repeat_means_us": [
+          11.209033333333334,
+          11.214716666666666,
+          11.297483333333334,
+          11.247683333333333,
+          11.203416666666667
+        ],
+        "block_nums": [
+          "29"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D363",
+      "shape_mkn": [
+        128,
+        5608,
+        3464
+      ],
+      "dtype": "fp16",
+      "seed": 654894094,
+      "input_sha256": "f1070fda8ec9d7bd38f1c2f2a68dba5674ae0a50d32a1fe974f9a9186c630ece",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          3464
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 9777152,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          3464,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          494,
+          685,
+          989,
+          1484,
+          1933,
+          1978,
+          2473,
+          2968,
+          3460,
+          3461,
+          3462,
+          3463
+        ]
+      },
+      "actual_sha256": "ddd85922e3638cb88821f88be878a8d2d43eca909318b90637d685fd84b1bdd8",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 14.776986666666666,
+          "median_us": 14.737,
+          "std_us": 0.5241366334496843,
+          "standard_error_us": 0.03026104264143194,
+          "min_us": 13.67,
+          "max_us": 16.415,
+          "p10_us": 14.0908,
+          "p90_us": 15.474,
+          "p95_us": 15.70815,
+          "p99_us": 16.03005
+        },
+        "repeat_means_us": [
+          14.764033333333334,
+          14.762616666666666,
+          14.789383333333333,
+          14.8137,
+          14.7552
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D507",
+      "shape_mkn": [
+        1024,
+        5256,
+        3528
+      ],
+      "dtype": "bf16",
+      "seed": 1906232611,
+      "input_sha256": "82d0a0e87e09fbae3a11249b7eb869f48093ef584f68b2112cbc4f1c7968429c",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          3528
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 9335040,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          3528,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          210,
+          503,
+          1007,
+          1511,
+          2015,
+          2519,
+          3023,
+          3263,
+          3524,
+          3525,
+          3526,
+          3527
+        ]
+      },
+      "actual_sha256": "3e2627c7438d00be30e93fde4051268c95b851e074b7471afd22ea8cbbe3f0dd",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 58.41784333333333,
+          "median_us": 58.3745,
+          "std_us": 0.48698085516772477,
+          "standard_error_us": 0.028115852782128,
+          "min_us": 57.468,
+          "max_us": 60.07,
+          "p10_us": 57.7973,
+          "p90_us": 59.1423,
+          "p95_us": 59.27675,
+          "p99_us": 59.54003
+        },
+        "repeat_means_us": [
+          58.45211666666667,
+          58.40518333333333,
+          58.309266666666666,
+          58.428916666666666,
+          58.49373333333333
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D076",
+      "shape_mkn": [
+        4,
+        5376,
+        4256
+      ],
+      "dtype": "bf16",
+      "seed": 1343875197,
+      "input_sha256": "1a920cc50a27aee70b12c38151a126a2120e62789c4340806a72862d560c9357",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          4256
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 11440128,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          4256,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          607,
+          1215,
+          1823,
+          2064,
+          2077,
+          2431,
+          3039,
+          3647,
+          4252,
+          4253,
+          4254,
+          4255
+        ]
+      },
+      "actual_sha256": "fa3be85287e2cc7f24da9f94453b4c07bd3695ffe9c870bed243f8b3c2353877",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 9.006666666666666,
+          "median_us": 8.9275,
+          "std_us": 0.47681630444315937,
+          "standard_error_us": 0.02752900217242606,
+          "min_us": 8.047,
+          "max_us": 10.379,
+          "p10_us": 8.4107,
+          "p90_us": 9.6641,
+          "p95_us": 9.836950000000002,
+          "p99_us": 10.201080000000001
+        },
+        "repeat_means_us": [
+          9.01715,
+          8.972683333333332,
+          9.00375,
+          9.039066666666667,
+          9.000683333333333
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D220",
+      "shape_mkn": [
+        64,
+        5384,
+        4184
+      ],
+      "dtype": "bf16",
+      "seed": 3668536711,
+      "input_sha256": "ffa8313d69cd86bc0038f9451a07d335c3ebb1bf20b7a8058738f128ec9d6bc7",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          4184
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 11335168,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          4184,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          597,
+          1195,
+          1792,
+          1814,
+          2390,
+          2987,
+          3137,
+          3585,
+          4180,
+          4181,
+          4182,
+          4183
+        ]
+      },
+      "actual_sha256": "dce649114648cee809d8cf72a1b02008254b235e188d5d3fb6a2457c94e58e7b",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 12.010733333333334,
+          "median_us": 11.965,
+          "std_us": 0.4752389459433644,
+          "standard_error_us": 0.027437933336979543,
+          "min_us": 11.012,
+          "max_us": 13.921,
+          "p10_us": 11.4302,
+          "p90_us": 12.584100000000001,
+          "p95_us": 12.80365,
+          "p99_us": 13.25114
+        },
+        "repeat_means_us": [
+          12.026333333333334,
+          12.020133333333334,
+          11.99855,
+          11.976616666666667,
+          12.032033333333333
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D364",
+      "shape_mkn": [
+        128,
+        5608,
+        4448
+      ],
+      "dtype": "bf16",
+      "seed": 3169605297,
+      "input_sha256": "ad7352b6902e444abc85c14370dd20d706ecbf385da37d481ab015626e2d3df3",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          4448
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 12525568,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          4448,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          635,
+          1270,
+          1905,
+          2541,
+          3176,
+          3811,
+          4007,
+          4022,
+          4444,
+          4445,
+          4446,
+          4447
+        ]
+      },
+      "actual_sha256": "6d21b447147ca998f46d39bdce991588d2a1281144b28c4a1d7bb68b61d52269",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 15.361966666666667,
+          "median_us": 15.318,
+          "std_us": 0.4633876266482067,
+          "standard_error_us": 0.02675369709844839,
+          "min_us": 13.982,
+          "max_us": 16.814,
+          "p10_us": 14.7196,
+          "p90_us": 15.9355,
+          "p95_us": 16.140050000000002,
+          "p99_us": 16.5611
+        },
+        "repeat_means_us": [
+          15.344066666666667,
+          15.371216666666667,
+          15.3645,
+          15.336416666666667,
+          15.393633333333334
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D508",
+      "shape_mkn": [
+        1024,
+        5256,
+        4304
+      ],
+      "dtype": "fp16",
+      "seed": 3792429458,
+      "input_sha256": "5d5a56cbf820b8dbd91a63d61640113cda43dc8bc930a758382229438748fa1d",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          4304
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 11362560,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          4304,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          614,
+          636,
+          1229,
+          1844,
+          1989,
+          2458,
+          3073,
+          3688,
+          4300,
+          4301,
+          4302,
+          4303
+        ]
+      },
+      "actual_sha256": "d268b5542fdea38a7a1e916db04d78167d1fa2f35682d17cbc3b8faa16a33313",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 64.14297333333333,
+          "median_us": 64.107,
+          "std_us": 0.574895778795728,
+          "standard_error_us": 0.03319162326436931,
+          "min_us": 62.753,
+          "max_us": 65.808,
+          "p10_us": 63.419799999999995,
+          "p90_us": 64.86760000000001,
+          "p95_us": 65.10105,
+          "p99_us": 65.59016
+        },
+        "repeat_means_us": [
+          64.15335,
+          64.18156666666667,
+          64.07075,
+          64.17581666666666,
+          64.13338333333333
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D077",
+      "shape_mkn": [
+        4,
+        5376,
+        4616
+      ],
+      "dtype": "fp16",
+      "seed": 991500559,
+      "input_sha256": "af5b23ab96f5c3f3316bbfd82b6375ed497bbb9da0b322f9b99bc7cae9a40c5b",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          4616
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 12429312,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          4616,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          659,
+          1129,
+          1318,
+          1977,
+          2544,
+          2637,
+          3296,
+          3955,
+          4612,
+          4613,
+          4614,
+          4615
+        ]
+      },
+      "actual_sha256": "8944e41227803a6e042985fdb008e5063a870241ec80d6402f0578de637a4300",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 9.349639999999999,
+          "median_us": 9.298,
+          "std_us": 0.4395643066327745,
+          "standard_error_us": 0.025378257076058355,
+          "min_us": 8.384,
+          "max_us": 10.601,
+          "p10_us": 8.7684,
+          "p90_us": 9.953199999999999,
+          "p95_us": 10.104049999999999,
+          "p99_us": 10.27618
+        },
+        "repeat_means_us": [
+          9.370866666666666,
+          9.358683333333333,
+          9.348133333333333,
+          9.355333333333334,
+          9.315183333333334
+        ],
+        "block_nums": [
+          "29"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D221",
+      "shape_mkn": [
+        64,
+        5384,
+        4648
+      ],
+      "dtype": "fp16",
+      "seed": 2947063285,
+      "input_sha256": "13451b08a31a17e40610ef2dde0c9c7d6d7d660270feb7d4b63d5865f4d41470",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          4648
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 12589824,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          4648,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          663,
+          1327,
+          1361,
+          1991,
+          2264,
+          2655,
+          3319,
+          3983,
+          4644,
+          4645,
+          4646,
+          4647
+        ]
+      },
+      "actual_sha256": "82e26f4c4b5d809965f46efcfece585c0cac3ff37a43ee8c75e09679acb02070",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 12.37524,
+          "median_us": 12.2895,
+          "std_us": 0.4686260738124333,
+          "standard_error_us": 0.02705613898648858,
+          "min_us": 11.435,
+          "max_us": 13.954,
+          "p10_us": 11.8138,
+          "p90_us": 13.059,
+          "p95_us": 13.18165,
+          "p99_us": 13.68536
+        },
+        "repeat_means_us": [
+          12.39325,
+          12.381566666666666,
+          12.3948,
+          12.371516666666666,
+          12.335066666666666
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D365",
+      "shape_mkn": [
+        128,
+        5608,
+        4776
+      ],
+      "dtype": "fp16",
+      "seed": 3454355227,
+      "input_sha256": "11d53c974f151525042f4604994b85aa9bd45a382514cb4e515bcdc313eefefc",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          4776
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 13471744,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          4776,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999998,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          682,
+          1237,
+          1319,
+          1364,
+          2046,
+          2728,
+          3410,
+          4092,
+          4772,
+          4773,
+          4774,
+          4775
+        ]
+      },
+      "actual_sha256": "c83f88350b511b45ddf2321bc0b23b5c7b78431fb5d2aa7e9088256d99703451",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 15.891113333333333,
+          "median_us": 15.8615,
+          "std_us": 0.46301027584783816,
+          "standard_error_us": 0.02673191073983122,
+          "min_us": 14.949,
+          "max_us": 17.146,
+          "p10_us": 15.3044,
+          "p90_us": 16.5163,
+          "p95_us": 16.7013,
+          "p99_us": 17.03275
+        },
+        "repeat_means_us": [
+          15.895116666666667,
+          15.88225,
+          15.8874,
+          15.89535,
+          15.89545
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D509",
+      "shape_mkn": [
+        1024,
+        5256,
+        4976
+      ],
+      "dtype": "fp16",
+      "seed": 2567352872,
+      "input_sha256": "665a4a00c3b9702590709b71ec592f14b8aad85b5290ad81cf9ffc2c1f14dbcb",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          4976
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 13136640,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          4976,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          710,
+          1421,
+          1654,
+          2132,
+          2842,
+          3553,
+          4264,
+          4482,
+          4972,
+          4973,
+          4974,
+          4975
+        ]
+      },
+      "actual_sha256": "73c75c3e9670458cc4946331823fdc91fdb286fe4cfc993653134c652b0ebd6c",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 72.24666,
+          "median_us": 72.268,
+          "std_us": 0.6262913971257409,
+          "standard_error_us": 0.03615895067216933,
+          "min_us": 70.649,
+          "max_us": 74.151,
+          "p10_us": 71.4416,
+          "p90_us": 73.03020000000001,
+          "p95_us": 73.24965,
+          "p99_us": 73.71063
+        },
+        "repeat_means_us": [
+          72.32926666666667,
+          72.24945,
+          72.2357,
+          72.20371666666666,
+          72.21516666666666
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D078",
+      "shape_mkn": [
+        4,
+        5376,
+        5216
+      ],
+      "dtype": "bf16",
+      "seed": 2861700478,
+      "input_sha256": "eeaa036e17ca78b2ef002a986e126ca2ee1615d7aa4e0bf0f31129edbcf7b2fd",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          5216
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 14020608,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          5216,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          745,
+          768,
+          1490,
+          2121,
+          2235,
+          2980,
+          3725,
+          4470,
+          5212,
+          5213,
+          5214,
+          5215
+        ]
+      },
+      "actual_sha256": "0da4cbbff71210fd77038b5e003230514c39572e9032f23e3e02a14e75170271",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 10.412113333333334,
+          "median_us": 10.372,
+          "std_us": 0.49279902945690524,
+          "standard_error_us": 0.028451765231333054,
+          "min_us": 9.177,
+          "max_us": 12.046,
+          "p10_us": 9.807,
+          "p90_us": 11.0755,
+          "p95_us": 11.2991,
+          "p99_us": 11.59433
+        },
+        "repeat_means_us": [
+          10.41195,
+          10.440116666666666,
+          10.37405,
+          10.365883333333333,
+          10.468566666666666
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D222",
+      "shape_mkn": [
+        64,
+        5384,
+        5560
+      ],
+      "dtype": "fp16",
+      "seed": 951012523,
+      "input_sha256": "62c3fbf1bb85a012ac9ec7a52da30e67f0dafdf1ecb9fa918f45380106ed5562",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          5560
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 15055872,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          5560,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          794,
+          867,
+          1588,
+          2382,
+          2786,
+          3176,
+          3970,
+          4764,
+          5556,
+          5557,
+          5558,
+          5559
+        ]
+      },
+      "actual_sha256": "0ea11327b2666222e823af655ce4ceb01234904c179cf0cbb2ab774fe68f68e2",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 13.199706666666666,
+          "median_us": 13.152000000000001,
+          "std_us": 0.4916162008300963,
+          "standard_error_us": 0.028383474588723718,
+          "min_us": 12.026,
+          "max_us": 14.975,
+          "p10_us": 12.596,
+          "p90_us": 13.885299999999999,
+          "p95_us": 14.077150000000001,
+          "p99_us": 14.42327
+        },
+        "repeat_means_us": [
+          13.190616666666667,
+          13.176266666666667,
+          13.265333333333333,
+          13.177766666666667,
+          13.18855
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D366",
+      "shape_mkn": [
+        128,
+        5608,
+        5656
+      ],
+      "dtype": "fp16",
+      "seed": 1458468741,
+      "input_sha256": "fd84edf31b4693242ba7a3aabf33504bdd39a2b02e38ecf5a5078342cefdbfb9",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          5656
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 15949824,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          5656,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999999,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          807,
+          1093,
+          1615,
+          2423,
+          2848,
+          3231,
+          4039,
+          4847,
+          5652,
+          5653,
+          5654,
+          5655
+        ]
+      },
+      "actual_sha256": "cb33e2e62d177dfc7bd6a39385d58dff31f03551b054fdb110f7a57b1d15a288",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 17.21864,
+          "median_us": 17.151,
+          "std_us": 0.4595652923431244,
+          "standard_error_us": 0.026533014524451188,
+          "min_us": 16.32,
+          "max_us": 18.501,
+          "p10_us": 16.6501,
+          "p90_us": 17.8464,
+          "p95_us": 18.02235,
+          "p99_us": 18.315050000000003
+        },
+        "repeat_means_us": [
+          17.25585,
+          17.246833333333335,
+          17.194116666666666,
+          17.246116666666666,
+          17.150283333333334
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D510",
+      "shape_mkn": [
+        1024,
+        5256,
+        5608
+      ],
+      "dtype": "fp16",
+      "seed": 4165675077,
+      "input_sha256": "7cfac5a3ae959ba1a6ddea1684ebabecdab48fdab7be5bd34828a98552d03ad1",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          5608
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 14826240,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          5608,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          801,
+          1602,
+          2403,
+          3190,
+          3204,
+          4005,
+          4806,
+          5192,
+          5604,
+          5605,
+          5606,
+          5607
+        ]
+      },
+      "actual_sha256": "c2c9455b99e1fb06d8a8beb2081364051fbb51cd3b1b1f21f26ab1e473cf242a",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 80.44711666666667,
+          "median_us": 80.4555,
+          "std_us": 0.5980691253116643,
+          "standard_error_us": 0.03452953704926934,
+          "min_us": 79.047,
+          "max_us": 82.022,
+          "p10_us": 79.632,
+          "p90_us": 81.1513,
+          "p95_us": 81.44945,
+          "p99_us": 81.91526
+        },
+        "repeat_means_us": [
+          80.49298333333333,
+          80.46406666666667,
+          80.4244,
+          80.40686666666667,
+          80.44726666666666
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D079",
+      "shape_mkn": [
+        4,
+        5376,
+        5992
+      ],
+      "dtype": "fp16",
+      "seed": 3750823436,
+      "input_sha256": "0875fbaa7b3bc348f823cac6e984f7529fe1da7f61620a01b6652d974890dd09",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          5992
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 16128000,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          5992,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          855,
+          1711,
+          2062,
+          2567,
+          3423,
+          4279,
+          5135,
+          5550,
+          5988,
+          5989,
+          5990,
+          5991
+        ]
+      },
+      "actual_sha256": "16b4766120f1170d578adaaaf29d71e20ccaacd7235dec86639081c0749865e0",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 10.974746666666666,
+          "median_us": 10.9235,
+          "std_us": 0.5273364025240235,
+          "standard_error_us": 0.03044578139507338,
+          "min_us": 9.765,
+          "max_us": 12.382,
+          "p10_us": 10.3165,
+          "p90_us": 11.687199999999999,
+          "p95_us": 11.93715,
+          "p99_us": 12.18283
+        },
+        "repeat_means_us": [
+          10.973883333333333,
+          10.946933333333334,
+          11.0361,
+          10.978933333333334,
+          10.937883333333334
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D223",
+      "shape_mkn": [
+        64,
+        5384,
+        6184
+      ],
+      "dtype": "fp16",
+      "seed": 1102200097,
+      "input_sha256": "4689b3ebd3313c3f512d21b6fba77aa44342052a80680bfcc153eec3490327c4",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          6184
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 16743168,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          6184,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          883,
+          1766,
+          2605,
+          2649,
+          3069,
+          3533,
+          4416,
+          5299,
+          6180,
+          6181,
+          6182,
+          6183
+        ]
+      },
+      "actual_sha256": "0f2c30deabc73a9a5508098eb4251b9a285981e00212afe30347baa7ef3a04e9",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 13.858789999999999,
+          "median_us": 13.774999999999999,
+          "std_us": 0.4937423595615613,
+          "standard_error_us": 0.02850622842031884,
+          "min_us": 12.896,
+          "max_us": 15.853,
+          "p10_us": 13.2636,
+          "p90_us": 14.4595,
+          "p95_us": 14.733450000000001,
+          "p99_us": 15.248419999999996
+        },
+        "repeat_means_us": [
+          13.847933333333334,
+          13.869533333333333,
+          13.870666666666667,
+          13.8663,
+          13.839516666666666
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D367",
+      "shape_mkn": [
+        128,
+        5608,
+        5752
+      ],
+      "dtype": "bf16",
+      "seed": 603170807,
+      "input_sha256": "5886c32524532b988d5833a7c05104e40fc1e3f9e630a1d1980bb8622f3a0703",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          5752
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 16220160,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          5752,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          821,
+          1643,
+          2464,
+          3286,
+          4107,
+          4480,
+          4661,
+          4929,
+          5748,
+          5749,
+          5750,
+          5751
+        ]
+      },
+      "actual_sha256": "e9a9447f19a1c0e37eea85753fa8bd110dc81c395481fd7970119cf73a4d039f",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 17.255280000000003,
+          "median_us": 17.196,
+          "std_us": 0.47396023315115343,
+          "standard_error_us": 0.02736410681949962,
+          "min_us": 16.208,
+          "max_us": 18.785,
+          "p10_us": 16.6399,
+          "p90_us": 17.947,
+          "p95_us": 18.09235,
+          "p99_us": 18.38813
+        },
+        "repeat_means_us": [
+          17.30365,
+          17.259016666666668,
+          17.233016666666668,
+          17.211216666666665,
+          17.2695
+        ],
+        "block_nums": [
+          "30"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D511",
+      "shape_mkn": [
+        1024,
+        5256,
+        5808
+      ],
+      "dtype": "bf16",
+      "seed": 2168871095,
+      "input_sha256": "9505c2b262175519de05294892b80b810bb68400d18c59574992d323f684ebab",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          5808
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 15333120,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          5808,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          829,
+          1659,
+          2488,
+          3318,
+          3904,
+          4147,
+          4821,
+          4977,
+          5804,
+          5805,
+          5806,
+          5807
+        ]
+      },
+      "actual_sha256": "90e5ba667c2467e9c52a91621dab3c7a2e978f073b245324733fc99383ff7817",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 85.19391333333333,
+          "median_us": 85.1805,
+          "std_us": 0.659448177507742,
+          "standard_error_us": 0.03807325828007029,
+          "min_us": 83.738,
+          "max_us": 86.975,
+          "p10_us": 84.3337,
+          "p90_us": 86.1012,
+          "p95_us": 86.31465,
+          "p99_us": 86.63927
+        },
+        "repeat_means_us": [
+          85.23745,
+          85.22625,
+          85.2031,
+          85.12395,
+          85.17881666666666
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D080",
+      "shape_mkn": [
+        4,
+        5376,
+        6480
+      ],
+      "dtype": "bf16",
+      "seed": 559194595,
+      "input_sha256": "8f7a7e23d33cbae34c02bef7a213234f9ae96fc8f5641118d6da111512b210bb",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          6480
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 17418240,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          6480,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          925,
+          1851,
+          2776,
+          3702,
+          4627,
+          4684,
+          5025,
+          5553,
+          6476,
+          6477,
+          6478,
+          6479
+        ]
+      },
+      "actual_sha256": "b7042366d4fd9e6b2acaa42aaa895d25060525708a49946bd3dd316eee73338f",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 11.394243333333334,
+          "median_us": 11.3595,
+          "std_us": 0.5281371668537096,
+          "standard_error_us": 0.03049201354520355,
+          "min_us": 10.262,
+          "max_us": 12.889,
+          "p10_us": 10.7149,
+          "p90_us": 12.0745,
+          "p95_us": 12.3466,
+          "p99_us": 12.716449999999998
+        },
+        "repeat_means_us": [
+          11.3998,
+          11.4209,
+          11.360516666666667,
+          11.344983333333333,
+          11.445016666666668
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D224",
+      "shape_mkn": [
+        64,
+        5384,
+        6328
+      ],
+      "dtype": "bf16",
+      "seed": 3746474366,
+      "input_sha256": "f3aff8cf3a58dd6d6f0878972285a18fe6f660d27c313ec891d4a621d01dd4ab",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          6328
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 17132544,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          6328,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          903,
+          1807,
+          2356,
+          2711,
+          3615,
+          4110,
+          4519,
+          5423,
+          6324,
+          6325,
+          6326,
+          6327
+        ]
+      },
+      "actual_sha256": "7c916734d2d36fd7631bbabc81720aecc8a0212eb92aac764f63fa64d060a817",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 13.97183,
+          "median_us": 13.9085,
+          "std_us": 0.4494364748397575,
+          "standard_error_us": 0.025948226973237044,
+          "min_us": 13.009,
+          "max_us": 15.506,
+          "p10_us": 13.417499999999999,
+          "p90_us": 14.5513,
+          "p95_us": 14.80325,
+          "p99_us": 15.05513
+        },
+        "repeat_means_us": [
+          13.984983333333334,
+          14.006566666666666,
+          13.904316666666666,
+          13.968833333333333,
+          13.99445
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D368",
+      "shape_mkn": [
+        128,
+        5608,
+        6536
+      ],
+      "dtype": "bf16",
+      "seed": 3006696070,
+      "input_sha256": "e9433a68d9bc8ddea4efbcca7c314ab41f08006012c294b08b210a2f3ad343b7",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          6536
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 18427904,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          6536,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999999,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          933,
+          1867,
+          2800,
+          3734,
+          4041,
+          4105,
+          4667,
+          5601,
+          6532,
+          6533,
+          6534,
+          6535
+        ]
+      },
+      "actual_sha256": "cfc9e37a8363b4db5f65d505780c36824b1c377b57fb9e02fc2fa334edc4f07f",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 18.371959999999998,
+          "median_us": 18.305,
+          "std_us": 0.5406129294900118,
+          "standard_error_us": 0.03121230203684505,
+          "min_us": 17.284,
+          "max_us": 19.94,
+          "p10_us": 17.6885,
+          "p90_us": 19.132900000000003,
+          "p95_us": 19.3822,
+          "p99_us": 19.874309999999998
+        },
+        "repeat_means_us": [
+          18.38775,
+          18.38008333333333,
+          18.357383333333335,
+          18.350883333333332,
+          18.3837
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D512",
+      "shape_mkn": [
+        1024,
+        5256,
+        6488
+      ],
+      "dtype": "fp16",
+      "seed": 441289073,
+      "input_sha256": "163d8a708d7c876be844de0da6f122dcab1e977f482c5bd248f3c755c92f2ecc",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          6488
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 17149440,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          6488,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          926,
+          1829,
+          1853,
+          2780,
+          2883,
+          3706,
+          4633,
+          5560,
+          6484,
+          6485,
+          6486,
+          6487
+        ]
+      },
+      "actual_sha256": "ff99229b5f81e5d073c7ed81c2d6e39b7dfe27edaf6cef3c3637a0cdf436e3e0",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 92.53277,
+          "median_us": 92.4945,
+          "std_us": 0.6624510308904042,
+          "standard_error_us": 0.038246628100951995,
+          "min_us": 91.18,
+          "max_us": 94.692,
+          "p10_us": 91.71839999999999,
+          "p90_us": 93.3981,
+          "p95_us": 93.68275,
+          "p99_us": 94.05803
+        },
+        "repeat_means_us": [
+          92.53101666666667,
+          92.57808333333334,
+          92.48115,
+          92.50778333333334,
+          92.56581666666666
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D081",
+      "shape_mkn": [
+        4,
+        5376,
+        7296
+      ],
+      "dtype": "bf16",
+      "seed": 1481470297,
+      "input_sha256": "2facd55294db182eb3e8e0edcdc26c031ee4631c0af7a0b40666798867332beb",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          7296
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 19611648,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          7296,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 0.9999999999999999,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1042,
+          2084,
+          3126,
+          3750,
+          4168,
+          4796,
+          5210,
+          6252,
+          7292,
+          7293,
+          7294,
+          7295
+        ]
+      },
+      "actual_sha256": "58fa199b836ab002b9ec1bee8a0f090eeabb5afb5aa90d9b0fcfce46543ee7e8",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 12.202173333333333,
+          "median_us": 12.1615,
+          "std_us": 0.5033394533578482,
+          "standard_error_us": 0.029060316888991272,
+          "min_us": 10.99,
+          "max_us": 13.87,
+          "p10_us": 11.5538,
+          "p90_us": 12.869600000000002,
+          "p95_us": 13.01605,
+          "p99_us": 13.37994
+        },
+        "repeat_means_us": [
+          12.177816666666667,
+          12.202016666666667,
+          12.19105,
+          12.238366666666666,
+          12.201616666666666
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D225",
+      "shape_mkn": [
+        64,
+        5384,
+        7248
+      ],
+      "dtype": "fp16",
+      "seed": 2857622028,
+      "input_sha256": "100c9dd307769b282aab413069cbcbc00aee01315823165ed2532cf1838e5d0e",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2692,
+          7248
+        ],
+        "weight_stride": [
+          1,
+          2692
+        ],
+        "weight_storage_bytes": 19598592,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          64,
+          85,
+          2
+        ],
+        "weight_scale_shape": [
+          85,
+          7248,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 1024,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0000000000000002,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5384,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1035,
+          2070,
+          3105,
+          3789,
+          4141,
+          5176,
+          6113,
+          6211,
+          7244,
+          7245,
+          7246,
+          7247
+        ]
+      },
+      "actual_sha256": "736a0ccedbcafae728434c69a5901ec5803cec5faf398c8acc93e593d07ba86e",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 14.975416666666664,
+          "median_us": 14.901,
+          "std_us": 0.5071749248568658,
+          "standard_error_us": 0.029281757939233963,
+          "min_us": 13.855,
+          "max_us": 16.771,
+          "p10_us": 14.3173,
+          "p90_us": 15.719199999999999,
+          "p95_us": 15.8492,
+          "p99_us": 16.1118
+        },
+        "repeat_means_us": [
+          15.002216666666667,
+          14.904183333333334,
+          14.993583333333333,
+          14.93315,
+          15.04395
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D369",
+      "shape_mkn": [
+        128,
+        5608,
+        7112
+      ],
+      "dtype": "fp16",
+      "seed": 3325786868,
+      "input_sha256": "9a73fa188e61763036ac3b3057ea9639b3baf78b85cbef712c5ae89b588aaad4",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2804,
+          7112
+        ],
+        "weight_stride": [
+          1,
+          2804
+        ],
+        "weight_storage_bytes": 20049920,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          128,
+          88,
+          2
+        ],
+        "weight_scale_shape": [
+          88,
+          7112,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 2048,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5608,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1015,
+          2031,
+          3047,
+          4063,
+          5079,
+          6095,
+          6379,
+          7078,
+          7108,
+          7109,
+          7110,
+          7111
+        ]
+      },
+      "actual_sha256": "65ed3f7d189f226c4f2996451136bc241d5802657ac04e8a3b4e734bfbf3c014",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 19.365276666666666,
+          "median_us": 19.321,
+          "std_us": 0.5187024073720893,
+          "standard_error_us": 0.029947297452558263,
+          "min_us": 18.315,
+          "max_us": 20.845,
+          "p10_us": 18.7101,
+          "p90_us": 20.0728,
+          "p95_us": 20.27695,
+          "p99_us": 20.5703
+        },
+        "repeat_means_us": [
+          19.349383333333332,
+          19.375383333333332,
+          19.354616666666665,
+          19.34515,
+          19.40185
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D513",
+      "shape_mkn": [
+        1024,
+        5256,
+        7280
+      ],
+      "dtype": "bf16",
+      "seed": 1867807195,
+      "input_sha256": "211fe3a7d47368c2fc7bf8f476db9b66aa99f3fb05e555f51a26bdd089930ebd",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2628,
+          7280
+        ],
+        "weight_stride": [
+          1,
+          2628
+        ],
+        "weight_storage_bytes": 19219200,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          1024,
+          83,
+          2
+        ],
+        "weight_scale_shape": [
+          83,
+          7280,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 16384,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5256,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          774,
+          1039,
+          2079,
+          3119,
+          3813,
+          4159,
+          5199,
+          6239,
+          7276,
+          7277,
+          7278,
+          7279
+        ]
+      },
+      "actual_sha256": "b96aa54a08e5213e23d05f6e07757cdaa31e79b8f9b61549524bbccf65928954",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 104.68925999999999,
+          "median_us": 104.68100000000001,
+          "std_us": 0.6187497149622665,
+          "standard_error_us": 0.03572353144944687,
+          "min_us": 103.34,
+          "max_us": 106.268,
+          "p10_us": 103.8708,
+          "p90_us": 105.5105,
+          "p95_us": 105.7077,
+          "p99_us": 105.89802
+        },
+        "repeat_means_us": [
+          104.63381666666666,
+          104.73096666666666,
+          104.67896666666667,
+          104.70515,
+          104.6974
+        ],
+        "block_nums": [
+          "32"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    },
+    {
+      "tag": "D082",
+      "shape_mkn": [
+        4,
+        5376,
+        7856
+      ],
+      "dtype": "fp16",
+      "seed": 3477487823,
+      "input_sha256": "1a9af1be0d348836a27ce3f429bc2a200fdc075c196cd73050fbcdbd556a9345",
+      "inputs": {
+        "weight_format": 50,
+        "weight_shape": [
+          2688,
+          7856
+        ],
+        "weight_stride": [
+          1,
+          2688
+        ],
+        "weight_storage_bytes": 21116928,
+        "weight_nz_logical_k0": 32,
+        "weight_nz_packed_c0_bytes": 16,
+        "x_scale_shape": [
+          4,
+          84,
+          2
+        ],
+        "weight_scale_shape": [
+          84,
+          7856,
+          2
+        ],
+        "bias_shape": null
+      },
+      "accuracy": {
+        "pass": true,
+        "finite": true,
+        "checked_elements": 64,
+        "max_abs": 0.0,
+        "mean_abs": 0.0,
+        "relative_l2": 0.0,
+        "cosine": 1.0,
+        "close_ratio": 1.0,
+        "all_rows_checked": true,
+        "full_k_checked": 5376,
+        "sample_columns": [
+          0,
+          1,
+          2,
+          3,
+          1122,
+          2244,
+          3366,
+          4121,
+          4192,
+          4488,
+          5610,
+          6732,
+          7852,
+          7853,
+          7854,
+          7855
+        ]
+      },
+      "actual_sha256": "476f3e6226d39767ff2c3aa7de6af444fdf2b320197e1d17e5b7b1c725084845",
+      "pass": true,
+      "timing": {
+        "method": "profiler_device_task",
+        "summary": {
+          "samples": 300,
+          "mean_us": 12.599046666666666,
+          "median_us": 12.5415,
+          "std_us": 0.5047533565932932,
+          "standard_error_us": 0.0291419486303505,
+          "min_us": 11.371,
+          "max_us": 14.014,
+          "p10_us": 11.9608,
+          "p90_us": 13.283100000000001,
+          "p95_us": 13.3913,
+          "p99_us": 13.739559999999997
+        },
+        "repeat_means_us": [
+          12.5675,
+          12.581166666666666,
+          12.62745,
+          12.64715,
+          12.571966666666667
+        ],
+        "block_nums": [
+          "31"
+        ],
+        "task_types": [
+          "N/A"
+        ],
+        "warmup_tasks": 30,
+        "sample_tasks": 300
+      }
+    }
+  ],
+  "task_csv": "/home/s00940320/mxa8w4_m1_opt_20260917/final_full/batch_06_cmct_0_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_m1_opt_20260917/final_full/batch_06_cmct_0_profiles/84d20579c8ef_1949743_20260917194717583_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ],
+  "raw_tasks": 15840,
+  "measured_tasks": 14400
+}

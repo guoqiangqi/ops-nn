@@ -1,0 +1,9 @@
+{
+  "records_verified": true,
+  "completed": true,
+  "cases": 2400,
+  "reports": 240,
+  "raw_tasks": 1560000,
+  "measured_tasks": 1200000,
+  "accuracy_or_runtime_failure_cases": 0
+}

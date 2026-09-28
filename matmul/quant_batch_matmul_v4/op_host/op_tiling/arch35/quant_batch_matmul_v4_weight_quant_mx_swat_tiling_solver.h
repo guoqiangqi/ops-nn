@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h
- * \brief
+ * \brief SWAT tiling entry point and physical resource/layout primitives.
  */
 
 #pragma once
@@ -29,6 +29,13 @@ struct WeightQuantMxSwatPlatformParam {
     uint64_t l0aSize = 0UL;
     uint64_t l0bSize = 0UL;
     uint64_t l0cSize = 0UL;
+    uint64_t l2Size = 0UL; // Zero means the platform capacity is unavailable.
+    // Whole-device bytes per Cube cycle; zero uses the documented generic fallback.
+    double hbmBytesPerCycle = 0.0;
+    double l2BytesPerCycle = 0.0;
+    double coreFreqGHz = 1.65;
+    double vectorFreqGHz = 1.65;
+    uint32_t platformModelFallbackMask = 0U;
 };
 
 struct WeightQuantMxSwatShapeParam {
@@ -37,15 +44,25 @@ struct WeightQuantMxSwatShapeParam {
     uint64_t k = 0UL;
 };
 
+class WeightQuantMxSwatTilingHelper;
+
+// Owns validated inputs, physical layout/resource rules and kernel tiling output.
+// Dataflow estimates and candidate selection live in the separate helper.
 class WeightQuantMxSwatTilingSolver {
 public:
-    explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback = false);
+    // Zero selects resources and fallback internally. Explicit 2/4 values are
+    // useful for comparing a fixed buffer count with the automatic policy.
+    explicit WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum = 0UL, bool allowConservativeFallback = true,
+                                         uint64_t targetUbBufferNum = 0UL);
 
     bool Solve(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
                uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
                qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData, std::string& reason);
 
 private:
+    // The helper works on this per-call scratch state through a single owner.
+    friend class WeightQuantMxSwatTilingHelper;
+
     struct RunInfo {
         uint64_t baseM = 0UL;
         uint64_t baseN = 0UL;
@@ -68,27 +85,43 @@ private:
         uint64_t nTailMain = 0UL;
     };
 
+    // Resource and SWAT geometry primitives shared by the search helper.
+    // Reset geometry-specific fields before applying edge merge and SWAT tail splitting.
+    void RebuildBasicBlock(uint64_t baseM, uint64_t baseN, uint64_t baseK);
+    // Select cacheable/uncacheable B, or a KL1-aligned cached prefix shared with the model.
+    uint32_t GetWeightCachePolicy(const RunInfo& info) const;
+    // Validate inputs and reset per-call state, including independently configured rings.
     bool Init(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
               std::string& reason);
-    bool CalcBasicBlock(std::string& reason);
+    // Construct a minimal feasible tile when the modeled search cannot produce one.
     bool CalcConservativeTiling(std::string& reason);
+    // Split an underfilled forward tile to use available cores without exceeding L0.
     void AdjustBasicBlock();
+    // Merge/rebalance small edge tiles before the final SWAT wave is subdivided.
     void OptimizeEdgeBasicBlock();
+    // Choose legal M/N tail fragments and keep actual core usage within the platform.
     void CalcTailBasicBlock();
+    // Retain the established resource policy for ND/large-grid and fallback paths.
     bool CalcPathSpecificL1(std::string& reason);
+    // Bound scaleKL1 by the L1 space left after the selected data/bias buffers.
     uint64_t CalcMaxScaleFactor(uint64_t stepK) const;
+    // Final physical-resource/UB-slice contract checked before publishing a fallback.
     bool ValidateTilingResult() const;
     bool IsL0Feasible(uint64_t baseM, uint64_t baseN, uint64_t baseK) const;
     bool IsL1Feasible(uint64_t tileShapeKL1, uint64_t tileShapeScaleKL1) const;
     bool IsBubTilingValid(uint64_t nBubSize, uint64_t kBubSize) const;
+    // Serialize the winning state to the unchanged 120-byte kernel tiling ABI.
     void BuildTilingData(uint64_t groupSize, bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz,
                          ge::DataType yDtype,
                          qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData) const;
+    // Recover each AIV slice from layout and KL1; ring depth only changes capacity.
     bool FindBubSize(uint64_t nBl1Size, uint64_t kBl1Size, uint64_t& nBubSize, uint64_t& kBubSize) const;
     uint64_t FindKOnlyBubSize(uint64_t nBubSize, uint64_t kBl1Size) const;
+    // Count all UB allocations, including conversion padding and optional bias.
     uint64_t GetBubSize(uint64_t bufferNum, uint64_t nDimSize, uint64_t kDimSize) const;
     uint64_t CalUsedCoreNum(uint64_t mTile, uint64_t nTile) const;
     uint64_t CalcValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t mTile, uint64_t nTile) const;
+    // Match the kernel scheduler's serpentine four-row windows and merged final window.
     void GetLogicalTileCoord(uint64_t tileIdx, uint64_t& mTileIdx, uint64_t& nTileIdx) const;
     uint64_t GetSingleCoreM(uint64_t mTileIdx) const;
     uint64_t GetSingleCoreN(uint64_t nTileIdx) const;
@@ -97,7 +130,10 @@ private:
     WeightQuantMxSwatShapeParam shape_;
     WeightQuantMxSwatPlatformParam platform_;
     RunInfo runInfo_;
-    uint64_t targetL1BufferNum_ = 2UL;
+    const uint64_t configuredL1BufferNum_;
+    uint64_t l1BufferNum_ = 2UL;
+    const uint64_t configuredUbBufferNum_;
+    uint64_t ubBufferNum_ = 2UL;
     bool allowConservativeFallback_ = false;
     bool hasBias_ = false;
     bool weightNz_ = false;

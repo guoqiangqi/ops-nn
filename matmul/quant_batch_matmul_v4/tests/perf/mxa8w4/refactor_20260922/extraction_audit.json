@@ -1,0 +1,21 @@
+{
+  "moved_functions": 16,
+  "normalized_bodies_identical": {
+    "InitDataflowModel": true,
+    "InputsFitL2": true,
+    "CalcBasicBlock": true,
+    "GetGeometryWork": true,
+    "GetScoreInvariant": true,
+    "GetCandidateScore": true,
+    "IsBetterCandidate": true,
+    "SelectResources": true,
+    "GetFeasibleBaseK": true,
+    "CompleteGeometry": true,
+    "GetPipelineCommandCount": true,
+    "GetMinimumPipelineCommandCount": true,
+    "GetBaseNCandidates": true,
+    "CollectBasicBlocks": true,
+    "SearchBasicBlocks": true,
+    "SolveFallback": true
+  }
+}

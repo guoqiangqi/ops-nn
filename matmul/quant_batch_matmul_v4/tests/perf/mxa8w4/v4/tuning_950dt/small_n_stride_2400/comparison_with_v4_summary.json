@@ -1,0 +1,120 @@
+{
+  "protocol": "Across-session comparison with the same archived CMCT pair; all input/full-output hashes checked",
+  "groups": {
+    "decode_nd_nobias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -12.23546604322956,
+      "candidate_vs_v4_arithmetic_pct": -2.9878109095263263,
+      "v4_above3": 33,
+      "candidate_above3": 20,
+      "new_above3": 1,
+      "new_non_small_above3": 1
+    },
+    "decode_nd_bias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -10.770153991014809,
+      "candidate_vs_v4_arithmetic_pct": -2.4630724418161436,
+      "v4_above3": 43,
+      "candidate_above3": 32,
+      "new_above3": 2,
+      "new_non_small_above3": 0
+    },
+    "decode_nz_nobias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -0.21437996952045069,
+      "candidate_vs_v4_arithmetic_pct": -1.6832708569238204,
+      "v4_above3": 45,
+      "candidate_above3": 30,
+      "new_above3": 16,
+      "new_non_small_above3": 13
+    },
+    "decode_nz_bias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -7.010967404648771,
+      "candidate_vs_v4_arithmetic_pct": -3.4902686040772433,
+      "v4_above3": 71,
+      "candidate_above3": 18,
+      "new_above3": 10,
+      "new_non_small_above3": 3
+    },
+    "prefill_nd_nobias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -0.08613153089935821,
+      "candidate_vs_v4_arithmetic_pct": -0.13755540602512958,
+      "v4_above3": 5,
+      "candidate_above3": 4,
+      "new_above3": 0,
+      "new_non_small_above3": 0
+    },
+    "prefill_nd_bias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": 0.03149699284172858,
+      "candidate_vs_v4_arithmetic_pct": 0.1110004538013788,
+      "v4_above3": 9,
+      "candidate_above3": 8,
+      "new_above3": 0,
+      "new_non_small_above3": 0
+    },
+    "prefill_nz_nobias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -2.3435209804623436,
+      "candidate_vs_v4_arithmetic_pct": -4.071869169527805,
+      "v4_above3": 60,
+      "candidate_above3": 18,
+      "new_above3": 5,
+      "new_non_small_above3": 3
+    },
+    "prefill_nz_bias": {
+      "count": 300,
+      "candidate_vs_v4_total_pct": -10.608134995985974,
+      "candidate_vs_v4_arithmetic_pct": -9.61876077046526,
+      "v4_above3": 109,
+      "candidate_above3": 14,
+      "new_above3": 6,
+      "new_non_small_above3": 2
+    },
+    "all": {
+      "count": 2400,
+      "candidate_vs_v4_total_pct": -4.300984396599993,
+      "candidate_vs_v4_arithmetic_pct": -3.0427009630700437,
+      "v4_above3": 375,
+      "candidate_above3": 144,
+      "new_above3": 40,
+      "new_non_small_above3": 22
+    }
+  },
+  "v4_sources": [
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_nobias.v4.json",
+      "sha256": "b4a634f2be6bffdc4e9a82749808778a0d69562614502548ed14445633655de3"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_bias.v4.json",
+      "sha256": "722cc6baaebb46aa84166a062854cddcd3ce758edd1ffe552b95d3718080d645"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_nobias.v4.json",
+      "sha256": "0e46a66908c66d322104115e031d4cd2d13047b3178243c9a33bfb31b1adc8a9"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_bias.v4.json",
+      "sha256": "e32024d07cc547fba78f7929ecf9d1c4a4f29cf52f699e4ae1f2e7c0316a4bd6"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_nobias.v4.json",
+      "sha256": "76fbbaaae657c23c20bdbfe28a482643f9c89aa8b25351ea3d64db5c18a3c8db"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_bias.v4.json",
+      "sha256": "0fe15535a4d3a17c7d8f3e8fd7f441efe10cdaf05d4f5760322f732afcf60115"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_nobias.v4.json",
+      "sha256": "ce7600f17fc1248ec39e9b601feec86b6c5c92832aac68cb2f4efeaac6096e1e"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_bias.v4.json",
+      "sha256": "d90cf61521739637a255d8c2f40910a7f6db3bfb935809aafed92c43e0ab3afd"
+    }
+  ]
+}

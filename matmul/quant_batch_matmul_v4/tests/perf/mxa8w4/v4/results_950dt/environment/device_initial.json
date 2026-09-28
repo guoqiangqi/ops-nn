@@ -1,0 +1,13 @@
+{
+  "utc": "2026-09-17T18:06:00.107669+00:00",
+  "hbm_return": 65534,
+  "hbm": {
+    "memory_size": 0,
+    "freq": 0,
+    "memory_usage": 0,
+    "temp": 0,
+    "bandwidth_util_rate": 0
+  },
+  "health_return": 0,
+  "health": 0
+}

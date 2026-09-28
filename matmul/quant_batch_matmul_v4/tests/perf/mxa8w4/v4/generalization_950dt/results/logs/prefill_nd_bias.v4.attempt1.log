@@ -1,0 +1,413 @@
+{"stage": "prepare", "utc_seconds": 1789715941.7965856, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_000"}
+{"stage": "prepare", "utc_seconds": 1789715943.2852373, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_001"}
+{"stage": "prepare", "utc_seconds": 1789715943.8225956, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_002"}
+{"stage": "prepare", "utc_seconds": 1789715944.4435673, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_003"}
+{"stage": "prepare", "utc_seconds": 1789715944.7087142, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_004"}
+{"stage": "prepare", "utc_seconds": 1789715944.9649522, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_005"}
+{"stage": "prepare", "utc_seconds": 1789715946.0333722, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_006"}
+{"stage": "prepare", "utc_seconds": 1789715946.6039674, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_007"}
+{"stage": "prepare", "utc_seconds": 1789715946.8273804, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_008"}
+{"stage": "prepare", "utc_seconds": 1789715947.2025843, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_009"}
+{"stage": "prepare", "utc_seconds": 1789715947.9322317, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_010"}
+{"stage": "prepare", "utc_seconds": 1789715948.646379, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_011"}
+{"stage": "prepare", "utc_seconds": 1789715948.950146, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_012"}
+{"stage": "prepare", "utc_seconds": 1789715949.880093, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_013"}
+{"stage": "prepare", "utc_seconds": 1789715950.1060624, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_014"}
+{"stage": "prepare", "utc_seconds": 1789715950.3560643, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_015"}
+{"stage": "prepare", "utc_seconds": 1789715953.2690198, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_016"}
+{"stage": "prepare", "utc_seconds": 1789715953.5956259, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_017"}
+{"stage": "prepare", "utc_seconds": 1789715953.8695986, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_018"}
+{"stage": "prepare", "utc_seconds": 1789715955.2840025, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_019"}
+{"stage": "prepare", "utc_seconds": 1789715955.521803, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_020"}
+{"stage": "prepare", "utc_seconds": 1789715956.8365526, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_021"}
+{"stage": "prepare", "utc_seconds": 1789715957.7688427, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_022"}
+{"stage": "prepare", "utc_seconds": 1789715958.0782626, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "tag": "PREFILL_ND_BIAS_023"}
+{"stage": "profile_start", "utc_seconds": 1789715959.4144592, "group": "prefill_nd_bias", "version": "v4", "batch": 0, "count": 24}
+[2026-09-18 07:19:19] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:19:20] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:19:21] [INFO] [364140] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_000/c6521c6f2ecf_364000_20260918071919418_ascend_pt
+|/-\|/[2026-09-18 07:19:27] [INFO] [364149] profiler.py: CANN profiling data parsed in a total time of 0:00:06.044801
+-\[2026-09-18 07:19:29] [INFO] [364140] profiler.py: All profiling data parsed in a total time of 0:00:08.132119
+{"stage": "batch_complete", "utc_seconds": 1789715971.1658235, "version": "v4", "group": "prefill_nd_bias", "batch": 0, "cases": 24}
+{"stage": "prepare", "utc_seconds": 1789715971.4435854, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_024"}
+{"stage": "prepare", "utc_seconds": 1789715974.8019905, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_025"}
+{"stage": "prepare", "utc_seconds": 1789715976.0496159, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_026"}
+{"stage": "prepare", "utc_seconds": 1789715976.2527, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_027"}
+{"stage": "prepare", "utc_seconds": 1789715976.4575822, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_028"}
+{"stage": "prepare", "utc_seconds": 1789715976.9099143, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_029"}
+{"stage": "prepare", "utc_seconds": 1789715977.5173836, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_030"}
+{"stage": "prepare", "utc_seconds": 1789715977.7406638, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_031"}
+{"stage": "prepare", "utc_seconds": 1789715978.121214, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_032"}
+{"stage": "prepare", "utc_seconds": 1789715978.5875006, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_033"}
+{"stage": "prepare", "utc_seconds": 1789715979.012885, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_034"}
+{"stage": "prepare", "utc_seconds": 1789715980.215346, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_035"}
+{"stage": "prepare", "utc_seconds": 1789715980.4227965, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_036"}
+{"stage": "prepare", "utc_seconds": 1789715980.7522545, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_037"}
+{"stage": "prepare", "utc_seconds": 1789715981.4126198, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_038"}
+{"stage": "prepare", "utc_seconds": 1789715981.650834, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_039"}
+{"stage": "prepare", "utc_seconds": 1789715981.9503403, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_040"}
+{"stage": "prepare", "utc_seconds": 1789715982.3505404, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_041"}
+{"stage": "prepare", "utc_seconds": 1789715982.7723432, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_042"}
+{"stage": "prepare", "utc_seconds": 1789715983.9771256, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_043"}
+{"stage": "prepare", "utc_seconds": 1789715984.6263952, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_044"}
+{"stage": "prepare", "utc_seconds": 1789715988.4462154, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_045"}
+{"stage": "prepare", "utc_seconds": 1789715988.8627377, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_046"}
+{"stage": "prepare", "utc_seconds": 1789715989.1761396, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "tag": "PREFILL_ND_BIAS_047"}
+{"stage": "profile_start", "utc_seconds": 1789715989.760519, "group": "prefill_nd_bias", "version": "v4", "batch": 1, "count": 24}
+[2026-09-18 07:19:49] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:19:51] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:19:52] [INFO] [364619] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_001/c6521c6f2ecf_364000_20260918071949760_ascend_pt
+|/-\|/-[2026-09-18 07:19:58] [INFO] [364628] profiler.py: CANN profiling data parsed in a total time of 0:00:06.043011
+\[2026-09-18 07:20:00] [INFO] [364619] profiler.py: All profiling data parsed in a total time of 0:00:08.087777
+{"stage": "batch_complete", "utc_seconds": 1789716001.3113832, "version": "v4", "group": "prefill_nd_bias", "batch": 1, "cases": 48}
+{"stage": "prepare", "utc_seconds": 1789716001.5333164, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_048"}
+{"stage": "prepare", "utc_seconds": 1789716002.308182, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_049"}
+{"stage": "prepare", "utc_seconds": 1789716002.4914646, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_050"}
+{"stage": "prepare", "utc_seconds": 1789716002.7662733, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_051"}
+{"stage": "prepare", "utc_seconds": 1789716003.584423, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_052"}
+{"stage": "prepare", "utc_seconds": 1789716008.209369, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_053"}
+{"stage": "prepare", "utc_seconds": 1789716008.7888405, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_054"}
+{"stage": "prepare", "utc_seconds": 1789716009.0180302, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_055"}
+{"stage": "prepare", "utc_seconds": 1789716009.4118547, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_056"}
+{"stage": "prepare", "utc_seconds": 1789716009.6373532, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_057"}
+{"stage": "prepare", "utc_seconds": 1789716009.9110057, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_058"}
+{"stage": "prepare", "utc_seconds": 1789716011.9434452, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_059"}
+{"stage": "prepare", "utc_seconds": 1789716012.3904607, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_060"}
+{"stage": "prepare", "utc_seconds": 1789716012.797485, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_061"}
+{"stage": "prepare", "utc_seconds": 1789716013.0263135, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_062"}
+{"stage": "prepare", "utc_seconds": 1789716013.4483697, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_063"}
+{"stage": "prepare", "utc_seconds": 1789716013.7499623, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_064"}
+{"stage": "prepare", "utc_seconds": 1789716014.3303957, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_065"}
+{"stage": "prepare", "utc_seconds": 1789716014.6158884, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_066"}
+{"stage": "prepare", "utc_seconds": 1789716015.7270362, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_067"}
+{"stage": "prepare", "utc_seconds": 1789716016.5981867, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_068"}
+{"stage": "prepare", "utc_seconds": 1789716017.3765714, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_069"}
+{"stage": "prepare", "utc_seconds": 1789716018.4093838, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_070"}
+{"stage": "prepare", "utc_seconds": 1789716018.6672316, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "tag": "PREFILL_ND_BIAS_071"}
+{"stage": "profile_start", "utc_seconds": 1789716019.0593338, "group": "prefill_nd_bias", "version": "v4", "batch": 2, "count": 24}
+[2026-09-18 07:20:19] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:20:20] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:20:21] [INFO] [364838] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_002/c6521c6f2ecf_364000_20260918072019059_ascend_pt
+|/-\|/-[2026-09-18 07:20:27] [INFO] [364847] profiler.py: CANN profiling data parsed in a total time of 0:00:06.047680
+\[2026-09-18 07:20:29] [INFO] [364838] profiler.py: All profiling data parsed in a total time of 0:00:08.058147
+{"stage": "batch_complete", "utc_seconds": 1789716030.6594381, "version": "v4", "group": "prefill_nd_bias", "batch": 2, "cases": 72}
+{"stage": "prepare", "utc_seconds": 1789716030.8931882, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_072"}
+{"stage": "prepare", "utc_seconds": 1789716031.072097, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_073"}
+{"stage": "prepare", "utc_seconds": 1789716031.4460075, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_074"}
+{"stage": "prepare", "utc_seconds": 1789716032.0550866, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_075"}
+{"stage": "prepare", "utc_seconds": 1789716032.330761, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_076"}
+{"stage": "prepare", "utc_seconds": 1789716032.7191818, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_077"}
+{"stage": "prepare", "utc_seconds": 1789716033.082722, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_078"}
+{"stage": "prepare", "utc_seconds": 1789716033.4078937, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_079"}
+{"stage": "prepare", "utc_seconds": 1789716037.2730308, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_080"}
+{"stage": "prepare", "utc_seconds": 1789716037.5933225, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_081"}
+{"stage": "prepare", "utc_seconds": 1789716038.467824, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_082"}
+{"stage": "prepare", "utc_seconds": 1789716040.4427133, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_083"}
+{"stage": "prepare", "utc_seconds": 1789716041.7707336, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_084"}
+{"stage": "prepare", "utc_seconds": 1789716042.0790396, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_085"}
+{"stage": "prepare", "utc_seconds": 1789716043.8391438, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_086"}
+{"stage": "prepare", "utc_seconds": 1789716044.625923, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_087"}
+{"stage": "prepare", "utc_seconds": 1789716046.7129433, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_088"}
+{"stage": "prepare", "utc_seconds": 1789716050.6699238, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_089"}
+{"stage": "prepare", "utc_seconds": 1789716051.9000297, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_090"}
+{"stage": "prepare", "utc_seconds": 1789716052.451969, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_091"}
+{"stage": "prepare", "utc_seconds": 1789716053.0062587, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_092"}
+{"stage": "prepare", "utc_seconds": 1789716054.2982602, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_093"}
+{"stage": "prepare", "utc_seconds": 1789716054.9502902, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_094"}
+{"stage": "prepare", "utc_seconds": 1789716056.297971, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "tag": "PREFILL_ND_BIAS_095"}
+{"stage": "profile_start", "utc_seconds": 1789716057.1613264, "group": "prefill_nd_bias", "version": "v4", "batch": 3, "count": 24}
+[2026-09-18 07:20:57] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:20:59] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:21:00] [INFO] [365392] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_003/c6521c6f2ecf_364000_20260918072057161_ascend_pt
+|/-\|/[2026-09-18 07:21:06] [INFO] [365401] profiler.py: CANN profiling data parsed in a total time of 0:00:06.045432
+-\[2026-09-18 07:21:08] [INFO] [365392] profiler.py: All profiling data parsed in a total time of 0:00:08.111189
+{"stage": "batch_complete", "utc_seconds": 1789716069.9405425, "version": "v4", "group": "prefill_nd_bias", "batch": 3, "cases": 96}
+{"stage": "prepare", "utc_seconds": 1789716070.2595165, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_096"}
+{"stage": "prepare", "utc_seconds": 1789716070.8104205, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_097"}
+{"stage": "prepare", "utc_seconds": 1789716071.0534556, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_098"}
+{"stage": "prepare", "utc_seconds": 1789716071.5630507, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_099"}
+{"stage": "prepare", "utc_seconds": 1789716071.9070394, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_100"}
+{"stage": "prepare", "utc_seconds": 1789716072.5926332, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_101"}
+{"stage": "prepare", "utc_seconds": 1789716072.8420854, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_102"}
+{"stage": "prepare", "utc_seconds": 1789716073.1300564, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_103"}
+{"stage": "prepare", "utc_seconds": 1789716073.3829823, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_104"}
+{"stage": "prepare", "utc_seconds": 1789716073.8451512, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_105"}
+{"stage": "prepare", "utc_seconds": 1789716077.884203, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_106"}
+{"stage": "prepare", "utc_seconds": 1789716078.151012, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_107"}
+{"stage": "prepare", "utc_seconds": 1789716078.5120487, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_108"}
+{"stage": "prepare", "utc_seconds": 1789716079.0798867, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_109"}
+{"stage": "prepare", "utc_seconds": 1789716079.9306667, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_110"}
+{"stage": "prepare", "utc_seconds": 1789716080.563753, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_111"}
+{"stage": "prepare", "utc_seconds": 1789716081.1944113, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_112"}
+{"stage": "prepare", "utc_seconds": 1789716081.6420557, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_113"}
+{"stage": "prepare", "utc_seconds": 1789716081.9011726, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_114"}
+{"stage": "prepare", "utc_seconds": 1789716083.4309185, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_115"}
+{"stage": "prepare", "utc_seconds": 1789716084.2081702, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_116"}
+{"stage": "prepare", "utc_seconds": 1789716087.671132, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_117"}
+{"stage": "prepare", "utc_seconds": 1789716088.1798322, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_118"}
+{"stage": "prepare", "utc_seconds": 1789716090.1811376, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "tag": "PREFILL_ND_BIAS_119"}
+{"stage": "profile_start", "utc_seconds": 1789716092.7985933, "group": "prefill_nd_bias", "version": "v4", "batch": 4, "count": 24}
+[2026-09-18 07:21:32] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:21:34] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:21:35] [INFO] [365610] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_004/c6521c6f2ecf_364000_20260918072132799_ascend_pt
+|/-\|/-[2026-09-18 07:21:41] [INFO] [365619] profiler.py: CANN profiling data parsed in a total time of 0:00:06.045893
+\[2026-09-18 07:21:43] [INFO] [365610] profiler.py: All profiling data parsed in a total time of 0:00:08.093375
+{"stage": "batch_complete", "utc_seconds": 1789716104.6168463, "version": "v4", "group": "prefill_nd_bias", "batch": 4, "cases": 120}
+{"stage": "prepare", "utc_seconds": 1789716104.8382304, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_120"}
+{"stage": "prepare", "utc_seconds": 1789716106.9420674, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_121"}
+{"stage": "prepare", "utc_seconds": 1789716107.3504, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_122"}
+{"stage": "prepare", "utc_seconds": 1789716107.6527743, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_123"}
+{"stage": "prepare", "utc_seconds": 1789716108.1418245, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_124"}
+{"stage": "prepare", "utc_seconds": 1789716108.5854292, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_125"}
+{"stage": "prepare", "utc_seconds": 1789716108.8689382, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_126"}
+{"stage": "prepare", "utc_seconds": 1789716110.5131354, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_127"}
+{"stage": "prepare", "utc_seconds": 1789716110.9119442, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_128"}
+{"stage": "prepare", "utc_seconds": 1789716111.4190364, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_129"}
+{"stage": "prepare", "utc_seconds": 1789716112.6925738, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_130"}
+{"stage": "prepare", "utc_seconds": 1789716113.8991792, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_131"}
+{"stage": "prepare", "utc_seconds": 1789716114.882277, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_132"}
+{"stage": "prepare", "utc_seconds": 1789716116.1363432, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_133"}
+{"stage": "prepare", "utc_seconds": 1789716116.403882, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_134"}
+{"stage": "prepare", "utc_seconds": 1789716119.3088028, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_135"}
+{"stage": "prepare", "utc_seconds": 1789716119.5986989, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_136"}
+{"stage": "prepare", "utc_seconds": 1789716120.4109695, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_137"}
+{"stage": "prepare", "utc_seconds": 1789716124.8125107, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_138"}
+{"stage": "prepare", "utc_seconds": 1789716125.4315948, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_139"}
+{"stage": "prepare", "utc_seconds": 1789716126.0684183, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_140"}
+{"stage": "prepare", "utc_seconds": 1789716126.4371433, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_141"}
+{"stage": "prepare", "utc_seconds": 1789716127.33025, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_142"}
+{"stage": "prepare", "utc_seconds": 1789716127.6137152, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "tag": "PREFILL_ND_BIAS_143"}
+{"stage": "profile_start", "utc_seconds": 1789716128.0690608, "group": "prefill_nd_bias", "version": "v4", "batch": 5, "count": 24}
+[2026-09-18 07:22:08] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:22:10] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:22:11] [INFO] [366091] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_005/c6521c6f2ecf_364000_20260918072208069_ascend_pt
+|/-\|/-[2026-09-18 07:22:17] [INFO] [366100] profiler.py: CANN profiling data parsed in a total time of 0:00:06.044060
+\|[2026-09-18 07:22:19] [INFO] [366091] profiler.py: All profiling data parsed in a total time of 0:00:08.333111
+{"stage": "batch_complete", "utc_seconds": 1789716141.2853518, "version": "v4", "group": "prefill_nd_bias", "batch": 5, "cases": 144}
+{"stage": "prepare", "utc_seconds": 1789716141.5514407, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_144"}
+{"stage": "prepare", "utc_seconds": 1789716142.666351, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_145"}
+{"stage": "prepare", "utc_seconds": 1789716145.262664, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_146"}
+{"stage": "prepare", "utc_seconds": 1789716145.8456087, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_147"}
+{"stage": "prepare", "utc_seconds": 1789716146.3220003, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_148"}
+{"stage": "prepare", "utc_seconds": 1789716148.3855314, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_149"}
+{"stage": "prepare", "utc_seconds": 1789716148.7162845, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_150"}
+{"stage": "prepare", "utc_seconds": 1789716149.526298, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_151"}
+{"stage": "prepare", "utc_seconds": 1789716151.3125582, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_152"}
+{"stage": "prepare", "utc_seconds": 1789716151.7451048, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_153"}
+{"stage": "prepare", "utc_seconds": 1789716152.1544375, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_154"}
+{"stage": "prepare", "utc_seconds": 1789716154.3213973, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_155"}
+{"stage": "prepare", "utc_seconds": 1789716155.4539633, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_156"}
+{"stage": "prepare", "utc_seconds": 1789716156.9164603, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_157"}
+{"stage": "prepare", "utc_seconds": 1789716157.3952665, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_158"}
+{"stage": "prepare", "utc_seconds": 1789716158.62754, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_159"}
+{"stage": "prepare", "utc_seconds": 1789716159.0705807, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_160"}
+{"stage": "prepare", "utc_seconds": 1789716159.7160265, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_161"}
+{"stage": "prepare", "utc_seconds": 1789716160.0728786, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_162"}
+{"stage": "prepare", "utc_seconds": 1789716160.740298, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_163"}
+{"stage": "prepare", "utc_seconds": 1789716161.0426795, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_164"}
+{"stage": "prepare", "utc_seconds": 1789716162.4355474, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_165"}
+{"stage": "prepare", "utc_seconds": 1789716164.45871, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_166"}
+{"stage": "prepare", "utc_seconds": 1789716165.056119, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "tag": "PREFILL_ND_BIAS_167"}
+{"stage": "profile_start", "utc_seconds": 1789716168.4534755, "group": "prefill_nd_bias", "version": "v4", "batch": 6, "count": 24}
+[2026-09-18 07:22:48] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:22:50] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:22:51] [INFO] [366573] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_006/c6521c6f2ecf_364000_20260918072248453_ascend_pt
+|/-\|/[2026-09-18 07:22:57] [INFO] [366582] profiler.py: CANN profiling data parsed in a total time of 0:00:06.050074
+-\[2026-09-18 07:22:59] [INFO] [366573] profiler.py: All profiling data parsed in a total time of 0:00:08.217499
+{"stage": "batch_complete", "utc_seconds": 1789716180.5663908, "version": "v4", "group": "prefill_nd_bias", "batch": 6, "cases": 168}
+{"stage": "prepare", "utc_seconds": 1789716180.7926464, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_168"}
+{"stage": "prepare", "utc_seconds": 1789716181.386699, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_169"}
+{"stage": "prepare", "utc_seconds": 1789716182.032528, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_170"}
+{"stage": "prepare", "utc_seconds": 1789716182.8702676, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_171"}
+{"stage": "prepare", "utc_seconds": 1789716183.5284688, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_172"}
+{"stage": "prepare", "utc_seconds": 1789716184.4132535, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_173"}
+{"stage": "prepare", "utc_seconds": 1789716186.9931397, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_174"}
+{"stage": "prepare", "utc_seconds": 1789716187.4630165, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_175"}
+{"stage": "prepare", "utc_seconds": 1789716188.0334296, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_176"}
+{"stage": "prepare", "utc_seconds": 1789716188.9558775, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_177"}
+{"stage": "prepare", "utc_seconds": 1789716189.2475893, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_178"}
+{"stage": "prepare", "utc_seconds": 1789716189.6502995, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_179"}
+{"stage": "prepare", "utc_seconds": 1789716191.4618402, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_180"}
+{"stage": "prepare", "utc_seconds": 1789716192.7496386, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_181"}
+{"stage": "prepare", "utc_seconds": 1789716194.8316183, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_182"}
+{"stage": "prepare", "utc_seconds": 1789716195.3335686, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_183"}
+{"stage": "prepare", "utc_seconds": 1789716198.1921434, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_184"}
+{"stage": "prepare", "utc_seconds": 1789716199.1225216, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_185"}
+{"stage": "prepare", "utc_seconds": 1789716199.7616727, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_186"}
+{"stage": "prepare", "utc_seconds": 1789716200.1255324, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_187"}
+{"stage": "prepare", "utc_seconds": 1789716202.6633112, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_188"}
+{"stage": "prepare", "utc_seconds": 1789716203.281854, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_189"}
+{"stage": "prepare", "utc_seconds": 1789716203.738547, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_190"}
+{"stage": "prepare", "utc_seconds": 1789716204.2080028, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "tag": "PREFILL_ND_BIAS_191"}
+{"stage": "profile_start", "utc_seconds": 1789716205.8566852, "group": "prefill_nd_bias", "version": "v4", "batch": 7, "count": 24}
+[2026-09-18 07:23:25] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:23:28] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:23:28] [INFO] [366792] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_007/c6521c6f2ecf_364000_20260918072325857_ascend_pt
+|/-\|/-[2026-09-18 07:23:34] [INFO] [366801] profiler.py: CANN profiling data parsed in a total time of 0:00:06.050781
+\[2026-09-18 07:23:36] [INFO] [366792] profiler.py: All profiling data parsed in a total time of 0:00:08.078580
+{"stage": "batch_complete", "utc_seconds": 1789716217.9257438, "version": "v4", "group": "prefill_nd_bias", "batch": 7, "cases": 192}
+{"stage": "prepare", "utc_seconds": 1789716218.1758838, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_192"}
+{"stage": "prepare", "utc_seconds": 1789716219.0551536, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_193"}
+{"stage": "prepare", "utc_seconds": 1789716220.038552, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_194"}
+{"stage": "prepare", "utc_seconds": 1789716220.6107833, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_195"}
+{"stage": "prepare", "utc_seconds": 1789716221.0400643, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_196"}
+{"stage": "prepare", "utc_seconds": 1789716226.390142, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_197"}
+{"stage": "prepare", "utc_seconds": 1789716227.0100343, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_198"}
+{"stage": "prepare", "utc_seconds": 1789716227.3134625, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_199"}
+{"stage": "prepare", "utc_seconds": 1789716229.056864, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_200"}
+{"stage": "prepare", "utc_seconds": 1789716229.8099313, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_201"}
+{"stage": "prepare", "utc_seconds": 1789716230.4334514, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_202"}
+{"stage": "prepare", "utc_seconds": 1789716231.0916765, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_203"}
+{"stage": "prepare", "utc_seconds": 1789716231.4071088, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_204"}
+{"stage": "prepare", "utc_seconds": 1789716234.4155056, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_205"}
+{"stage": "prepare", "utc_seconds": 1789716234.964426, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_206"}
+{"stage": "prepare", "utc_seconds": 1789716235.385168, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_207"}
+{"stage": "prepare", "utc_seconds": 1789716235.9174006, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_208"}
+{"stage": "prepare", "utc_seconds": 1789716236.2898219, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_209"}
+{"stage": "prepare", "utc_seconds": 1789716236.5968122, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_210"}
+{"stage": "prepare", "utc_seconds": 1789716237.108001, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_211"}
+{"stage": "prepare", "utc_seconds": 1789716240.6489074, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_212"}
+{"stage": "prepare", "utc_seconds": 1789716240.9498682, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_213"}
+{"stage": "prepare", "utc_seconds": 1789716242.7546527, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_214"}
+{"stage": "prepare", "utc_seconds": 1789716243.3490646, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "tag": "PREFILL_ND_BIAS_215"}
+{"stage": "profile_start", "utc_seconds": 1789716244.1989064, "group": "prefill_nd_bias", "version": "v4", "batch": 8, "count": 24}
+[2026-09-18 07:24:04] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:24:06] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:24:07] [INFO] [367010] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_008/c6521c6f2ecf_364000_20260918072404199_ascend_pt
+|/-\|/[2026-09-18 07:24:13] [INFO] [367019] profiler.py: CANN profiling data parsed in a total time of 0:00:06.049087
+-\[2026-09-18 07:24:15] [INFO] [367010] profiler.py: All profiling data parsed in a total time of 0:00:07.988439
+{"stage": "batch_complete", "utc_seconds": 1789716257.2197597, "version": "v4", "group": "prefill_nd_bias", "batch": 8, "cases": 216}
+{"stage": "prepare", "utc_seconds": 1789716257.4458113, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_216"}
+{"stage": "prepare", "utc_seconds": 1789716257.9758978, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_217"}
+{"stage": "prepare", "utc_seconds": 1789716259.5694408, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_218"}
+{"stage": "prepare", "utc_seconds": 1789716260.1248546, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_219"}
+{"stage": "prepare", "utc_seconds": 1789716263.1389248, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_220"}
+{"stage": "prepare", "utc_seconds": 1789716264.5121207, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_221"}
+{"stage": "prepare", "utc_seconds": 1789716264.8548539, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_222"}
+{"stage": "prepare", "utc_seconds": 1789716265.2160435, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_223"}
+{"stage": "prepare", "utc_seconds": 1789716265.6610627, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_224"}
+{"stage": "prepare", "utc_seconds": 1789716266.0040004, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_225"}
+{"stage": "prepare", "utc_seconds": 1789716266.4081452, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_226"}
+{"stage": "prepare", "utc_seconds": 1789716267.4703295, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_227"}
+{"stage": "prepare", "utc_seconds": 1789716267.849919, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_228"}
+{"stage": "prepare", "utc_seconds": 1789716268.2031486, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_229"}
+{"stage": "prepare", "utc_seconds": 1789716268.6302567, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_230"}
+{"stage": "prepare", "utc_seconds": 1789716269.4603138, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_231"}
+{"stage": "prepare", "utc_seconds": 1789716272.2791846, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_232"}
+{"stage": "prepare", "utc_seconds": 1789716273.6212907, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_233"}
+{"stage": "prepare", "utc_seconds": 1789716274.223862, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_234"}
+{"stage": "prepare", "utc_seconds": 1789716274.5597413, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_235"}
+{"stage": "prepare", "utc_seconds": 1789716274.9503536, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_236"}
+{"stage": "prepare", "utc_seconds": 1789716275.4660313, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_237"}
+{"stage": "prepare", "utc_seconds": 1789716275.9364626, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_238"}
+{"stage": "prepare", "utc_seconds": 1789716276.6133249, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "tag": "PREFILL_ND_BIAS_239"}
+{"stage": "profile_start", "utc_seconds": 1789716277.4353034, "group": "prefill_nd_bias", "version": "v4", "batch": 9, "count": 24}
+[2026-09-18 07:24:37] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:24:39] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:24:39] [INFO] [367488] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_009/c6521c6f2ecf_364000_20260918072437435_ascend_pt
+|/-\|/[2026-09-18 07:24:46] [INFO] [367497] profiler.py: CANN profiling data parsed in a total time of 0:00:06.049509
+-\[2026-09-18 07:24:47] [INFO] [367488] profiler.py: All profiling data parsed in a total time of 0:00:08.129859
+{"stage": "batch_complete", "utc_seconds": 1789716289.503208, "version": "v4", "group": "prefill_nd_bias", "batch": 9, "cases": 240}
+{"stage": "prepare", "utc_seconds": 1789716289.7265782, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_240"}
+{"stage": "prepare", "utc_seconds": 1789716290.0665216, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_241"}
+{"stage": "prepare", "utc_seconds": 1789716291.627543, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_242"}
+{"stage": "prepare", "utc_seconds": 1789716291.9701083, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_243"}
+{"stage": "prepare", "utc_seconds": 1789716292.3102763, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_244"}
+{"stage": "prepare", "utc_seconds": 1789716292.8732948, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_245"}
+{"stage": "prepare", "utc_seconds": 1789716293.8901215, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_246"}
+{"stage": "prepare", "utc_seconds": 1789716294.8014762, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_247"}
+{"stage": "prepare", "utc_seconds": 1789716295.8380067, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_248"}
+{"stage": "prepare", "utc_seconds": 1789716296.375974, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_249"}
+{"stage": "prepare", "utc_seconds": 1789716296.9362006, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_250"}
+{"stage": "prepare", "utc_seconds": 1789716297.6000426, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_251"}
+{"stage": "prepare", "utc_seconds": 1789716298.8449028, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_252"}
+{"stage": "prepare", "utc_seconds": 1789716299.2586436, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_253"}
+{"stage": "prepare", "utc_seconds": 1789716300.0365062, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_254"}
+{"stage": "prepare", "utc_seconds": 1789716300.666933, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_255"}
+{"stage": "prepare", "utc_seconds": 1789716301.1833925, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_256"}
+{"stage": "prepare", "utc_seconds": 1789716301.5186899, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_257"}
+{"stage": "prepare", "utc_seconds": 1789716301.8571966, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_258"}
+{"stage": "prepare", "utc_seconds": 1789716302.1973712, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_259"}
+{"stage": "prepare", "utc_seconds": 1789716302.5371547, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_260"}
+{"stage": "prepare", "utc_seconds": 1789716302.8764575, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_261"}
+{"stage": "prepare", "utc_seconds": 1789716303.2514915, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_262"}
+{"stage": "prepare", "utc_seconds": 1789716303.5866058, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "tag": "PREFILL_ND_BIAS_263"}
+{"stage": "profile_start", "utc_seconds": 1789716304.088414, "group": "prefill_nd_bias", "version": "v4", "batch": 10, "count": 24}
+[2026-09-18 07:25:04] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:25:05] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:25:05] [INFO] [367780] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_010/c6521c6f2ecf_364000_20260918072504088_ascend_pt
+|/-\|/[2026-09-18 07:25:12] [INFO] [367789] profiler.py: CANN profiling data parsed in a total time of 0:00:06.046018
+-\[2026-09-18 07:25:14] [INFO] [367780] profiler.py: All profiling data parsed in a total time of 0:00:08.312294
+{"stage": "batch_complete", "utc_seconds": 1789716315.593046, "version": "v4", "group": "prefill_nd_bias", "batch": 10, "cases": 264}
+{"stage": "prepare", "utc_seconds": 1789716315.8150904, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_264"}
+{"stage": "prepare", "utc_seconds": 1789716316.1577826, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_265"}
+{"stage": "prepare", "utc_seconds": 1789716316.5019352, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_266"}
+{"stage": "prepare", "utc_seconds": 1789716316.8515987, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_267"}
+{"stage": "prepare", "utc_seconds": 1789716317.2030082, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_268"}
+{"stage": "prepare", "utc_seconds": 1789716317.5533402, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_269"}
+{"stage": "prepare", "utc_seconds": 1789716317.923921, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_270"}
+{"stage": "prepare", "utc_seconds": 1789716318.2843363, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_271"}
+{"stage": "prepare", "utc_seconds": 1789716318.6583753, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_272"}
+{"stage": "prepare", "utc_seconds": 1789716319.0241625, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_273"}
+{"stage": "prepare", "utc_seconds": 1789716319.4063919, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_274"}
+{"stage": "prepare", "utc_seconds": 1789716319.7719378, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_275"}
+{"stage": "prepare", "utc_seconds": 1789716320.2374814, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_276"}
+{"stage": "prepare", "utc_seconds": 1789716320.6798434, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_277"}
+{"stage": "prepare", "utc_seconds": 1789716321.151616, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_278"}
+{"stage": "prepare", "utc_seconds": 1789716321.919706, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_279"}
+{"stage": "prepare", "utc_seconds": 1789716322.4353752, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_280"}
+{"stage": "prepare", "utc_seconds": 1789716323.4575553, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_281"}
+{"stage": "prepare", "utc_seconds": 1789716324.056294, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_282"}
+{"stage": "prepare", "utc_seconds": 1789716325.2413118, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_283"}
+{"stage": "prepare", "utc_seconds": 1789716326.0948887, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_284"}
+{"stage": "prepare", "utc_seconds": 1789716327.5744026, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_285"}
+{"stage": "prepare", "utc_seconds": 1789716328.8988292, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_286"}
+{"stage": "prepare", "utc_seconds": 1789716330.8592925, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "tag": "PREFILL_ND_BIAS_287"}
+{"stage": "profile_start", "utc_seconds": 1789716334.4034636, "group": "prefill_nd_bias", "version": "v4", "batch": 11, "count": 24}
+[2026-09-18 07:25:34] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:25:35] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:25:36] [INFO] [368258] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_011/c6521c6f2ecf_364000_20260918072534403_ascend_pt
+|/-\|/[2026-09-18 07:25:42] [INFO] [368267] profiler.py: CANN profiling data parsed in a total time of 0:00:06.047262
+-\[2026-09-18 07:25:44] [INFO] [368258] profiler.py: All profiling data parsed in a total time of 0:00:08.134683
+{"stage": "batch_complete", "utc_seconds": 1789716346.0635233, "version": "v4", "group": "prefill_nd_bias", "batch": 11, "cases": 288}
+{"stage": "prepare", "utc_seconds": 1789716346.3085635, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_288"}
+{"stage": "prepare", "utc_seconds": 1789716351.3438454, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_289"}
+{"stage": "prepare", "utc_seconds": 1789716357.2209942, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_290"}
+{"stage": "prepare", "utc_seconds": 1789716363.1428282, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_291"}
+{"stage": "prepare", "utc_seconds": 1789716368.887841, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_292"}
+{"stage": "prepare", "utc_seconds": 1789716371.4540052, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_293"}
+{"stage": "prepare", "utc_seconds": 1789716373.1182785, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_294"}
+{"stage": "prepare", "utc_seconds": 1789716376.0676682, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_295"}
+{"stage": "prepare", "utc_seconds": 1789716378.2963438, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_296"}
+{"stage": "prepare", "utc_seconds": 1789716381.7150316, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_297"}
+{"stage": "prepare", "utc_seconds": 1789716385.5204842, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "tag": "PREFILL_ND_BIAS_298"}
+{"stage": "profile_start", "utc_seconds": 1789716387.2093492, "group": "prefill_nd_bias", "version": "v4", "batch": 12, "count": 11}
+[2026-09-18 07:26:27] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:26:32] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:26:33] [INFO] [368739] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_012/c6521c6f2ecf_364000_20260918072627209_ascend_pt
+|/-\[2026-09-18 07:26:37] [INFO] [368748] profiler.py: CANN profiling data parsed in a total time of 0:00:04.039295
+|/[2026-09-18 07:26:39] [INFO] [368739] profiler.py: All profiling data parsed in a total time of 0:00:06.283378
+{"stage": "batch_complete", "utc_seconds": 1789716400.1039548, "version": "v4", "group": "prefill_nd_bias", "batch": 12, "cases": 299}
+{"stage": "prepare", "utc_seconds": 1789716400.3485744, "version": "v4", "group": "prefill_nd_bias", "batch": 13, "tag": "PREFILL_ND_BIAS_299"}
+{"stage": "profile_start", "utc_seconds": 1789716403.244221, "group": "prefill_nd_bias", "version": "v4", "batch": 13, "count": 1}
+[2026-09-18 07:26:43] [WARNING] [364000] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 07:26:43] [WARNING] [364000] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 07:26:44] [INFO] [368954] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/prefill_nd_bias.v4/profile_013/c6521c6f2ecf_364000_20260918072643244_ascend_pt
+|/-\[2026-09-18 07:26:47] [INFO] [368963] profiler.py: CANN profiling data parsed in a total time of 0:00:03.034930
+|[2026-09-18 07:26:49] [INFO] [368954] profiler.py: All profiling data parsed in a total time of 0:00:04.735802
+{"stage": "batch_complete", "utc_seconds": 1789716409.6902192, "version": "v4", "group": "prefill_nd_bias", "batch": 13, "cases": 300}
+{"stage": "complete", "utc_seconds": 1789716410.0016892, "group": "prefill_nd_bias", "version": "v4", "count": 300}

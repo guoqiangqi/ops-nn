@@ -1,0 +1,14 @@
+{
+  "ops_nn_base": "db15d19670200eaf441375d39bdcc20b342528cf",
+  "ops_tensor": "d759c02d24ec8992c514229524431cff94fff5cd",
+  "candidate": "/home/s00940320/mxa8w4_pr_recovery_20260919/single_row_service/package",
+  "solver_sha256": "34a40246d73211b7da9238ad2dfa8a90aa5f5863ab13a6050c0424c2a597a4d0",
+  "fresh_cases_sha256": "47ec3653045dc130dfb77c313d5d61af6c955dcc98a80e3171ab9d957b3327f8",
+  "kernel_changes": 0,
+  "package_archive_sha256": "66f512d5cf533a21e4815ea32aae86fb3dd235cae29c2ead899dca0c6afe42ac",
+  "accepted_variant": "single_row_service",
+  "rejected_variants": [
+    "cache_service",
+    "row_service"
+  ]
+}

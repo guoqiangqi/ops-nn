@@ -1,0 +1,99 @@
+{
+  "candidate": "evidence_fractional",
+  "sources": [
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/evidence_fractional_solver.cpp",
+      "snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+      "sha256": "46f184345236a3bc7c8875253a108e572c5df13c2feb5ff238940b6fe6fc2df5"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/evidence_mix_header/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h",
+      "snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h",
+      "sha256": "c3a9d8697c8463c9b52bbb139e5b7d1842b00257a3243e83e9075af4bd1e7f7b"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/serial_cube_aread_ut.cpp",
+      "snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-nn/matmul/quant_batch_matmul_v4/tests/ut/op_host/test_quant_batch_matmul_v4_weight_quant_mx_swat_tiling.cpp",
+      "sha256": "c9ca5678807590770953ce017d0233cdcacb033dff629afd20cf7b14888eb5a6"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/bias_k256_merge_block.h",
+      "snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-tensor/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h",
+      "sha256": "98e617c977bd026dbcc55aff4c183f366494a70e91b08f52a33ca17459b47147"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/nd_bias_fused_kernel.h",
+      "snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-tensor/include/blaze/gemm/kernel/kernel_matmul_mix_weight_prologue.h",
+      "sha256": "f26ecad6340001e47dc6f48560be34e5c0295294c84c3b3034421c7d0dc04d7e"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/nd_bias_fused_shift.h",
+      "snapshot": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/ops-tensor/include/blaze/gemm/tile/arch35/shift_w4_to_w8.h",
+      "sha256": "bba92b8b1e8ed7c633e4ff430c5e1a60acb4b9d451932a2acc5bde77bbbc2551"
+    }
+  ],
+  "binaries": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+      "sha256": "f1a917e6fb738927c638c186262598a2e4a24ad10247b117b0e8e3d8a0f76f4e"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+      "sha256": "5f1b02a71f5346e3ed7f893ddbd018dd43192e3d0fd3af59b51cd789d185c5c3"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_float8_e4m3fn_float4_e2m1_out_fp16_high_performance.o",
+      "sha256": "6ece67c43d3f37929c47dd2c2fcf1c97088e2654bfc476b4d050635cdb2a73ca"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_int8_int8_bf16_high_performance.o",
+      "sha256": "d39178a5e9bb03d2b3e007291318bf1962a4b2cc54585181a5523143cd1ad9f4"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_int4_int4_bf16_high_performance.o",
+      "sha256": "a14047482e5a105cada3d9f8a0be4cc24c9d91986b0021982bbe7843d5680e8e"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_fp16_high_performance.o",
+      "sha256": "ac53c5d3ffcbfad242fea99296b8e44e5c4f9c2b57cb235fed9d36839dc47fd1"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_int4_int4_fp16_high_performance.o",
+      "sha256": "aa332704c27c9aed80321e1163dad44e484c7828d4c2f768410e5157a6be482a"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "sha256": "5c32b3ac5996bb9e9cf3cf316b723d74acd0430ec4df1f009a72cf1b489d3e7a"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "sha256": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/downloads/evidence_fractional.run",
+      "sha256": "5bfdd0d74a8549860a16baf96190805adb5b31aadd4cf80c2102cef4ce98d6d4"
+    }
+  ],
+  "host_sections": {
+    "rapid": {
+      ".text": "180387360fe8ec476f58d8a2d3ed5e86e58ebedd796a4777bbff2031cbf0d1ee",
+      ".rodata": "e33e99a59bc27c4f54a9277bf206832cdf88c76b882fbf00432c471d9e44c760",
+      ".data.rel.ro": "ea60b721796d09e21f55a3643fa03685036d2a8a928b2f8b9c49ac607f9b671e",
+      ".dynsym": "f519b14b71d18917ae39bad5642aa85234944ea78f9ff822592742711236f180",
+      ".rela.dyn": "953fae8e73dbcbf822ba11420c03be817bb1002ad5640637e09eaa6b7bd8b1da",
+      ".rela.plt": "247c8ea4daaf192787fa675bc7ebee6e4d01c675e5bfc13c5ee620ae496f69fc"
+    },
+    "standard": {
+      ".text": "180387360fe8ec476f58d8a2d3ed5e86e58ebedd796a4777bbff2031cbf0d1ee",
+      ".rodata": "e33e99a59bc27c4f54a9277bf206832cdf88c76b882fbf00432c471d9e44c760",
+      ".data.rel.ro": "ea60b721796d09e21f55a3643fa03685036d2a8a928b2f8b9c49ac607f9b671e",
+      ".dynsym": "f519b14b71d18917ae39bad5642aa85234944ea78f9ff822592742711236f180",
+      ".rela.dyn": "953fae8e73dbcbf822ba11420c03be817bb1002ad5640637e09eaa6b7bd8b1da",
+      ".rela.plt": "247c8ea4daaf192787fa675bc7ebee6e4d01c675e5bfc13c5ee620ae496f69fc"
+    }
+  },
+  "seven_kernel_objects_identical_to_rapid_copy": true,
+  "kernel_note": "Combined kernel is new; equality here checks packaging only. Device validation is mandatory.",
+  "build": "build.sh --pkg --soc=ascend950 --ops=quant_batch_matmul_v4 --no_force -j16",
+  "note": "Algorithm/code sections equal to rapid package. Whole ELF may differ due to RUNPATH removal during standard installation. Device validation status is recorded separately."
+}

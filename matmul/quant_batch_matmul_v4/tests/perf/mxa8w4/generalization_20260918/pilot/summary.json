@@ -1,0 +1,20 @@
+{
+  "cmct": {
+    "cases": 32,
+    "raw_tasks": 416,
+    "measured_tasks": 320,
+    "exact_cases": 0
+  },
+  "v4": {
+    "cases": 32,
+    "raw_tasks": 416,
+    "measured_tasks": 320,
+    "exact_cases": 32
+  },
+  "candidate": {
+    "cases": 32,
+    "raw_tasks": 416,
+    "measured_tasks": 320,
+    "exact_cases": 32
+  }
+}

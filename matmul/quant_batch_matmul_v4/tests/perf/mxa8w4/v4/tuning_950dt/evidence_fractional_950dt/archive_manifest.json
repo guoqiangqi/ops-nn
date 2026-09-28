@@ -1,0 +1,313 @@
+{
+  "candidate": "evidence_fractional",
+  "created_utc": "2026-09-19T00:02:01Z",
+  "files": [
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/DIMENSIONS.md",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/DIMENSIONS.md",
+      "sha256": "2b0193fca2c9e37b2e75150945b4320d5bb72e8ed891100808a7db5499b00cff"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/REPORT.md",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/REPORT.md",
+      "sha256": "cfe51d80a695f0232e97e05348465f26c619ed2e4838417d0b9a4e47c18c732e"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/comparison.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/comparison.csv",
+      "sha256": "504283003f226c9a268fc4f5611190ed33070b41a0121a620f34b72f2ee377a9"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/comparison_with_v4.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/comparison_with_v4.csv",
+      "sha256": "6184a88f2e6cb2023b9b24c91daa1c4e0886c604ae73e08fab872a8c909ac18b"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/dimensions.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/dimensions.csv",
+      "sha256": "a06169cbea52685ce4ecbb180c6744dc63a257c8b3760254b2f6456cdecc21fc"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/dimensions_manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/dimensions_manifest.json",
+      "sha256": "7e6d82d7e344006af7a2b62d23a985e843bba5f12541bb96f45be5165c2a123d"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/performance_overview.png",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/performance_overview.png",
+      "sha256": "38e1095ead2fd04c4c133c3b81315d0b311a96e8553fa046dfd1ceb380623f01"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/performance_overview.svg",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/performance_overview.svg",
+      "sha256": "b9f1b7b6c2339d08a7e215ee701f5800087487a64b60a9864b66a26954290331"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/plot_manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/plot_manifest.json",
+      "sha256": "5cb3aec282e086b54edbd3cb257692429ced3001dd57494a3a84ec1212058623"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/summary.json",
+      "sha256": "0ac69a5a328a89d916ce5b517806db417ad2cb9b9be2c8b82dec278d5ac5ec7e"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/tiered/comparison.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/tiered/comparison.csv",
+      "sha256": "8fc573a83eeaea7fd6d81b5a2ed46db7e1cf2db1fb780da67f675a7635ac1ae5"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/tiered/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/full2400/tiered/summary.json",
+      "sha256": "fb4073ecb5065d4fe0e699d6df49ce550ca423c3f415ba6b537f7e98535add8a"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/original583_evidence_fractional/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/original583/summary.json",
+      "sha256": "380c175e48c44952d2251c1f8629d81a6291f75edf56ffb538a261c478bcc54a"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/comparison.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/comparison.json",
+      "sha256": "97f3f920813a9076a9a3e110c9acfcb60f7828e446d07165a175de8c49ddcb7d"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/tiered/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/tiered.json",
+      "sha256": "384290c9ae6249f14728793a55165f247c43f8e0d8d15d1cce659d941bbd847a"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/validation_manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/validation_manifest.json",
+      "sha256": "f744d03234b2cc35a8c5d77668163b84f27064999aa4a6bd5558a7c8524ae9ca"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/cases256.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/cases256.json",
+      "sha256": "2b99c91a82a789194778864942d32af7e65e268cf02e002aaeb20c610bcdc7fe"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/cases_manifest.json",
+      "sha256": "751f79ba170a62dae3b9bca645815baf94fafc58da9538e39003dfe73a3cb6f7"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/coverage_amendment.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/coverage_amendment.json",
+      "sha256": "343dae45f678737203ef542a347b7174371ead957c94cd79fbb0969bba4dadf0"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256_initial_seal/cases256.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/initial_seal/cases256.json",
+      "sha256": "795fdf200a6694099af398cfdd32f29a537f9e459a2fa8a06af671ea2dbd8a82"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256_initial_seal/manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/initial_seal/manifest.json",
+      "sha256": "9520f840ca4665ee9a5d021162b8822a258fbd1d8e7d0bb875956e0be744e8db"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256_initial_seal/generate_holdout.py",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/initial_seal/generate_holdout.py",
+      "sha256": "199c35a2a496e83ab666014dedede462e608301448f0c4e5c1b18d7743e74f0d"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/independence_checks.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/independence_checks.json",
+      "sha256": "81dfab92983cd483e19e83410ac481941e4ce75333bccf15af0ad6401a5e70c2"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/audit/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/summary.json",
+      "sha256": "dbc38b8156e31894caf828b0212c59ecc2c02ecdbfd61f5fbe2db527beec37f5"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/audit/cases.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/cases.csv",
+      "sha256": "f77df623fa1e9bf658b1268661224f276f6c17620f9139dfa5d9af04829c7c5f"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/audit/traces.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/traces.json",
+      "sha256": "8604269a6b0b748de1996b1dc98c223a95d735fa4d38c795a05c70c62f6ed4cc"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/plan.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/plan.json",
+      "sha256": "4b981de495bc147131da91b22ccf8157eb9788c060544c5dbeb82a15ba623bb4"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/manifest.json",
+      "sha256": "8bb5fc4348068a3cd8fa186e601faf4b19a180f322708204527c1e3d644c0fef"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/comparison.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/main3/comparison.json",
+      "sha256": "39616d5c1ef144620a5c1c6b742930e9bcd965846a04139b64255861e4e1e1e2"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/main3/summary.json",
+      "sha256": "9cd997677c9546095368421417a6604029b2785e1d352d2ff44f3327c28ec2af"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/comparison.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/comparison.json",
+      "sha256": "ba213d4449931a9b40d2c76858e371b79a2700b1fd9f248cd8cdf6de88c39175"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/tiered/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/tiered.json",
+      "sha256": "49a89efbc00067a3176c9a6cc96e7b3707b43a9d463de5fe06f97985df44c0a8"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/summary.json",
+      "sha256": "00488ca4133410b28cbefeac48ae4810632538a75a24177c394bd6004408b5aa"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/final_confirmation_plan.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/plan.json",
+      "sha256": "22b1458f99f333ce9c0e8ce1708c99315d1f3d8f5c70f476c337399d13fd1f22"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/source_manifest.json",
+      "sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/root_final_source_manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/root_source_manifest.json",
+      "sha256": "3cdd7836b189e91d28135629057b9a86248e3ec5f0ecbec0ec76750d8737e8a6"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/selected_final.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/selection.json",
+      "sha256": "44dea5855eaf6a777ee35cb5f9b7c87218dc00d8ce649ff4ec87ae1fa883a411"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/logs/root_final_ut.log",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/root_ut.log",
+      "sha256": "8128f346848878a07543846cc9f1600d26398a7116eb77ad4015707b173953fd"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/analysis/alignment_coverage.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/alignment_coverage.json",
+      "sha256": "b67af89fb7ca604b94282e427402ea4d76cb6c2d696265a0273a9946424ebd53"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/analysis/paired_fractional/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/fractional_pairs.json",
+      "sha256": "df65992da71e02c4e3f52f1a3f62f8df03ff08d8362f91ee6c6da0c560e187bd"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/static_kernel_decision.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/static_kernel_decision.json",
+      "sha256": "6a6e35f5d9e0eba7330d6bd24eba63dd0ec5cc1c96aa826d0cc528135543b917"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/delivery_manifest.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/delivery_manifest.json",
+      "sha256": "8ec8eacbbbee78111c85dae67266558e241b85cd49edc4691e902d9059a59a31"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/analysis/dtype_alignment_coverage.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/dtype_alignment_coverage.json",
+      "sha256": "6b7554a566f3fa8d4a1d601a3b2e77df866cf77b07be355c4f261ee4a1866a6f"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/analysis/tiered_progress_by_group.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/tiered_progress_by_group.json",
+      "sha256": "3c1a51eb1e1eb12a05934752a921eb601ce5a53fb84948c8aee18ccf214abc0d"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_recovery.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/recovery.json",
+      "sha256": "16fe82b55623d5de0db59b918a9d3cc4d4fade72e604ef97693153403eefd52c"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional_failed_env/cmct_before_attempt1.log",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/failed_env.log",
+      "sha256": "d311ad1a0d5e3570286c234032c298bf29bbce62e4c4b569b572ed8edf1d76e9"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional_failed_env/jobs.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/confirmation/failed_env_jobs.json",
+      "sha256": "bf92bd7998b7658b333196fcaa4e1b14ba78e70da76ec27d5a9ec0e4534a48bc"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/jobs.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/main3/jobs.json",
+      "sha256": "ecb794a972a25cfacd14334d3bf28a87a894f437bebdf6c6e1ae8e90c40da137"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/cmct_after_attempt1.log",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/main3/failed_init_cmct_after.log",
+      "sha256": "ba6bf2e7bb9d4f08af8574efa02ca15cc5d896de387d3e6e138f2df92da6bbf0"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/dimensions/REPORT.md",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/dimensions/REPORT.md",
+      "sha256": "e17cec01469c62e034e1fe5dd3b92b9fe83a8101698201677a6ed02d6f717195"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/dimensions/comparison.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/dimensions/comparison.csv",
+      "sha256": "636a7dd5df37aeb818cf0a473c95e5ebaa5d9bfede0529bec95847b60073934f"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/dimensions/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/heldout256/dimensions/summary.json",
+      "sha256": "04ce8fa143f0532297184325fd1bd6aa0396b306648f699060bd7825c79d5870"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/absolute_gaps/REPORT.md",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/absolute_gaps/REPORT.md",
+      "sha256": "6f5d424e4bc2e246424894a33f4c820fca0fff1a52a7a803986117074c1a010a"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/absolute_gaps/cases.csv",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/absolute_gaps/cases.csv",
+      "sha256": "64f65178a76c161f824f7966b3064d1133a4fd38211b76060de638ef807559af"
+    },
+    {
+      "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/absolute_gaps/summary.json",
+      "archive": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/ranking/absolute_gaps/summary.json",
+      "sha256": "37613638b676db94c34079d2b08b16d61330c01bc868a460203061f9f565c014"
+    }
+  ],
+  "derived_artifacts": [
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/metrics.json",
+      "sha256": "8f23c73dbc2ff6896276d2e6abedfa85cdfe8abc8322a6e3331415148cb76cef"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/evidence_fractional_950dt/FINAL_METRICS.md",
+      "sha256": "1a5e407111586995285d7dba10613639e7e9874bbe92720a3f02b992b05fd6d2"
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/tuning_950dt/REPORT_TUNING_950DT.md",
+      "sha256": "ebdac05ac33c12416da7f25223e3561ab52592a5c46029f7e6d3ca715598380b"
+    }
+  ],
+  "report_generators": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/archive_final_validation.py",
+      "sha256": "e16c2575d43e9403d8309251c0fb342a284c79dec657c40ec72dabdd7293beda"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/write_final_report.py",
+      "sha256": "8c61b0bfda43ebf5950f8ba2832e80a72bfd61caf79ef2b3ad7976a1700b3c64"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/analyze_heldout_details.py",
+      "sha256": "7bbda9448c1426213305e60f57d4132334eaa11482c077faecd0f1df2a5afbe3"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/analyze_oracle_absolute_gaps.py",
+      "sha256": "f14e9e3bb69bf4d1722e5ad123c5ad11bb4d795ea9cd514ac9182301aab0d254"
+    }
+  ]
+}

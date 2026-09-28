@@ -1,0 +1,21 @@
+--- a/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp
++++ b/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp
+@@ -1539,8 +1539,16 @@
+                 // Use at most half L2 for the packed-weight K prefix. Align the
+                 // boundary to KL1 so neither AIV DMA crosses the cache policy.
+                 const uint64_t packedBytesPerK = Align(shape_.n, BLOCK_CUBE_SIZE) / INT4_PACK_NUM;
+-                const uint64_t cachedK = FloorAlign((platform_.l2Size / NUM_TWO) / packedBytesPerK,
+-                                                    info.tileShapeKL1);
++                const uint64_t budgetK = (platform_.l2Size / NUM_TWO) / packedBytesPerK;
++                uint64_t cachedK = FloorAlign(budgetK, info.tileShapeKL1);
++                // NZ's two AIVs copy [stage, stage+kUB) and [stage+kUB, stage+KL).
++                // A policy boundary may also sit between those DMA requests.
++                // Do not simply align to kUB: for odd K64 stage counts the
++                // second slice is shorter, so multiples of kUB can cut a DMA.
++                if (shape_.m == 1UL && !InputsFitL2() && info.kBubSize < info.tileShapeKL1 &&
++                    info.kBubSize % K_ALIGN_SIZE_MX_BLOCK == 0UL && budgetK - cachedK >= info.kBubSize) {
++                    cachedK += info.kBubSize;
++                }
+                 if (info.tileShapeKL1 % K_ALIGN_SIZE_MX_BLOCK == 0UL &&
+                     cachedK != 0UL && cachedK < shape_.k) {
+                     return static_cast<uint32_t>(cachedK);

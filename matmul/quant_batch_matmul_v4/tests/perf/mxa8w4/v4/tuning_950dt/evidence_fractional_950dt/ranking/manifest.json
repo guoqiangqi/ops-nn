@@ -1,0 +1,12 @@
+{
+  "scope": "sealed heldout; no timing input; do not tune on results",
+  "measured": false,
+  "candidate": "evidence_fractional",
+  "frozen_manifest_sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f",
+  "cases_sha256": "b3a4338c2c8c246c162b576b5a77b60bd25ea0a41b5ee03f1962d73ef3e96e52",
+  "selection": "automatic plus predeclared geometry/resource diversity",
+  "cases": 32,
+  "configs": 736,
+  "probe_sha256": "22fb4423069cb181acae27f7873f421aadc6d09a335bb3f46dee3d273a798376",
+  "generator_sha256": "6a4fcb574045075d9377241497bf310a21ec800421d63d7c2b22eff1ef75e0b7"
+}

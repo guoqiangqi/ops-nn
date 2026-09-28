@@ -1,0 +1,143 @@
+RUN repeat_brackets.py --source /home/s00940320/mxa8w4_generalization_20260918/final_full --output /home/s00940320/mxa8w4_generalization_20260918/recheck --batches decode_nz_bias_batch01 --rounds 2
+START 0 decode_nz_bias_batch01 cmct_0
+DONE 0 decode_nz_bias_batch01 cmct_0
+START 0 decode_nz_bias_batch01 v4_0
+DONE 0 decode_nz_bias_batch01 v4_0
+START 0 decode_nz_bias_batch01 candidate_0
+DONE 0 decode_nz_bias_batch01 candidate_0
+START 0 decode_nz_bias_batch01 v4_1
+DONE 0 decode_nz_bias_batch01 v4_1
+START 0 decode_nz_bias_batch01 cmct_1
+DONE 0 decode_nz_bias_batch01 cmct_1
+START 1 decode_nz_bias_batch01 cmct_0
+DONE 1 decode_nz_bias_batch01 cmct_0
+START 1 decode_nz_bias_batch01 v4_0
+DONE 1 decode_nz_bias_batch01 v4_0
+START 1 decode_nz_bias_batch01 candidate_0
+DONE 1 decode_nz_bias_batch01 candidate_0
+START 1 decode_nz_bias_batch01 v4_1
+DONE 1 decode_nz_bias_batch01 v4_1
+START 1 decode_nz_bias_batch01 cmct_1
+DONE 1 decode_nz_bias_batch01 cmct_1
+REPEATS_COMPLETE
+RUN summarize.py --results /home/s00940320/mxa8w4_generalization_20260918/recheck/round00
+{
+  "completed": true,
+  "cases": 50,
+  "failures": 0,
+  "groups": {
+    "decode_nz_bias": {
+      "current_vs_cmct": {
+        "valid": 50,
+        "sum_latency_change_pct": -5.400121048008389,
+        "worst_delta_us": 5.584434999999985,
+        "over_5us": 1
+      },
+      "current_vs_v4": {
+        "valid": 50,
+        "sum_latency_change_pct": -0.4437815076650198,
+        "worst_delta_us": 0.41440500000000213,
+        "over_5us": 0
+      },
+      "v4_vs_cmct": {
+        "valid": 50,
+        "sum_latency_change_pct": -4.978432904947027,
+        "worst_delta_us": 5.36884500000005,
+        "over_5us": 1
+      }
+    }
+  }
+}
+RUN verify_results.py --results /home/s00940320/mxa8w4_generalization_20260918/recheck/round00
+RUN archive_results.py --source /home/s00940320/mxa8w4_generalization_20260918/recheck/round00 --output /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/recheck/round00
+{"files": 74, "bytes": 1777887}
+RUN audit_source_tasks.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/recheck/round00 --archive-source-csvs
+{
+  "reports": 5,
+  "tasks": 32500,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 32500
+  }
+}
+RUN audit_source_tasks.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/recheck/round00
+{
+  "reports": 5,
+  "tasks": 32500,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 32500
+  }
+}
+RUN summarize.py --results /home/s00940320/mxa8w4_generalization_20260918/recheck/round01
+{
+  "completed": true,
+  "cases": 50,
+  "failures": 0,
+  "groups": {
+    "decode_nz_bias": {
+      "current_vs_cmct": {
+        "valid": 50,
+        "sum_latency_change_pct": -5.537754769172187,
+        "worst_delta_us": 5.65274500000001,
+        "over_5us": 1
+      },
+      "current_vs_v4": {
+        "valid": 50,
+        "sum_latency_change_pct": -0.9648436885038136,
+        "worst_delta_us": 0.8820949999999996,
+        "over_5us": 0
+      },
+      "v4_vs_cmct": {
+        "valid": 50,
+        "sum_latency_change_pct": -4.617462374962233,
+        "worst_delta_us": 5.841504999999984,
+        "over_5us": 1
+      }
+    }
+  }
+}
+RUN verify_results.py --results /home/s00940320/mxa8w4_generalization_20260918/recheck/round01
+RUN archive_results.py --source /home/s00940320/mxa8w4_generalization_20260918/recheck/round01 --output /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/recheck/round01
+{"files": 74, "bytes": 1777117}
+RUN audit_source_tasks.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/recheck/round01 --archive-source-csvs
+{
+  "reports": 5,
+  "tasks": 32500,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 32500
+  }
+}
+RUN audit_source_tasks.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/recheck/round01
+{
+  "reports": 5,
+  "tasks": 32500,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 32500
+  }
+}
+RUN audit_source_tasks.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/results_950PR --archive-source-csvs
+{
+  "reports": 240,
+  "tasks": 1560000,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulV5_QuantBatchMatmulV4_QuantBatchMatmulV4": 780000,
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 780000
+  }
+}
+RUN audit_source_tasks.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/results_950PR
+{
+  "reports": 240,
+  "tasks": 1560000,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulV5_QuantBatchMatmulV4_QuantBatchMatmulV4": 780000,
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 780000
+  }
+}
+RUN join_tiling.py --results /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/results_950PR --cpu /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/cpu --output /home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/generalization_20260918/analysis
+Joined 2400 PR measurements with both CPU profiles
+ALL_POST_RUN_DONE

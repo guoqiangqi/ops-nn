@@ -1,0 +1,141 @@
+{
+  "all_completed_and_accuracy_pass": true,
+  "lossless_task_csvs": [
+    {
+      "report": "results/api_compare/cmct_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/api_compare/cmct_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/api_compare/cmct_2.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/api_compare/gemv_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/api_compare/gemv_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/api_compare/v4_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/api_compare/v4_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/bridge_EX01.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/focus_fulla/batch_00_candidate_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_fulla/batch_00_candidate_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_fulla/batch_00_cmct_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_fulla/batch_00_cmct_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_fulla/batch_00_cmct_2.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_candidate_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_candidate_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_candidate_2.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_cmct_0.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_cmct_1.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_cmct_2.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/focus_n64/batch_00_cmct_3.json",
+      "raw_tasks": 2310
+    },
+    {
+      "report": "results/fulla_bridge_MAIN01.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/fulla_final_ex.json",
+      "raw_tasks": 120
+    },
+    {
+      "report": "results/general_bridge_EX02.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/general_bridge_EX03.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/general_bridge_MAIN01.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/general_bridge_MAIN16.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/general_bridge_MAIN64.json",
+      "raw_tasks": 992
+    },
+    {
+      "report": "results/general_pilot.json",
+      "raw_tasks": 1980
+    },
+    {
+      "report": "results/m1_retest_0.json",
+      "raw_tasks": 3968
+    },
+    {
+      "report": "results/m1_retest_1.json",
+      "raw_tasks": 3968
+    },
+    {
+      "report": "results/m1_retest_2.json",
+      "raw_tasks": 3968
+    },
+    {
+      "report": "results/m1_search.json",
+      "raw_tasks": 11376
+    },
+    {
+      "report": "results/pipes_MAIN01.json",
+      "raw_tasks": 107
+    },
+    {
+      "report": "results/pipes_N64.json",
+      "raw_tasks": 107
+    }
+  ]
+}

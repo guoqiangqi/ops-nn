@@ -1,0 +1,164 @@
+--- a/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h
++++ b/include/blaze/gemm/block/block_mmad_weight_prologue_mx.h
+@@ -159,6 +159,11 @@
+     };
+ 
+ private:
++    struct GemvTraitMX {
++        using TraitType = asc::te::mmad_trait;
++        static constexpr TraitType value{0, false, false, false, asc::te::mmad_type::mx};
++    };
++
+     class L1Storage {
+     public:
+         __aicore__ inline void Init(uint64_t baseM, uint64_t baseN, uint64_t kL1Size, uint64_t scaleKL1Size,
+@@ -262,6 +267,12 @@
+         mL1Len_ = static_cast<uint64_t>(asc::te::get_total_row_shape(layoutC));
+         nL1Len_ = static_cast<uint64_t>(asc::te::get_total_column_shape(layoutC));
+         kTileCount_ = CeilDiv(kSize_, kL1Size_);
++        // GEMV retains the existing W4 producer and SWAT tile schedule. K64
++        // alignment keeps all MMAD input lanes valid without an A-tail fill.
++        gemv_ = IsWeightNz<LayoutB>::value && !IsTrans<LayoutA>::value &&
++                !hasBias_ && mL1Len_ == 1U && kSize_ % 64U == 0U;
++        gemvK_ = (CanSplitNForK256() || CanMergeK128Steps()) ? 256U : kL0Size_;
++
+     }
+ 
+     template <typename TensorA, typename TensorScaleA, typename TensorScaleB, typename TensorC>
+@@ -419,9 +430,15 @@
+             auto scaleSource = scaleASlot.LockMte1();
+             auto aWrite = aSlot.LockMte1();
+             CopyAL1ToL0(tensorAL0, tensorAL1, 0U, SPLIT_K);
+-            asc::te::copy(asc::te::make_copy(asc::te::copy_l1_to_l0scalea{}), scaleAL0,
+-                tensorScaleAL1.slice(asc::te::make_coord(uint64_t{0}, scaleKOffset),
+-                    asc::te::make_shape(mL1Len_, SCALE_COLS)));
++            if (gemv_) {
++                asc_copy_l12l0a_mx(aSlot.Addr() >> 4,
++                    (__cbuf__ ScaleAType*)tensorScaleAL1.data().get() + GemvScaleOffset(scaleKOffset),
++                    0U, 0U, 1U, 1U, 1U, 0U);
++            } else {
++                asc::te::copy(asc::te::make_copy(asc::te::copy_l1_to_l0scalea{}), scaleAL0,
++                    tensorScaleAL1.slice(asc::te::make_coord(uint64_t{0}, scaleKOffset),
++                        asc::te::make_shape(mL1Len_, SCALE_COLS)));
++            }
+         }
+         // Ready uses initial or earlier-stage free credits, independent of this source lease.
+         // A/scaleA are protected by their MTE2/MTE1 and L0A/M mutexes.
+@@ -467,7 +484,12 @@
+                 asc::te::unit_flag_mode::enable_update : asc::te::unit_flag_mode::enable_keep;
+             auto bRead = bSlot.LockM();
+             auto atom = asc::te::make_mmad(asc::te::mmad_operation{}, Blaze::Gemm::Tile::MmadTraitMX{}).with(params);
+-            asc::te::mmad(atom, cFragment, tensorAL0, tensorBL0);
++            if (gemv_) {
++                auto gemvAtom = asc::te::make_mmad(asc::te::mmad_operation{}, GemvTraitMX{}).with(params);
++                asc::te::mmad(gemvAtom, cFragment, tensorAL0, tensorBL0);
++            } else {
++                asc::te::mmad(atom, cFragment, tensorAL0, tensorBL0);
++            }
+         }
+         l0BufIdx_ ^= 1U;
+     }
+@@ -545,6 +567,12 @@
+         auto copyGM2L1 = asc::te::make_copy(asc::te::copy_gm_to_l1{});
+         auto gmBlockA = tensorA.slice(asc::te::make_coord(0, static_cast<int64_t>(kL1Offset)),
+                                       asc::te::make_shape(static_cast<int64_t>(mL1Len_), static_cast<int64_t>(kL1Len)));
++        if (gemv_) {
++            asc_set_gm2l1_loop_size(1U, 1U);
++            asc_copy_gm2l1_align((__cbuf__ int8_t*)tensorAL1.data().get(),
++                (__gm__ int8_t*)gmBlockA.data().get(), 1U, kL1Len, 0U, 0U, false, 0U, 0U, 0U);
++            return;
++        }
+         asc::te::copy(copyGM2L1, tensorAL1, gmBlockA);
+         Blaze::Gemm::Tile::PadMxKAL1::PadZero(tensorAL1, gmBlockA);
+     }
+@@ -575,7 +603,27 @@
+         auto gmBlockScaleA = tensorScaleA.slice(
+             asc::te::make_coord(0, static_cast<int64_t>(scaleKOffset)),
+             asc::te::make_shape(static_cast<int64_t>(mL1Len_), static_cast<int64_t>(scaleWindowCols)));
+-        asc::te::copy(copyScaleGM2L1, tensorScaleAL1, gmBlockScaleA);
++        if (gemv_) {
++            asc_set_gm2l1_loop_size(1U, 1U);
++            // One scale row per effective MMAD K step. Each row starts on
++            // 32B, including K256 (8 valid scale bytes) and the final short row.
++            const uint64_t cols = gemvK_ / MX_GROUP_SIZE;
++            const uint64_t stride = Align32(cols);
++            const uint64_t rows = scaleWindowCols / cols;
++            auto dst = (__cbuf__ int8_t*)tensorScaleAL1.data().get();
++            auto src = (__gm__ int8_t*)gmBlockScaleA.data().get();
++            if (rows != 0U) {
++                asc_copy_gm2l1_align(dst, src, rows, cols, 0U, stride - cols,
++                    false, 0U, cols, stride);
++            }
++            const uint64_t tail = scaleWindowCols % cols;
++            if (tail != 0U) {
++                asc_copy_gm2l1_align(dst + rows * stride, src + rows * cols,
++                    1U, tail, 0U, Align32(tail) - tail, false, 0U, 0U, 0U);
++            }
++        } else {
++            asc::te::copy(copyScaleGM2L1, tensorScaleAL1, gmBlockScaleA);
++        }
+ 
+         auto gmBlockScaleB = tensorScaleB.slice(
+             asc::te::make_coord(static_cast<int64_t>(scaleKOffset), 0),
+@@ -667,6 +715,9 @@
+         if (needBias) {
+             auto btLock = btSlot.LockM();
+             asc::te::mmad(mmadAtom, tensorL0C, tensorAL0, tensorBL0, tensorBt);
++        } else if (gemv_) {
++            auto gemvAtom = asc::te::make_mmad(asc::te::mmad_operation{}, GemvTraitMX{}).with(mmadParams);
++            asc::te::mmad(gemvAtom, tensorL0C, tensorAL0, tensorBL0);
+         } else {
+             asc::te::mmad(mmadAtom, tensorL0C, tensorAL0, tensorBL0);
+         }
+@@ -676,6 +727,13 @@
+     __aicore__ inline void CopyAL1ToL0(const TensorAL0& tensorAL0, const TensorAL1& tensorAL1, uint64_t kL0Offset,
+                                        uint64_t realL0K)
+     {
++        if (gemv_) {
++            // GEMV consumes a contiguous K vector, not a padded M16 NZ matrix.
++            asc_copy_l12l0a((__ca__ AType*)tensorAL0.data().get(),
++                (__cbuf__ AType*)tensorAL1.data().get() + kL0Offset,
++                0U, 0U, 1U, CeilDiv(realL0K, 512UL), 1U, 1U);
++            return;
++        }
+         auto copyL12L0A = asc::te::make_copy(asc::te::copy_l1_to_l0a{});
+         auto tensorBlockAL1 = tensorAL1.slice(
+             asc::te::make_coord(0, static_cast<int64_t>(kL0Offset)),
+@@ -692,6 +750,12 @@
+             asc::te::make_coord(static_cast<int64_t>(kL0Offset), 0),
+             asc::te::make_shape(static_cast<int64_t>(realL0K), static_cast<int64_t>(nL1Len_)));
+         asc::te::copy(copyL12L0B, tensorBL0, tensorBlockBL1);
++    }
++
++    __aicore__ inline uint64_t GemvScaleOffset(uint64_t scaleColumn) const
++    {
++        const uint64_t cols = gemvK_ / MX_GROUP_SIZE;
++        return (scaleColumn / cols) * Align32(cols);
+     }
+ 
+     template <typename TensorScaleAL1, typename TensorScaleBL1>
+@@ -709,7 +773,14 @@
+         auto tensorBlockScaleAL1 = tensorScaleAL1.slice(
+             asc::te::make_coord(0, static_cast<int64_t>(scaleKOffset)),
+             asc::te::make_shape(static_cast<int64_t>(mL1Len_), static_cast<int64_t>(realL0ScaleCols)));
+-        asc::te::copy(copyScaleA, tensorScaleAL0, tensorBlockScaleAL1);
++        if (gemv_) {
++            uint8_t steps = CeilDiv(realL0K, 1024UL);
++            asc_copy_l12l0a_mx(l0Offset >> 4,
++                (__cbuf__ ScaleAType*)tensorScaleAL1.data().get() + GemvScaleOffset(scaleKOffset),
++                0U, 0U, 1U, steps, steps, 0U);
++        } else {
++            asc::te::copy(copyScaleA, tensorScaleAL0, tensorBlockScaleAL1);
++        }
+ 
+         auto layoutScaleBL0 = asc::te::make_frame_layout<asc::te::nn_layout_ptn,
+                                                          AscendC::Std::Int<MXFP_MULTI_BASE_SIZE>>(realL0ScaleCols,
+@@ -758,6 +829,8 @@
+     uint64_t l1BufferNum_{DOUBLE_BUFFER_COUNT};
+     uint64_t l1BufferMask_{DOUBLE_BUFFER_COUNT - 1U};
+     bool hasBias_{false};
++    bool gemv_{false};
++    uint64_t gemvK_{0};
+     bool splitNL0Mode_{false};
+     L1Storage l1Storage_;
+     BufferManager<QUADRUPLE_BUFFER_COUNT, QUADRUPLE_BUFFER_COUNT, DOUBLE_BUFFER_COUNT> bufferManager_;

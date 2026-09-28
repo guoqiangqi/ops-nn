@@ -1,0 +1,7 @@
+{
+  "torch": "2.13.0+cpu",
+  "torch_npu": "2.13.0.rc1",
+  "available": true,
+  "count": 1,
+  "properties": "_NPUDeviceProperties(name='Ascend950DT_9582', total_memory=130720MB, cube_core_num=32, vector_core_num=64, uuid=0008d80a-d200-0000-0000-000000000000, L2_cache_size=128MB)"
+}

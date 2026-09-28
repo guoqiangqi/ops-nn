@@ -1,0 +1,85 @@
+{
+  "status": "passed",
+  "checks": 360,
+  "boundaries": [
+    {
+      "bm": 1,
+      "bn": 2048,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 16,
+      "bn": 2048,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 32,
+      "bn": 1024,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 32,
+      "bn": 2048,
+      "footprint": 262144,
+      "enabled": false
+    },
+    {
+      "bm": 64,
+      "bn": 512,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 64,
+      "bn": 1024,
+      "footprint": 262144,
+      "enabled": false
+    },
+    {
+      "bm": 128,
+      "bn": 256,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 128,
+      "bn": 512,
+      "footprint": 262144,
+      "enabled": false
+    },
+    {
+      "bm": 256,
+      "bn": 128,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 256,
+      "bn": 256,
+      "footprint": 262144,
+      "enabled": false
+    },
+    {
+      "bm": 512,
+      "bn": 63,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 512,
+      "bn": 64,
+      "footprint": 131072,
+      "enabled": true
+    },
+    {
+      "bm": 512,
+      "bn": 128,
+      "footprint": 262144,
+      "enabled": false
+    }
+  ],
+  "scope": "Arithmetic address/phase checks only; not device synchronization or numerical verification"
+}

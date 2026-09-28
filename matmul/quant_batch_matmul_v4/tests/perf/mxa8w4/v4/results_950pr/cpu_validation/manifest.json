@@ -1,0 +1,408 @@
+{
+  "all_passed": true,
+  "CPU_cases": 3304,
+  "device_actions": false,
+  "solver_revision": "frozen r7",
+  "inputs": [
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/run.py",
+      "sha256": "31d9c1c7ccc036eaee21ca6d8990fd9bee181dbd783d1723c8e598df460b2843",
+      "bytes": 7095
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+      "sha256": "0a9a2cda6e321d4c4279ba23dd0cabaea9349eb943f87028898f1d35aca06e49",
+      "bytes": 178960
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7/solver.o",
+      "sha256": "bf9b24fc38497dc103a40464d3ae02dca83fe95af667d2981f3b51a071230a47",
+      "bytes": 236432
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7/manifest.json",
+      "sha256": "ffa707ea8163862f4f0a49e73e702cbfafc1a1ba4a4385f607bdb2483bffa207",
+      "bytes": 6556
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe.cpp",
+      "sha256": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+      "bytes": 8114
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/kernel_final/audit/manifest.json",
+      "sha256": "addd06bca4cee6a4a54e48e9660c840ed46d37b0e7a85e7a81b7a6e3f05364b5",
+      "bytes": 15272
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/random1500.tsv",
+      "sha256": "1332b532c2758c79327087f9e96e99068c7627473f090a74f2640b5e00127c44",
+      "bytes": 72219
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/extended38.tsv",
+      "sha256": "1f68e5b45408ca222b3abb595ded69ef4a0479caf8ebb4b0c07b750b8b331434",
+      "bytes": 1761
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/ND_bias114.tsv",
+      "sha256": "8f30a5b11a83889f20eea18f26da185277329f05cdaaf5d34fdf72828e61220f",
+      "bytes": 6081
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_baseline583_20260917/host_optimization/random1500.tsv",
+      "sha256": "1332b532c2758c79327087f9e96e99068c7627473f090a74f2640b5e00127c44",
+      "bytes": 72219
+    },
+    {
+      "path": "/home/s00940320/mxa8w4_model_buffers_20260916/cases38.tsv",
+      "sha256": "1f68e5b45408ca222b3abb595ded69ef4a0479caf8ebb4b0c07b750b8b331434",
+      "bytes": 1761
+    }
+  ],
+  "runs": [
+    {
+      "platform": "PR32",
+      "suite": "random1500",
+      "argv": [
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+        "32",
+        "253952",
+        "524288",
+        "65536",
+        "65536",
+        "262144",
+        "134217728",
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/random1500.tsv"
+      ],
+      "env": {
+        "PROBE_HBM_BYTES_PER_CYCLE": "992",
+        "PROBE_L2_BYTES_PER_CYCLE": "3200",
+        "PROBE_CORE_FREQ_GHZ": "1.65",
+        "PROBE_VECTOR_FREQ_GHZ": "1.65"
+      },
+      "returncode": 0,
+      "output": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/PR32_random1500.jsonl",
+        "sha256": "686302145602e604b2e20eb6d9f714e64f4259e6febca43bee397782491b64ca",
+        "bytes": 5785251
+      },
+      "stderr": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/PR32_random1500.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    {
+      "platform": "PR32",
+      "suite": "extended38",
+      "argv": [
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+        "32",
+        "253952",
+        "524288",
+        "65536",
+        "65536",
+        "262144",
+        "134217728",
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/extended38.tsv"
+      ],
+      "env": {
+        "PROBE_HBM_BYTES_PER_CYCLE": "992",
+        "PROBE_L2_BYTES_PER_CYCLE": "3200",
+        "PROBE_CORE_FREQ_GHZ": "1.65",
+        "PROBE_VECTOR_FREQ_GHZ": "1.65"
+      },
+      "returncode": 0,
+      "output": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/PR32_extended38.jsonl",
+        "sha256": "9194732e4be1f528f75af45d6eab3db45895d013ea06ea4b002a0cb04b3d09d3",
+        "bytes": 75089
+      },
+      "stderr": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/PR32_extended38.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    {
+      "platform": "PR32",
+      "suite": "ND_bias114",
+      "argv": [
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+        "32",
+        "253952",
+        "524288",
+        "65536",
+        "65536",
+        "262144",
+        "134217728",
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/ND_bias114.tsv"
+      ],
+      "env": {
+        "PROBE_HBM_BYTES_PER_CYCLE": "992",
+        "PROBE_L2_BYTES_PER_CYCLE": "3200",
+        "PROBE_CORE_FREQ_GHZ": "1.65",
+        "PROBE_VECTOR_FREQ_GHZ": "1.65"
+      },
+      "returncode": 0,
+      "output": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/PR32_ND_bias114.jsonl",
+        "sha256": "db839ebe148d39030827fdd8a664f5ea0eb0283b1d5f7baa8c308e36c5f0e12d",
+        "bytes": 231739
+      },
+      "stderr": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/PR32_ND_bias114.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    {
+      "platform": "DT32",
+      "suite": "random1500",
+      "argv": [
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+        "32",
+        "253952",
+        "524288",
+        "65536",
+        "65536",
+        "262144",
+        "117440512",
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/random1500.tsv"
+      ],
+      "env": {
+        "PROBE_HBM_BYTES_PER_CYCLE": "2240",
+        "PROBE_L2_BYTES_PER_CYCLE": "3200",
+        "PROBE_CORE_FREQ_GHZ": "1.65",
+        "PROBE_VECTOR_FREQ_GHZ": "1.65"
+      },
+      "returncode": 0,
+      "output": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/DT32_random1500.jsonl",
+        "sha256": "e714e765d63425b3316737c20c2a03dd9f9c8bf8b2b3bf649cec93b0b6098d53",
+        "bytes": 5775502
+      },
+      "stderr": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/DT32_random1500.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    {
+      "platform": "DT32",
+      "suite": "extended38",
+      "argv": [
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+        "32",
+        "253952",
+        "524288",
+        "65536",
+        "65536",
+        "262144",
+        "117440512",
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/extended38.tsv"
+      ],
+      "env": {
+        "PROBE_HBM_BYTES_PER_CYCLE": "2240",
+        "PROBE_L2_BYTES_PER_CYCLE": "3200",
+        "PROBE_CORE_FREQ_GHZ": "1.65",
+        "PROBE_VECTOR_FREQ_GHZ": "1.65"
+      },
+      "returncode": 0,
+      "output": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/DT32_extended38.jsonl",
+        "sha256": "8223f488b63bbf0fc055a97739955b94dd3cbf45c32ab89aad1bbc083cd2f926",
+        "bytes": 73138
+      },
+      "stderr": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/DT32_extended38.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    },
+    {
+      "platform": "DT32",
+      "suite": "ND_bias114",
+      "argv": [
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7/probe",
+        "32",
+        "253952",
+        "524288",
+        "65536",
+        "65536",
+        "262144",
+        "117440512",
+        "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/ND_bias114.tsv"
+      ],
+      "env": {
+        "PROBE_HBM_BYTES_PER_CYCLE": "2240",
+        "PROBE_L2_BYTES_PER_CYCLE": "3200",
+        "PROBE_CORE_FREQ_GHZ": "1.65",
+        "PROBE_VECTOR_FREQ_GHZ": "1.65"
+      },
+      "returncode": 0,
+      "output": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/DT32_ND_bias114.jsonl",
+        "sha256": "e9c6ccc74870041a3579dcc4a5926c690206198fc574065227ca994f3540372f",
+        "bytes": 231834
+      },
+      "stderr": {
+        "path": "/home/s00940320/mxa8w4_search_fix_20260917/r7_generalization/DT32_ND_bias114.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      }
+    }
+  ],
+  "summary": [
+    {
+      "platform": "PR32",
+      "suite": "random1500",
+      "cases": 1500,
+      "all_passed": true,
+      "paths": {
+        "NZ1/bias0": 1500
+      },
+      "buffer_pairs": {
+        "2/2": 1256,
+        "4/4": 209,
+        "2/4": 35
+      },
+      "max_ub": 248832,
+      "max_l1_half": 262144,
+      "actual_tiles": 247611,
+      "R2_special_stage_counts": {
+        "generic": 15630523,
+        "merged": 116724,
+        "split": 3976
+      }
+    },
+    {
+      "platform": "PR32",
+      "suite": "extended38",
+      "cases": 38,
+      "all_passed": true,
+      "paths": {
+        "NZ1/bias0": 38
+      },
+      "buffer_pairs": {
+        "4/4": 18,
+        "2/2": 19,
+        "2/4": 1
+      },
+      "max_ub": 248832,
+      "max_l1_half": 261888,
+      "actual_tiles": 2616,
+      "R2_special_stage_counts": {
+        "generic": 57961,
+        "merged": 6149,
+        "split": 12032
+      }
+    },
+    {
+      "platform": "PR32",
+      "suite": "ND_bias114",
+      "cases": 114,
+      "all_passed": true,
+      "paths": {
+        "NZ0/bias0": 38,
+        "NZ1/bias1": 38,
+        "NZ0/bias1": 38
+      },
+      "buffer_pairs": {
+        "2/2": 114
+      },
+      "max_ub": 201728,
+      "max_l1_half": 230912,
+      "actual_tiles": 8211,
+      "R2_special_stage_counts": {
+        "generic": 262009,
+        "merged": 0,
+        "split": 0
+      }
+    },
+    {
+      "platform": "DT32",
+      "suite": "random1500",
+      "cases": 1500,
+      "all_passed": true,
+      "paths": {
+        "NZ1/bias0": 1500
+      },
+      "buffer_pairs": {
+        "2/2": 961,
+        "4/4": 434,
+        "2/4": 105
+      },
+      "max_ub": 248832,
+      "max_l1_half": 262144,
+      "actual_tiles": 246926,
+      "R2_special_stage_counts": {
+        "generic": 17959211,
+        "merged": 470949,
+        "split": 35060
+      }
+    },
+    {
+      "platform": "DT32",
+      "suite": "extended38",
+      "cases": 38,
+      "all_passed": true,
+      "paths": {
+        "NZ1/bias0": 38
+      },
+      "buffer_pairs": {
+        "4/4": 21,
+        "2/2": 15,
+        "2/4": 2
+      },
+      "max_ub": 248832,
+      "max_l1_half": 262144,
+      "actual_tiles": 2489,
+      "R2_special_stage_counts": {
+        "generic": 79979,
+        "merged": 5829,
+        "split": 12032
+      }
+    },
+    {
+      "platform": "DT32",
+      "suite": "ND_bias114",
+      "cases": 114,
+      "all_passed": true,
+      "paths": {
+        "NZ0/bias0": 38,
+        "NZ1/bias1": 38,
+        "NZ0/bias1": 38
+      },
+      "buffer_pairs": {
+        "2/2": 114
+      },
+      "max_ub": 201728,
+      "max_l1_half": 230912,
+      "actual_tiles": 8211,
+      "R2_special_stage_counts": {
+        "generic": 262009,
+        "merged": 0,
+        "split": 0
+      }
+    }
+  ],
+  "platforms": {
+    "PR32": {
+      "aic": 32,
+      "L2_bytes": 134217728,
+      "HBM_B_cycle": 992,
+      "L2_B_cycle": 3200,
+      "GHz": 1.65
+    },
+    "DT32": {
+      "aic": 32,
+      "L2_bytes": 117440512,
+      "HBM_B_cycle": 2240,
+      "L2_B_cycle": 3200,
+      "GHz": 1.65
+    }
+  },
+  "limits": "CPU actual-solver/scheduler and independently restated resource/branch semantics only. Not a device numerical, synchronization, bandwidth, or performance test. ND/bias use their own layout formulas and never the NZ special predicate."
+}

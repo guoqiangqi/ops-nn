@@ -1,0 +1,44 @@
+[
+  {
+    "side": 0,
+    "phase": 0,
+    "Duration(us)": 46.048033333333336,
+    "aic_mac_time(us)": 24.111733333333333,
+    "aic_mte1_time(us)": 35.20243333333333,
+    "aic_mte2_time(us)": 20.796266666666668,
+    "aic_scalar_time(us)": 20.933566666666668,
+    "aic_fixpipe_time(us)": 4.990333333333333,
+    "aiv_vec_time(us)": 18.455433333333332,
+    "aiv_mte2_time(us)": 38.047066666666666,
+    "aiv_mte3_time(us)": 25.86103333333333,
+    "aiv_scalar_time(us)": 16.527966666666668
+  },
+  {
+    "side": 1,
+    "phase": 1,
+    "Duration(us)": 49.63113333333333,
+    "aic_mac_time(us)": 24.369066666666665,
+    "aic_mte1_time(us)": 35.085166666666666,
+    "aic_mte2_time(us)": 23.429866666666666,
+    "aic_scalar_time(us)": 22.449766666666665,
+    "aic_fixpipe_time(us)": 4.956366666666667,
+    "aiv_vec_time(us)": 18.433566666666668,
+    "aiv_mte2_time(us)": 38.9435,
+    "aiv_mte3_time(us)": 24.651933333333332,
+    "aiv_scalar_time(us)": 16.554633333333335
+  },
+  {
+    "side": 0,
+    "phase": 2,
+    "Duration(us)": 46.0229,
+    "aic_mac_time(us)": 24.111866666666668,
+    "aic_mte1_time(us)": 35.178399999999996,
+    "aic_mte2_time(us)": 20.8967,
+    "aic_scalar_time(us)": 20.8991,
+    "aic_fixpipe_time(us)": 4.997633333333333,
+    "aiv_vec_time(us)": 18.4568,
+    "aiv_mte2_time(us)": 38.000933333333336,
+    "aiv_mte3_time(us)": 25.869966666666667,
+    "aiv_scalar_time(us)": 16.488566666666667
+  }
+]

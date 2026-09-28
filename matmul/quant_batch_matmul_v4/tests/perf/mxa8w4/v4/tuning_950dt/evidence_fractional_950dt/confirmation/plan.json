@@ -1,0 +1,9 @@
+{
+  "candidate": "evidence_fractional",
+  "source": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/evidence_fractional/analysis/tiered/comparison.csv",
+  "source_sha256": "8fc573a83eeaea7fd6d81b5a2ed46db7e1cf2db1fb780da67f675a7635ac1ae5",
+  "scope": "Training-suite residual confirmation only; never used to fit frozen model; does not replace original full-suite measurements",
+  "policy": "all non-small target failures plus six fixed normal controls",
+  "count": 49,
+  "cases_sha256": "9a681b9d231af58ac5353959aa30c4cbada6e7c6d87ec13ea97685bb881ac3cc"
+}

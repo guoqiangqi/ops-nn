@@ -1,0 +1,60 @@
+{
+  "ops_nn_commit": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+  "ops_tensor_commit": "849e9301578a01d0d32b06aea4970092472a2198",
+  "platform": "950PR",
+  "DT_measured": false,
+  "production_code_changed": false,
+  "experiments": {
+    "gemv_general": [
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/gemv_general/package/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+        "bytes": 111256,
+        "sha256": "3f25ceb70fbe86867bce33da5e154e5853cbe574afa61e9dd714ab9a1cf13bc8"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/gemv_general/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "bytes": 5294248,
+        "sha256": "ae1f713aa6f8c39c466425979a71b4a7462964ecac37b4f61e7962a3538ee95c"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/gemv_general/src/block_mmad_weight_prologue_mx.h",
+        "bytes": 45329,
+        "sha256": "23e64a1f8b3eae8bb1e9e3ba976834ac79858da2ff5dd73488d70fd03abdff97"
+      }
+    ],
+    "gemv_fulla": [
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/gemv_fulla/package/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+        "bytes": 111256,
+        "sha256": "9b144a5cfda3082b2daf736793488c766539d1dc3472d2cb6a0fde611ff9288f"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/gemv_fulla/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "bytes": 5294248,
+        "sha256": "ae1f713aa6f8c39c466425979a71b4a7462964ecac37b4f61e7962a3538ee95c"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/gemv_fulla/src/block_mmad_weight_prologue_mx.h",
+        "bytes": 46381,
+        "sha256": "a4e96a0dcd06a7544db39ace9779d1b5021ad2051d6c52648dc29164edb5eaca"
+      }
+    ],
+    "manual_n64": [
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/manual_n64/package/op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+        "bytes": 107160,
+        "sha256": "fe0b126cac51dcbc52981f62ca0afce857edd31391cef5fa60504c3a8da19c3e"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/manual_n64/package/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+        "bytes": 5294248,
+        "sha256": "4576d3276d23ec27e4ceaa85edb0c2f404eae6077483f8d2a29ba04a5b241dab"
+      },
+      {
+        "path": "/home/s00940320/mxa8w4_gemv_20260917/manual_n64/source/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+        "bytes": 85906,
+        "sha256": "176708ccfcb1b374cafa60769fdb281201667d06ab5adff5900ba5e1f8a4f2aa"
+      }
+    ]
+  }
+}

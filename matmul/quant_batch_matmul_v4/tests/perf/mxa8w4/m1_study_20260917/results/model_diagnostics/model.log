@@ -1,0 +1,3 @@
+MODEL n=256 k=128 kl=256 tiles=5 stages=140 total=119277.3 cube=24192.0 aiv=64512.0 aicFeed=59349.8 memory=100490.1 depth=72048.5 fillDrain=13915.2 stageTransition=4872.0 firstL0=635.2 fixpipe=288.0
+MODEL n=64 k=512 kl=1024 tiles=18 stages=126 total=165641.2 cube=24192.0 aiv=64512.0 aicFeed=70488.0 memory=107567.2 depth=69248.5 fillDrain=52026.0 stageTransition=6048.0 firstL0=2970.0 fixpipe=288.0
+MODEL n=96 k=320 kl=640 tiles=12 stages=144 total=146671.1 cube=24960.0 aiv=65664.0 aicFeed=70452.0 memory=106058.6 depth=73635.1 fillDrain=33700.5 stageTransition=6912.0 firstL0=1732.5 fixpipe=288.0

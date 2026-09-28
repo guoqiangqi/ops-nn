@@ -1,0 +1,11 @@
+{
+  "candidate": "evidence_fractional",
+  "manifest_sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f",
+  "selected_utc": "2026-09-18T21:43:27Z",
+  "reason": "Frozen after training-only measured candidate comparisons. Fractional cached-A startup removes the buffer-threshold discontinuity and improves 81 changed generalized cases by 0.338% total / 0.603% arithmetic versus full cached-A. Six paired >3% regressions retained explicitly, not silently gated away; final full-suite and independent heldout validation still required. Static K path rejected after neutral stable confirmation.",
+  "evidence": [
+    "/home/sunduiyang/mxa8w4-tune-20260918/analysis/paired_fractional/summary.json",
+    "/home/sunduiyang/mxa8w4-tune-20260918/static_kernel_decision.json"
+  ],
+  "heldout_used_for_selection": false
+}

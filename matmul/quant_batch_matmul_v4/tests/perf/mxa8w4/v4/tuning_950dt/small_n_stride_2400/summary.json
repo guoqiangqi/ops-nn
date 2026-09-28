@@ -1,0 +1,351 @@
+{
+  "protocol": "across_session_screening",
+  "complete_2400": true,
+  "small_kn_definition": "K <= 1024 and N <= 1024",
+  "groups": {
+    "decode_nd_nobias": {
+      "count": 300,
+      "total_time_change_pct": -29.680821977235063,
+      "arithmetic_mean_change_pct": -23.740642053531882,
+      "geometric_mean_change_pct": -26.473758566946003,
+      "above_3pct": 20,
+      "above_both_cmct_runs_by_3pct": 20,
+      "non_small_above_3pct": 17,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 0,
+      "max_change_pct": 31.1461463203363,
+      "max_delta_us": 3.3067499999999797,
+      "all_full_outputs_bit_exact": true
+    },
+    "decode_nd_bias": {
+      "count": 300,
+      "total_time_change_pct": -28.753547078268216,
+      "arithmetic_mean_change_pct": -21.365655115379905,
+      "geometric_mean_change_pct": -24.397101299184676,
+      "above_3pct": 32,
+      "above_both_cmct_runs_by_3pct": 32,
+      "non_small_above_3pct": 25,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 1,
+      "max_change_pct": 34.40846216847493,
+      "max_delta_us": 5.394856666666669,
+      "all_full_outputs_bit_exact": true
+    },
+    "decode_nz_nobias": {
+      "count": 300,
+      "total_time_change_pct": -9.878834885429221,
+      "arithmetic_mean_change_pct": -7.502083215398809,
+      "geometric_mean_change_pct": -8.171018057669544,
+      "above_3pct": 30,
+      "above_both_cmct_runs_by_3pct": 29,
+      "non_small_above_3pct": 19,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 1,
+      "max_change_pct": 41.934179524336514,
+      "max_delta_us": 13.146666666666704,
+      "all_full_outputs_bit_exact": true
+    },
+    "decode_nz_bias": {
+      "count": 300,
+      "total_time_change_pct": -11.607216388781548,
+      "arithmetic_mean_change_pct": -8.810777349056533,
+      "geometric_mean_change_pct": -9.469237593620427,
+      "above_3pct": 18,
+      "above_both_cmct_runs_by_3pct": 18,
+      "non_small_above_3pct": 6,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 0,
+      "max_change_pct": 41.665538369992206,
+      "max_delta_us": 1.6325166666666675,
+      "all_full_outputs_bit_exact": true
+    },
+    "prefill_nd_nobias": {
+      "count": 300,
+      "total_time_change_pct": -27.181903759379335,
+      "arithmetic_mean_change_pct": -23.08351368559641,
+      "geometric_mean_change_pct": -24.262649644352784,
+      "above_3pct": 4,
+      "above_both_cmct_runs_by_3pct": 4,
+      "non_small_above_3pct": 1,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 0,
+      "max_change_pct": 31.848651715288167,
+      "max_delta_us": 1.727310000000017,
+      "all_full_outputs_bit_exact": true
+    },
+    "prefill_nd_bias": {
+      "count": 300,
+      "total_time_change_pct": -27.02792634195439,
+      "arithmetic_mean_change_pct": -22.17362714099511,
+      "geometric_mean_change_pct": -23.39170491333775,
+      "above_3pct": 8,
+      "above_both_cmct_runs_by_3pct": 8,
+      "non_small_above_3pct": 3,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 1,
+      "max_change_pct": 36.0527886416973,
+      "max_delta_us": 10.63220333333311,
+      "all_full_outputs_bit_exact": true
+    },
+    "prefill_nz_nobias": {
+      "count": 300,
+      "total_time_change_pct": -11.563923771372819,
+      "arithmetic_mean_change_pct": -9.011681655970072,
+      "geometric_mean_change_pct": -9.941020898967611,
+      "above_3pct": 18,
+      "above_both_cmct_runs_by_3pct": 17,
+      "non_small_above_3pct": 9,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 3,
+      "max_change_pct": 25.21857845666251,
+      "max_delta_us": 10.631624999999971,
+      "all_full_outputs_bit_exact": true
+    },
+    "prefill_nz_bias": {
+      "count": 300,
+      "total_time_change_pct": -12.70740008894402,
+      "arithmetic_mean_change_pct": -10.05252190549831,
+      "geometric_mean_change_pct": -10.903128631003401,
+      "above_3pct": 14,
+      "above_both_cmct_runs_by_3pct": 12,
+      "non_small_above_3pct": 8,
+      "small_kn_above_5us": 0,
+      "above_5us_all_sizes": 2,
+      "max_change_pct": 24.635319656983757,
+      "max_delta_us": 9.581558333333362,
+      "all_full_outputs_bit_exact": true
+    }
+  },
+  "overall": {
+    "count": 2400,
+    "total_time_change_pct": -21.22552882162966,
+    "arithmetic_mean_change_pct": -15.717562765178378,
+    "geometric_mean_change_pct": -17.473862842153455,
+    "above_3pct": 144,
+    "above_both_cmct_runs_by_3pct": 140,
+    "non_small_above_3pct": 88,
+    "small_kn_above_5us": 0,
+    "above_5us_all_sizes": 8,
+    "max_change_pct": 41.934179524336514,
+    "max_delta_us": 13.146666666666704,
+    "all_full_outputs_bit_exact": true
+  },
+  "sources": [
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_nobias.cmct_before.json",
+      "sha256": "8f4eca40a1a859519601a58a524462682d31baeec1712f2a351a5f189caeea22",
+      "utc": "2026-09-18T05:25:44.513118+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/decode_nd_nobias.json",
+      "sha256": "015530c1836d6ea4e51db81be7be97f23d7be1a205d636ccad64c231aafd5f1e",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_nobias.cmct_after.json",
+      "sha256": "5942359b8734b05bb278da3345fd8276236df29fb6b848f8d0a6200424362e67",
+      "utc": "2026-09-18T05:38:51.244410+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_bias.cmct_before.json",
+      "sha256": "0d763a48809c3364c81826a68cc5a705469fd5495b1e509590824bbca31419b0",
+      "utc": "2026-09-18T05:45:26.293682+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/decode_nd_bias.json",
+      "sha256": "e9896719a92f55c0e964d13126207b75fdc6865322af2551aa5f4f435a365743",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nd_bias.cmct_after.json",
+      "sha256": "520824a173c71aababb1d30587976abfefb6940bdf7a061d26c8daf963595a5b",
+      "utc": "2026-09-18T05:58:42.613068+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_nobias.cmct_before.json",
+      "sha256": "e5b093ff947a869f026ab781c47a0de7829d0e7195482d7f0e7a4a2b88fe4a94",
+      "utc": "2026-09-18T06:05:39.496958+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/decode_nz_nobias.json",
+      "sha256": "39db0daf397b9040ae17585d7f355f5e1156cedf0760b896a9527a27719348a7",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_nobias.cmct_after.json",
+      "sha256": "6136841e063168cfde1343f2f5a6ec1783a0f986f31e2d26aaca9cbbbb6c7c89",
+      "utc": "2026-09-18T06:18:53.113410+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_bias.cmct_before.json",
+      "sha256": "54c781ac7a1044466d4c557939a5c2ee95c014c84d79ac00b3f882b808cdf2f5",
+      "utc": "2026-09-18T06:25:45.955407+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/decode_nz_bias.json",
+      "sha256": "d914c4e023886f3da4bf15243f61dbca8bd8b546eae0a7759585d123f539c9c9",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/decode_nz_bias.cmct_after.json",
+      "sha256": "cae13085606226030d477052360b5d3945a25d27b4796cbacf620951550753b2",
+      "utc": "2026-09-18T06:38:43.653397+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_nobias.cmct_before.json",
+      "sha256": "8750021a0be594314b8d18bcf58816c1e7a38b34b0ee7cda321c985055595138",
+      "utc": "2026-09-18T06:45:15.981653+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/prefill_nd_nobias.json",
+      "sha256": "419fe608a861cc8a835c57de65c8e4fee3c19d766848b9327f26bcc5ce98765e",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_nobias.cmct_after.json",
+      "sha256": "0da68a4794cfc56460efe50d139cc0fabb1ca53be5810f19af0337cdc8a7a082",
+      "utc": "2026-09-18T07:01:49.168550+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_bias.cmct_before.json",
+      "sha256": "247cd6aa482b66ef595bffd905cbad1b1cc7f919ae1e4f611cf618bc1252f923",
+      "utc": "2026-09-18T07:10:20.099167+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/prefill_nd_bias.json",
+      "sha256": "b41d1654489c7dae3a421a8f653a8cba97447b233b795149453fff42a1e32c68",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nd_bias.cmct_after.json",
+      "sha256": "090ff7dcbf1a83d53a5f275ca2b1226ab4394756f73491476218736534212bb3",
+      "utc": "2026-09-18T07:27:17.916100+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_nobias.cmct_before.json",
+      "sha256": "fb7502d649282ac0aeed53f58abca0bf565caa883a62124b3103b5659dd8dd59",
+      "utc": "2026-09-18T07:35:45.601029+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/prefill_nz_nobias.json",
+      "sha256": "cc10ced4366c67427ddef15155035f4bfe696a716a55d905bc3aa2ed979872ea",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_nobias.cmct_after.json",
+      "sha256": "39ae080fdee4a54c0a447c0e02c3422650b9e03dfd1af65435d1636c20eccf1b",
+      "utc": "2026-09-18T07:52:26.512022+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_bias.cmct_before.json",
+      "sha256": "3c3bdb57dfa1e85f9c047085e1e3f1b77e7a1bc7ba5ab19ed7511361d6613d94",
+      "utc": "2026-09-18T08:00:43.616434+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/final2400/small_n_stride/groups/prefill_nz_bias.json",
+      "sha256": "4f56692cde0efcc6272349965e2b6bfd17ed11c3e8b5686a69f6217d5529bcac",
+      "utc": "2026-09-18T15:17:06.676751+00:00",
+      "libraries": {
+        "libcust_opapi.so": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc",
+        "libcust_opmaster_rt2.0.so": "a8d179bde1168f8d72dbb3254ca7b84dbe9ddbf6157c182cb7c8f3fae898e4a9"
+      }
+    },
+    {
+      "path": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/results/prefill_nz_bias.cmct_after.json",
+      "sha256": "562d395689c6e13d26566b494f3bb6213bea21c3cc2cc8ac18c35a58eef37de5",
+      "utc": "2026-09-18T08:16:59.079617+00:00",
+      "libraries": {
+        "libcust_opapi.so": "3be5ecaf35f0991429680b700adf62e78b52546c0dfc3bb99a2cf48911647032",
+        "libcust_opmaster_rt2.0.so": "9b4c2d12bc148dd9ef0121e58ae5f1c0eacbebf33e7977a61e37dc2800bc398f"
+      }
+    }
+  ]
+}

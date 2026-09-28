@@ -1,0 +1,122 @@
+{
+  "completed": true,
+  "all_pass": true,
+  "tag": "MAIN16",
+  "input_sha256": "326b95ceb56887831ea46120571fb60c3ba38368f48bb2eb99b41c1bace18c2c",
+  "manifest": {
+    "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/revisions/m1_gemv_general_20260917/manifest.json",
+    "sha256": "edf04f2bd2b665a3a0f2e6e9e11cbe34cb12ca17f068d580b3c726c453018227",
+    "bytes": 152503
+  },
+  "runner": {
+    "path": "/home/s00940320/mxa8w4_search_fix_20260917/sweep_runner.py",
+    "sha256": "d3c04542367178ed295ffec3e1d50ea8f4f0096a1e1d1cd05616bb81ee4e0d16",
+    "bytes": 5155
+  },
+  "warmup": 30,
+  "samples": 300,
+  "checks": [
+    {
+      "variant": "GEMV",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "GEMV",
+      "side": 1,
+      "exact_equal": true
+    }
+  ],
+  "results": [
+    {
+      "variant": "GEMV",
+      "baseline_before_us": 45.370443333333334,
+      "candidate_us": 45.45933333333333,
+      "baseline_after_us": 45.42581666666666,
+      "change_pct": 0.13481465719697994,
+      "endpoint_change_pct_range": [
+        0.07378330017182577,
+        0.19592050125436522
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "variant": "GEMV",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "GEMV",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "GEMV",
+      "side": 0,
+      "kind": "timing",
+      "phase": 0,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 45.370443333333334,
+        "median_us": 45.409499999999994,
+        "std_us": 0.4577660311262355,
+        "standard_error_us": 0.026429134129659863,
+        "min_us": 44.194,
+        "max_us": 48.403,
+        "p10_us": 44.7735,
+        "p90_us": 45.8417,
+        "p95_us": 45.998,
+        "p99_us": 46.26287
+      }
+    },
+    {
+      "variant": "GEMV",
+      "side": 1,
+      "kind": "timing",
+      "phase": 1,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 45.45933333333333,
+        "median_us": 45.45,
+        "std_us": 0.5320259966322424,
+        "standard_error_us": 0.030716535237150403,
+        "min_us": 44.067,
+        "max_us": 48.649,
+        "p10_us": 44.8485,
+        "p90_us": 46.0212,
+        "p95_us": 46.1628,
+        "p99_us": 47.03104
+      }
+    },
+    {
+      "variant": "GEMV",
+      "side": 0,
+      "kind": "timing",
+      "phase": 2,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 45.42581666666666,
+        "median_us": 45.4225,
+        "std_us": 0.48678968461308625,
+        "standard_error_us": 0.028104815545009834,
+        "min_us": 44.25,
+        "max_us": 47.825,
+        "p10_us": 44.790299999999995,
+        "p90_us": 45.9589,
+        "p95_us": 46.229150000000004,
+        "p99_us": 46.81123
+      }
+    }
+  ],
+  "raw_tasks": 992,
+  "task_csv": "/home/s00940320/mxa8w4_gemv_20260917/general_bridge_MAIN16_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_gemv_20260917/general_bridge_MAIN16_profiles/84d20579c8ef_1907168_20260917182010234_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ]
+}
