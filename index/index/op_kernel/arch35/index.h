@@ -33,6 +33,10 @@ struct calcParams {
     uint64_t indexList_[8];
     T shift_[3];
     T m_[3];
+    // ===== O1：occasion2 非索引维 fused stride 快除参数（除数=fusedNonIndexedStride_）=====
+    T fusedM_[8];
+    T fusedShift_[8];
+    uint32_t fastDivSafe_{0}; // O1 快除值域守卫：0=回退普通除法
 };
 
 namespace Index {
@@ -171,7 +175,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
-            inputIndex += curIdx * localIndexedDimStride[j];
+            // O2：wrap 后 curIdx ∈ [0, xShape_j)，乘积上界 < inputLength ≤ T2 最大值，收窄为 T2 位宽乘加
+            inputIndex += static_cast<T2>(curIdx) * localIndexedDimStride[j];
         }
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
@@ -207,6 +212,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
     T2 localIndexedDimStride[IndexedDim];
     T2 localFusedNonIndexedStride[NoneIndexedDim];
     T2 localNonIndexedStride[NoneIndexedDim];
+    T2 localFusedM[NoneIndexedDim];
+    T2 localFusedShift[NoneIndexedDim];
 #pragma unroll
     for (uint16_t i = 0; i < IndexedDim; ++i) {
         localIndexList[i] = (__gm__ P*)calcParamsPtr_->indexList_[i];
@@ -218,7 +225,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
     for (uint16_t i = 0; i < NoneIndexedDim; ++i) {
         localFusedNonIndexedStride[i] = calcParamsPtr_->fusedNonIndexedStride_[i];
         localNonIndexedStride[i] = calcParamsPtr_->nonIndexedStride_[i];
+        localFusedM[i] = calcParamsPtr_->fusedM_[i];
+        localFusedShift[i] = calcParamsPtr_->fusedShift_[i];
     }
+    const uint32_t fastDiv = calcParamsPtr_->fastDivSafe_;
 
     for (T2 i = blockId_ * blockDim.x + threadIdx.x; i < outputLength_; i = i + blockNums_ * blockDim.x) {
         // quick div for i / innerLoopLength_
@@ -232,13 +242,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
             if (curIdx < 0) {
                 curIdx += localIndexedShape[j];
             }
-            inputIndex += curIdx * localIndexedDimStride[j];
+            // O2：wrap 后 curIdx ∈ [0, xShape_j)，乘积上界 < inputLength ≤ T2 最大值，收窄为 T2 位宽乘加
+            inputIndex += static_cast<T2>(curIdx) * localIndexedDimStride[j];
         }
 
         T2 remLength = i - outLoopIdx * innerLoopLength_;
 #pragma unroll
         for (uint16_t k = 0; k < NoneIndexedDim; ++k) {
-            T2 current_loop_idx = remLength / localFusedNonIndexedStride[k];
+            // O1：fused stride 为常量，值域安全时用预计算 magic/shift 快除，否则回退普通除法
+            T2 current_loop_idx = fastDiv != 0 ? AscendC::Simt::UintDiv(remLength, localFusedM[k], localFusedShift[k]) :
+                                                 remLength / localFusedNonIndexedStride[k];
             inputIndex += current_loop_idx * localNonIndexedStride[k];
             remLength = remLength - current_loop_idx * localFusedNonIndexedStride[k];
         }
@@ -253,6 +266,8 @@ public:
     __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
                                 GM_ADDR indices, IndexSimtTilingData tilingData, GM_ADDR value = nullptr);
     __aicore__ inline void ComputeStrides(IndexSimtTilingData tilingData);
+    // O1：scalar 侧预计算非索引维 fused stride 快除参数（含值域守卫）
+    __aicore__ inline void ComputeOptParams();
 
     __aicore__ inline void Process();
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
@@ -407,6 +422,32 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
     calcParamsPtr_->m_[INDEX_ZERO] = m1_;
     calcParamsPtr_->m_[INDEX_ONE] = m2_;
     calcParamsPtr_->m_[INDEX_TWO] = m3_;
+    ComputeOptParams();
+}
+
+// O1 预计算。UintDiv 值域守卫（uintdiv_guide §3 + 实测）：uint32 要求除数与被除数均
+// <= INT32_MAX，uint64 要求均 <= INT64_MAX；被除数上界为 outputLength_（i/remLength 均
+// < outputLength_）。fastDivSafe_=0 时 occasion2 回退普通除法，行为与优化前一致。
+template <typename T, typename F, typename P, typename T2>
+__aicore__ inline void KernelIndex<T, F, P, T2>::ComputeOptParams()
+{
+    const T2 divLimit = sizeof(T2) == sizeof(uint32_t) ? static_cast<T2>(0x7FFFFFFFu) :
+                                                         static_cast<T2>(0x7FFFFFFFFFFFFFFFULL);
+    uint32_t safe = (outputLength_ > 0 && outputLength_ <= divLimit) ? 1 : 0;
+    T2 m;
+    T2 shift;
+    // O1：occasion2 非索引维 fused stride 快除参数（除数先按 uint64 判定再收窄，防止截断漏判）
+    for (uint32_t k = 0; k < nonIndexedDimNum_; k++) {
+        uint64_t d64 = calcParamsPtr_->fusedNonIndexedStride_[k];
+        if (d64 < 1 || d64 > divLimit) {
+            safe = 0;
+        }
+        T2 d = static_cast<T2>(d64 >= 1 ? d64 : 1);
+        GetUintDivMagicAndShift(m, shift, d);
+        calcParamsPtr_->fusedM_[k] = m;
+        calcParamsPtr_->fusedShift_[k] = shift;
+    }
+    calcParamsPtr_->fastDivSafe_ = safe;
 }
 
 template <typename T, typename F, typename P, typename T2>

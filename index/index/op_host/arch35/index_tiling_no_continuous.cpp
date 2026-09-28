@@ -13,6 +13,7 @@
  * \brief Non-continuous tiling implementation for Index/IndexPutV2 operators
  */
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include "log/log.h"
@@ -510,8 +511,35 @@ uint64_t IndexNonContinuousTiling::GetTilingKey() const
             isOverlength = IsOffsetOverlength(indexShape_, isCoalesced_ ? indexStride1_ : indexstrideList[i]);
         }
     } else { // Index
-        auto idxDtype = context_->GetInputDesc(paramIndicesIdx_)->GetDataType();
-        isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX || idxDtype == ge::DT_INT64;
+        // 基于真实最大地址偏移选择 uint32/uint64 寻址，不再按 indices dtype 强制 uint64：
+        // kernel 内 inputIndex 上界为 strided view 最大偏移 Σ(xShape[i]-1)*xStride[i]（可能远大于
+        // view size）；负索引在 kernel 内先回绕为非负再累加，各项均非负，无下溢风险。
+        int64_t maxInputOffset = 0;
+        bool hasNegStride = false;
+        for (uint32_t i = 0; i < inputDimNum_ && i < MAX_SUPPORT_DIM_NUM; ++i) {
+            hasNegStride = hasNegStride || (xStride_[i] < 0);
+            maxInputOffset += (xShape_[i] > 0 ? xShape_[i] - 1 : 0) * xStride_[i];
+        }
+        // indices 侧 idx 累加上界为 index tensor view 内最大偏移 Σ(indexShape[k]-1)*indexStride[k]，
+        // 取所有 index tensor 的最大值（coalesce 后 kernel 统一使用合并的 indexStride1_，此处保持一致；
+        // 维度合并保持 Σ(shape-1)*stride 不变）
+        int64_t maxIdxOffset = 0;
+        const gert::Stride idxStrides[ARRAY_LEN_FOUR] = {indexStride1_, indexStride2_, indexStride3_, indexStride4_};
+        const int64_t idxTensorNum = std::min<int64_t>(tensorNum_, MAX_SUPPORT_DIM_NUM);
+        for (int64_t j = 0; j < idxTensorNum; ++j) {
+            const gert::Stride& curStride = isCoalesced_ ? indexStride1_ : idxStrides[j];
+            const int64_t idxDimNum = std::min<int64_t>({static_cast<int64_t>(indexShape_.GetDimNum()),
+                                                         static_cast<int64_t>(curStride.GetDimNum()),
+                                                         MAX_SUPPORT_DIM_NUM});
+            int64_t curOffset = 0;
+            for (int64_t k = 0; k < idxDimNum; ++k) {
+                hasNegStride = hasNegStride || (curStride[k] < 0);
+                curOffset += (indexShape_[k] > 0 ? indexShape_[k] - 1 : 0) * curStride[k];
+            }
+            maxIdxOffset = std::max(maxIdxOffset, curOffset);
+        }
+        isOverlength = hasNegStride || maxInputOffset > static_cast<int64_t>(UINT32_MAX) ||
+                       maxIdxOffset > static_cast<int64_t>(UINT32_MAX) || outputLength_ > UINT32_MAX;
         isPerf = inputDimNum_ == tensorNum_ && inputDimNum_ != 1;
         xDtype = GenXDtype();
     }
