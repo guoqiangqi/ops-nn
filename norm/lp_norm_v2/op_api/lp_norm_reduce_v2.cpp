@@ -27,12 +27,16 @@ const aclTensor* LpNormReduceV2(const aclTensor* x, float p, const aclIntArray* 
 {
     L0_DFX(LpNormReduceV2, x, p, dims, keepDim, epsilon);
     auto out = executor->AllocTensor(x->GetDataType(), op::Format::FORMAT_ND, op::Format::FORMAT_ND);
-    INFER_SHAPE(LpNormReduceV2, OP_INPUT(x), OP_OUTPUT(out), OP_ATTR(p, dims, keepDim, epsilon));
+    auto ret = INFER_SHAPE(LpNormReduceV2, OP_INPUT(x), OP_OUTPUT(out), OP_ATTR(p, dims, keepDim, epsilon));
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LpNormReduceV2 InferShape failed.");
+        return nullptr;
+    }
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LpNormReduceV2, OP_INPUT(x), OP_OUTPUT(out),
-                                           OP_ATTR(p, dims, keepDim, epsilon));
-    OP_CHECK(ret == ACL_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpNormReduceV2 ADD_TO_LAUNCHER_LIST_AICORE failed."),
-             return nullptr);
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(LpNormReduceV2, OP_INPUT(x), OP_OUTPUT(out),
+                                                 OP_ATTR(p, dims, keepDim, epsilon));
+    OP_CHECK(retAicore == ACL_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpNormReduceV2 ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
     return out;
 }
 } // namespace l0op
