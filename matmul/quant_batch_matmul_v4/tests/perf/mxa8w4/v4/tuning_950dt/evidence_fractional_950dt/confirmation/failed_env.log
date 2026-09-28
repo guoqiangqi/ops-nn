@@ -1,0 +1,1 @@
+/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/run_python.sh: line 5: /usr/local/Ascend/cann/set_env.sh: No such file or directory

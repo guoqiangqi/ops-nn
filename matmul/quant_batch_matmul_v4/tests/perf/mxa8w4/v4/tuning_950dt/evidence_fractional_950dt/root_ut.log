@@ -1,0 +1,71 @@
+Running main() from /home/sunduiyang/mxa8w4-tune-20260918/cpu/googletest/googletest/src/gtest_main.cc
+[==========] Running 31 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 31 tests from QuantBatchMatmulV4WeightQuantMxSwatTiling
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.PreservesTilingWireLayout
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.PreservesTilingWireLayout (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.MissingL2ClearsBypassFlag
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.MissingL2ClearsBypassFlag (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.BypassesOnlyAboveTwiceL2
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.BypassesOnlyAboveTwiceL2 (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.KeepsWeightsThatFitL2Cacheable
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.KeepsWeightsThatFitL2Cacheable (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.CountsPhysicalWeightAndScalePadding
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.CountsPhysicalWeightAndScalePadding (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.AllowsNzBiasBypassAndKeepsNdCacheable
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.AllowsNzBiasBypassAndKeepsNdCacheable (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.KeepsWeightsReusedAcrossMTilesCacheable
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.KeepsWeightsReusedAcrossMTilesCacheable (3 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ReusedSolverRestoresConfiguredBufferCount
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ReusedSolverRestoresConfiguredBufferCount (9 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ExplicitBufferConfigurationIsRespected
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ExplicitBufferConfigurationIsRespected (5 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ForwardTileHandlesSmallL0CWithoutFallback
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ForwardTileHandlesSmallL0CWithoutFallback (2 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.LargeLogicalGridKeepsBoundedFallbackPath
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.LargeLogicalGridKeepsBoundedFallbackPath (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.JointCandidatesRespectPlatformResources
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.JointCandidatesRespectPlatformResources (90 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ShortKRespectsPhysicalK64L0Capacity
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ShortKRespectsPhysicalK64L0Capacity (10 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.PreservesMeasuredDtMainNetworkReference
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.PreservesMeasuredDtMainNetworkReference (2 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ResidentCandidateRespectsResourceAndScaleWindowContracts
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ResidentCandidateRespectsResourceAndScaleWindowContracts (6 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ResidentMTailPreservesCoverageAndResources
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ResidentMTailPreservesCoverageAndResources (7 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.KeepsL0StepWithCapacityLimitedScaleWindow
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.KeepsL0StepWithCapacityLimitedScaleWindow (7 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.SmallMSearchKeepsK128AndValidResources
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.SmallMSearchKeepsK128AndValidResources (1 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.CachesKl1AlignedPrefixBetweenOneAndTwoL2
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.CachesKl1AlignedPrefixBetweenOneAndTwoL2 (4 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.RetainsNormalWhenNoWholeKl1FitsPrefixBudget
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.RetainsNormalWhenNoWholeKl1FitsPrefixBudget (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.PrefixPolicySupportsBiasAndClearsForNdAndMissingL2
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.PrefixPolicySupportsBiasAndClearsForNdAndMissingL2 (3 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ExplicitL1UbCombinationsRespectSeparateCapacities
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ExplicitL1UbCombinationsRespectSeparateCapacities (40 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.BiasSearchRespectsSeparateRingCapacities
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.BiasSearchRespectsSeparateRingCapacities (47 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.NdDecodeKeepsCoupledRingsAndConversionPaddingWithinCapacity
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.NdDecodeKeepsCoupledRingsAndConversionPaddingWithinCapacity (34 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ShortKOutputTilesFitTwoL0CAccumulators
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ShortKOutputTilesFitTwoL0CAccumulators (16 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ActualPlatformRatesKeepCycleNormalizationConsistent
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ActualPlatformRatesKeepCycleNormalizationConsistent (46 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.MissingRatesMatchExplicitPrFallback
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.MissingRatesMatchExplicitPrFallback (5 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.RejectsInvalidExplicitUbBufferCount
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.RejectsInvalidExplicitUbBufferCount (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.InitializesEveryWireByte
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.InitializesEveryWireByte (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ReadsWholeChipBytesPerCubeCycleFromPlatform
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.ReadsWholeChipBytesPerCubeCycleFromPlatform (0 ms)
+[ RUN      ] QuantBatchMatmulV4WeightQuantMxSwatTiling.MarksInvalidPlatformFieldsAndRetainsValidRates
+[       OK ] QuantBatchMatmulV4WeightQuantMxSwatTiling.MarksInvalidPlatformFieldsAndRetainsValidRates (0 ms)
+[----------] 31 tests from QuantBatchMatmulV4WeightQuantMxSwatTiling (347 ms total)
+
+[----------] Global test environment tear-down
+[==========] 31 tests from 1 test suite ran. (347 ms total)
+[  PASSED  ] 31 tests.

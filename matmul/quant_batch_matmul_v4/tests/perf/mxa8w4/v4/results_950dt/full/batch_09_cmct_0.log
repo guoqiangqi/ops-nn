@@ -1,0 +1,105 @@
+{"stage": "prepare", "wall_time": 1789674554.1346374, "tag": "D250"}
+{"stage": "prepare", "wall_time": 1789674555.5062969, "tag": "D394"}
+{"stage": "prepare", "wall_time": 1789674555.9376817, "tag": "D538"}
+{"stage": "prepare", "wall_time": 1789674556.6944377, "tag": "D107"}
+{"stage": "prepare", "wall_time": 1789674557.0798898, "tag": "D251"}
+{"stage": "prepare", "wall_time": 1789674557.4730644, "tag": "D395"}
+{"stage": "prepare", "wall_time": 1789674557.9163027, "tag": "D539"}
+{"stage": "prepare", "wall_time": 1789674558.6898353, "tag": "D108"}
+{"stage": "prepare", "wall_time": 1789674558.926599, "tag": "D252"}
+{"stage": "prepare", "wall_time": 1789674559.176349, "tag": "D396"}
+{"stage": "prepare", "wall_time": 1789674559.4463863, "tag": "D540"}
+{"stage": "prepare", "wall_time": 1789674559.9753304, "tag": "D109"}
+{"stage": "prepare", "wall_time": 1789674560.2203453, "tag": "D253"}
+{"stage": "prepare", "wall_time": 1789674560.51999, "tag": "D397"}
+{"stage": "prepare", "wall_time": 1789674560.836502, "tag": "D541"}
+{"stage": "prepare", "wall_time": 1789674561.42856, "tag": "D110"}
+{"stage": "prepare", "wall_time": 1789674561.7215993, "tag": "D254"}
+{"stage": "prepare", "wall_time": 1789674562.0400212, "tag": "D398"}
+{"stage": "prepare", "wall_time": 1789674562.3897936, "tag": "D542"}
+{"stage": "prepare", "wall_time": 1789674562.9943588, "tag": "D111"}
+{"stage": "prepare", "wall_time": 1789674563.3041654, "tag": "D255"}
+{"stage": "prepare", "wall_time": 1789674563.6322544, "tag": "D399"}
+{"stage": "prepare", "wall_time": 1789674563.9975772, "tag": "D543"}
+{"stage": "prepare", "wall_time": 1789674564.6310763, "tag": "D112"}
+{"stage": "prepare", "wall_time": 1789674564.9217215, "tag": "D256"}
+{"stage": "prepare", "wall_time": 1789674565.2380104, "tag": "D400"}
+{"stage": "prepare", "wall_time": 1789674565.580084, "tag": "D544"}
+{"stage": "prepare", "wall_time": 1789674566.211891, "tag": "D113"}
+{"stage": "prepare", "wall_time": 1789674566.527065, "tag": "D257"}
+{"stage": "prepare", "wall_time": 1789674566.8978362, "tag": "D401"}
+{"stage": "prepare", "wall_time": 1789674567.2752845, "tag": "D545"}
+{"stage": "prepare", "wall_time": 1789674568.0085104, "tag": "D114"}
+{"stage": "prepare", "wall_time": 1789674568.3315723, "tag": "D258"}
+{"stage": "prepare", "wall_time": 1789674568.6781018, "tag": "D402"}
+{"stage": "prepare", "wall_time": 1789674569.1053822, "tag": "D546"}
+{"stage": "prepare", "wall_time": 1789674569.8434927, "tag": "D115"}
+{"stage": "prepare", "wall_time": 1789674570.1850924, "tag": "D259"}
+{"stage": "prepare", "wall_time": 1789674570.5597496, "tag": "D403"}
+{"stage": "prepare", "wall_time": 1789674570.9609797, "tag": "D547"}
+{"stage": "prepare", "wall_time": 1789674571.708589, "tag": "D116"}
+{"stage": "prepare", "wall_time": 1789674572.0906346, "tag": "D260"}
+{"stage": "prepare", "wall_time": 1789674572.48411, "tag": "D404"}
+{"stage": "prepare", "wall_time": 1789674572.9297533, "tag": "D548"}
+{"stage": "prepare", "wall_time": 1789674573.7173383, "tag": "D117"}
+{"stage": "prepare", "wall_time": 1789674574.0920599, "tag": "D261"}
+{"stage": "prepare", "wall_time": 1789674574.5120416, "tag": "D405"}
+{"stage": "prepare", "wall_time": 1789674574.9730122, "tag": "D549"}
+{"stage": "prepare", "wall_time": 1789674575.7290647, "tag": "D118"}
+{"stage": "profile_start", "wall_time": 1789674576.2935383, "count": 48}
+[2026-09-17 19:49:36] [WARNING] [242788] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-17 19:49:37] [WARNING] [242788] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-17 19:49:38] [INFO] [242927] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-dt/full/batch_09_cmct_0_profiles/c6521c6f2ecf_242788_20260917194936298_ascend_pt
+|/-\|/-\|[2026-09-17 19:49:46] [INFO] [242937] profiler.py: CANN profiling data parsed in a total time of 0:00:08.031783
+/-\|[2026-09-17 19:49:50] [INFO] [242927] profiler.py: All profiling data parsed in a total time of 0:00:12.328626
+{"stage": "profile_exported", "wall_time": 1789674591.8587573}
+{"stage": "case_done", "wall_time": 1789674592.4569454, "tag": "D250", "mean_us": 16.341980000000003}
+{"stage": "case_done", "wall_time": 1789674592.4704323, "tag": "D394", "mean_us": 23.89881333333333}
+{"stage": "case_done", "wall_time": 1789674592.47415, "tag": "D538", "mean_us": 136.29575333333335}
+{"stage": "case_done", "wall_time": 1789674592.4781806, "tag": "D107", "mean_us": 13.695573333333336}
+{"stage": "case_done", "wall_time": 1789674592.4857724, "tag": "D251", "mean_us": 16.936226666666666}
+{"stage": "case_done", "wall_time": 1789674592.4890609, "tag": "D395", "mean_us": 32.61225666666667}
+{"stage": "case_done", "wall_time": 1789674592.492249, "tag": "D539", "mean_us": 136.10470333333333}
+{"stage": "case_done", "wall_time": 1789674592.4954588, "tag": "D108", "mean_us": 7.546756666666667}
+{"stage": "case_done", "wall_time": 1789674592.4986835, "tag": "D252", "mean_us": 9.6896}
+{"stage": "case_done", "wall_time": 1789674592.5018482, "tag": "D396", "mean_us": 12.680539999999999}
+{"stage": "case_done", "wall_time": 1789674592.5050333, "tag": "D540", "mean_us": 40.719096666666665}
+{"stage": "case_done", "wall_time": 1789674592.5081997, "tag": "D109", "mean_us": 7.759356666666666}
+{"stage": "case_done", "wall_time": 1789674592.5113611, "tag": "D253", "mean_us": 10.894516666666666}
+{"stage": "case_done", "wall_time": 1789674592.5145652, "tag": "D397", "mean_us": 15.296606666666667}
+{"stage": "case_done", "wall_time": 1789674592.517787, "tag": "D541", "mean_us": 50.42387333333333}
+{"stage": "case_done", "wall_time": 1789674592.5210826, "tag": "D110", "mean_us": 8.616853333333333}
+{"stage": "case_done", "wall_time": 1789674592.5242634, "tag": "D254", "mean_us": 12.542286666666666}
+{"stage": "case_done", "wall_time": 1789674592.5274475, "tag": "D398", "mean_us": 17.056440000000002}
+{"stage": "case_done", "wall_time": 1789674592.5306132, "tag": "D542", "mean_us": 65.23593333333334}
+{"stage": "case_done", "wall_time": 1789674592.5338645, "tag": "D111", "mean_us": 9.553726666666666}
+{"stage": "case_done", "wall_time": 1789674592.5371222, "tag": "D255", "mean_us": 12.741256666666668}
+{"stage": "case_done", "wall_time": 1789674592.5403883, "tag": "D399", "mean_us": 18.876630000000002}
+{"stage": "case_done", "wall_time": 1789674592.5436378, "tag": "D543", "mean_us": 78.56668}
+{"stage": "case_done", "wall_time": 1789674592.5468516, "tag": "D112", "mean_us": 9.645763333333333}
+{"stage": "case_done", "wall_time": 1789674592.5501583, "tag": "D256", "mean_us": 13.590683333333333}
+{"stage": "case_done", "wall_time": 1789674592.5534215, "tag": "D400", "mean_us": 20.849283333333332}
+{"stage": "case_done", "wall_time": 1789674592.5566568, "tag": "D544", "mean_us": 85.03856666666668}
+{"stage": "case_done", "wall_time": 1789674592.5598867, "tag": "D113", "mean_us": 11.063223333333333}
+{"stage": "case_done", "wall_time": 1789674592.5631487, "tag": "D257", "mean_us": 14.420723333333335}
+{"stage": "case_done", "wall_time": 1789674592.5663981, "tag": "D401", "mean_us": 20.7894}
+{"stage": "case_done", "wall_time": 1789674592.5696335, "tag": "D545", "mean_us": 96.1147}
+{"stage": "case_done", "wall_time": 1789674592.5728934, "tag": "D114", "mean_us": 11.846216666666665}
+{"stage": "case_done", "wall_time": 1789674592.5761704, "tag": "D258", "mean_us": 15.680753333333335}
+{"stage": "case_done", "wall_time": 1789674592.5793808, "tag": "D402", "mean_us": 22.888093333333334}
+{"stage": "case_done", "wall_time": 1789674592.5826635, "tag": "D546", "mean_us": 107.78357333333335}
+{"stage": "case_done", "wall_time": 1789674592.5858994, "tag": "D115", "mean_us": 12.286420000000001}
+{"stage": "case_done", "wall_time": 1789674592.589152, "tag": "D259", "mean_us": 16.042843333333334}
+{"stage": "case_done", "wall_time": 1789674592.5924025, "tag": "D403", "mean_us": 22.807496666666665}
+{"stage": "case_done", "wall_time": 1789674592.5956225, "tag": "D547", "mean_us": 108.99038666666665}
+{"stage": "case_done", "wall_time": 1789674592.5988595, "tag": "D116", "mean_us": 13.061406666666668}
+{"stage": "case_done", "wall_time": 1789674592.6020951, "tag": "D260", "mean_us": 16.49308}
+{"stage": "case_done", "wall_time": 1789674592.6053736, "tag": "D404", "mean_us": 22.667633333333335}
+{"stage": "case_done", "wall_time": 1789674592.6086414, "tag": "D548", "mean_us": 124.21594666666667}
+{"stage": "case_done", "wall_time": 1789674592.6118968, "tag": "D117", "mean_us": 13.17998}
+{"stage": "case_done", "wall_time": 1789674592.6151922, "tag": "D261", "mean_us": 16.909560000000003}
+{"stage": "case_done", "wall_time": 1789674592.6184456, "tag": "D405", "mean_us": 24.52238}
+{"stage": "case_done", "wall_time": 1789674592.6217089, "tag": "D549", "mean_us": 132.83797666666666}
+{"stage": "case_done", "wall_time": 1789674592.625025, "tag": "D118", "mean_us": 14.177453333333332}
+{"stage": "complete", "wall_time": 1789674592.90923}

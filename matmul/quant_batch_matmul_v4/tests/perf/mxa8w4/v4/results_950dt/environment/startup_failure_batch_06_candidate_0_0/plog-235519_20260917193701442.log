@@ -1,0 +1,335 @@
+[INFO] RUNTIME(235519,python3):2026-09-17-19:37:01.441.929 [task_fail_callback_data_manager.cc:89] 235519 TaskFailCallBackManager: Constructor.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:37:01.441.988 [xpu_task_fail_callback_data_manager.cc:59] 235519 XpuTaskFailCallBackManager: XpuTaskFailCallBackManager Constructor.
+[INFO] TDT(235519,python3):2026-09-17-19:37:01.450.501 [package_worker_factory.cpp:38][RegisterPackageWorkerCreator][tid:235519] Register[2] package worker was created successfully
+[INFO] TDT(235519,python3):2026-09-17-19:37:01.450.513 [package_worker_factory.cpp:38][RegisterPackageWorkerCreator][tid:235519] Register[3] package worker was created successfully
+[INFO] HCCL(235519,python3):2026-09-17-19:37:01.621.136 [adapter_rts.cc:3089] [235519][adapter_rts.cc][CallBackInitRts] g_deviceType [9] g_deviceLogicId [-1] g_devicePhyId [-1]
+[INFO] HCCL(235519,python3):2026-09-17-19:37:01.714.252 [aicpu_task_cache.cc:24] [235519][AicpuTaskCache][AicpuTaskCache] create aicpu task cache at 0x00007f96fdfcd3c0: maxCacheBytes[10485760]
+[INFO] HCCL(235519,python3):2026-09-17-19:37:01.735.289 [op_base.cc:5819] [235519][HcclCommRegCommStateCallback]Register commStateCallBack success, regName[aicpu_task_cache_callback], args[(nil)].
+[INFO] GE(235519,python3):2026-09-17-19:37:07.475.911 [op_tiling_manager.cc:109]235519 ~FuncPerfScope:[GEPERFTRACE] The time cost of OpTilingManager::LoadSo is [919] micro seconds.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:37:07.519.758 [runtime_keeper.cc:216] 235519 CreateRuntimeImpl: Open libruntime_v200.so successfully
+[INFO] RUNTIME(235519,python3):2026-09-17-19:37:07.521.577 [runtime.cc:4995] 235519 GetVisibleDevices: ASCEND_RT_VISIBLE_DEVICES param was not set
+[INFO] IDEDD(235519,python3):2026-09-17-19:37:07.522.895 [adx_dump_record.cpp:688][tid:235581] start dump thread, remote dump record temp path : /home/sunduiyang/ops-nn/.
+[INFO] DRV(235519,python3):2026-09-17-19:37:07.523.713 [drv_share_log.c:233][ascend][curpid:235519,235583][drv][hdc][share_log_read_in_single_module]Server create success. (dev_id=0; fid=0; pid=3873108; service_type="service_dump")
+[INFO] IDEDD(235519,python3):2026-09-17-19:37:07.524.030 [dump_manager.cpp:247][tid:235519] Set aic_err_brief_dump[3] dump setting, status: on, dump switch: 3
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.526.771 [acl_op_resource_manager.cpp:60]235519 GetRuntimeV2Env: runtime v2 flag : model flag = 1, singleOp flag = 1
+[INFO] PROFILING(235519,python3):2026-09-17-19:37:07.531.276 [platform.cpp:54] (tid:235519) Profiling platform version: 1.0.
+[INFO] PROFILING(235519,python3):2026-09-17-19:37:07.531.293 [platform.cpp:288] (tid:235519) Succeeded to DrvGetApiVersion version: 0x72418
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.607 [acl.cpp:370]235519 GetAllPackageVersion: Version of runtime package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.638 [acl.cpp:370]235519 GetAllPackageVersion: Version of runtime package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.667 [acl.cpp:370]235519 GetAllPackageVersion: Version of bisheng-compiler package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.696 [acl.cpp:370]235519 GetAllPackageVersion: Version of hccl package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.736 [acl.cpp:370]235519 GetAllPackageVersion: Version of oam-tools package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.776 [acl.cpp:370]235519 GetAllPackageVersion: Version of ops-legacy package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.812 [acl.cpp:370]235519 GetAllPackageVersion: Version of ops-legacy package is 9.2.0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.531.822 [acl.cpp:372]235519 GetAllPackageVersion: Version of driver package is not found
+[INFO] ATRACE(235519,python3):2026-09-17-19:37:07.541.286 [atrace_client_core.c:160](tid:235519) start to receive device[0] trace log.
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:37:07.541.328 [acl_resource_manager.cpp:128]235519 GetRuntimeV2Env: runtime v2 flag : model flag = 1, singleOp flag = 1
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.541.363 [client_manager.cpp:148][GetInstance][tid:235519] [ClientManager] Current mode:1
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.541.454 [process_mode_manager.cpp:168][GetLogLevel][tid:235519] [TsdClient] get ASCEND_GLOBAL_LOG_LEVEL [] ASCEND_GLOBAL_EVENT_ENABLE [] ASCEND_MODULE_LOG_LEVEL []
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.541.542 [tsd_process_controller.cpp:58][OpenProcess][tid:235519] [ProcessModeManager] enter into open process deviceId[0] rankSize[0]
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.541.596 [capability_manager.cpp:401][IsSupportCommonSink][tid:235519] mutexFile[/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg] found means supporting common sink
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.541.792 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.634.646 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.635.063 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.635.091 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.635.103 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.123 [package_env_info.cpp:136][GetShortSocVersion][tid:235519] get short_soc_version:Ascend950
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.241 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:Ascend-aicpu_legacy.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.270 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:Ascend910-aicpu_legacy.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.297 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:Ascend310P-aicpu_legacy.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.324 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:aicpu_hccl.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.350 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:mc2_server.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.376 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:aicpu_hcomm.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.402 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:cann-hixl-compat.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.428 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:cann-hcomm-compat.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.453 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:cann-hccd-compat.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.488 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:cann-udf-compat.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.515 [package_process_config.cpp:265][SetConfigDataOnHost][tid:235519] insert package:cann-tsch-compat.tar.gz config
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.550 [package_process_config.cpp:331][RefreshHostPluginVersions][tid:235519] host plugin pkg:cann-hcomm-compat.tar.gz ini parsed, version:9.2.0 timestamp:20260916_000323606
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.579 [package_process_config.cpp:331][RefreshHostPluginVersions][tid:235519] host plugin pkg:cann-tsch-compat.tar.gz ini parsed, version:9.2.0 timestamp:20260916_000323606
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.594 [hdc_message_builder.cpp:54][SetProcSignPid][tid:235519] [HdcMessageBuilder] tsd get process sign successfully, procpid[3873108]
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.639.655 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[69], supported
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.640.783 [plugin_version_manager.cpp:114][HandleDevicePluginVersionRsp][tid:235519] device plugin info rsp, pkgCount:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.640.799 [package_loader.cpp:428][LoadPackageConfigInfoToDevice][tid:235519] Receive load package config response result:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.640.838 [capability_manager.cpp:401][IsSupportCommonSink][tid:235519] mutexFile[/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg] found means supporting common sink
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.640.853 [package_loader.cpp:134][ShouldLoadLegacyPackage][tid:235519] [TsdClient][logicDeviceId_=0] use legacy package
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.641.111 [package_env_info.cpp:227][CheckPackageExistsOnce][tid:235519] [TsdClient][deviceId=0] pkg size[0] in path[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/] must be only one, skip send package, packageType[6]
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.641.139 [package_loader.cpp:103][LoadSysOpKernel][tid:235519] [TsdClient][logicDeviceId_=0] cannot find aicpu packages
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.641.171 [capability_manager.cpp:401][IsSupportCommonSink][tid:235519] mutexFile[/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg] found means supporting common sink
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.641.193 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:Ascend-aicpu_legacy.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:07.641.216 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/Ascend/aicpu/Ascend-aicpu_legacy.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_Ascend-aicpu_legacy.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.737 [package_loader.cpp:492][LoadSinglePackageToDevice][tid:235519] current package:Ascend-aicpu_legacy.tar.gz is same as device, skip load
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.763 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:Ascend310P-aicpu_legacy.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.802 [package_loader.cpp:482][LoadSinglePackageToDevice][tid:235519] cannot find package:Ascend310P-aicpu_legacy.tar.gz, optional is true skip
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.811 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:Ascend910-aicpu_legacy.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.819 [package_loader.cpp:482][LoadSinglePackageToDevice][tid:235519] cannot find package:Ascend910-aicpu_legacy.tar.gz, optional is true skip
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.827 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:aicpu_hccl.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.266.849 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hccl.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hccl.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.278.462 [package_loader.cpp:492][LoadSinglePackageToDevice][tid:235519] current package:aicpu_hccl.tar.gz is same as device, skip load
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.278.476 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:aicpu_hcomm.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.278.490 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hcomm.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hcomm.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.324.733 [package_loader.cpp:492][LoadSinglePackageToDevice][tid:235519] current package:aicpu_hcomm.tar.gz is same as device, skip load
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.324.747 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-hccd-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.324.759 [package_loader.cpp:468][LoadSinglePackageToDevice][tid:235519] current package:cann-hccd-compat.tar.gz does not need to load to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.324.767 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-hcomm-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.324.780 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/compat/cann-hcomm-compat.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hcomm-compat.tar.gz
+[WARNING] TDT(235519,python3):2026-09-17-19:37:08.346.973 [plugin_version_manager.cpp:38][GetPluginUpdateStrategy][tid:235519] [TsdClient][deviceId=0] halGetDeviceInfo(INFO_TYPE_SWPLUGIN_UPGRADE_POLICY) failed, retCode[3], fallback to PLUGIN_NOT_FORCE_UPDATE
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.346.989 [plugin_version_manager.cpp:76][CompareHostDeviceCompatPluginVersion][tid:235519] device plugin pkg:cann-hcomm-compat.tar.gz version unavailable, fallback to checkcode compare
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.000 [package_loader.cpp:488][LoadSinglePackageToDevice][tid:235519] skip load compat plugin package:cann-hcomm-compat.tar.gz by version/strategy check
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.010 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-hixl-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.042 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/cann-hixl-compat.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hixl-compat.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.574 [package_loader.cpp:492][LoadSinglePackageToDevice][tid:235519] current package:cann-hixl-compat.tar.gz is same as device, skip load
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.583 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-tsch-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.591 [package_loader.cpp:455][SupportLoadPkg][tid:235519] current device chip:15 does not support package:cann-tsch-compat.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.599 [package_loader.cpp:468][LoadSinglePackageToDevice][tid:235519] current package:cann-tsch-compat.tar.gz does not need to load to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.607 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-udf-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.615 [package_loader.cpp:468][LoadSinglePackageToDevice][tid:235519] current package:cann-udf-compat.tar.gz does not need to load to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.623 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:mc2_server.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.347.634 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/mc2_server.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_mc2_server.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.352.072 [package_loader.cpp:492][LoadSinglePackageToDevice][tid:235519] current package:mc2_server.tar.gz is same as device, skip load
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.352.092 [hdc_message_builder.cpp:54][SetProcSignPid][tid:235519] [HdcMessageBuilder] tsd get process sign successfully, procpid[3873108]
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.352.120 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[6], supported
+[INFO] TDT(235519,python3):2026-09-17-19:37:08.352.235 [tsd_process_controller.cpp:110][WaitOpenRsp][tid:235519] [ProcessModeManager] deviceId[0] sessionId[1] rankSize[0], wait subprocess start response
+[INFO] TDT(235519,python3):2026-09-17-19:39:40.495.732 [hdc_common.cpp:260][RecvHdcDefaultMsg][tid:235519] halHdcRecv ret[16]
+[INFO] ATRACE(235519,python3):2026-09-17-19:39:42.521.616 [atrace_client_core.c:127](tid:235585) atrace receive thread exited, devId=0.
+[INFO] ATRACE(235519,python3):2026-09-17-19:39:42.521.730 [atrace_client_core.c:176](tid:235519) stop to receive device[0] trace log.
+[INFO] ATRACE(235519,python3):2026-09-17-19:39:42.600.049 [atrace_client_core.c:160](tid:235519) start to receive device[0] trace log.
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.600.091 [tsd_process_controller.cpp:58][OpenProcess][tid:235519] [ProcessModeManager] enter into open process deviceId[0] rankSize[0]
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.600.167 [capability_manager.cpp:401][IsSupportCommonSink][tid:235519] mutexFile[/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg] found means supporting common sink
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.600.230 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.600.422 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.601.704 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.601.738 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.601.761 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.601.904 [package_env_info.cpp:136][GetShortSocVersion][tid:235519] get short_soc_version:Ascend950
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.602.045 [package_process_config.cpp:331][RefreshHostPluginVersions][tid:235519] host plugin pkg:cann-hcomm-compat.tar.gz ini parsed, version:9.2.0 timestamp:20260916_000323606
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.602.104 [package_process_config.cpp:331][RefreshHostPluginVersions][tid:235519] host plugin pkg:cann-tsch-compat.tar.gz ini parsed, version:9.2.0 timestamp:20260916_000323606
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.602.133 [hdc_message_builder.cpp:54][SetProcSignPid][tid:235519] [HdcMessageBuilder] tsd get process sign successfully, procpid[3873108]
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.602.260 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[69], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.603.186 [plugin_version_manager.cpp:114][HandleDevicePluginVersionRsp][tid:235519] device plugin info rsp, pkgCount:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.603.217 [package_loader.cpp:428][LoadPackageConfigInfoToDevice][tid:235519] Receive load package config response result:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.603.294 [capability_manager.cpp:401][IsSupportCommonSink][tid:235519] mutexFile[/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg] found means supporting common sink
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.603.323 [package_loader.cpp:134][ShouldLoadLegacyPackage][tid:235519] [TsdClient][logicDeviceId_=0] use legacy package
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.611.343 [package_env_info.cpp:227][CheckPackageExistsOnce][tid:235519] [TsdClient][deviceId=0] pkg size[0] in path[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/] must be only one, skip send package, packageType[6]
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.611.360 [package_loader.cpp:103][LoadSysOpKernel][tid:235519] [TsdClient][logicDeviceId_=0] cannot find aicpu packages
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.611.406 [capability_manager.cpp:401][IsSupportCommonSink][tid:235519] mutexFile[/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg] found means supporting common sink
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.611.510 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:Ascend-aicpu_legacy.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:42.611.527 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/Ascend/aicpu/Ascend-aicpu_legacy.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_Ascend-aicpu_legacy.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.241.432 [package_env_info.cpp:114][GetCurHostMutexFile][tid:235519] get masterId:0, logicDeviceId:0, physicalDeviceId[0],devOsId:0, mutexFile:sink_file_mutex_0.cfg, maxcount:8
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.241.450 [package_sender.cpp:117][SendHostPackageComplex][tid:235519] get host mutex file:/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg, logicDeviceId:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.241.504 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.241.603 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[WARNING] TDT(235519,python3):2026-09-17-19:39:43.242.710 [package_check_code_service.cpp:319][HandleNormalPackageCheckCodeRsp][tid:235519] a process is running on device, skip loading driver extend package
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.242.779 [package_sender.cpp:47][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] checkcode is not equal to device, begin to send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/Ascend/aicpu/Ascend-aicpu_legacy.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_Ascend-aicpu_legacy.tar.gz]
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.357.233 [package_sender.cpp:70][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] hdc send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/Ascend/aicpu/Ascend-aicpu_legacy.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_Ascend-aicpu_legacy.tar.gz] success
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.357.286 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.361.854 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.362.971 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.362.982 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.362.990 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.363.001 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:43.363.074 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.606 [package_loader.cpp:503][LoadSinglePackageToDevice][tid:235519] load package:Ascend-aicpu_legacy.tar.gz to device:0 success
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.638 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:Ascend310P-aicpu_legacy.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.660 [package_loader.cpp:482][LoadSinglePackageToDevice][tid:235519] cannot find package:Ascend310P-aicpu_legacy.tar.gz, optional is true skip
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.676 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:Ascend910-aicpu_legacy.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.692 [package_loader.cpp:482][LoadSinglePackageToDevice][tid:235519] cannot find package:Ascend910-aicpu_legacy.tar.gz, optional is true skip
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.707 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:aicpu_hccl.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.368.733 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hccl.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hccl.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.390.823 [package_env_info.cpp:114][GetCurHostMutexFile][tid:235519] get masterId:0, logicDeviceId:0, physicalDeviceId[0],devOsId:0, mutexFile:sink_file_mutex_0.cfg, maxcount:8
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.390.838 [package_sender.cpp:117][SendHostPackageComplex][tid:235519] get host mutex file:/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg, logicDeviceId:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.390.893 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.391.038 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.391.529 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.391.538 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.391.545 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.391.553 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.391.627 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.392.962 [package_sender.cpp:47][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] checkcode is not equal to device, begin to send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hccl.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hccl.tar.gz]
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.425.399 [package_sender.cpp:70][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] hdc send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hccl.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hccl.tar.gz] success
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.425.428 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.428.906 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.430.311 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.430.321 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.430.328 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.430.337 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:49.430.416 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.431.916 [package_loader.cpp:503][LoadSinglePackageToDevice][tid:235519] load package:aicpu_hccl.tar.gz to device:0 success
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.431.948 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:aicpu_hcomm.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.431.982 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hcomm.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hcomm.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.495.580 [package_env_info.cpp:114][GetCurHostMutexFile][tid:235519] get masterId:0, logicDeviceId:0, physicalDeviceId[0],devOsId:0, mutexFile:sink_file_mutex_0.cfg, maxcount:8
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.495.601 [package_sender.cpp:117][SendHostPackageComplex][tid:235519] get host mutex file:/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg, logicDeviceId:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.495.661 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.495.834 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.496.377 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.496.390 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.496.400 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.496.412 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.496.494 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.497.832 [package_sender.cpp:47][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] checkcode is not equal to device, begin to send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hcomm.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hcomm.tar.gz]
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.561.205 [package_sender.cpp:70][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] hdc send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/aicpu_hcomm.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_aicpu_hcomm.tar.gz] success
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.561.242 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.569.280 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.571.710 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.571.723 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.571.733 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.571.745 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:50.571.822 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.573.210 [package_loader.cpp:503][LoadSinglePackageToDevice][tid:235519] load package:aicpu_hcomm.tar.gz to device:0 success
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.573.241 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-hccd-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.573.260 [package_loader.cpp:468][LoadSinglePackageToDevice][tid:235519] current package:cann-hccd-compat.tar.gz does not need to load to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.573.278 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-hcomm-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.573.306 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/compat/cann-hcomm-compat.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hcomm-compat.tar.gz
+[WARNING] TDT(235519,python3):2026-09-17-19:39:51.606.936 [plugin_version_manager.cpp:38][GetPluginUpdateStrategy][tid:235519] [TsdClient][deviceId=0] halGetDeviceInfo(INFO_TYPE_SWPLUGIN_UPGRADE_POLICY) failed, retCode[3], fallback to PLUGIN_NOT_FORCE_UPDATE
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.606.959 [plugin_version_manager.cpp:76][CompareHostDeviceCompatPluginVersion][tid:235519] device plugin pkg:cann-hcomm-compat.tar.gz version unavailable, fallback to checkcode compare
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.042 [package_env_info.cpp:114][GetCurHostMutexFile][tid:235519] get masterId:0, logicDeviceId:0, physicalDeviceId[0],devOsId:0, mutexFile:sink_file_mutex_0.cfg, maxcount:8
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.056 [package_sender.cpp:117][SendHostPackageComplex][tid:235519] get host mutex file:/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg, logicDeviceId:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.114 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.271 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.788 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.804 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.814 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.827 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.607.905 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.609.375 [package_sender.cpp:47][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] checkcode is not equal to device, begin to send file[/home/sunduiyang/Ascend/cann-9.3.0/compat/cann-hcomm-compat.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hcomm-compat.tar.gz]
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.625.223 [package_sender.cpp:70][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] hdc send file[/home/sunduiyang/Ascend/cann-9.3.0/compat/cann-hcomm-compat.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hcomm-compat.tar.gz] success
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.625.269 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.629.749 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.630.828 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.630.849 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.630.863 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.630.881 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:51.630.973 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.632.373 [package_loader.cpp:503][LoadSinglePackageToDevice][tid:235519] load package:cann-hcomm-compat.tar.gz to device:0 success
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.632.411 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-hixl-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.632.452 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/cann-hixl-compat.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hixl-compat.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.139 [package_env_info.cpp:114][GetCurHostMutexFile][tid:235519] get masterId:0, logicDeviceId:0, physicalDeviceId[0],devOsId:0, mutexFile:sink_file_mutex_0.cfg, maxcount:8
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.170 [package_sender.cpp:117][SendHostPackageComplex][tid:235519] get host mutex file:/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg, logicDeviceId:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.278 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.482 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.936 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.967 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.634.990 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.635.017 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.635.125 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.636.155 [package_sender.cpp:47][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] checkcode is not equal to device, begin to send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/cann-hixl-compat.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hixl-compat.tar.gz]
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.651.329 [package_sender.cpp:70][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] hdc send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/cann-hixl-compat.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_cann-hixl-compat.tar.gz] success
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.651.387 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.655.883 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.657.011 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.657.041 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.657.064 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.657.090 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:52.657.192 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.665.892 [package_loader.cpp:503][LoadSinglePackageToDevice][tid:235519] load package:cann-hixl-compat.tar.gz to device:0 success
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.665.929 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-tsch-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.665.956 [package_loader.cpp:455][SupportLoadPkg][tid:235519] current device chip:15 does not support package:cann-tsch-compat.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.665.981 [package_loader.cpp:468][LoadSinglePackageToDevice][tid:235519] current package:cann-tsch-compat.tar.gz does not need to load to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.666.006 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:cann-udf-compat.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.666.030 [package_loader.cpp:468][LoadSinglePackageToDevice][tid:235519] current package:cann-udf-compat.tar.gz does not need to load to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.666.054 [package_loader.cpp:465][LoadSinglePackageToDevice][tid:235519] begin to load package:mc2_server.tar.gz to device:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.666.091 [package_process_config.cpp:396][GetPkgHostAndDeviceDstPath][tid:235519] get orgFile:/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/mc2_server.tar.gz, dstFile:/home/HwHiAiUser/hdcd/device0/aicpu/3873108_mc2_server.tar.gz
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.264 [package_env_info.cpp:114][GetCurHostMutexFile][tid:235519] get masterId:0, logicDeviceId:0, physicalDeviceId[0],devOsId:0, mutexFile:sink_file_mutex_0.cfg, maxcount:8
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.282 [package_sender.cpp:117][SendHostPackageComplex][tid:235519] get host mutex file:/usr/local/Ascend/driver/lib64/driver/sink_file_mutex_0.cfg, logicDeviceId:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.340 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.502 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.976 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.990 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.681.999 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.682.011 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.682.088 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.683.412 [package_sender.cpp:47][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] checkcode is not equal to device, begin to send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/mc2_server.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_mc2_server.tar.gz]
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.701.212 [package_sender.cpp:70][SendAICPUPackageSimple][tid:235519] [TsdClient][deviceId=0] hdc send file[/home/sunduiyang/Ascend/cann-9.3.0/opp/built-in/op_impl/aicpu/kernel/mc2_server.tar.gz] to [/home/HwHiAiUser/hdcd/device0/aicpu/3873108_mc2_server.tar.gz] success
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.701.250 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.704.690 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.705.138 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.705.155 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.705.167 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.705.181 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[67], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:53.705.267 [package_check_code_service.cpp:101][GetDeviceCheckCodeOnce][tid:235519] [TsdClient][deviceId=0] [sessionId=1] wait package info response
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.048 [package_loader.cpp:503][LoadSinglePackageToDevice][tid:235519] load package:mc2_server.tar.gz to device:0 success
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.125 [device_comm_agent.cpp:41][InitTsdClient][tid:235519] [TsdClient] deviceId[0] begin to init hdc client
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.341 [version_verify.cpp:39][SetVersionInfo][tid:235519] VersionVerify: send client version to server
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.763 [version_verify.cpp:71][PeerVersionCheck][tid:235519] VersionVerify: Check client version info, server[1230], client[1230]
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.795 [version_verify.cpp:92][ParseVersionInfo][tid:235519] VersionVerify: pass client version info success
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.817 [hdc_client.cpp:243][CheckHdcConnection][tid:235519] Service create hdc successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.849 [hdc_message_builder.cpp:54][SetProcSignPid][tid:235519] [HdcMessageBuilder] tsd get process sign successfully, procpid[3873108]
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.882 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[6], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:54.711.995 [tsd_process_controller.cpp:110][WaitOpenRsp][tid:235519] [ProcessModeManager] deviceId[0] sessionId[1] rankSize[0], wait subprocess start response
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.065.546 [tsd_process_controller.cpp:473][ProcessQueueForAdc][tid:235519] [TsdClient] it is unnecessary for current mode[0] to grant queue auth to aicpusd
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.065.587 [tsd_process_controller.cpp:133][LogOpenProcessDuration][tid:235519] [TsdClient][deviceId=0] [sessionId=1] start hccp and computer process success,phase4:[12111]ms send open message to device,phase5:[1353]ms receive open message to device,phase6:[0]ms process for adc on host,whole duration:[13465]ms
+[INFO] DRV(235519,python3):2026-09-17-19:39:56.065.789 [event_sched.c:1536][ascend][curpid:235519,235519][drv][event-sche][esched_device_open]The dev_id has opened. (dev_id=0)
+[INFO] DRV(235519,python3):2026-09-17-19:39:56.067.317 [drv_share_log.c:233][ascend][curpid:235519,235519][drv][devmm][share_log_read_in_single_module]Open. (udevid=65; tgid=3873108)
+[INFO] DRV(235519,python3):2026-09-17-19:39:56.068.521 [drv_share_log.c:233][ascend][curpid:235519,235519][drv][devmm][share_log_read_in_single_module]Open. (udevid=0; tgid=3873108)
+[INFO] DRV(235519,python3):2026-09-17-19:39:56.113.084 [queue_interface.c:954][ascend][curpid:235519,235519][drv][queuemng][queue_device_open]queue open finish. (dev_id=0)
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:56.113.275 [raw_device.cc:609] 235519 Init: isAddrFlat:0
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.115.644 [tsd_client.cpp:189][TsdCapabilityGet][tid:235519] TsdCapabilityGet Begin.
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.115.659 [capability_manager.cpp:489][CapabilityGet][tid:235519] [CapabilityManager] enter into CapabilityGet process deviceId[0] type[0].
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.115.675 [hdc_message_builder.cpp:54][SetProcSignPid][tid:235519] [HdcMessageBuilder] tsd get process sign successfully, procpid[3873108]
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.115.688 [version_verify.cpp:117][SpecialFeatureCheck][tid:235519] VersionVerify: previous type[38], supported
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.115.784 [capability_manager.cpp:514][CapabilityGet][tid:235519] [CapabilityManager][deviceId=0] [sessionId=1] [type=0]send capability successfully.
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.117.087 [capability_manager.cpp:564][HandlePidQosRsp][tid:235519] [TsdClient] PidQosMsgProc recvMsg realDeviceId[0] msgType[39] localDevId[0] rspCode[0],pidqos[1]
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.117.099 [capability_manager.cpp:520][CapabilityGet][tid:235519] [CapabilityManager][logicDeviceId_=0][type=0][pidQos=1][ret=0]recv capability response finished.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:56.117.123 [engine.cc:99] 235519 Engine: Constructor.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:56.117.132 [stars_engine.cc:53] 235519 StarsEngine: Constructor.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:56.131.401 [runtime.cc:5556] 235519 CreateReportRasThread: Start report ras thread success!
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:56.131.612 [npu_driver_res.cc:389] 236929 GetDeviceStatus: GetDeviceStatus status=1.
+[INFO] ATRACE(235519,python3):2026-09-17-19:39:56.138.637 [tracer_mgr_operate.c:67](tid:235519) create object RUNTIME_ATRACE_DEV0_TS0 successfully, exitSave(false), noLock(false).
+[INFO] TDT(235519,python3):2026-09-17-19:39:56.138.673 [client_manager.cpp:202][SetProfilingCallback][tid:235519] [TsdClient] set profiling callback successfully
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.991.858 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_MALLOC_FREE, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.991.894 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_MALLOC_FREE_HOST, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.991.921 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_CONTEXT, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.991.947 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_SET_RESET_DEVICE, applyTotal = 1, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.991.973 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_EVENT, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.991.999 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_STREAM, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.025 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_DVPP_MALLOC_FREE, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.050 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_RECORD_RESET_EVENT, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.076 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DATA_BUFFER, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.102 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_TENSOR_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.128 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.154 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DATASET, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.180 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_LOAD_UNLOAD_MODEL, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.206 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_AIPP, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.231 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_ATTR, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.257 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_HANDLE, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.283 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_CHANNEL_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.309 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_PIC_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.335 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_ROI_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.365 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_RESIZE_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.392 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_JPEGE_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.418 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_VDEC_CHANNEL_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.445 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_VENC_CHANNEL_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.471 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_STREAM_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.498 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_VDEC_FRAME_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.524 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_VENC_FRAME_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.550 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_CHANNEL, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.576 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_VDEC_CHANNEL, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.603 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_VENC_CHANNEL, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.629 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_DVPP_BATCH_PIC_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.655 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_GROUP_INFO, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.681 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_PROF_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.708 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_PROF_SUB_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.734 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_MODEL_CONFIG, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.760 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_QUEUE_ID, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.786 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_QUEUE_ATTR, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.838 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_QUEUE_ROUTE, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.867 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_QUEUE_ROUTE_LIST, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.894 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_QUEUE_ROUTE_QUERY, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.922 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_MBUF, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.948 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_GRAPH_DUMP_OPTION, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.992.975 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_ALLOCATOR_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.993.002 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_CREATE_DESTROY_ALLOCATOR_BINARY_DESC, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.993.029 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_RESERVE_RELEASE_MEMORY_ADDRESS, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.993.056 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_MALLOC_FREE_PHYSICAL_MEMORY, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.993.084 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_MAP_UNMAP_MEMORY, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] ASCENDCL(235519,python3):2026-09-17-19:39:56.993.110 [resource_statistics.cpp:113]235519 TraverseStatistics: The ResourceType:ACL_STATISTICS_LOAD_UNLOAD_BINARY, applyTotal = 0, applySucc = 0, releaseTotal = 0, releaseSucc = 0
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:57.135.545 [runtime.cc:5762] 236930 ReportPageFaultProc: pageFaultSupportFlag_=0.
+[INFO] DRV(235519,python3):2026-09-17-19:39:57.493.578 [drv_share_log.c:233][ascend][curpid:235519,235519][drv][hdc][share_log_read_in_single_module]Server destroy success. (dev_id=0; fid=0; service="service_dump"; pid=3873108)
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:59.193.801 [runtime.cc:5596] 236930 ReportRasRun: Report ras thread exits normally!
+[INFO] HCCL(235519,python3):2026-09-17-19:39:59.797.557 [aicpu_task_cache.cc:45] [235519][AicpuTaskCache][~AicpuTaskCache] release aicpu task cache at 0x00007f96fdfcd3c0: entryCnt[0], cacheBytes_[0]
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:59.908.693 [runtime.cc:5566] 235519 DestroyReportRasThread: Join report ras thread OK.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:39:59.908.711 [runtime.cc:1686] 235519 WaitMonitorExit: wait monitor success, used count=0.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:40:00.027.963 [xpu_task_fail_callback_data_manager.cc:64] 235519 ~XpuTaskFailCallBackManager: XpuTaskFailCallBackManager Destructor.
+[INFO] RUNTIME(235519,python3):2026-09-17-19:40:00.027.979 [task_fail_callback_data_manager.cc:91] 235519 ~TaskFailCallBackManager: Destructor.
+[INFO] ATRACE(235519,python3):2026-09-17-19:40:00.224.933 [stacktrace_signal.c:229](tid:235519) unregister all signal handlers, can not capture signal.
+[INFO] ATRACE(235519,python3):2026-09-17-19:40:00.297.415 [atrace_client_core.c:127](tid:236657) atrace receive thread exited, devId=0.

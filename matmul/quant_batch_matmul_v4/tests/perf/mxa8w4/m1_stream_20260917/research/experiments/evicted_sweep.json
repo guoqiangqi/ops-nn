@@ -1,0 +1,215 @@
+{
+  "completed": true,
+  "all_pass": true,
+  "tag": "MAIN01",
+  "input_sha256": "1f131149353ff242c805639b3aca4a1aec184e8ecb1f232564763d4b0ddb2180",
+  "manifest": {
+    "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/revisions/m1_cache_opt_20260917/evicted_manifest.json",
+    "sha256": "02b7417cc6abff367db644fa9a2180e5adfbbbde83d5530df3b4e01e20a6d193",
+    "bytes": 527318
+  },
+  "runner": {
+    "path": "/home/s00940320/mxa8w4_m1_opt_20260917/evicted_sweep.py",
+    "sha256": "d574d872df7dea3662a8c9b8513b991b86a3b6abfca871618ce371c2b2d1b729",
+    "bytes": 5328
+  },
+  "warmup": 30,
+  "samples": 300,
+  "checks": [
+    {
+      "variant": "N64_CACHE1",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "N64_CACHE1",
+      "side": 1,
+      "exact_equal": true
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 1,
+      "exact_equal": true
+    }
+  ],
+  "results": [
+    {
+      "variant": "N64_CACHE1",
+      "baseline_before_us": 54.50872666666666,
+      "candidate_us": 85.60444333333334,
+      "baseline_after_us": 54.64896333333333,
+      "change_pct": 56.84546518588538,
+      "endpoint_change_pct_range": [
+        56.64422179646107,
+        57.047226321803656
+      ]
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "baseline_before_us": 54.814103333333335,
+      "candidate_us": 52.67395666666667,
+      "baseline_after_us": 54.71687000000001,
+      "change_pct": -3.8190658520579346,
+      "endpoint_change_pct_range": [
+        -3.9043722993188257,
+        -3.7336078129712846
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "variant": "N64_CACHE1",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_CACHE1",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_CACHE1",
+      "side": 0,
+      "kind": "timing",
+      "phase": 0,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 54.50872666666666,
+        "median_us": 54.332,
+        "std_us": 0.784937118216529,
+        "standard_error_us": 0.04531836564992421,
+        "min_us": 52.948,
+        "max_us": 56.89,
+        "p10_us": 53.631499999999996,
+        "p90_us": 55.702,
+        "p95_us": 55.9875,
+        "p99_us": 56.379039999999996
+      }
+    },
+    {
+      "variant": "N64_CACHE1",
+      "side": 1,
+      "kind": "timing",
+      "phase": 1,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 85.60444333333334,
+        "median_us": 85.347,
+        "std_us": 0.9144428682645817,
+        "standard_error_us": 0.052795383615108965,
+        "min_us": 84.198,
+        "max_us": 88.936,
+        "p10_us": 84.6738,
+        "p90_us": 87.0035,
+        "p95_us": 87.38414999999999,
+        "p99_us": 88.10941999999999
+      }
+    },
+    {
+      "variant": "N64_CACHE1",
+      "side": 0,
+      "kind": "timing",
+      "phase": 2,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 54.64896333333333,
+        "median_us": 54.554,
+        "std_us": 0.7196422387744598,
+        "standard_error_us": 0.04154856402766592,
+        "min_us": 53.288,
+        "max_us": 58.132,
+        "p10_us": 53.8047,
+        "p90_us": 55.6271,
+        "p95_us": 55.9668,
+        "p99_us": 56.34302
+      }
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 0,
+      "kind": "timing",
+      "phase": 0,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 54.814103333333335,
+        "median_us": 54.666,
+        "std_us": 0.8772045401957416,
+        "standard_error_us": 0.05064542774163732,
+        "min_us": 52.914,
+        "max_us": 57.159,
+        "p10_us": 53.7639,
+        "p90_us": 56.0644,
+        "p95_us": 56.34935,
+        "p99_us": 56.73055
+      }
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 1,
+      "kind": "timing",
+      "phase": 1,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 52.67395666666667,
+        "median_us": 52.5615,
+        "std_us": 0.7772633374698724,
+        "standard_error_us": 0.04487531971194577,
+        "min_us": 51.079,
+        "max_us": 54.787,
+        "p10_us": 51.7507,
+        "p90_us": 53.7153,
+        "p95_us": 54.1084,
+        "p99_us": 54.580729999999996
+      }
+    },
+    {
+      "variant": "N64_CACHE3072",
+      "side": 0,
+      "kind": "timing",
+      "phase": 2,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 54.71687000000001,
+        "median_us": 54.6705,
+        "std_us": 0.8249261970231744,
+        "standard_error_us": 0.047627136191290394,
+        "min_us": 52.916,
+        "max_us": 57.458,
+        "p10_us": 53.7186,
+        "p90_us": 55.836,
+        "p95_us": 56.329150000000006,
+        "p99_us": 56.633179999999996
+      }
+    }
+  ],
+  "raw_tasks": 1984,
+  "task_csv": "/home/s00940320/mxa8w4_m1_opt_20260917/evicted_sweep_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_m1_opt_20260917/evicted_sweep_profiles/84d20579c8ef_1932650_20260917191941537_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ]
+}

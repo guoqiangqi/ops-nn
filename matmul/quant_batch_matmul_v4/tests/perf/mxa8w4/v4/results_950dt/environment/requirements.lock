@@ -1,0 +1,59 @@
+asc_op_compile_base @ file:///home/sunduiyang/selfgz431828199/lib/asc_op_compile_base-0.1.0-py3-none-any.whl#sha256=c910af9d1395378bbd793b5fa311473bdb445809736126aff0a86d8f8cc7f7e6
+asc_opc_tool @ file:///home/sunduiyang/selfgz431828199/lib/asc_opc_tool-0.1.0-py3-none-any.whl#sha256=ece82515391379307a5019c5c7f71cd82229837c1067013d07131f129ea4bb87
+attrs==26.1.0
+auto_tune @ file:///home/sunduiyang/Ascend/cann/share/info/tbe-tik/python/auto_tune-0.1.0-py3-none-any.whl#sha256=0a474626df39c6bda3f8b26fd656bf71370b35a3e9afce40ef7dbc6b36ab4d1f
+cann_ops_nn @ file:///home/sunduiyang/selfgz10989317263/python/site-packages/cann_ops_nn-1.0.1-py3-none-any.whl#sha256=3df74d8740548ebe682a7317359e066819de117cf503314f05a27f290ea86f21
+cann_ops_transformer @ file:///home/sunduiyang/selfgz1167061902/ops_transformer/es_packages/whl/cann_ops_transformer-1.0.0-py3-none-any.whl#sha256=9a982d3935208bb3cf138d43b71723ca9f12c59937bde174ea680d6f25a83db3
+cannsim @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/simulator/bin/cannsim-0.1.0-py3-none-any.whl#sha256=9dfbfd1bf1bd86217852cefc3ac106fc94fd165d28b0173238e132da971839d4
+dataflow @ file:///home/sunduiyang/selfgz4135416779/x86_64-linux/lib64/dataflow-0.0.1-py3-none-any.whl#sha256=5a41b6e0861554cb0e2014a8d097d073155d709929f12dcd12b19c743f178994
+decorator==5.3.1
+es_cv @ file:///home/sunduiyang/selfgz11519115570/ops_cv/es_packages/whl/es_cv-1.0.0-py3-none-any.whl#sha256=3a9dc9b3dc80f79cdd5f2ff5b97c589fca1c1c51893a8c5d515b87b18162ec1f
+es_hccl @ file:///home/sunduiyang/Ascend/cann/ops_hccl/es_packages/whl/es_hccl-1.0.0-py3-none-any.whl#sha256=80bf8a07ad7e6502c8b0e81da1e32b2a117fa353d8237b4ec2280497d640c7a7
+es_math @ file:///home/sunduiyang/selfgz1067758424/ops_math/es_packages/whl/es_math-1.0.0-py3-none-any.whl#sha256=5a7a6c5f98470f23ede76b071dbb967139ccead286da107a68ca5c2c543bb5b9
+es_nn @ file:///home/sunduiyang/selfgz10989317263/ops_nn/es_packages/whl/es_nn-1.0.0-py3-none-any.whl#sha256=ee61a832402dc7670f2fe0be61df81627be159ab50a7af65750a7b956213f19d
+es_transformer @ file:///home/sunduiyang/selfgz1167061902/ops_transformer/es_packages/whl/es_transformer-1.0.0-py3-none-any.whl#sha256=651f5eed9d39db2e59ac7bfd4fc573f6c7d767e551b467de3a893797f653f11c
+et_xmlfile==2.0.0
+filelock==4.0.0
+fsspec==2026.7.0
+ge-py @ file:///home/sunduiyang/selfgz4135416779/x86_64-linux/lib64/ge_py-0.0.1-py3-none-any.whl#sha256=9c3bd42f4ae8fea92b19bd5cc6f42dabd96da9e42e260e96800b46f0184c7eb1
+ge-py-custom-op-bridge @ file:///home/sunduiyang/selfgz4135416779/x86_64-linux/lib64/ge_py_custom_op_bridge-0.0.1-cp312-cp312-linux_x86_64.whl#sha256=54fd70b3c3d68e89caf42e01484f2ff3b60ed1e840805191dc40ab4794dd5575
+ge-py-pass-bridge @ file:///home/sunduiyang/selfgz4135416779/x86_64-linux/lib64/ge_py_pass_bridge-0.0.1-cp312-cp312-linux_x86_64.whl#sha256=d095d409b98a9d16f322aca10aeefa46ef963062b6d8e20cc3666efaa37544b1
+ge-py-runtime-native @ file:///home/sunduiyang/selfgz4135416779/x86_64-linux/lib64/ge_py_runtime_native-0.0.1-cp312-cp312-linux_x86_64.whl#sha256=a8fdb92d7da46f9daa8a79ecae7c2bc314bc576038c69ea63ea00847856f0575
+hccl @ file:///home/sunduiyang/selfgz8388911997/x86_64-linux/lib64/hccl-0.1.0-py3-none-any.whl#sha256=ba965580ba622d6c0c95597ddc9364965f5c2fb5e25cca7a32f64d3f8d5ef038
+hixl @ file:///home/sunduiyang/selfgz10346212876/hixl/lib/hixl-0.0.1-py3-none-any.whl#sha256=3d625bd3f5d9bad3c1451d7ed71a06add094ece2c652e8dbcdac1715da61f517
+Jinja2==3.1.6
+llm_datadist @ file:///home/sunduiyang/selfgz10346212876/hixl/lib/llm_datadist-0.0.1-py3-none-any.whl#sha256=9e7a862c5f58dc1b38434416354a8d7272debd2b0616b270b747dd627300c3b6
+llm_datadist_v1 @ file:///home/sunduiyang/selfgz4135416779/x86_64-linux/lib64/llm_datadist_v1-0.0.1-py3-none-any.whl#sha256=5833edcd7616ea402df3a738b8d509c8a7b36784695afd49ee158216cce596b4
+MarkupSafe==3.0.3
+mindstudio-kl @ file:///home/sunduiyang/Ascend/cann-9.3.0/mindstudio-operator-tools/mindstudio_kl-26.2.0.dev202609160100-py3-none-any.whl#sha256=ad878e5cb6fa03ebc3fb39e42e85039476c8957c9f226ce3ce4832f7cccc2a75
+mindstudio-kpp @ file:///home/sunduiyang/Ascend/cann-9.3.0/mindstudio-operator-tools/mindstudio_kpp-26.2.0.dev202609160100-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_38_x86_64.whl#sha256=c62fc0a10f410db57f0145e09d12a5ba3903b3404a91c84fd3d1d57c75eb7eed
+mindstudio-opgen @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/mindstudio_opgen-26.0.0-py3-none-any.whl#sha256=94e8ebba389ab02ee191ad671f606736ecdad6e5ee2938397bfcfd35cd42afd4
+mindstudio-opst @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/mindstudio_opst-26.0.0-py3-none-any.whl#sha256=8d1e383133256f1c479ae123ad6f713549eca0df58691f85bc131446eeda0a9e
+mpmath==1.3.0
+ms_service_profiler @ file:///home/sunduiyang/selfgz7603023245/ms_service_profiler-26.0.0-py3-none-linux_x86_64.whl#sha256=f414c045eed5fe50ffbcef29488b487283f3dcf4280f6cd31c0e2332d7064013
+msboost @ file:///home/sunduiyang/selfgz7517920763/msboost-26.2.0.dev202609160100-py3-none-any.whl#sha256=97735fec52b3e304fb8fe663fb79fb960b10303389351fc3b7ad45181ea84d0b
+msobjdump @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/msobjdump-0.1.0-py3-none-any.whl#sha256=43bae265883a2159e7ea9f55c0038587b23fdf69cb8af558793c928205f3b7e9
+mspti @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/mspti/python/mspti-26.2.0.dev202609160100-py3-none-any.whl#sha256=3a39999a291912baeb098aae290c44281199599a09a402a47324f916c8d00d88
+networkx==3.6.1
+numpy==1.26.4
+op_compile_tool @ file:///home/sunduiyang/Ascend/cann/share/info/tbe-tik/python/op_compile_tool-0.1.0-py3-none-any.whl#sha256=8c1f4aea23d086ea2c001082f93ff0f6f84aea3aae688888a6dac77d36436aa5
+opc_tool @ file:///home/sunduiyang/Ascend/cann/share/info/tbe-tik/python/opc_tool-0.1.0-py3-none-any.whl#sha256=8988773fd20fe9b1d78b93d4e396c0f992da34f0d43a471614fd2386a6330888
+openpyxl==3.1.5
+optype_collector @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/optype_collector-0.1.0-py3-none-any.whl#sha256=545f94988ff0d1caf6e5ac3a9b9f17fa20036149d78df480abf8774045503021
+packaging==26.3
+protobuf==7.36.1
+psutil==7.2.2
+ptoas @ file:///home/sunduiyang/Ascend/cann/tools/ptoas/wheels/ptoas-0.62-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_34_x86_64.whl#sha256=d5c4d8753f64a6d94bd07d1776067f2c0fac3ec9780cabe2a6125335f685d746
+pypto @ file:///home/sunduiyang/Ascend/cann/x86_64-linux/lib64/pypto-0.2.1-cp37-abi3-manylinux2014_x86_64.whl#sha256=b64991dcec317fc6f8ed3177f4bc5967aaa08f8fe1fd39d519b19a99311bd41e
+PyYAML==6.0.3
+schedule_search @ file:///home/sunduiyang/Ascend/cann/share/info/tbe-tik/python/schedule_search-0.1.0-py3-none-any.whl#sha256=e0a4e8f31f271a4fc0366d7d50b8a67a33b1ebdbf48f17e24d575f0d840f73b8
+scipy==1.17.1
+setuptools==84.0.0
+show_kernel_debug_data @ file:///home/sunduiyang/Ascend/cann-9.3.0/tools/show_kernel_debug_data-0.1.0-py3-none-any.whl#sha256=e3a87b5b7de9b20bc866e4c0e6398036cf91995659f640fbe7a81b6f684514fe
+superkernel @ file:///home/sunduiyang/selfgz509427633/graph_autofusion/lib/superkernel-0.1.0-py3-none-any.whl#sha256=b5d86906057b5ffd2e6694db2eebe8b04ebe2dee369dd872f41d1cc981c116e7
+sympy==1.14.0
+te @ file:///home/sunduiyang/Ascend/cann/share/info/tbe-tik/python/te-0.4.0-py3-none-any.whl#sha256=399142d52639a5318a17fa7b9617bb515bf9d3a7d0c8ba3873a752bbb2ef3166
+torch @ file:///home/sunduiyang/mxa8w4-dt/downloads/torch-2.13.0%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=4ca4a9394b0c771238a4f73590fdbbc4debad85ed0fa63d026ae1b085da7d6e2
+torch_npu @ file:///home/sunduiyang/mxa8w4-dt/downloads/torch_npu-2.13.0rc1-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=0172eee67088daf1426ef382e3556176f81ca52a90a40f5fec62bcc874100611
+typing_extensions==4.16.0
+wheel==0.48.0

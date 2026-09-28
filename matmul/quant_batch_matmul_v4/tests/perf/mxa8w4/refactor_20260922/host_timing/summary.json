@@ -1,0 +1,15 @@
+{
+  "cpu": 0,
+  "cases": 5679,
+  "runs": 12,
+  "mean_total_us": {
+    "baseline": 16990487.538833313,
+    "candidate": 17247627.39183333
+  },
+  "median_total_us": {
+    "baseline": 16828842.38799997,
+    "candidate": 17248353.439000003
+  },
+  "mean_delta_pct": 1.5134342226042818,
+  "median_delta_pct": 2.4928099112697666
+}

@@ -1,0 +1,405 @@
+{"stage": "prepare", "utc_seconds": 1789709931.261135, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_000"}
+{"stage": "prepare", "utc_seconds": 1789709932.491293, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_001"}
+{"stage": "prepare", "utc_seconds": 1789709932.6851223, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_002"}
+{"stage": "prepare", "utc_seconds": 1789709932.8673048, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_003"}
+{"stage": "prepare", "utc_seconds": 1789709934.7367833, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_004"}
+{"stage": "prepare", "utc_seconds": 1789709934.9143724, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_005"}
+{"stage": "prepare", "utc_seconds": 1789709935.147046, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_006"}
+{"stage": "prepare", "utc_seconds": 1789709935.5187817, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_007"}
+{"stage": "prepare", "utc_seconds": 1789709936.6137924, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_008"}
+{"stage": "prepare", "utc_seconds": 1789709936.9310348, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_009"}
+{"stage": "prepare", "utc_seconds": 1789709937.1398335, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_010"}
+{"stage": "prepare", "utc_seconds": 1789709937.3666046, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_011"}
+{"stage": "prepare", "utc_seconds": 1789709937.5470052, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_012"}
+{"stage": "prepare", "utc_seconds": 1789709937.8204749, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_013"}
+{"stage": "prepare", "utc_seconds": 1789709938.0523283, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_014"}
+{"stage": "prepare", "utc_seconds": 1789709938.3767564, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_015"}
+{"stage": "prepare", "utc_seconds": 1789709938.6304245, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_016"}
+{"stage": "prepare", "utc_seconds": 1789709938.968219, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_017"}
+{"stage": "prepare", "utc_seconds": 1789709939.1509666, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_018"}
+{"stage": "prepare", "utc_seconds": 1789709939.909696, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_019"}
+{"stage": "prepare", "utc_seconds": 1789709940.1279716, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_020"}
+{"stage": "prepare", "utc_seconds": 1789709940.4143758, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_021"}
+{"stage": "prepare", "utc_seconds": 1789709940.7018144, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_022"}
+{"stage": "prepare", "utc_seconds": 1789709941.2463253, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "tag": "DECODE_ND_NOBIAS_023"}
+{"stage": "profile_start", "utc_seconds": 1789709942.0470002, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 0, "count": 24}
+[2026-09-18 05:39:02] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:39:02] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:39:03] [INFO] [296931] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_000/c6521c6f2ecf_296800_20260918053902051_ascend_pt
+|/-\|/[2026-09-18 05:39:09] [INFO] [296940] profiler.py: CANN profiling data parsed in a total time of 0:00:06.043389
+-\[2026-09-18 05:39:11] [INFO] [296931] profiler.py: All profiling data parsed in a total time of 0:00:07.952361
+{"stage": "batch_complete", "utc_seconds": 1789709953.2494771, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 0, "cases": 24}
+{"stage": "prepare", "utc_seconds": 1789709953.4839642, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_024"}
+{"stage": "prepare", "utc_seconds": 1789709953.868526, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_025"}
+{"stage": "prepare", "utc_seconds": 1789709954.6086767, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_026"}
+{"stage": "prepare", "utc_seconds": 1789709954.970814, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_027"}
+{"stage": "prepare", "utc_seconds": 1789709955.5150313, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_028"}
+{"stage": "prepare", "utc_seconds": 1789709955.7709193, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_029"}
+{"stage": "prepare", "utc_seconds": 1789709957.0995831, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_030"}
+{"stage": "prepare", "utc_seconds": 1789709957.8334181, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_031"}
+{"stage": "prepare", "utc_seconds": 1789709959.7686992, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_032"}
+{"stage": "prepare", "utc_seconds": 1789709960.4788437, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_033"}
+{"stage": "prepare", "utc_seconds": 1789709960.6777134, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_034"}
+{"stage": "prepare", "utc_seconds": 1789709961.7553177, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_035"}
+{"stage": "prepare", "utc_seconds": 1789709962.2358346, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_036"}
+{"stage": "prepare", "utc_seconds": 1789709962.4361758, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_037"}
+{"stage": "prepare", "utc_seconds": 1789709962.6957405, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_038"}
+{"stage": "prepare", "utc_seconds": 1789709962.954905, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_039"}
+{"stage": "prepare", "utc_seconds": 1789709963.9779096, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_040"}
+{"stage": "prepare", "utc_seconds": 1789709964.6903725, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_041"}
+{"stage": "prepare", "utc_seconds": 1789709965.2588854, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_042"}
+{"stage": "prepare", "utc_seconds": 1789709965.653614, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_043"}
+{"stage": "prepare", "utc_seconds": 1789709967.851028, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_044"}
+{"stage": "prepare", "utc_seconds": 1789709968.2763865, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_045"}
+{"stage": "prepare", "utc_seconds": 1789709970.5546832, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_046"}
+{"stage": "prepare", "utc_seconds": 1789709972.0346382, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "tag": "DECODE_ND_NOBIAS_047"}
+{"stage": "profile_start", "utc_seconds": 1789709972.6262598, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 1, "count": 24}
+[2026-09-18 05:39:32] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:39:33] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:39:34] [INFO] [297666] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_001/c6521c6f2ecf_296800_20260918053932626_ascend_pt
+|/-\|/-[2026-09-18 05:39:40] [INFO] [297675] profiler.py: CANN profiling data parsed in a total time of 0:00:06.045256
+\|[2026-09-18 05:39:42] [INFO] [297666] profiler.py: All profiling data parsed in a total time of 0:00:08.202477
+{"stage": "batch_complete", "utc_seconds": 1789709984.7755148, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 1, "cases": 48}
+{"stage": "prepare", "utc_seconds": 1789709985.003563, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_048"}
+{"stage": "prepare", "utc_seconds": 1789709988.4325027, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_049"}
+{"stage": "prepare", "utc_seconds": 1789709988.5832644, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_050"}
+{"stage": "prepare", "utc_seconds": 1789709989.647574, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_051"}
+{"stage": "prepare", "utc_seconds": 1789709990.023117, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_052"}
+{"stage": "prepare", "utc_seconds": 1789709990.1985006, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_053"}
+{"stage": "prepare", "utc_seconds": 1789709990.390271, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_054"}
+{"stage": "prepare", "utc_seconds": 1789709991.0575867, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_055"}
+{"stage": "prepare", "utc_seconds": 1789709991.9676943, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_056"}
+{"stage": "prepare", "utc_seconds": 1789709992.125945, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_057"}
+{"stage": "prepare", "utc_seconds": 1789709992.2818685, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_058"}
+{"stage": "prepare", "utc_seconds": 1789709992.8646023, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_059"}
+{"stage": "prepare", "utc_seconds": 1789709993.154593, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_060"}
+{"stage": "prepare", "utc_seconds": 1789709993.7912855, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_061"}
+{"stage": "prepare", "utc_seconds": 1789709994.0476704, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_062"}
+{"stage": "prepare", "utc_seconds": 1789709994.377288, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_063"}
+{"stage": "prepare", "utc_seconds": 1789709994.7663097, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_064"}
+{"stage": "prepare", "utc_seconds": 1789709995.0390575, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_065"}
+{"stage": "prepare", "utc_seconds": 1789709995.5621822, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_066"}
+{"stage": "prepare", "utc_seconds": 1789709996.0210667, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_067"}
+{"stage": "prepare", "utc_seconds": 1789709997.3412507, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_068"}
+{"stage": "prepare", "utc_seconds": 1789709997.7017126, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_069"}
+{"stage": "prepare", "utc_seconds": 1789709998.8187737, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_070"}
+{"stage": "prepare", "utc_seconds": 1789709999.495615, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "tag": "DECODE_ND_NOBIAS_071"}
+{"stage": "profile_start", "utc_seconds": 1789710000.1090913, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 2, "count": 24}
+[2026-09-18 05:40:00] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:40:01] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:40:02] [INFO] [297880] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_002/c6521c6f2ecf_296800_20260918054000109_ascend_pt
+|/-\|/[2026-09-18 05:40:08] [INFO] [297889] profiler.py: CANN profiling data parsed in a total time of 0:00:06.048807
+-\[2026-09-18 05:40:09] [INFO] [297880] profiler.py: All profiling data parsed in a total time of 0:00:08.009906
+{"stage": "batch_complete", "utc_seconds": 1789710011.6163075, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 2, "cases": 72}
+{"stage": "prepare", "utc_seconds": 1789710011.830393, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_072"}
+{"stage": "prepare", "utc_seconds": 1789710012.0339131, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_073"}
+{"stage": "prepare", "utc_seconds": 1789710012.4599705, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_074"}
+{"stage": "prepare", "utc_seconds": 1789710012.6746604, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_075"}
+{"stage": "prepare", "utc_seconds": 1789710013.5752232, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_076"}
+{"stage": "prepare", "utc_seconds": 1789710013.8442495, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_077"}
+{"stage": "prepare", "utc_seconds": 1789710014.1892292, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_078"}
+{"stage": "prepare", "utc_seconds": 1789710014.4099104, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_079"}
+{"stage": "prepare", "utc_seconds": 1789710014.6935859, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_080"}
+{"stage": "prepare", "utc_seconds": 1789710014.9564216, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_081"}
+{"stage": "prepare", "utc_seconds": 1789710015.1944332, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_082"}
+{"stage": "prepare", "utc_seconds": 1789710016.7782838, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_083"}
+{"stage": "prepare", "utc_seconds": 1789710017.6294174, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_084"}
+{"stage": "prepare", "utc_seconds": 1789710017.8947043, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_085"}
+{"stage": "prepare", "utc_seconds": 1789710018.2165864, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_086"}
+{"stage": "prepare", "utc_seconds": 1789710020.2930002, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_087"}
+{"stage": "prepare", "utc_seconds": 1789710020.5088584, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_088"}
+{"stage": "prepare", "utc_seconds": 1789710020.7240024, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_089"}
+{"stage": "prepare", "utc_seconds": 1789710020.9676793, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_090"}
+{"stage": "prepare", "utc_seconds": 1789710021.8482528, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_091"}
+{"stage": "prepare", "utc_seconds": 1789710022.1619985, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_092"}
+{"stage": "prepare", "utc_seconds": 1789710022.389273, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_093"}
+{"stage": "prepare", "utc_seconds": 1789710023.3046649, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_094"}
+{"stage": "prepare", "utc_seconds": 1789710024.4067197, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "tag": "DECODE_ND_NOBIAS_095"}
+{"stage": "profile_start", "utc_seconds": 1789710025.1676347, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 3, "count": 24}
+[2026-09-18 05:40:25] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:40:26] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:40:27] [INFO] [298097] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_003/c6521c6f2ecf_296800_20260918054025168_ascend_pt
+|/-\|/-[2026-09-18 05:40:33] [INFO] [298106] profiler.py: CANN profiling data parsed in a total time of 0:00:06.042063
+\[2026-09-18 05:40:35] [INFO] [298097] profiler.py: All profiling data parsed in a total time of 0:00:08.148740
+{"stage": "batch_complete", "utc_seconds": 1789710036.1387959, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 3, "cases": 96}
+{"stage": "prepare", "utc_seconds": 1789710036.3613503, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_096"}
+{"stage": "prepare", "utc_seconds": 1789710037.0991087, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_097"}
+{"stage": "prepare", "utc_seconds": 1789710037.397132, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_098"}
+{"stage": "prepare", "utc_seconds": 1789710038.2480018, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_099"}
+{"stage": "prepare", "utc_seconds": 1789710038.5523944, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_100"}
+{"stage": "prepare", "utc_seconds": 1789710038.8503737, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_101"}
+{"stage": "prepare", "utc_seconds": 1789710039.2897325, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_102"}
+{"stage": "prepare", "utc_seconds": 1789710039.6530368, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_103"}
+{"stage": "prepare", "utc_seconds": 1789710040.082368, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_104"}
+{"stage": "prepare", "utc_seconds": 1789710040.364985, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_105"}
+{"stage": "prepare", "utc_seconds": 1789710040.6780772, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_106"}
+{"stage": "prepare", "utc_seconds": 1789710041.1228926, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_107"}
+{"stage": "prepare", "utc_seconds": 1789710042.1471891, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_108"}
+{"stage": "prepare", "utc_seconds": 1789710042.5805333, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_109"}
+{"stage": "prepare", "utc_seconds": 1789710042.810908, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_110"}
+{"stage": "prepare", "utc_seconds": 1789710043.1181066, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_111"}
+{"stage": "prepare", "utc_seconds": 1789710046.7977273, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_112"}
+{"stage": "prepare", "utc_seconds": 1789710047.113694, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_113"}
+{"stage": "prepare", "utc_seconds": 1789710047.604787, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_114"}
+{"stage": "prepare", "utc_seconds": 1789710047.840036, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_115"}
+{"stage": "prepare", "utc_seconds": 1789710048.0743828, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_116"}
+{"stage": "prepare", "utc_seconds": 1789710048.4480565, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_117"}
+{"stage": "prepare", "utc_seconds": 1789710048.6970806, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_118"}
+{"stage": "prepare", "utc_seconds": 1789710049.1793594, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "tag": "DECODE_ND_NOBIAS_119"}
+{"stage": "profile_start", "utc_seconds": 1789710049.6817997, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 4, "count": 24}
+[2026-09-18 05:40:49] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:40:50] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:40:51] [INFO] [298312] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_004/c6521c6f2ecf_296800_20260918054049682_ascend_pt
+|/-\|/-[2026-09-18 05:40:57] [INFO] [298321] profiler.py: CANN profiling data parsed in a total time of 0:00:06.048286
+\|[2026-09-18 05:40:59] [INFO] [298312] profiler.py: All profiling data parsed in a total time of 0:00:08.215381
+{"stage": "batch_complete", "utc_seconds": 1789710061.3300169, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 4, "cases": 120}
+{"stage": "prepare", "utc_seconds": 1789710061.553144, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_120"}
+{"stage": "prepare", "utc_seconds": 1789710061.8798676, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_121"}
+{"stage": "prepare", "utc_seconds": 1789710062.4826725, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_122"}
+{"stage": "prepare", "utc_seconds": 1789710062.774128, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_123"}
+{"stage": "prepare", "utc_seconds": 1789710064.501157, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_124"}
+{"stage": "prepare", "utc_seconds": 1789710064.8397205, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_125"}
+{"stage": "prepare", "utc_seconds": 1789710065.1509633, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_126"}
+{"stage": "prepare", "utc_seconds": 1789710065.4917357, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_127"}
+{"stage": "prepare", "utc_seconds": 1789710066.6885238, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_128"}
+{"stage": "prepare", "utc_seconds": 1789710067.0929182, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_129"}
+{"stage": "prepare", "utc_seconds": 1789710067.4209504, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_130"}
+{"stage": "prepare", "utc_seconds": 1789710067.8954332, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_131"}
+{"stage": "prepare", "utc_seconds": 1789710068.1436512, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_132"}
+{"stage": "prepare", "utc_seconds": 1789710068.6047237, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_133"}
+{"stage": "prepare", "utc_seconds": 1789710069.0560403, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_134"}
+{"stage": "prepare", "utc_seconds": 1789710070.9889226, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_135"}
+{"stage": "prepare", "utc_seconds": 1789710071.3310916, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_136"}
+{"stage": "prepare", "utc_seconds": 1789710071.617128, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_137"}
+{"stage": "prepare", "utc_seconds": 1789710071.9561133, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_138"}
+{"stage": "prepare", "utc_seconds": 1789710072.3763225, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_139"}
+{"stage": "prepare", "utc_seconds": 1789710076.1824636, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_140"}
+{"stage": "prepare", "utc_seconds": 1789710077.0610454, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_141"}
+{"stage": "prepare", "utc_seconds": 1789710077.3868947, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_142"}
+{"stage": "prepare", "utc_seconds": 1789710077.7381577, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "tag": "DECODE_ND_NOBIAS_143"}
+{"stage": "profile_start", "utc_seconds": 1789710078.3989613, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 5, "count": 24}
+[2026-09-18 05:41:18] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:41:19] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:41:20] [INFO] [298786] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_005/c6521c6f2ecf_296800_20260918054118399_ascend_pt
+|/-\|/[2026-09-18 05:41:26] [INFO] [298797] profiler.py: CANN profiling data parsed in a total time of 0:00:06.047200
+-\[2026-09-18 05:41:28] [INFO] [298786] profiler.py: All profiling data parsed in a total time of 0:00:08.203112
+{"stage": "batch_complete", "utc_seconds": 1789710089.905042, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 5, "cases": 144}
+{"stage": "prepare", "utc_seconds": 1789710090.123729, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_144"}
+{"stage": "prepare", "utc_seconds": 1789710090.662566, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_145"}
+{"stage": "prepare", "utc_seconds": 1789710091.1304572, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_146"}
+{"stage": "prepare", "utc_seconds": 1789710092.0533018, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_147"}
+{"stage": "prepare", "utc_seconds": 1789710092.4129739, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_148"}
+{"stage": "prepare", "utc_seconds": 1789710092.8065038, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_149"}
+{"stage": "prepare", "utc_seconds": 1789710093.0595186, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_150"}
+{"stage": "prepare", "utc_seconds": 1789710095.8547914, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_151"}
+{"stage": "prepare", "utc_seconds": 1789710097.115167, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_152"}
+{"stage": "prepare", "utc_seconds": 1789710097.4127083, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_153"}
+{"stage": "prepare", "utc_seconds": 1789710097.7614243, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_154"}
+{"stage": "prepare", "utc_seconds": 1789710098.171645, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_155"}
+{"stage": "prepare", "utc_seconds": 1789710098.764504, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_156"}
+{"stage": "prepare", "utc_seconds": 1789710099.0867682, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_157"}
+{"stage": "prepare", "utc_seconds": 1789710100.6673346, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_158"}
+{"stage": "prepare", "utc_seconds": 1789710101.2157958, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_159"}
+{"stage": "prepare", "utc_seconds": 1789710101.4843364, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_160"}
+{"stage": "prepare", "utc_seconds": 1789710101.8289335, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_161"}
+{"stage": "prepare", "utc_seconds": 1789710102.303605, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_162"}
+{"stage": "prepare", "utc_seconds": 1789710102.662469, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_163"}
+{"stage": "prepare", "utc_seconds": 1789710104.090136, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_164"}
+{"stage": "prepare", "utc_seconds": 1789710104.477719, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_165"}
+{"stage": "prepare", "utc_seconds": 1789710104.7424858, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_166"}
+{"stage": "prepare", "utc_seconds": 1789710105.015271, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "tag": "DECODE_ND_NOBIAS_167"}
+{"stage": "profile_start", "utc_seconds": 1789710105.5615034, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 6, "count": 24}
+[2026-09-18 05:41:45] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:41:46] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:41:47] [INFO] [299003] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_006/c6521c6f2ecf_296800_20260918054145561_ascend_pt
+|/-\|/-[2026-09-18 05:41:53] [INFO] [299012] profiler.py: CANN profiling data parsed in a total time of 0:00:06.047540
+\|[2026-09-18 05:41:55] [INFO] [299003] profiler.py: All profiling data parsed in a total time of 0:00:08.193403
+{"stage": "batch_complete", "utc_seconds": 1789710117.4705865, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 6, "cases": 168}
+{"stage": "prepare", "utc_seconds": 1789710117.6953604, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_168"}
+{"stage": "prepare", "utc_seconds": 1789710117.9609685, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_169"}
+{"stage": "prepare", "utc_seconds": 1789710118.2259827, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_170"}
+{"stage": "prepare", "utc_seconds": 1789710118.8750858, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_171"}
+{"stage": "prepare", "utc_seconds": 1789710120.8018622, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_172"}
+{"stage": "prepare", "utc_seconds": 1789710121.5027776, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_173"}
+{"stage": "prepare", "utc_seconds": 1789710124.8856823, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_174"}
+{"stage": "prepare", "utc_seconds": 1789710125.2616694, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_175"}
+{"stage": "prepare", "utc_seconds": 1789710125.5500355, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_176"}
+{"stage": "prepare", "utc_seconds": 1789710126.6211407, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_177"}
+{"stage": "prepare", "utc_seconds": 1789710127.1118877, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_178"}
+{"stage": "prepare", "utc_seconds": 1789710127.6092494, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_179"}
+{"stage": "prepare", "utc_seconds": 1789710128.397143, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_180"}
+{"stage": "prepare", "utc_seconds": 1789710128.689634, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_181"}
+{"stage": "prepare", "utc_seconds": 1789710129.056212, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_182"}
+{"stage": "prepare", "utc_seconds": 1789710129.5920472, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_183"}
+{"stage": "prepare", "utc_seconds": 1789710129.9504375, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_184"}
+{"stage": "prepare", "utc_seconds": 1789710130.2651827, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_185"}
+{"stage": "prepare", "utc_seconds": 1789710130.551891, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_186"}
+{"stage": "prepare", "utc_seconds": 1789710130.920091, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_187"}
+{"stage": "prepare", "utc_seconds": 1789710131.3609676, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_188"}
+{"stage": "prepare", "utc_seconds": 1789710131.6539395, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_189"}
+{"stage": "prepare", "utc_seconds": 1789710132.0487688, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_190"}
+{"stage": "prepare", "utc_seconds": 1789710132.3466113, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "tag": "DECODE_ND_NOBIAS_191"}
+{"stage": "profile_start", "utc_seconds": 1789710133.8318348, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 7, "count": 24}
+[2026-09-18 05:42:13] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:42:14] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:42:15] [INFO] [299351] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_007/c6521c6f2ecf_296800_20260918054213832_ascend_pt
+|/-\|/[2026-09-18 05:42:21] [INFO] [299379] profiler.py: CANN profiling data parsed in a total time of 0:00:06.044467
+-\[2026-09-18 05:42:23] [INFO] [299351] profiler.py: All profiling data parsed in a total time of 0:00:08.345251
+{"stage": "batch_complete", "utc_seconds": 1789710145.2484503, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 7, "cases": 192}
+{"stage": "prepare", "utc_seconds": 1789710145.4639835, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_192"}
+{"stage": "prepare", "utc_seconds": 1789710145.927796, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_193"}
+{"stage": "prepare", "utc_seconds": 1789710146.5946639, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_194"}
+{"stage": "prepare", "utc_seconds": 1789710146.9361055, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_195"}
+{"stage": "prepare", "utc_seconds": 1789710147.458121, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_196"}
+{"stage": "prepare", "utc_seconds": 1789710150.0220413, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_197"}
+{"stage": "prepare", "utc_seconds": 1789710150.4247806, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_198"}
+{"stage": "prepare", "utc_seconds": 1789710151.1016133, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_199"}
+{"stage": "prepare", "utc_seconds": 1789710151.3829625, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_200"}
+{"stage": "prepare", "utc_seconds": 1789710152.0557694, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_201"}
+{"stage": "prepare", "utc_seconds": 1789710152.4072285, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_202"}
+{"stage": "prepare", "utc_seconds": 1789710152.7565298, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_203"}
+{"stage": "prepare", "utc_seconds": 1789710153.2670481, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_204"}
+{"stage": "prepare", "utc_seconds": 1789710153.6957433, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_205"}
+{"stage": "prepare", "utc_seconds": 1789710154.0141222, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_206"}
+{"stage": "prepare", "utc_seconds": 1789710154.3018506, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_207"}
+{"stage": "prepare", "utc_seconds": 1789710154.698736, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_208"}
+{"stage": "prepare", "utc_seconds": 1789710155.434368, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_209"}
+{"stage": "prepare", "utc_seconds": 1789710155.8203442, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_210"}
+{"stage": "prepare", "utc_seconds": 1789710156.1728427, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_211"}
+{"stage": "prepare", "utc_seconds": 1789710158.1557422, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_212"}
+{"stage": "prepare", "utc_seconds": 1789710158.6427374, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_213"}
+{"stage": "prepare", "utc_seconds": 1789710160.289559, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_214"}
+{"stage": "prepare", "utc_seconds": 1789710160.7395039, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "tag": "DECODE_ND_NOBIAS_215"}
+{"stage": "profile_start", "utc_seconds": 1789710161.685036, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 8, "count": 24}
+[2026-09-18 05:42:41] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:42:42] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:42:43] [INFO] [299697] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_008/c6521c6f2ecf_296800_20260918054241685_ascend_pt
+|/-\|/[2026-09-18 05:42:49] [INFO] [299706] profiler.py: CANN profiling data parsed in a total time of 0:00:06.045588
+-\[2026-09-18 05:42:51] [INFO] [299697] profiler.py: All profiling data parsed in a total time of 0:00:08.124862
+{"stage": "batch_complete", "utc_seconds": 1789710172.649715, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 8, "cases": 216}
+{"stage": "prepare", "utc_seconds": 1789710172.8726914, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_216"}
+{"stage": "prepare", "utc_seconds": 1789710174.0365896, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_217"}
+{"stage": "prepare", "utc_seconds": 1789710174.6378396, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_218"}
+{"stage": "prepare", "utc_seconds": 1789710176.1139011, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_219"}
+{"stage": "prepare", "utc_seconds": 1789710176.6731958, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_220"}
+{"stage": "prepare", "utc_seconds": 1789710180.2541106, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_221"}
+{"stage": "prepare", "utc_seconds": 1789710182.2120423, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_222"}
+{"stage": "prepare", "utc_seconds": 1789710185.461985, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_223"}
+{"stage": "prepare", "utc_seconds": 1789710186.4185452, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_224"}
+{"stage": "prepare", "utc_seconds": 1789710186.7362115, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_225"}
+{"stage": "prepare", "utc_seconds": 1789710187.2153168, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_226"}
+{"stage": "prepare", "utc_seconds": 1789710187.7110922, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_227"}
+{"stage": "prepare", "utc_seconds": 1789710188.3339987, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_228"}
+{"stage": "prepare", "utc_seconds": 1789710188.8464487, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_229"}
+{"stage": "prepare", "utc_seconds": 1789710189.351633, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_230"}
+{"stage": "prepare", "utc_seconds": 1789710190.0732765, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_231"}
+{"stage": "prepare", "utc_seconds": 1789710190.4771042, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_232"}
+{"stage": "prepare", "utc_seconds": 1789710190.8568661, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_233"}
+{"stage": "prepare", "utc_seconds": 1789710191.176163, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_234"}
+{"stage": "prepare", "utc_seconds": 1789710192.8580253, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_235"}
+{"stage": "prepare", "utc_seconds": 1789710196.6241567, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_236"}
+{"stage": "prepare", "utc_seconds": 1789710196.9481509, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_237"}
+{"stage": "prepare", "utc_seconds": 1789710197.3662488, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_238"}
+{"stage": "prepare", "utc_seconds": 1789710198.0065825, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "tag": "DECODE_ND_NOBIAS_239"}
+{"stage": "profile_start", "utc_seconds": 1789710199.6582105, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 9, "count": 24}
+[2026-09-18 05:43:19] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:43:21] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:43:22] [INFO] [300171] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_009/c6521c6f2ecf_296800_20260918054319658_ascend_pt
+|/-\|/-[2026-09-18 05:43:28] [INFO] [300180] profiler.py: CANN profiling data parsed in a total time of 0:00:06.046561
+\[2026-09-18 05:43:30] [INFO] [300171] profiler.py: All profiling data parsed in a total time of 0:00:08.022640
+{"stage": "batch_complete", "utc_seconds": 1789710211.3365245, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 9, "cases": 240}
+{"stage": "prepare", "utc_seconds": 1789710211.5597634, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_240"}
+{"stage": "prepare", "utc_seconds": 1789710212.0879571, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_241"}
+{"stage": "prepare", "utc_seconds": 1789710212.4404414, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_242"}
+{"stage": "prepare", "utc_seconds": 1789710212.9769354, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_243"}
+{"stage": "prepare", "utc_seconds": 1789710213.6999736, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_244"}
+{"stage": "prepare", "utc_seconds": 1789710214.6321008, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_245"}
+{"stage": "prepare", "utc_seconds": 1789710215.6419737, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_246"}
+{"stage": "prepare", "utc_seconds": 1789710218.0409446, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_247"}
+{"stage": "prepare", "utc_seconds": 1789710218.4188135, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_248"}
+{"stage": "prepare", "utc_seconds": 1789710218.8411345, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_249"}
+{"stage": "prepare", "utc_seconds": 1789710219.3842034, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_250"}
+{"stage": "prepare", "utc_seconds": 1789710219.7369008, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_251"}
+{"stage": "prepare", "utc_seconds": 1789710220.16021, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_252"}
+{"stage": "prepare", "utc_seconds": 1789710220.8114007, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_253"}
+{"stage": "prepare", "utc_seconds": 1789710221.14583, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_254"}
+{"stage": "prepare", "utc_seconds": 1789710223.5097833, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_255"}
+{"stage": "prepare", "utc_seconds": 1789710224.9566762, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_256"}
+{"stage": "prepare", "utc_seconds": 1789710225.2710419, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_257"}
+{"stage": "prepare", "utc_seconds": 1789710225.577525, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_258"}
+{"stage": "prepare", "utc_seconds": 1789710225.8902235, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_259"}
+{"stage": "prepare", "utc_seconds": 1789710226.2117891, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_260"}
+{"stage": "prepare", "utc_seconds": 1789710226.5204492, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_261"}
+{"stage": "prepare", "utc_seconds": 1789710226.840968, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_262"}
+{"stage": "prepare", "utc_seconds": 1789710227.1580307, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "tag": "DECODE_ND_NOBIAS_263"}
+{"stage": "profile_start", "utc_seconds": 1789710227.639004, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 10, "count": 24}
+[2026-09-18 05:43:47] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:43:48] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:43:49] [INFO] [300387] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_010/c6521c6f2ecf_296800_20260918054347639_ascend_pt
+|/-\|/-[2026-09-18 05:43:55] [INFO] [300396] profiler.py: CANN profiling data parsed in a total time of 0:00:06.044610
+\|[2026-09-18 05:43:57] [INFO] [300387] profiler.py: All profiling data parsed in a total time of 0:00:08.179106
+{"stage": "batch_complete", "utc_seconds": 1789710239.7236469, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 10, "cases": 264}
+{"stage": "prepare", "utc_seconds": 1789710239.9387283, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_264"}
+{"stage": "prepare", "utc_seconds": 1789710240.2618814, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_265"}
+{"stage": "prepare", "utc_seconds": 1789710240.5803657, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_266"}
+{"stage": "prepare", "utc_seconds": 1789710240.9032068, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_267"}
+{"stage": "prepare", "utc_seconds": 1789710241.22524, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_268"}
+{"stage": "prepare", "utc_seconds": 1789710241.5455701, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_269"}
+{"stage": "prepare", "utc_seconds": 1789710241.8760004, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_270"}
+{"stage": "prepare", "utc_seconds": 1789710242.2072299, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_271"}
+{"stage": "prepare", "utc_seconds": 1789710242.584049, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_272"}
+{"stage": "prepare", "utc_seconds": 1789710242.9292018, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_273"}
+{"stage": "prepare", "utc_seconds": 1789710243.269529, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_274"}
+{"stage": "prepare", "utc_seconds": 1789710243.6109803, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_275"}
+{"stage": "prepare", "utc_seconds": 1789710243.9988594, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_276"}
+{"stage": "prepare", "utc_seconds": 1789710244.4016378, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_277"}
+{"stage": "prepare", "utc_seconds": 1789710244.798217, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_278"}
+{"stage": "prepare", "utc_seconds": 1789710245.3903186, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_279"}
+{"stage": "prepare", "utc_seconds": 1789710245.722143, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_280"}
+{"stage": "prepare", "utc_seconds": 1789710246.0748513, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_281"}
+{"stage": "prepare", "utc_seconds": 1789710246.4220061, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_282"}
+{"stage": "prepare", "utc_seconds": 1789710246.8029249, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_283"}
+{"stage": "prepare", "utc_seconds": 1789710247.532255, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_284"}
+{"stage": "prepare", "utc_seconds": 1789710248.6664164, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_285"}
+{"stage": "prepare", "utc_seconds": 1789710249.8193822, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_286"}
+{"stage": "prepare", "utc_seconds": 1789710251.2302003, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "tag": "DECODE_ND_NOBIAS_287"}
+{"stage": "profile_start", "utc_seconds": 1789710254.1218636, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 11, "count": 24}
+[2026-09-18 05:44:14] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:44:14] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:44:15] [INFO] [300602] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_011/c6521c6f2ecf_296800_20260918054414122_ascend_pt
+|/-\|/[2026-09-18 05:44:21] [INFO] [300611] profiler.py: CANN profiling data parsed in a total time of 0:00:06.050505
+-\[2026-09-18 05:44:23] [INFO] [300602] profiler.py: All profiling data parsed in a total time of 0:00:08.149362
+{"stage": "batch_complete", "utc_seconds": 1789710265.446298, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 11, "cases": 288}
+{"stage": "prepare", "utc_seconds": 1789710265.6685803, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_288"}
+{"stage": "prepare", "utc_seconds": 1789710269.5982304, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_289"}
+{"stage": "prepare", "utc_seconds": 1789710274.2096956, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_290"}
+{"stage": "prepare", "utc_seconds": 1789710278.8415775, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_291"}
+{"stage": "prepare", "utc_seconds": 1789710283.5473194, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_292"}
+{"stage": "prepare", "utc_seconds": 1789710285.133997, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_293"}
+{"stage": "prepare", "utc_seconds": 1789710286.5971, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_294"}
+{"stage": "prepare", "utc_seconds": 1789710288.587596, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_295"}
+{"stage": "prepare", "utc_seconds": 1789710290.467347, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_296"}
+{"stage": "prepare", "utc_seconds": 1789710293.0888488, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_297"}
+{"stage": "prepare", "utc_seconds": 1789710295.8989978, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_298"}
+{"stage": "prepare", "utc_seconds": 1789710297.4353426, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "tag": "DECODE_ND_NOBIAS_299"}
+{"stage": "profile_start", "utc_seconds": 1789710299.0414734, "group": "decode_nd_nobias", "version": "cmct_after", "batch": 12, "count": 12}
+[2026-09-18 05:44:59] [WARNING] [296800] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 05:45:00] [WARNING] [296800] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 05:45:01] [INFO] [301337] profiler.py: Start parsing profiling data in sync mode at: /home/sunduiyang/mxa8w4-generalization-20260918/results/decode_nd_nobias.cmct_after/profile_012/c6521c6f2ecf_296800_20260918054459041_ascend_pt
+|/-\|[2026-09-18 05:45:05] [INFO] [301346] profiler.py: CANN profiling data parsed in a total time of 0:00:04.041332
+/-[2026-09-18 05:45:07] [INFO] [301337] profiler.py: All profiling data parsed in a total time of 0:00:06.435006
+{"stage": "batch_complete", "utc_seconds": 1789710309.2322474, "version": "cmct_after", "group": "decode_nd_nobias", "batch": 12, "cases": 300}
+{"stage": "complete", "utc_seconds": 1789710309.5370739, "group": "decode_nd_nobias", "version": "cmct_after", "count": 300}

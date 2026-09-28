@@ -1,0 +1,108 @@
+{"stage": "prepare", "time": 1789712572.1909645, "tag": "prefill_nd_nobias_242"}
+{"stage": "prepare", "time": 1789712572.8840973, "tag": "prefill_nd_nobias_169"}
+{"stage": "prepare", "time": 1789712574.4430473, "tag": "prefill_nd_nobias_156"}
+{"stage": "prepare", "time": 1789712574.889106, "tag": "prefill_nd_nobias_130"}
+{"stage": "prepare", "time": 1789712575.2965708, "tag": "prefill_nd_nobias_149"}
+{"stage": "prepare", "time": 1789712575.5677133, "tag": "prefill_nd_nobias_146"}
+{"stage": "prepare", "time": 1789712576.3598313, "tag": "prefill_nd_nobias_054"}
+{"stage": "prepare", "time": 1789712576.7451692, "tag": "prefill_nd_nobias_075"}
+{"stage": "prepare", "time": 1789712577.1273994, "tag": "prefill_nd_nobias_260"}
+{"stage": "prepare", "time": 1789712577.527172, "tag": "prefill_nd_nobias_043"}
+{"stage": "prepare", "time": 1789712578.0996048, "tag": "prefill_nd_nobias_034"}
+{"stage": "prepare", "time": 1789712579.7247632, "tag": "prefill_nd_nobias_072"}
+{"stage": "prepare", "time": 1789712580.7780626, "tag": "prefill_nd_nobias_276"}
+{"stage": "prepare", "time": 1789712581.5048037, "tag": "prefill_nd_nobias_229"}
+{"stage": "prepare", "time": 1789712582.5347974, "tag": "prefill_nd_nobias_182"}
+{"stage": "prepare", "time": 1789712583.5953822, "tag": "prefill_nd_nobias_044"}
+{"stage": "prepare", "time": 1789712584.8483655, "tag": "prefill_nd_nobias_098"}
+{"stage": "prepare", "time": 1789712585.1450243, "tag": "prefill_nd_nobias_284"}
+{"stage": "prepare", "time": 1789712585.3431294, "tag": "prefill_nd_nobias_246"}
+{"stage": "prepare", "time": 1789712585.593286, "tag": "prefill_nd_nobias_046"}
+{"stage": "prepare", "time": 1789712585.8078501, "tag": "prefill_nd_nobias_218"}
+{"stage": "prepare", "time": 1789712587.2457361, "tag": "prefill_nd_nobias_298"}
+{"stage": "prepare", "time": 1789712587.4360406, "tag": "prefill_nd_nobias_060"}
+{"stage": "prepare", "time": 1789712588.3966196, "tag": "prefill_nd_nobias_112"}
+{"stage": "prepare", "time": 1789712588.8772197, "tag": "prefill_nd_nobias_170"}
+{"stage": "prepare", "time": 1789712589.2539334, "tag": "prefill_nd_nobias_073"}
+{"stage": "prepare", "time": 1789712589.494044, "tag": "prefill_nd_nobias_086"}
+{"stage": "prepare", "time": 1789712589.7783203, "tag": "prefill_nd_nobias_001"}
+{"stage": "prepare", "time": 1789712590.1507149, "tag": "prefill_nd_nobias_239"}
+{"stage": "prepare", "time": 1789712591.2819054, "tag": "prefill_nd_nobias_153"}
+{"stage": "prepare", "time": 1789712592.584409, "tag": "prefill_nd_nobias_164"}
+{"stage": "prepare", "time": 1789712592.8348496, "tag": "prefill_nd_nobias_227"}
+{"stage": "prepare", "time": 1789712593.2149367, "tag": "prefill_nd_nobias_064"}
+{"stage": "prepare", "time": 1789712593.4456968, "tag": "prefill_nd_nobias_244"}
+{"stage": "prepare", "time": 1789712593.7220654, "tag": "prefill_nd_nobias_100"}
+{"stage": "prepare", "time": 1789712594.7381513, "tag": "prefill_nd_nobias_003"}
+{"stage": "prepare", "time": 1789712595.49174, "tag": "prefill_nd_nobias_089"}
+{"stage": "prepare", "time": 1789712595.8219361, "tag": "prefill_nd_nobias_092"}
+{"stage": "prepare", "time": 1789712596.2858403, "tag": "prefill_nd_nobias_108"}
+{"stage": "prepare", "time": 1789712596.6140597, "tag": "prefill_nd_nobias_104"}
+{"stage": "prepare", "time": 1789712597.712413, "tag": "prefill_nd_nobias_208"}
+{"stage": "prepare", "time": 1789712598.7222362, "tag": "prefill_nd_nobias_283"}
+{"stage": "prepare", "time": 1789712598.8936527, "tag": "prefill_nd_nobias_245"}
+{"stage": "prepare", "time": 1789712599.2122927, "tag": "prefill_nd_nobias_207"}
+{"stage": "prepare", "time": 1789712599.932819, "tag": "prefill_nd_nobias_197"}
+{"stage": "prepare", "time": 1789712600.1346395, "tag": "prefill_nd_nobias_162"}
+{"stage": "prepare", "time": 1789712600.396127, "tag": "prefill_nd_nobias_099"}
+{"stage": "prepare", "time": 1789712600.6744955, "tag": "prefill_nd_nobias_232"}
+{"stage": "prepare", "time": 1789712601.1863866, "tag": "prefill_nd_nobias_105"}
+{"stage": "prepare", "time": 1789712602.195752, "tag": "prefill_nd_nobias_213"}
+{"stage": "profile_start", "time": 1789712602.8893335, "count": 50}
+[2026-09-18 06:23:22] [WARNING] [2048973] profiler.py: Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!
+[WARN]FormatFeatureList,feature_mgr.cpp:59:Do not support feature: AICORE_SHAPE, log is: It not support feature: AICORE_SHAPE!
+[2026-09-18 06:23:23] [WARNING] [2048973] profiler.py: Incorrect schedule: Stop profiler while current state is RECORD which may result in incomplete parsed data.
+[2026-09-18 06:23:24] [INFO] [2049188] profiler.py: Start parsing profiling data in sync mode at: /home/s00940320/mxa8w4_generalization_20260918/final_full/prefill_nd_nobias_batch01/candidate_0_profiles/84d20579c8ef_2048973_20260918062322891_ascend_pt
+|/-\|[2026-09-18 06:23:28] [INFO] [2049197] profiler.py: CANN profiling data parsed in a total time of 0:00:04.039951
+/-[2026-09-18 06:23:30] [INFO] [2049188] profiler.py: All profiling data parsed in a total time of 0:00:06.515828
+{"stage": "case_done", "time": 1789712612.0097473, "tag": "prefill_nd_nobias_242", "mean_us": 11.56967, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.011291, "tag": "prefill_nd_nobias_169", "mean_us": 375.69121, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.012715, "tag": "prefill_nd_nobias_156", "mean_us": 25.94221, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0141373, "tag": "prefill_nd_nobias_130", "mean_us": 29.16523, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0156467, "tag": "prefill_nd_nobias_149", "mean_us": 29.07163, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0170949, "tag": "prefill_nd_nobias_146", "mean_us": 83.87825, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0185, "tag": "prefill_nd_nobias_054", "mean_us": 72.51827999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0199032, "tag": "prefill_nd_nobias_075", "mean_us": 42.58724, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0213425, "tag": "prefill_nd_nobias_260", "mean_us": 50.97168999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.02279, "tag": "prefill_nd_nobias_043", "mean_us": 135.45022, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0242524, "tag": "prefill_nd_nobias_034", "mean_us": 417.84009, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0256624, "tag": "prefill_nd_nobias_072", "mean_us": 149.73706, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.027065, "tag": "prefill_nd_nobias_276", "mean_us": 160.8881, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0284593, "tag": "prefill_nd_nobias_229", "mean_us": 291.16404, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0298274, "tag": "prefill_nd_nobias_182", "mean_us": 185.75313000000003, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0312157, "tag": "prefill_nd_nobias_044", "mean_us": 426.04208, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.032597, "tag": "prefill_nd_nobias_098", "mean_us": 30.671350000000004, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0340009, "tag": "prefill_nd_nobias_284", "mean_us": 3.9738800000000003, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0354111, "tag": "prefill_nd_nobias_246", "mean_us": 15.102219999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.036793, "tag": "prefill_nd_nobias_046", "mean_us": 9.315839999999998, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0382013, "tag": "prefill_nd_nobias_218", "mean_us": 165.7297, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0396197, "tag": "prefill_nd_nobias_298", "mean_us": 4.451960000000001, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0410154, "tag": "prefill_nd_nobias_060", "mean_us": 255.15726999999998, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0424075, "tag": "prefill_nd_nobias_112", "mean_us": 93.86161999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0437882, "tag": "prefill_nd_nobias_170", "mean_us": 23.76565, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.04522, "tag": "prefill_nd_nobias_073", "mean_us": 10.255139999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.046619, "tag": "prefill_nd_nobias_086", "mean_us": 20.701900000000002, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0480387, "tag": "prefill_nd_nobias_001", "mean_us": 17.276609999999998, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.049462, "tag": "prefill_nd_nobias_239", "mean_us": 113.71325, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.050859, "tag": "prefill_nd_nobias_153", "mean_us": 374.7228300000001, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.052238, "tag": "prefill_nd_nobias_164", "mean_us": 11.188349999999998, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0536358, "tag": "prefill_nd_nobias_227", "mean_us": 34.94541, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0550404, "tag": "prefill_nd_nobias_064", "mean_us": 10.82085, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0564125, "tag": "prefill_nd_nobias_244", "mean_us": 13.000370000000002, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.057811, "tag": "prefill_nd_nobias_100", "mean_us": 56.78039, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.059255, "tag": "prefill_nd_nobias_003", "mean_us": 127.81662999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0606365, "tag": "prefill_nd_nobias_089", "mean_us": 18.531239999999997, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0620375, "tag": "prefill_nd_nobias_092", "mean_us": 49.06817999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.063429, "tag": "prefill_nd_nobias_108", "mean_us": 55.48596000000001, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0648293, "tag": "prefill_nd_nobias_104", "mean_us": 110.90550999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0662212, "tag": "prefill_nd_nobias_208", "mean_us": 124.88288, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0676138, "tag": "prefill_nd_nobias_283", "mean_us": 3.0582399999999996, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0690634, "tag": "prefill_nd_nobias_245", "mean_us": 34.359379999999994, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0704334, "tag": "prefill_nd_nobias_207", "mean_us": 75.72511, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.071829, "tag": "prefill_nd_nobias_197", "mean_us": 7.911079999999999, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.07319, "tag": "prefill_nd_nobias_162", "mean_us": 20.981940000000005, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.074616, "tag": "prefill_nd_nobias_099", "mean_us": 24.854730000000004, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0760205, "tag": "prefill_nd_nobias_232", "mean_us": 52.414899999999996, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.0774224, "tag": "prefill_nd_nobias_105", "mean_us": 44.66017, "accuracy_pass": true}
+{"stage": "case_done", "time": 1789712612.07882, "tag": "prefill_nd_nobias_213", "mean_us": 41.70713000000001, "accuracy_pass": true}
+{"stage": "complete", "time": 1789712612.2176547, "all_pass": true}

@@ -1,0 +1,108 @@
+{
+  "created_utc": "2026-09-17T18:02:49.374240+00:00",
+  "device": "Ascend950DT_9582",
+  "cann_download_timestamp": "20260916000323606",
+  "cann_version": "9.3.0~weekly.20260916.01",
+  "cmct_url": "https://ascend-ci.obs.cn-north-4.myhuaweicloud.com/CANN/ops-nn/ci/package/10319/cann-ops-nn-custom_linux-x86_64_950_ubuntu24.run",
+  "cmct_package_sha256": "c395bf68263469428b32060261d2eeccb9e7e712ee7a1a390dcfd1c36d18c842",
+  "nn_commit": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+  "tensor_commit": "849e9301578a01d0d32b06aea4970092472a2198",
+  "driver_version": "Version=7.0.t9.0.B806\ntimestamp=20260422_000325096\nascendhal_version=7.35.23\naicpu_version=1.0\ntdt_version=1.0\nlog_version=1.0\nprof_version=2.0\ndvppkernels_version=1.1\ntsfw_version=1.0\nrequired_firmware_firmware_version=1.0\n",
+  "stage": "All formal focus/full/extended measurements completed; results archived",
+  "downloads": {
+    "toolkit_verified.run": "86df2991469c2f7d31e35370dc27e2704692bfba1574efb78d1f13fb2a174796",
+    "ops_verified.run": "83b8d3efbe85bb9c063dfcf29fb2bf82528b267d26a49562dd9f587073715bc3"
+  },
+  "torch": "2.13.0+cpu",
+  "torch_npu": "2.13.0rc1",
+  "numpy": "1.26.4",
+  "build_command": "bash build.sh --pkg --soc=ascend950 --ops=quant_batch_matmul_v4 --no_force -j16",
+  "tensor_api_submodule": "04e3587dceb4792be9351e1057bf41772b5ffcd6",
+  "device_properties": {
+    "torch": "2.13.0+cpu",
+    "torch_npu": "2.13.0.rc1",
+    "available": true,
+    "count": 1,
+    "properties": "_NPUDeviceProperties(name='Ascend950DT_9582', total_memory=130720MB, cube_core_num=32, vector_core_num=64, uuid=0008d80a-d200-0000-0000-000000000000, L2_cache_size=128MB)"
+  },
+  "sdk_platform": {
+    "aic": 32,
+    "aiv": 64,
+    "cube_ghz": 1.65,
+    "vector_ghz": 1.65,
+    "l2_bytes": 134217728,
+    "hbm_bytes_per_cube_cycle": 2560,
+    "l2_bytes_per_cube_cycle": 3200,
+    "source": "Ascend950DT_9582.ini; AIC rates multiplied by AIC count"
+  },
+  "build_note": "Standard build.sh package pipeline. Documented --no_force option limits device kernels to the requested operator while retaining required host dependencies. All earlier manual staging and broad interrupted builds are excluded from formal measurements.",
+  "host_libraries": {
+    "libcust_opapi.so": {
+      "path": "/home/sunduiyang/mxa8w4-dt/packages/v4/vendors/custom_nn/op_api/lib/libcust_opapi.so",
+      "sha256": "b9695523475ddd8ea59634f95bbbf9ed22cad633ab39696a3a101ca610eea4fc"
+    },
+    "libcust_opsproto_rt2.0.so": {
+      "path": "/home/sunduiyang/mxa8w4-dt/packages/v4/vendors/custom_nn/op_proto/lib/linux/x86_64/libcust_opsproto_rt2.0.so",
+      "sha256": "ab480699edcf5a38feee30c6e47b31027e2e7b4283ccf236ccbbb22865be7d5d"
+    },
+    "libcust_opmaster_rt2.0.so": {
+      "path": "/home/sunduiyang/mxa8w4-dt/packages/v4/vendors/custom_nn/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so",
+      "sha256": "d1966e1ceb7f53909445fec33ca6bfa8cac9ec94d172b915b86821321c32f2d1"
+    }
+  },
+  "v4_package": {
+    "path": "/home/sunduiyang/mxa8w4-dt/source/ops-nn/build_out/cann-ops-nn-custom_linux-x86_64.run",
+    "sha256": "7fbc4626bc2a322f7b250e50c63196f8926b3de3604ef28a3a110842a8635637",
+    "size": 6131467
+  },
+  "kernel_files": [
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+      "sha256": "096b102f5d72be3c6b63409618b39701ed342cad4abc16a7d2ac286bae1d91be"
+    },
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_float8_e4m3fn_float4_e2m1_out_fp16_high_performance.o",
+      "sha256": "364995db8bf3a6d8dbc302350dce7b452aa66ef9c9b7e8a2b7d3e9040369643c"
+    },
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_int4_int4_bf16_high_performance.o",
+      "sha256": "a14047482e5a105cada3d9f8a0be4cc24c9d91986b0021982bbe7843d5680e8e"
+    },
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_int4_int4_fp16_high_performance.o",
+      "sha256": "aa332704c27c9aed80321e1163dad44e484c7828d4c2f768410e5157a6be482a"
+    },
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_ND_int8_int8_bf16_high_performance.o",
+      "sha256": "d39178a5e9bb03d2b3e007291318bf1962a4b2cc54585181a5523143cd1ad9f4"
+    },
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_bf16_high_performance.o",
+      "sha256": "50678ed250a4cf3f62cacf32d737f6ed839cc9b258899f78f713ff090fcb3db6"
+    },
+    {
+      "path": "op_impl/ai_core/tbe/kernel/ascend950/quant_batch_matmul_v4/QuantBatchMatmulV4_ND_NZ_float8_e4m3fn_float4_e2m1_out_fp16_high_performance.o",
+      "sha256": "414d4869cc70614713dd53ac8dbacd1667d5d0b4033da568c1cb9d1dbb16b74c"
+    }
+  ],
+  "startup_incidents": [
+    {
+      "suite": "focus",
+      "job": "batch_00_cmct_3",
+      "pid": 216299,
+      "error": "507033 / E39007 TsdOpen device subprocess startup timeout",
+      "before_any_case": true,
+      "device_health": 0,
+      "action": "Retained failed attempt logs, retried only unstarted process; successful on first retry",
+      "logs": "logs/startup_failure_216299"
+    },
+    {
+      "suite": "full",
+      "job": "batch_06_candidate_0",
+      "error": "507033 / E39007 TsdOpen startup timeout",
+      "before_any_case": true,
+      "logs": "/home/sunduiyang/mxa8w4-dt/logs/startup_failure_batch_06_candidate_0_0",
+      "action": "Retry unstarted process; retained all completed measurements"
+    }
+  ]
+}

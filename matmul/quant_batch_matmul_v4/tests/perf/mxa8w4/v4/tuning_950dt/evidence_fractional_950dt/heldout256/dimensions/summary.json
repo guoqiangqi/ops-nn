@@ -1,0 +1,222 @@
+{
+  "candidate": "evidence_fractional",
+  "groups": {
+    "decode_nd_bias": {
+      "count": 32,
+      "total_pct": -33.49416300999528,
+      "arithmetic_pct": -28.62840255693211,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -25.57461845367559,
+          "arithmetic_pct": -24.88368679092685
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -41.09782945054346,
+          "arithmetic_pct": -32.37311832293737
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 2.2141138881240527,
+      "max_regret_pct": 3.7254880064323093,
+      "regret_above3": 1,
+      "attributions": {
+        "measured_best_resource_choice_not_enumerated": 1,
+        "automatic_is_measured_best": 1,
+        "measured_best_was_scored_but_not_selected": 1,
+        "measured_best_geometry_pruned_by_K64_guard": 1
+      }
+    },
+    "decode_nd_nobias": {
+      "count": 32,
+      "total_pct": -32.09527486318815,
+      "arithmetic_pct": -28.224135326715395,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -23.53514212583826,
+          "arithmetic_pct": -24.455403131800338
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -40.30715816722119,
+          "arithmetic_pct": -31.992867521630448
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 1.7048764109752257,
+      "max_regret_pct": 2.8785914538293156,
+      "regret_above3": 0,
+      "attributions": {
+        "measured_best_was_scored_but_not_selected": 2,
+        "automatic_is_measured_best": 1,
+        "measured_best_geometry_pruned_by_K64_guard": 1
+      }
+    },
+    "decode_nz_bias": {
+      "count": 32,
+      "total_pct": -11.18169728134385,
+      "arithmetic_pct": -8.516691621626958,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -12.738818172867061,
+          "arithmetic_pct": -9.663490309266027
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -9.23027026155846,
+          "arithmetic_pct": -7.369892933987888
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 2.1289787323643394,
+      "max_regret_pct": 2.5445169272817036,
+      "regret_above3": 0,
+      "attributions": {
+        "measured_best_resource_choice_not_enumerated": 1,
+        "measured_best_was_scored_but_not_selected": 3
+      }
+    },
+    "decode_nz_nobias": {
+      "count": 32,
+      "total_pct": -10.497299130190951,
+      "arithmetic_pct": -7.176401628563729,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -12.146786484309569,
+          "arithmetic_pct": -8.305785380746835
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -8.414378431895763,
+          "arithmetic_pct": -6.047017876380623
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 3.2882220781904667,
+      "max_regret_pct": 5.442510780503929,
+      "regret_above3": 1,
+      "attributions": {
+        "measured_best_resource_choice_not_enumerated": 1,
+        "measured_best_was_scored_but_not_selected": 3
+      }
+    },
+    "prefill_nd_bias": {
+      "count": 32,
+      "total_pct": -28.191117559160094,
+      "arithmetic_pct": -23.56161362733997,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -25.546649098451734,
+          "arithmetic_pct": -23.601437289916582
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -29.764775357470818,
+          "arithmetic_pct": -23.521789964763357
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 6.113751508342874,
+      "max_regret_pct": 12.416376101348003,
+      "regret_above3": 3,
+      "attributions": {
+        "measured_best_was_scored_but_not_selected": 1,
+        "measured_best_geometry_not_visited": 3
+      }
+    },
+    "prefill_nd_nobias": {
+      "count": 32,
+      "total_pct": -27.84347904178531,
+      "arithmetic_pct": -23.458948735864073,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -24.60857333939871,
+          "arithmetic_pct": -23.315552425711715
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -29.760409956388457,
+          "arithmetic_pct": -23.602345046016435
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 6.221490143288422,
+      "max_regret_pct": 11.57276118592765,
+      "regret_above3": 3,
+      "attributions": {
+        "measured_best_was_scored_but_not_selected": 1,
+        "automatic_is_measured_best": 1,
+        "measured_best_geometry_not_visited": 2
+      }
+    },
+    "prefill_nz_bias": {
+      "count": 32,
+      "total_pct": -12.414796318298048,
+      "arithmetic_pct": -8.648343000353819,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -8.734452216247757,
+          "arithmetic_pct": -7.257491619430294
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -14.663672255964155,
+          "arithmetic_pct": -10.039194381277344
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 14.28399023653689,
+      "max_regret_pct": 52.883091551871296,
+      "regret_above3": 1,
+      "attributions": {
+        "measured_best_was_scored_but_not_selected": 4
+      }
+    },
+    "prefill_nz_nobias": {
+      "count": 32,
+      "total_pct": -11.733111960610543,
+      "arithmetic_pct": -7.82295147649747,
+      "by_dtype": {
+        "fp16": {
+          "count": 16,
+          "total_pct": -8.493195762774485,
+          "arithmetic_pct": -6.5811585769276455
+        },
+        "bf16": {
+          "count": 16,
+          "total_pct": -13.728898334971284,
+          "arithmetic_pct": -9.064744376067294
+        }
+      },
+      "ranking_count": 4,
+      "mean_regret_pct": 13.717221361176973,
+      "max_regret_pct": 51.83152609438761,
+      "regret_above3": 1,
+      "attributions": {
+        "measured_best_was_scored_but_not_selected": 4
+      }
+    }
+  },
+  "note": "Independent heldout. Regret is versus the observed fastest finite-pool candidate, with paired automatic controls; small gaps can be timing noise. No coefficients fitted to these results.",
+  "sources": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/ranking/audit/summary.json",
+      "sha256": "dbc38b8156e31894caf828b0212c59ecc2c02ecdbfd61f5fbe2db527beec37f5"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/cases256.json",
+      "sha256": "2b99c91a82a789194778864942d32af7e65e268cf02e002aaeb20c610bcdc7fe"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/comparison.json",
+      "sha256": "97f3f920813a9076a9a3e110c9acfcb60f7828e446d07165a175de8c49ddcb7d"
+    }
+  ]
+}

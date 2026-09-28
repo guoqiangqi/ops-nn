@@ -1,0 +1,13 @@
+{
+  "disjoint": true,
+  "compared_sets": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/cpu/original583.tsv",
+      "sha256": "3f38ef988a40c26cd846bc1668c951f97b97b2c171c8d41143ee467c6d07289e"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/neighbor_training/cases.json",
+      "sha256": "8ec8a52012d376c66a2adfa7a8f436ef0e80b3c154b8a0daeed479327bf64a9c"
+    }
+  ]
+}

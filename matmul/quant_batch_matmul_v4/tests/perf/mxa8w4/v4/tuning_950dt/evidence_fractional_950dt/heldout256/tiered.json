@@ -1,0 +1,51 @@
+{
+  "policy": "user update 2026-09-18; tiered thresholds; no shape-only bottleneck attribution",
+  "source": "/home/sunduiyang/mxa8w4-tune-20260918/heldout_256/evidence_fractional/comparison.json",
+  "source_sha256": "97f3f920813a9076a9a3e110c9acfcb60f7828e446d07165a175de8c49ddcb7d",
+  "implementation_sha256": "f88196ee18982c0e27e421e80a798929539a5a58cb1aee68dbd4ddb50770afa2",
+  "reporting_conventions": {
+    "small_kn": "both strictly <1024",
+    "small_baseline_at_most_us": 12.0,
+    "large_max_kn_at_least": 10000,
+    "large_baseline_at_least_us": 100.0
+  },
+  "count": 256,
+  "total_change_pct": -22.12173007081485,
+  "arithmetic_change_pct": -17.00468599673669,
+  "average_pass": true,
+  "target_failures": 10,
+  "ceiling_failures": 10,
+  "legacy_above_3pct": 14,
+  "tiers": {
+    "core": {
+      "count": 130,
+      "unit": "percent",
+      "target": 3.0,
+      "ceiling": 3.0,
+      "target_failures": 10,
+      "ceiling_failures": 10,
+      "maximum_pct": 10.576030409389169,
+      "maximum_delta_us": 1.9788666666666686
+    },
+    "large_long": {
+      "count": 94,
+      "unit": "percent",
+      "target": 5.0,
+      "ceiling": 8.0,
+      "target_failures": 0,
+      "ceiling_failures": 0,
+      "maximum_pct": 1.3193028195647605,
+      "maximum_delta_us": 3.1598000000000184
+    },
+    "small_short": {
+      "count": 32,
+      "unit": "us",
+      "target": 2.0,
+      "ceiling": 3.0,
+      "target_failures": 0,
+      "ceiling_failures": 0,
+      "maximum_pct": 8.939706521440582,
+      "maximum_delta_us": 0.46113166666666583
+    }
+  }
+}

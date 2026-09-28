@@ -1,0 +1,21 @@
+{
+  "archives": [
+    {
+      "directory": "results_950PR",
+      "manifest_files_verified": 3129,
+      "source_tasks": 1560000
+    },
+    {
+      "directory": "recheck/round00",
+      "manifest_files_verified": 74,
+      "source_tasks": 32500
+    },
+    {
+      "directory": "recheck/round01",
+      "manifest_files_verified": 74,
+      "source_tasks": 32500
+    }
+  ],
+  "python_syntax_files": 13,
+  "all_local_archive_files_present": true
+}

@@ -1,0 +1,21 @@
+{
+  "baseline_package": "/home/s00940320/mxa8w4_pr_recovery_20260919/single_row_service/package",
+  "candidate_package": "/home/s00940320/mxa8w4_refactor_20260922/candidate/package",
+  "baseline_commit": "54f19f192",
+  "ops_tensor_commit": "d759c02d24ec8992c514229524431cff94fff5cd",
+  "changed_files": [
+    "op_impl/ai_core/tbe/op_tiling/liboptiling.so",
+    "op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64/libcust_opmaster_rt2.0.so"
+  ],
+  "baseline_host_sha256": "762577efadbf11748108557ab5a996596d14add5674b07bdc421f4a14858ba41",
+  "candidate_host_sha256": "09bb4fb8f612c90847d17154ebcd2c1468ac365bb1ce5efc4da9aed8f7a7cd11",
+  "source_sha256": {
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_helper.cpp": "e886db6ff13f98be720a94951db328ff8c7259633415a9f0fc8ea82bb7337958",
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp": "e190f07dc2a0400959ef9b6230f276b6acf08b400e20eea91e7d24b3d8973040",
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h": "d1fd388348923c2d89e863523a0f8e17a9f85e69f4d624eec225be462151b7a0",
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_common.h": "f319540e01f186e4d31e82484cbfc582681bba6856cdcd7ac7e1d4fdf856ff93",
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_helper.h": "1461a3ec064b772c6ace085dcf1afb371b7ff9cb3d41337226c14696ff107fca"
+  },
+  "shared_constants_binary_identical": true,
+  "package_archive_sha256": "4cd20651bef7d2a800482c0b9047c919c5cc2ccace4db614cbab14343b2e85f8"
+}

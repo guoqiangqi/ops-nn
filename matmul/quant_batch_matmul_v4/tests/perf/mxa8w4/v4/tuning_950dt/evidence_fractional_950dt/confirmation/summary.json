@@ -1,0 +1,30 @@
+{
+  "protocol": "fresh_cmct_bracket",
+  "candidate": "evidence_fractional",
+  "count": 49,
+  "all_full_outputs_exact": true,
+  "total_pct": -4.9945258001701465,
+  "arithmetic_pct": 1.306293458346424,
+  "above3": 32,
+  "nonsmall_above3": 32,
+  "main_count": 0,
+  "main_pass": null,
+  "sources": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/cmct_before.json",
+      "sha256": "77bbd73c3c5146189f1bb431840071876ed4e19c178ca8fa04ff9e8dee3dfd42"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/evidence_fractional.json",
+      "sha256": "7a8605d33daf0050b4b832ab23510d0420bc81a5820805ac72b3c98ac7f35f4d"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/confirmation_evidence_fractional/cmct_after.json",
+      "sha256": "0013da85625ec94d1a4b16599fa45527f7162825d240f162a3ef695e3e949b24"
+    }
+  ],
+  "frozen_manifest": {
+    "path": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/manifest.json",
+    "sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f"
+  }
+}

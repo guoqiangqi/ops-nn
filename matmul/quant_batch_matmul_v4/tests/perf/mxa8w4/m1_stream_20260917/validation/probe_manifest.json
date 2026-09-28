@@ -1,0 +1,120 @@
+{
+  "created_utc": "2026-09-17T19:26:57.743876+00:00",
+  "abi_bytes": 120,
+  "git_ref": null,
+  "snapshot_from": null,
+  "files": [
+    {
+      "source": "/home/s00940320/ops-nn/common/inc/error_util.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/common/inc/error_util.h",
+      "sha256": "466904d1a4ab38e36edabfe5a69002093cb9f9e19c43d5888d6b28d415088dba",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/common/inc/op_host/op_cache_def_tiling.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/common/inc/op_host/op_cache_def_tiling.h",
+      "sha256": "7127fad871d2c8c053a56a56452045a0b4017e841af4a78b689ab9f2bb726316",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/common/inc/op_host/op_cache_tiling.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/common/inc/op_host/op_cache_tiling.h",
+      "sha256": "05b5a007720a1120533041910e822c94aeb7fd1c7096f3a039b55624744948a5",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/common/inc/op_host/static_register_symbol.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/common/inc/op_host/static_register_symbol.h",
+      "sha256": "1cbb8db24c2944ad12be18e4a995d7dd05922317f8961e073248dc4c2dda6f33",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/common/inc/op_host/tiling_base.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/common/inc/op_host/tiling_base.h",
+      "sha256": "61b279a4cf97e594c5ce7acfa149f9fb08aace1ab669e29b1b0484ecb61c2d17",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/common/inc/op_host/tiling_templates_registry.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/common/inc/op_host/tiling_templates_registry.h",
+      "sha256": "55914293627689e4846033d5c84bb286eadaf453bb8cd0a39c52fecb0389795a",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/common/op_host/op_tiling/tiling_type_mm.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/common/op_host/op_tiling/tiling_type_mm.h",
+      "sha256": "6ef40774e335c8ac680cd09c6dd5381c68c52c613e189762d63e7352f0fb0219",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_tiling.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_tiling.h",
+      "sha256": "646f0adc393ab736780fb950908c3cecf64aaaf68448cbcf58ed43b276bd9fdf",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+      "sha256": "b00cd69c2ecb1797a561cf1508e02e3defd84a8713bcb1d10daad6fc9722def5",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h",
+      "sha256": "c57df79d30efbd13bd4d41291a10b160afba58e769a29c8e7e982e58c5369f4a",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/op_host/op_tiling/quant_batch_matmul_v4_compile_info.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/quant_batch_matmul_v4/op_host/op_tiling/quant_batch_matmul_v4_compile_info.h",
+      "sha256": "c7919aef91deeeaf28378fcc03123a31b91d75b685a73b6891907ee713db5cb4",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/quant_batch_matmul_v4/op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/quant_batch_matmul_v4/op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h",
+      "sha256": "822fda1948913ba4b5cd83fcc7f1c6d7cd4985bc92aa7c7b0d5a2c2fe8f43ef4",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_tool.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_tool.h",
+      "sha256": "14f78a8d671e2d4d5b32f3c98fd9c3128c0d2317f4c7b64df81901096c9fc735",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/third_party/opbase/include/op_common/log/log.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/third_party/opbase/include/op_common/log/log.h",
+      "sha256": "b8a719b1a33c0fbc5356f5c20070751c6b94a9b2b8ccafdaab72b030a71495bc",
+      "source_kind": "working_tree"
+    },
+    {
+      "source": "/home/s00940320/ops-nn/third_party/opbase/include/op_common/op_host/util/opbase_export.h",
+      "snapshot": "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/source/third_party/opbase/include/op_common/op_host/util/opbase_export.h",
+      "sha256": "b47c8d3b46ca6062a0934036af17559f3e2b81c3e5373000b6ba8ff6fefd6b83",
+      "source_kind": "working_tree"
+    }
+  ],
+  "probe_source_sha256": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+  "compile_completed": true,
+  "device_actions": false,
+  "probe_sha256": "5517a0beab575d7b445ac23f3ed126176aec1766783b4e85fa391d7833384f4a",
+  "object_sha256": "b72ea00a405872e74da44bfa53fb785fb96d578ed7f5427032fa9ed673fd9d31",
+  "run": {
+    "argv": [
+      "/home/s00940320/mxa8w4_m1_opt_20260917/final_candidate/probe",
+      "32",
+      "253952",
+      "524288",
+      "65536",
+      "65536",
+      "262144",
+      "134217728",
+      "/home/s00940320/mxa8w4_baseline583_20260917/cases583_auto.tsv"
+    ],
+    "returncode": 0,
+    "cases_sha256": "5979f131024af8c10b4dd01913019dc63300963b7e802b120b1604ba56f05efb",
+    "count": 583,
+    "all_valid": true
+  }
+}

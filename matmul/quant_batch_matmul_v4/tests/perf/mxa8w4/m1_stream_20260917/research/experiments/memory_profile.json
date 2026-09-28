@@ -1,0 +1,122 @@
+{
+  "completed": true,
+  "all_pass": true,
+  "tag": "MAIN01",
+  "input_sha256": "1f131149353ff242c805639b3aca4a1aec184e8ecb1f232564763d4b0ddb2180",
+  "manifest": {
+    "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/revisions/m1_retest_20260917/profile_manifest.json",
+    "sha256": "023a957f21d9a655cf5d3728524949ae9d47b8c431ede35fdfb99fca8c627610",
+    "bytes": 655635
+  },
+  "runner": {
+    "path": "/home/s00940320/mxa8w4_m1_opt_20260917/memory_profile.py",
+    "sha256": "8c136d2cb28f6c2cccb946f706284dee6a6ee949a5fa84a1d8fe9bd41e18287f",
+    "bytes": 5376
+  },
+  "warmup": 30,
+  "samples": 60,
+  "checks": [
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "exact_equal": true
+    }
+  ],
+  "results": [
+    {
+      "variant": "N64_K512_KL1024_44",
+      "baseline_before_us": 57.781416666666665,
+      "candidate_us": 60.618233333333336,
+      "baseline_after_us": 57.67143333333334,
+      "change_pct": 5.009505323313079,
+      "endpoint_change_pct_range": [
+        4.909565791769843,
+        5.1096354463185945
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "kind": "timing",
+      "phase": 0,
+      "count": 90,
+      "summary": {
+        "samples": 60,
+        "mean_us": 57.781416666666665,
+        "median_us": 57.772999999999996,
+        "std_us": 0.7028550563423365,
+        "standard_error_us": 0.09073819760038482,
+        "min_us": 56.269,
+        "max_us": 59.566,
+        "p10_us": 56.9578,
+        "p90_us": 58.7059,
+        "p95_us": 58.9222,
+        "p99_us": 59.43561
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 1,
+      "kind": "timing",
+      "phase": 1,
+      "count": 90,
+      "summary": {
+        "samples": 60,
+        "mean_us": 60.618233333333336,
+        "median_us": 60.7455,
+        "std_us": 1.0218261380964846,
+        "standard_error_us": 0.13191718718557083,
+        "min_us": 58.617,
+        "max_us": 62.615,
+        "p10_us": 58.918,
+        "p90_us": 61.8423,
+        "p95_us": 62.050000000000004,
+        "p99_us": 62.61441
+      }
+    },
+    {
+      "variant": "N64_K512_KL1024_44",
+      "side": 0,
+      "kind": "timing",
+      "phase": 2,
+      "count": 90,
+      "summary": {
+        "samples": 60,
+        "mean_us": 57.67143333333334,
+        "median_us": 57.6435,
+        "std_us": 0.6697748259781973,
+        "standard_error_us": 0.08646755822408429,
+        "min_us": 56.485,
+        "max_us": 60.387,
+        "p10_us": 56.8523,
+        "p90_us": 58.3556,
+        "p95_us": 58.59335,
+        "p99_us": 59.74449
+      }
+    }
+  ],
+  "raw_tasks": 272,
+  "task_csv": "/home/s00940320/mxa8w4_m1_opt_20260917/memory_profile_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_m1_opt_20260917/memory_profile_profiles/84d20579c8ef_1932050_20260917191827300_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ]
+}

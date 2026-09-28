@@ -1,0 +1,34 @@
+{
+  "candidate_label": "update v4 (experiment r7)",
+  "nn_base": "9438f6cc05834e6ead8dfc458659d3af3441d682",
+  "tensor_base": "25310cedd17504502c30ce42bc0ec5580603bb12",
+  "cmct_nn_base": "e4ea5642b",
+  "sdk": "CANN 9.2.0",
+  "tested_device": "Ascend950PR_9589",
+  "abi_bytes": 120,
+  "source_note": "Final source differs from tested r7 by a two-line comment only; solver.o and all583 probe JSON bytes identical. Portable package retains exact NPU-tested r7 shared library and kernel ELFs; subsequent host rebuild not substituted.",
+  "dt_hardware_validated": false,
+  "paired_tensor_commit": "849e9301578a01d0d32b06aea4970092472a2198",
+  "candidate_nn_commit": "The update v4 commit containing this directory",
+  "bench_sha256": "698c7a8536bbf4c3d67c24721d850210f4881a9e4ab794b67059b11f86c9c2fa",
+  "historical_paths": "Absolute paths in recorded result metadata identify original PR artifacts only; runners use repository-relative paths.",
+  "case_source": "../QuantBatchMatmulV4Mxa8w4.xlsx",
+  "historical_reference_commits": {
+    "cmct": [
+      "e4ea5642b774f756b75cc4e66f36dc2792f5b78d",
+      null
+    ],
+    "blaze_master": [
+      "a8f9624467d32bad0fef7dcccf75932bc74f86e0",
+      "ca84cd15229121ae0ac0c09bf940b7b85c605366"
+    ],
+    "v1": [
+      "8574adccd1dcbce1e28d813a38ba696f283f20a0",
+      "b218292926ee0f4ada567aeedf18005b7dcb28b3"
+    ],
+    "v3": [
+      "9438f6cc05834e6ead8dfc458659d3af3441d682",
+      "25310ce"
+    ]
+  }
+}

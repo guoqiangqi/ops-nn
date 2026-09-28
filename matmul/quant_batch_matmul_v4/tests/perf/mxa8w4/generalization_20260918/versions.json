@@ -1,0 +1,20 @@
+{
+  "cmct": {
+    "package": "/home/s00940320/mxa8w4_round2_20260914/packages/revert_rebuilt",
+    "nn": "e4ea5642b774f756b75cc4e66f36dc2792f5b78d",
+    "tensor": null,
+    "host_sha256": "194648531912a3bd406ff1841e9d417d691f04eeed10f7f5af44d19fbe25883d"
+  },
+  "v4": {
+    "package": "/home/s00940320/mxa8w4_search_fix_20260917/packages/r7",
+    "nn": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+    "tensor": "849e9301578a01d0d32b06aea4970092472a2198",
+    "host_sha256": "ae1f713aa6f8c39c466425979a71b4a7462964ecac37b4f61e7962a3538ee95c"
+  },
+  "candidate": {
+    "package": "/home/s00940320/mxa8w4_m1_opt_20260917/package",
+    "nn": "1d54da3ef3210e2d599bb6be4cc59388ff40acfc",
+    "tensor": "849e9301578a01d0d32b06aea4970092472a2198",
+    "host_sha256": "73a8e7056528f68dabada03815418cb99adfa431978e21198e59366b94905819"
+  }
+}

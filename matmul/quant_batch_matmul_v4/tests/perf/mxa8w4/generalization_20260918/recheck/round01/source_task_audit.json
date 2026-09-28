@@ -1,0 +1,80 @@
+{
+  "reports": 5,
+  "tasks": 32500,
+  "no_omitted_device_tasks": true,
+  "names": {
+    "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 32500
+  },
+  "records": [
+    {
+      "report": "decode_nz_bias_batch01/cmct_0.json",
+      "tasks": 6500,
+      "names": {
+        "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 6500
+      },
+      "source_files": [
+        {
+          "original": "/home/s00940320/mxa8w4_generalization_20260918/recheck/round01/decode_nz_bias_batch01/cmct_0_profiles/84d20579c8ef_2135422_20260918085427526_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv",
+          "archive": "raw_profiler/decode_nz_bias_batch01/cmct_0_00.csv.gz",
+          "sha256": "4764ea09ef80eb882ed75e5cdb4873d46966d9d01703a258afaf3b02df0e1a2e"
+        }
+      ]
+    },
+    {
+      "report": "decode_nz_bias_batch01/v4_0.json",
+      "tasks": 6500,
+      "names": {
+        "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 6500
+      },
+      "source_files": [
+        {
+          "original": "/home/s00940320/mxa8w4_generalization_20260918/recheck/round01/decode_nz_bias_batch01/v4_0_profiles/84d20579c8ef_2135819_20260918085510424_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv",
+          "archive": "raw_profiler/decode_nz_bias_batch01/v4_0_00.csv.gz",
+          "sha256": "e827687fc3a90fb359f529d68a07c3b7d13d56a91e24d72a0a546d4ff0432aae"
+        }
+      ]
+    },
+    {
+      "report": "decode_nz_bias_batch01/candidate_0.json",
+      "tasks": 6500,
+      "names": {
+        "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 6500
+      },
+      "source_files": [
+        {
+          "original": "/home/s00940320/mxa8w4_generalization_20260918/recheck/round01/decode_nz_bias_batch01/candidate_0_profiles/84d20579c8ef_2136215_20260918085554583_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv",
+          "archive": "raw_profiler/decode_nz_bias_batch01/candidate_0_00.csv.gz",
+          "sha256": "98f703191679eeceef55aca5ccf583adb3b48af97a926741d21db704803f7a84"
+        }
+      ]
+    },
+    {
+      "report": "decode_nz_bias_batch01/v4_1.json",
+      "tasks": 6500,
+      "names": {
+        "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 6500
+      },
+      "source_files": [
+        {
+          "original": "/home/s00940320/mxa8w4_generalization_20260918/recheck/round01/decode_nz_bias_batch01/v4_1_profiles/84d20579c8ef_2136645_20260918085638918_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv",
+          "archive": "raw_profiler/decode_nz_bias_batch01/v4_1_00.csv.gz",
+          "sha256": "87b6afe68b84a20f23d8bd21f8d397328e39a542dc1002c4d50d4e26e0bbb353"
+        }
+      ]
+    },
+    {
+      "report": "decode_nz_bias_batch01/cmct_1.json",
+      "tasks": 6500,
+      "names": {
+        "aclnnQuantMatmulWeightNz_QuantBatchMatmulV4_QuantBatchMatmulV4": 6500
+      },
+      "source_files": [
+        {
+          "original": "/home/s00940320/mxa8w4_generalization_20260918/recheck/round01/decode_nz_bias_batch01/cmct_1_profiles/84d20579c8ef_2137057_20260918085722309_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv",
+          "archive": "raw_profiler/decode_nz_bias_batch01/cmct_1_00.csv.gz",
+          "sha256": "fb1d161e90968509742d1ec35d94e86f11c7220d51de71a55042da61b4ed450b"
+        }
+      ]
+    }
+  ]
+}

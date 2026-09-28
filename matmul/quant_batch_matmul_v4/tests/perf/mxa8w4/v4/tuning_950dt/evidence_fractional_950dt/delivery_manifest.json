@@ -1,0 +1,19 @@
+{
+  "candidate": "evidence_fractional",
+  "run_path": "/home/sunduiyang/mxa8w4-tune-20260918/downloads/evidence_fractional.run",
+  "run_sha256": "5bfdd0d74a8549860a16baf96190805adb5b31aadd4cf80c2102cef4ce98d6d4",
+  "run_bytes": 6121399,
+  "installed_package": "/home/sunduiyang/mxa8w4-tune-20260918/packages/evidence_fractional_standard/vendors/custom_nn",
+  "frozen_manifest_sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f",
+  "build_log": "/home/sunduiyang/mxa8w4-tune-20260918/logs/evidence_fractional_standard_build.log",
+  "environment_script": "/home/sunduiyang/mxa8w4-dt/env.sh",
+  "build_log_sha256": "b12b2edd9bb27792f4504f2567bbc2b5166518f6de555c5980e9b778d3723629",
+  "root_ops_nn_head": "196b03f8dc6e834cf9b0ed56d2146874315107fc",
+  "build_ops_nn_head": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+  "ops_tensor_head": "849e9301578a01d0d32b06aea4970092472a2198",
+  "root_vs_build_base_non_perf_changes": [
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp",
+    "matmul/quant_batch_matmul_v4/op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+  ],
+  "base_note": "Only solver/header differ outside performance tests; both replaced by the frozen six-file source snapshot during standard build."
+}

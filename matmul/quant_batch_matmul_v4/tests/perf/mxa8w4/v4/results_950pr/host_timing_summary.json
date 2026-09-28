@@ -1,0 +1,6 @@
+{
+  "cases": 38,
+  "baseline_median_us": 27.198366666666665,
+  "candidate_median_us": 112.54893333333334,
+  "candidate_max_us": 220.411
+}

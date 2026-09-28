@@ -1,0 +1,55 @@
+{
+  "seed": 2026091901,
+  "purpose": "held-out validation; no timing-guided selection",
+  "status": "sealed, not measured",
+  "count": 256,
+  "base_shapes": 64,
+  "candidate_ranking_audit_count": 32,
+  "disjoint_from_prior_by": "M/K/N irrespective of dtype/layout/bias",
+  "prior": "/home/sunduiyang/ops-nn/matmul/quant_batch_matmul_v4/tests/perf/mxa8w4/v4/generalization_950dt/results/cases/cases2400.json",
+  "prior_sha256": "f5cff9f27e4175295ac82eedc4d7519456697287f1257cc2390c41f033ff8b3d",
+  "generator_sha256": "7e46a33bc15bc9e95fb2056f93880310e802f373e2a8a1439f3d9916b00642da",
+  "cases_sha256": "2b99c91a82a789194778864942d32af7e65e268cf02e002aaeb20c610bcdc7fe",
+  "groups": {
+    "decode_nd_bias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "decode_nd_nobias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "decode_nz_bias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "decode_nz_nobias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "prefill_nd_bias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "prefill_nd_nobias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "prefill_nz_bias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    },
+    "prefill_nz_nobias": {
+      "count": 32,
+      "fp16": 16,
+      "bf16": 16
+    }
+  }
+}

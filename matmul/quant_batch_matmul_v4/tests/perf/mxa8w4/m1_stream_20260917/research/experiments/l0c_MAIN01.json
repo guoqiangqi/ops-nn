@@ -1,0 +1,215 @@
+{
+  "completed": true,
+  "all_pass": true,
+  "tag": "MAIN01",
+  "input_sha256": "1f131149353ff242c805639b3aca4a1aec184e8ecb1f232564763d4b0ddb2180",
+  "manifest": {
+    "path": "/home/s00940320/mxa8w4_model_buffers_20260916/device_bridge/revisions/m1_l0c_opt_20260917/manifest.json",
+    "sha256": "67227eea7cd07fee6b55f2d15988d188516f582f03278aaf1e0e480197724ba4",
+    "bytes": 260916
+  },
+  "runner": {
+    "path": "/home/s00940320/mxa8w4_search_fix_20260917/sweep_runner.py",
+    "sha256": "d3c04542367178ed295ffec3e1d50ea8f4f0096a1e1d1cd05616bb81ee4e0d16",
+    "bytes": 5155
+  },
+  "warmup": 30,
+  "samples": 300,
+  "checks": [
+    {
+      "variant": "L0C_V4",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "L0C_V4",
+      "side": 1,
+      "exact_equal": true
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 0,
+      "exact_equal": true
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 1,
+      "exact_equal": true
+    }
+  ],
+  "results": [
+    {
+      "variant": "L0C_V4",
+      "baseline_before_us": 45.01927,
+      "candidate_us": 45.012213333333335,
+      "baseline_after_us": 44.992356666666666,
+      "change_pct": 0.014220385159124938,
+      "endpoint_change_pct_range": [
+        -0.01567476919697164,
+        0.0441334220693923
+      ]
+    },
+    {
+      "variant": "L0C_N64",
+      "baseline_before_us": 43.98972666666666,
+      "candidate_us": 44.04378333333334,
+      "baseline_after_us": 44.00416,
+      "change_pct": 0.10646194133334674,
+      "endpoint_change_pct_range": [
+        0.09004451700325156,
+        0.12288475233386276
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "variant": "L0C_V4",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "L0C_V4",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "L0C_V4",
+      "side": 0,
+      "kind": "timing",
+      "phase": 0,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 45.01927,
+        "median_us": 45.0085,
+        "std_us": 0.5492452076200991,
+        "standard_error_us": 0.031710686847057606,
+        "min_us": 43.305,
+        "max_us": 46.835,
+        "p10_us": 44.3378,
+        "p90_us": 45.673300000000005,
+        "p95_us": 45.92535,
+        "p99_us": 46.32437
+      }
+    },
+    {
+      "variant": "L0C_V4",
+      "side": 1,
+      "kind": "timing",
+      "phase": 1,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 45.012213333333335,
+        "median_us": 44.9945,
+        "std_us": 0.562625737256096,
+        "standard_error_us": 0.032483212085781865,
+        "min_us": 43.565,
+        "max_us": 47.835,
+        "p10_us": 44.2435,
+        "p90_us": 45.6563,
+        "p95_us": 45.822500000000005,
+        "p99_us": 46.35379999999999
+      }
+    },
+    {
+      "variant": "L0C_V4",
+      "side": 0,
+      "kind": "timing",
+      "phase": 2,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.992356666666666,
+        "median_us": 44.9985,
+        "std_us": 0.5183693587548122,
+        "standard_error_us": 0.029928068881674447,
+        "min_us": 43.577,
+        "max_us": 46.477,
+        "p10_us": 44.3161,
+        "p90_us": 45.657399999999996,
+        "p95_us": 45.821349999999995,
+        "p99_us": 46.155260000000006
+      }
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 0,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 1,
+      "kind": "correctness",
+      "count": 1
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 0,
+      "kind": "timing",
+      "phase": 0,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 43.98972666666666,
+        "median_us": 43.9525,
+        "std_us": 0.5900416673305168,
+        "standard_error_us": 0.03406607154663695,
+        "min_us": 42.882,
+        "max_us": 45.774,
+        "p10_us": 43.2859,
+        "p90_us": 44.7229,
+        "p95_us": 45.166549999999994,
+        "p99_us": 45.565039999999996
+      }
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 1,
+      "kind": "timing",
+      "phase": 1,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.04378333333334,
+        "median_us": 43.9925,
+        "std_us": 0.6378623291054755,
+        "standard_error_us": 0.03682699874149679,
+        "min_us": 42.828,
+        "max_us": 46.877,
+        "p10_us": 43.3,
+        "p90_us": 44.835,
+        "p95_us": 45.148649999999996,
+        "p99_us": 45.81937
+      }
+    },
+    {
+      "variant": "L0C_N64",
+      "side": 0,
+      "kind": "timing",
+      "phase": 2,
+      "count": 330,
+      "summary": {
+        "samples": 300,
+        "mean_us": 44.00416,
+        "median_us": 43.9475,
+        "std_us": 0.6238596669230815,
+        "standard_error_us": 0.036018554663459136,
+        "min_us": 42.797,
+        "max_us": 46.014,
+        "p10_us": 43.2913,
+        "p90_us": 44.831700000000005,
+        "p95_us": 45.18455,
+        "p99_us": 45.825489999999995
+      }
+    }
+  ],
+  "raw_tasks": 1984,
+  "task_csv": "/home/s00940320/mxa8w4_m1_opt_20260917/l0c_MAIN01_profiles/all_tasks.csv",
+  "source_csvs": [
+    "/home/s00940320/mxa8w4_m1_opt_20260917/l0c_MAIN01_profiles/84d20579c8ef_1931119_20260917191438876_ascend_pt/ASCEND_PROFILER_OUTPUT/kernel_details.csv"
+  ]
+}

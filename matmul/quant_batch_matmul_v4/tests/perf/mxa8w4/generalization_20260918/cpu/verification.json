@@ -1,0 +1,32 @@
+{
+  "PR32": {
+    "count": 2400,
+    "invalid": {
+      "v4": [],
+      "candidate": []
+    },
+    "changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ],
+    "score_changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ]
+  },
+  "DT32": {
+    "count": 2400,
+    "invalid": {
+      "v4": [],
+      "candidate": []
+    },
+    "changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ],
+    "score_changed": [
+      "decode_nz_nobias_256",
+      "decode_nz_nobias_257"
+    ]
+  }
+}

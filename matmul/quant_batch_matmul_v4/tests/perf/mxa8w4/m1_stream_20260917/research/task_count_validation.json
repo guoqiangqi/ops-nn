@@ -1,0 +1,3413 @@
+{
+  "status": "passed",
+  "reports": 34,
+  "raw_tasks": 100442,
+  "measured_tasks": 89760,
+  "reports_detail": [
+    {
+      "report": "experiments/api_bridge_same_input.json",
+      "task_csv": "experiments/api_bridge_same_input/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2312,
+      "measured_tasks": 2100,
+      "other_tasks": 212,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 2,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 2,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 2,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/api_bridge_resident.json",
+      "task_csv": "experiments/api_bridge_resident/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2312,
+      "measured_tasks": 2100,
+      "other_tasks": 212,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 2,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 2,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 2,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/cache_sweep.json",
+      "task_csv": "experiments/cache_sweep/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 7584,
+      "measured_tasks": 6480,
+      "other_tasks": 1104,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_CACHE0",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE0",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE0",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE0",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE0",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE1024",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE1024",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE1024",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE1024",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE1024",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE2048",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE2048",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE2048",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE2048",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE2048",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE4096",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE4096",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE4096",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE4096",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE4096",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE5120",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE5120",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE5120",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE6144",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE6144",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE6144",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE4096",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE4096",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE4096",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE4096",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE4096",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE5120",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE5120",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE5120",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE6144",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE6144",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE6144",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE6912",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE6912",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N256_CACHE6912",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE6912",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N256_CACHE6912",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        }
+      ]
+    },
+    {
+      "report": "experiments/evicted_sweep.json",
+      "task_csv": "experiments/evicted_sweep/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 1984,
+      "measured_tasks": 1800,
+      "other_tasks": 184,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_CACHE1",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_CACHE1",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/evicted_all_candidates.json",
+      "task_csv": "experiments/evicted_all_candidates/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 11376,
+      "measured_tasks": 9720,
+      "other_tasks": 1656,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_K512_KL512_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL512_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL512_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL512_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL512_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL512_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL512_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL512_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL512_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL512_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1024_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1024_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1024_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1536_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1536_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1536_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1536_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N64_K512_KL1536_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL640_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL640_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL640_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL960_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL960_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL960_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL960_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N96_K320_KL960_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL256_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL256_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL256_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL256_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL256_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL256_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL256_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL256_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL256_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL256_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL512_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL512_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL512_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL512_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL512_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL512_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL512_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL512_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL512_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL512_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL768_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL768_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N128_K256_KL768_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL768_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N128_K256_KL768_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N192_K128_KL768_22",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N192_K128_KL768_22",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N192_K128_KL768_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N192_K128_KL768_22",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "N192_K128_KL768_22",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_3584",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_3584",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_3584",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_4352",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_4352",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_4352",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_4352",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_4352",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_5120",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_5120",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_5120",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_5376",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_5376",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE_5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_5376",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "CACHE_5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        }
+      ]
+    },
+    {
+      "report": "experiments/memory_profile.json",
+      "task_csv": "experiments/memory_profile/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 272,
+      "measured_tasks": 180,
+      "other_tasks": 92,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 90,
+          "measured_tasks": 60
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 90,
+          "measured_tasks": 60
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 90,
+          "measured_tasks": 60
+        }
+      ]
+    },
+    {
+      "report": "experiments/l0c_MAIN01.json",
+      "task_csv": "experiments/l0c_MAIN01/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 1984,
+      "measured_tasks": 1800,
+      "other_tasks": 184,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "L0C_V4",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "L0C_V4",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "L0C_V4",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "L0C_V4",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "L0C_V4",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "L0C_N64",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "L0C_N64",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "L0C_N64",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "L0C_N64",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "L0C_N64",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/priority_sweep.json",
+      "task_csv": "experiments/priority_sweep/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 7584,
+      "measured_tasks": 6480,
+      "other_tasks": 1104,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "PRIORITY0_CACHE3584",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE3584",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE3584",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE5120",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE5120",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE5120",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE5376",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE5376",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE5376",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE6144",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE6144",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY0_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE6144",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY0_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE3584",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE3584",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE3584",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE5120",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE5120",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE5120",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE5376",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE5376",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE5376",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE6144",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE6144",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY1_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE6144",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY1_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE3584",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE3584",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE3584",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE3584",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE5120",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE5120",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE5120",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE5120",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE5376",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE5376",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE5376",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE5376",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE6144",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE6144",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "PRIORITY2_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE6144",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        },
+        {
+          "variant": "PRIORITY2_CACHE6144",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 210,
+          "measured_tasks": 180
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/cmct0.json",
+      "task_csv": "experiments/normal_sweep/cmct0/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/cmct1.json",
+      "task_csv": "experiments/normal_sweep/cmct1/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/cmct2.json",
+      "task_csv": "experiments/normal_sweep/cmct2/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/n128.json",
+      "task_csv": "experiments/normal_sweep/n128/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/n64_2048.json",
+      "task_csv": "experiments/normal_sweep/n64_2048/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/n64_3072.json",
+      "task_csv": "experiments/normal_sweep/n64_3072/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/n64_3584.json",
+      "task_csv": "experiments/normal_sweep/n64_3584/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/n96.json",
+      "task_csv": "experiments/normal_sweep/n96/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_sweep/v4.json",
+      "task_csv": "experiments/normal_sweep/v4/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cache4352.json",
+      "task_csv": "experiments/normal_cache_sweep/cache4352/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cache5120.json",
+      "task_csv": "experiments/normal_cache_sweep/cache5120/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cache5376.json",
+      "task_csv": "experiments/normal_cache_sweep/cache5376/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cmct0.json",
+      "task_csv": "experiments/normal_cache_sweep/cmct0/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cmct1.json",
+      "task_csv": "experiments/normal_cache_sweep/cmct1/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cmct2.json",
+      "task_csv": "experiments/normal_cache_sweep/cmct2/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/normal_cache_sweep/cmct3.json",
+      "task_csv": "experiments/normal_cache_sweep/cmct3/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_candidate_0.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_candidate_0/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_candidate_1.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_candidate_1/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_candidate_2.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_candidate_2/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_cmct_0.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_cmct_0/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_cmct_1.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_cmct_1/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_cmct_2.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_cmct_2/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "experiments/n64_confirmation/batch_00_cmct_3.json",
+      "task_csv": "experiments/n64_confirmation/batch_00_cmct_3/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 2310,
+      "measured_tasks": 2100,
+      "other_tasks": 210,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "tag": "MAIN01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN16",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "MAIN64",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT01",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT02",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT03",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "tag": "DT04",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "gemv_retest/m1_retest_0.json",
+      "task_csv": "gemv_retest/m1_retest_0/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 3968,
+      "measured_tasks": 3600,
+      "other_tasks": 368,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "gemv_retest/m1_retest_1.json",
+      "task_csv": "gemv_retest/m1_retest_1/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 3968,
+      "measured_tasks": 3600,
+      "other_tasks": 368,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    },
+    {
+      "report": "gemv_retest/m1_retest_2.json",
+      "task_csv": "gemv_retest/m1_retest_2/all_tasks.csv.gz",
+      "completed": true,
+      "all_pass": true,
+      "raw_tasks": 3968,
+      "measured_tasks": 3600,
+      "other_tasks": 368,
+      "verified": "CSV row count, ordered blocks or per-tag groups, warmup/sample count, sample mean",
+      "groups": [
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "CACHE3072",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_EQUAL_CACHE",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N96_K320_KL640_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "correctness",
+          "raw_tasks": 1,
+          "measured_tasks": 0
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 1,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        },
+        {
+          "variant": "N64_K512_KL1024_44",
+          "side": 0,
+          "kind": "timing",
+          "raw_tasks": 330,
+          "measured_tasks": 300
+        }
+      ]
+    }
+  ],
+  "exclusions": "Profiler warmups and correctness tasks are counted in raw_tasks, not measured_tasks."
+}

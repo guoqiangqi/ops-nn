@@ -1,0 +1,15 @@
+{
+  "final_results": {
+    "verified": true,
+    "reports": 53,
+    "raw_tasks": 648120,
+    "measured_tasks": 589200
+  },
+  "research": {
+    "status": "passed",
+    "source_files_verified": 123,
+    "reports": 34,
+    "raw_tasks": 100442,
+    "measured_tasks": 89760
+  }
+}

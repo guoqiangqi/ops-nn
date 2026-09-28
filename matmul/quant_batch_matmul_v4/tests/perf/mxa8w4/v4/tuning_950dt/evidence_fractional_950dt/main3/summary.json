@@ -1,0 +1,30 @@
+{
+  "protocol": "fresh_cmct_bracket",
+  "candidate": "evidence_fractional",
+  "count": 3,
+  "all_full_outputs_exact": true,
+  "total_pct": -11.232320118950213,
+  "arithmetic_pct": -11.274490734210975,
+  "above3": 0,
+  "nonsmall_above3": 0,
+  "main_count": 3,
+  "main_pass": true,
+  "sources": [
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/cmct_before.json",
+      "sha256": "55aadea23faa5c595ea81350f15b596807870378d982d92c7417a206bcc46518"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/evidence_fractional.json",
+      "sha256": "0f03fa616c5237b86e7386e7d397adda336f0f3b1411212e7cdebff296df1169"
+    },
+    {
+      "path": "/home/sunduiyang/mxa8w4-tune-20260918/focus_evidence_fractional/cmct_after.json",
+      "sha256": "f032b913cc4159e7be70694e61fa0b19b34e2510b1084a746834eafe3233d2f4"
+    }
+  ],
+  "frozen_manifest": {
+    "path": "/home/sunduiyang/mxa8w4-tune-20260918/source_snapshots/evidence_fractional/manifest.json",
+    "sha256": "c349a07c353f6a81ba623f6127b099729532fab7d49ef1997f3c49da8aba235f"
+  }
+}

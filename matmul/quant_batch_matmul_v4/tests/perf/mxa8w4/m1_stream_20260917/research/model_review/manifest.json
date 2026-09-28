@@ -1,0 +1,64 @@
+{
+  "production_commit": "1f85125f5a44a8e389d709327baf1a3bc16a14fa",
+  "dependency_snapshot": "/home/s00940320/mxa8w4_search_fix_20260917/r7",
+  "NPU_actions": false,
+  "source_sha256": {
+    ".cpp": "2b8ddd3b60f02cd9a0449986297c938d92b656e0090a2946ccc782896f8589cc",
+    ".h": "8af346fcd87fddf624aeade4fc82080ede18b028616fb256b5c6dddfac4e773c"
+  },
+  "snapshots": {
+    "baseline": {
+      "probe": "0a9a2cda6e321d4c4279ba23dd0cabaea9349eb943f87028898f1d35aca06e49",
+      "probe.cpp": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+      "solver.o": "bf9b24fc38497dc103a40464d3ae02dca83fe95af667d2981f3b51a071230a47",
+      "compile_commands.json": "dcdbf6204d1b89647a46b282f5fdb77e6b93a80bcb3462107e8a081145a04e3b"
+    },
+    "candidate": {
+      "probe": "d7f4519925fe49b5ff3e9ab74e8b901ca04d8a2ac1cfaf7810c87b73b70ec265",
+      "probe.cpp": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+      "solver.o": "40f6755068d72a24e00d0ba69917bd6e4907190bff8596621e22bde5ca158762",
+      "compile_commands.json": "764609a81b8f408db86a498b501ddb592c4bf61c9deb8a79181f5fb0695339e4"
+    },
+    "streaming": {
+      "probe": "e8fbb0c4f905563de4eee679197f7f0defe71470d70d340371d349a810178370",
+      "probe.cpp": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+      "solver.o": "bd0ee2b1cd4d369c575c3a53c21aa67718982e6c672cac622a3491e1ed36528b",
+      "compile_commands.json": "e6746ae0e02a11441fb286fab96e9669070280adf7ee00f265fb449e47388930"
+    },
+    "halfstage": {
+      "probe": "258a771688c3943814b6d3912a1f35ce4d4c5ba640f3929233a386084ccfe3c1",
+      "probe.cpp": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+      "solver.o": "7a41fbb7334b404ec5391b661a3a87e41ede1e6bd2b84d30695a2c41e31b3e1a",
+      "compile_commands.json": "0bc81c44564cb9b3023bc9c9538344bdca0f857248ee01ec773a0e8331fc3e9e"
+    },
+    "diagnostic": {
+      "probe": "2e5e72213c7caea3b5c2c70845d114e4a790857697d4280f3aa001587f83db86",
+      "probe.cpp": "7d0d90e3334f4481ac52ae5150093fa00c7f0e2df1a1f5b7d8e6238a6433b771",
+      "solver.o": "b5165819f771bf90af1b6f3dc615b89b995ec85312a0e9c6350f5dd432462d2a",
+      "compile_commands.json": "d7abc582599a6711fef5c6affcba76c33522ac3298ee96eb8d31231f07aee956"
+    }
+  },
+  "verification": {
+    "PR32": {
+      "HBM": 992,
+      "L2Bandwidth": 3200,
+      "L2Bytes": 134217728
+    },
+    "DT32": {
+      "HBM": 2240,
+      "L2Bandwidth": 3200,
+      "L2Bytes": 117440512
+    },
+    "clockGHz": 1.65,
+    "583_nonM1_identical_tiling_and_score": 582,
+    "38_nonM1_identical_tiling_and_score": 31,
+    "streaming_all_tilings_unchanged": true,
+    "halfstage_all_tilings_unchanged": {
+      "PR32_583": [],
+      "PR32_38": [],
+      "DT32_583": [],
+      "DT32_38": []
+    },
+    "NPU_actions": false
+  }
+}

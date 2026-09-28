@@ -1,0 +1,12 @@
+{
+  "verified": true,
+  "cases": 57,
+  "reports": 15,
+  "raw_tasks": 65550,
+  "measured_tasks": 57000,
+  "host_sha256": {
+    "cmct": "194648531912a3bd406ff1841e9d417d691f04eeed10f7f5af44d19fbe25883d",
+    "v5": "3bdee4c7f39214dca0bd8ee95193f5d01775d1031337c2e15eeccd31d8016bbf",
+    "candidate": "f416dfa47e623971a505a363b1ae9e96cccc7d0b04cf6110263710f00c2903ba"
+  }
+}
