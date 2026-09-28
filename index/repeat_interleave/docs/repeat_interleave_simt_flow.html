@@ -179,21 +179,21 @@
   <div class="arrow">↓</div>
 
   <div class="node">
-    <b>Init</b> <span class="ln">k:391</span>
+    <b>Init</b> <span class="ln">k:189</span>
     <ul class="steps">
-      <li>outBase = coreIdx × former 作主拷贝 <b>coreOffset</b> 直传 VF（y 基址不再烘焙偏移，全局编号直写）<span class="ln">k:399</span></li>
+      <li>outBase = coreIdx × former 作主拷贝 <b>coreOffset</b> 直传 VF（y 基址不再烘焙偏移，全局编号直写）<span class="ln">k:197</span></li>
       <li>workspace 三指针：prefix / coreSum / srcRowTab（大M：[prefix (M+1)×4B][coreSum 核数×4B][srcRowTab R×4B]；<span class="tag bcast">M==1</span>用户区归零，指针算出但不解引用）</li>
-      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:429</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:433</span>（outStrides/outMagic/outShift 三表分立，无符号域 UDivT）</li>
-      <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:439</span>；<span class="tag smallM">SIMD-UB</span>prefixInUb 时分配：repeats DMA 双缓冲 + 矩阵扫描转置暂存 <span class="ln">k:449</span>；<span class="tag bigM">SIMD-GM</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:453</span></li>
+      <li>outStrides/xStrides 装入 UB → <b>魔数预计算</b> <span class="ln">k:227</span>：仅 k+1&lt;rank 维经 <code>GetUintDivMagicAndShift</code> 每核标量算一次 → <code>DataSyncBarrier&lt;UB&gt;</code> → 交 VF <span class="ln">k:231</span>（outStrides/outMagic/outShift 三表分立，无符号域 UDivT）</li>
+      <li><span class="tag bcast">M==1</span>直接返回（免 prefix/cumSum 缓冲初始化）<span class="ln">k:237</span>；<span class="tag smallM">SIMD-UB</span>prefixInUb 时分配：repeats DMA 双缓冲 + 矩阵扫描转置暂存 <span class="ln">k:245</span>；<span class="tag bigM">SIMD-GM</span>初始化 CumSumSimd 相位缓冲（repeats 双缓冲 + VECOUT tile + coreSum 暂存）<span class="ln">k:249</span></li>
     </ul>
   </div>
   <div class="arrow">↓</div>
 
   <div class="node decision">
-    <b>Process 路由</b> <span class="ln">k:526</span>
+    <b>Process 路由</b> <span class="ln">k:287</span>
     <div class="code">repeatAxisSize == 1 ? 广播退化直落主拷贝 : (prefixInUb != 0 ? SIMD-UB 一次性扫描+UB 展开 : SIMD-GM 多核相位+GM 展开)</div>
-    <small>线程数按工作量自适应（warp 对齐封顶 2048）：expand = AlignUp(min(2048,M),32) 两版共用 <span class="ln">k:539</span>，
-    copy = AlignUp(min(coreOutNum,2048),32) 每核独立 <span class="ln">k:565</span>；
+    <small>线程数按工作量自适应（warp 对齐封顶 2048）：expand = AlignUp(min(2048,M),32) 两版共用 <span class="ln">k:300</span>，
+    copy = AlignUp(min(coreOutNum,2048),32) 每核独立 <span class="ln">k:326</span>；
     （bound 分档已回退，2026-09-22，见 MD §19）</small>
   </div>
 
@@ -205,7 +205,7 @@
         <ul class="steps">
           <li>prefix 恒 [0, R]、全部输出行源行恒 0 → <b>跳过前缀和与 srcRowTab 全部机制</b></li>
           <li><b>零 SyncAll</b>：源直读 x、输出按核分区，核间零依赖</li>
-          <li>直落主拷贝（axisOne 运行时参数承接广播）<span class="ln">k:572</span></li>
+          <li>直落主拷贝（axisOne 运行时参数承接广播）<span class="ln">k:329</span></li>
           <li>workspace 用户区归零（16MB 系统区照常；设备侧 GetUserWorkspace = sysPtr + RESERVED 恒非空，apt.cpp 双守卫通过，与老路径零用户区同构）</li>
         </ul>
         <div class="fine">性能：免 srcRowTab 4R 写 + 逐元素查表读 + 2~3 次同步，同源 D 元素驻缓存；补上旧模型缺口（M=1 时 avgRep=R，D·es &gt; 4R 判据下 SIMT 必输）——广播化后 extra=0 严格占优；st case 12（view=[1,5]）覆盖</div>
@@ -214,7 +214,7 @@
     <div>
       <div class="arrow">↓<span class="lbl"><span class="tag smallM">SIMD-UB</span>prefixInUb=1（M×dtype &lt; 16KB）</span></div>
       <div class="node">
-        <b>ScanSmallMSimd + ExpandSrcRowTabUb</b> <span class="ln">k:494 / k:95</span> —— SIMD-UB 前缀和（每核冗余，<b>核间零依赖</b>；实测优于 warp-scan，后者已退役，MD §17）
+        <b>ScanSmallMSimd + ExpandSrcRowTabUb</b> <span class="ln">k:255 / k:91</span> —— SIMD-UB 前缀和（每核冗余，<b>核间零依赖</b>；实测优于 warp-scan，后者已退役，MD §17）
         <ul class="steps">
           <li>① DMA repeats 进 UB TQue（双缓冲，EnQue/DeQue 建 MTE2→V 事件序）</li>
           <li>② <code>MatrixScanVf</code> 一次性原位包容式矩阵双扫描（与 GM 版同源引擎，转置暂存 scanTmpBuf）→ <code>DataSyncBarrier&lt;UB&gt;</code></li>
@@ -232,7 +232,7 @@
           <li><span class="sync">SyncAll</span>（仅扫描核数&gt;1，全员核到达）</li>
           <li><b>Phase B</b>：各核<b>冗余归约</b>前序核和（并行，替代旧阶段2的核0单线程串行点），读回自身切片加偏移原位写回 = 全局排他前缀；尾核补 prefix[M]=R</li>
           <li><span class="sync">SyncAll</span></li>
-          <li>阶段4 <code>FillSrcRowTab</code> <span class="ln">k:73</span>：行粒度发牌，区间 [prefix[i], prefix[i+1]) 刷成 i（不读 repeats，rep=0 自然跳过）</li>
+          <li>阶段4 <code>FillSrcRowTab</code> <span class="ln">k:69</span>：行粒度发牌，区间 [prefix[i], prefix[i+1]) 刷成 i（不读 repeats，rep=0 自然跳过）</li>
         </ul>
         <div class="fine">3 次 SyncAll + GM 三分区 workspace [prefix][coreSum][srcRowTab]；收益在读/写粒度（LSU 标量 → MTE 批量）与并行度，流量持平略增；语义模型仿真 10500 case 全绿，矩阵扫描机制级验证待真机（见 MD §13）</div>
       </div>
@@ -242,13 +242,12 @@
   <div class="arrow">↓<span class="sync" style="font-size:12px">SyncAll（两路径汇合：srcRowTab 需全员完成；SIMD-UB 版全 kernel 唯一跨核同步，GM 版相位内另有）—— <span class="tag bcast">M==1</span>广播路径不经此处（零同步）</span></div>
 
   <div class="node">
-    <b>CopyMain / CopyMainContigSeg</b> <span class="ln">k:126 / k:307</span> —— 主拷贝双路运行时路由（均 rank/axis 运行时通用 VF，无组合特化；无状态逐元素映射）
+    <b>CopyMain</b> <span class="ln">k:122</span> —— 主拷贝（单一通用 VF：rank/axis/M==1 全运行时，无组合特化；无状态逐元素映射）
     <ul class="steps">
       <li>每元素三步：魔数除法坐标分解（<code>Simt::UintDiv</code> = umulhi+add+shift 替代硬件整除，借鉴 gather_elements；末维取余免除法）→ repeat 轴查 <code>srcRowTab[dimIdx]</code> 换源行、非 repeat 轴坐标直用 → stride 点积（全程无符号域）→ <code>yGm[out] = xGm[srcOffset]</code></li>
       <li><span class="tag bcast">M==1</span>广播退化由运行时参数 <code>axisOne</code> 承接：源行恒 0，三元短路保证 <code>srcRowTab</code>（未物化）不被读取（代价：广播路径每元素一条谓词化 load 槽位）</li>
       <li><b>coreOffset 烘焙进循环起点</b>（gather 模式）：全局编号直用于分解与写出，免每元素一次加法；y 基址不烘焙核偏移</li>
-      <li><b>连续段批量版</b> <code>CopyMainContigSeg</code> <span class="ln">k:307</span>：repeat 轴后存在"源地址连续段"（行连续子块视图的稠密后缀）时启用——每 warp 认领 chunk（≤段长，至多跨 1 段），每段只做一次坐标分解（复用 outMagic+srcRowTab），段内按 16/8/4/2/1B 阶梯宽字节拷贝（读 asc_ldca 源行复用/写 asc_stcg 流式）；段识别 <span class="ln">k:466</span>（outStrides 相邻比反推维长+稠密步长累积，零新 tiling 字段），段长 &lt; 64B 或无段自动路由回表版</li>
-      <li>实例账：2 VF × 2(IdxT) × 12(dtype) = <b>48</b>（组合特化类回退：rank×axis / 广播独立 VF / bound 分档；连续段批量为通用方案保留，见 MD §19）</li>
+      <li>实例账：1 函数 × 2(IdxT) × 12(dtype) = <b>24</b>（历史组合特化 rank×axis / 广播独立 VF / 连续段批量 / bound 分档均已回退，见 MD §19，代码在 git 历史可取回）</li>
     </ul>
   </div>
 </div>

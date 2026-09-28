@@ -587,7 +587,7 @@ CopyMain 加模板参数 `uint32_t kBound`（LAUNCH_BOUND(kBound)）与 VF 运�
 
 ### 17.2 验证
 
-- 构建 + 打包 SUCCESS；rowmap_sim 12108 / contig_seg_sim 20000 全绿（数学不变）；
+- 构建 + 打包 SUCCESS；rowmap_sim 12108 全绿（数学不变）；
   smallm_sim（warp-scan 镜像）随引擎退役停跑
 - ophost UT：18 失败 = force-SIMT 既有集合，**零新增**（ubPrefixN 删除改变 Simt 结构
   序列化字节，红集合不变；11 通过不变）
@@ -625,14 +625,11 @@ gather 式全特化的**简洁写法**：特化维度全部走模板参数，源
 | LAUNCH_BOUND 分档（512/2048） | d6418e893 | CopyMain 单档 2048 |
 | M==1 广播独立 VF（零步长） | cffc0cc3e | **广播退化机制保留**（免前缀和/srcRowTab/SyncAll），主拷贝回归 axisOne 三元承接 |
 | rank×axis 编译期特化（10 组合 + LaunchAxis 阶梯） | 2189946a3 | 回归运行时循环 |
-| ~~连续段批量主拷贝~~ | d93661bc0 | **保留（通用方案非组合特化）**：运行时段识别 + 双路路由，见下 |
+| 连续段批量主拷贝（宽拷贝 + 段识别） | d93661bc0 | 连同其方案文档与 contig_seg_sim.cpp 删除（f1c3bbe1f 曾恢复，2026-09-28 再回退） |
 
 - **保留的主干与性能件**：魔数除法、outStrides/outMagic/outShift 三表无符号域、coreOffset
-  烘焙、三前缀和引擎 A/B（§17）、M==1 广播退化（§14）、相位线程数自适应、
-  **连续段批量主拷贝**（运行时识别"repeat 轴后源地址连续的稠密后缀段"，每段一次坐标分解 +
-  段内 16/8/4/2/1B 阶梯宽字节拷贝；无段/段短/广播时自动路由回逐元素表版——与回退项不同，
-  它是单一通用 VF 的运行时分支而非组合特化，随本次一并恢复，去 kBound 单档化）
-- **实例账**：主拷贝 表版+连续段 2 VF × 2 IdxT × 12 dtype = **48**（回退前 528+）
+  烘焙、三前缀和引擎 A/B（§17）、M==1 广播退化（§14）、相位线程数自适应
+- **实例账**：主拷贝从 4 路由 × 2 bound × 2 IdxT × 12 dtype = 528+ → 2 × 12 = **24**
 - **取回方式**：各特化为独立 commit，真机 A/B 定去留后按需 cherry-pick/重放；重加优先级看
   瓶颈类型——计算受限 → rank×axis/bound 分档；带宽受限 → 连续段批量方向
 - 验证：rowmap_sim 12108 + smallm_sim 1720 全绿；构建 + 打包 SUCCESS
