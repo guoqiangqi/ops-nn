@@ -406,6 +406,12 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::GetWorkspaceSize()
         return ge::GRAPH_SUCCESS;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    // Only dynamic non-group quantization needs workspace for cross-core reduction.
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950 &&
+        (isGroup_ || quantMode_ == QUANT_MODE_STATIC)) {
+        workspaceSize_ = 0;
+        return ge::GRAPH_SUCCESS;
+    }
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     workspaceSize_ = sysWorkspaceSize;
     if (!isGroup_ && quantMode_ != QUANT_MODE_STATIC) {
