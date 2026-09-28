@@ -1057,6 +1057,15 @@ bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, op
     }
 
     auto padding = attrs->GetAttrPointer<char>(padding_attr_idx);
+    OP_LOGD(context,
+            "CalPads diag: attrNum=%zu, paddingIdx=%zu, padding=[%s], c_shape(dhw)=[%lld,%lld,%lld], "
+            "a_shape(dhw)=[%lld,%lld,%lld], stride(dhw)=[%d,%d,%d], pads(f,t/u,d/l,r)=[%d,%d/%d,%d/%d,%d]",
+            attrs->GetAttrNum(), padding_attr_idx, padding == nullptr ? "nullptr" : padding,
+            static_cast<int64_t>(otherParams.c_shape.d), static_cast<int64_t>(otherParams.c_shape.h),
+            static_cast<int64_t>(otherParams.c_shape.w), static_cast<int64_t>(otherParams.a_shape.d),
+            static_cast<int64_t>(otherParams.a_shape.h), static_cast<int64_t>(otherParams.a_shape.w),
+            runInfoV2.stride_d, runInfoV2.stride_h, runInfoV2.stride_w, runInfoV2.pad_h, runInfoV2.pad_t,
+            runInfoV2.pad_u, runInfoV2.pad_d, runInfoV2.pad_l, runInfoV2.pad_r);
     if (padding != nullptr && (padding[0] == 'S')) {
         int32_t pad_d = std::max(Ops::Base::CeilAlign(otherParams.c_shape.d, static_cast<int64_t>(runInfoV2.stride_d)) -
                                      runInfoV2.stride_d + otherParams.filter_d_dilation - otherParams.c_shape.d,
