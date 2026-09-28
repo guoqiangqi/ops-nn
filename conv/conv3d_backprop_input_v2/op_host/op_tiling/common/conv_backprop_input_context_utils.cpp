@@ -1059,8 +1059,6 @@ bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, op
 
     auto padding = attrs->GetAttrPointer<char>(padding_attr_idx);
     if (padding == nullptr || padding[0] != 'S') {
-        // 布局漂移兜底：实际图编译产生的属性数组序可能与声明序不一致（固定idx读到非padding槽），
-        // RuntimeAttrs无按名获取接口，按值扫描"SAME"定位（本算子其余属性槽首字节不可能为'S'）
         for (size_t i = 0; i < attrs->GetAttrNum(); ++i) {
             const char* candidate = attrs->GetAttrPointer<char>(i);
             if (candidate != nullptr && strncmp(candidate, "SAME", 4) == 0) {
