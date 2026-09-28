@@ -235,16 +235,34 @@ void Conv2dBaseTiling::SetUbTiling(shared_ptr<tuningtiling::Conv2DV2TunnerTiling
         tilingData_.set_bUbNStep(static_cast<uint32_t>(conv2dApiTiling_.CalcC04UbLoadNsize(c04Info_)));
         tilingData_.set_bUbKStep(0);
     } else if (convRepoTiling->isWeightUbTransFlag != 0) {
-        conv_tiling::ConvWeightUbTransParams params = {convRepoTiling->nBL1,
-                                                       convRepoTiling->kBL1,
-                                                       static_cast<uint64_t>(convRepoTiling->kernelH),
-                                                       static_cast<uint64_t>(convRepoTiling->kernelW),
-                                                       convOpsConstParams_.k0,
-                                                       convOpsConstParams_.n0,
-                                                       dtypeMap.at(descInfo_.weightDtype)};
-        conv2dApiTiling_.GetWeightUBTiling(params);
-        tilingData_.set_bUbNStep(params.bUbNStep);
-        tilingData_.set_bUbKStep(params.bUbKStep);
+        // M 模式下 WeightUbTrans=OPEN 语义为 5HD 数据通路（与 Conv2dTiling::SetUbTiling 保持一致）：
+        // bUbKStep/bUbNStep 仅作模式标记（>0 即 OPEN）；M 模式条件不满足时置 0 回退 Dn2Nz 路径。
+        uint64_t kernelHxkernelW = shapeInfo_.kh * shapeInfo_.kw;
+        uint64_t weightKSize = conv_tiling::AlignB(shapeInfo_.ci, convOpsConstParams_.k0) * kernelHxkernelW;
+        uint64_t pbBL1 = ((convRepoTiling->pBufferFlag >> WEIGHT_L1_PB_OFFSET) & 0x1) ?
+                             conv_tiling::DOUBLE_BUFFER_NUM : 1;
+        if (conv_tiling::IsWeight5HDMode(flagInfo_.mSplitModeFlag, attrInfo_.groups,
+                                         formatMap.at(descInfo_.weightFormat),
+                                         dtypeMap.at(descInfo_.weightDtype), kernelHxkernelW,
+                                         shapeInfo_.ci, convOpsConstParams_.k0, convRepoTiling->kBL1, weightKSize,
+                                         pbBL1)) {
+            tilingData_.set_bUbKStep(static_cast<uint32_t>(convRepoTiling->kBL1));
+            tilingData_.set_bUbNStep(static_cast<uint32_t>(convRepoTiling->nBL1));
+        } else if (!flagInfo_.mSplitModeFlag) {
+            conv_tiling::ConvWeightUbTransParams params = {convRepoTiling->nBL1,
+                                                           convRepoTiling->kBL1,
+                                                           static_cast<uint64_t>(convRepoTiling->kernelH),
+                                                           static_cast<uint64_t>(convRepoTiling->kernelW),
+                                                           convOpsConstParams_.k0,
+                                                           convOpsConstParams_.n0,
+                                                           dtypeMap.at(descInfo_.weightDtype)};
+            conv2dApiTiling_.GetWeightUBTiling(params);
+            tilingData_.set_bUbNStep(params.bUbNStep);
+            tilingData_.set_bUbKStep(params.bUbKStep);
+        } else {
+            tilingData_.set_bUbNStep(0);
+            tilingData_.set_bUbKStep(0);
+        }
     } else {
         tilingData_.set_bUbNStep(0);
         tilingData_.set_bUbKStep(0);

@@ -119,6 +119,12 @@ struct Conv2dIntf {
 
     constexpr static bool weightUbTrans = ConvParam::weightUbTrans == static_cast<int8_t>(ConvWeightUbTrans::OPEN);
 
+    // Weight 5HD 数据通路（M 模式 + NCHW weight，host 侧 IsWeight5HDMode 条件保证）：
+    // WeightUbTrans=OPEN 且 M 模式时走 5HD 实现（AIV 转 5HD 到 GM，AIC Nd2Nz 到 L1）
+    constexpr static bool weight5HDFlag =
+        weightUbTrans && outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
+        formatWeight == ConvFormat::NCHW;
+
     constexpr static bool isDmaFlag = ConvParam::fmapCopyMode == static_cast<int8_t>(ConvFmapCopyMode::DMA);
 
     constexpr static bool isInnerBatchFlag = ConvParam::innerBatch != static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH);
@@ -251,6 +257,18 @@ public:
         using local = typename Ext::SetWeightStartPosition;
         if constexpr (CONV_CHECK_FUN(local, Conv2dFunc, this, coStartPos, ciStartPos)) {
             local::call(this, coStartPos, ciStartPos);
+        }
+    }
+
+    // Weight 5HD 模式专用：原始 NCHW filter 基址（未按 block 偏移）、workspace 中 5HD 区域基址、
+    // 本 block 的 nIdxStart。仅在 weight5HDFlag 时生效（AIV 全量 N 转换 / AIC 读取 n 窗口）
+    __aicore__ inline void SetWeight5HDInfo(GM_ADDR filter, GM_ADDR workspace, uint64_t nStart)
+    {
+        if constexpr (weight5HDFlag) {
+            ctx.weight5hdFilterGM.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter));
+            ctx.weight5hdGM.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(
+                workspace + Conv2dFunc::WEIGHT_5HD_WS_OFFSET));
+            ctx.weight5hdNStart = nStart;
         }
     }
 

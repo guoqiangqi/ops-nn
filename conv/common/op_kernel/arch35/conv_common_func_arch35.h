@@ -208,8 +208,6 @@ struct ConvPreProcess {
                 if (self->ctx.convTilingData->biasFullLoadFlag && self->ctx.enableBias) {
                     self->ctx.biasL1 = self->ctx.queueBiasL1.template AllocTensor<typename Intf::BiasT>();
                     uint64_t biasLoadNum = self->ctx.singleCoreCo;
-                    self->ctx.biasL1BlockStride = static_cast<uint32_t>(
-                        AlignB(biasLoadNum * Intf::sizeOfBias, PADDING_ALIGN_SIZE) / Intf::sizeOfBias);
                     self->ctx.loadBiasL1Ins.LoadChannelWiseL1FullLoad(self->ctx.biasL1, self->ctx.biasgm, biasLoadNum,
                                                                       0);
                     self->ctx.queueBiasL1.EnQue(self->ctx.biasL1);
@@ -455,8 +453,20 @@ __aicore__ inline void InitBufferWithDoubleBuf(Intf* self)
         self->ctx.pipe.InitBuffer(self->ctx.queueBL1, 1, self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
     } else {
         if constexpr (Intf::weightUbTrans || Intf::groupOptPreloadFlag) {
-            self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
-            self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
+            if constexpr (Intf::weightUbTrans) {
+                if constexpr (Intf::weight5HDFlag) {
+                    // Weight 5HD 模式：AIC 为 BL1 唯一写者（Nd2Nz GM->L1），走 TQue 管理 slot
+                    self->ctx.pipe.InitBuffer(self->ctx.queueBL1, DOUBLE_BUF,
+                                              self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
+                } else {
+                    self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf,
+                                              self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
+                    self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
+                }
+            } else {
+                self->ctx.pipe.InitBuffer(self->ctx.bL1TBuf, self->ctx.bL1SpaceSize * DOUBLE_BUF * Intf::sizeOfWeight);
+                self->ctx.bL1Tensor = self->ctx.bL1TBuf.template Get<typename Intf::WeightT>();
+            }
         } else {
             self->ctx.pipe.InitBuffer(self->ctx.queueBL1, DOUBLE_BUF, self->ctx.bL1SpaceSize * Intf::sizeOfWeight);
         }

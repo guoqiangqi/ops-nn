@@ -62,6 +62,10 @@ struct Iterate {
             } else if constexpr (Intf::c04NDFlag) {
                 return self->ctx.c04ProcessTools.C04VecImpl(self);
             } else if constexpr (Intf::weightUbTrans) {
+                if constexpr (Intf::weight5HDFlag) {
+                    // M 模式 NCHW：weight 5HD 数据通路（AIV 转 5HD 到 GM，AIC Nd2Nz 到 L1）
+                    return self->ctx.weight5HDProcessTools.Weight5HDVecImpl(self);
+                }
                 return self->ctx.weightUbProcessTools.WeightUbTransVecImpl(self);
             } else if constexpr (Intf::isDmaFlag) {
                 return self->ctx.dmaProcessTools.DmaVecImpl(self);
@@ -920,7 +924,7 @@ __aicore__ void Iterate<Intf, ImplType>::IterateK(Intf* self)
     } else if constexpr (Intf::kl0FullLoadFlag) {
         ReduceOneK(self, mmadParams);
     } else if constexpr (Intf::kPreLoadFlag) {
-        if constexpr (Intf::weightUbTrans) {
+        if constexpr (Intf::weightUbTrans && !Intf::weight5HDFlag) {
             ReduceKFmapPreload(self, mmadParams);
         } else {
             ReduceKPreload(self, mmadParams);
