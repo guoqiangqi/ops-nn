@@ -17,6 +17,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include "op_host/tiling_base.h"
 #include "tiling/tiling_api.h"
 
@@ -107,7 +108,9 @@ protected:
             xDType = DTYPE_SIZE_B64;
         } else if (paramsDtype == ge::DT_INT32 || paramsDtype == ge::DT_FLOAT) {
             xDType = DTYPE_SIZE_B32;
-        } else if (paramsDtype == ge::DT_FLOAT16 || paramsDtype == ge::DT_BF16) {
+        } else if (paramsDtype == ge::DT_FLOAT16 || paramsDtype == ge::DT_BF16 ||
+                   (paramsDtype == ge::DT_INT16 && context_->GetNodeType() != nullptr &&
+                    std::string_view(context_->GetNodeType()) == "IndexPutV2")) {
             xDType = DTYPE_SIZE_B16;
         } else if (paramsDtype == ge::DT_INT8 || paramsDtype == ge::DT_BOOL || paramsDtype == ge::DT_UINT8) {
             xDType = DTYPE_SIZE_B8;

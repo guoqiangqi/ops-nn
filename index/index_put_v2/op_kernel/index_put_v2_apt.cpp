@@ -80,9 +80,24 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexSimtTilingData, tilingData, tiling);
-        Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_X, int16_t>::value) {
+            Index::KernelIndex<int16_t, Index::IndexPutAddInt16ViaUint32, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(userWS, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            asc_vf_call<Index::ConvertInt16Uint32Workspace<true>>(
+                dim3{Index::INT16_WORKSPACE_THREAD_NUM}, reinterpret_cast<__gm__ int16_t*>(inputX),
+                reinterpret_cast<__gm__ uint32_t*>(userWS), tilingData.inputLength, GetBlockIdx(), GetBlockNum());
+            SyncAll();
+            op.Process();
+            asc_vf_call<Index::Int16WorkspaceThreadFence>(dim3{1});
+            SyncAll();
+            asc_vf_call<Index::ConvertInt16Uint32Workspace<false>>(
+                dim3{Index::INT16_WORKSPACE_THREAD_NUM}, reinterpret_cast<__gm__ int16_t*>(output),
+                reinterpret_cast<__gm__ uint32_t*>(userWS), tilingData.inputLength, GetBlockIdx(), GetBlockNum());
+        } else {
+            Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
+        }
         // ---------------- Non-contiguous ---------------
     } else if constexpr (IS_NOCON && !IS_ACCUMULATE && !std::is_same<DTYPE_X, int4>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
@@ -98,9 +113,21 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexNonContinuousTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexNonContinuousTilingData, tilingData, tiling);
-        Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_X, int16_t>::value) {
+            Index::KernelIndexNoContiguous<int16_t, Index::IndexPutAddInt16ViaUint32, DTYPE_INDICES, indexOffsetType>
+                op;
+            op.Init(userWS, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.template ProcessInt16Workspace<true>(inputX, userWS);
+            SyncAll();
+            op.Process();
+            asc_vf_call<Index::Int16WorkspaceThreadFence>(dim3{1});
+            SyncAll();
+            op.template ProcessInt16Workspace<false>(output, userWS);
+        } else {
+            Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
+        }
         // ---------------- SIMD -------------------------
     } else if constexpr (IS_SIMD && !IS_ACCUMULATE) {
         REGISTER_TILING_FOR_TILINGKEY(
