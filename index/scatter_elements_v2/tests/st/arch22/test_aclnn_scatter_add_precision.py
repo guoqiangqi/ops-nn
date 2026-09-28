@@ -38,7 +38,8 @@ class ScatterAdd:
             for tensor in tensors:
                 shape = (ct.c_int64 * tensor.ndim)(*tensor.shape)
                 stride = (ct.c_int64 * tensor.ndim)(*tensor.stride())
-                dtype = {torch.float32: 0, torch.int32: 3, torch.int64: 9}[tensor.dtype]
+                dtype = {torch.float32: 0, torch.float16: 1, torch.int32: 3,
+                         torch.int64: 9, torch.bfloat16: 27}[tensor.dtype]
                 handle = self.lib.aclCreateTensor(shape, tensor.ndim, dtype, stride, 0, 2,
                                                  shape, tensor.ndim, tensor.data_ptr())
                 assert handle, 'aclCreateTensor failed'
@@ -62,7 +63,8 @@ def check_deep_accumulation(scatter):
     # Unit increments are lost by serial FP32 addition to 2**24. The exact result
     # is known, including the final round-to-nearest for an odd update count.
     # The long row also checks correction persistence across update chunks.
-    for shape, updates in [((64,), 1024), ((65,), 2049), ((64,), 65537), ((3, 64), 1024)]:
+    for shape, updates in [((64,), 1024), ((65,), 2049), ((64,), 65537),
+                           ((3, 64), 1024), ((1000, 65), 1041)]:
         for index_dtype in (torch.int32, torch.int64):
             x = torch.full(shape, 2**24, dtype=torch.float32)
             src = torch.ones((*shape[:-1], updates), dtype=torch.float32)
@@ -87,6 +89,30 @@ def check_nonfinite_values(scatter):
     assert torch.equal(actual[finite], expected[finite])
 
 
+def check_dtype_and_sparse_controls(scatter):
+    generator = torch.Generator().manual_seed(6071)
+    for updates in (64, 2048):
+        index = torch.randint(0, 64, (updates,), generator=generator)
+        values = torch.randint(-2, 3, (updates,), generator=generator)
+        for dtype in (torch.float32, torch.float16, torch.bfloat16, torch.int32):
+            x = (torch.arange(64) % 3).to(dtype)
+            src = values.to(dtype)
+            expected = x.double().scatter_add(0, index, src.double()).to(dtype)
+            actual = scatter(x, index, src)
+            assert torch.equal(actual, expected), (dtype, updates)
+
+
+def check_grouping_overflow_fallback(scatter):
+    # Serial +/-MAX cancels exactly. Splitting by update position overflows two
+    # independent banks; the grouped path must replay rather than return NaNs.
+    x = torch.zeros(64)
+    index = torch.zeros(1024, dtype=torch.int64)
+    src = torch.zeros(1024)
+    src[::16] = torch.finfo(torch.float32).max
+    src[1::16] = -torch.finfo(torch.float32).max
+    assert torch.equal(scatter(x, index, src), x)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--opapi', required=True)
@@ -96,4 +122,6 @@ if __name__ == '__main__':
     scatter_add = ScatterAdd(args.opapi)
     check_deep_accumulation(scatter_add)
     check_nonfinite_values(scatter_add)
-    print('PASS: dense accumulation, chunk boundaries, padding, multiple rows and nonfinite values')
+    check_dtype_and_sparse_controls(scatter_add)
+    check_grouping_overflow_fallback(scatter_add)
+    print('PASS: dense accumulation, chunk boundaries, padding, multiple rows, nonfinite values and dtype controls')
