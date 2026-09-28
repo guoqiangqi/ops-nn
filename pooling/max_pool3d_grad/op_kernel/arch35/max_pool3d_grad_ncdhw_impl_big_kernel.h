@@ -346,6 +346,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         StoreOneElement<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
     }
     inputQue_.FreeTensor(xLocal);
+    // rls_buf 可能先于 VF 完成而提前释放 bufId, 需屏障保证 VF 读完成后再允许 MTE2 复写
+    event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
+    WaitFlag<HardEvent::V_MTE2>(eventIDVToMTE2);
 }
 
 } // namespace MaxPool3DSmallKernelNameSpace
