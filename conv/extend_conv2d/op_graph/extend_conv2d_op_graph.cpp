@@ -13,7 +13,7 @@
  * \brief ExtendConv2D OpSelectFormat实现：算子信息库侧的format、unknownShapeFormat列表置空后，
  *        dtype/format组合全量由本实现下发。按C04 HwSplit模式校验结果，把全量组合按filter格式
  *        （FRACTAL_Z / FRACTAL_Z_C04）过滤后下发，两个分支都覆盖全部dtype组合（各96种），
- *        仅filter格式不同。
+ *        仅filter格式不同；filter（weight）额外下发sub_format=0（单个值，对全部组合生效）。
  *
  *        下面的12张列表即全量组合（共192种），索引对齐：同一索引i的各列表取值属于同一种组合。
  */
@@ -532,6 +532,7 @@ struct TensorSpec {
         std::vector<std::string> dtypes;
         std::vector<std::string> formats;
         std::vector<std::string> dynFormats;
+        std::vector<std::string> subFormats;
     } desc;
 };
 
@@ -549,16 +550,21 @@ std::string Join(const std::vector<T>& sequence, std::string const& separator)
     return result.str();
 }
 
-// 由nlohmann序列化，字符串转义由库保证
+// 由nlohmann序列化，字符串转义由库保证；sub_format非空时下发（逗号分隔），
+// FE解析后写入ext_dynamic_sub_format作为该tensor支持的subformat列表
 inline void ToJson(nlohmann::json& jsonResult, const std::vector<TensorSpec>& result)
 {
     for (const auto& op : result) {
-        jsonResult[op.classify] = {
+        nlohmann::json descJson = {
             {"name", op.desc.name},
             {"dtype", Join(op.desc.dtypes, ",")},
             {"format", Join(op.desc.formats, ",")},
             {"unknownshape_format", Join(op.desc.dynFormats, ",")},
         };
+        if (!op.desc.subFormats.empty()) {
+            descJson["sub_format"] = Join(op.desc.subFormats, ",");
+        }
+        jsonResult[op.classify] = descJson;
     }
 }
 
@@ -871,6 +877,8 @@ static ge::graphStatus ExtendConv2dOpSelectFormatByFlag(bool c04EnableFlag, ge::
     std::vector<TensorSpec> opInfo;
     opInfo.push_back(GenTensorSpec("input0", "x", fmapDataTypeList, fmapFormatList));
     opInfo.push_back(GenTensorSpec("input1", "filter", weightDataTypeList, weightFormatList));
+    // weight的sub_format固定为0：仅下发一个0，对该tensor的全部format组合生效
+    opInfo.back().desc.subFormats = {"0"};
     opInfo.push_back(GenTensorSpec("input2", "bias", biasDataTypeList, ndFormatList));
     opInfo.push_back(GenTensorSpec("input3", "offset_w", offsetWDataTypeList, ndFormatList));
     opInfo.push_back(GenTensorSpec("input4", "scale0", scaleDataTypeList, ndFormatList));

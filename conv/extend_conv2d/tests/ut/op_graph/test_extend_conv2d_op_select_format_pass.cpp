@@ -196,6 +196,22 @@ TEST_F(ExtendConv2DOpSelectFormatTest, filter_format_follows_c04_flag)
     EXPECT_EQ(fractalZCombos, collect(fractalZC04));
 }
 
+// weight的sub_format固定为0：两个分支均只下发单个0（对全部format组合生效），其余tensor不下发sub_format
+TEST_F(ExtendConv2DOpSelectFormatTest, weight_sub_format_is_zero)
+{
+    for (bool c04EnableFlag : {false, true}) {
+        SCOPED_TRACE(c04EnableFlag ? "c04=on" : "c04=off");
+        Json json = BuildJson(c04EnableFlag);
+        ASSERT_TRUE(json.contains("input1"));
+        EXPECT_EQ(GetField(json, "input1", "sub_format"), std::vector<std::string>{"0"});
+        for (const auto& tensor : TENSOR_NAME_MAP) {
+            if (tensor.first != "input1") {
+                EXPECT_FALSE(json[tensor.first].contains("sub_format")) << tensor.first;
+            }
+        }
+    }
+}
+
 // dtype约束：offset_w固定int8、relu_weight固定float32、bias为float16/int32、scale为int64/uint64
 TEST_F(ExtendConv2DOpSelectFormatTest, tensor_dtype_invariants)
 {
