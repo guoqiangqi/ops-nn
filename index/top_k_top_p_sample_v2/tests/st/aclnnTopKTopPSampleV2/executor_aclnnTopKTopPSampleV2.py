@@ -42,7 +42,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
         input_is_logits = input_data.kwargs['input_is_logits']
         is_need_sample_result = input_data.kwargs['is_need_sample_result']
 
-        TOP_P_MASKED_Logits = True   # gather origin input logits with masked sorted indices 
+        TOP_P_MASKED_Logits = True   # gather origin input logits with masked sorted indices
         USE_FAST_PROBS = True       # skip softmax before the post_sample stage to boost computation
 
         USE_PRINT = 0 # 打印开关
@@ -55,20 +55,20 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
             # 处理负数维度
             if dim < 0:
                 dim = x.dim() + dim
-            
+
             # 减去最大值以提高数值稳定性
             max_vals = torch.max(x, dim=dim, keepdim=True)[0]
             shifted = x - max_vals
-            
+
             # 计算指数
             exp_vals = torch.exp(shifted)
-            
+
             # 计算Softmax
             softmax_output = exp_vals / torch.sum(exp_vals, dim=dim, keepdim=True)
-            
+
             # 按概率从大到小排序
             sorted_probs, sorted_indices = torch.sort(softmax_output, dim=dim, descending=True)
-            
+
             return sorted_probs, sorted_indices
 
         def onlySoftmax(x, dim=-1):
@@ -110,11 +110,11 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
         else:
             rs_value = torch.empty(0)
 
-        # compute golden 
+        # compute golden
         for i in range(batch_size):
             # 保存原始logits，用于后续填充rs_value
             original_logits = logits[i].float()
-    
+
             # TopKSample switch
             k_val = topK[i].item()  # 获取标量值
             top_ks_max = min(k_max, vocab_size)
@@ -123,7 +123,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
             # topPSample switch
             p = topP[i].item()
             use_top_p = p<ALL_P_MAX
-            
+
             # sort input logits firstly （降序）
             topk_logits, topk_indices = torch.sort(original_logits, dim=-1, descending=True, stable=True)
 
@@ -133,7 +133,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 k_val = min(k_val, vocab_size)  # 确保不超过词汇表大小
                 topk_logits = topk_logits[:k_val]
                 topk_indices = topk_indices[:k_val]
-                
+
             if USE_PRINT:
                 print(f'[use_top_k, use_top_p] = {use_top_k}, {use_top_p}')
                 print(f'topk_logits = {topk_logits}')
@@ -167,7 +167,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 top_p_sel = ~top_p_mask
 
                 # 获取通过筛选的token在排序后概率中的索引
-                selected_probs_indices = sorted_probs_indices[top_p_sel]    # local indices    
+                selected_probs_indices = sorted_probs_indices[top_p_sel]    # local indices
                 if USE_PRINT:
                     print(f'\033[93m[use_top_k, use_top_p] = {use_top_k}, {use_top_p}\033[0m')
                     print(f'sorted_logits={sorted_probs}')
@@ -179,7 +179,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 # 映射回原始索引
                 if USE_FAST_PROBS:
                     # 统一使用截断的top_p采样结果
-                    selected_indices = topk_indices[selected_probs_indices]  
+                    selected_indices = topk_indices[selected_probs_indices]
                     selected_logits = sorted_probs[top_p_sel]   # Logits
                 else:
                     selected_indices = topk_indices[selected_probs_indices]
@@ -201,7 +201,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 print(f"topPNum = {false_count}")
                 print(f'selected_logits={selected_logits}')
                 print(f'selected_indices={selected_indices}')
-            
+
             if p <= 0 and input_is_logits: # kernel侧p小于零时取最大值，并且概率为1
                 selected_logits[0] = 1
 
@@ -232,9 +232,9 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 min_p_sel[0] = True
 
             min_p_sel = torch.tensor(min_p_sel)
-            # if not use_top_k and not use_top_p: # 当不使能topK、topP时，对logits归一化结果直接进行minP采样
+            # if not use_top_k and not use_top_p: # 当不开启topK、topP时，对logits归一化结果直接进行minP采样
 
-            
+
             selected_logits = selected_logits[min_p_sel]
             selected_indices = selected_indices[min_p_sel]
             false_count = selected_logits.numel()
@@ -259,7 +259,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 print(f'\033[93mUSE_FAST_PROBS={USE_FAST_PROBS}, input_is_logits={input_is_logits}\033[0m')
                 print(f'selected_probs={selected_probs}')
 
-            # Post sample 
+            # Post sample
 
             if q is not None: # qsample
                 q_i = q[i, :false_count]
@@ -269,8 +269,8 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 if USE_PRINT:
                     sorted_qsample, sorted_q_indices = torch.sort(q_sample, dim=-1, descending=True, stable=True)
                     print(f"q_sample={q_sample}")
-                    print(f"Sorted Qsample logits of row{i} = {sorted_qsample}") 
-                    print(f"Sorted Qsample indices of row{i} = {sorted_q_indices}") 
+                    print(f"Sorted Qsample logits of row{i} = {sorted_qsample}")
+                    print(f"Sorted Qsample indices of row{i} = {sorted_q_indices}")
             elif not is_need_sample_result: # 直接在选择概率中取最大值
                 probs_index = selected_probs.argmax(dim=0).view(-1)
 
@@ -298,7 +298,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
             logits_sort_masked = None
             logits_idx = None
             rs_index = rs_index
-        
+
         rs_value = rs_value
 
         if rs_index is None:
@@ -308,12 +308,12 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
         if logits_idx is None:
             logits_idx = torch.tensor([], dtype=torch.int64)
         if logits_sort_masked is None:
-            logits_sort_masked = torch.tensor([], dtype=torch.float32)   
+            logits_sort_masked = torch.tensor([], dtype=torch.float32)
         if USE_PRINT:
             print(f"[top_k_top_p_sample_golden] rs_index={rs_index}")
             print(f"[top_k_top_p_sample_golden] rs_value={rs_value}")
-            print(f"[top_k_top_p_sample_golden] logits_idx={logits_idx}")   
-            print(f"[top_k_top_p_sample_golden] logits_sort_masked={logits_sort_masked}") 
+            print(f"[top_k_top_p_sample_golden] logits_idx={logits_idx}")
+            print(f"[top_k_top_p_sample_golden] logits_sort_masked={logits_sort_masked}")
 
         return rs_index, rs_value, logits_idx, logits_sort_masked
 
@@ -336,7 +336,7 @@ class PyAclnnTopKTopPSampleV2(AclnnBaseApi):
             batch_size = input_data.kwargs['logits'].shape[0]
             vocab_size = input_data.kwargs['logits'].shape[1]
             logits_idx = torch.zeros((batch_size, vocab_size), dtype=torch.long)
-            
+
             output_packages[2] = self.torch_tensor_to_acl(logits_idx, AclFormat.ACL_FORMAT_ND)
             print(output_packages[2])
             input_args[13] = output_packages[2]
