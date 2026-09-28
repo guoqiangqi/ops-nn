@@ -113,17 +113,23 @@ class OpApiUt(UtMatcher):
 
 class OpHostUt(UtMatcher):
     def _ut_match(self, changed_file):
-        # framework onnx 插件路径，按文件名取算子名：
-        #   common/src/framework/<op>_onnx_plugin.cpp                       （common 插件源）
-        #   common/tests/ut/framework/test_<op>_onnx_plugin.cpp             （common 插件 UT）
-        #   <category>/<op>/tests/ut/framework/test_<op>_onnx_plugin.cpp    （算子级 UT）
-        #   <category>/<op>/framework/<op>_onnx_plugin.cpp                 （算子级插件源）
+        # framework onnx 插件路径：
+        #   common/src/framework/<op>_onnx_plugin.cpp                       （common 插件源，按文件名取算子名）
+        #   common/tests/ut/framework/test_<op>_onnx_plugin.cpp             （common 插件 UT，按文件名取算子名）
+        #   <category>/<op>/tests/ut/framework/test_<op>_onnx_plugin.cpp    （算子级 UT，按文件名取算子名）
+        #   <category>/<op>/framework/<op>_onnx_plugin.cpp                 （算子级插件源，按目录名取算子名）
+        # 算子级插件源文件名可能与目录名不一致（如 npu_rms_norm_onnx_plugin.cpp 对应目录 rms_norm，
+        # 或 gather_v2/framework/compress_onnx_plugin.cpp），依赖图按目录名记录算子，故此处取目录名。
         m = re.search(
-            r"(?:^|/)(common/src/framework|[^/]+/tests/ut/framework|[^/]+/framework)/([^/]+_onnx_plugin)\.cpp$",
+            r"(?:^|/)(common/src/framework|[^/]+/tests/ut/framework|([^/]+)/framework)/([^/]+_onnx_plugin)\.cpp$",
             changed_file,
         )
         if m:
-            op = m.group(2)
+            op_dir = m.group(2)
+            if op_dir is not None:
+                self.ops.add(op_dir)
+                return True
+            op = m.group(3)
             if op.startswith("test_"):
                 op = op[len("test_") :]
             if op.endswith("_onnx_plugin"):
