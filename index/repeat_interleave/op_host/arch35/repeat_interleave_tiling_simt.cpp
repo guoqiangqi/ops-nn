@@ -93,7 +93,7 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixTile()
     isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
     // 大M SIMD 前缀和相位 tile 容量: repeats 双缓冲(2×dtype) + VECOUT tile(4B);
     // coreSum 暂存与 strides 缓冲均为小固定量, 计入 SIMT_UB_RESERVED(512B)
-    int64_t coreSumStage = AlignUp(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+    int64_t coreSumStage = CeilAlign(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
     int64_t availUb = ubSize_ - static_cast<int64_t>(SIMT_DCACHE_SIZE) - SIMT_UB_RESERVED - coreSumStage;
     int64_t bytesPerElem = REPEATS_QUEUE_DEPTH * ge::GetSizeByDataType(repeatDtype_) +
                            static_cast<int64_t>(sizeof(uint32_t));
@@ -122,16 +122,6 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(rank_).c_str(),
                                                          "simt path only supports rank in [1, 4]"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(yShape_.GetDim(axis_) > INT32_MAX_BOUND,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "totalRepeatSum",
-                                                      std::to_string(yShape_.GetDim(axis_)).c_str(),
-                                                      "simt path requires repeat sum not greater than INT32_MAX"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputShape_.GetDim(axis_) > INT32_MAX_BOUND,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "repeatAxisSize",
-                                                      std::to_string(inputShape_.GetDim(axis_)).c_str(),
-                                                      "simt path requires repeat axis size not greater than INT32_MAX"),
-                return ge::GRAPH_FAILED);
     CalcSimtOutStrides();
     CalcSimtMainCopyPartition();
     // 主拷贝索引宽度: 输出元素总数与 x 视图跨度均 ≤ INT32_MAX 时用 32 位索引(key 301),
@@ -156,12 +146,12 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
         srcRowTabOffset_ = 0;
         return 0;
     }
-    int64_t srcRowTabSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
+    int64_t srcRowTabSize = CeilAlign(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
     // 前缀和引擎无关布局(三引擎 A/B, kernel 侧选择): 恒 [prefix: (M+1)*4B] [coreSum: 核数*4B]
     // [srcRowTab: R*4B], 均 32B 对齐 —— 小M多付 prefix+coreSum 区(≤ 8KB+160B, 可忽略),
     // 换取任意 M 可跑任意引擎(SIMD-GM 引擎对任意形状可用, 兜底)
-    int64_t prefixSize = AlignUp((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
-    int64_t coreSumSize = AlignUp(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+    int64_t prefixSize = CeilAlign((inputShape_.GetDim(axis_) + 1) * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
+    int64_t coreSumSize = CeilAlign(usedCoreNum_ * static_cast<int64_t>(sizeof(uint32_t)), ALIGN_32);
     prefixOffset_ = 0;
     coreSumOffset_ = prefixSize;
     srcRowTabOffset_ = prefixSize + coreSumSize;

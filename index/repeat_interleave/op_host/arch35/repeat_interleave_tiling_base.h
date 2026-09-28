@@ -20,24 +20,15 @@
 #include "platform/platform_info.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
+#include "op_common/op_host/util/math_util.h"
 
+using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 using Ops::NN::Optiling::TilingBaseClass;
 namespace optiling {
 constexpr uint32_t REPEAT_INTERLEAVE_MERGED_DIM_LENGTH = 3;
 // SIMT 非连续路径支持的输入维度上限(视图 stride 数组容量)
 constexpr int64_t REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM = 4;
-
-// 供 Norm/Simt tiling 共用的整除与对齐工具
-template <typename T1, typename T2>
-inline T1 CeilDiv(T1 a, T2 b)
-{
-    if (b == 0) {
-        return 0;
-    }
-    return (a + b - 1) / b;
-}
-
-inline int64_t AlignUp(int64_t a, int64_t align) { return CeilDiv(a, align) * align; }
 
 class RepeatInterleaveBaseTiling : public TilingBaseClass {
 public:
