@@ -197,7 +197,7 @@ __simd_vf__ inline void VFQuantScaleZpImpl(const __ubuf__ float* no, const __ubu
         }
         AscendC::Reg::Cast<int32_t, float, kCastTraitF32ToInt32Rint>(vI32, vQ, mask); // rint 步1
         AscendC::Reg::Cast<float, int32_t, kCastTraitInt32ToF32>(vM, vI32, mask);     // rint 步2
-        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(selMask, vQ, vQ, mask); // NaN：NE 为真
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(selMask, vQ, vQ, mask);    // NaN：NE 为真
         AscendC::Reg::Select(vM, vQ, vM, selMask);
         AscendC::Reg::StoreAlign(m + off, vM, mask);
     }
