@@ -28,6 +28,7 @@ namespace {
 constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
 
 struct TilingCase {
+    std::string socVersion = "Ascend950";
     ge::DataType xDtype = ge::DT_FLOAT16;
     ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
     ge::DataType scaleDtype = ge::DT_FLOAT;
@@ -87,7 +88,7 @@ void ExecuteTilingCase(const TilingCase& tc)
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> socVersions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> socVersions = {{"Short_SoC_version", tc.socVersion}, {"NpuArch", "3510"}};
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
 
     fe::PlatFormInfos platformInfo;
@@ -178,9 +179,26 @@ void ExecuteTilingCase(const TilingCase& tc)
 
     auto status = tilingFunc(tilingContext);
     EXPECT_EQ(status, tc.status);
+    if (status == ge::GRAPH_SUCCESS) {
+        auto* workspace = tilingContext->GetWorkspaceSizes(1);
+        ASSERT_NE(workspace, nullptr);
+        if (tc.quantMode == 3 && !tc.hasGroupIndex) {
+            auto platform = platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo());
+            EXPECT_GT(workspace[0], platform.GetLibApiWorkSpaceSize());
+        } else {
+            EXPECT_EQ(workspace[0], 0U);
+        }
+    }
     if (status == ge::GRAPH_SUCCESS && tc.tilingKey != 0) {
         EXPECT_EQ(tilingContext->GetTilingKey(), tc.tilingKey);
     }
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8_ascend350_workspace)
+{
+    TilingCase tc;
+    tc.socVersion = "Ascend350";
+    ExecuteTilingCase(tc);
 }
 
 TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8)
@@ -510,6 +528,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_static)
     tc.quantMode = 2;
     tc.hasScale = true;
     ExecuteTilingCase(tc);
+    tc.socVersion = "Ascend350";
+    ExecuteTilingCase(tc);
 }
 
 TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_static_group)
@@ -529,6 +549,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_static_group)
     tc.hasGroupIndex = true;
     tc.hasScale = true;
     ExecuteTilingCase(tc);
+    tc.socVersion = "Ascend350";
+    ExecuteTilingCase(tc);
 }
 
 TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic)
@@ -545,6 +567,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic)
     tc.dstType = ge::DT_HIFLOAT8;
     tc.quantMode = 3;
     tc.dstTypeMax = 15.0f;
+    ExecuteTilingCase(tc);
+    tc.socVersion = "Ascend350";
     ExecuteTilingCase(tc);
 }
 
@@ -564,6 +588,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic_group)
     tc.quantMode = 3;
     tc.dstTypeMax = 15.0f;
     tc.hasGroupIndex = true;
+    ExecuteTilingCase(tc);
+    tc.socVersion = "Ascend350";
     ExecuteTilingCase(tc);
 }
 
