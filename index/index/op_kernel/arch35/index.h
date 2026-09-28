@@ -22,6 +22,7 @@
 
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_atomic_functions.h"
+#include "simt_api/device_sync_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
 template <typename T>
@@ -112,6 +113,37 @@ struct IndexPutAdd {
         }
     }
 };
+
+constexpr uint32_t INT16_WORKSPACE_THREAD_NUM = 512;
+
+struct IndexPutAddInt16ViaUint32 {
+    __simt_callee__ __aicore__ inline void operator()(__gm__ int16_t* output, __gm__ int16_t* input, uint64_t i,
+                                                      uint64_t idx)
+    {
+        __gm__ uint32_t* workspace = reinterpret_cast<__gm__ uint32_t*>(output);
+        __gm__ uint16_t* valueBits = reinterpret_cast<__gm__ uint16_t*>(input);
+        const uint32_t addend = static_cast<uint32_t>(asc_ldcg(valueBits + i));
+        asc_atomic_add(workspace + idx, addend);
+    }
+};
+
+template <bool INIT_WORKSPACE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(INT16_WORKSPACE_THREAD_NUM) inline void ConvertInt16Uint32Workspace(
+    __gm__ int16_t* self, __gm__ uint32_t* workspace, uint64_t length, uint32_t blockId, uint32_t blockNum)
+{
+    __gm__ uint16_t* selfBits = reinterpret_cast<__gm__ uint16_t*>(self);
+    for (uint64_t i = static_cast<uint64_t>(blockId) * blockDim.x + threadIdx.x; i < length;
+         i += static_cast<uint64_t>(blockNum) * blockDim.x) {
+        if constexpr (INIT_WORKSPACE) {
+            asc_stwt(workspace + i, static_cast<uint32_t>(asc_ldcg(selfBits + i)));
+        } else {
+            asc_stwt(selfBits + i, static_cast<uint16_t>(asc_ldcg(workspace + i)));
+        }
+    }
+    asc_threadfence();
+}
+
+__simt_vf__ __aicore__ LAUNCH_BOUND(1) inline void Int16WorkspaceThreadFence() { asc_threadfence(); }
 
 /*
 occasion 1: those indexed dimensions are continuous

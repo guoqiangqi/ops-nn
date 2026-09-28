@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
+#include "simt_api/device_sync_functions.h"
 #include "op_kernel/platform_util.h"
 #include "index_tiling_data.h"
 
@@ -32,12 +33,16 @@ struct noConcalcParams {
     T indexM_[4];
     T valueShift_[8];
     T valueM_[8];
+    T logicalShift_[4];
+    T logicalM_[4];
     T inputPara[4] = {0, 0, 0, 0};
     T indexPara[4] = {0, 0, 0, 0};
     uint64_t usedIndexStride_[4] = {0, 0, 0, 0};
     uint64_t nonIndexStride_[4] = {0, 0, 0, 0};
     uint64_t valueStride_[8] = {0, 0, 0, 0};
     uint64_t valueViewStride_[8] = {0, 0, 0, 0};
+    uint64_t logicalStride_[4] = {0, 0, 0, 0};
+    uint64_t viewStride_[4] = {0, 0, 0, 0};
     bool isIndexPut_{false};
     int32_t valueDimNum_{0};
 };
@@ -55,6 +60,7 @@ constexpr uint32_t NOCON_COUNT_NUMS_THREE = 3;
 constexpr uint32_t NOCON_COUNT_NUMS_FOUR = 4;
 constexpr uint32_t OFFSET = 3;
 constexpr uint32_t NONCON_THREAD_DIM = 256;
+constexpr uint32_t NOCON_INT16_WORKSPACE_THREAD_NUM = 512;
 
 template <typename T, typename F, typename P, int IdxCount, int IdxDim, int InputDim, typename T2>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtComputeNoContinuous(
@@ -114,6 +120,33 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtCom
     }
 }
 
+template <bool INIT_WORKSPACE, int InputDim, typename T2>
+__simt_vf__ __aicore__
+LAUNCH_BOUND(NOCON_INT16_WORKSPACE_THREAD_NUM) inline void ConvertInt16Uint32WorkspaceNoContiguous(
+    __gm__ int16_t* self, __gm__ uint32_t* workspace, uint64_t length, uint32_t blockId, uint32_t blockNum,
+    __ubuf__ noConcalcParams<T2>* calcParamsPtr)
+{
+    __gm__ uint16_t* selfBits = reinterpret_cast<__gm__ uint16_t*>(self);
+    for (uint64_t linear = static_cast<uint64_t>(blockId) * blockDim.x + threadIdx.x; linear < length;
+         linear += static_cast<uint64_t>(blockNum) * blockDim.x) {
+        T2 remaining = static_cast<T2>(linear);
+        T2 physical = 0;
+#pragma unroll
+        for (uint16_t dim = 0; dim < InputDim; ++dim) {
+            const T2 coordinate = AscendC::Simt::UintDiv(remaining, calcParamsPtr->logicalM_[dim],
+                                                         calcParamsPtr->logicalShift_[dim]);
+            remaining -= coordinate * calcParamsPtr->logicalStride_[dim];
+            physical += coordinate * calcParamsPtr->viewStride_[dim];
+        }
+        if constexpr (INIT_WORKSPACE) {
+            asc_stwt(workspace + physical, static_cast<uint32_t>(asc_ldcg(selfBits + physical)));
+        } else {
+            asc_stwt(selfBits + physical, static_cast<uint16_t>(asc_ldcg(workspace + physical)));
+        }
+    }
+    asc_threadfence();
+}
+
 template <typename T, typename F, typename P, typename T2>
 class KernelIndexNoContiguous {
 public:
@@ -123,6 +156,8 @@ public:
     __aicore__ inline void ComputeParameter(IndexNonContinuousTilingData tilingData);
 
     __aicore__ inline void Process();
+    template <bool INIT_WORKSPACE>
+    __aicore__ inline void ProcessInt16Workspace(GM_ADDR self, GM_ADDR workspace);
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
 
 private:
@@ -134,6 +169,7 @@ private:
 
     GM_ADDR inTensorPtr_ = nullptr;
 
+    uint64_t inputLength_{1};
     uint64_t outputLength_{1};
     uint32_t indexedDimNum_{1};
     uint32_t inputDimNum_{1};
@@ -170,6 +206,9 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Init(GM_ADDR output
 
     calcParamsPtr_->isIndexPut_ = false;
     inTensorPtr_ = indices;
+    if constexpr (is_same<int16_t, T>::value) {
+        inputLength_ = tilingData.inputLength;
+    }
     outputLength_ = tilingData.outputLength;
     indexedDimNum_ = tilingData.indexedDimNum;
     inputDimNum_ = tilingData.inputDimNum;
@@ -249,6 +288,18 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ComputeParameter(In
         }
     }
 
+    if constexpr (is_same<int16_t, T>::value) {
+        T2 logicalStride = 1;
+        for (int32_t i = inputDimNum_ - 1; i >= 0; --i) {
+            calcParamsPtr_->logicalStride_[i] = logicalStride;
+            calcParamsPtr_->viewStride_[i] = tilingData.xStride[i];
+            GetUintDivMagicAndShift(m, shift, logicalStride);
+            calcParamsPtr_->logicalM_[i] = m;
+            calcParamsPtr_->logicalShift_[i] = shift;
+            logicalStride *= tilingData.xShape[i];
+        }
+    }
+
     if (isIndexPut_) {
         T2 viewStride = 1;
         calcParamsPtr_->isIndexPut_ = true;
@@ -262,6 +313,32 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ComputeParameter(In
             viewStride *= tilingData.valueShape[i];
             calcParamsPtr_->valueStride_[i] = tilingData.valueStride[i];
         }
+    }
+}
+
+template <typename T, typename F, typename P, typename T2>
+template <bool INIT_WORKSPACE>
+__aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ProcessInt16Workspace(GM_ADDR self, GM_ADDR workspace)
+{
+    __gm__ int16_t* selfPtr = reinterpret_cast<__gm__ int16_t*>(self);
+    __gm__ uint32_t* workspacePtr = reinterpret_cast<__gm__ uint32_t*>(workspace);
+    DataSyncBarrier<MemDsbT::UB>();
+    if (inputDimNum_ == NOCON_DIM_NUMS_ONE) {
+        asc_vf_call<ConvertInt16Uint32WorkspaceNoContiguous<INIT_WORKSPACE, NOCON_DIM_NUMS_ONE, T2>>(
+            dim3{NOCON_INT16_WORKSPACE_THREAD_NUM}, selfPtr, workspacePtr, inputLength_, blockId_, blockNums_,
+            calcParamsPtr_);
+    } else if (inputDimNum_ == NOCON_DIM_NUMS_TWO) {
+        asc_vf_call<ConvertInt16Uint32WorkspaceNoContiguous<INIT_WORKSPACE, NOCON_DIM_NUMS_TWO, T2>>(
+            dim3{NOCON_INT16_WORKSPACE_THREAD_NUM}, selfPtr, workspacePtr, inputLength_, blockId_, blockNums_,
+            calcParamsPtr_);
+    } else if (inputDimNum_ == NOCON_DIM_NUMS_THREE) {
+        asc_vf_call<ConvertInt16Uint32WorkspaceNoContiguous<INIT_WORKSPACE, NOCON_DIM_NUMS_THREE, T2>>(
+            dim3{NOCON_INT16_WORKSPACE_THREAD_NUM}, selfPtr, workspacePtr, inputLength_, blockId_, blockNums_,
+            calcParamsPtr_);
+    } else if (inputDimNum_ == NOCON_DIM_NUMS_FOUR) {
+        asc_vf_call<ConvertInt16Uint32WorkspaceNoContiguous<INIT_WORKSPACE, NOCON_DIM_NUMS_FOUR, T2>>(
+            dim3{NOCON_INT16_WORKSPACE_THREAD_NUM}, selfPtr, workspacePtr, inputLength_, blockId_, blockNums_,
+            calcParamsPtr_);
     }
 }
 
