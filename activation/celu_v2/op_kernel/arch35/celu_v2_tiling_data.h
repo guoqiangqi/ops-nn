@@ -18,6 +18,9 @@
 #ifndef _CELU_V2_TILING_DATA_H_
 #define _CELU_V2_TILING_DATA_H_
 
+#include <cstddef>
+#include <cstdint>
+
 struct CeluV2TilingData {
     int64_t smallCoreDataNum;
     int64_t bigCoreDataNum;
@@ -29,5 +32,24 @@ struct CeluV2TilingData {
     int64_t tailBlockNum;
     float alpha;
     float invAlpha;
+    int64_t totalNum;
+    int64_t blockFactor;
+    int64_t blockRemainder;
 };
+
+static_assert(offsetof(CeluV2TilingData, smallCoreDataNum) == 0);
+static_assert(offsetof(CeluV2TilingData, bigCoreDataNum) == 8);
+static_assert(offsetof(CeluV2TilingData, finalBigTileNum) == 16);
+static_assert(offsetof(CeluV2TilingData, finalSmallTileNum) == 24);
+static_assert(offsetof(CeluV2TilingData, tileDataNum) == 32);
+static_assert(offsetof(CeluV2TilingData, smallTailDataNum) == 40);
+static_assert(offsetof(CeluV2TilingData, bigTailDataNum) == 48);
+static_assert(offsetof(CeluV2TilingData, tailBlockNum) == 56);
+static_assert(offsetof(CeluV2TilingData, alpha) == 64);
+static_assert(offsetof(CeluV2TilingData, invAlpha) == 68);
+constexpr size_t CELU_V2_LEGACY_TILING_PREFIX_SIZE = 72;
+static_assert(offsetof(CeluV2TilingData, totalNum) == CELU_V2_LEGACY_TILING_PREFIX_SIZE);
+static_assert(offsetof(CeluV2TilingData, blockFactor) == 80);
+static_assert(offsetof(CeluV2TilingData, blockRemainder) == 88);
+static_assert(sizeof(CeluV2TilingData) == 96);
 #endif

@@ -17,6 +17,7 @@
 #include <vector>
 #include <array>
 #include <complex>
+#include <limits>
 #include "gtest/gtest.h"
 
 #include "../../../../op_api/aclnn_celu.h"
@@ -471,6 +472,21 @@ TEST_F(l2_celu_test, l2_celu_abnormal_alpha_0)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_celu_test, l2_celu_abnormal_alpha_non_finite_and_negative_zero)
+{
+    const std::array<float, 4> invalidAlpha = {-0.0f, std::numeric_limits<float>::quiet_NaN(),
+                                               std::numeric_limits<float>::infinity(),
+                                               -std::numeric_limits<float>::infinity()};
+    for (float alpha : invalidAlpha) {
+        auto selfDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto alphaDesc = ScalarDesc(alpha);
+        auto outDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnCelu, INPUT(selfDesc, alphaDesc), OUTPUT(outDesc));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
 }
 
 // 数据范围[-1，1]

@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -57,7 +57,7 @@ TEST_F(celu_test, test_case_fp32_1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
-    kernel_ut::RunGenData("./celu_data", {"'(10)'", "1.0", "1.0", "1.0", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(10)'", "1.0", "1.0", "1.0", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -77,6 +77,7 @@ TEST_F(celu_test, test_case_fp32_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -97,7 +98,7 @@ TEST_F(celu_test, test_case_fp32_2)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
-    kernel_ut::RunGenData("./celu_data", {"'(12, 4)'", "1.0", "1.0", "1.0", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(12, 4)'", "1.0", "1.0", "1.0", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -117,6 +118,7 @@ TEST_F(celu_test, test_case_fp32_2)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -137,7 +139,7 @@ TEST_F(celu_test, test_case_fp16_1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
-    kernel_ut::RunGenData("./celu_data", {"'(2, 32)'", "1.0", "1.0", "1.0", "float16"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(2, 32)'", "1.0", "1.0", "1.0", "float16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -157,6 +159,7 @@ TEST_F(celu_test, test_case_fp16_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float16"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -177,7 +180,7 @@ TEST_F(celu_test, test_case_fp32_alpha2)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
-    kernel_ut::RunGenData("./celu_data", {"'(10)'", "1.0", "2.0", "1.0", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(10)'", "1.0", "2.0", "1.0", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -197,6 +200,7 @@ TEST_F(celu_test, test_case_fp32_alpha2)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -217,7 +221,7 @@ TEST_F(celu_test, test_case_fp16_alpha1_half)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
-    kernel_ut::RunGenData("./celu_data", {"'(2, 32)'", "0.5", "1.0", "1.0", "float16"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(2, 32)'", "0.5", "1.0", "1.0", "float16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -237,6 +241,171 @@ TEST_F(celu_test, test_case_fp16_alpha1_half)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float16"}));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(celu_test, test_case_fp32_special_values)
+{
+    size_t dataNum = 9;
+    size_t xByteSize = dataNum * sizeof(float);
+    size_t yByteSize = dataNum * sizeof(float);
+    size_t tiling_data_size = sizeof(CeluTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(9)'", "1.0", "1.0", "1.0", "float32", "special"}));
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
+    CeluTilingData* tilingData = reinterpret_cast<CeluTilingData*>(tiling);
+    tilingData->totalNum = static_cast<int64_t>(dataNum);
+    tilingData->blockFactor = static_cast<int64_t>(dataNum);
+    tilingData->ubFactor = static_cast<int64_t>(256);
+    tilingData->alpha1 = 1.0f;
+    tilingData->alpha2 = 1.0f;
+    tilingData->alpha3 = 1.0f;
+
+    ReadFile(path + "/celu_data/input_x.bin", xByteSize, x, xByteSize);
+    auto KernelCelu = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        celu_kernel<float>(x, y, workspace, tiling);
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
+    WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(celu_test, test_case_fp32_scalar)
+{
+    size_t dataNum = 1;
+    size_t xByteSize = dataNum * sizeof(float);
+    size_t yByteSize = dataNum * sizeof(float);
+    size_t tiling_data_size = sizeof(CeluTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'()'", "1.0", "1.0", "1.0", "float32", "special"}));
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
+    CeluTilingData* tilingData = reinterpret_cast<CeluTilingData*>(tiling);
+    tilingData->totalNum = static_cast<int64_t>(dataNum);
+    tilingData->blockFactor = static_cast<int64_t>(dataNum);
+    tilingData->ubFactor = static_cast<int64_t>(256);
+    tilingData->alpha1 = 1.0f;
+    tilingData->alpha2 = 1.0f;
+    tilingData->alpha3 = 1.0f;
+
+    ReadFile(path + "/celu_data/input_x.bin", xByteSize, x, xByteSize);
+    auto KernelCelu = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        celu_kernel<float>(x, y, workspace, tiling);
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
+    WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(celu_test, test_case_fp32_large_shape)
+{
+    size_t dataNum = 5000;
+    size_t xByteSize = dataNum * sizeof(float);
+    size_t yByteSize = dataNum * sizeof(float);
+    size_t tiling_data_size = sizeof(CeluTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(5000)'", "1.0", "1.0", "1.0", "float32"}));
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
+    CeluTilingData* tilingData = reinterpret_cast<CeluTilingData*>(tiling);
+    tilingData->totalNum = static_cast<int64_t>(dataNum);
+    tilingData->blockFactor = static_cast<int64_t>(dataNum);
+    tilingData->ubFactor = static_cast<int64_t>(2048);
+    tilingData->alpha1 = 1.0f;
+    tilingData->alpha2 = 1.0f;
+    tilingData->alpha3 = 1.0f;
+
+    ReadFile(path + "/celu_data/input_x.bin", xByteSize, x, xByteSize);
+    auto KernelCelu = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        celu_kernel<float>(x, y, workspace, tiling);
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
+    WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(celu_test, test_case_fp32_onnx_alpha)
+{
+    size_t dataNum = 10;
+    size_t xByteSize = dataNum * sizeof(float);
+    size_t yByteSize = dataNum * sizeof(float);
+    size_t tiling_data_size = sizeof(CeluTilingData);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 1;
+    kernel_ut::SetupTestEnvironment("activation/celu/tests/ut/op_kernel/celu_data", "celu_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_data", {"'(10)'", "2.0", "2.0", "1.0", "float32"}));
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
+    CeluTilingData* tilingData = reinterpret_cast<CeluTilingData*>(tiling);
+    tilingData->totalNum = static_cast<int64_t>(dataNum);
+    tilingData->blockFactor = static_cast<int64_t>(dataNum);
+    tilingData->ubFactor = static_cast<int64_t>(256);
+    tilingData->alpha1 = 2.0f;
+    tilingData->alpha2 = 2.0f;
+    tilingData->alpha3 = 1.0f;
+
+    ReadFile(path + "/celu_data/input_x.bin", xByteSize, x, xByteSize);
+    auto KernelCelu = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        celu_kernel<float>(x, y, workspace, tiling);
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(KernelCelu, blockDim, x, y, workspace, (uint8_t*)(tilingData));
+    WriteFile(path + "/celu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);

@@ -42,19 +42,23 @@ TEST_F(CeluProtoTest, celu_infershape_float16_test)
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Celu")->infer_shape;
 
-    gert::Shape input_shape_0 = {4, 3, 4};
-    gert::Shape output_shape_0 = {};
+    gert::StorageShape input_shape_0 = {{4, 3, 4}, {4, 3, 4}};
+    gert::StorageShape output_shape_0 = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
+                      .IrInputNum(1)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&input_shape_0})
                       .OutputShapes({&output_shape_0})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 3);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), 4);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 3);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(2), 4);
 }
 
 TEST_F(CeluProtoTest, celu_infershape_float_test)
@@ -69,19 +73,23 @@ TEST_F(CeluProtoTest, celu_infershape_float_test)
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Celu")->infer_shape;
 
-    gert::Shape input_shape_0 = {1, 3, 4};
-    gert::Shape output_shape_0 = {};
+    gert::StorageShape input_shape_0 = {{1, 3, 4}, {1, 3, 4}};
+    gert::StorageShape output_shape_0 = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
+                      .IrInputNum(1)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&input_shape_0})
                       .OutputShapes({&output_shape_0})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 3);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), 1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 3);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(2), 4);
 }
 
 TEST_F(CeluProtoTest, celu_infershape_scalar_test)
@@ -96,19 +104,20 @@ TEST_F(CeluProtoTest, celu_infershape_scalar_test)
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Celu")->infer_shape;
 
-    gert::Shape input_shape_0 = {};
-    gert::Shape output_shape_0 = {};
+    gert::StorageShape input_shape_0 = {{}, {}};
+    gert::StorageShape output_shape_0 = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
+                      .IrInputNum(1)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&input_shape_0})
                       .OutputShapes({&output_shape_0})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 0);
 }
 
 TEST_F(CeluProtoTest, celu_infershape_empty_test)
@@ -123,17 +132,19 @@ TEST_F(CeluProtoTest, celu_infershape_empty_test)
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Celu")->infer_shape;
 
-    gert::Shape input_shape_0 = {0};
-    gert::Shape output_shape_0 = {};
+    gert::StorageShape input_shape_0 = {{0}, {0}};
+    gert::StorageShape output_shape_0 = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
-                      .IrInstanceNum({1, 1})
+                      .IrInputNum(1)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&input_shape_0})
                       .OutputShapes({&output_shape_0})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), 0);
 }
