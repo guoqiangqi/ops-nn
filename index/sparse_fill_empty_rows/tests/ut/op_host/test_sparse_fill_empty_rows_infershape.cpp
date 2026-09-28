@@ -270,3 +270,23 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeSupportsZeroDenseDimens
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMin()->GetDim(0), 0);
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMax()->GetDim(0), 0);
 }
+
+TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeSupportsZeroInnerDenseDimension)
+{
+    auto inferShapeRangeFunc = GetInferShapeRange();
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+    SparseFillEmptyRowsRangeCase rangeCase;
+    rangeCase.SetIndicesShape({0, 2}, {0, 2});
+    rangeCase.denseShapeData[0] = 2;
+    rangeCase.denseShapeData[1] = 0;
+    auto contextHolder = rangeCase.BuildContext();
+    auto context = contextHolder.GetContext();
+
+    ASSERT_EQ(inferShapeRangeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShapeRange(kYIndicesOutputIdx)->GetMin()->GetDim(0), 0);
+    EXPECT_EQ(context->GetOutputShapeRange(kYIndicesOutputIdx)->GetMax()->GetDim(0), 0);
+    EXPECT_EQ(context->GetOutputShapeRange(kYValuesOutputIdx)->GetMin()->GetDim(0), 0);
+    EXPECT_EQ(context->GetOutputShapeRange(kYValuesOutputIdx)->GetMax()->GetDim(0), 0);
+    EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMin()->GetDim(0), 2);
+    EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMax()->GetDim(0), 2);
+}

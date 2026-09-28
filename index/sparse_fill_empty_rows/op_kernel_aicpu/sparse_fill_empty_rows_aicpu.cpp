@@ -108,6 +108,24 @@ KernelStatus SparseFillEmptyRowsCpuKernel::ComputeSparseFillEmptyRows(const CpuK
         return KERNEL_STATUS_OK;
     }
 
+    const int64_t denseRank = denseShape->GetTensorShape()->GetDimSize(0);
+    const auto* denseShapeData = PtrToPtr<void, int64_t>(denseShape->GetData());
+    bool hasZeroDimension = false;
+    for (int64_t dim = 0; dim < denseRank; ++dim) {
+        hasZeroDimension = hasZeroDimension || (denseShapeData[dim] == 0);
+    }
+    if (hasZeroDimension) {
+        if (n != 0) {
+            KERNEL_LOG_ERROR("dense_shape contains a zero dimension but indices.shape[0] = %ld", n);
+            return KERNEL_STATUS_PARAM_INVALID;
+        }
+        auto* emptyRowIndicatorData = PtrToPtr<void, bool>(ctx.Output(kEmptyRowIndicatorOutput)->GetData());
+        std::fill_n(emptyRowIndicatorData, denseRows, true);
+        outputIndices->GetTensorShape()->SetDimSizes({0, rank});
+        outputValues->GetTensorShape()->SetDimSizes({0});
+        return KERNEL_STATUS_OK;
+    }
+
     bool rowsAreOrdered = true;
     int64_t lastIndicesRow = 0;
     std::vector<int64_t> csrOffset(denseRows, 0);
