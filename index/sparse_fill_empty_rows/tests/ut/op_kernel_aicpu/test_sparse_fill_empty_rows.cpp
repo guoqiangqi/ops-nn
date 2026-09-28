@@ -214,6 +214,34 @@ TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, dense_rows_zero_with_empty_indices_succes
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
 }
 
+TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, zero_inner_dimension_keeps_sparse_outputs_empty)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32, DT_INT64, DT_INT32, DT_INT64, DT_INT32, DT_BOOL, DT_INT64};
+    vector<vector<int64_t>> shapes = {{0, 2}, {0}, {2}, {}, {0, 2}, {0}, {2}, {0}};
+    int64_t inputIndices[1] = {0};
+    int32_t inputValues[1] = {0};
+    int64_t denseShape[2] = {2, 0};
+    int32_t defaultValue[1] = {77};
+    int64_t yIndices[4] = {-7, -7, -7, -7};
+    int32_t yValues[2] = {-9, -9};
+    bool emptyRowIndicator[2] = {false, false};
+    int64_t reverseIndexMap[1] = {-11};
+    vector<void*> datas = {inputIndices, inputValues, denseShape,        defaultValue,
+                           yIndices,     yValues,     emptyRowIndicator, reverseIndexMap};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+
+    int64_t expectYIndices[4] = {-7, -7, -7, -7};
+    int32_t expectYValues[2] = {-9, -9};
+    bool expectEmptyRows[2] = {true, true};
+    EXPECT_EQ(CompareResult<int64_t>(yIndices, expectYIndices, 4), true);
+    EXPECT_EQ(CompareResult<int32_t>(yValues, expectYValues, 2), true);
+    EXPECT_EQ(CompareResult<bool>(emptyRowIndicator, expectEmptyRows, 2), true);
+    EXPECT_EQ(ctx.Output(0)->GetTensorShape()->GetDimSize(0), 0);
+    EXPECT_EQ(ctx.Output(0)->GetTensorShape()->GetDimSize(1), 2);
+    EXPECT_EQ(ctx.Output(1)->GetTensorShape()->GetDimSize(0), 0);
+}
+
 TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, row_index_out_of_range_fail)
 {
     vector<DataType> dataTypes = {DT_INT64, DT_INT64, DT_INT64, DT_INT64, DT_INT64, DT_INT64, DT_BOOL, DT_INT64};
