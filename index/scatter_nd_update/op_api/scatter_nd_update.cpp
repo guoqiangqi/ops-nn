@@ -39,9 +39,18 @@ static const std::initializer_list<op::DataType> ASCEND950_AICORE_DTYPE_SUPPORT_
     op::DataType::DT_INT64,    op::DataType::DT_INT8,    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
     op::DataType::DT_HIFLOAT8, op::DataType::DT_UINT8};
 
+static const std::initializer_list<op::DataType> ASCEND960DT_AICORE_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT,    op::DataType::DT_FLOAT16,  op::DataType::DT_BOOL,        op::DataType::DT_BF16,
+    op::DataType::DT_INT64,    op::DataType::DT_INT8,     op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
+    op::DataType::DT_HIFLOAT8, op::DataType::DT_HIFLOAT4};
+
 inline static bool IsAiCoreSupport(const aclTensor* self)
 {
     // ScatterNdUpdate只需要判断self
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 ||
+        GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9202) {
+        return CheckType(self->GetDataType(), ASCEND960DT_AICORE_DTYPE_SUPPORT_LIST);
+    }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return CheckType(self->GetDataType(), ASCEND950_AICORE_DTYPE_SUPPORT_LIST);
     }
