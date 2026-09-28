@@ -6,10 +6,10 @@
 - <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id10 -->
 <!-- npu="A3" id1 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3 系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="910b" id2 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2 系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="310b" id3 -->
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成对称秩k更新（syrk，参考 cublas `?syrk`）计算，计算 $\alpha$ 乘以 A 与其转置的乘积，再与
+- 接口功能：完成对称秩k更新（syrk，参考 cublas `syrk`）计算，计算 $\alpha$ 乘以 A 与其转置的乘积，再与
   $\beta$ 和 C 的乘积求和，结果原地写回 C（输出完整对称矩阵，上三角和下三角均写出，而非只写单个三角）。
 - 计算公式（transposeX = false，a 为 (…, m, k)，2-6 维，前面为 batch 轴）：
 
