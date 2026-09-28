@@ -72,6 +72,24 @@ TTK 第5轮回调修复（golden 二次对齐标杆 _tf_scatter_nd_sub_any_k）�
   （rank>=2 indices、K>5 展平、标量 updates）为无害恒等，全程纯
   TF 计算。
 
+第9轮扩展（TF E2E 通路 Spec）：
+- 新增 TfTensorScatterNdSubSpec（api_name=tf.tensor_scatter_nd_sub）与
+  TfCompatV1TensorScatterNdSubSpec（api_name=tf.compat.v1.tensor_scatter_nd_sub），
+  对齐标杆 ScatterNdSub golden 的 TfScatterNdSubSpec/TfCompatV1ScatterNdSubSpec
+  双 Spec 范式：
+  ① golden/third_party 均收到 CPU 侧 tf.Tensor（E2E 链路），golden 返回
+     numpy list（框架统一比对），third_party tensor 进 tensor 出不转换
+  ② 签名按 TF 接口 (tensor, indices, updates, name=None)：
+     tf.compat.v1.tensor_scatter_nd_sub 为函数式接口（无 ref Variable，
+     与 v2 语义相同），两个 Spec 结构一致，仅注册 api_name 不同
+  ③ 计算复用 _tf_scatter_nd_sub_any_k；超大 tensor（>2^31）复用
+     _tf_chunked_tensor_scatter_sub 分块兜底；空 tensor 守卫与标杆
+     逐字对齐（任一 numel==0 返回 identity）
+  ④ tolerance 与 TensorScatterSubTestSpec 完全一致（float 仅 rtol/atol、
+     int binary_equal，环境约束差异同上，禁止改动）
+- 现有 TensorScatterSubTestSpec 不动；保持纯 TF 计算、不引入 numpy
+  数值计算
+
 容差策略（值保持 SE §5.5）：
 - float16: rtol=1e-3/atol=1e-8；float32: rtol=1e-4/atol=1e-8
   （TestSpec dict 仅声明 rtol/atol、无 standard；CSV 为纯元组 ((rtol, atol),)）
@@ -90,7 +108,9 @@ import numpy as np
 import tensorflow as tf
 
 __spec__ = {
-    "tensor_scatter_sub": "TensorScatterSubTestSpec",
+    "tensor_scatter_sub": "TensorScatterSubTestSpec",  # Kernel / GEIR 流程（按 op_name 查找）
+    "tf.tensor_scatter_nd_sub": "TfTensorScatterNdSubSpec",  # E2E TF v2 流程（按 api_name 查找）
+    "tf.compat.v1.tensor_scatter_nd_sub": "TfCompatV1TensorScatterNdSubSpec",  # E2E TF v1 流程
 }
 
 # 超大 tensor 阈值：x 元素数 > 2^31 时单次 tf.tensor_scatter_nd_sub
@@ -286,6 +306,133 @@ class TensorScatterSubTestSpec:
     # 注：TTK test_spec validator 强制 tolerance[dtype] 为 dict（字面元组会
     # 抛 InvalidSpecError），故 float 采用"仅 rtol/atol、无 standard 声明"
     # 的合规等价形态；int 显式 binary_equal（非 Promote token，等价 (0.0,0.0)）。
+    tolerance = {
+        "float16": {"rtol": 0.001, "atol": 1e-8},
+        "float32": {"rtol": 0.0001, "atol": 1e-8},
+        "int32": {"standard": "binary_equal"},
+        "int8": {"standard": "binary_equal"},
+        "uint8": {"standard": "binary_equal"},
+    }
+
+
+class TfTensorScatterNdSubSpec:
+    """E2E TF v2 流程 — 按 api_name tf.tensor_scatter_nd_sub 注册。
+
+    golden / third_party 均收到 CPU 侧 tf.Tensor（按
+    tf.tensor_scatter_nd_sub 签名参数名 tensor/indices/updates 注入，
+    签名中的 name 参数框架会按位置传入，需以 name=None 接收），
+    golden 返回 numpy list 由框架统一比对；third_party 返回 tf.Tensor，
+    不做类型转换（tensor 进 tensor 出）。
+
+    计算复用 Kernel 链路同款 _tf_scatter_nd_sub_any_k（rank-1 indices
+    规整 + updates 形状归一 + K>5 stride 展平，全程 TF）；超大 tensor
+    （元素数 > 2^31）复用 _tf_chunked_tensor_scatter_sub 分块兜底
+    （E2E 用例均为中小 shape，该分支为防御性兜底，正常不触发）。
+    空 tensor 守卫与标杆逐字对齐：tensor/indices/updates 任一
+    numel==0 时返回 tensor 恒等拷贝（语义退化为恒等变换）。
+    tolerance 与 TensorScatterSubTestSpec 完全一致。
+    """
+
+    def golden(tensor, indices, updates, name=None, **kwargs):
+        if (
+            tensor.shape.num_elements() == 0
+            or indices.shape.num_elements() == 0
+            or updates.shape.num_elements() == 0
+        ):
+            return [tf.identity(tensor).numpy()]
+        if tensor.shape.num_elements() > _TF_INT32_INDEX_LIMIT:
+            out = _tf_chunked_tensor_scatter_sub(
+                tensor.numpy(), indices.numpy(), updates.numpy()
+            )
+            return [out.numpy()]
+        return [_tf_scatter_nd_sub_any_k(tensor, indices, updates).numpy()]
+
+    class ThirdPartyImpl:
+        """TF provider（与标杆一致）：同接口 tf.Tensor 进 tf.Tensor 出，
+        不做类型转换，不反调 Golden wrapper。"""
+
+        def __init__(self, tensor, indices, updates, name=None, **kwargs):
+            pass
+
+        def __call__(self, tensor, indices, updates, **kwargs):
+            if (
+                tensor.shape.num_elements() == 0
+                or indices.shape.num_elements() == 0
+                or updates.shape.num_elements() == 0
+            ):
+                return [tf.identity(tensor)]
+            if tensor.shape.num_elements() > _TF_INT32_INDEX_LIMIT:
+                return [
+                    _tf_chunked_tensor_scatter_sub(
+                        tensor.numpy(), indices.numpy(), updates.numpy()
+                    )
+                ]
+            return [_tf_scatter_nd_sub_any_k(tensor, indices, updates)]
+
+    third_party = {"tf": ThirdPartyImpl}
+
+    # 与 TensorScatterSubTestSpec 完全一致（环境约束：无 XPU endpoint，
+    # float 仅声明 rtol/atol、无 standard；int 显式 binary_equal）。
+    tolerance = {
+        "float16": {"rtol": 0.001, "atol": 1e-8},
+        "float32": {"rtol": 0.0001, "atol": 1e-8},
+        "int32": {"standard": "binary_equal"},
+        "int8": {"standard": "binary_equal"},
+        "uint8": {"standard": "binary_equal"},
+    }
+
+
+class TfCompatV1TensorScatterNdSubSpec:
+    """E2E TF v1 流程 — 按 api_name tf.compat.v1.tensor_scatter_nd_sub 注册。
+
+    tf.compat.v1.tensor_scatter_nd_sub 为函数式接口，签名为
+    (tensor, indices, updates, name=None)，无 ref Variable（与
+    tf.compat.v1.scatter_nd_sub 的 ref 形式不同），数学语义与 v2 相同：
+    out = tensor - scatter_nd(indices, updates, tensor.shape)。
+    golden/third_party 侧收到普通 CPU 侧 tf.Tensor，结构与
+    TfTensorScatterNdSubSpec 完全一致，仅注册 api_name 不同。
+    """
+
+    def golden(tensor, indices, updates, name=None, **kwargs):
+        if (
+            tensor.shape.num_elements() == 0
+            or indices.shape.num_elements() == 0
+            or updates.shape.num_elements() == 0
+        ):
+            return [tf.identity(tensor).numpy()]
+        if tensor.shape.num_elements() > _TF_INT32_INDEX_LIMIT:
+            out = _tf_chunked_tensor_scatter_sub(
+                tensor.numpy(), indices.numpy(), updates.numpy()
+            )
+            return [out.numpy()]
+        return [_tf_scatter_nd_sub_any_k(tensor, indices, updates).numpy()]
+
+    class ThirdPartyImpl:
+        """TF provider（与标杆一致）：同接口 tf.Tensor 进 tf.Tensor 出，
+        不做类型转换，不反调 Golden wrapper。"""
+
+        def __init__(self, tensor, indices, updates, name=None, **kwargs):
+            pass
+
+        def __call__(self, tensor, indices, updates, **kwargs):
+            if (
+                tensor.shape.num_elements() == 0
+                or indices.shape.num_elements() == 0
+                or updates.shape.num_elements() == 0
+            ):
+                return [tf.identity(tensor)]
+            if tensor.shape.num_elements() > _TF_INT32_INDEX_LIMIT:
+                return [
+                    _tf_chunked_tensor_scatter_sub(
+                        tensor.numpy(), indices.numpy(), updates.numpy()
+                    )
+                ]
+            return [_tf_scatter_nd_sub_any_k(tensor, indices, updates)]
+
+    third_party = {"tf": ThirdPartyImpl}
+
+    # 与 TensorScatterSubTestSpec 完全一致（环境约束：无 XPU endpoint，
+    # float 仅声明 rtol/atol、无 standard；int 显式 binary_equal）。
     tolerance = {
         "float16": {"rtol": 0.001, "atol": 1e-8},
         "float32": {"rtol": 0.0001, "atol": 1e-8},
