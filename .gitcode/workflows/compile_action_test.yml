@@ -54,15 +54,53 @@ jobs:
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
             export JOB_NUM=128
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
-            export XCACHE_DYNAMIC_JOB_SLOTS=0
+            export XCACHE_DYNAMIC_JOB_SLOTS=1
             export XCACHE_BASE_JOB_SLOTS=16
-            export XCACHE_DYNAMIC_DEBUG=0
+            export XCACHE_DYNAMIC_DEBUG=1
             ls -al "${WORKSPACE}"/third_party || true
+            echo "===== start CPU monitor (background sampling) ====="
+            cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
+            #!/bin/bash
+            INTERVAL=5
+            PREV_TOTAL=0
+            PREV_IDLE=0
+            PREV_CTXT=0
+            FIRST=1
+            while true; do
+                TS=$(date '+%Y-%m-%d %H:%M:%S')
+                read TOTAL IDLE CTXT <<< $(awk '/^cpu /{for(i=2;i<=NF;i++) total+=$i; idle=$5} /^ctxt /{ctxt=$2} END{print total, idle, ctxt}' /proc/stat)
+                if [ "$FIRST" -eq 0 ]; then
+                    D_TOTAL=$((TOTAL - PREV_TOTAL))
+                    D_IDLE=$((IDLE - PREV_IDLE))
+                    D_CTXT=$((CTXT - PREV_CTXT))
+                    USAGE=$(awk "BEGIN{printf \"%.2f\", (1 - $D_IDLE/$D_TOTAL) * 100}")
+                    CSPS=$(awk "BEGIN{printf \"%.1f\", $D_CTXT/$INTERVAL}")
+                    echo "[$TS] CPU_USAGE=${USAGE}%  ctx_switch=${D_CTXT} in ${INTERVAL}s (${CSPS}/s)"
+                fi
+                PREV_TOTAL=$TOTAL
+                PREV_IDLE=$IDLE
+                PREV_CTXT=$CTXT
+                FIRST=0
+                sleep $INTERVAL
+            done
+            SAMPLER_EOF
+            chmod +x /tmp/cpu_sampler.sh
+            ( /tmp/cpu_sampler.sh > /tmp/cpu_monitor.log 2>&1 ) &
+            MONITOR_PID=$!
+            BUILD_START=$(date +%s)
             timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
+            BUILD_END=$(date +%s)
+            kill $MONITOR_PID 2>/dev/null || true
+            wait $MONITOR_PID 2>/dev/null || true
+            echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds" >> /tmp/cpu_monitor.log
+            cp /tmp/cpu_monitor.log "${WORKSPACE}"/cpu_monitor.log
+            echo "===== build duration: $((BUILD_END - BUILD_START)) seconds ====="
+            echo "===== CPU monitor log saved to ${WORKSPACE}/cpu_monitor.log ====="
+            echo "===== tail of CPU monitor log ====="
+            tail -60 "${WORKSPACE}"/cpu_monitor.log
             ls -al "${WORKSPACE}"/third_party || true
-            ls /tmp/xcache_tele.log
+            cat /tmp/xcache_tele.log
             ulimit -n
-            ls
           AC_SERVER_IP: 172.27.24.172:172.27.21.11:172.27.16.21:172.27.26.226:172.27.21.217:172.27.25.11:172.27.18.206:172.27.28.19:172.27.31.229:172.27.24.180
           #AC_SERVER_IP: 172.27.24.172:172.27.21.11:172.27.16.21
           AC_MODE: dis
