@@ -138,8 +138,7 @@ private:
                                        bool needCInit, bool isFinalAccum);
     __aicore__ inline void CopyScaleL1(uint64_t scaleBufId);
     __aicore__ inline void FixpipeOut(const AscendC::GlobalTensor<yType>& gm, uint64_t l0cBufId, uint64_t scaleBufId);
-    template <bool sync = true>
-    __aicore__ inline bool Iterate();
+    __aicore__ inline void Iterate();
     template <bool sync = true>
     __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm);
 
@@ -609,8 +608,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-template <bool sync>
-__aicore__ inline bool WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Iterate()
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Iterate()
 {
     uint64_t l0cBufId = enableL0cDb_ ? (l0cPingPong_ & 1) : 0;
     if (enableL0cDb_) {
@@ -687,7 +685,6 @@ __aicore__ inline bool WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
     }
-    return false;
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS

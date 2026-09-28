@@ -53,7 +53,6 @@ constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t KB_SIZE = 1024;
 constexpr uint64_t THOUSAND_NUM = 1000;
-constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int32_t ASW_PRIORITY = 11;
 constexpr double BALANCE_RATE_EDGE = 0.9;
 constexpr double CUBE_BOUND_RATIO = 0.85;
@@ -182,10 +181,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
     double cubeMemRatio = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
     double computePower = singleCoreComputePower * compileInfoPtr_->aicNum;
 
-    // 切K场景，要求输出size同时小于L0C和UB
-    uint64_t baseMNBufferLimit = runInfo_.usedCoreNum == compileInfoPtr_->aicNum ?
-                                     compileInfoPtr_->l0cSize :
-                                     std::min(compileInfoPtr_->l0cSize, compileInfoPtr_->ubSize);
+    // 切K场景，输出常驻L0C，要求输出size小于L0C（usedCoreNum恒等于aicNum，全核工作）
+    uint64_t baseMNBufferLimit = compileInfoPtr_->l0cSize;
 
     uint64_t batchNum = matmulInfoPtr_->batchY;
     // 输入footprint统一按aDtype估算（高估weight侧占用，仅影响bound启发式）
@@ -478,18 +475,9 @@ void WeightQuantBatchMatmulV2TilingASW::MapRunInfoToTiling()
     basicTiling_.baseM = static_cast<uint32_t>(runInfo_.baseM);
     basicTiling_.baseN = static_cast<uint32_t>(runInfo_.baseN);
     basicTiling_.baseK = static_cast<uint32_t>(runInfo_.baseK);
-    basicTiling_.stepM = static_cast<uint32_t>(runInfo_.stepM);
-    basicTiling_.stepN = static_cast<uint32_t>(runInfo_.stepN);
     basicTiling_.stepKa = static_cast<uint32_t>(runInfo_.stepKa);
     basicTiling_.stepKb = static_cast<uint32_t>(runInfo_.stepKb);
-    basicTiling_.depthA1 = static_cast<uint32_t>(runInfo_.stepKa * runInfo_.l1BufferNum);
-    basicTiling_.depthB1 = static_cast<uint32_t>(runInfo_.stepKb * runInfo_.l1BufferNum);
-    basicTiling_.singleCoreM = static_cast<uint32_t>(std::min(matmulInfoPtr_->mSize, runInfo_.baseM));
-    basicTiling_.singleCoreN = static_cast<uint32_t>(std::min(matmulInfoPtr_->nSize, runInfo_.baseN));
-    basicTiling_.singleCoreK = static_cast<uint32_t>(matmulInfoPtr_->kSize);
-    basicTiling_.iterateOrder = 0;
     basicTiling_.dbL0c = static_cast<uint32_t>(runInfo_.dbL0c);
-    basicTiling_.iterBatch = 0;
 
     adaptiveWin_.mBlockCnt = runInfo_.mBlockCnt;
     adaptiveWin_.nBlockCnt = runInfo_.nBlockCnt;
@@ -670,9 +658,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::GetWorkspaceSize()
 {
-    size_t* workspaces = context_->GetWorkspaceSizes(1);
-    OP_TILING_CHECK(workspaces == nullptr, OP_LOGE(opName_, "failed to get workspace size"), return ge::GRAPH_FAILED);
-    workspaces[0] = WORKSPACE_SIZE; // asc要求workspace最低需要16 * 1024 * 1024 Byte
+    // ASW kernel 不使用workspace，无需申请
     return ge::GRAPH_SUCCESS;
 }
 
