@@ -56,12 +56,12 @@ private:
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
     bool CalcBaseBlock();
-    // baseK must divide groupSizeK so a K chunk never straddles two scales (design doc 6.4).
+    // baseK must divide groupSizeK so a K chunk never straddles two scales (SRS 4.1.2.3).
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
     void CalcUsedCoreNum();
     bool CalcL1Tiling();
     // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
-    // a single group does not fit (design doc 6.4 item 7, 7.5 pseudocode).
+    // a single group does not fit (SRS 4.1.2.3).
     uint64_t CalcL1StepK() const;
     void SetQuantMode();
     // DoLibApiTiling() helper: how many scale rows one kBL1 span covers.

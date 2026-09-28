@@ -76,8 +76,9 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               "the dtype of scale must be UINT64/INT64"),
         return false);
     // bias supports INT32 only. The X2 per-group mode adds bias once on the AIV side after the FP32
-    // accumulation (plan P2), so it takes FLOAT instead; AnalyzeDtype() keeps INT32 as the "no bias"
-    // default, which makes biasDtype == DT_FLOAT the kernel's reliable bias-present signal.
+    // accumulation of all groups (plan P2 / SRS 4.1.7), so per SRS 1.2.1 it is FLOAT (FP32) instead;
+    // AnalyzeDtype() keeps INT32 as the "no bias" default, which is what makes
+    // biasDtype == DT_FLOAT the kernel's bias-present sentinel (SRS 4.1.2.1).
     // NOTE: isX2PerGroup is not set yet here (SetQuantMode runs in AnalyzeInputs, after this check),
     // but on 1952 the only strategy that accepts a non-zero group_size attr is X2 per-group: the MX
     // and perblock strategies register for DAV_3510 only, and this checker serves DAV_RESV only.
@@ -268,16 +269,16 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         "for X2 Per-Group, the dtype of scale must be UINT64"),
                     return false);
     // Phase-2 scope: only the A8W8 kernel exists, the A8W4 (INT4 weight) kernel is deferred. Reject
-    // it loudly with the TODO tag so the deferred work stays findable (coding plan S2.1).
+    // it loudly with the TODO tag so the deferred work stays findable (SRS 4.2, coding plan S2.1).
     OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT8,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
                         "for X2 Per-Group, the dtype of x2 must be INT8 (A8W4 kernel pending, TODO(A8W4))"),
                     return false);
-    // 3) layout and transpose. Design doc 6.1 lists these as IsCapable() predicates, yet the very
-    //    next sentence demands an explicit error instead of a silent fallback to another quant mode.
-    //    IsCapable() cannot report anything, and returning false there really does hand the case to
-    //    the next strategy, so the loud check has to live here; IsCapable() keeps them as a guard.
+    // 3) layout and transpose. SRS 4.1.5 item 3 asks for an explicit error AND for IsCapable() to
+    //    guard the same predicates, so that a malformed case can never fall through to another quant
+    //    mode silently. IsCapable() cannot report anything and returning false there really does hand
+    //    the case on, so the loud check lives here and IsCapable() keeps them only as a guard.
     OP_TILING_CHECK(inputParams_.transA,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "trans_a", "true",
                                                           "for X2 Per-Group, trans_a must be false"),
@@ -310,7 +311,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
                         "when the dtype of x2 is INT4, n must be an even number"),
                     return false);
-    // 6) flat-vector invariants of the A8W8 kernel (kernel header, N4): the m/n tails feed flat
+    // 6) flat-vector invariants of the A8W8 kernel (SRS 4.1.5 item 5, N4): the m/n tails feed flat
     // Cast/Add repeat counts and the zone copies use whole 16/32-element units, so m must be a
     // multiple of 16 (MMAD row) and n a multiple of 32 (N0 column).
     OP_TILING_CHECK(inputParams_.mSize % qmmv3_tiling_const::CUBE_BLOCK != 0UL,
