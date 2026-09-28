@@ -441,7 +441,12 @@ GraphUniqPtr FusedMatMulFusionPass::Replacement(const std::unique_ptr<MatchResul
     bool transX2 = false;
     FUSION_PASS_CHECK(!GetTransposeAttrs(matmulNode, transX1, transX2),
                       OPS_LOG_E(kPassName, "Get transpose attrs failed."), return nullptr);
-    const bool enableHf32 = GetEnableHf32FromMatmul(matmulNode);
+    // Aligned with canndev: enable_hf32 is only read from the matmul node for the FP32
+    // input, otherwise FusedMatMul keeps the default value (false).
+    TensorDesc matmulX1Desc;
+    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, matmulX1Desc) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to get matmul x1 desc."), return nullptr);
+    const bool enableHf32 = (matmulX1Desc.GetDataType() == DT_FLOAT) ? GetEnableHf32FromMatmul(matmulNode) : false;
 
     std::vector<SubgraphInput> subgraphInputs;
     matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
