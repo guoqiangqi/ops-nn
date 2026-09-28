@@ -115,10 +115,17 @@ void CalL1Tiling310P(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
     return;
 }
 
+// 960dt(DAV_9201) 专属L1切分入口，64核形态暂与3510系列默认策略一致，后续按需在此细分
+void CalL1TilingDav9201(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+{
+    CalL1TilingDefault(compileInfo, args, runInfo);
+}
+
 using CalL1TilingFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, CalL1TilingFunc> CalL1TilingFuncMap = {
     {NpuArch::DAV_2002, CalL1Tiling310P},
+    {NpuArch::DAV_9201, CalL1TilingDav9201},
 };
 
 // ------------------------------ ResetBase -------------------------------------------//
@@ -152,17 +159,18 @@ using ResetBaseFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, 
 
 const static std::map<NpuArch, ResetBaseFunc> ResetBaseFuncMap = {
     {NpuArch::DAV_3510, ResetBaseDav3510},
+    {NpuArch::DAV_9201, ResetBaseDav3510},
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
 MatMulV3L0C2Out GetL0C2OutDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
-                                  const MatMulV3RunInfo& /* runInfo */)
+                                  const MatMulV3RunInfo& /* runInfo */, fe::PlatFormInfos* /* platformInfo */)
 {
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
 MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  const MatMulV3RunInfo& runInfo)
+                                  const MatMulV3RunInfo& runInfo, fe::PlatFormInfos* /* platformInfo */)
 {
     bool isValidMKN = args.kValue <= BASIC_BLOCK_SIZE_256 && args.mValue >= BASIC_BLOCK_SIZE_256;
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.singleCoreM);
@@ -182,10 +190,50 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
 }
 
-using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&);
+// 960dt(DAV_9201) 全dtype统一走 ND_FIXPIPE_1_1
+MatMulV3L0C2Out GetL0C2OutDav9201(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                  const MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
+{
+    if (platformInfo == nullptr) {
+        OP_LOGE(args.opName, "platformInfo is null");
+        return MatMulV3L0C2Out::ON_THE_FLY;
+    }
+    uint64_t cDtypeSize = ge::GetSizeByDataType(args.cType);
+    bool isUnalignedN = args.nValue * cDtypeSize % ALIGN_128 != 0;
+    double hbmBW = MatMulV3TilingHelper::GetHbmBW(compileInfo, platformInfo);
+    if (hbmBW <= 0.0) {
+        OP_LOGE(args.opName, "invalid hbmBW: %f", hbmBW);
+        return MatMulV3L0C2Out::ON_THE_FLY;
+    }
+    double coreFreq = MatMulV3TilingHelper::GetCoreFreq(platformInfo);
+    double fixpBoundEdge =
+        static_cast<double>(MathUtil::CeilDivision(args.mValue * args.nValue, args.mValue + args.nValue));
+    bool isFixpDominantMte2 = static_cast<double>(args.kValue) <= fixpBoundEdge;
+    double singleCoreComputePower = coreFreq * NUM_EIGHT;
+    bool isFP32 = args.aType == ge::DT_FLOAT && !args.isHf32;
+    if (isFP32) {
+        singleCoreComputePower /= BASIC_BLOCK_SIZE_16;
+    }
+    double computePower = singleCoreComputePower * compileInfo.aicNum;
+    double cubeLeFixpEdge =
+        static_cast<double>(cDtypeSize) * computePower * BASIC_BLOCK_K_512_BYTE / (hbmBW * TIME_CONVERT_UNIT);
+    bool isCubeLeFixp = static_cast<double>(args.kValue) <= cubeLeFixpEdge;
+    bool fixpipeBound = isUnalignedN && isFixpDominantMte2;
+    if (runInfo.cubeBoundParam <= runInfo.cubeBoundEdge) {
+        fixpipeBound = isCubeLeFixp && fixpipeBound;
+    }
+    if (!fixpipeBound) {
+        return MatMulV3L0C2Out::ON_THE_FLY;
+    }
+    return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
+}
+
+using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&,
+                                           fe::PlatFormInfos*);
 
 const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
     {NpuArch::DAV_3510, GetL0C2OutDav3510},
+    {NpuArch::DAV_9201, GetL0C2OutDav9201},
 };
 
 uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -297,12 +345,12 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
 }
 
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                                 const MatMulV3RunInfo& runInfo)
+                                                 const MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
 {
     auto iter = (GetL0C2OutFuncMap.find(compileInfo.npuArch) == GetL0C2OutFuncMap.end()) ?
                     GetL0C2OutDefault :
                     GetL0C2OutFuncMap.at(compileInfo.npuArch);
-    return iter(compileInfo, args, runInfo);
+    return iter(compileInfo, args, runInfo, platformInfo);
 }
 
 bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* context)
@@ -398,11 +446,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
         OP_LOGE(context->GetNodeName(), "platformInfo is null");
         return;
     }
-    double hbmBW = GetHbmBW(platformInfo);
-    double l2BW = GetL2BW(platformInfo);
+    double hbmBW = GetHbmBW(compileInfo, platformInfo);
+    double l2BW = GetL2BW(compileInfo, platformInfo);
     double singleCoreComputePower = GetCoreFreq(platformInfo) * NUM_EIGHT;
     bool isFP32 = args.aType == ge::DT_FLOAT && !args.isHf32;
-    if (compileInfo.npuArch == NpuArch::DAV_3510 && isFP32) {
+    if ((compileInfo.npuArch == NpuArch::DAV_3510 || compileInfo.npuArch == NpuArch::DAV_9201) && isFP32) {
         singleCoreComputePower /= BASIC_BLOCK_SIZE_16;
     }
     // balanceRateEdge用于判断是否取得最优解，进行减枝, 默认0.9
@@ -497,26 +545,30 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     runInfo.mixInfo.ubDB = runInfo.baseM * runInfo.baseN * DATA_SIZE_FP32 <= compileInfo.ubSize ? DB_SIZE : 1UL;
 }
 
-double MatMulV3TilingHelper::GetHbmBW(fe::PlatFormInfos* platformInfo)
+double MatMulV3TilingHelper::GetHbmBW(const MatmulV3CompileInfo& compileInfo, fe::PlatFormInfos* platformInfo)
 {
-    std::string coreCntStr = "32";
+    bool isDav9201 = (compileInfo.npuArch == NpuArch::DAV_9201 && compileInfo.aicNum == DAV_9201_AIC_NUM);
+    uint64_t defaultCoreCnt = isDav9201 ? compileInfo.aicNum : DEFAULT_AIC_NUM;
+    std::string coreCntStr = std::to_string(defaultCoreCnt);
     std::string ddrRateStr = "31";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
     // 32:default coreCntStr; 31:default ddrRateStr;
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(ddrRateStr, 31) /
-           KB_SIZE;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, static_cast<int64_t>(defaultCoreCnt)) *
+           StrToIntWithDefault(ddrRateStr, 31) / KB_SIZE;
 }
 
-double MatMulV3TilingHelper::GetL2BW(fe::PlatFormInfos* platformInfo)
+double MatMulV3TilingHelper::GetL2BW(const MatmulV3CompileInfo& compileInfo, fe::PlatFormInfos* platformInfo)
 {
-    std::string coreCntStr = "32";
+    bool isDav9201 = (compileInfo.npuArch == NpuArch::DAV_9201 && compileInfo.aicNum == DAV_9201_AIC_NUM);
+    uint64_t defaultCoreCnt = isDav9201 ? compileInfo.aicNum : DEFAULT_AIC_NUM;
+    std::string coreCntStr = std::to_string(defaultCoreCnt);
     std::string l2RateStr = "100";
     platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
     // 32:default coreCntStr; 100:default coreCntStr;
-    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, 32) * StrToIntWithDefault(l2RateStr, 100) /
-           KB_SIZE;
+    return GetCoreFreq(platformInfo) * StrToIntWithDefault(coreCntStr, static_cast<int64_t>(defaultCoreCnt)) *
+           StrToIntWithDefault(l2RateStr, 100) / KB_SIZE;
 }
 
 double MatMulV3TilingHelper::GetCoreFreq(fe::PlatFormInfos* platformInfo)

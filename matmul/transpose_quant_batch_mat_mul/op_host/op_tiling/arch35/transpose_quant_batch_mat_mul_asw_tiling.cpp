@@ -25,6 +25,7 @@ namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_9201, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
@@ -54,11 +55,15 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 
 bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
+    uint64_t aivToAicRatio = NUM_TWO;
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        aivToAicRatio = NUM_ONE;
+    }
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
-        compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
+        compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
         OP_LOGE(args_.opName,
-                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
-                compileInfo_.aivNum, compileInfo_.aicNum);
+                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *%lu.aivNum:%llu,aicNum:%llu",
+                aivToAicRatio, compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     return true;
