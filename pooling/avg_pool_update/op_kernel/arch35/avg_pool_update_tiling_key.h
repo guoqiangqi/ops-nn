@@ -13,8 +13,9 @@
  * \brief Tiling key declare for avg_pool_update operator
  *
  * Single template parameter:
- *   schMode (UINT 1-bit): scene mode
- *     0 = ELEMWISE (element-wise division, the only scene)
+ *   schMode (UINT 1-bit): execution path
+ *     0 = ROW_SIMD (vector row path: MTE DataCopyPad + vector Div, rowElems in [9, 8192])
+ *     1 = ROW_SIMT (scalar row path: row-wise SIMT VF, for tiny/oversized rows)
  */
 
 #ifndef AVG_POOL_UPDATE_TILING_KEY_H_
@@ -22,14 +23,17 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define AVG_POOL_UPDATE_SCH_MODE_ELEMWISE 0
+#define AVG_POOL_UPDATE_MODE_ROW_SIMD 0
+#define AVG_POOL_UPDATE_MODE_ROW_SIMT 1
 
 ASCENDC_TPL_ARGS_DECL(AvgPoolUpdate,
-                      ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, AVG_POOL_UPDATE_SCH_MODE_ELEMWISE));
+                      ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, AVG_POOL_UPDATE_MODE_ROW_SIMD,
+                                            AVG_POOL_UPDATE_MODE_ROW_SIMT));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
-                                                          AVG_POOL_UPDATE_SCH_MODE_ELEMWISE),
+                                                          AVG_POOL_UPDATE_MODE_ROW_SIMD,
+                                                          AVG_POOL_UPDATE_MODE_ROW_SIMT),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(AvgPoolUpdateTilingData)));
 
 #endif // AVG_POOL_UPDATE_TILING_KEY_H_

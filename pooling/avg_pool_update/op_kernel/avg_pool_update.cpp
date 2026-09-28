@@ -13,8 +13,9 @@
  * \brief Kernel entry for avg_pool_update operator
  *
  * Single template parameter:
- *   schMode (uint32_t): scene mode
- *     0 = ELEMWISE (element-wise division, the only scene)
+ *   schMode (uint32_t): execution path
+ *     0 = ROW_SIMD (vector row path: MTE DataCopyPad + vector Div, rowElems in [9, 8192])
+ *     1 = ROW_SIMT (scalar row path: row-wise SIMT VF, for tiny/oversized rows)
  *   DTYPE_X1 macro auto-instantiates for fp16/fp32 dtype combinations.
  */
 
@@ -26,7 +27,9 @@ __global__ __aicore__ void avg_pool_update(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM
     REGISTER_TILING_DEFAULT(AvgPoolUpdateTilingData);
     GET_TILING_DATA_WITH_STRUCT(AvgPoolUpdateTilingData, tilingData, tiling);
 
-    if constexpr (schMode == static_cast<uint32_t>(AVG_POOL_UPDATE_SCH_MODE_ELEMWISE)) {
-        NsAvgPoolUpdate::Process<DTYPE_X1>(x1, x2, y, workspace, tiling);
+    if constexpr (schMode == AVG_POOL_UPDATE_MODE_ROW_SIMD) {
+        NsAvgPoolUpdate::ProcessRowSimd<DTYPE_X1>(x1, x2, y, workspace, tiling);
+    } else if constexpr (schMode == AVG_POOL_UPDATE_MODE_ROW_SIMT) {
+        NsAvgPoolUpdate::ProcessRowSimt<DTYPE_X1>(x1, x2, y, workspace, tiling);
     }
 }
