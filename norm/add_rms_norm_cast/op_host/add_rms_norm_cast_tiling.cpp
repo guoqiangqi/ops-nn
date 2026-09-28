@@ -265,8 +265,9 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
     }
 
     if (IsRegbaseSocVersion(context)) {
-        AddRmsNormCastRegbaseTiling regbaseTiling(context);
-        return regbaseTiling.DoTiling();
+        // 950(regbase)路径经 tiling 模板注册表按优先级分发：
+        // reduce-empty 兜底模板(50)先于主线 Regbase 模板(100)，由各模板 IsCapable 自行认领场景
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     ubSize = ubSize - UB_USED;
     uint32_t ubFactor = UB_FACTOR_B16;

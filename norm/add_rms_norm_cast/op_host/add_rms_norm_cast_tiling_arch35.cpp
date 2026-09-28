@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <limits>
+
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -34,7 +36,6 @@ constexpr uint32_t MAX_DIM_CNT = 8;
 constexpr uint32_t WORKSPACE_COUNT = 1;
 constexpr uint32_t ALING_FACTOR_512 = 512;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
-constexpr uint32_t UB_RESERVE_FOR_RSTDALIGN = 1024;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t ULONG_BIT_LEN = 64;
 
@@ -103,16 +104,7 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
-    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
-
-    const gert::Shape& x1StorageShape = x1Shape->GetStorageShape();
-    const gert::Shape& rstdStorageShape = rstdShape->GetStorageShape();
-    OP_CHECK_IF(x1StorageShape.GetShapeSize() == 0 && rstdStorageShape.GetShapeSize() > 0,
-                OP_LOGE(nodeName.c_str(),
-                        "The empty tensor case where the non-Norm dimension element count is greater than 0 and the "
-                        "Norm dimension element count is 0 is currently not supported."),
-                return false);
 
     // Check x1&x2&y1&y2&x's shape should be equal
     if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
@@ -132,6 +124,38 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
     if (!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma")) {
         return false;
     };
+
+    // When the norm dims (covered by gamma) of x1 contain 0, rstd is the only valid output:
+    // one NaN is written per row, so its shape size must equal the row num of x1.
+    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+    size_t x1DimNum = x1Shape->GetStorageShape().GetDimNum();
+    size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
+    bool normDimZero = false;
+    for (size_t i = x1DimNum - gammaDimNum; i < x1DimNum; i++) {
+        if (x1Shape->GetStorageShape().GetDim(i) == 0) {
+            normDimZero = true;
+            break;
+        }
+    }
+    if (normDimZero) {
+        // Bound the FP32 output byte size before multiplying or narrowing to int64_t.
+        constexpr uint64_t MAX_RSTD_ELEMENTS = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) /
+                                               sizeof(float);
+        uint64_t numM = 1;
+        for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
+            const int64_t dim = x1Shape->GetStorageShape().GetDim(i);
+            OP_CHECK_IF(dim < 0 || (numM != 0 && static_cast<uint64_t>(dim) > MAX_RSTD_ELEMENTS / numM),
+                        OP_LOGE(nodeName.c_str(), "Empty reduction rstd byte size exceeds the int64_t limit."),
+                        return false);
+            numM *= static_cast<uint64_t>(dim);
+        }
+        OP_CHECK_IF(static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()) != numM,
+                    OP_LOGE(nodeName.c_str(),
+                            "Shape size check invalid, rstd shape size is %lu, should be equal to the row num of x1 "
+                            "%lu when the norm dims of x1 are 0.",
+                            static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()), numM),
+                    return false);
+    }
 
     return true;
 }
@@ -192,7 +216,13 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
-    if ((0 == numN) || (0 == numM)) {
+    // 空张量(reduce empty):归一化维为 0 且行数 > 0,仅需按行向 rstd 填 NaN,y1/y2/x 为空不写;
+    // 该场景由 AddRmsNormCastReduceEmptyTiling 模板经 isReduceEmpty 标记识别并接管
+    if ((0 == numN) && (0 < numM)) {
+        tilingParams.isReduceEmpty = true;
+    }
+    // numM == 0: all outputs are empty, no need to run.
+    if (0 == numM) {
         tilingParams.needRun = false;
     }
     tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
@@ -230,7 +260,11 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormCastRegbaseTiling::IsCapable() { return true; }
+bool AddRmsNormCastRegbaseTiling::IsCapable()
+{
+    // 空张量(reduce empty)场景交由独立的 AddRmsNormCastReduceEmptyTiling 模板按优先级处理
+    return !tilingParams.isReduceEmpty;
+}
 
 /* *
  * @brief: Cal base UB total size
@@ -485,4 +519,6 @@ uint64_t AddRmsNormCastRegbaseTiling::GetTilingKey() const
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }
+
+REGISTER_OPS_TILING_TEMPLATE(AddRmsNormCast, AddRmsNormCastRegbaseTiling, TEMPLATE_REGBASE_PRIORITY);
 } // namespace optiling

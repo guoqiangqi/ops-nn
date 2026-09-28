@@ -52,14 +52,31 @@ TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(uint32_t, isNddma);
 END_TILING_DATA_DEF;
 
+// 空张量(reduce empty)专用 tiling data：归一化维为 0 且行数 > 0 时仅向 rstd 按行写 NaN，
+// 只包含该 kernel 所需字段，避免通用 tiling data 每次多加载 reduce-empty 专用字段
+BEGIN_TILING_DATA_DEF(AddRmsNormCastReduceEmptyTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, numM);
+TILING_DATA_FIELD_DEF(uint64_t, mPerCore);
+TILING_DATA_FIELD_DEF(uint64_t, mLastCore);
+TILING_DATA_FIELD_DEF(uint64_t, rowsPerLoop);
+END_TILING_DATA_DEF;
+
 constexpr uint32_t TILING_TYPE_NORMAL = 0;
 constexpr uint32_t TILING_TYPE_SPILT = 1;
 constexpr uint32_t TILING_TYPE_MAGIC_AND_WONDERFUL = 2;
 constexpr uint32_t TILING_TYPE_HIGN_PERFORMANCE = 3;
 constexpr uint32_t TILING_OFFSET_REGBASE = 100;
 constexpr uint64_t TILING_KEY_UNRUN = 199;
+constexpr uint64_t TILING_KEY_REDUCE_EMPTY = 8200;
 
 constexpr uint64_t MIGIC_AND_WONDERFUL_BYTES = 128;
+
+// tiling 模板优先级：数值越小优先级越高，reduce-empty 兜底模板先于主线 regbase 模板命中
+constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;
+constexpr int32_t TEMPLATE_REGBASE_PRIORITY = 100;
+
+// 计算输出相关 tiling 可用 UB 时需为 rstd 对齐预留的字节数，主线/空张量 tiling 共用
+constexpr uint32_t UB_RESERVE_FOR_RSTDALIGN = 1024;
 
 struct AddRmsNormCastCompileInfo {
     uint64_t totalCoreNum = 0;
@@ -73,6 +90,7 @@ REGISTER_TILING_DATA_CLASS(AddRmsNormCast_101, AddRmsNormCastRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormCast_102, AddRmsNormCastRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormCast_103, AddRmsNormCastRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(AddRmsNormCast_199, AddRmsNormCastRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormCast_8200, AddRmsNormCastReduceEmptyTilingData)
 
 struct AddRmsNormCastRegbaseTilingParams {
     // Platform
@@ -106,6 +124,8 @@ struct AddRmsNormCastRegbaseTilingParams {
     float avgFactor{0};
     bool needGetCompileInfo{false};
     bool needRun{true};
+    // 空张量(reduce empty)场景标记：归一化维元素数为 0 且行数 > 0，由独立 tiling 模板处理
+    bool isReduceEmpty{false};
     uint32_t isNddma{1};
 };
 
@@ -144,6 +164,26 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
+};
+
+// 空张量(reduce empty)兜底 tiling 模板：归一化维元素数 N=0 且行数 M>0 时，
+// 把 rstd 当一维 M 个 fp32 做核间切分，kernel 侧仅按行向 rstd 写 NaN。
+// 与主线 Regbase tiling 解耦，经 tiling 模板注册按优先级独立分发（key 8200）。
+class AddRmsNormCastReduceEmptyTiling : public AddRmsNormCastRegbaseTiling {
+public:
+    explicit AddRmsNormCastReduceEmptyTiling(gert::TilingContext* tilingContext)
+        : AddRmsNormCastRegbaseTiling(tilingContext)
+    {}
+    ~AddRmsNormCastReduceEmptyTiling() override = default;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    AddRmsNormCastReduceEmptyTilingData reduceEmptyTilingData;
 };
 } // namespace optiling
 
