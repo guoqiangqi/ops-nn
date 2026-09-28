@@ -4,14 +4,14 @@
 
 | 产品 | 是否支持 |
 | :--- | :---: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | √ |
-| <term>Atlas 推理系列产品</term> | √ |
-| <term>Atlas 训练系列产品</term> | √ |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | √ |
+| <term>Atlas A2系列产品</term> | √ |
+| <term>Atlas 200I/500 A2推理产品</term> | √ |
+| <term>Atlas推理系列产品</term> | √ |
+| <term>Atlas训练系列产品</term> | √ |
 
-> 注：本表按算子在各产品的注册/交付支持面判定——Ascend 950PR/Ascend 950DT 为本仓 arch35 实现（4维NCHW/NHWC、5维NCDHW，见参数说明与约束说明中的产品限定）；其余产品由 CANN 交付的 TBE 实现（NC1HWC0/NDC1HWC0/NCDHW 及动态模板下的 NCHW/NHWC）。
+>注：本表按算子在各产品的注册/交付支持面判定——<term>Ascend 950PR&950DT系列产品</term>为本仓arch35实现（4维NCHW/NHWC、5维NCDHW，见参数说明与约束说明中的产品限定）；其余产品由CANN交付的TBE实现（NC1HWC0/NDC1HWC0/NCDHW及动态模板下的NCHW/NHWC）。
 
 ## 功能说明
 
@@ -167,7 +167,7 @@
 
 - 参数表中的数据格式为各产品所支持格式的并集，具体支持范围以本节的产品说明为准。
 
-**Ascend 950PR/Ascend 950DT：**
+**<term>Ascend 950PR&950DT系列产品</term>：**
 
 - x为4维（NCHW/NHWC）或5维（NCDHW）张量，支持NCHW、NHWC、NCDHW三种数据格式；NCHW/NHWC下通道维为dim 1/dim 3，NCDHW下通道维为dim 1，格式与维数不匹配时算子在host侧拒绝执行。
 - x支持FLOAT16/FLOAT32/BFLOAT16；sum/square_sum/scale/offset/mean/variance恒为FLOAT32、ND格式，shape为[C]，元素数必须等于x的通道维C。
@@ -175,7 +175,7 @@
 - 空tensor语义与TensorFlow FusedBatchNormV3对齐：任一非通道维为0且C>0时合法——y为空、更新后的mean/variance全为NaN、batch_mean/batch_variance全为0；C=0（空通道向量）不支持，host侧拒绝执行。
 - 归一化分母为sqrt(|batch_variance + epsilon|)，batch_variance不做非负钳制；batch_variance输出为消减误差产生的微小负值时按原值输出。fp16输出的y饱和到±65504、NaN置0后写回。
 
-**其余产品（Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Atlas 训练系列产品、Atlas 推理系列产品、Atlas 200I/500 A2 推理产品）：**
+**其余产品（<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>）：**
 
 - 数据格式为NC1HWC0/NDC1HWC0/NCDHW（动态模板下支持NCHW/NHWC），x为4维张量。
 - 统计量sum/square_sum/scale/offset/mean/variance与x同rank、同布局，恒为FLOAT32；NC1HWC0/NDC1HWC0下C按C0=16对齐，统计量元素数等于C1*C0。
