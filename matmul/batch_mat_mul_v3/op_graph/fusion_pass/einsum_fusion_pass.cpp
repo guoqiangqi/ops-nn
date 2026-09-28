@@ -708,13 +708,10 @@ bool EinsumPass::CheckLabelConsistency(const GNode& matchedNode, const std::stri
             }
         }
     }
-    // Check input dtype consistency (matmul based decomposition requires same dtype for all inputs)
-    for (size_t idx = 1; idx < inputDtypes.size(); ++idx) {
-        FUSION_PASS_CHECK(
-            inputDtypes[idx] != inputDtypes[0],
-            OPS_LOG_D(kPassName.c_str(), "Input %zu dtype mismatch with input 0, equation: %s.", idx, equation.c_str()),
-            return false;);
-    }
+    // NOTE: input dtype consistency is intentionally NOT checked here (aligned with the legacy
+    // pass): the static fuzz path and the 28 pattern handlers let mixed-dtype inputs through,
+    // while the dynamic fuzz path rejects raw input mismatch in ReduceAndSumPairForDynamic and
+    // casts intermediate-result mismatches (fp32 promotion from ReduceSumInput) in SumproductPair.
     return true;
 }
 
@@ -880,6 +877,29 @@ bool EinsumPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResul
     // Check broadcast consistency (dynamic fuzz path only)
     if (!CheckBroadcastConsistency(equation, inEquations, inputDtypes, inputDims)) {
         return false;
+    }
+    // Aligned with the legacy dynamic fuzz path: mixed-dtype raw inputs are rejected on the
+    // generic dynamic fuzz route only (2 inputs + dynamic shape + equation outside the
+    // 28-pattern table, cf. the legacy dtype check placed before the reduce/sum pairing). The
+    // static fuzz path and the 28 pattern handlers leave mixed dtypes to the downstream graph.
+    if (inEquations.size() == kMaxInputNum) {
+        bool dynamicShape = false;
+        for (const auto& dims : inputDims) {
+            if (IsUnknownShape(Shape(dims))) {
+                dynamicShape = true;
+                break;
+            }
+        }
+        if (dynamicShape) {
+            std::string normalizedEquation = equation;
+            EquationNormalization(normalizedEquation);
+            if (dynamicShapeProcs_.find(normalizedEquation) == dynamicShapeProcs_.end() &&
+                inputDtypes[0] != inputDtypes[1]) {
+                OPS_LOG_D(kPassName.c_str(), "Generic dynamic fuzz route requires same input dtypes, equation: %s.",
+                          equation.c_str());
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -2239,8 +2259,8 @@ ge::Status EinsumPass::ReduceAndSumPairForDynamic(const GNode& matchedNode, int6
     auto bDesc = GetPrevOutputDesc(matchedNode, 1);
     auto a = aDesc->GetShape().GetDims();
     auto b = bDesc->GetShape().GetDims();
-    FUSION_PASS_CHECK(aDesc->GetDataType() != bDesc->GetDataType(),
-                      OPS_LOG_E(kPassName.c_str(), "input tensor dtype should be same"), return FAILED);
+    // Raw input dtype consistency on this route is enforced in MeetRequirements (the legacy
+    // NOT_CHANGED semantics cannot be expressed from inside the replacement chain here).
     for (auto dim = outNumDim; dim < permIndex; ++dim) {
         if (a[dim] != 1 && b[dim] != 1) {
             if (--dimCounts[dim] == 1) {
@@ -3778,6 +3798,9 @@ Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<in
 {
     auto leftDesc = GetPrevOutputDesc(matchedNode, 0);
     auto rightDesc = GetPrevOutputDesc(matchedNode, 1);
+    // NOTE: mixed-dtype inputs on this route come only from fp16/bf16->fp32 promotion inside
+    // ReduceSumInput; the cast-up (and the cast back to input(0)'s dtype) lives in BatchMatmul
+    // where the matmul is created, matching the legacy pass placement exactly.
     FUSION_PASS_CHECK(leftDesc->GetShape().GetDims().size() != rightDesc->GetShape().GetDims().size(),
                       OPS_LOG_W(kPassName.c_str(), "number of dimensions must match"), return GRAPH_NOT_CHANGED;);
     if (sumDims.empty()) {

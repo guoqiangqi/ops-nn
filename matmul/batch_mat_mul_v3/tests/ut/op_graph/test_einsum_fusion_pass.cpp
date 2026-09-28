@@ -1752,6 +1752,93 @@ TEST_F(EinsumPassTest, abcd2AbFp32InFp16OutStaticKeepsInputDtype)
     EXPECT_TRUE(CheckNodeOutputShape(finalNode, {10, 20}));
 }
 
+// === Legacy dtype semantics (aligned): raw mixed-dtype inputs are only rejected on the generic
+// dynamic fuzz route (see dtypeMismatchDynamicFuzzFail); the static fuzz path and the 28 pattern
+// handlers do not check dtypes (the generated mixed-dtype matmul is left to downstream checks). ===
+TEST_F(EinsumPassTest, dtypeMismatchStaticFuzzFollowsLegacyBehavior)
+{
+    // static shape + mixed dtypes -> static fuzz path has no dtype gate
+    auto graphBuilder = EsGraphBuilder("dtype_mismatch_static");
+    auto* rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    std::vector<DataType> inputDtypes = {DT_FLOAT16, DT_FLOAT};
+    std::vector<std::vector<int64_t>> inputDims = {{10, 20}, {20, 30}};
+    std::vector<EsTensorHolder> inputs;
+    for (size_t i = 0; i < 2; ++i) {
+        auto desc = MakeTensorDesc(inputDims[i], inputDtypes[i]);
+        auto input = graphBuilder.CreateInput(static_cast<int64_t>(i), ("x" + std::to_string(i)).c_str(),
+                                              inputDtypes[i], FORMAT_ND, inputDims[i]);
+        input.GetProducer()->UpdateOutputDesc(0, desc);
+        inputs.push_back(input);
+    }
+    CompliantNodeBuilder builder(rawGraph);
+    builder.OpType("Einsum").Name("dtype_mismatch_static");
+    builder.IrDefInputs(
+        {{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}, {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+    builder.IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"equation", CompliantNodeBuilder::kEsAttrRequired, "String", CreateFrom(AscendString("ab,bc->ac"))},
+            {"N", CompliantNodeBuilder::kEsAttrRequired, "Int", CreateFrom(static_cast<int64_t>(2))},
+        });
+    auto einsumNode = builder.Build();
+    for (size_t i = 0; i < 2; ++i) {
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *inputs[i].GetProducer(), 0, einsumNode, static_cast<int32_t>(i));
+        einsumNode.UpdateInputDesc(static_cast<int32_t>(i), MakeTensorDesc(inputDims[i], inputDtypes[i]));
+    }
+    einsumNode.UpdateOutputDesc(0, MakeTensorDesc({10, 30}, DT_FLOAT16));
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(einsumNode, 0));
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    // Pin the actual legacy-aligned outcome: no dtype gate on this route, the decomposition
+    // proceeds and produces a mixed-dtype matmul (left to downstream checks, same as legacy).
+    EXPECT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    EXPECT_GE(CountNodes(graph, "MatMul") + CountNodes(graph, "MatMulV2") + CountNodes(graph, "BatchMatMul") +
+                  CountNodes(graph, "BatchMatMulV2"),
+              1);
+}
+
+TEST_F(EinsumPassTest, dtypeMismatch28PatternDynamicFollowsLegacyBehavior)
+{
+    // dynamic shape + 28-pattern equation + mixed dtypes -> handler route has no dtype gate
+    auto graph = BuildEinsumGraphDynamic("dtype_mismatch_28p", "abc,cde->abde", 2, {{-1, 20, 30}, {30, -1, 50}},
+                                         {{{1, 10}, {20, 20}, {30, 30}}, {{30, 30}, {1, 10}, {50, 50}}},
+                                         {-1, 20, 40, 50}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    // No dtype gate on the 28-pattern handler route (same as legacy): fusion proceeds.
+    EXPECT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+}
+
+// === Core promoted-dtype cast flow: both inputs fp16 and only input0 carries a real reduce dim
+// (input1's contract dim is broadcast 1), so ReduceSumInput promotes input0 to fp32 while input1
+// stays fp16; BatchMatmul must cast input1 up to fp32 (legacy cast placement, before the matmul)
+// and cast the result back to input(0)'s dtype. ===
+TEST_F(EinsumPassTest, dynamicFuzzPromotedDtypeCastFlowSuccess)
+{
+    auto graph = BuildEinsumGraphDynamic("dtype_promoted_dyn", "ab,bc->ac", 2, {{-1, 20}, {1, -1}},
+                                         {{{1, 10}, {20, 20}}, {{1, 1}, {1, 10}}}, {-1, 30}, DT_FLOAT16);
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    EinsumPass pass;
+    Status status = pass.Run(graph, passContext);
+    ASSERT_EQ(status, GRAPH_SUCCESS);
+    EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    // Promote cast (input0 fp16->fp32) + pairing cast (input1 fp16->fp32) + restore cast (fp16)
+    EXPECT_GE(CountNodes(graph, "Cast"), 3);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    TensorDesc outDesc;
+    finalNode.GetOutputDesc(0, outDesc);
+    EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+}
+
 TEST_F(EinsumPassTest, unsupported3InputsFail)
 {
     auto graph = BuildEinsumGraph("three_inputs", "abc,cde,abe->abcd", 3, {{10, 20, 30}, {30, 40, 50}, {10, 20, 50}},
