@@ -77,15 +77,16 @@ public:
         this->Attr("cell_clip").AttrType(OPTIONAL).Float(3.0);
         this->Attr("use_peephole").AttrType(OPTIONAL).Bool(false);
 
+        // AICore 运行形态逐项配置：各 setter 相互独立，书写顺序无语义
         OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opInterface.value", "lstm_block_cell")
-            .ExtendCfgInfo("opFile.value", "lstm_block_cell");
+        aiCoreConfig.DynamicCompileStaticFlag(true);
+        aiCoreConfig.DynamicRankSupportFlag(true);
+        aiCoreConfig.DynamicShapeSupportFlag(true);
+        aiCoreConfig.DynamicFormatFlag(false);
+        aiCoreConfig.NeedCheckSupportFlag(false);
+        aiCoreConfig.PrecisionReduceFlag(false);
+        aiCoreConfig.ExtendCfgInfo("opInterface.value", "lstm_block_cell");
+        aiCoreConfig.ExtendCfgInfo("opFile.value", "lstm_block_cell");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
