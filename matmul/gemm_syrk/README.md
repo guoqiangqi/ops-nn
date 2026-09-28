@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：实现对称秩k更新（syrk，参考 cublas `?syrk`）计算：
+- 算子功能：实现对称秩k更新（syrk，参考 cublas `syrk`）计算：
 
   $$
   C = \alpha \times (A @ A^T) + \beta \times C
