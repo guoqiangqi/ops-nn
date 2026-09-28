@@ -62,8 +62,8 @@ static aclnnStatus UniqueDimAiCore(const aclTensor* self, bool sorted, bool retu
 }
 
 static aclnnStatus UniqueWithCountsExt2AiCpu(const aclTensor* self, bool sorted, bool returnInverse, int64_t dim,
-                                            aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
-                                            aclOpExecutor* executor)
+                                             aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut,
+                                             aclOpExecutor* executor)
 {
     const aclScalar* dimScalar = executor->AllocScalar(dim);
     const aclTensor* dimTensor = executor->ConvertToTensor(dimScalar, op::DataType::DT_INT64);
