@@ -241,15 +241,16 @@ bool AvgPool3DArch35TemplateAvailable()
 class AvgPool3DExtraTiling : public testing::Test {
 protected:
     // arch35 专项用例: 非 ascend950 构建(如 ut_acc 的 Atlas 训练系列 SoC)未链接
-    // pool_3d_common 的 arch35 模板, 探测失败则整套件跳过
-    static void SetUpTestSuite()
+    // pool_3d_common 的 arch35 模板, 探测失败则逐用例跳过(结果静态缓存, 仅探测一次)
+    void SetUp() override
     {
-        if (!AvgPool3DArch35TemplateAvailable()) {
+        static const bool arch35Available = AvgPool3DArch35TemplateAvailable();
+        if (!arch35Available) {
             GTEST_SKIP() << "arch35 tiling templates not linked in this build, skip arch35-specific cases";
         }
     }
 
-    static void TearDownTestSuite() { std::cout << "AvgPool3DExtraTiling TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "AvgPool3DExtraTiling TearDown" << std::endl; }
 };
 
 // priority 0 OneKsize, NCDHW, kD/kH/kW all 1, no other template is reached
