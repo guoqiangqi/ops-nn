@@ -93,12 +93,33 @@ public:
         if constexpr (!IsCastFloatType()) {
             T inputValue = inputLocal.GetValue(kIndex);
             T updateValue = updatesLocal.GetValue(k);
+            if constexpr (is_same<T, float>::value) {
+                if (NeedCompensatedAdd()) {
+                    float adjusted = updateValue - compensationLocal.GetValue(kIndex);
+                    float sum = inputValue + adjusted;
+                    // Avoid introducing NaNs through inf - inf in the correction.
+                    constexpr float MAX_FINITE = 0x1.fffffep127f;
+                    if (sum <= MAX_FINITE && sum >= -MAX_FINITE) {
+                        compensationLocal.SetValue(kIndex, (sum - inputValue) - adjusted);
+                    } else {
+                        sum = inputValue + updateValue;
+                        compensationLocal.SetValue(kIndex, 0.0f);
+                    }
+                    inputLocal.SetValue(kIndex, sum);
+                    return;
+                }
+            }
             inputLocal.SetValue(kIndex, ReduceValue<T>(inputValue, updateValue, useUpdateOnly));
         }
     }
 
-    __aicore__ inline void InitHitCount(uint64_t count)
+    __aicore__ inline void InitReductionState(uint64_t count)
     {
+        if (NeedCompensatedAdd()) {
+            for (uint64_t i = 0; i < count; ++i) {
+                compensationLocal.SetValue(i, 0.0f);
+            }
+        }
         if (NeedHitCount()) {
             for (uint64_t i = 0; i < count; ++i) {
                 countLocal.SetValue(i, 0);
@@ -154,7 +175,7 @@ public:
                 PIPE_MTE2_V();
                 Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
             }
-            InitHitCount(inputAlign);
+            InitReductionState(inputAlign);
             PipeBarrier<PIPE_ALL>();
             for (uint64_t j = 0; j < currentIndices; ++j) {
                 for (uint64_t k = 0; k < indicesOneTime; ++k) {
@@ -187,7 +208,7 @@ public:
                 DataCopyPad(inputLocal, inputGm[inputIndex + i * pieceEach], inputExtParams, tPadParams);
 
                 CastInputToFloat(inputAlign);
-                InitHitCount(inputAlign);
+                InitReductionState(inputAlign);
 
                 for (uint64_t j = 0; j < indicesLoop; ++j) {
                     uint64_t currentIndices = indicesEach;
@@ -312,6 +333,11 @@ private:
         if (NeedHitCount()) {
             pipe->InitBuffer(calcCountBuf, inputAlign * sizeof(int));
             countLocal = calcCountBuf.Get<int>();
+        } else if (NeedCompensatedAdd()) {
+            // Reduction tiling already budgets one int per input for hit counts.
+            // include_self=true ADD does not need counts; use that budget for compensation.
+            pipe->InitBuffer(calcCountBuf, inputAlign * sizeof(float));
+            compensationLocal = calcCountBuf.Get<float>();
         }
     }
 
@@ -422,6 +448,14 @@ private:
         return includeSelf == 0 || mode == ScatterElementsV2NS::SCATTER_MODE_MEAN;
     }
 
+    __aicore__ inline bool NeedCompensatedAdd() const
+    {
+        // Deep FP32 accumulation loses low bits with serial addition. Keep the
+        // original path for sparse updates and other reduction modes/dtypes.
+        return is_same<T, float>::value && mode == ScatterElementsV2NS::SCATTER_MODE_ADD &&
+               includeSelf != 0 && indicesOneTime > inputOneTime;
+    }
+
     // fp16/bf16 reductions accumulate in fp32 and cast back once (CAST_RINT) for precision.
     // This is independent of hit-count bookkeeping: include_self=true add/mul/min/max need
     // no counts but still require the fp32 intermediate.
@@ -458,7 +492,7 @@ private:
     TBuf<QuePosition::VECCALC> calcSelfBuf, calcUpdatesBuf, calcIndices32Buf, calcCountBuf;
     GlobalTensor<T> inputGm, updatesGm;
     GlobalTensor<U> indicesGm;
-    LocalTensor<float> inputTemp, updatesTemp;
+    LocalTensor<float> inputTemp, updatesTemp, compensationLocal;
     LocalTensor<int> indicesTemp, indices32Local, countLocal;
     LocalTensor<U> indicesLocal;
     LocalTensor<T> inputLocal, updatesLocal;
