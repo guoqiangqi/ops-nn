@@ -138,6 +138,36 @@ class _InstanceNormGradCompose:
         return [pd_x.to(dy.dtype), pd_gamma.to(dy.dtype), pd_beta.to(dy.dtype)]
 
 
+def _inject_nonfinite(dy, x, variance, mean, gamma, testcase_name=""):
+    """DFX-nonfinite 档的定点注入: 只对用例名含 `_nonfinite` 的用例生效。
+
+    为什么不能靠 CSV 的 input_data_ranges 写 inf/nan: TTK 的 RandomData 会把值域里的
+    inf/nan **钳到 dtype 极值**(ttk/utilities/data.py `_digitize_inf_nan`), 写了也造不出
+    非有限数据 —— 那一档会变成"名字叫 nonfinite、数据却全是普通数"的空跑。
+
+    只注入**数据面**输入(dy, x), 不注入权重/统计量(variance, mean, gamma):
+    后者是逐通道广播量, 注入会让整通道输出非有限, 掩盖"非有限值沿计算链如何传播"这一档
+    真正要看的东西。位置固定不随机(随机会让复现依赖 seed, 小 shape 时还可能一个都注不进去):
+    首元素 +inf、第 2 个 -inf、第 3 个 nan。元素数 < 3 不注入。
+
+    预期行为: 按 IEEE 语义自然传播, 仍走正常精度判据, 不是拒收档。
+    """
+    if "_nonfinite" not in (testcase_name or ""):
+        return dy, x, variance, mean, gamma
+    _t0 = np.ascontiguousarray(dy).copy() if dy is not None else None
+    _t1 = np.ascontiguousarray(x).copy() if x is not None else None
+    _t2 = np.ascontiguousarray(variance).copy() if variance is not None else None
+    _t3 = np.ascontiguousarray(mean).copy() if mean is not None else None
+    _t4 = np.ascontiguousarray(gamma).copy() if gamma is not None else None
+    if _t0 is not None and _t0.size >= 3:
+        _f = _t0.reshape(-1)
+        _f[0], _f[1], _f[2] = np.inf, -np.inf, np.nan
+    if _t1 is not None and _t1.size >= 3:
+        _f = _t1.reshape(-1)
+        _f[0], _f[1], _f[2] = np.inf, -np.inf, np.nan
+    return _t0, _t1, _t2, _t3, _t4
+
+
 class InstanceNormGradSpec:
     """kernel / GEIR 通路 spec：golden 收 numpy.ndarray、返 list[np.ndarray]（舍回输入 dtype）。"""
 
@@ -157,6 +187,11 @@ class InstanceNormGradSpec:
             o.numpy().astype(od[i] if i < len(od) else ori_dtype, copy=False)
             for i, o in enumerate(outs)
         ]
+
+    def customize_inputs(dy, x, variance, mean, gamma, **kwargs):
+        return _inject_nonfinite(
+            dy, x, variance, mean, gamma, kwargs.get("testcase_name", "")
+        )
 
     third_party = {"torch": _InstanceNormGradCompose}
     tolerance = _TOL

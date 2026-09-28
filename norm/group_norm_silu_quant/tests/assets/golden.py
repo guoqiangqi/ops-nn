@@ -65,18 +65,33 @@ def _cast_back(arr_f32, target):
     return arr_f32.astype(target)
 
 
+# aclnn 头文件的属性名与 def.cpp 不同(group/activateSilu vs num_groups/activate_silu),
+# 两套都要认: kernel/geir 通路按 def 名下发, aclnn 通路按头文件名。
+_ATTR_ALIAS = {
+    "num_groups": ("num_groups", "group"),
+    "activate_silu": ("activate_silu", "activateSilu"),
+    "eps": ("eps",),
+}
+
+
 def _attr(kwargs, name, default):
-    v = kwargs.get(name)
-    if v is None:
-        attrs = kwargs.get("attributes")
-        if isinstance(attrs, dict):
-            v = attrs.get(name)
-    return default if v is None else v
+    for key in _ATTR_ALIAS.get(name, (name,)):
+        v = kwargs.get(key)
+        if v is None:
+            attrs = kwargs.get("attributes")
+            if isinstance(attrs, dict):
+                v = attrs.get(key)
+        if v is not None:
+            return v
+    return default
 
 
 def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
     num_groups = int(_attr(kwargs, "num_groups", 1))
-    eps = torch.from_numpy(np.asarray([_attr(kwargs, "eps", 1e-5)], dtype=np.float32))[
+    # golden 在 **float64** 上算: 它是仲裁真值, 必须比被测两腿(NPU 与 fp32 三方腿)都准。
+    # 原先全程 fp32, 与三方腿同精度 —— cross_check 的误差比值会因两腿同档而失去判别力,
+    # 且量化前的 out 只有 fp32 精度, round 在 .5 边界的归属会跟着 fp32 舍入走。
+    eps = torch.from_numpy(np.asarray([_attr(kwargs, "eps", 1e-5)], dtype=np.float64))[
         0
     ]
     silu = _attr(kwargs, "activate_silu", True)
@@ -125,9 +140,9 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
 
     # ── 用 torch 库算子拼接，不手写公式 ──
     # torch.var_mean(unbiased=False) 给出与算子定义一致的总体方差与均值。
-    xt = torch.from_numpy(xf).reshape(N, C, HW)
-    gt = torch.from_numpy(_f32(gamma).reshape(-1))
-    bt = torch.from_numpy(_f32(beta).reshape(-1))
+    xt = torch.from_numpy(xf).reshape(N, C, HW).to(torch.float64)
+    gt = torch.from_numpy(_f32(gamma).reshape(-1)).to(torch.float64)
+    bt = torch.from_numpy(_f32(beta).reshape(-1)).to(torch.float64)
 
     xg = xt.reshape(N, G, -1)
     var_t, mean_t = torch.var_mean(xg, dim=-1, unbiased=False, keepdim=True)
@@ -146,9 +161,9 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
 
     qs = _f32(quant_scale).reshape(-1)
     if qs.size == C:
-        scale_t = torch.from_numpy(qs).reshape(1, C, 1)  # per-channel
+        scale_t = torch.from_numpy(qs).reshape(1, C, 1).to(torch.float64)  # per-channel
     else:
-        scale_t = torch.tensor(float(qs[0]), dtype=torch.float32)  # per-tensor
+        scale_t = torch.tensor(float(qs[0]), dtype=torch.float64)  # per-tensor
     q_t = torch.clamp(torch.round(out_t / scale_t), -128.0, 127.0)
     y_i8 = q_t.to(torch.int8).numpy().reshape(np.asarray(x).shape)
 
@@ -180,7 +195,14 @@ class _Compose:
     kwargs, 不吞掉会直接 TypeError 让整条三方腿 FAIL。
     """
 
-    def __call__(self, x, gamma=None, beta=None, quant_scale=None, **kwargs):
+    def __call__(self, x, gamma=None, beta=None, quantScale=None, **kwargs):
+        # 形参必须叫 quantScale(驼峰): 服务端 `_bind`/`bind_params` 按**名字**绑定,
+        # 名字来自 ops-info.json 的 def 名(core_modules/npu/op/profiling.py:184
+        # `input_names = [ipt["name"] for ipt in op_info["inputs"]]`), def.cpp 里
+        # 这个输入就叫 quantScale。写成 quant_scale 会绑不上、保持 None, 再 .to()
+        # 直接 AttributeError —— 实测 40 例三方腿连续失败触发熔断, 而 gamma/beta
+        # 因名字与 def.cpp 一致不受影响。golden() 走的是位置传参, 不受此约束。
+        quant_scale = quantScale
         num_groups = int(_attr(kwargs, "num_groups", 1))
         eps = float(_attr(kwargs, "eps", 1e-5))
         silu = _attr(kwargs, "activate_silu", True)
@@ -233,6 +255,51 @@ class _Compose:
         ]
 
 
+def _inject_nonfinite_one(arr):
+    """把 +inf / -inf / nan 定点写进 arr 的前 3 个元素(元素数 < 3 则不注入)。
+
+    位置固定不随机: 随机会让复现依赖 seed, 小 shape 时还可能一个都注不进去。
+    不能靠 CSV 的 input_data_ranges 写 inf/nan —— TTK 的 RandomData 会把值域里的
+    inf/nan 钳到 dtype 极值(ttk/utilities/data.py `_digitize_inf_nan`)。
+    """
+    import numpy as _np
+
+    if arr is None:
+        return arr
+    out = _np.ascontiguousarray(arr).copy()
+    if out.size < 3:
+        return out
+    flat = out.reshape(-1)
+    flat[0], flat[1], flat[2] = _np.inf, -_np.inf, _np.nan
+    return out
+
+
+def _inject_nonfinite(x, gamma, beta, quant_scale, testcase_name=""):
+    """DFX-nonfinite 档的定点注入: 只对用例名含 `_nonfinite` 的用例生效。
+
+    为什么不能靠 CSV 的 input_data_ranges 写 inf/nan: TTK 的 RandomData 会把值域里的
+    inf/nan **钳到 dtype 极值**(ttk/utilities/data.py `_digitize_inf_nan`), 写了也造不出
+    非有限数据 —— 那一档会变成"名字叫 nonfinite、数据却全是普通数"的空跑。
+
+    只注入**数据面**输入(x), 不注入权重/统计量(gamma, beta, quant_scale):
+    后者是逐通道广播量, 注入会让整通道输出非有限, 掩盖"非有限值沿计算链如何传播"这一档
+    真正要看的东西。位置固定不随机(随机会让复现依赖 seed, 小 shape 时还可能一个都注不进去):
+    首元素 +inf、第 2 个 -inf、第 3 个 nan。元素数 < 3 不注入。
+
+    预期行为: 按 IEEE 语义自然传播, 仍走正常精度判据, 不是拒收档。
+    """
+    if "_nonfinite" not in (testcase_name or ""):
+        return x, gamma, beta, quant_scale
+    _t0 = np.ascontiguousarray(x).copy() if x is not None else None
+    _t1 = np.ascontiguousarray(gamma).copy() if gamma is not None else None
+    _t2 = np.ascontiguousarray(beta).copy() if beta is not None else None
+    _t3 = np.ascontiguousarray(quant_scale).copy() if quant_scale is not None else None
+    if _t0 is not None and _t0.size >= 3:
+        _f = _t0.reshape(-1)
+        _f[0], _f[1], _f[2] = np.inf, -np.inf, np.nan
+    return _t0, _t1, _t2, _t3
+
+
 class GroupNormSiluQuantSpec:
     """判据声明。**必须显式给 int8 输出声明 quant 标准**:
     y 是量化输出, 不声明时 TTK 会把 int8 硬路由到 binary_equal(逐位相等), 量化舍入产生的 ±1 LSB
@@ -246,6 +313,25 @@ class GroupNormSiluQuantSpec:
     2560 个 mean 元素里 10 个不相等, **每一个都恰好差 1 ULP**(ULP 倍数 max=1.0000, 超 1 ULP 的 0 个)
     —— 内核 fp32 累加后舍入到 bf16 与 torch 求和次序不同, 边界值差一格, 任何实现都做不到更好。
     """
+
+    @staticmethod
+    def customize_inputs(*arrays, **kwargs):
+        """签名必须是**可变参数**。
+
+        kernel / geir 通路只传 4 个输入(x, gamma, beta, quantScale), 而 aclnn 通路会把
+        用例集 `tensor_view_shapes` 里的**全部张量(含 3 个输出)连同 3 个属性一并传进来**
+        —— 实测写成 4 个位置参数时 aclnn 直接
+        `customize_inputs() takes 4 positional arguments but 10 were given` → INPUT_GEN_FAILURE。
+
+        只注入数据面的第 0 个张量(x), 其余原样返回: 注入权重/量化系数会让整通道输出非有限,
+        掩盖"非有限值沿计算链如何传播"这一档真正要看的东西。
+        """
+        if not arrays:
+            return arrays
+        name = kwargs.get("testcase_name", "") or ""
+        if "_nonfinite" not in name:
+            return arrays
+        return (_inject_nonfinite_one(arrays[0]),) + tuple(arrays[1:])
 
     third_party = {"torch": _Compose}
 
@@ -261,5 +347,36 @@ class GroupNormSiluQuantSpec:
         return _golden_impl(x, gamma, beta, quant_scale, **kwargs)
 
 
-__spec__ = {"group_norm_silu_quant": "GroupNormSiluQuantSpec"}
+class AclnnGroupNormSiluQuantSpec(GroupNormSiluQuantSpec):
+    """aclnn 通路 Spec。
+
+    **与 kernel/geir Spec 的唯一差别是接参方式**:aclnn 通路 golden **按 aclnn 头文件的参数
+    位置**接位置参数, 而不是按 def.cpp 的名字。头文件顺序(docs/aclnnGroupNormSiluQuant.md:59-71):
+
+        aclnnGroupNormSiluQuantGetWorkspaceSize(
+            self, gammaOptional, betaOptional, quantScale,   <- 4 个输入
+            group, eps, activateSilu,                        <- 3 个属性
+            out, meanOut, rstdOut, ...)                      <- 3 个输出
+
+    属性在 aclnn 侧叫 group/activateSilu, 在 def.cpp 侧叫 num_groups/activate_silu ——
+    `_ATTR_ALIAS` 两套都认, 所以判据与三方腿可以整份复用父类, 不另起一套(避免两边漂移)。
+    """
+
+    @staticmethod
+    def golden(self, gammaOptional, betaOptional, quantScale, *args, **kwargs):
+        # 属性既可能以位置参数跟在 quantScale 之后, 也可能以 kwargs 下发, 两种都接。
+        pos = list(args)
+        if pos:
+            kwargs.setdefault("num_groups", pos[0])
+        if len(pos) > 1:
+            kwargs.setdefault("eps", pos[1])
+        if len(pos) > 2:
+            kwargs.setdefault("activate_silu", pos[2])
+        return _golden_impl(self, gammaOptional, betaOptional, quantScale, **kwargs)
+
+
+__spec__ = {
+    "group_norm_silu_quant": "GroupNormSiluQuantSpec",  # kernel / geir 共用 op_name
+    "aclnnGroupNormSiluQuant": "AclnnGroupNormSiluQuantSpec",  # aclnn 按 api_name 绑定
+}
 __golden__ = {"kernel": {"group_norm_silu_quant": "__golden_group_norm_silu_quant"}}

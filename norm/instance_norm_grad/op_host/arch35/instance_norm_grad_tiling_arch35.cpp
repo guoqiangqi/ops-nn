@@ -167,6 +167,61 @@ ge::graphStatus InstanceNormGradRegBaseTiling::InputCheck()
                                                    .c_str(),
                                                "The shapes of dy, x and pd_x must be the same"),
         return ge::GRAPH_FAILED);
+
+    // variance/mean/gamma 与两个统计量输出的尺寸校验。
+    // kernel 把它们当**扁平 buffer** 用, 长度由 dy 推出的 N_/C_ 决定(base.h:83-84
+    // meanGm_.SetGlobalBuffer(mean, N_ * C_) / gammaGm_.SetGlobalBuffer(gamma, C_)),
+    // 元素数不足即越界读。故判**元素数**而非精确形状 —— (N,C) 与 (N,1,1,1,C) 扁平布局相同、
+    // kernel 都能正确处理, 判精确形状会把前者误拒。
+    // variance == mean 这条与 A2 对齐(canndev instance_norm_grad.py::_check_shape
+    // "shape of variance and mean should be same"): A2 侧本就有, 我方之前缺。
+    auto varShapePtr = context_->GetInputShape(INPUT_IDX_VARIANCE);
+    auto meanShapePtr = context_->GetInputShape(INPUT_IDX_MEAN);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, varShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, meanShapePtr);
+    auto varShape = varShapePtr->GetStorageShape();
+    auto meanShape = meanShapePtr->GetStorageShape();
+    OP_CHECK_IF(varShape != meanShape,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context_->GetNodeName(), "variance and mean",
+                    (Ops::Base::ToString(varShape) + " and " + Ops::Base::ToString(meanShape)).c_str(),
+                    "The shapes of variance and mean must be the same"),
+                return ge::GRAPH_FAILED);
+
+    auto shapeElems = [](const gert::Shape& sh) -> int64_t {
+        int64_t n = 1;
+        for (size_t i = 0; i < sh.GetDimNum(); ++i) {
+            n *= sh.GetDim(i);
+        }
+        return n;
+    };
+    OP_CHECK_IF(shapeElems(varShape) != N_ * C_,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "variance",
+                                                      Ops::Base::ToString(varShape).c_str(),
+                                                      "The element count of variance must be N * C of dy"),
+                return ge::GRAPH_FAILED);
+
+    const std::vector<std::pair<uint16_t, const char*>> cSizedInputs = {{INPUT_IDX_GAMMA, "gamma"}};
+    for (const auto& [idx, name] : cSizedInputs) {
+        auto shPtr = context_->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, shPtr);
+        OP_CHECK_IF(shapeElems(shPtr->GetStorageShape()) != C_,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), name,
+                                                          Ops::Base::ToString(shPtr->GetStorageShape()).c_str(),
+                                                          "The element count must be C (last dim of dy)"),
+                    return ge::GRAPH_FAILED);
+    }
+    const std::vector<std::pair<uint16_t, const char*>> cSizedOutputs = {{OUTPUT_IDX_PDGAMMA, "pd_gamma"},
+                                                                         {OUTPUT_IDX_PDBETA, "pd_beta"}};
+    for (const auto& [idx, name] : cSizedOutputs) {
+        auto shPtr = context_->GetOutputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, shPtr);
+        OP_CHECK_IF(shapeElems(shPtr->GetStorageShape()) != C_,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), name,
+                                                          Ops::Base::ToString(shPtr->GetStorageShape()).c_str(),
+                                                          "The element count must be C (last dim of dy)"),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
