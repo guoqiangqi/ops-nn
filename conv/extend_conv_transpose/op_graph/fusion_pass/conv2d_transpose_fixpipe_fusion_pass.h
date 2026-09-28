@@ -11,7 +11,8 @@
 /*!
  * \file conv2d_transpose_fixpipe_fusion_pass.h
  * \brief conv2dtranspose to extendconvtranspose fusion pass
- * (conv2dtranspose -> postcube ===> extendConvTranspose, 2D input expand to 3D, 3D output squeeze to 2D)
+ * (conv2dtranspose -> postcube ===> extendConvTranspose, 2D input expand to 3D, 3D output squeeze to 2D,
+ * A16W8 weight rearranged by the RearrangeA16W8WeightFzOp host node before ExtendConvTranspose)
  */
 #ifndef CONV2D_TRANSPOSE_FIXPIPE_FUSION_PASS_H
 #define CONV2D_TRANSPOSE_FIXPIPE_FUSION_PASS_H
@@ -39,13 +40,29 @@ const ge::AscendString kAscendQuantOp = "AscendQuant";
 const ge::AscendString kReluOp = "Relu";
 const ge::AscendString SET_M1_DEQUANT_OP = "SetM1Dequant";
 
+// A16W8 weight rearrange host op: rearranges the int8 weight into the layout required by the AIC
+// of ExtendConvTranspose, it has no registered op_proto and is rebuilt inside the replacement graph
+const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
+// RearrangeA16W8WeightFzOp attr names and values: conv2dtranspose consumes the weight in reverse
+// order, so the reverse mode is required (keep consistent with the original fixpipe pass)
+constexpr char const* kAttrRearrangeGroups = "groups";
+constexpr char const* kAttrReverseMode = "attrReverseMode";
+constexpr int64_t REARRANGE_REVERSE_MODE = 1;
+// only the groups == 1 A16W8 scenario rearranges the weight, the multi-group scenario keeps the
+// original weight layout
+constexpr int64_t A16W8_REARRANGE_GROUPS = 1;
+// RearrangeA16W8WeightFzOp input "x" is at index 0
+constexpr int32_t REARRANGE_INPUT_X_INDEX = 0;
+
 // postcube fusion node white list, head node type included
 const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {CONV2D_TRANSPOSE, kAscendDequantOp, kAscendRequantOp,
                                                             kAscendQuantOp, kReluOp};
 
-// ExtendConvTranspose only supports int8 x/filter and float16/int8 y, non-quantized Conv2DTranspose is
-// converted to Conv3DTranspose by Conv2DTransposeToV2FusionPass
-constexpr ge::DataType SUPPORT_X_FILTER_DTYPE = ge::DT_INT8;
+// ExtendConvTranspose supports int8 x + int8 filter (quant scenario) and float16 x + int8 filter
+// (A16W8 scenario, the weight is rearranged before entering the op), y supports float16/int8;
+// the other dtype combos are converted to Conv3DTranspose by Conv2DTransposeToV2FusionPass
+const std::vector<ge::DataType> SUPPORT_X_DTYPES = {ge::DT_INT8, ge::DT_FLOAT16};
+constexpr ge::DataType SUPPORT_FILTER_DTYPE = ge::DT_INT8;
 const std::vector<ge::DataType> SUPPORT_OUTPUT_DTYPES = {ge::DT_FLOAT16, ge::DT_INT8};
 
 // only NCHW input expands to NCDHW consistently, NHWC and the other formats are not supported
@@ -62,6 +79,8 @@ constexpr int32_t SCALE_INDEX = 4;
 constexpr size_t CONV2D_TRANSPOSE_INPUT_NUM = 3;
 // PostCube(FixPipe) input index: quant_scale_0 is at index 2
 constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
+// AscendDequant/AscendRequant scale input (deq_scale/req_scale) is at index 1
+constexpr int32_t QUANT_OP_SCALE_INPUT_INDEX = 1;
 // SetM1Dequant input "x1" is at index 0
 constexpr int32_t SET_M1_INPUT_INDEX = 0;
 constexpr int32_t DUAL_OUTPUT_NUM = 2;
@@ -106,6 +125,17 @@ private:
                                                                           const ge::GNode& convTransposeNode,
                                                                           ge::CustomPassContext& passContext);
     void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo>& matchLists) const;
+
+    // all skip decisions of the postcube fusion are made before CreatePostCubeNode mutates the
+    // graph: the call deletes the folded post op chain and the graph cannot be restored, a skip
+    // after it would leave the engine-less FixPipe node in the graph and the graph compile fails
+    // with "cannot find engine"; every post-creation check (GetPostCubeNodes, ReadAndCheck-
+    // PostCubeFusionOps and the postcube case of CheckOutputDesc) is derived from the selected
+    // passes and the original graph here instead, an empty match list adopts a pre-existing
+    // FixPipe and creates nothing, so it always passes
+    bool CheckPostCubePassesPrepared(const ge::GNode& convTransposeNode,
+                                     const std::vector<ops::PostCubePassInfo>& matchLists) const;
+
     Conv2DTransposeFixpipeFusion::PostCubeFusionResult GetPostCubeNodes(const ge::GNode& convTransposeNode);
     bool ReadAndCheckPostCubeFusionOps();
     bool HasScaleNode() const;
@@ -114,6 +144,18 @@ private:
     // trace SetM1Dequant node which produces postcube quant_scale_0 (dequant param -> M1 scale),
     // nullptr if quant_scale_0 is not produced by SetM1Dequant
     ge::GNodePtr GetScaleSetM1Node() const;
+
+    // A16W8 weight trans scenario: fp16 x + int8 filter + groups == 1, the int8 weight must be
+    // rearranged by the RearrangeA16W8WeightFzOp host node before entering ExtendConvTranspose
+    // (the weight trans functionality migrated from the original fixpipe pass)
+    bool NeedRearrangeWeightNode() const;
+
+    // build the RearrangeA16W8WeightFzOp host node between the filter Unsqueeze and
+    // ExtendConvTranspose inside the replacement graph, the rearranged weight is returned as
+    // the filter input of ExtendConvTranspose
+    bool CreateRearrangeWeightNode(ge::es::EsGraphBuilder& builder,
+                                   ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeFilterInfo,
+                                   const std::string& nodeNamePrefix, ge::es::EsTensorHolder& rearrangeOutput);
 
     // resolve the requant offset for the rebuilt SetM1Dequant from the offset attr of the
     // original SetM1Dequant node; return false to skip the node when the requant scenario needs
@@ -139,6 +181,10 @@ private:
     bool hasPostCube = false;
     bool hasScale = false;
     bool hasBias = false;
+
+    // A16W8 weight trans scenario flag (resolved by NeedRearrangeWeightNode after the node attrs
+    // are read), the RearrangeA16W8WeightFzOp host node is rebuilt in the replacement graph
+    bool hasRearrangeWeight = false;
 
     // requant offset resolved from the original SetM1Dequant node for the rebuilt one
     // (resolved by ResolveRequantOffset before the replacement changes the graph)
