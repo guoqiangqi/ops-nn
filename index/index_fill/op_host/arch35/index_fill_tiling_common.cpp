@@ -52,14 +52,13 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
 
     OP_CHECK_IF(
         !isAscend960DT,
-        OP_LOGE(context->GetNodeName(), "DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 ont support on this platform"),
+        OP_LOGE(context->GetNodeName(), "DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2 not support on this platform"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        inputData.Q % TWO != 0,
-        OP_LOGE(context->GetNodeName(), "The number of input in each line must be an even number when dtype is \
+    OP_CHECK_IF(inputData.Q % TWO != 0,
+                OP_LOGE(context->GetNodeName(), "The number of input in each line must be an even number when dtype is \
                     DT_HIFLOAT4, DT_FLOAT4_E2M1 and DT_FLOAT4_E1M2."),
-        return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED);
     // HIFLOAT4在kernel按int8进行搬运，尾轴长度减半
     inputData.Q = inputData.Q / TWO;
     inputData.dtype = ge::DT_INT8;
@@ -124,7 +123,8 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
     uint64_t indicesNum = indicesShape->GetStorageShape().GetShapeSize();
     inputData.indicesNum = indicesNum;
     inputData.numel = xShape.GetShapeSize();
-    CheckSupportForHif4(context, inputData);
+    OP_CHECK_IF(CheckSupportForHif4(context, inputData) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "CheckSupportForHif4 failed."), return ge::GRAPH_FAILED);
 
     auto indicesDesc = context->GetInputDesc(INDEX_INPUT_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
