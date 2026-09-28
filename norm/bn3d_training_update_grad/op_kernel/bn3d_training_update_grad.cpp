@@ -27,7 +27,9 @@
 #include "kernel_operator.h"
 #include "arch35/bn3d_training_update_grad_tiling_struct.h"
 #include "arch35/bn3d_training_update_grad_struct.h"
-#include "arch35/bn3d_training_update_grad_kernel.h"
+#include "arch35/bn3d_training_update_grad_base_kernel.h"
+#include "arch35/bn3d_training_update_grad_empty_kernel.h"
+#include "arch35/bn3d_training_update_grad_group_kernel.h"
 
 template <bool isGroup, bool isEmptyTensor>
 __global__ __aicore__ void bn3d_training_update_grad(GM_ADDR grads, GM_ADDR x, GM_ADDR batch_mean,
