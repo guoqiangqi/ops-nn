@@ -110,6 +110,36 @@ vector<T> SoftmaxRefMultiAxes(const vector<T>& input, int64_t outer_size, int64_
     return output;
 }
 
+vector<float> SoftmaxRefAxes02(const vector<float>& input)
+{
+    vector<float> output(input.size());
+    for (int64_t channel = 0; channel < 3; ++channel) {
+        float maxv = input[channel * 4];
+        for (int64_t n = 0; n < 2; ++n) {
+            for (int64_t w = 0; w < 4; ++w) {
+                const int64_t index = (n * 3 + channel) * 4 + w;
+                maxv = max(maxv, input[index]);
+            }
+        }
+
+        float sum = 0.0f;
+        for (int64_t n = 0; n < 2; ++n) {
+            for (int64_t w = 0; w < 4; ++w) {
+                const int64_t index = (n * 3 + channel) * 4 + w;
+                sum += SoftmaxExp(input[index] - maxv);
+            }
+        }
+
+        for (int64_t n = 0; n < 2; ++n) {
+            for (int64_t w = 0; w < 4; ++w) {
+                const int64_t index = (n * 3 + channel) * 4 + w;
+                output[index] = SoftmaxExp(input[index] - maxv) / sum;
+            }
+        }
+    }
+    return output;
+}
+
 template <typename T>
 void RunSoftmaxV2Kernel(const vector<vector<int64_t>>& shapes, const vector<DataType>& data_types,
                         const vector<T>& input, const vector<T>& expect_output, const vector<int64_t>& axes,
@@ -199,6 +229,19 @@ TEST_F(TEST_SOFTMAXV2_AICPU_UT, MULTI_AXES_SUCC)
     int64_t inner_size = 3 * 4;
     int64_t outer_size = total / inner_size;
     vector<float> expect = SoftmaxRefMultiAxes(x, outer_size, inner_size);
+    RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
+}
+
+TEST_F(TEST_SOFTMAXV2_AICPU_UT, FLOAT_MULTI_AXES_NON_CONTIGUOUS_SUCC)
+{
+    vector<DataType> data_types = {DT_FLOAT, DT_FLOAT};
+    vector<vector<int64_t>> shapes = {{2, 3, 4}, {2, 3, 4}};
+    vector<int64_t> axes = {0, 2};
+    vector<float> x(2 * 3 * 4);
+    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i) {
+        x[i] = static_cast<float>(i) * 0.1f;
+    }
+    vector<float> expect = SoftmaxRefAxes02(x);
     RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
 }
 

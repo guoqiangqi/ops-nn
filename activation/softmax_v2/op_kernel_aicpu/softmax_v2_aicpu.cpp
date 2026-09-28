@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <complex>
+#include <cstdint>
 #include <cstring>
 #include "cpu_types.h"
 #include "log.h"
@@ -92,6 +93,76 @@ uint32_t MultiAxesComputeResult(T* input, T* output, T* dims_maximum, T* dims_ex
 }
 
 template <typename T>
+uint32_t MultiAxesComputeStridedResult(T* input, T* output, int64_t total, const std::vector<int64_t>& dims,
+                                       const std::vector<int64_t>& axes, int64_t reduce_size)
+{
+    const int64_t group_count = total / reduce_size;
+    std::vector<bool> reduced_dims(dims.size(), false);
+    for (int64_t axis : axes) {
+        reduced_dims[static_cast<size_t>(axis)] = true;
+    }
+
+    std::vector<int64_t> input_strides(dims.size(), 1);
+    for (int64_t dim = static_cast<int64_t>(dims.size()) - 2; dim >= 0; --dim) {
+        input_strides[static_cast<size_t>(dim)] = input_strides[static_cast<size_t>(dim + 1)] *
+                                                  dims[static_cast<size_t>(dim + 1)];
+    }
+
+    std::unique_ptr<T[]> group_maximum(new (std::nothrow) T[static_cast<size_t>(group_count)]);
+    KERNEL_CHECK_NULLPTR(group_maximum, KERNEL_STATUS_INNER_ERROR, "Fail to allocate group_maximum.");
+    std::unique_ptr<T[]> group_exp_sum(new (std::nothrow) T[static_cast<size_t>(group_count)]);
+    KERNEL_CHECK_NULLPTR(group_exp_sum, KERNEL_STATUS_INNER_ERROR, "Fail to allocate group_exp_sum.");
+    std::unique_ptr<std::uint8_t[]> initialized(new (std::nothrow) std::uint8_t[static_cast<size_t>(group_count)]());
+    KERNEL_CHECK_NULLPTR(initialized, KERNEL_STATUS_INNER_ERROR, "Fail to allocate group initialization flags.");
+    std::fill_n(group_exp_sum.get(), group_count, static_cast<T>(0));
+
+    for (int64_t index = 0; index < total; ++index) {
+        int64_t group = 0;
+        for (size_t dim = 0; dim < dims.size(); ++dim) {
+            if (!reduced_dims[dim]) {
+                const int64_t coordinate = (index / input_strides[dim]) % dims[dim];
+                group = group * dims[dim] + coordinate;
+            }
+        }
+        if (initialized[group] == 0) {
+            group_maximum[group] = input[index];
+            initialized[group] = 1;
+        } else if (input[index] > group_maximum[group]) {
+            group_maximum[group] = input[index];
+        }
+    }
+
+    for (int64_t index = 0; index < total; ++index) {
+        int64_t group = 0;
+        for (size_t dim = 0; dim < dims.size(); ++dim) {
+            if (!reduced_dims[dim]) {
+                const int64_t coordinate = (index / input_strides[dim]) % dims[dim];
+                group = group * dims[dim] + coordinate;
+            }
+        }
+        group_exp_sum[group] += Eigen::numext::exp(input[index] - group_maximum[group]);
+    }
+
+    for (int64_t index = 0; index < total; ++index) {
+        int64_t group = 0;
+        for (size_t dim = 0; dim < dims.size(); ++dim) {
+            if (!reduced_dims[dim]) {
+                const int64_t coordinate = (index / input_strides[dim]) % dims[dim];
+                group = group * dims[dim] + coordinate;
+            }
+        }
+        T sum = group_exp_sum[group];
+        if (sum == static_cast<T>(0)) {
+            KERNEL_LOG_ERROR("SoftmaxV2 multi-axes sum is zero, division by zero.");
+            return KERNEL_STATUS_PARAM_INVALID;
+        }
+        output[index] = Eigen::numext::exp(input[index] - group_maximum[group]) / sum;
+    }
+
+    return KERNEL_STATUS_OK;
+}
+
+template <typename T>
 uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
 {
     auto input = static_cast<T*>(ctx.Input(0)->GetData());
@@ -121,6 +192,19 @@ uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
     KERNEL_LOG_INFO("multi axis total=%ld, inner_size=%ld, outer_size=%ld.", total, inner_size, outer_size);
     KERNEL_CHECK_FALSE(CheckInt64MulOverflow(inner_size, outer_size), KERNEL_STATUS_INNER_ERROR,
                        "the product of inner_size %ld and outer_size %ld exceeds INT64_MAX", inner_size, outer_size);
+    bool is_suffix_axes = axes.size() <= dims.size();
+    bool is_unique_axes = std::adjacent_find(axes.begin(), axes.end()) == axes.end();
+    int64_t expected_axis = static_cast<int64_t>(dims.size()) - static_cast<int64_t>(axes.size());
+    for (int64_t axis : axes) {
+        if (axis != expected_axis++) {
+            is_suffix_axes = false;
+            break;
+        }
+    }
+    if (!is_suffix_axes && is_unique_axes) {
+        return MultiAxesComputeStridedResult<T>(input, output, total, dims, axes, inner_size);
+    }
+
     std::unique_ptr<T[]> dims_exp_sum(new (std::nothrow) T[static_cast<size_t>(total)]);
     KERNEL_CHECK_NULLPTR(dims_exp_sum, KERNEL_STATUS_INNER_ERROR, "Fail to allocate dims_exp_sum.");
     std::unique_ptr<T[]> dims_maximum(new (std::nothrow) T[static_cast<size_t>(total)]);
