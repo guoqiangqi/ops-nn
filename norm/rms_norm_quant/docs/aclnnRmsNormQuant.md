@@ -224,10 +224,6 @@ aclnnStatus aclnnRmsNormQuant(
     </tr>
   </tbody></table>
 
-  <!-- npu="950" id16 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：`x`、`gamma`、`beta`、`scale`、`offset`或`y`为空Tensor时，返回ACLNN_ERR_PARAM_INVALID（161002）。
-  <!-- end id16 -->
-
 ## aclnnRmsNormQuant
 
 - **参数说明**
