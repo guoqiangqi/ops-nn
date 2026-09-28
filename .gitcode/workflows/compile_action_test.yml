@@ -56,7 +56,7 @@ jobs:
             echo "int _ccache_force_miss2_$(date +%s%N);" >> /home/jenkins/Ascend/cann-9.2.0/include/external/ge_common/ge_error_codes.h
             export JOB_NUM=128
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
-            export XCACHE_DYNAMIC_JOB_SLOTS=1
+            export XCACHE_DYNAMIC_JOB_SLOTS=0
             export XCACHE_BASE_JOB_SLOTS=16
             export XCACHE_DYNAMIC_DEBUG=1
             ls -al "${WORKSPACE}"/third_party || true
@@ -69,7 +69,7 @@ jobs:
           AC_MODE: dis
           AC_DIS_IMAGE: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1006
           # swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv6_v2.1003
-          AC_REP_CMD: /tmp/codearts/nextbuild/NextBuild --cache
+          #AC_REP_CMD: /tmp/codearts/nextbuild/NextBuild --cache
           #BuildAccelerate bash .gitcode/scripts/compile.sh
           #export NB_UNLOAD_CMD_PATTERN=cpack:conv2d_v2_binary_high_performance.json:conv3d_backprop_input_v2_binary_high_performance.json
     if: "${{ default() }}"
