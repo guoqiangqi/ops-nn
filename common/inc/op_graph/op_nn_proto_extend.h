@@ -206,7 +206,7 @@ REG_OP(ApplyAdamWithAmsgradV2)
  * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
  * Has the same format as x. \n
  * @par Attributes:
- * @li dual_output: An optional bool, specifying whether to perform dual ouput,
+ * @li dual_output: An optional bool, specifying whether to perform dual output,
  * either "True" or "False". Defaults to "False".
  * @li relu_flag: An optional bool, specifying whether to perform ReLU,
  * either "True" or "False". Defaults to "False" . \n
@@ -231,37 +231,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .ATTR(dual_output, Bool, false)
     .ATTR(relu_flag, Bool, false)
     .OP_END_FACTORY_REG(AscendRequantS16)
-#endif
-
-/**
- * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
- * @par Inputs:
- * Two inputs, including:
- * @li x1: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @li x2: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @par Attributes:
- * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K]
- * to [B, K, M] before multiplication.
- * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N]
- * to [B, N, K] before multiplication.
- * @par Outputs:
- * y: The result matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW]. BatchMatMul supports broadcasting in the
- * batch dimensions.
- * @par Third-party framework compatibility
- * Compatible with the TensorFlow operator BatchMatmul.
- */
-#ifndef OPS_PROTO_DEF_BATCHMATMUL
-#define OPS_PROTO_DEF_BATCHMATMUL
-        REG_OP(BatchMatMul)
-    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .ATTR(adj_x1, Bool, false)
-    .ATTR(adj_x2, Bool, false)
-    .OP_END_FACTORY_REG(BatchMatMul)
 #endif
 
 /**
@@ -664,48 +633,6 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .REQUIRED_ATTR(hidden_size, Int)
     .ATTR(input_forget, Int, 0)
     .OP_END_FACTORY_REG(CommonLSTM)
-#endif
-
-/**
- * @brief Multiplies matrix "a" by matrix "b", producing "a @ b" .
- * @par Inputs:
- * Four inputs, including:
- * @li x1: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @li x2: A matrix Tensor. Must be one of the following types: float16,
- * float32, int32, int8, int4, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
- * @li bias: A optional Tensor. Must be one of the following types:
- * float16, float32, int32, bfloat16. Has format [ND, NHWC, NCHW].
- * @li offset_w: A optional Tensor. Must be one of the following types:
- * int8, int4. Has format [ND, NHWC, NCHW].
- * @par Attributes:
- * @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K] to
- * [B, K, M] before multiplication.
- * @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N] to
- * [B, N, K] before multiplication.
- * @li offset_x: An optional integer for quantized BatchMatMulV2.
- * @par Outputs:
- * y: The result matrix Tensor. Must be one of the following types: float16,
- * float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC]. Has the same shape
- * length as "x1" and "x2".
- * @attention Constraints:
- * if performances better in format NZ, please close
- * "MatmulTransdataFusionPass" in fusion configuration.
- * @par Third-party framework compatibility
- * Compatible with the TensorFlow operator BatchMatmul.
- */
-#ifndef OPS_PROTO_DEF_BATCHMATMULV2
-#define OPS_PROTO_DEF_BATCHMATMULV2
-        REG_OP(BatchMatMulV2)
-    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .ATTR(adj_x1, Bool, false)
-    .ATTR(adj_x2, Bool, false)
-    .ATTR(offset_x, Int, 0)
-    .OP_END_FACTORY_REG(BatchMatMulV2)
 #endif
 
 /**
@@ -1437,7 +1364,7 @@ Reserved.
     * For Non-Ascend 950 AI Processor: The stride of the H and W dimensions should be greater than 0 and
     * smaller than 64. \n
     * For Ascend 950 AI Processor: The stride of the H and W dimensions should be greater than 0.
-    * @li The ouput "y" shape at the N and C dimensions should be equal with input "x" shape at same dimensions. The
+    * @li The output "y" shape at the N and C dimensions should be equal with input "x" shape at same dimensions. The
     output
     * shape at the H and W dimensions is calculated by below formula: \n
     * @code{.c}
@@ -1564,39 +1491,6 @@ currently supported.
     .OP_END_FACTORY_REG(AxpyWithSoftmaxAndDropOutDoMask)
 #endif
 
-    /**
-    * @brief Return the unique elements of the input tensor with counts and sorted elements. \n
-
-    * @par Inputs:
-    * x: A tensor. Input "x" is a k-dimensional tensor. \n
-
-    * @par Attributes:
-    * @li return_inverse: An optional DType from: "bool". Defaults to False.
-    * @li return_counts: An optional DType from: "bool". Defaults to False.
-    * @li sorted: An optional DType from "bool". Defaults to True. \n
-    * @li out_idx: Output index/count's datatype. Defaults to DT_INT64.
-
-    * @par Outputs:
-    * @li y: A Tensor. The output list of unique scalar elements. Has the same type as "x".
-    * @li indices: A tensor of type DT_INT32, DT_INT64.
-    *              Representing the indices for where elements in the original input map to in the output.
-    * @li counts: A tensor of type DT_INT32, DT_INT64.
-                    Representing the number of occurrences for each unique value or tensor. \n
-
-    * @par Third-party framework compatibility
-    * Compatible with Pytorch operator _unique2.
-    */
-    REG_OP(UniqueWithCountsAndSorting)
-    .INPUT(x, TensorType({BasicType(), DT_BF16}))
-    .OUTPUT(y, TensorType({BasicType(), DT_BF16}))
-    .OUTPUT(indices, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(counts, TensorType({DT_INT32, DT_INT64}))
-    .ATTR(return_inverse, Bool, false)
-    .ATTR(return_counts, Bool, false)
-    .ATTR(sorted, Bool, true)
-    .ATTR(out_idx, Type, DT_INT64)
-    .OP_END_FACTORY_REG(UniqueWithCountsAndSorting)
-
 /**
 *@brief Creates a tensor with the given "shape" and "dtype". \n
 
@@ -1623,53 +1517,6 @@ currently supported.
     .ATTR(dtype, Int, DT_INT32)
     .ATTR(init, Bool, false)
     .OP_END_FACTORY_REG(Empty)
-#endif
-
-/**
-* @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
-* @par Inputs:
-* Four inputs, including:
-* @li x1: A matrix Tensor. 2D. Must be one of the following types: float32,
-* float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-* @li x2: A matrix Tensor. 2D. Must be one of the following types: float32,
-* float16, int32, int8, int4, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-* @li bias: A 1D Tensor. Must be one of the following types: float32,
-* float16, int32, bfloat16. Has format [ND, NHWC, NCHW].
-* @li offset_w: A Optional 1D Tensor for quantized inference. Type is int8, int4, bfloat16.
-* Reserved.
-
-* @par Attributes:
-* @li transpose_x1: A bool. If True, changes the shape of "x1" from [K, M] to
-* [M, K] before multiplication.
-* @li transpose_x2: A bool. If True, changes the shape of "x2" from [N, K] to
-* [K, N] before multiplication.
-* @li offset_x: An optional integer for quantized MatMulV2.
-* The negative offset added to the input x1 for int8 type. Ensure offset_x
-* within the effective range of int8 [-128, 127]. Defaults to "0".
-
-* @par Outputs:
-* y: The result matrix Tensor. 2D. Must be one of the following types: float32,
-* float16, int32, bfloat16, hifloat8. Has format [ND, NHWC, NCHW].
-
-* @attention Constraints:
-* if performances better in format NZ, please close
-* "MatmulTransdataFusionPass" in fusion configuration.
-
-* @par Third-party framework compatibility
-* Compatible with the TensorFlow operator MatMul.
-*/
-#ifndef OPS_PROTO_DEF_MATMULV2
-#define OPS_PROTO_DEF_MATMULV2
-        REG_OP(MatMulV2)
-    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
-    .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
-    .ATTR(transpose_x1, Bool, false)
-    .ATTR(transpose_x2, Bool, false)
-    .ATTR(offset_x, Int, 0)
-    .OP_END_FACTORY_REG(MatMulV2)
 #endif
 
     /**
@@ -1721,14 +1568,6 @@ currently supported.
     .INPUT(output_dim0, TensorType({DT_INT32}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_DOUBLE, DT_FLOAT16, DT_BFLOAT16}))
     .OP_END_FACTORY_REG(SparseSegmentMeanGrad)
-
-#ifndef OPS_PROTO_DEF_NPUCLEARFLOATSTATUS
-#define OPS_PROTO_DEF_NPUCLEARFLOATSTATUS
-        REG_OP(NPUClearFloatStatus)
-    .INPUT(addr, TensorType({DT_FLOAT}))
-    .OUTPUT(data, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(NPUClearFloatStatus)
-#endif
 
 /**
 * @brief Gather slices from "params" according to "indices"."indices" must be
@@ -2735,41 +2574,6 @@ currently supported.
     .OP_END_FACTORY_REG(FusedMulApplyKerasMomentum)
 
     /**
-    *@brief Update "g" according to the LARS algorithm . \n
-
-    *@par Inputs:
-    *Six inputs, including:
-    * @li w: A ND Tensor. Must be of type float32
-    * @li g: A ND Tensor of the same type and shape as "w".
-    * @li w_square_sum: A 1D Tensor of  square_sum(w), has the same type as "w",  Must be a scalar or 1D tensor.
-    * @li g_square_sum: A 1D Tensor of  square(g), has the same type as "w", Must be a scalar or 1D tensor.
-    * @li weight_decay: A 1D Tensor of the same type as "w",  Must be a scalar or 1D tensor.
-    * @li learning_rate: A 1D Tensor of the same type as "w", Must be a scalar or 1D tensor. \n
-
-    *@par Attributes:
-    *Three Attributes, including:
-    * @li hyperpara: An optional float. Default value is 0.001.
-    * @li epsilon: An optional float. Default value is 1e-5.Avoid denominator is 0.
-    * @li use_clip: An optional bool. Defaults to "False".
-    *     If "True", updating learning rate . \n
-
-    *@par Outputs:
-    *g_new: a ND Tensor of the same type as "w".
-    */
-    REG_OP(LarsV2Update)
-    .INPUT(w, TensorType(DT_FLOAT))
-    .INPUT(g, TensorType(DT_FLOAT))
-    .INPUT(w_square_sum, TensorType(DT_FLOAT))
-    .INPUT(g_square_sum, TensorType(DT_FLOAT))
-    .INPUT(weight_decay, TensorType(DT_FLOAT))
-    .INPUT(learning_rate, TensorType(DT_FLOAT))
-    .OUTPUT(g_new, TensorType(DT_FLOAT))
-    .ATTR(hyperpara, Float, 0.001)
-    .ATTR(epsilon, Float, 0.00001)
-    .ATTR(use_clip, Bool, false)
-    .OP_END_FACTORY_REG(LarsV2Update)
-
-    /**
     *@brief Finds unique elements in a 1D tensor. \n
 
     *@par Inputs:
@@ -2800,44 +2604,6 @@ currently supported.
     .OUTPUT(count, TensorType({DT_INT32, DT_INT64}))
     .REQUIRED_ATTR(out_idx, Type)
     .OP_END_FACTORY_REG(UniqueWithCounts)
-
-#ifndef OPS_PROTO_DEF_AVGPOOLUPDATE
-#define OPS_PROTO_DEF_AVGPOOLUPDATE
-    /**
-     *@brief Average pooling update operator.
-     *@par Inputs:
-     *Two inputs, including:
-     * @li x1: A Tensor. Must be one of the following types: float16, float32.
-     * @li x2: A Tensor. Must be one of the following types: int4, int8, float16, float32. \n
-
-     *@par Attributes:
-     * @li ksize: A required ListInt. The size of the sliding window for each dimension of the input tensor.
-     * @li strides: A required ListInt. The stride of the sliding window for each dimension of the input tensor.
-     * @li padding_mode: An optional String. Padding mode, defaults to "CALCULATED".
-     * @li pads: An optional ListInt. Padding sizes, defaults to {0, 0, 0, 0}.
-     * @li data_format: An optional String. Data format, defaults to "NHWC".
-     * @li ceil_mode: An optional Bool. Whether to use ceil mode, defaults to false.
-     * @li exclusive: An optional Bool. Whether to use exclusive mode, defaults to true. \n
-
-     *@par Outputs:
-     *y: A Tensor. Must be one of the following types: float16, float32.
-     *Has the same type and shape as input x1.
-     *@par Third-party framework compatibility
-     *Compatible with the TensorFlow operator AvgPool.
-     */
-    REG_OP(AvgPoolUpdate)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(x2, TensorType({DT_INT4, DT_INT8, DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .REQUIRED_ATTR(ksize, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .ATTR(padding_mode, String, "CALCULATED")
-    .ATTR(pads, ListInt, {0, 0, 0, 0})
-    .ATTR(data_format, String, "NHWC")
-    .ATTR(ceil_mode, Bool, false)
-    .ATTR(exclusive, Bool, true)
-    .OP_END_FACTORY_REG(AvgPoolUpdate)
-#endif
 
     /**
     *@brief Finds unique elements in a 1D tensor. \n
@@ -3082,31 +2848,6 @@ currently supported.
     .OP_END_FACTORY_REG(INTrainingUpdateGradGammaBeta)
 
     /**
-    *@brief Performs reduced group normalization.
-
-    *@par Inputs:
-    *x: A Tensor of type float16 or float32, with format NCHW NHWC . \n
-
-    *@par Outputs:
-    *@li sum: A Tensor of type float32 for SUM reduced "x". shape is [N, G, 1, 1, 1] for NCHW, [N, 1, 1, G, 1] for NHWC.
-    *@li square_sum: A Tensor of type float32 for SUMSQ reduced "x".shape is [N, G, 1, 1, 1] for NCHW, [N, 1, 1, G, 1]
-    for NHWC.
-
-    *@par Attributes:
-    *num_groups: A optional Int, specifying the num of groups. required, same to GNTrainingUpdate, default to 2 . \n
-
-    *@attention Constraints:
-    * This operator is a GroupNorm fusion operator for updating the moving averages for training.
-    * This operator is used in conjunction with GNTrainingUpdate.
-    */
-    REG_OP(GNTrainingReduce)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(sum, TensorType({DT_FLOAT}))
-    .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .ATTR(num_groups, Int, 2)
-    .OP_END_FACTORY_REG(GNTrainingReduce)
-
-    /**
     *@brief Performs update group normalization .
 
     *@par Inputs:
@@ -3148,20 +2889,6 @@ currently supported.
     *@li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to the square root
     instruction.
     */
-    REG_OP(GNTrainingUpdate)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(sum, TensorType({DT_FLOAT}))
-    .INPUT(square_sum, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(scale, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(offset, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(mean, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(variance, TensorType({DT_FLOAT}))
-    .ATTR(num_groups, Int, 2)
-    .ATTR(epsilon, Float, 0.0001)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(GNTrainingUpdate)
 
     /**
     * @brief Computes the softmax focal loss of "pred" and "target".
@@ -3196,36 +2923,6 @@ currently supported.
     .ATTR(alpha, Float, 0.25)
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SoftmaxFocalLoss)
-
-/**
-* @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
-
-* @par Inputs:
-* Three inputs, including:
-* @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
-* @li label: A multi-dimensional Tensor of float16 or float32 or bfloat16, specifying the target value.
-* @li dout: A multi-dimensional Tensor of float16 or float32 or bfloat16,
-    specifying the gradient transferred from the upper layer . \n
-
-* @par Attributes:
-* sigma: Must be a floating point number. Defaults to "1.0" . \n
-
-* @par Outputs:
-* gradient: Return gradient. Has the same dimensions and type as "predict" . \n
-
-* @par Third-party framework compatibility
-* Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
-*/
-#ifndef OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
-#define OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
-        REG_OP(SmoothL1LossGrad)
-    .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .ATTR(sigma, Float, 1.0)
-    .OP_END_FACTORY_REG(SmoothL1LossGrad)
-#endif
 
     /**
     *@brief Layernorm operator interface implementation with given sum and square sum of input tensor \n
