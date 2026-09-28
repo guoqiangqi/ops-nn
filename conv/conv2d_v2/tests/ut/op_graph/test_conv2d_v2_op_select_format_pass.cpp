@@ -41,22 +41,22 @@ constexpr size_t COMBINATION_NUM = 4;
 const char* const EXPECTED_JSON_FRACTAL_Z =
     "{\"input0\":{\"dtype\":\"float16,float16,float16,float16\",\"format\":\"NCHW,NHWC,NCHW,NHWC\",\"name\":\"x\""
     ",\"unknownshape_format\":\"NCHW,NHWC,NCHW,NHWC\"},\"input1\":{\"dtype\":\"float16,float16,float16,float16\""
-    ",\"format\":\"FRACTAL_Z,FRACTAL_Z,FRACTAL_Z,FRACTAL_Z\",\"name\":\"filter\",\"unknownshape_format\":\""
-    "FRACTAL_Z,FRACTAL_Z,FRACTAL_Z,FRACTAL_Z\"},\"input2\":{\"dtype\":\"float16,float16,float16,float16\",\""
-    "format\":\"ND,ND,ND,ND\",\"name\":\"bias\",\"unknownshape_format\":\"ND,ND,ND,ND\"},\"input3\":{\"dtype\":\""
-    "int8,int8,int8,int8\",\"format\":\"ND,ND,ND,ND\",\"name\":\"offset_w\",\"unknownshape_format\":\""
-    "ND,ND,ND,ND\"},\"output0\":{\"dtype\":\"float16,float16,float16,float16\",\"format\":\"NCHW,NHWC,NHWC,NCHW\""
-    ",\"name\":\"y\",\"unknownshape_format\":\"NCHW,NHWC,NHWC,NCHW\""
+    ",\"format\":\"FRACTAL_Z,FRACTAL_Z,FRACTAL_Z,FRACTAL_Z\",\"name\":\"filter\",\"sub_format\":\"0\""
+    ",\"unknownshape_format\":\"FRACTAL_Z,FRACTAL_Z,FRACTAL_Z,FRACTAL_Z\"},\"input2\":{\"dtype\":\""
+    "float16,float16,float16,float16\",\"format\":\"ND,ND,ND,ND\",\"name\":\"bias\",\"unknownshape_format\":\""
+    "ND,ND,ND,ND\"},\"input3\":{\"dtype\":\"int8,int8,int8,int8\",\"format\":\"ND,ND,ND,ND\",\"name\":\"offset_w\""
+    ",\"unknownshape_format\":\"ND,ND,ND,ND\"},\"output0\":{\"dtype\":\"float16,float16,float16,float16\""
+    ",\"format\":\"NCHW,NHWC,NHWC,NCHW\",\"name\":\"y\",\"unknownshape_format\":\"NCHW,NHWC,NHWC,NCHW\""
     "}}";
 
 const char* const EXPECTED_JSON_FRACTAL_Z_C04 =
     "{\"input0\":{\"dtype\":\"float16,float16,float16,float16\",\"format\":\"NCHW,NHWC,NCHW,NHWC\",\"name\":\"x\""
     ",\"unknownshape_format\":\"NCHW,NHWC,NCHW,NHWC\"},\"input1\":{\"dtype\":\"float16,float16,float16,float16\""
-    ",\"format\":\"FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04\",\"name\":\"filter\",\""
-    "unknownshape_format\":\"FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04\"},\"input2\":{\"dtype\":\""
-    "float16,float16,float16,float16\",\"format\":\"ND,ND,ND,ND\",\"name\":\"bias\",\"unknownshape_format\":\""
-    "ND,ND,ND,ND\"},\"input3\":{\"dtype\":\"int8,int8,int8,int8\",\"format\":\"ND,ND,ND,ND\",\"name\":\""
-    "offset_w\",\"unknownshape_format\":\"ND,ND,ND,ND\"},\"output0\":{\"dtype\":\""
+    ",\"format\":\"FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04\",\"name\":\"filter\""
+    ",\"sub_format\":\"0\",\"unknownshape_format\":\"FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04,FRACTAL_Z_C04\""
+    "},\"input2\":{\"dtype\":\"float16,float16,float16,float16\",\"format\":\"ND,ND,ND,ND\",\"name\":\"bias\""
+    ",\"unknownshape_format\":\"ND,ND,ND,ND\"},\"input3\":{\"dtype\":\"int8,int8,int8,int8\",\"format\":\""
+    "ND,ND,ND,ND\",\"name\":\"offset_w\",\"unknownshape_format\":\"ND,ND,ND,ND\"},\"output0\":{\"dtype\":\""
     "float16,float16,float16,float16\",\"format\":\"NCHW,NHWC,NHWC,NCHW\",\"name\":\"y\",\"unknownshape_format\""
     ":\"NCHW,NHWC,NHWC,NCHW\""
     "}}";
@@ -180,6 +180,22 @@ TEST_F(Conv2DV2OpSelectFormatTest, support_mixed_in_out_format)
     EXPECT_EQ(yFormat, (std::vector<std::string>{"NCHW", "NHWC", "NHWC", "NCHW"}));
     EXPECT_NE(xFormat[2], yFormat[2]); // NCHW -> NHWC
     EXPECT_NE(xFormat[3], yFormat[3]); // NHWC -> NCHW
+}
+
+// weight的sub_format固定为0：两个分支均只下发单个0（对全部format组合生效），其余tensor不下发sub_format
+TEST_F(Conv2DV2OpSelectFormatTest, weight_sub_format_is_zero)
+{
+    for (bool c04EnableFlag : {false, true}) {
+        SCOPED_TRACE(c04EnableFlag ? "c04=on" : "c04=off");
+        Json json = BuildJson(c04EnableFlag);
+        ASSERT_TRUE(json.contains("input1"));
+        EXPECT_EQ(GetField(json, "input1", "sub_format"), std::vector<std::string>{"0"});
+        for (const auto& tensor : TENSOR_NAME_MAP) {
+            if (tensor.first != "input1") {
+                EXPECT_FALSE(json[tensor.first].contains("sub_format")) << tensor.first;
+            }
+        }
+    }
 }
 
 // 完整JSON逐字节一致（两个分支），同时锁定tensor顺序

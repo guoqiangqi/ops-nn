@@ -12,7 +12,8 @@
  * \file conv2d_v2_op_graph.cpp
  * \brief Conv2DV2 OpSelectFormat实现：算子信息库侧的format、unknownShapeFormat列表置空后，
  *        dtype/format组合全量由本实现下发。根据fmap C轴大小、groups、Win上限及C04 HwSplit
- *        模式的L1装载量校验结果，动态选择FRACTAL_Z或FRACTAL_Z_C04的dtype/format组合。
+ *        模式的L1装载量校验结果，动态选择FRACTAL_Z或FRACTAL_Z_C04的dtype/format组合；
+ *        filter（weight）额外下发sub_format=0（单个值，对全部组合生效）。
  */
 
 #include <algorithm>
@@ -53,6 +54,7 @@ struct TensorSpec {
         std::vector<std::string> dtypes;
         std::vector<std::string> formats;
         std::vector<std::string> dynFormats;
+        std::vector<std::string> subFormats;
     } desc;
 };
 
@@ -70,16 +72,21 @@ std::string Join(const std::vector<T>& sequence, std::string const& separator)
     return result.str();
 }
 
-// 由nlohmann序列化，字符串转义由库保证
+// 由nlohmann序列化，字符串转义由库保证；sub_format非空时下发（逗号分隔），
+// FE解析后写入ext_dynamic_sub_format作为该tensor支持的subformat列表
 inline void ToJson(nlohmann::json& jsonResult, const std::vector<TensorSpec>& result)
 {
     for (const auto& op : result) {
-        jsonResult[op.classify] = {
+        nlohmann::json descJson = {
             {"name", op.desc.name},
             {"dtype", Join(op.desc.dtypes, ",")},
             {"format", Join(op.desc.formats, ",")},
             {"unknownshape_format", Join(op.desc.dynFormats, ",")},
         };
+        if (!op.desc.subFormats.empty()) {
+            descJson["sub_format"] = Join(op.desc.subFormats, ",");
+        }
+        jsonResult[op.classify] = descJson;
     }
 }
 
@@ -410,6 +417,8 @@ ge::graphStatus Conv2dV2CheckHelper::OpSelectFormat(ge::AscendString& result) co
     std::vector<TensorSpec> opInfo;
     opInfo.push_back(genTensorSpec("input0", "x", TensorIdx::X));
     opInfo.push_back(genTensorSpec("input1", "filter", TensorIdx::FILTER));
+    // weight的sub_format固定为0：仅下发一个0，对该tensor的全部format组合生效
+    opInfo.back().desc.subFormats = {"0"};
     opInfo.push_back(genTensorSpec("input2", "bias", TensorIdx::BIAS));
     opInfo.push_back(genTensorSpec("input3", "offset_w", TensorIdx::OFFSET_W));
     opInfo.push_back(genTensorSpec("output0", "y", TensorIdx::Y));
