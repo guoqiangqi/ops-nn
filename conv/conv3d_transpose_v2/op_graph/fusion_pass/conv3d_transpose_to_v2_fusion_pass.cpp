@@ -229,6 +229,7 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     v2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     v2Node->SetAttr("enable_hf32", convBpAttr.hf32);
     v2Node->SetAttr("padding", convBpAttr.padding);
+    OP_LOGI(GetNodeType().GetString(), "Forward padding=[%s] to Conv3DTransposeV2 node", convBpAttr.padding.GetString());
 
     // 与1.0 TBE通用化层保持一致：x为unknown rank shape [-2]时，归一为-1*5后传给V2节点
     TensorDesc xDescForV2 = input1Desc;

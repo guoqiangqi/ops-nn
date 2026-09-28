@@ -15,6 +15,21 @@ namespace ops {
 using namespace ge;
 using namespace ConvBackpropFusionUtils;
 
+namespace {
+std::string JoinIntsForLog(const std::vector<int64_t>& values)
+{
+    std::string result;
+    for (size_t i = 0; i < values.size(); ++i) {
+        result += std::to_string(values[i]);
+        if (i + 1 < values.size()) {
+            result += ",";
+        }
+    }
+    return result;
+}
+} // namespace
+
+
 void ConvBackpropFusionBasePass::InitMember()
 {
     npuArch = NpuArch::DAV_RESV;
@@ -106,6 +121,11 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     }
 
     convBpAttr.opImplModeEnum = convBpAttr.hf32 ? convBpAttr.opImplModeEnum : 0x1;
+
+    OP_LOGI(name.GetString(),
+            "ConvBackprop fusion attrs read: padding=[%s], pads=[%s], strides=[%s], data_format=[%s], groups=%lld",
+            convBpAttr.padding.GetString(), JoinIntsForLog(convBpAttr.pads).c_str(),
+            JoinIntsForLog(convBpAttr.strides).c_str(), convBpAttr.dataFormat.c_str(), convBpAttr.groups);
 
     return true;
 }
