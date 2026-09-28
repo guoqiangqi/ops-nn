@@ -314,7 +314,6 @@ static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t outputSize)
 {
     if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
-        OP_LOGD("IsSimtNonContiguousPath: reject, cur arch is not DAV_3510, fallback to contiguous path.");
         return false;
     }
     if (op::IsContiguous(self)) {
@@ -322,23 +321,17 @@ static bool IsSimtNonContiguousPath(const aclTensor* self, int64_t axis, int64_t
     }
     int64_t dimNum = GetTensorDimNum(self);
     if (dimNum < 1 || dimNum > REPEAT_INTERLEAVE_SIMT_MAX_DIM) {
-        OP_LOGD("IsSimtNonContiguousPath: reject, dimNum is %ld, out of [1, %d].", dimNum,
-                REPEAT_INTERLEAVE_SIMT_MAX_DIM);
         return false;
     }
     if (outputSize > INT32_MAX_NUM || (self->GetViewShape())[axis] > INT32_MAX_NUM) {
-        OP_LOGD("IsSimtNonContiguousPath: reject, outputSize %ld or axis size %ld exceeds INT32_MAX.", outputSize,
-                (self->GetViewShape())[axis]);
         return false;
     }
     auto viewStrides = self->GetViewStrides();
     for (int64_t i = 0; i < dimNum; i++) {
         if (viewStrides[i] == 0) {
-            OP_LOGD("IsSimtNonContiguousPath: reject, viewStride[%ld] is 0, broadcast/expand view.", i);
             return false;
         }
     }
-    OP_LOGD("IsSimtNonContiguousPath: hit, dimNum %ld, axis %ld, outputSize %ld.", dimNum, axis, outputSize);
     return true;
 }
 
@@ -578,7 +571,6 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
 
     // 非连续视图输入: 跳过 Contiguous 物化, 视图直传 SIMT kernel(tiling key 301/302)
     bool isSimt = IsSimtNonContiguousPath(self, dim, outputSize);
-    OP_LOGD("RepeatInterleaveWithDim: isSimt %d, dim %ld, outputSize %ld.", static_cast<int>(isSimt), dim, outputSize);
 
     const aclTensor* selfInput = nullptr;
     bool needCast = false;
@@ -605,11 +597,9 @@ aclnnStatus aclnnRepeatInterleaveWithDimGetWorkspaceSize(const aclTensor* self, 
     // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
     if (!isSimt && IsRepeatInterleaveV2Support(selfInput, repeatsContiguous, dim, outputSize)) {
-        OP_LOGD("RepeatInterleaveWithDim: dispatch to RepeatInterleaveV2.");
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsContiguous, dim, outputSize,
                                                        uniqueExecutor.get());
     } else {
-        OP_LOGD("RepeatInterleaveWithDim: dispatch to RepeatInterleave, isSimt %d.", static_cast<int>(isSimt));
         repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsContiguous, dim, outputSize,
                                                      uniqueExecutor.get());
     }
@@ -727,8 +717,6 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
 
     // 非连续视图输入: 跳过 Contiguous 物化, 视图直传 SIMT kernel(tiling key 301/302)
     bool isSimt = IsSimtNonContiguousPath(self, dim, outputSize);
-    OP_LOGD("RepeatInterleaveIntWithDim: isSimt %d, dim %ld, outputSize %ld.", static_cast<int>(isSimt), dim,
-            outputSize);
 
     const aclTensor* selfInput = nullptr;
     bool needCast = false;
@@ -755,10 +743,8 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
     // SIMT 为 ascend950 专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
     const aclTensor* repeatInterleaveOut = nullptr;
     if (!isSimt && IsRepeatInterleaveV2Support(selfInput, repeatsTensor, dim, outputSize)) {
-        OP_LOGD("RepeatInterleaveIntWithDim: dispatch to RepeatInterleaveV2.");
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
     } else {
-        OP_LOGD("RepeatInterleaveIntWithDim: dispatch to RepeatInterleave, isSimt %d.", static_cast<int>(isSimt));
         repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
     }
     CHECK_RET(repeatInterleaveOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

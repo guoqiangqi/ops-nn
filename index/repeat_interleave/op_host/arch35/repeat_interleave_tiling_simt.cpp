@@ -35,16 +35,6 @@ constexpr int64_t SIMT_UB_RESERVED = 512;
 constexpr uint64_t SIMT_DCACHE_SIZE = 128UL * 1024UL; // SIMT占用UB作DCache
 } // namespace
 
-// 非视图输入为稠密行主序存储, 从 storage shape 补齐 xStrides_
-// (xStrides_ 仅在视图分支被解析, 非视图时默认全 0, 强制 SIMT 路由前必须补齐)
-void RepeatInterleaveTilingKernelNorm::FillSimtDenseStrides()
-{
-    xStrides_[rank_ - 1] = 1;
-    for (int64_t k = rank_ - 2; k >= 0; k--) {
-        xStrides_[k] = xStrides_[k + 1] * inputShape_.GetDim(k + 1);
-    }
-}
-
 bool RepeatInterleaveTilingKernelNorm::IsStrideContiguous()
 {
     // 与 gather_elements 的 IsContiguous 语义一致: 跳过 size 为 1 的维度后比较行主序 stride
@@ -90,16 +80,11 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtMainCopyPartition()
         usedCoreNum_ = 1;
         formerCoreOutNum_ = 0;
         tailCoreOutNum_ = 0;
-        OP_LOGD(context_->GetNodeName(), "CalcSimtMainCopyPartition: empty output, single core idle run.");
         return;
     }
     formerCoreOutNum_ = CeilDiv(totalOutSize_, totalCoreNum_);
     usedCoreNum_ = CeilDiv(totalOutSize_, formerCoreOutNum_);
     tailCoreOutNum_ = totalOutSize_ - formerCoreOutNum_ * (usedCoreNum_ - 1);
-    OP_LOGD(context_->GetNodeName(),
-            "CalcSimtMainCopyPartition: totalOutSize %ld, totalCoreNum %ld, threadNum %ld, usedCoreNum %ld, "
-            "formerCoreOutNum %ld, tailCoreOutNum %ld.",
-            totalOutSize_, totalCoreNum_, threadNum_, usedCoreNum_, formerCoreOutNum_, tailCoreOutNum_);
 }
 
 void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixTile()
@@ -113,9 +98,6 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixTile()
     int64_t bytesPerElem = REPEATS_QUEUE_DEPTH * ge::GetSizeByDataType(repeatDtype_) +
                            static_cast<int64_t>(sizeof(uint32_t));
     prefixTileNum_ = std::max(availUb / bytesPerElem, static_cast<int64_t>(1));
-    OP_LOGD(context_->GetNodeName(),
-            "CalcSimtPrefixTile: M %ld, repeatDtypeSize %ld, coreSumStage %ld, prefixTileNum %ld.",
-            inputShape_.GetDim(axis_), ge::GetSizeByDataType(repeatDtype_), coreSumStage, prefixTileNum_);
 }
 
 void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixRouting()
@@ -131,8 +113,6 @@ void RepeatInterleaveTilingKernelNorm::CalcSimtPrefixRouting()
                    smallM * static_cast<int64_t>(ge::GetSizeByDataType(repeatDtype_)) < SIMD_UB_REPEATS_BYTES &&
                    (simdUbNeed + SIMT_UB_RESERVED <= simtUbSize);
     prefixInUb_ = ubRoute ? 1 : 0;
-    OP_LOGD(context_->GetNodeName(), "CalcSimtPrefixRouting: M %ld, simdUbNeed %ld, simtUbSize %ld, prefixInUb %ld.",
-            smallM, simdUbNeed, simtUbSize, prefixInUb_);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
@@ -161,10 +141,6 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::DoSimtOpTiling()
         xSpan += (inputShape_.GetDim(k) - 1) * xStrides_[k];
     }
     useInt64Idx_ = (totalOutSize_ > INT32_MAX_BOUND) || (xSpan > INT32_MAX_BOUND);
-    OP_LOGD(context_->GetNodeName(),
-            "DoSimtOpTiling: repeatAxisSize(M) %ld, totalRepeatSum(R) %ld, totalOutSize %ld, xSpan %ld, "
-            "useInt64Idx %d.",
-            inputShape_.GetDim(axis_), yShape_.GetDim(axis_), totalOutSize_, xSpan, static_cast<int>(useInt64Idx_));
     CalcSimtPrefixTile();
     CalcSimtPrefixRouting();
     return ge::GRAPH_SUCCESS;
@@ -178,7 +154,6 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
         prefixOffset_ = 0;
         coreSumOffset_ = 0;
         srcRowTabOffset_ = 0;
-        OP_LOGD(context_->GetNodeName(), "CalcSimtWorkspaceUserSize: broadcast(M==1), userSize 0.");
         return 0;
     }
     int64_t srcRowTabSize = AlignUp(yShape_.GetDim(axis_) * static_cast<int64_t>(sizeof(int32_t)), ALIGN_32);
@@ -190,9 +165,6 @@ int64_t RepeatInterleaveTilingKernelNorm::CalcSimtWorkspaceUserSize()
     prefixOffset_ = 0;
     coreSumOffset_ = prefixSize;
     srcRowTabOffset_ = prefixSize + coreSumSize;
-    OP_LOGD(context_->GetNodeName(),
-            "CalcSimtWorkspaceUserSize: prefixSize %ld, coreSumSize %ld, srcRowTabSize %ld, userSize %ld.", prefixSize,
-            coreSumSize, srcRowTabSize, prefixSize + coreSumSize + srcRowTabSize);
     return prefixSize + coreSumSize + srcRowTabSize;
 }
 

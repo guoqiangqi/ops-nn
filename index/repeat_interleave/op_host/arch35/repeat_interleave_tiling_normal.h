@@ -124,7 +124,6 @@ protected:
 private:
     // ---- SIMT 非连续路径(嵌入公共流程的分支逻辑, 实现单放 repeat_interleave_tiling_simt.cpp) ----
     bool IsStrideContiguous();
-    void FillSimtDenseStrides();
     ge::graphStatus DoSimtOpTiling();
     void CalcSimtOutStrides();
     void CalcSimtMainCopyPartition();

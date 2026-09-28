@@ -32,19 +32,7 @@ static constexpr int64_t INT32_MAX_LIM = 2147483647;
 // (SIMT 分支逻辑实现见 repeat_interleave_tiling_simt.cpp)
 bool RepeatInterleaveTilingKernelNorm::IsCapable()
 {
-    // 临时: 强制全量用例路由 SIMT(输入维度数由调用方保证 ≤4); 非视图输入补稠密行主序 strides
-    if (rank_ >= 1 && rank_ <= REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM) {
-        if (!isView_) {
-            FillSimtDenseStrides();
-        }
-        isSimt_ = true;
-        OP_LOGI(context_->GetNodeName(), "IsCapable: force simt, rank %ld, axis %ld, isView %d.", rank_, axis_,
-                static_cast<int>(isView_));
-        return true;
-    }
     isSimt_ = isView_ && rank_ >= 1 && rank_ <= REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM && !IsStrideContiguous();
-    OP_LOGD(context_->GetNodeName(), "IsCapable: isView %d, rank %ld, strideContiguous %d, isSimt %d.",
-            static_cast<int>(isView_), rank_, static_cast<int>(IsStrideContiguous()), static_cast<int>(isSimt_));
     return true;
 }
 
