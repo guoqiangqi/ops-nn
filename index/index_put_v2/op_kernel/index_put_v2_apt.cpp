@@ -53,13 +53,18 @@ template <uint32_t X_DTYPE, uint32_t FULL_LOAD_TYPE, bool IS_PERF, bool IS_SIMD,
 __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
                                         GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr) {
-        return;
-    }
-    SetSysWorkspace(workspace);
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-    if (userWS == nullptr) {
-        return;
+    GM_ADDR userWS = nullptr;
+    if constexpr (std::is_same<DTYPE_X, int16_t>::value && IS_ACCUMULATE && !IS_SIMD) {
+        // Host requests only the user data region for this path: no tools prefix.
+        userWS = workspace;
+        if (userWS == nullptr) {
+            return;
+        }
+    } else {
+        if (workspace != nullptr) {
+            SetSysWorkspace(workspace);
+            userWS = GetUserWorkspace(workspace);
+        }
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(Index::IndexSimtTilingData);
@@ -87,9 +92,22 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexSimtTilingData, tilingData, tiling);
-        Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_X, int16_t>::value) {
+            if (tilingData.inputLength == 0 || tilingData.outputLength == 0) {
+                return; // Uniform no-op before Init, division and both inter-core barriers.
+            }
+            Index::KernelIndex<int16_t, Index::IndexPutAddInt16ViaUint32, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(userWS, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.template ProcessInt16WorkspaceDma<true>(inputX, userWS);
+            SyncAll();
+            op.Process();
+            SyncAll();
+            op.template ProcessInt16WorkspaceDma<false>(output, userWS);
+        } else {
+            Index::KernelIndex<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
+        }
         // ---------------- Non-contiguous ---------------
     } else if constexpr (IS_NOCON && !IS_ACCUMULATE && !std::is_same<DTYPE_X, int4>::value) {
         REGISTER_TILING_FOR_TILINGKEY(
@@ -105,9 +123,23 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
             "FULL_LOAD_TYPE == 0 && IS_NOCON == true && IS_SIMD == false && IS_ACCUMULATE == true",
             Index::IndexNonContinuousTilingData);
         GET_TILING_DATA_WITH_STRUCT(Index::IndexNonContinuousTilingData, tilingData, tiling);
-        Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
-        op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
-        op.Process();
+        if constexpr (std::is_same<DTYPE_X, int16_t>::value) {
+            if (tilingData.inputLength == 0 || tilingData.outputLength == 0) {
+                return; // Uniform no-op before Init, division and both inter-core barriers.
+            }
+            Index::KernelIndexNoContiguous<int16_t, Index::IndexPutAddInt16ViaUint32, DTYPE_INDICES, indexOffsetType>
+                op;
+            op.Init(userWS, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.template ProcessInt16WorkspaceDma<true>(inputX, userWS);
+            SyncAll();
+            op.Process();
+            SyncAll();
+            op.template ProcessInt16WorkspaceDma<false>(output, userWS);
+        } else {
+            Index::KernelIndexNoContiguous<DTYPE_X, Index::IndexPutAdd<DTYPE_X>, DTYPE_INDICES, indexOffsetType> op;
+            op.Init(output, inputX, indexedSizes, indexedStrides, indices, tilingData, value);
+            op.Process();
+        }
         // ---------------- SIMD -------------------------
     } else if constexpr (IS_SIMD && !IS_PERF && !IS_ACCUMULATE) {
         REGISTER_TILING_FOR_TILINGKEY(

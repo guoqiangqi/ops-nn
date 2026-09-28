@@ -22,6 +22,7 @@
 
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_atomic_functions.h"
+#include "simt_api/device_sync_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
 template <typename T>
@@ -113,6 +114,108 @@ struct IndexPutAdd {
     }
 };
 
+constexpr uint32_t INT16_WORKSPACE_THREAD_NUM = 512;
+
+struct IndexPutAddInt16ViaUint32 {
+    __simt_callee__ __aicore__ inline void operator()(__gm__ int16_t* output, __gm__ int16_t* input, uint64_t i,
+                                                    uint64_t idx)
+    {
+        auto* workspace = reinterpret_cast<__gm__ uint32_t*>(output);
+        auto* valueBits = reinterpret_cast<__gm__ uint16_t*>(input);
+        asc_atomic_add(workspace + idx, static_cast<uint32_t>(valueBits[i]));
+    }
+};
+
+template <bool INIT_WORKSPACE>
+__simt_vf__ __aicore__ LAUNCH_BOUND(INT16_WORKSPACE_THREAD_NUM) inline void ConvertInt16WorkspaceUb(
+    __ubuf__ uint16_t* bits16, __ubuf__ uint32_t* bits32, uint32_t length, uint32_t step16, uint32_t step32)
+{
+    for (uint32_t i = threadIdx.x; i < length; i += blockDim.x) {
+        if constexpr (INIT_WORKSPACE) {
+            bits32[i * step32] = static_cast<uint32_t>(bits16[i * step16]);
+        } else {
+            bits16[i * step16] = static_cast<uint16_t>(bits32[i * step32]);
+        }
+    }
+}
+
+// Shared by the contiguous and strided paths. GM data is accessed only by MTE;
+// the conversion VF sees UB pointers, so atomic updates cannot leave a stale SIMT load.
+class Int16WorkspaceDma {
+public:
+    __aicore__ inline void Init(TPipe& pipe)
+    {
+        pipe.InitBuffer(bits16Buf_, INT16_WORKSPACE_TILE_ELEMENTS * sizeof(uint16_t));
+        pipe.InitBuffer(bits32Buf_, INT16_WORKSPACE_TILE_ELEMENTS * sizeof(uint32_t));
+        mte2ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+        vToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+        mte3ToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_S));
+    }
+
+    __aicore__ static inline uint32_t TileElements(uint64_t stride)
+    {
+        if (stride == 1) {
+            return INT16_WORKSPACE_TILE_ELEMENTS;
+        }
+        // Use a conservative 32-bit byte gap, including with older toolchains.
+        // Larger gaps use one block and a 64-bit GM base instead of truncating stride.
+        return stride == 0 || stride - 1 > UINT32_MAX / sizeof(uint32_t) ?
+                   1 : INT16_WORKSPACE_SCATTER_ELEMENTS;
+    }
+
+    template <bool INIT_WORKSPACE>
+    __aicore__ inline void Copy(GM_ADDR self, GM_ADDR workspace, uint64_t physical, uint32_t length, uint64_t stride)
+    {
+        if (length == 0) {
+            return;
+        }
+        GlobalTensor<uint16_t> selfBits;
+        GlobalTensor<uint32_t> accum;
+        selfBits.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(self) + physical);
+        accum.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t*>(workspace) + physical);
+        LocalTensor<uint16_t> bits16 = bits16Buf_.Get<uint16_t>();
+        LocalTensor<uint32_t> bits32 = bits32Buf_.Get<uint32_t>();
+        const bool dense = stride == 1;
+        const uint16_t blocks = dense ? 1 : static_cast<uint16_t>(length);
+        const uint32_t len16 = dense ? length * sizeof(uint16_t) : sizeof(uint16_t);
+        const uint32_t len32 = dense ? length * sizeof(uint32_t) : sizeof(uint32_t);
+        const uint32_t gap16 = !dense && length > 1 ? static_cast<uint32_t>((stride - 1) * sizeof(uint16_t)) : 0;
+        const uint32_t gap32 = !dense && length > 1 ? static_cast<uint32_t>((stride - 1) * sizeof(uint32_t)) : 0;
+        // Normal mode aligns each scatter block to 32B in UB, not in GM.
+        const uint32_t step16 = dense ? 1 : 32 / sizeof(uint16_t);
+        const uint32_t step32 = dense ? 1 : 32 / sizeof(uint32_t);
+        if constexpr (INIT_WORKSPACE) {
+            DataCopyPad(bits16, selfBits, DataCopyExtParams{blocks, len16, gap16, 0, 0},
+                        DataCopyPadExtParams<uint16_t>{false, 0, 0, 0});
+        } else {
+            DataCopyPad(bits32, accum, DataCopyExtParams{blocks, len32, gap32, 0, 0},
+                        DataCopyPadExtParams<uint32_t>{false, 0, 0, 0});
+        }
+        SetFlag<HardEvent::MTE2_V>(mte2ToV_);
+        WaitFlag<HardEvent::MTE2_V>(mte2ToV_);
+        asc_vf_call<ConvertInt16WorkspaceUb<INIT_WORKSPACE>>(
+            dim3{INT16_WORKSPACE_THREAD_NUM}, reinterpret_cast<__ubuf__ uint16_t*>(bits16.GetPhyAddr()),
+            reinterpret_cast<__ubuf__ uint32_t*>(bits32.GetPhyAddr()), length, step16, step32);
+        SetFlag<HardEvent::V_MTE3>(vToMte3_);
+        WaitFlag<HardEvent::V_MTE3>(vToMte3_);
+        if constexpr (INIT_WORKSPACE) {
+            DataCopyPad(accum, bits32, DataCopyExtParams{blocks, len32, 0, gap32, 0});
+        } else {
+            DataCopyPad(selfBits, bits16, DataCopyExtParams{blocks, len16, 0, gap16, 0});
+        }
+        // Finish writes before recycling either UB tile or reaching the inter-core barrier.
+        SetFlag<HardEvent::MTE3_S>(mte3ToS_);
+        WaitFlag<HardEvent::MTE3_S>(mte3ToS_);
+    }
+
+private:
+    TBuf<TPosition::VECIN> bits16Buf_;
+    TBuf<TPosition::VECOUT> bits32Buf_;
+    event_t mte2ToV_;
+    event_t vToMte3_;
+    event_t mte3ToS_;
+};
+
 /*
 occasion 1: those indexed dimensions are continuous
     x shape = (a, b, c, d)
@@ -175,6 +278,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeC
         }
         inputIndex += thirdLoopIdx;
         F()(outputGm_, inputXGm_, i, inputIndex);
+    }
+    if constexpr (is_same<F, IndexPutAddInt16ViaUint32>::value) {
+        asc_threadfence();
     }
 }
 
@@ -244,6 +350,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeN
         }
         F()(outputGm_, inputXGm_, i, inputIndex);
     }
+    if constexpr (is_same<F, IndexPutAddInt16ViaUint32>::value) {
+        asc_threadfence();
+    }
 }
 
 template <typename T, typename F, typename P, typename T2>
@@ -255,10 +364,13 @@ public:
     __aicore__ inline void ComputeStrides(IndexSimtTilingData tilingData);
 
     __aicore__ inline void Process();
+    template <bool INIT_WORKSPACE>
+    __aicore__ inline void ProcessInt16WorkspaceDma(GM_ADDR self, GM_ADDR workspace);
     __aicore__ inline __gm__ P* GetInputTensorAddr(uint16_t index);
 
 private:
     TPipe pipe;
+    Int16WorkspaceDma int16WorkspaceDma_;
     AscendC::GlobalTensor<T> outputGm_;
     AscendC::GlobalTensor<T> inputXGm_;
     AscendC::GlobalTensor<int64_t> indexedDim_;
@@ -375,6 +487,10 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
         // indexList_[i].SetGlobalBuffer((__gm__ P *)(GetInputTensorAddr(i)), tilingData.indexSize);
         calcParamsPtr_->indexList_[i] = (uint64_t)GetInputTensorAddr(i);
     }
+    if constexpr (is_same<F, IndexPutAddInt16ViaUint32>::value) {
+        static_assert(sizeof(calcParams<T2>) <= INT16_WORKSPACE_PARAMS_BYTES);
+        int16WorkspaceDma_.Init(pipe);
+    }
     inputLength_ = tilingData.inputLength;
     outputLength_ = tilingData.outputLength;
     indexedDimNum_ = tilingData.indexedDimNum;
@@ -407,6 +523,24 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Init(GM_ADDR output, GM_ADDR in
     calcParamsPtr_->m_[INDEX_ZERO] = m1_;
     calcParamsPtr_->m_[INDEX_ONE] = m2_;
     calcParamsPtr_->m_[INDEX_TWO] = m3_;
+}
+
+template <typename T, typename F, typename P, typename T2>
+template <bool INIT_WORKSPACE>
+__aicore__ inline void KernelIndex<T, F, P, T2>::ProcessInt16WorkspaceDma(GM_ADDR self, GM_ADDR workspace)
+{
+    constexpr uint64_t alignElements = 128;
+    uint64_t perCore = inputLength_ / blockNums_ + (inputLength_ % blockNums_ != 0);
+    perCore = (perCore / alignElements + (perCore % alignElements != 0)) * alignElements;
+    const uint64_t begin = static_cast<uint64_t>(blockId_) * perCore;
+    const uint64_t end = begin < inputLength_ && perCore < inputLength_ - begin ? begin + perCore : inputLength_;
+    for (uint64_t offset = begin; offset < end;) {
+        const uint64_t remaining = end - offset;
+        const uint32_t length = remaining < INT16_WORKSPACE_TILE_ELEMENTS ?
+                                    static_cast<uint32_t>(remaining) : INT16_WORKSPACE_TILE_ELEMENTS;
+        int16WorkspaceDma_.template Copy<INIT_WORKSPACE>(self, workspace, offset, length, 1);
+        offset += length;
+    }
 }
 
 template <typename T, typename F, typename P, typename T2>
@@ -614,6 +748,11 @@ __aicore__ inline void KernelIndex<T, F, P, T2>::Process()
                 dim3{THREAD_DIM}, blockId_, outputLength_, blockNums_, innerLoopLength_, m3_, shift3_,
                 (__gm__ T*)outputGm_.GetPhyAddr(), (__gm__ T*)inputXGm_.GetPhyAddr(), calcParamsPtr_);
         }
+    }
+    if constexpr (is_same<F, IndexPutAddInt16ViaUint32>::value) {
+        const event_t event = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(event);
+        WaitFlag<HardEvent::V_S>(event);
     }
 }
 } // namespace Index
