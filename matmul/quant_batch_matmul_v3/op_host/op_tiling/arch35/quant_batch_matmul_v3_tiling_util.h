@@ -52,14 +52,27 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
-// X2 Per-Group (1952) groupSizeK: 64 covers both C0 values (32 for INT8, 64 once INT4 packs two
-// per byte); the 0xFFFF cap is the field width, equivalent to the design doc's 65472 once aligned.
-// X2 Per-Group only: L1 keeps the full baseM while L0A / L0C / the CV-shared UB block hold half of
-// it along M, so that the UB accumulation block still fits (design doc 5.4 / 6.9).
+// X2 Per-Group only: L0A / L0C / the UB accumulation block hold half of baseM along M, so that the
+// FP32 accumulation still fits in UB (design doc 6.4 / 6.9).
 constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
+// Design doc 6.4: UB must hold baseM * baseN / 2 accumulators, and the vector side accumulates in
+// FP32, so one of them takes 4 bytes.
+constexpr uint64_t X2_PERGROUP_ACC_DTYPE_SIZE = 4UL;
+// X2 Per-Group (1952) groupSizeK bounds: 64 covers both C0 values (32 for INT8, 64 once INT4 packs
+// two per byte); the 0xFFFF cap is the field width, matching the design doc's 65472 once aligned.
 constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
+// GM-ring backend UB floor plan (D6 / plan P26 changelog #19, byte-exact with the kernel header's
+// floor plan): one FP16 ring block (2 B/elem) + one FP32 cast temp (4 B/elem) + two FP32
+// accumulators (2 x 4 B/elem, one per m0 half) = 14 x M0 x N0, plus one FP32 bias row.
+constexpr uint64_t X2_PERGROUP_UB_FACTOR = 14UL;
+// FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it, so one scale row must fit
+// 256 entries: baseN is capped at 256 (T3 / design doc 7.2; the shared calculator has no such rule).
+constexpr uint64_t X2_PERGROUP_MAX_N0 = 256UL;
+// baseM is capped at 256 so every m0 half stays <= 128 rows: the kernel's flat-Add repeat masks are
+// uint8 and mActual can reach M0, so a larger baseM would overflow the mask.
+constexpr uint64_t X2_PERGROUP_MAX_BASE_M = 256UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 // Fixed Ascend 950 theoretical parameters used by the DAV_3510 MX performance model.

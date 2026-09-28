@@ -25,22 +25,15 @@
 
 namespace optiling {
 
-// Per-group quantization along K: each group runs one integer matmul followed by an on-the-fly FixPipe
-// dequantization, and the per-group results are accumulated in FP32 in the AIV UB.
-// Only 1952 (supportMmadS8S4 == true) takes this strategy.
-//
-// Core split: 2D tiling over M/N plus batch. The kernel derives its own indices from blockIdx;
-// the adaptive sliding window is not used.
+// Per-group quantization along K: one integer matmul per group, dequantized on the fly by FixPipe,
+// then accumulated in FP32 in the AIV UB. Only 1952 (supportMmadS8S4) takes this strategy.
 class X2PerGroupTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit X2PerGroupTiling(gert::TilingContext* context);
     ~X2PerGroupTiling() override = default;
 
-    // Call order of TilingBaseClass::DoTiling() (see common/inc/op_host/tiling_base.h:71-97):
-    //   GetShapeAttrsInfo -> GetPlatformInfo -> IsCapable -> DoOpTiling
-    //   -> DoLibApiTiling -> GetWorkspaceSize -> PostTiling -> GetTilingKey
-    // NOTE: GetShapeAttrsInfo runs before GetPlatformInfo, which is the opposite of the numbered comments
-    //       found in several headers of this repository.
+    // DoTiling(): GetShapeAttrsInfo -> GetPlatformInfo -> IsCapable -> DoOpTiling -> DoLibApiTiling ->
+    // GetWorkspaceSize -> PostTiling -> GetTilingKey. First two are swapped vs some headers' numbering.
     ge::graphStatus GetShapeAttrsInfo() override;   // 1
     ge::graphStatus GetPlatformInfo() override;     // 2
     ge::graphStatus DoOpTiling() override;          // 4 (3 is IsCapable)
@@ -56,24 +49,23 @@ protected:
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
 
 private:
-    // Returns false when clearing the raw tiling data fails; the result is kept in resetFailed_ so
-    // DoOpTiling() can fail early instead of writing into a dirty buffer.
+    // False when clearing the raw tiling data fails. The constructor cannot report that, so the
+    // result is kept in resetFailed_ and DoOpTiling() fails before it writes into a dirty buffer.
     bool Reset();
-    // 1952 requires AIC:AIV = 1:1. The base class provides no hook for it, so DoOpTiling() calls it first.
+    // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because 1952 requires
+    // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
     bool CalcBaseBlock();
+    // baseK must divide groupSizeK so a K chunk never straddles two scales (design doc 6.4).
+    uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
+    void CalcUsedCoreNum();
     bool CalcL1Tiling();
-    void CalcCoreSplit();
-    // Snap kAL1 / kBL1 to a factor of G so that an L1 tile never crosses a group boundary
-    // (design doc 6.4, plan P8 v1: multiples of G spanning several groups are excluded for now).
-    void AlignL1StepToGroup();
-    // Re-check the total L1 usage (A + B + scale + bias) once stepK is settled.
-    bool RecheckL1Budget() const;
-    // Degradation retry around RecheckL1Budget: shrink stepK (halve + re-floor to a factor of G) and
-    // re-derive the depth until the budget fits; fails only when both stepKs are already 1.
-    bool FitL1Budget();
+    // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
+    // a single group does not fit (design doc 6.4 item 7, 7.5 pseudocode).
+    uint64_t CalcL1StepK() const;
+    void SetQuantMode();
+    // DoLibApiTiling() helper: how many scale rows one kBL1 span covers.
     uint64_t GetGroupCntInL1(uint32_t stepK) const;
-    void SetTilingData();
     uint64_t GetBatchMode() const;
     uint64_t GetKernelType() const;
     uint64_t GetApiLevel() const;
