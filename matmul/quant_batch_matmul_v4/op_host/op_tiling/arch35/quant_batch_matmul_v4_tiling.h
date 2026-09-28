@@ -98,7 +98,8 @@ enum class QuantType : uint32_t {
     PER_GROUP = 3,
     MX = 4,
     PER_TILE = 5,
-    INT4_ASYMMETRICAL = 6
+    INT4_ASYMMETRICAL = 6,
+    T_G = 7
 };
 
 enum class KernelTemplateType : uint32_t { BASIS = 0, LUT_ASW = 1, LUT_AL1FULL = 2 };

@@ -36,6 +36,7 @@ constexpr int32_t PERGROUP_PRIORITY = 4;
 constexpr int32_t LUT_PRIORITY = 5;
 constexpr int32_t PERGROUP_ARCH35_PRIORITY = 6;
 constexpr int32_t WEIGHT_QUANT_MX_SWAT_PRIORITY = 7;
+constexpr int32_t PERGROUP_ARCH35_PRIORITY_SOC96 = 8;
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", AdaptiveSlidingWindowBasicTilingV4, BASIC_PERBLOCK_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4RegBase, REG_BASE_PRIORITY);
@@ -46,6 +47,7 @@ REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", AdaptiveSlidingWindowTilingV4, LU
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PergroupArch35Tiling, PERGROUP_ARCH35_PRIORITY);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4WeightQuantMxSwatTiling,
                          WEIGHT_QUANT_MX_SWAT_PRIORITY);
+REGISTER_TILING_TEMPLATE("QuantBatchMatmulV4", QuantBatchMatmulV4PerGroupTiling, PERGROUP_ARCH35_PRIORITY_SOC96);
 
 ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
 {
@@ -70,6 +72,10 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         socVersion == platform_ascendc::SocVersion::KIRINX90) {
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
+    } else if (socVersion == platform_ascendc::SocVersion::ASCEND960DT ||
+               socVersion == platform_ascendc::SocVersion::ASCEND960PR) {
+        vector<int32_t> registerList = {PERGROUP_ARCH35_PRIORITY_SOC96, optiling::BASIC_PRIORITY};
+        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
         vector<int32_t> regitserList = {LUT_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
