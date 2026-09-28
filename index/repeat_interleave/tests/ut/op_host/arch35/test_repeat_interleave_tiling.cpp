@@ -136,6 +136,7 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     gert::StorageShape repeatsShape = opsParamInfos.repeatsShape;
     gert::StorageShape yShape = opsParamInfos.yShape;
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("RepeatInterleave")
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
                       .InputShapes({&xShape, &repeatsShape})

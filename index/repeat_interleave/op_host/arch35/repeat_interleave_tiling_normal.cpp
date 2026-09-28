@@ -14,6 +14,7 @@
  */
 
 #include "repeat_interleave_tiling_normal.h"
+#include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
 static constexpr int64_t DOUBLE = 2;
@@ -48,7 +49,9 @@ inline T1 CeilDiv(T1 a, T2 b)
     return (a + b - 1) / b;
 };
 
+// Norm 模板为兜底模板: 非连续视图输入由高优先级 Simt 模板(IsCapable 命中)承接
 bool RepeatInterleaveTilingKernelNorm::IsCapable() { return true; }
+
 void RepeatInterleaveTilingKernelNorm::SplitRepeatsShape()
 {
     int64_t ratio = totalCoreNum_ / usedCoreNumBefore_;
@@ -444,4 +447,6 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+// priority 越大优先级越低: Norm 为兜底模板, 由高优先级 Simt 模板未命中后落回
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNorm, 1);
 } // namespace optiling

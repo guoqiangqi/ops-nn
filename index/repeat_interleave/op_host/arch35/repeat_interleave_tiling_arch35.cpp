@@ -13,7 +13,7 @@
  * \brief
  */
 #include "repeat_interleave_tiling_arch35.h"
-#include "repeat_interleave_tiling_normal.h"
+#include "op_host/tiling_templates_registry.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
 #include "../../../../matmul/common/op_host/op_tiling/tiling_cache.h"
@@ -33,8 +33,8 @@ ge::graphStatus RepeatInterleaveTilingForAscendC(gert::TilingContext* context)
 {
     OP_CHECK_IF((context == nullptr), OP_LOGE("RepeatInterleave", "context should not be nullptr."),
                 return ge::GRAPH_FAILED);
-    RepeatInterleaveTilingKernelNorm tiling(context);
-    return tiling.DoTiling();
+    // 经 tiling 注册表按优先级选取模板: Simt(非连续视图输入, 高优先级)未命中自动落回 Norm(兜底)
+    return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 ge::graphStatus TilingPrepareRepeatInterleaveForAscendC(gert::TilingParseContext* context)
