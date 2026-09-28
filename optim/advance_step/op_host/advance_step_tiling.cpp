@@ -38,6 +38,7 @@ static constexpr int64_t IDX_OPTIONAL_INPUT__SPEC_TOKEN = 6;
 static constexpr int64_t IDX_OPTIONAL_INPUT__ACCEPTED_NUM = 7;
 static constexpr int64_t IDX_ATTR__NUM_SEQS = 0;
 static constexpr int64_t IDX_ATTR__NUM_QUERIES = 1;
+
 static constexpr int64_t IDX_ATTR__BLOCK_SIZE = 2;
 static constexpr int64_t MAX_NUMSEQS = 200000000;
 
