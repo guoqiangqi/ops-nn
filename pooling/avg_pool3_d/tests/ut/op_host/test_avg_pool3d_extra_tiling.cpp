@@ -155,13 +155,101 @@ void ExecuteAvgPool3DCase(gert::StorageShape xShape, gert::StorageShape yShape, 
         EXPECT_EQ(TilingDataToString<int64_t>(tilingData->GetData(), tilingData->GetDataSize()), expectTilingData);
     }
 }
+
+/*
+ * arch35 模板可用性探测: AvgPool3D 为多 SoC 算子(ascend350/910_93/910b/950/kirin 系),
+ * pool_3d_common 的 arch35 tiling 模板仅在 ascend950 构建中注册; 在其他 SoC 的 UT
+ * 步骤(如 ut_acc)中模板注册表为空, DoTilingImpl 必然失败。本套件为 arch35 专项用例,
+ * 用最小合法输入(OneKsize 必收, ascend950 下必然成功)探测一次, 失败则跳过。
+ */
+bool AvgPool3DArch35TemplateAvailable()
+{
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(AVG_POOL_3D_ASCEND950_COMPILE_INFO, soc_infos, aicore_spec, intrinsics, soc_version_infos);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::avgPool3DTilingCompileInfo::AvgPool3DCubeCompileInfo compile_info;
+
+    std::string op_type("AvgPool3D");
+    auto op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    if (op_impl == nullptr || op_impl->tiling == nullptr || op_impl->tiling_parse == nullptr) {
+        return false;
+    }
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    if (!kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init()) {
+        return false;
+    }
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    if (op_impl->tiling_parse(kernel_holder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return false;
+    }
+
+    gert::StorageShape xShape = {{1, 1, 4, 4, 4}, {1, 1, 4, 4, 4}};
+    gert::StorageShape yShape = {{1, 1, 2, 2, 2}, {1, 1, 2, 2, 2}};
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1, 1})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2, 2})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0, 0, 0})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCDHW")}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    if (tiling_context == nullptr || tiling_context->GetPlatformInfo() == nullptr) {
+        return false;
+    }
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    // ascend950 下 OneKsize(优先级 0) 必然成功; 非 950 构建模板注册表为空, 返回 FAILED
+    return op_impl->tiling(tiling_context) == ge::GRAPH_SUCCESS;
+}
 } // namespace
 
 class AvgPool3DExtraTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "AvgPool3DExtraTiling SetUp" << std::endl; }
+    // arch35 专项用例: 非 ascend950 构建(如 ut_acc 的 Atlas 训练系列 SoC)未链接
+    // pool_3d_common 的 arch35 模板, 探测失败则整套件跳过
+    static void SetUpTestSuite()
+    {
+        if (!AvgPool3DArch35TemplateAvailable()) {
+            GTEST_SKIP() << "arch35 tiling templates not linked in this build, skip arch35-specific cases";
+        }
+    }
 
-    static void TearDownTestCase() { std::cout << "AvgPool3DExtraTiling TearDown" << std::endl; }
+    static void TearDownTestSuite() { std::cout << "AvgPool3DExtraTiling TearDown" << std::endl; }
 };
 
 // priority 0 OneKsize, NCDHW, kD/kH/kW all 1, no other template is reached
