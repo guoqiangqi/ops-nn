@@ -93,35 +93,35 @@
     <tr>
       <td>x1</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量列表，为长度为1~5的listOfTensor，对应公式中的`x1`。不支持空Tensor。</td>
+      <td>表示标准化过程中的源数据张量列表，为长度为1~5的listOfTensor，对应公式中的`x1`。支持空Tensor（任一轴为0时空进空出，详见约束说明）。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>x2</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量，对应公式中的`x2`。不支持空Tensor。</td>
+      <td>表示标准化过程中的源数据张量，对应公式中的`x2`。支持空Tensor（任一轴为0时空进空出，详见约束说明）。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与`x1`最后一维一致。不支持空Tensor。</td>
+      <td>表示标准化过程中的权重张量，对应公式中的`gamma`。shape需要与`x1`最后一维一致。支持空Tensor（任一轴为0时空进空出，详见约束说明）。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>smooth_scale1</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y1使用的smoothScale张量，对应公式中的`smoothScale1Optional`。不支持空Tensor。</td>
+      <td>表示量化过程中得到y1使用的smoothScale张量，对应公式中的`smoothScale1Optional`。支持空Tensor（任一轴为0时空进空出，详见约束说明）。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>smooth_scale2</td>
       <td>可选输入</td>
-      <td>表示量化过程中得到y2使用的smoothScale张量，对应公式中的`smoothScale2Optional`。不支持空Tensor。</td>
+      <td>表示量化过程中得到y2使用的smoothScale张量，对应公式中的`smoothScale2Optional`。支持空Tensor（任一轴为0时空进空出，详见约束说明）。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -184,4 +184,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式 | - | 暂不支持通过图融合以外的方式调用 |
+| 图模式（GE） | [test_geir_multi_add_rms_norm_dynamic_quant.cpp](examples/arch35/test_geir_multi_add_rms_norm_dynamic_quant.cpp) | 通过算子IR构图方式调用。本算子无aclnn入口，图模式（含图融合pass）为其调用方式。 |

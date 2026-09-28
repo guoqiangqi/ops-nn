@@ -1,8 +1,6 @@
 # ForeachBinaryOp
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_binary_op)
 
-> 说明：ForeachBinaryOp 是一个图融合（fused）的图内部算子，仅通过图模式（GE IR / 图融合 Pass）使用，**不对外提供 aclnn 单算子接口**。本文档按图模式（GEIR）方式描述算子定义与约束。
 
 ## 产品支持情况
 
@@ -36,9 +34,9 @@
 
   > 整型（INT32）除法对除数为 0 的元素结果置 0（规避未定义行为）；浮点除以 0 时遵循 IEEE 语义产生 inf/nan。
 
-## 算子定义
+## 参数说明
 
-REG_OP(ForeachBinaryOp)，详见 [op_graph/foreach_binary_op_proto.h](../op_graph/foreach_binary_op_proto.h)。
+REG_OP(ForeachBinaryOp)，详见 [op_graph/foreach_binary_op_proto.h](./op_graph/foreach_binary_op_proto.h)。
 
 - **输入**
 
@@ -69,9 +67,13 @@ REG_OP(ForeachBinaryOp)，详见 [op_graph/foreach_binary_op_proto.h](../op_grap
 - `op_code` 必须落在 [0, 4) 区间，否则 tiling 报错。
 - TilingKey 规则：`tilingKey = op_code * 4 + dtypeIdx`，其中 dtypeIdx：FP16=0、FP32=1、INT32=2、BF16=3，共 16 种调度模式 [0, 15]。
 
-## 调用示例
+## 调用说明
 
-ForeachBinaryOp 为图内部融合算子，通过 GE IR 图模式构图调用。示例代码参见 [examples/arch35/test_geir_foreach_binary_op.cpp](../examples/arch35/test_geir_foreach_binary_op.cpp)，核心构图片段如下：
+| 调用方式   | 样例代码           | 说明                                         |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式调用 | [test_geir_foreach_binary_op](./examples/arch35/test_geir_foreach_binary_op.cpp) | 通过[算子IR](./op_graph/foreach_binary_op_proto.h)构图方式调用ForeachBinaryOp算子。 |
+
+核心构图片段：
 
 ```Cpp
 auto op1 = op::ForeachBinaryOp("foreachBinaryOp1");
