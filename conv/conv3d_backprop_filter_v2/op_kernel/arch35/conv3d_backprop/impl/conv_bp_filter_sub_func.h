@@ -16,7 +16,7 @@
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_H
 #define CONV3D_BP_FILTER_SUB_FUNC_H
 #include "conv_bp_filter_sub_func_load_gm_to_l1.h"
-#include "conv_bp_sub_func_deterministic_scatter.h"
+#include "conv_bp_sub_func_deterministic_common.h"
 #include "conv_bp_filter_sub_func_load_l1_to_l0.h"
 #include "conv_bp_filter_sub_func_store_l0c.h"
 #include "conv_bp_filter_sub_func_store_l0c_dispatch.h"

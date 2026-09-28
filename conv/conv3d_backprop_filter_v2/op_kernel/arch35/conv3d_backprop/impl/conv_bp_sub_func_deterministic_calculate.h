@@ -15,7 +15,7 @@
 
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_CALCULATE_H
 #define CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_CALCULATE_H
-#include "conv_bp_sub_func_deterministic_scatter.h"
+#include "conv_bp_sub_func_deterministic_common.h"
 
 namespace ConvolutionBackpropFunc {
 template <class Intf>
