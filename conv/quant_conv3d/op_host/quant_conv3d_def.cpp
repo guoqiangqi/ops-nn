@@ -104,7 +104,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "quant_conv3d")
             .ExtendCfgInfo("opInterface.value", "quant_conv3d")
-            .ExtendCfgInfo("jitCompile.flag", "false");
+            .ExtendCfgInfo("jitCompile.flag", "static_false,dynamic_false");
 
         this->AICore().AddConfig("ascend950", aicore_config);
     }

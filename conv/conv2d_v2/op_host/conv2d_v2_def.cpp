@@ -98,11 +98,23 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "conv2d_v2")
             .ExtendCfgInfo("opInterface.value", "conv2dv2")
+            .ExtendCfgInfo("jitCompile.flag", "static_false,dynamic_false");
+
+        SetAscendConfig(aicoreConfig, "ascend950");
+
+        OpAICoreConfig aicoreConfig350;
+        aicoreConfig350.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "conv2d_v2")
+            .ExtendCfgInfo("opInterface.value", "conv2dv2")
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        SetAscendConfig(aicoreConfig, "ascend950");
-        SetAscendConfig(aicoreConfig, "ascend950", "ascend350");
+        SetAscendConfig(aicoreConfig350, "ascend950", "ascend350");
     }
 
 private:

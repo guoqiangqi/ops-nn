@@ -252,7 +252,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "extend_conv2d")
             .ExtendCfgInfo("opInterface.value", "extend_conv2d")
-            .ExtendCfgInfo("jitCompile.flag", "false");
+            .ExtendCfgInfo("jitCompile.flag", "static_false,dynamic_false");
 
         SetAscendConfig(aicoreConfig, "ascend950");
     }
