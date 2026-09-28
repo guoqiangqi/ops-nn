@@ -36,7 +36,7 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-int64_t MergeDimExceptAxis(const gert::Shape& input, int64_t axis)
+int64_t RepeatInterleaveBaseTiling::MergeDimExceptAxis(const gert::Shape& input, int64_t axis)
 {
     int64_t result = 1;
     for (int64_t i = 0; i < static_cast<int64_t>(input.GetDimNum()); i++) {
@@ -47,77 +47,76 @@ int64_t MergeDimExceptAxis(const gert::Shape& input, int64_t axis)
     return result;
 }
 
-ge::graphStatus CheckRepeatInterleaveDtype(gert::TilingContext* context, const RepeatInterleaveInputMeta& meta)
+ge::graphStatus RepeatInterleaveBaseTiling::CheckDtype()
 {
-    auto outputYPtr = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputYPtr);
+    auto outputYPtr = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
     auto yDtype = outputYPtr->GetDataType();
 
-    if (!SUPPORTED_DTYPE.count(meta.inputDtype)) {
+    if (!IsSupportDtype(SUPPORTED_DTYPE, inputDtype_)) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "x", std::to_string(static_cast<int32_t>(meta.inputDtype)).c_str(),
+            context_->GetNodeName(), "x", std::to_string(static_cast<int32_t>(inputDtype_)).c_str(),
             "the dtype only supports float, float16, bfloat16, int8, int16, int32, int64, uint8, uint16, uint32, "
             "uint64, bool currently");
         return ge::GRAPH_FAILED;
     }
 
-    if (meta.inputDtype != yDtype) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, y",
-                                               (std::to_string(static_cast<int32_t>(meta.inputDtype)) + ", " +
-                                                std::to_string(static_cast<int32_t>(yDtype)))
-                                                   .c_str(),
-                                               "x and y must have the same dtype");
+    if (inputDtype_ != yDtype) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            context_->GetNodeName(), "x, y",
+            (std::to_string(static_cast<int32_t>(inputDtype_)) + ", " + std::to_string(static_cast<int32_t>(yDtype)))
+                .c_str(),
+            "x and y must have the same dtype");
         return ge::GRAPH_FAILED;
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus CheckRepeatInterleaveShape(gert::TilingContext* context, const RepeatInterleaveInputMeta& meta)
+ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
 {
-    int64_t inputDimMerge = MergeDimExceptAxis(meta.inputShape, meta.axis);
-    int64_t outputDimMerge = MergeDimExceptAxis(meta.yShape, meta.axis);
+    int64_t inputDimMerge = MergeDimExceptAxis(inputShape_, axis_);
+    int64_t outputDimMerge = MergeDimExceptAxis(yShape_, axis_);
 
-    if ((!meta.isDefaultAxis) && (meta.axis < 0 || meta.axis >= static_cast<int64_t>(meta.inputShape.GetDimNum()))) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(meta.axis).c_str(),
+    if ((!isDefaultAxis_) && (axis_ < 0 || axis_ >= static_cast<int64_t>(inputShape_.GetDimNum()))) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(axis_).c_str(),
                                               "axis is invalid");
         return ge::GRAPH_FAILED;
     }
 
-    if (meta.inputShape.GetDim(meta.axis) == 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "Dimension value of input x at axis", "0",
+    if (inputShape_.GetDim(axis_) == 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "Dimension value of input x at axis", "0",
                                               "the input x shape of axis dim must be nonzero");
         return ge::GRAPH_FAILED;
     }
 
-    if (meta.repeatShape.GetDimNum() > 1) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "repeats",
-                                              std::to_string(meta.repeatShape.GetDimNum()).c_str(),
+    if (repeatShape_.GetDimNum() > 1) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "repeats",
+                                              std::to_string(repeatShape_.GetDimNum()).c_str(),
                                               "the input repeats should be 1D tensor or a scalar");
         return ge::GRAPH_FAILED;
     }
 
-    if ((meta.repeatShape.GetDimNum() != 0 && meta.repeatShape.GetDim(0) != 1) &&
-        (meta.repeatShape.GetDim(0) != meta.inputShape.GetDim(meta.axis))) {
+    if ((repeatShape_.GetDimNum() != 0 && repeatShape_.GetDim(0) != 1) &&
+        (repeatShape_.GetDim(0) != inputShape_.GetDim(axis_))) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "repeats, x",
-            (std::to_string(meta.repeatShape.GetDim(0)) + ", " + std::to_string(meta.inputShape.GetDim(meta.axis)))
-                .c_str(),
+            context_->GetNodeName(), "repeats, x",
+            (std::to_string(repeatShape_.GetDim(0)) + ", " + std::to_string(inputShape_.GetDim(axis_))).c_str(),
             "the input repeats shape should be 1 or a scalar or the same as input axis shape");
         return ge::GRAPH_FAILED;
     }
 
-    if ((!meta.isDefaultAxis) && (meta.inputShape.GetDimNum() != meta.yShape.GetDimNum())) {
+    if ((!isDefaultAxis_) && (inputShape_.GetDimNum() != yShape_.GetDimNum())) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "x, y",
-            (std::to_string(meta.inputShape.GetDimNum()) + ", " + std::to_string(meta.yShape.GetDimNum())).c_str(),
+            context_->GetNodeName(), "x, y",
+            (std::to_string(inputShape_.GetDimNum()) + ", " + std::to_string(yShape_.GetDimNum())).c_str(),
             "the input dim and output dim should be the same when axis isn't none");
         return ge::GRAPH_FAILED;
     }
 
-    if ((!meta.isDefaultAxis) && (inputDimMerge != outputDimMerge)) {
+    if ((!isDefaultAxis_) && (inputDimMerge != outputDimMerge)) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            context->GetNodeName(), "x, y",
+            context_->GetNodeName(), "x, y",
             (std::to_string(inputDimMerge) + ", " + std::to_string(outputDimMerge)).c_str(),
             "the output shape is invalid when axis isn't none");
         return ge::GRAPH_FAILED;
@@ -126,81 +125,65 @@ ge::graphStatus CheckRepeatInterleaveShape(gert::TilingContext* context, const R
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ParseRepeatInterleaveInputs(gert::TilingContext* context, RepeatInterleaveInputMeta& meta)
-{
-    auto xShapePtr = context->GetRequiredInputShape(INDEX_X_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-
-    // 非连续视图输入(SIMT 路径): 采用视图形状与 stride; 连续输入(Norm 路径)用 storage shape
-    meta.isView = context->InputIsView(INDEX_X_INPUT);
-    auto xStridePtr = context->GetInputStride(INDEX_X_INPUT);
-    if (meta.isView && xStridePtr != nullptr && xStridePtr->GetDimNum() != 0) {
-        meta.inputShape = xShapePtr->GetShape(); // 视图形状
-        meta.rank = static_cast<int64_t>(meta.inputShape.GetDimNum());
-        for (int64_t i = 0; i < meta.rank && i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; i++) {
-            meta.xStrides[i] = xStridePtr->GetStride(static_cast<size_t>(i));
-        }
-    } else {
-        meta.isView = false;
-        meta.inputShape = xShapePtr->GetStorageShape();
-        meta.rank = static_cast<int64_t>(meta.inputShape.GetDimNum());
-    }
-
-    auto repeatShapePtr = context->GetRequiredInputShape(INDEX_REPEATS_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, repeatShapePtr);
-    meta.repeatShape = repeatShapePtr->GetStorageShape();
-
-    auto yShapePtr = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
-    meta.yShape = yShapePtr->GetStorageShape();
-
-    auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-
-    auto* attrAxis = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrAxis);
-    meta.axis = *attrAxis;
-
-    meta.axis = meta.axis < 0 ? meta.axis + meta.inputShape.GetDimNum() : meta.axis;
-    if (meta.axis == AXIS_DEFAULT_VALUE) {
-        meta.axis = meta.inputShape.GetDimNum() - 1;
-        meta.isDefaultAxis = true;
-    }
-
-    auto inputXPtr = context->GetRequiredInputDesc(INDEX_X_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
-    meta.inputDtype = inputXPtr->GetDataType();
-
-    auto repeatsPtr = context->GetRequiredInputDesc(INDEX_REPEATS_INPUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, repeatsPtr);
-    meta.repeatDtype = repeatsPtr->GetDataType();
-
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
 {
-    RepeatInterleaveInputMeta meta;
-    ge::graphStatus ret = ParseRepeatInterleaveInputs(context_, meta);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Parse inputs failed."), return ret);
+    auto xShapePtr = context_->GetRequiredInputShape(INDEX_X_INPUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
 
-    repeatShape_ = meta.repeatShape;
-    inputShape_ = meta.inputShape;
-    yShape_ = meta.yShape;
-    inputDtype_ = meta.inputDtype;
-    repeatDtype_ = meta.repeatDtype;
-    axis_ = meta.axis;
-    isDefaultAxis_ = meta.isDefaultAxis;
-    rank_ = meta.rank;
-    isView_ = meta.isView;
-    for (int64_t i = 0; i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; i++) {
-        xStrides_[i] = meta.xStrides[i];
+    // 非连续视图输入(SIMT 路径): 采用视图形状与 stride; 连续输入(Norm 路径)用 storage shape
+    isView_ = context_->InputIsView(INDEX_X_INPUT);
+    auto xStridePtr = context_->GetInputStride(INDEX_X_INPUT);
+    if (isView_ && xStridePtr != nullptr && xStridePtr->GetDimNum() != 0) {
+        inputShape_ = xShapePtr->GetShape(); // 视图形状
+        rank_ = static_cast<int64_t>(inputShape_.GetDimNum());
+        for (int64_t i = 0; i < rank_ && i < REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM; i++) {
+            xStrides_[i] = xStridePtr->GetStride(static_cast<size_t>(i));
+        }
+    } else {
+        isView_ = false;
+        inputShape_ = xShapePtr->GetStorageShape();
+        rank_ = static_cast<int64_t>(inputShape_.GetDimNum());
     }
 
-    ret = CheckRepeatInterleaveShape(context_, meta);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check shape failed."), return ret);
-    ret = CheckRepeatInterleaveDtype(context_, meta);
-    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Check dtype failed."), return ret);
+    auto repeatShapePtr = context_->GetRequiredInputShape(INDEX_REPEATS_INPUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, repeatShapePtr);
+    repeatShape_ = repeatShapePtr->GetStorageShape();
+
+    auto yShapePtr = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
+    yShape_ = yShapePtr->GetStorageShape();
+
+    auto* attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+
+    auto* attrAxis = attrs->GetAttrPointer<int64_t>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrAxis);
+    axis_ = *attrAxis;
+
+    axis_ = axis_ < 0 ? axis_ + inputShape_.GetDimNum() : axis_;
+    if (axis_ == AXIS_DEFAULT_VALUE) {
+        axis_ = inputShape_.GetDimNum() - 1;
+        isDefaultAxis_ = true;
+    }
+
+    auto inputXPtr = context_->GetRequiredInputDesc(INDEX_X_INPUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXPtr);
+    inputDtype_ = inputXPtr->GetDataType();
+
+    auto repeatsPtr = context_->GetRequiredInputDesc(INDEX_REPEATS_INPUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, repeatsPtr);
+    repeatDtype_ = repeatsPtr->GetDataType();
+
+    ge::graphStatus ret = CheckShape();
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Check shape failed.");
+        return ret;
+    }
+    ret = CheckDtype();
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Check dtype failed.");
+        return ret;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

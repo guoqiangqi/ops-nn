@@ -39,26 +39,6 @@ inline T1 CeilDiv(T1 a, T2 b)
 
 inline int64_t AlignUp(int64_t a, int64_t align) { return CeilDiv(a, align) * align; }
 
-// 输入元信息(视图感知), Norm/Simt tiling 共用同一份解析
-struct RepeatInterleaveInputMeta {
-    gert::Shape repeatShape;
-    gert::Shape inputShape; // 视图输入时为视图形状
-    gert::Shape yShape;
-    ge::DataType inputDtype = ge::DT_UNDEFINED;
-    ge::DataType repeatDtype = ge::DT_UNDEFINED;
-    int64_t axis = 0;
-    bool isDefaultAxis = false;
-    int64_t rank = 0;
-    bool isView = false;
-    int64_t xStrides[REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM] = {0};
-};
-
-// 解析输入 shape/attr/dtype; 形状与 dtype 校验; 均为 Norm/Simt 共用实现
-ge::graphStatus ParseRepeatInterleaveInputs(gert::TilingContext* context, RepeatInterleaveInputMeta& meta);
-ge::graphStatus CheckRepeatInterleaveShape(gert::TilingContext* context, const RepeatInterleaveInputMeta& meta);
-ge::graphStatus CheckRepeatInterleaveDtype(gert::TilingContext* context, const RepeatInterleaveInputMeta& meta);
-int64_t MergeDimExceptAxis(const gert::Shape& input, int64_t axis);
-
 class RepeatInterleaveBaseTiling : public TilingBaseClass {
 public:
     explicit RepeatInterleaveBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
@@ -76,6 +56,13 @@ protected:
     void MergDimForTensor();
     void MergDimForScalar();
     void MergDim();
+    ge::graphStatus CheckShape();
+    ge::graphStatus CheckDtype();
+    int64_t MergeDimExceptAxis(const gert::Shape& input, int64_t axis);
+    inline bool IsSupportDtype(const std::set<ge::DataType>& supportDtype, const ge::DataType dtype)
+    {
+        return (supportDtype.count(dtype) != 0);
+    }
 
 protected:
     int64_t totalCoreNum_{0};
