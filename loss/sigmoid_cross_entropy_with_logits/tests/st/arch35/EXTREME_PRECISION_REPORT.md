@@ -10,6 +10,12 @@ NPU 输出、绝对/相对误差、当前 TTK 判据，区分 **golden 错误 / 
 - 仅新增测试资产，未改动任何生产 Host/Kernel/Tiling/InferShape/def
 - 参考完全独立：由 numpy float64 从**输入**重建，绝不调用被测 NPU 算子求 golden
 
+> **算子范围**：本 issue 仅含 `loss/sigmoid_cross_entropy_with_logits` 与
+> `loss/sparse_softmax_cross_entropy_with_logits`；**不含 `loss/sigmoid_cross_entropy_with_logits_v2`**，
+> 不修改 V2 的实现或测试资产。本算子 golden 采用 **NumPy**，严格按普通版自身契约实现：
+> 输入 `predict`、`target`，输出逐元素 `loss`；**不引入 V2 的 weight/pos_weight/reduction 属性，
+> 不执行默认 mean/sum 归约**；注册名保持 `sigmoid_cross_entropy_with_logits`，不注册为 V2。
+
 ---
 
 ## 1. 结论速览

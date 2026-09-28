@@ -11,6 +11,7 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
+import tensorflow as tf
 
 __golden__ = {
     "kernel": {
@@ -26,10 +27,23 @@ def sparse_softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
     @sparse_softmax_cross_entropy_with_logits_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
-    Math (numerically-stable log-sum-exp, independent CPU reference):
-        softmax(x)_{n,c} = exp(x_{n,c}) / sum_k exp(x_{n,k})
-        loss_n           = logsumexp(x_n) - x_{n, y_n}
-        backprop_{n,c}   = softmax(x)_{n,c} - 1{c == y_n}
+    Reference: the canonical framework op
+        tf.raw_ops.SparseSoftmaxCrossEntropyWithLogits(features, labels)
+    which returns (loss, backprop) per its documented contract:
+        loss_n         = logsumexp(features_n) - features_{n, labels_n}
+        backprop_{n,c} = softmax(features)_{n,c} - 1{c == labels_n}
+    We call the framework op directly (not a self-written softmax/log-sum-exp)
+    so the golden matches the standard SparseSoftmaxCrossEntropyWithLogits
+    contract. The framework op is CPU/independent of the tested NPU operator.
+
+    Contract checks enforced here:
+        - class dimension is the last axis of features (num_classes = C);
+        - the op requires 2-D features [N, C] and 1-D labels [N], so leading
+          dims are flattened before the call and restored afterwards;
+        - labels are integer class indices and must lie in [0, C);
+        - output order is [loss, backprop] following the IR;
+        - loss shape == labels shape, backprop shape == features shape,
+          both dtype == features dtype.
 
     Args:
         features: logits, shape [..., C], dtype float16 / float / bfloat16.
@@ -47,24 +61,31 @@ def sparse_softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
     label_shape = labels.shape
     num_classes = feat_shape[-1]
 
-    # Lift to float32 for a stable and dtype-agnostic reference computation
+    # Flatten leading dims: tf.raw_ops requires 2-D features and 1-D labels.
+    # Lift to float32 for a stable, dtype-agnostic reference computation
     # (custom golden path is not auto-promoted by TTK, so float16/bfloat16
-    # must be handled here explicitly).
+    # must be upcast here explicitly, then written back to the IR dtype).
     x = features.astype(np.float32).reshape(-1, num_classes)
     y = labels.astype(np.int64).reshape(-1)
 
-    row_max = np.max(x, axis=1, keepdims=True)
-    shifted = x - row_max
-    exp_shifted = np.exp(shifted)
-    sum_exp = np.sum(exp_shifted, axis=1, keepdims=True)
-    log_sum_exp = np.log(sum_exp)
+    if x.shape[0] != y.shape[0]:
+        raise ValueError(
+            f"labels count {y.shape[0]} != features rows {x.shape[0]} "
+            f"(features {feat_shape}, labels {label_shape})"
+        )
+    if num_classes <= 0:
+        raise ValueError(f"num_classes must be positive, got {num_classes}")
+    if y.size and (y.min() < 0 or y.max() >= num_classes):
+        raise ValueError(
+            f"labels out of range [0, {num_classes}); "
+            f"got [{int(y.min())}, {int(y.max())}]"
+        )
 
-    gathered = np.take_along_axis(shifted, y[:, None], axis=1)[:, 0]
-    loss = log_sum_exp[:, 0] - gathered
-
-    softmax = exp_shifted / sum_exp
-    backprop = softmax.copy()
-    backprop[np.arange(backprop.shape[0]), y] -= 1.0
+    loss_f32, backprop_f32 = tf.raw_ops.SparseSoftmaxCrossEntropyWithLogits(
+        features=x, labels=y
+    )
+    loss = np.asarray(loss_f32)
+    backprop = np.asarray(backprop_f32)
 
     loss = loss.reshape(label_shape).astype(features_dtype, copy=False)
     backprop = backprop.reshape(feat_shape).astype(features_dtype, copy=False)
