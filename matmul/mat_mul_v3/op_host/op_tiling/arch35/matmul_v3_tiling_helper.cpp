@@ -152,6 +152,7 @@ using ResetBaseFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, 
 
 const static std::map<NpuArch, ResetBaseFunc> ResetBaseFuncMap = {
     {NpuArch::DAV_3510, ResetBaseDav3510},
+    {NpuArch::DAV_9201, ResetBaseDav3510},
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
