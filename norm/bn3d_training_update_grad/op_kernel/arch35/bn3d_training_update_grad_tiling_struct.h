@@ -25,7 +25,7 @@
 //   device kernel reads them.
 //
 //   LEGACY SCAFFOLD (retained, see bottom): the not-yet-migrated device kernel
-//   scaffold (bn3d_training_update_grad_kernel.h / _apt.cpp — out of scope for the
+//   scaffold (bn3d_training_update_grad_*_kernel.h / _apt.cpp — out of scope for the
 //   Tiling task) still references Bn3dTrainingUpdateGradTilingData<kRank>,
 //   SplitResult, MultiCoreResult and kMaxInputSlots/kMaxOutputSlots/kPhysNodes.
 //   These are kept UNCHANGED so the run-package device build keeps compiling; the
@@ -114,7 +114,7 @@ struct BN3DTrainingUpdateGradEmptyTilingData {
 
 // ===========================================================================
 // LEGACY SCAFFOLD — retained UNCHANGED for the out-of-scope device kernel
-// scaffold (bn3d_training_update_grad_kernel.h / _apt.cpp). Do NOT reuse for
+// scaffold (bn3d_training_update_grad_*_kernel.h / _apt.cpp). Do NOT reuse for
 // host tiling; the authoritative host/UT structs are the two above. Removing
 // these would break the run-package device build (kernel task will migrate it).
 // ===========================================================================
