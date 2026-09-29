@@ -77,7 +77,8 @@ static bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* gr
 
 static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensorList* gradsRef,
                                  const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef,
-                                 const aclTensorList* stateSteps, const aclTensorList* maxExpAvgSqsRef, const bool amsgrad)
+                                 const aclTensorList* stateSteps, const aclTensorList* maxExpAvgSqsRef,
+                                 const bool amsgrad)
 {
     auto tensorCount = paramsRef->Size();
     if (tensorCount == 0) {
@@ -222,7 +223,8 @@ static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorLi
               ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef, amsgrad),
               ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShape(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, amsgrad), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, amsgrad),
+              ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
