@@ -85,8 +85,7 @@ constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
 // e8m0 cast). Keeps only the exponent (mantissa truncated, i.e. floor to power of two) and maps INF/NAN to
 // 0xff in hardware; the result lands in the low byte of each B16 lane, matching the DIST_PACK_B16 store used
 // by the software path.
-constexpr AscendC::Reg::CastTrait castTraitBf16ToE8m0 = {AscendC::Reg::RegLayout::UNKNOWN,
-                                                         AscendC::Reg::SatMode::UNKNOWN,
+constexpr AscendC::Reg::CastTrait castTraitBf16ToE8m0 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
                                                          AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
 
 } // namespace MxQuantCastTraits
