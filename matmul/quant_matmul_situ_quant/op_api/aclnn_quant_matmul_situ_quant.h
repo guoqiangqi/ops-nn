@@ -31,9 +31,10 @@ extern "C" {
  * @param [in] transposeX1: x1是否转置。
  * @param [in] transposeX2: x2是否转置。
  * @param [in] groupSize: 分组大小。
- * @param [in] situType: Situ 类型，取值 "swiglu"（默认）或 "geglu"。
+ * @param [in] situType: Situ 激活类型，当前仅支持 "situ"（SiTU），缺省为 "situ"。
  * @param [in] activateLeft: 是否前一半为激活支路，true 表示 x2[:, :N] 为激活支路。
- * @param [in] beta: Situ 比例系数。
+ * @param [in] beta: Situ 门控支路比例系数，建议为非零值，默认 1.0。
+ * @param [in] linearBeta: Situ up 支路线性 tanh 比例系数，小于等于 0 时 up 支路不做变换，默认 0.0。
  * @param [in] quantMode: 量化模式。
  * @param [in] roundMode: 取整模式。
  * @param [in] scaleAlg: scale算法。
@@ -47,8 +48,8 @@ extern "C" {
 ACLNN_API aclnnStatus aclnnQuantMatmulSituQuantGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale,
     const aclTensor* biasOptional, bool transposeX1, bool transposeX2, int64_t groupSize, const char* situType,
-    bool activateLeft, double beta, char* quantMode, char* roundMode, int64_t scaleAlg, double dstTypeMax,
-    aclTensor* yOut, aclTensor* yScaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+    bool activateLeft, double beta, double linearBeta, char* quantMode, char* roundMode, int64_t scaleAlg,
+    double dstTypeMax, aclTensor* yOut, aclTensor* yScaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnQuantMatmulSituQuant的第二段接口，用于执行计算。

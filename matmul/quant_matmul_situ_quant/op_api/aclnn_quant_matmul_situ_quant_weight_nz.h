@@ -24,9 +24,10 @@ extern "C" {
  * 算子功能：实现QuantMatmulSituQuantWeightNz计算
  * @param [in] x1: matmul左矩阵，数据类型支持：FLOAT8_E4M3FN、FLOAT8_E5M2数据类型，数据格式支持ND。
  * @param [in] x2: matmul右矩阵，数据类型支持：FLOAT8_E4M3FN数据类型，数据格式支持NZ。
- * @param [in] situType: Situ 类型，取值 "swiglu"（默认）或 "geglu"。
+ * @param [in] situType: Situ 激活类型，当前仅支持 "situ"（SiTU），缺省为 "situ"。
  * @param [in] activateLeft: 是否前一半为激活支路，true 表示 x2[:, :N] 为激活支路。
- * @param [in] beta: Situ 比例系数，默认 1.0。
+ * @param [in] beta: Situ 门控支路比例系数，建议为非零值，默认 1.0。
+ * @param [in] linearBeta: Situ up 支路线性 tanh 比例系数，小于等于 0 时 up 支路不做变换，默认 0.0。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
@@ -34,8 +35,8 @@ extern "C" {
 ACLNN_API aclnnStatus aclnnQuantMatmulSituQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale,
     const aclTensor* biasOptional, bool transposeX1, bool transposeX2, int64_t groupSize, const char* situType,
-    bool activateLeft, double beta, char* quantMode, char* roundMode, int64_t scaleAlg, double dstTypeMax,
-    aclTensor* yOut, aclTensor* yScaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+    bool activateLeft, double beta, double linearBeta, char* quantMode, char* roundMode, int64_t scaleAlg,
+    double dstTypeMax, aclTensor* yOut, aclTensor* yScaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnQuantMatmulSituQuant的第二段接口，用于执行计算。

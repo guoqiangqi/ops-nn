@@ -31,11 +31,11 @@ constexpr int64_t BLOCKSIZE = 32L;
 const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
     bool transposeX1, bool transposeX2, int64_t groupSize, const char* situType, bool activateLeft, double beta,
-    int64_t y_dtype, const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax,
-    aclOpExecutor* executor)
+    double linearBeta, int64_t y_dtype, const char* quantMode, const char* roundMode, int64_t scaleAlg,
+    double dstTypeMax, aclOpExecutor* executor)
 {
     L0_DFX(QuantMatmulSituQuant, x1, x2, bias, x1Scale, x2Scale, transposeX1, transposeX2, groupSize,
-           situType, activateLeft, beta, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax);
+           situType, activateLeft, beta, linearBeta, y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax);
 
     Format format = Format::FORMAT_ND;
     op::Shape x1Shape = x1->GetViewShape();
@@ -84,7 +84,8 @@ const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQua
     auto ret = INFER_SHAPE(QuantMatmulSituQuant, OP_INPUT(x1, x2, bias, x1Scale, x2Scale),
                            OP_OUTPUT(yOut, yScaleOut),
                            OP_ATTR(transposeX1, transposeX2, groupSize, situType, activateLeft,
-                                   static_cast<float>(beta), y_dtype, quantMode, roundMode, scaleAlg, dstTypeMax));
+                                   static_cast<float>(beta), static_cast<float>(linearBeta), y_dtype, quantMode,
+                                   roundMode, scaleAlg, dstTypeMax));
 
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
@@ -96,8 +97,8 @@ const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQua
     ret = ADD_TO_LAUNCHER_LIST_AICORE(QuantMatmulSituQuant, OP_INPUT(x1, x2, bias, x1Scale, x2Scale),
                                       OP_OUTPUT(yOut, yScaleOut),
                                       OP_ATTR(transposeX1, transposeX2, groupSize, situType, activateLeft,
-                                              static_cast<float>(beta), y_dtype, quantMode, roundMode, scaleAlg,
-                                              static_cast<float>(dstTypeMax)));
+                                              static_cast<float>(beta), static_cast<float>(linearBeta), y_dtype,
+                                              quantMode, roundMode, scaleAlg, static_cast<float>(dstTypeMax)));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr};

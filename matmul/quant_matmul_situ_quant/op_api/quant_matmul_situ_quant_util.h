@@ -36,9 +36,10 @@ struct QuantMatmulSituQuantWeightNzParams {
     bool transposeX1;
     bool transposeX2;
     int64_t groupSize;
-    const char* situType; // "swiglu"（默认） / "geglu"，kernel 侧同一数学核，仅透传
+    const char* situType; // "situ"（唯一合法取值，kernel 侧仅实现 SiTU 数学核）
     bool activateLeft; // true: x2 前一半是激活支路（gate）
-    double beta;       // Situ 比例系数
+    double beta;       // Situ 门控支路比例系数
+    double linearBeta;  // Situ up 支路线性 tanh 比例系数，<= 0 时 up 保持恒等
     int64_t y_dtype;
     const char* quantMode;
     const char* roundMode;

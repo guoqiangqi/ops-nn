@@ -20,8 +20,8 @@ constexpr size_t QUANT_MATMUL_SITU_QUANT_OUT_NUM = 2; // output y and yScale
 const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, const aclTensor* x1Scale, const aclTensor* x2Scale,
     bool transposeX1, bool transposeX2, int64_t groupSize, const char* situType, bool activateLeft, double beta,
-    int64_t y_dtype, const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax,
-    aclOpExecutor* executor);
+    double linearBeta, int64_t y_dtype, const char* quantMode, const char* roundMode, int64_t scaleAlg,
+    double dstTypeMax, aclOpExecutor* executor);
 
 } // namespace l0op
 #endif // OP_API_INC_QUANT_MATMUL_SITU_QUANT_H

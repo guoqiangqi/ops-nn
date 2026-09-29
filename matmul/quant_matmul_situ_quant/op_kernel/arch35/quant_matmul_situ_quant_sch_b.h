@@ -82,13 +82,22 @@
  * \param[in] bLayout      x2 的 GM layout（nd_ext / dn_ext / nz / zn）
  * \param[in] cLayout      y 的 GM layout（nd_ext）
  * \param[in] FULL_LOAD_MODE  0 = A 侧不满载分块，1 = A 侧满载分块
+ * \param[in] HAS_LINEAR_BETA  epilogue 是否编译 up 支路线性 tanh（见下方分派说明）
  * \param[in] tilingData   QMSQ::QuantMatmulSituQuantTilingData 指针
+ *
+ * ## linear_beta 的编译期分派（与方案 C 完全一致）
+ *
+ * epilogue 的 up 支路线性 tanh 由模板参数 HasLinearBeta_ 控制（不是运行时开关），
+ * 因此本 wrapper 也把它提升为模板参数 HAS_LINEAR_BETA，并在入口按
+ * `tilingData->linearBeta > 0` 运行时二选一地实例化：
+ *   - linearBeta <= 0：HasLinearBeta_=false，up 保持恒等（默认路径）；
+ *   - linearBeta >  0：HasLinearBeta_=true ，up = linearBeta * tanh(up/linearBeta)。
  */
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
-          uint64_t FULL_LOAD_MODE = 0>
-__aicore__ inline void QuantMatmulSituQuantKernelSchB(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                      GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
-                                                      const void* tilingData)
+          uint64_t FULL_LOAD_MODE = 0, bool HAS_LINEAR_BETA = false>
+__aicore__ inline void QuantMatmulSituQuantKernelSchBImpl(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                          GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale,
+                                                          GM_ADDR workspace, const void* tilingData)
 {
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -97,9 +106,10 @@ __aicore__ inline void QuantMatmulSituQuantKernelSchB(GM_ADDR x1, GM_ADDR x2, GM
     using MatmulOutType = float; // MMAD 的 L0C 累加器
     const uint64_t L0C2UBMode = 1;
 
-    // BlockEpilogue：Situ(MoE SwiGLU) 激活 + OCP MX 量化，消费 concat [gate|up] 帧，输出单半
-    // （与方案 C 同一个 epilogue 类型，零差异）
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueSituMxQuant<OutType, MatmulOutType>;
+    // BlockEpilogue：Situ 激活 + OCP MX 量化，消费 concat [gate|up] 帧，输出单半
+    // （与方案 C 同一个 epilogue 类型，零差异；HAS_LINEAR_BETA 决定是否编译 up 支路线性 tanh）
+    using BlockEpilogue =
+        Blaze::Epilogue::Block::BlockEpilogueSituMxQuant<OutType, MatmulOutType, fp8_e8m0_t, HAS_LINEAR_BETA>;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 调度器：与方案 C 同一个调度器；kernel 内部以半宽 ProblemShape 迭代，baseN 语义 = 输出块宽
@@ -107,7 +117,8 @@ __aicore__ inline void QuantMatmulSituQuantKernelSchB(GM_ADDR x1, GM_ADDR x2, GM
                                                                                  bLayout, AType>;
 
     // ★★★ 方案 B 的唯一差异点：ScheduleType = KernelMmadWithScaleMxSituQuant（普通单带路径）★★★
-    // 换成 KernelMmadWithScaleMxSituQuantC 即为方案 C（block_mmad 内 RunConcatN 拼带一次全宽 MMAD）
+    // 换成 KernelMmadWithScaleMxSituQuantC 且末位 ConcatN_=true 即为方案 C
+    // （block_mmad 走 ConcatN 拼带分支，一次全宽 MMAD）
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
                                                           Blaze::Gemm::KernelMmadWithScaleMxSituQuant, L0C2UBMode>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType,
@@ -156,4 +167,22 @@ __aicore__ inline void QuantMatmulSituQuantKernelSchB(GM_ADDR x1, GM_ADDR x2, GM
 
     MatmulKernel op;
     op(params);
+}
+
+// 入口：按 tiling 下发的 linearBeta 是否为正，运行时二选一地实例化 epilogue（与方案 C 同一策略）。
+template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
+          uint64_t FULL_LOAD_MODE = 0>
+__aicore__ inline void QuantMatmulSituQuantKernelSchB(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                      GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+                                                      const void* tilingData)
+{
+    const QMSQ::QuantMatmulSituQuantTilingData* situTilingData =
+        static_cast<const QMSQ::QuantMatmulSituQuantTilingData*>(tilingData);
+    if (situTilingData->linearBeta > 0.0f) {
+        QuantMatmulSituQuantKernelSchBImpl<A_TYPE, B_TYPE, C_TYPE, aLayout, bLayout, cLayout, FULL_LOAD_MODE, true>(
+            x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, tilingData);
+    } else {
+        QuantMatmulSituQuantKernelSchBImpl<A_TYPE, B_TYPE, C_TYPE, aLayout, bLayout, cLayout, FULL_LOAD_MODE, false>(
+            x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, tilingData);
+    }
 }

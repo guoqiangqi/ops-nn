@@ -34,13 +34,14 @@ constexpr uint32_t ATTR_INDEX_GROUP_SIZE = 2;
 constexpr uint32_t ATTR_INDEX_SITU_TYPE = 3;
 constexpr uint32_t ATTR_INDEX_ACTIVATE_LEFT = 4;
 constexpr uint32_t ATTR_INDEX_BETA = 5;
-constexpr uint32_t ATTR_INDEX_Y_DTYPE = 6;
-constexpr uint32_t ATTR_INDEX_QUANT_MODE = 7;
-constexpr uint32_t ATTR_INDEX_ROUND_MODE = 8;
-constexpr uint32_t ATTR_INDEX_SCALE_ALG = 9;
-constexpr uint32_t ATTR_INDEX_DST_TYPE_MAX = 10;
+constexpr uint32_t ATTR_INDEX_LINEAR_BETA = 6;
+constexpr uint32_t ATTR_INDEX_Y_DTYPE = 7;
+constexpr uint32_t ATTR_INDEX_QUANT_MODE = 8;
+constexpr uint32_t ATTR_INDEX_ROUND_MODE = 9;
+constexpr uint32_t ATTR_INDEX_SCALE_ALG = 10;
+constexpr uint32_t ATTR_INDEX_DST_TYPE_MAX = 11;
 
-constexpr uint32_t ATTR_INDEX_NUMBERS = 11;
+constexpr uint32_t ATTR_INDEX_NUMBERS = 12;
 
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
@@ -64,6 +65,8 @@ constexpr uint64_t MX_BASEN_ALIGN = 32UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 
 // ---- Situ 专有常量 ----
+// situ_type 唯一合法取值：当前 epilogue 只实现 SiTU 一种数学核
+constexpr const char* SITU_TYPE_SITU = "situ";
 // concat 因子：x2 融合权重全宽 = 2 * 输出半宽，kernel 侧 CONCAT_N_FACTOR 同值
 constexpr uint64_t SITU_CONCAT_N_FACTOR = 2UL;
 // epilogue 硬帽（双半 concat 帧一次喂入上限），与 tensor 仓 BlockEpilogueSituMxQuant::MAX_SINGLE_MN 对齐
