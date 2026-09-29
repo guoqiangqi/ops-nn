@@ -23,6 +23,8 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulKEqZeroTiling, DAV_3510, INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulKEqZeroTiling, DAV_9201, INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulKEqZeroTiling, DAV_9202, INPUT_K_EQUAL_ZERO_INHERITED_FROM_BMMV3);
 
 bool FusedMatMulKEqZeroTiling::IsCapable()
 {
@@ -59,8 +61,9 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
     }
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    const bool isDav920X = compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202;
     return tilingKey.SetTrans(false, false)
-        .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
+        .SetApiLevel(isDav920X ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::HIGH_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::K_EQUAL_ZERO)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
