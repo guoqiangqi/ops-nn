@@ -29,7 +29,7 @@ extern "C" {
  *  - 如果quantMode为"perchannel"，shape的第一维大小是x的倒数第二维。
  *  - 如果quantMode为"pertoken"或者"pertensor"，shape的第一维大小是x的最后一维。
  * 当有groupIndexOptional时，shape是两维
- *  - 第一维大小是专家数，不超过1024，第二维大小是x的最后一维。Device侧的aclTensor
+ *  - 第一维大小是专家数，不超过1024，x非空时专家数不小于1，第二维大小是x的最后一维。Device侧的aclTensor
  * 数据类型支持FLOAT16、BFLOAT16，并且数据类型要和x保持一致，支持非连续的Tensor，数据格式支持ND。
  * @param [in] groupIndexOptional: npu
  * 算子输入的groupIndex，Device侧的aclTensor，数据类型支持INT32，支持非连续的Tensor，数据格式支持ND。
