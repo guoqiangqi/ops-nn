@@ -309,17 +309,11 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetKernelType() const
                               static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT);
 }
 
-uint64_t QuantBatchMatmulV3IterbatchTiling::GetApiLevel(NpuArch npuArch) const
-{
-    (void)npuArch;
-    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-}
-
 uint64_t QuantBatchMatmulV3IterbatchTiling::GetTilingKey() const
 {
     uint64_t kernelType = GetKernelType();
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBatchMode(), kernelType, GetApiLevel(compileInfo_.npuArch));
+                              GetBatchMode(), kernelType);
 }
 
 ge::graphStatus QuantBatchMatmulV3IterbatchTiling::GetWorkspaceSize()

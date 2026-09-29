@@ -83,7 +83,6 @@ protected:
         uint64_t biasLoadCount;
     };
 
-    virtual bool IsTensorApiEnabled() const { return IsTensorapiCapable(); }
     virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;
@@ -127,7 +126,6 @@ protected:
     bool HasMixVecPostProcess() const;
     bool HasVecPostProcess() const;
     virtual uint64_t GetKernelType() const;
-    virtual uint64_t GetApiLevel(NpuArch npuArch) const;
     DequantBmm::L2CacheMode SetDisableL2cache(uint64_t mL1, uint64_t kaL1, uint64_t kbL1, uint64_t nL1) const;
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
