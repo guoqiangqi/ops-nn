@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <limits>
+
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -34,7 +36,6 @@ constexpr uint32_t MAX_DIM_CNT = 8;
 constexpr uint32_t WORKSPACE_COUNT = 1;
 constexpr uint32_t ALING_FACTOR_512 = 512;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
-constexpr uint32_t UB_RESERVE_FOR_RSTDALIGN = 1024;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t ULONG_BIT_LEN = 64;
 
@@ -103,16 +104,7 @@ bool AddRmsNormCastRegbaseTiling::CheckInputShapeValue()
     const gert::StorageShape* gammaShape = context_->GetInputShape(GAMMA_INDEX);
     const gert::StorageShape* y1Shape = context_->GetOutputShape(Y1_INDEX);
     const gert::StorageShape* y2Shape = context_->GetOutputShape(Y2_INDEX);
-    const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
     const gert::StorageShape* xShape = context_->GetOutputShape(X_INDEX);
-
-    const gert::Shape& x1StorageShape = x1Shape->GetStorageShape();
-    const gert::Shape& rstdStorageShape = rstdShape->GetStorageShape();
-    OP_CHECK_IF(x1StorageShape.GetShapeSize() == 0 && rstdStorageShape.GetShapeSize() > 0,
-                OP_LOGE(nodeName.c_str(),
-                        "The empty tensor case where the non-Norm dimension element count is greater than 0 and the "
-                        "Norm dimension element count is 0 is currently not supported."),
-                return false);
 
     // Check x1&x2&y1&y2&x's shape should be equal
     if (!NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2")) {
@@ -192,7 +184,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
-    if ((0 == numN) || (0 == numM)) {
+    // numM == 0: all outputs are empty, no need to run.
+    // 空归约(numN==0 且 numM>0)的识别与接管在 AddRmsNormCastReduceEmptyTiling 子类完成，主线不经标志感知
+    if (0 == numM) {
         tilingParams.needRun = false;
     }
     tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
@@ -230,7 +224,12 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AddRmsNormCastRegbaseTiling::IsCapable() { return true; }
+bool AddRmsNormCastRegbaseTiling::IsCapable()
+{
+    // 主线模板为兜底：空归约(N=0 且 M>0)已由优先级更高的 AddRmsNormCastReduceEmptyTiling
+    // 模板按同一 shape 判定认领，其余场景(含 M=0 全空、key 199)全部由本模板承接
+    return true;
+}
 
 /* *
  * @brief: Cal base UB total size
@@ -378,6 +377,13 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     }
 
+    // 空进空出(行数为 0)：所有输出为空，kernel 侧不处理，走 needRun=false 的空 kernel(key 199)；
+    // 提前返回同时避免后续按行切分对 0 行做除法
+    if (tilingParams.numM == 0) {
+        tilingParams.usedCoreNum = 1;
+        return ge::GRAPH_SUCCESS;
+    }
+
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
     tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
@@ -485,4 +491,6 @@ uint64_t AddRmsNormCastRegbaseTiling::GetTilingKey() const
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }
+
+REGISTER_OPS_TILING_TEMPLATE(AddRmsNormCast, AddRmsNormCastRegbaseTiling, TEMPLATE_REGBASE_PRIORITY);
 } // namespace optiling
