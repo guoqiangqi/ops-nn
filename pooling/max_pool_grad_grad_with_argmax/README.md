@@ -91,7 +91,7 @@
 - ksize[0] == 1且strides[0] == 1（batch维度不池化），ksize[3] == 1且strides[3] == 1（通道维度不池化）。
 - argmax为batch内局部索引（include_batch_in_index=false），值范围为[0, H*W*C)。
 - 支持空tensor（totalElements == 0时直接返回空output）。
-- x、grad、y的数据类型必须一致。
+- x、grad、y的数据类型必须一致；x/grad/y支持DOUBLE、FLOAT32、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8、BFLOAT16，argmax支持INT32、INT64，共支持15种dtype组合，与`op_host/config/ascend950/max_pool_grad_grad_with_argmax_binary.json`保持一致。
 
 ## 调用说明
 
