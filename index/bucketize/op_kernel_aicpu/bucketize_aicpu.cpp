@@ -39,7 +39,7 @@ const char* const kBucketize = "Bucketize";
 template <typename T>
 inline bool BoundaryLessThanInput(float boundary, T input)
 {
-    if constexpr (std::is_same_v<T, double>) {
+    if (std::is_same<T, double>::value) {
         return static_cast<double>(boundary) < input;
     } else {
         return boundary < static_cast<float>(input);
@@ -49,7 +49,7 @@ inline bool BoundaryLessThanInput(float boundary, T input)
 template <typename T>
 inline bool InputLessThanBoundary(T input, float boundary)
 {
-    if constexpr (std::is_same_v<T, double>) {
+    if (std::is_same<T, double>::value) {
         return input < static_cast<double>(boundary);
     } else {
         return static_cast<float>(input) < boundary;
