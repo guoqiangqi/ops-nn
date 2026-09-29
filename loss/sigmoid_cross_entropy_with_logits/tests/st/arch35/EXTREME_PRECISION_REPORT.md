@@ -12,9 +12,15 @@ NPU 输出、绝对/相对误差、当前 TTK 判据，区分 **golden 错误 / 
 
 > **算子范围**：本 issue 仅含 `loss/sigmoid_cross_entropy_with_logits` 与
 > `loss/sparse_softmax_cross_entropy_with_logits`；**不含 `loss/sigmoid_cross_entropy_with_logits_v2`**，
-> 不修改 V2 的实现或测试资产。本算子 golden 采用 **NumPy**，严格按普通版自身契约实现：
-> 输入 `predict`、`target`，输出逐元素 `loss`；**不引入 V2 的 weight/pos_weight/reduction 属性，
-> 不执行默认 mean/sum 归约**；注册名保持 `sigmoid_cross_entropy_with_logits`，不注册为 V2。
+> 不修改 V2 的实现或测试资产。
+>
+> **golden 对标**：正式 golden **直接调用 `tf.nn.sigmoid_cross_entropy_with_logits`**
+> （`logits=predict`、`labels=target`），返回逐元素 `loss`；已替换此前自写的 NumPy 核心公式，
+> NumPy 仅用于必要的输入/输出与 dtype 适配。**不引入 V2 的 weight/pos_weight/reduction 属性，
+> 不执行默认 mean/sum 归约，不混用 SigmoidCrossEntropyWithLogitsV2**；注册名与目录保持
+> `sigmoid_cross_entropy_with_logits`。TensorFlow 2.19.0，CPU 支持 fp64/fp32/fp16/bf16；
+> fp16/bf16 先 upcast float32 计算（高精度稳定参考，fp16 直算偏差~7e-3、upcast~9e-7）再回写 IR dtype。
+> 本表中每例 golden 均由该 tf.nn 路径产生（`gold~fp64` 列即其与独立 fp64 的偏差）。
 
 ---
 
@@ -66,15 +72,18 @@ fp32 `rtol=2^-10, atol=2^-16`，`ptol=1-0.99=0.01`。这些列在 `--compare clo
 | 用例 | dtype | gold~fp64 | npu~fp64 | npu~gold | min\|gold\| | SRE 默认 | 契约 matched/max_abs(限) | 契约 |
 |---|---|---|---|---|---|---|---|---|
 | ext_001 | float32 | 1.07e-06 | 1.07e-06 | 9.54e-07 | 2.06e-09 | FAIL | 1.0000 / 9.54e-07 (1e-2) | PASS |
-| ext_002 | float32 | 1.09e-06 | 1.21e-06 | 9.54e-07 | 3.06e-07 | FAIL | 1.0000 / 9.54e-07 (1e-2) | PASS |
-| ext_003 | float16 | 3.12e-02 | 3.12e-02 | 5.96e-08 | 0 | PASS | 1.0000 / 5.96e-08 (1e-1) | PASS |
-| ext_004 | float32 | 4.53e-05 | 4.53e-05 | 4.77e-07 | 0 | FAIL | 1.0000 / 4.77e-07 (1e-2) | PASS |
+| ext_002 | float32 | 1.13e-06 | 1.15e-06 | 9.54e-07 | 3.06e-07 | FAIL | 1.0000 / 9.54e-07 (1e-2) | PASS |
+| ext_003 | float16 | 3.12e-02 | 3.12e-02 | 5.96e-08 | 0 | FAIL | 1.0000 / 5.96e-08 (1e-1) | PASS |
+| ext_004 | float32 | 4.55e-05 | 4.55e-05 | 4.77e-07 | 0 | PASS | 1.0000 / 4.77e-07 (1e-2) | PASS |
 | ext_005 | float32 | 1.91e-06 | 1.91e-06 | 9.54e-07 | 1.93e-22 | FAIL | 1.0000 / 9.54e-07 (1e-2) | PASS |
-| ext_006 | bfloat16 | 6.25e-02 | 6.25e-02 | 3.05e-05 | 9.37e-14 | FAIL | 1.0000 / 3.05e-05 (1e-0) | PASS |
+| ext_006 | bfloat16 | 6.25e-02 | 6.25e-02 | 4.77e-07 | 9.37e-14 | FAIL | 1.0000 / 4.77e-07 (1e-0) | PASS |
 | ext_007 | float16 | 7.81e-03 | 7.81e-03 | 1.19e-07 | 0 | FAIL | 1.0000 / 1.19e-07 (1e-1) | PASS |
-| ext_008 | float32 | 1.66e-16 | 2.06e-09 | 2.06e-09 | 8.76e-27 | FAIL | 1.0000 / 2.06e-09 (1e-2) | PASS |
-| ext_009 | float16 | 2.98e-08 | 5.96e-08 | 5.96e-08 | 0 | PASS* | 1.0000 / 5.96e-08 (1e-1) | PASS |
+| ext_008 | float32 | 1.61e-16 | 2.06e-09 | 2.06e-09 | 8.76e-27 | FAIL | 1.0000 / 2.06e-09 (1e-2) | PASS |
+| ext_009 | float16 | 2.98e-08 | 5.92e-08 | 5.96e-08 | 0 | PASS* | 1.0000 / 5.96e-08 (1e-1) | PASS |
 
+> 数值为新 golden（`tf.nn.sigmoid_cross_entropy_with_logits`）实测；BEFORE=1/9、AFTER=9/9 与旧结论一致，
+> 个别用例 SRE 标记随 golden 微小差异变动（ext_003/ext_004 边界处翻转），不影响归因与契约结论。
+>
 > 注：`gold~fp64` 中 fp16≈3.1e-2、bf16≈6.25e-2 并非误差，而是 golden 以 fp16/bf16 存储时在
 > 该 loss 量级（约 100、30）的**正常量化 ULP**（fp16@128 的 ULP=0.0625，bf16@32 的 ULP=0.125）。
 > `npu~fp64` 与 `gold~fp64` 基本相等，说明 NPU 与理想 fp64 结果同样准确。
@@ -127,10 +136,12 @@ python3 sigmoid_extreme_precision_probe.py <dump_dir>                      # 复
 
 ## 6. 三分类归因
 
-1. **golden 错误？否。** 所有用例 `gold~fp64` ≤ 1 个 dtype-ULP（fp32≤4.5e-5、fp16≤3.1e-2、
+0. **golden 来源：** 每例 golden 由框架标准算子 `tf.nn.sigmoid_cross_entropy_with_logits`
+   （fp16/bf16 先 upcast fp32）产生，独立于被测 NPU 算子。
+1. **golden 错误？否。** 所有用例 `gold~fp64` ≤ 1 个 dtype-ULP（fp32≤4.6e-5、fp16≤3.1e-2、
    bf16≤6.25e-2 均为对应量级正常量化），golden 数学正确。
 2. **kernel 精度问题？否。** 所有用例 NPU 满足完整 CANN 契约：`matched_ratio=1.0000`，
-   `max_abs_error`（fp32≤4.5e-5<1e-2、fp16≤3.1e-2<1e-1、bf16 3.05e-5<1e-0）远低于上限。
+   `max_abs_error`（fp32≤4.6e-5<1e-2、fp16≤5.96e-8<1e-1、bf16 4.77e-7<1e-0）远低于上限。
 3. **比较器适用性问题？是。** 极端套件 8/9 在 `stat_rel_err` 下 FAIL，唯一原因是近零 golden
    （`min|gold|` 低至 1e-22~1e-27 ≪ FLOOR=1e-7）放大相对误差；改用契约 `atol` 约束近零后 9/9 PASS。
 
