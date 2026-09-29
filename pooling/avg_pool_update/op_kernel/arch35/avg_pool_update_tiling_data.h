@@ -16,10 +16,25 @@
 #ifndef AVG_POOL_UPDATE_TILING_DATA_H_
 #define AVG_POOL_UPDATE_TILING_DATA_H_
 
+// 路径选择阈值（tiling 侧 SelectPathMode 与 kernel 侧共用，单一来源）：
+// 行宽元素数 ∈ [SMALL_ROW_MIN, MEANW_MAX_ELEMS] 走 Vector 行级 SIMD 路径，否则走 SIMT 行级兜底
+// 行宽下限 9：仅 rowElems < 9 的极窄行走 SIMT 标量（窄行 MTE 批量收益不足）；L1_224（outW=9）
+// 落在 SIMD 路径内，其全 NaN 数据的防护由 kernel 内机制承担（见 simt.h 头注释 denormal 防护段）
+// ⚠️ 实测性能对编译布局高度敏感：同逻辑代码不同编译轮次可在 217μs↔100ms 间无规律摆动
+//（见开发日志 logs/op_dev_avg_pool_update_*.log 问题记录 #2~#12），当前实测性能非稳定属性，
+// 任何触发重编译的改动都必须重跑 perf 门禁验证
+constexpr int64_t AVG_POOL_UPDATE_SMALL_ROW_MIN = 9;      // SIMD 行宽下限
+constexpr int64_t AVG_POOL_UPDATE_MEANW_MAX_ELEMS = 8192; // SIMD 行宽上限（UB 预算，双缓冲口径）
+
 struct AvgPoolUpdateTilingData {
     // 核数划分
     int64_t totalNum = 0;    // 输出元素总数 = N * C * out_h * out_w
     int32_t needCoreNum = 0; // 实际启动核数
+
+    // 行级划分（Vector 行路径 / SIMT 行路径共用，方案 06 §5 行切分）
+    int64_t rowElems = 0;    // 行宽元素数：NCHW=outW, NHWC=outW*C
+    int64_t totalRows = 0;   // 总行数：NCHW=N*C*outH, NHWC=N*outH
+    int64_t rowsPerCore = 0; // 每核连续行数（ceil(totalRows / coreNum)）
 
     // 输出 shape (x1)：int64_t 避免 kernel 侧 idx*stride 溢出
     int64_t outH = 0;

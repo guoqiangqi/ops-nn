@@ -27,9 +27,8 @@
 namespace optiling {
 
 constexpr size_t WS_ARRAY_SIZE = 512;
-constexpr int64_t PER_CORE_MIN = 1024;
 constexpr uint32_t DCACHE_SIZE = 32 * 1024;
-constexpr uint32_t STATIC_UB_ESTIMATE = 160; // __ubuf__ uint64_t[20] = 160B（32B 对齐）
+constexpr uint32_t STATIC_UB_ESTIMATE = 128; // __ubuf__ uint64_t[16] = 128B（32B 对齐，SIMT 兜底路径 VF 参数）
 
 struct AvgPoolUpdateCompileInfo {};
 
@@ -397,27 +396,40 @@ static ge::graphStatus ParseAttrs(gert::TilingContext* context, AvgPoolUpdateTil
     return ge::GRAPH_SUCCESS;
 }
 
+// 行级切分（方案 06 §5）：行宽 rowElems（NCHW=outW, NHWC=outW*C）、总行数 totalRows=totalNum/rowElems、
+// 每核连续行数 rowsPerCore=ceil(totalRows/coreNum)、实际核数 needCoreNum=ceil(totalRows/rowsPerCore)
 static ge::graphStatus ComputeTiling(gert::TilingContext* context, AvgPoolUpdateTilingData* tiling, int64_t totalNum,
                                      int64_t coreNum)
 {
     tiling->totalNum = totalNum;
-    // totalNum + coreNum - 1 溢出保护
-    int64_t sum = 0;
-    OP_CHECK_IF(__builtin_add_overflow(totalNum, coreNum - 1, &sum),
-                OP_LOGE(context, "totalNum + coreNum - 1 overflow: totalNum=%ld coreNum=%ld", totalNum, coreNum),
+    // rowElems：NCHW=outW, NHWC=outW*C（为 totalNum 的维度因子，int64 不溢出）
+    tiling->rowElems = tiling->isNhwc ? tiling->outW * tiling->outC : tiling->outW;
+    OP_CHECK_IF(tiling->rowElems <= 0,
+                OP_LOGE(context, "rowElems is %ld, outW=%ld outC=%ld", tiling->rowElems, tiling->outW, tiling->outC),
                 return ge::GRAPH_FAILED);
-    int64_t blockFactor = sum / coreNum;
-    if (blockFactor < PER_CORE_MIN) {
-        blockFactor = PER_CORE_MIN;
+    // 行定义保证整除（NCHW: N*C*outH；NHWC: N*outH）
+    tiling->totalRows = totalNum / tiling->rowElems;
+
+    // totalRows + coreNum - 1 溢出保护
+    int64_t sum = 0;
+    OP_CHECK_IF(__builtin_add_overflow(tiling->totalRows, coreNum - 1, &sum),
+                OP_LOGE(context, "totalRows + coreNum - 1 overflow: totalRows=%ld coreNum=%ld", tiling->totalRows,
+                        coreNum),
+                return ge::GRAPH_FAILED);
+    int64_t rowsPerCore = sum / coreNum;
+    if (rowsPerCore <= 0) {
+        rowsPerCore = 1;
     }
-    // totalNum + (blockFactor - 1) 溢出保护
+    tiling->rowsPerCore = rowsPerCore;
+    // totalRows + (rowsPerCore - 1) 溢出保护
     int64_t needCoreSum = 0;
     OP_CHECK_IF(
-        __builtin_add_overflow(totalNum, blockFactor - 1, &needCoreSum),
-        OP_LOGE(context, "totalNum + blockFactor - 1 overflow: totalNum=%ld blockFactor=%ld", totalNum, blockFactor),
+        __builtin_add_overflow(tiling->totalRows, rowsPerCore - 1, &needCoreSum),
+        OP_LOGE(context, "totalRows + rowsPerCore - 1 overflow: totalRows=%ld rowsPerCore=%ld", tiling->totalRows,
+                rowsPerCore),
         return ge::GRAPH_FAILED);
-    // needCoreSum/blockFactor ≤ coreNum（典型值 ≤ 48），int32_t 安全
-    tiling->needCoreNum = static_cast<int32_t>(needCoreSum / blockFactor);
+    // needCoreSum/rowsPerCore ≤ coreNum（典型值 ≤ 48），int32_t 安全
+    tiling->needCoreNum = static_cast<int32_t>(needCoreSum / rowsPerCore);
     if (tiling->needCoreNum > coreNum) {
         tiling->needCoreNum = static_cast<int32_t>(coreNum);
     }
@@ -427,13 +439,31 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, AvgPoolUpdate
     return ge::GRAPH_SUCCESS;
 }
 
+// 路径选择（方案 06 §5）：行宽元素数 ∈ [SMALL_ROW_MIN, MEANW_MAX_ELEMS] 且 dtype=fp32 →
+// Vector 行级 SIMD；否则（极小行/超大行/fp16）→ SIMT 行级标量兜底。
+// fp16 暂不启用 SIMD 路径：fp16 向量产物的除法链在本轮及多轮编译中存在 ~450× 的布局相关
+// 慢路径（同逻辑代码不同编译轮次 217μs↔100ms 摆动，bisect 定位与代码逻辑无关），且 fp16 在
+// SIMT 标量路径对 denormal/NaN/Inf 的行为与基线 bit 级一致（denormal 防护天然成立），
+// 待编译器布局问题澄清后再行启用
+static uint32_t SelectPathMode(gert::TilingContext* context, const AvgPoolUpdateTilingData* tiling)
+{
+    auto x1Desc = context->GetInputDesc(X1_IDX);
+    bool isFp32 = (x1Desc != nullptr) && (x1Desc->GetDataType() == ge::DT_FLOAT);
+    bool simdOk = isFp32 && tiling->rowElems >= AVG_POOL_UPDATE_SMALL_ROW_MIN &&
+                  tiling->rowElems <= AVG_POOL_UPDATE_MEANW_MAX_ELEMS;
+    return simdOk ? static_cast<uint32_t>(AVG_POOL_UPDATE_MODE_ROW_SIMD)
+                  : static_cast<uint32_t>(AVG_POOL_UPDATE_MODE_ROW_SIMT);
+}
+
 static void DumpTilingData(gert::TilingContext* context, const AvgPoolUpdateTilingData* tiling)
 {
     OP_LOGD(context,
-            "AvgPoolUpdateTilingData: totalNum=%ld, needCoreNum=%d, outH=%ld, outW=%ld, inputH=%ld, inputW=%ld, "
+            "AvgPoolUpdateTilingData: totalNum=%ld, needCoreNum=%d, rowElems=%ld, totalRows=%ld, rowsPerCore=%ld, "
+            "outH=%ld, outW=%ld, inputH=%ld, inputW=%ld, "
             "kH=%d, kW=%d, strideH=%d, strideW=%d, padT=%ld, padB=%ld, padL=%ld, padR=%ld, "
             "isNhwc=%d, outC=%ld",
-            tiling->totalNum, tiling->needCoreNum, tiling->outH, tiling->outW, tiling->inputH, tiling->inputW,
+            tiling->totalNum, tiling->needCoreNum, tiling->rowElems, tiling->totalRows, tiling->rowsPerCore,
+            tiling->outH, tiling->outW, tiling->inputH, tiling->inputW,
             tiling->kH, tiling->kW, tiling->strideH, tiling->strideW, tiling->padT, tiling->padB, tiling->padL,
             tiling->padR, tiling->isNhwc, tiling->outC);
 }
@@ -532,7 +562,7 @@ static ge::graphStatus AvgPoolUpdateTilingFunc(gert::TilingContext* context)
     auto blockDimRet = context->SetBlockDim(static_cast<uint32_t>(tiling->needCoreNum));
     OP_CHECK_IF(blockDimRet != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "SetBlockDim failed, needCoreNum=%d", tiling->needCoreNum), return ge::GRAPH_FAILED);
-    context->SetTilingKey(GET_TPL_TILING_KEY(static_cast<uint64_t>(AVG_POOL_UPDATE_SCH_MODE_ELEMWISE)));
+    context->SetTilingKey(GET_TPL_TILING_KEY(static_cast<uint64_t>(SelectPathMode(context, tiling))));
 
     return ge::GRAPH_SUCCESS;
 }
