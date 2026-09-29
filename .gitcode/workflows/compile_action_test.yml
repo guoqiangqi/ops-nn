@@ -52,7 +52,7 @@ jobs:
             ls -l /usr/bin/make /usr/bin/gmake
             cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
-            export JOB_NUM=16
+            export JOB_NUM=128
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             export XCACHE_DYNAMIC_JOB_SLOTS=1
             export XCACHE_BASE_JOB_SLOTS=16
@@ -115,6 +115,19 @@ jobs:
             done
             SAMPLER_EOF
             chmod +x /tmp/cpu_sampler.sh
+            echo "===== start remote CPU monitor (AC nodes) ====="
+            cat > /tmp/remote_sampler.sh <<'REMOTE_SAMPLER_EOF'
+            while true; do
+                echo "$(date '+%Y-%m-%d %H:%M:%S') $(awk '/^cpu /{for(i=2;i<=NF;i++)t+=$i;id=$5} /^ctxt /{c=$2} END{printf "%.1f %d",(1-id/t)*100,c}' /proc/stat)"
+                sleep 2
+            done
+            REMOTE_SAMPLER_EOF
+            REMOTE_IPS="${AC_SERVER_IP:-172.27.24.172:172.27.21.11:172.27.16.21:172.27.26.226:172.27.21.217:172.27.25.11:172.27.18.206:172.27.28.19:172.27.31.229:172.27.24.180}"
+            for ip in $(echo "$REMOTE_IPS" | tr ':' ' '); do
+                ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5 root@"$ip" \
+                    "mkdir -p /tmp && cat > /tmp/remote_sampler.sh && chmod +x /tmp/remote_sampler.sh && (nohup /tmp/remote_sampler.sh > /tmp/remote_cpu.log 2>&1 < /dev/null &)" \
+                    < /tmp/remote_sampler.sh || true
+            done
             BUILD_START=$(date +%s)
             timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh &
             BUILD_PID=$!
@@ -124,6 +137,12 @@ jobs:
             BUILD_END=$(date +%s)
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
+            echo "===== remote node CPU monitor log ====="
+            for ip in $(echo "$REMOTE_IPS" | tr ':' ' '); do
+                echo "----- $ip -----"
+                ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=5 root@"$ip" \
+                    "cat /tmp/remote_cpu.log 2>/dev/null; pkill -f remote_sampler.sh 2>/dev/null || true" || true
+            done
             echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds" >> /tmp/cpu_monitor.log
             cp /tmp/cpu_monitor.log "${WORKSPACE}"/cpu_monitor.log
             echo "===== build duration: $((BUILD_END - BUILD_START)) seconds ====="
