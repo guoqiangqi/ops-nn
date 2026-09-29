@@ -137,7 +137,7 @@ aclnnStatus aclnnSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, acl
     auto self_contiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(self_contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 调用SoftmaxGrad算子kernel
+    // 调用SoftmaxV2算子kernel
     auto op_out = l0op::SoftmaxV2(self_contiguous, dim, uniqueExecutor.get());
     CHECK_RET(op_out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
