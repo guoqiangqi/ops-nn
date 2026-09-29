@@ -62,7 +62,6 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "bn_infer");
-        this->AICore().AddConfig("ascend950", regbaseConfig);
         this->AICore().AddConfig("ascend350", regbaseConfig);
     }
 };
