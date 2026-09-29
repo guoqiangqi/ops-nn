@@ -194,10 +194,39 @@ __aicore__ inline void ReadHPrev(int64_t tIdx, int64_t mStart, int64_t bOff, int
     }
 }
 
+// R17: dhPrev UB 驻留快路径判定 —— 单 b/H tile + 定长 + 非变长 + fp32(半精度变体保 round-back 契约 §5.2)。
+__aicore__ inline bool DhPrevUbPath()
+{
+    if constexpr (sizeof(DTYPE) == 4) {
+        if (this->tiling->isSeqLength || (this->H % this->alignPara) != 0) {
+            return false;
+        }
+        int64_t mStart = 0, mCnt = 0;
+        if (!this->GetCoreRows(mStart, mCnt) || mCnt <= 0) {
+            return false;
+        }
+        const int64_t hTiles = (this->H + this->vecHTile_ - 1) / this->vecHTile_;
+        const int64_t bTiles = (mCnt + this->vecBTile_ - 1) / this->vecBTile_;
+        return hTiles == 1 && bTiles == 1;
+    } else {
+        return false;
+    }
+}
+
 // grad_h_t = dy[t] + dh_next
 __aicore__ inline void LoadGradH(int64_t tIdx, int64_t ghOff, int64_t batchHOff, int64_t bRows, int64_t hLen,
                                  int64_t hAligned)
 {
+    if (tIdx != T - 1 && this->DhPrevUbPath()) {
+        if (this->gatesPrefetched) {
+            Add(this->ubGradH, this->ubGradH, this->ubNDy, bRows * hAligned);
+        } else {
+            CopyInRow(this->inputGm.dyGm, this->ubTmp, ghOff, bRows, hLen, hAligned, 0);
+            SyncM2toV();
+            Add(this->ubGradH, this->ubGradH, this->ubTmp, bRows * hAligned);
+        }
+        return;
+    }
     CopyInRow(this->inputGm.dyGm, this->ubGradH, ghOff, bRows, hLen, hAligned, 0);
     if (tIdx == T - 1) {
         CopyInRow(this->inputGm.dhGm, this->ubTmp, batchHOff, bRows, hLen, hAligned, 0);
@@ -211,7 +240,18 @@ __aicore__ inline void LoadGradH(int64_t tIdx, int64_t ghOff, int64_t batchHOff,
 __aicore__ inline void LoadGatesAndHPrev(int64_t tIdx, int64_t ghOff, int64_t mStart, int64_t bOff, int64_t bRows,
                                          int64_t hOff, int64_t hLen, int64_t hAligned)
 {
-    if (this->gatesPrefetched && !this->tiling->isSeqLength) {
+    if (this->gatesPrefetched && !this->tiling->isSeqLength && this->H <= this->vecHTile_ &&
+        (this->H % this->alignPara) == 0) {
+        // R21: 视图乒乓——计算直读预取缓冲, 免 4 面 UB->UB 中转 DataCopy + 同步(~1.5-2us/步)。
+        // 条件: 单 h/b tile 且 H 对齐(预取 rowAlign=H 与计算 hAligned 间距一致);
+        // 不满足回退原中转路径。乒乓: 交换后 ubN* 指向旧计算缓冲, 供下步预取写入。
+        LocalTensor<float> tv;
+        tv = this->ubUpdate; this->ubUpdate = this->ubNUpdate; this->ubNUpdate = tv;
+        tv = this->ubNew; this->ubNew = this->ubNNew; this->ubNNew = tv;
+        tv = this->ubReset; this->ubReset = this->ubNReset; this->ubNReset = tv;
+        tv = this->ubHN; this->ubHN = this->ubNHN; this->ubNHN = tv;
+        this->gatesPrefetched = false;   // 单次消费语义保持
+    } else if (this->gatesPrefetched && !this->tiling->isSeqLength) {
         // 消费预取: UB->UB 拷贝(MTE2 发射, ~20ns vs GM ~200ns), r/z/n/hn 四面
         // UB->UB 逐面拷贝: 32B 对齐时 DataCopy 走向量化(远快于 GM 载)
         const int64_t cpCount = bRows * hAligned;
@@ -401,13 +441,58 @@ __aicore__ inline void ProcessVector(int64_t tIdx)
             this->ProcessVectorHTile(tIdx, gateIdx, mStart, bOff, bRows, ht, compactGateRow, gm3H, gmGateStride,
                                      hTiles);
         }
+    }
+}
+
+// R21: 步尾段——V2C 置位后、C2V 等待前的 GEMM 窗口内执行(原在计算体内, 挂串行链):
+// StoreHPrev(重读 GM + 写 hPrevWs, 仅终轮转置跨簇消费) + hp DCCI + 门/dy 预取。
+__aicore__ inline void ProcessVectorTail(int64_t tIdx)
+{
+    const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
+    const bool isReverse = (this->tiling->direction != 0);
+    const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
+
+    int64_t compactGateRow = 0, curBatch = this->B;
+    if (this->tiling->isSeqLength) {
+        compactGateRow = this->GetCompactRowOffset(gateIdx);
+        curBatch = this->inputGm.batchSizesGm.GetValue(gateIdx);
+    }
+    int64_t mStart = 0, mCnt = 0;
+    if (!this->GetCoreRows(mStart, mCnt)) {
+        return;
+    }
+    if (this->tiling->isSeqLength) {
+        if (mStart >= curBatch) {
+            return;
+        }
+        if (mStart + mCnt > curBatch) {
+            mCnt = curBatch - mStart;
+        }
+    }
+    int64_t bTiles = (mCnt + bTile - 1) / bTile;
+    int64_t hTiles = (H + hTile - 1) / hTile;
+    for (int64_t bt = 0; bt < bTiles; bt++) {
+        int64_t bRows = bTile;
+        int64_t bOff = bt * bTile;
+        if (bt == bTiles - 1) {
+            bRows = mCnt - bOff;
+        }
         for (int64_t ht = 0; ht < hTiles; ht++) {
             this->StoreHPrevHTile(tIdx, gateIdx, mStart, bOff, bRows, ht, compactGateRow, hTiles);
         }
     }
-    // 门平面预取: 下一拍(tIdx-1)的 r/z/n/hn 的 MTE2 装载在此发出, 与 V2C->C2V->Accumulate
-    // 的跨核等待 + AIC dgate GEMM 重叠(原路径在下一步 LoadGatesAndHPrev 才发, 挂在关键路径)。
-    // 载入专用双缓冲(ubN*), 下一步的 LoadGatesAndHPrev 消费后交换。
+    // hp DCCI(自 DcciStepSlices 移入窗口: hPrevWs 的跨簇读者仅终轮转置, SyncAll+V2C#2 兜底,
+    // 逐步刷新仅为写缓冲落地; 置于本写之后语义不变)
+    {
+        GlobalTensor<DTYPE> hp;
+        if (this->tiling->isSeqLength) {
+            hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((compactGateRow + mStart) * this->H), mCnt * this->H);
+        } else {
+            hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((gateIdx * this->B + mStart) * this->H), mCnt * this->H);
+        }
+        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hp);
+    }
+    // 门平面预取: 下一拍(tIdx-1)的 r/z/n/hn/dy 的 MTE2 装载(乒乓目标 = 非别名缓冲)
     if (tIdx > 0) {
         const int64_t nextGateIdx = isReverse ? (this->T - tIdx) : (tIdx - 1);
         int64_t nextGhOff;
@@ -430,6 +515,8 @@ __aicore__ inline void ProcessVector(int64_t tIdx)
                 CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + (mStart + bOff) * H, bRows,
                           H, H, 0);
                 CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + (mStart + bOff) * H, bRows, H, H, 0);
+                // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)
+                CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + (mStart + bOff) * H, bRows, H, H, 0);
             }
             this->gatesPrefetched = true;
         }
@@ -484,6 +571,13 @@ __aicore__ inline void AccumulateDhPrev(int64_t tIdx)
             mCnt = curBatch - mStart;
         }
     }
+    if (this->DhPrevUbPath()) {
+        const int64_t hAligned = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+        CopyInRow(this->dhPrevF32Gm, this->ubTmp, mStart * this->H, mCnt, this->H, hAligned, 0);
+        SyncM2toV();
+        Add(this->ubGradH, this->ubDHPrevFromH, this->ubTmp, mCnt * hAligned);
+        return;
+    }
     int64_t bTiles = (mCnt + bTile - 1) / bTile;
     int64_t hTiles = (H + hTile - 1) / hTile;
     for (int64_t bT = 0; bT < bTiles; bT++) {
@@ -512,6 +606,11 @@ __aicore__ inline void StoreDhPrev()
     const int64_t bTile = this->vecBTile_, hTile = this->vecHTile_;
     int64_t mStart = 0, mCnt = 0;
     if (!this->GetCoreRows(mStart, mCnt)) {
+        return;
+    }
+    if (this->DhPrevUbPath()) {
+        const int64_t hAligned = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+        CopyOutRow(this->outputGm.dhPrevGm, this->ubGradH, mStart * this->H, mCnt, this->H, 0, hAligned);
         return;
     }
     int64_t bTiles = (mCnt + bTile - 1) / bTile;

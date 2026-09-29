@@ -230,6 +230,8 @@ private:
         this->ubNNew = this->vbNNew.template Get<float>();
         this->ubNHN = this->vbNHN.template Get<float>();
         this->ubNHPrev = this->vbNHPrev.template Get<float>();
+        // R17: 复用闲置的预取 hPrev 槽位作 dy 预取视图(原 ubNHPrev 无消费者)
+        this->ubNDy = this->ubNHPrev;
     }
 
     // -------------------------------------------------------------------------------------------
@@ -355,17 +357,29 @@ private:
     // -------------------------------------------------------------------------------------------
     __aicore__ inline void RunGemmTiles(const GGemmPlan& p, GlobalTensor<DTYPE>& aGm, int64_t aRowPitch,
                                         GlobalTensor<DTYPE>& bGm, int64_t bRowPitch, GlobalTensor<float>& cGm,
-                                        int64_t cRowPitch, int64_t m0, int64_t n0, int64_t mExt, int64_t nExt)
+                                        int64_t cRowPitch, int64_t m0, int64_t n0, int64_t mExt, int64_t nExt,
+                                        bool batched = false)
     {
         if (mExt <= 0 || nExt <= 0) {
             return;
         }
-        AscendC::LocalTensor<DTYPE> a1(TPosition::A1, 0, this->l1AElems_);
+        // R20: 批路径的 L1 足迹 = SUPER×(chunkA+chunkB), 超预算回退逐 chunk 路径
+        constexpr int64_t SUPER = 4;
+        if (batched) {
+            const int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
+            const int64_t aBytes = (SUPER * p.l1AElems * dSize + 511) / 512 * 512;
+            if (aBytes + SUPER * p.l1BElems * dSize > static_cast<int64_t>(ggcube::L1_BUDGET)) {
+                batched = false;
+            }
+        }
+        const int64_t a1Cap = batched ? (SUPER * p.l1AElems) : this->l1AElems_;
+        const int64_t b1Cap = batched ? (SUPER * p.l1BElems) : this->l1BElems_;
+        AscendC::LocalTensor<DTYPE> a1(TPosition::A1, 0, a1Cap);
         // ⚠ A1/B1 是同一块 L1 的逻辑视角，LocalTensor 构造函数第二参为 L1 内偏移、单位是【字节】
         // （范式 mm32_probe.asc: b1(B1, aElems * sizeof(Op), bElems)）。两者都取 0 会互踩；第一版修复
         // 误传元素数（fp32 差 4 倍）仍互踩——20260914 T=1 实证 A=0 仍产出非零。按 512B 对齐排 A 之后。
-        const int64_t b1OffBytes = (this->l1AElems_ * static_cast<int64_t>(sizeof(DTYPE)) + 511) / 512 * 512;
-        AscendC::LocalTensor<DTYPE> b1(TPosition::B1, b1OffBytes, this->l1BElems_);
+        const int64_t b1OffBytes = (a1Cap * static_cast<int64_t>(sizeof(DTYPE)) + 511) / 512 * 512;
+        AscendC::LocalTensor<DTYPE> b1(TPosition::B1, b1OffBytes, b1Cap);
         AscendC::LocalTensor<DTYPE> a2(TPosition::A2, 0, this->l0AElems_);
         AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
         AscendC::LocalTensor<float> c(TPosition::CO1, 0, this->l0CElems_);
@@ -382,6 +396,48 @@ private:
             for (int64_t nt = 0; nt < nTiles; ++nt) {
                 const int64_t nSub0 = nt * p.nStep;
                 const int64_t nSub = (nExt - nSub0 < p.nStep) ? (nExt - nSub0) : p.nStep;
+                if (batched) {
+                    // R20: 超块批量装载 —— SUPER 个 chunk 的 A/B 一次连发(MTE2 发射共享延迟) +
+                    // 单次 WaitMte2ToMte1, 子循环内零 MTE2/零 MTE2 等待; Mmad 后窄事件(M→MTE1),
+                    // 超块尾补 MTE1→MTE2(护下一超块 L1 重写)。终轮 GEMM(K=TS=6400, kChunk 被
+                    // L0B 压至 16 → 400 次串行 MTE2 等待)的喂给瓶颈解法。
+                    bool firstK = true;
+                    for (int64_t sc0 = 0; sc0 < p.K; sc0 += p.kChunk * SUPER) {
+                        int64_t nSc = (p.K - sc0 + p.kChunk - 1) / p.kChunk;
+                        nSc = (nSc < SUPER) ? nSc : SUPER;
+                        for (int64_t ci = 0; ci < nSc; ++ci) {
+                            const int64_t k0 = sc0 + ci * p.kChunk;
+                            const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
+                                : kSub;
+                            ggcube::CopyInNd2Nz<DTYPE>(a1[ci * p.l1AElems],
+                                                       aGm[(m0 + mSub0) * aRowPitch + k0], mSub, kSub, aRowPitch,
+                                                       mSub);
+                            ggcube::CopyInNd2Nz<DTYPE>(b1[ci * p.l1BElems], bGm[k0 * bRowPitch + n0 + nSub0],
+                                                       kLoad, nSub, bRowPitch, kLoad);
+                        }
+                        ggsync::WaitMte2ToMte1();
+                        for (int64_t ci = 0; ci < nSc; ++ci) {
+                            const int64_t k0 = sc0 + ci * p.kChunk;
+                            const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
+                                : kSub;
+                            ggcube::SplitA<DTYPE>(a2, a1[ci * p.l1AElems], mSub, kSub);
+                            ggcube::SplitB<DTYPE>(b2, b1[ci * p.l1BElems], kLoad, nSub);
+                            ggsync::WaitMte1ToM();
+                            if (firstK) {
+                                ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                                firstK = false;
+                            } else {
+                                ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                            }
+                            ggsync::WaitMToMte1();
+                        }
+                        PipeBarrier<PIPE_ALL>();   // 超块尾全栅栏(MTE1→MTE2 边: 范式实证窄事件在此 MIX AIC 语境必坏, R20 dx 复现)
+                    }
+                } else {
                 for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
                     const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
                     // B 侧装载 K 填充到 16 倍数：范式 SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
@@ -407,6 +463,7 @@ private:
                         ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
                     }
                     PipeBarrier<PIPE_ALL>();
+                }
                 }
                 ggsync::WaitMToFix();
                 ggcube::FixpipeL0CToGm(cGm[(m0 + mSub0) * cRowPitch + n0 + nSub0], c, mSubRaw, nSub, cRowPitch);
@@ -482,6 +539,8 @@ private:
 
         GlobalTensor<DTYPE> aGm = this->workGm.dGhGm[aBase + r0 * this->H * GRU_GATE_SIZE];
         GlobalTensor<float> cGm = this->dhPrevF32Gm[r0 * this->H];
+        // R22/R23 已回退: dgate 批装载(SUPER>=2)在三组实验中确定性坏(输入源/工作区中转源均然,
+        // dW 同码独过, 根因未定位——kChunk>=64 或 T 循环语境相关); T 循环 GEMM 维持逐 chunk。
         RunGemmTiles(this->dgatePlan, aGm, this->H * GRU_GATE_SIZE, this->inputGm.wHiddenGm, this->H, cGm, this->H,
                      0, 0, mExt, this->H);
     }
@@ -496,7 +555,7 @@ private:
         if (dx0 < TS) {
             const int64_t dxExt = (TS - dx0 < bandTS) ? TS - dx0 : bandTS;
             RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm, this->I,
-                         this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N);
+                         this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
         }
     }
 
@@ -516,7 +575,7 @@ private:
             if (m0 < M) {
                 const int64_t mExt = (M - m0 < band) ? (M - m0) : band;
                 RunGemmTiles(this->dwIhPlan, this->xTGm, TS, this->workGm.dGiGm, this->H * GRU_GATE_SIZE,
-                             this->dwIF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwIhPlan.N);
+                             this->dwIF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwIhPlan.N, true);
             }
         }
         {
@@ -527,7 +586,7 @@ private:
             if (m0 < M) {
                 const int64_t mExt = (M - m0 < band) ? (M - m0) : band;
                 RunGemmTiles(this->dwHhPlan, this->hPrevTGm, TS, this->workGm.dGhGm, this->H * GRU_GATE_SIZE,
-                             this->dwHF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwHhPlan.N);
+                             this->dwHF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwHhPlan.N, true);
             }
         }
     }
@@ -586,9 +645,7 @@ private:
             GlobalTensor<DTYPE> gh;
             gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((compactRow + mStart) * cols3H), mCnt * cols3H);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gh);
-            GlobalTensor<DTYPE> hp;
-            hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((compactRow + mStart) * this->H), mCnt * this->H);
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hp);
+            // R21: hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
         } else {
             GlobalTensor<DTYPE> gi;
             gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H),
@@ -598,14 +655,13 @@ private:
             gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H),
                                mCnt * cols3H);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gh);
-            GlobalTensor<DTYPE> hp;
-            hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((gateIdx * this->B + mStart) * this->H),
-                               mCnt * this->H);
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hp);
+            // R21: hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
         }
-        GlobalTensor<DTYPE> dhf;
-        dhf.SetGlobalBuffer(this->workGm.dhFromHGm.GetPhyAddr(mStart * this->H), mCnt * this->H);
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dhf);
+        if (!this->DhPrevUbPath()) {   // R17: 快路径下 dhFromHGm 无 GM 读者(Accumulate 直取 UB)
+            GlobalTensor<DTYPE> dhf;
+            dhf.SetGlobalBuffer(this->workGm.dhFromHGm.GetPhyAddr(mStart * this->H), mCnt * this->H);
+            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dhf);
+        }
     }
 
     __aicore__ inline void VecProcess()
@@ -616,11 +672,11 @@ private:
         // 时间逆向循环：每步一轮 V->C + 一轮 C->V（双 AIV 都 set / AIC 消费一次；轮次静态配对）
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             this->ProcessVector(tIdx);
-            // 步级数据流簇内闭合（DgateStep 的 M 切分与 Vector 行切分同构，仅消费本簇两 AIV 的行区），
-            // V2C 栅栏（双 AIV set）已完备排序；跨簇消费者只有终轮批量 GEMM（终轮 SyncAll 覆盖）。
-            // 原 per-step SyncAll() 为防御性网格栅栏，按范式"全局停顿排簇内依赖是反模式"移除。
-            this->DcciStepSlices(tIdx);   // 纪律 5：生产者写 GM 后、set 前刷新
+            this->DcciStepSlices(tIdx);   // 纪律 5：dGi/dGh 刷新(hp 已移入 Tail 的 GEMM 窗口)
             ggsync::VecSignalCube();      // V->C（栅栏语义：双 AIV set，AIC 消费一次）
+            // R21: GEMM 窗口——StoreHPrev + hp DCCI + 门/dy 预取移入(原挂 V2C 前串行链, ~2-3us/步);
+            // 其 MTE2/MTE3 在 C2V 等待期间异步排空
+            this->ProcessVectorTail(tIdx);
             ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
                                           // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
@@ -734,6 +790,7 @@ private:
     LocalTensor<float> ubTmp, ubTmp2, ubTmp3;
     LocalTensor<float> ubGate;
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
+    LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
     bool gatesPrefetched{false};  // 门平面预取单次消费标志
 
     const GruGradTilingData* tiling{nullptr};
