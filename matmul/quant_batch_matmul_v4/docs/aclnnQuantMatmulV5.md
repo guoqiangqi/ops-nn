@@ -308,7 +308,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>公式中的输入x1。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。</li>
+            <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li>
             <li>仅最后m和k轴转置情况下支持<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>，其他轴方向不支持非连续的Tensor。</li>
           </ul>
         </td>
@@ -323,8 +323,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>公式中的输入x2。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。</li>
-            <li>NZ格式下，不支持空Tensor。</li>
+            <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li>
             <li>NZ格式下，shape支持4-8维。</li>
             <li>ND格式下支持最后两根轴转置情况下的非连续tensor，其他场景的<a href="../../../docs/zh/context/non_contiguous_tensor.md">非连续的Tensor</a>不支持。</li>
           </ul>
@@ -467,7 +466,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>公式中的输出out。</td>
         <td>
           <ul>
-            <li>不支持空Tensor。</li>
+            <li>空Tensor支持情况见<a href="#空tensor支持情况">空Tensor支持情况</a>。</li>
           </ul>
         </td>
         <td>FLOAT16、INT8、BFLOAT16、INT32、FLOAT32</td>
@@ -504,7 +503,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型。
     - 输入参数x1、x2均不支持INT32类型。
-    - x2仅支持ND格式，全量化场景下，当输入参数x1为m=0的空tensor或x2为n=0的空tensor时，输出为空tensor。
+    - x2仅支持ND格式。
 
   <!-- end id12 -->
   <!-- npu="A3,910b" id13 -->
@@ -545,7 +544,7 @@ aclnnStatus aclnnQuantMatmulV5(
       <tr>
         <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="4">161002</td>
-        <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out是空tensor。</td>
+        <td>x1、x2或out不满足<a href="#空tensor支持情况">空Tensor支持情况</a>中的约束，或bias、x1Scale、x2Scale、x2Offset传入了不支持的空Tensor。</td>
       </tr>
       <tr>
         <td>x1、x2、bias、x1Scale、x2Scale、x2Offset或out的数据类型和数据格式不在支持的范围之内。</td>
@@ -997,6 +996,15 @@ aclnnStatus aclnnQuantMatmulV5(
 
 </details>
 <!-- end id20 -->
+
+### 空Tensor支持情况
+
+以下说明适用于x1、x2和out：
+
+- <term>Ascend 950PR&950DT系列产品</term>：全量化场景下，支持x1的m=0或x2的n=0，此时out为空Tensor。其他空Tensor场景不支持。
+- 其他产品：不支持空Tensor。
+
+其他参数的空Tensor限制以各参数及对应量化场景的说明为准。可选参数传入nullptr表示不使用该参数，与传入空Tensor不同。
 
 ## 调用示例
 
