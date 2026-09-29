@@ -15,10 +15,23 @@
 
 #include "inplace_index_add_tiling_arch35.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_tiling/arch92/inplace_index_add_dma_tiling.h"
 
 namespace optiling {
 ge::graphStatus InplaceIndexAddTilingForAscendC(gert::TilingContext* context)
 {
+    // Ascend 960DT (arch92) 优先使用独立DMA tiling实现，不支持当前场景时回退arch35通用tiling模板
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201) {
+            InplaceIndexAddDmaTiling dmaTiling(context);
+            auto ret = dmaTiling.DoTiling();
+            if (ret != ge::GRAPH_PARAM_INVALID) {
+                return ret;
+            }
+        }
+    }
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 } // namespace optiling

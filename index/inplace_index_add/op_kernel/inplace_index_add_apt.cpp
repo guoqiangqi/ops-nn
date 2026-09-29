@@ -18,6 +18,9 @@
 #include "arch35/inplace_index_add_simd.h"
 #include "arch35/inplace_index_add_simd_sort.h"
 #include "arch35/inplace_index_add_simt_sort.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#include "arch92/inplace_index_add_dma.h"
+#endif
 
 using namespace InplaceIndexAdd;
 
@@ -66,6 +69,7 @@ using namespace InplaceIndexAdd;
 #define DETERMINSTIC_BFLOAT16 300002
 #define TEMPLATE_SIMD_SORT 200000
 #define TEMPLATE_SIMD 400000
+#define TEMPLATE_DMA 400001
 #define TEMPLATE_SIMT_SORT_UINT32_NO_ALPHA 500000
 #define TEMPLATE_SIMT_SORT_UINT32_ALPHA 500001
 #define TEMPLATE_SIMT_SORT_UINT64_NO_ALPHA 500010
@@ -609,6 +613,23 @@ extern "C" __global__ __aicore__ void inplace_index_add(GM_ADDR var, GM_ADDR ind
                 op.Process();
             }
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    } else if (TILING_KEY_IS(TEMPLATE_DMA)) {
+        if constexpr (std::is_same<int64_t, DTYPE_VAR>::value || std::is_same<uint8_t, DTYPE_VAR>::value) {
+            return;
+        } else {
+            GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddDmaTilingData, tilingData, tiling);
+            if (tilingData.indicesStride == 1) {
+                InplaceIndexAddDma<DTYPE_VAR, DTYPE_INDICES, true> op(tilingData, pipe);
+                op.Init(var, indices, updates, alpha, userWS);
+                op.Process();
+            } else {
+                InplaceIndexAddDma<DTYPE_VAR, DTYPE_INDICES, false> op(tilingData, pipe);
+                op.Init(var, indices, updates, alpha, userWS);
+                op.Process();
+            }
+        }
+#endif
     } else if (TILING_KEY_IS(TEMPLATE_SIMT_SORT_UINT32_NO_ALPHA)) {
         if constexpr (std::is_same<int8_t, DTYPE_VAR>::value || std::is_same<uint8_t, DTYPE_VAR>::value ||
                       std::is_same<int16_t, DTYPE_VAR>::value || std::is_same<bool, DTYPE_VAR>::value) {
