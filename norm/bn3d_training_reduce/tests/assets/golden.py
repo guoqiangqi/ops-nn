@@ -194,6 +194,34 @@ class _Compose:
         return [s.to(torch.float32), sq.to(torch.float32)]
 
 
+class _TensorFlowCompose:
+    """TensorFlow native reductions for the remote TF endpoint."""
+
+    def __init__(self, **kwargs):
+        del kwargs
+
+    def __call__(self, x, **kwargs):
+        import tensorflow as tf
+
+        x32 = tf.cast(x, tf.float32)
+        if _is_ndc1hwc0(x, kwargs):
+            dims = list(_NDC1HWC0_REDUCE_DIMS)
+            keepdim = True
+        elif _is_ndhwc(kwargs):
+            dims = list(range(x32.shape.rank - 1))
+            keepdim = False
+        else:
+            dims = [d for d in range(x32.shape.rank) if d != _CHANNEL_DIM]
+            keepdim = False
+        return [
+            tf.cast(tf.reduce_sum(x32, axis=dims, keepdims=keepdim), tf.float32),
+            tf.cast(
+                tf.reduce_sum(tf.square(x32), axis=dims, keepdims=keepdim),
+                tf.float32,
+            ),
+        ]
+
+
 # ══════════════════════════════════════════════════════════════════════
 # 4. numpy 容器壳 —— 两个注册面共用这一份，不做计算
 # ══════════════════════════════════════════════════════════════════════
@@ -236,7 +264,10 @@ class BN3DTrainingReduceKernelSpec:
         # 私有改写成 _BN3DTrainingReduceKernelSpec__golden_bn3d_training_reduce。
         return _golden_impl(x, **kwargs)
 
-    third_party = {"torch": _Compose}
+    third_party = {
+        "torch": _Compose,
+        "tf": _TensorFlowCompose,
+    }
     tolerance = _TOL
 
 

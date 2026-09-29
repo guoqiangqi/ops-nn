@@ -113,13 +113,32 @@ class TorchL2NormalizeBenchmark:
         return [torch.nn.functional.normalize(x, p=2.0, dim=dim, eps=native_eps)]
 
 
+class TensorFlowL2NormalizeBenchmark:
+    """TensorFlow native L2 normalization for the remote TF endpoint."""
+
+    def __init__(self, *, axis=None, eps=_EPS_DEFAULT, **kwargs):
+        del kwargs
+        self.axis = axis
+        self.eps = _EPS_DEFAULT if eps is None else float(eps)
+
+    def __call__(self, x, **kwargs):
+        del kwargs
+        import tensorflow as tf
+
+        axes = _reduce_axes(self.axis, x.shape.rank)
+        return [tf.math.l2_normalize(x, axis=axes, epsilon=self.eps)]
+
+
 class L2NormalizeTestSpec:
     """Kernel / GEIR 流程（CSV op_name=l2_normalize）。"""
 
     def golden(x, axis=None, eps=_EPS_DEFAULT, **kwargs):
         return [_l2_normalize(x, axis, eps)]
 
-    third_party = {"torch": TorchL2NormalizeBenchmark}
+    third_party = {
+        "torch": TorchL2NormalizeBenchmark,
+        "tf": TensorFlowL2NormalizeBenchmark,
+    }
     tolerance = {
         "float16": {"standard": "stat_rel_err"},
         "float32": {"standard": "stat_rel_err"},

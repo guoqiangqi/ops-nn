@@ -56,6 +56,20 @@ class _TorchReference:
         return [self._sum(res_gamma), self._sum(res_beta)]
 
 
+class _TensorFlowReference:
+    """Native TensorFlow reductions for the remote TF endpoint."""
+
+    def __init__(self, **_):
+        pass
+
+    def __call__(self, res_gamma, res_beta, **_):
+        tensorflow = importlib.import_module("tensorflow")
+        return [
+            tensorflow.reduce_sum(res_gamma, axis=0, keepdims=True),
+            tensorflow.reduce_sum(res_beta, axis=0, keepdims=True),
+        ]
+
+
 class InTrainingUpdateGradGammaBetaSpec:
     @staticmethod
     def golden(res_gamma, res_beta, **_):
@@ -242,7 +256,10 @@ class InTrainingUpdateGradGammaBetaSpec:
             return gamma, beta
         return res_gamma, res_beta
 
-    third_party = {"torch": _TorchReference}
+    third_party = {
+        "torch": _TorchReference,
+        "tf": _TensorFlowReference,
+    }
     tolerance = {
         "float32": {"standard": "stat_rel_err", "threshold": 1.0e-4},
     }
