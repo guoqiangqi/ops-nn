@@ -33,14 +33,10 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
         min_ps = input_data.kwargs["min_ps"]
         eps = input_data.kwargs["eps"]
         is_need_logits = input_data.kwargs["is_need_logits"]
-        guess_k = input_data.kwargs["top_k_guess"]
         k_max = input_data.kwargs["ks_max"]
         input_is_logits = input_data.kwargs["input_is_logits"]
         is_need_sample_result = input_data.kwargs["is_need_sample_result"]
 
-        TOP_P_MASKED_Logits = (
-            True  # gather origin input logits with masked sorted indices
-        )
         USE_FAST_PROBS = (
             True  # skip softmax before the post_sample stage to boost computation
         )
@@ -153,8 +149,6 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
 
             # 根据 p 和 ALL_P_MAX 的关系决定是否使用 Top-P
             if use_top_p:
-                # 判断是否使用guessK逻辑：当没有明确topK但有topP时
-                use_guess_k = not use_top_k
                 # 对概率排序以便计算累积概率
                 sorted_probs, sorted_probs_indices = torch.sort(
                     topk_probs, dim=-1, descending=True, stable=True
@@ -219,7 +213,7 @@ class FunctionTopKTopPSampleV2Api(BaseApi):
                 selected_logits[0] = 1
 
             # Saliency filtering using min_p，按核函数实现保存中间结果
-            if min_ps != None:
+            if min_ps is not None:
                 min_p = min_ps[i].item()
             else:
                 min_p = -1  # 跳过minp采样
