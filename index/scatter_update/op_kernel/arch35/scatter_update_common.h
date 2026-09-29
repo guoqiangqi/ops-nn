@@ -296,6 +296,63 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
     }
 }
 
+#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 9201)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+// Ascend960DT (dav_9201) 专属 ScatterDataCopy 能力门控：ScatterDataCopy/ScatterParams 为 arch92 硬件散射搬运
+// 指令，当前工具链尚无声明，非 960 目标编译时整体裁剪。
+// 门控值以 soc_spec.h 中 NpuArch::DAV_9201 = 9201 为准，960 工具链就绪后如宏值有出入仅需调整此条件。
+constexpr AscendC::Reg::CastTrait castTraitB32B64 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::Reg::RoundMode::UNKNOWN};
+
+template <typename T, typename U>
+__aicore__ inline void ScatterDMA(GlobalTensor<T> dstGm, LocalTensor<T> srcLocal, LocalTensor<U> offsetLocal,
+                                  uint16_t offsetNum, uint32_t burstLen, uint32_t srcStride)
+{
+    ScatterParams scatterDataCopyParams;
+    scatterDataCopyParams.offsetNum = offsetNum;
+    scatterDataCopyParams.burstLen = burstLen * sizeof(T);
+    scatterDataCopyParams.srcStride = srcStride * sizeof(T);
+
+    event_t eventIdV_MTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(eventIdV_MTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIdV_MTE3);
+
+    ScatterDataCopy(dstGm, srcLocal, offsetLocal, scatterDataCopyParams);
+
+    event_t eventIdMTE3_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventIdMTE3_V);
+    WaitFlag<HardEvent::MTE3_V>(eventIdMTE3_V);
+}
+#endif
+
+template <typename T>
+__aicore__ inline void BroadcastUpdatesScalar(LocalTensor<T> updatesLocal, GlobalTensor<T> updatesGm, int32_t count)
+{
+    T updatesValue = updatesGm.GetValue(0);
+    auto vWaitSEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(vWaitSEventID);
+    WaitFlag<HardEvent::S_V>(vWaitSEventID);
+    Duplicate(updatesLocal, updatesValue, count);
+}
+
+template <typename T>
+__aicore__ inline void CopyIn(LocalTensor<T> dstLocal, GlobalTensor<T> srcGm, uint64_t offset, uint32_t nBurst,
+                              uint32_t copyLen, uint32_t srcStride = 0, uint32_t dstStride = 0)
+{
+    DataCopyPadExtParams<T> dataCopyPadExtParams;
+    dataCopyPadExtParams.isPad = false;
+    dataCopyPadExtParams.leftPadding = 0;
+    dataCopyPadExtParams.rightPadding = 0;
+    dataCopyPadExtParams.paddingValue = 0;
+
+    DataCopyExtParams dataCoptExtParams;
+    dataCoptExtParams.blockCount = nBurst;               // 连续传输块个数
+    dataCoptExtParams.blockLen = copyLen * sizeof(T);    // 每块大小
+    dataCoptExtParams.srcStride = srcStride * sizeof(T); // 源地址相邻块间隔
+    dataCoptExtParams.dstStride = dstStride * sizeof(T); // 目的地址相邻块间隔
+    DataCopyPad(dstLocal, srcGm[offset], dataCoptExtParams, dataCopyPadExtParams);
+}
+
 template <typename T, typename U, typename MASK_T, bool splitCol, typename CAST_T, uint32_t castType>
 class ScatterUpdateDeterministicCommon {
 public:
