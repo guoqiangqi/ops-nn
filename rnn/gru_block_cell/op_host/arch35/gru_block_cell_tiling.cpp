@@ -664,32 +664,18 @@ static RowSplit MultiCoreSplitRows(int64_t batchSize, int64_t sM, int64_t coreNu
 }
 
 // ---------------------------------------------------------------------------
-// A1（splitMode=2 行列 2D 分派）决策 — per-core 墙时**字节等价**成本模型。
-//
-// 动机（R1，门禁 32 例中 Cluster A 25 例的根因）：B 小 ⇒ 行切只出 1~4 核，权重流读
-// 集中在少数核（单核有效带宽 ~35GB/s；P_406 B32/H4096 权重 352MB → 2 核 ~10-16ms，
-// GPU 419μs → 37.8×）。splitMode=2 把列片 nTiles 也切给 sliceCores 组：core k →
-// (rowChunk=k/nsc, sliceGrp=k%nsc)，每核 pass0+pass1 只算自己 (行块 × 列片组)；
-// pass0 后一次 AscendC::SyncAll<false>() 全局屏障，pass1 从 GM 的 r 重算 hr（B1
-// 通路不变）。权重每核只读自己列片组 ⇒ 单核权重流量 ÷nsc；A 流按 nsc 冗余
-// （Cluster A 域 A≪W）。28 核摊权重后 P_406 量级 ~0.6-1ms。
-//
-// 成本模型（全 int64 字节等价——UT 镜像逐式复刻，无浮点漂移面）：
-//   est(config) = max(perCoreTraffic, totalTraffic×AGG_NUM/AGG_DEN)  单核带宽墙 ∨ 聚合墙
-//               + rounds×roundBytes          逐组握手链（R2；!pf 旧路加倍）
-//               [+ barrierBytes]             split2 的一次 SyncAll
-//   perCoreTraffic = nChunk×W×tl/nTiles      权重（每核只读自己列片组份额）
-//                  + nChunk×tl×rows×(2I+3H)×4  A 流（pass0 K + pass1 x 段 I + hr 重算 2H）
-//                  + 5×rows×Hl×4             输出 r/u/c/h + blend 的 u 回读
-//   rounds = nChunk×tl×cGroups×2             pass0+pass1 的 C2V/V2C 握手轮次
-// 标定（v2 实测）：单核流读 ~35GB/s（P_275 403MB/11.6ms）；28 核聚合 ~1.25TB/s
-// （P_400 512GB/395ms）；握手链 ~1.2μs/轮 × 重叠系数 0.3（P_273/P_410 超额拟合）。
-// 翻转判据：estBase ≥ MIN_BASE_COST（μs 小形状处于 launch/屏障噪声域，模型分辨力
-// 不足且不涉门禁——不重构）且 est2×100 < estBase×80（20% 裕量）。Cluster B 大 batch
-// 域 split2 的 rows_rc 翻倍 ⇒ A 流重读项结构性劣后（模型自然不选，实测 est2≈1.6×estB），
-// 已验证通路零扰动。
-// ⚠ 精度契约：每输出列的 K 组合并序（kg=16 + Neumaier）与分派无关 ⇒ splitMode
-// 0/1/2 同 shape 输出逐位一致（GRU_DUMP_ARRAYS 前后 diff 验证）。
+// A1（splitMode=2 行列 2D 分派）决策 — per-core 墙时字节等价成本模型（全 int64，
+// UT 镜像逐式复刻）。动机（R1）：B 小 ⇒ 行切只出 1~4 核、权重流读集中在少数核
+// （~35GB/s/核）；split2 把列片切给 nsc 组（core k → rowChunk=k/nsc, sliceGrp=k%nsc），
+// 每核只读自己组权重（÷nsc），pass0 后一次 SyncAll 屏障，pass1 跨核读 r 重算 hr。
+//   est = max(perCoreTraffic, totalTraffic×7/250)   单核带宽墙 ∨ 聚合墙（35GB/s、1.25TB/s）
+//       + rounds×12600（!pf 加倍）                  逐组握手链（~1.2μs/轮 × 重叠 0.3）
+//       [+ 350000]                                  一次 SyncAll（≈10μs）
+//   perCoreTraffic = nChunk×W×tl/nTiles + nChunk×tl×rows×(2I+3H)×4 + 5×rows×Hl×4
+//                    （权重份额 + A 流 pass0 K/pass1 I/hr 重算 2H + 输出与 u 回读）
+// 翻转判据：estBase ≥ 10MB（μs 小形状不重构）∧ est2 < 0.8×estBase（20% 裕量）。
+// Cluster B 域 rows_rc 翻倍 ⇒ A 流重读结构性劣后，自然不翻转（已验证通路零扰动）。
+// ⚠ 精度契约：每列 K 组合并序与分派无关 ⇒ splitMode 0/1/2 输出逐位一致（DUMP 实证）。
 // ---------------------------------------------------------------------------
 constexpr int64_t GRU_A1_AGG_NUM = 7; // 聚合带宽折算 total×7/250（1.25TB/s ÷ 35GB/s ≈ 35.7）
 constexpr int64_t GRU_A1_AGG_DEN = 250;

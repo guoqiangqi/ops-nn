@@ -9,106 +9,19 @@
  */
 
 // GruBlockCell — Ascend 950PR (dav_3510) MIX kernel（1 AIC : 2 AIV，fp32-only）。
-// reset_before 变体：
-//   ru_bar = [x, h_prev]·wRu + bRu;  r = σ(ru_bar[:,0:H]);  u = σ(ru_bar[:,H:2H])
-//   c = tanh([x, h_prev⊙r]·wC + bC);  h = c + u·(h_prev − c)
-//
-// 循环嵌套（DATAFLOW NOTES #7 的核心）：**列片 s 最外、split-K 组 g 最内**。
-//   AIC: for s { for g { [A 现搬] r 门 Mmad→Fixpipe→C2V ; u 门 Mmad→Fixpipe→C2V } }
-//        → CubeWaitVec（pass0 尾 V2C）
-//        → for s { for g { [x 现搬 | h 段读 aHR（AIV 前瞻重算回灌）] c 门 Mmad→Fixpipe→C2V } }
-//   AIV: for s { for g { VecWaitCube→σ 前的 Neumaier 归并→V2C }
-//                → finalize→σ(r/u)→CopyOut r/u }
-//        → for s { for g { VecWaitCube→[轮首 FeedbackHr(pf2)]→归并→[hr 前瞻]→V2C }
-//                → finalize→tanh(c)→CopyOut c→h=c+u·(hp−c)(VF→t3)→CopyOut h }
-//
-// 为什么列片必须外提（性能契约，勿回退）：
-//   UB 的 8 个平面若按**全幅 Hp** 分配，则 rowsMax=⌈mChunk/2⌉ 被 8·Hp·4B 钉死
-//   （H=6144 → rowsMax=1 → mChunk=2），而权重 wRu+wC 每个 m-chunk 都要从 HBM 全量
-//   重灌一遍 ⇒ 流量 = ⌈B/mChunk⌉·3(I+H)H·4。实测 B=16384/I=620/H=6144 时
-//   mChunk=2 → 4.09TB → 4.1s（有效带宽 ~0.95TB/s，纯 HBM 墙）。列片外提后平面宽
-//   降为 nL0c，mChunk 只受 UB×L0C 联合预算约束（与 Hp 无关），host 侧按流量模型
-//   择优 ⇒ 权重重灌次数从 B/2 降到 B/mChunk。
-//
-// 关键约束（由 I/H 任意 ≥1、非 8/16 对齐的 shape 契约强制）：
-// 1. N 向 pad 到 Hp=CeilAlign(H,8)：Fixpipe(isToUB) 要求 drain 宽度 32B 对齐。
-//    pad 列承载尾块垃圾（Mmad k 按 H 精确截断，不贡献），CopyOut 按每行 tileCols
-//    截断。列片宽 w=min(nL0c, Hp−s) 恒 8 对齐（nL0c 16 对齐、Hp 8 对齐、s 16 对齐）
-//    ⇒ UB 平面行距取 w 即紧凑，AIV 侧全部逐元素算子可按扁平 work=rows·w 处理。
-// 2. r/u 拆两次独立 N=w 的 GEMM（H%8≠0 时合并门的 GatherPlane blockLen 不可表达）。
-// 3. K 按 I/H 边界分段、再按组宽 kg 分组；pass0 两门与 pass1 的 x 段，A 切片
-//    [mChunk, kg] 每 (列片, 组) 从 GM 现搬进 aK 槽（x / h_prev 两源共用），足迹与
-//    I、H 均无关。
-// 4. B1：h⊙r 不走 L1 全幅回灌槽（aH 已删）——pass1 的 h 段由 AIV 逐 K 组从 GM 的
-//    r(pass0 输出)+hPrev 现场重算 hr 切片，经 FeedbackToL1 进 aHR 槽（[mChunk,kgMax]
-//    **三槽**轮换，S3'）。mChunk 由此脱离 Hp（仅受 UB×L0C×L0A 约束）；支持域上界
-//    Hp ≤ 8152 改由 host 显式 gate 承载（原 aH 隐式界的契约保持）。
-//    （曾评估 h⊙r 走 GM workspace：GE 侧确实按 tiling 申请额分配并下发地址，但
-//    kernel 任一侧访问都触发 EZ9999 errcode 95 "DDR address of the MTE instruction
-//    is out of range"，阈值与 shape 无关地落在 16~64MB 量级，无法稳健工程化——P0
-//    探针判定存档 log/gru_block_cell_p0_ws_probe_verdict_20260924.md。）
-// 5. AIV 工作集 10 个 [rowsMax, nL0c] 列片平面（S3''：pass0 的 rBar/uBar 各双缓冲
-//    ——深度-2 流水的 WAR 平面）；别名写读先序见 Layout UB 段——改别名必须重核。
-// 6. M 向按 mChunk 分块，每块独立走完 pass0（全列片）→ pass1（全列片）。
-// 7. 列片 ↔ GM 的搬运为双路径（S1）：UB 侧 8 对齐时用单条 blockCount=rows 的批量
-//    DataCopyPad（⚠ stride 单位非对称：GM 侧 1 字节、UB 侧 32B——dav_c310
-//    CopyGm/UbufToUbuf/GmAlignV2 实现语义）；否则逐行回退（任意 H 成立）。
-//    ⚠ 批量 UB→GM（MTE3）的排空不得只依赖后续 VecWaitCube+PIPE_ALL：h 输出与下一
-//    列片轮 0 的 DataCopy(cAcc) 可成零窗竞态（C2V 已被 AIC 提前置位时 VecWaitCube
-//    不阻塞），实测尾行 h 被 P_1 覆写——Fix B：VF blend 输出落 t3≡rAcc staging +
-//    h CopyOut 后 WaitMte3ToV 架构闭合（见 blend 处 ⚠）。
-//
-// 跨核流水（S2/S3''/S3'-pf2，全部经 C2V/V2C 单 flag 对承载，零新增跨核 flag）：
-// - pass0（S3''）：深度-2——AIC 轮 gIdx 等 V2C[gIdx−2]（WAR-only 语义：V2C 只承载
-//   「AIV 已读完 drain 平面」，无跨核数据交接 ⇒ stale/即过的 wait 仍安全），与
-//   AIV merge[gIdx−1] 重叠；rBar/uBar 奇偶双平面。
-// - pass1（pf2 = nSlice≥nL0c && cGroupsX≥3）：**奇偶 need 分级**——奇门等 V2C[it−1]
-//   （结构锚点：轮 it−1 完整排空，含其轮首 FeedbackToL1）、偶门等 V2C[it−2]（与轮
-//   it−1 重叠）；AIV 的 hr 通路拆为轮尾 StageHr（hr→t3 暂存）+ 轮首 FeedbackHr
-//   （t3→aHR[it%3]，落在 AIC 的 L1 静默窗）。⚠ 纯深度-2（奇偶一律 it−2）三版结构
-//   实测 c/h 大面积错：门与 merge 重叠期 AIC 的 L1 访问（SplitA/B 读 + 2-ahead 发射
-//   写）与 FeedbackToL1（AIV 写 L1）并发，而 **L1 无写仲裁**（20μs 自旋全隔离后转绿
-//   的判别性证据；errmap 值签名 = 部分写入的 aHR 垃圾，implied c_bar std 4.4 vs 真值
-//   1.2、40% tanh 饱和、半 stripe 模式）。不得回退。
-// - !pf2（小 I 域 cGroupsX≤2 / 旧路 !pf）：深度-1（恒阻塞在新鲜 flag 的安全包络）。
-//
-// A1（splitMode=2 行列 2D 分派——Cluster A 小 B/大 H 欠并行 R1 对策）：
-// - 分派：core k → (rowChunk = k/sliceCores, sliceGrp = k%sliceCores)。行块按商余
-//   分派（同 splitMode=1 编码、作用于 rowChunk）；列片 nTiles 商余分给 sliceCores 组
-//   ⇒ 本核列片域 [sliceLoCol, sliceHiCol)。权重每核只读自己列片组 ⇒ 单核权重流量
-//   ÷sliceCores（核数×带宽摊薄）；A 流按 sliceCores 冗余（Cluster A 域 A≪W，host
-//   成本模型已计入）。
-// - 执行：**相位拆分**——全部 pass0 块 → AscendC::SyncAll<false>() 全局屏障 → 全部
-//   pass1 块（pass1 的 h 段需跨核读 GM 的全 H 列 r；屏障的 MTE3 管序 + FFTS 全局
-//   汇聚保证 pass0 的 r/u CopyOut 先于任何核的 pass1 读全局可见）。每核每 launch
-//   恰一次屏障（与 nChunk 核间是否相等无关）；死锁契约见 CubeHalf 函数头 ⚠。
-// - 既有跨核流水不变量（C2V/V2C 配平、奇偶 need 分级、前瞻-3、Fix B t3 staging）
-//   全部在**本核列片域内**成立：轮序 gIdx/it 取域内局部片序（AIC/AIV 同源），flag
-//   FIFO 按 cluster 配平，cluster 间除屏障外零耦合。
-// - ⚠ 精度契约：每输出列的 K 组合并序（kg=16 分组 + Neumaier 逐组）与分派方式无关
-//   ⇒ splitMode 0/1/2 同 shape 输出**逐位一致**（GRU_DUMP_ARRAYS 前后 diff 验证）。
-//
-// tiling 决策全在 host（ComputeLayoutDecision）；本文件 Layout 只消费 TilingData +
-// 纯算术推导 + Bump 偏移。
-//
-// VF 主链：GruBlockCellResetMulVF(hr=hp⊙r)、GruBlockCellBlendVF(h=c+u·(hp−c))。
-// σ/tanh 走 HL 链（regbase VF 无 Sigmoid/Tanh）；tanh 为分段补偿实现（INTRINSIC
-// 近零区 1.67e7 ULP）；饱和 clamp 用 Select 而非 Mins——Mins 的 minNum 语义吞 NaN，
-// 破坏 NaN 逐元素传播契约。
-//
-// cube 通路全走 AscendC::Te 原子层；唯一裸路 gbc::vector::FeedbackToL1（Te ub_to_l1
-// 无 ND→NZ 路由，底层 DataCopyUB2L1ND2NZImpl 存在但未暴露）。
-//
-// 文件组织（单文件交付，按数据通路分节；节间只有向下的依赖）：
-//   §1 gbc::layout  布局算术与片上分配器（常量 / CeilDiv·CeilAlign·MinU·MaxU /
-//                   Bump / NzLayout / RowStripe·DrainStripe / FinFinalize）
-//   §2 gbc::sync    同步事件族（核内定向 hazard + 跨核 C2V/V2C）
-//   §3 gbc::cube    AIC 侧数据通路（GM→L1→L0A/L0B/BT→Mmad→L0C→UB，全走 Te 原子层）
-//   §4 gbc::vector  AIV 侧激活与回灌（σ/tanh / UB→L1 FeedbackToL1）+ VF 主链
-//   §5 GruBlockCellKernel  算子主类（Layout 片上偏移 + CubeChunk/VectorChunk 流水）
-// 另两个头文件不可并入本文件：gru_block_cell_tiling_struct.h 是 host—kernel 共享
-// POD（op_host 侧 tiling 直接 include），gru_block_cell_struct.h 是 ASCENDC_TPL
-// 模板参数声明（编译期分发表，须独立成头）。
+// reset_before：ru_bar=[x,h_prev]·wRu+bRu；r=σ(ru_bar[:,0:H])；u=σ(ru_bar[:,H:2H])；
+//               c=tanh([x,h_prev⊙r]·wC+bC)；h=c+u·(h_prev−c)
+// 结构：M 按 mChunk 分块，每块 pass0（r/u 门）→ pass1（c 门）；列片 s 最外、split-K 组
+// g 最内（kg=16 精度契约）；AIC/AIV 以 C2V/V2C 单 flag 对按 (片,组) 轮握手。
+// 设计依据、失败史与判别证据：log/gru_block_cell_perf_session_archive_20260928.md。
+// ⚠ 勿回退（均有实测翻车记录，细节见存档）：① h 输出经 t3 staging + WaitMte3ToV
+// （Fix B）；② pass1 奇偶 need 分级（纯深度-2 触 L1 无写仲裁）；③ aHR 三槽+前瞻-3；
+// ④ 批量搬运 stride 单位非对称（GM=1 字节/UB=32B）；⑤ A1 splitMode=2 相位拆分每核
+// 恰一次 SyncAll（死锁契约）；⑥ 列片外提（全幅平面钉死 mChunk → HBM 墙）。
+// 文件组织：§1 gbc::layout 布局算术 §2 gbc::sync 同步事件 §3 gbc::cube AIC 数据通路
+// §4 gbc::vector AIV 激活/回灌+VF 主链 §5 GruBlockCellKernel 主类。
+// tiling_struct.h 为 host—kernel 共享 POD、gru_block_cell_struct.h 为 ASCENDC_TPL
+// 编译期分发表（均不可并入本文件）。
 
 #ifndef GRU_BLOCK_CELL_KERNEL_H
 #define GRU_BLOCK_CELL_KERNEL_H
@@ -653,17 +566,9 @@ private:
     // ---- Layout：两侧（AIC/AIV）从同一组标量构造全部片上偏移——「两核同名偏移」
     // 是 AIC 的 FIX 与 AIV 的 VEC 会合的机制（无 TPipe）。
     struct Layout {
-        // RowDispatch — 满行切/商余分核/2D 分派三模型的行分派（CubeHalf/VectorHalf 共用）。
-        // 编码由 host TilingFunc 的 splitMode 字段**显式承载**（T1/K3：原算术判别式
-        // `(coresUsed−1)×rowsPerCore+rowsTail==batchSize` 解码已删——隐式协议消除）：
-        //   splitMode=0 满行切：主核 rowsPerCore(=sM) 行、尾核 rowsTail 行，
-        //                        行基 = rowChunk×rowsPerCore（rowChunk=cluster）
-        //   splitMode=1 商余分核：前 rowsTail(=rem) 核 rowsPerCore(=q)+1 行、
-        //                        其余 q 行，行基 = rowChunk×q+min(rowChunk,rem)
-        //                        （全核启用、核间差 ≤1 行）
-        //   splitMode=2 行列 2D 分派（A1）：行块商余分派同 splitMode=1，但作用于
-        //                        rowChunk = cluster/sliceCores（同 rowChunk 的 sliceCores
-        //                        个核共享行块、分持列片组）
+        // RowDispatch — 行分派（host splitMode 显式编码，kernel 不做算术判别）：
+        //   0=满行切（主核 rowsPerCore、尾核 rowsTail）  1=商余分核（前 rowsTail 核 +1 行）
+        //   2=A1 2D 分派：行块商余同 1，但作用于 rowChunk=cluster/sliceCores
         __aicore__ inline void RowDispatch(uint32_t rowChunk, uint32_t& rowBase, uint32_t& rows) const
         {
             if (splitMode == 0) {
@@ -675,10 +580,8 @@ private:
             }
         }
 
-        // SliceDispatch — A1（splitMode=2）列片组分派：nTiles 商余分给 sliceCores 组
-        // （前 remT 组各 tilesPer+1 片）。输出本核列片域的列区间 [sliceLoCol, sliceHiCol)
-        // （sliceHiCol 钳 padHidden——末组末片可为部分片）。旧路（sliceCores==1）退化为
-        // 全幅 [0, padHidden)，与 A1 前逐位同域。host 保证 sliceCores ≤ nTiles ⇒ 每组 ≥1 片。
+        // SliceDispatch — A1 列片组分派：nTiles 商余分给 sliceCores 组，输出本核列域
+        // [sliceLoCol, sliceHiCol)。旧路 sliceCores==1 退化为全幅 [0, padHidden)。
         __aicore__ inline void SliceDispatch(uint32_t sliceGrp, uint32_t& sliceLoCol, uint32_t& sliceHiCol) const
         {
             const uint32_t nTiles = gbc::layout::CeilDiv(padHidden, nL0c);
@@ -844,72 +747,40 @@ private:
             rowsMax = gbc::layout::DrainRowsMax(mChunk, true);
             planeElems = rowsMax * nL0c;
 
-            // L1 足迹（元素）：k 尾块按各自 chunk 的 parent extent 圆整，分配取最大。
-            // aK 为 K 组流式槽：容量按 kgMax=max(kgX,kgH) 列——每 (列片, 组) 现搬该组
-            // 的 A 切片 [mChunk, kg]，足迹与 I、H 均解耦。
-            // B1：pass1 的 h 段不再读**全幅** h⊙r 回灌槽 aH（已删除）——改为 AIV 逐
-            // K 组从 GM 的 r(pass0 输出)+hPrev 现场重算 hr 切片、FeedbackToL1 进 aK
-            // （与 x/hPrev 现搬共用同一 [mChunk,kgMax] 槽）。aH 曾是 mChunk 的 L1 上界
-            // （CeilAlign(mChunk,16)×Hp×4 ≤ L1 余量，H=6144→mChunk≤16）；删除后 mChunk
-            // 仅受 UB(mChunk×nL0c) 与 L0A 行界约束，host 流量模型可择更大 mChunk ⇒
-            // 权重重灌次数 ⌈rowsPerCore/mChunk⌉ 大降（Cluster B 主瓶颈 R3）。
+            // L1 足迹（元素）：aK = K 组流式槽 [mChunk, kgMax]，每 (列片,组) 现搬 A
+            // 切片，足迹与 I/H 解耦（B1 已删全幅 aH 回灌槽，mChunk 不再被 Hp 钉死）。
             const uint32_t kgMax = gbc::layout::MaxU(kgX, kgH);
             aKElems = gbc::layout::CeilDiv(kgMax, gbc::layout::C0F) *
                       gbc::layout::CeilAlign(mChunk, gbc::layout::CUBE_BLOCK) * gbc::layout::C0F;
             bElems = (nSlice / gbc::layout::C0F) * gbc::layout::CeilAlign(kc, gbc::layout::CUBE_BLOCK) *
                      gbc::layout::C0F;
             gbc::layout::Bump l1;
-            // S2 门级预取：aK/b 各双槽（slot1 偏移 = 基偏移 + Elems×4，TakeT 的 32B
-            // 对齐保证槽距恒等）——门 k 尾发射门 k+1 的装载进异槽，与 Mmad/drain/
-            // C2V-V2C 握手空窗重叠（pingpong_design 的 L1 双缓冲，槽数=2 即 1-ahead）。
-            // S3' pass1 深度-2 流水：aHR **三槽**独立于 aK——AIV 前瞻-3 写 hr[it+3]→
-            // aHR[it%3]，AIC 门 it（深度-2 need）读 aHR[it%3]。⚠ 三槽+前瞻-3 是实测
-            // 收敛结果：前瞻-2+双槽下门 it 的 V2C 等待恰在写 hr[it] 的那轮（it−2）信号
-            // 上即刻放行，SplitA 距 FeedbackToL1 排空仅 ~0.3μs，跨核 L1 写可见性延迟
-            // 未覆盖 ⇒ h 段读到部分写入的 aHR（c/h 大面积错、半 stripe 模式、flaky；
-            // quotient-split/multicore 实测）。前瞻-3 把读写间隔恢复为整轮时长（与
-            // 深度-1 绿态同裕量），同时保留门 it ∥ merge[it−1] 的深度-2 重叠。
+            // S2 门级预取：aK/b 各双槽（门 k 尾发射门 k+1 装载进异槽，1-ahead）。
+            // S3' aHR 三槽独立于 aK：AIV 前瞻-3 写 hr[it+3]→aHR[it%3]，AIC 门 it 读
+            // aHR[it%3]。⚠ 三槽+前瞻-3 为实测收敛结果，勿减为前瞻-2（跨核 L1 写
+            // 可见性裕量不足，实测 c/h 大面积错；细节见存档）。
             aKOff = l1.TakeT<float>(aKElems * 2);  // A: x/hPrev 切片双槽 [mChunk, ≤kgMax]×2
             aHROff = l1.TakeT<float>(aKElems * 3); // A: pass1 hr 切片三槽（AIV 写 / AIC 读）
             bOff = l1.TakeT<float>(bElems * 2);    // B: 权重行块双槽 [kc, nSlice]×2
-            // bias 列片共享槽：容量按 nL0c（LoadBiasToBT 读 [0, sliceN)，sliceN ≤ nL0c；
-            // 末片读越 Hp 界的部分落 L0C pad 列、不进 GM，与 SplitB 超读同界）。
-            // r/u/c 三门按 (门, 列片) 从 GM 现搬该列段 bias（宽路指令序不变）。
+            // bias 列片共享槽：容量按 nL0c（末片超读落 L0C pad 列、不进 GM）。
             biasSlotOff = l1.TakeT<float>(gbc::cube::BtElems(nL0c));
-            // L1 合计足迹 = l1.cur（Bump 游标；host 侧 CheckLayoutCapacity 同公式复刻
-            // 做前置拒绝，无需在 Layout 登记冗余字段）。
+            // L1 合计足迹 = l1.cur（host CheckLayoutCapacity 同公式复刻做前置拒绝）。
 
-            // L0（单 slot；k-chunk 间 PIPE_ALL 栅栏 + 门间 WaitFixToM 序贯复用）。
-            // L0A/L0B/L0C/BT 容量不在此登记：上界由 host 决策公式钉死（nL0c 由
-            // L0C×UB 联合反推、nSlice/kc 由 L0B 反推、mChunk 受 L0A 行界钳位）并由
-            // tests/ut 属性测试断言；kernel 侧存一份不校验的容量字段属误导代码。
+            // L0（单 slot，PIPE_ALL/WaitFixToM 序贯复用）：容量上界由 host 决策公式
+            // 钉死 + UT 断言，kernel 侧不登记不校验的容量字段。
 
-            // UB（两 AIV 同名偏移；AIC 的 FIX 以 VECOUT 偏移写入各 AIV 的 UB）：
-            // 10 个 [rowsMax, nL0c] **列片**平面（8 独立 + t1/t2，t3≡rAcc）+ msk。
-            // 平面行距取当前列片宽 w（≤ nL0c，恒 8 对齐）⇒ 片内紧凑，AIV 逐元素算子
-            // 可按扁平 work=stripe.count×w 处理（见 DATAFLOW NOTES #1）。
-            // ⚠ 别名复用的写读先序（均经既有 V2C/C2V/PIPE_ALL 栅栏闭合；改别名必须重核）：
-            //   别名            末读                          首写 / 闭合屏障
-            //   rBar0 ≡ cBar1   pass0 偶轮 r-merge / pass1 奇轮 c-merge  pass0 奇轮与 pass1
-            //                   （V 读，WaitVToMte3 先于 V2C）  偶轮 drain 交替复用——深度差 ≥2 轮，
-            //                                                 由 V2C 深度等待（pass0: gIdx−2 / pass1: it−2…
-            //                                                 当前 pass1 深度-1）+ 块界 CubeWaitVec 后序
-            //   uBar0 ≡ cBar0   pass0 偶轮 u-merge / pass1 偶轮 c-merge  同上行奇偶对偶；pass0→pass1
-            //                                                 首片 g0 drain 被 pass0 末轮 V2C + CubeWaitVec 后序
-            //   rBar1/uBar1     pass0 奇轮 r/u-merge            pass0 偶轮 drain（深度-2 的 V2C[gIdx−2]
-            //                   （仅 pass0 使用；pass1 空闲）      等待闭合 WAR）
-            //   uAcc ≡ cAcc     CopyOut u（MTE3，其后有 PIPE_ALL）  pass1 首片 g0 DataCopy
-            //   uComp ≡ cComp   FinFinalize(u)（片末轮）       pass1 首片 g1 Neumaier（g0 的 Duplicate 清零亦在其后）
-            //   t1 ≡ hp 副本    Sigmoid/Tanh 的 V 读           hp 两次 MTE2 现拷（pass1 blend 前），读写间
-            //                                                 有 PIPE_ALL；pass1 各列片 blend 复写 t1 故每片重拷
-            //   t2 ≡ u 回读     blend 的 V 读                  pass1 片末 CopyOut c 之后的 MTE2 现拷
-            //   rAcc ≡ t3       pass0：σ(r) 的 V 读 + r CopyOut 的 MTE3 读  pass1 片末 TanhVec s3
-            //                     （隔 36 轮握手）；片末链 Tanh s3→VF h 落点→h CopyOut
-            //                     MTE3 读，其后 WaitMte3ToV 闭合，下一写者（下一片
-            //                     TanhVec / 下一块 pass0 DataCopy(rAcc)）再隔整片/整块
-            //                     握手——h 不得改回 cAcc 就地（见 blend 处 ⚠：与下一片
-            //                     轮 0 DataCopy(cAcc) 零窗竞态，实测翻车）
-            //   msk             FinFinalize/Tanh 共用按需 scratch，无跨相位保持需求
+            // UB（两 AIV 同名偏移）：10 个 [rowsMax, nL0c] 列片平面（8 独立 + t1/t2，
+            // t3≡rAcc）+ msk；平面行距 = 当前片宽 w（恒 8 对齐），AIV 扁平 work=stripe.count×w。
+            // ⚠ 别名写读先序（均经既有 V2C/C2V/PIPE_ALL 栅栏闭合；改别名必须重核）：
+            //   rBar0≡cBar1、uBar0≡cBar0：pass0 偶轮 merge ↔ pass1 c-merge（深度差 ≥2 轮
+            //     + 块界 CubeWaitVec 后序）
+            //   rBar1/uBar1：仅 pass0 奇轮（深度-2 的 V2C[gIdx−2] 闭合 WAR）
+            //   uAcc≡cAcc：CopyOut u（MTE3+PIPE_ALL）→ pass1 首片 g0 DataCopy
+            //   uComp≡cComp：FinFinalize(u) → pass1 首片 g1 Neumaier
+            //   t1≡hp 副本、t2≡u 回读：V 读 → blend 前 MTE2 现拷（PIPE_ALL 间隔；t1 每片重拷）
+            //   rAcc≡t3：pass0 σ(r)/r CopyOut → pass1 片末 Tanh s3/VF h 落点/h CopyOut
+            //     （WaitMte3ToV 闭合）；⚠ h 不得改回 cAcc 就地（Fix B 零窗竞态）
+            //   msk：FinFinalize/Tanh 按需 scratch，无跨相位保持
             gbc::layout::Bump ub;
             rBarOff = ub.TakeT<float>(planeElems);  // VECOUT: pass0 r drain 偶轮；≡ pass1 cBar1
             uBarOff = ub.TakeT<float>(planeElems);  // VECOUT: pass0 u drain 偶轮；≡ pass1 cBar0
@@ -947,15 +818,10 @@ private:
                                          uint32_t gw, uint32_t seedMode, uint32_t biasL1Off, uint32_t outBase,
                                          uint32_t mNow);
 
-    // ---- 一个 m-chunk 的两段（cube 侧 / vector 侧）。phase（A1 splitMode=2 相位拆分
-    // 执行编码）：PHASE_BOTH = pass0+pass1（旧路逐块两段，指令序与 A1 前逐位一致）；
-    // PHASE_P0 = 仅 pass0（末枚 V2C 保持 pending，由下一块/下一相位消费）；PHASE_P1 =
-    // 仅 pass1（块首 CubeWaitVec 消费 pending V2C：pass0 相位末块 ∨ 前一 pass1 块——
-    // 与旧路块内 pass0→pass1 界同一枚 flag、同 WAR 语义）。
-    // ⚠ A1 相位拆分下 SyncAll<false>() 全局屏障在 Half 层（pass0 相位 → pass1 相位
-    // 之间），每核每 launch 恰一次——死锁前提「blockDim 内全 core 到场且调用次数一致」
-    // 由 host 契约（coresUsed=rowChunks×sliceCores、rowChunks≤B ⇒ 无空转核）+ 本
-    // kernel 的无早退分支共同承载（防御域 rowsThisCore=0 → nChunk=0 → 直达屏障）。
+    // ---- 一个 m-chunk 的两段（cube 侧 / vector 侧）。phase：PHASE_BOTH=pass0+pass1
+    // （旧路，指令序与 A1 前逐位一致）；P0/P1=A1 splitMode=2 相位拆分单段（P0 末枚 V2C
+    // 留 pending，P1 块首 CubeWaitVec 消费——与旧路 pass0→pass1 界同 flag 同 WAR 语义）。
+    // SyncAll 全局屏障在 Half 层，每核恰一次（死锁契约见 CubeHalf ⚠）。
     static constexpr uint32_t PHASE_BOTH = 0;
     static constexpr uint32_t PHASE_P0 = 1;
     static constexpr uint32_t PHASE_P1 = 2;
@@ -1112,8 +978,7 @@ __aicore__ inline GruBlockCellKernel::GrpPlan GruBlockCellKernel::PlanGroup(uint
 {
     const Layout& lyt = layout_;
     GrpPlan p;
-    // A1：有效性上界 = 本核列片域尾 sliceHiCol（旧路 sliceHiCol==padHidden，判据不变）——
-    // 末片组的 PlanNext 卷绕到下一组首片时越域 ⇒ valid=false ⇒ 预取发射自然截止。
+    // A1：有效性上界 = 本核 sliceHiCol（旧路==padHidden）——越域卷绕 ⇒ 预取自然截止。
     p.valid = (s < lyt.sliceHiCol) && (g < lyt.cGroups);
     if (!p.valid) {
         p.s = s;
@@ -1183,15 +1048,9 @@ __aicore__ inline void GruBlockCellKernel::GatePrepare(uint32_t aL1Off, bool doS
 }
 
 // ---------------------------------------------------------------------------
-// CubeChunkPf — S2 预取版 CubeChunk（pf 域 = nSlice ≥ nL0c ⇒ 每门单 n0 片）。
-// 与旧路（GateGemmRange 串行）逐门同构：同 Mmad 参数序、同 drain、同 C2V/V2C
-// 轮次与深度（跨核结构零改动）——仅装载发射点前移一门，故输出逐位一致。
-// 发射表（1-ahead，槽=奇偶轮换）：
-//   pass0 r 门尾：b_u[g]→b1；u 门尾：b_r[next]→b0 + A[next]→aK[(gIdx+1)&1]
-//   pass1 门尾：b[next]→b[(gIdx+1)&1] + (next 为 x 段) x[next]→aK[(gIdx+1)&1]
-//   （pass1 h 段的 A=hr 由 AIV 在 merge[g] 期间写 aK[(gIdx+1)&1]，与 AIC 的
-//     x 发射按段互斥；写读序由既有 C2V/V2C + CubeWaitVec 的 PIPE_ALL 承载）
-//   u 门跳过 SplitA：L0A 自 r 门 SplitA 后未被覆写（u 门 GatePrepare 只动 L0B/BT）。
+// CubeChunkPf — S2 预取版 CubeChunk（pf 域 = nSlice ≥ nL0c）。与旧路逐门同构
+// （同 Mmad 序/drain/C2V-V2C 轮次），仅装载发射前移一门 ⇒ 输出逐位一致。
+// 1-ahead：门尾发射下一门 b/A 进异槽；pass1 h 段 A=hr 由 AIV 写（按段互斥）。
 // ---------------------------------------------------------------------------
 __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_t mNow, bool firstChunk, uint32_t phase)
 {
@@ -1199,15 +1058,10 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
     const uint32_t twoH = static_cast<uint32_t>(GRU_GATE_NUM) * lyt.hiddenSize;
     const uint32_t aKBytes = lyt.aKElems * static_cast<uint32_t>(sizeof(float)); // aK/aHR 槽距
     const uint32_t bBytes = lyt.bElems * static_cast<uint32_t>(sizeof(float));   // b 槽距
-    // pf2 = pass1 深度-2 流水使能（cGroupsX≥3）。⚠ 历史：纯深度-2（奇偶门一律等
-    // phase[it−2]）三版结构均 c/h 大面积错——门 it 与 merge[it−1] 重叠期 AIC 的 L1
-    // 访问（SplitA/B 读 + 2-ahead 发射写）与该轮 FeedbackToL1（L1 写）并发，L1 无
-    // 写仲裁（20μs 自旋全隔离后转绿的判别性证据）。**奇偶 need 分级**修复：奇门等
-    // phase[it−1]（轮 it−1 完整排空——含其轮首 feedback——后才起步，结构锚点），
-    // 偶门等 phase[it−2]（与轮 it−1 重叠换取流水）；配合 feedback 移至轮首（AIC 的
-    // L1 静默窗），偶门 SplitA 与并发轮 feedback 仅余 ~1μs 正裕量（两操作均有界）。
+    // pf2 = pass1 深度-2 使能（cGroupsX≥3）：奇偶 need 分级 + feedback 落轮首 L1 静默窗。
+    // ⚠ 勿改纯深度-2（奇偶一律 it−2）——L1 无写仲裁，重叠期并发访问实测大面积错（见存档）。
     const bool pf2 = (lyt.cGroupsX >= 3u);
-    // A1 列片域（旧路 [0, padHidden) 全幅）+ 本域列片数（V2C 配平口径）
+    // A1 列片域（旧路全幅）+ 本域片数（V2C 配平口径）
     const uint32_t nTilesLocal = gbc::layout::CeilDiv(lyt.sliceHiCol - lyt.sliceLoCol, lyt.nL0c);
 
     if (phase != PHASE_P1) {
@@ -1224,22 +1078,13 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
             IssueWeightTile(gmWRu_, p0.isX ? p0.k0 : (lyt.inputSize + p0.k0), p0.s, twoH, p0.kw, p0.frameN, 0);
         }
 
-        // ---- pass0 · r/u 两门（列片外提 × split-K 分组；1-ahead 预取；S3'' 深度-2）----
-        // 每门事件链（⚠ WaitFlag 只屏障目标管、不阻标量流——发射点安全全靠定向事件对）：
-        //   GatePrepare{MTE2→MTE1; SplitA/B/BT; MTE1→M; MTE1→MTE2} → 发射下一门装载(MTE2,
-        //   与本门 Mmad 并行) → Mmad(M) → M→MTE1(下门 Split 排 L0 复用) → M→Fix → drain(FIX)
-        //   → [消费点] FIX→M(L0C WAR) + V2C 轮。
-        // S3'' 深度-2 跨核流水：rBar/uBar 各双平面（奇偶轮轮换），轮 gIdx 的 drain 落
-        // [ru]Bar[gIdx&1]，WAR 前界是 merge[gIdx−2] ⇒ V2C 等待深度 2（AIC 轮 gIdx 与
-        // AIV merge[gIdx−1] 重叠）。⚠ pass0 可以深度-2 而 pass1 不行的结构原因：pass0
-        // 的 V2C 只承载「AIV 已读完 drain 平面」的 WAR 语义、**无跨核数据交接**（AIV
-        // 不写 L1），stale/即过的 wait 仍蕴含 WAR 成立；pass1 的 V2C 还携带 FeedbackToL1
-        // 的 hr 数据交接，且深度-2 重叠期 AIC/AIV 并发访问 L1（无写仲裁）——实测翻车。
-        // V2C 配平：环内消费至 gIdx−1 枚，尾环消费至 n0Total−1 枚，末枚留给 pass0→pass1
-        // 的 CubeWaitVec（与旧路残量口径一致）。
+        // ---- pass0 · r/u 两门（1-ahead 预取；S3'' 深度-2）----
+        // 事件链（⚠ WaitFlag 只屏障目标管、不阻标量流——发射点安全全靠定向事件对）：
+        //   GatePrepare → 发射下一门装载(MTE2 ∥ 本门 Mmad) → Mmad → drain(FIX) → C2V。
+        // 深度-2 依据：pass0 的 V2C 为 WAR-only 语义（无跨核数据交接），stale wait 仍安全。
+        // V2C 配平：环内消费至 gIdx−1，尾环至 n0Total−1，末枚留给 pass0→pass1 界。
         uint32_t consumed0 = 0;
-        uint32_t sIdx = 0; // 本核列片域内局部序（gIdx/槽奇偶/平面轮换与 AIV 同源；A1 前
-                           // 全幅域时与全局片序逐位相同）
+        uint32_t sIdx = 0; // 本核列片域内局部片序（gIdx/槽轮换与 AIV 同源）
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c, ++sIdx) {
             for (uint32_t g = 0; g < lyt.cGroups; ++g) {
                 const GrpPlan cur = PlanGroup(s, g);
@@ -1296,9 +1141,8 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
     } // phase != PHASE_P1（pass0 段）
 
     if (phase != PHASE_P0) {
-        // ---- pass0 末轮 V2C 收尾（旧路：消费末组 V2C，PIPE_ALL 亦排空在飞的预取装载；
-        // A1 相位拆分 PHASE_P1：消费 pending V2C——pass0 相位末块 ∨ 前一 pass1 块的末枚，
-        // 同一 flag 同一 WAR 语义，屏障（SyncAll）在 Half 层已过、此处纯簇内时序）----
+        // ---- pass0 末轮 V2C 收尾（PHASE_BOTH）/ pending V2C 消费（PHASE_P1：pass0 相位
+        // 末块 ∨ 前一 pass1 块的末枚——同 flag 同 WAR 语义，屏障已在 Half 层走过）----
         gbc::sync::CubeWaitVec();
 
         // ---- pass1 prologue：门 0/1 的 A/b 装载（2-ahead 冷启动需前两门）----
@@ -1316,20 +1160,11 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
             }
         }
 
-        // ---- pass1 · c 门（S3' 深度-2 跨核流水 + 前瞻-3 hr + 2-ahead 装载预取）----
-        // cBar 双缓冲：cBar0≡uBarOff、cBar1≡rBarOff（pass1 中 rBar 平面空闲——hr 已移
-        // 驻 t1）⇒ 零 UB 增量。AIC 门 it 的 drain 落 cBar[it&1]，WAR 前界是 merge[it−2]
-        // ⇒ V2C 等待深度 2：AIC 门 it 与 AIV merge[it−1] 重叠（pingpong_design 的跨核
-        // 形态）。h 段 A=hr[it] 由 AIV 在 merge[it−3] 轮尾写 aHR[it%3]（**前瞻-3**），
-        // 由 V2C[it−3] 携带、门 it 的 need=it−1 过满足。⚠ 前瞻必须 ≥3：前瞻-2 时门 it
-        // 的等待恰落在写 hr[it] 的那轮信号上即刻放行，SplitA 距 FeedbackToL1 排空仅
-        // ~0.3μs，跨核 L1 写可见性延迟未覆盖 ⇒ 实测 c/h 大面积错（半 stripe、flaky）。
-        // 前瞻-3 恢复整轮时长裕量（与深度-1 绿态同级），重叠收益不变。
-        // 特例 cGroupsX≤2（I≤32）：g<3 的 h 门无 merge[g−3] 轮可搭载，AIV 在 merge[(s,0)]
-        // 一并写入（三槽各就各位），AIC 门 (s,1) 的 need 提升为 it（门 (s,2) 的 need=it−1
-        // 自动覆盖 V2C[(s,0)]，无需提升）。
-        // V2C 配平：环内消费至 it−1 枚，尾环消费至 total−1 枚——末枚留给块界 CubeWaitVec
-        // （与 pass0/旧路残量口径一致，跨块 FIFO 零残留）。
+        // ---- pass1 · c 门（S3' 深度-2 + 前瞻-3 hr + 2-ahead 预取）----
+        // cBar 双缓冲（cBar0≡uBarOff、cBar1≡rBarOff，零 UB 增量）；h 段 A=hr[it] 由 AIV
+        // 前瞻-3 写 aHR[it%3]（⚠ 前瞻勿减为 2——跨核 L1 写可见性裕量不足，实测翻车）。
+        // 特例 cGroupsX≤2：g<3 的 h 门由 AIV 在 merge[(s,0)] 一并写入，AIC 门 (s,1) need=it。
+        // V2C 配平：环内消费至 it−1，尾环至 total−1，末枚留给块界（跨块 FIFO 零残留）。
         uint32_t consumed = 0;
         uint32_t sIdx = 0; // 本核列片域内局部片序（it 与 AIV 同源；A1 前全幅域时逐位相同）
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c, ++sIdx) {
@@ -1359,13 +1194,9 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
                 }
                 const uint32_t aOff = cur.isX ? (lyt.aKOff + slot * aKBytes) : (lyt.aHROff + (it % 3u) * aKBytes);
                 GatePrepare(aOff, true, cur.kw, cur.kw, cur.frameN, g == 0, lyt.bOff + slot * bBytes, mNow);
-                // 2-ahead 发射：b[it+2]→b[it&1]（本门 SplitB 已排空）、x[it+2]→aK[it&1]
-                // （仅 x 段；h 段的 aHR 由 AIV 写）。跨列片：g+2 溢出时卷绕到下一列片的
-                // g∈{0,1}（线性门序 ÷ cGroups 还原**本核域内**列片基 + sliceLoCol；越域
-                // 由 PlanGroup 的 sliceHiCol 判据截止——A1 前 sliceLoCol=0 逐位同值）。
-                // ⚠ pf2（深度-2）下发射窗与 merge[it−1] 轮首 FeedbackToL1 结构性错开：
-                // feedback 落 drain[it−1]+0~0.5μs（≈本门前 −0.3~+0.2μs），本发射在
-                // GatePrepare 后 ≈ +1.5μs——L1 无写仲裁，两窗不得重叠（见 AIV 段 ⚠）。
+                // 2-ahead 发射：b[it+2]→b[it&1]、x[it+2]→aK[it&1]（仅 x 段；h 段 aHR 由
+                // AIV 写）。跨列片按线性门序还原域内片基 + sliceLoCol，越域由 sliceHiCol 截止。
+                // ⚠ pf2 下本发射窗与 merge[it−1] 轮首 FeedbackToL1 结构性错开（L1 无写仲裁）。
                 const uint32_t it2 = it + 2;
                 const GrpPlan nxt2 = PlanGroup(lyt.sliceLoCol + (it2 / lyt.cGroups) * lyt.nL0c, it2 % lyt.cGroups);
                 if (nxt2.valid) {
@@ -1392,23 +1223,11 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
 }
 
 // ---------------------------------------------------------------------------
-// 列片 ↔ GM 的行跨步搬运。
-// ⚠ 不能用 stride=0 的单条 DataCopyPad 整块搬：stride=0 时行距取 blockLen 本身，
-// 而列片的 blockLen = tileCols*4 < hiddenSize*4，会让第 1 行起落到错误行偏移。
-// 双路径（A3-S1，逐位不变——同数据同布局，仅指令聚合）：
-//   批量：单条 blockCount=rows 的多块 DataCopyPad——逐行下发的指令发射开销
-//         （AIV scalar/mte2 主成分，msprof 实测 P_400：aiv_mte2 22.3% +
-//         aiv_scalar 11.0%，hr 重算每组 128 条 64B 小拷贝）压缩为 1 条。
-//         ⚠ stride 单位**非对称**（dav_c310 CopyGmToUbufAlignV2/CopyUbufToGmAlignV2
-//         实现语义，S1 首版按对称 32B 单位传值实测每 stripe 第 1~7 行全部错位）：
-//           GM 侧 stride = 1 字节单位（DataCopyPad 的 unitOfBytes=1）
-//           UB 侧 stride = 32B 单位（×BYTE_32_ALIGN，且总行距被向上圆整到 32B
-//                     ⇒ blockLen 必须 32B 整除，否则 UB 行距漂移出 ubPitch）
-//         故批量条件只看 UB 侧：tileCols%8==0 且 (ubPitch−tileCols)%8==0；GM 行距
-//         任意（字节单位可精确表达）。
-//   逐行：tileCols 非 8 对齐（H=4097 末列片 161、H=100 尾组 kw=4）时回退
-//         （blockCount=1，无需行距），对任意 H 成立。
-// ubPitch = UB 平面行距（列片宽 w 或 hr 切片 kwP）；gmPitch = hiddenSize。
+// 列片 ↔ GM 的行跨步搬运（S1 双路径，逐位不变）：UB 侧 8 对齐用单条 blockCount=rows
+// 批量 DataCopyPad，否则逐行回退（任意 H 成立）。⚠ stride 单位非对称：GM 侧=1 字节、
+// UB 侧=32B（dav_c310 实现语义，且 UB 行距向上圆整 32B ⇒ blockLen 须 32B 整除）；
+// 批量条件只看 UB 侧。⚠ 勿用 stride=0 单条整块搬（行距会取 blockLen，第 1 行起错位）。
+// ubPitch = UB 平面行距（片宽 w 或 hr 切片 kwP）；gmPitch = hiddenSize。
 // ---------------------------------------------------------------------------
 __aicore__ inline bool TileCopyBatchable(uint32_t rows, uint32_t ubPitch, uint32_t tileCols)
 {
@@ -1459,12 +1278,9 @@ __aicore__ inline void CopyTileFromGm(const AscendC::GlobalTensor<float>& gm, ui
 }
 
 // ---------------------------------------------------------------------------
-// RecomputeHr — AIV：hr[gN] = hPrev[:, gN] ⊙ r[:, gN] 现场重算 → aHR 槽。
-// r 为 pass0 落 GM 的输出（本 stripe 行由本 AIV 自己写、已排空），hPrev 为输入。
-// t1/t2 为 scratch（hr 落 t1——rBar 平面已让位给 pass1 的 cBar1）。尾组 kw 非 8
-// 对齐时以 kwP=CeilAlign(kw,8) 零填充平面（FeedbackToL1 的 srcCols 须 8 对齐；
-// 填充列落 aHR pad、Mmad k=kw 精确截断不贡献）。事件链全定向（V→MTE2→V→MTE3），
-// 收尾由调用点的 VecSignalCube（PIPE_MTE3 排空）跨核发布。
+// RecomputeHr — AIV：hr[gN] = hPrev[:,gN] ⊙ r[:,gN] 现场重算 → aHR 槽（!pf2/!pf 路）。
+// t1/t2 为 scratch（hr 落 t1）；尾组 kwP=CeilAlign(kw,8) 零填充（pad 列不贡献）。
+// 事件链全定向，收尾由调用点 VecSignalCube（PIPE_MTE3）跨核发布。
 // ---------------------------------------------------------------------------
 __aicore__ inline void GruBlockCellKernel::RecomputeHr(uint32_t gN, uint32_t aHRSlotOff,
                                                        const gbc::layout::RowStripe& stripe, uint32_t gRow,
@@ -1477,13 +1293,9 @@ __aicore__ inline void GruBlockCellKernel::RecomputeHr(uint32_t gN, uint32_t aHR
     const uint32_t kwPn = gbc::layout::CeilAlign(kwn, gbc::layout::C0F);
     const uint32_t workHr = stripe.count * kwPn;
     const uint64_t gmOffHr = static_cast<uint64_t>(gRow) * lyt.hiddenSize + k0n;
-    // ⚠ MTE3→V 闭合（同轮连调竞态，A1 暴露的既有潜伏 bug）：!pf2&&pf 特例轮
-    // （merge[(s,0)]）背靠背调用本函数 2~3 次（前瞻 hr[3] + 补写 hr[1]/hr[2]）——
-    // 本次开头的 Duplicate(t1)（V 写）与上一次尾部 FeedbackToL1 的 MTE3 读 t1 之间
-    // 原无任何事件：V 覆写先于 MTE3 读排空 ⇒ FB 读到清零中的 t1 ⇒ hr 近全零落槽
-    // （实测 {256,16,512}/{4,8,4097} c 丢失 g=1 组贡献，89.6% 值签名命中 -P_1，
-    // 100% 确定性）。跨轮调用已由轮首 VecWaitCube 后的 PIPE_ALL 覆盖 ⇒ 本事件对
-    // 单次调用轮即刻通过（定向事件，零流水损失）。t2 无 MTE3 读者，无需另闭。
+    // ⚠ MTE3→V 闭合：!pf2&&pf 特例轮同轮连调本函数 2~3 次，开头 Duplicate(t1)（V 写）
+    // 与上一次 FeedbackToL1 的 MTE3 读 t1 零窗相邻（实测 hr 近全零落槽）；跨轮调用已由
+    // 轮首 PIPE_ALL 覆盖，本事件即刻通过。t2 无 MTE3 读者。
     gbc::sync::WaitMte3ToV();
     AscendC::Duplicate(t1, 0.0f, workHr); // hp 平面清零（含 pad 列）
     AscendC::Duplicate(t2, 0.0f, workHr); // r 平面清零
@@ -1500,10 +1312,8 @@ __aicore__ inline void GruBlockCellKernel::RecomputeHr(uint32_t gN, uint32_t aHR
 }
 
 // ---------------------------------------------------------------------------
-// StageHr — pf2 轮尾：hr[gN] = hPrev[:,gN] ⊙ r[:,gN] → **t3 暂存**（不回灌）。
-// t1/t2 为 MTE2 落地 scratch；pad 列由 Duplicate 清零 + Mul(0⊙0) 保持 0。
-// 事件链：V(清零)→MTE2→V(Mul)；收尾 WaitVToMte3 由调用点在 VecSignalCube 前统一
-// 置（t3 跨轮存续，下一轮轮首 FeedbackHr 的 MTE3 读经轮首 PIPE_ALL 闭合）。
+// StageHr — pf2 轮尾：hr[gN] → **t3 暂存**（不回灌）。事件链 V(清零)→MTE2→V(Mul)；
+// t3 跨轮存续，下一轮轮首 FeedbackHr 的 MTE3 读经轮首 PIPE_ALL 闭合。
 // ---------------------------------------------------------------------------
 __aicore__ inline void GruBlockCellKernel::StageHr(uint32_t gN, const gbc::layout::RowStripe& stripe, uint32_t gRow,
                                                    const AscendC::LocalTensor<float>& t1,
@@ -1526,10 +1336,8 @@ __aicore__ inline void GruBlockCellKernel::StageHr(uint32_t gN, const gbc::layou
 }
 
 // ---------------------------------------------------------------------------
-// FeedbackHr — pf2 轮首：t3 暂存的 hr[gN] 切片回灌 aHR 槽（MTE3 读 t3 → L1）。
-// 与上一轮 StageHr 的 Mul（V 写 t3）经轮首 VecWaitCube 后的 PIPE_ALL 闭合；本轮
-// 尾 StageHr 对 t3 的复写由调用点的 WaitMte3ToV 闭合。收尾由 VecSignalCube 的
-// PIPE_MTE3 序承载（feedback → flag 同管保序 ⇒ V2C[it] 蕴含本轮回灌已排空）。
+// FeedbackHr — pf2 轮首：t3 暂存的 hr[gN] 回灌 aHR 槽（落 AIC 的 L1 静默窗）。
+// 收尾由 VecSignalCube 的 PIPE_MTE3 管序承载（V2C[it] 蕴含本轮回灌已排空）。
 // ---------------------------------------------------------------------------
 __aicore__ inline void GruBlockCellKernel::FeedbackHr(uint32_t gN, uint32_t aHRSlotOff,
                                                       const gbc::layout::RowStripe& stripe, uint32_t mNow,
@@ -1546,12 +1354,9 @@ __aicore__ inline void GruBlockCellKernel::FeedbackHr(uint32_t gN, uint32_t aHRS
 }
 
 // ---------------------------------------------------------------------------
-// CubeChunk — 一个 m-chunk 的 cube 侧：
-//   pass0（全列片 × 全组，r/u 两门）→ CubeWaitVec（h⊙r 已全部落 GM）
-//   → pass1（全列片 × 全组，c 门）。
-// 前一块的收尾 V2C 由循环顶部的 CubeWaitVec 消费（WAR：UB drain tile 的复用排在
-// 其后）。每列片、每组一轮 C2V/V2C 握手；轮次配平见文件头 DATAFLOW NOTES 与
-// gbc::sync 注释（每块 AIV 置位 2·nTiles·cGroups 次，cube 消费同数）。
+// CubeChunk — 一个 m-chunk 的 cube 侧：pass0（r/u 两门）→ CubeWaitVec → pass1（c 门）。
+// 每 (列片,组) 一轮 C2V/V2C 握手；前一块收尾 V2C 由块顶 CubeWaitVec 消费。
+// phase 语义见类声明处（PHASE_BOTH 旧路 / P0/P1 A1 相位拆分）。
 // ---------------------------------------------------------------------------
 __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t mNow, bool firstChunk, uint32_t phase)
 {
@@ -1567,12 +1372,8 @@ __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t 
             gbc::sync::CubeWaitVec(); // 前一块 epilogue 完成（rBar/uBar 可覆写）
         }
 
-        // ---- pass0 · r/u 两门：[x|h_prev] @ wRu + bRu，列片外提 × split-K 分组内嵌。
-        // 每组：A 切片现搬进 aK → r 门 Mmad → drain rBar → u 门 Mmad → drain uBar →
-        // C2V（同轮交付 r/u 两组部分和，轮数不翻倍）。bias 仅首组（g==0，必为 x 段首组）
-        // 种子，按列片从 GM 现搬进共享槽。
-        // （r_bar/u_bar 的 GEMM 噪声经 σ 压缩后仍以 2.4e-7 级残差经 h⊙r 回流进 c——
-        // 三门全部走 AIV Neumaier 补偿合并。）
+        // ---- pass0 · r/u 两门（旧路串行）：每组 A 现搬 aK → r 门 Mmad/drain → u 门
+        // Mmad/drain → C2V（同轮交付两组部分和）。bias 仅首组种子、按列片现搬共享槽。
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c) {
             const uint32_t w = gbc::layout::MinU(lyt.nL0c, lyt.padHidden - s);
             const uint32_t frameN = gbc::layout::MinU(lyt.nL0c, lyt.nAl - s); // L0C 帧宽（Mmad cParent 同源）
@@ -1615,8 +1416,7 @@ __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t 
                 gbc::sync::CubeSignalVec(); // 本轮 r/u 部分和已落 UB（列片 s）
             }
         }
-    } // phase != PHASE_P1（pass0 段；末枚 V2C 保持 pending——旧路由下方界内 wait 消费，
-      // PHASE_P0 留给下一块/下一相位，与 CubeChunkPf 残量口径一致）
+    } // phase != PHASE_P1（pass0 段；末枚 V2C 留 pending，口径同 CubeChunkPf）
 
     if (phase != PHASE_P0) {
         // ---- pass0 末轮 V2C 收尾（B1：pass0 不再回灌 aH，此处仅消费末列片末组的 V2C
@@ -1626,11 +1426,8 @@ __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t 
         // pass1 块），全局屏障已在 Half 层的 SyncAll 走过。----
         gbc::sync::CubeWaitVec();
 
-        // ---- pass1 · c 门：[x | h⊙r] @ wC + bC，同款列片外提 × split-K 分组。
-        // x 段按 K 组从 GM 现搬进 aK；h 段（B1）由 AIV 逐组从 GM 的 r+hPrev 现场重算
-        // hr 切片回灌进 **同一 aK 槽**（去全幅 aH），故 h 段 kLo/kHi 亦为 aK 组内 [0,kw)。
-        // bias 仅首组种子。每组一段 Mmad → drain cBar → C2V，轮间 CubeWaitVec 为 cBar
-        // 的 WAR 屏障（并蕴含 AIV 已把下一组 hr 备好于 aK）。----
+        // ---- pass1 · c 门（旧路串行）：x 段现搬 aK；h 段读 AIV 回灌的 aHR（B1）。
+        // 每组 Mmad → drain cBar → C2V；轮间 CubeWaitVec = cBar WAR + hr 就绪蕴含。----
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c) {
             const uint32_t w = gbc::layout::MinU(lyt.nL0c, lyt.padHidden - s);
             const uint32_t frameN = gbc::layout::MinU(lyt.nL0c, lyt.nAl - s);
@@ -1654,12 +1451,8 @@ __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t 
                     GateGemmRange(lyt.aKOff, kw, 0, kw, gmWC_, k0, 0, lyt.hiddenSize, (g == 0) ? 0 : 1,
                                   (g == 0) ? lyt.biasSlotOff : 0u, s, mNow);
                 } else {
-                    // B1：h 段 A 为 **AIV 逐组重算进 aHR 槽 0 的 hr 切片**（!pf 旧路恒槽 0，
-                    // AIV 侧同判据同槽）。aHR 持 hr[:, k0:k0+kw)（[mNow, kw] NZ），故 kLo=0、
-                    // kHi=kw（组内切片，与 pass0 h 段同款约定）；权重行号 = inputSize + k0
-                    // （wC 的 h 行段）。AIV 在上一组轮尾（VecSignalCube 前）已回灌，AIC 的
-                    // 组顶 CubeWaitVec（等 V2C）即蕴含回灌完成 + aHR 对 MTE1 可见。
-                    // bias 只可能落在 g==0（恒 x 段），故本支无 bias（seedMode 恒 1=Plain）。
+                    // B1：h 段 A = AIV 逐组重算进 aHR 槽 0 的 hr 切片（!pf 恒槽 0，AIV 同
+                    // 判据同槽）；组顶 CubeWaitVec 蕴含回灌完成。本支无 bias（seedMode 恒 Plain）。
                     GateGemmRange(lyt.aHROff, kw, 0, kw, gmWC_, lyt.inputSize + k0, 0, lyt.hiddenSize, 1, 0u, s, mNow);
                 }
                 gbc::sync::WaitMToFix();
@@ -1671,17 +1464,11 @@ __aicore__ inline void GruBlockCellKernel::CubeChunk(uint32_t rowBase, uint32_t 
 }
 
 // ---------------------------------------------------------------------------
-// CubeHalf — 本 cluster 的全部 m-chunk。
-// 旧路（splitMode 0/1）：batch 行切、逐块 pass0+pass1、无跨核栅栏。
-// A1（splitMode=2 行列 2D 分派）：**相位拆分执行**——全部 pass0 块 → SyncAll<false>()
-// 全局屏障 → 全部 pass1 块。pass1 的 h 段需全 H 列的 r（pass0 输出，列片归属跨核）
-// ⇒ 相位间必须全局汇聚。屏障语义（SyncAllImpl<false> MIX #else 分支）：AIV
-// set_intra(PIPE_MTE3, SYNC_AIV_FLAG)——MTE3 管序 ⇒ pass0 的 r/u CopyOut 排空后才
-// 置位；AIC 等双 AIV → FFTS 全局汇聚（SYNC_AIC_FLAG）→ set_intra 释放 AIV。
-// ⚠ 死锁契约：blockDim 内全部 core 到场且每核恰调用一次——host 保证 coresUsed =
-// rowChunks×sliceCores 且 rowChunks ≤ B（无空转核、无早退核）；本路径无早退分支，
-// 防御域空行块（rowsThisCore=0 → nChunk=0）亦直达屏障。相位拆分使屏障次数与 nChunk
-// 核间是否相等**无关**（每核恒一次）。
+// CubeHalf — 本 cluster 的全部 m-chunk。旧路（splitMode 0/1）：逐块 pass0+pass1，无跨核
+// 栅栏。A1（splitMode=2）：相位拆分——全部 pass0 块 → SyncAll<false>() → 全部 pass1 块
+// （pass1 h 段跨核读 GM 全 H 列 r；屏障 = AIV MTE3 管序 + AIC FFTS 全局汇聚）。
+// ⚠ 死锁契约：blockDim 内全 core 到场、每核恰调用一次——host 保证无空转核（rowChunks≤B、
+// coresUsed=rc×nsc），本路径无早退分支，防御域空行块（nChunk=0）亦直达屏障。
 // ---------------------------------------------------------------------------
 __aicore__ inline void GruBlockCellKernel::CubeHalf()
 {
@@ -1755,14 +1542,9 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
     const bool hasRows = stripe.count > 0;
     const uint32_t gRow = rowBase + stripe.base; // 本 AIV 起始的全局行
 
-    // ---- pass0：逐列片完成 r/u 的补偿累加 → 门激活 → 落 GM（B1：不再算 hr/回灌）----
-    // 每组：VecWaitCube → rBar/uBar 并入 (rAcc,rComp)/(uAcc,uComp) → VecSignalCube
-    // （下一轮 drain 的 WAR 屏障）。g=0 直接以首组部分和初始化累加器。
-    // S3''：pf 域 rBar/uBar 奇偶轮换（与 AIC drain 同奇偶，深度-2 的 WAR 双缓冲）；
-    // !pf 旧路恒 [ru]Bar0。
-    // ⚠ 列片收尾（finalize/sigmoid/copyout r/u）必须并入**末组轮内**再 VecSignalCube：
-    // V2C 按 FIFO 计数配对，cube 的 pass0→pass1 CubeWaitVec 消费的正是末列片末组的
-    // V2C——收尾若单独成轮，V2C 轮次失配。并入后每块 V2C 严格 2·nTiles·cGroups 设=同数等。
+    // ---- pass0：逐列片 r/u 补偿累加 → 门激活 → 落 GM ----
+    // 每组：VecWaitCube → 归并 → VecSignalCube；pf 域 rBar/uBar 奇偶轮换（S3''）。
+    // ⚠ 列片收尾必须并入末组轮内再置位（V2C FIFO 计数配对，单独成轮即失配）。
     if (phase != PHASE_P1) {
         uint32_t sIdx0 = 0; // 本核列片域内局部片序（gIdx 与 AIC 同源；A1 前全幅域逐位相同）
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c, ++sIdx0) {
@@ -1789,9 +1571,8 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                         // VecSignalCube 的 MTE3 跨核置位完成——命名 V→MTE3 hazard。
                         gbc::sync::WaitVToMte3();
                     } else {
-                        // Neumaier（Knuth TwoSum，无分支形态）：t = a + p 的舍入损失进补偿项。
-                        // ⚠ accumulator 回拷（UB→UB DataCopy，V 管指令）与下一链对 t1 的复写
-                        // 同属 V 管，程序序即保序；此处 PIPE_V 为条款口径的同管防御标记。
+                        // Neumaier（Knuth TwoSum 无分支形态）：舍入损失进补偿项；PIPE_V 为
+                        // t1 回拷读完成前的同管防御标记。
                         AscendC::Add(t1, rAcc, rBarP, work);
                         AscendC::Sub(t2, rAcc, t1, work);
                         AscendC::Add(t2, t2, rBarP, work);
@@ -1827,10 +1608,8 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
         }
     } // phase != PHASE_P1（pass0 段；A1 相位拆分时全局屏障在 VectorHalf 层）
 
-    // ---- pass1：逐列片完成 c_bar 的补偿累加 + 候选激活 + 状态更新 ----
-    // 每组：VecWaitCube → cBar 并入 (cAcc,cComp) → VecSignalCube（下一轮 drain 的
-    // WAR 屏障）。g=0 直接以首组部分和初始化累加器；g≥1 用 Neumaier：
-    // t = cAcc + p; cComp += (cAcc − t) + p; cAcc = t（组间合并近精确）。
+    // ---- pass1：逐列片 c_bar 补偿累加 + 候选激活 + 状态更新 ----
+    // 每组：VecWaitCube → Neumaier 归并 → VecSignalCube；g=0 以首组部分和为初值。
     if (phase != PHASE_P0) {
         uint32_t sIdx = 0; // 本核列片域内局部片序（it 与 AIC 同源）
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c, ++sIdx) {
@@ -1850,9 +1629,8 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                 gbc::sync::VecWaitCube();
                 AscendC::PipeBarrier<PIPE_ALL>();
                 if (hasRows) {
-                    // ---- S3'-T2 pf2 轮首回灌：hr[(s,g+2)]（上一轮 StageHr 暂存于 t3）→
-                    // aHR[(it+2)%3]。落点在 AIC 的 L1 静默窗——L1 无写仲裁，此窗位是
-                    // 深度-2 的安全前提（pf2 当前恒 false，结构保留待奇偶 need 分级验证）。----
+                    // ---- pf2 轮首回灌：上一轮 StageHr 暂存的 hr → aHR[(it+2)%3]。
+                    // 落点 = AIC 的 L1 静默窗（L1 无写仲裁，深度-2 安全前提）。----
                     const uint32_t gF = g + 2;
                     const bool didFb = pf2 && (g >= 1) && (gF < lyt.cGroups) && (gF >= lyt.cGroupsX);
                     if (didFb) {
@@ -1875,18 +1653,11 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                         gbc::sync::WaitVToMte3();
                     }
                     // ---- B1+S3'：hr 前瞻（hPrev⊙r 切片 → aHR 槽 / t3 暂存）----
-                    // pf2（深度-2 流水，cGroupsX≥3）：轮尾 StageHr 暂存 hr[g+3]→t3，下一轮
-                    //   轮首 FeedbackHr 回灌 aHR[(it+3)%3]（由 V2C[it+1] 携带，门 it+3 的
-                    //   need=it+2 过满足）。轮首回灌落在 AIC 的 L1 静默窗——L1 无写仲裁，
-                    //   深度-2 的门 it 与 merge[it−1] 重叠期若 feedback 在轮中/轮尾，会与
-                    //   门的 SplitA/2-ahead 发射并发访问 L1（实测 c/h 大面积错，DIAG 自旋
-                    //   隔离后转绿）；轮首窗位（drain[it−1] 后 ~0.5μs，门 it+1 的 L1 访问
-                    //   在 +1μs 之后）为结构性错开。
-                    // !pf2 && pf（cGroupsX≤2 小 I 域，深度-1）：轮尾一体重算+回灌（前瞻-3，
-                    //   V2C[it] 携带，need=it+1 过满足）。特例：g<3 的 h 门无前置轮可搭载，
-                    //   于 merge[(s,0)] 一并写入各自 mod-3 槽（AIC 门 (s,1) need 提升为 it）。
-                    // !pf（旧路深度-1）：本轮写 hr[g+1]→aHR 槽 0（AIC 门 it+1 组顶
-                    //   CubeWaitVec 消费 V2C[it] 后读）。
+                    // pf2：轮尾 StageHr 暂存 hr[g+3]→t3，下一轮轮首 FeedbackHr 回灌
+                    //   aHR[(it+3)%3]（轮首窗 = AIC L1 静默窗，深度-2 安全前提）。
+                    // !pf2&&pf：轮尾一体重算+回灌（前瞻-3）；特例 g<3 的 h 门于
+                    //   merge[(s,0)] 一并写入（AIC 门 (s,1) need 提升为 it）。
+                    // !pf：本轮写 hr[g+1]→aHR 槽 0（AIC 下一轮组顶消费后读）。
                     if (pf2) {
                         const uint32_t gN3 = g + 3;
                         if (gN3 < lyt.cGroups && gN3 >= lyt.cGroupsX) {
@@ -1932,12 +1703,8 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                 CopyTileFromGm(gmU_, gmOff, t2, stripe.count, w, lyt.hiddenSize, tileCols);     // u 回读副本
                 CopyTileFromGm(gmHPrev_, gmOff, t1, stripe.count, w, lyt.hiddenSize, tileCols); // h_prev 副本
                 AscendC::PipeBarrier<PIPE_ALL>(); // MTE2 写 t1/t2 → VF 读（跨管必须全栅栏，见文件头）
-                // h = c + u·(hp − c)（VF 主链，Sub/Mul/Add 三步形态；h 落 t3≡rAcc 平面）。
-                // ⚠ 不得改回 cAcc 就地回写：h 回写的 MTE3 读与下一列片轮 0 的
-                // DataCopy(cAcc)（V 写）之间 VecWaitCube 可能零阻塞（C2V 已被 AIC 提前
-                // 置位），实测 PIPE_ALL 未拦住尾行——h 尾行 = 下一片 P_1（quotient-split
-                // h-only ~25% flaky，errmap 100% 值签名取证）；t3 staging 后 cAcc 的下一
-                // 写者与本片 h 无关，t3 的下一写者在 36 轮之后，竞态结构性消除。
+                // h = c + u·(hp − c)（VF 主链；h 落 t3≡rAcc staging）。⚠ 不得改回 cAcc
+                // 就地回写：与下一片轮 0 DataCopy(cAcc) 零窗竞态（Fix B，实测翻车）。
                 asc_vf_call<GruBlockCellBlendVF<float>>(reinterpret_cast<__ubuf__ float*>(t3.GetPhyAddr()),
                                                         reinterpret_cast<__ubuf__ float*>(cAcc.GetPhyAddr()),
                                                         reinterpret_cast<__ubuf__ float*>(t2.GetPhyAddr()),
