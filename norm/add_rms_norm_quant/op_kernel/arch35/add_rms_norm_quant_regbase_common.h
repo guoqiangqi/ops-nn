@@ -240,15 +240,24 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                 if constexpr (HAS_BETA) {
                     Add(xReg, xReg, betaReg, maskReg);
                 }
-                if constexpr (HAS_SCALES) {
-                    if constexpr (DIV_MODE) {
-                        Div(xReg, xReg, scalesReg, maskReg);
-                    } else {
-                        Mul(xReg, xReg, scalesReg, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                // On the target arch, MulDstAdd fuses the mul-mode scales multiply and the zeropoints add into
+                // one call; div-mode and zeropoint-free cases keep the original sequence.
+                if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
+                    MulDstAdd<float, MaskMergeMode::ZEROING>(xReg, scalesReg, zeroPointsReg, maskReg);
+                } else
+#endif
+                {
+                    if constexpr (HAS_SCALES) {
+                        if constexpr (DIV_MODE) {
+                            Div(xReg, xReg, scalesReg, maskReg);
+                        } else {
+                            Mul(xReg, xReg, scalesReg, maskReg);
+                        }
                     }
-                }
-                if constexpr (HAS_ZEROPOINTS) {
-                    Add(xReg, xReg, zeroPointsReg, maskReg);
+                    if constexpr (HAS_ZEROPOINTS) {
+                        Add(xReg, xReg, zeroPointsReg, maskReg);
+                    }
                 }
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xReg, maskReg);
@@ -336,15 +345,24 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                 if constexpr (HAS_BETA) {
                     Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                 }
-                if constexpr (HAS_SCALES) {
-                    if constexpr (DIV_MODE) {
-                        Div(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
-                    } else {
-                        Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                // On the target arch, MulDstAdd fuses the mul-mode scales multiply and the zeropoints add into
+                // one call; div-mode and zeropoint-free cases keep the original sequence.
+                if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
+                    MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, scalesRegFp32, zeroPointsRegFp32, maskReg);
+                } else
+#endif
+                {
+                    if constexpr (HAS_SCALES) {
+                        if constexpr (DIV_MODE) {
+                            Div(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                        } else {
+                            Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                        }
                     }
-                }
-                if constexpr (HAS_ZEROPOINTS) {
-                    Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+                    if constexpr (HAS_ZEROPOINTS) {
+                        Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+                    }
                 }
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xRegFp32, maskReg);
