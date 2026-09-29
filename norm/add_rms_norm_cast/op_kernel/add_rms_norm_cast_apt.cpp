@@ -17,6 +17,7 @@
 #include "arch35/add_rms_norm_cast_regbase_spilt_reduce.h"
 #include "arch35/add_rms_norm_cast_regbase_single_n.h"
 #include "arch35/add_rms_norm_cast_regbase_high_performance.h"
+#include "arch35/add_rms_norm_cast_regbase_reduce_empty.h"
 
 using namespace AscendC;
 using namespace AddRmsNormCast;
@@ -30,7 +31,15 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormCastRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormCastRegbaseTilingData* __restrict tilingData = &tilingDataIn;
-    if (TILING_KEY_IS(100)) {
+    // 空张量(reduce empty)场景使用独立 tiling data,随通用结构一并解包;
+    // TILING_KEY_IS 需传字面量:tiling codegen 按文本识别该调用生成对应 tiling 结构
+    GET_TILING_DATA_WITH_STRUCT(AddRmsNormCastReduceEmptyTilingData, tilingDataInReduceEmpty, tiling);
+    const AddRmsNormCastReduceEmptyTilingData* __restrict tilingDataReduceEmpty = &tilingDataInReduceEmpty;
+    if (TILING_KEY_IS(8200)) {
+        AddRmsNormCast::RegbaseReduceEmpty op(&pipe, tilingDataReduceEmpty);
+        op.Init(rstd);
+        op.Process();
+    } else if (TILING_KEY_IS(100)) {
         KernelAddRmsNormCastRegBaseNormal<DTYPE_X1> op(&pipe);
         op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
         op.Process();
