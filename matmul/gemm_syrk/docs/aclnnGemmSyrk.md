@@ -3,40 +3,40 @@
 ## 产品支持情况
 
 <!-- npu="950" id10 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id10 -->
 <!-- npu="A3" id1 -->
-- <term>Atlas A3 系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="910b" id2 -->
-- <term>Atlas A2 系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="310b" id3 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310p" id4 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="910" id5 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id5 -->
 
 ## 功能说明
 
-- 接口功能：完成对称秩k更新（syrk，参考 cublas `syrk`）计算，计算 $\alpha$ 乘以 A 与其转置的乘积，再与
-  $\beta$ 和 C 的乘积求和，结果原地写回 C（输出完整对称矩阵，上三角和下三角均写出，而非只写单个三角）。
+- 接口功能：完成对称秩k更新（syrk，参考 cublas `syrk`）计算，计算 α 乘以 A 与其转置的乘积，再与
+  β 和 C 的乘积求和，结果原地写回 C（输出完整对称矩阵，上三角和下三角均写出，而非只写单个三角）。
 - 计算公式（transposeX = false，a 为 (…, m, k)，2-6 维，前面为 batch 轴）：
 
-  $$
-  C = \alpha \times (A @ A^T) + \beta \times C
-  $$
+  <div>
+  C = α × (A @ A<sup>T</sup>) + β × C
+  </div>
 
   transposeX = true 时，a 以转置的 (…, k, m) 布局存储，计算
-  $C = \alpha \times (A^T @ A) + \beta \times C$（对应 cublas syrk 的 OP_T 语义）。
+  C = α × (A<sup>T</sup> @ A) + β × C（对应 cublas syrk 的 OP_T 语义）。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnGemmSyrkGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnGemmSyrk”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用aclnnGemmSyrkGetWorkspaceSize接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用aclnnGemmSyrk接口执行计算。
 
 ```cpp
 aclnnStatus aclnnGemmSyrkGetWorkspaceSize(
@@ -88,7 +88,8 @@ aclnnStatus aclnnGemmSyrk(
       <td>输入</td>
       <td>表示矩阵乘的输入矩阵，公式中的A。</td>
       <td><ul><li>数据类型需要与cRef一致（FLOAT16或BFLOAT16），参见<a href="#约束说明">约束说明</a>。</li>
-      <li>transposeX为true时，a为转置的(…, k, m)存储（2-6维），m为a的最后一维。</li></ul></td>
+      <li>transposeX为true时，a为转置的(…, k, m)存储（2-6维），m为a的最后一维。</li>
+      <li>k轴为0时，接口自动路由为逐元素计算C = β × C，不进入matmul计算路径。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2~6</td>
@@ -100,7 +101,7 @@ aclnnStatus aclnnGemmSyrk(
       <td>表示对称矩阵C，公式中的C。原地更新：结果直接写回该tensor的内存，输入输出为同一地址。</td>
       <td><ul><li>shape为(…, m, m)（2-6维，与a的batch轴一致），最后两维相等且等于a的m轴（transposeX为true时m为a的最后一维）。</li>
       <li>batch轴需要与a一致（原地更新不支持广播）。</li>
-      <li>建议输入C为对称矩阵：$\beta \neq 0$时输出矩阵的对称性依赖输入C对称。</li></ul></td>
+      <li>建议输入C为对称矩阵：β ≠ 0时输出矩阵的对称性依赖输入C对称。</li></ul></td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2~6</td>
@@ -130,7 +131,7 @@ aclnnStatus aclnnGemmSyrk(
       <td>transposeX</td>
       <td>输入</td>
       <td>是否按转置布局解读a。</td>
-      <td>为true时a以(k, m)存储，计算$C = \alpha \times (A^T @ A) + \beta \times C$。</td>
+      <td>为true时a以(k, m)存储，计算C = α × (A<sup>T</sup> @ A) + β × C。</td>
       <td>BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -168,13 +169,6 @@ aclnnStatus aclnnGemmSyrk(
     </tr>
   </tbody></table>
 
-  <!-- npu="950" id9 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
-    - 仅支持FLOAT16、BFLOAT16数据类型；
-    - fillMode当前仅支持"full"，"up"/"low"为原型预留值，尚未实现；
-    - k轴为0时，接口自动路由为逐元素计算$C = \beta \times C$，不进入matmul计算路径。
-  <!-- end id9 -->
-
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -209,7 +203,7 @@ aclnnStatus aclnnGemmSyrk(
       <td>fillMode不为"full"。</td>
     </tr>
     <tr>
-      <td>当前设备不是Ascend 950PR/Ascend 950DT。</td>
+      <td>当前产品不在支持的范围内。</td>
     </tr>
   </tbody>
   </table>
@@ -266,12 +260,6 @@ aclnnStatus aclnnGemmSyrk(
   <!-- npu="950" id11 -->
   - <term>Ascend 950PR/Ascend 950DT</term>：aclnnGemmSyrk默认确定性实现（每个输出tile由单条Mmad链按固定顺序累加，无原子操作与切K归约）。
   <!-- end id11 -->
-
-- a与cRef的数据类型必须一致（FLOAT16或BFLOAT16），格式仅支持ND，维度为2~3维。
-- cRef必须为方阵且m轴与a一致（transposeX为true时m为a的最后一维），batch轴与a一致（原地更新不支持广播）。
-- k轴必须大于等于1；k轴为0时接口自动路由为逐元素计算$C = \beta \times C$。
-- fillMode当前仅支持"full"；"up"/"low"为原型预留值，尚未实现。
-- 建议输入C为对称矩阵：$\beta \neq 0$时输出矩阵的对称性依赖输入C对称。
 
 ## 调用示例
 

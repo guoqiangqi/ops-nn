@@ -4,37 +4,37 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-| Ascend 950PR/Ascend 950DT | √ |
-| Atlas A3 系列产品 | × |
-| Atlas A2 系列产品 | × |
-| Atlas 200I/500 A2 推理产品 | × |
-| Atlas 推理系列产品 | × |
-| Atlas 训练系列产品 | × |
+| Ascend 950PR&950DT | √ |
+| Atlas A3系列产品 | × |
+| Atlas A2系列产品 | × |
+| Atlas 200I/500 A2推理产品 | × |
+| Atlas推理系列产品 | × |
+| Atlas训练系列产品 | × |
 
 ## 功能说明
 
 - 算子功能：实现对称秩k更新（syrk，参考 cublas `syrk`）计算：
 
-  $$
-  C = \alpha \times (A @ A^T) + \beta \times C
-  $$
+  <div>
+  C = α × (A @ A<sup>T</sup>) + β × C
+  </div>
 
-  其中 $A$ 的shape为 $(\dots, m, k)$（2-6 维，前面为 batch 轴），$C$ 为 $(\dots, m, m)$
+  其中 A 的shape为 (…, m, k)（2-6 维，前面为 batch 轴），C 为 (…, m, m)
   的对称矩阵，输入输出同地址原地更新。
 
-- transpose_x 属性为 true 时，$A$ 以转置的 $(\dots, k, m)$ 布局存储（cublas syrk
-  的 OP_T 语义），计算 $C = \alpha \times (A^T @ A) + \beta \times C$。
+- transpose_x 属性为 true 时，A 以转置的 (…, k, m) 布局存储（cublas syrk
+  的 OP_T 语义），计算 C = α × (A<sup>T</sup> @ A) + β × C。
 
 - 实现原理（基于 Blaze 框架，MIX 1 AIC : 2 AIV）：
-  - 单次搬运：利用分形对偶性 $NZ(X)(m,k) \equiv ZN(X^T)(k,m)$（字节级相等），
+  - 单次搬运：利用分形对偶性 NZ(X)(m,k) ≡ ZN(X<sup>T</sup>)(k,m)（字节级相等），
     每个 A 行块每 k-chunk 仅一次 GM→L1 搬运，同一份 L1 镜像同时供给 L0A 与 L0B
     两个 cube 输入，总搬运量为通用矩阵乘组合的一半；
   - 计算减半：仅遍历紧凑上三角槽位（`BlockSchedulerSyrkTriangular`），每槽位单条
-    Mmad 链产出 $C[i,j]$，AIV sub0 以 nz2nd fixpipe 写出 $(i,j)$、AIV sub1 以
-    nz2dn fixpipe（硬件转置）写出镜像 $(j,i)$，无 GM 回读、无软件转置，
+    Mmad 链产出 C[i,j]，AIV sub0 以 nz2nd fixpipe 写出 (i,j)、AIV sub1 以
+    nz2dn fixpipe（硬件转置）写出镜像 (j,i)，无 GM 回读、无软件转置，
     cube 计算量约为通用矩阵乘的一半；
-  - 特殊路径：$k = 0$ 或 $\alpha = 0$ 时由 aclnn 层路由为逐元素
-    $C = \beta \times C$（`l0op::Muls`），不启动 matmul kernel。
+  - 特殊路径：k = 0 或 α = 0 时由 aclnn 层路由为逐元素
+    C = β × C（`l0op::Muls`），不启动 matmul kernel。
 
 ## 参数说明
 
