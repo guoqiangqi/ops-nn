@@ -17,11 +17,23 @@
 - 融合后的pad大小要在[0, 255]区间内。
 - Pad节点不能带控制边。
 - 融合后的pad_top和pad_bottom均小于kernel_h。该约束适用于如下产品型号：
+    <!-- npu="A3,910b,910,310p,310b" id6 -->
+    <!-- npu="310p" id8 -->
     - Atlas推理系列产品
+    <!-- end id8 -->
+    <!-- npu="310b" id9 -->
     - Atlas 200I/500 A2推理产品
+    <!-- end id9 -->
+    <!-- npu="910" id10 -->
     - Atlas训练系列产品
+    <!-- end id10 -->
+    <!-- npu="910b" id11 -->
     - Atlas A2系列产品
+    <!-- end id11 -->
+    <!-- npu="A3" id12 -->
     - Atlas A3系列产品
+    <!-- end id12 -->
+    <!-- end id6 -->
 
 ## 支持的型号
 

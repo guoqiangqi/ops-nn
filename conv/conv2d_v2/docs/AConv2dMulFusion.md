@@ -16,7 +16,9 @@
     - 卷积输出格式只支持NCHW或NHWC。
     - scale输入shape必须为1维，且维度值为1（标量）或等于卷积输出通道数C。
     - 当输出为NCHW格式时，不支持channel-wise（维度值等于C）的scale。该约束适用于如下产品型号：
+        <!-- npu="950" id6 -->
         - Ascend 950PR&950DT系列产品
+        <!-- end id6 -->
 - 当Conv节点是Conv3d时：
     - 仅支持data输入的format为NDHWC格式。
     - Mul节点的Const Mul输入必须为1维输入，且该维度必须等于Conv3d算子输出的C维度。
