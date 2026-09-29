@@ -526,10 +526,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                    curBaseN < std::min(FP32_MIN_BASE_BLOCK, args.nValue);
                 } else {
                     // 3510：FP32 cubeBound场景且mCnt*nCnt大于核数时，baseM/baseN需大于64
-                    fp32SkipCond = (curBaseM < FP32_MIN_BASE_BLOCK || curBaseN < FP32_MIN_BASE_BLOCK) &&
-                                   MathUtil::CeilDivision(args.mValue, curBaseM) *
-                                           MathUtil::CeilDivision(args.nValue, curBaseN) >
-                                       compileInfo.aicNum;
+                    uint64_t usedCoreTmp = MathUtil::CeilDivision(args.mValue, curBaseM) *
+                                           MathUtil::CeilDivision(args.nValue, curBaseN);
+                    fp32SkipCond = ((curBaseM < FP32_MIN_BASE_BLOCK && args.mValue > curBaseM) ||
+                                    (curBaseN < FP32_MIN_BASE_BLOCK && args.nValue > curBaseN)) &&
+                                   usedCoreTmp > compileInfo.aicNum;
                 }
             }
             skipCond = skipCond || fp32SkipCond;
