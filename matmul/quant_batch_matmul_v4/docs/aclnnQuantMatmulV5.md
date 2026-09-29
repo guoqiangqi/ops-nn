@@ -30,7 +30,7 @@
   <!-- npu="A3,910b" id7 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
-    兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算，最小支持输入维度为1维，最大支持输入维度为2维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
+    兼容aclnnQuantMatmulV3、aclnnQuantMatmulV4接口功能。完成量化的矩阵乘计算。x1支持2～6维，x2在ND格式下支持2～6维、NZ格式下支持4～8维；具体量化场景的维度限制见[约束说明](#约束说明)。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term> ：
@@ -471,7 +471,7 @@ aclnnStatus aclnnQuantMatmulV5(
         </td>
         <td>FLOAT16、INT8、BFLOAT16、INT32、FLOAT32</td>
         <td>ND</td>
-        <td>2</td>
+        <td>2～6，具体限制见<a href="#约束说明">约束说明</a>。</td>
         <td>-</td>
       </tr>
       <tr>
