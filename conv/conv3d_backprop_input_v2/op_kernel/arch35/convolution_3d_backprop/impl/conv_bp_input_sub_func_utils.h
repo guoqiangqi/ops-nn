@@ -90,6 +90,16 @@ static __aicore__ inline uint32_t DivHkWk(Intf* self, uint32_t a)
 }
 
 template <class Intf>
+static __aicore__ inline bool UseLocalWWindow(const Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+        return self->ctx.isLocalW_;
+    } else {
+        return false;
+    }
+}
+
+template <class Intf>
 static __aicore__ inline uint32_t DivCeilHkWk(Intf* self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
@@ -154,6 +164,18 @@ __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const 
         useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
     }
     return useB1Tbuf;
+}
+
+// ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+__aicore__ inline bool EnableVecGroupEnlarge(const uint8_t groupMode, const Conv3DBackpropInputArch35TilingData* tiling)
+{
+    return groupMode == TPL_GROUP_MODE_ENLARGE && tiling->loadB1FractalZ == 0;
+}
+
+template <class Intf>
+__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
+{
+    return EnableVecGroupEnlarge(Intf::conv3dConfig.groupMode, self->ctx.tiling_);
 }
 
 } // namespace Convolution3DBackpropFunc
