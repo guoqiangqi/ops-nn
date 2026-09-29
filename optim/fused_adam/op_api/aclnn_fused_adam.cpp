@@ -100,7 +100,7 @@ static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensor
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "stateSteps tensor count does not match params.");
         return false;
     }
-    if (amsgrad == true)
+    if (amsgrad == true) {
         if (maxExpAvgSqsRef != nullptr && maxExpAvgSqsRef->Size() != tensorCount) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "maxExpAvgSqs tensor count does not match params.");
             return false;
@@ -132,7 +132,7 @@ static bool CheckDtype(const aclTensorList* paramsRef, const aclTensorList* grad
             return false;
         }
     }
-    if (amsgrad == true)
+    if (amsgrad == true) {
         if (maxExpAvgSqsRef != nullptr) {
             auto maxExpAvgSqsTensor = (*maxExpAvgSqsRef)[0];
             OP_CHECK_DTYPE_NOT_SUPPORT(maxExpAvgSqsTensor, INPUT_DTYPE_SUPPORT_LIST, return false);
@@ -343,8 +343,10 @@ aclnnStatus aclnnFusedAdamGetWorkspaceSize(const aclTensorList* paramsRef, const
     ViewCopyTensorList(gradsOut, gradsRef, uniqueExecutor.get());
     ViewCopyTensorList(expAvgsOut, expAvgsRef, uniqueExecutor.get());
     ViewCopyTensorList(expAvgSqsOut, expAvgSqsRef, uniqueExecutor.get());
-    if (maxExpAvgSqsRef != nullptr) {
-        ViewCopyTensorList(maxExpAvgSqsOut, maxExpAvgSqsRef, uniqueExecutor.get());
+    if (amsgrad == true) {
+        if (maxExpAvgSqsRef != nullptr) {
+            ViewCopyTensorList(maxExpAvgSqsOut, maxExpAvgSqsRef, uniqueExecutor.get());
+        }
     }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
