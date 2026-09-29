@@ -55,9 +55,9 @@ jobs:
             export JOB_NUM=128
             export MAKEFLAGS="-l96"
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
-            export XCACHE_DYNAMIC_JOB_SLOTS=1
-            export XCACHE_BASE_JOB_SLOTS=16
-            export XCACHE_DYNAMIC_DEBUG=1
+            #export XCACHE_DYNAMIC_JOB_SLOTS=1
+            #export XCACHE_BASE_JOB_SLOTS=16
+            #export XCACHE_DYNAMIC_DEBUG=1
             # ==== dynamic jobserver (external token pool) ====
             rm -f /tmp/jobserver_fifo
             mkfifo /tmp/jobserver_fifo
