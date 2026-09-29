@@ -762,9 +762,10 @@ void QuantBatchMatmulV4BasicBlockTiling::SetSwatTailTiling()
     nMergeAlign_ = weightNzFlag_ ? 32UL : 16UL;
     nSplitAllowed_ = !weightNzFlag_;
     // The tail params keep their degenerate defaults: the base search never writes them.
+    // Tail merge/split disabled on this branch (perf A/B against the optimized branch):
+    // degenerate params mean natural-remainder tails only; CalcTailCounters is still
+    // needed because CalcLaunchCoreNum derives the launch count from the tile counters.
     CalcTailCounters();
-    OptimizeEdgeBasicBlock();
-    CalcTailBasicBlock();
     basicBlockParam_.mTailTile = static_cast<int64_t>(mTailTile_);
     basicBlockParam_.nTailTile = static_cast<int64_t>(nTailTile_);
     basicBlockParam_.mBaseTailSplitCnt = static_cast<int64_t>(mBaseTailSplitCnt_);
