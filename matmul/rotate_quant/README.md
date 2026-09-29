@@ -248,6 +248,21 @@
   - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
   - trans目前只支持false。
 
+- <term>Ascend 960DT/Ascend 960PR系列产品（v121）</term>：
+  - x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3], K当前版本仅支持取32，64，128。
+  - x最后一维的长度(N)必须是K的整数倍。
+  - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2或HIFLOAT4，shape与x相同。
+  - x和rotation的数据类型必须相同。
+  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，数据类型为FLOAT8_E8M0；HIFLOAT4输出场景下scaleOut的shape为(*, CeilDiv(N,64), 1)，数据类型为HIFLOAT4_SCALE。
+  - 当yOut的输出类型为HIFLOAT4时，rotation的shape只支持2D (K, K)，不支持3D，且K仅支持取64、128。
+  - 当yOut的输出类型为HIFLOAT4时，roundMode仅支持"rint"，scaleAlg仅支持0。
+  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围(0.0, 1.0)。传入空指针或者不在有效取值范围内不做clamp处理。alpha仅在scaleOut类型为FLOAT8_E8M0（mxfp4/mxfp8）时生效，HIFLOAT4输出不支持alpha。
+  - axis目前只支持-1或者D-1，D为x的shape的维数。
+  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
+  - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
+  - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
+  - trans目前只支持false。
+
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2系列产品</term>：
   - x的shape为(M, N)，rotation的shape为(K, K)。
   - rotation的shape必须是方阵(K, K)。

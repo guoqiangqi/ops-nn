@@ -46,6 +46,8 @@ constexpr uint32_t MAX_X_DIM_NUM = 7;
 constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
+constexpr int64_t HIF4_BLOCK_SIZE = 64;
+constexpr int64_t HIF4_SCALE_LAST_SIZE = 1;
 
 static const std::initializer_list<op::DataType> EMPTY_LIST = {};
 
@@ -58,18 +60,31 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {o
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_MX = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4};
+
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_INT = {op::DataType::DT_FLOAT};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_MX = {op::DataType::DT_FLOAT8_E8M0};
 
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4_SCALE};
+
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
+    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_9201, &IN_DTYPE_SUPPORT_LIST},
+    {NpuArch::DAV_9202, &IN_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST_INT}, {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX}};
+    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST_INT},
+    {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX},
+    {NpuArch::DAV_9201, &OUT_DTYPE_SUPPORT_LIST_MX},
+    {NpuArch::DAV_9202, &OUT_DTYPE_SUPPORT_LIST_MX}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST_INT}, {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX}};
+    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST_INT},
+    {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX},
+    {NpuArch::DAV_9201, &SCALE_DTYPE_SUPPORT_LIST_MX},
+    {NpuArch::DAV_9202, &SCALE_DTYPE_SUPPORT_LIST_MX}};
 
 static const std::initializer_list<op::DataType>& GetDtypeSupportList(
     const std::map<NpuArch, const std::initializer_list<op::DataType>*>& socSupportDtypes)
@@ -134,17 +149,27 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* rotation, const
              return false);
 
     auto outList = GetDtypeSupportList(SOC_OUT_SUPPORT_DTYPES);
-    auto scaleList = GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
-    OP_CHECK(std::find(outList.begin(), outList.end(), yOut->GetDataType()) != outList.end(),
+    auto scaleList = &GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isV121Arch = (curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202);
+    bool yDtypeValid = std::find(outList.begin(), outList.end(), yOut->GetDataType()) != outList.end();
+    if (!yDtypeValid && isV121Arch) {
+        yDtypeValid = std::find(OUT_DTYPE_SUPPORT_LIST_HIF4.begin(), OUT_DTYPE_SUPPORT_LIST_HIF4.end(),
+                                yOut->GetDataType()) != OUT_DTYPE_SUPPORT_LIST_HIF4.end();
+    }
+    OP_CHECK(yDtypeValid,
              OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                  kOpName, "yOut", op::ToString(yOut->GetDataType()).GetString(),
                  FormatString("The dtype of %s must be in %s", "yOut", op::ToString(outList).GetString()).c_str()),
              return false);
+    if (yOut->GetDataType() == op::DataType::DT_HIFLOAT4) {
+        scaleList = &SCALE_DTYPE_SUPPORT_LIST_HIF4;
+    }
     OP_CHECK(
-        std::find(scaleList.begin(), scaleList.end(), scaleOut->GetDataType()) != scaleList.end(),
+        std::find(scaleList->begin(), scaleList->end(), scaleOut->GetDataType()) != scaleList->end(),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "scaleOut", op::ToString(scaleOut->GetDataType()).GetString(),
-            FormatString("The dtype of %s must be in %s", "scaleOut", op::ToString(scaleList).GetString()).c_str()),
+            FormatString("The dtype of %s must be in %s", "scaleOut", op::ToString(*scaleList).GetString()).c_str()),
         return false);
     return true;
 }
@@ -233,6 +258,75 @@ static bool CheckMxShape(const aclTensor* x, const aclTensor* rotation, const ac
                          const aclTensor* scaleOut)
 {
     return CheckMxRotationShape(x, rotation) && CheckMxOutputShape(x, yOut, scaleOut);
+}
+
+static bool CheckHif4RotationShape(const aclTensor* x, const aclTensor* rotation)
+{
+    auto xShape = x->GetViewShape();
+    auto rotShape = rotation->GetViewShape();
+
+    auto xDimNum = xShape.GetDimNum();
+    OP_CHECK(xDimNum >= 1 && xDimNum <= MAX_X_DIM_NUM,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "x", FormatString("%zu", xDimNum).c_str(),
+                 FormatString("The shape dim of %s must be in range [%d, %d]", "x", 1, MAX_X_DIM_NUM).c_str()),
+             return false);
+    OP_CHECK(rotShape.GetDimNum() == MIN_ROT_DIM_NUM,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 kOpName, "rotation", FormatString("%zu", rotShape.GetDimNum()).c_str(),
+                 FormatString("The shape dim of %s must be %d for hif4 output (only supports 2D rotation)", "rotation",
+                              MIN_ROT_DIM_NUM)
+                     .c_str()),
+             return false);
+
+    int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
+    int64_t K = rotShape.GetDim(rotShape.GetDimNum() - 1);
+    OP_CHECK(
+        K == 64 || K == 128,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "rotation last dim", FormatString("%ld", K).c_str(),
+            FormatString("The value of %s must be in %s for hif4 output", "rotation last dim", "[64, 128]").c_str()),
+        return false);
+    OP_CHECK(N % K == 0,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 kOpName, "N", FormatString("%ld", N).c_str(),
+                 FormatString("The value of %s must be divisible by %s", "N", "K").c_str()),
+             return false);
+    OP_CHECK(rotShape.GetDim(0) == K,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 kOpName, "rotation", op::ToString(rotShape).GetString(),
+                 FormatString("The shape of %s must be (%ld, %ld)", "rotation", K, K).c_str()),
+             return false);
+    return true;
+}
+
+static bool CheckHif4OutputShape(const aclTensor* x, const aclTensor* yOut, const aclTensor* scaleOut)
+{
+    auto xShape = x->GetViewShape();
+    int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
+
+    if (yOut->GetViewShape() != xShape) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            kOpName, "yOut", op::ToString(yOut->GetViewShape()).GetString(),
+            FormatString("The shape of %s must be %s", "yOut", op::ToString(xShape).GetString()).c_str());
+        return false;
+    }
+    op::Shape expectScaleShape = xShape;
+    expectScaleShape.SetDim(expectScaleShape.GetDimNum() - 1, (N + HIF4_BLOCK_SIZE - 1) / HIF4_BLOCK_SIZE);
+    expectScaleShape.AppendDim(HIF4_SCALE_LAST_SIZE);
+    if (scaleOut->GetViewShape() != expectScaleShape) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            kOpName, "scaleOut", op::ToString(scaleOut->GetViewShape()).GetString(),
+            FormatString("The shape of %s must be %s", "scaleOut", op::ToString(expectScaleShape).GetString()).c_str());
+        return false;
+    }
+    return true;
+}
+
+static bool CheckHif4Shape(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut,
+                           const aclTensor* scaleOut)
+{
+    return CheckHif4RotationShape(x, rotation) && CheckHif4OutputShape(x, yOut, scaleOut);
 }
 
 static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)
@@ -329,6 +423,9 @@ static bool CheckIntOutputShape(const aclTensor* x, const aclTensor* yOut, const
 
 static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut, const aclTensor* scaleOut)
 {
+    if (scaleOut->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE) {
+        return CheckHif4Shape(x, rotation, yOut, scaleOut);
+    }
     if (scaleOut->GetDataType() == op::DataType::DT_FLOAT8_E8M0) {
         return CheckMxShape(x, rotation, yOut, scaleOut);
     }
@@ -406,12 +503,14 @@ static bool CheckRoundModeValid(const char* roundModeValue, const aclTensor* yOu
                  kOpName, "round_mode", roundMode.c_str(),
                  FormatString("The value of %s must be one of %s", "round_mode", "{rint, floor, round}").c_str()),
              return false);
-    if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
+    if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2 ||
+        yOut->GetDataType() == op::DataType::DT_HIFLOAT4) {
         OP_CHECK(
             roundMode == "rint",
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "round_mode", roundMode.c_str(),
-                FormatString("When yOut dtype is FLOAT8_E4M3/FLOAT8_E5M2, %s only support rint", "round_mode").c_str()),
+                FormatString("When yOut dtype is FLOAT8_E4M3/FLOAT8_E5M2/HIFLOAT4, %s only support rint", "round_mode")
+                    .c_str()),
             return false);
     }
     return true;
@@ -433,6 +532,12 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
                 kOpName, "scaleAlg", FormatString("%ld", scaleAlg).c_str(),
                 FormatString("The value of %s must be in %s for %s output", "scaleAlg", "{0, 2}", "MXFP4").c_str()),
             return false);
+    } else if (yDtype == op::DataType::DT_HIFLOAT4) {
+        OP_CHECK(scaleAlg == 0,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                     kOpName, "scaleAlg", FormatString("%ld", scaleAlg).c_str(),
+                     FormatString("The value of %s must be %ld for %s output", "scaleAlg", 0, "HIFLOAT4").c_str()),
+                 return false);
     } else {
         OP_CHECK(
             scaleAlg == 0 || scaleAlg == 1,
