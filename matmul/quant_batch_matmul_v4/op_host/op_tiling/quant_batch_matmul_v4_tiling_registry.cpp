@@ -74,7 +74,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
     } else if (socVersion == platform_ascendc::SocVersion::ASCEND960DT ||
                socVersion == platform_ascendc::SocVersion::ASCEND960PR) {
-        vector<int32_t> registerList = {PERGROUP_ARCH35_PRIORITY_SOC96, optiling::BASIC_PRIORITY};
+        vector<int32_t> registerList = {PERGROUP_ARCH35_PRIORITY_SOC96, REG_BASE_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
         vector<int32_t> regitserList = {LUT_PRIORITY};
@@ -117,6 +117,7 @@ ge::graphStatus TilingParseForQuantBatchMatmulV4(gert::TilingParseContext* conte
     compileInfoPtr->supportMmadS8S4 = mmad.find("s8s4") != std::string::npos;
 
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
+    compileInfoPtr_->npuarch = ascendcPlatform.GetCurNpuArch();
 
     return ge::GRAPH_SUCCESS;
 }
