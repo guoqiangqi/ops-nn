@@ -154,6 +154,18 @@ TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_ZeroLengthSequence)
     }
 }
 
+TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_EmptyInteriorDimension)
+{
+    vector<DataType> data_types = {DT_FLOAT, DT_INT64, DT_FLOAT};
+    vector<vector<int64_t>> shapes = {{2, 0, 1}, {1}, {2, 0, 1}};
+    float input = 0.0F;
+    int64_t seq_length = 0;
+    float output = 0.0F;
+    vector<void*> datas = {(void*)&input, (void*)&seq_length, (void*)&output};
+    CREATE_NODEDEF(shapes, data_types, datas, 0, 2);
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+}
+
 TEST_F(TEST_ReverseSequence_UTest, ReverseSequence_SeqDimEqualsBatchDim)
 {
     vector<DataType> data_types = {DT_FLOAT, DT_INT64, DT_FLOAT};
