@@ -25,7 +25,7 @@ public:
     __aicore__ inline void Process();
 
     constexpr static int32_t bufferNum = 2;
-    constexpr static int64_t bufferSize = 4880;
+    
 
 private:
     __aicore__ inline void CopyInX(const int64_t& idx_x, const int64_t& idx_y, const int64_t& length);
@@ -53,15 +53,15 @@ __aicore__ inline void GeGluV2Bf16AlignLastAxisBigErf<T>::Init(GM_ADDR x, GM_ADD
                                                                const GeGluV2TilingData* tilingData)
 {
     this->BaseInit(x, y, gelu, tilingData, true);
-    pipe.InitBuffer(inQueueX1, bufferNum, bufferSize * sizeof(T));
-    pipe.InitBuffer(inQueueX2, bufferNum, bufferSize * sizeof(T));
-    pipe.InitBuffer(outQueueGelu, bufferNum, bufferSize * sizeof(T));
-    pipe.InitBuffer(outQueueMul, bufferNum, bufferSize * sizeof(T));
+    pipe.InitBuffer(inQueueX1, bufferNum, this->m_tilingData.bufSize * sizeof(T));
+    pipe.InitBuffer(inQueueX2, bufferNum, this->m_tilingData.bufSize * sizeof(T));
+    pipe.InitBuffer(outQueueGelu, bufferNum, this->m_tilingData.bufSize * sizeof(T));
+    pipe.InitBuffer(outQueueMul, bufferNum, this->m_tilingData.bufSize * sizeof(T));
 
-    pipe.InitBuffer(resultTempBuf1, bufferSize * sizeof(float));
-    pipe.InitBuffer(resultTempBuf2, bufferSize * sizeof(float));
-    pipe.InitBuffer(resultTempBuf3, bufferSize * sizeof(float));
-    pipe.InitBuffer(resultTempBuf4, bufferSize * sizeof(float));
+    pipe.InitBuffer(resultTempBuf1, this->m_tilingData.bufSize * sizeof(float));
+    pipe.InitBuffer(resultTempBuf2, this->m_tilingData.bufSize * sizeof(float));
+    pipe.InitBuffer(resultTempBuf3, this->m_tilingData.bufSize * sizeof(float));
+    pipe.InitBuffer(resultTempBuf4, this->m_tilingData.bufSize * sizeof(float));
 }
 
 template <typename T>
@@ -77,18 +77,22 @@ __aicore__ inline void GeGluV2Bf16AlignLastAxisBigErf<T>::Process()
 template <typename T>
 __aicore__ inline void GeGluV2Bf16AlignLastAxisBigErf<T>::ProcessPerCore()
 {
-    // process core
-    int64_t actualLoopNum = (this->m_tilingData.loopNum + this->m_tilingData.realCoreNum - 1) /
-                            this->m_tilingData.realCoreNum;
-    int64_t tailLoopIdx = this->m_tilingData.loopNum % this->m_tilingData.realCoreNum;
+    int64_t totalLoop = this->m_tilingData.loopNum;
+    int64_t coreNum = this->m_tilingData.realCoreNum;
+    int64_t tilesPerCore = totalLoop / coreNum;
+    int64_t remainder = totalLoop % coreNum;
 
-    for (int64_t idx = 0; idx < actualLoopNum; idx++) {
-        if (tailLoopIdx != 0 && idx == actualLoopNum - 1) {
-            if (this->blockIdx >= tailLoopIdx) {
-                return;
-            }
-        }
-        int64_t z = this->m_tilingData.realCoreNum * idx + this->blockIdx;
+    int64_t startZ;
+    int64_t endZ;
+    if (this->blockIdx < remainder) {
+        startZ = this->blockIdx * (tilesPerCore + 1);
+        endZ = startZ + tilesPerCore + 1;
+    } else {
+        startZ = remainder * (tilesPerCore + 1) + (this->blockIdx - remainder) * tilesPerCore;
+        endZ = startZ + tilesPerCore;
+    }
+
+    for (int64_t z = startZ; z < endZ; z++) {
         int64_t idx_x = 0;
         int64_t idx_y = 0;
         int64_t length = 0;
@@ -126,27 +130,23 @@ __aicore__ inline void GeGluV2Bf16AlignLastAxisBigErf<T>::ComputeGeluAndMul(cons
 {
     LocalTensor<T> ubX2 = inQueueX2.DeQue<T>();
     LocalTensor<float> ubx_fp32 = resultTempBuf2.Get<float>();
-    Cast(ubx_fp32, ubX2, RoundMode::CAST_NONE, ub_num);
-    inQueueX2.FreeTensor(ubX2);
-
-    // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
     LocalTensor<float> tmp_buf1 = resultTempBuf3.Get<float>();
     LocalTensor<float> tmp_buf2 = resultTempBuf4.Get<float>();
     LocalTensor<float> gelu_result = resultTempBuf1.Get<float>();
-    this->ComputeGeluErf(gelu_result, outQueueGelu, ubx_fp32, tmp_buf1, tmp_buf2, ub_num);
-
     LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    Cast(gelu_out, gelu_result, RoundMode::CAST_RINT, ub_num);
-    outQueueGelu.EnQue(gelu_out);
-
     LocalTensor<T> ubX1 = inQueueX1.DeQue<T>();
-    Cast(ubx_fp32, ubX1, RoundMode::CAST_NONE, ub_num);
-    inQueueX1.FreeTensor(ubX1);
-
-    Mul(ubx_fp32, ubx_fp32, gelu_result, ub_num);
-
     LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
+
+    Cast(ubx_fp32, ubX2, RoundMode::CAST_NONE, ub_num);
+    this->ComputeGeluErf(gelu_result, outQueueGelu, ubx_fp32, tmp_buf1, tmp_buf2, ub_num);
+    Cast(gelu_out, gelu_result, RoundMode::CAST_RINT, ub_num);
+    Cast(ubx_fp32, ubX1, RoundMode::CAST_NONE, ub_num);
+    Mul(ubx_fp32, ubx_fp32, gelu_result, ub_num);
     Cast(mul_out, ubx_fp32, RoundMode::CAST_RINT, ub_num);
+
+    inQueueX2.FreeTensor(ubX2);
+    outQueueGelu.EnQue(gelu_out);
+    inQueueX1.FreeTensor(ubX1);
     outQueueMul.EnQue(mul_out);
 }
 

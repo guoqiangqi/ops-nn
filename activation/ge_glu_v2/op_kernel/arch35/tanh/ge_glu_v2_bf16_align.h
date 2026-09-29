@@ -29,7 +29,7 @@ public:
     __aicore__ inline void Process();
 
     constexpr static int32_t bufferNum = 2;
-    constexpr static int64_t bufferSize = 4880;
+    
 
 private:
     __aicore__ inline void CopyInX(const int64_t& index, const int64_t& blockCount);
@@ -45,9 +45,6 @@ private:
     TQue<QuePosition::VECIN, bufferNum> inQueueX2;
     TQue<QuePosition::VECOUT, bufferNum> outQueueGelu;
     TQue<QuePosition::VECOUT, bufferNum> outQueueMul;
-
-    TBuf<QuePosition::VECCALC> resultTempBuf1;
-    TBuf<QuePosition::VECCALC> resultTempBuf2;
 };
 
 template <typename T>
@@ -55,13 +52,10 @@ __aicore__ inline void GeGluV2Bf16Align<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR g
                                                  const GeGluV2TilingData* tilingData)
 {
     this->BaseInit(x, y, gelu, tilingData);
-    pipe.InitBuffer(inQueueX1, bufferNum, bufferSize * sizeof(T));
-    pipe.InitBuffer(inQueueX2, bufferNum, bufferSize * sizeof(T));
-    pipe.InitBuffer(outQueueGelu, bufferNum, bufferSize * sizeof(T));
-    pipe.InitBuffer(outQueueMul, bufferNum, bufferSize * sizeof(T));
-
-    pipe.InitBuffer(resultTempBuf1, bufferSize * sizeof(float));
-    pipe.InitBuffer(resultTempBuf2, bufferSize * sizeof(float));
+    pipe.InitBuffer(inQueueX1, bufferNum, this->m_tilingData.bufSize * sizeof(T));
+    pipe.InitBuffer(inQueueX2, bufferNum, this->m_tilingData.bufSize * sizeof(T));
+    pipe.InitBuffer(outQueueGelu, bufferNum, this->m_tilingData.bufSize * sizeof(T));
+    pipe.InitBuffer(outQueueMul, bufferNum, this->m_tilingData.bufSize * sizeof(T));
 }
 
 template <typename T>
@@ -128,26 +122,22 @@ template <typename T>
 __aicore__ inline void GeGluV2Bf16Align<T>::ComputeGeluAndMul(const int64_t& ub_num)
 {
     LocalTensor<T> ubX2 = inQueueX2.DeQue<T>();
-    LocalTensor<float> ubx_fp32 = resultTempBuf2.Get<float>();
-    Cast(ubx_fp32, ubX2, RoundMode::CAST_NONE, ub_num);
-    inQueueX2.FreeTensor(ubX2);
-
-    // after cast to fp32 , input buffer release, to use as tmp buffer wihle do geluv2 compute.
-    LocalTensor<float> gelu_result = resultTempBuf1.Get<float>();
-    this->ComputeGeluBase(ubx_fp32, gelu_result, ub_num);
-
     LocalTensor<T> ubX1 = inQueueX1.DeQue<T>();
-    Cast(ubx_fp32, ubX1, RoundMode::CAST_NONE, ub_num);
-    inQueueX1.FreeTensor(ubX1);
-
-    Mul(ubx_fp32, ubx_fp32, gelu_result, ub_num);
-    LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
-    Cast(mul_out, ubx_fp32, RoundMode::CAST_RINT, ub_num);
-    outQueueMul.EnQue(mul_out);
-
     LocalTensor<T> gelu_out = outQueueGelu.AllocTensor<T>();
-    Cast(gelu_out, gelu_result, RoundMode::CAST_RINT, ub_num);
+    LocalTensor<T> mul_out = outQueueMul.AllocTensor<T>();
+
+    __ubuf__ T* x1Addr = (__ubuf__ T*)ubX1.GetPhyAddr();
+    __ubuf__ T* x2Addr = (__ubuf__ T*)ubX2.GetPhyAddr();
+    __ubuf__ T* geluAddr = (__ubuf__ T*)gelu_out.GetPhyAddr();
+    __ubuf__ T* mulAddr = (__ubuf__ T*)mul_out.GetPhyAddr();
+
+    AscendC::VF_CALL<GeGluV2ComputeVf<T, T>>(x1Addr, x2Addr, geluAddr, mulAddr,
+                                              static_cast<uint32_t>(ub_num));
+
+    inQueueX2.FreeTensor(ubX2);
+    inQueueX1.FreeTensor(ubX1);
     outQueueGelu.EnQue(gelu_out);
+    outQueueMul.EnQue(mul_out);
 }
 
 template <typename T>
