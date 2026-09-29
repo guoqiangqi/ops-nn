@@ -27,6 +27,11 @@ constexpr size_t INPUT_GROUP_INDEX = 4;
 constexpr size_t OUTPUT_GRAD_X = 0;
 constexpr size_t OUTPUT_GRAD_WEIGHT = 1;
 constexpr size_t SPLIT_NUM = 2;
+
+static bool IsUnknownDim(int64_t dim)
+{
+    return dim < 0;
+}
 } // namespace
 
 namespace ops {
@@ -48,13 +53,22 @@ static ge::graphStatus CheckGradYAndXShape(const gert::Shape* gradYShape, const 
 
     for (int64_t i = 0; i < xDimNum; i++) {
         if (i < xDimNum - 1) {
-            if (gradYShape->GetDim(i) != xShape->GetDim(i)) {
+            int64_t gradYDim = gradYShape->GetDim(i);
+            int64_t xDim = xShape->GetDim(i);
+            if (IsUnknownDim(gradYDim) || IsUnknownDim(xDim)) {
+                continue;
+            }
+            if (gradYDim != xDim) {
                 D_OP_LOGE("SwigluGroupQuantGrad", "gradY and x shape must be same except last dim.");
                 return GRAPH_FAILED;
             }
         } else {
             int64_t gradYDimLast = gradYShape->GetDim(i);
             int64_t xDimLast = xShape->GetDim(i);
+
+            if (IsUnknownDim(gradYDimLast) || IsUnknownDim(xDimLast)) {
+                break;
+            }
 
             if (xDimLast % SPLIT_NUM != 0) {
                 D_OP_LOGE("SwigluGroupQuantGrad", "Input x last dim must be divisible by 2.");
@@ -77,18 +91,27 @@ static ge::graphStatus CheckWeightShape(const gert::Shape* weightShape, const ge
     int64_t gradYDimNum = gradYShape->GetDimNum();
     int64_t gradYElementCount = 1;
     for (int64_t i = 0; i < gradYDimNum - 1; i++) {
+        if (IsUnknownDim(gradYShape->GetDim(i))) {
+            return GRAPH_SUCCESS;
+        }
         gradYElementCount *= gradYShape->GetDim(i);
     }
 
     int64_t xDimNum = xShape->GetDimNum();
     int64_t xElementCount = 1;
     for (int64_t i = 0; i < xDimNum - 1; i++) {
+        if (IsUnknownDim(xShape->GetDim(i))) {
+            return GRAPH_SUCCESS;
+        }
         xElementCount *= xShape->GetDim(i);
     }
 
     int64_t weightDimNum = weightShape->GetDimNum();
     int64_t weightElementCount = 1;
     for (int64_t i = 0; i < weightDimNum; i++) {
+        if (IsUnknownDim(weightShape->GetDim(i))) {
+            return GRAPH_SUCCESS;
+        }
         weightElementCount *= weightShape->GetDim(i);
     }
 
@@ -111,7 +134,12 @@ static ge::graphStatus CheckYOriginShape(const gert::Shape* yOriginShape, const 
     }
 
     for (int64_t i = 0; i < gradYDimNum; i++) {
-        if (yOriginShape->GetDim(i) != gradYShape->GetDim(i)) {
+        int64_t yOriginDim = yOriginShape->GetDim(i);
+        int64_t gradYDim = gradYShape->GetDim(i);
+        if (IsUnknownDim(yOriginDim) || IsUnknownDim(gradYDim)) {
+            continue;
+        }
+        if (yOriginDim != gradYDim) {
             D_OP_LOGE("SwigluGroupQuantGrad", "yOrigin shape must be same as gradY.");
             return GRAPH_FAILED;
         }
