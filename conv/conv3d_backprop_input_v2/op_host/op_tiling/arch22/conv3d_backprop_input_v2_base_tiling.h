@@ -118,6 +118,7 @@ protected:
     void SetBackpropPadInfo(TConv3DInputV2Tiling& dxt);
     void SetTilingValue(TConv3DInputV2Tiling& dxt, const TilingValue& tilingParams);
     bool CheckKernelSplitEnable() const;
+    bool IsArchAfter35() const;
 
     uint8_t loadB2Condition_ = 0;
     bool enableKernelSplit_ = false;
