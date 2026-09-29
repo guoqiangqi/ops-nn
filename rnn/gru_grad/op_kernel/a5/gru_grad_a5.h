@@ -25,11 +25,14 @@
  *
  * 同步控制面（cv-sync-rounds 六纪律，见 gru_grad_a5_sync.h）：
  *  时间逆向循环每步一轮 V->C + 一轮 C->V，轮次静态配对（T 步 + 1 终轮）：
- *    AIV: ProcessVector(t) -> SyncAll -> DCCI(本核步切片) -> V2C -> C2V wait -> Accumulate -> SyncAll
+ *    AIV: ProcessVector(t) -> DCCI(本核步切片) -> V2C -> C2V wait -> Accumulate
  *    AIC: V2C wait -> DgateStep(t)（簇局部行区） -> C2V set
+ *  步级数据流簇内闭合（dgate 的 M 切分与 Vector 行切分同构），跨核轮次即完备排序：
+ *  原 per-step 两道防御性 SyncAll()（网格栅栏）与 VecWaitCube 后的 PIPE_ALL 已移除
+ *  （范式：全局停顿排簇内依赖是反模式；PIPE_S 等待本身阻塞发射流）；跨簇消费者
+ *  只有终轮批量 GEMM，由终轮 SyncAll 覆盖。k 循环内 Mmad 后的 PIPE_ALL 收窄为
+ *  定向 M->MTE1 事件（L0A/L0B 复用 WAR）。
  *  终轮：AIV TransposeGiGhT -> SyncAll -> V2C；AIC 批量三路 GEMM -> C2V。
- *  dgate 的 M 切分与 Vector 行切分（GetCoreRows）同构，使每步数据依赖收缩到簇内；
- *  V->C 前的 SyncAll（AIV 网格栅栏）额外保证跨簇切片齐（防御性，纪律 1/3）。
  *
  * 四路 GEMM（全部基础 API，C 恒 fp32，输出 dtype 回投由 AIV ConvertOutputs 承担）：
  *  dgateMM 逐步 [B,3H]x[3H,H]->[B,H]（A=dGh 步切片，B=w_hh K 分块重载）
@@ -139,9 +142,11 @@ private:
         setD(workGm.dhFromHGm, ws, off, B * H);
         off += B * H * dSize;
         // ---- A5 扩展段（host gru_grad_a5_optiling.cpp GetWorkspaceSize 同序）----
-        setD(dGiTGm, ws, off, TS * H * GRU_GATE_SIZE);
+        // dW^T 重排(不变量 #11 B 侧): 只物化 xT[I,TS]/hPrevT[H,TS](体积 6x/3x↓),
+        // 复用原 dGiT/dGhT 段(TS*3H ≥ TS*I 和 TS*H)
+        setD(xTGm, ws, off, TS * I);
         off += TS * H * GRU_GATE_SIZE * dSize;
-        setD(dGhTGm, ws, off, TS * H * GRU_GATE_SIZE);
+        setD(hPrevTGm, ws, off, TS * H);
         off += TS * H * GRU_GATE_SIZE * dSize;
         dhPrevF32Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ws + off), B * H);
         off += B * H * FLOAT_BYTES;
@@ -203,6 +208,11 @@ private:
         this->pipe.InitBuffer(this->vbTmp2, allocLength * FLOAT_BYTES);
         this->pipe.InitBuffer(this->vbTmp3, allocLength * FLOAT_BYTES);
         this->pipe.InitBuffer(this->vbGate, allocLength * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbNReset, allocLength * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbNUpdate, allocLength * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbNNew, allocLength * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbNHN, allocLength * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbNHPrev, allocLength * FLOAT_BYTES);
 
         this->ubGradH = this->vbGradH.template Get<float>();
         this->ubHPrev = this->vbHPrev.template Get<float>();
@@ -215,6 +225,11 @@ private:
         this->ubTmp2 = this->vbTmp2.template Get<float>();
         this->ubTmp3 = this->vbTmp3.template Get<float>();
         this->ubGate = this->vbGate.template Get<float>();
+        this->ubNReset = this->vbNReset.template Get<float>();
+        this->ubNUpdate = this->vbNUpdate.template Get<float>();
+        this->ubNNew = this->vbNNew.template Get<float>();
+        this->ubNHN = this->vbNHN.template Get<float>();
+        this->ubNHPrev = this->vbNHPrev.template Get<float>();
     }
 
     // -------------------------------------------------------------------------------------------
@@ -223,6 +238,14 @@ private:
     // TPipe 槽位，字段仅作语义不变量保留）。
     // -------------------------------------------------------------------------------------------
     __aicore__ inline int64_t AlignDown16(int64_t v) { return v < 16 ? 16 : (v / 16) * 16; }
+
+    __aicore__ inline void SwapTilingMN(TCubeTiling& t)
+    {
+        int64_t v;
+        v = t.M; t.M = t.N; t.N = v;
+        v = t.singleCoreM; t.singleCoreM = t.singleCoreN; t.singleCoreN = v;
+        v = t.baseM; t.baseM = t.baseN; t.baseN = v;
+    }
 
     __aicore__ inline void BuildOnePlan(GGemmPlan& p, const TCubeTiling& t)
     {
@@ -293,8 +316,16 @@ private:
     __aicore__ inline void BuildPlans()
     {
         BuildOnePlan(this->dgatePlan, this->tiling->dgateMMParam);
-        BuildOnePlan(this->dwIhPlan, this->tiling->dwIhMMParam);
-        BuildOnePlan(this->dwHhPlan, this->tiling->dwHhMMParam);
+        {   // dW^T = xT @ dGi: M/N 交换消费 host tiling
+            TCubeTiling t = this->tiling->dwIhMMParam;
+            SwapTilingMN(t);
+            BuildOnePlan(this->dwIhPlan, t);
+        }
+        {
+            TCubeTiling t = this->tiling->dwHhMMParam;
+            SwapTilingMN(t);
+            BuildOnePlan(this->dwHhPlan, t);
+        }
         BuildOnePlan(this->dxPlan, this->tiling->dxMMParam);
 
         // 片上 buffer 取四路计划的最大值，一次分配
@@ -455,35 +486,49 @@ private:
                      0, 0, mExt, this->H);
     }
 
-    __aicore__ inline void RunBatchedGmms()
+    __aicore__ inline void RunDxGemm()
     {
-        // 范式铁律（rnn-cv-sync-rounds.md §四）："轮数能塌缩的前提是没有数据跨 block"。C2V 是
-        // 簇内信号：C 平面跨 block 分摊会让消费者被别的 block 的 C2V 提前放行（20260914 实证
-        // dxOUT=[dW行0,行1,0,0]）。改用【行带分簇】：cluster c 独占 dwI/dwH 的 [c*band,(c+1)*band)
-        // 行带与 dx 的行带——生产（转置/GEMM）与消费（回投）在同一簇内闭环，全 32 簇并行。
-        // dGi/dGh/x/w 等读侧为输入或 AIV 步内写（终轮 V2C 前有全局 SyncAll 覆盖，逐任务 DCCI）。
         const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
         const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
-        const int64_t M3H = this->H * GRU_GATE_SIZE;
-        const int64_t band3H = (M3H + numClusters - 1) / numClusters;
-        const int64_t m0 = blockIdx * band3H;
-        if (m0 < M3H) {
-            const int64_t mExt = (M3H - m0 < band3H) ? (M3H - m0) : band3H;
-            // dw_ih = dGi^T[3H,TS] x x[TS,I] -> dwIF32[3H,I]
-            RunGemmTiles(this->dwIhPlan, this->dGiTGm, this->totalSteps_, this->inputGm.xGm, this->I,
-                         this->dwIF32Gm, this->I, m0, 0, mExt, this->dwIhPlan.N);
-            // dw_hh = dGh^T[3H,TS] x hPrev[TS,H] -> dwHF32[3H,H]
-            RunGemmTiles(this->dwHhPlan, this->dGhTGm, this->totalSteps_, this->workGm.hPrevWsGm, this->H,
-                         this->dwHF32Gm, this->H, m0, 0, mExt, this->dwHhPlan.N);
-        }
-        // dx = dGi[TS,3H] x w_ih[3H,I] -> dxF32[TS,I]（行带沿 TS）
         const int64_t TS = this->totalSteps_;
         const int64_t bandTS = (TS + numClusters - 1) / numClusters;
         const int64_t dx0 = blockIdx * bandTS;
         if (dx0 < TS) {
-            const int64_t dxExt = (TS - dx0 < bandTS) ? (TS - dx0) : bandTS;
-            RunGemmTiles(this->dxPlan, this->workGm.dGiGm, M3H, this->inputGm.wInputGm, this->I,
+            const int64_t dxExt = (TS - dx0 < bandTS) ? TS - dx0 : bandTS;
+            RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm, this->I,
                          this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N);
+        }
+    }
+
+    __aicore__ inline void RunDwGmms()
+    {
+        // dW^T 重排(不变量 #11 B 侧): dwIh^T[I,3H] = xT[I,TS] @ dGi[TS,3H]
+        //                            dwHh^T[H,3H] = hPrevT[H,TS] @ dGh[TS,3H]
+        // B 侧 dGi/dGh ND 直载白拿转置; A 侧为小转置 xT/hPrevT(6x/3x 体积↓)。
+        const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+        const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
+        const int64_t TS = this->totalSteps_;
+        {
+            const int64_t M = this->I;
+            const int64_t activeClusters = (numClusters < M / 8) ? numClusters : (M / 8);
+            const int64_t band = (activeClusters > 0) ? (M + activeClusters - 1) / activeClusters : M;
+            const int64_t m0 = (blockIdx < activeClusters) ? blockIdx * band : M;
+            if (m0 < M) {
+                const int64_t mExt = (M - m0 < band) ? (M - m0) : band;
+                RunGemmTiles(this->dwIhPlan, this->xTGm, TS, this->workGm.dGiGm, this->H * GRU_GATE_SIZE,
+                             this->dwIF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwIhPlan.N);
+            }
+        }
+        {
+            const int64_t M = this->H;
+            const int64_t activeClusters = (numClusters < M / 8) ? numClusters : (M / 8);
+            const int64_t band = (activeClusters > 0) ? (M + activeClusters - 1) / activeClusters : M;
+            const int64_t m0 = (blockIdx < activeClusters) ? blockIdx * band : M;
+            if (m0 < M) {
+                const int64_t mExt = (M - m0 < band) ? (M - m0) : band;
+                RunGemmTiles(this->dwHhPlan, this->hPrevTGm, TS, this->workGm.dGhGm, this->H * GRU_GATE_SIZE,
+                             this->dwHF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwHhPlan.N);
+            }
         }
     }
 
@@ -502,9 +547,14 @@ private:
             PipeBarrier<PIPE_ALL>();
             ggsync::CubeSignalVec();
         }
-        // 终轮 V->C（AIV 侧 SyncAll 之后的栅栏，批量 GEMM 数据全局齐）
+        // 终轮拆两段（dx 重叠转置）:
+        //   V2C #1 —— T 循环全部 dGi/dGh 已齐(SyncAll 后), 先跑 dx GEMM(只读 dGi 原布局,
+        //             不依赖转置)与 AIV 的 TransposeGiGhT 并行
+        //   V2C #2 —— 转置完成后跑 dW 两路(需 dGiT/dGhT)
         ggsync::CubeWaitVec();
-        this->RunBatchedGmms();
+        this->RunDxGemm();          // dx = dGi x w_ih —— 与转置重叠
+        ggsync::CubeWaitVec();
+        this->RunDwGmms();          // dwIh/dwHh —— 需转置产物
         PipeBarrier<PIPE_ALL>();
         ggsync::CubeSignalVec();
     }
@@ -566,28 +616,37 @@ private:
         // 时间逆向循环：每步一轮 V->C + 一轮 C->V（双 AIV 都 set / AIC 消费一次；轮次静态配对）
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             this->ProcessVector(tIdx);
-            SyncAll();                    // AIV 网格栅栏：步 t 全部切片齐（含无工作核，纪律 1）
+            // 步级数据流簇内闭合（DgateStep 的 M 切分与 Vector 行切分同构，仅消费本簇两 AIV 的行区），
+            // V2C 栅栏（双 AIV set）已完备排序；跨簇消费者只有终轮批量 GEMM（终轮 SyncAll 覆盖）。
+            // 原 per-step SyncAll() 为防御性网格栅栏，按范式"全局停顿排簇内依赖是反模式"移除。
             this->DcciStepSlices(tIdx);   // 纪律 5：生产者写 GM 后、set 前刷新
             ggsync::VecSignalCube();      // V->C（栅栏语义：双 AIV set，AIC 消费一次）
-            ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）
-            PipeBarrier<PIPE_ALL>();      // 纪律 4：wait 后、Accumulate 访存前
+            ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
+                                          // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
-            SyncAll();                    // Accumulate 后 WAR 栅栏（dhPrevF32 下一步复用，纪律 6）
+            // dhPrevF32 下一步复用（AIC 写）由下一轮 V2C 排序：AIC 在 wait V2C 后才写、
+            // 本核在 Accumulate 完成后才 set，原防御性 SyncAll 移除（纪律 6 由轮次兼任）。
         }
-        // dW 两路的 A 侧转置物化（硬件无 A 侧镜像载入，范式不变量 #11 的明码代价）
-        this->TransposeGiGhT();
+        // ⚠ T 循环后必须一道全栅栏：TransposeGiGhT 按列带转置、读全部 TS 行——跨簇消费
+        // 所有 AIV 的逐步 dGi/dGh 写出（B=8 小形状删除后 dW 两路错、B=64 竞态侥幸通过，
+        // grad_check 实证）。逐步 DCCI 已保证可见性，此处只补完成序。
         SyncAll();
-        ggsync::VecSignalCube();          // 终轮 V->C
-        ggsync::VecWaitCube();            // 终轮 C->V（批量 GEMM 完成）
-        PipeBarrier<PIPE_ALL>();
+        ggsync::VecSignalCube();          // V2C #1: dGi/dGh 已齐, AIC 先跑 dx(与转置并行)
+        this->TransposeGiGhT();
+        // M-band 对齐: 本簇 GEMM 只读本簇写的 xT/hPrevT 行 → V2C #2(簇内)即可放行
+        ggsync::VecSignalCube();          // V2C #2: 本簇转置完成, AIC 跑本簇 dW GEMMs
+        // 与 dW GEMMs 重叠: StoreDhPrev(读 dhPrevWs) + BiasReduce(读 dGi/dGh) 只依赖
+        // T 循环产出, 不依赖 GEMM 输出 —— 原在 C2V 后串行, 白等 AIC GEMM 时间
         this->StoreDhPrev();
-        this->ConvertOutputs();
         if (this->tiling->isBias == 1) {
             int64_t rows = this->totalSteps_;
             int64_t cols = this->H * GRU_GATE_SIZE;
             this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
             this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
         }
+        ggsync::VecWaitCube();            // 终轮 C->V（全部 GEMM 完成）
+        PipeBarrier<PIPE_ALL>();
+        this->ConvertOutputs();
     }
 
     __aicore__ inline int64_t GetCompactRowOffset(int64_t seqIdx)
@@ -659,8 +718,8 @@ private:
     OutputGm outputGm;
     WorkGm workGm;
     // A5 扩展 workspace
-    GlobalTensor<DTYPE> dGiTGm;
-    GlobalTensor<DTYPE> dGhTGm;
+    GlobalTensor<DTYPE> xTGm;
+    GlobalTensor<DTYPE> hPrevTGm;
     GlobalTensor<float> dhPrevF32Gm;
     GlobalTensor<float> dwIF32Gm;
     GlobalTensor<float> dwHF32Gm;
@@ -669,9 +728,13 @@ private:
     TBuf<TPosition::VECCALC> vbGradH, vbHPrev, vbReset, vbUpdate, vbNew, vbHN, vbDHPrevFromH;
     TBuf<TPosition::VECCALC> vbTmp, vbTmp2, vbTmp3;
     TBuf<TPosition::VECCALC> vbGate;
+    // 门平面预取双缓冲(下一拍 r/z/n/hn/hPrev)
+    TBuf<TPosition::VECCALC> vbNReset, vbNUpdate, vbNNew, vbNHN, vbNHPrev;
     LocalTensor<float> ubGradH, ubHPrev, ubReset, ubUpdate, ubNew, ubHN, ubDHPrevFromH;
     LocalTensor<float> ubTmp, ubTmp2, ubTmp3;
     LocalTensor<float> ubGate;
+    LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
+    bool gatesPrefetched{false};  // 门平面预取单次消费标志
 
     const GruGradTilingData* tiling{nullptr};
     int64_t T{0};
