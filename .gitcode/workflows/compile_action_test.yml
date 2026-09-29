@@ -50,13 +50,13 @@ jobs:
             env|grep NB
             env|grep XCACHE
             ls -l /usr/bin/make /usr/bin/gmake
-#            cp -af /tmp/codearts/nextbuild/make /usr/bin/make
+            #cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
             export JOB_NUM=128
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
-#            export XCACHE_DYNAMIC_JOB_SLOTS=1
-#            export XCACHE_BASE_JOB_SLOTS=16
-#            export XCACHE_DYNAMIC_DEBUG=1
+            #export XCACHE_DYNAMIC_JOB_SLOTS=1
+            #export XCACHE_BASE_JOB_SLOTS=16
+            #export XCACHE_DYNAMIC_DEBUG=1
             ls -al "${WORKSPACE}"/third_party || true
             echo "===== start CPU monitor (background sampling) ====="
             cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
