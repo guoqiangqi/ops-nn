@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <vector>
 #include "aclnn_foreach_mul_scalar_v2.h"
 #include "foreach_mul_scalar_v2.h"
 #include "foreach_contiguous_helper.h"
@@ -172,8 +173,20 @@ static aclnnStatus ExecForeachMulScalarV2GetWorkspaceSize(const aclTensorList* x
     auto contiguousTensors = ForeachMakeContiguousTensorList(x, uniqueExecutor.get());
     CHECK_RET(contiguousTensors != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // non-contiguous out to contiguous
-    auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
+    // Allocate temporary outputs without copying the old output data.
+    std::vector<const aclTensor*> outputTensors;
+    outputTensors.reserve(out->Size());
+    for (size_t i = 0; i < out->Size(); ++i) {
+        auto outTensor = (*out)[i];
+        if (op::IsContiguous(outTensor) && outTensor->GetStorageShape() == outTensor->GetViewShape()) {
+            outputTensors.push_back(outTensor);
+        } else {
+            auto tempOut = uniqueExecutor->AllocTensor(outTensor->GetViewShape(), outTensor->GetDataType());
+            CHECK_RET(tempOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            outputTensors.push_back(tempOut);
+        }
+    }
+    auto contiguousOut = uniqueExecutor->AllocTensorList(outputTensors.data(), outputTensors.size());
     CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // sclar to tensor
