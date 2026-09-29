@@ -16,8 +16,8 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "../../../op_kernel/arch35/rotate_quant_tiling_data.h"
-#include "../../../op_kernel/arch35/rotate_quant_struct.h"
+#include "../../../../op_kernel/arch35/rotate_quant_tiling_data.h"
+#include "../../../../op_kernel/arch35/rotate_quant_struct.h"
 
 using namespace std;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
