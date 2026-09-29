@@ -43,6 +43,7 @@ constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
 constexpr uint64_t DEFAULT_TILING_KEY = 0;
 constexpr uint32_t WORKSPACE_NUM = 1;
+constexpr uint32_t AIC_AIV_RATIO_950 = 2;
 
 constexpr uint32_t YDTYPE_ATTR_INDEX = 0;
 constexpr uint32_t AXIS_ATTR_INDEX = 1;
@@ -156,8 +157,17 @@ void RotateQuantAptTiling::InitCompileInfo()
         OP_LOGE(context_->GetNodeName(), "aicNum <= 0");
         return;
     }
-    OP_LOGD("RotateQuantApt", "parse compile info success aicNum:%lu, aivNum:%lu, npuArch:%d", compileInfo_.aicNum,
+    OP_LOGI("RotateQuantApt", "parse compile info success aicNum:%lu, aivNum:%lu, npuArch:%d", compileInfo_.aicNum,
             compileInfo_.aivNum, static_cast<int>(compileInfo_.npuArch));
+    if (compileInfo_.npuArch == NpuArch::DAV_3510) {
+        OP_CHECK_IF(compileInfo_.aivNum != (compileInfo_.aicNum * AIC_AIV_RATIO_950),
+                    OP_LOGE(context_->GetNodeName(), "RotateQuantApt is only supported for aivNum == aicNum*2 "),
+                    return);
+    }
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+        OP_CHECK_IF(compileInfo_.aivNum != compileInfo_.aicNum,
+                    OP_LOGE(context_->GetNodeName(), "RotateQuantApt is only supported for aivNum == aicNum "), return);
+    }
     OP_LOGD(context_->GetNodeName(), "RotateQuantApt InitCompileInfo Success");
 }
 
@@ -367,11 +377,15 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                         return ge::GRAPH_FAILED);
     }
 
-    OP_TILING_CHECK(
-        scaleDtype != ge::DT_FLOAT8_E8M0 && !(yDtype == ge::DT_HIFLOAT4 && scaleDtype == ge::DT_HIFLOAT4_SCALE),
-        OP_LOGE(inputParams_.opName,
-                "scale dtype should be FLOAT8_E8M0 for mxfp4/mxfp8, or HIFLOAT4_SCALE for hif4 output."),
-        return ge::GRAPH_FAILED);
+    if (yDtype == ge::DT_HIFLOAT4) {
+        OP_TILING_CHECK(scaleDtype != ge::DT_HIFLOAT4_SCALE,
+                        OP_LOGE(inputParams_.opName, "scale dtype should be HIFLOAT4_SCALE for hif4 output."),
+                        return ge::GRAPH_FAILED);
+    } else {
+        OP_TILING_CHECK(scaleDtype != ge::DT_FLOAT8_E8M0,
+                        OP_LOGE(inputParams_.opName, "scale dtype should be FLOAT8_E8M0 for ascend950."),
+                        return ge::GRAPH_FAILED);
+    }
 
     OP_TILING_CHECK(CheckAlphaInput() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid alpha input."),
                     return ge::GRAPH_FAILED);
