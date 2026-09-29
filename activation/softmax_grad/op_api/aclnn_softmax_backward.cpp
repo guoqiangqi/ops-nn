@@ -45,9 +45,12 @@ static const int64_t AXIS_LIMIT = 8; // 底层算子不支持超过8维
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
-           Ops::NN::AclnnUtil::IsRegbase();
+    auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    // ascend960dt/ascend960pr are enumerated explicitly (soc version range judgement is forbidden)
+    return socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
+           socVersion == SocVersion::ASCEND950 || socVersion == SocVersion::ASCEND910E ||
+           Ops::NN::AclnnUtil::IsRegbase(npuArch) || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
 }
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* output)
