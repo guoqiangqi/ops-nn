@@ -157,10 +157,10 @@ private:
                                    ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeFilterInfo,
                                    const std::string& nodeNamePrefix, ge::es::EsTensorHolder& rearrangeOutput);
 
-    // resolve the requant offset for the rebuilt SetM1Dequant from the offset attr of the
-    // original SetM1Dequant node; return false to skip the node when the requant scenario needs
-    // an offset but the original node does not carry one, guessing a zero point would silently
-    // corrupt the int8 output
+    // resolve the requant zero point for the rebuilt SetM1Dequant: the offset attr of the
+    // original SetM1Dequant node, then the offset attr of the fused postcube node, then the
+    // symmetric int8 requant default (-128); the resolved zero point is stored 9-bit
+    // encoded ((zp & 0x1FF)) for the M1 high word packing of the SetM1Dequant host op
     bool ResolveRequantOffset();
 
     // replacement graph input index of scale, must be consistent with the boundary index and
@@ -186,8 +186,8 @@ private:
     // are read), the RearrangeA16W8WeightFzOp host node is rebuilt in the replacement graph
     bool hasRearrangeWeight = false;
 
-    // requant offset resolved from the original SetM1Dequant node for the rebuilt one
-    // (resolved by ResolveRequantOffset before the replacement changes the graph)
+    // 9-bit encoded requant zero point ((zp & 0x1FF)) for the rebuilt SetM1Dequant offset
+    // attr (resolved by ResolveRequantOffset before the replacement changes the graph)
     float requantOffset = 0.0f;
 
     ge::TensorDesc biasDesc;

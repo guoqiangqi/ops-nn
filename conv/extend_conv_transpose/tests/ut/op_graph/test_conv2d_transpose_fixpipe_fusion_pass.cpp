@@ -451,22 +451,26 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetFromSetM1Success)
     RunPassAndCheck(graph, SUCCESS, true);
 
     // the rebuilt SetM1Dequant exists in the replacement graph with the int8 dequantouttype
-    // and the original offset, the original one is pruned by the subgraph replace
+    // and the float requant zero point encoded from the original offset (the SetM1Dequant
+    // host op reads the offset attr as a float), the original one is pruned by the
+    // subgraph replace
     GNode rebuiltSetM1;
     EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
     int64_t outDtype = 0;
     EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("dequantouttype"), outDtype), GRAPH_SUCCESS);
     EXPECT_EQ(outDtype, static_cast<int64_t>(DT_INT8));
-    float offset = 0.0f;
+    float offset = -1.0f;
     EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
-    EXPECT_FLOAT_EQ(offset, 2.5f);
+    EXPECT_FLOAT_EQ(offset, 2.0f);
 }
 
-// Test 20: setM1RequantOffsetMissingSkip - the original SetM1Dequant carries no offset in the
-// requant scenario, the conversion is skipped instead of guessing a zero point
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingSkip)
+// Test 20: setM1RequantOffsetMissingDefaultSymmetricSuccess - the original SetM1Dequant and
+// the postcube node carry no offset in the requant scenario, the conversion proceeds with the
+// symmetric int8 requant zero point (-128) and the rebuilt node carries the 9-bit encoded
+// value 384 ((-128) & 0x1FF)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingDefaultSymmetricSuccess)
 {
-    TestGraph builder("setM1RequantOffsetMissingSkip");
+    TestGraph builder("setM1RequantOffsetMissingDefaultSymmetricSuccess");
     PostCubeConfig fixPipeConfig = PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0();
     fixPipeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant", "Relu"});
     auto graph = builder.SetSocAscend950()
@@ -478,15 +482,19 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingSkip)
                               Conv2DTransposeFixpipeFusion::POST_CUBE_INPUT_QUANT_SCALE_0_INDEX)
                      .SetOutput("FixPipe")
                      .Build();
-    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
-    // the FixPipe node keeps consuming the original Conv2DTranspose output and the original
-    // SetM1Dequant is kept as the quant_scale_0 producer, no rebuilt node exists
-    EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
-    GNode keptSetM1;
-    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", keptSetM1));
-    AscendString keptName;
-    EXPECT_EQ(keptSetM1.GetName(keptName), GRAPH_SUCCESS);
-    EXPECT_STREQ(keptName.GetString(), "SetM1Dequant");
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the rebuilt SetM1Dequant exists in the replacement graph with the int8 dequantouttype
+    // and the float encoded symmetric requant zero point (-128 -> 384 as the 9-bit
+    // two's-complement field value)
+    GNode rebuiltSetM1;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
+    int64_t outDtype = 0;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("dequantouttype"), outDtype), GRAPH_SUCCESS);
+    EXPECT_EQ(outDtype, static_cast<int64_t>(DT_INT8));
+    float offset = -1.0f;
+    EXPECT_EQ(rebuiltSetM1.GetAttr(AscendString("offset"), offset), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(offset, 384.0f);
 }
 
 // Test 21: setM1FloatOutputWithoutOffsetSuccess - float output scenario, the offset attr must

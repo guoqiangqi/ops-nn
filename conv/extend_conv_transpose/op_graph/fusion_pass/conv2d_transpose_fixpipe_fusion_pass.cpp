@@ -43,16 +43,31 @@ namespace {
 constexpr char const* kAttrSingleOp = "_is_single_op";
 constexpr char const* kAttrOutDtype = "dequantouttype";
 constexpr char const* kAttrOffset = "offset";
+// the SetM1Dequant host op packs the requant zero point into M1 bits[45:37] as a 9-bit
+// two's-complement field: it reads the "offset" attr as a float, converts it to an int and
+// shifts it left by 37, so a negative zero point must be pre-encoded with the 9-bit mask
+// (e.g. zp -128 -> 384)
+constexpr int32_t kRequantZeroPointMask = 0x1FF;
+// symmetric int8 requant zero point, used when no requant zero point attr is available
+constexpr int32_t kSymmetricInt8RequantZeroPoint = -128;
 
-// read the "offset" attr as float, the attr may also be stored as int64 by some graph sources
-bool GetOffsetAttr(const GNode& node, float& offset)
+// read the requant zero point from the "offset" attr, the attr may be stored as float, int32
+// or int64 by different graph sources
+bool GetZeroPointAttr(const GNode& node, int32_t& zeroPoint)
 {
-    if (node.GetAttr(kAttrOffset, offset) == GRAPH_SUCCESS) {
+    float floatOffset = 0.0f;
+    if (node.GetAttr(kAttrOffset, floatOffset) == GRAPH_SUCCESS) {
+        zeroPoint = static_cast<int32_t>(floatOffset);
         return true;
     }
-    int64_t intOffset = 0;
-    if (node.GetAttr(kAttrOffset, intOffset) == GRAPH_SUCCESS) {
-        offset = static_cast<float>(intOffset);
+    int32_t int32Offset = 0;
+    if (node.GetAttr(kAttrOffset, int32Offset) == GRAPH_SUCCESS) {
+        zeroPoint = int32Offset;
+        return true;
+    }
+    int64_t int64Offset = 0;
+    if (node.GetAttr(kAttrOffset, int64Offset) == GRAPH_SUCCESS) {
+        zeroPoint = static_cast<int32_t>(int64Offset);
         return true;
     }
     return false;
@@ -295,8 +310,8 @@ bool Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
 {
     requantOffset = 0.0f;
 
-    // the rebuilt SetM1Dequant needs the requant offset only in the requant scenario: postcube
-    // fused with a scale op and the final output is int8
+    // the rebuilt SetM1Dequant needs the requant zero point only in the requant scenario:
+    // postcube fused with a scale op and the final output is int8
     if (!hasPostCube || !hasScale || outputDesc.GetDataType() != ge::DT_INT8) {
         return true;
     }
@@ -305,15 +320,30 @@ bool Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
         // quant_scale_0 is not produced by SetM1Dequant, no SetM1Dequant is rebuilt
         return true;
     }
-    if (GetOffsetAttr(*setM1Node, requantOffset)) {
-        return true;
+    // the requant zero point resolution order: the original SetM1Dequant offset attr, the
+    // fused postcube node offset attr, then the symmetric int8 requant default (-128); the
+    // requant fusion pass consumes the AscendQuant offset for its own bookkeeping and does
+    // not always carry it over to either node
+    int32_t requantZeroPoint = 0;
+    bool foundZeroPoint = GetZeroPointAttr(*setM1Node, requantZeroPoint);
+    if (!foundZeroPoint && postCubeNode != nullptr) {
+        foundZeroPoint = GetZeroPointAttr(*postCubeNode, requantZeroPoint);
     }
-    // no requant offset on the original SetM1Dequant: the with-offset M1 packing path would pack
-    // a guessed zero point and silently corrupt the int8 output, skip the conversion of this
-    // node instead and keep the postcube graph unchanged
-    OP_LOGW(GetNodeType().GetString(), "No requant offset found on node[%s], skip converting node[%s].",
-            SET_M1_DEQUANT_OP.GetString(), nodeNameStr.c_str());
-    return false;
+    if (!foundZeroPoint) {
+        requantZeroPoint = kSymmetricInt8RequantZeroPoint;
+        std::string postCubeName = "null";
+        if (postCubeNode != nullptr) {
+            (void)ConvBackpropFusionUtilsPass::GetNodeName(*postCubeNode, postCubeName);
+        }
+        OP_LOGD(GetNodeType().GetString(),
+                "No requant zero point attr on node[%s] or the postcube node[%s], use the "
+                "symmetric int8 requant zero point %d for node[%s].",
+                SET_M1_DEQUANT_OP.GetString(), postCubeName.c_str(), kSymmetricInt8RequantZeroPoint,
+                nodeNameStr.c_str());
+    }
+    // store the 9-bit encoded field value, Replacement sets it as the float "offset" attr
+    requantOffset = static_cast<float>(requantZeroPoint & kRequantZeroPointMask);
+    return true;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::NeedRearrangeWeightNode() const
@@ -829,17 +859,21 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
             m1OutDtype = static_cast<int64_t>(ge::DT_INT8);
         }
         setM1NewNode.SetAttr(kAttrOutDtype, m1OutDtype);
-        // the host kernel selects the M1 packing path by the presence of the "offset" attr:
-        // - requant scenario (int8 output): the attr carries the requant offset and the
-        //   with-offset path packs it into the M1 high word, which the device kernel requires
-        //   for the int8 output, so it must be set; the offset has been resolved by
-        //   ResolveRequantOffset and the node without any offset source is skipped there;
+        // the host op selects the M1 packing path by the presence of the "offset" attr and
+        // reads it as a float (converted to an int internally):
+        // - requant scenario (int8 output): it packs the value as a 9-bit two's-complement
+        //   requant zero point into the M1 high word (M1 bits[45:37]), which the device
+        //   kernel requires for the int8 output, so the encoded zero point (resolved by
+        //   ResolveRequantOffset) must be set as the float attr value; an int attr is
+        //   invisible to the host op float read and leaves the zero point bits of the M1
+        //   high word zero;
         // - float output scenario: the attr must NOT be set, the with-offset path returns
         //   a zero M1 for float output dtypes
         if (m1OutDtype == static_cast<int64_t>(ge::DT_INT8)) {
-            setM1NewNode.SetAttr(kAttrOffset, requantOffset);
+            float m1Offset = requantOffset;
+            setM1NewNode.SetAttr(kAttrOffset, m1Offset);
             OP_LOGD(GetNodeType().GetString(), "SetM1Dequant dequantouttype is %ld, offset is %f for the rebuilt node.",
-                    static_cast<long>(m1OutDtype), requantOffset);
+                    static_cast<long>(m1OutDtype), m1Offset);
         } else {
             OP_LOGD(GetNodeType().GetString(),
                     "SetM1Dequant dequantouttype is %ld, offset attr is not set for the rebuilt node.",
