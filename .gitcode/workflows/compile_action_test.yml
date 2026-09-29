@@ -78,19 +78,25 @@ jobs:
                     load = 0
                 ts = time.strftime('%H:%M:%S')
                 if load < 60 and cur < MAX_T:
-                    try:
-                        os.write(fd, b'x')
-                        cur += 1
-                        print(f"[{ts}] load={load:.1f} cur={cur} action=+1", flush=True)
-                    except OSError:
-                        pass
+                    added = 0
+                    for _ in range(4):
+                        if cur < MAX_T:
+                            try:
+                                os.write(fd, b'x'); cur += 1; added += 1
+                            except OSError:
+                                break
+                    if added:
+                        print(f"[{ts}] load={load:.1f} cur={cur} action=+{added}", flush=True)
                 elif load > 90 and cur > MIN_T:
-                    try:
-                        os.read(fd, 1)
-                        cur -= 1
-                        print(f"[{ts}] load={load:.1f} cur={cur} action=-1", flush=True)
-                    except OSError:
-                        pass
+                    removed = 0
+                    for _ in range(4):
+                        if cur > MIN_T:
+                            try:
+                                os.read(fd, 1); cur -= 1; removed += 1
+                            except OSError:
+                                break
+                    if removed:
+                        print(f"[{ts}] load={load:.1f} cur={cur} action=-{removed}", flush=True)
                 time.sleep(1)
             MONITOR_EOF
             ( python3 /tmp/jobserver_monitor.py > /tmp/jobserver_monitor.log 2>&1 ) &
