@@ -41,7 +41,6 @@ constexpr uint32_t MIN_BASE_M = 1;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
-constexpr uint64_t DEFAULT_TILING_KEY = 0;
 constexpr uint32_t WORKSPACE_NUM = 1;
 constexpr uint32_t AIC_AIV_RATIO_950 = 2;
 
@@ -105,31 +104,6 @@ namespace NN {
 namespace RotateQuant {
 
 ge::graphStatus RotateQuantAptTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
-
-bool RotateQuantAptTiling::IsCapable()
-{
-    if (compileInfo_.aicNum == 0) {
-        OP_LOGE(context_->GetNodeName(), "RotateQuant is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
-                compileInfo_.aicNum, compileInfo_.aivNum);
-        return false;
-    }
-    // v121(ascend960dt/ascend960pr): AIC:AIV = 1:1
-    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
-        if (compileInfo_.aivNum != compileInfo_.aicNum) {
-            OP_LOGE(context_->GetNodeName(),
-                    "RotateQuant is only supported for aicNum:aivNum=1:1 on v121, aicNum=%lu, aivNum=%lu",
-                    compileInfo_.aicNum, compileInfo_.aivNum);
-            return false;
-        }
-        return true;
-    }
-    if (compileInfo_.aivNum != compileInfo_.aicNum * 2) {
-        OP_LOGE(context_->GetNodeName(), "RotateQuant is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
-                compileInfo_.aicNum, compileInfo_.aivNum);
-        return false;
-    }
-    return true;
-}
 
 void RotateQuantAptTiling::InitCompileInfo()
 {
@@ -590,20 +564,16 @@ ge::graphStatus RotateQuantAptTiling::DoLibApiTiling() { return ge::GRAPH_SUCCES
 
 uint64_t RotateQuantAptTiling::GetTilingKey() const
 {
-    // v121(ascend960dt/ascend960pr, DAV_9201/DAV_9202) 走 apt kernel 的模板参数分发;
-    // 其余平台保持默认 key=0, 匹配主线 kernel 的 REGISTER_TILING_DEFAULT 注册.
-    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
-        uint64_t archTag = TPL_ARCH_9201;
-        uint64_t capTag = (inputParams_.yDtype == ge::DT_HIFLOAT4) ? TPL_CAP_HIF4 : TPL_CAP_MXFP;
-        return GET_TPL_TILING_KEY(archTag, capTag);
-    }
-    return DEFAULT_TILING_KEY;
+    uint64_t archTag = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
+                           TPL_ARCH_9201 :
+                           TPL_ARCH_3510;
+    uint64_t capTag = (inputParams_.yDtype == ge::DT_HIFLOAT4) ? TPL_CAP_HIF4 : TPL_CAP_MXFP;
+    return GET_TPL_TILING_KEY(archTag, capTag);
 }
 
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = SYS_WORKSPACE_SIZE +
-                     static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

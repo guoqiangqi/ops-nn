@@ -143,18 +143,6 @@ static const string COMPILE_INFO_950 = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 64}
 })";
 
-// Ascend950 with non-1:2 aic:aiv ratio (cube=32, vector=48)
-static const string COMPILE_INFO_950_BAD_RATIO = R"({
-    "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
-    "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-    "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-    "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
-    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "socVersion": "Ascend950",
-    "core_type_list": "CubeCore,VectorCore",
-    "cube_core_cnt": 32, "vector_core_cnt": 48}
-})";
-
 // v121 Ascend960DT platform: 32 AIC + 32 AIV (aicNum:aivNum = 1:1)
 static const string COMPILE_INFO_960DT = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
@@ -185,24 +173,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      0.0f,
      false,
      ge::GRAPH_SUCCESS},
-    // 1: same shape/dtype but aic:aiv not 1:2 (cube=32, vector=48) -> 控核校验失败 (IsCapable false,
-    // arch注册表最终返回GRAPH_FAILED)
-    {"bf16_fp8e4m3_950_ratio_not_1to2_fail",
-     COMPILE_INFO_950_BAD_RATIO,
-     {{128, 128}, {128, 128}},
-     {{64, 64}, {64, 64}},
-     {{128, 128}, {128, 128}},
-     {{128, 2, 2}, {128, 2, 2}},
-     ge::DT_BF16,
-     ge::DT_FLOAT8_E4M3FN,
-     ge::DT_FLOAT8_E8M0,
-     -1,
-     "rint",
-     0,
-     0.0f,
-     false,
-     ge::GRAPH_FAILED},
-    // 2: 扁平一维scale（总元素数128*2*2=512与推导一致）-> 放行, tiling成功
+    // 1: 扁平一维scale（总元素数128*2*2=512与推导一致）-> 放行, tiling成功
     {"bf16_fp8e4m3_950_flat_scale_ok",
      COMPILE_INFO_950,
      {{128, 128}, {128, 128}},
