@@ -92,9 +92,13 @@ public:
             CoutCinRange localBlock;
             blockIter.GetLocalBlock(localBlock);
 
-            uint32_t clusterCoutBound, clusterCinBound;
-            blockIter.GetClusterBlockUpperBound(clusterCoutBound, clusterCinBound);
-            uint32_t residentCBound = ResidentFmap ? clusterCinBound : clusterCoutBound;
+            // 驻留变换只在主轮执行，且首个主轮即覆盖整个驻留C轴（不用簇边界逐轮推进）：
+            // 尾轮切K时各kGroup的k序列存在kBegin偏移，驻留数据"任务AIV写入→AIC加载"仅靠
+            // 按序计数的全核同步配对，组间skew会使某组AIC在任务AIV写完本组当前驻留平面
+            // 前就加载，尾块的驻留半区因此读到未初始化workspace（输出0/NaN）。
+            // 主轮全核共享同一k序列，同步按tile天然对齐；且驻留平面只需写一次，首轮一次
+            // 写完全轴不改变总量，后续主轮/尾轮的watermark已满，直接读已写好的GM数据。
+            uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
             BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
             // 主轮不切K，cout整个轴在搬出时不做交织切分
