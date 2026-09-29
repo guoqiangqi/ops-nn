@@ -32,9 +32,14 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
   # opbuild_gen_aclnn/opbuild_gen_aclnnInner/opbuild_gen_aclnnExc
   if(module_sources AND ENABLE_GEN_ACLNN)
     if (module_sources)
+      set(opdef_metadef_inc_opts)
+      foreach(metadef_inc ${METADEF_INCLUDE_DIRS})
+        list(APPEND opdef_metadef_inc_opts "-I${metadef_inc}")
+      endforeach()
       npu_op_code_gen(
         SRC ${module_sources}
         PACKAGE opbuild_gen_${prefix}
+        COMPILE_OPTIONS ${opdef_metadef_inc_opts}
         OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
         OUT_DIR ${out_src_path}
       )
