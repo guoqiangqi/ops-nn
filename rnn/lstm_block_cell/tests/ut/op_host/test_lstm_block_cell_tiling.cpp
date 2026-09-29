@@ -93,7 +93,7 @@ struct TilingCase {
 
 uint32_t CeilDivU(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 
-ge::graphStatus RunTilingCase(const TilingCase& testCase, const LstmBlockCellTilingData** tilingOut = nullptr)
+ge::graphStatus RunTilingCase(const TilingCase& testCase, LstmBlockCellTilingData* tilingOut = nullptr)
 {
     int64_t batch = testCase.batch;
     int64_t inputSize = testCase.inputSize;
@@ -220,9 +220,11 @@ ge::graphStatus RunTilingCase(const TilingCase& testCase, const LstmBlockCellTil
     const ge::graphStatus status = opImpl->tiling(context);
     if (tilingOut != nullptr && status == ge::GRAPH_SUCCESS) {
         // CreateCap 的 buffer 首部是 gert::TilingData POD 头（capacity/size/data 指针），
-        // tiling 载荷从 GetData() 开始。
+        // tiling 载荷从 GetData() 开始。按值拷出：cap buffer 随本函数局部 unique_ptr
+        // 析构，外泄裸指针在调用方校验阶段是 heap-use-after-free（ASAN 实报）；
+        // LstmBlockCellTilingData 为纯标量 POD，值拷贝零语义损失。
         const auto* tilingDataObj = reinterpret_cast<const gert::TilingData*>(tilingData.get());
-        *tilingOut = reinterpret_cast<const LstmBlockCellTilingData*>(tilingDataObj->GetData());
+        *tilingOut = *reinterpret_cast<const LstmBlockCellTilingData*>(tilingDataObj->GetData());
     }
     return status;
 }
@@ -310,7 +312,6 @@ protected:
 // 通用正例校验：W/SK 策略 + 网格不变量
 void CheckTilingInvariants(const LstmBlockCellTilingData* td, uint32_t batch, uint32_t expectedKey, uint32_t expectedW)
 {
-    ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->tilingKey, expectedKey);
     EXPECT_EQ(td->batch, batch);
     // W 策略（K 分档定型值，与核数解耦）
@@ -331,93 +332,92 @@ void CheckTilingInvariants(const LstmBlockCellTilingData* td, uint32_t batch, ui
 TEST_F(LstmBlockCellTiling, fp32_small_k_even_split_succ)
 {
     // K=237 < 1909：小 K 均分 —— W=ceil(237/12)=20, S=12, SK 收缩到 12
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_small_k", 16, 64, 173, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 16, 0, 20);
-    EXPECT_EQ(td->ksCores, 12);
+    CheckTilingInvariants(&td, 16, 0, 20);
+    EXPECT_EQ(td.ksCores, 12);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_bucket160_succ)
 {
     // K=2344：常规档 W=160，S=15，SK=min(16,15)=15；B=1 空 strip 防护 strips=1
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_bucket160", 1, 32, 2312, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 1, 0, 160);
-    EXPECT_EQ(td->ksCores, 15);
-    EXPECT_EQ(td->ksStrips, 1);
-    EXPECT_EQ(td->blockDim, 15);
+    CheckTilingInvariants(&td, 1, 0, 160);
+    EXPECT_EQ(td.ksCores, 15);
+    EXPECT_EQ(td.ksStrips, 1);
+    EXPECT_EQ(td.blockDim, 15);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_bucket64_succ)
 {
     // 4096 < K=8192 <= 32768：中档 W=64，S=128，SK=16，满核 blockDim=32
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_bucket64", 16, 4096, 4096, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 16, 0, 64);
-    EXPECT_EQ(td->ksCores, 16);
-    EXPECT_EQ(td->blockDim, 32);
+    CheckTilingInvariants(&td, 16, 0, 64);
+    EXPECT_EQ(td.ksCores, 16);
+    EXPECT_EQ(td.blockDim, 32);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_large_k_bucket160_succ)
 {
     // K=40100 > 32768：大 K 档回到 W=160，S=251，SK=16（H 取小值避免触发 GM 2^32 守卫，
     // 守卫本身由 neg_gm_overflow_* 负例覆盖）
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_large_k", 16, 40000, 100, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 16, 0, 160);
-    EXPECT_EQ(td->ksCores, 16);
-    EXPECT_EQ(td->blockDim, 32);
+    CheckTilingInvariants(&td, 16, 0, 160);
+    EXPECT_EQ(td.ksCores, 16);
+    EXPECT_EQ(td.blockDim, 32);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_huge_b_multi_round_succ)
 {
     // B=100000：多轮模式（span >> rowsPerBlock），K=16 小 K 均分 W=2/S=8/SK=8
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_multi_round", 100000, 8, 8, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 100000, 0, 2);
-    EXPECT_EQ(td->ksCores, 8);
-    EXPECT_GT(td->rowsPerClusterTotal, td->rowsPerBlock);
-    EXPECT_EQ(td->blockDim, 32);
+    CheckTilingInvariants(&td, 100000, 0, 2);
+    EXPECT_EQ(td.ksCores, 8);
+    EXPECT_GT(td.rowsPerClusterTotal, td.rowsPerBlock);
+    EXPECT_EQ(td.blockDim, 32);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_gm_overflow_border_succ)
 {
     // (I+H)*4H = 84814*35324 = 2,995,969,736 ∈ [2^31, 2^32)：uint32 元素偏移
     // 不回绕（真机实证精度 PASS），守卫放行
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_gm_border", 39, 75983, 8831, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->tilingKey, 0u);
-    EXPECT_EQ(td->batch, 39u);
-    EXPECT_EQ(td->blockDim, td->ksStrips * td->ksCores);
+    EXPECT_EQ(td.tilingKey, 0u);
+    EXPECT_EQ(td.batch, 39u);
+    EXPECT_EQ(td.blockDim, td.ksStrips * td.ksCores);
 }
 
 TEST_F(LstmBlockCellTiling, fp16_even_split_succ)
 {
     // fp16：偶分 W=ceil(K/2)，S=2，SK=2
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_fp16", 16, 256, 244, ge::DT_FLOAT16}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 16, 1, 250);
-    EXPECT_EQ(td->ksCores, 2);
+    CheckTilingInvariants(&td, 16, 1, 250);
+    EXPECT_EQ(td.ksCores, 2);
 }
 
 TEST_F(LstmBlockCellTiling, fp16_b1_succ)
 {
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_fp16_b1", 1, 32, 2312, ge::DT_FLOAT16}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(td, 1, 1, 1172);
-    EXPECT_EQ(td->ksStrips, 1);
-    EXPECT_EQ(td->blockDim, 2);
+    CheckTilingInvariants(&td, 1, 1, 1172);
+    EXPECT_EQ(td.ksStrips, 1);
+    EXPECT_EQ(td.blockDim, 2);
 }
 
 TEST(LstmBlockCellTilingAttr, attrs_propagate)
 {
-    const LstmBlockCellTilingData* td = nullptr;
+    LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_attrs", 16, 64, 173, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(td->tilingKey, 0);
-    EXPECT_FLOAT_EQ(td->forgetBias, 1.0f); // faker 属性取值透传
-    EXPECT_FLOAT_EQ(td->cellClip, 3.0f);
-    EXPECT_EQ(td->usePeephole, 0u);
+    EXPECT_EQ(td.tilingKey, 0);
+    EXPECT_FLOAT_EQ(td.forgetBias, 1.0f); // faker 属性取值透传
+    EXPECT_FLOAT_EQ(td.cellClip, 3.0f);
+    EXPECT_EQ(td.usePeephole, 0u);
 }
 
 class LstmBlockCellNegativeTiling : public testing::TestWithParam<TilingCase> {};
