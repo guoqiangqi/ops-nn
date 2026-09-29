@@ -3774,8 +3774,12 @@ TEST_F(AABiasaddConvFusionTest, p0ParentConstInvalidShapeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(AABiasaddConvFusionTest, p0ParentConstPayloadMissingMustNotFallbackToPlaceholder)
+TEST_F(AABiasaddConvFusionTest, p0ParentConstPayloadMissingFusesAsPlaceholder)
 {
+    // The const-candidate probe was removed because newer GE logs an ERROR when GetInputConstData is
+    // called on a plain Data input. A subgraph Data whose parent Const has no payload is no longer
+    // distinguishable from a top-level Data, so it falls back to the placeholder path; the runtime
+    // dataflow (parent Const -> Data) is preserved either way and the Cout guard still applies.
     SetUpFixpipePlatform();
 
     auto graphCase = BuildP0ParentConstMappedConvAddGraph({64}, "Const", false);
@@ -3783,9 +3787,9 @@ TEST_F(AABiasaddConvFusionTest, p0ParentConstPayloadMissingMustNotFallbackToPlac
     auto graph = graphCase.childGraph;
     ASSERT_NE(graph, nullptr);
 
-    RunPass(graph, GRAPH_NOT_CHANGED);
+    RunPass(graph, SUCCESS);
 
-    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Add"), 0);
     EXPECT_EQ(CountNodes(graph, "Conv2D"), 1);
 
     ClearPlatform();

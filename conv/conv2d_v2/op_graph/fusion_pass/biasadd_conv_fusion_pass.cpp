@@ -22,6 +22,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
+#include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
@@ -34,16 +35,23 @@ using namespace fusion;
 
 namespace {
 
-// TensorDesc::GetOriginDataType/SetOriginDataType come from ge PR#5144; this pass requires a
-// toolkit that contains them. Downstream stages (split_concat_conv2d fusion pass, const folding)
-// read the origin dtype of every desc written back here, so fill an undefined one with the current
-// dtype and keep an already populated origin untouched.
+// TensorDesc::GetOriginDataType/SetOriginDataType come with ge PR#5144 (CANN 9.3.0). Gate on the
+// toolkit version following the conv-domain convention: older toolkits compile the sync as a no-op
+// and emit no reference to the new symbols, so this plugin still builds and loads on them; the
+// no-op is harmless because older downstream stages never read the origin dtype. Downstream stages
+// of a newer toolkit (split_concat_conv2d fusion pass, const folding) read the origin dtype of
+// every desc written back here, so fill an undefined one with the current dtype and keep an
+// already populated origin untouched.
+#if GE_COMPILER_VERSION_NUM >= 90300000U
 void SyncOriginDataType(TensorDesc& desc)
 {
     if (desc.GetOriginDataType() == DT_UNDEFINED) {
         desc.SetOriginDataType(desc.GetDataType());
     }
 }
+#else
+void SyncOriginDataType(TensorDesc& desc) { (void)desc; }
+#endif
 
 bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
 {
@@ -65,9 +73,11 @@ bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
         parent->GetType(parentType);
         return parentType == "Const";
     }
-    Tensor tensor;
-    const auto status = consumer.GetInputConstData(inputIndex, tensor);
-    return status != GRAPH_NODE_WITHOUT_CONST_INPUT;
+    // Do NOT probe GetInputConstData here: newer GE logs an ERROR ("has no const input") whenever the
+    // probe fails on a plain Data input, which breaks log-scan gates. A subgraph Data without a real
+    // parent edge therefore falls through to the placeholder path, which now applies the same Cout
+    // safety check.
+    return false;
 }
 
 // Conv2D/DepthwiseConv2D/Conv3D require the bias channel dim to match Cout.
@@ -153,7 +163,7 @@ bool CheckConstBias(const GNode& conv, const GNode& addNode, const AscendString&
     return true;
 }
 
-bool CheckPlaceholderBias(const GNode& addNode, const AscendString& convType)
+bool CheckPlaceholderBias(const GNode& conv, const GNode& addNode, const AscendString& convType)
 {
     const auto source = addNode.GetInDataNodesAndPortIndexs(1).first;
     FUSION_PASS_CHECK(convType == "Conv3D", OP_LOGD(FUSION_NAME, "Conv3D does not support Placeholder fusion."),
@@ -170,6 +180,14 @@ bool CheckPlaceholderBias(const GNode& addNode, const AscendString& convType)
                       return false);
     FUSION_PASS_CHECK(dims[0] == -1 || dims[0] == UNKNOWN_DIM_SENTINEL,
                       OP_LOGD(FUSION_NAME, "Placeholder bias has unknown dimension, no fusion."), return false);
+    // The placeholder path has no const payload to normalize, so guard the channel length here: a
+    // mismatched Data bias (top-level or subgraph parent-Const mapped) would fuse into a Conv whose
+    // bias port shape violates the IR and fails downstream shape checks.
+    TensorDesc convOutputDesc;
+    FUSION_PASS_CHECK(conv.GetOutputDesc(0, convOutputDesc) != GRAPH_SUCCESS,
+                      OP_LOGD(FUSION_NAME, "Get conv output desc failed, no fusion."), return false);
+    FUSION_PASS_CHECK(!CheckCoutMatch(convOutputDesc, convType, dims[0]),
+                      OP_LOGD(FUSION_NAME, "Placeholder bias length mismatches Cout, no fusion."), return false);
     OP_LOGD(FUSION_NAME, "Platform supports direct Conv and Placeholder bias fusion.");
     return true;
 }
@@ -632,7 +650,7 @@ bool AABiasaddConvFusion::MeetRequirements(const std::unique_ptr<MatchResult>& m
                       return false);
     const bool supportsFixPipe = SupportsFixPipe(platformInfo);
     if (supportsFixPipe) {
-        return CheckPlaceholderBias(addNode, convType);
+        return CheckPlaceholderBias(conv, addNode, convType);
     }
     return false;
 }
