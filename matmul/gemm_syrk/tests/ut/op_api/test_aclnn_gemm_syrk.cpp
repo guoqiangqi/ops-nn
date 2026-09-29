@@ -16,6 +16,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 using namespace std;
 using namespace op;
@@ -30,6 +31,8 @@ protected:
 // 2D fp16, 显式 alpha/beta
 TEST_F(l2_gemm_syrk_test, gemm_syrk_2d_fp16)
 {
+    // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({256, 512}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({256, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto alpha_desc = ScalarDesc(3.0f);
@@ -45,6 +48,8 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_2d_fp16)
 // 3D bf16, batch=2, 默认 alpha/beta (nullptr)
 TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_bf16_default_scale)
 {
+    // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({2, 128, 64}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({2, 128, 128}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
 
@@ -58,6 +63,8 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_3d_bf16_default_scale)
 // transpose_x=true: a 为转置 (k, m) 存储
 TEST_F(l2_gemm_syrk_test, gemm_syrk_transpose_x)
 {
+    // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({512, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({256, 256}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto alpha_desc = ScalarDesc(1.0f);
@@ -73,6 +80,8 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_transpose_x)
 // 6D 维度上限
 TEST_F(l2_gemm_syrk_test, gemm_syrk_6d)
 {
+    // UT stub 平台默认为 910B(DAV_2201)，GemmSyrk 仅支持 3510 系列，需显式切换
+    op::SocVersionManager socVersionManager(op::SocVersion::ASCEND950);
     auto a_desc = TensorDesc({2, 2, 2, 1, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
     auto c_desc = TensorDesc({2, 2, 2, 1, 64, 64}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 1);
 
