@@ -33,6 +33,8 @@ static constexpr int64_t INT8_BYTES = 1;
 static constexpr int64_t INT16_BYTES = 2;
 static constexpr int64_t INT64_BYTES = 8;
 static constexpr int64_t UINT16_MAX_NUM = 65535;
+// A6(arch92) kernel 偏移加宽到 uint32_t 后，full-load 门槛同步放宽到 UINT32_MAX
+static constexpr int64_t UINT32_MAX_NUM = 4294967295;
 static int64_t SIMT_CACHE_SIZE = static_cast<int64_t>(32 * 1024);
 static constexpr int64_t DOUBLE = 2;
 
@@ -220,9 +222,16 @@ void GatherElementsSimtTiling::CalculateFullLoadCondition(int64_t xDtypeSize, in
                                 Ops::Base::CeilAlign(yPerUbSize, static_cast<uint64_t>(blockSize)) +
                                 Ops::Base::CeilAlign(idxPerUbSize, static_cast<uint64_t>(blockSize))) *
                                DOUBLE);
+    // DMA DataCopyPad 的 blockCount 字段为 uint16_t，单次搬运行数上限为 UINT16_MAX_NUM。
+    // A6(arch92) UB 扩容后 xLoadInUbNum_ 可能超过该上限，封顶以避免 kernel 侧 rows 溢出。
+    if (GATHER_ELEMENTS_ARCH92_TARGET && xLoadInUbNum_ > UINT16_MAX_NUM) {
+        xLoadInUbNum_ = UINT16_MAX_NUM;
+    }
     xUbFactor_ = xAfterAxis_ * xLoadInUbNum_;
     indexLoadInUbNum_ = xLoadInUbNum_;
-    if (xLoadInUbNum_ > 0 && xShape_.GetDim(axis_) <= UINT16_MAX_NUM && idxAfterAxis_ > MIN_IDX_AFTER_AXIS &&
+    // A6(arch92) kernel 偏移加宽到 uint32_t，门槛放宽到 UINT32_MAX；A5(arch35) 保持 UINT16 上限。
+    const int64_t axisDimLimit = GATHER_ELEMENTS_ARCH92_TARGET ? UINT32_MAX_NUM : UINT16_MAX_NUM;
+    if (xLoadInUbNum_ > 0 && xShape_.GetDim(axis_) <= axisDimLimit && idxAfterAxis_ > MIN_IDX_AFTER_AXIS &&
         dimSize_ - axis_ <= THREE && xPerAxisEncludeDim1 / idxPerAxisEncludeDim1 <= TWO &&
         xAfterAxis_ / idxAfterAxis_ < MIN_RATIO) {
         isFullLoad_ = 1;
@@ -519,6 +528,11 @@ ge::graphStatus GatherElementsSimtTiling::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (GATHER_ELEMENTS_ARCH92_TARGET) {
+        // A6(arch92) 目标使用固定 workspace，不依赖 LibApi workspace 查询。
+        workspaces[0] = GATHER_ELEMENTS_DEFAULT_WORKSPACE_SIZE;
+        return ge::GRAPH_SUCCESS;
+    }
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);

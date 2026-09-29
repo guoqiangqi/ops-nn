@@ -454,6 +454,11 @@ ge::graphStatus GatherElementsNoContiguousTiling::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (GATHER_ELEMENTS_ARCH92_TARGET) {
+        // A6(arch92) 目标使用固定 workspace，不依赖 LibApi workspace 查询。
+        workspaces[0] = GATHER_ELEMENTS_DEFAULT_WORKSPACE_SIZE;
+        return ge::GRAPH_SUCCESS;
+    }
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);

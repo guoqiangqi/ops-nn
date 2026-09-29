@@ -15,12 +15,26 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_GATHER_ELEMENTS_TILING_H_
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_GATHER_ELEMENTS_TILING_H_
 #include <cstdint>
+#include <string_view>
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 
 namespace optiling {
+// A6(Ascend960, DAV_9201, 目录 arch92) 目标编译判定。op_host 按芯片目标独立编译，
+// ASCEND_COMPUTE_UNIT 由构建系统按目标注入（"ascend960dt"/"ascend960pr" 等）。
+// 注意：SocVersion 枚举中 960 系列追加在末尾，禁止用 socVersion 区间比较区分架构。
+inline constexpr bool GATHER_ELEMENTS_ARCH92_TARGET =
+#if defined(ASCEND_COMPUTE_UNIT)
+    std::string_view(ASCEND_COMPUTE_UNIT).substr(0, 10) == "ascend960";
+#else
+    false;
+#endif
+
+// A6(arch92) 目标下 workspace 使用固定值，不依赖 LibApi workspace 查询。
+inline constexpr uint64_t GATHER_ELEMENTS_DEFAULT_WORKSPACE_SIZE = 16ULL * 1024 * 1024;
+
 struct GatherElementsCompileInfo {
     int32_t core_num;
     int32_t ub_size;
