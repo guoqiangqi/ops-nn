@@ -14,6 +14,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "version/metadef_version.h"
 
 namespace ops {
 class QuantBatchMatmulV3 : public OpDef {
@@ -1071,6 +1072,7 @@ public:
         this->AICore().AddConfig("ascend950", config950);
         this->AICore().AddConfig("ascend350", config950);
 
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
         OpAICoreConfig config960;
         config960.Input("x1")
             .ParamType(REQUIRED)
@@ -1796,6 +1798,7 @@ public:
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend960dt", config960);
         this->AICore().AddConfig("ascend960pr", config960);
+#endif
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
