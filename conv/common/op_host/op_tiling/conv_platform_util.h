@@ -23,8 +23,11 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-// AIC与AIV核数标准配比 C:V=1:2
-constexpr uint64_t AIC_AIV_RATIO_1_2 = 2;
+#if (__CUBE_VECTOR_FUSION_ONLY__ || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+constexpr uint64_t AIC_AIV_RATIO = 1;
+#else
+constexpr uint64_t AIC_AIV_RATIO = 2;
+#endif
 
 struct Conv3DBackpropV2CompileInfo {
     std::string soc_version = "";
