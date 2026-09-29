@@ -57,6 +57,8 @@ extern "C" {
  */
 
 constexpr size_t MAX_DIM_LEN = 8;
+constexpr size_t LAST_AXIS_EVEN = 2;
+constexpr size_t DIM_TWO = 2;
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT64, op::DataType::DT_DOUBLE, op::DataType::DT_INT16, op::DataType::DT_INT8,
@@ -78,6 +80,14 @@ static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST_950 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_UINT32,
     op::DataType::DT_INT64, op::DataType::DT_UINT64, op::DataType::DT_BF16, op::DataType::DT_INT8,
     op::DataType::DT_UINT8};
+
+static const std::initializer_list<op::DataType> SELF_DTYPE_SUPPORT_LIST_960DT = {
+    op::DataType::DT_DOUBLE, op::DataType::DT_INT16, op::DataType::DT_COMPLEX64, op::DataType::DT_COMPLEX128,
+    op::DataType::DT_BOOL,
+    // aicore
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_UINT32,
+    op::DataType::DT_INT64, op::DataType::DT_UINT64, op::DataType::DT_BF16, op::DataType::DT_INT8,
+    op::DataType::DT_UINT8, op::DataType::DT_HIFLOAT4};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
@@ -104,6 +114,8 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
         GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
         return SELF_DTYPE_SUPPORT_LIST_910B;
+    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
+        return SELF_DTYPE_SUPPORT_LIST_960DT;
     } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         return SELF_DTYPE_SUPPORT_LIST_950;
     } else {
@@ -152,6 +164,67 @@ static inline bool IsSliceShapeSame(const aclTensor* self, const aclTensor* sour
     return true;
 }
 
+static inline bool CheckHiFloat4Shape(const aclTensor* self, int64_t dim)
+{
+    if (self->GetDataType() != op::DataType::DT_HIFLOAT4) {
+        return true;
+    }
+    auto selfShape = self->GetViewShape();
+    size_t dimNum = selfShape.GetDimNum();
+    int64_t lastAxis = 1;
+    if (dim != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim should be 0 when dtype of tensor self is HIFLOAT4, but got %ld.",
+                dim);
+        return false;
+    }
+
+    for (size_t idx = 1; idx < dimNum; idx++) {
+        lastAxis *= selfShape.GetDim(idx);
+    }
+    if (lastAxis % LAST_AXIS_EVEN != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The size of self in each line must be an even number when dtype of tensor self is HIFLOAT4, "
+                "but got %ld.",
+                lastAxis);
+        return false;
+    }
+    return true;
+}
+
+static bool IsNonContiguous(const aclTensor* tensor)
+{
+    op::Shape shapeI = tensor->GetViewShape();
+    auto dimNum = static_cast<int64_t>(shapeI.GetDimNum());
+    auto shapeIStride = tensor->GetViewStrides();
+    // 尾轴stride不为1，非连续
+    if (shapeIStride[dimNum - 1] != 1) {
+        return true;
+    }
+    // 其他轴的stride[i]!=shape[i+1]*stride[i+1]，非连续
+    for (int64_t j = dimNum - DIM_TWO; j >= 0; j--) {
+        if (shapeIStride[j] != shapeIStride[j + 1] * shapeI[j + 1]) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static bool CheckContiguousSupport(const aclTensor* varRef, const aclTensor* updates)
+{
+    if (varRef->GetDataType() != op::DataType::DT_HIFLOAT4) {
+        return true;
+    }
+    auto varIsNonCon = IsNonContiguous(varRef);
+    auto updatesIsNonCon = IsNonContiguous(updates);
+    if (varIsNonCon || updatesIsNonCon) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "varRef and updates dtype is hifloat4, non-continuous is not supported.");
+        return false;
+    }
+
+    return true;
+}
+
 static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* source,
                        const aclTensor* out)
 {
@@ -194,6 +267,16 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* inde
 
     if (!IsSliceShapeSame(self, source, dim)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self and source must have same slice shapes");
+        return false;
+    }
+
+    if (!CheckContiguousSupport(self, source)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckContiguousSupport for HiFloat4 dtype failed");
+        return false;
+    }
+
+    if (!CheckHiFloat4Shape(self, dim)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckShape for HiFloat4 dtype failed");
         return false;
     }
 
@@ -255,10 +338,11 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
 }
 
 static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t& dim, const aclTensor* index,
-                                              const aclTensor* source, aclOpExecutor* uniqueExecutor,
-                                              const aclTensor*& selfContiguous, const aclTensor*& indexContiguous,
-                                              const aclTensor*& sourceContiguous, const aclTensor*& selfRefReShape,
-                                              const aclTensor*& indexReShape, const aclTensor*& sourceReShape,
+                                              const aclTensor* source, const aclTensor* outRef,
+                                              aclOpExecutor* uniqueExecutor, const aclTensor*& selfContiguous,
+                                              const aclTensor*& indexContiguous, const aclTensor*& sourceContiguous,
+                                              const aclTensor*& selfRefReShape, const aclTensor*& indexReShape,
+                                              const aclTensor*& sourceReShape, const aclTensor*& outRefReShape,
                                               const op::Shape& rowVector)
 {
     if (selfRef->GetViewShape().IsScalar()) {
@@ -287,6 +371,11 @@ static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t&
     OP_CHECK(sourceReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceReShape is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
+    if (outRef->GetViewShape().IsScalar()) {
+        outRefReShape = l0op::Reshape(outRef, rowVector, uniqueExecutor);
+    }
+    OP_CHECK(outRefReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "outRefReShape is nullptr"),
+             return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -412,10 +501,11 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     const aclTensor* selfRefReShape = nullptr;
     const aclTensor* indexReShape = nullptr;
     const aclTensor* sourceReShape = nullptr;
+    const aclTensor* outRefReShape = outRef;
     op::Shape rowVector = {-1};
-    auto conReshapeRet = ContiguousAndReshapeParams(selfRef, dim, index, source, uniqueExecutor.get(), selfContiguous,
-                                                    indexContiguous, sourceContiguous, selfRefReShape, indexReShape,
-                                                    sourceReShape, rowVector);
+    auto conReshapeRet = ContiguousAndReshapeParams(selfRef, dim, index, source, outRef, uniqueExecutor.get(),
+                                                    selfContiguous, indexContiguous, sourceContiguous, selfRefReShape,
+                                                    indexReShape, sourceReShape, outRefReShape, rowVector);
     CHECK_RET(conReshapeRet == ACLNN_SUCCESS, conReshapeRet);
 
     // 当前scatterupdate算子不支持指定dim做copy，需要使用transpose
@@ -454,7 +544,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出outRef上
-    auto viewCopyResult = l0op::ViewCopy(kernelOut, outRef, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(kernelOut, outRefReShape, uniqueExecutor.get());
     OP_CHECK(viewCopyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 

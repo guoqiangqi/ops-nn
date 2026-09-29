@@ -9,19 +9,20 @@
  */
 
 /*!
- * \file scatter_update.cpp
- * \brief
+ * \file scatter_update_apt.cpp
+ * \brief A6(ascend960) kernel entry of scatter_update
  */
 
 #include "kernel_operator.h"
 #include "../inc/platform.h"
-#include "arch35/scatter_update_simt.h"
-#include "arch35/scatter_update_simt_sort.h"
-#include "arch35/scatter_update_simd_sort.h"
-#include "arch35/scatter_update_simd.h"
-#include "arch35/scatter_update_mask_simd.h"
-#include "arch35/scatter_update_deterministic_simd.h"
-#include "arch35/scatter_update_deterministic_simt.h"
+#include "../arch35/scatter_update_simt.h"
+#include "../arch35/scatter_update_simt_sort.h"
+#include "../arch35/scatter_update_simd_sort.h"
+#include "../arch35/scatter_update_simd.h"
+#include "scatter_update_simd_scatter_dma.h"
+#include "../arch35/scatter_update_mask_simd.h"
+#include "../arch35/scatter_update_deterministic_simd.h"
+#include "../arch35/scatter_update_deterministic_simt.h"
 
 #define TILING_KEY_0 0
 #define TILING_KEY_SIMT_ADDR32_SCALAR 10000000000333331000UL
@@ -40,6 +41,10 @@
 #define TILING_KEY_DETERMINISTIC_SIMD_SPLITCOL 10000000010333330010UL
 #define TILING_KEY_DETERMINISTIC_SIMD_SPLITROW 10000000020333330010UL
 #define TILING_KEY_DETERMINISTIC_SIMT 10000000020333330000UL
+#define TILING_KEY_SIMD_SCATTER_DMA_SCALAR 10000001000333331010UL
+#define TILING_KEY_SIMD_SCATTER_DMA_TENSOR 10000001000333330010UL
+#define TILING_KEY_SIMD_SCATTER_DMA_CAST_SCALAR 10000002000333331010UL
+#define TILING_KEY_SIMD_SCATTER_DMA_CAST_TENSOR 10000002000333330010UL
 
 using namespace ScatterUpdate;
 
@@ -356,6 +361,22 @@ extern "C" __global__ __aicore__ void scatter_update(GM_ADDR var, GM_ADDR indice
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SIMD_ADDR32_TENSOR)) {
         ScatterUpdateSIMDImpl<VAR_T, DTYPE_INDICES, false> op(tilingData, pipe);
+        op.Init(var, indices, updates, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_SIMD_SCATTER_DMA_SCALAR)) {
+        ScatterUpdateScatterDMA<VAR_T, DTYPE_INDICES, true, false> op(tilingData, pipe);
+        op.Init(var, indices, updates, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_SIMD_SCATTER_DMA_TENSOR)) {
+        ScatterUpdateScatterDMA<VAR_T, DTYPE_INDICES, false, false> op(tilingData, pipe);
+        op.Init(var, indices, updates, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_SIMD_SCATTER_DMA_CAST_SCALAR)) {
+        ScatterUpdateScatterDMA<VAR_T, DTYPE_INDICES, true, true> op(tilingData, pipe);
+        op.Init(var, indices, updates, userWs);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_SIMD_SCATTER_DMA_CAST_TENSOR)) {
+        ScatterUpdateScatterDMA<VAR_T, DTYPE_INDICES, false, true> op(tilingData, pipe);
         op.Init(var, indices, updates, userWs);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SIMD_ADDR32_SCALAR_SORT)) {
