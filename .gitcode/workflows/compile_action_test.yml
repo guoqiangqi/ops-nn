@@ -50,110 +50,45 @@ jobs:
             env|grep NB
             env|grep XCACHE
             ls -l /usr/bin/make /usr/bin/gmake
-            cp -af /tmp/codearts/nextbuild/make /usr/bin/make
+#            cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
-            export JOB_NUM=16
+            export JOB_NUM=128
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
-            export XCACHE_DYNAMIC_JOB_SLOTS=1
-            export XCACHE_BASE_JOB_SLOTS=16
-            export XCACHE_DYNAMIC_DEBUG=1
+#            export XCACHE_DYNAMIC_JOB_SLOTS=1
+#            export XCACHE_BASE_JOB_SLOTS=16
+#            export XCACHE_DYNAMIC_DEBUG=1
             ls -al "${WORKSPACE}"/third_party || true
             echo "===== start CPU monitor (background sampling) ====="
             cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
             #!/bin/bash
-            ROOT_PID=$1
             INTERVAL=2
-            HZ=100
-            PREV_CPU=0
-            PREV_CTX=0
             PREV_TOTAL=0
             PREV_IDLE=0
-            PREV_CGROUP=0
+            PREV_CTXT=0
             FIRST=1
-            COUNT=0
-            TOTAL_CPU=0
-            TOTAL_CTX=0
-            CGROUP_FILE=""
-            if [ -f /sys/fs/cgroup/cpu.stat ]; then
-                CGROUP_FILE=/sys/fs/cgroup/cpu.stat
-            elif [ -f /sys/fs/cgroup/cpuacct/cpuacct.usage ]; then
-                CGROUP_FILE=/sys/fs/cgroup/cpuacct/cpuacct.usage
-            else
-                CGROUP_FILE=$(find /sys/fs/cgroup -maxdepth 3 -name cpu.stat -readable 2>/dev/null | head -1)
-            fi
-            if [ -n "$CGROUP_FILE" ]; then
-                echo "cgroup stat file: $CGROUP_FILE"
-            else
-                echo "cgroup stat file NOT found"
-            fi
-            get_cgroup() {
-                if [ -z "$CGROUP_FILE" ]; then echo 0; return; fi
-                case "$CGROUP_FILE" in
-                    */cpuacct.usage) cat "$CGROUP_FILE" 2>/dev/null || echo 0;;
-                    *) awk '/^usage_usec/{print $2}' "$CGROUP_FILE" 2>/dev/null || echo 0;;
-                esac
-            }
-            visit() {
-                local pid=$1 rest ppid utime stime c p
-                if [ -r "/proc/$pid/stat" ]; then
-                    rest=$(sed 's/^[^)]*)//' "/proc/$pid/stat" 2>/dev/null)
-                    set -- $rest
-                    utime=$12; stime=$13
-                    TOTAL_CPU=$((TOTAL_CPU + utime + stime))
-                fi
-                if [ -r "/proc/$pid/status" ]; then
-                    c=$(awk '/voluntary_ctxt_switches|nonvoluntary_ctxt_switches/{s+=$2} END{print s+0}' "/proc/$pid/status" 2>/dev/null)
-                    TOTAL_CTX=$((TOTAL_CTX + c))
-                fi
-                for p in /proc/[0-9]*; do
-                    [ -r "$p/stat" ] || continue
-                    r=$(sed 's/^[^)]*)//' "$p/stat" 2>/dev/null)
-                    set -- $r
-                    [ -n "$1" ] && [ "$1" = "$pid" ] && visit "${p##*/}"
-                done
-            }
             while true; do
                 TS=$(date '+%Y-%m-%d %H:%M:%S')
-                TOTAL_CPU=0
-                TOTAL_CTX=0
-                visit "$ROOT_PID"
-                CGROUP=$(get_cgroup)
                 read TOTAL IDLE CTXT <<< $(awk '/^cpu /{for(i=2;i<=NF;i++) total+=$i; idle=$5} /^ctxt /{ctxt=$2} END{print total, idle, ctxt}' /proc/stat)
                 if [ "$FIRST" -eq 0 ]; then
-                    D_CPU=$((TOTAL_CPU - PREV_CPU))
-                    D_CTX=$((TOTAL_CTX - PREV_CTX))
                     D_TOTAL=$((TOTAL - PREV_TOTAL))
                     D_IDLE=$((IDLE - PREV_IDLE))
-                    D_CGROUP=$((CGROUP - PREV_CGROUP))
-                    CORES=$(awk "BEGIN{printf \"%.2f\", $D_CPU / $HZ / $INTERVAL}")
-                    CSPS=$(awk "BEGIN{printf \"%.1f\", $D_CTX / $INTERVAL}")
+                    D_CTXT=$((CTXT - PREV_CTXT))
                     USAGE=$(awk "BEGIN{printf \"%.2f\", (1 - $D_IDLE/$D_TOTAL) * 100}")
-                    case "$CGROUP_FILE" in
-                        */cpuacct.usage) CORES_CG=$(awk "BEGIN{printf \"%.2f\", $D_CGROUP / 1e9 / $INTERVAL}");;
-                        *) CORES_CG=$(awk "BEGIN{printf \"%.2f\", $D_CGROUP / 1e6 / $INTERVAL}");;
-                    esac
-                    echo "[$TS] CPU_CORES=${CORES}  CGROUP_CORES=${CORES_CG}  CPU_USAGE=${USAGE}%  ctx_switch=${D_CTX} in ${INTERVAL}s (${CSPS}/s)"
+                    CSPS=$(awk "BEGIN{printf \"%.1f\", $D_CTXT/$INTERVAL}")
+                    echo "[$TS] CPU_USAGE=${USAGE}%  ctx_switch=${D_CTXT} in ${INTERVAL}s (${CSPS}/s)"
                 fi
-                PREV_CPU=$TOTAL_CPU
-                PREV_CTX=$TOTAL_CTX
                 PREV_TOTAL=$TOTAL
                 PREV_IDLE=$IDLE
-                PREV_CGROUP=$CGROUP
+                PREV_CTXT=$CTXT
                 FIRST=0
-                COUNT=$((COUNT + 1))
-                if [ $((COUNT % 4)) -eq 0 ]; then
-                    echo "[$TS] top procs: $(ps -eo pcpu=,comm= --sort=-pcpu | grep -iE 'nextbuild|nextcache|cc1plus|gcc|clang|make' | head -5 | tr '\n' ';')"
-                fi
                 sleep $INTERVAL
             done
             SAMPLER_EOF
             chmod +x /tmp/cpu_sampler.sh
             BUILD_START=$(date +%s)
-            timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh &
-            BUILD_PID=$!
-            ( /tmp/cpu_sampler.sh $BUILD_PID > /tmp/cpu_monitor.log 2>&1 ) &
+            ( /tmp/cpu_sampler.sh > /tmp/cpu_monitor.log 2>&1 ) &
             MONITOR_PID=$!
-            wait $BUILD_PID || true
+            timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
             BUILD_END=$(date +%s)
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
