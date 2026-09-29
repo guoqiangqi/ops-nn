@@ -19,6 +19,7 @@ SOC_MAP=([Ascend310P]="Ascend310P3"
           [Ascend350]="Ascend350_355e"
           [KirinX90]="KirinX90"
           [Kirin9030]="Kirin9030"
+          [Ascend960DT]="Ascend960DT_968B7"
           [MC62]="MC62CM12AA"
           [Ascend5162A]="Ascend5162A"
 )
