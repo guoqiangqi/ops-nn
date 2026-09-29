@@ -101,6 +101,15 @@ jobs:
             MONITOR_EOF
             ( python3 /tmp/jobserver_monitor.py > /tmp/jobserver_monitor.log 2>&1 ) &
             MONITOR2_PID=$!
+            ( for i in $(seq 1 40); do
+                sleep 5
+                for pid in $(pgrep -x make 2>/dev/null | head -3); do
+                    mf=$(tr '\0' '\n' < /proc/$pid/environ 2>/dev/null | grep '^MAKEFLAGS=')
+                    fd3=$(ls -l /proc/$pid/fd/3 2>/dev/null | awk '{print $NF}')
+                    echo "[$(date +%H:%M:%S)] make_pid=$pid | ${mf:-MAKEFLAGS=(none)} | fd3->${fd3:-(none)}"
+                done
+              done > /tmp/make_diag.log 2>&1 ) &
+            DIAG_PID=$!
             ls -al "${WORKSPACE}"/third_party || true
             echo "===== start CPU monitor (background sampling) ====="
             cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
@@ -140,10 +149,13 @@ jobs:
             wait $MONITOR_PID 2>/dev/null || true
             kill $MONITOR2_PID 2>/dev/null || true
             wait $MONITOR2_PID 2>/dev/null || true
+            kill $DIAG_PID 2>/dev/null || true
             exec 3>&-
             rm -f /tmp/jobserver_fifo
             echo "===== jobserver monitor log ====="
             cat /tmp/jobserver_monitor.log 2>/dev/null
+            echo "===== make jobserver diag ====="
+            cat /tmp/make_diag.log 2>/dev/null
             echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds" >> /tmp/cpu_monitor.log
             cp /tmp/cpu_monitor.log "${WORKSPACE}"/cpu_monitor.log
             echo "===== build duration: $((BUILD_END - BUILD_START)) seconds ====="
