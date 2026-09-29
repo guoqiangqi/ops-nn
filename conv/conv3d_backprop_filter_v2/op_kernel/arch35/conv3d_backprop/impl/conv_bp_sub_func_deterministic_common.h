@@ -16,8 +16,6 @@
 #ifndef CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_COMMON_H
 #define CONV3D_BP_FILTER_SUB_FUNC_DETERMINISTIC_COMMON_H
 
-constexpr uint8_t SREG_PROC_NUM = 64;
-
 namespace ConvolutionBackpropFunc {
 constexpr uint8_t SYNC_MODE0 = 0;
 constexpr uint8_t SYNC_MODE2 = 2;
@@ -148,6 +146,7 @@ __simd_vf__ inline void Rearrange2GmScatterBaseNUndividedSimdVf(__ubuf__ DstT* s
     Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
+    constexpr uint8_t SREG_PROC_NUM = AscendC::VECTOR_REG_WIDTH / sizeof(DstT);
 
     for (uint16_t wkIndex = 0; wkIndex < iterWk; wkIndex++) {
         uint32_t wkSrcOffset = wkIndex * wkSrcStride;
@@ -179,6 +178,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForNDHWCSimdVf(__ubuf__ DstT* sr
     Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
+    constexpr uint8_t SREG_PROC_NUM = AscendC::VECTOR_REG_WIDTH / sizeof(DstT);
 
     for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
         uint32_t cinSrcOffset = cinIndex * cinSrcStride;
@@ -214,6 +214,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterForDHWCNSimdVf(__ubuf__ DstT* sr
     Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
+    constexpr uint8_t SREG_PROC_NUM = AscendC::VECTOR_REG_WIDTH / sizeof(DstT);
 
     for (uint32_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
         uint32_t cinSrcOffset = cinIndex * cinSrcStride;
@@ -248,7 +249,7 @@ __simd_vf__ inline void Rearrange2GmScatterDeterSimdVf(__ubuf__ DstT* srcPtr, __
     Reg::MaskReg preg = Reg::UpdateMask<DstT>(sreg);
     Reg::MaskReg pregTail = Reg::UpdateMask<DstT>(tailSreg);
     Reg::LoadAlign(vIndexReg, indexPtr);
-
+    constexpr uint8_t SREG_PROC_NUM = AscendC::VECTOR_REG_WIDTH / sizeof(DstT);
     for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
         uint32_t cinSrcOffset = cinIndex * cinSrcStride;
         uint32_t cinDstOffset = cinIndex * cinDstStride;
@@ -742,7 +743,8 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf* self, cons
     uint64_t srcSize = cutMNSize.curNSize * coutNum;
     auto dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
     uint32_t C0_PER_REG = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    uint32_t sreg = 64; // 64: reg处理的数目
+    constexpr uint8_t SREG_PROC_NUM = AscendC::VECTOR_REG_WIDTH / sizeof(typename Intf::DstT);
+    uint32_t sreg = AscendC::VECTOR_REG_WIDTH / sizeof(typename Intf::DstT);
     uint32_t tailNum = coutNum % C0_PER_REG;
     uint32_t tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
 
@@ -798,8 +800,9 @@ static __aicore__ inline ScatterDeterCtx<typename Intf::DstT> InitScatterDeterCt
     uint64_t srcSize = cutMNSize.curNSize * ctx.coutNum;
     ctx.dstPtr = (__ubuf__ typename Intf::DstT*)self->ctx.vecOutBuf_[srcSize].GetPhyAddr();
     ctx.c0PerReg = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::DstT) * self->ctx.tiling_->n0);
-    ctx.sreg = 64; // 64: reg处理的数目
+    ctx.sreg = AscendC::VECTOR_REG_WIDTH / sizeof(typename Intf::DstT);
     uint32_t tailNum = ctx.coutNum % ctx.c0PerReg;
+    constexpr uint8_t SREG_PROC_NUM = AscendC::VECTOR_REG_WIDTH / sizeof(typename Intf::DstT);
     ctx.tailSreg = (tailNum == 0) ? SREG_PROC_NUM : tailNum * BLOCK_CUBE;
     return ctx;
 }
@@ -1085,7 +1088,7 @@ static __aicore__ inline uint64_t GetRdGmAddr(Intf* self, const uint64_t coreRel
     uint64_t cubeUserGmSize = GetBlockNum() * CUBE_WORKSPACE; // cube输出gm总大小
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     return cubeUserGmSize + ((coreRelatedIndexTotal << 1) + GetSubBlockIdx()) * QUARTER_CUBE_WORKSPACE;
-#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     uint64_t addCoreRdGmAddr = 0;
     if ((coreRelatedIndexTotal - self->ctx.coreStartIndexTotal_ == self->ctx.deterAddCoreNum_ - 1) &&
         (self->ctx.deterAddCoreNum_ & 1) != 0) { // 最后一个奇数核需要从CUBE_WORKSPACE搬入
@@ -1103,7 +1106,7 @@ static __aicore__ inline uint64_t GetStGmAddr(Intf* self, const uint64_t cubeUse
     uint64_t coreIndexTotal = self->ctx.coreStartIndexTotal_ + self->ctx.deterAddCoreIndex_; // 当前核的索引
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     return cubeUserGmSize + ((coreIndexTotal << 1) + GetSubBlockIdx()) * QUARTER_CUBE_WORKSPACE;
-#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     return cubeUserGmSize + ((coreIndexTotal << 1) + self->ctx.subCoreInx_) * HALF_CUBE_WORKSPACE;
 #endif
 }
