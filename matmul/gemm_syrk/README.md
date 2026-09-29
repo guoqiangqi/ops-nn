@@ -53,7 +53,7 @@
 - a 与 c 数据类型必须一致（FLOAT16 或 BFLOAT16），格式仅支持 ND。
 - c 的最后两维必须相等且等于 a 的 m 轴（transpose_x 为 true 时 m 为 a 的最后一维）；
   batch 轴必须与 a 一致（原地更新不支持广播）。
-- m、k、n 各轴及 batch 轴乘积取值范围为 (0, 2147483647)。
+- m、k、n各维度及多维batch乘积的取值范围为 (0, 2147483647)。
 - 暂不支持图模式直接调用（proto IR 已定义但 infer-shape 未注册，构图期输出 shape 无法推导）；
   请使用 aclnn 或 torch 接口。
 - `fill_mode` 当前仅支持 "full"（完整对称矩阵输出）；"up"/"low" 在 aclnn/tiling 层
