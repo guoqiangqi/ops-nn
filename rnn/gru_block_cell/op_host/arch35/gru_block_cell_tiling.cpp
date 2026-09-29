@@ -720,8 +720,7 @@ struct Split2Decision {
     int64_t mChunk = 0;
     int64_t nL0c = 0;
     int64_t sliceCores = 0;  // nsc：列片组数
-    int64_t rowChunks = 0;   // rc：行块数
-    int64_t coresUsed = 0;   // rc×nsc
+    int64_t coresUsed = 0;   // rc×nsc（行块数 rc = coresUsed/sliceCores 可还原，不冗余登记）
     int64_t rowsPerCore = 0; // 行块商 q = B/rc
     int64_t rowsTail = 0;    // 行块余 rem = B%rc（前 rem 块各 +1 行）
 };
@@ -815,7 +814,6 @@ static Split2Decision ComputeSplit2Candidate(int64_t batchSize, int64_t inputSiz
                             best.mChunk = mc;
                             best.nL0c = ntHi;
                             best.sliceCores = nsc;
-                            best.rowChunks = rc;
                             best.coresUsed = rc * nsc;
                             best.rowsPerCore = batchSize / rc;
                             best.rowsTail = batchSize % rc;
