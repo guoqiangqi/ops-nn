@@ -41,6 +41,8 @@ using SetNeedNdDmaFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args
 
 const static std::map<NpuArch, SetNeedNdDmaFunc> SetNeedNdDmaFuncMap = {
     {NpuArch::DAV_3510, SetNeedNdDmaDav3510},
+    {NpuArch::DAV_9201, SetNeedNdDmaDav3510},
+    {NpuArch::DAV_9202, SetNeedNdDmaDav3510},
 };
 } // namespace
 
@@ -48,6 +50,10 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_3510,
+                            ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_9201,
+                            ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_9202,
                             ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulIterBatchApiTiling, DAV_RESV,
                             ITER_BATCH_BASICAPI_INHERITED_FROM_BMMV3);
