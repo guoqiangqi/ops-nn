@@ -5,10 +5,8 @@
 该融合将Pad/PadV3+Conv2d算子融合成Conv2d算子。
 
 正向融合场景仅用于：Pad/PadV3+Conv2d图场景。
-
-反向融合场景仅用于：训练网络中和正向场景对应的反向过程，遇到Pad+Conv2DBackpropFilterD，会融合成新的Conv2DBackpropFilterD，消除Pad。遇到Conv2DBackpropInputD+Slice，会融合成新的Conv2DBackpropInputD，消除Slice。该场景适用的产品如下：
-
 <!-- npu="A3,910b,910,310p,310b" id6 -->
+反向融合场景仅用于：训练网络中和正向场景对应的反向过程，遇到Pad+Conv2DBackpropFilterD，会融合成新的Conv2DBackpropFilterD，消除Pad。遇到Conv2DBackpropInputD+Slice，会融合成新的Conv2DBackpropInputD，消除Slice。该场景适用的产品如下：
 <!-- npu="310p" id8 -->
 - Atlas推理系列产品
 <!-- end id8 -->
@@ -38,8 +36,8 @@
 - Pad/PadV3算子的paddings输入必须是Const节点，且数据类型只支持int32或int64。
 - Pad/PadV3算子的x输入格式只支持NCHW或NHWC。
 - Pad/PadV3算子N/C维度pad只支持为0，支持在Conv2d的H/W维度补pad，融合后的pad大小要在[0, 255]区间内。
+<!-- npu="A3,910b,910,310p,310b" id13 -->
 - 融合后的pad_top和pad_bottom均小于kernel_h。该约束适用于如下产品型号：
-    <!-- npu="A3,910b,910,310p,310b" id13 -->
     <!-- npu="310p" id14 -->
     - Atlas推理系列产品
     <!-- end id14 -->
@@ -55,7 +53,7 @@
     <!-- npu="A3" id18 -->
     - Atlas A3系列产品
     <!-- end id18 -->
-    <!-- end id13 -->
+<!-- end id13 -->
 
 ## 支持的型号
 

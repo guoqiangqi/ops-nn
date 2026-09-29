@@ -16,8 +16,8 @@
 - Pad算子只支持在DepthwiseConv2D的H/W维度补pad，N/C维度pad必须为0。
 - 融合后的pad大小要在[0, 255]区间内。
 - Pad节点不能带控制边。
+<!-- npu="A3,910b,910,310p,310b" id6 -->
 - 融合后的pad_top和pad_bottom均小于kernel_h。该约束适用于如下产品型号：
-    <!-- npu="A3,910b,910,310p,310b" id6 -->
     <!-- npu="310p" id8 -->
     - Atlas推理系列产品
     <!-- end id8 -->
@@ -33,7 +33,7 @@
     <!-- npu="A3" id12 -->
     - Atlas A3系列产品
     <!-- end id12 -->
-    <!-- end id6 -->
+<!-- end id6 -->
 
 ## 支持的型号
 
