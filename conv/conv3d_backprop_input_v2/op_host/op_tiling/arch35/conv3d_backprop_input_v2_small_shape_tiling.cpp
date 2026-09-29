@@ -65,7 +65,7 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
                                   static_cast<uint64_t>(platformInfo_.l0_c_size)) *
-                              runInfo_.batch_n * runInfo_.dedx_d;
+                              runInfo_.batch_n * runInfo_.dedx_d * runInfo_.real_g;
     // 经验值，平均任务伦次小于2.5且不能均分时负载均衡矛盾占主导
     auto thresholdCnt = (static_cast<uint64_t>(coreNum_) * 5U / 2U);
     if (IsSocVersion960()) {
@@ -117,6 +117,10 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     }
 
     SetTilingCondition(coreParams, l1Params, l0Params);
+    if (!Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        return ge::GRAPH_FAILED;
+    }
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
@@ -141,10 +145,6 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::CalcAndValidateTiling(L0TilingParams
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
-    }
-    if (!Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()) {
-        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
-        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -280,6 +280,36 @@ void Conv3DDXV2SmallShapeTiling::CalStepK(L1TilingParams& l1Params, const L0Tili
     }
 
     Conv3DDXV2FullLoadTiling::CalStepK(l1Params, l0Params);
+}
+
+void Conv3DDXV2SmallShapeTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L0TilingParams& l0Params)
+{
+    if (!tilingRunInfo_.enableFullLoadTiling) {
+        Conv3DDXV2InnerProductTiling::SetSingleCoreInfo(coreParams, l0Params);
+        return;
+    }
+
+    Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(coreParams, l0Params);
+}
+
+void Conv3DDXV2SmallShapeTiling::EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    if (!tilingRunInfo_.enableFullLoadTiling) {
+        Conv3DDXV2InnerProductTiling::EqualL1MatchStepMNK(l1Params, l0Params);
+        return;
+    }
+
+    Conv3DDXV2FullLoadTiling::EqualL1MatchStepMNK(l1Params, l0Params);
+}
+
+void Conv3DDXV2SmallShapeTiling::LadderMatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    if (!tilingRunInfo_.enableFullLoadTiling) {
+        Conv3DDXV2InnerProductTiling::LadderMatchStepMNK(l1Params, l0Params);
+        return;
+    }
+
+    Conv3DDXV2FullLoadTiling::LadderMatchStepMNK(l1Params, l0Params);
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallShapeTiling, 99);
