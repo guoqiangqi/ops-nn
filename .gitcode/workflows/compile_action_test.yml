@@ -50,14 +50,48 @@ jobs:
             env|grep NB
             env|grep XCACHE
             ls -l /usr/bin/make /usr/bin/gmake
-            cp -af /tmp/codearts/nextbuild/make /usr/bin/make
+            #cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
             export JOB_NUM=128
-            export MAKEFLAGS="-l96"
+            #export MAKEFLAGS="-l96"
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
-            export XCACHE_DYNAMIC_JOB_SLOTS=1
-            export XCACHE_BASE_JOB_SLOTS=16
-            export XCACHE_DYNAMIC_DEBUG=1
+            #export XCACHE_DYNAMIC_JOB_SLOTS=1
+            #export XCACHE_BASE_JOB_SLOTS=16
+            #export XCACHE_DYNAMIC_DEBUG=1
+            # ==== dynamic jobserver (external token pool) ====
+            rm -f /tmp/jobserver_fifo
+            mkfifo /tmp/jobserver_fifo
+            exec 3<>/tmp/jobserver_fifo
+            for i in $(seq 1 16); do printf 'x' >&3; done
+            export MAKEFLAGS="${MAKEFLAGS} --jobserver-auth=3,3"
+            cat > /tmp/jobserver_monitor.py <<'MONITOR_EOF'
+            import os, fcntl, time
+            fd = os.open('/tmp/jobserver_fifo', os.O_RDWR)
+            fcntl.fcntl(fd, fcntl.F_SETFL, os.O_NONBLOCK)
+            cur = 16
+            MIN_T = 16
+            MAX_T = 128
+            while True:
+                try:
+                    load = os.getloadavg()[0]
+                except Exception:
+                    load = 0
+                if load < 60 and cur < MAX_T:
+                    try:
+                        os.write(fd, b'x')
+                        cur += 1
+                    except OSError:
+                        pass
+                elif load > 90 and cur > MIN_T:
+                    try:
+                        os.read(fd, 1)
+                        cur -= 1
+                    except OSError:
+                        pass
+                time.sleep(1)
+            MONITOR_EOF
+            ( python3 /tmp/jobserver_monitor.py > /tmp/jobserver_monitor.log 2>&1 ) &
+            MONITOR2_PID=$!
             ls -al "${WORKSPACE}"/third_party || true
             echo "===== start CPU monitor (background sampling) ====="
             cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
@@ -92,8 +126,15 @@ jobs:
             MONITOR_PID=$!
             timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
             BUILD_END=$(date +%s)
+            touch /tmp/stop_monitor
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
+            kill $MONITOR2_PID 2>/dev/null || true
+            wait $MONITOR2_PID 2>/dev/null || true
+            exec 3>&-
+            rm -f /tmp/jobserver_fifo
+            echo "===== jobserver monitor log ====="
+            cat /tmp/jobserver_monitor.log 2>/dev/null
             echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds" >> /tmp/cpu_monitor.log
             cp /tmp/cpu_monitor.log "${WORKSPACE}"/cpu_monitor.log
             echo "===== build duration: $((BUILD_END - BUILD_START)) seconds ====="
