@@ -29,7 +29,7 @@
  * 因此常开 include 不会带来编译开销，也避免切换时漏改 include。
  *
  * 其余约定：仅 fp8 通路；x2 为 fused 权重 [k, 2n]（左半 gate / 右半 up），ND 与 weight-NZ 均支持；
- * kernel 侧不做任何拦截，校验全部在 host 侧（且已降级为告警）。
+ * kernel 侧不做任何拦截，校验全部在 host 侧（situ_type 为拦截，其余为告警）。
  */
 #pragma once
 

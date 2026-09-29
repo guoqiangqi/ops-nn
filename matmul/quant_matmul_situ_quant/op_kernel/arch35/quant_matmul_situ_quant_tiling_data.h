@@ -40,11 +40,10 @@ enum class QuantAlg : uint8_t {
     DYN_DTYPE_RANGE = 2,
 };
 
-// Situ(MoE SwiGLU) 变体：与 kernel 侧 BlockEpilogueSituMxQuant 的数学核对齐
-// （GEGLU 复用同一 situ 核，枚举先行落位便于后续拆分）
+// Situ 激活变体：与 kernel 侧 BlockEpilogueSituMxQuant 的数学核对齐。
+// 当前只实现 SiTU 一种数学核，故枚举只有 SITU；新增变体时在此追加并同步 host 侧解析。
 enum class SituType : uint8_t {
-    SWIGLU = 0,
-    GEGLU = 1,
+    SITU = 0,
 };
 
 enum class MX_QUANT_ROUND_MODE : uint8_t {
@@ -56,11 +55,15 @@ enum class MX_QUANT_ROUND_MODE : uint8_t {
 #pragma pack(push, 8)
 struct QuantMatmulSituQuantTilingData {
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData mmTilingData;
-    // ---- Situ 激活参数：与 Blaze::Epilogue::Block::BlockEpilogueSituMxQuant::Params 逐项对应 ----
-    SituType situType = SituType::SWIGLU;
+    // ---- Situ 激活参数 ----
+    // 除 situType 外，以下与 Blaze::Epilogue::Block::BlockEpilogueSituMxQuant::Params 逐项对应。
+    // situType 仅在 host 侧解析与校验：kernel 的数学核由编译期模板选定（当前仅 SiTU），
+    // epilogue Params 无此字段，故 tiling 保留该槽位作为后续变体的占位。
+    SituType situType = SituType::SITU;
     // true：x2 融合权重左半 [0, halfN) 为 gate；false：右半为 gate
     bool activateLeft = true;
-    // situ 数学核四元组：situ_a = beta * tanh(gate / beta) * sigmoid(gate)，up' = up（线性分支关闭）
+    // situ 数学核：situ_a = beta * tanh(gate / beta) * sigmoid(gate)
+    // linearBeta > 0 时 up 支路再过一次线性 tanh：up = linearBeta * tanh(up / linearBeta)；否则 up 保持恒等
     float beta = 1.0f;
     float invBeta = 1.0f;
     float linearBeta = 0.0f;

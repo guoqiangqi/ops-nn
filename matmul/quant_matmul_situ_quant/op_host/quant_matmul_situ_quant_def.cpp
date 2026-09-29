@@ -13,7 +13,8 @@
  * \brief Operator definition for QuantMatmulSituQuant (fp8 x fp8 only).
  *
  * 开发态算子：def 只声明类型/格式/属性，不做能力门控（NeedCheckSupportFlag(false)），
- * 校验一律不在本层做（aclnn 与 tiling 均不拦截），由 kernel 侧契约兜底。
+ * 校验一律不在本层做（aclnn 不拦截），tiling 侧仅对 situ_type 做唯一性校验，
+ * 其余由 kernel 侧契约兜底。
  */
 
 #include "register/op_def_registry.h"
@@ -23,6 +24,7 @@ static constexpr int32_t DEFAULT_SCALE_ALG = 0;
 static constexpr float DEFAULT_DST_TYPE_MAX = 0.0;
 static constexpr uint32_t ATTR_VERSION = 2;
 static constexpr float DEFAULT_BETA = 1.0;
+static constexpr float DEFAULT_LINEAR_BETA = 0.0;
 
 class QuantMatmulSituQuant : public OpDef {
 public:
@@ -72,10 +74,11 @@ public:
         this->Attr("transpose_x1").AttrType(OPTIONAL).Bool(false);
         this->Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
         this->Attr("group_size").AttrType(OPTIONAL).Int(0);
-        // ---- Situ(MoE SwiGLU) 参数 ----
+        // ---- Situ 激活参数 ----
         this->Attr("situ_type").AttrType(OPTIONAL).String("situ");
         this->Attr("activate_left").AttrType(OPTIONAL).Bool(true);
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
+        this->Attr("linear_beta").AttrType(OPTIONAL).Float(DEFAULT_LINEAR_BETA);
         // ---- 量化参数 ----
         this->Attr("y_dtype").AttrType(OPTIONAL).Int(ge::DT_FLOAT8_E4M3FN);
         this->Attr("quant_mode").AttrType(OPTIONAL).String("mx");

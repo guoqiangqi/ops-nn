@@ -19,7 +19,7 @@
 
 namespace ge {
 /**
-* @brief The fusion operator of QuantBatchMatmul, Situ(MoE SwiGLU) activation and mxQuant.
+* @brief The fusion operator of QuantBatchMatmul, Situ activation and mxQuant.
 *
 * @par Inputs:
 *  @li x1: A matrix tensor, type float8_e4m3fn or float8_e5m2, ND format.
@@ -50,10 +50,16 @@ namespace ge {
 * The group_size is composed of the group_size_m, group_size_n, and group_size_k, total occupying 48 bits.
 * 0-15 bits of group_size indicate group_size_k, 16-31 bits indicate group_size_n, 32-47 bits indicate group_size_m.
 * In mx quantification, the supported final [group_size_m, group_size_n, group_size_k] combination is [1, 1, 32].
-* @li situ_type: An optional String. The Situ(MoE SwiGLU) variant to use: "swiglu" or "geglu", default is "swiglu".
+* @li situ_type: An optional String. The Situ activation variant to use. Only "situ" (SiTU) is implemented,
+* and any other value is rejected by the tiling. Default: "situ".
 * @li activate_left: An optional Bool. Which half of the fused weight is the activation(gate) input.
 * Default: true, i.e. the left half is gate and the right half is up.
-* @li beta: An optional Float. The Situ beta value, default is 1.0.
+* @li beta: An optional Float. The scale factor of the Situ gate activation, default is 1.0.
+* Should be non-zero.
+* @li linear_beta: An optional Float. The scale factor of the linear tanh on the up path. When <= 0, the up
+* path is left unchanged. Default: 0.0.
+* The Situ activation is computed as: situ_a = beta * tanh(gate / beta) * sigmoid(gate);
+* when linear_beta > 0, up = linear_beta * tanh(up / linear_beta); y = situ_a * up.
 * @li y_dtype: A Int. Declare the output dtype.
 * @li quant_mode: An optional string. Declare the quant mode. Support mx. Defaults to "mx".
 * @li round_mode: An optional string. Defaults to "rint".
@@ -75,8 +81,8 @@ namespace ge {
 *
 * @attention Constraints:
 * @li This operator is a development build: neither the aclnn API nor the tiling performs any
-* parameter interception/validation. It only computes the core split and the UB layout, and then
-* launches the kernel. Invalid inputs are not diagnosed here.
+* parameter interception/validation, apart from situ_type. It only computes the core split and the UB
+* layout, and then launches the kernel. Invalid inputs are not diagnosed here.
 * @li Only the fp8 path is implemented: x1 in {float8_e4m3fn, float8_e5m2}, x2 in {float8_e4m3fn} (the weight
 * side does not support float8_e5m2), y in {float8_e4m3fn, float8_e5m2}, both scales in float8_e8m0.
 * fp4 is not supported.
@@ -107,9 +113,10 @@ REG_OP(QuantMatmulSituQuant)
     .ATTR(transpose_x1, Bool, false)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(group_size, Int, 0)
-    .ATTR(situ_type, String, "swiglu")
+    .ATTR(situ_type, String, "situ")
     .ATTR(activate_left, Bool, true)
     .ATTR(beta, Float, 1.0)
+    .ATTR(linear_beta, Float, 0.0)
     .ATTR(y_dtype, Int, DT_FLOAT8_E4M3FN)
     .ATTR(quant_mode, String, "mx")
     .ATTR(round_mode, String, "rint")

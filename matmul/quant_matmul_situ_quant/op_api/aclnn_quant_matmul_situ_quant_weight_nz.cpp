@@ -101,8 +101,8 @@ static aclnnStatus aclnnQuantMatmulSituQuantWeightNzGetWorkspaceSizeCommon(
     // Invoke l0 operator QuantMatmulSituQuant for calculation.
     auto quantMatmulSituQuantResults = l0op::QuantMatmulSituQuant(
         params.x1, params.x2, params.bias, params.x1Scale, params.x2Scale, params.transposeX1, params.transposeX2,
-        params.groupSize, params.situType, params.activateLeft, params.beta, params.y_dtype, params.quantMode,
-        params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
+        params.groupSize, params.situType, params.activateLeft, params.beta, params.linearBeta, params.y_dtype,
+        params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
 
     auto yComputeOut = std::get<IDX_0>(quantMatmulSituQuantResults);
     auto yScaleComputeOut = std::get<IDX_1>(quantMatmulSituQuantResults);
@@ -129,13 +129,14 @@ extern "C" {
 aclnnStatus aclnnQuantMatmulSituQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1ScaleOptional, const aclTensor* x2Scale,
     const aclTensor* biasOptional, bool transposeX1, bool transposeX2, int64_t groupSize, const char* situType,
-    bool activateLeft, double beta, char* quantMode, char* roundMode, int64_t scaleAlg, double dstTypeMax, aclTensor* y,
+    bool activateLeft, double beta, double linearBeta, char* quantMode, char* roundMode, int64_t scaleAlg,
+    double dstTypeMax, aclTensor* y,
     aclTensor* yScale,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnQuantMatmulSituQuantWeightNz,
                    DFX_IN(x1, x2, x1ScaleOptional, x2Scale, biasOptional, transposeX1, transposeX2, groupSize,
-                          situType, activateLeft, beta, quantMode, roundMode, scaleAlg, dstTypeMax),
+                          situType, activateLeft, beta, linearBeta, quantMode, roundMode, scaleAlg, dstTypeMax),
                    DFX_OUT(y, yScale));
 
 
@@ -143,8 +144,8 @@ aclnnStatus aclnnQuantMatmulSituQuantWeightNzGetWorkspaceSize(
     auto y_dtype = x1->GetDataType();
     QBMMSituQuant::QuantMatmulSituQuantWeightNzParams params{
         x1,          x2,        x1ScaleOptional, x2Scale, biasOptional, y,         yScale,   transposeX1,
-        transposeX2, groupSize, situType,         activateLeft, beta,      y_dtype,   quantMode, roundMode,
-        scaleAlg,    dstTypeMax};
+        transposeX2, groupSize, situType,         activateLeft, beta,      linearBeta, y_dtype,   quantMode,
+        roundMode,   scaleAlg,  dstTypeMax};
 
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
 

@@ -69,8 +69,11 @@ protected:
 
 private:
     // ---- Situ 激活参数（直传 tensor 仓 BlockEpilogueSituMxQuant::Params）----
-    // situType 仅透传（swiglu/geglu 同一数学核），activateLeft 决定 x2 前一半/后一半谁是门控。
-    QMSQ::SituType situType_ = QMSQ::SituType::SWIGLU;
+    // situType 透传 epilogue 选核，当前仅支持 SiTU（SITU）；activateLeft 决定 x2 前一半/后一半谁是门控。
+    // beta/invBeta 供 gate 支路：situ_a = beta * tanh(gate/beta) * sigmoid(gate)；
+    // linearBeta_/invLinearBeta_ 供 up 支路：linearBeta_ > 0 时 up = linearBeta_ * tanh(up/linearBeta_)，
+    // 否则 up 保持恒等（invLinearBeta_ 置 0，kernel 选 HasLinearBeta=false 的 epilogue 实例）。
+    QMSQ::SituType situType_ = QMSQ::SituType::SITU;
     bool activateLeft_ = true;
     float beta_ = 1.0f;
     float invBeta_ = 1.0f;

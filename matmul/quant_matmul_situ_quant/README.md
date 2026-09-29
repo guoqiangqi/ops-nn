@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：融合量化的矩阵乘、Situ（swiglu/geglu）激活以及 MX [量化模式](../../docs/zh/context/quant_mode_introduction.md)。x2 为融合权重 `[k, 2n]`（左半 gate / 右半 up），输出为单支路 `[m, n]`。支持 FP8 数据类型：x1 支持 FLOAT8_E4M3FN/FLOAT8_E5M2，**x2 权重侧仅支持 FLOAT8_E4M3FN**（不支持 FLOAT8_E5M2），y 支持 FLOAT8_E4M3FN/FLOAT8_E5M2，两个 scale 均为 FLOAT8_E8M0。不支持 FP4（FLOAT4_E2M1）。x2 支持 ND 和 NZ 两种数据格式，当 x2 为 NZ 格式时通过 `aclnnQuantMatmulSituQuantWeightNz` 接口调用，当 x2 为 ND 格式时通过 `aclnnQuantMatmulSituQuant` 接口调用。
+- 算子功能：融合量化的矩阵乘、Situ 激活以及 MX [量化模式](../../docs/zh/context/quant_mode_introduction.md)。x2 为融合权重 `[k, 2n]`（左半 gate / 右半 up），输出为单支路 `[m, n]`。支持 FP8 数据类型：x1 支持 FLOAT8_E4M3FN/FLOAT8_E5M2，**x2 权重侧仅支持 FLOAT8_E4M3FN**（不支持 FLOAT8_E5M2），y 支持 FLOAT8_E4M3FN/FLOAT8_E5M2，两个 scale 均为 FLOAT8_E8M0。不支持 FP4（FLOAT4_E2M1）。x2 支持 ND 和 NZ 两种数据格式，当 x2 为 NZ 格式时通过 `aclnnQuantMatmulSituQuantWeightNz` 接口调用，当 x2 为 ND 格式时通过 `aclnnQuantMatmulSituQuant` 接口调用。
 
 - 设计方案：见 [quant_matmul_situ_quant_design.md](../../../../mydoc/kernel/quant_matmul_situ_quant_design.md)。
 
@@ -29,17 +29,27 @@
 
       其中，gsM，gsN和gsK分别代表groupSizeM，groupSizeN和groupSizeK；x1Slice代表x1第m行长度为groupSizeK的向量，x2Slice代表x2第n列长度为groupSizeK的向量；K轴均从j*groupSizeK起始切片，j的取值范围为[0, kLoops)，kLoops = ceil(K / groupSizeK)，K为K轴长度，支持最后的切片长度不足groupSizeK。
 
-    - 激活计算公式：
+    - 激活计算公式（SiTU，与 `activation/situ_glu` 一致）：
 
-      - gelu_tanh(高性能近似)：
+      将 x2 的融合权重 `[k, 2n]` 左右两半分别视为 `gate` 与 `up`（由 `activate_left` 决定哪一半在前），对 MMAD 累加结果按元素施加：
+
       $$
-      activationOut=GELU(matmulOut)=matmulOut × Φ(matmulOut)=0.5 * matmulOut * (1 + tanh( \sqrt{2 / \pi} * (matmulOut + 0.044715 * matmulOut^{3})))
+      situ\_a = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \text{sigmoid}(gate)
       $$
 
-      - gelu_erf：
+      当 `linear_beta > 0` 时，up 支路再过一次线性 tanh：
+
       $$
-      activationOut=GELU(matmulOut)=0.5 * matmulOut * (1 + erf(matmulOut / \sqrt{2}))
+      up' = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
       $$
+
+      当 `linear_beta <= 0` 时 up 保持恒等（`up' = up`）。最终输出：
+
+      $$
+      y = situ\_a \cdot up'
+      $$
+
+      注：up 支路是否为编译态开关由 epilogue 的模板参数 `HasLinearBeta_` 决定，kernel 入口按 `linear_beta > 0` 运行时二选一实例化（`linear_beta <= 0` 时裁掉该分支，省寄存器与指令）。
 
     - 动态量化计算公式：
 
@@ -205,9 +215,10 @@
 | transpose_x1 | 表示x1的输入shape是否转置。 | false |
 | transpose_x2 | 表示x2的输入shape是否转置。 | false |
 | group_size | 用于输入m、n、k方向上的量化分组大小，由groupSizeM、groupSizeN、groupSizeK三个值拼接组成。当前MX场景仅支持[1, 1, 32]。 | 0 |
-| situ_type | Situ（MoE SwiGLU）激活类型，支持"swiglu"、"geglu"。 | "swiglu" |
+| situ_type | Situ 激活类型，当前仅支持 "situ"（SiTU），传入其他值 tiling 直接失败。 | "situ" |
 | activate_left | 是否前一半为激活支路。true 表示 x2 的前一半（`[0, n)`）为 gate，后一半为 up；false 表示反之。 | true |
-| beta | Situ 比例系数，epilogue 使用 `beta` 与 `1/beta`。 | 1.0 |
+| beta | Situ 门控支路比例系数，`situ_a = beta * tanh(gate/beta) * sigmoid(gate)`，epilogue 使用 `beta` 与 `1/beta`。建议为非零值。 | 1.0 |
+| linear_beta | Situ up 支路线性 tanh 比例系数。`> 0` 时 `up = linear_beta * tanh(up/linear_beta)`；`<= 0` 时 up 保持恒等。 | 0.0 |
 | y_dtype | 输出y的数据类型。 | DT_FLOAT8_E4M3FN |
 | quant_mode | 量化模式，当前支持"mx"。 | "mx" |
 | round_mode | 舍入模式。开发态算子不校验取值，未知值按"rint"处理。 | "rint" |

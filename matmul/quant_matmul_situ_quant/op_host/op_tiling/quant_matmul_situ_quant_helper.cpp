@@ -34,7 +34,6 @@ ge::graphStatus QuantMatmulSituQuantHelper<BaseT>::GetShapeAttrsInfo()
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
-template <typename BaseT>
 // 调度口径从 GM 全宽切到输出半宽：AnalyzeInputs 之后、任何分块/滑窗计算之前调用一次。
 // 之后 baseM/baseN/baseK、tail、window、分核全部是半宽语义，与 kernel 内部
 // BlockScheduler{ProblemShape{m, halfN, k, b}} / BlockEpilogue 单半输出严格一致。
@@ -246,8 +245,9 @@ bool QuantMatmulSituQuantHelper<BaseT>::ValidateQuantParams(const gert::Shape& x
     return true;
 }
 
-// 属性解析：开发态算子不做任何拦截——属性缺失/越界一律落 OP_LOGW 并按默认值继续，
-// 由 kernel 侧契约（BlockEpilogueSituMxQuant::Params / BlockMmad）兜底。
+// 属性解析：除 situ_type 外，开发态算子不做任何拦截——属性缺失/越界一律落 OP_LOGW
+// 并按默认值继续，由 kernel 侧契约（BlockEpilogueSituMxQuant::Params / BlockMmad）兜底。
+// situ_type 唯一合法取值为 "situ"，非法取值直接报错使 tiling 失败。
 template <typename BaseT>
 bool QuantMatmulSituQuantHelper<BaseT>::AnalyzeAttrs()
 {
@@ -291,11 +291,16 @@ bool QuantMatmulSituQuantHelper<BaseT>::AnalyzeAttrs()
         }
     }
 
-    // ---- Situ 激活参数：不做取值拦截，缺省/未知只落日志后按默认值继续 ----
+    // ---- Situ 激活参数：situ_type 仅接受 "situ"（缺省同），其余取值直接拦截并让 tiling 失败 ----
     if (const char* situTypePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_SITU_TYPE)) {
-        situType_ = (std::string(situTypePtr) == "geglu") ? QMSQ::SituType::GEGLU : QMSQ::SituType::SWIGLU;
+        if (std::string(situTypePtr) != SITU_TYPE_SITU) {
+            OP_LOGE(this->inputParams_.opName, "situ_type '%s' is not supported, only '%s' (SiTU) is implemented.",
+                    situTypePtr, SITU_TYPE_SITU);
+            return false;
+        }
+        situType_ = QMSQ::SituType::SITU;
     } else {
-        OP_LOGW(this->inputParams_.opName, "situ_type is absent, use default swiglu.");
+        OP_LOGW(this->inputParams_.opName, "situ_type is absent, use default situ.");
     }
     if (const bool* activateLeftPtr = attrs->template GetAttrPointer<bool>(ATTR_INDEX_ACTIVATE_LEFT)) {
         activateLeft_ = *activateLeftPtr;
@@ -307,12 +312,20 @@ bool QuantMatmulSituQuantHelper<BaseT>::AnalyzeAttrs()
     } else {
         OP_LOGW(this->inputParams_.opName, "beta is absent, use default 1.0.");
     }
-    // epilogue 只消费四元组：invBeta = 1/beta（beta == 0 退化为 1，不拦截）；线性分支未启用，系数保持 0。
+    if (const float* linearBetaPtr = attrs->template GetAttrPointer<float>(ATTR_INDEX_LINEAR_BETA)) {
+        linearBeta_ = *linearBetaPtr;
+    } else {
+        OP_LOGW(this->inputParams_.opName, "linear_beta is absent, use default 0.0 (up path unchanged).");
+    }
+    // epilogue 消费四元组：invBeta = 1/beta（beta == 0 退化为 1，不拦截）；
+    // linear_beta > 0 时启用 up 支路线性 tanh，invLinearBeta = 1/linear_beta；
+    // linear_beta <= 0 时 up 支路保持恒等，invLinearBeta 置 0（kernel 侧据此选 HasLinearBeta=false 的 epilogue 实例）。
     invBeta_ = (beta_ != 0.0f) ? (1.0f / beta_) : 1.0f;
-    linearBeta_ = 0.0f;
-    invLinearBeta_ = 0.0f;
-    OP_LOGD(this->inputParams_.opName, "situ params: type %u, activateLeft %d, beta %f, invBeta %f.",
-            static_cast<uint32_t>(situType_), activateLeft_, beta_, invBeta_);
+    const bool enableLinearBranch = linearBeta_ > 0.0f;
+    invLinearBeta_ = enableLinearBranch ? (1.0f / linearBeta_) : 0.0f;
+    OP_LOGD(this->inputParams_.opName, "situ params: type %u, activateLeft %d, beta %f, invBeta %f, "
+                                       "linearBeta %f, invLinearBeta %f.",
+            static_cast<uint32_t>(situType_), activateLeft_, beta_, invBeta_, linearBeta_, invLinearBeta_);
 
     // ---- 量化参数 ----
     if (const char* quantModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_QUANT_MODE)) {
@@ -498,7 +511,7 @@ bool QuantMatmulSituQuantHelper<BaseT>::AnalyzeInputs()
 template <typename BaseT>
 void QuantMatmulSituQuantHelper<BaseT>::SetQuantParams(QMSQ::QuantMatmulSituQuantTilingData& tilingData)
 {
-    tilingData.situType = static_cast<uint8_t>(situType_);
+    tilingData.situType = situType_;
     tilingData.activateLeft = activateLeft_;
     tilingData.beta = beta_;
     tilingData.invBeta = invBeta_;

@@ -30,8 +30,8 @@ constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t Y_SCALE_INDEX = 1;
 
 // 与 op_host/quant_matmul_situ_quant_host_utils.h 的属性下标保持一致：
-// transpose_x1(0) transpose_x2(1) group_size(2) situ_type(3) activate_left(4) beta(5) y_dtype(6)
-constexpr uint32_t Y_DTYPE_INDEX = 6;
+// transpose_x1(0) transpose_x2(1) group_size(2) situ_type(3) activate_left(4) beta(5) linear_beta(6) y_dtype(7)
+constexpr uint32_t Y_DTYPE_INDEX = 7;
 
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;

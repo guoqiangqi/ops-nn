@@ -22,6 +22,15 @@
  * 算子侧只做三件事：解析 tiling、直传 GM 地址、构造 Params 后调用 Tensor 仓 kernel；
  * B/scaleB/bias 的两片切分、全宽 L1 拼带、一次全宽 MMAD、L0C2UB 连续写满 [gate|up] 帧、
  * Situ 激活 + OCP MX 量化全部在 Tensor 仓内完成。ND 与 weightNZ 两种 bLayout 均已支持。
+ *
+ * ## linear_beta 的编译期分派
+ *
+ * epilogue 的 up 支路线性 tanh 由**模板参数** HasLinearBeta_ 控制（不是运行时开关），
+ * 因此本 wrapper 也把它提升为模板参数 HAS_LINEAR_BETA，并在入口按
+ * `tilingData->linearBeta > 0` 运行时二选一地实例化：
+ *   - linearBeta <= 0：HasLinearBeta_=false，epilogue 编译时裁掉 up 支路，up 保持恒等（默认路径，代码量/寄存器更省）；
+ *   - linearBeta >  0：HasLinearBeta_=true ，epilogue 执行 up = linearBeta * tanh(up/linearBeta)。
+ * 代价是同一份 kernel 代码被实例化两份（编译期体积 +~1x epilogue），换取线性支路零运行时开销。
  */
 #pragma once
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
@@ -37,10 +46,10 @@
 #endif
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
-          uint64_t FULL_LOAD_MODE = 0>
-__aicore__ inline void QuantMatmulSituQuantKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
-                                                 GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
-                                                 const void* tilingData)
+          uint64_t FULL_LOAD_MODE = 0, bool HAS_LINEAR_BETA = false>
+__aicore__ inline void QuantMatmulSituQuantKernelImpl(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                     GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+                                                     const void* tilingData)
 {
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -49,8 +58,10 @@ __aicore__ inline void QuantMatmulSituQuantKernel(GM_ADDR x1, GM_ADDR x2, GM_ADD
     using MatmulOutType = float; // MMAD 的 L0C 累加器
     const uint64_t L0C2UBMode = 1;
 
-    // BlockEpilogue：Situ(MoE SwiGLU) 激活 + OCP MX 量化，消费 concat [gate|up] 帧，输出单半
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueSituMxQuant<OutType, MatmulOutType>;
+    // BlockEpilogue：Situ 激活 + OCP MX 量化，消费 concat [gate|up] 帧，输出单半
+    // HAS_LINEAR_BETA=false 时 epilogue 编译期裁掉 up 支路（up 恒等）；true 时启用 up = lb*tanh(up/lb)
+    using BlockEpilogue =
+        Blaze::Epilogue::Block::BlockEpilogueSituMxQuant<OutType, MatmulOutType, fp8_e8m0_t, HAS_LINEAR_BETA>;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     // 调度器：kernel 内部以半宽 ProblemShape 构造，baseN 语义 = 输出块宽
@@ -104,4 +115,23 @@ __aicore__ inline void QuantMatmulSituQuantKernel(GM_ADDR x1, GM_ADDR x2, GM_ADD
         qbmmParams};
     MatmulKernel qbmm;
     qbmm(params);
+}
+
+// 入口：按 tiling 下发的 linearBeta 是否为正，运行时二选一地实例化 epilogue。
+// 判定放在 wrapper 而非 kernel 仓，是因为 up 支路的存在与否是 epilogue 的编译期模板参数。
+template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
+          uint64_t FULL_LOAD_MODE = 0>
+__aicore__ inline void QuantMatmulSituQuantKernel(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                 GM_ADDR x2_scale, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
+                                                 const void* tilingData)
+{
+    const QMSQ::QuantMatmulSituQuantTilingData* situTilingData =
+        static_cast<const QMSQ::QuantMatmulSituQuantTilingData*>(tilingData);
+    if (situTilingData->linearBeta > 0.0f) {
+        QuantMatmulSituQuantKernelImpl<A_TYPE, B_TYPE, C_TYPE, aLayout, bLayout, cLayout, FULL_LOAD_MODE, true>(
+            x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, tilingData);
+    } else {
+        QuantMatmulSituQuantKernelImpl<A_TYPE, B_TYPE, C_TYPE, aLayout, bLayout, cLayout, FULL_LOAD_MODE, false>(
+            x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, tilingData);
+    }
 }
