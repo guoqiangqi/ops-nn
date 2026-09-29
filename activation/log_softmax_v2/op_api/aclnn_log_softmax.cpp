@@ -153,12 +153,8 @@ aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, 
     auto LogSoftmaxCal = l0op::LogSoftmaxV2(selfCasted, dim, uniqueExecutor.get());
     CHECK_RET(LogSoftmaxCal != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将计算结果转换成输出out的数据类型
-    auto castOut = l0op::Cast(LogSoftmaxCal, outType, uniqueExecutor.get());
-    CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
     // 将计算结果拷贝到输出out上
-    auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(LogSoftmaxCal, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 获取计算过程中需要使用的workspace大小
