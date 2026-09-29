@@ -22,7 +22,7 @@
 // - AICore 配置对齐 proto（fp32 单 dtype → 外层枚举 1 个 kernel binary）。
 //
 // 原有 TilingData 结构体注册（op_kernel 侧 GET_TILING_DATA_WITH_STRUCT 真实调用 +
-// op_host 侧 IMPL_OP_OPTILING/TilingParse 注册链，见 arch35/gru_block_cell_tiling.cpp）
+// op_host 侧 IMPL_OP_OPTILING/TilingParse 注册链，见 arch35/gru_block_cell_tiling_arch35.cpp）
 // 与本文件算子注册语句均保留，未因改原型而丢失。
 //
 // CONTENTS:
@@ -49,7 +49,7 @@ namespace ops {
 // 注册面（分离注册，非本类内联）：
 // InferShape / InferDataType 经 IMPL_OP_INFERSHAPE（op_host/gru_block_cell_infershape.cpp
 // 与 op_graph/gru_block_cell_graph_infer.cpp）；
-// Tiling 经 IMPL_OP_OPTILING（op_host/arch35/gru_block_cell_tiling.cpp）。
+// Tiling 经 IMPL_OP_OPTILING（op_host/arch35/gru_block_cell_tiling_arch35.cpp）。
 // ---------------------------------------------------------------------------
 class GruBlockCell : public OpDef {
 public:
