@@ -33,7 +33,12 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-struct BlockLstmCompileInfo {};
+/* Must mirror op_host/block_lstm_tiling.cpp's real BlockLstmCompileInfo layout:
+ * TilingFunc reads ci->coreNumAic (8 bytes) via GetCompileInfo, so an empty
+ * stub is an ASan stack-buffer-overflow (1-byte object, 8-byte read). */
+struct BlockLstmCompileInfo {
+    int64_t coreNumAic = 0;
+};
 
 class BlockLstmTiling : public testing::Test {
 protected:
