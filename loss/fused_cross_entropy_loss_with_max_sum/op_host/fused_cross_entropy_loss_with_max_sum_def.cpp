@@ -73,53 +73,6 @@ public:
             .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend910b", aicConfig);
         this->AICore().AddConfig("ascend910_93", aicConfig);
-
-        OpAICoreConfig regbaseConfig;
-        regbaseConfig.Input("logits_max")
-            .ParamType(REQUIRED)
-            .DataType(fp32Dtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat)
-            .AutoContiguous();
-        regbaseConfig.Input("sum_exp_logits")
-            .ParamType(REQUIRED)
-            .DataType(fp32Dtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat)
-            .AutoContiguous();
-        regbaseConfig.Input("predicted_logits")
-            .ParamType(REQUIRED)
-            .DataType(fp32Dtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat)
-            .AutoContiguous();
-        regbaseConfig.Input("input")
-            .ParamType(OPTIONAL)
-            .DataType(fp32Dtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat)
-            .AutoContiguous();
-        regbaseConfig.Input("weight")
-            .ParamType(OPTIONAL)
-            .DataType(fp32Dtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat)
-            .AutoContiguous();
-        regbaseConfig.Input("vocab_parallel_logits")
-            .ParamType(OPTIONAL)
-            .DataType(vocabDtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat)
-            .AutoContiguous();
-        regbaseConfig.Output("loss").ParamType(REQUIRED).DataType(fp32Dtype).Format(ndFormat).UnknownShapeFormat(
-            ndFormat);
-        regbaseConfig.Output("softmax_logits")
-            .ParamType(OPTIONAL)
-            .DataType(fp32Dtype)
-            .Format(ndFormat)
-            .UnknownShapeFormat(ndFormat);
-        regbaseConfig.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
-        this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };
 

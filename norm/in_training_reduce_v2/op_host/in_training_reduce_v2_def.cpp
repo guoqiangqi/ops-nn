@@ -45,14 +45,6 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
         // 本算子无用户 attr（epsilon/momentum 在下游 INTrainingUpdateV2 使用）。
-
-        OpAICoreConfig aicore_config;
-        aicore_config.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "in_training_reduce_v2");
-        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 OP_ADD(INTrainingReduceV2);
