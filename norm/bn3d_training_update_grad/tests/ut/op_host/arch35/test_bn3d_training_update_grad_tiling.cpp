@@ -212,8 +212,10 @@ protected:
         }
 
         // ---- TilingContext ----
-        auto param = gert::TilingData::CreateCap(8192);
-        ASSERT_NE(param, nullptr);
+        // owner 提升为成员 tilingBuf_：断言（ExpectBaseGroupStructure 等）在 RunTiling
+        // 返回后仍读 rawTd_，缓冲区须活到 TestBody 结束（CI 开 ASAN 会检出 UAF）。
+        tilingBuf_ = gert::TilingData::CreateCap(8192);
+        ASSERT_NE(tilingBuf_, nullptr);
         auto wsHolder = gert::ContinuousVector::Create<size_t>(16);
         auto wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
 
@@ -232,7 +234,7 @@ protected:
                           .NodeOutputTd(0, c.outputDtypes[0], c.outputFormats[0], c.outputFormats[0])
                           .NodeOutputTd(1, c.outputDtypes[1], c.outputFormats[1], c.outputFormats[1])
                           .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(c.epsilon)}})
-                          .TilingData(param.get())
+                          .TilingData(tilingBuf_.get())
                           .Workspace(wsSize)
                           .Build();
 
@@ -275,6 +277,7 @@ protected:
 
     gert::OpImplKernelRegistry::TilingKernelFunc tilingFunc_ = nullptr;
     gert::OpImplKernelRegistry::KernelFunc tilingParseFunc_ = nullptr;
+    std::unique_ptr<uint8_t[]> tilingBuf_; // tiling 缓冲区 owner：生命周期覆盖断言阶段
     bool retOk_ = false;
     uint32_t blockDim_ = 0;
     uint64_t tilingKey_ = 0;
