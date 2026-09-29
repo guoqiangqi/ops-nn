@@ -43,6 +43,26 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+
+        OpAICoreConfig regbaseConfig;
+        regbaseConfig.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(xDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xFormat)
+            .AutoContiguous();
+        regbaseConfig.Input("group_index")
+            .ParamType(OPTIONAL)
+            .DataType(groupIndexDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xFormat)
+            .AutoContiguous();
+        regbaseConfig.Output("y").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xFormat);
+        regbaseConfig.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "clipped_swiglu_apt");
+        this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };
 OP_ADD(ClippedSwiglu);
