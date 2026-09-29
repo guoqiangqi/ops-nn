@@ -98,6 +98,8 @@ protected:
 
     ge::graphStatus AdjustOpTiling() override
     {
+        // if (args_.hasBias && compileInfo_.npuArch != NpuArch::DAV_9201 &&
+        //     compileInfo_.npuArch != NpuArch::DAV_9202) {
         if (args_.hasBias) {
             // 有bias时 baseN 小于btsize
             runInfo_.baseN = std::min(std::max(compileInfo_.btSize, BASIC_BLOCK_SIZE_256), runInfo_.baseN);
@@ -446,6 +448,8 @@ protected:
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
+        tilingData.splitM = runInfo_.splitM;
+        tilingData.aswWindowLen = static_cast<uint8_t>(GetAswWindowLen());
         return ge::GRAPH_SUCCESS;
     };
 
@@ -557,6 +561,8 @@ private:
         {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
         {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
         {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
+        // HIF4仅9201/9202支持且op_api层dtype门禁未放开，旧版本CANN的matmul_tiling::DataType无DT_HIFLOAT4枚举，待9201/9202启用HIFLOAT4时恢复
+        // {ge::DT_HIFLOAT4, matmul_tiling::DataType::DT_HIFLOAT4},
         {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
         {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
 };
