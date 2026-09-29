@@ -133,7 +133,7 @@ constexpr uint32_t DRAIN_CHUNK = 2048; // L0C→UB drain 列宽分块（fixpipe 
                                        // Te 内部 main_loop_n_size=512 分段在 SPLIT_M 大宽度
                                        // 下静默丢数据——实测 H=4097 主片 4096 列全零交付）
 
-// 片上容量与预算常量在 host 侧（决策唯一真值：tiling_arch35.cpp 的
+// 片上容量与预算常量在 host 侧（决策唯一真值：gru_block_cell_tiling.cpp 的
 // ComputeLayoutDecision；常量 GRU_TIL_* 在共享头 gru_block_cell_tiling_struct.h）。
 // kernel 不做容量/策略判定，只消费 TilingData。
 // 布局算术三件套。与 common/inc/op_kernel/kernel_utils.h 的 ops:: 版语义重复，

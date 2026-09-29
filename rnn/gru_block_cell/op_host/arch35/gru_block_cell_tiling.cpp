@@ -25,7 +25,7 @@
 #include "graph/utils/type_utils.h"               // ge::TypeUtils::DataTypeToSerialString / FormatToSerialString
 #include "../../op_kernel/arch35/gru_block_cell_tiling_struct.h" // GruBlockCellTilingData
 #include "../../op_kernel/arch35/gru_block_cell_struct.h"        // GRU_BLOCK_CELL_TPL_FP32 / GET_TPL_TILING_KEY
-#include "gru_block_cell_tiling_arch35.h"                        // GruBlockCellCompileInfo
+#include "gru_block_cell_tiling.h"                               // GruBlockCellCompileInfo
 
 #include <algorithm>
 #include <cstdint>

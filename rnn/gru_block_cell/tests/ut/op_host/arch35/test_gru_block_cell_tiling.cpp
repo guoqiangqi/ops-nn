@@ -52,7 +52,7 @@
 #include "tiling_case_executor.h"
 
 // 交付源：CompileInfo 结构（optiling 命名空间）+ TilingData/决策常量（host—kernel 共享头）
-#include "../../../../op_host/arch35/gru_block_cell_tiling_arch35.h"
+#include "../../../../op_host/arch35/gru_block_cell_tiling.h"
 #include "../../../../op_kernel/arch35/gru_block_cell_tiling_struct.h"
 
 namespace GruBlockCellTilingUT {
@@ -237,7 +237,7 @@ static int64_t UT_UbTileCap(int64_t mChunk, int64_t ubAvail)
 
 // ---------------------------------------------------------------------------
 // A1（splitMode=2 行列 2D 分派）镜像：成本模型常量与枚举的独立复刻。
-// 与 host gru_block_cell_tiling_arch35.cpp 的 GRU_A1_* 常量同源同值、算式同序
+// 与 host gru_block_cell_tiling.cpp 的 GRU_A1_* 常量同源同值、算式同序
 // （含整数除法截断点与 SatMul 钳位——任何一侧漂移都会在全矩阵比对中暴露）。
 // ---------------------------------------------------------------------------
 constexpr int64_t UT_A1_AGG_NUM = 7; // 聚合带宽折算 total×7/250（1.25TB/s ÷ 35GB/s）
