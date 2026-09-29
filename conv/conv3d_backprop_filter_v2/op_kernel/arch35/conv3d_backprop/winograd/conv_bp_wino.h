@@ -75,6 +75,12 @@ public:
         BlockConfig::RtTiling tiling;
         BlockConfig::CalRtSingleShapeBlock<TilingT>(tiling, cout_, cin_);
 
+        // 驻留张量的C轴分块必须与BlockIterator使用同一份运行时值（模板值固定为64；ResidentDY方向
+        // 的cout分块可能被CalRtSingleShapeBlock调节为48/32/16）。若驻留任务切分仍按模板64分块
+        // 写入，会与各基本块"前SingleShapeResidentC通道走驻留"的读取约定错位，缺口通道无
+        // 写入，MMAD将读到未初始化的workspace，输出0或者NaN
+        const uint16_t residentSingleShapeC = ResidentFmap ? tiling.singleShapeCin : tiling.singleShapeCout;
+
         // 可切k的话进行尾轮循环（util 化：BlockIterator 单模板参 + SingleShape 运行时入参——
         // 分核档位由 CalRtSingleShapeBlock 运行时自适应，未命中调节档时为 TilingT 模板静态量）
         auto blockIter = BlockIterator<BasicBlockIterDir>::Create(cuttableK > 1, cout_, cin_, tiling.singleShapeCout,
@@ -86,13 +92,17 @@ public:
             CoutCinRange localBlock;
             blockIter.GetLocalBlock(localBlock);
 
-            uint32_t clusterCoutBound, clusterCinBound;
-            blockIter.GetClusterBlockUpperBound(clusterCoutBound, clusterCinBound);
-            uint32_t residentCBound = ResidentFmap ? clusterCinBound : clusterCoutBound;
+            // 驻留变换只在主轮执行，且首个主轮即覆盖整个驻留C轴（不用簇边界逐轮推进）：
+            // 尾轮切K时各kGroup的k序列存在kBegin偏移，驻留数据"任务AIV写入→AIC加载"仅靠
+            // 按序计数的全核同步配对，组间skew会使某组AIC在任务AIV写完本组当前驻留平面
+            // 前就加载，尾块的驻留半区因此读到未初始化workspace（输出0/NaN）。
+            // 主轮全核共享同一k序列，同步按tile天然对齐；且驻留平面只需写一次，首轮一次
+            // 写完全轴不改变总量，后续主轮/尾轮的watermark已满，直接读已写好的GM数据。
+            uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
             BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
             // 主轮不切K，cout整个轴在搬出时不做交织切分
-            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false);
+            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false, residentSingleShapeC);
 
             blockIter.Next();
             watermarkResidentC = Std::max(watermarkResidentC, residentCBound);
@@ -113,7 +123,7 @@ public:
 
         BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
 
-        IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
+        IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState, residentSingleShapeC,
                        // 切k不均衡时要补一轮同步
                        splitKState.kLength < splitKState.kMaxLength);
 
@@ -127,7 +137,8 @@ private:
     template <bool IsTailSplitK = false>
     inline __aicore__ void IterateK(const CoutCinRange& localBlock, WinoDetail::BatchTileKIterator<TilingT>& kIter,
                                     uint32_t residentCBound, uint32_t watermarkResidentC,
-                                    const WinoDetail::SplitKState& splitKState, bool appendResidentCrossCoreSync)
+                                    const WinoDetail::SplitKState& splitKState, bool appendResidentCrossCoreSync,
+                                    uint16_t residentSingleShapeC)
     {
         constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
         constexpr uint32_t singleShapeTileW = BlockConfig::SingleShapeTileW<TilingT>();
@@ -159,7 +170,7 @@ private:
             if ASCEND_IS_AIV {
                 dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC, residentCBound,
                                 IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
-                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum());
+                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), residentSingleShapeC);
 
                 if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
                     for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
