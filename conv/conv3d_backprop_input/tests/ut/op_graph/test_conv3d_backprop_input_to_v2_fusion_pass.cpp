@@ -172,7 +172,7 @@ TEST_F(Conv3dBpInputToV2FusionPassTest, bf16FusionSuccess)
     auto dedy = builder.CreateInput(2, "out_backprop", DT_BF16, FORMAT_NDHWC, {256, 1, 4, 4, 1037});
 
     auto y = CreateConv3dBpInputNode(builder, "Conv3DBackpropInput", inputSize, filter, dedy, {1, 2, 2, 2, 1},
-                                     {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", DT_FLOAT16, {128, 1, 16, 16, 128},
+                                     {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NDHWC", DT_BF16, {256, 1, 8, 8, 512},
                                      FORMAT_NDHWC);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
