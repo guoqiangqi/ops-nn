@@ -16,7 +16,6 @@
 #define CONV3D_BACKPROP_INPUT_V2_ARCH35_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-#include "arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
 
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
 #define TPL_TRANSPOSE_AND_REVERSE 1

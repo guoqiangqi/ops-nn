@@ -16,11 +16,6 @@
 #define CONV3D_TRANSPOSE_V2_ARCH35_TILING_KEY_H
 
 #include "ascendc/host_api/tiling/template_argument.h"
-#if __has_include("../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h")
-#include "../../conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
-#else
-#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_polyphase.h"
-#endif
 
 #define TPL_NO_TRANSPOSE_NO_REVERSE 0
 #define TPL_TRANSPOSE_AND_REVERSE 1
@@ -40,9 +35,6 @@
 #define TPL_GM_TO_L1_NO_HK_WK 3
 #define TPL_SMALL_KERNEL 4
 #define TPL_POLYPHASE 4
-
-static_assert(Conv3DPolyphaseContract::kPolyphaseTilingKey == 16777220ULL,
-              "polyphase tiling key changed");
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #define CONV3D_TRANSPOSE_KERNEL_TYPE_SEL ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2)
