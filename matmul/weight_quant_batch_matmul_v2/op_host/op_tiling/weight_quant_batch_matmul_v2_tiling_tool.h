@@ -15,13 +15,17 @@
 #ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
 #define WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
 
+// TODO 放到common下？
+
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using AscendC::BLOCK_CUBE;
 using AscendC::ONE_BLK_SIZE;
 using matmul_tiling::MatrixTraverse;
+using platform_ascendc::NpuArch;
 
 namespace optiling {
 
@@ -49,5 +53,7 @@ bool CheckOptionalInputByShape(const gert::StorageShape* storageShape);
 matmul_tiling::DataType GetMatmulTilingDtype(ge::DataType dtype);
 
 ge::Format GetInputStorageFormat(const gert::TilingContext* context, size_t id);
+
+bool isNpuArch92(NpuArch npuArch);
 } // namespace optiling
 #endif // WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
