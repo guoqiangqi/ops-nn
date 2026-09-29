@@ -658,7 +658,7 @@
     {"name":"TopKTopPSampleV2", "compute_units": ["ascend910b", "ascend910_93", "ascend950"], "auto_sync": true, "compile_options":{"ascend950": ["--cce-simd-vf-fusion=true"]}},
     {"name":"LogSigmoid", "compute_units": ["ascend950", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
     {"name":"LogSigmoidGrad", "compute_units": ["ascend950", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
-    {"name": "ScatterUpdate", "compute_units": ["ascend950", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
+    {"name": "ScatterUpdate", "compute_units": ["ascend950", "ascend350", "ascend960dt"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
     {"name": "SortedSparseSegmentMeanGrad", "compute_units": ["ascend950", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
     {"name":"QuantMax", "compute_units": ["ascend950"], "auto_sync": false},
     {"name": "GLU", "compute_units": ["ascend950", "ascend960dt", "ascend910b", "ascend910_93"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"], "ascend960dt": ["-mllvm -cce-aicore-dcci-before-kernel-end=false"]}},
