@@ -1530,6 +1530,14 @@ static void TestMultiThread(const TilingTestParam* params, size_t testcase_num, 
     if (thread_num == 0) {
         return;
     }
+    // Warm-up: 先在主线程串行执行一遍。PlatFormInfos 的非 WithLock 读取接口与其内部
+    // 懒加载(InitByInstance 走全局单例)非线程安全, PlatformInfoManager 单例缓存同理;
+    // 进程冷启动后直接多线程并发首次调用会触发并发懒初始化的数据竞争, 曾在 CI 首次
+    // 执行的线程用例上偶发段错误(直接崩溃或破坏堆后延迟爆发, 重试全量跑因全局状态
+    // 已被前置单线程用例预热而通过)。串行预热完成全部懒加载后, 并行阶段仅剩只读路径。
+    for (size_t i = 0; i < testcase_num; ++i) {
+        TestOneParamCase(params[i]);
+    }
     std::map<std::string, std::vector<size_t>> config_groups;
     for (size_t i = 0; i < testcase_num; ++i) {
         config_groups[GetPlatformConfigKey(params[i].compile_info)].push_back(i);
