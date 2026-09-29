@@ -1035,10 +1035,6 @@ bool QBMMV3StreamKTiling::IsCapable()
             return false;
         }
     }
-    if (!IsTensorapiCapable()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
-        return false;
-    }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
@@ -1196,7 +1192,7 @@ uint64_t QBMMV3StreamKTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_ST
 uint64_t QBMMV3StreamKTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBatchMode(), GetKernelType(), TPL_API_LEVEL_BLAZE);
+                              GetBatchMode(), GetKernelType());
 }
 
 ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()

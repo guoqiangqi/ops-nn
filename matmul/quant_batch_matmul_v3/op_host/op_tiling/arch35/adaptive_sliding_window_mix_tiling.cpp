@@ -53,6 +53,10 @@ bool AdaptiveSlidingWindowMixTiling::IsCapable()
     // Mandatory input descs have been validated by GetShapeAttrsInfo before IsCapable.
     isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
                      !compileInfo_.supportMmadS8S4;
+    // Ordinary 3510 Mix uses Blaze; only software INT4 preprocessing needs this layout.
+    if (compileInfo_.npuArch == NpuArch::DAV_3510 && !isSupportS4S4_) {
+        return false;
+    }
     const auto originADtype = inputParams_.aDtype;
     const auto originBDtype = inputParams_.bDtype;
     if (isSupportS4S4_) {

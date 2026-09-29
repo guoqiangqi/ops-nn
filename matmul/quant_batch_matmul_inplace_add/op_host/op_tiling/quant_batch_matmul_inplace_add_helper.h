@@ -39,7 +39,6 @@ public:
 protected:
     using BaseT::BaseT;
 
-    bool IsTensorApiEnabled() const override { return true; }
     ge::graphStatus GetShapeAttrsInfo() override;
     bool AnalyzeAttrs() override;
     bool AnalyzeDtype() override;

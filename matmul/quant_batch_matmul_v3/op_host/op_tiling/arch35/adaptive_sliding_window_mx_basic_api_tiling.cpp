@@ -79,10 +79,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
-{
-    return IsTensorApiEnabled() && inputParams_.batchC == 1UL;
-}
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const { return inputParams_.batchC == 1UL; }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
                                                                             uint32_t baseK) const
@@ -104,12 +101,6 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 {
     return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
                                         static_cast<const void*>(&tilingData_);
-}
-
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
-{
-    return IsTensorApiEnabled() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                  static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
@@ -345,9 +336,6 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcMxFullKLoadSize(uint64_t out
 bool AdaptiveSlidingWindowMXBasicAPITiling::CanFitL1BufferNum(const MxL1EstimateParams& params,
                                                               uint32_t l1BufferNum) const
 {
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
-        return false;
-    }
     return CalcUsedL1Size(params, l1BufferNum) <= aicoreParams_.l1Size;
 }
 

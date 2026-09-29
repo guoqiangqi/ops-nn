@@ -68,8 +68,7 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::ResetTilingData()
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsWithoutBatchTilingData() const
 {
     // The software S4S4 fallback needs AIV preprocessing and the full tiling data layout.
-    return compileInfo_.npuArch == NpuArch::DAV_3510 && IsTensorApiEnabled() && inputParams_.batchC == 1UL &&
-           !isSupportS4S4_;
+    return compileInfo_.npuArch == NpuArch::DAV_3510 && inputParams_.batchC == 1UL && !isSupportS4S4_;
 }
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
@@ -127,28 +126,6 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetKernelType() const
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI);
     }
     return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
-}
-
-uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) const
-{
-    switch (npuArch) {
-        case NpuArch::DAV_3510: {
-            const bool tensorApiEnabled = IsTensorApiEnabled();
-            if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !tensorApiEnabled) {
-                return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-            }
-            return tensorApiEnabled ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                      static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-        }
-        case NpuArch::DAV_RESV:
-            if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
-                inputParams_.bFormat == ge::FORMAT_ND) {
-                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-            }
-            return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-        default:
-            return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-    }
 }
 
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchMode() const
@@ -394,9 +371,6 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::SelectReducedStepK(const CubeL
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CanFitL1BufferNum(const CubeL1Context& ctx, uint64_t kL1,
                                                                 uint32_t l1BufferNum) const
 {
-    if (l1BufferNum == qmmv3_tiling_const::L1_THREE_BUFFER && !IsTensorApiEnabled()) {
-        return false;
-    }
     return CalcUsedL1Size(ctx, kL1, l1BufferNum) <= aicoreParams_.l1Size;
 }
 

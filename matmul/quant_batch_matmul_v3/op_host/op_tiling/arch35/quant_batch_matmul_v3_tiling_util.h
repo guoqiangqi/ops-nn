@@ -17,7 +17,6 @@
 #include <cstdint>
 #include <vector>
 
-#include "acl/acl_rt.h"
 #include "exe_graph/runtime/shape.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_context.h"
@@ -95,17 +94,6 @@ struct BasicRunInfoTiling {
 };
 
 enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
-
-enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
-
-inline bool IsTensorapiCapable()
-{
-    char pkgName[] = "asc-devkit";
-    int32_t versionNum = 0;
-    // asc-devkit 9.1.0版本引入tensor api
-    constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
-}
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
@@ -198,11 +186,10 @@ inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
            !IsFp8OrHif8TTFloatBiasMix(inputParams);
 }
 
-// WeightNz + Blaze: use low-order BasicAPITilingData with Blaze API-level tiling key.
+// WeightNz Cube uses the same BasicAPITilingData layout as the ND Blaze path.
 inline bool IsWeightNzNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() &&
-           IsNonMxCubeBasicApiCapable(inputParams);
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsNonMxCubeBasicApiCapable(inputParams);
 }
 
 enum class QMMKernelType : uint32_t {

@@ -86,12 +86,6 @@ uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetBatchCoreCnt() const { 
 
 const void* AdaptiveSlidingWindowPerblockBasicAPITiling::GetTilingData() const { return &tilingData_; }
 
-uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch npuArch) const
-{
-    (void)npuArch;
-    return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-}
-
 uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetKernelType() const
 {
     return static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_CUSTOM_MM);

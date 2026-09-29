@@ -45,7 +45,6 @@ optiling::QuantBatchMatmulInfo MakeNdMixInfo()
 TEST(QbmmMixNdCapability, OrdinaryMixUsesBlazeForEveryTranspose)
 {
     MixCapabilityProbe tiling;
-    const bool supported = optiling::IsTensorapiCapable();
     for (auto dtype : {ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8}) {
         for (auto output : {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT}) {
             if (dtype == ge::DT_INT8 && output == ge::DT_FLOAT) {
@@ -59,10 +58,10 @@ TEST(QbmmMixNdCapability, OrdinaryMixUsesBlazeForEveryTranspose)
                     info.biasDtype = ge::DT_FLOAT;
                     info.transA = transA;
                     info.transB = transB;
-                    EXPECT_EQ(tiling.Check(info), supported);
+                    EXPECT_TRUE(tiling.Check(info));
                     info.isPerChannel = false;
                     info.isPertoken = true;
-                    EXPECT_EQ(tiling.Check(info), supported);
+                    EXPECT_TRUE(tiling.Check(info));
                 }
             }
         }
@@ -72,22 +71,21 @@ TEST(QbmmMixNdCapability, OrdinaryMixUsesBlazeForEveryTranspose)
 TEST(QbmmMixNdCapability, Int8BiasAndFp8MixedPairs)
 {
     MixCapabilityProbe tiling;
-    const bool supported = optiling::IsTensorapiCapable();
     auto info = MakeNdMixInfo();
     for (auto bias : {ge::DT_INT32, ge::DT_FLOAT, ge::DT_BF16}) {
         info.biasDtype = bias;
-        EXPECT_EQ(tiling.Check(info), supported);
+        EXPECT_TRUE(tiling.Check(info));
     }
     info.aDtype = ge::DT_FLOAT8_E4M3FN;
     info.bDtype = ge::DT_FLOAT8_E5M2;
     info.biasDtype = ge::DT_FLOAT;
-    EXPECT_EQ(tiling.Check(info), supported);
+    EXPECT_TRUE(tiling.Check(info));
     std::swap(info.aDtype, info.bDtype);
-    EXPECT_EQ(tiling.Check(info), supported);
+    EXPECT_TRUE(tiling.Check(info));
     info.isPerChannel = false;
     info.isPerTensor = info.isDoubleScale = true;
     info.perTokenScaleDtype = ge::DT_FLOAT;
-    EXPECT_EQ(tiling.Check(info), supported);
+    EXPECT_TRUE(tiling.Check(info));
 }
 
 TEST(QbmmMixNdCapability, CubeAndExcludedModesDoNotEnterOrdinaryMix)
@@ -113,13 +111,12 @@ TEST(QbmmMixNdCapability, CubeAndExcludedModesDoNotEnterOrdinaryMix)
     info.isPerTensor = true; // INT32 bias stays in the Cube per-tensor route.
     EXPECT_FALSE(tiling.Check(info));
     info.biasDtype = ge::DT_FLOAT;
-    EXPECT_EQ(tiling.Check(info), optiling::IsTensorapiCapable());
+    EXPECT_TRUE(tiling.Check(info));
 }
 
 TEST(QbmmMixNdCapability, Int8NzMixUsesBlazeForEveryTranspose)
 {
     MixCapabilityProbe tiling;
-    const bool supported = optiling::IsTensorapiCapable();
     for (auto output : {ge::DT_FLOAT16, ge::DT_BF16}) {
         for (auto bias : {ge::DT_INT32, ge::DT_FLOAT, output}) {
             for (int transA : {0, 1}) {
@@ -130,10 +127,10 @@ TEST(QbmmMixNdCapability, Int8NzMixUsesBlazeForEveryTranspose)
                     info.biasDtype = bias;
                     info.transA = transA;
                     info.transB = transB;
-                    EXPECT_EQ(tiling.Check(info), supported);
+                    EXPECT_TRUE(tiling.Check(info));
                     info.isPerChannel = false;
                     info.isPertoken = true;
-                    EXPECT_EQ(tiling.Check(info), supported);
+                    EXPECT_TRUE(tiling.Check(info));
                 }
             }
         }
