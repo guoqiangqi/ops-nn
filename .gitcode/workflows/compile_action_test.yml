@@ -52,7 +52,7 @@ jobs:
             ls -l /usr/bin/make /usr/bin/gmake
             cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
-            export JOB_NUM=16
+            export JOB_NUM=128
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             export XCACHE_DYNAMIC_JOB_SLOTS=1
             export XCACHE_BASE_JOB_SLOTS=16
