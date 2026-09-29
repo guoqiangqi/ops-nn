@@ -311,6 +311,24 @@ ge::graphStatus Conv3dBaseTilingV2::ParseGroupLegal()
             FormatString("If the dtype of input x is int8, parameter %s must be %d", "groups", 1).c_str());
         return ge::GRAPH_FAILED;
     }
+    // 对齐 RT1.0 Conv3D SetGroupsConv 与 Conv2DV2 tiling 的隐式 groups 逻辑：
+    // 输入 x 为 5 维（Conv3D 家族，含 conv3d+quant 融合的 QuantConv3D）且 groups 为 1 时，
+    // 通道可整除则按 fmapC / weightC 隐式生效（RT2.0 图编译阶段无法 SetAttr，此处承接）；
+    // dequant 场景 groups 强制为 1（见上方校验），不参与隐式推导；
+    // 推导置于下方范围校验之前，推导结果与显式值统一经过范围校验（对齐 RT1.0 SetGroupsConv
+    // 先改值后校验的语义，防止推导出的 groups 越过 MAX_GROUP_SHAPE 上限）
+    auto fMapShapePtr = context_->GetInputShape(INPUT_FMAP_INDEX);
+    if (fMapShapePtr != nullptr && fMapShapePtr->GetStorageShape().GetDimNum() == CONV3D_DIM_SIZE_LIMIT &&
+        !flagInfo_.isConv3dDequant && oriShapeAttrInfo_.oriGroups == 1 && oriShapeAttrInfo_.oriWeightC > 0 &&
+        oriShapeAttrInfo_.oriFmapC > 0 && oriShapeAttrInfo_.oriFmapC != oriShapeAttrInfo_.oriWeightC) {
+        if (oriShapeAttrInfo_.oriFmapC % oriShapeAttrInfo_.oriWeightC == 0) {
+            oriShapeAttrInfo_.oriGroups = oriShapeAttrInfo_.oriFmapC / oriShapeAttrInfo_.oriWeightC;
+            OP_LOGD(context_->GetNodeName(),
+                    "%s AscendC: Attr groups is implicitly changed, original groups %ld, actual groups %ld",
+                    paramInfo_.nodeType.c_str(), *groupsPtr, oriShapeAttrInfo_.oriGroups);
+        }
+    }
+
     if (oriShapeAttrInfo_.oriGroups < 1 || static_cast<uint64_t>(oriShapeAttrInfo_.oriGroups) > MAX_GROUP_SHAPE) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             context_->GetNodeType(), "groups", std::to_string(oriShapeAttrInfo_.oriGroups).c_str(),
