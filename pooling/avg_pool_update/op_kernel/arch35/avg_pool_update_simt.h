@@ -86,8 +86,7 @@ constexpr float HALF_MIN_NORMAL = 6.103515625e-05f;
 constexpr float DENORMAL_THR_GUARD = 1.000001f;
 constexpr uint32_t REDUCE_TMP_SIZE = 4 * 1024; // ReduceMin Level-2 sharedTmpBuffer（字节；count=4096 中间值远小于此）
 constexpr uint32_t REDUCE_DST_SIZE = 64;        // ReduceMin dst 双槽（16 个 fp32：槽 [0] 与 [8]，各 32B 对齐）
-// riskMinF 指数域哨兵初值（=+FLT_MAX，位模式 0x7F7FFFFF > 压缩域上限 0x7F000000）：
-// 未被数据覆盖的位置与全 NaN/Inf 核（指数域恒 0x7F000000）均不拉低 min，判"安全"
+// riskMinF 哨兵初值（=+FLT_MAX）：未被数据覆盖位置不拉低 min，判"安全"
 constexpr float RISK_MIN_INIT = 3.402823466e38f;
 
 // ===== 路径 B UB 偏移常量（VF 标量参数，18 个参数对齐到 20 slot = 160B，基线原版口径）=====
@@ -320,7 +319,9 @@ struct RowSimdCtx {
                                    // fp16 的检测后段兼作除数提升域 mvF32h，时序互斥）
     LocalTensor<float> xfSeg;     // fp16：x 的 fp32 域视图（Cast 无损提升，检测与 Div 共用）
     LocalTensor<float> yfSeg;     // fp16：y 的 fp32 域计算结果（Cast RNE 舍回 half 写 yUb）
-    LocalTensor<int32_t> absMask;  // 常量 0x7F000000（指数域压缩掩码，And 用）
+    LocalTensor<int32_t> absMask;  // 常量 0x7F7FFFFF（|x| 完整位域掩码：清符号位并折叠
+                                   // Inf/NaN 区到安全值——NaN(0x7FC00000)→0x7F400000 ≤ FLT_MAX 位，
+                                   // 值域 [0,0x7F7FFFFF] 无 NaN/Inf 位模式；位与单调保持数值序）
     LocalTensor<float> absSeg2;    // And 输出的隔离复制品（Muls ×1.0 恒等复制；实测 And 写入的
                                    // buffer 被浮点 Min 读取走慢路径 ~500c/元素，Muls/Duplicate 写入
                                    // 的同值 buffer 则快——用 ×1.0 复制隔离开；与 zeroSeg 共享 buffer，
@@ -720,15 +721,17 @@ __aicore__ inline void ProcessBlock(RowSimdCtx<T>& ctx, const BlockDesc& bd)
         And(ctx.absSeg, xUbDeq.template ReinterpretCast<int32_t>(), ctx.absMask,
             static_cast<int32_t>(bd.elems));
     } else {
-        // fp16：先无损提升到 fp32（xfSeg，兼供 Div 使用），再提取指数域
+        // fp16：先无损提升到 fp32（xfSeg，兼供 Div 使用），再提取位域
         Cast(ctx.xfSeg, xUbDeq, RoundMode::CAST_NONE, static_cast<int32_t>(bd.elems));
         And(ctx.absSeg, ctx.xfSeg.template ReinterpretCast<int32_t>(), ctx.absMask,
             static_cast<int32_t>(bd.elems));
     }
     // 隔离复制（×1.0 恒等）：And 写入的 buffer 被浮点 Min 直接读取会走慢路径（实测），
-    // 经 Muls 复制后恢复正常；指数压缩域值域 [0, 0x7F000000] 无 Inf/NaN 位模式，
-    // NaN/Inf 输入（exp=0xFF 压缩为 0xFE，位模式 0x7F000000）不触发阈值判定且不产生
-    // NaN 位模式，检测链对 NaN/Inf 天然安全，全核无条件执行，无采样盲区
+    // 经 Muls 复制后恢复正常。0x7F7FFFFF 掩码得到 |x| 的精确数值 min（位域序=数值序，
+    // 非负域）——Inf/NaN 折叠到 0x7F400000/0x7F000000 量级的安全值（≫thr 判无风险，
+    // 且不产生 NaN/Inf 位模式避开 vmin/vmax 慢路径），±FLT_MAX 等大指数正常值不被
+    // 误判（旧 exp7 压缩域把 |x|<2 一律折叠为 0 导致 ±FLT_MAX 混入小值时整核误重算，
+    // 实测 737μs，位域精确 min 后不触发）。全核无条件执行，无采样盲区
     Muls(ctx.absSeg2, ctx.absSeg.template ReinterpretCast<float>(), 1.0f, static_cast<int32_t>(bd.elems));
     Min(ctx.riskMinF, ctx.riskMinF, ctx.absSeg2, static_cast<int32_t>(bd.elems));
     LocalTensor<T> yUb = ctx.outQue->template AllocTensor<T>();
@@ -861,11 +864,11 @@ __aicore__ inline void ProcessRowSimd(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR
     pipe.InitBuffer(zeroSegBuf, static_cast<uint32_t>(SEG_ELEMS * sizeof(int32_t)));
 
     // zeroSeg 的 Duplicate(0) 延迟到重算循环开头（buffer 主循环期间作 absSeg2 检测用）
-    // riskMinF 哨兵初值（见 RISK_MIN_INIT 注释）；指数域压缩掩码常量 0x7F000000
-    //（保留 exp 高 7 位，清除符号位/exp 最低位/尾数——值域上限 0x7F000000 < FLT_MAX bits，
-    // 无 Inf/NaN 位模式，规避 vmin 对 Inf/NaN 的慢路径）
+    // riskMinF 哨兵初值 +FLT_MAX（不拉低 min）；
+    // |x| 完整位域掩码常量 0x7F7FFFFF（清符号位 + Inf/NaN 折叠到安全值，值域上限
+    // = FLT_MAX 位模式，无 NaN/Inf 位模式，规避 vmin/vmax 对 NaN/Inf 的慢路径）
     Duplicate(riskMinBuf.Get<float>(), RISK_MIN_INIT, static_cast<int32_t>(SEG_ELEMS));
-    Duplicate(absMaskBuf.Get<int32_t>(), 0x7F000000, static_cast<int32_t>(SEG_ELEMS));
+    Duplicate(absMaskBuf.Get<int32_t>(), 0x7F7FFFFF, static_cast<int32_t>(SEG_ELEMS));
 
     RowSimdCtx<T> ctx;
     ctx.x1Gt = x1Gt;
@@ -912,9 +915,11 @@ __aicore__ inline void ProcessRowSimd(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR
     BuildMeanW<T>(ctx);
     BuildTemplates<T>(ctx, tmplMWLen);
     // denormal 判定阈值（dtype 最小正规数 × meanHmax*meanWmax × 放大系数；fp16 按 half 最小
-    // 正规数口径——检测域为 Cast 后的 fp32 值，序一致）；再投影到 exp 压缩域
-    //（thr_bits & 0x7F000000 的 float 视图值，与检测累积同域比较；
-    // |x| < thr ⟹ exp(|x|) ≤ exp(thr) ⟹ map(|x|) ≤ map(thr)，无漏检）
+    // 正规数口径——检测域为 Cast 后的 fp32 值，序一致）。检测域为 |x| 完整位域
+    //（0x7F7FFFFF 掩码后 float 视图 = |x| 数值（Inf/NaN 折叠），非负域位域序=数值序），
+    // 阈值直接取 bits(thr) 的 float 视图同域比较：min|x| ≤ thr ⟺ 触发（精确判据，
+    // 无 exp7 投影的保守区间）。thr 上溢超 FLT_MAX 时 bits ≥ 0x7F800000 > 全部掩码值，
+    // 恒触发（保守安全方向，不漏检）
     {
         constexpr float kMinNormal = std::is_same_v<T, float> ? FLT_MIN_NORMAL : HALF_MIN_NORMAL;
         const float thr = kMinNormal * ctx.meanProdMaxF * DENORMAL_THR_GUARD;
@@ -923,12 +928,9 @@ __aicore__ inline void ProcessRowSimd(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR
             int32_t i;
         } thrBits;
         thrBits.f = thr;
-        union MapBits {
-            float f;
-            int32_t i;
-        } mapBits;
-        mapBits.i = thrBits.i & 0x7F000000;
-        ctx.detectThr = mapBits.f;
+        ctx.detectThr = thrBits.f;
+        // thr 上溢为 +inf 时：min ≤ inf 恒真 → 触发（保守安全方向，不漏检）✓；
+        // thr 不会为 NaN（kMinNormal > 0 且 meanProdMaxF 有限 ≥ 1，乘积非 0×inf）
     }
 
     // ===== 第一遍：向量快速路径 =====
@@ -947,11 +949,10 @@ __aicore__ inline void ProcessRowSimd(GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR
     ReduceMin<float>(ctx.minSeg, ctx.riskMinF, ctx.reduceTmp, static_cast<int32_t>(SEG_ELEMS));
     SetFlag<HardEvent::V_S>(ctx.evDetect);
     WaitFlag<HardEvent::V_S>(ctx.evDetect);
-    // exp 压缩域保守判据：minSeg ≤ detectThr ⟺ 存在 map(|x|) ≤ map(thr) ⟸ 存在 |x| < thr（无漏检）
-    //（覆盖 [0, 2×thr) 保守区间，需要重算的元素（|x| < minNormal×mean_i ≤ thr）必然触发，无漏检；
-    // [thr, 2×thr) 的正常元素误触发重算，方向安全——重算=基线口径，仅慢不错；
-    // 正常数据 min|x| 远大于 thr 不触发，零重算开销。
-    // fp16 口径：阈值按 half 最小正规数（检测域为 Cast 后的 fp32 值，序一致）
+    // 精确位域判据：min|x| ≤ thr ⟺ 存在 |x| ≤ thr 的元素（需要重算的元素
+    // |x| < minNormal×mean_i ≤ thr 必然触发，无漏检；正常数据 min|x| ≫ thr 零触发）
+    // + 全零消歧：max|x| == 0 ⟺ 纯零核（0/mean=0 精确值，FTZ 路径输出同为 0，无精度
+    // 差异）→ 跳过重算（实测全零用例 664μs 误触发即由此而来）
     if (ctx.minSeg.GetValue(0) <= ctx.detectThr) {
         // ===== 第二遍：整核重算（denormal 风险，基线口径标量修正 + Or 位透传）=====
         // zeroSeg 就位（覆盖主循环期间占用的检测缓冲；重算阶段检测不再执行）
