@@ -52,7 +52,8 @@ jobs:
             ls -l /usr/bin/make /usr/bin/gmake
             #cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
-            export JOB_NUM=16
+            export JOB_NUM=128
+            export MAKEFLAGS="-l96"
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             #export XCACHE_DYNAMIC_JOB_SLOTS=1
             #export XCACHE_BASE_JOB_SLOTS=16
@@ -67,6 +68,7 @@ jobs:
             PREV_CTXT=0
             FIRST=1
             while true; do
+                [ -f /tmp/stop_monitor ] && break
                 TS=$(date '+%Y-%m-%d %H:%M:%S')
                 read TOTAL IDLE CTXT <<< $(awk '/^cpu /{for(i=2;i<=NF;i++) total+=$i; idle=$5} /^ctxt /{ctxt=$2} END{print total, idle, ctxt}' /proc/stat)
                 if [ "$FIRST" -eq 0 ]; then
