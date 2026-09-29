@@ -556,6 +556,10 @@ void Conv2dBaseTiling::CalcASWTStrategy()
 {
     tilingData_.set_mWindows(0);
     flagInfo_.isASWT = false;
+    // Keep L1 pingpong on the original schedule until ASWT supports preloading across tasks.
+    if (tilingData_.get_pBufferFlag() > 7) {
+        return;
+    }
     uint64_t usedCores = numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim;
     bool a16w16 = (descInfo_.fMapDtype == ge::DT_FLOAT16 || descInfo_.fMapDtype == ge::DT_BF16) &&
                   descInfo_.fMapDtype == descInfo_.weightDtype;
