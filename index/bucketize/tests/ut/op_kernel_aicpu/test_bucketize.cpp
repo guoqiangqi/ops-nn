@@ -16,6 +16,7 @@
 #include "utils/aicpu_test_utils.h"
 #include "cpu_kernel_utils.h"
 #include "node_def_builder.h"
+#include <cmath>
 #undef private
 #undef protected
 
@@ -190,4 +191,36 @@ TEST_F(TEST_BUCKETIZE_UT, EMPTY_TENSOR_SUCCESS)
     vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
     CREATE_NODEDEF(shapes, dataTypes, datas, std::vector<float>({1, 2, 3}), DT_INT32, false);
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+}
+
+TEST_F(TEST_BUCKETIZE_UT, DOUBLE_VALUES_ADJACENT_TO_BOUNDARY)
+{
+    vector<DataType> dataTypes = {DT_DOUBLE, DT_INT32};
+    vector<vector<int64_t>> shapes = {{3}, {3}};
+    double input[3] = {};
+    int32_t output[3] = {-1, -1, -1};
+    vector<void*> datas = {static_cast<void*>(input), static_cast<void*>(output)};
+
+    auto run = [&](const vector<float>& boundaries, double boundary, bool right, int32_t* expected) {
+        input[0] = std::nextafter(boundary, 0.0);
+        input[1] = boundary;
+        input[2] = std::nextafter(boundary, boundary + 1.0);
+        std::fill(output, output + 3, -1);
+        CREATE_NODEDEF(shapes, dataTypes, datas, boundaries, DT_INT32, right);
+        RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_OK);
+        EXPECT_EQ(CompareResult(output, expected, 3), true);
+    };
+    vector<float> linearBoundaries = {1.0F};
+    int32_t expectedLinearLeft[3] = {0, 0, 1};
+    int32_t expectedLinearRight[3] = {0, 1, 1};
+    vector<float> binaryBoundaries;
+    for (int32_t i = 0; i < 129; ++i) {
+        binaryBoundaries.push_back(static_cast<float>(2 * i));
+    }
+    int32_t expectedBinaryLeft[3] = {64, 64, 65};
+    int32_t expectedBinaryRight[3] = {64, 65, 65};
+    run(linearBoundaries, 1.0, false, expectedLinearLeft);
+    run(linearBoundaries, 1.0, true, expectedLinearRight);
+    run(binaryBoundaries, 128.0, false, expectedBinaryLeft);
+    run(binaryBoundaries, 128.0, true, expectedBinaryRight);
 }

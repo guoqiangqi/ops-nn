@@ -12,6 +12,7 @@
 #include "aicpu/nn_aicpu_register.h"
 
 #include <algorithm>
+#include <type_traits>
 #include <vector>
 
 #include "cpu_kernel_utils.h"
@@ -35,37 +36,59 @@ const char* const kBucketize = "Bucketize";
 
 // Branchless linear scan: compiles to vcltq_f32 + vsubq_s32 (NEON) on aarch64,
 // processing 4 float compares per cycle without any branches.
-template <typename T2>
-inline T2 LowerBoundLinear(const float* bnd, int64_t m, float x)
+template <typename T>
+inline bool BoundaryLessThanInput(float boundary, T input)
+{
+    if constexpr (std::is_same_v<T, double>) {
+        return static_cast<double>(boundary) < input;
+    } else {
+        return boundary < static_cast<float>(input);
+    }
+}
+
+template <typename T>
+inline bool InputLessThanBoundary(T input, float boundary)
+{
+    if constexpr (std::is_same_v<T, double>) {
+        return input < static_cast<double>(boundary);
+    } else {
+        return static_cast<float>(input) < boundary;
+    }
+}
+
+template <typename T2, typename T>
+inline T2 LowerBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(bnd[i] < x);
+        cnt += static_cast<T2>(BoundaryLessThanInput(bnd[i], x));
     }
     return cnt;
 }
 
-template <typename T2>
-inline T2 UpperBoundLinear(const float* bnd, int64_t m, float x)
+template <typename T2, typename T>
+inline T2 UpperBoundLinear(const float* bnd, int64_t m, T x)
 {
     T2 cnt = 0;
     for (int64_t i = 0; i < m; ++i) {
-        cnt += static_cast<T2>(bnd[i] <= x);
+        cnt += static_cast<T2>(!InputLessThanBoundary(x, bnd[i]));
     }
     return cnt;
 }
 
-template <typename T2>
-inline T2 LowerBoundBinary(const float* first, int64_t m, float x)
+template <typename T, typename T2>
+inline T2 LowerBoundBinary(const float* first, int64_t m, T input)
 {
-    const float* it = std::lower_bound(first, first + m, x);
+    const float* it = std::lower_bound(first, first + m, input,
+                                       [](float boundary, T value) { return BoundaryLessThanInput(boundary, value); });
     return static_cast<T2>(it - first);
 }
 
-template <typename T2>
-inline T2 UpperBoundBinary(const float* first, int64_t m, float x)
+template <typename T, typename T2>
+inline T2 UpperBoundBinary(const float* first, int64_t m, T input)
 {
-    const float* it = std::upper_bound(first, first + m, x);
+    const float* it = std::upper_bound(first, first + m, input,
+                                       [](T value, float boundary) { return InputLessThanBoundary(value, boundary); });
     return static_cast<T2>(it - first);
 }
 } // namespace
@@ -144,15 +167,15 @@ void BucketizeCpuKernel::DoComputeBound(const T* input_data, T2* output_data, in
     // regression for large M while we still win at small M with the linear scan.
     if (m > kSmallBoundariesThreshold) {
         for (int64_t i = start; i < end; ++i) {
-            const float x = static_cast<float>(input_data[i]);
-            output_data[i] = Upper ? UpperBoundBinary<T2>(bnd, m, x) : LowerBoundBinary<T2>(bnd, m, x);
+            const T x = input_data[i];
+            output_data[i] = Upper ? UpperBoundBinary<T, T2>(bnd, m, x) : LowerBoundBinary<T, T2>(bnd, m, x);
         }
         return;
     }
     // Small/medium M: branchless linear scan, NEON-vectorized on aarch64.
     for (int64_t i = start; i < end; ++i) {
-        const float x = static_cast<float>(input_data[i]);
-        output_data[i] = Upper ? UpperBoundLinear<T2>(bnd, m, x) : LowerBoundLinear<T2>(bnd, m, x);
+        const T x = input_data[i];
+        output_data[i] = Upper ? UpperBoundLinear<T2, T>(bnd, m, x) : LowerBoundLinear<T2, T>(bnd, m, x);
     }
 }
 
