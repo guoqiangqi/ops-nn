@@ -17,9 +17,17 @@
 #include "arch35/add_rms_norm_cast_regbase_spilt_reduce.h"
 #include "arch35/add_rms_norm_cast_regbase_single_n.h"
 #include "arch35/add_rms_norm_cast_regbase_high_performance.h"
+#include "arch35/add_rms_norm_cast_regbase_reduce_empty.h"
 
 using namespace AscendC;
 using namespace AddRmsNormCast;
+
+namespace AddRmsNormCast {
+// 空张量(reduce empty)兜底分支谓词：归一化维为 0 且行数 > 0，仅向 rstd 按行写 NaN，使用独立 tiling data。
+// key 值与 op_host 的 TILING_KEY_REDUCE_EMPTY 对齐；TILING_KEY_IS 必须传字面量，
+// tiling codegen 按文本识别该调用并生成对应 tiling 结构，传常量名会导致结构缺失
+__aicore__ inline bool IsReduceEmptyTiling() { return TILING_KEY_IS(8200); }
+} // namespace AddRmsNormCast
 
 extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y1, GM_ADDR y2,
                                                         GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling)
@@ -28,6 +36,15 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, 
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    if (IsReduceEmptyTiling()) {
+        GET_TILING_DATA_WITH_STRUCT(AddRmsNormCastReduceEmptyTilingData, tilingDataIn, tiling);
+        const AddRmsNormCastReduceEmptyTilingData* __restrict tilingData = &tilingDataIn;
+        AddRmsNormCast::RegbaseReduceEmpty op(tilingData);
+        op.Init(rstd);
+        op.Process();
+        return;
+    }
+
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormCastRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormCastRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     if (TILING_KEY_IS(100)) {
