@@ -22,7 +22,7 @@ uint32_t CommonHash(const void* src, uint32_t len, uint32_t seed)
         ky++;
         HashCombine(tmp_ky, hash_ky);
     }
-    const uint8_t* rest_ky = static_cast<const uint8_t*>(src);
+    const uint8_t* rest_ky = reinterpret_cast<const uint8_t*>(ky);
     for (uint32_t i = len & 3; i; i--) {
         tmp_ky <<= kEightBitShift;
         tmp_ky |= rest_ky[i - 1];
