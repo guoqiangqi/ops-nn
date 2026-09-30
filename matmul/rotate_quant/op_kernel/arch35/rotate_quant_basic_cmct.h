@@ -45,7 +45,11 @@ struct EpilogueSelector<TPL_CAP_HIF4, CType, OutType, ScaleType, FusionOp> {
 };
 #endif
 
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT, uint64_t ARCH_TAG, uint64_t CAP_TAG>
+// 模板参数带默认值以兼容主线统一入口kernel(arch35/rotate_quant.cpp)的4参数调用:
+// 默认 TPL_ARCH_3510/TPL_CAP_MXFP 与主线原 BlockEpilogueRotateQuant 行为一致;
+// v121 apt kernel(rotate_quant_apt.cpp)显式传入 archTag/capTag 实现平台/能力分发.
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT, uint64_t ARCH_TAG = TPL_ARCH_3510,
+          uint64_t CAP_TAG = TPL_CAP_MXFP>
 __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM,
                                              GM_ADDR workspaceGM,
                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)

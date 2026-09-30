@@ -64,7 +64,7 @@ public:
     ~RotateQuantAptTiling() override = default;
 
 protected:
-    bool IsCapable() override { return true; }
+    bool IsCapable() override;
     ge::graphStatus GetPlatformInfo() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;

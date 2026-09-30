@@ -30,10 +30,18 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
-# arch35 平台(ascend950/350/v121)统一走 apt kernel: archTag/capTag 模板参数分发, 参考 def.cpp opFile.value
+add_kernel_sources(
+    KERNEL_SRC arch35/rotate_quant.cpp
+    COMPUTE_UNITS ascend950 ascend350
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+)
+
+# v121(ascend960dt/ascend960pr): apt kernel, archTag/capTag 模板参数分发(HIFLOAT4 输出)
 add_kernel_sources(
     KERNEL_SRC rotate_quant_apt.cpp
-    COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
+    COMPUTE_UNITS ascend960dt ascend960pr
     SIMPLIFIED_KEY None
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
