@@ -150,8 +150,6 @@ public:
     constexpr static bool isMMode = CONV_CFG::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE);
     constexpr static bool isASWTEligible = isMMode &&
                                            CONV_CFG::groupType == static_cast<int8_t>(ConvGroupType::NORMAL_CONV);
-    // Let the existing M preload overlap two L1 blocks within each ASWT task.
-    constexpr static uint32_t aswtMBlockFactor = decltype(conv)::isMPreLoad ? 2 : 1;
     constexpr static bool isQuant = (IsSameType<FMAP_T, int8_t>::value && IsSameType<OUTPUT_T, half>::value) ||
                                     (IsSameType<FMAP_T, int8_t>::value && IsSameType<OUTPUT_T, int8_t>::value) ||
                                     (IsSameType<FMAP_T, hifloat8_t>::value) ||
@@ -358,7 +356,7 @@ __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE
     uint64_t taskIdx)
 {
     uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
-    uint64_t mTile = static_cast<uint64_t>(convTilingData->hoL1) * aswtMBlockFactor;
+    uint32_t mTile = convTilingData->hoL1;
     uint64_t mBlocks = (totalM + mTile - 1) / mTile;
     uint32_t nTile = convTilingData->nBL1;
     uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, nTile));
@@ -418,8 +416,7 @@ __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv2dASWTKernelImpl()
 {
     uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
-    uint64_t mTile = static_cast<uint64_t>(convTilingData->hoL1) * aswtMBlockFactor;
-    uint64_t mBlocks = convTilingData->innerBatch > 1 ? 1 : conv::CeilDiv(totalM, mTile);
+    uint64_t mBlocks = convTilingData->innerBatch > 1 ? 1 : (totalM + convTilingData->hoL1 - 1) / convTilingData->hoL1;
     uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, convTilingData->nBL1));
     uint32_t batchBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->batch, convTilingData->innerBatch));
     uint64_t totalTasks = static_cast<uint64_t>(batchBlocks) * mBlocks * nBlocks;
