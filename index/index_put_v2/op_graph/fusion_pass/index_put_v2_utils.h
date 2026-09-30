@@ -43,8 +43,8 @@ inline EsTensorHolder LinearIndexV2(const std::vector<EsTensorHolder>& indices_l
                                     EsTensorHolder& value_size)
 {
     auto esb_indices_list = TensorsToEsCTensorHolders(indices_list);
-    auto out = EsLinearIndexV2(esb_indices_list.data(), static_cast<int64_t>(esb_indices_list.size()),
-                               stride.GetCTensorHolder(), value_size.GetCTensorHolder());
+    auto out = EsLinearIndexV2Internal(esb_indices_list.data(), static_cast<int64_t>(esb_indices_list.size()),
+                                       stride.GetCTensorHolder(), value_size.GetCTensorHolder());
     return out;
 }
 

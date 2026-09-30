@@ -125,8 +125,8 @@ static inline EsCTensorHolder* EsIndexPutWithSortV2(EsCTensorHolder* self, EsCTe
     return builder.GetTensorHolderFromNode(std::move(node), 0);
 }
 
-static inline EsCTensorHolder* EsLinearIndexV2(EsCTensorHolder** indices_list, int64_t indices_list_num,
-                                               EsCTensorHolder* stride, EsCTensorHolder* value_size)
+static inline EsCTensorHolder* EsLinearIndexV2Internal(EsCTensorHolder** indices_list, int64_t indices_list_num,
+                                                       EsCTensorHolder* stride, EsCTensorHolder* value_size)
 {
     // Assert inputs are valid
     ES_ASSERT_TRUE(ge::IntegerChecker<int32_t>::Compat(indices_list_num));
