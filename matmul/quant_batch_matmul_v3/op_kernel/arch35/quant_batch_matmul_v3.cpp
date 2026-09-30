@@ -24,6 +24,9 @@
 #include "qbmm_cube_on_the_fly_bl1_full_load.h"
 #include "qbmm_cube_on_the_fly_abl1_full_load.h"
 #include "qbmm_cube_on_the_fly_iterbatch.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#include "quant_batch_matmul_v3_x2_pergroup.h"
+#endif
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #include "qbmm_mix_online_dynamic.h"
@@ -633,6 +636,25 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     }
 
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && \
+    defined(ORIG_DTYPE_SCALE) && defined(ORIG_DTYPE_Y) && defined(DT_INT8) && defined(DT_UINT64) &&        \
+    defined(DT_FLOAT16) && defined(FORMAT_X1) && defined(FORMAT_X2) && defined(FORMAT_ND) &&                \
+    defined(FORMAT_FRACTAL_NZ) && (ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_SCALE == DT_UINT64) &&          \
+    (ORIG_DTYPE_Y == DT_FLOAT16) && (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ) &&         \
+    ((ORIG_DTYPE_X2 == DT_INT8) || (defined(DT_INT4) && (ORIG_DTYPE_X2 == DT_INT4)))
+        // A8W8/A8W4 X2 Per-Group (1952 only, coding plan 6/S1.7): the AIC fills L0C group by group and
+        // the fixpipe dequantizes each group into P_g; the AIV accumulates the FP32 sum across groups
+        // in UB. The shared BasicAPI tilingData is reused (no dedicated per-group struct, plan P1/D1).
+        if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 12;
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+            QuantBatchMatmulV3::QuantBatchMatmulV3X2PerGroup<DTYPE_X1, DTYPE_X2, int32_t, DTYPE_SCALE, half, float,
+                                                             DTYPE_Y, transB>
+                op;
+            op.Init(x1, x2, scale, bias, y, user1, &tilingData, &tPipe);
+            op.Process();
+        }
+#endif
 #if CUBE_TEMPLATE_ND && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT8) && \
     ORIG_DTYPE_X1 == DT_INT8 && ORIG_DTYPE_X2 == DT_INT8
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
