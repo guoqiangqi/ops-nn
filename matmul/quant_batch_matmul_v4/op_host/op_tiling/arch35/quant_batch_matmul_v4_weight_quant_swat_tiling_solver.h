@@ -60,35 +60,43 @@ protected:
     uint32_t CalcLaunchCoreNum() const;
 
     // Derives the base tile counters from the shape and the solved base block; call
-    // whenever the shape or baseM_/baseN_ changes.
+    // whenever the shape or runInfo_.baseM/runInfo_.baseN changes.
     void CalcTailCounters();
 
-    uint64_t mSize_{0};
-    uint64_t nSize_{0};
-    uint64_t kSize_{0};
-    uint64_t aicNum_{0};
-    uint64_t baseM_{0};
-    uint64_t baseN_{0};
+    // Original solver state bag moved up from the MX class so the shared mechanism can
+    // reach it; the MX-specific fields (baseK/tileShapeKL1/tileShapeScaleKL1/bub sizes)
+    // stay in the same struct to keep the MX flow code untouched.
+    struct RunInfo {
+        uint64_t baseM = 0UL;
+        uint64_t baseN = 0UL;
+        uint64_t baseK = 0UL;
+        uint64_t tileShapeKL1 = 0UL;
+        uint64_t tileShapeScaleKL1 = 0UL;
+        uint64_t nBubSize = 0UL;
+        uint64_t kBubSize = 0UL;
+        uint64_t mBlockCnt = 0UL;
+        uint64_t nBlockCnt = 0UL;
+        uint64_t totalBlockCnt = 0UL;
+        uint64_t tailBlockCnt = 0UL;
+        uint64_t mTailSize = 0UL;
+        uint64_t nTailSize = 0UL;
+        uint64_t mTailTile = 1UL;
+        uint64_t nTailTile = 1UL;
+        uint64_t mBaseTailSplitCnt = 1UL;
+        uint64_t nBaseTailSplitCnt = 1UL;
+        uint64_t mTailMain = 0UL;
+        uint64_t nTailMain = 0UL;
+    };
+
+    WeightQuantMxSwatShapeParam shape_;
+    WeightQuantMxSwatPlatformParam platform_;
+    RunInfo runInfo_;
 
     // Layout knobs: N merge alignment granularity (ND 16, NZ 32 - the fractal boundary)
     // and whether the N axis may split at all (NZ may not: sub-tile origins are
     // 16-aligned only).
     uint64_t nMergeAlign_{16UL};
     bool nSplitAllowed_{true};
-
-    uint64_t mCnt_{1};
-    uint64_t nCnt_{1};
-    uint64_t totalCnt_{1};
-    uint64_t tailBlockCnt_{0};
-    uint64_t mTailSize_{0};
-    uint64_t nTailSize_{0};
-
-    uint64_t mTailTile_{1};
-    uint64_t nTailTile_{1};
-    uint64_t mBaseTailSplitCnt_{1};
-    uint64_t nBaseTailSplitCnt_{1};
-    uint64_t mTailMain_{0};
-    uint64_t nTailMain_{0};
 
 private:
     uint64_t CalUsedCoreNum(uint64_t mTile, uint64_t nTile) const;
@@ -107,14 +115,6 @@ public:
                qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData, std::string& reason);
 
 private:
-    struct RunInfo {
-        uint64_t baseK = 0UL;
-        uint64_t tileShapeKL1 = 0UL;
-        uint64_t tileShapeScaleKL1 = 0UL;
-        uint64_t nBubSize = 0UL;
-        uint64_t kBubSize = 0UL;
-    };
-
     bool Init(const WeightQuantMxSwatPlatformParam& platform, const WeightQuantMxSwatShapeParam& shape,
               std::string& reason);
     bool CalcBasicBlock(std::string& reason);
@@ -134,8 +134,6 @@ private:
     uint64_t GetBubSize(uint64_t bufferNum, uint64_t nDimSize, uint64_t kDimSize) const;
     static uint64_t GetBiasDataSize(ge::DataType yDtype);
 
-    WeightQuantMxSwatPlatformParam platform_;
-    RunInfo runInfo_;
     uint64_t targetL1BufferNum_ = 2UL;
     bool allowConservativeFallback_ = false;
     bool hasBias_ = false;
