@@ -24,7 +24,8 @@
 
 namespace {
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::PERBLOCK_BASIC_API_ASW;
 } // namespace
 
@@ -73,10 +74,11 @@ ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoOpTiling()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
-    if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
+    const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
+    if (aivNumPerAic == 0U || compileInfo_.aivNum != aivNumPerAic * compileInfo_.aicNum) {
         OP_LOGE(inputParams_.opName,
-                "For perblock template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
-                compileInfo_.aicNum, compileInfo_.aivNum);
+                "For perblock template, aicNum:aivNum should be 1:%u, actual aicNum: %u, aivNum: %u.",
+                aivNumPerAic, compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }
     return true;
