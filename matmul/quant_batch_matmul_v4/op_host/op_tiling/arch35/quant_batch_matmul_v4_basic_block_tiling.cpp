@@ -739,6 +739,38 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
         }
     }
 
-    return GetFinalResult();
+    bool ret = GetFinalResult();
+    if (ret) {
+        SetSwatTailTiling();
+    }
+    return ret;
+}
+
+// SWAT tail stage over the inherited QuantBatchMatmulV4SwatTailTiling mechanism: merge
+// (repack near-empty trailing windows at a smaller pitch), then split (grow sub-tile
+// factors while the tail tile count stays within the core count), then record the
+// split-aware launch core count. The NZ layout constraints come in through the knobs:
+// N merge stays on the 32-wide fractal boundary and the N axis never splits.
+void QuantBatchMatmulV4BasicBlockTiling::SetSwatTailTiling()
+{
+    shape_.m = static_cast<uint64_t>(basicBlockParam_.mSize);
+    shape_.n = static_cast<uint64_t>(basicBlockParam_.nSize);
+    shape_.k = static_cast<uint64_t>(basicBlockParam_.kSize);
+    runInfo_.baseM = static_cast<uint64_t>(basicBlockParam_.basicBlock.baseM);
+    runInfo_.baseN = static_cast<uint64_t>(basicBlockParam_.basicBlock.baseN);
+    platform_.aicNum = static_cast<uint64_t>(platformParam_.blockNum);
+    nMergeAlign_ = weightNzFlag_ ? 32UL : 16UL;
+    nSplitAllowed_ = !weightNzFlag_;
+    // The tail params keep their degenerate defaults: the base search never writes them.
+    CalcTailCounters();
+    OptimizeEdgeBasicBlock();
+    CalcTailBasicBlock();
+    basicBlockParam_.mTailTile = static_cast<int64_t>(runInfo_.mTailTile);
+    basicBlockParam_.nTailTile = static_cast<int64_t>(runInfo_.nTailTile);
+    basicBlockParam_.mBaseTailSplitCnt = static_cast<int64_t>(runInfo_.mBaseTailSplitCnt);
+    basicBlockParam_.nBaseTailSplitCnt = static_cast<int64_t>(runInfo_.nBaseTailSplitCnt);
+    basicBlockParam_.mTailMain = static_cast<int64_t>(runInfo_.mTailMain);
+    basicBlockParam_.nTailMain = static_cast<int64_t>(runInfo_.nTailMain);
+    basicBlockParam_.swatLaunchCoreNum = static_cast<int64_t>(CalcLaunchCoreNum());
 }
 } // namespace optiling

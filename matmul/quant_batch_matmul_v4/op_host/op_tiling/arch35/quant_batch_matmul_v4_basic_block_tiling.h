@@ -23,6 +23,7 @@
 
 #include "error_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
+#include "quant_batch_matmul_v4_weight_quant_swat_tiling_solver.h"
 
 using std::ignore;
 using std::make_tuple;
@@ -129,6 +130,17 @@ struct BasicBlockParam {
     int64_t cycleCube = 0;
     int64_t mxType = 0;
 
+    // SWAT scheduler tail params (BlockSchedulerMatmulSwatWithTailSplit) and the
+    // split-aware launch core count; filled by SetSwatTailTiling after the base tiling
+    // is final. Degenerate values (all-ones) mean natural-remainder tails only.
+    int64_t mTailTile = 1;
+    int64_t nTailTile = 1;
+    int64_t mBaseTailSplitCnt = 1;
+    int64_t nBaseTailSplitCnt = 1;
+    int64_t mTailMain = 0;
+    int64_t nTailMain = 0;
+    int64_t swatLaunchCoreNum = 1;
+
     L1TilingParam l1Param;
     BasicBlock basicBlock;
 
@@ -141,7 +153,9 @@ struct StepKParam {
     int64_t stepKbTmp;
 };
 
-class QuantBatchMatmulV4BasicBlockTiling {
+// Per-group A8W4 base block solver: searches the base/L1/bub tiling, then runs the
+// inherited SWAT tail stage (SetSwatTailTiling) once the base tiling is final.
+class QuantBatchMatmulV4BasicBlockTiling : public QuantBatchMatmulV4SwatTailTiling {
 public:
     QuantBatchMatmulV4BasicBlockTiling() { Init(); }
     ~QuantBatchMatmulV4BasicBlockTiling() = default;
@@ -185,6 +199,9 @@ protected:
     bool GetFallbackBaseK();
     bool ValidateTilingResult() const;
     void AddOptionalSolution();
+    // SWAT tail stage over the inherited mechanism: fills the tail params and the
+    // launch core count once the base tiling is final.
+    void SetSwatTailTiling();
     void PrintFinalResult(const BasicBlockParam& param, bool enable) const;
     int64_t GetL1LoadSize(const BasicBlock& basicBlock, const L1TilingParam& l1Param) const;
 
