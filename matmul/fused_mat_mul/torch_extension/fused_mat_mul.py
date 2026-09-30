@@ -25,7 +25,6 @@ def _infer_output_shape(x: torch.Tensor, x2: torch.Tensor):
     torch._check(
         x2.dim() >= 2, lambda: f"x2 must have at least 2 dimensions, but got {x2.dim()}"
     )
-    torch._check(x.shape[-1] > 0, lambda: "the K dimension must be greater than 0")
     torch._check(
         x.shape[-1] == x2.shape[-2], lambda: "x and x2 K dimensions must match"
     )
@@ -34,10 +33,6 @@ def _infer_output_shape(x: torch.Tensor, x2: torch.Tensor):
 
 
 def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
-    torch._check(
-        fused_op_type in ("16cast32", "add", "mul", "gelu_erf", "gelu_tanh", "relu"),
-        lambda: "fused_op_type must not be empty and must be a supported fused operation",
-    )
     torch._check(x.dtype == x2.dtype, lambda: "x and x2 must have the same dtype")
     if fused_op_type in ("add", "mul"):
         torch._check(x3 is not None, lambda: "x3 must be provided for add and mul")
@@ -63,8 +58,8 @@ class FusedMatmulOpBuilder(OpBuilder):
 
     def schema(self) -> str:
         return (
-            "fused_matmul(Tensor x, Tensor x2, *, str fused_op_type, Tensor? bias=None, Tensor? x3=None, "
-            "Scalar? alpha=None, Scalar? beta=None) -> Tensor"
+            "fused_matmul(Tensor x, Tensor x2, *, Tensor? bias=None, Tensor? x3=None, "
+            'Scalar? alpha=None, Scalar? beta=None, str fused_op_type="") -> Tensor'
         )
 
     def register_meta(self):
@@ -73,11 +68,11 @@ class FusedMatmulOpBuilder(OpBuilder):
             x,
             x2,
             *,
-            fused_op_type,
             bias=None,
             x3=None,
             alpha=None,
             beta=None,
+            fused_op_type="",
         ):
             _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
             output_dtype = torch.float32 if fused_op_type == "16cast32" else x.dtype
@@ -93,11 +88,11 @@ def fused_matmul(
     x: torch.Tensor,
     x2: torch.Tensor,
     *,
-    fused_op_type: str,
     bias: Optional[torch.Tensor] = None,
     x3: Optional[torch.Tensor] = None,
     alpha: Optional[float] = None,
     beta: Optional[float] = None,
+    fused_op_type: str = "",
 ) -> torch.Tensor:
     _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
     op_module = fused_matmul_builder.load()

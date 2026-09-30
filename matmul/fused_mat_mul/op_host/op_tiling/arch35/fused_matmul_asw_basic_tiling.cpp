@@ -237,8 +237,8 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
-    if (isGeluOp) {
-        // AIV epilogue ops share ASWT tiling, but use different kernel epilogues.
+    if (opType.empty() || isGeluOp) {
+        // Empty and AIV epilogue ops share the base ASWT tiling.
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
                         return ge::GRAPH_FAILED);
@@ -248,9 +248,10 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
                 AdjustSmallNTiling(opType);
             }
             // gelu 暂时只支持Basic模板
-            fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
-            l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
         }
+        // Empty op type is retained for compatibility, but only uses the basic non-full-load template.
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
@@ -273,8 +274,8 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "gelu_erf" || opType == "gelu_tanh") {
-        // GELU Basic fallback uses no full load and ON_THE_FLY.
+    if (opType.empty() || opType == "gelu_erf" || opType == "gelu_tanh") {
+        // Empty/GELU Basic fallback uses no full load and ON_THE_FLY.
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
             .SetModel(MatMulV3Model::BASIC)
