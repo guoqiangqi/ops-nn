@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -421,11 +421,11 @@ int main() {
   aclTensor* dcPrev = nullptr;
   aclTensor* db = nullptr;
 
-  std::vector<float> dhyHostData(n * hiddenSize, 1.0f); // 1*1*8 = 8个1
-  std::vector<float> dcHostData(n * hiddenSize, 1.0f); // (8+8)*32 = 16*32 = 512个1
-  std::vector<float> cxHostData(n * hiddenSize, 1.0f); // (8+8)*32 = 16*32 = 512个1
-  std::vector<float> cyHostData(n * hiddenSize, 1.0f); // 32个1
-  std::vector<float> storageHostData(n * hiddenSize * 4, 1.0f); // 32个1
+  std::vector<float> dhyHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> dcHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> cxHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> cyHostData(n * hiddenSize, 1.0f); // 1*8 = 8个1
+  std::vector<float> storageHostData(n * hiddenSize * 4, 1.0f); // 1*8*4 = 32个1
 
   // 反向传播输出主机数据（初始化为0）
   std::vector<float> dgatesHostData(n * hiddenSize * 4, 0.0f);
