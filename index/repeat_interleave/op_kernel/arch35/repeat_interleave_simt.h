@@ -40,13 +40,6 @@ using SimtUDivT = typename std::make_unsigned<IdxT>::type;
 
 constexpr uint32_t SIMT_THREAD_NUM_MAX = 2048;
 constexpr uint32_t SIMT_MAX_DIM_NUM = 4;
-constexpr uint32_t SIMT_WARP_SIZE = 32;
-
-// warp 对齐(相位线程数恒取 32 的整数倍)
-__aicore__ inline uint32_t SimtAlignWarp(uint32_t n)
-{
-    return (n + SIMT_WARP_SIZE - 1) / SIMT_WARP_SIZE * SIMT_WARP_SIZE;
-}
 
 /*!
  * \brief srcRowTab 展开: 每源行 i 把区间 [prefix[i], prefix[i+1]) 内填 i(rep=0 空区间自然跳过)。
@@ -307,9 +300,9 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Expand
     // UB 档本核冗余扫描(核间零依赖)。仅主拷贝核参与(前缀和相位多出的扫描核空转, 在尾部 SyncAll 汇合)
     int64_t repeatAxisSize = tilingData_.repeatAxisSize;
     int64_t totalRepeatSum = tilingData_.totalRepeatSum;
-    // 展开线程数按 M warp 对齐封顶 2048
-    uint32_t expandThreads = SimtAlignWarp(static_cast<uint32_t>(
-        repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize : static_cast<int64_t>(SIMT_THREAD_NUM_MAX)));
+    // 展开线程数按 M 封顶 2048(LAUNCH_BOUND 上限)
+    uint32_t expandThreads = static_cast<uint32_t>(
+        repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize : static_cast<int64_t>(SIMT_THREAD_NUM_MAX));
     if (coreIdx < coreNum) {
         if constexpr (kPrefixInUb) {
             ScanPrefixUb<IdxT>();
@@ -349,7 +342,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopySc
     }
     // 主拷贝线程数按本核输出量缩放(封顶 2048)
     IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
-    uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
+    uint32_t copyThreads = static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap);
     asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, true>>(
         dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), nullptr, (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_,
         outMagicUb_, outShiftUb_, xStridesUb_, static_cast<SimtUDivT<IdxT>>(outBase_),
@@ -366,7 +359,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyTa
         return;
     }
     IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
-    uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
+    uint32_t copyThreads = static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap);
     asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, false>>(
         dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_),
         (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_,
