@@ -14,7 +14,7 @@
  */
 
 #pragma once
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
@@ -289,15 +289,25 @@ private:
             dataSize = dataSize >> 1;
             dstStride = dstStride >> 1;
         }
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        copy_ubuf_to_gm_align_v2(cGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount,
+                                 dataSize, false, false, 0, 0, dstStride, dataSize, false);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         copy_ubuf_to_gm_align_v2(cGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount,
                                  dataSize, 0, dstStride, dataSize);
+#endif
     }
 
     __aicore__ inline void CopyScaleFromUbToGm(uint64_t offset, LocalTensor<int8_t>& src, uint16_t blockCount,
                                                uint32_t dataSize, uint32_t dstStride)
     {
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount,
+                                 dataSize, false, false, 0, 0, dstStride, SCALE_STORE_STRIDE, false);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, blockCount,
                                  dataSize, 0, dstStride, SCALE_STORE_STRIDE);
+#endif
     }
 
     __aicore__ inline void CopyPadScaleFromUbToGm(uint64_t offset, LocalTensor<int8_t>& src, uint32_t nKRatio,
@@ -308,23 +318,38 @@ private:
         uint16_t lastNum = (firstNum < blkM) ? (blkM - firstNum) % nKRatio : 0;
 
         uint32_t dataSize = firstNum + ((nkIdx + firstNum == nKRatio) ? 1 : 0);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, 1, dataSize,
+                                 false, false, 0, 0, 0, 0, false);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src.GetPhyAddr(), 0, 1, dataSize, 0,
                                  0, 0);
+#endif
         offset += dataSize;
         uint32_t srcOffset = RotateQuantAlign(firstNum + 1, SCALE_STORE_STRIDE);
 
         if (rowLoopNum > 0) {
             dataSize = nKRatio + 1;
             uint32_t srcStride = RotateQuantAlign(dataSize, SCALE_STORE_STRIDE);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+            copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src[srcOffset].GetPhyAddr(), 0,
+                                     rowLoopNum, dataSize, false, false, 0, 0, dataSize, srcStride, false);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
             copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src[srcOffset].GetPhyAddr(), 0,
                                      rowLoopNum, dataSize, 0, dataSize, srcStride);
+#endif
             offset += rowLoopNum * dataSize;
             srcOffset += rowLoopNum * srcStride;
         }
 
         if (lastNum > 0) {
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+            copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src[srcOffset].GetPhyAddr(), 0,
+                                     1, lastNum, false, false, 0, 0, 0, 0, false);
+#elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
             copy_ubuf_to_gm_align_v2(scaleGlobal_[offset].GetPhyAddr(), (__ubuf__ void*)src[srcOffset].GetPhyAddr(), 0,
                                      1, lastNum, 0, 0, 0);
+#endif
         }
     }
 
@@ -846,4 +871,4 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-#endif // __NPU_ARCH__ == 3510
+#endif // __NPU_ARCH__ == 3510 || 9201
