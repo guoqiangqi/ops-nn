@@ -114,9 +114,9 @@ bool X2PerGroupTiling::IsCapable()
     if (!compileInfo_.supportMmadS8S4) {
         return false;
     }
-    // Design doc 6.1 lists these as IsCapable() predicates: the input is well formed, this strategy
-    // just does not serve that layout. trans_a joins them because 6.8 pins ATRANS=0 in the tiling key
-    // and 6.5's NZ address formulas are not re-derived for a transposed x1. Anything that makes the
+    // SRS 4.1.5 item 3 keeps these as IsCapable() guards: the input is well formed, this strategy
+    // just does not serve that layout. trans_a joins them because SRS 3.3 pins ATRANS=0 in the tiling
+    // key and the NZ weight address formulas are not re-derived for a transposed x1. Anything that
     // input itself invalid stays in CheckX2PerGroup(), which reports an error; a false here must stay
     // silent. The core-number check sits in DoOpTiling() for the same reason.
     return inputParams_.isX2PerGroup && inputParams_.aFormat == ge::FORMAT_ND &&
@@ -173,8 +173,9 @@ bool X2PerGroupTiling::CheckCoreNum() const
     return true;
 }
 
-// Design doc 6.4: start from the shared MMAD_S8S4 block, which already covers both INT8 and INT4
-// weights, then apply the two per-group constraints it knows nothing about.
+// SRS 4.1.2.3: start from the shared MMAD_S8S4 block, which already covers both INT8 and INT4
+// weights, then apply the per-group constraints it knows nothing about (baseM a multiple of 32 and
+// capped at 256, baseN capped at 256, and the AIV UB floor plan of SRS 4.1.3.1).
 bool X2PerGroupTiling::CalcBaseBlock()
 {
     optiling::BaseBlockCalculator calculator(inputParams_, compileInfo_, inputParams_.batchC);
@@ -182,43 +183,65 @@ bool X2PerGroupTiling::CalcBaseBlock()
         return false;
     }
     const optiling::BaseBlockRes& res = calculator.GetOutput();
-    uint64_t baseM = res.baseM;
+    // Kernel repeat masks are uint8 and mActual can reach baseM/2, so cap baseM at 256 (M0 <= 128).
+    // The shared calculator's INT8 tiles are smaller in practice; this is the hard cap. 256 is a
+    // multiple of the m0 alignment below, so the following ceil can never push past it.
+    uint64_t baseM = std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M);
+    // T3 / SRS 4.1.3.1: FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it,
+    // so one scale row must fit 256 entries. The shared MMAD_S8S4 calculator has no such rule, so
+    // cap baseN here; shrinking is always safe because baseN only feeds budgets, and every budget
+    // grows with it.
+    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
 
     // Same value BaseBlockCalculator::GetBaseMAlignSize() returns for a non-transposed A: 16 is the
     // TCubeTiling rule for baseM. The transposed branch is gone because the checker rejects trans_a.
     const uint64_t baseMAlign = qmmv3_tiling_const::CUBE_BLOCK;
-    // bias is added on the AIV side during the FP32 accumulation, so it occupies one row of UB.
-    // A FLOAT16 bias is cast up to FP32 there, so both dtypes cost the accumulator element size.
+    // The kernel indexes its m0 halves in whole 16-row fractals (l1M0BlockOff = m0 * (m0Size / 16))
+    // and L0A keeps the same row-block boundaries, so baseM must be a multiple of 2 x baseMAlign =
+    // 32, with each half holding at least 16 rows. The shared calculator only aligns baseM to
+    // baseMAlign (m = 48 yields 48), so ceil here; a ceiled baseM may exceed m, which is safe
+    // because every kernel-side tile and half tops its m-actual at the remaining rows (CopyA1Tile
+    // copies mTileActual rows only), so the padded area is never read.
+    const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
+    baseM = ops::CeilAlign(baseM, m0SizeAlign);
+    // bias is added on the AIV side after the FP32 accumulation of all groups, so it occupies one
+    // N0-wide row of UB. Per-group bias is always FLOAT (FP32), so the row costs the accumulator
+    // element size; biasDtype == DT_FLOAT doubles as the kernel's bias-present sentinel.
     const uint64_t biasUbSize = inputParams_.hasBias ?
-                                    res.baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
+                                    baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
-    // UB carries two live blocks (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9): the shared
-    // block FixPipe writes per group, half as tall because L0 covers half of baseM, and the AIV
-    // accumulator kept across all groups. Shrink baseM until both fit, as 6.9 asks on a failed check.
-    // This is also the binding limit for L1: it caps baseM * baseN at 40960, which leaves one baseK
-    // step at most 217088 B, well inside the 1 MB L1, so CalcL1StepK() never has to give up.
-    while (baseM > baseMAlign &&
-           baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * res.baseN *
-                           qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE +
-                       baseM * res.baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE + biasUbSize >
+    // UB floor plan of the GM-ring backend (SRS 4.1.3.1, D6 / plan P26 changelog #19; byte-exact with
+    // the kernel header): one FP16 ring block (M0N0 x 2) + one FP32 cast temp (M0N0 x 4) + two FP32
+    // accumulators (2 x M0N0 x 4, one per m0 half) = 14 x M0N0, plus one bias row. Shrink baseM
+    // until it fits, as 6.9 asks on a failed check.
+    // The floor is 2 x baseMAlign = 32, not baseMAlign: baseM = 16 would leave the halves with zero
+    // valid whole-fractal row blocks. Halving must preserve the multiple of 32, so the result is
+    // re-aligned; FloorAlign(baseM >> 1, ...) alone would turn 96 into the invalid 48.
+    while (baseM > m0SizeAlign &&
+           qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR *
+                       (baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) * baseN +
+                   biasUbSize >
                aicoreParams_.ubSize) {
-        baseM = ops::FloorAlign(baseM >> 1UL, baseMAlign);
+        baseM = std::max(ops::FloorAlign(baseM >> 1UL, m0SizeAlign), m0SizeAlign);
     }
-    // baseN is not shrunk: design doc 6.4 requires it to stay aligned to C0 (32 for INT8, 64 for
-    // INT4), and halving 192 would give 96, which is no longer a multiple of 64.
+    // baseN is not shrunk further: SRS 4.1.2.3 requires it to stay aligned to C0 (32 for INT8, 64
+    // for INT4), and halving 192 would give 96, which is no longer a multiple of 64.
+    // This UB cap also binds L1: with baseN x baseM capped by the 14x budget, one baseK step of A+B
+    // stays far inside the 1 MB L1, so CalcL1StepK() never has to give up.
 
 
     basicTiling_.baseM = static_cast<uint32_t>(baseM);
-    basicTiling_.baseN = static_cast<uint32_t>(res.baseN);
+    basicTiling_.baseN = static_cast<uint32_t>(baseN);
     basicTiling_.baseK = static_cast<uint32_t>(CalcBaseK(res.baseK));
-    // INT4 needs an even baseN (design doc 6.4); the calculator aligns it to 16 or 64, so it always is.
+    // INT4 needs an even baseN (SRS 4.1.2.3); the calculator aligns it to 16 or 64, so it always is.
     mCnt_ = ops::CeilDiv(inputParams_.mSize, baseM);
-    nCnt_ = ops::CeilDiv(inputParams_.nSize, res.baseN);
+    nCnt_ = ops::CeilDiv(inputParams_.nSize, baseN);
 
-    // L0C only depends on the base block, so settle it here. It holds baseM/2 * baseN * 4 (design
-    // doc 6.9) and is overwritten per group, so its two halves are the doc's "L0C pingpong".
-    // Strictly less than, not <=: an exactly-full L0C is rejected on device, so it must fall back to
-    // one buffer. Design doc 6.9 gives the size but no criterion; this follows the peer branch (F26).
+    // L0C only depends on the base block, so settle it here. It holds M0 * baseN * 4 int32
+    // (SRS 4.1.3.4) and is overwritten per group, so its two halves are that table's "dbL0C = 2".
+    // Strictly less than, not <=: SRS 4.1.3.4 states an exactly-full L0C is illegal because the
+    // pingpong switch needs headroom, so it must fall back to one buffer. The underlying device
+    // contract (F26) has still not been produced; if it turns out to allow <=, revisit this.
     const uint64_t l0cBlockSize = static_cast<uint64_t>(basicTiling_.baseM) /
                                   qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * basicTiling_.baseN *
                                   qmmv3_tiling_const::DATA_SIZE_L0C;
@@ -230,15 +253,26 @@ bool X2PerGroupTiling::CalcBaseBlock()
 
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 {
-    // Same expression as maxAlignSize in ComputeBaseBlockMmadS8S4 / AdjustBaseBlockMmadS8S4, a local
-    // there rather than a helper: A and B are both read along K, so take the stricter C0 of the two.
-    const uint64_t baseKAlign = std::max(
-        optiling::GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype),
-        optiling::GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.bDtype));
+    // Plan D8 (C3) / SRS 4.1.2.3: K0 aligns to 64 for both A8W8 and A8W4, not GetBaseKAlignSize()
+    // (32, keyed off the dtype). The checker enforces G % 64 == 0, so the halving loop below
+    // always converges to a baseK that divides G.
+    const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
     // FloorAlign returns 0 once the value drops below one unit, so max() holds baseK at that floor.
     uint64_t baseK = std::max(
         ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
     while (baseK > baseKAlign && inputParams_.groupSizeK % baseK != 0UL) {
+        baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
+    }
+    // Defensive against the shared calculator, which knows the MMAD_S8S4 block rules but not the
+    // per-group split: the kernel pingpongs L0A/L0B chunk halves of baseM/2 x baseK and baseN x
+    // baseK INT8 elements respectively, each against the 32 KB half of the 64 KB buffers. The
+    // divisibility condition is re-checked inside the same loop, because FloorAlign-halving may land
+    // on a non-divisor of G (e.g. 320 -> 128 when G = 320k with odd k); 64 itself always divides G,
+    // so the loop always terminates with a valid baseK.
+    while (baseK > baseKAlign &&
+           (inputParams_.groupSizeK % baseK != 0UL ||
+            (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK) > (32UL * 1024UL) ||
+            (basicTiling_.baseN * baseK) > (32UL * 1024UL))) {
         baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
     }
     return baseK;
@@ -248,13 +282,17 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 // singleCoreM/N/K are not set here: BasicAPICubeTiling has no such field, the kernel derives them.
 void X2PerGroupTiling::CalcUsedCoreNum()
 {
-    const uint64_t totalBlockCnt = mCnt_ * nCnt_ * inputParams_.batchC;
-    basicTiling_.usedCoreNum = static_cast<uint32_t>(std::min(totalBlockCnt, aicoreParams_.aicNum));
+    // Plan P22 (D4) / SRS 4.1.2.2: blockDim is fixed to aicNum, matching the MIX convention in this
+    // repository (qbmm_streamk_tiling.cpp:1072). Blocks whose index exceeds the actual tile count are
+    // inactive cores; the kernel exits them in pairs per the handshake contract (SRS 4.1.4).
+    // min(totalBlockCnt, aicNum) could yield an odd blockDim, which breaks AIC/AIV pairing on 1952
+    // (C:V = 1:1, one shared Scalar) and risks a cross-core flag deadlock.
+    basicTiling_.usedCoreNum = static_cast<uint32_t>(aicoreParams_.aicNum);
 }
 
 bool X2PerGroupTiling::CalcL1Tiling()
 {
-    // L1 holds one base block along M and N. Design doc 6 does not specify these, so follow what the
+    // L1 holds one base block along M and N. SRS 4.1.3.4 does not pin these, so follow what the
     // other strategies do; only iterbatch differs, and that is because it full-loads A.
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
@@ -276,8 +314,9 @@ bool X2PerGroupTiling::CalcL1Tiling()
     return true;
 }
 
-// Design doc 7.5 puts "for each g" inside "for each kL1 tile", so one L1 tile wraps whole groups and
-// A, B and scale all grow with the group count. That makes the budget linear and solvable in one go.
+// SRS 4.1.2.1 guarantees every L1 half carries a whole number of group boundaries, so one kL1 tile
+// wraps whole groups. A and B grow with the group count, while scale stays at a fixed four rows per
+// tile (SRS 4.1.3.4), which keeps the budget linear and solvable in one go.
 uint64_t X2PerGroupTiling::CalcL1StepK() const
 {
     const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK;
@@ -289,33 +328,38 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
              optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * baseK, inputParams_.aDtype) +
          basicTiling_.stepN *
              optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype));
-    // One group's scale rows: baseN values per group, stepN blocks along N, same shape as stepABSize.
-    // Double buffered like the MX per-group and per-channel paths in l1_tiling_data_calculator.cpp.
-    const uint64_t scalePerGroup = static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.stepN *
-                                   static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) *
-                                   qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    // Scale L1: the kernel pins two baseN-wide rows per L1 half (one per ring slot, reloaded per
+    // group under the FIX_MTE2 pingpong, D6 / SRS 4.1.3.4), so both halves carry four rows and scale
+    // does not grow with the group count.
+    const uint64_t scalePerTile = static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.stepN *
+                                  static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) *
+                                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     if (stepKPerGroup == 0UL || stepABSize == 0UL) {
         return 0UL;
     }
-    // bias takes no L1: design doc 3 adds it on the AIV side after the FP32 accumulation of all
+    // bias takes no L1: SRS 4.1.7 adds it on the AIV side after the FP32 accumulation of all
     // groups, so it goes GM -> UB and never reaches L1 or the BT_Buffer.
     const uint64_t budget = aicoreParams_.l1Size;
 
-    // Whole-group branch: each group costs stepKPerGroup steps of A/B plus its own set of scale rows.
-    const uint64_t perGroupSize = stepKPerGroup * stepABSize + scalePerGroup;
-    const uint64_t groupCntInL1 = budget / perGroupSize;
+    // Whole-group branch: each group costs stepKPerGroup steps of A/B; the two scale rows are shared
+    // by all groups of the tile through the slot pingpong.
+    const uint64_t perGroupSize = stepKPerGroup * stepABSize;
+    uint64_t groupCntInL1 = 0UL;
+    if (budget > scalePerTile) {
+        groupCntInL1 = (budget - scalePerTile) / perGroupSize;
+    }
     if (groupCntInL1 > 0UL) {
         // Never reach past K: the tile would only hold groups that do not exist.
         const uint64_t groupCnt = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
         return std::min(groupCntInL1, groupCnt) * stepKPerGroup;
     }
 
-    // Fraction branch: a single group does not fit, so take the largest factor of it that does. One
-    // set of scale rows still has to be there, since even a partial tile reads that group's scale.
-    if (budget <= scalePerGroup) {
+    // Fraction branch: a single group does not fit, so take the largest factor of it that does. The
+    // two scale rows still have to be there, since even a partial tile reads that group's scale.
+    if (budget <= scalePerTile) {
         return 0UL;
     }
-    uint64_t stepK = std::min(stepKPerGroup, (budget - scalePerGroup) / stepABSize);
+    uint64_t stepK = std::min(stepKPerGroup, (budget - scalePerTile) / stepABSize);
     while (stepK > 1UL && stepKPerGroup % stepK != 0UL) {
         --stepK;
     }
@@ -345,10 +389,10 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * basicTiling_.baseK;
     tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * basicTiling_.baseK;
-    // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; design doc 6.6
-    // says to reuse the existing tilingData rather than add fields for this mode.
+    // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
+    // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
-    // 0 even when a bias is present: design doc 3 and 7.2 add it on the AIV side after every group
+    // 0 even when a bias is present: SRS 1.2.1 and 4.1.7 add it on the AIV side after every group
     // has been accumulated in FP32, so the cube must not take the bias path. UB reserves it instead.
     tilingData_.matmulTiling.isBias = 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
@@ -369,9 +413,14 @@ uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
 
 ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
 {
-    // Cross-group accumulation happens entirely in UB, no GM staging is needed, so only the framework's
-    // basic workspace is kept.
-    workspaceSize_ = inputParams_.libApiWorkSpaceSize;
+    // D6 GM-ring backend (SRS 4.1.3.2): user1 carries the per-core ring window, which both kernel
+    // sides derive from identical formulas (2 slots x M0 x baseN FP16 elements per core). It is
+    // reserved for every core of the blockDim, on top of the framework's basic workspace.
+    const uint64_t ringBytes = static_cast<uint64_t>(basicTiling_.usedCoreNum) *
+                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
+                               (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) *
+                               basicTiling_.baseN * sizeof(uint16_t);
+    workspaceSize_ = inputParams_.libApiWorkSpaceSize + ringBytes;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -409,10 +458,12 @@ ge::graphStatus X2PerGroupTiling::PostTiling()
 
 uint64_t X2PerGroupTiling::GetBatchMode() const
 {
-    return inputParams_.batchC > 1UL ? TPL_WITH_BATCH : TPL_WITHOUT_BATCH;
+    // Plan P12 / SRS 3.3: always WITH_BATCH; batchC == 1 degenerates to one iteration of the loop.
+    // A dedicated WITHOUT_BATCH template is a recorded future optimization (TODO, plan changelog).
+    return TPL_WITH_BATCH;
 }
 
-// The "tiling key generation point" required by design doc 8.2. It returns the very macro defined on
+// The "tiling key generation point" required by SRS 3.3. It returns the very macro defined on
 // the kernel side, so host and kernel cannot drift apart with two separately written values.
 uint64_t X2PerGroupTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_X2_PERGROUP; }
 
