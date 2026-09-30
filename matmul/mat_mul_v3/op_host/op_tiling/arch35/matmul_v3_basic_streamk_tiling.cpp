@@ -68,7 +68,7 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
 
     uint64_t alignValue = BASIC_BLOCK_SIZE_256;
     if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
-        alignValue = BLOCK_BYTE_SIZE; // 如果是Fp32 基本块判断要用32
+        alignValue = FP32_MIN_BASE_BLOCK; // 如果是Fp32 基本块判断要用64
     }
     // 判断mn是否需要已经能切32份及以上
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);

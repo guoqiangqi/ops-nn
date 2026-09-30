@@ -863,10 +863,10 @@ static TilingTestParam ascend910B_cases_params[] = {
      false,
      0,
      0,
-     1,
+     22,
      65536,
-     "1 32 11264 1408 1408 16 16 1408 16 16 16 1 1 1 1 0 0 0 0 221184 32768 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 "
-     "0 0 0 0 0 0 0 0 0 0 1 1 2 704 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 "},
+     "22 32 11264 1408 1408 32 128 1408 32 128 128 4 4 1 1 0 0 0 0 221184 32768 0 1 1 1 1 2 2 0 0 2 2 2 0 0 0 0 0 0 0 "
+     "0 0 0 0 0 0 0 0 0 0 1 1 1 88 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 "},
     {"MatMulV3_incre_testxx",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"opImplMode":64},
