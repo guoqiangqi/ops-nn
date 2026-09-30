@@ -43,7 +43,7 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     if (opType == "scale_add") {
         return true;
     }
-    if (opType != "relu" && opType != "add" && opType != "mul") {
+    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
         return false;
     }
     return BatchMatMulV3AswBasicTiling::IsCapable();

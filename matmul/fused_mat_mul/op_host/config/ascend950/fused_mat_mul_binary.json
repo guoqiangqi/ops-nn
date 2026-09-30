@@ -78,7 +78,7 @@
           {
             "name": "fused_op_type",
             "dtype": "string",
-            "value": "relu"
+            "value": ""
           },
           {
             "name": "inner_precise",
@@ -173,7 +173,7 @@
           {
             "name": "fused_op_type",
             "dtype": "string",
-            "value": "relu"
+            "value": ""
           },
           {
             "name": "inner_precise",
@@ -268,7 +268,7 @@
           {
             "name": "fused_op_type",
             "dtype": "string",
-            "value": "relu"
+            "value": ""
           },
           {
             "name": "inner_precise",
@@ -363,7 +363,7 @@
           {
             "name": "fused_op_type",
             "dtype": "string",
-            "value": "relu"
+            "value": ""
           },
           {
             "name": "inner_precise",
@@ -458,7 +458,7 @@
           {
             "name": "fused_op_type",
             "dtype": "string",
-            "value": "relu"
+            "value": ""
           },
           {
             "name": "inner_precise",

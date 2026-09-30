@@ -46,14 +46,15 @@ static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
 static constexpr float FUSED_MATMUL_DEFAULT_SCALE_VALUE = 1.0F;
 
-static const std::vector<const char*> kAllSupportedOpTypes = {"16cast32", "add",       "mul",
+static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
-static const std::vector<const char*> kSupportedBiasOpTypes = {"16cast32", "relu",     "add",
-                                                               "mul",      "gelu_erf", "gelu_tanh"};
-static const std::vector<const char*> kSupportedFp32OpTypes = {"relu", "add", "mul"};
+static const std::vector<const char*> kSupportedBiasOpTypes = {"",    "16cast32", "relu",     "add",
+                                                               "mul", "gelu_erf", "gelu_tanh"};
+static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
 static const std::vector<const char*> kSupportedIn16CastOut32OpTypes = {"16cast32"};
-static const std::vector<const char*> kSupportedEmptyTensorOpTypes = {"relu", "gelu_erf", "gelu_tanh", "add", "mul"};
+static const std::vector<const char*> kSupportedEmptyTensorOpTypes = {"",          "relu", "gelu_erf",
+                                                                      "gelu_tanh", "add",  "mul"};
 static constexpr int64_t INNER_PRECISE_HIGH_PRECISION = 0;
 static constexpr int64_t INNER_PRECISE_HIGH_PERFORMANCE = 1;
 
@@ -93,7 +94,8 @@ static int64_t GetInnerPrecise(const aclTensor* x1, const aclTensor* x2, const a
 bool CheckFusedOpType(const char* fusedOpType)
 {
     if (!IsInSupportedOpTypes(fusedOpType, kAllSupportedOpTypes)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedOpType must be in the type of 16cast32/add/mul/gelu_erf/gelu_tanh/relu");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "fusedOpType must be in the type of ''/16cast32/add/mul/gelu_erf/gelu_tanh/relu");
         return false;
     }
     return true;
@@ -193,13 +195,14 @@ static bool CheckNoBroadcastBatchShape(const aclTensor* x1, const aclTensor* x2,
     const auto& xShape = x1->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
     const auto& yShape = y->GetViewShape();
+    const char* opTypeForLog = strcmp(fusedOpType, "") == 0 ? "empty" : fusedOpType;
     size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
     for (size_t i = 0; i < batchDimNum; ++i) {
         if (xShape[i] != x2Shape[i] || xShape[i] != yShape[i]) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "%s op type only supports no-broadcast batch shape, but x1 batch dim[%zu] is %ld, "
                     "x2 batch dim[%zu] is %ld, y batch dim[%zu] is %ld.",
-                    fusedOpType, i, xShape[i], i, x2Shape[i], i, yShape[i]);
+                    opTypeForLog, i, xShape[i], i, x2Shape[i], i, yShape[i]);
             return false;
         }
     }
@@ -306,12 +309,28 @@ static bool CheckBiasShape(const aclTensor* bias)
     return true;
 }
 
+static bool CheckKZeroBias(const aclTensor* x1, const aclTensor* bias)
+{
+    if (bias == nullptr) {
+        return true;
+    }
+    const auto& xShape = x1->GetViewShape();
+    const size_t xDimNum = xShape.GetDimNum();
+    if (xDimNum == 0 || xShape[xDimNum - 1] != 0) {
+        return true;
+    }
+    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        "aclnnFusedMatmul", "x1", op::ToString(xShape).GetString(),
+        "When optional parameter bias exists, the K-axis of x1 must be a positive number");
+    return false;
+}
+
 static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType,
                               const aclTensor* y)
 {
-    bool isRelu = strcmp(fusedOpType, "relu") == 0;
+    bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
     bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
-    size_t dimLenMax = isRelu ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
+    size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x1 dims number
     OP_CHECK_MAX_DIM(x1, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x1, DIM_LEN_MIN, return false);
@@ -344,10 +363,6 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
     const int64_t x2DimNum = x2Shape.GetDimNum();
     const int64_t xKDim = xShape[xDimNum - 1];
     const int64_t x2KDim = x2Shape[x2DimNum - DIM_LEN_MIN];
-    if (xKDim == 0 || x2KDim == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The K-axis of x1 and x2 must be greater than 0.");
-        return false;
-    }
     if (xKDim != x2KDim) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The k-axis of the two inputs are different, x1 Kdim[%ld], x2 Kdim[%ld].",
                 xKDim, x2KDim);
@@ -457,6 +472,7 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     // 2. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
     CHECK_RET(CheckShape(x1, x2, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckKZeroBias(x1, bias), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckBiasShape(bias), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入的数据类型是否在支持的数据类型之内
