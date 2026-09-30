@@ -1375,7 +1375,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.cpp
         - ops/ops-nn/norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.cpp
-        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant.h
+        - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_kernel.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_base.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_single_n.h
         - ops/ops-nn/norm/add_rms_norm_quant/op_kernel/add_rms_norm_quant_split_d.h
@@ -1445,7 +1445,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.cpp
         - ops/ops-nn/norm/group_norm_grad/op_host/op_api/group_norm_grad.h
         - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.cpp
-        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad.h
+        - ops/ops-nn/norm/group_norm_grad/op_kernel/group_norm_grad_kernel.h
         - ops/ops-nn/norm/inplace_add_layer_norm/
         - ops/ops-nn/norm/inplace_add_rms_norm/op_graph/inplace_add_rms_norm_proto.h
         - ops/ops-nn/norm/inplace_add_rms_norm/op_host/inplace_add_rms_norm_def.cpp
@@ -1856,7 +1856,7 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_api/
         - ops/ops-nn/loss/smooth_l1_loss_v2/op_graph/
         - ops/ops-nn/loss/soft_margin_loss/op_api/
-        - ops/ops-nn/loss/soft_margin_loss_grad/op_api/
+        - ops/ops-nn/loss/soft_margin_loss_grad/
         - ops/ops-nn/optim/apply_adam_w_quant/docs/
         - ops/ops-nn/optim/apply_adam_w_quant/README.md
         - ops/ops-nn/optim/apply_adam_w_quant/op_host/
@@ -1897,8 +1897,6 @@ loss-c@ops-nn:
         - ops/ops-nn/loss/chamfer_distance/tests/
         - ops/ops-nn/loss/chamfer_distance_grad/examples/
         - ops/ops-nn/loss/chamfer_distance_grad/tests/
-        - ops/ops-nn/loss/chamfer_distance_grad/op_kernel/arch35/
-        - ops/ops-nn/loss/chamfer_distance_grad/op_host/arch35/
         - ops/ops-nn/loss/cross_entropy_loss/examples/
         - ops/ops-nn/loss/cross_entropy_loss/tests/
         - ops/ops-nn/loss/cross_entropy_loss_grad/examples/
@@ -2201,8 +2199,6 @@ VC3@ops-nn:
         - ops/ops-nn/quant/quant_max/
         # reverse_sequence
         - ops/ops-nn/index/reverse_sequence/
-        # soft_margin_loss_grad
-        - ops/ops-nn/loss/soft_margin_loss_grad/
         # glu
         - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.cpp
         - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.h
@@ -2365,12 +2361,6 @@ VC8@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_host/arch35/
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_kernel/arch35/
-        - ops/ops-nn/optim/sparse_apply_adadelta/op_host/arch35/
-        - ops/ops-nn/optim/sparse_apply_adadelta/op_kernel/arch35/
-        - ops/ops-nn/optim/sparse_apply_rms_prop/op_host/arch35/
-        - ops/ops-nn/optim/sparse_apply_rms_prop/op_kernel/arch35/
         - ops/ops-nn/index/scatter_elements/op_host/arch35/
         - ops/ops-nn/index/scatter_elements/op_kernel/arch35/
         - ops/ops-nn/index/scatter_elements_v2/op_host/scatter_elements_v2_asc_tiling.cpp
@@ -2433,12 +2423,6 @@ VC8@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/examples/
-        - ops/ops-nn/optim/sparse_apply_ftrl_v2/tests/
-        - ops/ops-nn/optim/sparse_apply_adadelta/examples/
-        - ops/ops-nn/optim/sparse_apply_adadelta/tests/
-        - ops/ops-nn/optim/sparse_apply_rms_prop/examples/
-        - ops/ops-nn/optim/sparse_apply_rms_prop/tests/
         - ops/ops-nn/index/scatter_elements/examples/
         - ops/ops-nn/index/scatter_elements/tests/
         - ops/ops-nn/index/bucketize_v2/examples/
@@ -2478,12 +2462,6 @@ VC8@ops-nn:
       open_source: null
   llt:
     ut_filter:
-      - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_host/
-      - ops/ops-nn/optim/sparse_apply_ftrl_v2/op_kernel/
-      - ops/ops-nn/optim/sparse_apply_adadelta/op_host/
-      - ops/ops-nn/optim/sparse_apply_adadelta/op_kernel/
-      - ops/ops-nn/optim/sparse_apply_rms_prop/op_host/
-      - ops/ops-nn/optim/sparse_apply_rms_prop/op_kernel/
       - ops/ops-nn/index/scatter_elements/op_host/
       - ops/ops-nn/index/scatter_elements/op_kernel/
       - ops/ops-nn/index/scatter_elements_v2/op_host/
@@ -2535,6 +2513,9 @@ sort@ops-nn:
   src:
     release:
       style:
+        - ops/ops-nn/index/kth_value/
+        - ops/ops-nn/index/median/
+        - ops/ops-nn/index/nan_median/
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.cpp
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique.h
         - ops/ops-nn/index/unique_consecutive/op_api/aclnn_unique2.cpp

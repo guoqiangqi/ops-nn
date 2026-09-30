@@ -20,7 +20,6 @@
 #include "platform/platform_infos_def.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "op_host/tiling_util.h"
 namespace {
 constexpr uint32_t WORKSPACE_16MBYTE_SIZE = 16 * 1024 * 1024;
 }
@@ -83,7 +82,8 @@ ge::graphStatus ChamferDistanceGradTiling::Init()
     auto dtype_str = TilingContext->GetInputDesc(0)->GetDataType();
     SetTilingKeyMode(dtype_str);
     task_per_core = (batch_size * num - 1) / core_num + 1;
-    core_used = (batch_size * num - 1) / task_per_core + 1;
+    auto ret = TilingContext->GetDeterministic();
+    core_used = (ret == 0) ? ((batch_size * num - 1) / task_per_core + 1) : 1;
     task_tail_core = batch_size * num - (core_used - 1) * task_per_core;
     OP_LOGD(TilingContext, "Tiling inited.");
     return ge::GRAPH_SUCCESS;
@@ -121,16 +121,11 @@ void ChamferDistanceGradTiling::TilingDataPrint()
     OP_LOGD(TilingContext, "task_tail_core:     %lu.", task_tail_core);
 }
 
-ge::graphStatus DoChamferDistanceGradTiling950(gert::TilingContext* context);
-
 static ge::graphStatus TilingChamferDistanceGrad(gert::TilingContext* context)
 {
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        ChamferDistanceGradTiling tilingObject(context);
-        tilingObject.Init();
-        return tilingObject.RunKernelTiling();
-    }
-    return DoChamferDistanceGradTiling950(context);
+    ChamferDistanceGradTiling tilingObject(context);
+    tilingObject.Init();
+    return tilingObject.RunKernelTiling();
 }
 
 static ge::graphStatus TilingPrepareForChamferDistanceGrad(gert::TilingParseContext* context)
