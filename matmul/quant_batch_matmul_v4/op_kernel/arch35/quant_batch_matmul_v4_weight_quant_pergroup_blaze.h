@@ -21,6 +21,7 @@
 #include "kernel_operator.h"
 #endif
 
+#include "blaze/gemm/block/block_mmad_wqmm_mix_prologue_fixpipe_quant.h"
 #include "blaze/gemm/block/block_scheduler_matmul_swat_with_tail_split.h"
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/utils/layout_utils.h"
