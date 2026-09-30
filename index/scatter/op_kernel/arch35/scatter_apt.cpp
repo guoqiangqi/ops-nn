@@ -13,10 +13,10 @@
  * \brief
  */
 
-#include "arch35/scatter.h"
-#include "arch35/scatter_simd.h"
-#include "arch35/scatter_simt.h"
-#include "arch35/scatter_deterministic.h"
+#include "scatter.h"
+#include "scatter_simd.h"
+#include "scatter_simt.h"
+#include "scatter_deterministic.h"
 
 using namespace SCATTER;
 using namespace AscendC;
