@@ -68,6 +68,11 @@ protected:
     bool CanFuseNodes(const std::vector<ge::GNode>& nodesBeforeFuse);
     bool ReportFuseNodes(const std::vector<ge::GNode>& nodesBeforeFuse, const std::vector<ge::GNode>& nodesAfterFuse,
                          ge::CustomPassContext& passContext);
+    // Match report is statistics-only: failure is logged as warning and never fails the pass, aligned
+    // with GE. Call it in ConvFusionReplaceImpl when modifying the graph directly; passes going through
+    // DefaultConvFusionReplaceImpl must not call it, since SubgraphRewriter::Replace(ctx) reports
+    // matches automatically and double reporting inflates match_times.
+    bool ReportMatchNodes(const std::vector<ge::GNode>& matchedNodes, ge::CustomPassContext& passContext);
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;
