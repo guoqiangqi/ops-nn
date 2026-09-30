@@ -25,6 +25,15 @@ add_kernel_sources(
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
 
+# 960DT(DAV_9201): AIV:AIC为1:1，mix/perblock kernel按ASCENDC_TPL_MIX_AIC_1_1实例化，
+# SSBUF跨核通信宏对(ENABLE_CV_COMM_VIA_SSBUF + __MIX_CORE_AIC_RATION__=2)与1:2绑定，这里不带入
+add_kernel_sources(
+    KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
+    COMPUTE_UNITS ascend960dt
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
+)
+
 add_kernel_sources(
     KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
     COMPUTE_UNITS mc62
