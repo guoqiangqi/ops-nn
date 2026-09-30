@@ -200,7 +200,22 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         return;
     }
 
-    if (curkW <= maxCount_) {
+    const int64_t alignElems = BLOCK_SIZE / sizeof(TYPE_ORIG_X);
+    const int64_t hwAligned = ops::CeilAlign(curkH * curkW, alignElems);
+
+    if (hwAligned <= maxCount_) {
+        // 整层放得下, 按 dFactor 层一组批量搬入 (布局与 NoSplit 相同, 分块 MERGE)
+        const int64_t dFactor = maxCount_ / hwAligned;
+        const int64_t dLoops = (curkD + dFactor - 1) / dFactor;
+        const int64_t dTail = curkD - (dLoops - 1) * dFactor;
+        for (int64_t dLoop = 0; dLoop < dLoops; ++dLoop) {
+            const int64_t dCount = (dLoop == dLoops - 1) ? dTail : dFactor;
+            const int64_t planeOffset = dLoop * dFactor * hOutput_ * wOutput_;
+            CopyInMultiRowsWithD(dCount, curkH, curkW, curInOffset + planeOffset, hwAligned);
+            ComputeSingleArgmax<true, false, true>(dCount * hwAligned, curkW, curOriginIndex + planeOffset,
+                                                   bufferOffset, hwAligned);
+        }
+    } else if (curkW <= maxCount_) {
         const int64_t hFactor = maxCount_ / ((curkW > 0) ? curkW : 1);
         const int64_t dhLoops = curkD * ((curkH + hFactor - 1) / hFactor);
         int64_t inputOffset = curInOffset;
