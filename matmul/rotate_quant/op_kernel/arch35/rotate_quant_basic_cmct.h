@@ -25,7 +25,17 @@
 #endif
 #include "block_scheduler_rotate_quant.h"
 #include "rotate_quant_tiling_data.h"
+// v121(9201/9202) 引入 archTag/capTag 模板参数声明(asc_opc 检测到 TPL 声明后按模板方式生成 kernel wrapper,
+// 与 rotate_quant_apt.cpp 的模板入口匹配);
+// 3510 不引入, 保持主线 kernel(arch35/rotate_quant.cpp)的 extern "C" 非模板调用方式, 避免wrapper生成
+// rotate_quant<TEMPLATE_PARAMS>(...)模板调用与非模板入口冲突(ordered comparison between pointer and zero).
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "rotate_quant_struct.h"
+#else
+// 取值与 rotate_quant_struct.h 中 TPL_ARCH_3510/TPL_CAP_MXFP 定义保持一致
+constexpr uint64_t TPL_ARCH_3510 = 0;
+constexpr uint64_t TPL_CAP_MXFP = 0;
+#endif
 
 namespace RotateQuantNS {
 using namespace Cmct;
