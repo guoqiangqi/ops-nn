@@ -1,0 +1,27 @@
+{
+  "run_id": "001a0e601c89e1859924dbd370",
+  "pr_ref": "cann/ops-nn#11173",
+  "head_sha": "e8f8016b7e72db7c471fb3549d3f78bcc9abad35",
+  "status": "DONE",
+  "files_total": 23,
+  "files_skipped": 6,
+  "files_reviewed": 17,
+  "findings_total": 26,
+  "blocking_count": 0,
+  "comments_posted": 20,
+  "comments_skipped": 0,
+  "comments_failed": 0,
+  "tokens_used": 181465,
+  "duration_ms": 418303,
+  "error": null,
+  "report_path": "reports/cann-ops-nn-11173/review_report.md",
+  "submit_summary": {
+    "posted_inline": 17,
+    "posted_file_level": 3,
+    "posted_overall": 0,
+    "skipped_duplicate": 0,
+    "skipped_similar": 0,
+    "failed": [],
+    "dry_run": true
+  }
+}
