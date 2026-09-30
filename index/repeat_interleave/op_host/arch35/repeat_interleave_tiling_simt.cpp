@@ -39,7 +39,12 @@ bool RepeatInterleaveTilingKernelSimt::IsCapable()
 
 uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
 {
-    // key301=全 int32, key302=全 int64(宽度单点决策见 CalcUseInt64, kernel 侧按 IdxT 编译期二选一)
+    // key = 宽度(bit0) × 路由(bit1): GM 档 301/302 由 apt 侧 CumSumExclusive 前置前缀和;
+    // UB 档 303/304 本核扫描; 标量 repeats 无前缀和, 归入 UB 档(两类 apt 侧都直进主模板)
+    if (isRepeatScalar_ != 0 || prefixInUb_ != 0) {
+        return static_cast<uint64_t>(useInt64_ ? REPEAT_INTERLEAVE_SIMT_TILING_KEY_UB_INT64 :
+                                                 REPEAT_INTERLEAVE_SIMT_TILING_KEY_UB);
+    }
     return static_cast<uint64_t>(useInt64_ ? REPEAT_INTERLEAVE_SIMT_TILING_KEY_INT64 :
                                              REPEAT_INTERLEAVE_SIMT_TILING_KEY);
 }
@@ -218,7 +223,6 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     tilingDataSimt.set_totalRepeatSum(yShape_.GetDim(axis_));
     tilingDataSimt.set_totalOutSize(totalOutSize_);
     tilingDataSimt.set_isRepeatScalar(isRepeatScalar_);
-    tilingDataSimt.set_prefixInUb(prefixInUb_);
     tilingDataSimt.set_srcRowTabOffset(srcRowTabOffset_);
     tilingDataSimt.set_outStrides(outStrides_);
     tilingDataSimt.set_xStrides(xStrides_);
