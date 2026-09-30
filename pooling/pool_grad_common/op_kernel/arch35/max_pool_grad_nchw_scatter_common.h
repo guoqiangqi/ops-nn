@@ -444,36 +444,34 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
         AscendC::Reg::RegTensor<T3> wOutputConstReg;
         AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
 
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
+        AscendC::Reg::RegTensor<uint32_t> indexReg;
         AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
 
         AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
-                                            hProBatchSize, wArgmaxAligned, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
-                                      wArgmaxAligned);
-
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
             uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
             uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
             for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     // 整batch
+                    PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)indexReg, wProBatchSize,
+                                                        hProBatchSize, wArgmaxAligned, wFullBatchCount);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
                                      hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                        AscendC::Reg::Adds(parallelRegIndex, indexReg, offset, allMaskU32);
                         DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskBlock, wOutputConstReg,
                             curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
                     }
 
                     // 尾段零散点
+                    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)indexReg, hProBatchSize,
+                                                  wArgmaxAligned);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
                                      hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
+                        AscendC::Reg::Adds(parallelRegIndex, indexReg, offset, allMaskU32);
                         DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, blockOne, wOutputConstReg,
                             curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
@@ -483,11 +481,13 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
 
             // 尾行  完整hProBatch
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
+                PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)indexReg, wProBatchSize,
+                                                    hProBatchSize, wArgmaxAligned, wFullBatchCount);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
                                  highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                    AscendC::Reg::Adds(parallelRegIndex, indexReg, offset, allMaskU32);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskRemainBatch,
                         wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
@@ -495,11 +495,13 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
                 }
 
                 // 尾段零散点
+                PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)indexReg, hProBatchSize,
+                                              wArgmaxAligned);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
                                  highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
+                    AscendC::Reg::Adds(parallelRegIndex, indexReg, offset, allMaskU32);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, remainBatchOne,
                         wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
@@ -508,12 +510,14 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
             }
             // 尾行  零散hProBatch
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
+                PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)indexReg, wProBatchSize,
+                                                    hProBatchSize, wArgmaxAligned, wFullBatchCount);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
                                  hRemainBatchCount * hProBatchSize * wArgmaxAligned +
                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
                                  highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                    AscendC::Reg::Adds(parallelRegIndex, indexReg, offset, allMaskU32);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskRemainTail,
                         wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
@@ -521,12 +525,14 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
                 }
 
                 // 尾段零散点
+                PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)indexReg, hProBatchSize,
+                                              wArgmaxAligned);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
                                  hRemainBatchCount * hProBatchSize * wArgmaxAligned +
                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
                                  highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
+                    AscendC::Reg::Adds(parallelRegIndex, indexReg, offset, allMaskU32);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, remainTailOne, wOutputConstReg,
                         curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
