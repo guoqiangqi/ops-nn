@@ -75,6 +75,7 @@ protected:
     __aicore__ inline void Conv2dKernelImpl();
     __aicore__ inline void Conv2dASWTKernelImpl();
     __aicore__ inline void SetASWTTile(uint64_t taskIdx);
+    __aicore__ inline uint32_t GetASWTMTile() const;
     __aicore__ inline void IterateSingleTile();
 
 public:
@@ -352,11 +353,23 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
 }
 
 template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
+__aicore__ inline uint32_t
+Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::GetASWTMTile() const
+{
+    if constexpr (CONV_CFG::innerBatch != static_cast<int8_t>(ConvInnerBatch::SINGLE_BATCH)) {
+        return convTilingData->hoL1;
+    }
+    // AL1 capacity was planned for min(hoL1, singleCoreHo); keep each task within that bound.
+    return convTilingData->singleCoreHo < convTilingData->hoL1 ? static_cast<uint32_t>(convTilingData->singleCoreHo) :
+                                                                 convTilingData->hoL1;
+}
+
+template <class FMAP_TYPE, class WEIGHT_TYPE, class OUTPUT_TYPE, class BIAS_TYPE, class SCALE_TYPE, class CONV_CFG>
 __aicore__ inline void Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::SetASWTTile(
     uint64_t taskIdx)
 {
     uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
-    uint32_t mTile = convTilingData->hoL1;
+    uint32_t mTile = GetASWTMTile();
     uint64_t mBlocks = (totalM + mTile - 1) / mTile;
     uint32_t nTile = convTilingData->nBL1;
     uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, nTile));
@@ -416,7 +429,7 @@ __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::Conv2dASWTKernelImpl()
 {
     uint64_t totalM = static_cast<uint64_t>(convTilingData->hout) * convTilingData->wout;
-    uint64_t mBlocks = convTilingData->innerBatch > 1 ? 1 : (totalM + convTilingData->hoL1 - 1) / convTilingData->hoL1;
+    uint64_t mBlocks = convTilingData->innerBatch > 1 ? 1 : conv::CeilDiv(totalM, GetASWTMTile());
     uint32_t nBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->cout, convTilingData->nBL1));
     uint32_t batchBlocks = static_cast<uint32_t>(conv::CeilDiv(convTilingData->batch, convTilingData->innerBatch));
     uint64_t totalTasks = static_cast<uint64_t>(batchBlocks) * mBlocks * nBlocks;
