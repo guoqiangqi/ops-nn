@@ -20,13 +20,36 @@
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_rotate_quant.h"
 #include "cmct/epilogue/block_epilogue_rotate_quant.h"
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#include "cmct/epilogue/block_epilogue_rotate_quant_hif4.h"
+#endif
 #include "block_scheduler_rotate_quant.h"
 #include "rotate_quant_tiling_data.h"
+#include "rotate_quant_struct.h"
 
 namespace RotateQuantNS {
 using namespace Cmct;
 using namespace Cmct::Gemm;
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+
+// EpilogueSelector: selects hif4 epilogue when CAP_TAG == TPL_CAP_HIF4 (only available on 9201),
+// mxfp epilogue otherwise. Primary template selects mxfp; partial specialization for HIF4 is
+// guarded by __NPU_ARCH__ == 9201 so that 3510 compilation never references the hif4 epilogue.
+template <uint64_t CAP_TAG, class CType, class OutType, class ScaleType, class FusionOp>
+struct EpilogueSelector {
+    using type = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
+};
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+template <class CType, class OutType, class ScaleType, class FusionOp>
+struct EpilogueSelector<TPL_CAP_HIF4, CType, OutType, ScaleType, FusionOp> {
+    using type = Block::BlockEpilogueRotateQuantHif4<CType, OutType, ScaleType, FusionOp>;
+};
+#endif
+
+// 模板参数带默认值以兼容主线统一入口kernel(arch35/rotate_quant.cpp)的4参数调用:
+// 默认 TPL_ARCH_3510/TPL_CAP_MXFP 与主线原 BlockEpilogueRotateQuant 行为一致;
+// v121 apt kernel(rotate_quant_apt.cpp)显式传入 archTag/capTag 实现平台/能力分发.
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT, uint64_t ARCH_TAG = TPL_ARCH_3510,
+          uint64_t CAP_TAG = TPL_CAP_MXFP>
 __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM,
                                              GM_ADDR workspaceGM,
                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
@@ -53,7 +76,7 @@ __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
 
     using FusionOp = Block::DefaultFusion<OutType, CType>;
 
-    using BlockEpilogue = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
+    using BlockEpilogue = typename EpilogueSelector<CAP_TAG, CType, OutType, ScaleType, FusionOp>::type;
 
     using ProblemShape = MatmulShape;
 

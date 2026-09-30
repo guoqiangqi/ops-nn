@@ -589,3 +589,344 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp4_invalid_dst_type_max)
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
+
+// ==================== ascend960dt (v121) hif4 success cases ====================
+
+// hif4: bf16 x, K=64, scale shape (M, CeilDiv(N,64), 1)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_bf16_k64_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4: fp16 x, K=128, scale shape (M, CeilDiv(N,64), 1) = (4, 2, 1)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_fp16_k128_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({128, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 128}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 2, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 fail: 3D rot not allowed (hif4 only supports 2D rotation, per-axis=-1 quant)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_bf16_k64_3d_rot_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 128}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({2, 64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 128}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 2, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// ==================== ascend960dt (v121) mxfp4 success cases ====================
+
+// mxfp4: bf16 x, K=64, scaleAlg=0, scale shape (M, CeilDiv(N,64), 2)
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp4_bf16_k64_alg0_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp4: fp16 x, K=128, scaleAlg=2, dstTypeMax=8.0, scale shape (4, 2, 2)
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp4_fp16_k128_alg2_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({128, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 128}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 2, 8.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp4: bf16 x, K=32, scaleAlg=0, scale shape (8, 2, 2) (N=96, CeilDiv(96,64)=2)
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp4_bf16_k32_n96_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({8, 96}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({8, 96}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({8, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// ==================== ascend960dt (v121) mxfp8 success cases ====================
+
+// mxfp8: fp8_e4m3 output, scaleAlg=0
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp8_e4m3_bf16_k64_alg0_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp8: fp8_e5m2 output, scaleAlg=1
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp8_e5m2_fp16_k128_alg1_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({128, 128}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 128}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 1, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// ==================== ascend960dt (v121) hif4 fail cases ====================
+
+// hif4 fail: K=32 not allowed (must be 64 or 128)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_k32_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 32}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 fail: scaleAlg=2 not allowed (must be 0)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_scaleAlg2_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 2, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 fail: roundMode="floor" not allowed (must be "rint")
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_roundMode_floor_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("floor");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 fail: scale dtype mismatch (FLOAT8_E8M0 instead of HIFLOAT4_SCALE)
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_scale_dtype_e8m0_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 fail: dstTypeMax != 0.0
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_dstTypeMax_nonzero_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 8.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// hif4 fail: scale shape mismatch (expected (4,1,1), given (4,1))
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_scale_shape_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// ==================== ascend960dt (v121) mxfp4/mxfp8 fail cases ====================
+
+// mxfp4 fail: K=48 not in {32, 64, 128}
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp4_k48_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 48}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({48, 48}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 48}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp4 fail: scaleAlg=2 but dstTypeMax=3.0 out of [6.0, 12.0]
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp4_alg2_dstTypeMax_3_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 2, 3.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp4 fail: scale dtype mismatch (HIFLOAT4_SCALE instead of FLOAT8_E8M0)
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp4_scale_hif4scale_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp8 fail: roundMode="round" not allowed (must be "rint")
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp8_roundMode_round_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("round");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// mxfp8 fail: scaleAlg=2 not allowed for fp8 (must be 0 or 1)
+TEST_F(l2_rotate_quant_test, ascend960dt_mxfp8_scaleAlg2_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 2, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// ==================== ascend960dt (v121) common fail cases ====================
+
+// v121 fail: INT8 output not supported on v121 (MX arch)
+TEST_F(l2_rotate_quant_test, ascend960dt_int8_output_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, nullptr, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// v121 fail: trans=true not supported
+TEST_F(l2_rotate_quant_test, ascend960dt_trans_true_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 64}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 1, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, true),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+// v121 fail: N not divisible by K
+TEST_F(l2_rotate_quant_test, ascend960dt_hif4_n_not_divisible_fail)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND960DT);
+    TensorDesc x_desc = TensorDesc({4, 100}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y_desc = TensorDesc({4, 100}, ACL_HIFLOAT4, ACL_FORMAT_ND);
+    TensorDesc scale_desc = TensorDesc({4, 2, 1}, ACL_HIFLOAT4_SCALE, ACL_FORMAT_ND);
+    char* roundMode = const_cast<char*>("rint");
+    auto ut = OP_API_UT(aclnnRotateQuant, INPUT(x_desc, rot_desc, (aclTensor*)nullptr, -1, roundMode, 0, 0.0, false),
+                        OUTPUT(y_desc, scale_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
