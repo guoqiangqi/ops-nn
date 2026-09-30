@@ -235,16 +235,13 @@ __aicore__ inline void AvgPoolB32Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::Re
                                       uint16_t channels = 1)
 {
     RegDstT vd1;
-    Reg::RegTensor<U> v0;
-    Reg::RegTensor<U> v1;
     Reg::RegTensor<float32_t> divisorReg;
 
     Reg::Duplicate(res, (T)0);
     for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
-        Reg::Adds(v0, index, hIdx * rowStrideInub, pMask);
+        __ubuf__ T* srcAddrH = srcAddr + hIdx * rowStrideInub;
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
-            Reg::Adds(v1, v0, wIdx * channels, pMask);
-            Reg::Gather(vd1, srcAddr, v1, pMask);
+            Reg::Gather(vd1, srcAddrH + wIdx * channels, index, pMask);
             Reg::Add(res, vd1, res, pMask);
         }
     }
@@ -261,8 +258,6 @@ __aicore__ inline void AvgPoolB16Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::Re
 {
     Reg::RegTensor<T> vd1;
     Reg::RegTensor<T> zero;
-    Reg::RegTensor<U> v0;
-    Reg::RegTensor<U> v1;
     Reg::RegTensor<float32_t> tmpRes1;
     Reg::RegTensor<float32_t> tmpRes2;
     Reg::RegTensor<float32_t> left;
@@ -275,10 +270,9 @@ __aicore__ inline void AvgPoolB16Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::Re
     Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
     Reg::Duplicate((Reg::RegTensor<float16_t>&)zero, (float16_t)0);
     for (uint16_t hIdx = 0; hIdx < kH; hIdx++) {
-        Reg::Adds(v0, index, hIdx * rowStrideInub, pMask);
+        __ubuf__ T* srcAddrH = srcAddr + hIdx * rowStrideInub;
         for (uint16_t wIdx = 0; wIdx < kW; wIdx++) {
-            Reg::Adds(v1, v0, wIdx * channels, pMask);
-            Reg::Gather(vd1, srcAddr, v1, pMask);
+            Reg::Gather(vd1, srcAddrH + wIdx * channels, index, pMask);
             Reg::Interleave(tmpLeft, tmpRight, vd1, zero);
             Reg::Cast<float32_t, T, castTraitB16ToB32>(left, tmpLeft, maskAll);
             Reg::Cast<float32_t, T, castTraitB16ToB32>(right, tmpRight, maskAll);
