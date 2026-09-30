@@ -462,7 +462,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
     uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * kAligned, inputParams_.aDtype);
     bool isAFullLoadCandidate = singleCoreASize <=
                                     aicoreParams_.l1Size / qmmv3_tiling_const::AFULLLOAD_SINGLE_CORE_A_SCALER &&
-                                adaptiveWin_.mBlockCnt < qmmv3_tiling_const::WINDOW_LEN &&
+                                adaptiveWin_.mBlockCnt < GetAswWindowLen(compileInfo_.npuArch) &&
                                 aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                                 adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
     isAFullLoad_ = false;

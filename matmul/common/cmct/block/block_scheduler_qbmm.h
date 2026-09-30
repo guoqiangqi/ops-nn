@@ -75,7 +75,12 @@ public:
         int64_t nTailMain;
     };
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    // DAV_9201/9202(960DT/960PR)滑动窗口长度与DAV_3510不同，与qbmm_asw_block.h保持一致
+    const int64_t WINDOW_LEN = 8;
+#else
     const int64_t WINDOW_LEN = 4;
+#endif
 
 public:
     __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape& shape, const Params& params)

@@ -53,7 +53,10 @@ constexpr uint8_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
 constexpr uint32_t CORE_RATIO = 2U;
+// Sliding window length of the ASW block schedulers. Keep in sync with the kernel side
+// (qbmm_asw_block.h and cmct/block/block_scheduler_qbmm.h): DAV_9201/9202 use WINDOW_LEN_9201.
 constexpr uint64_t WINDOW_LEN = 4UL;
+constexpr uint64_t WINDOW_LEN_9201 = 8UL;
 constexpr uint32_t BATCH_DIM_NUM = 4U;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
@@ -97,6 +100,13 @@ struct BasicRunInfoTiling {
 enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
 
 enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
+
+// ASW sliding window length for the given NPU arch, aligned with the kernel-side block schedulers.
+inline uint64_t GetAswWindowLen(NpuArch npuArch)
+{
+    return (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) ? qmmv3_tiling_const::WINDOW_LEN_9201 :
+                                                                            qmmv3_tiling_const::WINDOW_LEN;
+}
 
 inline bool IsTensorapiCapable()
 {
