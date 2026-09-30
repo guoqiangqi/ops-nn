@@ -1070,6 +1070,8 @@ public:
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend950", config950);
         this->AICore().AddConfig("ascend350", config950);
+        // 960DT(DAV_9201)与950(DAV_3510)的dtype/format约束一致，复用config950
+        this->AICore().AddConfig("ascend960dt", config950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);

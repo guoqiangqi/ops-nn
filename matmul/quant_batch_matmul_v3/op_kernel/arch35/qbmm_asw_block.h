@@ -126,7 +126,12 @@ public:
     uint32_t X2_C0_SIZE;
 
 private:
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    // DAV_9201/9202(960DT/960PR)滑动窗口长度与DAV_3510不同
+    const uint64_t WINDOW_LEN = 8UL;
+#else
     const uint64_t WINDOW_LEN = 4;
+#endif
     static constexpr uint64_t CUBE_BLOCK = 16UL;
     uint32_t blockIdx_;
 };
