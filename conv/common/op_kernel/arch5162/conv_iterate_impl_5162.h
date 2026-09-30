@@ -179,8 +179,9 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf* self, IterateParam& it
     ConvFMatrixStepPosBitModeParams convFMatrixParams;
     ConvStrideBitModeParams strideParams;
     SetParamsFor5162(self, kernelParams, convFMatrixParams, strideParams, iterParam);
-    uint16_t hStartPosIter = uint16_t(iterParam.hoL0Iter * self->ctx.tilingdata->hoL0 * self->ctx.tilingdata->strideH);
-    uint16_t processCin = self->ctx.convTilingData->kernelHxkernelW;
+    uint16_t hStartPosIter = uint16_t(iterParam.hoL0Iter * self->ctx.convTilingData->hoL0 *
+                                      self->ctx.convTilingData->strideH);
+    uint16_t processCin = self->ctx.convTilingData->kL0 / self->ctx.convTilingData->kernelHxkernelW;
     if constexpr (Intf::groupOptNZFlag) {
         uint16_t modValueOpt = (self->ctx.convTilingData->orgCi / self->ctx.convTilingData->groups *
                                 self->ctx.convTilingData->enlarge) % processCin;
@@ -206,7 +207,7 @@ __aicore__ void Iterate<Intf, ImplType>::ReduceOneK(Intf* self, IterateParam& it
 template <class Intf, uint32_t ImplType>
 __aicore__ void Iterate<Intf, ImplType>::ReduceK(Intf* self, IterateParam& iterParam)
 {
-    uint64_t kIter = 0;
+    iterParam.kIter = 0;
     const bool isConvToL1WeightByPass = Intf::convToL1Mode == static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_BY_PASS);
 
     if (self->ctx.loadAL1Flag || (!self->ctx.kAL1fullload)) {
@@ -434,13 +435,13 @@ __aicore__ void Iterate<Intf, ImplType>::ProcessL0ModuleFor5162(Intf* self, Iter
     for (uint64_t khIdx = 0; khIdx <= iterParam.maxKhIter; khIdx++) {
         iterParam.khIter = khIdx;
         if constexpr (Intf::convToL1Mode == static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_L1_WITH_CUT_KERNEL)) {
-            currentKh = khIdx == iterParam.maxKhIter ? iterParam.khConvTail : self->convTilingData->khConv;
+            currentKh = khIdx == iterParam.maxKhIter ? iterParam.khConvTail : self->ctx.convTilingData->khConv;
             kernelParams.SetHKernel(currentKh);
             SetConvKernel(kernelParams);
-            khStep = currentKh * self->convTilingData->kernelW;
+            khStep = currentKh * self->ctx.convTilingData->kernelW;
             convFMatrixParams.SetHStartPos(hStartPosIter);
             SetConvFMatrixStepPos(convFMatrixParams);
-            hStartPosIter += self->convTilingData->khConv * self->convTilingData->dilationH;
+            hStartPosIter += self->ctx.convTilingData->khConv * self->ctx.convTilingData->dilationH;
         }
         if (iterParam.kIter == iterParam.maxKL0Iter && iterParam.khIter == iterParam.maxKhIter) {
             strideParams.SetLoop3DstStride(iterParam.currentWoL0);

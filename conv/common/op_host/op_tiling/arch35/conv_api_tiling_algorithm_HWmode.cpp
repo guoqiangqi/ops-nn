@@ -63,11 +63,15 @@ int64_t ConvTilingAlgorithmHWmode::Process()
     GetUbTiling();
     CheckL0DoubleBuffer();
     SetPBufferRes();
+    SetWeightBypassFlag();
     return 0;
 }
 
 void ConvTilingAlgorithmHWmode::SetWeightBypassFlag()
 {
+    if (tilingIns_->platformInfo.npuArch != NpuArch::DAV_5162) {
+        return;
+    }
     isWeightBypassL1 = false;
     if (tilingIns_->l1TilingInfo.nBL1 == tilingIns_->l0TilingInfo.nL0 &&
         tilingIns_->l1TilingInfo.kBL1 == tilingIns_->l0TilingInfo.kL0 &&
@@ -78,7 +82,7 @@ void ConvTilingAlgorithmHWmode::SetWeightBypassFlag()
 
 int64_t ConvTilingAlgorithmHWmode::CalcL0Conv()
 {
-    if (tilingIns_->platformInfo.npuArch == NpuArch::DAV_5162) {
+    if (tilingIns_->platformInfo.npuArch != NpuArch::DAV_5162) {
         return 0;
     }
 
@@ -318,7 +322,7 @@ void ConvTilingAlgorithmHWmode::UpdateL0TilingParamsIndex(bool& indexOverflowTag
             l0Params.nL0Index++;
         } else if (l0Params.woL0Index < l0TilingRange.woL0Range.size() - 1) {
             l0Params.woL0Index++;
-        } else if (l0Params.hoL0Index < l0TilingRange.hoL0Range.size() - 1 && !isL0TilingKh) {
+        } else if (l0Params.hoL0Index < l0TilingRange.hoL0Range.size() - 1 && isL0TilingKh) {
             l0Params.hoL0Index++;
         } else {
             indexOverflowTag = true;
@@ -358,6 +362,7 @@ uint64_t ConvTilingAlgorithmHWmode::InitKL0()
     uint64_t minKL0 = kL1Size / tilingIns_->shapeInfo.singleCi1;
     uint64_t maxKL0 = tilingIns_->platformInfo.l0BSize / this->dbValue.pbBL0 /
                       this->weightDTypeSize / tilingIns_->cubeInfo.n0;
+    CalcCommFactor(kL1Size, kL1Size, this->l0TilingRange.kL0Range);
     if (minKL0 * tilingIns_->cubeInfo.n0 * weightDTypeSize > tilingIns_->platformInfo.l0BSize) {
         isL0TilingKh = true;
         return tilingIns_->cubeInfo.k0 * tilingIns_->shapeInfo.orgkW;

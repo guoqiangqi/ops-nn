@@ -75,7 +75,7 @@ struct Conv2dIntf {
                                                 static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_L1_WITH_CUT_KERNEL) &&
                                             ConvParam::groupType != static_cast<int8_t>(ConvGroupType::ORI_GROUP_CONV);
     constexpr static bool preFusionFlag = ConvParam::fmapDataSrc == 1;
-    constexpr static bool convToL1Mode = ConvParam::convToL1;
+    constexpr static int8_t convToL1Mode = ConvParam::convToL1;
 
     constexpr static bool kPreLoadAFlag = ConvParam::l1PingPong == static_cast<int8_t>(ConvL1PingPong::AL1_OPEN) &&
                                           ConvParam::weightTiling == 0 &&

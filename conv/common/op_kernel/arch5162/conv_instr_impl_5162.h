@@ -62,7 +62,7 @@ __aicore__ inline void LoadChannelWiseFBTools<Intf, ChannelWiseT>::LoadChannelWi
     param.srcStride = 0;
     param.dstStride = 0;
     if (dstMemBlock == DstMemBlockMode::PRE_QUANT) {
-        param.blockLen = CeilDiv(param.blockLen, QUANT_PRE_FACTOR);
+        param.blockLen = AlignB(param.blockLen, QUANT_PRE_FACTOR);
     }
     param.SetDstMemBlock(dstMemBlock);
     DataCopy<ChannelWiseT>(tensorFB, tensorL1[offset], param);
@@ -117,7 +117,7 @@ __aicore__ inline void LoadBL0Tools<Intf>::SetFirst(IterateParam& iterParam)
         param_.SetIfTranspose(false);
     } else {
         weightByPassParam_.ifTranspose = false;
-        uint64_t srcStride = CeilDiv(self_->convTilingData->orgCo, BLOCK_L0_N);
+        uint64_t srcStride = CeilDiv(self_->ctx.convTilingData->orgCo, BLOCK_L0_N);
         if constexpr (Intf::groupOptNZFlag) {
             srcStride = CeilDiv(self_->ctx.coOpt, BLOCK_L0_N);
         }
@@ -216,7 +216,7 @@ __aicore__ inline void MMadTools<Intf>::Mad(const LocalTensor<typename Intf::Fma
 {
     bool isKL0Tail = iterParam.kIter == iterParam.maxKL0Iter;
     bool isKhTail = iterParam.khIter == iterParam.maxKhIter;
-    if constexpr (Intf::kl0FullLoadFlag) {
+    if (Intf::kl0FullLoadFlag || (iterParam.maxKL0Iter == 0 && iterParam.maxKhIter == 0)) {
         uint32_t tempOffset = (self_->ctx.l1ResPingPongFlag & 0x1) * L0C_HALF_SIZE / sizeof(typename Intf::OutputT);
         if (self_->ctx.l1ResPingPongFlag > 1) {
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>((self_->ctx.l1ResPingPongFlag ^ 0x1) & 0x1);
@@ -329,7 +329,7 @@ __aicore__ inline void CopyOutToolsHWMode<Intf, OutputT, FixpipeIdx>::CopyOut(co
 
     FixpipeParamsV516 intriParams;
     SetFixpipeIntriParamsConvToL1(intriParams, iterParam);
-    uint32_t tempOffset = (self_->ctx.l1ResPingPongFlag ^ 0x1) * L0C_HALF_SIZE / Intf::sizeOfL0c;
+    uint32_t tempOffset = ((self_->ctx.l1ResPingPongFlag & 0x1) ^ 0x1) * L0C_HALF_SIZE / Intf::sizeOfL0c;
     uint32_t l1ResOffsetFactor = Intf::sizeOfL0c / sizeof(typename Intf::OutputT);
     Fixpipe<OutputT, OutputT, config>(output[offset], self_->ctx.wholeL1ResTensor[tempOffset * l1ResOffsetFactor],
                                       intriParams);

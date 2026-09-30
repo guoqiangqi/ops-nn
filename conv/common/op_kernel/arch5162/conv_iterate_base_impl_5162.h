@@ -16,6 +16,7 @@
 #ifndef CONV_ITERATE_BASE_IMPL_5162_H
 #define CONV_ITERATE_BASE_IMPL_5162_H
 
+#include "../arch35/iterate_base_impl.h"
 #include "conv_instr_impl_5162.h"
 
 template <class Intf>
@@ -342,7 +343,7 @@ __aicore__ inline bool IterateL0MFirstHWMode(Intf* self, IterateParam& iterParam
             self->ctx.loadBL0Flag = false;
             if ASCEND_IS_AIC_CONV {
                 if constexpr (Intf::kl0FullLoadFlag) {
-                    self->ctx.kL0FullLoadAl0PingPongFlag = CheckReduceOneKNotSupportDBCase<Intf>(self) ?
+                    self->ctx.kL0FullLoadAl0PingPongFlag = ConvFunc::CheckReduceOneKNotSupportDBCase<Intf>(self) ?
                                                                0 :
                                                                self->ctx.kL0FullLoadAl0PingPongFlag;
                 }
@@ -359,7 +360,7 @@ __aicore__ inline bool IterateL0MFirstHWMode(Intf* self, IterateParam& iterParam
             self->ctx.loadBL0Flag = false;
             if ASCEND_IS_AIC_CONV {
                 if constexpr (Intf::kl0FullLoadFlag) {
-                    self->ctx.kL0FullLoadAl0PingPongFlag = CheckReduceOneKNotSupportDBCase<Intf>(self) ?
+                    self->ctx.kL0FullLoadAl0PingPongFlag = ConvFunc::CheckReduceOneKNotSupportDBCase<Intf>(self) ?
                                                                0 :
                                                                self->ctx.kL0FullLoadAl0PingPongFlag;
                 }
@@ -442,7 +443,7 @@ __aicore__ inline bool IterateL0NFirstHWMode(Intf* self, IterateParam& iterParam
             self->ctx.loadAL0Flag = false;
             if ASCEND_IS_AIC_CONV {
                 if constexpr (Intf::kl0FullLoadFlag) {
-                    self->ctx.kL0FullLoadBl0PingPongFlag = CheckReduceOneKNotSupportDBCase<Intf>(self) ?
+                    self->ctx.kL0FullLoadBl0PingPongFlag = ConvFunc::CheckReduceOneKNotSupportDBCase<Intf>(self) ?
                                                                0 :
                                                                self->ctx.kL0FullLoadBl0PingPongFlag;
                 }

@@ -125,6 +125,8 @@ public:
     int64_t Process() override;
     void SetL1TilingRes() override;
     void SetL0TilingRes() override;
+    bool GetIsWeightBypassFlag() const { return isWeightBypassL1; }
+    bool GetIsL0TilingKh() const { return isL0TilingKh; }
 
 private:
     // L1 tiling

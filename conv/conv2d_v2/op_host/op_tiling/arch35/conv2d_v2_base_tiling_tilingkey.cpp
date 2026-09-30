@@ -161,7 +161,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    if (IsSmallKernelBlocked()) {
+    if (IsSmallKernelBlocked() || IsSoc5162(opInfo_->npuArch)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -399,7 +399,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
     tilingKeyPara_.innerBatch = GetEnableInnerBatch();
     tilingKeyPara_.disContinuous = static_cast<uint64_t>(flagInfo_.disContinuousFlag);
-    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+    if (IsWeightNZFormat(descInfo_.weightFormat) && !IsSoc5162(opInfo_->npuArch)) {
         tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
@@ -407,7 +407,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
     tilingKeyPara_.convToL1 = IsSoc5162(opInfo_->npuArch) ? GetConvToL1Mode() : CONV_TO_L1_DISABLE;
-    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+    if (IsWeightNZFormat(descInfo_.weightFormat) && !IsSoc5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
             tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder, tilingKeyPara_.groupType,

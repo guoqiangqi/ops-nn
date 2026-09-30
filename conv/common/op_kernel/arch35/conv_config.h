@@ -137,7 +137,7 @@ struct GetDstType<float> {
 
 template <>
 struct GetDstType<half> {
-#if defined(__DAV_35_FAMILY__)
+#if defined(__DAV_35_FAMILY__) || (__NPU_ARCH__ == 5162)
     using Type = int32_t;
 #else
     using Type = float;

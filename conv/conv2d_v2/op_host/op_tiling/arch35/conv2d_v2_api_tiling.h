@@ -152,7 +152,7 @@ private:
     void PrintConv2DBasicBlockInfoPhase1(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
     void PrintConv2DBasicBlockInfoPhase2(const Conv2DBasicBlockInfo& conv2DBasicBlockInfo) const;
     bool CheckL1SizeLimitsKernelFullLoad(bool isC04);
-    // void SetIsWeightBypassL1();
+    void SetIsWeightBypassL1();
     bool isWeightBypassL1 = false;
     bool isTilingKh = false;
 };

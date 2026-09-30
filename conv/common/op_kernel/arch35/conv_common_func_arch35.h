@@ -153,18 +153,18 @@ struct SetFixpipeParams {
                     self->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
                     self->ctx.enableVectorRelu = true;
                 }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-                if (self->convTilingData->clipMode0 == static_cast<uint8_t>(ClipMode::SCALARCLIPRELU)) {
-                    typename Intf::ClipValue0T clipMaxRaw = fixpipeParams.clipValue0.GetValue(0);
-                    if constexpr (std::is_integral<typename Intf::OutputT>::value) {
-                        int16_t clipMaxS16 = static_cast<int16_t>(clipMaxRaw);
-                        self->ctx.clipValue0 = static_cast<uint64_t>(reinterpret_cast<uint16_t&>(clipMaxS16));
-                    } else {
-                        float16_t clipMaxHalf = static_cast<float16_t>(clipMaxRaw);
-                        self->ctx.clipValue0 = static_cast<uint64_t>(reinterpret_cast<uint16_t&>(clipMaxHalf));
+                if constexpr (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::CLOSE)) {
+                    if (self->ctx.convTilingData->clipMode0 == static_cast<uint8_t>(ClipMode::SCALARCLIPRELU)) {
+                        typename Intf::ClipValue0T clipMaxRaw = fixpipeParams.clipValue0.GetValue(0);
+                        if constexpr (std::is_integral<typename Intf::OutputT>::value) {
+                            int16_t clipMaxS16 = static_cast<int16_t>(clipMaxRaw);
+                            self->ctx.clipValue0 = static_cast<uint64_t>(reinterpret_cast<uint16_t&>(clipMaxS16));
+                        } else {
+                            float16_t clipMaxHalf = static_cast<float16_t>(clipMaxRaw);
+                            self->ctx.clipValue0 = static_cast<uint64_t>(reinterpret_cast<uint16_t&>(clipMaxHalf));
+                        }
                     }
                 }
-#endif
             } else {
                 if (self->ctx.convTilingData->quantMode0 != static_cast<uint8_t>(QuantModeType::NO_QUANT)) {
                     self->ctx.isFirstIterate = true;
@@ -282,11 +282,11 @@ struct ConvPreProcess {
                                     self->ctx.reluWeightL1[self->ctx.reluWeight1L1offset], self->ctx.reluWeight1GM,
                                     scaleLoadNum, 0);
                             }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-                            self->ctx.queueReluWeightL1.EnQue(self->ctx.reluWeightL1);
-                            self->ctx.reluWeightL1 = self->ctx.queueReluWeightL1
-                                                        .template DeQue<typename Intf::ReluWeightT>();
-#endif
+                            if constexpr (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::CLOSE)) {
+                                self->ctx.queueReluWeightL1.EnQue(self->ctx.reluWeightL1);
+                                self->ctx.reluWeightL1 = self->ctx.queueReluWeightL1
+                                                            .template DeQue<typename Intf::ReluWeightT>();
+                            }
                         }
                     }
                     if (self->ctx.enableVectorQuant || self->ctx.enableVectorRelu) {
@@ -296,21 +296,20 @@ struct ConvPreProcess {
                     }
                 }
             }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
-            SetFixpipePreQuantFlag(self->ctx.deqScalar0);
-            if(self->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
-                FixPipeReluAlphaBitModeParams leakyReluParam;
-                leakyReluParam.SetPreValue(static_cast<uint32_t>(self->ctx.preReluScalar0));
-                SetFixPipeReluAlpha(leakyReluParam);
+            if constexpr (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::CLOSE)) {
+                SetFixpipePreQuantFlag(self->ctx.deqScalar0);
+                if(self->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                    FixPipeReluAlphaBitModeParams leakyReluParam;
+                    leakyReluParam.SetPreValue(static_cast<uint32_t>(self->ctx.preReluScalar0));
+                    SetFixPipeReluAlpha(leakyReluParam);
+                }
+                if(self->ctx.convTilingData->clipMode0 == static_cast<uint8_t>(ClipMode::SCALARCLIPRELU)) {
+                    FixpipeClipReluParams<uint16_t, uint16_t> clipReluParam;
+                    clipReluParam.preValue = (static_cast<uint16_t>(self->ctx.clipValue0));
+                    SetFixPipeClipRelu(clipReluParam);
+                }
             }
-            if(self->ctx.convTilingData->clipMode0 == static_cast<uint8_t>(ClipMode::SCALARCLIPRELU)) {
-                FixpipeClipReluParams<uint16_t, uint16_t> clipReluParam;
-                clipReluParam.preValue = (static_cast<uint16_t>(self->ctx.clipValue0));
-                SetFixPipeClipRelu(clipReluParam);
-            }
-#endif
         }
-
         self->ctx.cl0PingPongFlag = 0;
     }
 };

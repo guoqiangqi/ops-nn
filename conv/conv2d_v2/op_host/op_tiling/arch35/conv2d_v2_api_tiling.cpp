@@ -48,7 +48,7 @@ int64_t Conv2dTiling::GetTiling(optiling::Conv2DTilingData& tiling)
         return -1;
     }
 
-    // SetIsWeightBypassL1();
+    SetIsWeightBypassL1();
 
     ret = CheckTilingRes();
     if (ret == -1) {
@@ -60,13 +60,13 @@ int64_t Conv2dTiling::GetTiling(optiling::Conv2DTilingData& tiling)
     return 0;
 }
 
-// void Conv2dTiling::SetIsWeightBypassL1()
-// {
-//     if (outputOrder == static_cast<int8_t>(OutputOrder::HW)) {
-//         isWeightBypassL1 = std::static_pointer_cast<ConvTilingAlgorithmHWmode>(algoPtr)->GetIsWeightBypassFlag();
-//         isTilingKh = std::static_pointer_cast<ConvTilingAlgorithmHWmode>(algoPtr)->GetIsL0TilingKh();
-//     }
-// }
+void Conv2dTiling::SetIsWeightBypassL1()
+{
+    if (outputOrder == static_cast<int8_t>(OutputOrder::HW) && platformInfo.npuArch == NpuArch::DAV_5162) {
+        isWeightBypassL1 = std::static_pointer_cast<ConvTilingAlgorithmHWmode>(algoPtr)->GetIsWeightBypassFlag();
+        isTilingKh = std::static_pointer_cast<ConvTilingAlgorithmHWmode>(algoPtr)->GetIsL0TilingKh();
+    }
+}
 
 bool Conv2dTiling::GetTiling(Conv2DBasicBlockInfo& conv2DBasicBlockInfo, optiling::Conv2DTilingData& tiling)
 {
