@@ -71,12 +71,12 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
         alignValue = BLOCK_BYTE_SIZE; // 如果是Fp32 基本块判断要用32
     }
     // 判断mn是否需要已经能切32份及以上
-    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
-    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
-    if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO) {
-        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
-        return false;
-    }
+    // uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
+    // uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
+    // if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO) {
+    //     OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
+    //     return false;
+    // }
     OP_LOGI(args.opName, "MatMulV3 tiling enable state is DoBasicApiSplitK.");
     return true;
 }
