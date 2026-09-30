@@ -338,7 +338,7 @@ public:
         PipeBarrier<PIPE_V>();
         Mul(ubs[BUF4], ubs[BUF3], ubs[BUF6], info.x);
         PipeBarrier<PIPE_V>();
-        Add(ubs[BUF1], ubs[BUF3], ubs[BUF4], info.x);
+        Add(ubs[BUF1], ubs[BUF1], ubs[BUF4], info.x);
         PipeBarrier<PIPE_V>();
         if constexpr (Std::is_same<dtype, half>::value) {
             Cast(ubsHalf[BUF17], ubs[BUF1], RoundMode::CAST_RINT, info.x);
