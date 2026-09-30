@@ -123,7 +123,7 @@ bool RotateQuantAptTiling::IsCapable()
         }
         return true;
     }
-    if (compileInfo_.aivNum != compileInfo_.aicNum * 2) {
+    if (compileInfo_.aivNum != (compileInfo_.aicNum * AIC_AIV_RATIO_950)) {
         OP_LOGE(context_->GetNodeName(), "RotateQuant is only supported for aicNum:aivNum=1:2, aicNum=%lu, aivNum=%lu",
                 compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
@@ -159,15 +159,6 @@ void RotateQuantAptTiling::InitCompileInfo()
     }
     OP_LOGI("RotateQuantApt", "parse compile info success aicNum:%lu, aivNum:%lu, npuArch:%d", compileInfo_.aicNum,
             compileInfo_.aivNum, static_cast<int>(compileInfo_.npuArch));
-    if (compileInfo_.npuArch == NpuArch::DAV_3510) {
-        OP_CHECK_IF(compileInfo_.aivNum != (compileInfo_.aicNum * AIC_AIV_RATIO_950),
-                    OP_LOGE(context_->GetNodeName(), "RotateQuantApt is only supported for aivNum == aicNum*2 "),
-                    return);
-    }
-    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
-        OP_CHECK_IF(compileInfo_.aivNum != compileInfo_.aicNum,
-                    OP_LOGE(context_->GetNodeName(), "RotateQuantApt is only supported for aivNum == aicNum "), return);
-    }
     OP_LOGD(context_->GetNodeName(), "RotateQuantApt InitCompileInfo Success");
 }
 
