@@ -193,7 +193,7 @@ bool ConvTilingBase::CheckLoad3DLimits()
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeType.c_str(), paramName.c_str(), actualValue.c_str(),
                                                   reason.c_str());
         } else {
-            OP_LOGD(nodeType, "%s AscendC: %s", nodeType.c_str(), reason.c_str());
+            OP_LOGD(nodeType.c_str(), "AscendC: %s", reason.c_str());
         }
     };
 

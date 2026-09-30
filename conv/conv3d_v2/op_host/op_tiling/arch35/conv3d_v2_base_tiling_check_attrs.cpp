@@ -280,11 +280,11 @@ ge::graphStatus Conv3dBaseTilingV2::ApplySamesPad(const string& padMode)
 
 ge::graphStatus Conv3dBaseTilingV2::ParsePadLegal()
 {
-    OP_LOGE_IF(GetOriPadFromAttrPad() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, context_->GetNodeName(),
-               "%s AscendC: GetOriPadFromAttrPad Failed.", paramInfo_.nodeType.c_str());
+    OP_LOGE_IF(GetOriPadFromAttrPad() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, paramInfo_.nodeType.c_str(),
+               "AscendC: GetOriPadFromAttrPad Failed.");
 
-    OP_LOGE_IF(GetOriPadFromPadMode() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, context_->GetNodeName(),
-               "%s AscendC: GetOriPadFromPadMode Failed.", paramInfo_.nodeType.c_str());
+    OP_LOGE_IF(GetOriPadFromPadMode() != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED, paramInfo_.nodeType.c_str(),
+               "AscendC: GetOriPadFromPadMode Failed.");
 
     if (CheckOriPadLegal() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -401,11 +401,10 @@ ge::graphStatus Conv3dBaseTilingV2::ParseQuantRoundModeLegal()
         if (roundMode.empty()) {
             return ge::GRAPH_SUCCESS;
         }
-        OP_LOGW(context_->GetNodeName(), "%s AscendC: the input round_mode is suggested to be set as an empty str",
-                paramInfo_.nodeType.c_str());
+        OP_LOGW(paramInfo_.nodeType.c_str(),
+                "AscendC: the input round_mode is suggested to be set as an empty string.");
         if (!convBase_.CheckValidString(roundMode, context_)) {
-            OP_LOGE(context_->GetNodeName(), "%s AscendC: the input round_mode has invalid str",
-                    paramInfo_.nodeType.c_str());
+            OP_LOGE(paramInfo_.nodeType.c_str(), "AscendC: the input round_mode has invalid string.");
             return ge::GRAPH_FAILED;
         }
     }
