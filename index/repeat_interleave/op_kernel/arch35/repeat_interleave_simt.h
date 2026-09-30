@@ -96,16 +96,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
 }
 
 /*!
- * \brief tensor repeats 主拷贝(查表): coreOffset 烘焙进循环起点, 全局编号直用于坐标分解与写出。
- *        每元素三步: 坐标分解(魔数快除) -> repeat 轴查 srcRowTab 换源行(其余轴坐标直用) -> stride 点积。
- *        不变量: tensor repeats 必然 M>1(M==1 ⟹ isRepeatScalar), 无广播退化分支。
- * \param outMagic/outShift 魔数除法参数表(UB), 由 outStrides[k] 每核标量预计算一次
+ * \brief 主拷贝(tensor/标量两版合一): coreOffset 烘焙进循环起点, 全局编号直用于坐标分解与写出。
+ *        每元素三步: 坐标分解(魔数快除) -> repeat 轴换源行(其余轴坐标直用) -> stride 点积。
+ *        kScalarRepeat 仅分叉换源行方式: true=标量 repeats, 源行 = 输出行 ÷ r0(魔数除法, 免表免同步,
+ *        M==1 广播商恒 0 无特判); false=tensor repeats, 查 srcRowTab(不变量 M>1, 表由展开相位物化)。
+ *        两组参数各用一半, 未选分支被 constexpr 丢弃, 实例数/热循环与两 VF 分立时一致。
+ * \param outMagic/outShift 坐标分解魔数参数表(UB), 由 outStrides[k] 每核标量预计算一次
+ * \param r0Magic/r0Shift kScalarRepeat 时 r0 的魔数除法参数(空输出占位 0 不被使用)
  */
-template <typename T, typename IdxT>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopyTable(
+template <typename T, typename IdxT, bool kScalarRepeat>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopy(
     __gm__ T* xGm, __gm__ IdxT* srcRowTab, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides,
     __ubuf__ SimtUDivT<IdxT>* outMagic, __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides,
-    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis)
+    SimtUDivT<IdxT> coreOffset, SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis, SimtUDivT<IdxT> r0Magic,
+    SimtUDivT<IdxT> r0Shift)
 {
     using UDivT = SimtUDivT<IdxT>;
     for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
@@ -115,46 +119,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
             UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
             rem -= dimIdx * outStrides[k];
             if (k == axis) {
-                srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[k];
+                if constexpr (kScalarRepeat) {
+                    srcOffset += Simt::UintDiv(dimIdx, r0Magic, r0Shift) * xStrides[k];
+                } else {
+                    srcOffset += static_cast<UDivT>(srcRowTab[dimIdx]) * xStrides[k];
+                }
             } else {
                 srcOffset += dimIdx * xStrides[k];
             }
         }
         if (rank - 1 == axis) {
-            srcOffset += static_cast<UDivT>(srcRowTab[rem]) * xStrides[rank - 1];
-        } else {
-            srcOffset += rem * xStrides[rank - 1];
-        }
-        yGm[out] = xGm[srcOffset];
-    }
-}
-
-/*!
- * \brief 标量 repeats 主拷贝(免表免同步): 源行 = 输出行 ÷ r0(魔数除法), 无前缀和/无 srcRowTab 展开。
- *        M==1 广播时输出行号 ∈ [0, r0), 商恒 0, 无需特判。
- * \param r0Magic/r0Shift r0 的魔数除法参数, 每核标量预计算一次(空输出占位 0 不被使用)
- */
-template <typename T, typename IdxT>
-__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveSimtCopyScalar(
-    __gm__ T* xGm, __gm__ T* yGm, __ubuf__ SimtUDivT<IdxT>* outStrides, __ubuf__ SimtUDivT<IdxT>* outMagic,
-    __ubuf__ SimtUDivT<IdxT>* outShift, __ubuf__ SimtUDivT<IdxT>* xStrides, SimtUDivT<IdxT> coreOffset,
-    SimtUDivT<IdxT> outEnd, uint32_t rank, uint32_t axis, SimtUDivT<IdxT> r0Magic, SimtUDivT<IdxT> r0Shift)
-{
-    using UDivT = SimtUDivT<IdxT>;
-    for (UDivT out = coreOffset + threadIdx.x; out < outEnd; out += blockDim.x) {
-        UDivT rem = out;
-        UDivT srcOffset = 0;
-        for (uint32_t k = 0; k + 1 < rank; k++) {
-            UDivT dimIdx = Simt::UintDiv(rem, outMagic[k], outShift[k]);
-            rem -= dimIdx * outStrides[k];
-            if (k == axis) {
-                srcOffset += Simt::UintDiv(dimIdx, r0Magic, r0Shift) * xStrides[k];
+            if constexpr (kScalarRepeat) {
+                srcOffset += Simt::UintDiv(rem, r0Magic, r0Shift) * xStrides[rank - 1];
             } else {
-                srcOffset += dimIdx * xStrides[k];
+                srcOffset += static_cast<UDivT>(srcRowTab[rem]) * xStrides[rank - 1];
             }
-        }
-        if (rank - 1 == axis) {
-            srcOffset += Simt::UintDiv(rem, r0Magic, r0Shift) * xStrides[rank - 1];
         } else {
             srcOffset += rem * xStrides[rank - 1];
         }
@@ -395,9 +374,9 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopySc
     // 主拷贝线程数按本核输出量缩放(封顶 2048)
     IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
     uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
-    asc_vf_call<RepeatInterleaveSimtCopyScalar<T, IdxT>>(
-        dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_, outMagicUb_,
-        outShiftUb_, xStridesUb_, static_cast<SimtUDivT<IdxT>>(outBase_),
+    asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, true>>(
+        dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), nullptr, (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_,
+        outMagicUb_, outShiftUb_, xStridesUb_, static_cast<SimtUDivT<IdxT>>(outBase_),
         static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_, r0Magic, r0Shift);
 }
 
@@ -412,10 +391,11 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyTa
     }
     IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
     uint32_t copyThreads = SimtAlignWarp(static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap));
-    asc_vf_call<RepeatInterleaveSimtCopyTable<T, IdxT>>(
+    asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, false>>(
         dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_),
         (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_,
-        static_cast<SimtUDivT<IdxT>>(outBase_), static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_);
+        static_cast<SimtUDivT<IdxT>>(outBase_), static_cast<SimtUDivT<IdxT>>(outBase_ + coreOutNum), rank_, axis_, 0,
+        0);
 }
 
 template <typename T, typename U, typename IdxT, bool kPrefixInUb>
