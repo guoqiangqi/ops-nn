@@ -99,8 +99,11 @@ ge::graphStatus AdaptiveSlidingWindowMixTiling::GetWorkspaceSize()
 
 bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()
 {
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
-    if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
+    // DAV_9201(960DT)使用负载均衡基块搜索（参照 ops-nn-dev CalcBasicBlock91096），其余架构沿用DEFAULT。
+    BaseBlockMode mode = compileInfo_.npuArch == NpuArch::DAV_9201 ? BaseBlockMode::LOAD_BALANCE :
+                                                                     BaseBlockMode::DEFAULT;
+    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
+    if (!calculator.Compute(mode)) {
         return false;
     }
     const BaseBlockRes& baseBlockRes = calculator.GetOutput();

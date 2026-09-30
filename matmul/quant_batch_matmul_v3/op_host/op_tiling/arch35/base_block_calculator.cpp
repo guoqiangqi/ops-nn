@@ -15,7 +15,12 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
 #include "error_util.h"
+#include "graph/utils/type_utils.h"
+#include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
 
@@ -39,6 +44,24 @@ constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
 // cache/pipeline effects that are not represented by the per-K tile arithmetic-intensity model.
 constexpr double LOAD_BALANCE_ROOFLINE_MARGIN = 0.05;
 
+// ---- DAV_9201(960DT) load-balance base-block search constants (ported from ops-nn-dev) ----
+// Pertoken results are produced by one AIV on 9201: cap the base tile area for a single vector pass.
+constexpr uint32_t LB_BASIC_BLOCK_LIMIT_ONE_VECTOR = 32768; // 128 * 256
+constexpr uint64_t LB_MAX_BASEM_ONE_VECTOR = 128UL;
+// L0C size for which M/N of one 256x256 tile must be split to keep baseK in L0A.
+constexpr uint64_t LB_SPLITMN_LOC_SIZE = 512UL * 1024UL;
+constexpr double LB_DOUBLE_EQUAL_EPS = 0.00001;
+// A full-load tile may occupy at most half of L1 so B-side data still fits.
+constexpr uint64_t LB_AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
+// Fallback baseK candidates ordered from large to small.
+const std::vector<uint64_t> LB_BASE_K_CANDIDATE = {256UL, 128UL, 64UL, 32UL};
+// Platform spec defaults when the platform info does not provide the entries (v120/950-like values).
+constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
+constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
+constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
+constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
+constexpr uint64_t LB_KB_SIZE = 1024UL;
+
 uint64_t GetNextLoadBalanceBase(uint64_t curBase, uint64_t baseAlign)
 {
     if (curBase <= baseAlign) {
@@ -48,6 +71,24 @@ uint64_t GetNextLoadBalanceBase(uint64_t curBase, uint64_t baseAlign)
 }
 
 bool IsScoreEqual(double lhs, double rhs) { return lhs + SCORE_COMPARE_EPS >= rhs && rhs + SCORE_COMPARE_EPS >= lhs; }
+
+// 平台规格字符串转数值，非法/负值/未完全解析时回退默认值（与 ops-nn-dev StrToIntWithDefault 语义一致）。
+int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    if (str.empty()) {
+        return defaultValue;
+    }
+    try {
+        size_t pos = 0;
+        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
+        if (pos != str.size() || parsed < 0) {
+            return defaultValue;
+        }
+        return static_cast<int64_t>(parsed);
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
 
 double GetBaseShapeScore(uint64_t baseM, uint64_t baseN)
 {
@@ -89,8 +130,9 @@ uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype)
 }
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
-                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
-    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
+                                         const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt,
+                                         fe::PlatFormInfos* platformInfo)
+    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt), platformInfo_(platformInfo)
 {}
 
 bool BaseBlockCalculator::Compute(BaseBlockMode mode)
@@ -111,6 +153,12 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
                 return false;
             }
             break;
+        case BaseBlockMode::LOAD_BALANCE:
+            // DAV_9201(960DT)专用：负载均衡基块搜索为完整独立流程，不再叠加3510的小shape调整。
+            if (!ComputeBaseBlockLoadBalance()) {
+                return false;
+            }
+            break;
         case BaseBlockMode::DEFAULT:
         default:
             ComputeBaseBlockDefault();
@@ -118,7 +166,8 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
     // recomputing streamKCnt and singleCoreK, so skip those adjustments and use the common validation below.
-    if (mode != BaseBlockMode::STREAMK) {
+    // LOAD_BALANCE already folds the small-shape rearrange and the balance search inside its own flow.
+    if (mode != BaseBlockMode::STREAMK && mode != BaseBlockMode::LOAD_BALANCE) {
         if (!OptimizeBaseBlockForCoreUtilization(mode)) {
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
@@ -839,6 +888,317 @@ bool BaseBlockCalculator::CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN
 bool BaseBlockCalculator::IsMxBackwardTrans() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB);
+}
+
+// ---- DAV_9201(960DT) load-balance base-block search（移植自 ops-nn-dev，SocVersion 版改为 NpuArch 版）----
+
+bool BaseBlockCalculator::IsMxKOdd() const
+{
+    return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
+           ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MX_GROUP_SIZE) %
+                   qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE !=
+               0;
+}
+
+uint32_t BaseBlockCalculator::CalShortWinLen() const
+{
+    float sqrtNum = std::sqrt(compileInfo_.aicNum * 1.0f);
+    for (uint32_t i = static_cast<uint32_t>(std::floor(sqrtNum)); i >= 1; i--) {
+        if (compileInfo_.aicNum % i == 0) {
+            return i;
+        }
+    }
+    return 1U;
+}
+
+bool BaseBlockCalculator::IsDoubleEqual(double a, double b) const
+{
+    double diff = a - b;
+    return diff > -LB_DOUBLE_EQUAL_EPS && diff < LB_DOUBLE_EQUAL_EPS;
+}
+
+bool BaseBlockCalculator::IsBaseK64Aligned(ge::DataType dtype) const
+{
+    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == ge::DT_HIFLOAT4) {
+        return true;
+    }
+    return false;
+}
+
+BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain()
+{
+    BaseBlockRes curBaseBlock;
+    // baseM/baseN/baseK对齐原则与3510一致：L1内轴32B/外轴16对齐，L0上baseM/baseN 16对齐、baseK 32B对齐。
+    // baseM/baseN 能取的最大值：一个固定为256，另一个由l0c size确定（l0c为512KB时最大512）。
+    uint64_t baseMax = ops::FloorDiv(compileInfo_.l0cSize,
+                                     qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 * qmmv3_tiling_const::DATA_SIZE_L0C);
+
+    curBaseBlock.baseM =
+        std::min(inputParams_.mSize,
+                 inputParams_.mSize > inputParams_.nSize ? baseMax : qmmv3_tiling_const::BASIC_BLOCK_SIZE_256);
+    curBaseBlock.baseM = ops::CeilAlign(curBaseBlock.baseM, GetBaseMAlignSize());
+
+    curBaseBlock.baseN =
+        std::min(inputParams_.nSize,
+                 inputParams_.mSize < inputParams_.nSize ? baseMax : qmmv3_tiling_const::BASIC_BLOCK_SIZE_256);
+    curBaseBlock.baseN = ops::CeilAlign(curBaseBlock.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
+
+    uint64_t baseKDefaultSize =
+        GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
+    curBaseBlock.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
+
+    if (!(inputParams_.transA && !inputParams_.transB) && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+        // l0c为512KB时baseM/baseN最大可达512，需按L0A/L0B(半容量)收半，保证baseK仍有空间。
+        if (GetSizeWithDataType(curBaseBlock.baseM * curBaseBlock.baseK, inputParams_.aDtype) >
+            compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+            curBaseBlock.baseM = curBaseBlock.baseM / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        }
+        if (GetSizeWithDataType(curBaseBlock.baseN * curBaseBlock.baseK, inputParams_.bDtype) >
+            compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+            curBaseBlock.baseN = curBaseBlock.baseN / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        }
+    }
+
+    return curBaseBlock;
+}
+
+bool BaseBlockCalculator::RearrangeBasicBlock(const BaseBlockRes& baseBlockInit)
+{
+    baseBlockRes_ = baseBlockInit;
+    // 是否按小shape逻辑调整（块数少于核数时做小shape调整）
+    uint64_t oriBlock = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseBlockInit.baseM) *
+                        ops::CeilDiv(inputParams_.nSize, baseBlockInit.baseN);
+    if (oriBlock >= static_cast<uint64_t>(compileInfo_.aicNum)) {
+        return true;
+    }
+    if (inputParams_.isPertoken) {
+        // 对齐 dev AdjustBasicBlock91096：9201上pertoken由单AIV产出，不做小shape调整。
+        return true;
+    }
+    return AdjustBaseBlockDefault();
+}
+
+double BaseBlockCalculator::CalBalanceRate(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t singleCoreMaxRound =
+        ops::CeilDiv(ops::CeilDiv(inputParams_.mSize, baseM) * ops::CeilDiv(inputParams_.nSize, baseN),
+                     static_cast<uint64_t>(compileInfo_.aicNum));
+    return static_cast<double>(inputParams_.mSize) * inputParams_.nSize / compileInfo_.aicNum /
+           (singleCoreMaxRound * baseM * baseN);
+}
+
+bool BaseBlockCalculator::IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const
+{
+    if (inputParams_.batchA != 1UL || IsMxKOdd() || IsMxBackwardTrans()) {
+        return false;
+    }
+    uint64_t singleCoreASize = GetSizeWithDataType(baseM * inputParams_.kSize, inputParams_.aDtype);
+    uint32_t winShortEdge = CalShortWinLen();
+    uint64_t mBlockCnt = ops::CeilDiv(inputParams_.mSize, baseM);
+    uint64_t nBlockCnt = ops::CeilDiv(inputParams_.nSize, baseN);
+    // mcnt为1/2/4...且为核数因数时，ASW可保证所有核上的计算对M的依赖不换行，可做A全载。
+    return singleCoreASize <= compileInfo_.l1Size / LB_AFULLLOAD_SINGLE_CORE_A_SCALER && mBlockCnt <= nBlockCnt &&
+           (mBlockCnt * nBlockCnt <= static_cast<uint64_t>(compileInfo_.aicNum) ||
+            (mBlockCnt <= winShortEdge && compileInfo_.aicNum % mBlockCnt == 0));
+}
+
+uint64_t BaseBlockCalculator::CalMaxBasicBlockLimited(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
+                                                      bool isSplite) const
+{
+    // L0A/L0B容量限制：至少给baseK留128元素
+    constexpr uint64_t minKL0 = 128UL;
+    uint64_t maxBaseMNWithL0C = compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / qmmv3_tiling_const::CUBE_BLOCK;
+    uint64_t maxBaseBlock = std::min(l0BufferSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / minKL0, maxBaseMNWithL0C);
+
+    // K内轴限制：K轴内轴需256Byte对齐（非转置A或转置B时K为内轴）
+    uint64_t maxBaseMNWithKInner = compileInfo_.l1Size / qmmv3_tiling_const::DOUBLE_BUFFER_NUM /
+                                   qmmv3_tiling_const::DOUBLE_BUFFER_NUM / qmmv3_tiling_const::BASIC_BLOCK_SIZE_256;
+    if (!inputParams_.transA || inputParams_.transB) {
+        maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+    }
+
+    if (isSplite && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+        maxBaseBlock = std::min(l0BufferSize / minKL0, maxBaseMNWithL0C);
+    }
+
+    // 由输入Shape限制更新
+    maxBaseBlock = std::min(ops::CeilAlign(shapeSize, qmmv3_tiling_const::CUBE_BLOCK),
+                            ops::FloorAlign(maxBaseBlock, alignUnit));
+    return maxBaseBlock;
+}
+
+void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
+{
+    uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
+    uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
+
+    uint64_t baseKAlignNum =
+        inputParams_.isMxPerGroup ?
+            qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+            GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
+    uint64_t maxBaseK = GetShapeWithDataType(
+        compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax, inputParams_.aDtype);
+
+    if (baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+        // l0c为512KB且baseMN较大时，按L0A切半后的最大边重算baseK上限。
+        constexpr uint64_t maxSplitNmNum = 2UL;
+        uint64_t maxSplitedBase =
+            ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
+            qmmv3_tiling_const::CUBE_BLOCK;
+        maxBaseK = GetShapeWithDataType(
+            compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / std::max(maxSplitedBase, baseMin),
+            inputParams_.aDtype);
+    }
+
+    if (kValueAlign <= maxBaseK) {
+        kValueAlign = kValueAlign > BASEK_LIMIT ? kValueAlign / qmmv3_tiling_const::NUM_HALF : kValueAlign;
+        baseBlockTemp.baseK = ops::CeilAlign(kValueAlign, baseKAlignNum);
+        return;
+    }
+
+    if (inputParams_.transA && !inputParams_.transB) {
+        maxBaseK = maxBaseK > BASEK_LIMIT ? maxBaseK / qmmv3_tiling_const::NUM_HALF : maxBaseK;
+        baseBlockTemp.baseK = ops::FloorAlign(maxBaseK, baseKAlignNum);
+        return;
+    }
+
+    if (GetSizeWithDataType(maxBaseK, inputParams_.aDtype) >= qmmv3_tiling_const::BASIC_BLOCK_SIZE_256) {
+        baseBlockTemp.baseK = ops::FloorAlign(
+            maxBaseK, GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.aDtype));
+        baseBlockTemp.baseK =
+            baseBlockTemp.baseK > BASEK_LIMIT ? baseBlockTemp.baseK / qmmv3_tiling_const::NUM_HALF :
+                                                baseBlockTemp.baseK;
+        return;
+    }
+
+    for (uint64_t baseK : LB_BASE_K_CANDIDATE) {
+        if (maxBaseK >= baseK) {
+            OP_TILING_CHECK(baseK == 32UL && IsBaseK64Aligned(inputParams_.aDtype),
+                            CUBE_INNER_ERR_REPORT(
+                                inputParams_.opName,
+                                "When BaseK is 32, dtype of x must not be MXFP8, FLOAT4, INT4 or HIFLOAT4, actual "
+                                "BaseK is %lu, dtype of x is %s",
+                                baseK, ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),
+                            return);
+            baseBlockTemp.baseK = baseK;
+            return;
+        }
+    }
+}
+
+bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const
+{
+    if (platformInfo_ == nullptr) {
+        return false;
+    }
+    std::string coreCntStr = std::to_string(LB_DEFAULT_CORE_CNT);
+    std::string ddrRateStr = std::to_string(LB_DEFAULT_DDR_RATE);
+    std::string l2RateStr = std::to_string(LB_DEFAULT_L2_RATE);
+    std::string freqStr = std::to_string(LB_DEFAULT_FREQ_MHZ);
+
+    (void)platformInfo_->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    (void)platformInfo_->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    (void)platformInfo_->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    (void)platformInfo_->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+
+    outInfo.freq = static_cast<double>(LbStrToIntWithDefault(freqStr, LB_DEFAULT_FREQ_MHZ)) /
+                   static_cast<double>(GHZ_TO_MHZ);
+    int64_t coreCnt = LbStrToIntWithDefault(coreCntStr, LB_DEFAULT_CORE_CNT);
+    int64_t ddrRate = LbStrToIntWithDefault(ddrRateStr, LB_DEFAULT_DDR_RATE);
+    int64_t l2Rate = LbStrToIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE);
+    outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
+    outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
+    outInfo.CalSingleCoreComputePower();
+    return true;
+}
+
+bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201) {
+        OP_LOGE(inputParams_.opName, "ComputeBaseBlockLoadBalance isn't supported on this platform.");
+        return false;
+    }
+
+    BaseBlockRes baseBlockInit = ComputeBaseBlockPlain();
+    if (inputParams_.isPertoken && baseBlockInit.baseM * baseBlockInit.baseN > LB_BASIC_BLOCK_LIMIT_ONE_VECTOR) {
+        // 9201上pertoken结果由单AIV一次产出，限制baseM*baseN面积（128*256）。
+        baseBlockInit.baseM = LB_MAX_BASEM_ONE_VECTOR;
+    }
+    if (!RearrangeBasicBlock(baseBlockInit)) {
+        return false;
+    }
+    baseBlockInit = baseBlockRes_;
+
+    bool curIsAFullLoad = IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN);
+    uint64_t curM = baseBlockInit.baseM;
+    uint64_t curN = baseBlockInit.baseN;
+    uint64_t curTotalBlockCnt = ops::CeilDiv(inputParams_.mSize, curM) * ops::CeilDiv(inputParams_.nSize, curN);
+    // 计算达10轮及以上，避免局部最优，用默认基本块。
+    if (ops::CeilDiv(curTotalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum)) >= 10UL) {
+        baseBlockRes_ = baseBlockInit;
+        return true;
+    }
+    uint64_t baseMAlign = GetBaseMAlignSize();
+    uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    bool mIsSplite = inputParams_.mSize >= inputParams_.nSize && inputParams_.isMxPerGroup;
+    bool nIsSplite = inputParams_.mSize < inputParams_.nSize && inputParams_.isMxPerGroup;
+
+    uint64_t maxBaseM = CalMaxBasicBlockLimited(inputParams_.mSize, baseMAlign, compileInfo_.l0aSize, mIsSplite);
+    uint64_t maxBaseN = CalMaxBasicBlockLimited(inputParams_.nSize, baseNAlign, compileInfo_.l0bSize, nIsSplite);
+
+    OP_TILING_CHECK(maxBaseM == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseM is zero."), return false);
+    OP_TILING_CHECK(maxBaseN == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseN is zero."), return false);
+
+    SocSpecifyParams socSpecAdjustBalanceInfo;
+    if (!GetSocSpecAdjustBalanceInfo(socSpecAdjustBalanceInfo)) {
+        // 平台规格不可得时退回初始基块，保持功能可用。
+        OP_LOGE(inputParams_.opName, "SocSpecAdjustBalanceInfo is not found on this platform.");
+        baseBlockRes_ = baseBlockInit;
+        return true;
+    }
+
+    double cmRange =
+        (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
+        (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
+    double computePower = socSpecAdjustBalanceInfo.singleCoreComputePower * compileInfo_.aicNum;
+
+    double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
+                           (1 - socSpecAdjustBalanceInfo.l2Bw / socSpecAdjustBalanceInfo.hbmBw) * cmRange;
+    // 考虑scale的影响
+    double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
+    double balanceRate = CalBalanceRate(curM, curN);
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
+        uint64_t curMaxBaseN = std::min(maxBaseN, ops::FloorAlign(compileInfo_.l0cSize /
+                                                                      qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM,
+                                                                  baseNAlign));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
+            double curCubeBoundParam =
+                (static_cast<double>(curBaseM) + curBaseN) / (static_cast<double>(curBaseM) * curBaseN);
+            double curBalanceRate = CalBalanceRate(curBaseM, curBaseN);
+            bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
+                               (IsDoubleEqual(curCubeBoundParam / curBalanceRate, cubeBoundParam / balanceRate) &&
+                                curBalanceRate > balanceRate);
+            if (cubeBoundCond || balanceCond) {
+                baseBlockInit.baseM = ops::CeilAlign(curBaseM, baseMAlign);
+                baseBlockInit.baseN = ops::CeilAlign(curBaseN, baseNAlign);
+                cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
+            }
+        }
+    }
+
+    if (curIsAFullLoad && !IsBalanceAFullLoad(baseBlockInit.baseM, baseBlockInit.baseN)) {
+        // 均衡搜索不得破坏A全载形态。
+        baseBlockInit.baseM = curM;
+        baseBlockInit.baseN = curN;
+    }
+    GetBaseK(baseBlockInit);
+    baseBlockRes_ = baseBlockInit;
+    return ValidateBaseBlock();
 }
 
 } // namespace optiling
