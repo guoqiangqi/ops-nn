@@ -144,6 +144,9 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
     // 标量 repeats(0 维/单元素): 前缀和为仿射(本模板自有逻辑), 不走 CumSumExclusive
     isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
     int64_t repeatAxisDim = inputShape_.GetDim(axis_);
+    // 标量 repeats 的重复数由形状推得(R = M × r0, 同 Norm 的 repeatsCount_ 口径), 直接下发
+    // tiling data, 免 kernel 每核搬运 repeats[0]; tensor 恒 -1(kernel 不消费)
+    repeatsCount_ = (isRepeatScalar_ != 0) ? yShape_.GetDim(axis_) / repeatAxisDim : -1;
 
     CalcOutStrides();
     totalOutSize_ = 1;
@@ -223,6 +226,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     tilingDataSimt.set_totalRepeatSum(yShape_.GetDim(axis_));
     tilingDataSimt.set_totalOutSize(totalOutSize_);
     tilingDataSimt.set_isRepeatScalar(isRepeatScalar_);
+    tilingDataSimt.set_repeatsCount(repeatsCount_);
     tilingDataSimt.set_srcRowTabOffset(srcRowTabOffset_);
     tilingDataSimt.set_outStrides(outStrides_);
     tilingDataSimt.set_xStrides(xStrides_);
@@ -245,6 +249,7 @@ void RepeatInterleaveTilingKernelSimt::DumpSimtTilingInfo()
     info << ", totalRepeatSum: " << yShape_.GetDim(axis_);
     info << ", totalOutSize: " << totalOutSize_;
     info << ", isRepeatScalar: " << isRepeatScalar_;
+    info << ", repeatsCount: " << repeatsCount_;
     info << ", prefixInUb: " << prefixInUb_;
     info << ", cumSumCoreNum: " << cumSumCoreNum_;
     info << ", srcRowTabOffset: " << srcRowTabOffset_;

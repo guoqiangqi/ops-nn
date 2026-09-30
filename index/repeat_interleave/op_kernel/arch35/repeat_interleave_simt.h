@@ -152,7 +152,6 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline int64_t ReadScalarRepeat();
     template <typename V>
     __aicore__ inline void ScanPrefixUb();
     __aicore__ inline void ExpandSrcRowTab(uint32_t coreIdx, uint32_t coreNum);
@@ -165,7 +164,6 @@ private:
     TBuf<TPosition::VECCALC> outMagicBuf_;
     TBuf<TPosition::VECCALC> outShiftBuf_;
     TBuf<TPosition::VECCALC> xStrideBuf_;
-    TBuf<TPosition::VECCALC> scalarBuf_; // 标量 repeats 读取暂存
     TBuf<TPosition::VECCALC> repeatsUbBuf_;
     TBuf<TPosition::VECCALC> scanTmpUbBuf_;
     TBuf<TPosition::VECCALC> prefixUbBuf_; // U≠V(cast)时独立前缀缓冲
@@ -210,7 +208,6 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Init(G
     pipe_.InitBuffer(outMagicBuf_, SIMT_MAX_DIM_NUM * static_cast<uint32_t>(sizeof(IdxT)));
     pipe_.InitBuffer(outShiftBuf_, SIMT_MAX_DIM_NUM * static_cast<uint32_t>(sizeof(IdxT)));
     pipe_.InitBuffer(xStrideBuf_, SIMT_MAX_DIM_NUM * static_cast<uint32_t>(sizeof(IdxT)));
-    pipe_.InitBuffer(scalarBuf_, 32); // 标量 repeats 读取暂存(1 元素 + 对齐)
     LocalTensor<UDivT> outStrideLocal = outStrideBuf_.Get<UDivT>();
     LocalTensor<UDivT> outMagicLocal = outMagicBuf_.Get<UDivT>();
     LocalTensor<UDivT> outShiftLocal = outShiftBuf_.Get<UDivT>();
@@ -247,28 +244,6 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Init(G
             }
         }
     }
-}
-
-template <typename T, typename U, typename IdxT, bool kPrefixInUb>
-__aicore__ inline int64_t RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::ReadScalarRepeat()
-{
-    // 标量 repeats 读取 r0(所有核各读一次, 单元素)
-    LocalTensor<U> repLocal = scalarBuf_.Get<U>();
-    DataCopyPadExtParams<U> padParams;
-    padParams.isPad = false;
-    padParams.leftPadding = 0;
-    padParams.rightPadding = 0;
-    padParams.paddingValue = 0;
-    DataCopyExtParams inParams;
-    inParams.blockCount = 1;
-    inParams.blockLen = static_cast<uint32_t>(sizeof(U));
-    inParams.srcStride = 0;
-    inParams.dstStride = 0;
-    DataCopyPad(repLocal, repeatsGm_, inParams, padParams);
-    auto sWaitMTEEventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
-    WaitFlag<HardEvent::MTE2_S>(sWaitMTEEventID);
-    return static_cast<int64_t>(repLocal.GetValue(0));
 }
 
 template <typename T, typename U, typename IdxT, bool kPrefixInUb>
@@ -356,8 +331,9 @@ template <typename T, typename U, typename IdxT, bool kPrefixInUb>
 __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyScalar(uint32_t coreIdx, uint32_t coreNum)
 {
     // 标量 repeats: 源行 = 输出行 ÷ r0 直算, 免前缀和/免 srcRowTab/免同步, 不区分 M==1(商恒 0)。
+    // r0 由 tiling 以 R/M 推得直接下发(repeatsCount), 免每核搬运 repeats[0];
     // r0=0 空输出时 coreOutNum=0, 不进 VF(魔数占位 0 不被使用)
-    int64_t r0 = ReadScalarRepeat();
+    int64_t r0 = tilingData_.repeatsCount;
     SimtUDivT<IdxT> r0Magic = 0;
     SimtUDivT<IdxT> r0Shift = 0;
     if (r0 > 0) {

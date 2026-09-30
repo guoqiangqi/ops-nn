@@ -51,6 +51,7 @@ TILING_DATA_FIELD_DEF(int64_t, repeatAxisSize);
 TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
 TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
 TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
+TILING_DATA_FIELD_DEF(int64_t, repeatsCount);
 TILING_DATA_FIELD_DEF(int64_t, srcRowTabOffset);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outStrides);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, xStrides);
@@ -88,6 +89,7 @@ private:
     int64_t tailCoreOutNum_{0};
     int64_t threadNum_{0};
     int64_t isRepeatScalar_{0};
+    int64_t repeatsCount_{-1};
     int64_t prefixInUb_{0};
     int64_t srcRowTabOffset_{0};
 };
