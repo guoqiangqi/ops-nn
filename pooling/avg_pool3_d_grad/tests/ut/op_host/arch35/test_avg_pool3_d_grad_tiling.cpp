@@ -28,6 +28,8 @@ using namespace std;
 using namespace ge;
 using namespace AvgPool3DGrad;
 
+using ConstTensorStorage = vector<pair<size_t, unique_ptr<uint8_t[]>>>;
+
 class AvgPool3DGradTiling : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "AvgPool3DGradTiling SetUp" << std::endl; }
@@ -36,7 +38,7 @@ protected:
 
 template <typename T>
 static void SetConstInput(size_t const_index, ge::DataType dtype, T* const_data, int64_t data_size,
-                          std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>>& const_tensors)
+                          ConstTensorStorage& const_tensors)
 {
     std::unique_ptr<uint8_t[]> input_tensor_holder = std::unique_ptr<uint8_t[]>(
         new uint8_t[sizeof(gert::Tensor) + sizeof(T) * data_size]);
@@ -259,12 +261,12 @@ TEST_F(AvgPool3DGradTiling, base_mixed_rank_invalid_grad)
 
 TEST_F(AvgPool3DGradTiling, base_mixed_rank_5d_out_ndhwc)
 {
-    // Runtime aclnn NDHWC branch: 4D orig [C,D,H,W], 5D NDHWC grads [1,D,H,W,C] and
-    // the op output is 5D NDHWC [1,D,H,W,C] as well (transposed back by the caller).
+    // 混秩声明（4D orig_input_shape 值 + 5D NDHWC output）违反
+    // "output.shape 需与 orig_input_shape 的值一致" 约束，tiling 必须拒绝。
     gert::StorageShape gradsShape = {{1, 3, 9, 9, 1}, {1, 3, 9, 9, 1}};
     gert::StorageShape outputShape = {{1, 5, 15, 9, 1}, {1, 5, 15, 9, 1}};
     RunMixedRankBaseCheck({1, 5, 15, 9}, gradsShape, outputShape, {5, 4, 1}, {2, 2, 1}, {2, 2, 0}, true, "NDHWC",
-                          ge::GRAPH_SUCCESS);
+                          ge::GRAPH_FAILED);
 }
 
 TEST_F(AvgPool3DGradTiling, base_mixed_rank_5d_out_ncdhw_fmt_ndhwc)
@@ -288,12 +290,12 @@ TEST_F(AvgPool3DGradTiling, base_mixed_rank_out_inconsistent)
 
 TEST_F(AvgPool3DGradTiling, base_5d_merged_ndhwc_out)
 {
-    // aclnn merges N*C into the trailing channel for 5D inputs, so the op output may be
-    // declared as [1, D, H, W, N*C] while orig_input_shape keeps [N,C,D,H,W].
+    // NC 合并声明（output [1,D,H,W,N*C] 与 orig_input_shape [N,C,D,H,W] 逐维不一致）违反
+    // "output.shape 需与 orig_input_shape 的值一致" 约束，tiling 必须拒绝。
     gert::StorageShape gradsShape = {{1, 1, 5, 1, 3321}, {1, 1, 5, 1, 3321}};
     gert::StorageShape outputShape = {{1, 1, 17, 1, 3321}, {1, 1, 17, 1, 3321}};
     RunMixedRankBaseCheck({3321, 1, 1, 17, 1}, gradsShape, outputShape, {1, 4, 1}, {1, 4, 1}, {0, 0, 2, 2, 0, 0}, true,
-                          "NDHWC", ge::GRAPH_SUCCESS);
+                          "NDHWC", ge::GRAPH_FAILED);
 }
 
 TEST_F(AvgPool3DGradTiling, base_5d_merged_out_h_mismatch)
@@ -301,8 +303,130 @@ TEST_F(AvgPool3DGradTiling, base_5d_merged_out_h_mismatch)
     // Merged representation with a wrong H dimension is still rejected.
     gert::StorageShape gradsShape = {{1, 1, 5, 1, 3321}, {1, 1, 5, 1, 3321}};
     gert::StorageShape outputShape = {{1, 1, 9, 1, 3321}, {1, 1, 9, 1, 3321}};
-    RunMixedRankBaseCheck({3321, 1, 1, 17, 1}, gradsShape, outputShape, {1, 4, 1}, {1, 4, 1}, {0, 0, 2, 2, 0, 0}, true,
+    RunMixedRankBaseCheck({3321, 1, 17, 1}, gradsShape, outputShape, {1, 4, 1}, {1, 4, 1}, {0, 0, 2, 2, 0, 0}, true,
                           "NDHWC", ge::GRAPH_FAILED);
+}
+
+// ============================ unset pads (-1 placeholder) ============================
+
+// The built-in op_proto infershape writes pads=[-1x6] for "padding=SAME + orig_input_shape const
+// unresolved" (family protocol, same as Conv3DBackpropInput). The tiling must derive pads from the
+// grads shape instead of rejecting: padTotal = max(0, (grad-1)*stride + kernel - input).
+static auto BuildHolderWithPads(const vector<int64_t>& origInput, const gert::StorageShape& gradsShape,
+                                const gert::StorageShape& outputShape, const vector<int64_t>& pads,
+                                ConstTensorStorage& const_tensors)
+{
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    auto platform_info = InitPlatformInfo(soc_infos, aicore_spec, intrinsics);
+    auto compile_info = optiling::AvgPool3DGradCompileInfo();
+    std::string op_type("AvgPool3DGrad");
+
+    int32_t shape_data[5] = {0};
+    for (size_t i = 0; i < origInput.size(); i++) {
+        shape_data[i] = static_cast<int32_t>(origInput[i]);
+    }
+    SetConstInput(0, DT_INT32, shape_data, static_cast<int64_t>(origInput.size()), const_tensors);
+    gert::StorageShape input_0 = {{static_cast<int64_t>(origInput.size())}, {static_cast<int64_t>(origInput.size())}};
+    auto param = gert::TilingData::CreateCap(4096);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_0, const_cast<gert::StorageShape*>(&gradsShape)})
+                      .OutputShapes({const_cast<gert::StorageShape*>(&outputShape)})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 2})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 2})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")}})
+                      .TilingData(param.get())
+                      .ConstInput(const_tensors)
+                      .Build();
+    return holder;
+}
+
+TEST_F(AvgPool3DGradTiling, base_unset_pads_placeholder_same_equiv)
+{
+    // SAME == VALID here (in % stride == 0): derived pads must be all zero.
+    gert::StorageShape gradsShape = {{1, 4, 4, 4, 3}, {1, 4, 4, 4, 3}};
+    gert::StorageShape outputShape = {{1, 8, 8, 8, 3}, {1, 8, 8, 8, 3}};
+    ConstTensorStorage constTensors;
+    auto holder = BuildHolderWithPads({1, 8, 8, 8, 3}, gradsShape, outputShape, {-1, -1, -1}, constTensors);
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(base.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(base.inputData.pad[0], 0);
+    EXPECT_EQ(base.inputData.pad[1], 0);
+    EXPECT_EQ(base.inputData.pad[2], 0);
+    EXPECT_EQ(base.inputData.pad[3], 0);
+    EXPECT_EQ(base.inputData.pad[4], 0);
+    EXPECT_EQ(base.inputData.pad[5], 0);
+}
+
+TEST_F(AvgPool3DGradTiling, base_unset_pads_placeholder_same_asymmetric)
+{
+    // in=7, stride=2, kernel=2: derived padTotal = 1 -> asymmetric (front=0, back=1) per dim,
+    // matching TF SAME; the expected-shape check must pass against grads [1,4,4,4,3].
+    gert::StorageShape gradsShape = {{1, 4, 4, 4, 3}, {1, 4, 4, 4, 3}};
+    gert::StorageShape outputShape = {{1, 7, 7, 7, 3}, {1, 7, 7, 7, 3}};
+    ConstTensorStorage constTensors;
+    auto holder = BuildHolderWithPads({1, 7, 7, 7, 3}, gradsShape, outputShape, {-1, -1, -1}, constTensors);
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(base.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(base.inputData.pad[0], 0);
+    EXPECT_EQ(base.inputData.pad[1], 1);
+    EXPECT_EQ(base.inputData.pad[2], 0);
+    EXPECT_EQ(base.inputData.pad[3], 1);
+    EXPECT_EQ(base.inputData.pad[4], 0);
+    EXPECT_EQ(base.inputData.pad[5], 1);
+}
+
+TEST_F(AvgPool3DGradTiling, base_explicit_pads_not_touched)
+{
+    // Explicit non-negative pads must pass through untouched (no derivation).
+    gert::StorageShape gradsShape = {{1, 4, 4, 4, 3}, {1, 4, 4, 4, 3}};
+    gert::StorageShape outputShape = {{1, 8, 8, 8, 3}, {1, 8, 8, 8, 3}};
+    ConstTensorStorage constTensors;
+    auto holder = BuildHolderWithPads({1, 8, 8, 8, 3}, gradsShape, outputShape, {0, 0, 0}, constTensors);
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(base.GetShapeAttrsInfo(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(base.inputData.pad[0], 0);
+    EXPECT_EQ(base.inputData.pad[1], 0);
+    EXPECT_EQ(base.inputData.pad[2], 0);
+    EXPECT_EQ(base.inputData.pad[3], 0);
+    EXPECT_EQ(base.inputData.pad[4], 0);
+    EXPECT_EQ(base.inputData.pad[5], 0);
+}
+
+TEST_F(AvgPool3DGradTiling, base_explicit_invalid_pads_still_rejected)
+{
+    // Explicit pads >= kernel must still be rejected by CheckGradValid (validation preserved).
+    gert::StorageShape gradsShape = {{1, 4, 4, 4, 3}, {1, 4, 4, 4, 3}};
+    gert::StorageShape outputShape = {{1, 8, 8, 8, 3}, {1, 8, 8, 8, 3}};
+    ConstTensorStorage constTensors;
+    auto holder = BuildHolderWithPads({1, 8, 8, 8, 3}, gradsShape, outputShape, {3, 3, 3}, constTensors);
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(base.GetShapeAttrsInfo(), ge::GRAPH_FAILED);
+}
+
+TEST_F(AvgPool3DGradTiling, base_allzero_pads_inconsistent_grads_rejected)
+{
+    // All-zero pads inconsistent with the grads shape (SAME semantics, in % stride != 0) are
+    // rejected: resolving pads for this case belongs to the upstream (built-in op_proto).
+    gert::StorageShape gradsShape = {{1, 4, 4, 4, 3}, {1, 4, 4, 4, 3}};
+    gert::StorageShape outputShape = {{1, 7, 7, 7, 3}, {1, 7, 7, 7, 3}};
+    ConstTensorStorage constTensors;
+    auto holder = BuildHolderWithPads({1, 7, 7, 7, 3}, gradsShape, outputShape, {0, 0, 0}, constTensors);
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(base.GetShapeAttrsInfo(), ge::GRAPH_FAILED);
 }
 
 // ============================ SIMT ============================

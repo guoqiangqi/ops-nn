@@ -78,9 +78,13 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_16CAST32_DAV_3510
     {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
 };
 
-// opType group: gelu_erf / gelu_tanh (no bias, no x3, only DAV_3510)
+// opType group: gelu_erf / gelu_tanh (no x3, only DAV_3510)
 static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_GELU_DAV_3510 = {
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED},
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_UNDEFINED},
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
 };
 
@@ -169,6 +173,15 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
 
     const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
     const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
+
+    if (opType_ == "16cast32" && args_.kValue == 0UL) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2",
+            Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
+                .c_str(),
+            "The K-axis of x1 and x2 must be greater than 0 for 16cast32 op type");
+        return ge::GRAPH_FAILED;
+    }
 
     // gelu: input dims must be 2
     if (IsGeluOpType(opType_)) {
@@ -303,8 +316,8 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
 // ====== Phase 7: ValidateBias (bias shape constraints: no batch bias) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateBias()
 {
-    // gelu/scale_add op type does not support bias
-    if ((IsGeluOpType(opType_) || opType_ == "scale_add") && args_.hasBias) {
+    // scale_add op type does not support bias
+    if (opType_ == "scale_add" && args_.hasBias) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "fusedOpType, bias", Ops::NN::FormatString("%s, not null", opType_.c_str()).c_str(),
             Ops::NN::FormatString("The input %s is not supported for %s op type", "bias", opType_.c_str()).c_str());
@@ -408,10 +421,10 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateDtype()
     return ge::GRAPH_FAILED;
 }
 
-// ====== Phase 8: ValidateMatrixBatchInfo (no broadcast on non-DAV_RESV) ======
+// ====== Phase 8: ValidateMatrixBatchInfo (A5 Relu supports merging all x1 batch axes into M) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateMatrixBatchInfo()
 {
-    if (arch_ != NpuArch::DAV_RESV) {
+    if (arch_ != NpuArch::DAV_RESV && !(arch_ == NpuArch::DAV_3510 && CanReluMergeBatchAndMAxis(context_))) {
         const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
         const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
         if (IsBatchBroadcast(aShape, bShape)) {

@@ -4,7 +4,7 @@
 
 由于Gemm接口无单算子实现，该融合将符合图融合pattern的Gemm算子拆分成包含matmul、mul、add的几种算子的组合。
 
-![](../../../docs/zh/figures/GemmToMatmulFusionPass_1.png)
+![](../../../docs/zh/figures/gemm_to_matmul_fusion_pass_1.png)
 
 ## 使用约束
 
@@ -16,5 +16,5 @@
 ## 支持的型号
 
 <!-- npu="950" id1 -->
-Ascend 950PR/Ascend 950DT
+Ascend 950PR&950DT系列产品
 <!-- end id1 -->

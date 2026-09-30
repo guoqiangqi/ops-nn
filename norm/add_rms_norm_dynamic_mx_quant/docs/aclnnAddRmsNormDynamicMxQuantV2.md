@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -225,7 +225,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>roundMode（char*）</td>
       <td>输入</td>
       <td>表示数据转换的模式，对应公式中的roundMode。</td>
-      <td><ul><li>支持传入空指针，传入空指针时采用默认值"rint"。</li><li>当dstType为35/36时，仅支持{"rint"}。</li><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li></ul></td>
+      <td><ul><li>不支持传入空指针，必须显式传入支持的字符串。</li><li>当dstType为35/36时，仅支持{"rint"}。</li><li>当dstType为40/41时，支持{"rint", "floor", "round"}。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -359,10 +359,10 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
       <td>gamma的维度和x1的需要做norm的维度不相同，或rstdOut的维度和x1的不需要norm的维度不相同，或rstdOut对应x1归一化维度的轴长不为1。</td>
     </tr>
     <tr>
-      <td>scaleAlg不是0或1，或roundMode非空且不属于{"rint", "floor", "round"}。</td>
+      <td>scaleAlg不是0或1，或roundMode为空指针，或roundMode不属于{"rint", "floor", "round"}。</td>
     </tr>
     <tr>
-      <td>dstType为FP8时，roundMode非空且不是"rint"。</td>
+      <td>dstType为FP8时，roundMode不是"rint"。</td>
     </tr>
     <tr>
       <td>dstType为fp4时，scaleAlg不是0，或者输入x1的尾轴不能被2整除。</td>
@@ -429,7 +429,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantV2(
 - **各产品型号支持数据类型说明**
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     | `x1`数据类型 | `x2`数据类型 | `gamma`数据类型 | `beta`数据类型 | `x3Optional`数据类型 | `yOut`数据类型 | `xOut`数据类型 | `mxscaleOut`数据类型 | `rstdOut`数据类型 |
     | ----------- | ----------- | -------------- | ------------- | ----------- | -------------- | ------------- | ------------------- | ---------------- |

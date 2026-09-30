@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     √    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>    |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -89,7 +89,12 @@
 ## 约束说明
 
 - 仅支持图模式调用。
+- 数据格式仅支持NDC1HWC0（6维），所有输入与输出一致。
+- 入参`x`的shape必须与`dy`完全一致。
+- 入参`variance`、`mean`与输出`res_gamma`、`res_beta`的shape须为(N, 1, C1, 1, 1, C0)，即由`dy`的N、C1、C0确定、归约轴D/H/W折叠为1。
+- 入参`dy`、`x`的数据类型须一致，同为FLOAT16或同为FLOAT32；`variance`、`mean`与两个输出恒为FLOAT32。
 - 归约轴（D、H、W）中存在0时，`res_gamma`、`res_beta`的所有元素均为0。
+- N、C1、C0维度需大于0；为0时不支持，算子拒绝执行。
 
 ## 调用说明
 
