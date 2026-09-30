@@ -62,6 +62,7 @@ TILING_DATA_FIELD_DEF(int64_t, updatesNormBlockColLoop);
 TILING_DATA_FIELD_DEF(int64_t, updatesTailBlockColLoop);
 TILING_DATA_FIELD_DEF(int64_t, updatesNormBlockTailLoopSize);
 TILING_DATA_FIELD_DEF(int64_t, updatesTailBlockTailLoopSize);
+TILING_DATA_FIELD_DEF(int64_t, maxRowsOnce);
 
 END_TILING_DATA_DEF;
 
@@ -106,6 +107,7 @@ private:
     ge::graphStatus GetTilingParam();
     ge::graphStatus DoSimdTiling();
     ge::graphStatus DoDeterministicTiling();
+    void SimdScatterDMATilingPrepare();
     void SetTilingData();
 
     bool oneCoreTemp{false};
@@ -133,6 +135,9 @@ private:
     int64_t updatesTailBlockColLoop_ = 0;
     int64_t updatesNormBlockTailLoopSize_ = 0;
     int64_t updatesTailBlockTailLoopSize_ = 0;
+    int64_t maxRowsOnce_ = 0;
+    bool isAscend960DT_ = false;
+    bool isScatterDmaTiling_ = false;
     ge::DataType inputDtype = ge::DT_UNDEFINED;
     ge::DataType indicesDtype = ge::DT_UNDEFINED;
     ge::DataType updatesDtype = ge::DT_UNDEFINED;
