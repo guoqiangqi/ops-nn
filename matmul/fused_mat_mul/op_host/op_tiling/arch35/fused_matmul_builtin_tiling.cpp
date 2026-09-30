@@ -34,7 +34,7 @@ using namespace optiling::fused_matmul;
 
 // Layout: [x1, x2, y, bias, x3], DT_UNDEFINED = optional input absent
 
-// opType group: relu (no x3)
+// opType group: "" / relu (no x3)
 static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_RELU_DAV_3510 = {
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED},
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
@@ -183,21 +183,18 @@ void FusedMatMulBuiltInTiling::ExtractAttrFlags()
 // ====== Phase 7: ValidateOpSpecific (constraints not needing batchInfo) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
 {
-    OP_TILING_CHECK(FUSED_OP_TYPE_MAP.find(opType_) == FUSED_OP_TYPE_MAP.end(),
-                    CUBE_INNER_ERR_REPORT(args_.opName, "unsupported fused op type: %s", opType_.c_str()),
-                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(innerPrecise_ != INNER_PRECISE_HIGH_PRECISION && innerPrecise_ != INNER_PRECISE_HIGH_PERFORMANCE,
                     CUBE_INNER_ERR_REPORT(args_.opName, "inner_precise only supports 0 or 1"), return ge::GRAPH_FAILED);
 
     const auto& aShape = context_->GetInputShape(0)->GetOriginShape();
     const auto& bShape = context_->GetInputShape(1)->GetOriginShape();
 
-    if (args_.kValue == 0UL) {
+    if (opType_ == "16cast32" && args_.kValue == 0UL) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args_.opName, "x1, x2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
-            "The K-axis of x1 and x2 must be greater than 0");
+            "The K-axis of x1 and x2 must be greater than 0 for 16cast32 op type");
         return ge::GRAPH_FAILED;
     }
 

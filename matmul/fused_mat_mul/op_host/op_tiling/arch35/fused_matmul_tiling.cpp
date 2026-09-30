@@ -43,7 +43,11 @@ std::string JoinOpTypes(const std::vector<std::string>& ops)
         if (!first) {
             oss << ",";
         }
-        oss << str;
+        if (str.empty()) {
+            oss << "\"\"";
+        } else {
+            oss << str;
+        }
         first = false;
     }
     oss << "]";

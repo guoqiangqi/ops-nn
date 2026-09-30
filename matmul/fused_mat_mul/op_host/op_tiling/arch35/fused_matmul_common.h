@@ -50,7 +50,7 @@ enum class FusedMatmulTrans : std::uint8_t {
 };
 
 enum class FusedOpType : std::uint8_t {
-    INVALID = 0,
+    NONE = F_OPTYPE_NONE,
     ADD = F_OPTYPE_ADD,
     MUL = F_OPTYPE_MUL,
     GELU_ERF = F_OPTYPE_GELU_ERF,
@@ -68,7 +68,8 @@ enum class FusedInnerPrecise : std::uint8_t {
     HIGH_PERFORMANCE = F_INNER_PRECISE_HIGH_PERFORMANCE,
 };
 
-const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"add", FusedOpType::ADD},
+const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::NONE},
+                                                              {"add", FusedOpType::ADD},
                                                               {"mul", FusedOpType::MUL},
                                                               {"gelu_erf", FusedOpType::GELU_ERF},
                                                               {"gelu_tanh", FusedOpType::GELU_TANH},

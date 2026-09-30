@@ -39,7 +39,7 @@ public:
     }
 
 protected:
-    FusedOpType fusedOpType_ = FusedOpType::INVALID;
+    FusedOpType fusedOpType_ = FusedOpType::NONE;
     FusedInnerPrecise innerPrecise_ = FusedInnerPrecise::HIGH_PERFORMANCE;
 };
 } // namespace fused_matmul

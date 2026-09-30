@@ -24,6 +24,7 @@
 #define F_B_TRANS 2
 #define F_AB_TRANS 3
 
+#define F_OPTYPE_NONE 0
 #define F_OPTYPE_ADD 1
 #define F_OPTYPE_MUL 2
 #define F_OPTYPE_GELU_ERF 3
