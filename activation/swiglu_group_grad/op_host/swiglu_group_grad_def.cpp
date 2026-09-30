@@ -20,7 +20,7 @@
  *   Attribute:        clamp_limit (Float, default=-1 → no clamp)
  *   Required output:  grad_x (T,2H)/(B,S,2H) [BF16/FP16/FP32]
  *   Optional output:  grad_weight (T,1)/(B,S,1) [FP32]
- *   Platform:         Ascend950 only (arch35/DAV_3510, RegBase or SIMT path)
+ *   Platform:         Ascend950/Ascend960DT (arch35/DAV_3510, RegBase or SIMT path)
  */
 #include <register/op_def_registry.h>
 
@@ -78,7 +78,7 @@ public:
         // ── Attribute ────────────────────────────────────────────────────────
         this->Attr("clamp_limit").AttrType(OPTIONAL).Float(-1);
 
-        // ── Platform config: only Ascend950 (RegBase path) ───────────────────
+        // ── Platform config: Ascend950/Ascend960DT (RegBase path) ──────────────
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -87,6 +87,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", regbaseCfg);
+        this->AICore().AddConfig("ascend960dt", regbaseCfg);
     }
 };
 OP_ADD(SwigluGroupGrad);
