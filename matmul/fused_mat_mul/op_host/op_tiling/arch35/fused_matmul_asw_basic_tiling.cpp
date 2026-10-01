@@ -238,18 +238,15 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     const bool isGeluOp = (opType == "gelu_erf" || opType == "gelu_tanh");
     if (opType.empty() || isGeluOp) {
-        // Empty and AIV epilogue ops share the base ASWT tiling.
+        // Empty op type and GELU share the base ASWT tiling.
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
                         return ge::GRAPH_FAILED);
-        if (isGeluOp) {
-            if (IsSmallNShape(args_, opType)) {
-                // For small-N GELU, increase baseM to reduce data movement bound.
-                AdjustSmallNTiling(opType);
-            }
-            // gelu 暂时只支持Basic模板
+        if (isGeluOp && IsSmallNShape(args_, opType)) {
+            // For small-N GELU, increase baseM to reduce data movement bound.
+            AdjustSmallNTiling(opType);
         }
-        // Empty op type is retained for compatibility, but only uses the basic non-full-load template.
+        // Empty op type is retained for compatibility; both paths only use the basic non-full-load template.
         fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
         UpdateAswDepth();
