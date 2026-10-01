@@ -42,7 +42,7 @@ class MethodTorchAddReluApi(BaseApi):
             # 两个都是整形，使用 result_dtype
             self_tensor = self_tensor.to(result_dtype)
             other_tensor = other_tensor.to(result_dtype)
-            alpha = alpha
+            alpha = torch.tensor(alpha, dtype=result_dtype)
             # 使用 int64 计算
             muls_res = torch.mul(other_tensor, alpha)
             out = torch.add(self_tensor, muls_res)
