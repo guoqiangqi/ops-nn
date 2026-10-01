@@ -24,14 +24,16 @@ namespace ge {
  * Four inputs, including:
  * @li x1: A matrix tensor. Must be one of the following types: float16, bfloat16, float32.
  * float32 is supported for the the following fused_op_types: "","relu","add","mul".
- * @li x2: A matrix tensor. Must be
- * one of the following types: float16, bfloat16, float32. float32 is supported for the the following fused_op_types:
- * "","relu","add","mul".
- * @li bias: An optional tensor. 1D. Must be one of the following types: float16, bfloat16,
- * float32. bfloat16 is only supported in Ascend 950PR&950DT products. For "quant" and "relu_quant", bias only supports
- * float16.
- * @li x3: An Optional tensor. For "add", "mul" and "scale_add", x3 is the fused matrix input. For "quant" and
- * "relu_quant", x3 must be a uint64 tensor with shape [1], carrying the encoded logical quantization parameter.
+ * @li x2: A matrix tensor. Must be one of the following types: float16, bfloat16, float32.
+ * float32 is supported for
+ * the the following fused_op_types: "","relu","add","mul".
+ * @li bias: An optional tensor. 1D. Must be one of the
+ * following types: float16, bfloat16, float32.
+ * bfloat16 is only supported in Ascend 950PR&950DT products. For
+ * "quant" and "relu_quant", bias only supports float16.
+ * @li x3: An Optional tensor. For "add", "mul" and
+ * "scale_add", x3 is the fused matrix input. For "quant" and "relu_quant", x3 must be a uint64 tensor with shape [1],
+ * carrying the encoded logical quantization parameter.
  *
  * @par Attributes:
  * @li transpose_x1: A bool. If True, changes the shape of "x1" from [M, K] to
@@ -39,8 +41,7 @@ namespace ge {
  * @li transpose_x2: A bool. If True, changes the shape of "x2" from [K, N] to
  * [N, K] before multiplication.
  * @li enable_hf32: A bool. This input is supported for the the following fused_op_types: "","relu","add","mul".
- * @li
- * fused_op_type: A string. The fused_op_type include "","add","mul","gelu_erf","gelu_tanh","relu",
+ * @li fused_op_type: A string. The fused_op_type include "","add","mul","gelu_erf","gelu_tanh","relu",
  *
  * "quant","relu_quant","scale_add". Default type is defined as "".
  * @li inner_precise: An int. 0 means high precision
