@@ -52,8 +52,11 @@ def parse_foreach_config(config_str):
         ("910", "ascend910"),
     ]
 
-    for key, value in priority_checks:
-        if key in config_str_upper and value not in found_configs:
+    aliases = dict(priority_checks)
+    pattern = "|".join(re.escape(key) for key in sorted(aliases, key=len, reverse=True))
+    for match in re.finditer(pattern, config_str_upper):
+        value = aliases[match.group()]
+        if value not in found_configs:
             found_configs.append(value)
 
     return found_configs
