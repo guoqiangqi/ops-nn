@@ -218,7 +218,7 @@ def main():
         op_dependencies,
         reverse_op_dependencies,
     )
-    subprocess.run(
+    result = subprocess.run(
         [
             "cmake",
             "-DASCEND_COMPILE_OPS=" + op_dependencies,
@@ -227,7 +227,8 @@ def main():
         ],
         cwd=args.path,
     )
+    return result.returncode
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
