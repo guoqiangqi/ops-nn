@@ -598,15 +598,24 @@ uint32_t SparseToDenseCpuKernel::Compute(CpuKernelContext& ctx)
 
     std::iota(order.begin(), order.end(), 0);
 
+    AttrValue* validateIndices = ctx.GetAttr("validate_indices");
+    if (validateIndices == nullptr) {
+        KERNEL_LOG_ERROR("Get attr:validate_indices failed.");
+        return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
+    }
+    if (indicesTensor->NumElements() == 0) {
+        if (SetDefaultValue(ctx, defaultValueTensor, outputTensor, outputSize) !=
+            static_cast<uint32_t>(KERNEL_STATUS_OK)) {
+            KERNEL_LOG_ERROR("Sparse_to_dense set default value failed.");
+            return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
+        }
+        return static_cast<uint32_t>(KERNEL_STATUS_OK);
+    }
+
     SparseTensor st;
     if (st.CreateSparseTensor(indicesTensor, sparseValues, denseShape, order) !=
         static_cast<uint32_t>(KERNEL_STATUS_OK)) {
         KERNEL_LOG_ERROR("Create sparse tensor failed.");
-        return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
-    }
-    AttrValue* validateIndices = ctx.GetAttr("validate_indices");
-    if (validateIndices == nullptr) {
-        KERNEL_LOG_ERROR("Get attr:validate_indices failed.");
         return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
     }
     if (validateIndices->GetBool()) {
