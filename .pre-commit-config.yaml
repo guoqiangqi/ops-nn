@@ -64,6 +64,17 @@ repos:
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]
 
+  - repo: local
+    hooks:
+      - id: dependency-parser-exit-regression
+        name: Dependency Parser CLI Regressions
+        entry: python -m unittest discover -s scripts/tests -p test_dependency_parser_exit.py
+        language: python
+        additional_dependencies: [cmake==3.31.6]
+        pass_filenames: false
+        require_serial: true
+        files: ^(scripts/util/dependency_parser\.py|scripts/tests/test_dependency_parser_exit\.py|\.pre-commit-config\.yaml)$
+
   # OAT 合规性检查 (Open Source Audit Tool)
   - repo: local
     hooks:
