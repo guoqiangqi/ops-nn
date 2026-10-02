@@ -13,6 +13,26 @@ import os
 import re
 
 
+SOC_ALIASES = (
+    ("A2", "ascend910b"),
+    ("910_93", "ascend910_93"),
+    ("A5", "ascend950"),
+    ("910_55", "ascend910_55"),
+    ("910B", "ascend910b"),
+    ("910B_93", "ascend910_93"),
+    ("910B_95", "ascend950"),
+    ("950", "ascend950"),
+    ("350", "ascend350"),
+    ("910", "ascend910"),
+)
+_SOC_ALIAS_VALUES = dict(SOC_ALIASES)
+if len(_SOC_ALIAS_VALUES) != len(SOC_ALIASES):
+    raise ValueError("Duplicate FOREACH SoC alias")
+_SOC_ALIAS_PATTERN = re.compile(
+    "|".join(re.escape(key) for key in sorted(_SOC_ALIAS_VALUES, key=len, reverse=True))
+)
+
+
 def should_skip_directory(dir_name):
     """
     判断是否应该跳过该目录
@@ -39,21 +59,9 @@ def parse_foreach_config(config_str):
     found_configs = []
     config_str_upper = config_str.upper()
 
-    priority_checks = [
-        ("A2", "ascend910b"),
-        ("910_93", "ascend910_93"),
-        ("A5", "ascend950"),
-        ("910_55", "ascend910_55"),
-        ("910B", "ascend910b"),
-        ("910B_93", "ascend910_93"),
-        ("910B_95", "ascend950"),
-        ("950", "ascend950"),
-        ("350", "ascend350"),
-        ("910", "ascend910"),
-    ]
-
-    for key, value in priority_checks:
-        if key in config_str_upper and value not in found_configs:
+    for match in _SOC_ALIAS_PATTERN.finditer(config_str_upper):
+        value = _SOC_ALIAS_VALUES[match.group()]
+        if value not in found_configs:
             found_configs.append(value)
 
     return found_configs
