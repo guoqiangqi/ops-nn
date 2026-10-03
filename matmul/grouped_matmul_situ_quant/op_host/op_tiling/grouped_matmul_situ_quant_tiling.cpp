@@ -1,0 +1,273 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.openhuawei.com
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under the License is
+ * distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and limitations under the License.
+ */
+
+/*!
+ * \file grouped_matmul_situ_quant_tiling.cpp
+ * \brief GroupedMatmulSituQuant tiling entry (function-style, no strategy registry).
+ *
+ * Tiling policy follows ops/gmm grouped_matmul S8S4 (GroupedS8S4BasicApiTiling::DoLibApiTiling)
+ * for the Blaze fixpipe-quant stage and the K3 dequant_situ_quant tiling for stage-2:
+ *   baseM/baseN = min(shape, 256) aligned to 16, baseK = 128, kAL1 = kBL1 = min(256, CeilAlign(K,256)),
+ *   quantGroupSize = K (per-channel, KGroupCount = 1), quantMode = PERCHANNEL_MODE (0x2),
+ *   dbL0C = 1 (conservative), nBufferNum = 2.
+ *
+ * User workspace layout (all offsets 512B-aligned, in element order):
+ *   [expandedWeight | tileWorkspace (per-AIC half slots) | gmmOut (BF16, totalM x N)]
+ * The reported workspace adds the 16MB system area on top (GetUserWorkspace skips it).
+ */
+#include "grouped_matmul_situ_quant_tiling.h"
+
+#include <cstdint>
+#include <cstring>
+#include <string>
+
+#include "error_util.h"
+#include "log/log.h"
+#include "platform/platform_ascendc.h"
+#include "platform/platform_infos_def.h"
+#include "register/op_impl_registry.h"
+#include "matmul/grouped_matmul_situ_quant/op_kernel/arch35/grouped_matmul_situ_quant_tiling_data.h"
+
+using GMSQ::GroupedMatmulSituQuantTilingData;
+using optiling::GMSQ_HOST::GmsqCompileInfo;
+
+namespace optiling {
+namespace {
+constexpr const char* OP_NAME = "GroupedMatmulSituQuant";
+
+constexpr uint32_t X_INDEX = 0;
+constexpr uint32_t WEIGHT_INDEX = 1;
+constexpr uint32_t DEQ_SCALE_INDEX = 2;
+constexpr uint32_t PER_TOKEN_SCALE_INDEX = 3;
+constexpr uint32_t GROUP_LIST_INDEX = 4;
+
+constexpr uint32_t BETA_ATTR_INDEX = 0;
+constexpr uint32_t LINEAR_BETA_ATTR_INDEX = 1;
+constexpr uint32_t ACTIVATE_LEFT_ATTR_INDEX = 2;
+constexpr uint32_t GROUP_LIST_TYPE_ATTR_INDEX = 3;
+
+// Blaze::Gemm::QuantMode::PERCHANNEL_MODE (blaze/gemm/utils/common_utils.h).
+constexpr uint32_t GMSQ_QUANT_MODE_PERCHANNEL = 0x2U;
+
+// Fixed tile policy (S8S4 defaults, validated for the business shape).
+constexpr uint32_t GMSQ_BASE_M = 256U;
+constexpr uint32_t GMSQ_BASE_N = 256U;
+constexpr uint32_t GMSQ_BASE_K = 128U;
+constexpr uint32_t GMSQ_K_L1 = 256U;
+constexpr uint32_t GMSQ_CUBE_BLOCK = 16U;
+constexpr uint32_t GMSQ_N_BUFFER_NUM = 2U;
+constexpr uint8_t GMSQ_DB_L0C = 1U;
+
+constexpr uint64_t GMSQ_ALIGN_BYTES = 512UL;
+constexpr uint64_t GMSQ_NZ_K_ALIGN = 16UL;
+constexpr uint64_t GMSQ_NZ_N_ALIGN = 32UL;
+constexpr uint64_t GMSQ_SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // runtime-reserved 16MB
+constexpr uint64_t GMSQ_UB_RESERVED = 1024UL;
+constexpr uint64_t GMSQ_UB_OUT_GUARD = 32UL;
+
+const char* GetValidOpName(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return OP_NAME;
+    }
+    const char* nodeName = context->GetNodeName();
+    if (nodeName != nullptr && nodeName[0] != '\0') {
+        return nodeName;
+    }
+    return OP_NAME;
+}
+
+uint64_t CeilAlign(uint64_t value, uint64_t align)
+{
+    return (value + align - 1UL) / align * align;
+}
+
+ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opName, int64_t& totalM, int64_t& k,
+                                 int64_t& expertNum, int64_t& n)
+{
+    const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
+    const gert::StorageShape* wShape = context->GetInputShape(WEIGHT_INDEX);
+    OP_LOGE_IF(xShape == nullptr || wShape == nullptr, ge::GRAPH_FAILED, opName, "Get input shape failed.");
+    const ge::Shape& xShapeOrig = xShape->GetOriginShape();
+    const ge::Shape& wShapeOrig = wShape->GetOriginShape();
+    OP_LOGE_IF(xShapeOrig.GetDimNum() != 2UL, ge::GRAPH_FAILED, opName, "x must be 2D (totalM, K).");
+    OP_LOGE_IF(wShapeOrig.GetDimNum() != 3UL, ge::GRAPH_FAILED, opName, "weight must be 3D (E, K, N).");
+    totalM = xShapeOrig.GetDim(0);
+    k = xShapeOrig.GetDim(1);
+    expertNum = wShapeOrig.GetDim(0);
+    const int64_t wK = wShapeOrig.GetDim(1);
+    n = wShapeOrig.GetDim(2);
+    OP_LOGE_IF(k != wK, ge::GRAPH_FAILED, opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
+               static_cast<long long>(wK));
+    OP_LOGE_IF(n % 2 != 0, ge::GRAPH_FAILED, opName, "weight N (%lld) must be even.", static_cast<long long>(n));
+    OP_LOGE_IF(totalM < 0 || k <= 0 || n <= 0 || expertNum <= 0, ge::GRAPH_FAILED, opName, "invalid shape values.");
+
+    const gert::StorageShape* scaleShape = context->GetInputShape(DEQ_SCALE_INDEX);
+    const gert::StorageShape* perTokenShape = context->GetInputShape(PER_TOKEN_SCALE_INDEX);
+    const gert::StorageShape* groupListShape = context->GetInputShape(GROUP_LIST_INDEX);
+    OP_LOGE_IF(scaleShape == nullptr || perTokenShape == nullptr || groupListShape == nullptr, ge::GRAPH_FAILED,
+               opName, "Get scale shapes failed.");
+    const ge::Shape& scaleOrig = scaleShape->GetOriginShape();
+    const ge::Shape& perTokenOrig = perTokenShape->GetOriginShape();
+    const ge::Shape& groupListOrig = groupListShape->GetOriginShape();
+    const int64_t scaleNumel = scaleOrig.GetShapeSize();
+    OP_LOGE_IF(scaleNumel != expertNum * n, ge::GRAPH_FAILED, opName,
+               "deq_scale numel (%lld) must equal E*N (%lld).", static_cast<long long>(scaleNumel),
+               static_cast<long long>(expertNum * n));
+    OP_LOGE_IF(perTokenOrig.GetShapeSize() != totalM, ge::GRAPH_FAILED, opName,
+               "per_token_scale numel must equal totalM (%lld).", static_cast<long long>(totalM));
+    OP_LOGE_IF(groupListOrig.GetShapeSize() != expertNum, ge::GRAPH_FAILED, opName,
+               "group_list numel must equal E (%lld).", static_cast<long long>(expertNum));
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
+
+ge::graphStatus TilingPrepareForGroupedMatmulSituQuant(gert::TilingParseContext* context)
+{
+    auto platformInfoPtr = context->GetPlatformInfo();
+    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, OP_NAME, "GetPlatformInfo failed.");
+    auto compileInfoPtr = context->GetCompiledInfo<GmsqCompileInfo>();
+    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, OP_NAME, "GetCompiledInfo failed.");
+
+    platform_ascendc::PlatformAscendC ascendcPlatform(platformInfoPtr);
+    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
+    compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfoPtr->ubSize = static_cast<uint64_t>(ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB));
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
+{
+    const char* opName = GetValidOpName(context);
+    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, opName, "TilingContext is null!");
+
+    auto compileInfoPtr = context->GetCompileInfo<GmsqCompileInfo>();
+    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The compileInfoPtr is null!");
+    const uint32_t aicNum = compileInfoPtr->aicNum;
+    const uint32_t aivNum = compileInfoPtr->aivNum;
+    const uint64_t ubSize = compileInfoPtr->ubSize;
+    OP_LOGE_IF(aicNum == 0U || aivNum == 0U, ge::GRAPH_FAILED, opName, "Invalid core counts (aic=%u, aiv=%u).",
+               aicNum, aivNum);
+
+    int64_t totalM = 0;
+    int64_t k = 0;
+    int64_t expertNum = 0;
+    int64_t n = 0;
+    OP_CHECK_IF(ParseInputShapes(context, opName, totalM, k, expertNum, n) != ge::GRAPH_SUCCESS,
+                OP_LOGE(opName, "ParseInputShapes failed."); return ge::GRAPH_FAILED;);
+
+    auto attrs = context->GetAttrs();
+    OP_LOGE_IF(attrs == nullptr, ge::GRAPH_FAILED, opName, "GetAttrs failed.");
+    const float* beta = attrs->GetAttrPointer<float>(BETA_ATTR_INDEX);
+    const float* linearBeta = attrs->GetAttrPointer<float>(LINEAR_BETA_ATTR_INDEX);
+    const bool* activateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
+    const int64_t* groupListType = attrs->GetAttrPointer<int64_t>(GROUP_LIST_TYPE_ATTR_INDEX);
+    OP_LOGE_IF(beta == nullptr || linearBeta == nullptr || activateLeft == nullptr || groupListType == nullptr,
+               ge::GRAPH_FAILED, opName, "GetAttrPointer failed.");
+    OP_LOGE_IF(*beta == 0.0f, ge::GRAPH_FAILED, opName, "beta must not be 0.");
+    OP_LOGE_IF(*groupListType != 0LL && *groupListType != 1LL, ge::GRAPH_FAILED, opName,
+               "group_list_type must be 0 (offset) or 1 (length).");
+
+    // ---- stage-2 UB check (K3 whole-row model): 2H*2 + 2H*4 (dequant) + 4H*4 (tmp) + (H+32) ----
+    const int64_t half = n / 2; // H
+    const uint64_t dsqUbNeed = static_cast<uint64_t>(2 * half) * 2UL +      // BF16 row
+                               static_cast<uint64_t>(2 * half) * 4UL +      // dequantBuf fp32
+                               static_cast<uint64_t>(4 * half) * 4UL +      // tmpBuf fp32 (Tanh out-of-place)
+                               static_cast<uint64_t>(half) + GMSQ_UB_OUT_GUARD + GMSQ_UB_RESERVED;
+    OP_LOGE_IF(ubSize != 0UL && dsqUbNeed > ubSize, ge::GRAPH_FAILED, opName,
+               "stage-2 UB need (%llu B) exceeds UB (%llu B); reduce N.", static_cast<unsigned long long>(dsqUbNeed),
+               static_cast<unsigned long long>(ubSize));
+
+    // ---- tile policy (S8S4 defaults) ----
+    const uint64_t uM = static_cast<uint64_t>(totalM);
+    const uint64_t uN = static_cast<uint64_t>(n);
+    const uint64_t uK = static_cast<uint64_t>(k);
+    const uint32_t baseM = static_cast<uint32_t>(CeilAlign(uM < GMSQ_BASE_M ? uM : GMSQ_BASE_M, GMSQ_CUBE_BLOCK));
+    const uint32_t baseN = static_cast<uint32_t>(CeilAlign(uN < GMSQ_BASE_N ? uN : GMSQ_BASE_N, GMSQ_CUBE_BLOCK));
+    const uint32_t baseK = GMSQ_BASE_K;
+    const uint32_t kL1 = static_cast<uint32_t>(CeilAlign(uK < GMSQ_K_L1 ? uK : GMSQ_K_L1, GMSQ_K_L1));
+
+    // ---- user workspace: expandedWeight | tileWorkspace | gmmOut ----
+    const uint64_t expandedK = CeilAlign(uK, GMSQ_NZ_K_ALIGN);
+    const uint64_t expandedN = CeilAlign(uN, GMSQ_NZ_N_ALIGN);
+    const uint64_t expertStride = expandedK * expandedN; // int8 elements per expert
+    const uint64_t expandedSize = CeilAlign(static_cast<uint64_t>(expertNum) * expertStride, GMSQ_ALIGN_BYTES);
+    const uint64_t tileStride = CeilAlign(static_cast<uint64_t>(baseM) * baseN * 2UL, GMSQ_ALIGN_BYTES); // half
+    const uint64_t tileSize = tileStride * aicNum;
+    const uint64_t gmmOutSize = CeilAlign(uM * uN * 2UL, GMSQ_ALIGN_BYTES); // BF16
+    const uint64_t userWorkspaceSize = expandedSize + tileSize + gmmOutSize;
+
+    GroupedMatmulSituQuantTilingData tilingData{};
+    tilingData.gmm.groupNum = static_cast<uint32_t>(expertNum);
+    tilingData.gmm.m = totalM;
+    tilingData.gmm.n = n;
+    tilingData.gmm.k = k;
+    tilingData.gmm.baseM = baseM;
+    tilingData.gmm.baseN = baseN;
+    tilingData.gmm.baseK = baseK;
+    tilingData.gmm.quantGroupSize = static_cast<uint32_t>(uK); // KGroupCount = 1
+    tilingData.gmm.quantMode = GMSQ_QUANT_MODE_PERCHANNEL;
+    tilingData.gmm.kAL1 = kL1;
+    tilingData.gmm.kBL1 = kL1;
+    tilingData.gmm.nBufferNum = GMSQ_N_BUFFER_NUM;
+    tilingData.gmm.dbL0C = GMSQ_DB_L0C;
+    tilingData.gmm.groupListType = static_cast<uint8_t>(*groupListType);
+
+    tilingData.pre.coreNum = aicNum;
+    tilingData.pre.aivNum = aivNum;
+    tilingData.pre.usedCoreNum = static_cast<uint32_t>(uM < aivNum ? uM : aivNum);
+    tilingData.pre.expandedWeightOffsetBytes = 0UL;
+    tilingData.pre.tileWorkspaceOffsetBytes = expandedSize;
+    tilingData.pre.gmmOutOffsetBytes = expandedSize + tileSize;
+    tilingData.pre.userWorkspaceSizeBytes = userWorkspaceSize;
+
+    tilingData.dsq.rowLen = static_cast<uint32_t>(uM);
+    tilingData.dsq.inputWidth = static_cast<uint32_t>(uN);   // 2H
+    tilingData.dsq.outputWidth = static_cast<uint32_t>(half); // H
+    tilingData.dsq.activateLeft = *activateLeft ? 1U : 0U;
+    tilingData.dsq.usedCoreNum = tilingData.pre.usedCoreNum;
+    tilingData.dsq.beta = *beta;
+    tilingData.dsq.linearBeta = *linearBeta;
+
+    // Mixed-core resident scheduling (weight preprocessing + stage-2 both SyncAll).
+    context->SetBlockDim(aicNum);
+    context->SetScheduleMode(1);
+
+    auto* rawTilingData = context->GetRawTilingData();
+    OP_LOGE_IF(rawTilingData == nullptr, ge::GRAPH_FAILED, opName, "GetRawTilingData failed.");
+    const uint32_t tilingSize = static_cast<uint32_t>(sizeof(GroupedMatmulSituQuantTilingData));
+    OP_LOGE_IF(static_cast<uint64_t>(tilingSize) > rawTilingData->GetCapacity(), ge::GRAPH_FAILED, opName,
+               "tiling data size (%u) exceeds capacity.", tilingSize);
+    rawTilingData->SetDataSize(tilingSize);
+    auto ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &tilingData, tilingSize);
+    OP_LOGE_IF(ret != EOK, ge::GRAPH_FAILED, opName, "memcpy_s tiling data failed, ret=%d.", ret);
+
+    size_t* workspaces = context->GetWorkspaceSizes(1);
+    OP_LOGE_IF(workspaces == nullptr, ge::GRAPH_FAILED, opName, "GetWorkspaceSizes failed.");
+    workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
+
+    OP_LOGD(opName,
+            "GMSQ tiling: m=%lld n=%lld k=%lld e=%lld base=%u/%u/%u kL1=%u ws=%llu B (exp %llu + tile %llu + out %llu)",
+            static_cast<long long>(totalM), static_cast<long long>(n), static_cast<long long>(k),
+            static_cast<long long>(expertNum), baseM, baseN, baseK, kL1,
+            static_cast<unsigned long long>(workspaces[0]), static_cast<unsigned long long>(expandedSize),
+            static_cast<unsigned long long>(tileSize), static_cast<unsigned long long>(gmmOutSize));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(GroupedMatmulSituQuant)
+    .Tiling(GroupedMatmulSituQuantTilingFunc)
+    .TilingParse<GmsqCompileInfo>(TilingPrepareForGroupedMatmulSituQuant);
+} // namespace optiling
