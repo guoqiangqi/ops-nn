@@ -19,6 +19,8 @@ from atk.configs.results_config import TaskResult
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
+logging = Logger().get_logger()
+
 @register("aclnn_function")
 class Functionaclnnadvancestep(AclnnBaseApi):
     def init_by_input_data(self, input_data):
