@@ -18,7 +18,7 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "../fused_mat_mul_sigmoid_tiling_data.h"
+#include "fused_mat_mul_sigmoid_tiling_data.h"
 #include "fused_mat_mul_sigmoid_tiling_key.h"
 #include "fused_mat_mul_sigmoid_blaze.h"
 

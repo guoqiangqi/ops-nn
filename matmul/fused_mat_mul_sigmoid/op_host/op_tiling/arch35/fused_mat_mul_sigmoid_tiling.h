@@ -17,7 +17,7 @@
 #define FUSED_MAT_MUL_SIGMOID_TILING_H_
 
 #include "op_host/tiling_base.h"
-#include "../../../op_kernel/fused_mat_mul_sigmoid_tiling_data.h"
+#include "matmul/fused_mat_mul_sigmoid/op_kernel/arch35/fused_mat_mul_sigmoid_tiling_data.h"
 #include "fused_mat_mul_sigmoid_compile_info.h"
 
 namespace optiling {

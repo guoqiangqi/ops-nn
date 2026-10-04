@@ -17,7 +17,7 @@
 #define OPS_NN_GEMV_SIGMOID_TILING_H_
 
 #include "op_host/tiling_base.h"
-#include "../../../op_kernel/gemv_sigmoid_tiling_data.h"
+#include "matmul/gemv_sigmoid/op_kernel/arch35/gemv_sigmoid_tiling_data.h"
 #include "gemv_sigmoid_compile_info.h"
 
 namespace optiling {

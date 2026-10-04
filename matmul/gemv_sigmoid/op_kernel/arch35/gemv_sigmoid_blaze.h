@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include "../gemv_sigmoid_tiling_data.h"
+#include "gemv_sigmoid_tiling_data.h"
 #include "blaze/gemm/block/block_mmad_gemv.h"
 #include "blaze/gemm/block/block_scheduler_gemv.h"
 #include "blaze/gemm/kernel/kernel_gemv_mix.h"

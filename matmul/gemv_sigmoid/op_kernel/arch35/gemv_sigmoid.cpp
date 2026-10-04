@@ -18,7 +18,7 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "../gemv_sigmoid_tiling_data.h"
+#include "gemv_sigmoid_tiling_data.h"
 #include "gemv_sigmoid_tiling_key.h"
 #include "gemv_sigmoid_blaze.h"
 

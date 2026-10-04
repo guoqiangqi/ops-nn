@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include "../fused_mat_mul_sigmoid_tiling_data.h"
+#include "fused_mat_mul_sigmoid_tiling_data.h"
 #include "blaze/epilogue/block/block_epilogue_fmm_with_sigmoid.h"
 #include "blaze/gemm/block/block_mmad_matmul_fixpipe_opti.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
