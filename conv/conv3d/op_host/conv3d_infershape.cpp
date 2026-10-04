@@ -924,7 +924,11 @@ static bool SetConv3DOutRangeForDim(int64_t padBefore, int64_t padAfter, int64_t
     const int64_t low = inRange.first;
     const int64_t high = inRange.second;
     int64_t numerator = 0;
-    if (!CalcConv3DNumerator(low, padBefore, padAfter, dilation, kernel.first, numerator) ||
+    // The output dimension is monotonic increasing with input size and
+    // monotonic decreasing with kernel size.  Pair the smallest input with
+    // the largest kernel for the lower bound, and the largest input with the
+    // smallest kernel for the upper bound.
+    if (!CalcConv3DNumerator(low, padBefore, padAfter, dilation, kernel.second, numerator) ||
         __builtin_add_overflow(numerator / stride, 1, &outRange.first) != 0) {
         return false;
     }
@@ -932,7 +936,7 @@ static bool SetConv3DOutRangeForDim(int64_t padBefore, int64_t padAfter, int64_t
         outRange.second = high;
         return true;
     }
-    return CalcConv3DNumerator(high, padBefore, padAfter, dilation, kernel.second, numerator) &&
+    return CalcConv3DNumerator(high, padBefore, padAfter, dilation, kernel.first, numerator) &&
            __builtin_add_overflow(numerator / stride, 1, &outRange.second) == 0;
 }
 

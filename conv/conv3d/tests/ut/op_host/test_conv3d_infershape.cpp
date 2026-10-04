@@ -1131,9 +1131,11 @@ TEST_F(Conv3DRuntimeInferShape, Conv3dShapeRangeDynamicKernel)
                       .Build();
 
     ASSERT_EQ(inferShapeRangeFunc(holder.GetContext<gert::InferShapeRangeContext>()), ge::GRAPH_SUCCESS);
-    // 下界用小卷积核：od >= (8 - 3 + 1) = 6，上界用大输入/小核：od <= 64 - 3 + 1 = 62
-    gert::Shape targetMin = {1, 16, 6, 6, 6};
-    gert::Shape targetMax = {1, 16, 60, 60, 60};
+    // Output size decreases as the kernel grows.  The range must include both
+    // the smallest output (smallest input, largest kernel) and largest output
+    // (largest input, smallest kernel).
+    gert::Shape targetMin = {1, 16, 4, 4, 4};
+    gert::Shape targetMax = {1, 16, 62, 62, 62};
     gert::Range<gert::Shape> targetRange(&targetMin, &targetMax);
     ASSERT_EQ(*(holder.GetContext<gert::InferShapeRangeContext>()->GetOutputShapeRange(0)), targetRange);
 }
