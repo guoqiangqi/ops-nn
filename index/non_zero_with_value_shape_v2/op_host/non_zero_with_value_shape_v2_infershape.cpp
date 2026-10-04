@@ -55,7 +55,7 @@ static ge::graphStatus InferShapeRangeForNonZeroWithValueShapeV2(gert::InferShap
     OP_CHECK_NULL_WITH_CONTEXT(context, v2OutIndexRange);
 
     v2OutValueRange->GetMin()->SetDimNum(kV2DynamicOutputRank);
-    v2OutValueRange->GetMin()->SetDim(0, 1);
+    v2OutValueRange->GetMin()->SetDim(0, 0);
     v2OutValueRange->GetMax()->SetDimNum(kV2DynamicOutputRank);
     v2OutValueRange->GetMax()->SetDim(0, GetV2RangeMaxDim(v2ValueRange->GetMax()));
 
