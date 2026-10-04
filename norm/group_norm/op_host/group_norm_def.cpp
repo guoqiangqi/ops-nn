@@ -61,7 +61,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
+            .PrecisionReduceFlag(true);
         // Ascend 950(regbase) 内核与 aclnn 支持清单均含 BF16，此处补齐 950 专属 dtype 注册，
         // 使图模式/torchair 路径与 aclnn 模式、文档声明一致。
         aicoreConfig.Input("x")
@@ -93,8 +93,8 @@ public:
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .ExtendCfgInfo("opFile.value", "group_norm_apt");
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        aicoreConfig.ExtendCfgInfo("opFile.value", "group_norm_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
