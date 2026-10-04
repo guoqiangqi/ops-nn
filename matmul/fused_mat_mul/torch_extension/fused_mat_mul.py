@@ -40,6 +40,40 @@ def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
         torch._check(x3 is None, lambda: "x3 is only supported for add and mul")
 
 
+def _check_sigmoid_inputs(x, x2, bias, alpha, beta):
+    torch._check(
+        x.dim() == 2 and x2.dim() == 2,
+        lambda: "sigmoid only supports two-dimensional matrices",
+    )
+    torch._check(
+        x.dtype in (torch.float16, torch.bfloat16),
+        lambda: "sigmoid only supports float16 and bfloat16",
+    )
+    torch._check(
+        alpha is None or alpha == 1.0,
+        lambda: "sigmoid does not support a non-default alpha",
+    )
+    torch._check(
+        beta is None or beta == 1.0,
+        lambda: "sigmoid does not support a non-default beta",
+    )
+    torch._check(
+        (x.shape[0] == 0) | (x2.shape[1] == 0) | (x.shape[1] > 0),
+        lambda: "K must be positive for a nonempty sigmoid output",
+    )
+    if bias is not None:
+        torch._check(
+            bias.dtype in (x.dtype, torch.float32),
+            lambda: "bias must be float32 or the input dtype",
+        )
+        torch._check(bias.dim() in (1, 2), lambda: "bias must have shape [N] or [1, N]")
+        if bias.dim() == 2:
+            torch._check(bias.shape[0] == 1, lambda: "bias dim0 must be 1")
+        torch._check(
+            bias.shape[-1] == x2.shape[-1], lambda: "bias last dimension must be N"
+        )
+
+
 def _get_cube_math_type() -> int:
     cube_math_type = torch_npu.npu.matmul.cube_math_type
     if cube_math_type is not None:
@@ -75,6 +109,8 @@ class FusedMatmulOpBuilder(OpBuilder):
             fused_op_type="",
         ):
             _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
+            if fused_op_type == "sigmoid":
+                _check_sigmoid_inputs(x, x2, bias, alpha, beta)
             output_dtype = torch.float32 if fused_op_type == "16cast32" else x.dtype
             return x.new_empty(_infer_output_shape(x, x2), dtype=output_dtype)
 

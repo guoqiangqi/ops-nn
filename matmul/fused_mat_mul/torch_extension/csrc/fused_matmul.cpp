@@ -97,6 +97,16 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
                 FUSED_TYPE_ARRAY_SIZE);
     CheckFusedMatmulInputs(x, x2, x3, fusedOpType);
 
+    if (fusedOpType == c10::string_view("sigmoid")) {
+        TORCH_CHECK(x.dim() == X_DIM && x2.dim() == X_DIM, "sigmoid only supports two-dimensional matrices");
+        TORCH_CHECK(!alpha.has_value() || alpha.value() == 1.0, "sigmoid does not support a non-default alpha");
+        TORCH_CHECK(!beta.has_value() || beta.value() == 1.0, "sigmoid does not support a non-default beta");
+        auto outputShape = InferOutputShape(x, x2);
+        at::Tensor y = at_npu::native::OpPreparation::apply_tensor_without_format(outputShape, x.options());
+        ACLNN_CMD(aclnnFusedMatMulSigmoid, x, x2, bias, y);
+        return y;
+    }
+
     auto outputOptions = fusedOpType == c10::string_view("16cast32") ? x.options().dtype(at::kFloat) : x.options();
     auto outputShape = InferOutputShape(x, x2);
     at::Tensor y = at_npu::native::OpPreparation::apply_tensor_without_format(outputShape, outputOptions);
