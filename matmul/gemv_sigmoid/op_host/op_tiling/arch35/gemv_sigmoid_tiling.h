@@ -17,17 +17,10 @@
 #define OPS_NN_GEMV_SIGMOID_TILING_H_
 
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/gemv_sigmoid_tiling_data.h"
+#include "../../../op_kernel/gemv_sigmoid_tiling_data.h"
+#include "gemv_sigmoid_compile_info.h"
 
 namespace optiling {
-struct GemvSigmoidCompileInfo {
-    uint32_t aicNum = 0;
-    uint32_t aivNum = 0;
-    uint64_t l1Size = 0;
-    uint64_t ubSize = 0;
-    NpuArch npuArch = NpuArch::DAV_RESV;
-};
-
 void InitGemvSigmoidCompileInfo(fe::PlatFormInfos* platformInfo, GemvSigmoidCompileInfo& compileInfo);
 
 class GemvSigmoidTiling : public Ops::NN::Optiling::TilingBaseClass {

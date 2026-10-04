@@ -91,8 +91,9 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     CHECK_RET(CheckNotNull(x1, x2, y), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeAndFormat(x1, x2, bias, y), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x1, x2, bias, y), ACLNN_ERR_PARAM_INVALID);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != op::NpuArch::DAV_3510) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedMatMulSigmoid only supports Ascend 950.");
+    const auto socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != op::SocVersion::ASCEND950 && socVersion != op::SocVersion::ASCEND350) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedMatMulSigmoid only supports Ascend950 and Ascend350 (arch35).");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;

@@ -14,7 +14,7 @@ add_all_modules_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/fused_mat_mul_sigmoid.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend350
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )

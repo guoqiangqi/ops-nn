@@ -17,7 +17,7 @@
 
 #include <algorithm>
 #include <limits>
-#include "../../op_kernel/fused_mat_mul_sigmoid_tiling_key.h"
+#include "fused_mat_mul_sigmoid_tiling_key.h"
 #include "error_util.h"
 #include "securec.h"
 
@@ -41,7 +41,7 @@ uint64_t CeilDiv(uint64_t value, uint64_t divisor) { return (value + divisor - 1
 void InitFusedMatMulSigmoidCompileInfo(fe::PlatFormInfos* platformInfo, FusedMatMulSigmoidCompileInfo& compileInfo)
 {
     platform_ascendc::PlatformAscendC platform(platformInfo);
-    compileInfo.npuArch = platform.GetCurNpuArch();
+    compileInfo.socVersion = platform.GetSocVersion();
     compileInfo.aicNum = platform.GetCoreNumAic();
     compileInfo.aivNum = platform.GetCoreNumAiv();
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo.l1Size);
@@ -63,10 +63,12 @@ ge::graphStatus FusedMatMulSigmoidTiling::GetPlatformInfo()
         OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
         compileInfo_ = *compileInfo;
     }
-    OP_CHECK_IF(compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 ||
-                    compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum,
-                OP_LOGE(context_, "FusedMatMulSigmoid requires Ascend 950 with AIC:AIV = 1:2."),
+    OP_CHECK_IF(compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND950 &&
+                    compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND350,
+                OP_LOGE(context_, "FusedMatMulSigmoid only supports Ascend950 and Ascend350 (arch35)."),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo_.aicNum == 0 || compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum,
+                OP_LOGE(context_, "FusedMatMulSigmoid requires MIX 1 AIC : 2 AIV."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -185,7 +187,9 @@ ge::graphStatus FusedMatMulSigmoidTiling::DoLibApiTiling() { return ge::GRAPH_SU
 
 uint64_t FusedMatMulSigmoidTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(static_cast<bool>(tilingData_.transposeX1), static_cast<bool>(tilingData_.transposeX2));
+    return FusedMatMulSigmoidTilingKey()
+        .SetTrans(static_cast<bool>(tilingData_.transposeX1), static_cast<bool>(tilingData_.transposeX2))
+        .GetTilingKey();
 }
 
 ge::graphStatus FusedMatMulSigmoidTiling::GetWorkspaceSize()

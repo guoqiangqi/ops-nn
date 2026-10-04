@@ -17,20 +17,10 @@
 #define FUSED_MAT_MUL_SIGMOID_TILING_H_
 
 #include "op_host/tiling_base.h"
-#include "../../op_kernel/fused_mat_mul_sigmoid_tiling_data.h"
+#include "../../../op_kernel/fused_mat_mul_sigmoid_tiling_data.h"
+#include "fused_mat_mul_sigmoid_compile_info.h"
 
 namespace optiling {
-struct FusedMatMulSigmoidCompileInfo {
-    uint32_t aicNum = 0;
-    uint32_t aivNum = 0;
-    uint64_t l1Size = 0;
-    uint64_t l0aSize = 0;
-    uint64_t l0bSize = 0;
-    uint64_t l0cSize = 0;
-    uint64_t ubSize = 0;
-    NpuArch npuArch = NpuArch::DAV_RESV;
-};
-
 void InitFusedMatMulSigmoidCompileInfo(fe::PlatFormInfos* platformInfo, FusedMatMulSigmoidCompileInfo& compileInfo);
 
 class FusedMatMulSigmoidTiling : public Ops::NN::Optiling::TilingBaseClass {

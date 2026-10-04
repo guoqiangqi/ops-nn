@@ -26,7 +26,7 @@ extern "C" {
 /**
  * @brief aclnnFusedMatMulSigmoid的第一段接口，计算workspace大小。
  * @domain aclnn_ops_infer
- * 算子功能：y = sigmoid(x1 @ x2 + bias)，支持Ascend 950。
+ * 算子功能：y = sigmoid(x1 @ x2 + bias)，支持Ascend 950和Ascend 350。
  * @param [in] x1: ND格式二维Tensor，shape为[M, K]，支持FLOAT16、BFLOAT16。
  * @param [in] x2: ND格式二维Tensor，shape为[K, N]，数据类型与x1一致。
  * @param [in] bias: 可选偏置，shape为[N]或[1, N]，数据类型为FLOAT或与x1一致。

@@ -80,8 +80,9 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* weight, cons
     CHECK_RET(CheckDtype(x, weight, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(x, weight, out), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(x, weight, out), ACLNN_ERR_PARAM_INVALID);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != op::NpuArch::DAV_3510) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GemvSigmoid requires Ascend 950 (arch35).");
+    const auto socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion != op::SocVersion::ASCEND950 && socVersion != op::SocVersion::ASCEND350) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GemvSigmoid only supports Ascend950 and Ascend350 (arch35).");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;

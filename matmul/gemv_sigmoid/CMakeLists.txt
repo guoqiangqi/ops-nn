@@ -14,7 +14,7 @@ add_all_modules_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/gemv_sigmoid.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend350
     AUTO_SYNC false
     OPTIONS "-mllvm" "-cce-vf-remove-membar=false"
             "-mllvm" "-cce-aicore-hoist-movemask=false"

@@ -27,7 +27,7 @@ extern "C" {
  * @brief aclnnGemvSigmoid的第一段接口，计算workspace大小。
  * @domain aclnn_ops_infer
  *
- * 算子功能：out = sigmoid(x @ weight)，支持Ascend 950。
+ * 算子功能：out = sigmoid(x @ weight)，支持Ascend 950和Ascend 350。
  * @param [in] x: device侧的aclTensor，BFLOAT16类型，ND格式，shape为[N, K]，支持非连续Tensor。
  * @param [in] weight: device侧的aclTensor，BFLOAT16类型，ND格式，shape为[K]，支持非连续Tensor。
  * @param [out] out: device侧的aclTensor，FLOAT类型，ND格式，shape为[N]，支持非连续Tensor。

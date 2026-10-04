@@ -14,7 +14,7 @@
  */
 
 #include "register/op_impl_registry.h"
-#include "fused_mat_mul_sigmoid_tiling.h"
+#include "arch35/fused_mat_mul_sigmoid_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
 

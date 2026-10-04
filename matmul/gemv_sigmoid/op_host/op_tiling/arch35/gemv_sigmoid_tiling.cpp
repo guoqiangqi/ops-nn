@@ -17,7 +17,7 @@
 
 #include <algorithm>
 #include <limits>
-#include "../../op_kernel/gemv_sigmoid_tiling_key.h"
+#include "gemv_sigmoid_tiling_key.h"
 #include "securec.h"
 #include "error_util.h"
 
@@ -43,7 +43,7 @@ constexpr uint64_t UB_BUFFER_ROWS = 6;
 void InitGemvSigmoidCompileInfo(fe::PlatFormInfos* platformInfo, GemvSigmoidCompileInfo& compileInfo)
 {
     platform_ascendc::PlatformAscendC platform(platformInfo);
-    compileInfo.npuArch = platform.GetCurNpuArch();
+    compileInfo.socVersion = platform.GetSocVersion();
     compileInfo.aicNum = platform.GetCoreNumAic();
     compileInfo.aivNum = platform.GetCoreNumAiv();
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo.l1Size);
@@ -62,8 +62,10 @@ ge::graphStatus GemvSigmoidTiling::GetPlatformInfo()
         OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
         compileInfo_ = *compileInfo;
     }
-    OP_CHECK_IF(compileInfo_.npuArch != NpuArch::DAV_3510,
-                OP_LOGE(context_, "Platform not supported, only supports dav3510 platform."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND950 &&
+                    compileInfo_.socVersion != platform_ascendc::SocVersion::ASCEND350,
+                OP_LOGE(context_, "GemvSigmoid only supports Ascend950 and Ascend350 (arch35)."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(compileInfo_.aicNum == 0 || compileInfo_.aivNum != AIV_AIC_RATIO * compileInfo_.aicNum,
                 OP_LOGE(context_, "GemvSigmoid requires MIX 1 AIC : 2 AIV."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -135,7 +137,7 @@ ge::graphStatus GemvSigmoidTiling::DoOpTiling()
 
 ge::graphStatus GemvSigmoidTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t GemvSigmoidTiling::GetTilingKey() const { return GET_TPL_TILING_KEY(GEMV_SIGMOID_TEMPLATE_BASIC); }
+uint64_t GemvSigmoidTiling::GetTilingKey() const { return GemvSigmoidTilingKey().GetTilingKey(); }
 
 ge::graphStatus GemvSigmoidTiling::GetWorkspaceSize()
 {
