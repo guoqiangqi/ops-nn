@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
+#include <utility>
 #include <memory>
 #include <vector>
 #include "exe_graph/runtime/storage_shape.h"
@@ -197,6 +198,56 @@ TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_test)
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMin()->GetDim(0), 0);
     EXPECT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 5);
     EXPECT_EQ(context->GetOutputShapeRange(1)->GetMax()->GetDim(0), 5);
+}
+
+TEST_F(BroadcastGradientArgsOpUT, rt2_shaperange_preserves_unbounded_max)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs"), nullptr);
+    auto shape_range_func = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape_range;
+    ASSERT_NE(shape_range_func, nullptr);
+
+    const auto run_case = [&](int64_t x1_min_dim, int64_t x1_max_dim, int64_t x2_min_dim, int64_t x2_max_dim) {
+        gert::Shape x1_in_min{x1_min_dim};
+        gert::Shape x1_in_max{x1_max_dim};
+        gert::Shape x2_in_min{x2_min_dim};
+        gert::Shape x2_in_max{x2_max_dim};
+        gert::Shape y1_in_min{};
+        gert::Shape y1_in_max{};
+        gert::Shape y2_in_min{};
+        gert::Shape y2_in_max{};
+
+        gert::Range<gert::Shape> x1_range(&x1_in_min, &x1_in_max);
+        gert::Range<gert::Shape> x2_range(&x2_in_min, &x2_in_max);
+        gert::Range<gert::Shape> y1_range(&y1_in_min, &y1_in_max);
+        gert::Range<gert::Shape> y2_range(&y2_in_min, &y2_in_max);
+
+        auto context_holder = gert::InferShapeRangeContextFaker()
+                                  .IrInputNum(2)
+                                  .NodeIoNum(2, 2)
+                                  .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .InputShapeRanges({&x1_range, &x2_range})
+                                  .OutputShapeRanges({&y1_range, &y2_range})
+                                  .Build();
+
+        auto context = context_holder.GetContext<gert::InferShapeRangeContext>();
+        EXPECT_EQ(shape_range_func(context), ge::GRAPH_SUCCESS);
+        return std::make_pair(context->GetOutputShapeRange(0)->GetMax()->GetDim(0),
+                              context->GetOutputShapeRange(1)->GetMax()->GetDim(0));
+    };
+
+    const auto expect_range = [&](int64_t x1_min_dim, int64_t x1_max_dim, int64_t x2_min_dim, int64_t x2_max_dim,
+                                  int64_t expected_max) {
+        const auto output_max = run_case(x1_min_dim, x1_max_dim, x2_min_dim, x2_max_dim);
+        EXPECT_EQ(output_max.first, expected_max);
+        EXPECT_EQ(output_max.second, expected_max);
+    };
+
+    expect_range(5, 5, 3, 3, 5);
+    expect_range(1, UNKNOWN_DIM, 3, 3, UNKNOWN_DIM);
+    expect_range(3, 3, 1, UNKNOWN_DIM, UNKNOWN_DIM);
 }
 
 TEST_F(BroadcastGradientArgsOpUT, rt2_dtype_test)
