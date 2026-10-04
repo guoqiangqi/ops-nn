@@ -1,3 +1,4 @@
+#include <cmath>
 #include "gtest/gtest.h"
 #ifndef private
 #define private public
@@ -57,6 +58,56 @@ TEST_F(TEST_ELU_UT, TestElu_float32_comparewith_pytorch)
     float output_exp[6] = {4.9935164, 8.458385, 0.39824128, 0.9179628, -0.19796765, -0.1971836};
     bool compare = CompareResult(output, output_exp, 6);
     EXPECT_EQ(compare, true);
+}
+
+TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_preserve_precision)
+{
+    vector<int64_t> shapes{2};
+    double input[2] = {-1.0e6, 2.0};
+    double output[2] = {0};
+    constexpr float alpha = 1.0F;
+    constexpr float scale = 1.0F;
+    constexpr float inputScale = 5.0e-7F;
+
+    auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
+    NodeDefBuilder(node_def.get(), "Elu", "Elu")
+        .Input({"x", DT_DOUBLE, shapes, input})
+        .Output({"y", DT_DOUBLE, shapes, output})
+        .Attr("alpha", alpha)
+        .Attr("scale", scale)
+        .Attr("input_scale", inputScale);
+
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+
+    const double expectedNegative = static_cast<double>(alpha) * static_cast<double>(scale) *
+                                    (std::exp(-1.0e6 * static_cast<double>(inputScale)) - 1.0);
+    EXPECT_NEAR(output[0], expectedNegative, 1e-8);
+    EXPECT_NEAR(output[1], 2.0, 1e-12);
+}
+
+TEST_F(TEST_ELU_UT, TestElu_double_fractional_attrs_regular_decimal_control)
+{
+    vector<int64_t> shapes{2};
+    double input[2] = {-1.5, 2.0};
+    double output[2] = {0};
+    constexpr float alpha = 0.75F;
+    constexpr float scale = 0.5F;
+    constexpr float inputScale = 0.25F;
+
+    auto node_def = CpuKernelUtils::CpuKernelUtils::CreateNodeDef();
+    NodeDefBuilder(node_def.get(), "Elu", "Elu")
+        .Input({"x", DT_DOUBLE, shapes, input})
+        .Output({"y", DT_DOUBLE, shapes, output})
+        .Attr("alpha", alpha)
+        .Attr("scale", scale)
+        .Attr("input_scale", inputScale);
+
+    RUN_KERNEL(node_def, HOST, KERNEL_STATUS_OK);
+
+    const double expectedNegative = static_cast<double>(alpha) * static_cast<double>(scale) *
+                                    (std::exp(-1.5 * static_cast<double>(inputScale)) - 1.0);
+    EXPECT_NEAR(output[0], expectedNegative, 1e-12);
+    EXPECT_NEAR(output[1], 1.0, 1e-12);
 }
 
 TEST_F(TEST_ELU_UT, TestElu_attr_not_default_with_bf16)

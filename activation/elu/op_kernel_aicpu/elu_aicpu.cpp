@@ -34,7 +34,7 @@ T TransType(float& val)
 template <>
 double TransType(float& val)
 {
-    return atof(std::to_string(val).c_str());
+    return static_cast<double>(val);
 }
 
 template <typename T>
