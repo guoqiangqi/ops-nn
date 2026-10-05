@@ -466,7 +466,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // w1 分段常驻：常驻 w1 分段灌载的进度。两个计数器和滚动那一支同名同义：
     //   w1Sent0  已经**发出**的段数        w1Done0  已经**等到落地**的段数
     // 都是 kernel 级的 —— 第一遍 hc 扫完就都等于 l0bChunks1，之后每一遍
-    // （rep1 / ct / 下一个 chunk）整套已经常驻，一条事件都不再发。
+    // （ct / 下一个 chunk）整套已经常驻，一条事件都不再发。
     int w1Sent0 = 0;
     int w1Done0 = 0;
 
@@ -574,7 +574,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // total 个 wait 对 total 个 set。outstanding 恒 <= 2。
         // 循环结束时两个计数器都等于 total，wFree 回到 2 个信用、wReady 回到 0 ——
         // 所以 conv2 可以接着用同一对事件。
-        const int w1SegTotal = (w1Stage != 0) ? bd.t1.n * l0bChunks1 * REP1 : 0;
+        const int w1SegTotal = (w1Stage != 0) ? bd.t1.n * l0bChunks1 : 0;
         int w1Sent = 0;
         int w1Used = 0;
         while (w1Sent < 2 && w1Sent < w1SegTotal) {
@@ -595,7 +595,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         }
 
         bool l0aFirst = true;
-        for (int rep1 = 0; rep1 < REP1; ++rep1) { // FC2D_PROBE==1 时跑两遍
         for (int ct = 0; ct < bd.t1.n; ++ct) {
             // 分块的单位是**位置**（扁平的输出下标），不是行 —— 一个子块可以从
             // 一行中间开始、跨到下一行。img2col 的 mStartPt / mExtension 和
@@ -688,7 +687,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 for (int t = 0; t < tilesPerChunk1; ++t) {
                     const int kLocal = t * tileK1;                  // L0B 里的偏移（本段之内）
                     const int k0 = mc * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
-                    const bool firstConv1Op = rep1 == 0 && ct == 0 && mc == 0 && t == 0;
+                    const bool firstConv1Op = ct == 0 && mc == 0 && t == 0;
                     // K tile 1 is the first consumer of the remaining channel
                     // strips.  Its wait can overlap the first full-M MMAD.  The
                     // DEvent alternates IDs for the prefix/remainder credits.
@@ -719,7 +718,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     // independent w2 MTE2 ahead of the earlier MTE1 wait.  This
                     // reverse event is a real hardware dependency, so both w2 and
                     // the remaining fmap channels start only after img2col 0 retires.
-                    if (rep1 == 0 && ct == 0 && mc == 0 && t == 0 && (delayW2 || streamFm)) {
+                    if (ct == 0 && mc == 0 && t == 0 && (delayW2 || streamFm)) {
                         mte2Launch.set();
                         mte2Launch.wait();
                         // Keep conv1's dependency first on the sequential MTE2
@@ -780,7 +779,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             }
             fixFree.set();
         }
-        } // rep1
 
         // fm 用完了。这条 set 发在 MTE1 队列上，conv1 的最后一条 img2col 在同一
         // 条队列上排在它前面，所以不需要额外的屏障。
@@ -837,7 +835,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 光重灌权重就能和 img2col 一样贵。conv1 那边一直是这么做的（w1Resident）。
         // conv2 的段环，和 conv1 那段逐字同构。段的消费顺序是 (run, q, hc) 展平。
         const int w2SegElems = l0bChunkK2 * cout2A;
-        const int w2SegTotal = (w2Stage != 0) ? bd.nRun * bd.t2.n * l0bChunks2 * REP2 : 0;
+        const int w2SegTotal = (w2Stage != 0) ? bd.nRun * bd.t2.n * l0bChunks2 : 0;
         int w2Sent = 0;
         int w2Used = 0;
         while (w2Sent < 2 && w2Sent < w2SegTotal) {
@@ -862,7 +860,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             l0bReady.wait();
         }
 
-        for (int rep2 = 0; rep2 < REP2; ++rep2) { // FC2D_PROBE==2 时跑两遍
         // conv2 的输出按 run 走。不切列时一个 run 就是整个 band（nRun = 1，和以前
         // 一模一样）；切了列之后一个 run 是一行 —— fixpipe 的一段连续写不能跨行，
         // 因为 y 是 NCHW，一行结束就跳到下一行的第 0 列去了。
@@ -973,7 +970,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             }
         }
         }
-        } // rep2
 
         midFree.set();
         // l1Free1.set() 已经挪到 conv1 结束处。压在这里的时候 fm 的缓冲白占着
