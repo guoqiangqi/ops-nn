@@ -26,7 +26,7 @@ class FunctionApi(BaseApi):
         input_x = input_data.kwargs['x'].requires_grad_(True)
         input_a = input_data.kwargs['a'].requires_grad_(True)
 
-        output = output = torch.nn.functional.prelu(input_x, input_a)
+        output = torch.nn.functional.prelu(input_x, input_a)
         output.backward(input_grad)
 
         grad_input = input_x.grad
