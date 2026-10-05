@@ -54,8 +54,6 @@ class FunctionaclnnDeformableConv2d(BaseApi):
 
         if self.output is None:
             out = self.get_golden(x, weight, offset, biasOptional, kernelSize, stride, padding, dilation, groups, deformableGroups)
-        else:
-            run()
             if isinstance(self.output, int):
                 output = input_data.args[self.output]
             elif isinstance(self.output, str):

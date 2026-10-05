@@ -81,8 +81,6 @@ class FunctionaclnnBatchNormGatherStatsWithCounts(BaseApi):
 
         if self.output is None:
             meanAll, invstdAll = self.get_golden(input, mean, invstd, runningMean, runningVar, momentum, eps, counts)
-        else:
-            run()
             if isinstance(self.output, int):
                 output = input_data.args[self.output]
             elif isinstance(self.output, str):
