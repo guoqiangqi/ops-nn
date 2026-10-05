@@ -505,7 +505,7 @@ __aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& ctx,
 // 正确率 0.0095%~0.033%，log2(got/want) 峰在 2^0 向两侧衰减（同量级但不相关 ——
 // K 列 >= 16 的 A 项读到的是 L0A 同一物理槽上别的 M 偏移留下的真实激活）。
 //
-// 为什么只有 A16W8 中招：kBlock1 = max(c0, weightC0)（shape.h:884），
+// 为什么只有 A16W8 中招：kBlock1 = max(c0, weightC0)（shape.h 的 DeriveWith 里算），
 // 而 tileK1 是 kBlock1 的整数倍。只有 A16W8 的 c0(16) != weightC0(32)，于是
 // tileK1 恒 >= 2 个 fp16 分形；另外三条通路 c0 == weightC0，一条指令恰好一个分形。
 // ---------------------------------------------------------------------------

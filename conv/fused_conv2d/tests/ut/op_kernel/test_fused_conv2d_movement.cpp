@@ -136,7 +136,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_im2col(GM_ADDR x, GM_ADDR out)
     const S::Geometry G_ = ProbeGeom();
     // 必须有：CheckFixpipeParams 会去解全局 TPipe（GetBaseAddr），没有它直接
     // SIGSEGV，而且是在 fork 出来的子进程里挂掉 —— 主进程只看到输出没被写过。
-    // 真 kernel 在 fused_conv2d_impl.h:100 也有这一句。
+    // 真 kernel 的 FusedConv2dKernel 开头也有这一句。
     TPipe pipe;
     GlobalTensor<K::XT> xg;
     xg.SetGlobalBuffer((__gm__ K::XT*)x);
@@ -585,7 +585,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_weights(GM_ADDR w1, GM_ADDR w2,
     const S::Geometry G_ = ProbeGeom();
     // 必须有：CheckFixpipeParams 会去解全局 TPipe（GetBaseAddr），没有它直接
     // SIGSEGV，而且是在 fork 出来的子进程里挂掉 —— 主进程只看到输出没被写过。
-    // 真 kernel 在 fused_conv2d_impl.h:100 也有这一句。
+    // 真 kernel 的 FusedConv2dKernel 开头也有这一句。
     TPipe pipe;
     GlobalTensor<K::WtT> w1g;
     w1g.SetGlobalBuffer((__gm__ K::WtT*)w1);
@@ -728,7 +728,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_fixpipe(GM_ADDR accIn, GM_ADDR 
     const S::Geometry G_ = ProbeGeom();
     // 必须有：CheckFixpipeParams 会去解全局 TPipe（GetBaseAddr），没有它直接
     // SIGSEGV，而且是在 fork 出来的子进程里挂掉 —— 主进程只看到输出没被写过。
-    // 真 kernel 在 fused_conv2d_impl.h:100 也有这一句。
+    // 真 kernel 的 FusedConv2dKernel 开头也有这一句。
     TPipe pipe;
     GlobalTensor<int32_t> ag;
     ag.SetGlobalBuffer((__gm__ int32_t*)accIn);

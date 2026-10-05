@@ -60,9 +60,10 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
                                                    GM_ADDR quant_scale2, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling);
 
-// UT 自己的两个入口：kernel 本体是模板，两条通路各实例化一次，于是**一个进程
-// 就能把 int8 的数值和 fp16 的搬运都跑完**，不需要为此编两个二进制。
-// 两个入口除了 Cfg 完全一样，所以真正的搬运写在一个模板里，入口只是壳。
+// UT 自己的四个入口：kernel 本体是模板，四条通路（CfgS8 / CfgS8F16 / CfgF16 /
+// CfgF16S8F16）各实例化一次，于是**一个进程就能把 int8 的数值和 fp16 / A16W8 的
+// 搬运都跑完**，不需要为此编四个二进制。
+// 四个入口除了 Cfg 完全一样，所以真正的搬运写在一个模板里，入口只是壳。
 namespace {
 template <typename CFG>
 __aicore__ inline void UtRun(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2, GM_ADDR bias2,
