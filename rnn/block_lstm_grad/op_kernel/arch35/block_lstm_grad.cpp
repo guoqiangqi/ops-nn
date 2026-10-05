@@ -502,6 +502,39 @@ __aicore__ inline void ZeroFillOutput(GM_ADDR out, uint64_t elems)
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
+/* Worker-striped zero fill: elems spread across (workerId, workers) -- every
+ * AIV subcore of every cluster fills its own stripe, so a 100 MB w_grad does
+ * not serialize on one core. The per-worker stripe is rounded UP to a whole
+ * number of 8-element groups so every chunk start stays 32B-aligned (the same
+ * discipline ZeroFillOutput's chunk-width comment demands); only the final
+ * tail chunk may be byte-granular. */
+template <typename IT>
+__aicore__ inline void WorkerZeroFill(GM_ADDR out, uint64_t elems, uint32_t workerId, uint32_t workers)
+{
+    if (out == 0 || elems == 0 || workerId >= workers) {
+        return;
+    }
+    const uint64_t per = ((((elems + workers - 1) / workers) + 7) / 8) * 8;
+    const uint64_t lo = (uint64_t)workerId * per;
+    const uint64_t hi = (lo + per < elems) ? (lo + per) : elems;
+    if (lo >= hi) {
+        return;
+    }
+    AscendC::GlobalTensor<IT> gm;
+    gm.SetGlobalBuffer((__gm__ IT*)out);
+    constexpr uint32_t kBlk = 8192; // elements per chunk
+    AscendC::LocalTensor<IT> z(AscendC::TPosition::VECCALC, 0, kBlk);
+    AscendC::Duplicate<IT>(z, static_cast<IT>(0), kBlk);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    uint64_t done = lo;
+    while (done < hi) {
+        const uint32_t n = (hi - done < kBlk) ? static_cast<uint32_t>(hi - done) : kBlk;
+        AscendC::DataCopy(gm[done], z, n);
+        done += n;
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+}
+
 /* The whole operator body: IT is the I/O dtype variant; the compute dtype is always fp32. */
 template <typename IT>
 
@@ -586,6 +619,38 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
             seqLenMaxOv = static_cast<uint32_t>(slm);
             haveOv = true;
         }
+    }
+
+    /* seq_len_max == 0: every (t, b) pair is masked out of the sums, so all
+     * eight gradients are EMPTY SUMS -- exactly zero, bit-agreeing with the
+     * fp64 golden. The full pipeline (phase-0 restage of ~11 planes + the
+     * recurrence + both GEMMs + the cross-cluster reduction) would burn tens
+     * of milliseconds restaging inputs that no consumer ever reads (measured:
+     * 17-64 ms on the B/H >= 1024 shapes, >95% of it phase 0). Zero-fill the
+     * outputs worker-striped and return. BOTH engine sides exit here, BEFORE
+     * the first V2C/C2V handshake round, so no cross-core wait is left
+     * dangling. Equivalence with the old seqMax == 0 degenerate paths is
+     * exact: they produced the same all-zero outputs, just slowly. */
+    if (seqLenMaxOv == 0) {
+        if ASCEND_IS_AIV {
+            const uint32_t cl = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
+            const uint32_t wId = cl * 2 + AscendC::GetSubBlockIdx();
+            const uint32_t wN = tdp.blockDim * 2;
+            WorkerZeroFill<IT>(x_grad, (uint64_t)tdp.timeStep * tdp.batch * tdp.inputSize, wId, wN);
+            WorkerZeroFill<IT>(w_grad, (uint64_t)(tdp.inputSize + tdp.hiddenSize) * blg::GATES * tdp.hiddenSize, wId,
+                               wN);
+            WorkerZeroFill<IT>(cs_prev_grad, (uint64_t)tdp.batch * tdp.hiddenSize, wId, wN);
+            WorkerZeroFill<IT>(h_prev_grad, (uint64_t)tdp.batch * tdp.hiddenSize, wId, wN);
+            if (wId == 0) {
+                ZeroFillOutput<IT>(b_grad, (uint64_t)blg::GATES * tdp.hiddenSize);
+                ZeroFillOutput<IT>(wci_grad, tdp.hiddenSize);
+            } else if (wId == 1) {
+                ZeroFillOutput<IT>(wcf_grad, tdp.hiddenSize);
+                ZeroFillOutput<IT>(wco_grad, tdp.hiddenSize);
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        return;
     }
 
     const uint32_t I = tdp.inputSize, H = tdp.hiddenSize, B = tdp.batch;
