@@ -790,6 +790,48 @@ CH_BOTH bool RowsAligned(uint32_t n, uint32_t esz) { return (n * esz) % BLK == 0
  * small constant source offset -- one vectorized elementwise Add against a zero plane, no
  * byte games. `stage` must hold rowElems + 32 bytes (the chunk overshoot); `zero` is a UB
  * scratch of >= rowElems + 8 elements, zeroed by the caller once. */
+/* VF shift-copy: dst[0..n) = src[0..n) where the SRC address is byte-unaligned (the odd-shape
+ * row slide) and dst is aligned. Vectorized replacement for the per-element scalar
+ * GetValue/SetValue loop -- LoadUnAlign/StoreAlign is the CANN pad_3510 production idiom,
+ * moving oneRepeatSize elements per instruction instead of one scalar pair per element
+ * (the odd-path restage/repack loops were 50-80% aiv_scalar on worst shapes). */
+template <typename T>
+__simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count,
+                                    uint32_t oneRepeatSize, uint32_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> regT;
+    AscendC::Reg::UnalignRegForLoad uregIn;
+    for (uint32_t i = 0; i < repeatTimes; ++i) {
+        const uint32_t off = i * oneRepeatSize;
+        uint32_t rem = count - off;
+        uint32_t n = (rem < oneRepeatSize) ? rem : oneRepeatSize;
+        AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<T>(n);
+        /* POST_MODE_UPDATE's pointer write-back does not survive the loop-carried
+         * parameter: every rep i>=1 re-read the slide base (measured: restaged rows
+         * came back as dst[64+k] == src[k]). Advance the source EXPLICITLY and let
+         * the Pre re-lock the advanced unaligned base each rep. The advance is a
+         * whole number of 256B reps, so the byte shift mod 32 is rep-invariant. */
+        __ubuf__ T* src = srcAddr + off;
+        AscendC::Reg::LoadUnAlignPre(uregIn, src);
+        AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(regT, uregIn, src, n);
+        AscendC::Reg::StoreAlign(dstAddr + off, regT, mask);
+    }
+}
+
+template <typename T>
+__aicore__ inline void ShiftCopyVec(const AscendC::LocalTensor<T>& dst, uint32_t dstOff,
+                                    const AscendC::LocalTensor<T>& src, uint32_t srcOff, uint32_t n)
+{
+    if (n == 0) {
+        return;
+    }
+    __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr() + dstOff;
+    __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr() + srcOff;
+    constexpr uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
+    const uint16_t repTimes = AscendC::CeilDivision(static_cast<uint64_t>(n), oneRep);
+    asc_vf_call<ShiftCopyVF<T>>(dstAddr, srcAddr, n, oneRep, repTimes);
+}
+
 template <typename T>
 __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint64_t byteStart, uint32_t rowElems,
                                         uint64_t tensorByteEnd, const AscendC::LocalTensor<T>& dst,
@@ -821,20 +863,26 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
     p.srcStride = 0;
     p.dstStride = 0;
     AscendC::DataCopyPad(stage, gm[lo / esz], p, AscendC::DataCopyPadExtParams<T>());
-    AscendC::PipeBarrier<PIPE_ALL>();
+    /* Targeted event, not PIPE_ALL: the hazard is MTE2 (chunk landed in stage) -> V (the VF
+     * slide reads it). PIPE_ALL drained every pipe per row; this helper runs per row of every
+     * odd-shape restage/seed loop. */
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
 
     const uint32_t shiftE = headSkip / esz; // element-aligned (esz | headSkip)
     const uint32_t n = (want < static_cast<uint32_t>(end - byteStart)) ? want / esz :
                                                                          static_cast<uint32_t>(end - byteStart) / esz;
-    /* BOTH branches are scalar. A vector Add with an unaligned src base raises an
-     * AIV exception, and UB->UB DataCopy with a non-32B-multiple element
-     * count silently corrupts data. SCALAR moves have neither constraint --
-     * GetValue/SetValue, the idiom block_lstm_grad already uses. Cost is bounded by
-     * rowElems and only the odd-shape path pays it. */
-    for (uint32_t i = 0; i < n; ++i) {
-        dst.SetValue(i, stage.GetValue(shiftE + i));
-    }
-    AscendC::PipeBarrier<PIPE_ALL>();
+    /* VF shift-copy: dst[0..n) = stage[shiftE..shiftE+n). The source base is byte-unaligned
+     * (headSkip in (0,32)); Reg::LoadUnAlign absorbs it -- the old per-element scalar
+     * GetValue/SetValue slide was the odd path's dominant aiv_scalar cost. */
+    ShiftCopyVec<T>(dst, 0, stage, shiftE, n);
+    /* Two named pairs replace the trailing PIPE_ALL:
+     * V -> MTE3: the caller's aligned row write reads dst (VF-written above).
+     * V -> MTE2: the NEXT call's chunk load overwrites stage (VF-read above). */
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
 }
 
 /* ---- Fix class 2: 32B-segment scatter write ------------------------------------------------ */
@@ -913,7 +961,10 @@ __aicore__ inline void ScatterPlaneOdd(const AscendC::LocalTensor<T>& src, const
             ++r;
             coff = 0;
         }
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* S (gather filled staging) -> MTE3 (the aligned burst reads staging). Named pair,
+         * not PIPE_ALL: this runs per 32B segment of all seven odd-H output planes. */
+        AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
         /* one aligned burst; the tail segment may be shorter than 32B */
         AscendC::DataCopyExtParams p;
         p.blockCount = 1;
@@ -921,7 +972,9 @@ __aicore__ inline void ScatterPlaneOdd(const AscendC::LocalTensor<T>& src, const
         p.srcStride = 0;
         p.dstStride = 0;
         AscendC::DataCopyPad(gm[s / esz], staging, p);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* MTE3 (burst read staging) -> S (the next segment's gather overwrites staging). */
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
     }
     (void)totalRowsOfTensor;
 }
