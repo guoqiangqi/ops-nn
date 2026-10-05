@@ -24,13 +24,13 @@ def do_swiglu(a,b):
 def gen_golden_data_simple(n, l, dtype):
     # np.random.seed(1)
     data_x = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
-    tensor_x = torch.from_numpy(data_a)
+    tensor_x = torch.from_numpy(data_x)
 
     a, b = tensor_x.chunk(2, dim=-1)
 
     a = a.to(torch.float32)
     b = b.to(torch.float32)
-    y = do_gelu(a,b)
+    y = do_swiglu(a,b)
     y = y.to(torch.float16)
 
     res = y.numpy()
