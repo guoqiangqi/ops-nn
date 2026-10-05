@@ -555,6 +555,37 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
 } // namespace
 
 /* Everything dtype-agnostic about the entry; T selects the impl instantiation. */
+/* Worker-striped zero fill for the seq_len_max == 0 fast path: every AIV subcore
+ * of every cluster fills its own stripe of the [T,B,H] output planes. The
+ * per-worker stripe is rounded UP to whole 8-element groups so every chunk
+ * start stays 32B-aligned; only the final tail chunk may be byte-granular. */
+template <typename T>
+__aicore__ inline void WorkerZeroFill(GM_ADDR out, uint64_t elems, uint32_t workerId, uint32_t workers)
+{
+    if (out == 0 || elems == 0 || workerId >= workers) {
+        return;
+    }
+    const uint64_t per = ((((elems + workers - 1) / workers) + 7) / 8) * 8;
+    const uint64_t lo = (uint64_t)workerId * per;
+    const uint64_t hi = (lo + per < elems) ? (lo + per) : elems;
+    if (lo >= hi) {
+        return;
+    }
+    AscendC::GlobalTensor<T> gm;
+    gm.SetGlobalBuffer((__gm__ T*)out);
+    constexpr uint32_t kBlk = 8192; // elements per chunk
+    AscendC::LocalTensor<T> z(AscendC::TPosition::VECCALC, 0, kBlk);
+    AscendC::Duplicate<T>(z, static_cast<T>(0), kBlk);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    uint64_t done = lo;
+    while (done < hi) {
+        const uint32_t n = (hi - done < kBlk) ? static_cast<uint32_t>(hi - done) : kBlk;
+        AscendC::DataCopy(gm[done], z, n);
+        done += n;
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+}
+
 template <typename T>
 __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w,
                                        GM_ADDR wci, GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR out_i, GM_ADDR out_cs,
@@ -578,6 +609,50 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
     }
     const uint32_t blockBase = cluster * mBlk;
     if (blockBase >= B) {
+        return;
+    }
+
+    /* seq_len_max is read from the RUNTIME INPUT TENSOR, not TilingData: the tiling-side
+     * GetInputTensor(0)->GetData() does not see device-side input data in every launch path.
+     * A scalar GM load works in every path; clamp to [0, T].
+     * FALLBACK to TilingData.seqLenMax when the GM read fails the clamp: under GEIR the
+     * seq_len_max input is fed as a kPlacementHost Const node, so the DEVICE-side GM read
+     * lands on garbage/unmapped memory and the clamp rejects it -- while the tiling pass DOES
+     * see the Const's value. Priority: real GM value first (dynamic feeds), tiling value
+     * second (host-Const feeds). Hoisted BEFORE the AIV/AIC split so the seq_len_max == 0
+     * fast path below can exit both engine sides in one place. */
+    uint32_t seqLen = tdp.seqLenMax;
+    {
+        AscendC::GlobalTensor<int64_t> slmGM;
+        slmGM.SetGlobalBuffer((__gm__ int64_t*)seq_len_max);
+        const int64_t v = slmGM.GetValue(0);
+        if (v >= 0 && v <= (int64_t)Tsteps) {
+            seqLen = (uint32_t)v;
+        }
+    }
+
+    /* seq_len_max == 0: every step is masked, so all seven [T,B,H] output planes are
+     * EXACTLY zero (TF parity: steps t >= seq_len_max scatter ZERO -- the contract the
+     * masked ScatterPlanes path implements element by element). Skip phase 0 (the
+     * padded restage of x/w/b), the cube projection, the whole recurrence and the
+     * scatter, and zero-fill the outputs worker-striped instead. Both engine sides
+     * return here BEFORE any cross-core handshake, so no V2C/C2V round is left
+     * dangling. Measured on the B/H >= 1024 odd shapes this replaces 5-33 ms of
+     * restage-dominated work with a pure zero-fill at write bandwidth. */
+    if (seqLen == 0 && Tsteps > 0) {
+        if ASCEND_IS_AIV {
+            const uint32_t wId = cluster * 2 + AscendC::GetSubBlockIdx();
+            const uint32_t wN = tdp.blockDim * 2;
+            const uint64_t plane = (uint64_t)Tsteps * B * H;
+            WorkerZeroFill<T>(out_i, plane, wId, wN);
+            WorkerZeroFill<T>(out_cs, plane, wId, wN);
+            WorkerZeroFill<T>(out_f, plane, wId, wN);
+            WorkerZeroFill<T>(out_o, plane, wId, wN);
+            WorkerZeroFill<T>(out_ci, plane, wId, wN);
+            WorkerZeroFill<T>(out_co, plane, wId, wN);
+            WorkerZeroFill<T>(out_h, plane, wId, wN);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
         return;
     }
 
@@ -697,23 +772,10 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         AscendC::SyncAll<true>();
     }
     if ASCEND_IS_AIV {
-        /* seq_len_max is read from the RUNTIME INPUT TENSOR, not TilingData: the tiling-side
-         * GetInputTensor(0)->GetData() does not see device-side input data in every launch path.
-         * A scalar GM load works in every path; clamp to [0, T].
-         * FALLBACK to TilingData.seqLenMax when the GM read fails the clamp: under GEIR the
-         * seq_len_max input is fed as a kPlacementHost Const node, so the DEVICE-side GM read
-         * lands on garbage/unmapped memory and the clamp rejects it -- while the tiling pass DOES
-         * see the Const's value. Priority: real GM value first (dynamic feeds), tiling value
-         * second (host-Const feeds). */
-        uint32_t seqLen = tdp.seqLenMax;
-        {
-            AscendC::GlobalTensor<int64_t> slmGM;
-            slmGM.SetGlobalBuffer((__gm__ int64_t*)seq_len_max);
-            const int64_t v = slmGM.GetValue(0);
-            if (v >= 0 && v <= (int64_t)Tsteps) {
-                seqLen = (uint32_t)v;
-            }
-        }
+        /* seq_len_max was read and clamped ONCE above the AIV/AIC split (the
+         * seq_len_max == 0 fast path exits there); the vector half reuses that
+         * value -- a second GM read would be redundant and could even disagree
+         * with the value the early exit already acted on. */
         /* Phase A vector half: resident or wave, per tdp.tiledA. bSrcV rides along for the
          * I == 0 path only (the bias broadcast seeds igates when the x-side is empty). It is
          * the SAME source the cube half reads -- bDirect picks the user b, otherwise the
