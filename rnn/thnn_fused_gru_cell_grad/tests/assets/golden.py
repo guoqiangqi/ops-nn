@@ -58,6 +58,7 @@ __spec__ = {
 _NP_TO_TORCH = {
     np.dtype(np.float32): torch.float32,
     np.dtype(np.float16): torch.float16,
+    np.dtype(np.float64): torch.float64,
 }
 
 
@@ -73,14 +74,14 @@ def _as_bool(value) -> bool:
 
 
 def _to_fp32_torch(x):
-    """输入归一为 fp32 torch.Tensor（H2F 语义，半精度→fp32 为精确拓宽）。
+    """半精度（fp16/bf16）升 fp32 计算，fp32/fp64 保持原始精度。
 
-    返回 ``(fp32_tensor, 原始dtype, 是否torch输入)``：
-      - torch.Tensor：``.to(fp32)``（bf16/fp16 → fp32 精确）；
-      - numpy.ndarray：``from_numpy``；bf16（ml_dtypes）经 int16 位桥无损转 torch.bfloat16。
+    返回 ``(tensor, 原始dtype, 是否torch输入)``。
     """
     if isinstance(x, torch.Tensor):
-        return x.detach().to(torch.float32).contiguous(), x.dtype, True
+        if x.dtype in (torch.float16, torch.bfloat16):
+            return x.detach().to(torch.float32).contiguous(), x.dtype, True
+        return x.detach().contiguous(), x.dtype, True
     arr = np.asarray(x)
     dtype = arr.dtype
     if _is_bf16(dtype):
@@ -92,11 +93,9 @@ def _to_fp32_torch(x):
         raise ValueError(
             f"ThnnFusedGruCellGrad golden 仅支持 float32/float16/bfloat16 输入，got {np_dtype}"
         )
-    return (
-        torch.from_numpy(np.ascontiguousarray(arr).astype(np.float32)),
-        np_dtype,
-        False,
-    )
+    if np_dtype == np.dtype(np.float16):
+        arr = arr.astype(np.float32)
+    return torch.from_numpy(np.ascontiguousarray(arr)), np_dtype, False
 
 
 def _cast_back(t, dtype, torch_out):
@@ -191,3 +190,9 @@ class ThnnFusedGruCellGradTestSpec:
         ]
 
     third_party = {"torch": TorchRefImpl}
+
+    tolerance = {
+        "float32": {"standard": "mix_tolerance"},
+        "float16": {"standard": "mix_tolerance"},
+        "bfloat16": {"standard": "mix_tolerance"},
+    }
