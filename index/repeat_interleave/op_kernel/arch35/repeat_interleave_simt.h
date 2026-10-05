@@ -373,6 +373,12 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Proces
     uint32_t coreIdx = GetBlockIdx();
     uint32_t coreNum = tilingData_.usedCoreNum;
 
+    // 空输出(任一输出维为 0, 含全零 repeats): 表/前缀无消费者, 整核空跑
+    // (全核 tiling 一致同时返回, 不涉及 SyncAll; 亦兜底 totalOutSize 蕴含 R 的宽度判断)
+    if (tilingData_.totalOutSize == 0) {
+        return;
+    }
+
     // 入口一: 标量 repeats —— 无前缀和相位, 直落主拷贝(核间零依赖, 免 SyncAll)
     if (tilingData_.isRepeatScalar != 0) {
         CopyScalar(coreIdx, coreNum);

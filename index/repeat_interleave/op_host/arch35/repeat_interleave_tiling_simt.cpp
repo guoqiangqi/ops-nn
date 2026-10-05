@@ -119,16 +119,16 @@ void RepeatInterleaveTilingKernelSimt::CalcOutStrides()
 void RepeatInterleaveTilingKernelSimt::CalcUseInt64()
 {
     // 宽度单点决策: 任一可能超 int32 的量命中则整条 SIMT 路径升 int64(key302), V/RowT/IdxT 全宽。
-    // 覆盖: 输出元素总数/源视图跨度(主拷贝下标与偏移点积)、M(行表行号)、R(前缀值)、
-    // tensor repeats 的 int64 dtype(避免 U=int64/V=int32 反向窄化); int32 repeats 的 cast 场景
-    // 由 isCumSumCast_ 在调用方按本结果强制(见 DoOpTiling)
+    // 覆盖: 输出元素总数(输出下标; 亦蕴含 R——R 整除 totalOutSize, 其余维为 0 的空输出由 kernel
+    // 整核空跑兜底, 前缀不计算)、源视图跨度(主拷贝偏移点积)、M(行表行号, 乘积/span 均不蕴含:
+    // stride=0 视图 span 不随 M 增长)、tensor repeats 的 int64 dtype(避免 U=int64/V=int32 反向窄化);
+    // int32 repeats 的 cast 场景由 isCumSumCast_ 在调用方按本结果强制(见 DoOpTiling)
     int64_t xSpan = 1;
     for (int64_t k = 0; k < rank_; k++) {
         xSpan += (inputShape_.GetDim(k) - 1) * xStrides_[k];
     }
     useInt64_ = (totalOutSize_ > INT32_MAX_BOUND) || (xSpan > INT32_MAX_BOUND) ||
-                (inputShape_.GetDim(axis_) > INT32_MAX_BOUND) || (yShape_.GetDim(axis_) > INT32_MAX_BOUND) ||
-                (isRepeatScalar_ == 0 && repeatDtype_ == ge::DT_INT64);
+                (inputShape_.GetDim(axis_) > INT32_MAX_BOUND) || (isRepeatScalar_ == 0 && repeatDtype_ == ge::DT_INT64);
 }
 
 ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
