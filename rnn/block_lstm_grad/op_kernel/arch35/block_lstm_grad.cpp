@@ -190,7 +190,6 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     const uint32_t ctBaseBytes = itBytes;
     const uint32_t ctStageElems = wSlab ? (stageElems + blg::CT_STAGE_SLACK) : (2 * stageElems + blg::CT_STAGE_SLACK);
     AscendC::LocalTensor<CT> ctStage(AscendC::TPosition::VECCALC, ctBaseBytes, ctStageElems);
-    const uint32_t ctRepack = stageElems + blg::CT_REPACK_SLACK; // CT repack-out region base
 
     /* the 7 forward gate planes live in ONE padded region [7, T, B, padH], internal order
      * i, f, o, ci, co, h, cs (the order RecVector consumes them in). */
@@ -414,50 +413,50 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
              * : this ROW-WISE restage must ONLY run when !wSlab. The wSlab
              */
             if (!wSlab) {
-                const uint32_t wCastN = (blg::GATES * H + 15) & ~15u;
+                /* PER-GATE restage: each gate's H elements slide into rowDstW (a
+                 * 32B-aligned base) and leave through ONE aligned PadOut to
+                 * dst[dstRow*wRow + g*padH]. The old scheme slid the FLAT 4H row once
+                 * and then repacked per gate with SCALAR GetValue/SetValue reads of the
+                 * slide's destination -- nothing fences async VF stores against scalar
+                 * reads (the V->MTE3 flag pair only orders the FOLLOWING MTE3 op), so
+                 * the repack raced the slide and read the PREVIOUS row's staging
+                 * (measured: padW row k's gate-0 segment == w_in[k-1]). Landing each
+                 * gate separately keeps every read of the VF destination on the MTE3
+                 * pipe, which the flag pair DOES fence -- the same discipline as PadTBW
+                 * and the wSlab branch above. */
+                const uint32_t castN = (H + 15) & ~15u;
                 for (uint32_t row = 0; row < rowsReal; ++row) {
                     const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
-                    if (oddW) {
-                        odda::ReadRowUnaligned<IT>(wReal, (uint32_t)((size_t)row * blg::GATES * H * sizeof(IT)),
-                                                   blg::GATES * H, wTensEnd, itStage[rowDstW], itStage[0]);
-                    } else {
-                        PadIn(itStage[rowDstW], wReal[(size_t)row * blg::GATES * H], blg::GATES * H);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                    }
-                    /* promote the flat IT row to CT once (fp32 path: the same bytes, no
-                     * cast) -- then per-gate repack in CT when padding inserts gaps. */
-                    if constexpr (sizeof(IT) != sizeof(CT)) {
-                        AscendC::Cast(ctStage, itStage[rowDstW], AscendC::RoundMode::CAST_NONE, wCastN);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        if (padH > H) {
-                            for (uint32_t g = 0; g < blg::GATES; ++g) {
-                                for (uint32_t j = 0; j < H; ++j) {
-                                    ctStage.SetValue(ctRepack + g * padH + j, ctStage.GetValue(g * H + j));
-                                }
-                                for (uint32_t j = H; j < padH; ++j) {
-                                    ctStage.SetValue(ctRepack + g * padH + j, static_cast<CT>(0));
-                                }
-                            }
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                            PadOut(dst[(size_t)dstRow * wRow], ctStage[ctRepack], wRow);
+                    for (uint32_t g = 0; g < blg::GATES; ++g) {
+                        if (oddW) {
+                            odda::ReadRowUnaligned<IT>(wReal,
+                                                        (uint32_t)(((size_t)row * blg::GATES + g) * H * sizeof(IT)), H,
+                                                        wTensEnd, itStage[rowDstW], itStage[0]);
                         } else {
-                            PadOut(dst[(size_t)dstRow * wRow], ctStage, wRow);
+                            PadIn(itStage[rowDstW], wReal[(size_t)row * blg::GATES * H + g * H], H);
+                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                    } else {
-                        if (padH > H) {
-                            for (uint32_t g = 0; g < blg::GATES; ++g) {
-                                for (uint32_t j = 0; j < H; ++j) {
-                                    ctStage.SetValue(ctRepack + g * padH + j, itStage[rowDstW].GetValue(g * H + j));
-                                }
-                                for (uint32_t j = H; j < padH; ++j) {
-                                    ctStage.SetValue(ctRepack + g * padH + j, static_cast<CT>(0));
-                                }
-                            }
+                        if constexpr (sizeof(IT) != sizeof(CT)) {
+                            /* promote this gate's IT elements to CT once; the cast
+                             * over-reads [H, castN) staging garbage, which the tail
+                             * zero below overwrites before the store. */
+                            AscendC::Cast(ctStage, itStage[rowDstW], AscendC::RoundMode::CAST_NONE, castN);
                             AscendC::PipeBarrier<PIPE_ALL>();
-                            PadOut(dst[(size_t)dstRow * wRow], ctStage[ctRepack], wRow);
+                            if (padH > H) {
+                                for (uint32_t j = H; j < padH; ++j) {
+                                    ctStage.SetValue(j, static_cast<CT>(0));
+                                }
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                            }
+                            PadOut(dst[(size_t)dstRow * wRow + g * padH], ctStage, padH);
                         } else {
-                            PadOut(dst[(size_t)dstRow * wRow], itStage[rowDstW], wRow);
+                            if (padH > H) {
+                                for (uint32_t j = H; j < padH; ++j) {
+                                    itStage.SetValue(rowDstW + j, static_cast<IT>(0));
+                                }
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                            }
+                            PadOut(dst[(size_t)dstRow * wRow + g * padH], itStage[rowDstW], padH);
                         }
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
@@ -520,7 +519,31 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
      * falls through to the normal padded path. */
     if (tdp.zeroMode != 0u && tdp.zeroMode != 4u) {
         if (tdp.zeroMode == 1u) {
-            return; /* B == 0: every output is empty -- nothing to write. */
+            /* B == 0: the three batch-carried outputs (x_grad [T,0,I],
+             * cs_prev_grad/h_prev_grad [0,H]) are empty, but the five
+             * parameter grads are NON-EMPTY empty sums (sums over zero
+             * (t,b) pairs) -- they must be written as ZERO. The old
+             * "nothing to write" return left them unwritten, and a caller
+             * that does not pre-zero its output buffers reads back stale
+             * bytes (measured: TTK's 1.0-prefilled buffers came back
+             * all-ones on w_grad/wci/wcf/wco/b_grad). Mirrors the T == 0
+             * branch's sub0/sub1 split below. */
+            if ASCEND_IS_AIV {
+                const uint32_t sub = AscendC::GetSubBlockIdx();
+                const uint64_t wg = (uint64_t)(tdp.inputSize + tdp.hiddenSize) * blg::GATES * tdp.hiddenSize;
+                const uint64_t hg = (uint64_t)tdp.hiddenSize;
+                const uint64_t bg = (uint64_t)blg::GATES * tdp.hiddenSize;
+                if (sub == 0) {
+                    ZeroFillOutput<IT>(w_grad, wg);
+                    ZeroFillOutput<IT>(wci_grad, hg);
+                    ZeroFillOutput<IT>(b_grad, bg);
+                } else {
+                    ZeroFillOutput<IT>(wcf_grad, hg);
+                    ZeroFillOutput<IT>(wco_grad, hg);
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+            return;
         }
         if ASCEND_IS_AIV {
             const uint32_t sub = AscendC::GetSubBlockIdx();
@@ -668,12 +691,23 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
 
     wParGM.SetGlobalBuffer(ws + tdp.offWPar + (size_t)cluster * (padI + padH) * L.n4);
     /* The partial planes are CT (= fp32) for every dtype now; the float view is the
-     * same bytes. Cluster stride likewise. */
+     * same bytes. Cluster stride likewise. This view carries THIS cluster's plane
+     * offset and is what DwVector WRITES its partials through. The reduction below
+     * must NOT use it: ReduceWGrad indexes all blockDim planes with c*cStride from
+     * the view base, so a cluster-k reader would reach (k + blockDim-1)*planeStride
+     * and run past the region end (measured: aicore MTE read overflow on every
+     * cluster >= 1). The reduction gets the REGION base instead; the local plane is
+     * simply c == cluster. */
     AscendC::GlobalTensor<float> wParFGM;
     {
         __gm__ float* wsF = (__gm__ float*)ws;
         wParFGM.SetGlobalBuffer(wsF + (tdp.offWPar * sizeof(CT)) / 4 +
                                 (size_t)cluster * (padI + padH) * blg::GATES * padH);
+    }
+    AscendC::GlobalTensor<float> wParRegionFGM;
+    {
+        __gm__ float* wsF = (__gm__ float*)ws;
+        wParRegionFGM.SetGlobalBuffer(wsF + (tdp.offWPar * sizeof(CT)) / 4);
     }
 
     AscendC::LocalTensor<float> cUB(AscendC::TPosition::VECOUT, L.recCub,
@@ -843,25 +877,33 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
 
         AscendC::SyncAll<true>();
 
-        if (cluster == 0 && sub == 0) {
+        {
+            /* PARALLEL deterministic reduction: every worker sums its stripe of the
+             * w_grad real-row space (per-element cluster order unchanged => the result
+             * stays bit-identical to the old cluster0/AIV-0 serial sum, which profiled
+             * as the kernel's dominant all-cores-idle stall). db/peep are tiny: one
+             * worker each, after its w_grad stripe. */
+            const uint32_t rWorkerId = cluster * 2 + sub;
+            const uint32_t rWorkers = tdp.blockDim * 2;
             AscendC::GlobalTensor<CT> wsGM;
             wsGM.SetGlobalBuffer(ws);
             AscendC::GlobalTensor<CT> wRedGM;
             wRedGM.SetGlobalBuffer(ws + tdp.offWRed);
-            blg::ReduceWGrad(wRedGM, wsGM, wParFGM, tdp, L);
-            {
+            blg::ReduceWGrad(wRedGM, wsGM, wParRegionFGM, tdp, L, rWorkerId, rWorkers);
+            if (rWorkerId == 0) {
                 __gm__ float* wsF = (__gm__ float*)ws;
                 AscendC::GlobalTensor<float> bParFGM;
                 bParFGM.SetGlobalBuffer(wsF + (tdp.offBPar * sizeof(CT)) / 4);
                 blg::ReduceBGrad<CT, IT>(oBGM, bParFGM, tdp, L);
             }
-            if (tdp.usePeephole) {
-                __gm__ float* wsF = (__gm__ float*)ws;
-                AscendC::GlobalTensor<float> peepFGM;
-                peepFGM.SetGlobalBuffer(wsF + (tdp.offPeepPar * sizeof(CT)) / 4);
-                blg::ReducePeepGrad<CT, IT>((__gm__ IT*)wci_grad, (__gm__ IT*)wcf_grad, (__gm__ IT*)wco_grad, peepFGM,
-                                            tdp, L);
-            } else {
+            if (rWorkerId == 1) {
+                if (tdp.usePeephole) {
+                    __gm__ float* wsF = (__gm__ float*)ws;
+                    AscendC::GlobalTensor<float> peepFGM;
+                    peepFGM.SetGlobalBuffer(wsF + (tdp.offPeepPar * sizeof(CT)) / 4);
+                    blg::ReducePeepGrad<CT, IT>((__gm__ IT*)wci_grad, (__gm__ IT*)wcf_grad, (__gm__ IT*)wco_grad,
+                                                peepFGM, tdp, L);
+                } else {
                 /* No peephole: the three peep outputs are exactly zero. The zero row is
                  * IT-typed (byte-reinterpreted off the L.db float region); Duplicate
                  * count rounded to 16 so the half lane stays on 32B boundaries. */
@@ -874,7 +916,20 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
                 PadOut(oWcfG, zero, H);
                 PadOut(oWcoG, zero, H);
                 AscendC::PipeBarrier<PIPE_ALL>();
+                }
             }
+            /* PRODUCER-SIDE FLUSH, same discipline as the dgGM flush before the barrier
+             * above. This reduction writes wRedGM (EVERY worker, in CONTIGUOUS row stripes)
+             * and, in slab mode, bPar row 0 (worker 0). The scatter past the barrier reads
+             * both CROSS-CORE, and with a DIFFERENT striping: ScatterTensor walks rows
+             * round-robin (r = workerId; r += workers), so a worker reads wRed rows other
+             * workers wrote. SyncAll<true> only orders pipes (PipeBarrier +
+             * ffts_cross_core_sync) and does NO cache maintenance, so without this flush the
+             * readers can hit stale lines -- measured as ~1e-5 run-to-run jitter on w_grad /
+             * b_grad, with the out-of-tolerance index set itself changing between runs.
+             * ENTIRE_DATA_CACHE: one call covers wRedGM and bPar whoever wrote them. */
+            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wRedGM);
+            AscendC::PipeBarrier<PIPE_ALL>();
         }
 
         /* Grid barrier then global segment scatter: the scatter reads WS rows that other clusters wrote. */

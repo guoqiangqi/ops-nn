@@ -161,64 +161,78 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
         }
     }
 
-    if (blockBase == 0 && !tdp.wDirect) {
+    /* Worker id across ALL AIV subcores of ALL clusters (MIX_AIC_1_2 = 2 AIV per cluster). */
+    const uint32_t wWorkers = tdp.blockDim * 2u;
+    const uint32_t wId = (blockBase / mBlk) * 2u + sub;
+    if (!tdp.wDirect) {
         /* ---- w: [I+H, 4H] -> [padI+padH, 4*padH]. ROW MAPPING: real Wx row r (< I)
          * -> padW row r; real Whh row q (= real row I+q) -> padW row padI+q (the K axis
          * carries an I->padI row GAP; mapping r->r would misplace Whh and leave the gap
-         * rows unwritten). ---- */
-        if (sub == 0) {
-            const uint32_t rowsReal = I + H;
-            const uint32_t rowsPad = padI + padH;
-            AscendC::GlobalTensor<T> padWGM;
-            padWGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW));
-            const bool oddW = !odda::RowsAligned(fwd::GATES * H, sizeof(T));
-            const uint64_t wTensEnd = static_cast<uint64_t>(rowsReal) * fwd::GATES * H * sizeof(T);
-            const uint32_t stageZeroW = rgnZero;
-            const uint32_t stageDstW = rgnDst;
-            for (uint32_t row = 0; row < rowsReal; ++row) {
-                const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
-                if (oddW) {
-                    odda::ReadRowUnaligned<T>(wGM, static_cast<uint64_t>(row) * fwd::GATES * H * sizeof(T),
-                                              fwd::GATES * H, wTensEnd, stage[stageDstW], stage[rgnChunk],
-                                              stage[stageZeroW]);
-                } else {
-                    AscendC::DataCopyExtParams pe;
-                    pe.blockCount = 1;
-                    pe.blockLen = (fwd::GATES * H) * sizeof(T); // real row: 4*H bytes
-                    pe.srcStride = 0;
-                    pe.dstStride = 0;
-                    AscendC::DataCopyPad(stage, wGM[(size_t)row * fwd::GATES * H], pe,
-                                         AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
-                /* PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at padW offsets
-                 * [g*padH, (g+1)*padH) -- a PADDED per-gate layout -- while the raw w row is FLAT
-                 * ([g0's H | g1's H | g2's H | g3's H], no gaps), so a flat copy misaligns every
-                 * gate but the first. Scalar repack into the OTHER staging region (disjoint from
-                 * the source), then one aligned row write. Skipped when padH == H: the flat row
-                 * already IS the padded layout. */
-                const uint32_t srcBase = oddW ? stageDstW : rgnChunk;
-                const uint32_t dstBase = oddW ? rgnChunk : stageDstW;
+         * rows unwritten).
+         * PARALLEL RESTAGE: the rows are split across ALL workers. The old single-worker
+         * form (cluster 0 / sub 0 only) ran the odd-shape scalar path (~8*H scalar moves
+         * per row) on ONE core while every other cluster idled at the phase-0 SyncAll --
+         * for I=2049,H=4097 that is ~2e8 scalar ops (seconds), dominating the whole
+         * kernel. Workers write disjoint dstRow ranges, so the split is race-free. ---- */
+        const uint32_t rowsReal = I + H;
+        const uint32_t rowsPad = padI + padH;
+        const uint32_t rowsPerW = (rowsReal + wWorkers - 1u) / wWorkers;
+        const uint32_t rowLo = wId * rowsPerW;
+        const uint32_t rowHi = (rowLo + rowsPerW < rowsReal) ? (rowLo + rowsPerW) : rowsReal;
+        AscendC::GlobalTensor<T> padWGM;
+        padWGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW));
+        const bool oddW = !odda::RowsAligned(fwd::GATES * H, sizeof(T));
+        const uint64_t wTensEnd = static_cast<uint64_t>(rowsReal) * fwd::GATES * H * sizeof(T);
+        const uint32_t stageZeroW = rgnZero;
+        const uint32_t stageDstW = rgnDst;
+        for (uint32_t row = rowLo; row < rowHi; ++row) {
+            const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
+            if (oddW) {
+                odda::ReadRowUnaligned<T>(wGM, static_cast<uint64_t>(row) * fwd::GATES * H * sizeof(T),
+                                          fwd::GATES * H, wTensEnd, stage[stageDstW], stage[rgnChunk],
+                                          stage[stageZeroW]);
+            } else {
+                AscendC::DataCopyExtParams pe;
+                pe.blockCount = 1;
+                pe.blockLen = (fwd::GATES * H) * sizeof(T); // real row: 4*H bytes
+                pe.srcStride = 0;
+                pe.dstStride = 0;
+                AscendC::DataCopyPad(stage, wGM[(size_t)row * fwd::GATES * H], pe,
+                                     AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+            /* PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at padW offsets
+             * [g*padH, (g+1)*padH) -- a PADDED per-gate layout -- while the raw w row is FLAT
+             * ([g0's H | g1's H | g2's H | g3's H], no gaps), so a flat copy misaligns every
+             * gate but the first. Scalar repack into the OTHER staging region (disjoint from
+             * the source), then one aligned row write. Skipped when padH == H: the flat row
+             * already IS the padded layout. */
+            const uint32_t srcBase = oddW ? stageDstW : rgnChunk;
+            const uint32_t dstBase = oddW ? rgnChunk : stageDstW;
                 if (padH > H) {
                     for (uint32_t g = 0; g < fwd::GATES; ++g) {
-                        for (uint32_t j = 0; j < H; ++j) {
-                            stage.SetValue(dstBase + g * padH + j, stage.GetValue(srcBase + g * H + j));
-                        }
+                        /* VF shift-copy per gate: dst[g*padH..+H) = src[g*H..+H). The src
+                         * offset g*H is byte-unaligned for odd H -- Reg::LoadUnAlign absorbs
+                         * it; this replaced a per-element scalar loop (the dominant
+                         * aiv_scalar consumer on odd shapes: ~4H scalar pairs per row). */
+                        odda::ShiftCopyVec<T>(stage, dstBase + g * padH, stage, srcBase + g * H, H);
                         for (uint32_t j = H; j < padH; ++j) {
                             stage.SetValue(dstBase + g * padH + j, static_cast<T>(0));
                         }
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                AscendC::DataCopyExtParams pw;
-                pw.blockCount = 1;
-                pw.blockLen = wRow * sizeof(T);
-                pw.srcStride = 0;
-                pw.dstStride = 0;
-                AscendC::DataCopyPad(padWGM[(size_t)dstRow * wRow], stage[padH > H ? dstBase : srcBase], pw);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
-            /* zero-fill BOTH gaps: rows [I, padI) and the tail [padI+H, padI+padH) */
+            AscendC::DataCopyExtParams pw;
+            pw.blockCount = 1;
+            pw.blockLen = wRow * sizeof(T);
+            pw.srcStride = 0;
+            pw.dstStride = 0;
+            AscendC::DataCopyPad(padWGM[(size_t)dstRow * wRow], stage[padH > H ? dstBase : srcBase], pw);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        if (wId == 0) {
+            /* zero-fill BOTH gaps: rows [I, padI) and the tail [padI+H, padI+padH).
+             * Fewer than C0 rows each, vector writes -- negligible, keep on one worker. */
             AscendC::Duplicate<T>(stage, static_cast<T>(0), wRow);
             AscendC::PipeBarrier<PIPE_ALL>();
             for (uint32_t row = I; row < padI; ++row) {
@@ -239,32 +253,36 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
                 AscendC::DataCopyPad(padWGM[(size_t)row * wRow], stage, pwz);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-        } else if (!tdp.bDirect) {
-            /* ---- b: [4H] -> [4*padH], gate by gate. Each gate's [H] real slice is read via
-             * ReadRowUnaligned (its byte-granular slide handles the g*H*esz base, which is
-             * unaligned whenever H is odd), tail-zeroed to padH, one padded row out.
-             * INVARIANT: the staging is TWO compact [padH]-class rows at the LOW end of UB,
-             * peaking at ~2*padH elements -- never a whole [4H] buffer. */
-            AscendC::GlobalTensor<T> padBGM;
-            padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
-            const uint32_t bDst = ch::CeilAlign(H + 16, al); // dst row, past the chunk
-            const uint32_t bTensEnd = (uint32_t)((size_t)fwd::GATES * H * sizeof(T));
-            for (uint32_t g = 0; g < fwd::GATES; ++g) {
-                odda::ReadRowUnaligned<T>(bGM, (uint32_t)((size_t)g * H * sizeof(T)), H, bTensEnd, stage[bDst],
-                                          stage[rgnChunk], stage[rgnZero]);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t e = H; e < padH; ++e) {
-                    stage.SetValue(bDst + e, static_cast<T>(0));
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::DataCopyExtParams pw;
-                pw.blockCount = 1;
-                pw.blockLen = padH * sizeof(T); // whole padded row, aligned both sides
-                pw.srcStride = 0;
-                pw.dstStride = 0;
-                AscendC::DataCopyPad(padBGM[g * padH], stage[bDst], pw);
-                AscendC::PipeBarrier<PIPE_ALL>();
+        }
+    }
+    if (!tdp.bDirect && wId == 1) {
+        /* ---- b: [4H] -> [4*padH], gate by gate. Each gate's [H] real slice is read via
+         * ReadRowUnaligned (its byte-granular slide handles the g*H*esz base, which is
+         * unaligned whenever H is odd), tail-zeroed to padH, one padded row out.
+         * INVARIANT: the staging is TWO compact [padH]-class rows at the LOW end of UB,
+         * peaking at ~2*padH elements -- never a whole [4H] buffer.
+         * Single worker (cluster 0 / sub 1 -- the same core that did it before); reaching
+         * here with !bDirect implies !wDirect (wDirect requires the same 4H alignment),
+         * so worker 1 has already finished its (tiny or empty) w slice. ---- */
+        AscendC::GlobalTensor<T> padBGM;
+        padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
+        const uint32_t bDst = ch::CeilAlign(H + 16, al); // dst row, past the chunk
+        const uint32_t bTensEnd = (uint32_t)((size_t)fwd::GATES * H * sizeof(T));
+        for (uint32_t g = 0; g < fwd::GATES; ++g) {
+            odda::ReadRowUnaligned<T>(bGM, (uint32_t)((size_t)g * H * sizeof(T)), H, bTensEnd, stage[bDst],
+                                      stage[rgnChunk], stage[rgnZero]);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            for (uint32_t e = H; e < padH; ++e) {
+                stage.SetValue(bDst + e, static_cast<T>(0));
             }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::DataCopyExtParams pw;
+            pw.blockCount = 1;
+            pw.blockLen = padH * sizeof(T); // whole padded row, aligned both sides
+            pw.srcStride = 0;
+            pw.dstStride = 0;
+            AscendC::DataCopyPad(padBGM[g * padH], stage[bDst], pw);
+            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
 }
