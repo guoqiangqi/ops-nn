@@ -237,6 +237,10 @@ main() {
     fi
   fi
 
+  local ascendc_config_file="${workdir}/../binary_config/ascendc_config.json"
+  local key_word_in_list="\"name\":\s*\"${op_type}\""
+  local ascendc_op_conf=$(grep ${key_word_in_list} ${ascendc_config_file} | grep -w $soc_version_lower)
+
   if [ -z "$key_mode" ]; then
     local simplified_key_file=$(get_simplified_key_config_file ${workdir} ${op_type} ${op_name} ${soc_version_lower})
     local key_mode_default=0
@@ -253,9 +257,6 @@ main() {
       # if no file binary_simplified_key_mode.ini use mode=0
       key_mode_default=$(awk -F "=" '/\['${op_type}'\]/{flag=1;next}/\[/{flag=0} flag && /default/{print $2}' $simplified_key_file)
     fi
-    local ascendc_config_file="${workdir}/../binary_config/ascendc_config.json"
-    local key_word_in_list="\"name\":\s*\"${op_type}\""
-    local ascendc_op_conf=$(grep ${key_word_in_list} ${ascendc_config_file} | grep -w $soc_version_lower)
 
     if [ "$key_mode_default" != "" ]; then
       key_mode=${key_mode_default}
