@@ -158,12 +158,8 @@ struct Cfg {
     static constexpr int WEIGHT_ELEM_BYTES = (int)sizeof(W_);
     static constexpr int MID_ELEM_BYTES = (int)sizeof(Mid_);
     static constexpr int BIAS_ELEM_BYTES = (int)sizeof(BiasT);
-    static constexpr int C0 = 32 / ELEM_BYTES;
-    static constexpr int WEIGHT_C0 = 32 / WEIGHT_ELEM_BYTES;
-    static constexpr int MID_C0 = 32 / MID_ELEM_BYTES;
     static constexpr int L0A1_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;
     static constexpr int L0A2_SLOT_ELEMS = S::L0A_SLOT_BYTES / MID_ELEM_BYTES;
-    static constexpr int L0B_ELEMS = S::L0B_BYTES / WEIGHT_ELEM_BYTES;
 
     // 出口 dtype 由 **Y** 决定，和入口分开。四条合法组合：
     //   Cfg<half,half,half,half>       fp16 定点
@@ -177,7 +173,6 @@ struct Cfg {
     // （conv/common/op_kernel/arch35/conv_instr_impl.h:309）。也就是说
     // 「int8 乘累加出 int32，再反量化成 fp16」是硬件本来就有的一条出口。
     static constexpr bool OUT_IS_FP16 = geom_detail::SameT<Y_, half>::value;
-    static constexpr bool IS_A16W8 = INPUT_IS_FP16 && !WEIGHT_IS_FP16;
     static constexpr bool NEEDS_Q1_TABLE = !MID_IS_FP16;
     static constexpr bool NEEDS_Q2_TABLE = !OUT_IS_FP16;
     // conv2 is int8 whenever MidT is int8; fp16 output then requires VDEQF16.
@@ -215,11 +210,6 @@ using WtT = DefaultCfg::WtT;
 using MidT = DefaultCfg::MidT;
 using OutT = DefaultCfg::OutT;
 using AccT = DefaultCfg::AccT;
-using BiasT = DefaultCfg::BiasT;
-using Bias1T = BiasT;
-using Bias2T = BiasT;
-constexpr bool IS_FP16 = DefaultCfg::MID_IS_FP16;
-constexpr int ELEM_BYTES = DefaultCfg::ELEM_BYTES;
 
 // ---------------------------------------------------------------------------
 // 定点通路的配置量。fixedShiftValue 决定 fp16 操作数转成定点后二进制小数点的
@@ -245,16 +235,7 @@ using S::FIX_SHIFT_LEN_A16W16;
 // 片上地址表。**只有这一部分仍然是编译期的** —— 它是缓冲划分，不随形状变。
 // 每个缓冲的实际用量由运行期的 Geometry 决定，tiling 保证不越界。
 // ---------------------------------------------------------------------------
-// 真机 L1 是 1 MB；CPU 仿真把它截在 512 KB（kernel_utils_mode_cpu.h:283）。
-// kernel 自己不用这个数 —— L1 预算由 host 的 tiling 向平台查了之后决定 band 高度，
-// 这里留着只是给调试打印和 UT 参考。
-#ifndef FC2D_L1_KB
-#define FC2D_L1_KB 1024
-#endif
-constexpr int L1_BYTES = FC2D_L1_KB * 1024;
 constexpr int L0A_BYTES = S::L0A_BYTES;
-constexpr int L0B_BYTES = S::L0B_BYTES;
-constexpr int L0C_BYTES = S::L0C_BYTES;
 constexpr int BT_BYTES = S::BT_BYTES;
 
 constexpr int L0A_SLOT_BYTES = S::L0A_SLOT_BYTES;      // 32,768，双缓冲
@@ -262,9 +243,7 @@ constexpr int L0A_SLOT_ELEMS = DefaultCfg::L0A1_SLOT_ELEMS;
 constexpr int L0A_S0_ADDR = 0;
 constexpr int L0A_S1_ADDR = L0A_S0_ADDR + L0A_SLOT_BYTES;
 constexpr int L0B_ADDR = 0;
-constexpr int L0B_ELEMS = DefaultCfg::L0B_ELEMS;
 constexpr int L0C_ADDR = 0;
-constexpr int L0C_ELEMS = S::L0C_ELEMS;
 // BT（C2）偏置表，两个槽：槽 0 是 bias1、槽 1 是 bias2。两个卷积各在自己第一条
 // mmad 之前从对应的槽把 bias 灌进 L0C。目的类型恒为 int32（见 impl.h 的说明），
 // 所以一个槽 512 个 entry = 2,048 字节，两个槽正好占满 4 KB。
@@ -274,15 +253,6 @@ constexpr int BT_S1_ADDR = BT_S0_ADDR + S::BT_SLOT1_BYTE_OFF;
 
 static_assert(L0A_S1_ADDR + L0A_SLOT_BYTES <= L0A_BYTES, "L0A 两个槽越界");
 static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT 两个槽越界");
-
-// ---------------------------------------------------------------------------
-// 每条 mmad 后的 PipeBarrier<PIPE_M>。真机实测去掉后更快，保留开关是因为它是个
-// 同步改动，CPU 仿真验不出来。
-// ---------------------------------------------------------------------------
-#ifndef FC2D_MBARRIER
-#define FC2D_MBARRIER 0
-#endif
-
 // ---------------------------------------------------------------------------
 // 写死事件 ID（FC2D_FIXED_EVID = 1）。默认 0：真机上写死之后 CUBE 读 L0A 报多
 // bit ECC，因为 AscendC 框架自己也会 AllocEventID，写死的号可能和它撞。

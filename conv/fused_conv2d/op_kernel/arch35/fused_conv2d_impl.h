@@ -81,14 +81,6 @@
 
 namespace FusedConv2d {
 
-// 见 geometry.h 里 FC2D_MBARRIER 那段。
-__aicore__ inline void MmadBarrier()
-{
-#if FC2D_MBARRIER
-    PipeBarrier<PIPE_M>();
-#endif
-}
-
 // Load a disjoint input-channel interval into its final NC1HWC0 C1 strips.
 // cBegin/channels are C0 aligned.  The source advances by a complete NCHW
 // channel plane while the destination advances by the complete band position
@@ -756,7 +748,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A, false,
                              fixShiftIn1);
                     }
-                    MmadBarrier();
                 }
             }
 
@@ -942,7 +933,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, false,
                              fixShiftIn2);
                     }
-                    MmadBarrier();
                 }
             }
             // ---- 收尾：一条 fixpipe 直接到 GM，NCHW，不碰 UB ----
