@@ -351,15 +351,6 @@ static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READYW2 < EVID_MAX_PER_
                   EVID_WFREE_B < EVID_MAX_PER_KIND && EVID_WREADY_B < EVID_MAX_PER_KIND,
               "事件 ID 超出单类可用数");
 
-// ---------------------------------------------------------------------------
-// mac 拆半探针。0 = 正常；1 = conv1 跑两遍；2 = conv2 跑两遍。
-// ---------------------------------------------------------------------------
-#ifndef FC2D_PROBE
-#define FC2D_PROBE 0
-#endif
-constexpr int REP1 = (FC2D_PROBE == 1) ? 2 : 1;
-constexpr int REP2 = (FC2D_PROBE == 2) ? 2 : 1;
-
 } // namespace FusedConv2d
 
 #endif // FUSED_CONV2D_GEOMETRY_H
