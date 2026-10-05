@@ -91,22 +91,22 @@ inline const std::vector<Case>& AllCases()
         // （少乘一个 xPlane，或者向前看的自增和循环尾的自增走岔）就是静默错数。
         // 其余 33 条里 chunksPerCore > 1 的只有两条，且都是 batch = 1。
         {"3x3 batch2 跨图预取",  2,  32, 14, 16,   32,   32,  3, 3,  1, 2,   1,  1,  1,  1,  true,  true},
-        // ---- conv1 的 M 真正切成多块的两条。加它们之前**整张表的 t1.n 全是 1** ——
+        // ---- conv1 的 M 真正切成多块的两条。加它们之前**整张表的 conv1Tile.n 全是 1** ——
         // 于是「一个 M 子块的 fixpipe 和下一个子块的 mmad 同时在飞」这件事一次都
-        // 没被走到，而 a16w8_target 上板跑的正是 t1.n = 6。
+        // 没被走到，而 a16w8_target 上板跑的正是 conv1Tile.n = 6。
         //
-        // 让 t1.n > 1 只有一条路：m1 = midRows * wo1 要超过 mMax1，而 PickHb 的代价
+        // 让 conv1Tile.n > 1 只有一条路：conv1MPerBand = midRows * wo1 要超过 mMax1，而 PickHb 的代价
         // 函数（rounds * midRows）总是挑最小的 midRows。所以只能把图拉宽 ——
-        // 1x1 / stride 1 / 无 pad 时 midRows = 1，m1 就等于 wo1 本身。
+        // 1x1 / stride 1 / 无 pad 时 midRows = 1，conv1MPerBand 就等于 wo1 本身。
         //
         // 两条形状分别钉住 L0C 的两个分支（见 shape.h 里 l0cStride 那段）：
         //   cout1 = 32  ->  l0c1 = 1024*32 = 32,768，装得下两个槽  -> **双缓冲**
-        //                   int8/s8f16 t1.n = 2、a16w8 t1.n = 3，槽号真的在两个值之间翻
+        //                   int8/s8f16 conv1Tile.n = 2、a16w8 conv1Tile.n = 3，槽号真的在两个值之间翻
         //   cout1 = 128 ->  l0c1 = 512*128 = 65,536，正好占满 L0C  -> **单缓冲兜底**
         //                   （base / base_bias / wide1790 在真机上走的就是这一支，
         //                    所以这一支必须和这一笔之前逐字相同）
-        //                   t1.n = 2，那个「开头永久扣住一个信用」的账要在这里对平
-        // 双缓冲那条的 conv2 还是 t2.n = 2 —— conv2 一次占掉全部槽的那笔账同样要循环。
+        //                   conv1Tile.n = 2，那个「开头永久扣住一个信用」的账要在这里对平
+        // 双缓冲那条的 conv2 还是 conv2Tile.n = 2 —— conv2 一次占掉全部槽的那笔账同样要循环。
         //
         // 两条的 bias 取反：双缓冲那条带 bias（走 MMAD_BIAS + BT），单缓冲那条不带
         // （走 cmatrixInitVal 清零）—— 消费 fixFree 信用的那条 mmad 正好是这两种。

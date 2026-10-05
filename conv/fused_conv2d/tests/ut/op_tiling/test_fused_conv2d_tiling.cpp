@@ -583,7 +583,7 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
 //   geom10 代价函数补 fixpipe 和权重的 GM 读、改成求和，选 hb=2 nwseg=1。
 //   geom11 发现 hb=2 赢 hb=4 只赢 **0.36%**，而这个代价函数自己在 20 个形状上的
 //          meas/pred 跨度是 1.38 倍 —— 拿 ±30% 的模型去分 0.36%，正是 geom9 翻车
-//          的同一类局面。2% 并列带里改用确定性键（cpc 小优先），于是回到 hb=4，
+//          的同一类局面。2% 并列带里改用确定性键（chunksPerCore 小优先），于是回到 hb=4，
 //          也就是**唯一上过板的那个几何**。
 //
 // **不变的判据是 nwseg == 1。** 具体的 hb 是并列带里的裁决结果，会随常数微调，
@@ -599,7 +599,7 @@ TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
     };
     // 两个都是 x[1,128,44,80]、conv1 = [36,8] stride 1，只有 conv2 的 cout 不同。
     const Case cases[] = {
-        // 22_27：并列带（hb=2 和 hb=4 差 0.36%）里按 cpc 小裁决 -> hb=4，
+        // 22_27：并列带（hb=2 和 hb=4 差 0.36%）里按 chunksPerCore 小裁决 -> hb=4，
         //        正好是实测 45.36us 的那个几何。
         {"bb_Conv_22.0_Conv_27.0", {36, 8, 16, 32}, {1, 128, 44, 80}, 128, 4, 11, 6, 2},
         // 32_37：hb=2 比实测过的 hb=4（60.39us）便宜 10.6%，超出并列带，
@@ -675,8 +675,8 @@ TEST_F(FusedConv2dTiling, cost_function_matches_measured_ranking)
         S::Geometry g;
         ASSERT_EQ(S::DeriveWith(p, probes[i].hb, probes[i].nwseg, L1_BUDGET_BOARD, g), S::RJ_OK)
             << "hb=" << probes[i].hb << " nwseg=" << probes[i].nwseg;
-        const int bd = (AIC_NUM_5102 < (uint32_t)g.chunkTotal) ? (int)AIC_NUM_5102 : g.chunkTotal;
-        cost[i] = S::CoreCostCycles(g, S::CeilDiv(g.chunkTotal, bd));
+        const int currentBand = (AIC_NUM_5102 < (uint32_t)g.chunkTotal) ? (int)AIC_NUM_5102 : g.chunkTotal;
+        cost[i] = S::CoreCostCycles(g, S::CeilDiv(g.chunkTotal, currentBand));
     }
     EXPECT_LT(cost[0], cost[1])
         << "代价函数把真机上更慢的那个几何排在了前面：hb=4 nwseg=1 实测 "
@@ -764,9 +764,9 @@ TEST_F(FusedConv2dTiling, pass_two_pick_stays_in_the_admissible_tie_band)
                     if (alt.w1Stage + alt.w2Stage != gotStage) {
                         continue;
                     }
-                    const int bd = (aic < alt.chunkTotal) ? aic : alt.chunkTotal;
+                    const int currentBand = (aic < alt.chunkTotal) ? aic : alt.chunkTotal;
                     const long long cyc =
-                        S::CoreCostCycles(alt, S::CeilDiv(alt.chunkTotal, bd));
+                        S::CoreCostCycles(alt, S::CeilDiv(alt.chunkTotal, currentBand));
                     if (nw == 1) {
                         if (nw1Best < 0 || cyc < nw1Best) { nw1Best = cyc; }
                     } else {

@@ -156,7 +156,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_im2col(GM_ADDR x, GM_ADDR out)
 
     for (int g = 0; g < TILES1; ++g) {
         // padT = 1：L1 顶上有一行 pad，和真 kernel 的 chunk 0 同构。
-        L12L0A_IMG2COL(l0a, fm, G_.xRows, G_.p.wi, G_.p.ci, G_.p.kh1, G_.p.kw1, G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride1, G_.p.stride1,
+        L12L0A_LOAD3D(l0a, fm, G_.xRows, G_.p.wi, G_.p.ci, G_.p.kh1, G_.p.kw1, G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride1, G_.p.stride1,
                           1, 1, g * G_.tileK1, 0, G_.tileK1, MPROBE);
         PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
@@ -264,7 +264,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_m_align(GM_ADDR img, GM_ADDR ou
     PipeBarrier<PIPE_ALL>();
 
     for (int i = 0; i < NCASE; ++i) {
-        L12L0A_IMG2COL(l0a, fm, L1H, L1W, C0P, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1,
+        L12L0A_LOAD3D(l0a, fm, L1H, L1W, C0P, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1,
                        /*k0*/ 0, /*m0*/ M0[i], /*kExt*/ C0P, /*mExt*/ MEXT[i]);
         PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
@@ -620,8 +620,8 @@ extern "C" __global__ __aicore__ void fc2d_probe_weights(GM_ADDR w1, GM_ADDR w2,
 #endif
 
     // conv2：按 K 折半，两次进 L0B
-    for (int hc = 0; hc < G_.l0bChunks2; ++hc) {
-        L0NZ2NZ(l0b, w2l1[hc * G_.l0bChunkK2 * G_.p.cout2], G_.p.cout2, G_.l0bChunkK2, G_.p.cout2, G_.l0bChunkK2);
+    for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < G_.l0bChunks2; ++l0bLoadChunkIdx) {
+        L0NZ2NZ(l0b, w2l1[l0bLoadChunkIdx * G_.l0bChunkK2 * G_.p.cout2], G_.p.cout2, G_.l0bChunkK2, G_.p.cout2, G_.l0bChunkK2);
         PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
         const size_t half2 = (size_t)G_.l0bChunkK2 * G_.p.cout2;
@@ -747,7 +747,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_fixpipe(GM_ADDR accIn, GM_ADDR 
 #endif
     PipeBarrier<PIPE_ALL>();
 
-    // 和真 kernel 的融合点同一条调用（ct = 0，所以基址偏移是 0）。
+    // 和真 kernel 的融合点同一条调用（conv1MTileIdx = 0，所以基址偏移是 0）。
     L0C2L1_DEQF16(mid, l0c, FX_M, G_.p.cout1, G_.m1Max, FX_M, (uint8_t)FX_SHIFT, true);
     PipeBarrier<PIPE_ALL>();
 
@@ -756,7 +756,7 @@ extern "C" __global__ __aicore__ void fc2d_probe_fixpipe(GM_ADDR accIn, GM_ADDR 
 #endif
 
     // conv2 的 im2col：channelSize = COUT1 = 64，C1 = 4 条 strip。
-    L12L0A_IMG2COL(l0a, mid, G_.midRows, G_.wo1, G_.p.cout1, S::Kh2(G_.p), S::Kw2(G_.p), G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride2, G_.p.stride2,
+    L12L0A_LOAD3D(l0a, mid, G_.midRows, G_.wo1, G_.p.cout1, S::Kh2(G_.p), S::Kw2(G_.p), G_.p.padH1, G_.p.padH1, 1, 0, G_.p.stride2, G_.p.stride2,
                    1, 1, 0, 0, G_.tileK2, FX_M);
     PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
@@ -1043,8 +1043,8 @@ extern "C" __global__ __aicore__ void fc2d_probe_int8(GM_ADDR aIn, GM_ADDR bIn, 
     LocalTensor<int8_t> l0b = TensorAt<TPosition::B2, int8_t>(K::L0B_ADDR, Q_K * Q_N);
     LocalTensor<int32_t> l0c = TensorAt<TPosition::CO1, int32_t>(K::L0C_ADDR, Q_L0C_ELEMS);
     LocalTensor<int32_t> biasL1 = TensorAt<TPosition::A1, int32_t>(G_.midAddr, Q_N);
-    DBuff<int32_t, TPosition::C2> bt;
-    bt.InitAt(K::BT_S0_ADDR, K::BT_SLOT_ELEMS);
+    DBuff<int32_t, TPosition::C2> biasBT;
+    biasBT.InitAt(K::BT_S0_ADDR, K::BT_SLOT_ELEMS);
 
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
     std::memcpy((void*)l0a.GetPhyAddr(), (const void*)ag.GetPhyAddr(0), (size_t)Q_M * Q_K);
@@ -1070,9 +1070,9 @@ extern "C" __global__ __aicore__ void fc2d_probe_int8(GM_ADDR aIn, GM_ADDR bIn, 
 #endif
 
     // (3) MMAD_BIAS：C 取自 BT，结果应当是 bias + A*B（一次，不是累加在上面）
-    L1_TO_BT(bt.get(0), biasL1, Q_N, 0);
+    L1_TO_BT(biasBT.get(0), biasL1, Q_N, 0);
     PipeBarrier<PIPE_ALL>();
-    MMAD_BIAS(l0c, l0a, l0b, bt.get(0), (uint16_t)Q_M, (uint16_t)Q_K, (uint16_t)Q_N);
+    MMAD_BIAS(l0c, l0a, l0b, biasBT.get(0), (uint16_t)Q_M, (uint16_t)Q_K, (uint16_t)Q_N);
     PipeBarrier<PIPE_ALL>();
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
     std::memcpy((void*)og.GetPhyAddr(2 * Q_L0C_ELEMS), (const void*)l0c.GetPhyAddr(),
@@ -1094,7 +1094,7 @@ TEST_F(FusedConv2dMovement, int8_mmad_and_bias_semantics)
 
     // 送进 L0A / L0B 的必须是 **fractal 排布**，不是行主序。int8 下一个 fractal
     // 是 512 字节 = 16 x 32：
-    //   L0A  [k1][m1][16 m0][32 k0]
+    //   L0A  [k1][conv1MPerBand][16 m0][32 k0]
     //   L0B  [k1][n1][16 n0][32 k0]
     // 上一版这里直接把行主序 memcpy 进去，于是期望值和设备算的对不上 —— 但那次
     // 的第 (3) 条和第 (1) 条**内部是自洽的**（got3 - got1 == bias），已经说明

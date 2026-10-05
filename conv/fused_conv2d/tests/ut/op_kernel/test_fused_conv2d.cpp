@@ -634,72 +634,72 @@ TEST_F(FusedConv2dKernelTest, geometry_is_single_sourced)
             // 覆盖是二维的：切了列之后一个 chunk 只出输出图的一块矩形。
             std::vector<char> covered((size_t)host.ho2 * host.wo2, 0);
             for (int ch = 0; ch < host.chunkTotal; ++ch) {
-                const S::Band bd = S::MakeBand(host, ch);
-                ASSERT_GT(bd.t1.n, 0) << c.Text() << " chunk " << ch;
+                const S::Band currentBand = S::MakeBand(host, ch);
+                ASSERT_GT(currentBand.conv1Tile.n, 0) << c.Text() << " chunk " << ch;
                 // device 走的是这条：只有 FlatGeom 和 (band, 列段) 两个序号。
                 const int perImg = host.nchunk * host.nwseg;
                 const int rem = ch % perImg;
                 S::BandLite lb;
                 S::MakeBandLite(flat, rem / host.nwseg, rem % host.nwseg, lb);
-                EXPECT_EQ(lb.aMid, bd.aMid) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.midReal, bd.midReal) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.padT2, bd.padT2) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.padB2, bd.padB2) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.xRow0, bd.xRow0) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.xRows, bd.xRows) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.padT1, bd.padT1) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.padB1, bd.padB1) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.outRow0, bd.outRow0) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.outCol0, bd.outCol0) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.outCols, bd.outCols) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.wSub, bd.wSub) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.wIn, bd.wIn) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(lb.m1, bd.m1) << c.Text() << " chunk " << ch;
-                ASSERT_EQ(lb.t1.n, bd.t1.n) << c.Text() << " chunk " << ch;
-                for (int i = 0; i < lb.t1.n; ++i) {
-                    EXPECT_EQ(S::TileRows(lb.t1, i), bd.t1.rows[i]) << c.Text() << " chunk " << ch;
-                    EXPECT_EQ(S::TileRow0(lb.t1, i), bd.t1.row0[i]) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.aMid, currentBand.aMid) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.midReal, currentBand.midReal) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padT2, currentBand.padT2) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padB2, currentBand.padB2) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.xRow0, currentBand.xRow0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.xRows, currentBand.xRows) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padT1, currentBand.padT1) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.padB1, currentBand.padB1) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.outRow0, currentBand.outRow0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.outCol0, currentBand.outCol0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.outCols, currentBand.outCols) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.wSub, currentBand.wSub) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.wIn, currentBand.wIn) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(lb.conv1MPerBand, currentBand.conv1MPerBand) << c.Text() << " chunk " << ch;
+                ASSERT_EQ(lb.conv1Tile.n, currentBand.conv1Tile.n) << c.Text() << " chunk " << ch;
+                for (int i = 0; i < lb.conv1Tile.n; ++i) {
+                    EXPECT_EQ(S::TileRows(lb.conv1Tile, i), currentBand.conv1Tile.rows[i]) << c.Text() << " chunk " << ch;
+                    EXPECT_EQ(S::TileRow0(lb.conv1Tile, i), currentBand.conv1Tile.row0[i]) << c.Text() << " chunk " << ch;
                 }
-                ASSERT_GT(bd.t2.n, 0) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(bd.padT2 + bd.midReal + bd.padB2, host.midRows) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.aMid + bd.midReal, host.ho1) << c.Text() << " chunk " << ch;
+                ASSERT_GT(currentBand.conv2Tile.n, 0) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(currentBand.padT2 + currentBand.midReal + currentBand.padB2, host.midRows) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.aMid + currentBand.midReal, host.ho1) << c.Text() << " chunk " << ch;
                 // 「子图卷出来的宽度」恒等式。写错一头，img2col 就会从下一行取数，
                 // 而那种错在 golden 上是一片乱数，很难倒推回是这里。
-                EXPECT_EQ((bd.wSub + bd.padL2 + bd.padR2 - S::Kw2(p)) / p.stride2 + 1, bd.outCols)
+                EXPECT_EQ((currentBand.wSub + currentBand.padL2 + currentBand.padR2 - S::Kw2(p)) / p.stride2 + 1, currentBand.outCols)
                     << c.Text() << " chunk " << ch << " conv2 的子图宽度不符";
-                EXPECT_EQ((bd.wIn + bd.padL1 + bd.padR1 - p.kw1) / p.stride1 + 1, bd.wSub)
+                EXPECT_EQ((currentBand.wIn + currentBand.padL1 + currentBand.padR1 - p.kw1) / p.stride1 + 1, currentBand.wSub)
                     << c.Text() << " chunk " << ch << " conv1 的子图宽度不符";
-                EXPECT_EQ(bd.rowsPerRun * bd.nRun, host.hb) << c.Text() << " chunk " << ch;
-                EXPECT_EQ(bd.mRun, bd.rowsPerRun * bd.outCols) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.m1, host.m1Max) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.xRow0 + bd.xRows, p.hi) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.xCol0 + bd.wIn, p.wi) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.xRows, host.xRows) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.wIn, host.wInMax) << c.Text() << " chunk " << ch;
-                EXPECT_LE(bd.wSub, host.wSubMax) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(currentBand.rowsPerRun * currentBand.nRun, host.hb) << c.Text() << " chunk " << ch;
+                EXPECT_EQ(currentBand.mRun, currentBand.rowsPerRun * currentBand.outCols) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.conv1MPerBand, host.m1Max) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.xRow0 + currentBand.xRows, p.hi) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.xCol0 + currentBand.wIn, p.wi) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.xRows, host.xRows) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.wIn, host.wInMax) << c.Text() << " chunk " << ch;
+                EXPECT_LE(currentBand.wSub, host.wSubMax) << c.Text() << " chunk " << ch;
                 // 普通路径按扁平位置切；W-split 流水路径按完整输出行切。
                 // 两者都必须首尾相接、正好铺满，且不得超过原 M 上限。
                 int acc = 0;
-                for (int i = 0; i < bd.t1.n; ++i) {
-                    EXPECT_EQ(bd.t1.row0[i], acc) << c.Text() << " conv1 第 " << i << " 块没接上";
-                    EXPECT_LE(bd.t1.rows[i], host.mMax1) << c.Text() << " conv1 第 " << i << " 块超了上限";
-                    acc += bd.t1.rows[i];
+                for (int i = 0; i < currentBand.conv1Tile.n; ++i) {
+                    EXPECT_EQ(currentBand.conv1Tile.row0[i], acc) << c.Text() << " conv1 第 " << i << " 块没接上";
+                    EXPECT_LE(currentBand.conv1Tile.rows[i], host.mMax1) << c.Text() << " conv1 第 " << i << " 块超了上限";
+                    acc += currentBand.conv1Tile.rows[i];
                 }
-                EXPECT_EQ(acc, bd.m1) << c.Text() << " conv1 分块表没铺满（单位是位置）";
+                EXPECT_EQ(acc, currentBand.conv1MPerBand) << c.Text() << " conv1 分块表没铺满（单位是位置）";
                 acc = 0;
-                for (int i = 0; i < bd.t2.n; ++i) {
-                    EXPECT_EQ(bd.t2.row0[i], acc) << c.Text() << " conv2 第 " << i << " 块没接上";
-                    EXPECT_LE(bd.t2.rows[i], host.mMax2) << c.Text() << " conv2 第 " << i << " 块超了上限";
-                    acc += bd.t2.rows[i];
+                for (int i = 0; i < currentBand.conv2Tile.n; ++i) {
+                    EXPECT_EQ(currentBand.conv2Tile.row0[i], acc) << c.Text() << " conv2 第 " << i << " 块没接上";
+                    EXPECT_LE(currentBand.conv2Tile.rows[i], host.mMax2) << c.Text() << " conv2 第 " << i << " 块超了上限";
+                    acc += currentBand.conv2Tile.rows[i];
                 }
-                EXPECT_EQ(acc, bd.mRun) << c.Text() << " conv2 分块表没铺满（单位是位置）";
+                EXPECT_EQ(acc, currentBand.mRun) << c.Text() << " conv2 分块表没铺满（单位是位置）";
                 // 覆盖：只看第 0 张图，batch 的其余部分是同一套 chunk 平移。
                 // kernel 写 y 的偏移就是这个式子，抄错一处这里立刻炸。
-                if (bd.img == 0) {
-                    for (int run = 0; run < bd.nRun; ++run) {
-                        const int row0 = bd.outRow0 + run * bd.rowsPerRun;
-                        for (int i = 0; i < bd.mRun; ++i) {
-                            const int flat2 = row0 * host.wo2 + bd.outCol0 + i;
+                if (currentBand.img == 0) {
+                    for (int run = 0; run < currentBand.nRun; ++run) {
+                        const int row0 = currentBand.outRow0 + run * currentBand.rowsPerRun;
+                        for (int i = 0; i < currentBand.mRun; ++i) {
+                            const int flat2 = row0 * host.wo2 + currentBand.outCol0 + i;
                             ASSERT_LT(flat2, host.ho2 * host.wo2) << c.Text() << " chunk " << ch;
                             EXPECT_EQ(covered[(size_t)flat2], 0)
                                 << c.Text() << " 输出位置 " << flat2 << " 被算了两遍";
@@ -742,19 +742,19 @@ TEST_F(FusedConv2dKernelTest, wide1790_streams_channels_without_extra_conv1_work
 
     S::FlatGeom flat;
     S::Flatten(g, 1, flat);
-    for (int wg = 0; wg < g.nwseg; ++wg) {
-        S::BandLite bd;
-        S::MakeBandLite(flat, 0, wg, bd);
-        ASSERT_EQ(bd.midReal, 3) << "W segment " << wg;
-        ASSERT_EQ(bd.m1, 660) << "W segment " << wg;
-        ASSERT_EQ(bd.t1.n, 1) << "W segment " << wg;
-        ASSERT_EQ(S::TileRow0(bd.t1, 0), 0) << "W segment " << wg;
-        ASSERT_EQ(S::TileRows(bd.t1, 0), 660) << "W segment " << wg;
+    for (int woSegIdx = 0; woSegIdx < g.nwseg; ++woSegIdx) {
+        S::BandLite currentBand;
+        S::MakeBandLite(flat, 0, woSegIdx, currentBand);
+        ASSERT_EQ(currentBand.midReal, 3) << "W segment " << woSegIdx;
+        ASSERT_EQ(currentBand.conv1MPerBand, 660) << "W segment " << woSegIdx;
+        ASSERT_EQ(currentBand.conv1Tile.n, 1) << "W segment " << woSegIdx;
+        ASSERT_EQ(S::TileRow0(currentBand.conv1Tile, 0), 0) << "W segment " << woSegIdx;
+        ASSERT_EQ(S::TileRows(currentBand.conv1Tile, 0), 660) << "W segment " << woSegIdx;
         ASSERT_EQ(g.tileK1, 32);
         ASSERT_EQ(g.tilesPerChunk1, 18);
 
         const S::FmLoadSpec load = S::MakeFmLoadSpec(p.ci, g.c0, g.tileK1, g.l0bChunks1,
-                                                     g.nwseg, bd.t1.n);
+                                                     g.nwseg, currentBand.conv1Tile.n);
         ASSERT_EQ(load.n, 2);
         ASSERT_EQ(load.firstC, 32);
 
@@ -769,12 +769,12 @@ TEST_F(FusedConv2dKernelTest, wide1790_streams_channels_without_extra_conv1_work
             EXPECT_EQ(channelLoads[(size_t)c], 1) << "input channel " << c;
         }
 
-        const int conv1MmadCalls = bd.t1.n * g.l0bChunks1 * g.tilesPerChunk1;
-        EXPECT_EQ(conv1MmadCalls, 18) << "W segment " << wg;
-        const long long scheduledMacs = (long long)S::Align(S::TileRows(bd.t1, 0), S::MMAD_M0) *
+        const int conv1MmadCalls = currentBand.conv1Tile.n * g.l0bChunks1 * g.tilesPerChunk1;
+        EXPECT_EQ(conv1MmadCalls, 18) << "W segment " << woSegIdx;
+        const long long scheduledMacs = (long long)S::Align(S::TileRows(currentBand.conv1Tile, 0), S::MMAD_M0) *
                                         g.k1 * S::Align(p.cout1, S::MMAD_M0);
-        const long long originalMacs = (long long)S::Align(bd.m1, S::MMAD_M0) *
+        const long long originalMacs = (long long)S::Align(currentBand.conv1MPerBand, S::MMAD_M0) *
                                        g.k1 * S::Align(p.cout1, S::MMAD_M0);
-        EXPECT_EQ(scheduledMacs, originalMacs) << "W segment " << wg;
+        EXPECT_EQ(scheduledMacs, originalMacs) << "W segment " << woSegIdx;
     }
 }
