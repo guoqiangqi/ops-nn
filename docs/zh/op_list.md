@@ -1020,6 +1020,26 @@
   </tr>
   <tr>
     <td>conv</td>
+    <td><a href="../../conv/conv3d/README.md">conv3d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现3D卷积rt1.0功能。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/conv2d/README.md">conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现2D卷积rt1.0功能。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
     <td><a href="../../conv/convolution_backward/README.md">convolution_backward</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3616,6 +3636,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>计算3D Batch Normalization训练反传的收尾梯度：将损失对BN输出的梯度与逐通道统计量合成损失对输入x的梯度，支持NCDHW/NDHWC布局。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/bn3d_training_update_grad/README.md">bn3d_training_update_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>3D Batch Normalization训练反传的逐通道参数梯度归约：给定反向梯度grads、前向输入x以及逐通道统计量batch_mean/batch_variance，沿批与空间维归约得到缩放因子与偏置的梯度diff_scale/diff_offset（fp32），支持NCDHW/NCHW/NHWC布局。与BN3DTrainingUpdate配套使用。</td>
   </tr>
   <tr>
     <td>norm</td>
