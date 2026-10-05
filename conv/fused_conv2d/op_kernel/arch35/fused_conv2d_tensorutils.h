@@ -6,7 +6,7 @@
  *
  * Vendored from the EasyASC code generator's runtime header and cut down to
  * exactly what fused_conv2d_impl.h reaches, including GM/L1/L0 movement,
- * GM2L1PAD, L1_TO_BT, L12L0A_IMG2COL, L0NZ2NZ, MMAD, MMAD_BIAS, L0C2L1_VREQ8,
+ * GM2L1PAD, L1_TO_BT, L12L0A_LOAD3D, L0NZ2NZ, MMAD, MMAD_BIAS, L0C2L1_VREQ8,
  * L0C2GM_NZ2DN_VREQ8 and VDEQF16, plus the SEvent/DEvent/DBuff plumbing, and nothing
  * else. Everything here is written for MC62 / 5102 alone -- the vendored
  * header's a2/V220, A5/C310 and MX branches are gone, and the #error below
@@ -17,7 +17,7 @@
  * fused_conv2d needs a per-channel requantising fixpipe on both hops, and the
  * vendored L0C -> L1 / L0C -> GM stores originally carried only scalar quant.
  *
- * It is vendored rather than re-derived because L12L0A_IMG2COL encodes three
+ * It is vendored rather than re-derived because L12L0A_LOAD3D encodes three
  * register writes (SetFmatrix, SetLoadDataPaddingValue, SetLoadDataRepeat) that
  * LoadData does not perform and whose absence is silent: without them load3d
  * returns data unrelated to its source. That was found by board probe, not by
@@ -341,7 +341,7 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
 
 
 // load3d img2col window: L1 NC1HWC0 fmap -> L0A native hardware layout.
-// Board validated. Args follow the documented Img2colView semantics in doc/conv2d.md: k/m
+// Board validated. Args follow the documented Load3DView semantics in doc/conv2d.md: k/m
 // start+extent on the virtual [M, K]; padValue fixed 0.
 // ---------------------------------------------------------------------------
 // img2col：一次性上下文 + 每条指令只改三个字段
@@ -357,15 +357,15 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
 // 这一项本身就值好几个微秒。
 //
 // 现在拆成两半：
-//   IMG2COL_BEGIN  每个「相位」（一个 band 的 conv1 / conv2）调一次。fmatrix、
+//   LOAD3D_BEGIN  每个「相位」（一个 band 的 conv1 / conv2）调一次。fmatrix、
 //                  padding value、repeat 这三个寄存器在相位内是不变的，发一次就够；
 //                  同时把 img2col 的两个 64 位配置字打包好放进上下文。
 //                  **注意**：repeat 之所以在**我们**这里是相位不变量，靠的是
-//                  「每条 load3d 只带一个 K 分形」这条不变量（见下面 IMG2COL_RUN
+//                  「每条 load3d 只带一个 K 分形」这条不变量（见下面 LOAD3D_RUN
 //                  上方那段）。CANN 自己是**逐 M 子块重发** repeat 的
 //                  （conv_instr_m_mode_impl.h:83-89），因为它那边 dstStride 随 M 变。
 //                  别照着 :110 那一行就以为 repeat 天生是相位不变量。
-//   IMG2COL_RUN    每条指令调一次，只改 mExtension / mStartPt / kStartPt 三个
+//   LOAD3D_RUN    每条指令调一次，只改 mExtension / mStartPt / kStartPt 三个
 //                  16 位字段，然后走 5102 的 bitmode 入口
 //                  LoadData<A2, A1, T>(dst, src, Load3DBitModeParam)。
 //                  那条入口**不碰 fmatrix / padding**（base_impl.h:355），正是
@@ -382,9 +382,9 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
 // 它们都不随指令下发。区别只是现在**由我们显式地、每个相位发一次**，而不是靠
 // LoadData 每条指令替我们重发一遍。
 template <typename T>
-struct Img2ColCtx {
+struct Load3DCtx {
     Load3DBitModeParam bp;
-    // 置换 kStartPt 要用的两个数，由 IMG2COL_BEGIN 填。见 IMG2COL_RUN 上方那段。
+    // 置换 kStartPt 要用的两个数，由 LOAD3D_BEGIN 填。见 LOAD3D_RUN 上方那段。
     int khkw;                  // kh * kw
     int kFracPerWeightFrac;    // weightC0 / 本侧 C0 —— 只有 A16W8 的 conv1 是 2，其余恒 1
 };
@@ -394,7 +394,7 @@ struct Img2ColCtx {
 // x 是 fp16（C0=16）而权重是 int8（K0=32）。给默认值是为了探针和 UT 的调用点不用
 // 跟着动；热路径的两处都显式传。
 template <typename T>
-__aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
+__aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& ctx,
     int h, int w, int c, int kh, int kw,
     int padL, int padR, int padT, int padB,
     int strideH, int strideW, int dilationH, int dilationW,
@@ -423,7 +423,7 @@ __aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
     p.padList[2] = (uint8_t)padT; p.padList[3] = (uint8_t)padB;
     p.l1H = (uint16_t)h; p.l1W = (uint16_t)w;
     p.channelSize = (uint16_t)c;
-    // 每条指令只灌一个 C0 分形。一次 IMG2COL_RUN 要灌的 K 长度（tileK）由 RUN
+    // 每条指令只灌一个 C0 分形。一次 LOAD3D_RUN 要灌的 K 长度（tileK）由 RUN
     // 自己按 kExt/C0 折成几条，所以这里是个不变量。
     p.kExtension = (uint16_t)(32 / sizeof(T));
     p.mExtension = 0; p.kStartPt = 0; p.mStartPt = 0;   // 逐条现改
@@ -487,18 +487,18 @@ __aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
 // 的 currentML0_，而 dstStride 取的是**对齐后**的 currentML0Align_/16 —— M 不是
 // 16 的整数倍时两者不等，dstStride 携带的是 mStep 里没有的信息。
 //
-// 我们的 IMG2COL_BEGIN 只写 repeatStride / repeatTime / repeatMode，
+// 我们的 LOAD3D_BEGIN 只写 repeatStride / repeatTime / repeatMode，
 // dstStride 停在它的默认值 0。所以这里的**不变量**是：
 //
 //     这个 kernel 发出的每一条 load3d 都只带一个 K 分形
-//     （kExtension 在 IMG2COL_BEGIN 里被钉死成 32/sizeof(T) = C0），
+//     （kExtension 在 LOAD3D_BEGIN 里被钉死成 32/sizeof(T) = C0），
 //     于是 L3D_RPT.dstStride 根本不被查，0 是安全的。
 //
 // **谁要打破这条不变量（发一条 kExtension > C0 的 load3d），就必须同时把
 // dstStride 设成 align16(mExt)/16，而且因为它随 mExt 变，必须在 M 子块循环里
-// 重发，不能放在 IMG2COL_BEGIN 里。**
+// 重发，不能放在 LOAD3D_BEGIN 里。**
 //
-// 这不是假设。A16W8 曾经有一支 IMG2COL_RUN_WHOLE_K，把整个 tileK1 用一条指令
+// 这不是假设。A16W8 曾经有一支 LOAD3D_RUN_WHOLE_K，把整个 tileK1 用一条指令
 // 发出去，注释说「一条指令才能让硬件摆出 MMAD.f16s8 要的 A 布局」。那个说法没有
 // 依据（dav_m510/kernel_operator_mm_impl.h 里 f162s32 和 f16s8 两个分支内容完全
 // 相同，对 A/B 的分形宽度没有任何断言），而后果是实测的：a16w8 上板非零输出的
@@ -510,7 +510,7 @@ __aicore__ inline void IMG2COL_BEGIN(Img2ColCtx<T>& ctx,
 // tileK1 恒 >= 2 个 fp16 分形；另外三条通路 c0 == weightC0，一条指令恰好一个分形。
 // ---------------------------------------------------------------------------
 template <typename T>
-__aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
+__aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
                                    int k0, int m0, int kExt, int mExt)
 {
     constexpr int C0 = 32 / sizeof(T);            // 编译期常量：这里的除法不落到标量单元
@@ -551,15 +551,15 @@ __aicore__ inline void IMG2COL_RUN(Img2ColCtx<T>& ctx, LocalTensor<T> dst, Local
 // 一次性的形式，BEGIN + 一条 RUN。**只给探针和 UT 用** —— 热路径上每条指令重发
 // 三个寄存器正是上面要去掉的东西。
 template<typename T>
-__aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
+__aicore__ inline void L12L0A_LOAD3D(LocalTensor<T> dst, LocalTensor<T> src,
     int h, int w, int c, int kh, int kw,
     int padL, int padR, int padT, int padB,
     int strideH, int strideW, int dilationH, int dilationW,
     int k0, int m0, int kExt, int mExt){
-    Img2ColCtx<T> ctx;
-    IMG2COL_BEGIN<T>(ctx, h, w, c, kh, kw, padL, padR, padT, padB, strideH, strideW,
+    Load3DCtx<T> ctx;
+    LOAD3D_BEGIN<T>(ctx, h, w, c, kh, kw, padL, padR, padT, padB, strideH, strideW,
                      dilationH, dilationW);
-    IMG2COL_RUN<T>(ctx, dst, src, k0, m0, kExt, mExt);
+    LOAD3D_RUN<T>(ctx, dst, src, k0, m0, kExt, mExt);
 }
 
 

@@ -308,7 +308,7 @@ geom13 的做法：**让每段只占半个 L0B**，第二个槽就能同时装�
 * `l0bFree` / `l0bReady` 换成 `DEvent`。**信用账一个字没改** —— 每个 band 仍然净取一个
   `l0bFree`，由 chunk 循环末尾那条 `set()` 归还，所以 DEvent 的 wait/set 计数逐 band
   配平、两个 ID 的奇偶不会错位。
-* 段环里 mmad **落后灌载一段**：本轮灌第 `hc` 段，发的是第 `mc = hc - lag` 段的 mmad。
+* 段环里 mmad **落后灌载一段**：本轮灌第 `l0bLoadChunkIdx` 段，发的是第 `l0bMadChunkIdx = l0bLoadChunkIdx - lag` 段的 mmad。
 
 **故意不动 `PickTileK` 的 `ckMax`**（它仍按整个 L0B 算）。把 ckMax 也减半会让一部分
 形状换 tileK（`62.0_199.0` / `192_295` 的 128 -> 64、`460_462` 的 192 -> 96），而 tileK
@@ -346,8 +346,8 @@ L0B 双缓冲把 **mmad 之间**的空隙接上了之后，179_184 剩下的最�
 
 * **L1 落点是各段各自的位置** `w1l1[c * segElems]`，不是滚动那两个槽。常驻不覆盖，
   所以段与段之间没有写后写的冲突；
-* **整个 kernel 只发一轮**。第一遍 `hc` 扫过去的时候逐段等（`landing`），扫完
-  `w1Done0 == l0bChunks1` 之后整套已经在 L1 里，后面每一遍（`ct` /
+* **整个 kernel 只发一轮**。第一遍 `l0bLoadChunkIdx` 扫过去的时候逐段等（`landing`），扫完
+  `w1DoneCnt == l0bChunks1` 之后整套已经在 L1 里，后面每一遍（`conv1MTileIdx` /
   下一个 chunk）直接读，一条事件都不发。
 
 `l0bChunks1 == 1` 时一段就是整套，拆不出东西来，保持原样一次灌完。
@@ -374,7 +374,7 @@ L0B 双缓冲把 **mmad 之间**的空隙接上了之后，179_184 剩下的最�
 `wFree` 两个信用，这样 conv2 才能接着用同一对事件）。34 个板上形状全过，其中 19 条
 走新路径；把 MTE2 侧的 `wFree.wait()` 去掉再跑，**恰好**那 19 条变红、另外 15 条不动。
 
-账（每个 `hc` 第一遍）：
+账（每个 `l0bLoadChunkIdx` 第一遍）：
 
 ```
 wReady   2(头) + (l0bChunks1-2)(尾) 个 set   对   l0bChunks1 个 wait
@@ -413,7 +413,7 @@ conv2 不乒乓：它的 `l0c2` 可以比一个槽更宽（`a16w8_target` 是 40
 所以它仍然坐在槽 0、一次占掉**全部**槽的信用。它每个 chunk 只有一两条 fixpipe。
 
 `tests/ut/op_kernel` 里两条「1x1 超宽」形状分别钉住这两支 —— 加它们之前**整张表
-的 t1.n 全是 1**，「一个子块的 fixpipe 和下一个子块的 mmad 重叠」这件事一次都没
+的 conv1Tile.n 全是 1**，「一个子块的 fixpipe 和下一个子块的 mmad 重叠」这件事一次都没
 被走到（`PickHb` 的代价函数总挑最小的 midRows，所以只有把图拉宽才切得出多个子块）。
 
 ### 什么形状值得融合 —— 20 对真机数据
@@ -494,7 +494,7 @@ geom9 把 `PickHb` 的代价函数换成了 `max(cube, MTE1, MTE2)`，在 `bb_Co
 
 切列会**同时**打碎三样东西，而 geom9 只给第一样定了价、还定错了：
 
-1. **MTE2 读**：`bd.wIn != wi` 时 `LoadFmChannels` 落到逐行慢路，每行每通道一次
+1. **MTE2 读**：`currentBand.wIn != wi` 时 `LoadFmChannels` 落到逐行慢路，每行每通道一次
    跨步读。这里是 15 x 128 = 1,920 次 84 字节。geom9 按**字节**定价（20 B/cyc），
    而它实际是按**请求数**走的 —— 每次约 8 个周期的固定开销。
 2. **fixpipe 写**：`rowsPerRun` 变 1、`nRun` 变 `hb`。而且 y 是 NCHW，**一条 run
@@ -539,12 +539,12 @@ GM 字节项系数为**负**和 **1927 B/cyc**，符号随加权翻转。全部 
 geom11 因此加了两条**没有数据支持、只降风险**的护栏，外加一条有数据支持的修正：
 
 * **A1（数据支持）** MTE2 里滚动权重的重读倍数从一刀切 `×2` 改成「消费它的 M 子块
-  数」（w1 乘 `t1.n`，w2 乘 `nRun*t2.n`）—— 和 MTE1 里那个倍数本来就是同一条规则，
+  数」（w1 乘 `conv1Tile.n`，w2 乘 `nRun*conv2Tile.n`）—— 和 MTE1 里那个倍数本来就是同一条规则，
   同一个函数里两种算法总有一种错。MTE2 这一管的相对误差 RMS 从 **29.9% 降到 15.9%**
   （`179_184` 从 +74.6% 降到 −8.4%），而且**不改变任何一个形状的选择**。
-* **B1（护栏）** 2% 近似并列带里改用确定性键裁决：`cpc 小 → nwseg 小 → hb 大`。
-  `cpc` 小优先的理由是：模型里唯一剩下的结构性歧义（常驻权重每核读一次还是每
-  chunk 读一次）在 `cpc` 上单调，取低 `cpc` 等于选那个「在两种假设下都成立」的候选。
+* **B1（护栏）** 2% 近似并列带里改用确定性键裁决：`chunksPerCore 小 → nwseg 小 → hb 大`。
+  `chunksPerCore` 小优先的理由是：模型里唯一剩下的结构性歧义（常驻权重每核读一次还是每
+  chunk 读一次）在 `chunksPerCore` 上单调，取低 `chunksPerCore` 等于选那个「在两种假设下都成立」的候选。
 * **B2（护栏）** `nwseg > 1` 要比最好的 `nwseg == 1` 便宜 **≥20%** 才进候选集；
   **没有合法的 `nwseg == 1` 时无条件放行**（`wide1790` 那条 L1 救命通道）。20% 的
   来历：唯一能量的那次 A/B 上，模型说切列贵 13.6%、板上贵 19.9%，**模型低估切列
@@ -657,15 +657,15 @@ kernel UT 那份手抄的 tiling 结构体、tiling UT 的解码镜像，四处�
 形状写死的时候这些全是立即数，编译器折成两三条 `set_*`；形状变成运行期参数之后，
 每条指令前面就多出五组寄存器打包，而一个核一个 band 要发一百多条 `img2col`。
 
-现在拆成 `IMG2COL_BEGIN`（每个相位一次：一个 band 的 conv1、一个 band 的 conv2）和
-`IMG2COL_RUN`（每条指令只改 `mExtension` / `mStartPt` / `kStartPt` 三个 16 位字段），
+现在拆成 `LOAD3D_BEGIN`（每个相位一次：一个 band 的 conv1、一个 band 的 conv2）和
+`LOAD3D_RUN`（每条指令只改 `mExtension` / `mStartPt` / `kStartPt` 三个 16 位字段），
 走 5102 的 bitmode 入口 `LoadData<A2, A1, T>(dst, src, Load3DBitModeParam)` ——
 那条入口不碰 fmatrix / padding，正是为这种用法准备的，CANN 自己的 arch35 conv
 就是这么写的（`conv/common/op_kernel/arch35/conv_instr_m_mode_impl.h:110`）。
 
 安全性：整个 CANN 9.2.0 的 m510 分支里写 `set_fmatrix` / `set_padding` /
 `set_l3d_rpt` 的只有三个函数，L0B 的 load2d、DataCopy、Fixpipe 都不碰它们；而每个
-`IMG2COL_BEGIN` 前面要么是 `PipeBarrier<PIPE_ALL>`（chunk 边界），要么是
+`LOAD3D_BEGIN` 前面要么是 `PipeBarrier<PIPE_ALL>`（chunk 边界），要么是
 `midReady.wait()` —— 改这三个寄存器时上一个相位的 img2col 一条都没有在飞。
 
 两项合起来，device 侧的静态指令数 **5096 -> 2271**（fp16；int8 5051 -> 2223）。

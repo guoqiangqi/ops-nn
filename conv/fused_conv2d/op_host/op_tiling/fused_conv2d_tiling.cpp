@@ -387,7 +387,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
 
     // 一个 chunk 是不可再分的工作单元；每核发 ceil(chunkTotal/blockDim) 个，
-    // 正是 kernel 的 cLo/cHi 假定的分法。
+    // 正是 kernel 的 chunkStartIdx/chunkEndIdx 假定的分法。
     const uint32_t total = static_cast<uint32_t>(g.chunkTotal);
     uint32_t blockDim = aicNum < total ? aicNum : total;
     uint32_t chunksPerCore = (total + blockDim - 1) / blockDim;

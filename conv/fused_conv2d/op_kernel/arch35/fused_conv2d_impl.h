@@ -87,36 +87,36 @@ namespace FusedConv2d {
 // count, so a second call appends C1 strips without touching the first prefix.
 template <typename T>
 __aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int xImgBase,
-                                     const S::BandLite& bd, int hi, int wi, int c0,
+                                     const S::BandLite& currentBand, int hi, int wi, int c0,
                                      int cBegin, int channels)
 {
     if (channels <= 0) {
         return;
     }
-    const int posAll = bd.xRows * bd.wIn;
+    const int posAll = currentBand.xRows * currentBand.wIn;
     const int dstC1Base = cBegin / c0 * posAll * c0;
     const int srcCBase = xImgBase + cBegin * hi * wi;
-    if (bd.wIn == wi) {
-        GM2L1_DN2NZ(fm[dstC1Base], x[srcCBase + bd.xRow0 * wi], channels, bd.xRows * wi, hi * wi,
+    if (currentBand.wIn == wi) {
+        GM2L1_DN2NZ(fm[dstC1Base], x[srcCBase + currentBand.xRow0 * wi], channels, currentBand.xRows * wi, hi * wi,
                     posAll);
         return;
     }
-    for (int r = 0; r < bd.xRows; ++r) {
-        GM2L1_DN2NZ(fm[dstC1Base + r * bd.wIn * c0],
-                    x[srcCBase + (bd.xRow0 + r) * wi + bd.xCol0], channels, bd.wIn, hi * wi, posAll);
+    for (int r = 0; r < currentBand.xRows; ++r) {
+        GM2L1_DN2NZ(fm[dstC1Base + r * currentBand.wIn * c0],
+                    x[srcCBase + (currentBand.xRow0 + r) * wi + currentBand.xCol0], channels, currentBand.wIn, hi * wi, posAll);
     }
 }
 
 // chunk -> (图, band, 列段) 的自增。列段跑得最快、band 次之、图最慢 —— 和 host
 // 侧 MakeBand 的拆法逐字对应（shape.h:745-751）。
 //
-// 抽成函数是因为现在有**两处**要走这一步：循环尾推进真正的 (img, band, wg)，
+// 抽成函数是因为现在有**两处**要走这一步：循环尾推进真正的 (img, band, woSegIdx)，
 // 以及预取下一个 chunk 的 fm 时向前看一格。两处必须是同一个函数 —— batch 边界
 // （img 自增）那一格错开就是静默读错 GM 地址，不报任何错。
-__aicore__ inline void AdvanceChunk(int nchunk, int nwseg, int& img, int& band, int& wg)
+__aicore__ inline void AdvanceChunk(int nchunk, int nwseg, int& img, int& band, int& woSegIdx)
 {
-    if (++wg == nwseg) {
-        wg = 0;
+    if (++woSegIdx == nwseg) {
+        woSegIdx = 0;
         if (++band == nchunk) {
             band = 0;
             ++img;
@@ -217,7 +217,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 恰好等于 w1Full = cout1A * k1，分段覆盖整套、不多不少。
     const int w1SegElems = l0bChunkK1 * cout1A;
     // w1 分段常驻：整套常驻、且不止一段时，前缀那条整套 GM->L1 拆成按段发（见下面
-    // 「常驻 w1 的头两段」和 hc 循环里的 landing 分支）。
+    // 「常驻 w1 的头两段」和 l0bLoadChunkIdx 循环里的 landing 分支）。
     const bool w1Piecewise = (w1Stage == 0) && (l0bChunks1 > 1);
     const int xPlane = g.xPlane;
     const int yPlane = g.yPlane;
@@ -357,8 +357,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 的 CopyCbufToBt **只在 convControl == 2 时转发 fixVal**，其余情况一律传 0。
     // 写成 DBuff<half> 会落到「同类型」分支，isEnableConv = 0，定点定标被**静默
     // 丢掉** —— bias 摆错二进制小数点，不报任何错。
-    DBuff<int32_t, TPosition::C2> bt;
-    bt.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
+    DBuff<int32_t, TPosition::C2> biasBT;
+    biasBT.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
     // ---- 前缀：conv1 的权重 + 两个 bias ----
     // FRACTAL_Z 直接连续拷贝 —— 它展平之后就是 L0B 要的 NZ 块，没有格式转换。
@@ -367,7 +367,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 那一段：MTE2 是一条**顺序**流水，把 w2 放在这里等于让 conv1 先干等它搬完。
     l1Free0.wait();
     // 滚动时 w1l1 只有两个段那么大，整套搬进去会越界 —— 那一支的搬运在 conv1 的
-    // hc 循环里逐段发。
+    // l0bLoadChunkIdx 循环里逐段发。
     //
     // w1 分段常驻：**整套常驻那一支也不在这里灌了**。它原来是一条阻塞的整套 GM->L1，
     // 排在前缀里、在下面那条 PipeBarrier<PIPE_ALL> **之前** —— 于是第一条 mmad 要
@@ -411,10 +411,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     l0Free0.wait();
     // bias 必须和乘积摆在同一个二进制小数点上 —— 传补值，和 fixpipe 一致。
     if (args.hasBias1) {
-        L1_TO_BT(bt.get(0), b1l1, cout1, biasShift1);
+        L1_TO_BT(biasBT.get(0), b1l1, cout1, biasShift1);
     }
     if (args.hasBias2) {
-        L1_TO_BT(bt.get(1), b2l1, cout2, biasShift2);
+        L1_TO_BT(biasBT.get(1), b2l1, cout2, biasShift2);
     }
     l0Ready0.set();
     l0Ready0.wait();
@@ -426,17 +426,17 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // 分带范围。**听 tiling 的** —— 上一版有个 FC2D_KERNEL_OWNS_CHUNKS 开关让
     // kernel 自己按编译期的 NCHUNK 推，那是形状写死时期的穿刺手段；现在几何本来
     // 就来自 tiling，kernel 没有第二份真相可以用。
-    const int cLo = g.chunksPerCore * (int)GetBlockIdx();
-    const int cHi = Min(g.chunkTotal, g.chunksPerCore * ((int)GetBlockIdx() + 1));
+    const int chunkStartIdx = g.chunksPerCore * (int)GetBlockIdx();
+    const int chunkEndIdx = Min(g.chunkTotal, g.chunksPerCore * ((int)GetBlockIdx() + 1));
     // chunk -> (图, 图内第几个 band, 图内第几个列段)。整个 kernel 只在这里除两次，
     // 之后靠自增走 —— 每个 chunk 一次除法是白花的标量开销。
     // 列段跑得最快：chunkTotal 正好等于核数时每个核就是一个列段，L1 里的 fm /
     // mid 只按这一段的宽度排（见 shape.h 的 MakeBandLite）。
     const int perImg = nchunk * nwseg;
-    int img = (perImg > 0) ? (cLo / perImg) : 0;
-    int rem = cLo - img * perImg;
+    int img = (perImg > 0) ? (chunkStartIdx / perImg) : 0;
+    int rem = chunkStartIdx - img * perImg;
     int band = rem / nwseg;
-    int wg = rem - band * nwseg;
+    int woSegIdx = rem - band * nwseg;
 
     // L0A 双缓冲槽，每次 l0Free1.wait() 推进一格。用运行计数而不是 tile 下标，
     // 是为了让「wait 用的 flag」和「wait 拿到的 buffer」按构造对齐 —— 一个 chunk
@@ -456,22 +456,22 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     }
 
     // w1 分段常驻：常驻 w1 分段灌载的进度。两个计数器和滚动那一支同名同义：
-    //   w1Sent0  已经**发出**的段数        w1Done0  已经**等到落地**的段数
-    // 都是 kernel 级的 —— 第一遍 hc 扫完就都等于 l0bChunks1，之后每一遍
-    // （ct / 下一个 chunk）整套已经常驻，一条事件都不再发。
-    int w1Sent0 = 0;
-    int w1Done0 = 0;
+    //   w1SentCnt  已经**发出**的段数        w1DoneCnt  已经**等到落地**的段数
+    // 都是 kernel 级的 —— 第一遍 l0bLoadChunkIdx 扫完就都等于 l0bChunks1，之后每一遍
+    // （conv1MTileIdx / 下一个 chunk）整套已经常驻，一条事件都不再发。
+    int w1SentCnt = 0;
+    int w1DoneCnt = 0;
 
-    for (int chunk = cLo; chunk < cHi; ++chunk) {
-        if (chunk > cLo) {
+    for (int chunk = chunkStartIdx; chunk < chunkEndIdx; ++chunk) {
+        if (chunk > chunkStartIdx) {
             PipeBarrier<PIPE_ALL>();
         }
 
         // 逐 band 的窗口。加减乘 + MakeTileSpec 里的三次除法，没有数组也没有
         // 大结构体拷贝 —— 上一版这里是两张 129 个 int 的表加一千多字节的返回值。
-        S::BandLite bd;
-        S::MakeBandLite(g, band, wg, bd);
-        if (bd.t1.n == 0) {
+        S::BandLite currentBand;
+        S::MakeBandLite(g, band, woSegIdx, currentBand);
+        if (currentBand.conv1Tile.n == 0) {
             // host 的 tiling 已经逐 band 校验过（DeriveWithHb 里那个循环），
             // 走到这里说明 host 和 device 的几何真的分家了。宁可不写也别写错数。
 #if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
@@ -483,7 +483,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         const int yImgBase = img * yPlane;
         // 融合点：conv1 按这个 M 写 mid 的 NZ，conv2 按同一个数把它当 midReal 行
         // 的图读。两者必须是同一个量 —— 见 geometry.h 顶部那段布局恒等式。
-        const int midM = bd.m1;
+        const int midM = currentBand.conv1MPerBand;
 
         // ---- A phase: publish only the channels needed by conv1 K tile 0 ----
         // The M tile remains unchanged.  Other geometries keep the original
@@ -498,11 +498,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // streamFm 成立的 UT 形状 chunksPerCore 正好是 1，预取路径一次都不走）。
         bool streamFm = false;
         S::FmLoadSpec fmLoad = {1, ci};
-        if (chunk == cLo) {
+        if (chunk == chunkStartIdx) {
             l1Free1.wait();
-            fmLoad = S::MakeFmLoadSpec(ci, c0, tileK1, l0bChunks1, nwseg, bd.t1.n);
+            fmLoad = S::MakeFmLoadSpec(ci, c0, tileK1, l0bChunks1, nwseg, currentBand.conv1Tile.n);
             streamFm = fmLoad.n == 2;
-            LoadFmChannels(fm, x, xImgBase, bd, hi, wi, c0, 0, fmLoad.firstC);
+            LoadFmChannels(fm, x, xImgBase, currentBand, hi, wi, c0, 0, fmLoad.firstC);
             l1Ready1.set();
         }
         // Emit the consumer wait immediately.  Placing w2 before this wait made
@@ -518,13 +518,13 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         //     就得等完一整套 w2，正是上面那条 delayW2 注释说的同一件事。
         // 只发两段 = wFree 的信用数（DEvent 预置 2），outstanding 恒 <= 2，和滚动
         // 那一支同一笔账。w1Piecewise 蕴含 l0bChunks1 >= 2，所以这个 while 发得满。
-        if (w1Piecewise && w1Sent0 == 0) {
-            while (w1Sent0 < 2) {
+        if (w1Piecewise && w1SentCnt == 0) {
+            while (w1SentCnt < 2) {
                 wFree.wait();
-                GM2L1(w1l1[w1Sent0 * w1SegElems], w1[w1Sent0 * w1SegElems], 1,
+                GM2L1(w1l1[w1SentCnt * w1SegElems], w1[w1SentCnt * w1SegElems], 1,
                       w1SegElems * WEIGHT_BYTES / 32, 0, 0);
                 wReady.set();
-                ++w1Sent0;
+                ++w1SentCnt;
             }
         }
         bool fmChannelsPending = false;
@@ -532,9 +532,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // If conv1 has no work beyond its first img2col, there is nothing with
         // which w2 could overlap.  Keep that degenerate case as an eager load;
         // otherwise a reverse MTE1->MTE2 edge below launches it after img2col 0.
-        const bool delayW2 = w2Stage == 0 && chunk == cLo &&
-                             bd.t1.n * l0bChunks1 * tilesPerChunk1 > 1;
-        if (w2Stage == 0 && chunk == cLo && !delayW2) {
+        const bool delayW2 = w2Stage == 0 && chunk == chunkStartIdx &&
+                             currentBand.conv1Tile.n * l0bChunks1 * tilesPerChunk1 > 1;
+        if (w2Stage == 0 && chunk == chunkStartIdx && !delayW2) {
             GM2L1(w2l1, w2, 1, g.w2Elems * WEIGHT_BYTES / 32, 0, 0);
             l1ReadyW2.set();
         }
@@ -551,11 +551,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         //
         // 位置是刻意的：上面刚做过 PipeBarrier<PIPE_ALL>（chunk 边界或前缀），
         // 也就是说这三个寄存器被改写时，上一个相位的 img2col 一条都没有在飞。
-        Img2ColCtx<FmT> ix1;
+        Load3DCtx<FmT> load3dCtx1;
         // 最后一个实参 weightC0/c0：A16W8 是 2（x 的 C0=16、权重 K0=32），其余三条
-        // 通路是 1。它让 IMG2COL_RUN 按 B 侧的 K 次序点 kStartPt。
-        IMG2COL_BEGIN<FmT>(ix1, bd.xRows, bd.wIn, ci, kh1, kw1, bd.padL1, bd.padR1, bd.padT1,
-                           bd.padB1, stride1, stride1, 1, 1, weightC0 / c0);
+        // 通路是 1。它让 LOAD3D_RUN 按 B 侧的 K 次序点 kStartPt。
+        LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, ci, kh1, kw1, currentBand.padL1, currentBand.padR1, currentBand.padT1,
+                           currentBand.padB1, stride1, stride1, 1, 1, weightC0 / c0);
 
         // 整套 w1 装得进 L0B 时提到 M 循环外面灌一次；装不下（按 K 折成多段）时
         // 只能放在里面，每个 M 子块把每一段各灌一遍。
@@ -566,7 +566,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // total 个 wait 对 total 个 set。outstanding 恒 <= 2。
         // 循环结束时两个计数器都等于 total，wFree 回到 2 个信用、wReady 回到 0 ——
         // 所以 conv2 可以接着用同一对事件。
-        const int w1SegTotal = (w1Stage != 0) ? bd.t1.n * l0bChunks1 : 0;
+        const int w1SegTotal = (w1Stage != 0) ? currentBand.conv1Tile.n * l0bChunks1 : 0;
         int w1Sent = 0;
         int w1Used = 0;
         while (w1Sent < 2 && w1Sent < w1SegTotal) {
@@ -587,19 +587,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         }
 
         bool l0aFirst = true;
-        for (int ct = 0; ct < bd.t1.n; ++ct) {
+        for (int conv1MTileIdx = 0; conv1MTileIdx < currentBand.conv1Tile.n; ++conv1MTileIdx) {
             // 分块的单位是**位置**（扁平的输出下标），不是行 —— 一个子块可以从
             // 一行中间开始、跨到下一行。img2col 的 mStartPt / mExtension 和
             // fixpipe 的 mSize 都不要求 16 对齐（见 UT 的两条对齐探针）。
-            const int m0_1 = S::TileRow0(bd.t1, ct);
-            const int mCt = S::TileRows(bd.t1, ct);
+            const int m0_1 = S::TileRow0(currentBand.conv1Tile, conv1MTileIdx);
+            const int mCt = S::TileRows(currentBand.conv1Tile, conv1MTileIdx);
             // 本子块落在哪个 L0C 槽。信用要到下面第一条 mmad 之前才 wait —— 这里
             // 只是把地址算出来，真正的先后由 fixFree 保证。单缓冲时 l0cStride = 0，
             // 两个槽号指向同一块，和这一笔之前完全一样。
             LocalTensor<AccT> l0c1t = l0c[(l0cSlot & 1) * l0cStride];
 
-            // **段环：ping-pong 时 mmad 落后灌载一段。** 本轮把第 hc 段灌进
-            // l0b[(hc&1)*l0bSlot1]，发的却是第 mc = hc-1 段的 mmad —— 这笔
+            // **段环：ping-pong 时 mmad 落后灌载一段。** 本轮把第 l0bLoadChunkIdx 段灌进
+            // l0b[(l0bLoadChunkIdx&1)*l0bSlot1]，发的却是第 l0bMadChunkIdx = l0bLoadChunkIdx-1 段的 mmad —— 这笔
             // L1->L0B 于是压在**上一段的 mmad**底下，而不是卡在两段之间。
             //
             // geom12 里 L0B 是整个 kernel 唯一一个单缓冲的级（l0bFree/l0bReady
@@ -607,10 +607,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // 灌一整块 -> MMA 发射」。179_184 上这笔是 9+9 段 x 64 KB = 3.88us，
             // 正好等于实测 mac_exe_time(22.447) 减去纯 MMA 发射(18.72) 的 3.73us。
             //
-            // l0bPP1 == 0 时 lag1 = 0 且 l0bSlot1 = 0 —— 整个循环逐字退回 geom12。
-            const int lag1 = (l0bPP1 != 0) ? 1 : 0;
-            for (int hc = 0; hc < l0bChunks1 + lag1; ++hc) {
-                if (!w1Resident && hc < l0bChunks1) {
+            // l0bPP1 == 0 时 conv1MadLag = 0 且 l0bSlot1 = 0 —— 整个循环逐字退回 geom12。
+            const int conv1MadLag = (l0bPP1 != 0) ? 1 : 0;
+            for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks1 + conv1MadLag; ++l0bLoadChunkIdx) {
+                if (!w1Resident && l0bLoadChunkIdx < l0bChunks1) {
                     if (l0bFirst) {
                         l0bFree.wait();
                         l0bFirst = false;
@@ -620,21 +620,21 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     }
                     if (w1Stage != 0) {
                         wReady.wait();
-                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems], cout1A,
+                        L0NZ2NZ(l0b[(l0bLoadChunkIdx & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems], cout1A,
                                 l0bChunkK1, cout1A, l0bChunkK1);
                         wFree.set();
                         ++w1Used;
                     } else {
-                        // w1 分段常驻：第一遍 hc 扫过去的时候段还在飞，逐段等；扫完一遍
-                        // （w1Done0 == l0bChunks1）之后整套已经常驻在 L1 里，后面每
+                        // w1 分段常驻：第一遍 l0bLoadChunkIdx 扫过去的时候段还在飞，逐段等；扫完一遍
+                        // （w1DoneCnt == l0bChunks1）之后整套已经常驻在 L1 里，后面每
                         // 一遍直接读，一条事件都不发。landing 为真的次数**恰好**是
-                        // l0bChunks1，因为 w1Done0 和 hc 在第一遍里同步自增。
-                        const bool landing = w1Piecewise && (w1Done0 < l0bChunks1);
+                        // l0bChunks1，因为 w1DoneCnt 和 l0bLoadChunkIdx 在第一遍里同步自增。
+                        const bool landing = w1Piecewise && (w1DoneCnt < l0bChunks1);
                         if (landing) {
-                            wReady.wait();   // 第 hc 段落地 —— 发的顺序就是 hc 的顺序
-                            ++w1Done0;
+                            wReady.wait();   // 第 l0bLoadChunkIdx 段落地 —— 发的顺序就是 l0bLoadChunkIdx 的顺序
+                            ++w1DoneCnt;
                         }
-                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot1], w1l1[hc * w1SegElems], cout1A,
+                        L0NZ2NZ(l0b[(l0bLoadChunkIdx & 1) * l0bSlot1], w1l1[l0bLoadChunkIdx * w1SegElems], cout1A,
                                 l0bChunkK1, cout1A, l0bChunkK1);
                         if (landing) {
                             // 归还的**不是**「这个槽可以覆盖」—— 常驻各段各自的位置，
@@ -643,12 +643,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                             // 连 set 两次，丢掉一次、下一个 wait 挂死。和滚动那一支
                             // 里 wFree 的作用完全一样（见事件声明处那段注释）。
                             wFree.set();
-                            if (w1Sent0 < l0bChunks1) {
+                            if (w1SentCnt < l0bChunks1) {
                                 wFree.wait();
-                                GM2L1(w1l1[w1Sent0 * w1SegElems], w1[w1Sent0 * w1SegElems], 1,
+                                GM2L1(w1l1[w1SentCnt * w1SegElems], w1[w1SentCnt * w1SegElems], 1,
                                       w1SegElems * WEIGHT_BYTES / 32, 0, 0);
                                 wReady.set();
-                                ++w1Sent0;
+                                ++w1SentCnt;
                             }
                         }
                         // 账：wReady  2(头) + (l0bChunks1-2)(尾) 个 set 对 l0bChunks1 个 wait
@@ -656,7 +656,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         // 第一遍结束时两个都回到初值，conv2 可以接着用同一对事件。
                     }
                     l0bReady.set();
-                    if (lag1 == 0) {
+                    if (conv1MadLag == 0) {
                         l0bReady.wait();   // 单缓冲：灌完立刻等，geom12 的行为
                     }
                     // 预取下一段：这笔 GM->L1 压在紧接着的 img2col / mmad 下面。
@@ -668,18 +668,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         ++w1Sent;
                     }
                 }
-                const int mc = hc - lag1;   // 本轮发第几段的 mmad
-                if (mc < 0) {
+                const int l0bMadChunkIdx = l0bLoadChunkIdx - conv1MadLag;   // 本轮发第几段的 mmad
+                if (l0bMadChunkIdx < 0) {
                     continue;               // ping-pong 的第一轮：只灌，不算
                 }
-                if (lag1 != 0 && !w1Resident) {
-                    l0bReady.wait();        // 等第 mc 段落地 —— 它是**上一轮**灌的
+                if (conv1MadLag != 0 && !w1Resident) {
+                    l0bReady.wait();        // 等第 l0bMadChunkIdx 段落地 —— 它是**上一轮**灌的
                 }
-                const int l0bSrc1 = (mc & 1) * l0bSlot1;
+                const int l0bSrc1 = (l0bMadChunkIdx & 1) * l0bSlot1;
                 for (int t = 0; t < tilesPerChunk1; ++t) {
                     const int kLocal = t * tileK1;                  // L0B 里的偏移（本段之内）
-                    const int k0 = mc * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
-                    const bool firstConv1Op = ct == 0 && mc == 0 && t == 0;
+                    const int k0 = l0bMadChunkIdx * l0bChunkK1 + kLocal;        // 全局 K 偏移，给 img2col
+                    const bool firstConv1Op = conv1MTileIdx == 0 && l0bMadChunkIdx == 0 && t == 0;
                     // K tile 1 is the first consumer of the remaining channel
                     // strips.  Its wait can overlap the first full-M MMAD.  The
                     // DEvent alternates IDs for the prefix/remainder credits.
@@ -688,7 +688,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         fmChannelsPending = false;
                     }
                     // 「除了本 chunk 的第一次」才 set。写成「除了 t == 0」的话每进
-                    // 一个 ct 就欠一个信用，很快把 preset 的 2 个耗尽，MTE1 流水永久
+                    // 一个 conv1MTileIdx 就欠一个信用，很快把 preset 的 2 个耗尽，MTE1 流水永久
                     // 挂死 —— 8 个核整齐地停在同一条指令上，表现为 aicore timeout 而
                     // 不是任何访存异常。CPU 仿真里是隐形的。
                     if (!l0aFirst) {
@@ -697,27 +697,27 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     l0aFirst = false;
                     l0Free1.wait();
                     const int sl = l0Slot++;
-                    // l1H 是 bd.xRows（本 band 实际灌进来的行数），上下缺的由
-                    // padT1 / padB1 补，左右是整宽灌进来的 —— 全在 ix1 里。
+                    // l1H 是 currentBand.xRows（本 band 实际灌进来的行数），上下缺的由
+                    // padT1 / padB1 补，左右是整宽灌进来的 —— 全在 load3dCtx1 里。
                     // 四条通路走**同一条** img2col：每条 load3d 只带一个 K 分形，
-                    // 分形之间的 L0A 落点由 IMG2COL_RUN 自己算。A16W8 曾经在这里
-                    // 分出一支 IMG2COL_RUN_WHOLE_K（一条指令带整个 tileK1），那是
-                    // 上板精度全错的根因 —— 见 tensorutils.h 里 IMG2COL_RUN 上方那段。
-                    IMG2COL_RUN<FmT>(ix1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
+                    // 分形之间的 L0A 落点由 LOAD3D_RUN 自己算。A16W8 曾经在这里
+                    // 分出一支 LOAD3D_RUN_WHOLE_K（一条指令带整个 tileK1），那是
+                    // 上板精度全错的根因 —— 见 tensorutils.h 里 LOAD3D_RUN 上方那段。
+                    LOAD3D_RUN<FmT>(load3dCtx1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
                     l0Ready1.set();
 
                     // Source order alone was insufficient: ccec legally moved the
                     // independent w2 MTE2 ahead of the earlier MTE1 wait.  This
                     // reverse event is a real hardware dependency, so both w2 and
                     // the remaining fmap channels start only after img2col 0 retires.
-                    if (ct == 0 && mc == 0 && t == 0 && (delayW2 || streamFm)) {
+                    if (conv1MTileIdx == 0 && l0bMadChunkIdx == 0 && t == 0 && (delayW2 || streamFm)) {
                         mte2Launch.set();
                         mte2Launch.wait();
                         // Keep conv1's dependency first on the sequential MTE2
                         // pipe.  MTE1 may consume the remainder-ready credit while
                         // the following w2 transfer continues in parallel.
                         if (streamFm) {
-                            LoadFmChannels(fm, x, xImgBase, bd, hi, wi, c0, fmLoad.firstC,
+                            LoadFmChannels(fm, x, xImgBase, currentBand, hi, wi, c0, fmLoad.firstC,
                                            ci - fmLoad.firstC);
                             l1Ready1.set();
                             fmChannelsPending = true;
@@ -728,17 +728,17 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         }
                     }
                     l0Ready1.wait();
-                    if (mc == 0 && t == 0) {
+                    if (l0bMadChunkIdx == 0 && t == 0) {
                         // 每个子块的第一条 mmad 负责给 L0C 定初值 —— 它们是各自独立的
                         // 一次累加，不能沿用上一个子块的残留。两条路：
                         //   带 bias  cmatrixSource = 1（C 取自 BT） + cmatrixInitVal = 0
                         //   不带     cmatrixSource = 0（C 取自 L0C） + cmatrixInitVal = 1（清零）
                         // 对照 conv/common/op_kernel/arch35/conv_iterate_impl.h:356 / :359。
-                        // 整个 K 只能初始化一次，所以条件是 hc == 0 && t == 0，不是 t == 0。
+                        // 整个 K 只能初始化一次，所以条件是 l0bLoadChunkIdx == 0 && t == 0，不是 t == 0。
                         fixFree.wait();
                         ++l0cSlot;
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], bt.get(0), mCt,
+                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], biasBT.get(0), mCt,
                                       tileK1, cout1A, fixShiftIn1);
                         } else {
                             MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A,
@@ -787,18 +787,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 不需要反向边：这里的 wait_flag(MTE1, MTE2) 挡在 **MTE2** 队列上，紧随
         // 其后的 Dn2Nz 也在 MTE2 上，顺序流水过不去。上面 mte2Launch 那条反向边
         // 针对的是「MTE2 指令能越过挡在 **MTE1** 上的 wait」，方向不同。
-        if (chunk + 1 < cHi) {
+        if (chunk + 1 < chunkEndIdx) {
             int nImg = img;
             int nBand = band;
-            int nWg = wg;
+            int nWg = woSegIdx;
             AdvanceChunk(nchunk, nwseg, nImg, nBand, nWg);
-            S::BandLite nbd;
-            S::MakeBandLite(g, nBand, nWg, nbd);
-            // t1.n == 0 只可能是 host/device 几何分家，下一轮循环开头会 break 掉、
+            S::BandLite nextBand;
+            S::MakeBandLite(g, nBand, nWg, nextBand);
+            // conv1Tile.n == 0 只可能是 host/device 几何分家，下一轮循环开头会 break 掉、
             // 不会去 wait，所以这里跳过预取是安全的（少一个信用，不会挂）。
-            if (nbd.t1.n != 0) {
+            if (nextBand.conv1Tile.n != 0) {
                 l1Free1.wait();
-                LoadFmChannels(fm, x, nImg * xPlane, nbd, hi, wi, c0, 0, ci);
+                LoadFmChannels(fm, x, nImg * xPlane, nextBand, hi, wi, c0, 0, ci);
                 l1Ready1.set();
             }
         }
@@ -807,7 +807,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         midReady.wait();
         // w2 的搬运在 conv1 期间一直在飞，到这里才需要它落地。
         // 滚动那一支没有整套搬运，也就没有这个事件（set 和 wait 都不发，账是平的）。
-        if (w2Stage == 0 && chunk == cLo) {
+        if (w2Stage == 0 && chunk == chunkStartIdx) {
             l1ReadyW2.wait();
         }
 
@@ -815,18 +815,18 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // 换相位：mid 是另一张图（midReal 行、宽 wSub、通道 cout1），pad 和 stride
         // 也都是第二层的。midReady.wait() 保证 conv1 的 img2col 全部落地了 ——
         // 它们的结果已经过了 mmad 和 fixpipe，所以改 fmatrix 不会打到在飞的指令。
-        Img2ColCtx<MidT> ix2;
+        Load3DCtx<MidT> load3dCtx2;
         // conv2 的两侧 C0 恒相同（mid 和权重都是 int8 -> 都是 32），所以这里恒为 1 ——
         // 显式传是为了「两侧 C0 之比」这件事在两处都摆在明面上。
-        IMG2COL_BEGIN<MidT>(ix2, bd.midReal, bd.wSub, cout1, kh2, kw2, bd.padL2, bd.padR2, bd.padT2,
-                            bd.padB2, stride2, stride2, 1, 1, weightC0 / midC0);
+        LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, cout1, kh2, kw2, currentBand.padL2, currentBand.padR2, currentBand.padT2,
+                            currentBand.padB2, stride2, stride2, 1, 1, weightC0 / midC0);
 
         // 整套 w2 装得进 L0B 时提到 run/M 循环外面灌一次。切了列之后一个 run 只有
         // 一行 conv2 输出，run 数等于 hb —— 再按老写法「每个 M 子块重灌一次」的话，
         // 光重灌权重就能和 img2col 一样贵。conv1 那边一直是这么做的（w1Resident）。
-        // conv2 的段环，和 conv1 那段逐字同构。段的消费顺序是 (run, q, hc) 展平。
+        // conv2 的段环，和 conv1 那段逐字同构。段的消费顺序是 (run, q, l0bLoadChunkIdx) 展平。
         const int w2SegElems = l0bChunkK2 * cout2A;
-        const int w2SegTotal = (w2Stage != 0) ? bd.nRun * bd.t2.n * l0bChunks2 : 0;
+        const int w2SegTotal = (w2Stage != 0) ? currentBand.nRun * currentBand.conv2Tile.n * l0bChunks2 : 0;
         int w2Sent = 0;
         int w2Used = 0;
         while (w2Sent < 2 && w2Sent < w2SegTotal) {
@@ -854,32 +854,32 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // conv2 的输出按 run 走。不切列时一个 run 就是整个 band（nRun = 1，和以前
         // 一模一样）；切了列之后一个 run 是一行 —— fixpipe 的一段连续写不能跨行，
         // 因为 y 是 NCHW，一行结束就跳到下一行的第 0 列去了。
-        for (int run = 0; run < bd.nRun; ++run) {
-        for (int q = 0; q < bd.t2.n; ++q) {
-            const int mOff = S::TileRow0(bd.t2, q);
-            const int mQ = S::TileRows(bd.t2, q);
+        for (int run = 0; run < currentBand.nRun; ++run) {
+        for (int q = 0; q < currentBand.conv2Tile.n; ++q) {
+            const int mOff = S::TileRow0(currentBand.conv2Tile, q);
+            const int mQ = S::TileRows(currentBand.conv2Tile, q);
             // w2 装不进 L0B 时按 K 折，每个 M 子块把每一段各灌一遍。要省掉重灌得让
-            // hc 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
+            // l0bLoadChunkIdx 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
             // 和 conv1 那个段环逐字同构：ping-pong 时 mmad 落后灌载一段。
             // conv2 这边没有 l0bFirst 那一支 —— conv1 一定先跑过，信用已经取到手，
             // 所以这里恒是「先还再要」，set/wait 逐轮配平。
-            const int lag2 = (l0bPP2 != 0) ? 1 : 0;
-            for (int hc = 0; hc < l0bChunks2 + lag2; ++hc) {
-                if (!w2Resident && hc < l0bChunks2) {
+            const int conv2MadLag = (l0bPP2 != 0) ? 1 : 0;
+            for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks2 + conv2MadLag; ++l0bLoadChunkIdx) {
+                if (!w2Resident && l0bLoadChunkIdx < l0bChunks2) {
                     l0bFree.set();
                     l0bFree.wait();
                     if (w2Stage != 0) {
                         wReady.wait();
-                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot2], w2l1[(w2Used & 1) * w2SegElems], cout2A,
+                        L0NZ2NZ(l0b[(l0bLoadChunkIdx & 1) * l0bSlot2], w2l1[(w2Used & 1) * w2SegElems], cout2A,
                                 l0bChunkK2, cout2A, l0bChunkK2);
                         wFree.set();
                         ++w2Used;
                     } else {
-                        L0NZ2NZ(l0b[(hc & 1) * l0bSlot2], w2l1[hc * w2SegElems], cout2A, l0bChunkK2,
+                        L0NZ2NZ(l0b[(l0bLoadChunkIdx & 1) * l0bSlot2], w2l1[l0bLoadChunkIdx * w2SegElems], cout2A, l0bChunkK2,
                                 cout2A, l0bChunkK2);
                     }
                     l0bReady.set();
-                    if (lag2 == 0) {
+                    if (conv2MadLag == 0) {
                         l0bReady.wait();   // 单缓冲：灌完立刻等，geom12 的行为
                     }
                     if (w2Stage != 0 && w2Sent < w2SegTotal) {
@@ -890,11 +890,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                         ++w2Sent;
                     }
                 }
-                const int mc2 = hc - lag2;   // 本轮发第几段的 mmad
+                const int mc2 = l0bLoadChunkIdx - conv2MadLag;   // 本轮发第几段的 mmad
                 if (mc2 < 0) {
                     continue;                // ping-pong 的第一轮：只灌，不算
                 }
-                if (lag2 != 0 && !w2Resident) {
+                if (conv2MadLag != 0 && !w2Resident) {
                     l0bReady.wait();         // 等第 mc2 段落地 —— 它是**上一轮**灌的
                 }
                 const int l0bSrc2 = (mc2 & 1) * l0bSlot2;
@@ -910,7 +910,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                     // mStartPt 是**这一段虚拟图像里**的扁平输出下标：这张图 midReal
                     // 行 x wSub 列，卷出来是 hb 行 x outCols 列，所以第 run*rowsPerRun
                     // 行的第 mOff 个位置就是 run*mRun + mOff。
-                    IMG2COL_RUN<MidT>(ix2, l0a2.get(sl), mid, k0, run * bd.mRun + mOff, tileK2, mQ);
+                    LOAD3D_RUN<MidT>(load3dCtx2, l0a2.get(sl), mid, k0, run * currentBand.mRun + mOff, tileK2, mQ);
                     l0Ready1.set();
                     l0Ready1.wait();
                     if (mc2 == 0 && t == 0) {
@@ -923,7 +923,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                             ++l0cSlot;
                         }
                         if (args.hasBias2) {
-                            MMAD_BIAS(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], bt.get(1), mQ,
+                            MMAD_BIAS(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], biasBT.get(1), mQ,
                                       tileK2, cout2A, fixShiftIn2);
                         } else {
                             MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A,
@@ -945,7 +945,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // y 是 NCHW，一行之内连续。整幅宽度时 rowsPerRun = hb、outCol0 = 0，
             // 这个式子退化成老的 outRow0*wo2 + mOff（mOff 可以跨行，因为整幅宽度下
             // 跨行也是连续的）；切了列时 rowsPerRun = 1，一个 run 就锁在一行里。
-            const int yOff = yImgBase + (bd.outRow0 + run * bd.rowsPerRun) * wo2 + bd.outCol0 + mOff;
+            const int yOff = yImgBase + (currentBand.outRow0 + run * currentBand.rowsPerRun) * wo2 + currentBand.outCol0 + mOff;
             // 三条出口，按 **Y** 分派：
             if constexpr (C::NEEDS_DEQ_TABLE) {
                 // int8 进 / fp16 出：int32 累加器按通道反量化成 fp16。
@@ -967,7 +967,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         l0Free1.set();
         l0bFree.set();
 
-        AdvanceChunk(nchunk, nwseg, img, band, wg);
+        AdvanceChunk(nchunk, nwseg, img, band, woSegIdx);
     }
 
     if (l0cSlots == 1) {
