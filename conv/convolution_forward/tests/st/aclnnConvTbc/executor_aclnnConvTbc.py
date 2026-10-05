@@ -17,6 +17,7 @@ from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.backends.lib_interface.acl_wrapper import TensorPtr
 
 def HNC_2_NCH(tensor):
     tensor = tensor.transpose(0, 1)
