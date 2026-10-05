@@ -88,7 +88,7 @@ fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是�
 | `Cout1 % 16 == 0` | mid 要被 conv2 当 NC1HWC0 读，通道必须整分成 C0 一组。**`Cout2` 没有这条** —— 它只出现在 conv2 的出口，fixpipe 给多少写多少。 |
 | `Cout1 <= 512`，`Cout2 <= 512` | 一个 BT 槽 512 个 entry。 |
 | ~~M 的 16 对齐~~ | **这条没有了。** M 按扁平位置切，可以切到行内 —— 见下面「M 切到行内」。`Ho2 = Wo2 = 14` 这类以前无解的形状现在能跑。 |
-| 16 位字段 | `midRows × Wo1` 和 `xRows × Wi` 都要 ≤ 65535（img2col 的 `mStartPt` / Dn2Nz 的 `nValue`）。 |
+| 16 位字段 | `m1Max`（= `min(midRows, Ho1) × wSubMax`）和 `xRows × wInMax` 都要 ≤ 65535（img2col 的 `mStartPt` / Dn2Nz 的 `nValue`）。 |
 
 在这个范围内，下面这些都随便变：batch、Ci/Cout1/Cout2、Hi/Wi（方的非方的都行）、
 **两个卷积各自的 kernel**（1x1 / 2x2 / 3x3 / 5x5 / 7x7 / 1x3 / 3x1 / 3x5……，
@@ -264,7 +264,7 @@ per-channel uint64 scale 张量。
 ```text
 hb=4, nwseg=1, chunkTotal=22, chunksPerCore<=3
 midRows=9, tileK1=32, tileK2=32
-l0bChunks1=1, l0bChunks2=1
+l0bChunks1=1, l0bChunks2=2   # geom13：conv2 的整套权重装得进整个 L0B 但装不进半个 -> 两段 ping-pong
 L1=1,019,904 / 1,048,576 bytes
 ```
 
@@ -674,8 +674,9 @@ kernel UT 那份手抄的 tiling 结构体、tiling UT 的解码镜像，四处�
 ### 融合点的布局恒等式
 
 conv1 的 fixpipe 把 mid 写成 NZ，conv2 的 img2col 把它当一张平铺的 NC1HWC0 图读。
-两者是同一批字节，当且仅当 **`midReal × Wo1` 是 16 的整数倍**。共用头里的 `gran1`
-就是为这条存在的，每个 band 都会校验。
+两者是同一批字节，而且**不要求** `midReal × Wo1` 是 16 的整数倍。上一版靠共用头里的
+`gran1` 强制这条行粒度；M 切到扁平位置之后那个机制整个去掉了（`MakeTileSpec` 的 `gran`
+实参现在恒为 1），对应的 `RJ_HB_GRAN` / `RJ_MID_GRAN` 两个拒绝码也已经删除。
 
 ### band 的 pad 都是运行期的
 
@@ -695,7 +696,7 @@ bash build.sh          --ops=fused_conv2d --soc=mc62 -j8     # 出包（设备�
 
 - **int8 通路数值可验，而且是逐位可验。** `s8×s8→s32` 的 mad 和 `int32→int8` 的
   fixpipe(VREQ8) 在 CANN 的 CPU 模型里都有实现，整条链能跑完并和 golden 逐字节比。
-  `int8_all_shapes_bitexact` 在 33 个泛化形状上做这件事。
+  `int8_all_shapes_bitexact` 在 47 个泛化形状上做这件事。
 - **fp16 通路数值验不了。** f162s32 在这个 CANN 里根本没有 CPU 模型 —— 翻遍所有
   `libcpudebug.so`，int32 目的的 mad 只配 int8 源。符号能链上（stubreg 里有同名追踪桩），
   但注册表槽为空时**静默跳过**。所以 `MMAD` 在仿真下遇到 half 操作数时显式跳过并计数，
@@ -712,17 +713,17 @@ fp16 与 A16W8 测试覆盖各自独立的 strip、scale 表和输出路径。
 
 | 测试 | 覆盖 |
 | :-- | :-- |
-| `int8_all_shapes_bitexact` | 37 个形状，整条链逐位相等 |
-| `s8f16_all_shapes_bitexact` | 同样 37 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
-| `fp16_all_shapes_plumbing` | 同样 37 个形状，输出无漏写 |
+| `int8_all_shapes_bitexact` | 47 个形状，整条链逐位相等 |
+| `s8f16_all_shapes_bitexact` | 同样 47 个形状，int8 进 / fp16 出**也是逐位相等**（乘累加还是 s8s8→s32，CPU 模型有；出口 VDEQF16 也验得了）|
+| `fp16_all_shapes_plumbing` | 同样 47 个形状，输出无漏写 |
 | `a16w8_target_shape_plumbing` | 目标 shape：`[1,32,352,640] -> [1,64,176,320] -> [1,64,88,160]`，完整通路无漏写 |
 | `FusedConv2dMovement.per_channel_vreq8_to_l1_nz` | 逐通道 VREQ8 数值和 L1 NZ 排布逐元素精确比对 |
 | `real_entry_abi` | 走出包用的那个入口，钉住 tiling 结构体的解包代码 |
 | `geometry_is_single_sourced` | 摊平那条路（`Flatten` + `MakeBandLite` + `TileRows`）和展开那条路（`Geometry` + `MakeBand` + `MakeTiles`）逐字段相等，逐 band 校验覆盖/对齐 |
 | `FusedConv2dMovement.*` | 12 个搬运/指令探针，含 q1 的 L1 NZ 与 q2 的 NCHW per-channel VREQ8 精确检查 |
 | `FusedConv2dMovement.vreq8_rounds_in_fp32` | VREQ8 的乘法做在 fp32 上、两次舍入都是 round-half-to-even —— 见下面「重量化的舍入模型」|
-| `FusedConv2dTiling.*` | 22 个：37 个泛化 shape、A16W8 目标 shape、scale 条件必传、几何一致性和拒绝用例 |
-| `FusedConv2dTiling.flat_geometry_round_trips` | 下发的 63 个几何字段逐个回读，钉住 host `TILING_DATA_FIELD_DEF` 清单和 `FC2D_FLAT_FIELDS` 一致 |
+| `FusedConv2dTiling.*` | 31 个：47 个泛化 shape、A16W8 目标 shape、scale 条件必传、几何一致性和拒绝用例 |
+| `FusedConv2dTiling.flat_geometry_round_trips` | 下发的 71 个几何字段逐个回读，钉住 host `TILING_DATA_FIELD_DEF` 清单和 `FC2D_FLAT_FIELDS` 一致 |
 
 形状清单在 `tests/ut/op_kernel/fused_conv2d_cases.h`，kernel UT 和 tiling UT 共用同一份。
 

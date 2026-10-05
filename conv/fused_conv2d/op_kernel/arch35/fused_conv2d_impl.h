@@ -108,7 +108,7 @@ __aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int 
 }
 
 // chunk -> (图, band, 列段) 的自增。列段跑得最快、band 次之、图最慢 —— 和 host
-// 侧 MakeBand 的拆法逐字对应（shape.h:745-751）。
+// 侧 MakeBand 的拆法逐字对应（见 shape.h 的 MakeBand，那里按同一个顺序拆 chunk）。
 //
 // 抽成函数是因为现在有**两处**要走这一步：循环尾推进真正的 (img, band, woSegIdx)，
 // 以及预取下一个 chunk 的 fm 时向前看一格。两处必须是同一个函数 —— batch 边界
@@ -135,8 +135,8 @@ struct KernelArgs {
 };
 
 // C 是一条通路的全部 dtype 决策（geometry.h 里的 Cfg<>）。出包时由
-// fused_conv2d.cpp 用 DefaultCfg 实例化；UT 里两条通路各实例化一次，一个进程
-// 就能把 int8 的数值和 fp16 的搬运都跑完。
+// fused_conv2d.cpp 用 DefaultCfg 实例化；UT 里四条通路各实例化一次，一个进程
+// 就能把 int8 的数值和 fp16 / A16W8 的搬运都跑完。
 template <typename C>
 __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
                                          GM_ADDR dq2_, GM_ADDR q1_, GM_ADDR q2_, GM_ADDR y_, const KernelArgs& args)
@@ -938,7 +938,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // ---- 收尾：一条 fixpipe 直接到 GM，NCHW，不碰 UB ----
             // COLUMN_MAJOR 写出来是 dst[n][m] = [通道, 位置]，行距传 ho2*wo2，
             // 那就是 NCHW。bias2 已经在 L0C 里（BT 槽 1），reluEn 让硬件在换算
-            // 之后随路做 relu。两条通路都写 NCHW —— 一个算子的输出排布随 dtype
+            // 之后随路做 relu。三条出口分支都写 NCHW —— 一个算子的输出排布随 dtype
             // 变的话，调用方迟早踩坑。
             fixReady.set();
             fixReady.wait();
