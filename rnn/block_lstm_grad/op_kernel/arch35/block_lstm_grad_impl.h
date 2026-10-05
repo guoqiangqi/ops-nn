@@ -380,6 +380,46 @@ CH_BOTH bool RowsAligned(uint32_t n, uint32_t esz) { return (n * esz) % BLK == 0
 
 /* Aligned-chunk read of one row (element-aligned scalar slide). `stage` must hold
  * rowElems + 16 elements; `zero` is unused (kept for signature parity with the fwd). */
+/* VF shift-copy: dst[0..n) = src[0..n), SRC byte-unaligned, dst aligned. Vectorized
+ * replacement for the per-element scalar slide (Reg::LoadUnAlign/StoreAlign -- the CANN
+ * pad_3510 production idiom). Same helper as block_lstm's odda::ShiftCopyVF. */
+template <typename T>
+__simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count,
+                                    uint32_t oneRepeatSize, uint32_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> regT;
+    AscendC::Reg::UnalignRegForLoad uregIn;
+    for (uint32_t i = 0; i < repeatTimes; ++i) {
+        const uint32_t off = i * oneRepeatSize;
+        uint32_t rem = count - off;
+        uint32_t n = (rem < oneRepeatSize) ? rem : oneRepeatSize;
+        AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<T>(n);
+        /* POST_MODE_UPDATE's pointer write-back does not survive the loop-carried
+         * parameter: every rep i>=1 re-read the slide base (measured: restaged rows
+         * came back as dst[64+k] == src[k]). Advance the source EXPLICITLY and let
+         * the Pre re-lock the advanced unaligned base each rep. The advance is a
+         * whole number of 256B reps, so the byte shift mod 32 is rep-invariant. */
+        __ubuf__ T* src = srcAddr + off;
+        AscendC::Reg::LoadUnAlignPre(uregIn, src);
+        AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(regT, uregIn, src, n);
+        AscendC::Reg::StoreAlign(dstAddr + off, regT, mask);
+    }
+}
+
+template <typename T>
+__aicore__ inline void ShiftCopyVec(const AscendC::LocalTensor<T>& dst, uint32_t dstOff,
+                                    const AscendC::LocalTensor<T>& src, uint32_t srcOff, uint32_t n)
+{
+    if (n == 0) {
+        return;
+    }
+    __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr() + dstOff;
+    __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr() + srcOff;
+    constexpr uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
+    const uint16_t repTimes = AscendC::CeilDivision(static_cast<uint64_t>(n), oneRep);
+    asc_vf_call<ShiftCopyVF<T>>(dstAddr, srcAddr, n, oneRep, repTimes);
+}
+
 template <typename T>
 __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint32_t byteStart, uint32_t rowElems,
                                         uint32_t tensorByteEnd, const AscendC::LocalTensor<T>& dst,
@@ -403,16 +443,21 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
     p.srcStride = 0;
     p.dstStride = 0;
     AscendC::DataCopyPad(stage, gm[lo / esz], p, AscendC::DataCopyPadExtParams<T>());
-    AscendC::PipeBarrier<PIPE_ALL>();
+    /* MTE2 (chunk landed in stage) -> V (the VF slide reads it). */
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
 
     const uint32_t shiftE = headSkip / esz;
     const uint32_t n = (want / esz < (end - byteStart) / esz) ? want / esz : (end - byteStart) / esz;
-    /* SCALAR slide on both branches: a vector Add with an unaligned src base raises an
-     * AIV exception, and UB->UB DataCopy with an odd element count corrupts data. */
-    for (uint32_t i = 0; i < n; ++i) {
-        dst.SetValue(i, stage.GetValue(shiftE + i));
-    }
-    AscendC::PipeBarrier<PIPE_ALL>();
+    /* VF shift-copy replaces the per-element scalar slide (the odd path's dominant
+     * aiv_scalar cost): Reg::LoadUnAlign absorbs the unaligned source base. */
+    ShiftCopyVec<T>(dst, 0, stage, shiftE, n);
+    /* V -> MTE3: the caller's aligned row write reads dst. V -> MTE2: the NEXT call's
+     * chunk load overwrites stage. */
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
 }
 
 /* Global 32B-segment scatter with dtype conversion: real GM tensor [rowsReal, wReal]. */
@@ -2400,7 +2445,7 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM, AscendC::Global
 template <typename T>
 __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::GlobalTensor<T> wsGM,
                                    AscendC::GlobalTensor<float> wParFGM, const BlockLstmGradTilingData& tdp,
-                                   const Layout& L)
+                                   const Layout& L, uint32_t workerId, uint32_t workers)
 {
     AscendC::LocalTensor<T> acc(AscendC::TPosition::VECCALC, L.t1, L.hid);
     AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.t2, L.hid);
@@ -2422,6 +2467,17 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     const uint32_t hReal = tdp.hiddenSize;
     const uint32_t rowW = GATES * hReal; // packed real row width
 
+    /* PARALLEL REDUCTION: the real-row space [0, iReal+hReal) is striped across ALL
+     * workers. The old form ran this whole reduction on cluster0/AIV-0 -- one core
+     * summing blockDim x [padI+padH, 4H] fp32 partials (GBs of GM reads) while every
+     * other core idled between the two surrounding SyncAlls: the dominant stall of the
+     * kernel (profiled: ~93% of task span with all pipes idle). Per-element cluster
+     * order (c = 0..blockDim-1) is unchanged, so the sum stays bit-deterministic. */
+    const uint32_t realRows = iReal + hReal;
+    const uint32_t rowsPerW = (realRows + workers - 1u) / workers;
+    const uint32_t rLo = workerId * rowsPerW;
+    const uint32_t rHi = (rLo + rowsPerW < realRows) ? (rLo + rowsPerW) : realRows;
+
     if (L.recSlab) {
         /* the [hid]-wide accumulators do not survive at slab scale (t1/t2 are. */
         const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
@@ -2429,39 +2485,34 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
         AscendC::LocalTensor<float> tmpF(AscendC::TPosition::VECCALC, segW * sizeof(float), segW);
         const uint32_t n4F = GATES * L.hid;
         const size_t cStride = (size_t)(L.in + L.hid) * n4F;
-        for (uint32_t half = 0; half < 2; ++half) {
-            const uint32_t jTot = (half == 0) ? L.in : L.hid;
-            const uint32_t jBase = (half == 0) ? 0 : L.in;
-            const uint32_t jReal = (half == 0) ? iReal : hReal;
-            for (uint32_t j = 0; j < jTot; ++j) {
-                if (j >= jReal) {
-                    continue; // pad row: no GM row exists
-                }
-                const uint32_t wsRow = (half == 0) ? j : (L.in + j);
-                for (uint32_t g = 0; g < GATES; ++g) {
-                    for (uint32_t s0 = 0; s0 < L.hid; s0 += segW) {
-                        const uint32_t sn = (L.hid - s0 < segW) ? (L.hid - s0) : segW;
-                        const uint32_t snR = (hReal > s0) ? ((hReal - s0 < sn) ? (hReal - s0) : sn) : 0;
-                        if (snR == 0) {
-                            continue; // pad-only segment
-                        }
-                        AscendC::DataCopy(accF, wParFGM[(jBase + j) * n4F + gCol[g] * L.hid + s0], sn);
+        for (uint32_t rr = rLo; rr < rHi; ++rr) {
+            /* flat real row -> partial/ws row index: half 0 (I rows) maps rr -> rr;
+             * half 1 (H rows) maps rr -> L.in + (rr - iReal). The pad-row gap
+             * [iReal, L.in) has no GM row and is skipped by construction. */
+            const uint32_t rowIdx = (rr < iReal) ? rr : (L.in + (rr - iReal));
+            const uint32_t wsRow = rowIdx;
+            for (uint32_t g = 0; g < GATES; ++g) {
+                for (uint32_t s0 = 0; s0 < L.hid; s0 += segW) {
+                    const uint32_t sn = (L.hid - s0 < segW) ? (L.hid - s0) : segW;
+                    const uint32_t snR = (hReal > s0) ? ((hReal - s0 < sn) ? (hReal - s0) : sn) : 0;
+                    if (snR == 0) {
+                        continue; // pad-only segment
+                    }
+                    AscendC::DataCopy(accF, wParFGM[rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t c = 1; c < tdp.blockDim; ++c) {
+                        AscendC::DataCopy(tmpF, wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
                         AscendC::PipeBarrier<PIPE_ALL>();
-                        for (uint32_t c = 1; c < tdp.blockDim; ++c) {
-                            AscendC::DataCopy(
-                                tmpF, wParFGM[(size_t)c * cStride + (jBase + j) * n4F + gCol[g] * L.hid + s0], sn);
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                            AscendC::Add(accF, accF, tmpF, sn);
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                        }
-                        AscendC::DataCopyExtParams po;
-                        po.blockCount = 1;
-                        po.blockLen = snR * sizeof(float);
-                        po.srcStride = 0;
-                        po.dstStride = 0;
-                        AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal + s0], accF, po);
+                        AscendC::Add(accF, accF, tmpF, sn);
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
+                    AscendC::DataCopyExtParams po;
+                    po.blockCount = 1;
+                    po.blockLen = snR * sizeof(float);
+                    po.srcStride = 0;
+                    po.dstStride = 0;
+                    AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal + s0], accF, po);
+                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
         }
@@ -2479,46 +2530,40 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     prF.blockLen = L.hid * sizeof(float);
     prF.srcStride = 0;
     prF.dstStride = 0;
-    for (uint32_t half = 0; half < 2; ++half) {
-        const uint32_t jTot = (half == 0) ? L.in : L.hid;
-        const uint32_t jBase = (half == 0) ? 0 : L.in;
-        const uint32_t jReal = (half == 0) ? iReal : hReal;
-        for (uint32_t j = 0; j < jTot; ++j) {
-            if (j >= jReal) {
-                continue; // pad row: no GM row exists
-            }
-            const uint32_t wsRow = (half == 0) ? j : (L.in + j);
-            for (uint32_t g = 0; g < GATES; ++g) {
-                if constexpr (sizeof(T) == 2) {
-                    /* fp16: partials are stored FP32 (n4/2-strided rows); reduce in
-                     * fp32, single Cast on the packed-T write below. */
-                    AscendC::Duplicate<float>(accF, 0.0f, L.hid);
-                    const uint32_t n4F = GATES * L.hid; // fp32 partial row stride
-                    const uint32_t cStride = (size_t)(L.in + L.hid) * n4F;
-                    for (uint32_t c = 0; c < tdp.blockDim; ++c) {
-                        AscendC::DataCopyPad(tmpF, wParFGM[(size_t)c * cStride + (jBase + j) * n4F + gCol[g] * L.hid],
-                                             prF, AscendC::DataCopyPadExtParams<float>());
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::Add(accF, accF, tmpF, L.hid);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                    }
-                    AscendC::Cast(acc, accF, AscendC::RoundMode::CAST_RINT, L.hid);
+    for (uint32_t rr = rLo; rr < rHi; ++rr) {
+        /* flat real row -> partial/ws row index (see the slab path note). */
+        const uint32_t rowIdx = (rr < iReal) ? rr : (L.in + (rr - iReal));
+        const uint32_t wsRow = rowIdx;
+        for (uint32_t g = 0; g < GATES; ++g) {
+            if constexpr (sizeof(T) == 2) {
+                /* fp16: partials are stored FP32 (n4/2-strided rows); reduce in
+                 * fp32, single Cast on the packed-T write below. */
+                AscendC::Duplicate<float>(accF, 0.0f, L.hid);
+                const uint32_t n4F = GATES * L.hid; // fp32 partial row stride
+                const uint32_t cStride = (size_t)(L.in + L.hid) * n4F;
+                for (uint32_t c = 0; c < tdp.blockDim; ++c) {
+                    AscendC::DataCopyPad(tmpF, wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid], prF,
+                                         AscendC::DataCopyPadExtParams<float>());
                     AscendC::PipeBarrier<PIPE_ALL>();
-                } else {
-                    AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
-                    for (uint32_t c = 0; c < tdp.blockDim; ++c) {
-                        AscendC::DataCopyPad(tmp,
-                                             wsGM[tdp.offWPar + (size_t)c * (L.in + L.hid) * L.n4 + (jBase + j) * L.n4 +
-                                                  gCol[g] * L.hid],
-                                             pr, AscendC::DataCopyPadExtParams<T>());
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::Add(acc, acc, tmp, L.hid);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                    }
+                    AscendC::Add(accF, accF, tmpF, L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal], acc, pr);
+                AscendC::Cast(acc, accF, AscendC::RoundMode::CAST_RINT, L.hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
+            } else {
+                AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
+                for (uint32_t c = 0; c < tdp.blockDim; ++c) {
+                    AscendC::DataCopyPad(tmp,
+                                         wsGM[tdp.offWPar + (size_t)c * (L.in + L.hid) * L.n4 + rowIdx * L.n4 +
+                                              gCol[g] * L.hid],
+                                         pr, AscendC::DataCopyPadExtParams<T>());
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Add(acc, acc, tmp, L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
             }
+            AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal], acc, pr);
+            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
