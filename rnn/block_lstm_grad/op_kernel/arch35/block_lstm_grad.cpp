@@ -203,7 +203,15 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
      * is the only AIV activity at this point, so growing the transient region is
      * free up to the UB cap. */
     uint32_t itStageElems = anyOdd ? (2 * itElems + blg::ALIGN_SLACK) : itElems;
-    if (!wSlab) {
+    /* W whole-row batch gate: UN-ROW-CHUNKED layouts only. Measured (twice
+     * reproduced): row-chunked shapes (023_odd T2 B2049 I1025 H513, rowChunks=19)
+     * crash the aicore (PC 0x2b4) with the batch active -- even with kw clamped
+     * to 1 -- while the same shape runs clean on the per-gate restage, and
+     * un-row-chunked shapes (008_odd, rowChunks=1) run the batch clean. The
+     * staging region is therefore grown ONLY when the batch runs; row-chunked
+     * layouts keep the pre-batch region and the per-gate restage below. */
+    const bool wBatchOk = !wSlab && tdp.layout.rowChunks == 1;
+    if (wBatchOk) {
         const uint32_t wRawW = blg::GATES * H;
         const uint32_t perRowW = wRawW + wRow;
         uint32_t kw = (perRowW > 0) ? (WS_BATCH_ELEMS / perRowW) : 0;
@@ -223,7 +231,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
     const uint32_t itBytes = (itStageElems * sizeof(IT) + 31) / 32 * 32;
     const uint32_t ctBaseBytes = itBytes;
     uint32_t ctStageElems = wSlab ? (stageElems + blg::CT_STAGE_SLACK) : (2 * stageElems + blg::CT_STAGE_SLACK);
-    if (!wSlab) {
+    if (wBatchOk) {
         /* fp16 W batch: one ct row per batch row (cast(i+1) must not overwrite the
          * row PadOut(i) is still reading -- the MTE3->V pair is not a VF/V fence). */
         const uint32_t wRawW0 = blg::GATES * H;
@@ -476,7 +484,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                  * destination stay on MTE3 (the V->MTE3 pair fences it); the block's
                  * trailing PIPE_ALL carries the slot/chunk reuse WAR -- the MTE3->V
                  * HardEvent pair does NOT fence the async VF engine (measured). */
-                {
+                if (wBatchOk) {
                     const uint32_t wRawW = blg::GATES * H;
                     const uint32_t perRowW = wRawW + wRow;
                     uint32_t kw = (perRowW > 0) ? (WS_BATCH_ELEMS / perRowW) : 0;
@@ -556,8 +564,10 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
                 }
-                } else {
-                /* PER-GATE restage (fp16 lane -- the whole-row batch above is fp32-only for now): each gate's H elements slide into rowDstW (a
+                }
+                if (!(sizeof(IT) == sizeof(CT) && wBatchOk)) {
+                /* PER-GATE restage (fp16 lane, and the fp32 fallback when the whole-row
+                 * batch is off -- see the wBatchOk note at the staging budget): each gate's H elements slide into rowDstW (a
                  * 32B-aligned base) and leave through ONE aligned PadOut to
                  * dst[dstRow*wRow + g*padH]. The old scheme slid the FLAT 4H row once
                  * and then repacked per gate with SCALAR GetValue/SetValue reads of the
