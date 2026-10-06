@@ -2479,10 +2479,19 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     const uint32_t rHi = (rLo + rowsPerW < realRows) ? (rLo + rowsPerW) : realRows;
 
     if (L.recSlab) {
-        /* the [hid]-wide accumulators do not survive at slab scale (t1/t2 are. */
+        /* SLAB-BATCH reduction: one (row, gate, segment) round issues ALL blockDim
+         * cluster-partial MTE2 copies into per-cluster UB slots back-to-back (the
+         * MTE2 pipe is in-order, no interleaved sync needed), then ONE MTE2->V flag
+         * pair, then the in-order vector Add chain, then the write. The old form put
+         * a PIPE_ALL between EVERY copy and EVERY add -- ~3 barriers x blockDim x
+         * rows x gates per worker (~9k PIPE_ALL on the B/H>=1024 shapes), measured
+         * as ~5 ms of the kernel. Per-element cluster order (c ascending) is
+         * unchanged => the sum stays bit-deterministic. */
         const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
+        const uint32_t slots = tdp.blockDim;
         AscendC::LocalTensor<float> accF(AscendC::TPosition::VECCALC, 0, segW);
-        AscendC::LocalTensor<float> tmpF(AscendC::TPosition::VECCALC, segW * sizeof(float), segW);
+        AscendC::LocalTensor<float> tmpF(AscendC::TPosition::VECCALC, segW * sizeof(float),
+                                         (uint32_t)segW * slots + blg::ALIGN_SLACK);
         const uint32_t n4F = GATES * L.hid;
         const size_t cStride = (size_t)(L.in + L.hid) * n4F;
         for (uint32_t rr = rLo; rr < rHi; ++rr) {
@@ -2498,12 +2507,16 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                     if (snR == 0) {
                         continue; // pad-only segment
                     }
-                    AscendC::DataCopy(accF, wParFGM[rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                    for (uint32_t c = 0; c < tdp.blockDim; ++c) {
+                        AscendC::DataCopy(tmpF[(size_t)c * segW],
+                                          wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                    }
+                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    AscendC::Add(accF, tmpF[0], tmpF[segW], sn);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    for (uint32_t c = 1; c < tdp.blockDim; ++c) {
-                        AscendC::DataCopy(tmpF, wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        AscendC::Add(accF, accF, tmpF, sn);
+                    for (uint32_t c = 2; c < tdp.blockDim; ++c) {
+                        AscendC::Add(accF, accF, tmpF[(size_t)c * segW], sn);
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
                     AscendC::DataCopyExtParams po;
@@ -2530,40 +2543,49 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     prF.blockLen = L.hid * sizeof(float);
     prF.srcStride = 0;
     prF.dstStride = 0;
-    for (uint32_t rr = rLo; rr < rHi; ++rr) {
-        /* flat real row -> partial/ws row index (see the slab path note). */
-        const uint32_t rowIdx = (rr < iReal) ? rr : (L.in + (rr - iReal));
-        const uint32_t wsRow = rowIdx;
-        for (uint32_t g = 0; g < GATES; ++g) {
-            if constexpr (sizeof(T) == 2) {
-                /* fp16: partials are stored FP32 (n4/2-strided rows); reduce in
-                 * fp32, single Cast on the packed-T write below. */
-                AscendC::Duplicate<float>(accF, 0.0f, L.hid);
-                const uint32_t n4F = GATES * L.hid; // fp32 partial row stride
-                const uint32_t cStride = (size_t)(L.in + L.hid) * n4F;
+    /* NON-SLAB BATCH reduction (see the slab branch's note): all blockDim cluster
+     * partials are MTE2'd into per-cluster UB slots back-to-back, ONE MTE2->V pair
+     * fences them, the in-order Add chain folds, ONE write per (row, gate). The old
+     * form's per-copy/per-add PIPE_ALL pairs (~2 x blockDim x rows x gates per
+     * worker) dominated the reduction on large-B/H shapes. Cluster order c ascending
+     * is preserved => bit-deterministic. The per-cluster slots live on a widened
+     * fp32 scratch (wPar partials are ALWAYS fp32); both dtypes fold in fp32. */
+    {
+        const uint32_t slots = tdp.blockDim;
+        AscendC::LocalTensor<float> foldF(AscendC::TPosition::VECCALC, 0, (uint32_t)L.hid * slots + blg::ALIGN_SLACK);
+        AscendC::LocalTensor<float> acc2(AscendC::TPosition::VECCALC, (size_t)L.hid * slots * sizeof(float) + 32,
+                                         L.hid);
+        const uint32_t n4F = GATES * L.hid;
+        const size_t cStride = (size_t)(L.in + L.hid) * n4F;
+        for (uint32_t rr = rLo; rr < rHi; ++rr) {
+            /* flat real row -> partial/ws row index (see the slab path note). */
+            const uint32_t rowIdx = (rr < iReal) ? rr : (L.in + (rr - iReal));
+            const uint32_t wsRow = rowIdx;
+            for (uint32_t g = 0; g < GATES; ++g) {
                 for (uint32_t c = 0; c < tdp.blockDim; ++c) {
-                    AscendC::DataCopyPad(tmpF, wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid], prF,
-                                         AscendC::DataCopyPadExtParams<float>());
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(accF, accF, tmpF, L.hid);
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::DataCopy(foldF[(size_t)c * L.hid],
+                                      wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid], L.hid);
                 }
-                AscendC::Cast(acc, accF, AscendC::RoundMode::CAST_RINT, L.hid);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::Add(acc2, foldF[0], foldF[L.hid], L.hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
-            } else {
-                AscendC::Duplicate<T>(acc, static_cast<T>(0), L.hid);
-                for (uint32_t c = 0; c < tdp.blockDim; ++c) {
-                    AscendC::DataCopyPad(tmp,
-                                         wsGM[tdp.offWPar + (size_t)c * (L.in + L.hid) * L.n4 + rowIdx * L.n4 +
-                                              gCol[g] * L.hid],
-                                         pr, AscendC::DataCopyPadExtParams<T>());
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(acc, acc, tmp, L.hid);
+                for (uint32_t c = 2; c < tdp.blockDim; ++c) {
+                    AscendC::Add(acc2, acc2, foldF[(size_t)c * L.hid], L.hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::Cast(acc, acc2, AscendC::RoundMode::CAST_RINT, L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    /* fp32: acc aliases acc2's bytes via a same-base float view; the
+                     * padded row stride of the wPar region makes a direct DataCopy
+                     * from acc2 equivalent to the old acc path. */
+                }
+                AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal],
+                                     (sizeof(T) == 2) ? acc.template ReinterpretCast<T>() : acc2.template ReinterpretCast<T>(), pr);
+                AscendC::PipeBarrier<PIPE_ALL>();
             }
-            AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal], acc, pr);
-            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
