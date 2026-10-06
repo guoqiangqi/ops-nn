@@ -187,7 +187,7 @@
         python ${scripts_dir}/third_lib_download.py
         ```
 
-    \$\{scripts\_dir\}表示脚本存放路径，下载的第三方软件包默认存放在当前脚本所在目录。
+    \$\{scripts\_dir\}表示脚本存放路径，下载的第三方软件包默认存放在脚本所在目录的 `cann_3rd_lib_path_download` 子目录；脚本从其中下载的 `cann-cmake` 读取间接依赖清单，无需预先联网构建工程。
 
 2. **编译算子包**
 

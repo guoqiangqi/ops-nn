@@ -185,13 +185,7 @@ if __name__ == "__main__":
         "makeself-fetch",
     ]
     for third_lib in third_partys:
-        path = (
-            script_path.parent.parent.parent
-            / "third_party"
-            / "cann-cmake"
-            / "third_party"
-            / f"{third_lib}.cmake"
-        )
+        path = Path(download_dir) / "cann-cmake" / "third_party" / f"{third_lib}.cmake"
         (urls, repo_urls) = extract_urls_from_cmake(path)
         failed_downloads.extend(down_files_native(urls))
 
