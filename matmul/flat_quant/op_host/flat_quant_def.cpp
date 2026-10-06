@@ -97,6 +97,9 @@ public:
         aicConfig.ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend950", aicConfig);
         this->AICore().AddConfig("ascend350", aicConfig);
+        // ascend960dt/ascend960pr(v121)与ascend950共用arch35 kernel路径
+        this->AICore().AddConfig("ascend960dt", aicConfig);
+        this->AICore().AddConfig("ascend960pr", aicConfig);
     }
 };
 OP_ADD(FlatQuant);

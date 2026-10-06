@@ -67,6 +67,12 @@ constexpr uint8_t MM_HIGH_MODE_ALIGN = 6;
 constexpr uint64_t WORK_SPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
 
+// ascend950/350(DAV_3510)与ascend960dt/960pr(DAV_9201/DAV_9202)共用arch35 kernel路径
+static bool IsDavidFamilyArch(const NpuArch npuArch)
+{
+    return npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+
 class FlatQuantTiling {
 public:
     explicit FlatQuantTiling(gert::TilingContext* context) : tilingContext_(context) {};
@@ -267,7 +273,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     }
 
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo != nullptr && IsDavidFamilyArch(compileInfo->npuArch)) {
         return MM_HIGH_MODE;
     }
 
@@ -297,7 +303,7 @@ ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-        if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+        if (compileInfo != nullptr && IsDavidFamilyArch(compileInfo->npuArch)) {
             int64_t useAivNum = CeilA2B(k, K_PER_VEC) <= aivNum ? CeilA2B(k, K_PER_VEC) : aivNum;
             workspaces[0] = useAivNum *
                                 (K_PER_VEC * m * n * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * n * BYTE_LEN_4) +
@@ -414,9 +420,9 @@ bool FlatQuantTiling::CheckGroupList()
 {
     groupNum_ = 0;
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo != nullptr && IsDavidFamilyArch(compileInfo->npuArch)) {
         OP_CHECK_IF(hasGroupList_ == true,
-                    OP_LOGE(tilingContext_->GetNodeName(), "For ascend950, group_list only support nullptr.."),
+                    OP_LOGE(tilingContext_->GetNodeName(), "For david family soc, group_list only support nullptr.."),
                     return false);
     }
     if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_2201 && hasGroupList_) {
@@ -551,6 +557,12 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     if (compileInfo->npuArch == NpuArch::DAV_3510) {
         OP_CHECK_IF(compileInfo->aivNum != (compileInfo->aicNum * 2), // aivNum must == aicNum*2
                     OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
+                    return ge::GRAPH_FAILED);
+    }
+    if (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202) {
+        // ascend960(v121): AIC:AIV = 1:1
+        OP_CHECK_IF(compileInfo->aivNum != compileInfo->aicNum,
+                    OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum on v121"),
                     return ge::GRAPH_FAILED);
     }
 
