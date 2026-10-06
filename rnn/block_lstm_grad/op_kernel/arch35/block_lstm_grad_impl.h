@@ -2736,17 +2736,38 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut, __gm
             pp.blockCount = 1;
             pp.srcStride = 0;
             pp.dstStride = 0;
+            /* BATCH (see ReduceWGrad/ReduceBGrad's note): all workers' partial rows
+             * into per-row UB slots back-to-back, ONE MTE2->V pair, in-order Add
+             * chain -- replaces the per-row DataCopy+Add+PIPE_ALL triples. Worker
+             * order c ascending preserved => bit-deterministic. */
+            const uint32_t pCap = (workers < BRED_BATCH_SLOTS) ? workers : BRED_BATCH_SLOTS;
+            AscendC::LocalTensor<float> foldP(AscendC::TPosition::VECCALC, 0,
+                                              (uint32_t)segW * pCap + blg::ALIGN_SLACK);
             for (uint32_t s0 = 0; s0 < L.hid; s0 += segW) {
                 const uint32_t sn = (L.hid - s0 < segW) ? (L.hid - s0) : segW;
                 const uint32_t snR = (tdp.hiddenSize > s0) ? ((tdp.hiddenSize - s0 < sn) ? (tdp.hiddenSize - s0) : sn) :
                                                              0;
-                AscendC::DataCopy(accS, peepFGM[(size_t)p * L.hid + s0], sn);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t c = 1; c < workers; ++c) {
-                    AscendC::DataCopy(tmpS, peepFGM[(size_t)c * 3 * L.hid + p * L.hid + s0], sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::Add(accS, accS, tmpS, sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                for (uint32_t c0 = 0; c0 < workers; c0 += pCap) {
+                    const uint32_t cnt = (workers - c0 < pCap) ? (workers - c0) : pCap;
+                    for (uint32_t c = 0; c < cnt; ++c) {
+                        AscendC::DataCopy(foldP[(size_t)c * segW],
+                                          peepFGM[(size_t)(c0 + c) * 3 * L.hid + p * L.hid + s0], sn);
+                    }
+                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    if (c0 == 0) {
+                        AscendC::Add(accS, foldP[0], foldP[segW], sn);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        for (uint32_t c = 2; c < cnt; ++c) {
+                            AscendC::Add(accS, accS, foldP[(size_t)c * segW], sn);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
+                    } else {
+                        for (uint32_t c = 0; c < cnt; ++c) {
+                            AscendC::Add(accS, accS, foldP[(size_t)c * segW], sn);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
+                    }
                 }
                 if (snR == 0) {
                     continue; // pad-only segment: no output columns
