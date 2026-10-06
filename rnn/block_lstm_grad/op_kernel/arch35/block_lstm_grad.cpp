@@ -221,7 +221,14 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         if (kw < 1) {
             kw = 1;
         }
-        const uint32_t need = kw * perRowW + blg::ALIGN_SLACK;
+        /* slot base MUST be 32B-aligned (VF slide dst + PadOut src contract):
+         * wRawW*sizeof is only 16B-aligned for odd-4H shapes (H=257 -> wRawW
+         * =1028 -> 4112B = 16 mod 32), so kw*wRawW lands 16B off whenever kw
+         * is odd -- measured as an AIV trap that hangs the pipe and surfaces
+         * as EZ9999 "notify wait" (024/046/086-class; 008 only survived
+         * because kw clamps to the even WS_BATCH_ROWS=16). */
+        const uint32_t alignE = 32 / sizeof(IT);
+        const uint32_t need = ch::CeilAlign(kw * wRawW + blg::ALIGN_SLACK, alignE) + kw * wRow;
         if (need > itStageElems) {
             itStageElems = (need + 15) / 16 * 16;
         }
@@ -495,7 +502,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                         kw = 1;
                     }
                     const uint32_t chunkBase = 0;               /* raw flat rows */
-                    const uint32_t slotBase = kw * wRawW + blg::ALIGN_SLACK; /* padded rows */
+                    const uint32_t slotBase = ch::CeilAlign(kw * wRawW + blg::ALIGN_SLACK, 32 / sizeof(IT)); /* padded rows, 32B-aligned (see the budget note) */
                     const uint32_t tailW = padH - H;
                     for (uint32_t row0 = 0; row0 < rowsReal; row0 += kw) {
                         const uint32_t rk = (rowsReal - row0 < kw) ? (rowsReal - row0) : kw;
