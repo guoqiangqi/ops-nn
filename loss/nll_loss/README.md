@@ -108,6 +108,18 @@
 
 ## 调用说明
 
+### Host 标杆回归
+
+一维 Kernel 标杆接收标量 target，返回与 x 同 dtype 的标量 loss/total_weight；忽略目标时两者为零，非忽略目标的 total_weight 为对应类别权重，零权重 mean 为 NaN。该规则对齐一维 Kernel 源码。
+
+```sh
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 loss/nll_loss/tests/assets/test_nll_loss_1d_golden.py
+```
+
+需要 NumPy、ml_dtypes 和 CPU PyTorch。此回归仅运行 Host 已注册标杆，未执行 ACLNN API、SDK/NPU 或设备 Kernel；二维既有标杆返回约定由控制用例核对。
+
+### 算子调用
+
   | 调用方式 | 调用样例                                                                   | 说明                                                           |
   |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
   | aclnn调用 | [test_aclnn_nll_loss](./examples/test_aclnn_nll_loss.cpp) | 通过[aclnnNLLLoss](./docs/aclnnNLLLoss.md)接口方式调用NLLLoss算子。 |
