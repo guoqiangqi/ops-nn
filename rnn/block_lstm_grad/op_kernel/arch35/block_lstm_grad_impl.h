@@ -2571,11 +2571,20 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                     }
                     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                    AscendC::Add(accF, tmpF[0], tmpF[segW], sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    for (uint32_t c = 2; c < tdp.blockDim; ++c) {
-                        AscendC::Add(accF, accF, tmpF[(size_t)c * segW], sn);
+                    if (tdp.blockDim == 1) {
+                        /* B=1 degenerate shapes: the single partial row IS the
+                         * sum. The pairwise Add below would read the
+                         * UNINITIALIZED slot 1 -- measured as dw filled with
+                         * stale VECCALC data (mere 1e7, 323_edge family). */
+                        AscendC::DataCopy(accF, tmpF[0], sn); /* sn: multiple of 8 (padH), 32B-safe */
                         AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::Add(accF, tmpF[0], tmpF[segW], sn);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        for (uint32_t c = 2; c < tdp.blockDim; ++c) {
+                            AscendC::Add(accF, accF, tmpF[(size_t)c * segW], sn);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
                     }
                     AscendC::DataCopyExtParams po;
                     po.blockCount = 1;
