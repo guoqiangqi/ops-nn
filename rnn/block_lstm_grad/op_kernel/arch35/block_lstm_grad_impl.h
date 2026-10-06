@@ -550,6 +550,58 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
         if (s + len > totalB) {
             len = totalB - s;
         }
+        /* IN-ROW FAST PATH: when the whole 32B segment lies inside ONE source row,
+         * the copy is a single aligned WS->UB MTE2 (the WS row pitch wPad is
+         * 8-aligned, so every in-row 32B span is 32B-aligned in WS) followed by ONE
+         * MTE3 -- the per-element scalar GetValue/SetValue loop (8 ops/segment, ~7k
+         * segments/worker on the B/H>=1024 shapes) measured as the scatter's
+         * dominant cost. Segments straddling a row boundary (1 in rowB/32) fall
+         * back to the scalar loop. fp16: the MTE2 brings fp32 into the ct view,
+         * then ONE vector Cast (+inf mapping preserved) lands IT in ibuf. */
+        const uint32_t absByte0 = s;
+        const uint32_t row0 = absByte0 / rowB;
+        const uint32_t coff0 = absByte0 - row0 * rowB;
+        const bool inRow = (coff0 + len <= rowB) && (rowB % 32 == 0);
+        if (inRow) {
+            const uint32_t takeE = len / esz;
+            const uint32_t coffE = coff0 / esz;
+            const uint32_t wsRow = ScatterWsRow(row0, gapAt, gapSize, rowsPerT, srcRowsPerT);
+            /* WS partials are ALWAYS fp32 (CT == float for both variants), and `ws`
+             * here is GlobalTensor<CT> -- the MTE2 below reads fp32 directly. */
+            AscendC::DataCopyParams cp;
+            cp.blockCount = 1;
+            cp.blockLen = (uint16_t)(len / AscendC::ONE_BLK_SIZE);
+            cp.srcStride = 0;
+            cp.dstStride = 0;
+            if constexpr (sizeof(IT) == 2) {
+                /* fp16: MTE2 lands the fp32 segment in the SECOND half of the staging
+                 * region (disjoint from ibuf -- Cast dst/src must not alias); ONE
+                 * MTE2->V pair fences the load against the Cast, ONE V->MTE3 pair
+                 * fences the Cast against the store. */
+                AscendC::LocalTensor<float> cbuf = buf[(bufElems / 2) & ~7u];
+                AscendC::DataCopy(cbuf, ws[(size_t)wsRow * wPad + coffE], cp);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::Cast(ibuf, cbuf, AscendC::RoundMode::CAST_RINT, takeE);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+            } else {
+                /* fp32: the MTE3 store below reads what this MTE2 wrote -- the fence
+                 * must be MTE2->MTE3 (MTE2_V does NOT order MTE3). */
+                AscendC::DataCopy(ibuf, ws[(size_t)wsRow * wPad + coffE], cp);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
+            }
+            AscendC::DataCopyExtParams p;
+            p.blockCount = 1;
+            p.blockLen = len;
+            p.srcStride = 0;
+            p.dstStride = 0;
+            AscendC::DataCopyPad(gm[s / esz], ibuf, p);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+            continue;
+        }
         uint32_t done = 0;
         while (done < len) {
             const uint32_t absByte = s + done;
@@ -563,9 +615,6 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
                 const float v = ws.GetValue((size_t)wsRow * wPad + coffE + i);
                 IT cv;
                 if constexpr (sizeof(IT) == 2) {
-                    /* TF fp32->fp16 maps out-of-range to +/-inf (not saturation).
-                     * Build the infinities arithmetically: FP16_MAX + FP16_MAX
-                     * overflows fp16 addition to +inf. */
                     const IT lim = static_cast<IT>(FP16_MAX);
                     const IT infP = static_cast<IT>(lim + lim);
                     cv = (v > FP16_MAX) ? infP : (v < -FP16_MAX) ? static_cast<IT>(-infP) : static_cast<IT>(v);
