@@ -2635,11 +2635,21 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                 }
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                AscendC::Add(acc2, foldF[0], foldF[L.hid], L.hid);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t c = 2; c < tdp.blockDim; ++c) {
-                    AscendC::Add(acc2, acc2, foldF[(size_t)c * L.hid], L.hid);
+                if (tdp.blockDim == 1) {
+                    /* B=1 degenerate shapes: the single partial row IS the sum;
+                     * the pairwise Add below would read the never-copied slot 1
+                     * (stale VECCALC data -- measured as dw garbage with mere
+                     * 1e7 on the 323_edge family). Mirrors the slab branch's
+                     * guard. */
+                    AscendC::DataCopy(acc2, foldF[0], L.hid); /* hid: multiple of 8, 32B-safe */
                     AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    AscendC::Add(acc2, foldF[0], foldF[L.hid], L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t c = 2; c < tdp.blockDim; ++c) {
+                        AscendC::Add(acc2, acc2, foldF[(size_t)c * L.hid], L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                 }
                 if constexpr (sizeof(T) == 2) {
                     AscendC::Cast(acc, acc2, AscendC::RoundMode::CAST_RINT, L.hid);
