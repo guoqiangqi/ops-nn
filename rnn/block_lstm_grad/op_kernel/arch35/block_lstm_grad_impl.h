@@ -2716,19 +2716,27 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
                 }
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                AscendC::Add(accS, tmpS[0], tmpS[segW], sn);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t c = 2; c < cn; ++c) {
-                    AscendC::Add(accS, accS, tmpS[(size_t)c * segW], sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
-                if (c0 == 0 && cn < 2) {
-                    AscendC::DataCopy(accS, tmpS[0], sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                } else if (c0 > 0) {
-                    AscendC::Add(accS, accS, tmpS[0], sn);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    for (uint32_t c = 1; c < cn; ++c) {
+                /* Chunk-fold structure (mirrors ReducePeepGrad's): c0==0
+                 * INITIALISES accS for this segment, c0>0 ACCUMULATES into it.
+                 * The previous form ran the pairwise Add unconditionally -- for
+                 * multi-chunk row sets (rows > slotCap, e.g. 1026 partials on
+                 * B1025 row-chunked slabs) it CLOBBERED the accumulated sum at
+                 * every chunk and then counted the chunk TWICE (measured: db
+                 * mere 6e-3..3e-2 on 119/207-class shapes). */
+                if (c0 == 0) {
+                    if (cn < 2) {
+                        AscendC::DataCopy(accS, tmpS[0], sn);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        AscendC::Add(accS, tmpS[0], tmpS[segW], sn);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        for (uint32_t c = 2; c < cn; ++c) {
+                            AscendC::Add(accS, accS, tmpS[(size_t)c * segW], sn);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
+                    }
+                } else {
+                    for (uint32_t c = 0; c < cn; ++c) {
                         AscendC::Add(accS, accS, tmpS[(size_t)c * segW], sn);
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
@@ -2832,14 +2840,23 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut, __gm
              * chain -- replaces the per-row DataCopy+Add+PIPE_ALL triples. Worker
              * order c ascending preserved => bit-deterministic. */
             uint32_t pCap = (workers < BRED_BATCH_SLOTS) ? workers : BRED_BATCH_SLOTS;
-            const uint32_t ubSlotsP = (RED_UB_ELEMS > segW) ? (RED_UB_ELEMS / segW) : 1;
+            /* foldP MUST start after accS/tmpS/ostF (3*segW): at offset 0 it
+             * OVERLAYS accS, and every chunk's slot-0 copy then clobbers the
+             * accumulated sum -- multi-chunk row sets (workers > pCap) lost all
+             * but the last chunk and double-added its slot 0 (measured: dwci
+             * mostly zeros on 119-class shapes; the other batched reductions
+             * all place their slot array strictly after the accumulator). */
+            const uint32_t ubSlotsP = (RED_UB_ELEMS > 5 * segW) ? ((RED_UB_ELEMS - 5 * segW) / segW) : 1;
             if (pCap > ubSlotsP) {
-                pCap = ubSlotsP; /* keep foldP inside RED_UB_ELEMS (see its note) */
+                pCap = ubSlotsP; /* keep accS+tmpS+ostF+foldP inside RED_UB_ELEMS */
             }
             if (pCap < 1) {
                 pCap = 1;
             }
-            AscendC::LocalTensor<float> foldP(AscendC::TPosition::VECCALC, 0,
+            /* 4*segW: past accS(0) + tmpS(segW) + ostF(2*segW, size segW+ALIGN_SLACK
+             * -- 3*segW is NOT enough, its ALIGN_SLACK tail reaches into 3*segW+16;
+             * measured: fp16 ost corruption on 131-class shapes). */
+            AscendC::LocalTensor<float> foldP(AscendC::TPosition::VECCALC, 4 * segW * sizeof(float),
                                               (uint32_t)segW * pCap + blg::ALIGN_SLACK);
             for (uint32_t s0 = 0; s0 < L.hid; s0 += segW) {
                 const uint32_t sn = (L.hid - s0 < segW) ? (L.hid - s0) : segW;
