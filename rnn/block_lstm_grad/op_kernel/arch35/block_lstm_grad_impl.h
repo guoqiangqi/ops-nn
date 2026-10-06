@@ -32,6 +32,7 @@ constexpr float FP16_MAX = 65504.0f;
 
 constexpr float SIGMOID_SAFE_EXP = 20.0f; /* exp(2x) stays within fp32 for x <= 20 */
 constexpr uint32_t PEEP_MAX_SEG = 8192;   /* peep scatter staging upper bound */
+constexpr uint32_t BRED_BATCH_SLOTS = 32; /* ReduceBGrad batch: per-row UB slots cap */
 
 /* cube_helper.h -- the AIC-side datapath of the raw Ascend 950PR (dav_3510) kernels. */
 
@@ -2611,21 +2612,43 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
     if (L.recSlab) {
         /* the [4H] packed staging row cannot exist at slab scale (it alone is. */
         const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
+        /* BATCH: all rows' MTE2 copies into per-row UB slots back-to-back, ONE
+         * MTE2->V pair, in-order Add chain, one write -- replaces the per-row
+         * DataCopy+Add+PIPE_ALL triple (worker-0-only path, ~3 barriers x rows).
+         * Row order c ascending preserved => bit-deterministic. */
         AscendC::LocalTensor<float> accS(AscendC::TPosition::VECCALC, 0, segW);
-        AscendC::LocalTensor<float> tmpS(AscendC::TPosition::VECCALC, segW * sizeof(float), segW);
         const uint32_t cStrideS = GATES * L.hid; // fp32 partial row stride
-        /* rows are (s, chunk, worker)-disjoint -- sum the whole
-         * [workers * steps * rowChunks] set. */
         const uint32_t rows = tdp.blockDim * 2 * L.steps * L.rowChunks;
+        /* chunk the row set so slotN*segW stays inside a bounded scratch */
+        const uint32_t slotCap = (rows < (BRED_BATCH_SLOTS)) ? rows : BRED_BATCH_SLOTS;
+        AscendC::LocalTensor<float> tmpS(AscendC::TPosition::VECCALC, segW * sizeof(float),
+                                         (uint32_t)segW * slotCap + blg::ALIGN_SLACK);
         for (uint32_t s0 = 0; s0 < L.n4; s0 += segW) {
             const uint32_t sn = (L.n4 - s0 < segW) ? (L.n4 - s0) : segW;
-            AscendC::DataCopy(accS, bParFGM[s0], sn);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            for (uint32_t c = 1; c < rows; ++c) {
-                AscendC::DataCopy(tmpS, bParFGM[(size_t)c * cStrideS + s0], sn);
+            for (uint32_t c0 = 0; c0 < rows; c0 += slotCap) {
+                const uint32_t cn = (rows - c0 < slotCap) ? (rows - c0) : slotCap;
+                for (uint32_t c = 0; c < cn; ++c) {
+                    AscendC::DataCopy(tmpS[(size_t)c * segW], bParFGM[(size_t)(c0 + c) * cStrideS + s0], sn);
+                }
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::Add(accS, tmpS[0], tmpS[segW], sn);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::Add(accS, accS, tmpS, sn);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                for (uint32_t c = 2; c < cn; ++c) {
+                    AscendC::Add(accS, accS, tmpS[(size_t)c * segW], sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+                if (c0 == 0 && cn < 2) {
+                    AscendC::DataCopy(accS, tmpS[0], sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else if (c0 > 0) {
+                    AscendC::Add(accS, accS, tmpS[0], sn);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t c = 1; c < cn; ++c) {
+                        AscendC::Add(accS, accS, tmpS[(size_t)c * segW], sn);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
             }
             AscendC::DataCopy(bParFGM[s0], accS, sn);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -2639,16 +2662,40 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
     AscendC::LocalTensor<IT> all = allF.template ReinterpretCast<IT>();
     const uint32_t hReal = tdp.hiddenSize;
     const uint32_t cStride = GATES * L.hid; // fp32 partial row stride
-    for (uint32_t g = 0; g < GATES; ++g) {
-        AscendC::Duplicate<float>(acc, 0.0f, L.hid);
-        for (uint32_t c = 0; c < tdp.blockDim * 2; ++c) {
-            AscendC::DataCopy(tmp, bParFGM[(size_t)c * cStride + g * L.hid], L.hid);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::Add(acc, acc, tmp, L.hid);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-        for (uint32_t j = 0; j < hReal; ++j) {
-            all.SetValue(gCol[g] * hReal + j, static_cast<IT>(acc.GetValue(j)));
+    {
+        /* BATCH (see the slab branch's note): blockDim*2 partial rows into slots,
+         * one MTE2->V pair, in-order Add chain. */
+        const uint32_t rows2 = tdp.blockDim * 2;
+        const uint32_t cap2 = (rows2 < BRED_BATCH_SLOTS) ? rows2 : BRED_BATCH_SLOTS;
+        AscendC::LocalTensor<float> foldB(AscendC::TPosition::VECCALC, 0,
+                                          (uint32_t)L.hid * cap2 + blg::ALIGN_SLACK);
+        for (uint32_t g = 0; g < GATES; ++g) {
+            for (uint32_t c0 = 0; c0 < rows2; c0 += cap2) {
+                const uint32_t cn = (rows2 - c0 < cap2) ? (rows2 - cap2 < 0 ? rows2 : cap2) : cap2;
+                const uint32_t cnt = (rows2 - c0 < cap2) ? (rows2 - c0) : cap2;
+                for (uint32_t c = 0; c < cnt; ++c) {
+                    AscendC::DataCopy(foldB[(size_t)c * L.hid], bParFGM[(size_t)(c0 + c) * cStride + g * L.hid],
+                                      L.hid);
+                }
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                if (c0 == 0) {
+                    AscendC::Add(acc, foldB[0], foldB[L.hid], L.hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t c = 2; c < cnt; ++c) {
+                        AscendC::Add(acc, acc, foldB[(size_t)c * L.hid], L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                } else {
+                    for (uint32_t c = 0; c < cnt; ++c) {
+                        AscendC::Add(acc, acc, foldB[(size_t)c * L.hid], L.hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
+            }
+            for (uint32_t j = 0; j < hReal; ++j) {
+                all.SetValue(gCol[g] * hReal + j, static_cast<IT>(acc.GetValue(j)));
+            }
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
