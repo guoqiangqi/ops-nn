@@ -33,6 +33,10 @@ constexpr float FP16_MAX = 65504.0f;
 constexpr float SIGMOID_SAFE_EXP = 20.0f; /* exp(2x) stays within fp32 for x <= 20 */
 constexpr uint32_t PEEP_MAX_SEG = 8192;   /* peep scatter staging upper bound */
 constexpr uint32_t BRED_BATCH_SLOTS = 32; /* ReduceBGrad batch: per-row UB slots cap */
+/* Batched-reduction UB budget (fp32 elems): acc + scratch must stay inside the
+ * 256KB VECCALC. segW*32 alone is 257KB at H=2049 (padH 2056) -- measured as an
+ * out-of-UB write and an EZ9999 device fault (086/141/372/399-class shapes). */
+constexpr uint32_t RED_UB_ELEMS = 65536 - 512;
 
 /* cube_helper.h -- the AIC-side datapath of the raw Ascend 950PR (dav_3510) kernels. */
 
@@ -2538,6 +2542,10 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
          * as ~5 ms of the kernel. Per-element cluster order (c ascending) is
          * unchanged => the sum stays bit-deterministic. */
         const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
+        /* NOTE: the c-loops below iterate tdp.blockDim directly (NO chunk loop) --
+         * slots must stay == blockDim here; blockDim <= 27 keeps accF + tmpF at
+         * <= ~230KB even at padH 2056, inside the 256KB VECCALC for every
+         * accepted layout. Do NOT cap without adding a c0 chunk loop. */
         const uint32_t slots = tdp.blockDim;
         AscendC::LocalTensor<float> accF(AscendC::TPosition::VECCALC, 0, segW);
         AscendC::LocalTensor<float> tmpF(AscendC::TPosition::VECCALC, segW * sizeof(float),
@@ -2668,8 +2676,16 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
         AscendC::LocalTensor<float> accS(AscendC::TPosition::VECCALC, 0, segW);
         const uint32_t cStrideS = GATES * L.hid; // fp32 partial row stride
         const uint32_t rows = tdp.blockDim * 2 * L.steps * L.rowChunks;
-        /* chunk the row set so slotN*segW stays inside a bounded scratch */
-        const uint32_t slotCap = (rows < (BRED_BATCH_SLOTS)) ? rows : BRED_BATCH_SLOTS;
+        /* chunk the row set so slotN*segW stays inside a bounded scratch;
+         * ubSlots bounds accS + tmpS to RED_UB_ELEMS (see its note) */
+        const uint32_t ubSlots = (RED_UB_ELEMS > 2 * segW) ? ((RED_UB_ELEMS - 2 * segW) / segW) : 1;
+        uint32_t slotCap = (rows < (BRED_BATCH_SLOTS)) ? rows : BRED_BATCH_SLOTS;
+        if (slotCap > ubSlots) {
+            slotCap = ubSlots;
+        }
+        if (slotCap < 1) {
+            slotCap = 1;
+        }
         AscendC::LocalTensor<float> tmpS(AscendC::TPosition::VECCALC, segW * sizeof(float),
                                          (uint32_t)segW * slotCap + blg::ALIGN_SLACK);
         for (uint32_t s0 = 0; s0 < L.n4; s0 += segW) {
@@ -2715,7 +2731,14 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
         /* BATCH (see the slab branch's note): blockDim*2 partial rows into slots,
          * one MTE2->V pair, in-order Add chain. */
         const uint32_t rows2 = tdp.blockDim * 2;
-        const uint32_t cap2 = (rows2 < BRED_BATCH_SLOTS) ? rows2 : BRED_BATCH_SLOTS;
+        uint32_t cap2 = (rows2 < BRED_BATCH_SLOTS) ? rows2 : BRED_BATCH_SLOTS;
+        const uint32_t ubSlots2 = (RED_UB_ELEMS > L.hid) ? (RED_UB_ELEMS / L.hid) : 1;
+        if (cap2 > ubSlots2) {
+            cap2 = ubSlots2;
+        }
+        if (cap2 < 1) {
+            cap2 = 1;
+        }
         AscendC::LocalTensor<float> foldB(AscendC::TPosition::VECCALC, 0,
                                           (uint32_t)L.hid * cap2 + blg::ALIGN_SLACK);
         for (uint32_t g = 0; g < GATES; ++g) {
@@ -2789,7 +2812,14 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut, __gm
              * into per-row UB slots back-to-back, ONE MTE2->V pair, in-order Add
              * chain -- replaces the per-row DataCopy+Add+PIPE_ALL triples. Worker
              * order c ascending preserved => bit-deterministic. */
-            const uint32_t pCap = (workers < BRED_BATCH_SLOTS) ? workers : BRED_BATCH_SLOTS;
+            uint32_t pCap = (workers < BRED_BATCH_SLOTS) ? workers : BRED_BATCH_SLOTS;
+            const uint32_t ubSlotsP = (RED_UB_ELEMS > segW) ? (RED_UB_ELEMS / segW) : 1;
+            if (pCap > ubSlotsP) {
+                pCap = ubSlotsP; /* keep foldP inside RED_UB_ELEMS (see its note) */
+            }
+            if (pCap < 1) {
+                pCap = 1;
+            }
             AscendC::LocalTensor<float> foldP(AscendC::TPosition::VECCALC, 0,
                                               (uint32_t)segW * pCap + blg::ALIGN_SLACK);
             for (uint32_t s0 = 0; s0 < L.hid; s0 += segW) {
