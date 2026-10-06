@@ -110,6 +110,23 @@ English | [简体中文](./README.md)
 
 ## Invocation Description
 
+### Run the Host Golden Regression
+
+The one-dimensional kernel golden accepts a scalar target and returns scalar
+loss/total_weight in x's dtype. An ignored target gives zero for both outputs;
+a non-ignored target's total_weight is its class weight. Mean reduction with zero
+weight gives NaN. This matches the one-dimensional kernel source.
+
+```sh
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 loss/nll_loss/tests/assets/test_nll_loss_1d_golden.py
+```
+
+NumPy, ml_dtypes, and CPU PyTorch are required. This regression runs registered
+Host goldens only; it does not execute the ACLNN API, SDK/NPU, or device kernel.
+Controls verify the existing two-dimensional golden return convention.
+
+### Invoke the Operator
+
   | Invocation method | Invocation sample                                                                   | Description                                                           |
   |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
   | aclnn invocation | [test_aclnn_nll_loss](./examples/test_aclnn_nll_loss.cpp) | Invoke the NLLLoss operator through the [aclnnNLLLoss](./docs/aclnnNLLLoss_en.md) interface. |
