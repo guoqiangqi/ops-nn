@@ -94,3 +94,13 @@ repos:
         require_serial: true
         stages: [pre-push]
         verbose: true
+
+  - repo: local
+    hooks:
+      - id: nll-loss-golden-tests
+        name: nll loss golden tests
+        entry: env TORCH_DEVICE_BACKEND_AUTOLOAD=0 python loss/nll_loss/tests/assets/test_nll_loss_1d_golden.py
+        language: python
+        additional_dependencies: ["numpy==1.26.4", "torch==2.7.1", "ml_dtypes==0.5.4"]
+        pass_filenames: false
+        files: ^loss/nll_loss/
