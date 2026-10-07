@@ -1784,12 +1784,6 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     AscendC::DataCopy(cAllGM[rowOff], cc, work);
     AscendC::PipeBarrier<PIPE_ALL>();
     if constexpr (sizeof(T) == 2) {
-        /* T mirror for the cube slab path's A-tile (mmad stays in T). */
-        AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCopy(hAllTGM[rowOff], tBufT, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::PipeBarrier<PIPE_ALL>();
         /* SPLIT-A feedback: hi capture to blocks [0, hid/c0), then lo = h - hi captured to
          * blocks [hid/c0, 2*hid/c0). The cube sums both Mmads -> fp32-grade precision. */
         AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT, work);
@@ -1806,8 +1800,6 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         AscendC::PipeBarrier<PIPE_ALL>();
         vh::FeedbackToL1<T>(a1, tBufT, aLay, L.hid, L.hid / DtypeTraits<T>::C0F, stripe);
     } else {
-        AscendC::DataCopy(hAllGM[rowOff], hh, work);
-        AscendC::DataCopy(cAllGM[rowOff], cc, work);
         /* The SAME stripe the drain will hand back -- L1 has no write arbitration, so that identity is
          * the only thing keeping the two AIVs off each other's bytes (ch::RowStripe). */
         vh::FeedbackToL1<T>(a1, hh, aLay, L.hid, 0, stripe);
@@ -1871,13 +1863,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         StoreGatePlane(storeGM[sOff], gg, stripe.count, L.hid, 2);
         StoreGatePlane(storeGM[sOff], go, stripe.count, L.hid, 3);
         AscendC::PipeBarrier<PIPE_ALL>();
-        if constexpr (sizeof(T) == 2) {
-            /* T mirror for the cube slab path's A-tile. */
-            AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT, work);
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopy(hAllTGM[oOff], tBufT, work);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
+        /* T mirror only in the slab path (VectorLoopSlab); non-slab cube reads L1. */
         /* OPT-IN, and the branch is the point. `co` is TF BlockLSTM's seventh output and this
          * extension's own LSTM does not want it -- paying an unconditional [rows,H] store per step
          * for a plane one caller uses is the sort of cost that should be asked for. The scalar
