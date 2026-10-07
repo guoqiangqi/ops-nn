@@ -125,6 +125,39 @@ public:
         }
     }
 
+    // 尾轮驻留三段式Phase1（AIV侧）：一次性生产本组全部k单元的[watermark,bound)驻留平面，
+    // 不与计算交织（流式半区由Phase3的常规IterateK逐tile产生）。
+    // 军规：本段禁止flag-0全核同步——尾轮切K时两组k序列（kBegin偏移）共用flag-0计数池，
+    // 组间skew会使波次前沿越过慢组生产进度（坑2竞态）。跨核顺序由Phase2的一次性屏障
+    // 统一建立，见conv_bp_wino.h尾轮注释。
+    __aicore__ inline void ProduceResidentAll(BatchTileKIterator<TilingT>& kIter,
+                                               FwdTransformGM2L1Queue<T>& gm2l1Que, const CoutCinRange& localBlock,
+                                               uint32_t watermarkResidentC, uint32_t residentCBound,
+                                               uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum)
+    {
+        using BlockConfig::InputTensor;
+        constexpr InputTensor TensorT1 = BlockConfig::ResidentTarget<TilingT>();
+
+        StreamTaskInfo streamT1;
+        ResidentTaskInfo residentT1;
+        ComputeT1TaskInfo<TensorT1>(localBlock, residentCBound, watermarkResidentC, streamT1, residentT1);
+
+        uint32_t residentTaskOffset = 0;
+        while (kIter.More()) {
+            HWBox tile = kIter.TileBox();
+
+            typename TransformFunctions::GM2L1Ctx gm2l1Ctx = {kIter.BatchIdx(), kIter.TileKIdx(), {gm2l1Que}};
+            gm2l1Que.WaitSlot();
+
+            ProcessResidentTransform<TensorT1>(tile, gm2l1Ctx, residentT1, residentTaskOffset,
+                                               residentKGroupStartCoreIdx, residentKGroupCoreNum);
+
+            gm2l1Que.EnQue();
+
+            kIter.Next();
+        }
+    }
+
     __aicore__ inline void End()
     {
         // 不wait看文档说状态会残留?
@@ -440,6 +473,17 @@ public:
         } else {
             // 闲置核仅参与 Queue 信号同步，维持集群流水线运转，不进行实际 Compute
             RunMmad<false>(blockRange, kIter, gm2l1, ub2l1, waitResidentTransform);
+        }
+    }
+
+    // 尾轮驻留三段式Phase1（AIC侧）：排空gm2l1——逐tile消费flag-1信用并释放槽位，维持AIV
+    // 生产流水。迭代次数与AIV侧ProduceResidentAll的EnQue次数严格一致（同参数构造的
+    // BatchTileKIterator逐tile推进）。军规：本段禁止flag-0（见conv_bp_wino.h尾轮注释）。
+    __aicore__ inline void DrainResidentAll(BatchTileKIterator<TilingT>& kIter, FwdTransformGM2L1Queue<T>& gm2l1)
+    {
+        while (kIter.More()) {
+            gm2l1.DrainData();
+            kIter.Next();
         }
     }
 
