@@ -39,7 +39,7 @@ class AclnnLayerNormWithImplMode(BaseApi):
         return output
 
 @register("aclnn_layer_norm_aclnn")
-class AclnnLayerNormWithImplMode(AclnnBaseApi):
+class AclnnLayerNormAclnn(AclnnBaseApi):
     def init_by_input_data(self, input_data):
         # 因torch接口仅有一个输出，aclnn有三个，故重新构造aclnn输入输出
         input_args = []

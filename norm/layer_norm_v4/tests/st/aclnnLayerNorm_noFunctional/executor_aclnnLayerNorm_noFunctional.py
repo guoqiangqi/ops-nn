@@ -36,7 +36,7 @@ class AclnnLayerNormWithImplMode(BaseApi):
         return output
 
 @register("aclnn_layer_norm_aclnn")
-class AclnnLayerNormWithImplMode(AclnnBaseApi):
+class AclnnLayerNormAclnn(AclnnBaseApi):
 
     def init_by_input_data(self, input_data):
         import ctypes

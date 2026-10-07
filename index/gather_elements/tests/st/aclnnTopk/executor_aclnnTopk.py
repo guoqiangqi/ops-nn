@@ -34,7 +34,7 @@ class aclnnTopkExecutor(BaseApi):
             return values, indices.zero_()
 
 @register("aclnn_function_topk")
-class aclnnTopkExecutor(AclnnBaseApi):
+class aclnnTopkAclnnExecutor(AclnnBaseApi):
     def after_call(self, output_packages):
         a, b = super().after_call(output_packages)
         return a, b.zero_()

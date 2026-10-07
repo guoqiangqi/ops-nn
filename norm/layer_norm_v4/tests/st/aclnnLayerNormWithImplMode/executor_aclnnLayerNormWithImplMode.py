@@ -40,7 +40,7 @@ class AclnnLayerNormWithImplMode(BaseApi):
         return output
 
 @register("aclnn_layer_norm_with_impl_mode_aclnn")
-class AclnnLayerNormWithImplMode(AclnnBaseApi):
+class AclnnLayerNormWithImplModeAclnn(AclnnBaseApi):
 
     def init_by_input_data(self, input_data):
         input_args, output_packages = super().init_by_input_data(input_data)

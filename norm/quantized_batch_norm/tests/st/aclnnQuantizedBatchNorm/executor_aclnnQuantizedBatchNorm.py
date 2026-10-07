@@ -165,7 +165,7 @@ class QuantizedBatchNorm(BaseApi):
 
 
 @register("function_aclnn_quantized_batch_norm_discontinuous")
-class AclnnQuantizedBatchNorm(AclnnBaseApi):
+class AclnnQuantizedBatchNormAclnn(AclnnBaseApi):
     transpose_dim_a = 0
     transpose_dim_b = 3
 

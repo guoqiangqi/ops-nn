@@ -34,7 +34,7 @@ class aclnnKthvalueExecutor(BaseApi):
             return values, indices.zero_()
 
 @register("aclnn_function_Kthvalue")
-class aclnnKthvalueExecutor(AclnnBaseApi):
+class aclnnKthvalueAclnnExecutor(AclnnBaseApi):
     def after_call(self, output_packages):
         a, b = super().after_call(output_packages)
         return a, b.zero_()

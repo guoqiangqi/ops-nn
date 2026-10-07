@@ -189,7 +189,7 @@ class SoftmaxCrossEntropyWithLogitsDiscontinuousApi(BaseApi):
 
 
 @register("aclnn_softmax_cross_entropy_with_logits_exp")
-class SoftmaxCrossEntropyWithLogitsApi(BaseApi):
+class SoftmaxCrossEntropyWithLogitsExpApi(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         input_features = input_data.kwargs.get("features", None)
