@@ -382,6 +382,7 @@ struct BlockLstmTilingData {
     uint64_t offCAll;   // [T+1, B, padH]   slot 0 = cs_prev
     uint64_t offStore;  // [T, B, 4*padH]   i, f, ci(g), o post-activation
     uint64_t offCo;     // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
+    uint64_t wsBytes;    // total workspace bytes (entry zero-fill / diagnostics)
                         //                   scatter source; T+1 matches hAll/cAll)
 
     // ---- wave tiling: decouples B/I/H from whole-operand on-chip residency ----
