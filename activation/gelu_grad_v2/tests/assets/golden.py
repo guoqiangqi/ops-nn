@@ -64,12 +64,25 @@ def gelu_grad_v2_golden(dy, x, *, approximate="none", **kwargs):
         x = x.astype(np.float32)
         has_improve_precision = True
 
-    cdf = _cdf(x)
-    pdf = _pdf(x)
-    res_1 = np.multiply(x, pdf)
-    result5 = np.add(res_1, cdf)
+    if approximate == "tanh":
+        x_f64 = x.astype(np.float64)
+        coefficient = np.sqrt(2 / np.pi)
+        tanh_value = np.tanh(coefficient * (x_f64 + 0.044715 * x_f64**3))
+        derivative = 0.5 * (1 + tanh_value) + (
+            0.5
+            * x_f64
+            * (1 - tanh_value * tanh_value)
+            * coefficient
+            * (1 + 3 * 0.044715 * x_f64 * x_f64)
+        )
+        result = np.multiply(dy, derivative)
+    else:
+        cdf = _cdf(x)
+        pdf = _pdf(x)
+        res_1 = np.multiply(x, pdf)
+        result5 = np.add(res_1, cdf)
 
-    result = np.multiply(dy, result5)
+        result = np.multiply(dy, result5)
     if has_improve_precision:
         result = result.astype(input_dtype)
     return result
