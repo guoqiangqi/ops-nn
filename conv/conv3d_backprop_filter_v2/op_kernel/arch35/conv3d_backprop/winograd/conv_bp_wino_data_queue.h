@@ -342,6 +342,29 @@ public:
         }
     }
 
+    // 尾轮驻留三段式Phase1（AIC侧）排空：消费flag-1信用并释放槽位，驱动AIV生产流水
+    // （防槽位死锁与mode-4计数器溢出）。军规：本方法禁止携带flag-0——尾轮切K时两组k序列
+    // 共用flag-0计数池，组间skew会使波次被计数垫充（坑2竞态），跨核顺序统一由Phase2的
+    // CrossCoreBarrier一次性建立。
+    __aicore__ inline void DrainData()
+    {
+        if ASCEND_IS_AIC {
+            GM2L1Queue::QueT::template WaitData<PIPE_FIX>();
+            DeQue();
+        }
+    }
+
+    // 尾轮驻留三段式Phase2：一次性全核屏障（裸flag-0，不带flag-1——否则与Phase1排空的
+    // 信用计数错位死锁）。soundness：单发窗口内每核恰好一个Set、且必须是本队列最后一次
+    // flag-0活动——无替代Set可垫充计数，波次凑满等价于全核到齐。
+    __aicore__ inline void CrossCoreBarrier()
+    {
+        if ASCEND_IS_AIC {
+            AscendC::CrossCoreSetFlag<0, PIPE_FIX>(AIC_MTE2_SYNC_FLAG);
+            AscendC::CrossCoreWaitFlag<0, PIPE_MTE2>(AIC_MTE2_SYNC_FLAG);
+        }
+    }
+
     __aicore__ inline void EnQue()
     {
         if ASCEND_IS_AIV {

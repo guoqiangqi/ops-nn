@@ -111,11 +111,39 @@ public:
         tailIter.GetLocalBlock(localBlock, splitKState);
         uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
+        if (residentCBound > watermarkResidentC) {
+            // ============ 尾轮驻留三段式：替代逐tile产消交织（坑2竞态上下文消除） ============
+            // 旧机制缺陷：尾轮切K时驻留数据"任务AIV写入→AIC加载"仅靠按序计数的全核flag-0配对，
+            // 两组k序列（kBegin偏移）共用一个计数池，组间skew使波次前沿越过慢组生产进度，
+            // 读者在平面写完前加载（fuzz0046@28核：NaN恒为尾块驻留半区[256,287]∪[320,351]）。
+            //
+            // Phase1 一次性生产：AIV按现有任务切分把本组全部k单元的[watermark,bound)平面写完，
+            //   AIC同步排空（flag-1+POP，维持槽位与信用，防死锁/计数溢出）。本段零flag-0，组内隔离。
+            // Phase2 一次性全核屏障：单发窗口内每核恰好一个Set、且为尾轮最后一次flag-0活动——
+            //   无替代Set可垫充计数，波次凑满⟺全核Phase1完成⟺全部平面落盘。
+            //   结构必然，不依赖两组节拍均匀性。
+            //
+            // 军规（防竞态复活）：
+            //  1) 不得改为多批次滚动屏障——FIX/MTE2 pipe解耦使Set可跨批次领跑，垫充复活；
+            //  2) Phase3内不得新增任何flag-0活动。
+            BatchTileKIterator<TilingT> produceIter(batch_, tilesH_, tilesW_, splitKState.kBegin,
+                                                    splitKState.kLength);
+            if ASCEND_IS_AIV {
+                dwFwd_.ProduceResidentAll(produceIter, gm2l1_, localBlock, watermarkResidentC, residentCBound,
+                                          splitKState.kGroupStartCoreId, splitKState.kGroupCoreNum);
+            }
+            if ASCEND_IS_AIC {
+                dwMmad_.DrainResidentAll(produceIter, gm2l1_);
+            }
+            gm2l1_.CrossCoreBarrier();
+        }
+
+        // Phase3 计算段：纯读Phase1预制平面（watermark=bound → 不产不同步，MmadLoadResident
+        // 直读GM，无任何跨核同步），流式半区照常逐tile产生。切k不均衡的跨组flag-0计数补偿
+        // 不再需要（Phase1零flag-0、Phase2每核恰好一次，天然对称）。
         BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
 
-        IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
-                       // 切k不均衡时要补一轮同步
-                       splitKState.kLength < splitKState.kMaxLength);
+        IterateK<true>(localBlock, kIter, residentCBound, residentCBound, splitKState, false);
 
         if ASCEND_IS_AIV {
             dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
