@@ -226,7 +226,7 @@ public:
     {
         __ubuf__ T_X* xLocalAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ T_GAMMA* gammaLocalUbAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __ubuf__ T_GAMMA* betaLocalUbAddr;
+        __ubuf__ T_GAMMA* betaLocalUbAddr = nullptr;
         if constexpr (hasInputBeta) {
             betaLocalUbAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
         }
@@ -238,97 +238,13 @@ public:
         uint16_t nloops = static_cast<uint16_t>(ops::CeilDiv(nNum, VL_FP32));
         uint32_t xInputStride = static_cast<uint32_t>(tilingData_->nMxblockAligned);
         if (nloops == 1) {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xReg;
-                RegTensor<float> RstdReg;
-                RegTensor<float> gammaReg;
-                RegTensor<float> betaReg;
-                RegTensor<float> yReg;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                RegTensor<float> xRstdReg;
-#endif
-
-                uint32_t sreg = nNum;
-                MaskReg pregMask = UpdateMask<float>(sreg);
-                AscendC::Reg::MaskReg pregFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                for (uint16_t i = 0; i < mloops; i++) {
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
-                    uint32_t xElemOffset = i * xInputStride;
-                    LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, 0);
-                    if constexpr (hasInputBeta) {
-                        LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, 0);
-                        Mul(xRstdReg, xReg, RstdReg, pregMask);
-                        Move(yReg, betaReg);
-                        MulAddDst<float, MaskMergeMode::ZEROING>(yReg, xRstdReg, gammaReg, pregMask);
-                    } else {
-                        Mul(yReg, xReg, RstdReg, pregMask);
-                        Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
-                    }
-#else
-                    Mul(yReg, xReg, RstdReg, pregMask);
-                    LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, 0);
-                    // 有效数据后面补0到64对齐
-                    Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
-                    if constexpr (hasInputBeta) {
-                        LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, 0);
-                        Add<float, MaskMergeMode::ZEROING>(yReg, yReg, betaReg, pregMask);
-                    }
-#endif
-
-                    StoreTensorForDtypeT(yLocalUbAddr, yReg, pregFull, xElemOffset);
-                }
-            }
-
+            asc_vf_call<RmsNormDynMxQuantYOneLoopVF<T_X, T_GAMMA, hasInputBeta>>(
+                xLocalAddr, gammaLocalUbAddr, betaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, nNum, mloops,
+                xInputStride);
         } else {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xReg;
-                RegTensor<float> RstdReg;
-                RegTensor<float> gammaReg;
-                RegTensor<float> betaReg;
-                RegTensor<float> yReg;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                RegTensor<float> xRstdReg;
-#endif
-                MaskReg pregMask;
-                AscendC::Reg::MaskReg pregFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                for (uint16_t i = 0; i < mloops; i++) {
-                    uint32_t sreg = nNum;
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
-                    for (uint16_t j = 0; j < nloops; j++) {
-                        pregMask = UpdateMask<float>(sreg);
-                        uint32_t gammaElemOffset = j * VL_FP32;
-                        uint32_t xElemOffset = i * xInputStride + gammaElemOffset;
-                        LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                        LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammaElemOffset);
-                        if constexpr (hasInputBeta) {
-                            LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammaElemOffset);
-                            Mul(xRstdReg, xReg, RstdReg, pregMask);
-                            Move(yReg, betaReg);
-                            MulAddDst<float, MaskMergeMode::ZEROING>(yReg, xRstdReg, gammaReg, pregMask);
-                        } else {
-                            Mul(yReg, xReg, RstdReg, pregMask);
-                            Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
-                        }
-#else
-                        Mul(yReg, xReg, RstdReg, pregMask);
-                        LoadTensorForDtypeT<T_GAMMA>(gammaLocalUbAddr, gammaReg, pregMask, gammaElemOffset);
-                        // 有效数据后面补0到64对齐
-                        Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
-                        if constexpr (hasInputBeta) {
-                            LoadTensorForDtypeT<T_GAMMA>(betaLocalUbAddr, betaReg, pregMask, gammaElemOffset);
-                            Add<float, MaskMergeMode::ZEROING>(yReg, yReg, betaReg, pregMask);
-                        }
-#endif
-
-                        StoreTensorForDtypeT(yLocalUbAddr, yReg, pregFull, xElemOffset);
-                    }
-                }
-            }
+            asc_vf_call<RmsNormDynMxQuantYMultiLoopVF<T_X, T_GAMMA, hasInputBeta>>(
+                xLocalAddr, gammaLocalUbAddr, betaLocalUbAddr, rstdLocalUbAddr, yLocalUbAddr, nNum, mloops, nloops,
+                xInputStride);
         }
     }
 
