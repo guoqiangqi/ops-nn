@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software: you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
@@ -7,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-#!/usr/bin/env python3
 
 import argparse
 import os
