@@ -49,8 +49,8 @@ class FunctionIndexAddApi(BaseApi):
             indices_key = indices_value[i]
             for j in range(shape_1):
                 for k in range(shape_2):
-                    for l in range(shape_3):
-                        data_value[i][j][indices_key + k][l] = updates_value[i][j][k][l]
+                    for idx3 in range(shape_3):
+                        data_value[i][j][indices_key + k][idx3] = updates_value[i][j][k][idx3]
 
         return torch.from_numpy(data_value)
 

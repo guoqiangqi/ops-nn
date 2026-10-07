@@ -21,10 +21,10 @@ def swish(x):
 def swish_grad(x):
     return torch.sigmoid(x) + x*(1-torch.sigmoid(x))*torch.sigmoid(x)
 
-def gen_golden_data_simple(n, l, dtype):
+def gen_golden_data_simple(n, length, dtype):
 
-    data_y_grad = np.random.uniform(-2, 2, [int(n), int(l / 2)]).astype(dtype)
-    data_x = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
+    data_y_grad = np.random.uniform(-2, 2, [int(n), int(length / 2)]).astype(dtype)
+    data_x = np.random.uniform(-2, 2, [int(n), int(length)]).astype(dtype)
 
     tensor_y_grad = torch.from_numpy(data_y_grad)
     tensor_x = torch.from_numpy(data_x)

@@ -16,9 +16,9 @@ import numpy as np
 def sigmoid(x):
     shape = x.shape
     x = x.flatten()
-    l = len(x)
+    size = len(x)
     y = []
-    for i in range(l):
+    for i in range(size):
         if x[i] >= 0:
             y.append(1.0 / (1 + np.exp(-x[i])))
         else:

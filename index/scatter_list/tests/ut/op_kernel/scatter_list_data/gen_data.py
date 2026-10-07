@@ -29,8 +29,8 @@ def gen_data_and_golden(B, N, S1, S2, D):
         if (mask[i] != 0):
             for j in range(int(N)):
                 for k in range(int(S2)):
-                    for l in range(int(D)):
-                        var_list[i][j][indice[i]+k][l] = updates[i][j][k][l]
+                    for depth in range(int(D)):
+                        var_list[i][j][indice[i]+k][depth] = updates[i][j][k][depth]
         var_list[i].tofile(f"./golden_{i}.bin")
 
 if __name__ == "__main__":

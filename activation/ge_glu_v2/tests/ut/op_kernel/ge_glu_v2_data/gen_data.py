@@ -24,9 +24,9 @@ def do_gelu(x):
     return gelu_y
 
 
-def gen_golden_data_simple(n, c, l, dtype):
+def gen_golden_data_simple(n, c, length, dtype):
     # np.random.seed(1)
-    data_x = np.random.uniform(-2, 2, [int(n), int(c), int(l)]).astype(dtype)
+    data_x = np.random.uniform(-2, 2, [int(n), int(c), int(length)]).astype(dtype)
 
     tensor_x = torch.from_numpy(data_x)
     x, gate = tensor_x.chunk(2, dim=-1)

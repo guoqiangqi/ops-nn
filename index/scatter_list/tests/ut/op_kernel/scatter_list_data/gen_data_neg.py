@@ -30,9 +30,9 @@ def gen_data_and_golden(var_shape, update_shape):
     for i in range(var_shape_list[0]):
         if (mask[i] == 1):
             for j in range(update_shape_list[1]):
-                for l in range(update_shape_list[2]):
+                for dim2 in range(update_shape_list[2]):
                     for k in range(update_shape_list[3]):
-                        var_list[i][j][l][indice[i]+k] = updates[i][j][l][k]
+                        var_list[i][j][dim2][indice[i]+k] = updates[i][j][dim2][k]
         var_list[i].tofile(f"./golden_{i}.bin")
 
 if __name__ == "__main__":
