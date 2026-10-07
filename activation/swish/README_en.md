@@ -80,3 +80,22 @@ None
 | Invocation method | Invocation sample                                                                   | Description                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn invocation | [test_aclnn_swish](./examples/test_aclnn_swish.cpp) | Calls the Swish operator through the [aclnnSwish](./docs/aclnnSwish_en.md) API.    |
+
+## Run the Golden Regression
+
+The ACLNN golden follows [aclnnSwish](./docs/aclnnSwish_en.md) and computes
+`x * sigmoid(beta * x)`. Missing or None `betaOptional` uses 1.0; explicit zero
+produces `x / 2`. Non-unit beta for FLOAT16/BFLOAT16 is computed in FLOAT before
+casting back. The returned list contains one Tensor with the input shape and dtype.
+
+Install NumPy and CPU PyTorch, then run from the repository root:
+
+```sh
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 activation/swish/tests/assets/test_swish_aclnn_beta.py
+```
+
+The Host regression calls the actual registered entrypoint to check beta values
+and scalar representations, defaults, zero-dimensional and eight-dimensional
+tensors, empty tensors, and noncontiguous inputs. The kernel entrypoint is a
+control. Inputs and the output placeholder are checked for mutation. These checks
+validate Python goldens, not execution of ACLNN or a device kernel.
