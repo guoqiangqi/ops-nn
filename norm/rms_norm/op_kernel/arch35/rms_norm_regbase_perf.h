@@ -138,7 +138,18 @@ public:
             DataCopyPad(rstdGm[i * ubFactor], rstdLocal, copyInParamsRstd);
 
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
-            ComputeY(xLocal, gammaLocal, rstdLocal, yLocal, curUbFactor);
+            __ubuf__ DX* xLocalAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
+            __ubuf__ DG* gammaLocalUbAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+            __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+            __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
+
+            uint32_t colNum = static_cast<uint32_t>(numCol);
+            uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
+            uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
+            uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
+            asc_vf_call<RmsNormPerfComputeYVF<DX, DG, IS_GEMMA>>(xLocalAddr, gammaLocalUbAddr, rstdLocalUbAddr,
+                                                                 yLocalUbAddr, colNum, colNumAlign, VectorLenB32,
+                                                                 curAloops, colLoops);
             inQueueX.FreeTensor(xLocal);
             outQueueRstd.FreeTensor(rstdLocal);
             outQueueY.EnQue(yLocal);
@@ -153,49 +164,6 @@ public:
             outQueueY.FreeTensor(yLocal);
         }
         inQueueGamma.FreeTensor(gammaLocal);
-    }
-
-private:
-    __aicore__ inline void ComputeY(LocalTensor<DX> xLocal, LocalTensor<DG> gammaLocal, LocalTensor<float> rstdLocal,
-                                    LocalTensor<DX> yLocal, uint64_t curUbFactor)
-    {
-        __ubuf__ DX* xLocalAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
-        __ubuf__ DG* gammaLocalUbAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
-        __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
-
-        uint32_t colNum = static_cast<uint32_t>(numCol);
-        uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
-        uint16_t colLoops = static_cast<uint16_t>((numColAlign + VectorLenB32 - 1) / VectorLenB32);
-        uint32_t colNumAlign = static_cast<uint32_t>(numColAlign);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> RstdReg;
-            RegTensor<float> gammaReg;
-
-            RegTensor<float> xReg;
-            RegTensor<float> mul1Reg;
-            RegTensor<float> mul2Reg;
-
-            for (uint16_t i = 0; i < curAloops; i++) {
-                uint32_t sregElewiseNum = numCol;
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
-                for (uint16_t j = 0; j < colLoops; j++) {
-                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                    LoadRegForDtype(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
-                    Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
-                    LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
-                    if constexpr (IS_GEMMA) {
-                        RegTensor<float> gammaAddReg;
-                        Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
-                        Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
-                    } else {
-                        Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
-                    }
-                    StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
-                }
-            }
-        }
     }
 
 private:

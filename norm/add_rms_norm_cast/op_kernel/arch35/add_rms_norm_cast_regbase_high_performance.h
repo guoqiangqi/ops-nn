@@ -104,7 +104,15 @@ private:
         LocalTensor<T> xOutLocal = outQueueX.AllocTensor<T>();
         LocalTensor<float> xFp32Local = xFp32Buff.Get<float>();
 
-        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows, numColAlign);
+        __ubuf__ T* x1InUb = (__ubuf__ T*)xLocal1.GetPhyAddr();
+        __ubuf__ T* x2InUb = (__ubuf__ T*)xLocal2.GetPhyAddr();
+        __ubuf__ T* xOutInUb = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32Local.GetPhyAddr();
+
+        uint32_t tileLen = curRows * numColAlign;
+        uint16_t loopCount = (tileLen + VL_FP32 - 1) / VL_FP32;
+
+        asc_vf_call<AddRmsNormCastXAddVF<T>>(x1InUb, x2InUb, xOutInUb, xFp32Tmp, loopCount, tileLen, VL_FP32);
         inQueueX1.FreeTensor(xLocal1);
         inQueueX2.FreeTensor(xLocal2);
         outQueueX.EnQue<T>(xOutLocal);
@@ -125,106 +133,23 @@ private:
 
         LocalTensor<float> y1Local = outQueueY1.AllocTensor<float>();
         LocalTensor<T> y2Local = outQueueY2.AllocTensor<T>();
-        CalculateY1Y2(xFp32Local, gammaLocal, y1Local, y2Local, rstdLocal, curRows, numColAlign, numCol);
-        outQueueRstd.FreeTensor(rstdLocal);
-        outQueueY1.EnQue<float>(y1Local);
-        outQueueY2.EnQue<T>(y2Local);
-        CopyOutY1Y2(offset, curRows, numColAlign);
-    }
-
-    __aicore__ inline void CalculateXAdd(LocalTensor<T>& xLocal1, LocalTensor<T>& xLocal2, LocalTensor<T>& xOutLocal,
-                                         LocalTensor<float>& xFp32Local, uint32_t curRows, uint32_t numColAlign)
-    {
-        __ubuf__ T* x1InUb = (__ubuf__ T*)xLocal1.GetPhyAddr();
-        __ubuf__ T* x2InUb = (__ubuf__ T*)xLocal2.GetPhyAddr();
-        __ubuf__ T* xOutInUb = (__ubuf__ T*)xOutLocal.GetPhyAddr();
-        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32Local.GetPhyAddr();
-
-        uint32_t tileLen = curRows * numColAlign;
-        uint16_t loopCount = (tileLen + VL_FP32 - 1) / VL_FP32;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> xSum;
-            MaskReg pregLoop;
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_FP32;
-                pregLoop = UpdateMask<float>(tileLen);
-                LoadRegForDtype<T>(x1InUb, x1, pregLoop, offset);
-                LoadRegForDtype<T>(x2InUb, x2, pregLoop, offset);
-                Add(xSum, x1, x2, pregLoop);
-                StoreRegForDtype<T>(xOutInUb, xSum, pregLoop, offset);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateY1Y2(LocalTensor<float>& xFp32Local, LocalTensor<T>& gammaLocal,
-                                         LocalTensor<float>& y1Local, LocalTensor<T>& y2Local,
-                                         LocalTensor<float>& rstdLocal, uint32_t curRows, uint32_t numColAlign,
-                                         uint32_t reduceNum)
-    {
-        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32Local.GetPhyAddr();
         __ubuf__ T* gammaInUb = (__ubuf__ T*)gammaLocal.GetPhyAddr();
         __ubuf__ float* y1InUb = (__ubuf__ float*)y1Local.GetPhyAddr();
         __ubuf__ T* y2InUb = (__ubuf__ T*)y2Local.GetPhyAddr();
         __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
         uint16_t loopRows = static_cast<uint16_t>(curRows);
-        uint16_t loopCols = static_cast<uint16_t>((reduceNum + VL_FP32 - 1) / VL_FP32);
+        uint16_t loopCols = static_cast<uint16_t>((numCol + VL_FP32 - 1) / VL_FP32);
         uint16_t loopRowsFold = loopRows / 2;
         uint16_t loopRowsHasLast = loopRows % 2;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1Reg;
-            RegTensor<float> x2Reg;
-            RegTensor<float> rstd1Reg;
-            RegTensor<float> rstd2Reg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> mul1Reg;
-            RegTensor<float> mul2Reg;
-            RegTensor<float> mul1UnrollReg;
-            RegTensor<float> mul2UnrollReg;
-
-            for (uint16_t i = 0; i < loopRowsFold; ++i) {
-                uint32_t sregCount = reduceNum;
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + NUM_TWO * i);
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (NUM_TWO * i + NUM_ONE));
-                for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset1 = (NUM_TWO * i) * numColAlign + r * VL_FP32;
-                    uint32_t offset2 = (NUM_TWO * i + NUM_ONE) * numColAlign + r * VL_FP32;
-                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadRegForDtype<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
-                    LoadRegForDtype<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
-                    Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-                    LoadRegForDtype<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
-                    Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    StoreRegForDtype<float>(y1InUb, mul2Reg, regCurLoop, offset1);
-                    StoreRegForDtype<float>(y1InUb, mul2UnrollReg, regCurLoop, offset2);
-                    StoreRegForDtype<T>(y2InUb, mul2Reg, regCurLoop, offset1);
-                    StoreRegForDtype<T>(y2InUb, mul2UnrollReg, regCurLoop, offset2);
-                }
-            }
-            for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
-                uint32_t sregCount = reduceNum;
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + NUM_TWO * loopRowsFold);
-                for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset = (NUM_TWO * loopRowsFold) * numColAlign + r * VL_FP32;
-                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadRegForDtype<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
-                    Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    LoadRegForDtype<T>(gammaInUb, gammaReg, regCurLoop, r * VL_FP32);
-                    Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    StoreRegForDtype<float>(y1InUb, mul2Reg, regCurLoop, offset);
-                    StoreRegForDtype<T>(y2InUb, mul2Reg, regCurLoop, offset);
-                }
-            }
-        }
+        asc_vf_call<AddRmsNormCastY1Y2VF<T>>(xFp32Tmp, gammaInUb, y1InUb, y2InUb, rstdInUb, loopRowsFold,
+                                             loopRowsHasLast, loopCols, numCol, numColAlign, VL_FP32,
+                                             static_cast<uint32_t>(NUM_ONE), static_cast<uint32_t>(NUM_TWO));
+        outQueueRstd.FreeTensor(rstdLocal);
+        outQueueY1.EnQue<float>(y1Local);
+        outQueueY2.EnQue<T>(y2Local);
+        CopyOutY1Y2(offset, curRows, numColAlign);
     }
 
     __aicore__ inline void CopyInXMutiMoveAlign(uint64_t offset, uint32_t curCols, uint32_t curRows = 0)

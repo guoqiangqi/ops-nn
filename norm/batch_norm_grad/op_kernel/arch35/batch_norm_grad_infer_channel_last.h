@@ -21,6 +21,165 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "batch_norm_grad_common.h"
+
+namespace BatchNormGrad {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MemType;
+
+using namespace AscendC::Reg;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::StoreDist;
+
+template <typename T1, typename T2>
+__simd_vf__ inline void InferChannelLastDxNormalizeVF(__ubuf__ T1* dyLocal, __ubuf__ T2* gammaLocal,
+                                                      __ubuf__ T2* varLocal, __ubuf__ T1* dxLocal, uint16_t curTileBLen,
+                                                      uint32_t tileBlockALenTmp, float epsilonTmp, uint16_t loopNum)
+{
+    RegTensor<float> dy;
+    RegTensor<float> gamma;
+    RegTensor<float> runningVar;
+    RegTensor<float> dx;
+    RegTensor<float> invstd;
+
+    MaskReg pregMaskFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t i = 0; i < loopNum; i++) {
+        uint32_t offset = i * VL_FP32;
+
+        // load runningVar, gamma
+        LoadOneTensor<T2>(varLocal, runningVar, pregMaskFp32, offset);
+        AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVar, invstd, pregRstdAll1, epsilonTmp);
+
+        LoadOneTensor<T2>(gammaLocal, gamma, pregMaskFp32, offset);
+
+        for (uint16_t j = 0; j < curTileBLen; j++) {
+            uint32_t dyOffset = j * tileBlockALenTmp + offset;
+            // load dy
+            LoadOneTensor<T1>(dyLocal, dy, pregMaskFp32, dyOffset);
+
+            // compute
+            Mul(dx, dy, invstd, pregMaskFp32);
+            Mul(dx, dx, gamma, pregMaskFp32);
+
+            // copy out
+            StoreOneTensor<T1>(dxLocal, dx, pregMaskFp32, dyOffset);
+        }
+    }
+}
+
+template <typename T1, bool EN_DGAMMA, bool EN_DBETA>
+__simd_vf__ inline void InferChannelLastProcessMainBlockVF(__ubuf__ T1* dy, __ubuf__ T1* x, __ubuf__ float* dyDst,
+                                                           __ubuf__ float* xDst, __ubuf__ float* mean,
+                                                           __ubuf__ float* rstd, uint16_t rLoopTimes,
+                                                           uint32_t rLoopStride, int64_t curALen, uint16_t vlLoopNum)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curALen;
+    uint16_t loopNum = vlLoopNum;
+
+    RegTensor<float> dyReg;
+    RegTensor<float> xReg;
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+
+    for (uint16_t j = 0; j < loopNum; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t meanOffset = j * VL_FP32;
+        if constexpr (EN_DGAMMA) {
+            LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
+            LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
+        }
+
+        for (uint16_t i = 0; i < rLoopTimes; ++i) {
+            uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
+            LoadOneTensor<T1>(dy, dyReg, pregMask, dyOffset);
+            if constexpr (EN_DBETA && !IsSameType<T1, float>::value) {
+                StoreOneTensor<float>(dyDst, dyReg, pregMask, dyOffset);
+            }
+            if constexpr (EN_DGAMMA) {
+                LoadOneTensor<T1>(x, xReg, pregMask, dyOffset);
+                Sub(xReg, xReg, meanReg, pregMask);
+                Mul(xReg, xReg, dyReg, pregMask);
+                Mul(xReg, xReg, rstdReg, pregMask);
+                StoreOneTensor<float>(xDst, xReg, pregMask, dyOffset);
+            }
+        }
+    }
+}
+
+template <typename T1, bool EN_DGAMMA, bool EN_DBETA>
+__simd_vf__ inline void InferChannelLastProcessFoldBlockVF(__ubuf__ float* dyDst, __ubuf__ float* xDst,
+                                                           __ubuf__ T1* dyFoldLocal, __ubuf__ T1* xFoldLocal,
+                                                           __ubuf__ float* mean, __ubuf__ float* rstd,
+                                                           uint16_t rLoopTimes, uint32_t rLoopStride, int64_t curALen,
+                                                           uint16_t vlLoopNum)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curALen;
+    uint16_t loopNum = vlLoopNum;
+
+    RegTensor<float> dyRegMain;
+    RegTensor<float> xRegMain;
+    RegTensor<float> dyRegFold;
+    RegTensor<float> xRegFold;
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+
+    for (uint16_t j = 0; j < loopNum; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t meanOffset = j * VL_FP32;
+        if constexpr (EN_DGAMMA) {
+            LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
+            LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
+        }
+
+        for (uint16_t i = 0; i < rLoopTimes; ++i) {
+            uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
+
+            LoadOneTensor<T1>(dyFoldLocal, dyRegFold, pregMask, dyOffset);
+            if constexpr (EN_DBETA) {
+                LoadOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
+                Add(dyRegMain, dyRegMain, dyRegFold, pregMask);
+                StoreOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
+            }
+            if constexpr (EN_DGAMMA) {
+                LoadOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
+                LoadOneTensor<T1>(xFoldLocal, xRegFold, pregMask, dyOffset);
+                Sub(xRegFold, xRegFold, meanReg, pregMask);
+                Mul(xRegFold, xRegFold, dyRegFold, pregMask);
+                Mul(xRegFold, xRegFold, rstdReg, pregMask);
+                Add(xRegMain, xRegMain, xRegFold, pregMask);
+                StoreOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
+            }
+        }
+    }
+}
+
+__simd_vf__ inline void InferChannelLastUpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cache, __ubuf__ float* src,
+                                                      int64_t count, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                      uint32_t outerLoopStride, uint32_t innerLoopStride)
+{
+    uint32_t sreg = static_cast<uint32_t>(count);
+    Reg::RegTensor<float> aReg, bReg;
+    Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = Reg::UpdateMask<float>(sreg);
+        Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+            Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        }
+        Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
+    }
+}
+
+} // namespace BatchNormGrad
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace BatchNormGrad {
@@ -172,54 +331,19 @@ private:
         __ubuf__ T2* varLocal = (__ubuf__ T2*)runningVar.GetPhyAddr();
         __ubuf__ T1* dxLocal = (__ubuf__ T1*)dx.GetPhyAddr();
 
-        VFNormalize(dyLocal, gammaLocal, varLocal, dxLocal, curTileBLen, curTileALen);
+        uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
+        float epsilonTmp = tilingData_->epsilon;
+        uint16_t curTileBLenU16 = static_cast<uint16_t>(curTileBLen);
+        uint16_t curTileALenU16 = static_cast<uint16_t>(curTileALen);
+        uint16_t loopNum = ops::CeilDiv(curTileALenU16, VL_FP32);
+        asc_vf_call<InferChannelLastDxNormalizeVF<T1, T2>>(dyLocal, gammaLocal, varLocal, dxLocal, curTileBLenU16,
+                                                           tileBlockALenTmp, epsilonTmp, loopNum);
 
         dxQueue_.EnQue(dx);
 
         dyQueue_.FreeTensor<T1>(dy);
         gammaQueue_.FreeTensor<T2>(gamma);
         runningVarQueue_.FreeTensor<T2>(runningVar);
-    }
-
-    __aicore__ inline void VFNormalize(__ubuf__ T1* dyLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* varLocal,
-                                       __ubuf__ T1* dxLocal, uint16_t curTileBLen, uint16_t curTileALen)
-    {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> dy;
-            RegTensor<float> gamma;
-            RegTensor<float> runningVar;
-            RegTensor<float> dx;
-            RegTensor<float> invstd;
-
-            MaskReg pregMaskFp32 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
-            float epsilonTmp = tilingData_->epsilon;
-            uint16_t loopNum = ops::CeilDiv(curTileALen, VL_FP32);
-            for (uint16_t i = 0; i < loopNum; i++) {
-                uint32_t offset = i * VL_FP32;
-
-                // load runningVar, gamma
-                LoadOneTensor<T2>(varLocal, runningVar, pregMaskFp32, offset);
-                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll1, epsilonTmp);
-
-                LoadOneTensor<T2>(gammaLocal, gamma, pregMaskFp32, offset);
-
-                for (uint16_t j = 0; j < curTileBLen; j++) {
-                    uint32_t dyOffset = j * tileBlockALenTmp + offset;
-                    // load dy
-                    LoadOneTensor<T1>(dyLocal, dy, pregMaskFp32, dyOffset);
-
-                    // compute
-                    Mul(dx, dy, invstd, pregMaskFp32);
-                    Mul(dx, dx, gamma, pregMaskFp32);
-
-                    // copy out
-                    StoreOneTensor<T1>(dxLocal, dx, pregMaskFp32, dyOffset);
-                }
-            }
-        }
     }
 
     __aicore__ inline void CopyOutDx(int64_t dxGmOffset, int64_t curTileBLen, int64_t curTileALen, int64_t ubStrideT1)
@@ -423,41 +547,8 @@ public:
         uint16_t rLoopTimes = static_cast<uint16_t>(curRLen);
         uint32_t rLoopStride = tilingData_->aInnerStg1;
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = curALen;
-            uint16_t loopNum = vlLoopNum;
-
-            RegTensor<float> dyReg;
-            RegTensor<float> xReg;
-            RegTensor<float> meanReg;
-            RegTensor<float> rstdReg;
-
-            for (uint16_t j = 0; j < loopNum; ++j) {
-                pregMask = UpdateMask<float>(sreg);
-                uint32_t meanOffset = j * VL_FP32;
-                if constexpr (EN_DGAMMA) {
-                    LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
-                    LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
-                }
-
-                for (uint16_t i = 0; i < rLoopTimes; ++i) {
-                    uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
-                    LoadOneTensor<T1>(dy, dyReg, pregMask, dyOffset);
-                    if constexpr (EN_DBETA && !IsSameType<T1, float>::value) {
-                        StoreOneTensor<float>(dyDst, dyReg, pregMask, dyOffset);
-                    }
-                    if constexpr (EN_DGAMMA) {
-                        LoadOneTensor<T1>(x, xReg, pregMask, dyOffset);
-                        Sub(xReg, xReg, meanReg, pregMask);
-                        Mul(xReg, xReg, dyReg, pregMask);
-                        Mul(xReg, xReg, rstdReg, pregMask);
-                        StoreOneTensor<float>(xDst, xReg, pregMask, dyOffset);
-                    }
-                }
-            }
-        }
+        asc_vf_call<InferChannelLastProcessMainBlockVF<T1, EN_DGAMMA, EN_DBETA>>(
+            dy, x, dyDst, xDst, mean, rstd, rLoopTimes, rLoopStride, curALen, vlLoopNum);
 
         if constexpr (!IsSameType<T1, float>::value && EN_DGAMMA) {
             xQueue_.FreeTensor(xMain_);
@@ -499,48 +590,8 @@ public:
         uint16_t rLoopTimes = static_cast<uint16_t>(curRLen);
         uint32_t rLoopStride = tilingData_->aInnerStg1;
 
-        __VEC_SCOPE__
-        {
-            MaskReg pregMask;
-            uint32_t sreg = curALen;
-            uint16_t loopNum = vlLoopNum;
-
-            RegTensor<float> dyRegMain;
-            RegTensor<float> xRegMain;
-            RegTensor<float> dyRegFold;
-            RegTensor<float> xRegFold;
-            RegTensor<float> meanReg;
-            RegTensor<float> rstdReg;
-
-            for (uint16_t j = 0; j < loopNum; ++j) {
-                pregMask = UpdateMask<float>(sreg);
-                uint32_t meanOffset = j * VL_FP32;
-                if constexpr (EN_DGAMMA) {
-                    LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
-                    LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
-                }
-
-                for (uint16_t i = 0; i < rLoopTimes; ++i) {
-                    uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
-
-                    LoadOneTensor<T1>(dyFoldLocal, dyRegFold, pregMask, dyOffset);
-                    if constexpr (EN_DBETA) {
-                        LoadOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
-                        Add(dyRegMain, dyRegMain, dyRegFold, pregMask);
-                        StoreOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
-                    }
-                    if constexpr (EN_DGAMMA) {
-                        LoadOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
-                        LoadOneTensor<T1>(xFoldLocal, xRegFold, pregMask, dyOffset);
-                        Sub(xRegFold, xRegFold, meanReg, pregMask);
-                        Mul(xRegFold, xRegFold, dyRegFold, pregMask);
-                        Mul(xRegFold, xRegFold, rstdReg, pregMask);
-                        Add(xRegMain, xRegMain, xRegFold, pregMask);
-                        StoreOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
-                    }
-                }
-            }
-        }
+        asc_vf_call<InferChannelLastProcessFoldBlockVF<T1, EN_DGAMMA, EN_DBETA>>(
+            dyDst, xDst, dyFoldLocal, xFoldLocal, mean, rstd, rLoopTimes, rLoopStride, curALen, vlLoopNum);
 
         if constexpr (EN_DGAMMA) {
             xQueue_.FreeTensor(xFold);
@@ -561,21 +612,8 @@ public:
         __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
         __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t sreg = static_cast<uint32_t>(count);
-            Reg::RegTensor<float> aReg, bReg;
-            Reg::MaskReg pMask;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = Reg::UpdateMask<float>(sreg);
-                Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                    Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-                }
-                Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
-            }
-        }
+        asc_vf_call<InferChannelLastUpdateCacheVF>(dst, cache, src, count, outerLoopTimes, innerLoopTimes,
+                                                   outerLoopStride, innerLoopStride);
     }
 
     __aicore__ inline void ProcessSummation(const int64_t basicBlockIdx, int64_t binAddRLen)

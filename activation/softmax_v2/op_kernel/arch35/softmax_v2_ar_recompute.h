@@ -21,6 +21,7 @@
 
 #include "../inc/kernel_utils.h"
 #include "softmax_v2_base.h"
+#include "vf/softmax_v2_vf.h"
 
 namespace SoftmaxV2Ops {
 using namespace AscendC;
@@ -30,7 +31,6 @@ constexpr int64_t AR_RECOMPUTE_SUM_LEN = AR_RECOMPUTE_SUM_BUFFER_BTYES / sizeof(
 constexpr int64_t AR_RECOMPUTE_CACHE_SLOT_NUM = 64; // UB间二分累加Cache最大数量
 constexpr int64_t AR_RECOMPUTE_BINARY_CACHE_BTYES = AR_RECOMPUTE_CACHE_SLOT_NUM * Ops::Base::GetUbBlockSize();
 constexpr static uint32_t TRIPLE_BUFFER = 3;
-constexpr static float CONST_FP32_MIN = -(__builtin_inff());
 constexpr int64_t A_IN_IN = 1;
 
 template <typename Tx, typename Ty>
@@ -266,53 +266,7 @@ template <typename Tx, typename Ty>
 __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::CalculateMaxVF(__ubuf__ float*& xMaxPtr, __ubuf__ Tx*& xPtr,
                                                                     uint32_t aSize, uint32_t ubFactor)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> vreg1, vreg2, maxReg;
-        AscendC::Reg::RegTensor<Tx> vreg3;
-        AscendC::Reg::MaskReg maskTail, maskOne, maskFull;
-
-        uint32_t constOne = 1;
-        maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        maskOne = AscendC::Reg::UpdateMask<float>(constOne); // 用于读写1个元素
-
-        uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
-        uint16_t repeatTimesTmp = repeatTimes - 1;
-
-        // 尾块处理
-        uint32_t tail = static_cast<uint32_t>(ubFactor - VL_FP32 * (repeatTimes - 1));
-        maskTail = AscendC::Reg::UpdateMask<float>(tail);
-        uint16_t j = repeatTimes - 1;
-        auto xAddr = xPtr + j * VL_FP32;
-
-        AscendC::Reg::Duplicate(maxReg, CONST_FP32_MIN);
-
-        if constexpr (xToFp32_) {
-            AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg3, xAddr);
-            AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg3, maskTail);
-        } else {
-            AscendC::Reg::LoadAlign(vreg1, xAddr);
-        }
-        AscendC::Reg::Max(vreg1, maxReg, vreg1, maskTail);
-        AscendC::Reg::Move<float, AscendC::Reg::MaskMergeMode::MERGING>(maxReg, vreg1, maskTail);
-
-        // 整块处理
-        for (uint16_t j = 0; j < repeatTimesTmp; j++) {
-            auto xAddr = xPtr + j * VL_FP32;
-            if constexpr (xToFp32_) {
-                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg3, xAddr);
-                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg3, maskFull);
-            } else {
-                AscendC::Reg::LoadAlign(vreg1, xAddr);
-            }
-            AscendC::Reg::Max(maxReg, maxReg, vreg1, maskFull);
-        }
-        AscendC::Reg::LoadAlign(vreg2, xMaxPtr);
-
-        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(maxReg, maxReg, maskFull);
-        AscendC::Reg::Max(maxReg, maxReg, vreg2, maskOne);
-        AscendC::Reg::StoreAlign(xMaxPtr, maxReg, maskOne);
-    }
+    asc_vf_call<ArRecomputeCalculateMaxVF<Tx>>(xMaxPtr, xPtr, ubFactor);
 }
 
 template <typename Tx, typename Ty>
@@ -320,43 +274,7 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::CalculateOutVF(__ubuf__ Ty*
                                                                     __ubuf__ float*& xMaxPtr, __ubuf__ float*& xSumPtr,
                                                                     uint32_t a, uint32_t ubFactor)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<Tx> vreg0;
-        AscendC::Reg::RegTensor<float> sumReg, maxReg, vreg1, vreg2, vreg3;
-        AscendC::Reg::RegTensor<Ty> vreg4;
-        AscendC::Reg::MaskReg mask;
-
-        uint32_t width = ubFactor;
-        uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
-
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
-
-        for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::Reg::UpdateMask<float>(width);
-            auto xAddr = xPtr + j * VL_FP32;
-            auto yAddr = yPtr + j * VL_FP32;
-
-            if constexpr (xToFp32_) {
-                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
-            } else {
-                AscendC::Reg::LoadAlign(vreg1, xAddr);
-            }
-
-            AscendC::Reg::Sub(vreg2, vreg1, maxReg, mask);
-            AscendC::Reg::Exp(vreg2, vreg2, mask);
-            AscendC::Reg::Div(vreg3, vreg2, sumReg, mask);
-
-            if constexpr (yToFp32_) {
-                AscendC::Reg::StoreAlign(yAddr, vreg3, mask);
-            } else {
-                AscendC::Reg::Cast<Ty, float, castTraitFp32ToFp16>(vreg4, vreg3, mask);
-                AscendC::Reg::StoreAlign<Ty, AscendC::Reg::StoreDist::DIST_PACK_B32>(yAddr, vreg4, mask);
-            }
-        }
-    }
+    asc_vf_call<ArRecomputeCalculateOutVF<Tx, Ty>>(yPtr, xPtr, xMaxPtr, xSumPtr, ubFactor);
 }
 
 template <typename Tx, typename Ty>
@@ -364,34 +282,7 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::MainBlockCastSubExpVF(__ubu
                                                                            __ubuf__ Tx*& xPtr, __ubuf__ float*& xMaxPtr,
                                                                            uint32_t a, uint32_t ubFactor)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<Tx> vreg0;
-        AscendC::Reg::RegTensor<float> vreg1, vreg2, vreg3, maxReg;
-        AscendC::Reg::MaskReg mask;
-
-        uint32_t width = ubFactor;
-        uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
-
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
-        for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::Reg::UpdateMask<float>(width);
-            auto xAddr = xPtr + j * VL_FP32;
-            auto xFp32Addr = xFp32Ptr + j * VL_FP32;
-
-            if constexpr (xToFp32_) {
-                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
-            } else {
-                AscendC::Reg::LoadAlign(vreg1, xAddr);
-            }
-
-            AscendC::Reg::Sub(vreg2, vreg1, maxReg, mask);
-            AscendC::Reg::Exp(vreg3, vreg2, mask);
-
-            AscendC::Reg::StoreAlign(xFp32Addr, vreg3, mask);
-        }
-    }
+    asc_vf_call<ArRecomputeMainBlockCastSubExpVF<Tx>>(xFp32Ptr, xPtr, xMaxPtr, ubFactor);
 }
 
 template <typename Tx, typename Ty>
@@ -399,37 +290,7 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::FoldBlockCastSubExpVF(__ubu
                                                                            __ubuf__ float*& xMaxPtr, uint32_t a,
                                                                            uint32_t ubFactor)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<Tx> vreg0;
-        AscendC::Reg::RegTensor<float> vreg1, vreg2, vreg3, maxReg, dstReg;
-        AscendC::Reg::MaskReg mask;
-
-        uint32_t width = ubFactor;
-        uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
-
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
-        for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = AscendC::Reg::UpdateMask<float>(width);
-            auto xAddr = xPtr + j * VL_FP32;
-            auto dstAddr = dstPtr + j * VL_FP32;
-
-            if constexpr (xToFp32_) {
-                AscendC::Reg::LoadAlign<Tx, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vreg0, xAddr);
-                AscendC::Reg::Cast<float, Tx, castTraitFp16ToFp32>(vreg1, vreg0, mask);
-            } else {
-                AscendC::Reg::LoadAlign(vreg1, xAddr);
-            }
-
-            AscendC::Reg::Sub(vreg2, vreg1, maxReg, mask);
-            AscendC::Reg::Exp(vreg3, vreg2, mask);
-
-            AscendC::Reg::LoadAlign(dstReg, dstAddr);
-            AscendC::Reg::Add(dstReg, dstReg, vreg3, mask);
-
-            AscendC::Reg::StoreAlign(dstAddr, dstReg, mask);
-        }
-    }
+    asc_vf_call<ArRecomputeFoldBlockCastSubExpVF<Tx>>(dstPtr, xPtr, xMaxPtr, ubFactor);
 }
 
 template <typename Tx, typename Ty>
@@ -454,21 +315,8 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::UpdateCache(const LocalTens
     __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
     __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::Reg::RegTensor<float> aReg, bReg;
-        AscendC::Reg::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-            }
-            AscendC::Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
-        }
-    }
+    asc_vf_call<ArRecomputeUpdateCacheVF>(dst, cache, src, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                          innerLoopStride, count);
 }
 
 } // namespace SoftmaxV2Ops

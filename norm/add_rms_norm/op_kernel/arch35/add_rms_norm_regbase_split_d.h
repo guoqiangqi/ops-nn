@@ -148,7 +148,33 @@ private:
             Duplicate(xLocal1[calCount], (T)0.0, calNum - calCount);
             Duplicate(xLocal2[calCount], (T)0.0, calNum - calCount);
         }
-        ComputeFormerImplV2(dstLocal, xLocal1, xLocal2, workLocal, dstOffset, calNum, power);
+        uint32_t remainTile = calNum - power;
+        uint32_t masterTile = power - remainTile;
+        uint32_t remainSreg = remainTile;
+        uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
+        uint32_t masterSreg = masterTile;
+        uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
+
+        uint32_t mergeTile = power / (2 * V_LENGTH);
+        uint32_t mergeSreg = mergeTile;
+        uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
+
+        uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
+        uint32_t meanSreg = meanTile;
+
+        __ubuf__ T* mainAddr = (__ubuf__ T*)xLocal1.GetPhyAddr();
+        __ubuf__ T* tailAddr = (__ubuf__ T*)xLocal1.GetPhyAddr() + int64_t(power);
+        __ubuf__ T* masterAddr = (__ubuf__ T*)xLocal1.GetPhyAddr() + int64_t(remainTile);
+        __ubuf__ T* mainAddr2 = (__ubuf__ T*)xLocal2.GetPhyAddr();
+        __ubuf__ T* tailAddr2 = (__ubuf__ T*)xLocal2.GetPhyAddr() + int64_t(power);
+        __ubuf__ T* masterAddr2 = (__ubuf__ T*)xLocal2.GetPhyAddr() + int64_t(remainTile);
+
+        __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+        __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+
+        asc_vf_call<AddRmsNormFormerV2VF<T>>(mainAddr, tailAddr, masterAddr, mainAddr2, tailAddr2, masterAddr2,
+                                             workAddr, dstAddr, dstOffset, remainSreg, remainRepeats, masterSreg,
+                                             masterRepeats, mergeSreg, mergeRepeats, meanSreg);
         inQueueX1.FreeTensor(xLocal1);
         inQueueX2.FreeTensor(xLocal2);
     }

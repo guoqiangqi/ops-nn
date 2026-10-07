@@ -126,32 +126,15 @@ public:
         uint16_t loopRow = calcRowNumSub;
 
         constexpr uint32_t oneRepeat = V_LENGTH;
-        int64_t cols = colsAlignBlock_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
         __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __ubuf__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
         __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* reduceAddr = (__ubuf__ float*)reduceLocal.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
-            for (uint16_t r = 0; r < loopRow; r++) {
-                uint32_t sreg = cols_;
-                MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                for (uint16_t i = 0; i < repeatCount; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-                    LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg2, dyReg, gammaReg, maskReg);
-                    LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg0, xReg, rstdReg, maskReg);
-                    Mul(mulReg3, mulReg2, mulReg0, maskReg);
-                    StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), mulReg3, maskReg);
-                }
-            }
-        }
+        asc_vf_call<RmsNormGradQuantDxFullLoadComputeMulVF<T_DY, T_X, T_GAMMA>>(gammaAddr, dyAddr, xAddr, rstdAddr,
+                                                                                reduceAddr, loopRow, repeatCount, cols_,
+                                                                                colsAlignBlock_, colsAlign2VL_);
 
         MultiReduceSum(tmpSumLocal, reduceLocal, calcRowNumSub);
         LocalTensor<T_DX> dxLocal = outQueueDx_.AllocTensor<T_DX>();
@@ -160,7 +143,7 @@ public:
         __ubuf__ float* meanAddr = (__ubuf__ float*)tmpSumLocal.GetPhyAddr();
         __ubuf__ T_DX* dxAddr = (__ubuf__ T_DX*)dxLocal.GetPhyAddr();
         __ubuf__ T_SCALES_X* scalesXAddr;
-        __ubuf__ T_OFFSET_X* offsetXAddr;
+        __ubuf__ T_OFFSET_X* offsetXAddr = nullptr;
 
         scalesXLocal = scalesXLocal_;
         scalesXAddr = (__ubuf__ T_SCALES_X*)scalesXLocal.GetPhyAddr();
@@ -169,60 +152,10 @@ public:
             offsetXAddr = (__ubuf__ T_OFFSET_X*)offsetXLocal.GetPhyAddr();
         }
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg, dyReg, xReg, rstdReg, meanReg, dxReg, mulReg0, mulReg2, mulReg4, subReg;
-            RegTensor<float> scalesXReg, scalesXResultReg, offsetXReg;
-            for (uint16_t r = 0; r < loopRow; r++) {
-                uint32_t sreg = cols_;
-                int64_t cols = colsAlignBlock_;
-                int64_t colsAlignHiFP8 = colsAlignHiFP8_;
-                MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
-                Muls(meanReg, meanReg, avgFactor1_, maskReg);
-                for (uint16_t i = 0; i < repeatCount; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-
-                    LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg2, dyReg, gammaReg, maskReg);
-
-                    LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
-                    Mul(mulReg0, xReg, rstdReg, maskReg);
-                    Mul(mulReg4, mulReg0, meanReg, maskReg);
-                    Sub(subReg, mulReg2, mulReg4, maskReg);
-                    Mul(dxReg, subReg, rstdReg, maskReg);
-                    // cal quant
-                    LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
-                    if constexpr (DIV_MODE) {
-                        Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                    } else {
-                        Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                    }
-                    if constexpr (HAS_OFFSET_X) {
-                        LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
-                        Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
-                    }
-                    if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
-                        RegTensor<T_DX> dxRegHif8;
-                        Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
-                        StoreAlign<T_DX, StoreDist::DIST_PACK4_B32>(
-                            dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
-                    } else if constexpr (IsSameType<T_DX, int8_t>::value) {
-                        RegTensor<T_DX> dxRegInt8;
-                        RegTensor<half> dxRegFp16;
-                        RegTensor<int32_t> dxRegInt32;
-                        Cast<int32_t, float, castTraitFp322Int32>(dxRegInt32, scalesXResultReg, maskReg);
-                        Cast<float, int32_t, castTraitInt322Fp32>(scalesXResultReg, dxRegInt32, maskReg);
-                        Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
-                        Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
-                        StoreAlign<T_DX, StoreDist::DIST_PACK4_B32>(
-                            dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
-                    }
-                }
-            }
-        }
+        asc_vf_call<RmsNormGradQuantDxFullLoadComputeDxVF<T_DY, T_X, T_GAMMA, T_DX, T_SCALES_X, T_OFFSET_X,
+                                                          HAS_OFFSET_X, DIV_MODE>>(
+            gammaAddr, dyAddr, xAddr, rstdAddr, meanAddr, dxAddr, scalesXAddr, offsetXAddr, loopRow, repeatCount, cols_,
+            colsAlignBlock_, colsAlign2VL_, colsAlignHiFP8_, avgFactor1_);
         inQueueDy_.FreeTensor(dyLocal);
         inQueueX_.FreeTensor(xLocal);
         inQueueRstd_.FreeTensor(rstdLocal);
@@ -331,76 +264,21 @@ public:
             uint32_t colsStartLastTwoVL = colsAlign2VL_ - V_LENGTH * NUM_TWO;
             uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
             uint32_t colsValidLastTwoVL = V_LENGTH * NUM_TWO - colsTail;
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xTailReg;
-                RegTensor<float> xTailRegshiftLeft;
-                RegTensor<float> srcReg;
-                MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
-                MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                Duplicate(srcReg, 0.0f, maskRegAll);
-                for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    LoadAlign(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
-                    // 利用shiftleft将非对齐位置补0
-                    ShiftLefts((RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg,
-                               static_cast<int16_t>(0), pregTail);
-                    StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL),
-                               xTailRegshiftLeft, maskRegAll);
-                    StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg,
-                               maskRegAll);
-                }
-            }
+            asc_vf_call<RmsNormGradQuantDxFullLoadZeroTailMoreVF>(srcAddr, rows, colsAlign2VL_, colsStartLastTwoVL,
+                                                                  colsStartLastOneVL, colsValidLastTwoVL);
         } else if (colsTail == V_LENGTH) {
             // 当要补的个数等于64时，直接dup一个全0的regtensor进行填充
             uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
-            __VEC_SCOPE__
-            {
-                RegTensor<float> srcReg;
-                MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                Duplicate(srcReg, 0.0f, maskRegAll);
-                for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg,
-                               maskRegAll);
-                }
-            }
+            asc_vf_call<RmsNormGradQuantDxFullLoadZeroTailEqualVF>(srcAddr, rows, colsAlign2VL_, colsStartLastOneVL);
         } else if (colsTail > 0) {
             // 当要补的个数小于64时，利用shiftleft将非对齐位置补0
             uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
             uint32_t colsValidLastOneVL = V_LENGTH - colsTail;
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xTailReg;
-                RegTensor<float> xTailRegshiftLeft;
-                MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
-                MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-                for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    LoadAlign(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL));
-                    // 利用shiftleft将非对齐位置补0
-                    ShiftLefts((RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg,
-                               static_cast<int16_t>(0), pregTail);
-                    StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL),
-                               xTailRegshiftLeft, maskRegAll);
-                }
-            }
+            asc_vf_call<RmsNormGradQuantDxFullLoadZeroTailLessVF>(srcAddr, rows, colsAlign2VL_, colsStartLastOneVL,
+                                                                  colsValidLastOneVL);
         }
         uint32_t srcShape[2] = {uint32_t(rows), uint32_t(colsAlign2VL_)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstLocal, srcLocal, srcShape, false);
-    }
-
-    template <typename T_IN>
-    __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg)
-    {
-        if constexpr (IsSameType<T_IN, float>::value) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, src);
-        } else if constexpr (IsSameType<T_IN, int32_t>::value) {
-            RegTensor<T_IN> xIn;
-            LoadAlign<int32_t, LoadDist::DIST_BRC_B32>(xIn, src);
-            Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
-        } else {
-            RegTensor<T_IN> xIn;
-            LoadAlign<T_IN, LoadDist::DIST_BRC_B16>(xIn, src);
-            Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
-        }
     }
 
     __aicore__ inline void CopyOutDx(int64_t rowIdx, int64_t calcRow)

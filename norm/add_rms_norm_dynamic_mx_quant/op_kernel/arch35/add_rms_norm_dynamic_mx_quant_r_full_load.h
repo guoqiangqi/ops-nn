@@ -233,7 +233,7 @@ private:
         __ubuf__ T_GAMMA* gammaInUb = (__ubuf__ T_GAMMA*)gammaLocal_.GetPhyAddr();
         __ubuf__ T_X* yInUb = (__ubuf__ T_X*)yLocal.GetPhyAddr();
         __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ T_GAMMA* betaInUb;
+        __ubuf__ T_GAMMA* betaInUb = nullptr;
         if constexpr (hasBeta) {
             betaInUb = (__ubuf__ T_GAMMA*)betaLocal_.GetPhyAddr();
         }
@@ -243,54 +243,9 @@ private:
         uint16_t loopRowsFold = loopRows / DIGIT_TWO;
         uint16_t loopRowsHasLast = loopRows % DIGIT_TWO;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1Reg, x2Reg, gammaReg, betaReg, rstd1Reg, rstd2Reg, mul1Reg, mul1UnrollReg, mul2Reg,
-                mul2UnrollReg;
-
-            for (uint16_t i = 0; i < loopRowsFold; ++i) {
-                uint32_t sregCount = numCol;
-                AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + DIGIT_TWO * i);
-                AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (DIGIT_TWO * i + 1));
-                for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset1 = (DIGIT_TWO * i) * numColAlign + r * VL_F32;
-                    uint32_t offset2 = (DIGIT_TWO * i + 1) * numColAlign + r * VL_F32;
-                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
-                    AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    AscendC::MicroAPI::Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-                    LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
-                    AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    AscendC::MicroAPI::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
-                    if constexpr (hasBeta) {
-                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
-                        AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
-                        AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
-                    }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
-                }
-            }
-            for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
-                uint32_t sregCount = numCol;
-                AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg,
-                                                                            rstdInUb + DIGIT_TWO * loopRowsFold);
-                for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset = (DIGIT_TWO * loopRowsFold) * numColAlign + r * VL_F32;
-                    MaskReg regCurLoop = UpdateMask<float>(sregCount);
-                    LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
-                    AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-                    LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
-                    AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
-                    if constexpr (hasBeta) {
-                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
-                        AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
-                    }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
-                }
-            }
-        }
+        asc_vf_call<AddRmsNormDynMxQuantFullLoadYVF<T_X, T_GAMMA, hasBeta>>(xFp32Tmp, gammaInUb, yInUb, rstdInUb,
+                                                                            betaInUb, numCol, numColAlign, loopCols,
+                                                                            loopRowsFold, loopRowsHasLast);
     }
 
     template <AscendC::RoundMode roundMode>

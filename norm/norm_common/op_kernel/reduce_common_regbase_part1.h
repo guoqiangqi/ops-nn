@@ -35,13 +35,13 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
     __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
     __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
     __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U *xOutMainAddr, *xOutTailAddr, *xOutMasterAddr;
+    __local_mem__ U *xOutMainAddr = nullptr, *xOutTailAddr = nullptr, *xOutMasterAddr = nullptr;
     if constexpr (HAS_XOUT) {
         xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
         xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
         xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float *xOutFp32MainAddr, *xOutFp32TailAddr, *xOutFp32MasterAddr;
+    __local_mem__ float *xOutFp32MainAddr = nullptr, *xOutFp32TailAddr = nullptr, *xOutFp32MasterAddr = nullptr;
     if constexpr (HAS_XOUT_FP32) {
         xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
         xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
@@ -50,115 +50,11 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
     __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
     __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-
-        for (uint16_t row = 0; row < (uint16_t)repeatTimes; row++) {
-            uint32_t remainSreg = remainTile;
-            uint32_t masterSreg = masterTile;
-            uint32_t mergeSreg = mergeTile;
-            uint32_t meanSreg = meanTile;
-            RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
-            RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
-            RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg, rstdReg;
-            MaskReg pregLoop;
-
-            for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-                pregLoop = UpdateMask<float>(remainSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                // 1. Copy in reg
-                LoadTwoCloseRegVF(x1MainA, x1MainB, x1MainAddr, offset);
-                LoadTwoCloseRegVF(x1TailA, x1TailB, x1TailAddr, offset);
-                LoadTwoCloseRegVF(x2MainA, x2MainB, x2MainAddr, offset);
-                LoadTwoCloseRegVF(x2TailA, x2TailB, x2TailAddr, offset);
-                // 2. Cast add
-                CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-                CastAddVF(tailA, x1TailA, x2TailA, pregLoop);
-                CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-                CastAddVF(tailB, x1TailB, x2TailB, pregLoop);
-                if constexpr (HAS_XOUT) {
-                    CastStoreTwoCloseRegVF(xOutMainAddr, mainA, mainB, offset, pregLoop);
-                    CastStoreTwoCloseRegVF(xOutTailAddr, tailA, tailB, offset, pregLoop);
-                }
-                if constexpr (HAS_XOUT_FP32) {
-                    CastStoreTwoCloseRegVF(xOutFp32MainAddr, mainA, mainB, offset, pregLoop);
-                    CastStoreTwoCloseRegVF(xOutFp32TailAddr, tailA, tailB, offset, pregLoop);
-                }
-                // 3. Cal x^2
-                Mul(mainA, mainA, mainA, pregLoop);
-                Mul(tailA, tailA, tailA, pregLoop);
-                Mul(mainB, mainB, mainB, pregLoop);
-                Mul(tailB, tailB, tailB, pregLoop);
-                Add(mainA, mainA, tailA, pregLoop);
-                Add(mainB, mainB, tailB, pregLoop);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-            }
-            for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-                pregLoop = UpdateMask<float>(masterSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                // 1. Copy in reg
-                LoadTwoCloseRegVF(x1MainA, x1MainB, x1MasterAddr, offset);
-                LoadTwoCloseRegVF(x2MainA, x2MainB, x2MasterAddr, offset);
-                // 2. Cast add
-                CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-                CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-                if constexpr (HAS_XOUT) {
-                    CastStoreTwoCloseRegVF(xOutMasterAddr, mainA, mainB, offset, pregLoop);
-                }
-                if constexpr (HAS_XOUT_FP32) {
-                    CastStoreTwoCloseRegVF(xOutFp32MasterAddr, mainA, mainB, offset, pregLoop);
-                }
-                // 3. Cal x^2
-                Mul(mainA, mainA, mainA, pregLoop);
-                Mul(mainB, mainB, mainB, pregLoop);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-                pregLoop = UpdateMask<float>(mergeSreg);
-                uint16_t offset = i * 2 * V_LENGTH;
-                LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
-                Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            pregLoop = UpdateMask<float>(meanSreg);
-            DataCopy(mainA, workAddr);
-            ReduceSum(vSum, mainA, pregLoop);
-            if constexpr (IS_RSTD) {
-                Muls(vSum, vSum, avgFactor, pregMerge);
-                Adds(vSum, vSum, epsilon, pregMerge);
-                Sqrt(vSum, vSum, pregMerge);
-                Duplicate(vDupReg, float(1.0), pregMerge);
-                Div(rstdReg, vDupReg, vSum, pregMerge);
-            }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + rstdOffset, rstdReg, pregMerge);
-
-            rstdOffset++;
-            x1MainAddr += int64_t(count);
-            x1TailAddr += int64_t(count);
-            x1MasterAddr += int64_t(count);
-            x2MainAddr += int64_t(count);
-            x2TailAddr += int64_t(count);
-            x2MasterAddr += int64_t(count);
-            if constexpr (HAS_XOUT) {
-                xOutMainAddr += int64_t(count);
-                xOutTailAddr += int64_t(count);
-                xOutMasterAddr += int64_t(count);
-            }
-            if constexpr (HAS_XOUT_FP32) {
-                xOutFp32MainAddr += int64_t(count);
-                xOutFp32TailAddr += int64_t(count);
-                xOutFp32MasterAddr += int64_t(count);
-            }
-        }
-    }
+    asc_vf_call<ReduceSumRstdMultiVF<U, HAS_XOUT, HAS_XOUT_FP32, IS_RSTD>>(
+        x1MainAddr, x1TailAddr, x1MasterAddr, x2MainAddr, x2TailAddr, x2MasterAddr, xOutMainAddr, xOutTailAddr,
+        xOutMasterAddr, xOutFp32MainAddr, xOutFp32TailAddr, xOutFp32MasterAddr, workAddr, rstdAddr, rstdOffset, count,
+        remainTile, remainRepeats, masterTile, masterRepeats, mergeTile, mergeRepeats, meanTile, repeatTimes, avgFactor,
+        epsilon);
 }
 
 template <bool NEED_MAX = true>
@@ -288,23 +184,8 @@ __aicore__ inline void ComputeRstdNewtonRaphson(__local_mem__ float* src, __loca
                                                 float epsilon, float avgFactor = 1.0f, uint32_t vectorLen = V_LENGTH)
 {
     uint16_t loopRows = static_cast<uint16_t>((rowCount + vectorLen - 1) / vectorLen);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> var;
-        RegTensor<float> rstd;
-        MaskReg pregLoop;
-
-        uint32_t sreg = rowCount;
-        for (uint16_t i = 0; i < loopRows; ++i) {
-            pregLoop = UpdateMask<float>(sreg);
-            DataCopy(var, src + i * vectorLen);
-            if constexpr (NEED_AVG_FACTOR) {
-                Muls(var, var, avgFactor, pregLoop);
-            }
-            ComputeRstdNewtonRaphsonReg<NEED_MAX>(var, rstd, pregLoop, epsilon);
-            DataCopy(dst + i * vectorLen, rstd, pregLoop);
-        }
-    }
+    asc_vf_call<ComputeRstdNewtonRaphsonVF<NEED_MAX, NEED_AVG_FACTOR>>(src, dst, rowCount, loopRows, vectorLen, epsilon,
+                                                                       avgFactor);
 }
 
 template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
@@ -343,31 +224,8 @@ __aicore__ inline void LevelMergeRstd(LocalTensor<float>& dstLocal, LocalTensor<
     __local_mem__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
     __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vRegA, vRegB, vRegC, vRegD, dstReg, vSum, vDupReg;
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        MaskReg pregLoop;
-        for (uint16_t i = 0; i < repeatTimes; ++i) {
-            pregLoop = UpdateMask<float>(sreg);
-            DataCopy(vRegA, src1Addr + i * V_LENGTH);
-            DataCopy(vRegB, src2Addr + i * V_LENGTH);
-            DataCopy(vRegC, src3Addr + i * V_LENGTH);
-            DataCopy(vRegD, src4Addr + i * V_LENGTH);
-            Add(vRegA, vRegA, vRegB, pregLoop);
-            Add(vRegC, vRegC, vRegD, pregLoop);
-            Add(dstReg, vRegA, vRegC, pregLoop);
-            ReduceSum(vSum, dstReg, pregLoop);
-            if constexpr (IS_RSTD) {
-                Muls(vSum, vSum, avgFactor, pregMerge);
-                Adds(vSum, vSum, epsilon, pregMerge);
-                Sqrt(vSum, vSum, pregMerge);
-                Duplicate(vDupReg, float(1.0), pregMerge);
-                Div(vSum, vDupReg, vSum, pregMerge);
-            }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vSum, pregMerge);
-        }
-    }
+    asc_vf_call<LevelMergeRstdVF<IS_RSTD>>(src1Addr, src2Addr, src3Addr, src4Addr, dstAddr, offset, sreg, repeatTimes,
+                                           avgFactor, epsilon);
 }
 
 /*!
