@@ -476,7 +476,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     td->offIgates = off;
     off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * 4;
     td->offHAll = off;
-    off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    off += static_cast<size_t>(T + 1) * paddedB * padH * 4; /* ALWAYS fp32 */
     /* cAll carry plane is ALWAYS fp32 (fp16 case included): the cell state is stored/reloaded
      * once per timestep on the VECTOR side only, and a fp16 round-trip there injects 2x 2^-11
      * relative error per step that compounds into cs/co/h. The cube never reads cAll, so an
@@ -484,10 +484,12 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * output boundary. */
     td->offCAll = off;
     off += static_cast<size_t>(T + 1) * paddedB * padH * 4;
-    td->offStore = off;
-    off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * dtypeSize;
-    td->offCo = off;
+    td->offHAllT = off; /* T-typed hAll mirror for the cube slab A-tile (mmad stays T) */
     off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    td->offStore = off;
+    off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * 4; /* ALWAYS fp32 */
+    td->offCo = off;
+    off += static_cast<size_t>(T + 1) * paddedB * padH * 4; /* ALWAYS fp32 */
     td->wsBytes = off;
 
     /* The off fields are u64, so the only real bound left is the device HBM, which
