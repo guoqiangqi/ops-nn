@@ -160,13 +160,28 @@ public:
 #endif
     }
 
-    __aicore__ inline void FullLoadBL0(const LocalTensor<typename Intf::WeightT>& bl0)
+    __aicore__ inline void InvalidateFullLoad()
     {
-        static uint32_t isLoaded = false;
-        if (isLoaded) {
+        if (!isLoaded_) {
             return;
         }
-        isLoaded = true;
+        // Full-load L0B is shared by both L0 pipeline slots. Drain their Cube reads before reuse.
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<event_t>(0));
+        if constexpr (Intf::l0PingPong != static_cast<int8_t>(ConvL0PingPong::ALL_CLOSE)) {
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<event_t>(1));
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<event_t>(1));
+        }
+        // Return the tokens consumed above; the ordinary L0 load path still waits on them.
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<event_t>(0));
+        isLoaded_ = false;
+    }
+
+    __aicore__ inline void FullLoadBL0(const LocalTensor<typename Intf::WeightT>& bl0)
+    {
+        if (isLoaded_) {
+            return;
+        }
+        isLoaded_ = true;
         param_.SetMStartPosition(0);
         param_.SetKStartPosition(0);
         uint16_t nL0Tail = self_->ctx.nBL1Tail % self_->ctx.convTilingData->nL0;
@@ -184,6 +199,7 @@ private:
     Intf* self_ = nullptr;
     uint64_t ratioOfNToN0 = 0;
     uint64_t nStep_ = 0;
+    bool isLoaded_ = false;
     Load2DBitModeParam param_;
 };
 
