@@ -55,7 +55,6 @@
 
 #include "kernel_operator.h"
 #include "../dec_enc_fused_kernel_shape.h"
-#include "dec_enc_fused_kernel_struct.h"
 
 namespace DecEncFusedKernel {
 using namespace AscendC;
@@ -215,6 +214,26 @@ __aicore__ inline void VecMix(const LocalTensor<float>& dst, const LocalTensor<f
 }
 
 /*!
+ * \brief kernel 主体要用的几何，由入口从 tiling data 抄进来。
+ *
+ * **为什么不直接用 tiling data 的结构体。** 那个结构体和 GET_TILING_DATA 宏都是构建期
+ * 生成的，而生成出来的声明只在入口那个翻译单元的展开点可见 —— 在这个头里提它的名字,
+ * 真实 device 构建会报 "unknown type name"（UT 构建反而不会，因为 UT 的
+ * tiling_def.h 是在最前面被强制包含的）。两边行为不一致，很容易只验了一边。
+ *
+ * 所以 kernel 主体和 tiling 的 ABI 在这里解耦：整个仓里只有入口一处提到 tiling 的
+ * 字段名。同仓 fused_conv2d 用 KernelArgs 做的是同一件事。
+ */
+struct KernelGeom {
+    int32_t rowsPerTile;
+    int32_t colsPerTile;
+    int32_t tilesPerBlock;
+    int32_t tileTotal;
+    int32_t chTileElems;
+    int32_t tilesPerCore;
+};
+
+/*!
  * \brief 八路融合算子的主体
  */
 class DecEncFusedKernelOp {
@@ -223,7 +242,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR channelScale, GM_ADDR globalExponent, GM_ADDR globalBias, GM_ADDR channelMix, GM_ADDR tileScale,
                                 GM_ADDR tileExponent, GM_ADDR tileBias, GM_ADDR tileMix, GM_ADDR y,
-                                const DecEncFusedKernelTilingData& tiling);
+                                const KernelGeom& geom);
     __aicore__ inline void Process();
 
 private:
@@ -270,15 +289,15 @@ private:
 
 __aicore__ inline void DecEncFusedKernelOp::Init(GM_ADDR x, GM_ADDR channelScale, GM_ADDR globalExponent, GM_ADDR globalBias, GM_ADDR channelMix,
                                                  GM_ADDR tileScale, GM_ADDR tileExponent, GM_ADDR tileBias, GM_ADDR tileMix, GM_ADDR y,
-                                                 const DecEncFusedKernelTilingData& tiling)
+                                                 const KernelGeom& geom)
 {
-    rowsPerTile_ = static_cast<int32_t>(tiling.rowsPerTile);
-    colsPerTile_ = static_cast<int32_t>(tiling.colsPerTile);
-    tilesPerBlock_ = static_cast<int32_t>(tiling.tilesPerBlock);
-    tileTotal_ = static_cast<int32_t>(tiling.tileTotal);
-    chTileElems_ = static_cast<int32_t>(tiling.chTileElems);
+    rowsPerTile_ = geom.rowsPerTile;
+    colsPerTile_ = geom.colsPerTile;
+    tilesPerBlock_ = geom.tilesPerBlock;
+    tileTotal_ = geom.tileTotal;
+    chTileElems_ = geom.chTileElems;
 
-    const int32_t tilesPerCore = static_cast<int32_t>(tiling.tilesPerCore);
+    const int32_t tilesPerCore = geom.tilesPerCore;
     const int32_t blockIdx = static_cast<int32_t>(GetBlockIdx());
     tileLo_ = tilesPerCore * blockIdx;
     tileHi_ = tileLo_ + tilesPerCore;

@@ -34,7 +34,18 @@ extern "C" __global__ __aicore__ void dec_enc_fused_kernel(GM_ADDR x, GM_ADDR ch
     TPipe pipe;
     REGISTER_TILING_DEFAULT(DecEncFusedKernelTilingData);
     GET_TILING_DATA(tilingData, tiling);
+
+    // 仓里**唯一**提到 tiling 字段名的地方。kernel 主体收的是自己的 KernelGeom，
+    // 理由见 arch35/dec_enc_fused_kernel_impl.h 里 KernelGeom 的注释。
+    DecEncFusedKernel::KernelGeom geom;
+    geom.rowsPerTile = static_cast<int32_t>(tilingData.rowsPerTile);
+    geom.colsPerTile = static_cast<int32_t>(tilingData.colsPerTile);
+    geom.tilesPerBlock = static_cast<int32_t>(tilingData.tilesPerBlock);
+    geom.tileTotal = static_cast<int32_t>(tilingData.tileTotal);
+    geom.chTileElems = static_cast<int32_t>(tilingData.chTileElems);
+    geom.tilesPerCore = static_cast<int32_t>(tilingData.tilesPerCore);
+
     DecEncFusedKernel::DecEncFusedKernelOp op(pipe);
-    op.Init(x, channelScale, globalExponent, globalBias, channelMix, tileScale, tileExponent, tileBias, tileMix, y, tilingData);
+    op.Init(x, channelScale, globalExponent, globalBias, channelMix, tileScale, tileExponent, tileBias, tileMix, y, geom);
     op.Process();
 }

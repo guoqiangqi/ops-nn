@@ -13,23 +13,27 @@
  * \brief device 侧的 tiling data 镜像
  *
  * ---------------------------------------------------------------------------
- * 为什么 device 要自己再写一份
+ * 为什么 device 要自己写一份
  * ---------------------------------------------------------------------------
- * host 那份在 op_host/dec_enc_fused_kernel_tiling.h 里，是用 TILING_DATA_FIELD_DEF
- * 宏生成的类，带 set_* 方法和序列化逻辑，依赖 register/tilingdata_base.h —— 那是
- * host 的头，device 编译链（ccec）看不到，也不该看到。device 侧只需要知道那段字节
- * **怎么解释**，所以这里放一份朴素聚合体，配 REGISTER_TILING_DEFAULT 使用。
+ * host 那份在 op_host/dec_enc_fused_kernel_tiling.h，是 TILING_DATA_FIELD_DEF 宏生成
+ * 的类，带 set_* 和序列化，依赖 register/tilingdata_base.h —— 那是 host 的头，device
+ * 编译链（ccec）看不到。device 只需要知道那段字节**怎么解释**，所以这里放一份朴素
+ * 聚合体，配 REGISTER_TILING_DEFAULT 使用。
  *
- * 这是 arch35/regbase 通路的既有做法，参见 vfusion/modulate/op_kernel/arch35/
+ * 这是 arch35/regbase 通路的既有做法，见 vfusion/modulate/op_kernel/arch35/
  * modulate_struct.h。
+ *
+ * **不要试图改成依赖构建期生成的那份。** 试过：去掉这个头之后真实 device 构建报
+ * "use of undeclared identifier 'DecEncFusedKernelTilingData'" —— 生成的声明不会注入
+ * 到这个算子的 device 编译里。而 UT 构建那边反而是好的（它靠 tests/ut/op_kernel/
+ * dec_enc_fused_kernel_tiling_def.h 被强制包含），所以**只验 UT 会以为没问题**。
  *
  * ---------------------------------------------------------------------------
  * **字段顺序和类型必须和 host 那份逐项一致**
  * ---------------------------------------------------------------------------
  * 对不上不会报任何错 —— kernel 只是从相邻字段读到别的值，然后算出一堆错数。改任何
- * 一边都要同时改另一边。下面的 static_assert 只能钉住总大小（少一个字段或换宽度会
- * 被它抓到），**钉不住顺序** —— 顺序靠 tiling UT 里那条 flat_geom_field_order
- * 用例，它按已知的 tiling 结果逐字段核对。
+ * 一边都要同时改另一边，还有 UT 那份也引用这个头，所以三处只有一个定义。
+ * 下面的 static_assert 能抓到少字段和换宽度，**抓不到顺序**。
  */
 
 #ifndef DEC_ENC_FUSED_KERNEL_STRUCT_H
@@ -37,7 +41,7 @@
 
 #include <cstdint>
 
-#pragma pack(push, 8)
+#pragma pack(push, 1)
 struct DecEncFusedKernelTilingData {
     uint32_t rowsPerTile;
     uint32_t colsPerTile;
@@ -49,8 +53,6 @@ struct DecEncFusedKernelTilingData {
 };
 #pragma pack(pop)
 
-// 七个 uint32_t，最大对齐 4，所以没有尾部填充。host 那份字段完全相同，序列化出来
-// 也是这 28 个字节。
 static_assert(sizeof(DecEncFusedKernelTilingData) == 7 * sizeof(uint32_t),
               "device 侧 tiling 镜像的大小和 host 那份对不上 —— 两边字段必须逐项一致");
 
