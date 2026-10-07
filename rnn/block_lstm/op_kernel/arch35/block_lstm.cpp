@@ -42,9 +42,9 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
                                      uint32_t padI, uint32_t padH, uint32_t Tsteps);
 
 template <typename T>
-__aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, AscendC::GlobalTensor<T> hAllGM,
-                                     AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<T> storeGM,
-                                     AscendC::GlobalTensor<T> coAllGM, AscendC::GlobalTensor<T> outI,
+__aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, AscendC::GlobalTensor<float> hAllGM,
+                                     AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
+                                     AscendC::GlobalTensor<float> coAllGM, AscendC::GlobalTensor<T> outI,
                                      AscendC::GlobalTensor<T> outCs, AscendC::GlobalTensor<T> outF,
                                      AscendC::GlobalTensor<T> outO, AscendC::GlobalTensor<T> outCi,
                                      AscendC::GlobalTensor<T> outCo, AscendC::GlobalTensor<T> outH,
@@ -296,9 +296,9 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
  * burst. INVARIANT: the WS planes are fully landed before this runs (grid SyncAll in the entry).
  * CONTRACT: steps t >= seqLenMax scatter ZERO into all seven planes (TF parity). */
 template <typename T>
-__aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, AscendC::GlobalTensor<T> hAllGM,
-                                     AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<T> storeGM,
-                                     AscendC::GlobalTensor<T> coAllGM, AscendC::GlobalTensor<T> outI,
+__aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, AscendC::GlobalTensor<float> hAllGM,
+                                     AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<float> storeGM,
+                                     AscendC::GlobalTensor<float> coAllGM, AscendC::GlobalTensor<T> outI,
                                      AscendC::GlobalTensor<T> outCs, AscendC::GlobalTensor<T> outF,
                                      AscendC::GlobalTensor<T> outO, AscendC::GlobalTensor<T> outCi,
                                      AscendC::GlobalTensor<T> outCo, AscendC::GlobalTensor<T> outH,
@@ -361,8 +361,17 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                         cnt = L.b - rowInB;
                     } // stay inside timestep t
                     const uint64_t wsBase = static_cast<uint64_t>(t) * L.mAll + rowInB;
-                    fwd::LoadGatePlane(stage, storeGM[wsBase * fwd::GATES * hid], cnt, hid, g);
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::LocalTensor<float> stageF(AscendC::TPosition::VECCALC,
+                                                           chunkRows * hid * sizeof(T), chunkRows * hid);
+                        fwd::LoadGatePlane(stageF, storeGM[wsBase * fwd::GATES * hid], cnt, hid, g);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(stage, stageF, AscendC::RoundMode::CAST_RINT, cnt * hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        fwd::LoadGatePlane(stage, storeGM[wsBase * fwd::GATES * hid], cnt, hid, g);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                     AscendC::DataCopyParams po;
                     po.blockCount = (uint16_t)cnt;
                     po.blockLen = (uint16_t)(hidReal * esz / AscendC::ONE_BLK_SIZE);
@@ -410,9 +419,23 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                             AscendC::PipeBarrier<PIPE_ALL>();
                         }
                     } else {
-                        AscendC::GlobalTensor<T> srcP = (p == 1) ? hAllGM : coAllGM;
-                        AscendC::DataCopy(stage, srcP[(wsBase + L.mAll) * hid], po);
-                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::GlobalTensor<float> srcP = (p == 1) ? hAllGM : coAllGM;
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::DataCopyParams psF2;
+                            psF2.blockCount = (uint16_t)cnt;
+                            psF2.blockLen = (uint16_t)(hid * 4 / AscendC::ONE_BLK_SIZE);
+                            psF2.srcStride = 0;
+                            psF2.dstStride = 0;
+                            AscendC::LocalTensor<float> stageF2(AscendC::TPosition::VECCALC,
+                                                                chunkRows * hid * sizeof(T), chunkRows * hid);
+                            AscendC::DataCopy(stageF2, srcP[(wsBase + L.mAll) * hid], psF2);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            AscendC::Cast(stage, stageF2, AscendC::RoundMode::CAST_RINT, cnt * hid);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        } else {
+                            AscendC::DataCopy(stage, srcP[(wsBase + L.mAll) * hid], po);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                        }
                     }
                     AscendC::DataCopy(dstP[static_cast<uint64_t>(base) * hidReal], stage, po);
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -436,8 +459,16 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
             const uint32_t live = (t < seqLenMax) ? 1u : 0u;
             for (uint32_t g = 0; g < fwd::GATES; ++g) {
                 if (live) {
-                    fwd::LoadGatePlane(buf, storeGM[(t * L.mAll + rowInB) * fwd::GATES * hid], 1, hid, g);
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                    if constexpr (sizeof(T) == 2) {
+                        AscendC::LocalTensor<float> bufF(AscendC::TPosition::VECCALC, hid * sizeof(T), hid);
+                        fwd::LoadGatePlane(bufF, storeGM[(t * L.mAll + rowInB) * fwd::GATES * hid], 1, hid, g);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::Cast(buf, bufF, AscendC::RoundMode::CAST_RINT, hid);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    } else {
+                        fwd::LoadGatePlane(buf, storeGM[(t * L.mAll + rowInB) * fwd::GATES * hid], 1, hid, g);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                 } else {
                     AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -469,8 +500,16 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
             AscendC::DataCopyPad(outCs[static_cast<uint64_t>(row) * hidReal], buf, pg);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (live) {
-                AscendC::DataCopy(buf, hAllGM[static_cast<uint64_t>(slot) * hid], hid);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::LocalTensor<float> bufF(AscendC::TPosition::VECCALC, hid * sizeof(T), hid);
+                    AscendC::DataCopy(bufF, hAllGM[static_cast<uint64_t>(slot) * hid], hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(buf, bufF, AscendC::RoundMode::CAST_RINT, hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    AscendC::DataCopy(buf, hAllGM[static_cast<uint64_t>(slot) * hid], hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
             } else {
                 AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
@@ -478,8 +517,16 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
             AscendC::DataCopyPad(outH[static_cast<uint64_t>(row) * hidReal], buf, pg);
             AscendC::PipeBarrier<PIPE_ALL>();
             if (live) {
-                AscendC::DataCopy(buf, coAllGM[static_cast<uint64_t>(slot) * hid], hid);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                if constexpr (sizeof(T) == 2) {
+                    AscendC::LocalTensor<float> bufF(AscendC::TPosition::VECCALC, hid * sizeof(T), hid);
+                    AscendC::DataCopy(bufF, coAllGM[static_cast<uint64_t>(slot) * hid], hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::Cast(buf, bufF, AscendC::RoundMode::CAST_RINT, hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                } else {
+                    AscendC::DataCopy(buf, coAllGM[static_cast<uint64_t>(slot) * hid], hid);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
             } else {
                 AscendC::Duplicate<T>(buf, static_cast<T>(0), hid);
                 AscendC::PipeBarrier<PIPE_ALL>();
@@ -503,13 +550,14 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
             len = totalB - s;
         }
         for (uint32_t plane = 0; plane < 8; ++plane) {
-            AscendC::GlobalTensor<T> src;
+            /* ALL WS source planes are ALWAYS-fp32 now (RNN paradigm §1). */
+            AscendC::GlobalTensor<float> src;
             AscendC::GlobalTensor<T> dst;
-            const bool srcIsF32 = (plane == 4); /* cAll: ALWAYS-fp32 plane */
             if (plane < 4) {
                 src = storeGM;
                 dst = gate[plane];
             } else if (plane == 4) {
+                src = cAllGM;
                 dst = outCs;
             } else if (plane == 5) {
                 src = hAllGM;
@@ -534,8 +582,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                 for (uint32_t i = 0; i < takeE; ++i) {
                     const uint64_t wsOff = (plane < 4) ? (wsRow * fwd::GATES * hid + plane * hid + coffE + i) :
                                                          (wsRow * hid + coffE + i);
-                    const T v = live ? (srcIsF32 ? static_cast<T>(cAllGM.GetValue(wsOff)) : src.GetValue(wsOff)) :
-                                       static_cast<T>(0);
+                    const T v = live ? static_cast<T>(src.GetValue(wsOff)) : static_cast<T>(0);
                     buf.SetValue(static_cast<uint32_t>(done / esz) + i, v);
                 }
                 done += take;
@@ -660,7 +707,9 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
     __gm__ uint8_t* ws = (__gm__ uint8_t*)workspace;
 
     AscendC::GlobalTensor<T> xGM, wGM, bGM;
-    AscendC::GlobalTensor<T> h0GM, c0GM, hAllGM, storeGM;
+    AscendC::GlobalTensor<T> h0GM, c0GM;
+    AscendC::GlobalTensor<float> hAllGM, storeGM; /* ALWAYS fp32 (RNN paradigm §1) */
+    AscendC::GlobalTensor<T> hAllTGM; /* T mirror for cube slab A-tile */
     AscendC::GlobalTensor<float> cAllGM; /* ALWAYS-fp32 carry plane */
     AscendC::GlobalTensor<float> igGM;
     AscendC::GlobalTensor<T> wciGM, wcfGM, wcoGM;
@@ -671,9 +720,10 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
     h0GM.SetGlobalBuffer((__gm__ T*)h_prev);
     c0GM.SetGlobalBuffer((__gm__ T*)cs_prev);
     igGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offIgates));
-    hAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
+    hAllGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offHAll));
+    hAllTGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAllT));
     cAllGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offCAll));
-    storeGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offStore));
+    storeGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offStore));
     wciGM.SetGlobalBuffer((__gm__ T*)wci);
     wcfGM.SetGlobalBuffer((__gm__ T*)wcf);
     wcoGM.SetGlobalBuffer((__gm__ T*)wco);
@@ -771,8 +821,8 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
             /* The slab loop's A side reads h_{t-1} from the hAll WS plane (slot
              * t) -- no L1 feedback tile. hAllGM is the [T+1, B, padH] view the vector
              * half already stores into. */
-            AscendC::GlobalTensor<T> hAllT;
-            hAllT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
+            AscendC::GlobalTensor<T> hAllT; /* T mirror for cube slab mmad */
+            hAllT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAllT));
             fwd::CubeLoopSlab(wHhT, hAllT, SL, Tsteps, mBlk, blockBase);
         }
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
@@ -805,18 +855,19 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
             proj::VectorProjectWaves(igGM, bSrcV, blockBase, PL.batch, Tsteps, mBlk, WL, padBatch);
             proj::VectorBoundary();
         }
-        AscendC::GlobalTensor<T> coAllGM;
-        coAllGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offCo));
+        AscendC::GlobalTensor<float> coAllGM; /* ALWAYS fp32 */
+        coAllGM.SetGlobalBuffer((__gm__ float*)(ws + tdp.offCo));
         /* slab mode needs the CHUNK-relative stripe (SL.m = rowChunkB), not the
          * cluster's full mBlk: the slab planes are [rowChunkB, ...] and a full-mBlk
          * stripe would read past every plane (timeout/trap on device). */
         const ch::RowStripe stripe = ch::DrainStripe(tdp.tiledB ? SL.m : L.m, fwd::SPLIT, AscendC::GetSubBlockIdx());
         if (!tdp.tiledB) {
             fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oCo, 1, L, wciGM,
-                            wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+                            wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H, hAllTGM);
         } else {
             fwd::VectorLoopSlab(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oCo, 1, SL, mBlk,
-                                wciGM, wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H);
+                                wciGM, wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H,
+                                hAllTGM);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
