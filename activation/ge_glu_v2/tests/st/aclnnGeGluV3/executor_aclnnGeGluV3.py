@@ -11,17 +11,13 @@
 # ----------------------------------------------------------------------------
 import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
 import torch.nn.functional as F
-import numpy as np
 
 
 @register("function_gegluv3")
 class aclnnGeGluV3(BaseApi):
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         # 获取输入参数
         input_tensor = input_data.kwargs.get("input", None)
@@ -42,15 +38,17 @@ class aclnnGeGluV3(BaseApi):
                 gelu_output = do_gelu(input_x, approximate)
                 output = input_x * gelu_output
                 return output, gelu_output
-            
+
             # 转换负索引为正索引
             rank = input_x.dim()
             dim = dim if dim >= 0 else rank + dim
-            
+
             # **新增校验：确保切分维度长度为偶数**
             if input_x.size(dim) % 2 != 0:
-                raise ValueError(f"Dimension {dim} must have even size, got {input_x.size(dim)}.")
-            
+                raise ValueError(
+                    f"Dimension {dim} must have even size, got {input_x.size(dim)}."
+                )
+
             if activate_left:
                 gate, x = input_x.chunk(2, dim=dim)
             else:
@@ -59,8 +57,10 @@ class aclnnGeGluV3(BaseApi):
             gelu_output = do_gelu(gate, approximate)
             # 校验形状一致性（可选，增强鲁棒性）
             if x.shape != gelu_output.shape:
-                raise RuntimeError(f"Tensor shapes must match: x={x.shape}, gelu_output={gelu_output.shape}")
-            
+                raise RuntimeError(
+                    f"Tensor shapes must match: x={x.shape}, gelu_output={gelu_output.shape}"
+                )
+
             output = x * gelu_output
             return output, gelu_output
 
@@ -77,8 +77,10 @@ class aclnnGeGluV3(BaseApi):
                     gelu_output = torch.tensor([])
                     output = torch.tensor([])
                 else:
-                    output, gelu_output = process(input_x, dim, activateLeft, approximate)
-            except ValueError as e:
+                    output, gelu_output = process(
+                        input_x, dim, activateLeft, approximate
+                    )
+            except ValueError:
                 # 捕获维度非偶数的异常并提示
                 raise
 
@@ -91,7 +93,9 @@ class aclnnGeGluV3(BaseApi):
 
         # 执行算子
         try:
-            out, out_gelu = ge_glu_v2_golden(input_tensor, dim, approximate, activate_left)
+            out, out_gelu = ge_glu_v2_golden(
+                input_tensor, dim, approximate, activate_left
+            )
         except Exception as e:
             print(f"Error executing ge_glu_v2_golden: {e}")
             print(f"Input shape: {input_tensor.shape}")
@@ -99,5 +103,5 @@ class aclnnGeGluV3(BaseApi):
             print(f"approximate: {approximate}")
             print(f"activateLeft: {activate_left}")
             raise
-        
+
         return out, out_gelu
