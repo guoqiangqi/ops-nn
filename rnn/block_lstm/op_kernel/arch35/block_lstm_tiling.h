@@ -378,7 +378,8 @@ struct BlockLstmTilingData {
     uint64_t offPadW;   // [padI+padH, 4*padH] w restaged, rows AND columns padded
     uint64_t offPadB;   // [4*padH]          b restaged, each gate row padded
     uint64_t offIgates; // [T, B, 4*padH]    fp32 for both dtypes
-    uint64_t offHAll;   // [T+1, B, padH]   slot 0 = h_prev
+    uint64_t offHAll;   // [T+1, B, padH]   slot 0 = h_prev (ALWAYS fp32)
+    uint64_t offHAllT;  // [T+1, B, padH]   T-typed mirror for cube slab A-tile
     uint64_t offCAll;   // [T+1, B, padH]   slot 0 = cs_prev
     uint64_t offStore;  // [T, B, 4*padH]   i, f, ci(g), o post-activation
     uint64_t offCo;     // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
