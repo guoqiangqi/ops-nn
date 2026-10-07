@@ -30,7 +30,7 @@ class ScatterNdUpdate(BaseApi):
         if self.device == "cpu":
             self.data_device = torch.device("cpu")
         elif self.device == "pyaclnn":
-            self.data_device = torch.device(f"npu:0")
+            self.data_device = torch.device("npu:0")
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
 

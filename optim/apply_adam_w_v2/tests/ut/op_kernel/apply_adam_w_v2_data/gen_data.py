@@ -106,13 +106,13 @@ def gen_golden_data_simple(shape, dtype, input_range, lr, beta1, beta2, weight_d
 
     var, m, v, max_grad_norm, grad, step, workspace = gen_input_data(shape, dtype, input_range, dtype2, step_size)
 
-    var.tofile(f"var.bin")
-    m.tofile(f"m.bin")
-    v.tofile(f"v.bin")
-    max_grad_norm.tofile(f"max_grad_norm.bin")
-    grad.tofile(f"grad.bin")
-    step.tofile(f"step.bin")
-    workspace.tofile(f"workspace.bin")
+    var.tofile("var.bin")
+    m.tofile("m.bin")
+    v.tofile("v.bin")
+    max_grad_norm.tofile("max_grad_norm.bin")
+    grad.tofile("grad.bin")
+    step.tofile("step.bin")
+    workspace.tofile("workspace.bin")
 
 
 def parse_bool_param(param):

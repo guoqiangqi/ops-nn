@@ -47,7 +47,7 @@ def gen_data(x_shape_str, group_num_str, d_type="float16"):
     
     x_tensor = torch.tensor(tem_x, dtype=torch_type)
 
-    tem_x.astype(np_type).tofile(f"input_size.bin")
+    tem_x.astype(np_type).tofile("input_size.bin")
 
 
 if __name__ == "__main__":

@@ -44,9 +44,9 @@ def gen_data(shape_str, attr_str, tiling_key="1"):
     shape_list = parse_str_to_shape_list(shape_str)
 
     data_var = np.random.uniform(10, 20, tuple(shape_list[0])).astype(d_type)
-    data_var.tofile(f"var.bin")
+    data_var.tofile("var.bin")
     data_value = np.random.uniform(10, 20, tuple(shape_list[1])).astype(d_type)
-    data_value.tofile(f"value.bin")
+    data_value.tofile("value.bin")
     data_index = np.random.randint(50, tuple(shape_list[2])).astype(np.int32)
 
     tensor_index = torch.from_numpy(data_index)

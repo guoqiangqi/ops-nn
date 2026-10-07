@@ -88,7 +88,7 @@ def compare_one_pair(golden_path, output_path, label, np_dtype, rtol, atol):
         return True, lines
 
     lines.append(f"[FAIL] {label} ({nelem} elements, {diff_count} mismatches)")
-    lines.append(f"  First 10 mismatches:")
+    lines.append("  First 10 mismatches:")
     diff_indices = np.where(diff_mask)[0]
     for idx in diff_indices[:10]:
         lines.append(

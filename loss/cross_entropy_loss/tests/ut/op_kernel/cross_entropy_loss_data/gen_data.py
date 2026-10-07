@@ -33,9 +33,9 @@ def gen_input_data(dtype, batchSize, targetNum):
 
 def gen_golden_data(dtype, batchSize, targetNum):
     input, target, weight = gen_input_data(dtype, batchSize, targetNum)
-    input.tofile(f"input.bin")
-    target.tofile(f"target.bin")
-    weight.tofile(f"weight.bin")
+    input.tofile("input.bin")
+    target.tofile("target.bin")
+    weight.tofile("weight.bin")
 
 if __name__ == "__main__":
     os.system("rm -rf *.bin")

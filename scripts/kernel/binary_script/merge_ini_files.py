@@ -54,7 +54,7 @@ def merge_ini_files(ini_files, output_file):
                 f.write(f"[{section}]\n")
                 for key, value in merged_config.items(section):
                     f.write(f"{key}={value}\n")
-                f.write(f"\n")
+                f.write("\n")
         print(f"[Info] ini files success merged to {output_file}")
     except Exception as e:
         print(f"[ERROR] merge ini files failed: {e}")

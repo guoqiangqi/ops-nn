@@ -85,16 +85,16 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
     Advance_step(16, 8, 8, input_tokens_tensor, sampled_token_ids_tensor, input_positions_tensor, seq_lens_tensor,
                 slot_mapping_tensor, block_tables_tensor)
 
-    input_tokens.astype(np_type).tofile(f"input_tokens_input_advance_step.bin")
-    sampled_token_ids.astype(np_type).tofile(f"sampled_token_ids_input_advance_step.bin")
-    input_positions.astype(np_type).tofile(f"input_positions_input_advance_step.bin")
-    seq_lens.astype(np_type).tofile(f"seq_lens_input_advance_step.bin")
-    slot_mapping.astype(np_type).tofile(f"slot_mapping_input_advance_step.bin")
-    block_tables.astype(np_type).tofile(f"block_tables_input_advance_step.bin")
-    input_tokens_tensor.numpy().astype(np_type).tofile(f"1_golden_advance_step.bin")
-    input_positions_tensor.numpy().astype(np_type).tofile(f"2_golden_advance_step.bin")
-    seq_lens_tensor.numpy().astype(np_type).tofile(f"3_golden_advance_step.bin")
-    slot_mapping_tensor.numpy().astype(np_type).tofile(f"4_golden_advance_step.bin")
+    input_tokens.astype(np_type).tofile("input_tokens_input_advance_step.bin")
+    sampled_token_ids.astype(np_type).tofile("sampled_token_ids_input_advance_step.bin")
+    input_positions.astype(np_type).tofile("input_positions_input_advance_step.bin")
+    seq_lens.astype(np_type).tofile("seq_lens_input_advance_step.bin")
+    slot_mapping.astype(np_type).tofile("slot_mapping_input_advance_step.bin")
+    block_tables.astype(np_type).tofile("block_tables_input_advance_step.bin")
+    input_tokens_tensor.numpy().astype(np_type).tofile("1_golden_advance_step.bin")
+    input_positions_tensor.numpy().astype(np_type).tofile("2_golden_advance_step.bin")
+    seq_lens_tensor.numpy().astype(np_type).tofile("3_golden_advance_step.bin")
+    slot_mapping_tensor.numpy().astype(np_type).tofile("4_golden_advance_step.bin")
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:

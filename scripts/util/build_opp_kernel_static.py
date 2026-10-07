@@ -489,7 +489,7 @@ const OP_BINARY_RES& {op_type}KernelResource() {{
             self._op_res[ops].kernel_files.extend(sorted(o_lists))
         if not self._tuning_basic_path.exists():
             return self._op_res
-        for kb_json in list(Path(self._tuning_basic_path).rglob(f"*_AiCore_*_runtime_kb.json")):
+        for kb_json in list(Path(self._tuning_basic_path).rglob("*_AiCore_*_runtime_kb.json")):
             ops = kb_json.name.split("_AiCore_")[-1].split("_runtime_kb")[0]
             self._op_res[ops].runtime_kb_files.append(kb_json)
             self._op_res[ops].runtime_kb_files.sort(key=lambda p: p.name)

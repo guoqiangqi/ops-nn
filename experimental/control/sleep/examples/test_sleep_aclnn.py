@@ -134,16 +134,16 @@ def test_sleep():
     libascendcl.aclrtDestroyStream.restype = ctypes.c_int
     libascendcl.aclrtDestroyStream.argtypes = [ctypes.c_void_p]
     ret = libascendcl.aclrtDestroyStream(stream)
-    print(f"Destroy stream: OK")
+    print("Destroy stream: OK")
 
     libascendcl.aclrtResetDevice.restype = ctypes.c_int
     libascendcl.aclrtResetDevice.argtypes = [ctypes.c_int32]
     ret = libascendcl.aclrtResetDevice(0)
-    print(f"Reset device: OK")
+    print("Reset device: OK")
 
     libascendcl.aclFinalize.restype = ctypes.c_int
     ret = libascendcl.aclFinalize()
-    print(f"aclFinalize: OK")
+    print("aclFinalize: OK")
 
     print("\n" + "=" * 60)
     print("All Sleep operator tests passed!")

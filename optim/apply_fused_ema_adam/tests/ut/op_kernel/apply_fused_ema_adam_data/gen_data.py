@@ -35,12 +35,12 @@ def gen_input_data(dtype, shape, shape_step, input_range):
 
 def gen_golden_data_simple(dtype, shape, shape_step, input_range):
     grad, var, m, v, s, step = gen_input_data(dtype, shape, shape_step, input_range)
-    grad.tofile(f"grad.bin")
-    var.tofile(f"var.bin")
-    m.tofile(f"m.bin")
-    v.tofile(f"v.bin")
-    s.tofile(f"s.bin")
-    step.tofile(f"step.bin")
+    grad.tofile("grad.bin")
+    var.tofile("var.bin")
+    m.tofile("m.bin")
+    v.tofile("v.bin")
+    s.tofile("s.bin")
+    step.tofile("step.bin")
 
 if __name__ == "__main__":
     os.system("rm -rf *.bin")

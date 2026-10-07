@@ -34,9 +34,9 @@ def gen_data_and_golden(batch, repeat_dim, data_num, axis, data_type, repeat_typ
     repeat_data = np.array([2] * repeat_dim).astype(repeat_type)
     output_data, y_grad, x_grad = get_cpu_data(input_data, repeat_data, axis)
     repeat_data = np.array([1] * repeat_dim).astype(repeat_type)
-    y_grad.tofile(f"./y_grad.bin")
-    repeat_data.tofile(f"./repeats.bin")
-    x_grad.tofile(f"./x_grad.bin")
+    y_grad.tofile("./y_grad.bin")
+    repeat_data.tofile("./repeats.bin")
+    x_grad.tofile("./x_grad.bin")
 
 
 if __name__ == "__main__":

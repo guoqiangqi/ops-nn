@@ -89,9 +89,9 @@ def gen_softplus_backward_data(shape_str, dtype_str, beta, threshold):
     # 梯度golden
     x_grad.tofile(f"{dtype_str}_golden_x_grad_softplus_backward.bin")
     
-    print(f"数据生成完成！")
+    print("数据生成完成！")
     print(f"形状：{shape} | 类型：{dtype_str} | beta：{beta} | threshold：{threshold}")
-    print(f"生成文件：")
+    print("生成文件：")
     print(f"  - {dtype_str}_gradOutput_softplus_backward.bin (反向输入梯度)")
     print(f"  - {dtype_str}_input_x_softplus_backward.bin (Softplus输入x)")
     print(f"  - {dtype_str}_beta_softplus_backward.bin (beta参数)")
