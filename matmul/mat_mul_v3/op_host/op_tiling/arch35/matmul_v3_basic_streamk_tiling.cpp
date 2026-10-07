@@ -136,6 +136,55 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
     return iter(args_);
 }
 
+// ND_FIXPIPE_1_2场景partial在workspace按32元素(128B)对齐宽度读写，计算n方向cnt个tile的对齐宽度总和
+uint64_t MatMulV3BasicStreamKTiling::GetPaddedFixWidth(uint64_t nValue, uint64_t nCnt) const
+{
+    uint64_t baseN = ops::CeilAlign(MathUtil::CeilDivision(nValue, nCnt), BASIC_BLOCK_SIZE_16);
+    uint64_t tailN = nValue - (nCnt - 1) * baseN;
+    return (nCnt - 1) * ops::CeilAlign(baseN, BLOCK_BYTE_SIZE) + ops::CeilAlign(tailN, BLOCK_BYTE_SIZE);
+}
+
+// 减半base的盈亏门禁：halveN为true表示nCnt_*2(减半baseN，A矩阵被重复读的份数翻倍)，false对应mCnt_*2(B矩阵)
+// 收益 = fixup流量减少(每份partial写m*n*4B、AIV按fixWidth宽度读m*fixWidth*4B，份数为kCnt)
+// 代价 = 被重复读操作数新增一份GM流量，仅当工作集整体可被L2容纳时该代价才可靠L2命中近似为0
+bool MatMulV3BasicStreamKTiling::IsHalveBaseProfitable(bool halveN) const
+{
+    uint64_t kCntOld = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_);
+    uint64_t kCntNew = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_ * NUM_TWO);
+    if (kCntNew == 0UL || kCntNew >= kCntOld) {
+        return false;
+    }
+    // fp32场景singleCoreK翻倍跨过精度切K阈值会切换到SK_SPLIT_K原子加路径
+    if (args_.aDtypeSize == DATA_SIZE_FP32 && !args_.isHf32 &&
+        MathUtil::CeilDivision(args_.kValue, kCntNew) >= FP32_SPLIT_K_THRESHOLD) {
+        return false;
+    }
+    uint64_t fixWidthOld = args_.nValue;
+    uint64_t fixWidthNew = args_.nValue;
+    if (GetL0C2OutFlag() == MatMulV3L0C2Out::ND_FIXPIPE_1_2) {
+        fixWidthOld = GetPaddedFixWidth(args_.nValue, nCnt_);
+        fixWidthNew = halveN ? GetPaddedFixWidth(args_.nValue, nCnt_ * NUM_TWO) : fixWidthOld;
+    }
+    uint64_t fixupOld = kCntOld * (args_.nValue + fixWidthOld);
+    uint64_t fixupNew = kCntNew * (args_.nValue + fixWidthNew);
+    if (fixupNew >= fixupOld) {
+        return false; // ND_FIXPIPE_1_2对齐padding侵蚀后fixup流量不降反升
+    }
+    uint64_t dupOperandSize = halveN ? args_.mValue * args_.kValue * args_.aDtypeSize :
+                                       args_.nValue * args_.kValue * args_.bDtypeSize;
+    uint64_t otherOperandSize = halveN ? args_.nValue * args_.kValue * args_.bDtypeSize :
+                                         args_.mValue * args_.kValue * args_.aDtypeSize;
+    uint64_t fixupTraffic = NUM_FOUR * args_.mValue * fixupNew;
+    // L2豁免：流式操作数整读一遍的流量接近L2容量时会持续冲刷LRU，被重复读操作数无法驻留，
+    if (dupOperandSize + otherOperandSize + fixupTraffic <= compileInfo_.l2Size / NUM_TWO) {
+        return true;
+    }
+    uint64_t saveBytes = NUM_FOUR * args_.mValue * (fixupOld - fixupNew);
+    uint64_t dupBytes = halveN ? nCnt_ * args_.mValue * args_.kValue * args_.aDtypeSize :
+                                 mCnt_ * args_.nValue * args_.kValue * args_.bDtypeSize;
+    return saveBytes > dupBytes;
+}
+
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
     // batch一致性控制，当开关等级为2或3时，拒绝切k模板，达到强一致性和batch一致性
@@ -174,13 +223,18 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
         }
         totalMNCnt_ = mCnt_ * nCnt_;
         if (totalMNCnt_ <= NUM_TWO) {
-            // kCnt过大时减半baseM/baseN中更大者以降低k方向切分，base减半后仍需16对齐，base已为16时无法再减半
+            // kCnt过大时减半baseM/baseN中更大者以降低k方向切分，base减半后仍需16对齐，base已为16时无法再减半；
+            // 减半会使另一操作数被重复读的份数翻倍，需通过盈亏门禁避免新增MTE2流量超过fixup节省流量
             uint64_t baseMTmp = ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, mCnt_), BASIC_BLOCK_SIZE_16);
             uint64_t baseNTmp = ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, nCnt_), BASIC_BLOCK_SIZE_16);
             if (baseNTmp >= baseMTmp && baseNTmp > BASIC_BLOCK_SIZE_16) {
-                nCnt_ *= NUM_TWO;
+                if (IsHalveBaseProfitable(true)) {
+                    nCnt_ *= NUM_TWO;
+                }
             } else if (baseMTmp > BASIC_BLOCK_SIZE_16) {
-                mCnt_ *= NUM_TWO;
+                if (IsHalveBaseProfitable(false)) {
+                    mCnt_ *= NUM_TWO;
+                }
             }
             totalMNCnt_ = mCnt_ * nCnt_;
         }
