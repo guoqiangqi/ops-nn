@@ -31,15 +31,17 @@
   $$
   grad\_self_{i} =
   \begin{cases}
-    0,\ \ \ \ \ \ \ if \ \ self_{i}>max \\
-    0,\ \ \ \ \ \ \  if\ \ self_{i}<min \\
+    0,\ \ \ \ \ \ \ if \ \ self_{i}>=max \\
+    0,\ \ \ \ \ \ \  if\ \ self_{i}<=min \\
     1,\ \ \ \ \ \ \ \ \ \ \ \ otherwise \\
   \end{cases}
   $$
 
   $$
-  res_{i} = grad\_output_{i} \times grad\_self_{i}
+  res_{i} = \operatorname{Select}(grad\_self_{i}=1, grad\_output_{i}, 0)
   $$
+
+  边界self<=min或self>=max输出精确0；区间外的NaN/Inf上游梯度不会污染输出。NaN self保留上游梯度。FP16/BF16输入先提升至float32与aclScalar转换后的float32上下限比较，输出保持上游梯度dtype。
 
 ## 函数原型
 
