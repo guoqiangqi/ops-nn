@@ -72,6 +72,27 @@
 
 ## 调用说明
 
+
 | 调用方式   | 样例代码           | 说明                                            |
 | ---------------- | --------------------------- |-----------------------------------------------|
 | 图模式 | [test_geir_relu_backward.cpp](examples/test_geir_relu_backward.cpp)  | 通过[算子IR](op_api/relu_grad.h)构图方式调用ReluGrad算子。 |
+
+## Kernel UT 数据生成
+
+`tests/ut/op_kernel/relu_grad_data/gen_data.py` 需要 NumPy 和 CPU PyTorch。
+生成器支持 `float16`、`float32`，输入和 golden 二进制均以指定 dtype 存储；
+float16 的参考计算提升到 float32，写盘前仅将 golden 转回 float16。
+仓库现有 kernel UT 调用的是 float32 模式。
+在仓库根目录运行 Host 文件契约回归：
+
+```bash
+python3 activation/relu_grad/tests/host/test_kernel_ut_data.py
+```
+
+该回归运行真实生成器 CLI，检查两种 dtype 的一维、二维和空输入文件；
+不执行 NPU kernel。
+
+
+## C++ Kernel UT 数据完整性
+
+既有 FP32 C++ 用例现在检查数据生成返回值和三个输入/标杆文件的完整长度；输出先填充 NaN，再逐元素比较 256 个 CPU 模拟结果与标杆。数据生成失败将使 GTest 失败。设备 NPU 运行及 FP16 Kernel 精度不属于该 C++ 用例的覆盖范围；FP16 写盘契约由已接入门禁的 Host CLI 回归验证。
