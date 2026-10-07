@@ -104,3 +104,13 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: gelu-grad-golden-tests
+        name: gelu grad golden tests
+        entry: env TORCH_DEVICE_BACKEND_AUTOLOAD=0 python activation/gelu_grad_v2/tests/host/test_approximate_mode.py
+        language: python
+        additional_dependencies: ["numpy==1.26.4", "torch==2.7.1", "ml_dtypes==0.5.4", "scipy==1.13.1"]
+        pass_filenames: false
+        files: ^activation/gelu_grad_v2/
