@@ -189,11 +189,11 @@ public:
         __ubuf__ SCALE_TYPE* scale1Addr = (__ubuf__ SCALE_TYPE*)scale1Local[0].GetPhyAddr();
         __ubuf__ int8_t* quant1OutAddr = (__ubuf__ int8_t*)y1Local[0].GetPhyAddr();
 
-        __ubuf__ X1_TYPE* biasAddr;
-        __ubuf__ int8_t* quant2OutAddr;
-        __ubuf__ SCALE_TYPE* scale2Addr;
-        __ubuf__ SCALE_TYPE* offset1Addr;
-        __ubuf__ SCALE_TYPE* offset2Addr;
+        __ubuf__ X1_TYPE* biasAddr = nullptr;
+        __ubuf__ int8_t* quant2OutAddr = nullptr;
+        __ubuf__ SCALE_TYPE* scale2Addr = nullptr;
+        __ubuf__ SCALE_TYPE* offset1Addr = nullptr;
+        __ubuf__ SCALE_TYPE* offset2Addr = nullptr;
 
         if constexpr (IS_BIAS_ELEWISE || IS_BIAS_BROADCAST) {
             biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
@@ -206,58 +206,9 @@ public:
         // uint32_t vlFp32 = vlFp32_;
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> y;
-            RegTensor<float> beta;
-            RegTensor<float> gamma;
-            RegTensor<float> scale1;
-            RegTensor<float> scale2;
-            RegTensor<float> offset1;
-            RegTensor<float> offset2;
-            RegTensor<int8_t> quantOut1;
-            RegTensor<int8_t> quantOut2;
-
-            MaskReg pregLoop;
-
-            uint32_t sreg0 = colsCount;
-            for (uint16_t i = 0; i < colsLoopCount; i++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop,
-                                                                       i * vlFp32, i * vlFp32, i * vlFp32);
-                LoadGammaBeta(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-                LoadQuantParams(scale1Addr, scale1, pregLoop, i * vlFp32);
-                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(scale2Addr, scale2, pregLoop, i * vlFp32));
-                CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST, LoadQuantParams(offset1Addr, offset1, pregLoop, i * vlFp32));
-                CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST, LoadQuantParams(offset2Addr, offset2, pregLoop, i * vlFp32));
-
-                Adds(x, x, mean, pregLoop);
-                Muls(y, x, rstd, pregLoop);
-                Mul(y, y, gamma, pregLoop);
-                Add(y, y, beta, pregLoop); // LayerNorm result
-
-                // Do Quant1
-                if constexpr (IS_DIV_SCALE) {
-                    Div(x, y, scale1, pregLoop);
-                    CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Div(y, y, scale2, pregLoop));
-                } else {
-                    Mul(x, y, scale1, pregLoop);
-                    CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Mul(y, y, scale2, pregLoop));
-                }
-                CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST, Add(x, x, offset1, pregLoop));
-                CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST, Add(y, y, offset2, pregLoop));
-
-                Round2Int8(quantOut1, x, pregLoop);
-                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Round2Int8(quantOut2, y, pregLoop));
-
-                StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>((__ubuf__ int8_t*)quant1OutAddr + i * vlFp32, quantOut1,
-                                                              pregLoop);
-                CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
-                                       (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
-                                           (__ubuf__ int8_t*)quant2OutAddr + i * vlFp32, quantOut2, pregLoop)));
-            }
-        }
+        asc_vf_call<AddLayerNormQuantWelfordStaticYVF<X1_TYPE, SCALE_TYPE, TILING_KEY, OPT_CODE>>(
+            x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, scale1Addr, quant1OutAddr, quant2OutAddr, scale2Addr,
+            offset1Addr, offset2Addr, mean, rstd, colsLoopCount, colsCount, vlFp32);
     }
 
     __aicore__ inline void Process()
