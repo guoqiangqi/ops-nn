@@ -22,7 +22,6 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 @register("aclnn_index_put")            
 class AclnnIndexPut(BaseApi):  
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        output = None
         x_self = input_data.kwargs["input"]
         x_indices = input_data.kwargs["indices"]
         x_values = input_data.kwargs["values"]

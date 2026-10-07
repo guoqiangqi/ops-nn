@@ -78,7 +78,7 @@ class aclnnGeGluV3(BaseApi):
                     output = torch.tensor([])
                 else:
                     output, gelu_output = process(input_x, dim, activateLeft, approximate)
-            except ValueError as e:
+            except ValueError:
                 # 捕获维度非偶数的异常并提示
                 raise
 

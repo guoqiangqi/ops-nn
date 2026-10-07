@@ -50,12 +50,7 @@ class FunctionApi(BaseApi):
             s_ = emaDecay * s + (1 - emaDecay) * var_
             return var_, m_, v_, s_
         
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        elif self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        else:
-            device = "cpu"
+        if self.device not in ("gpu", "npu"):
             var_, m_, v_, s_ = fusedEmaAdam(input_data.kwargs["grad"],
                                             input_data.kwargs["var"],
                                             input_data.kwargs["m"],

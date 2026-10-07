@@ -39,7 +39,6 @@ class AclnnAdaptiveAvgPool3dApi(BaseApi):
             return output
         
         if self.device == 'gpu':
-            device = f"cuda:{self.device_id}"
             model = eval(self.api_name)(input_data.kwargs['outputSize'])
             output = model(input_data.kwargs['input'])
             return output
