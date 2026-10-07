@@ -78,3 +78,21 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_swish](./examples/test_aclnn_swish.cpp) | 通过[aclnnSwish](./docs/aclnnSwish.md)接口方式调用Swish算子。    |
+
+
+## 标杆回归
+
+ACLNN 标杆按 [aclnnSwish 接口说明](./docs/aclnnSwish.md) 计算
+`x * sigmoid(beta * x)`。`betaOptional` 未提供或为 `None` 时使用 1.0；
+显式传入 0 时结果为 `x / 2`。FLOAT16 和 BFLOAT16 的非单位 beta
+先用 FLOAT 计算，再转回输入类型；返回列表中的单个 Tensor 与输入同形、同类型。
+
+安装 NumPy 和 PyTorch CPU 后，在仓库根目录执行：
+
+```sh
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 activation/swish/tests/assets/test_swish_aclnn_beta.py
+```
+
+Host 回归通过实际注册入口检查 beta 数值与标量表示、缺省值、零维与八维张量、
+空张量和非连续输入；Kernel 注册入口作为控制检查。输入和输出占位张量均检查不变。
+这些检查验证 Python 标杆，不代表已执行 ACLNN 或设备 Kernel。

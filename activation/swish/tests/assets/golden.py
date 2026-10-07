@@ -81,9 +81,13 @@ def _swish_overflow(data_input, scale, dtype, **kwargs):
     return res.astype(dtype, copy=False)
 
 
-def aclnn_swish_golden(self, betaOptional=0, out=None, **kwargs):
+def aclnn_swish_golden(self, betaOptional=None, out=None, **kwargs):
+    """Compute x * sigmoid(beta * x); a missing beta defaults to one."""
+    if betaOptional is None:
+        betaOptional = 1.0
     if hasattr(betaOptional, "item"):
         betaOptional = betaOptional.item()
-    if betaOptional == 1.0 or betaOptional == 0:
+    if betaOptional == 1.0:
         return [torch.nn.functional.silu(self)]
-    return [self * torch.sigmoid(self) ** betaOptional]
+    value = self.float() if self.dtype in (torch.float16, torch.bfloat16) else self
+    return [(value * torch.sigmoid(value * betaOptional)).to(self.dtype)]
