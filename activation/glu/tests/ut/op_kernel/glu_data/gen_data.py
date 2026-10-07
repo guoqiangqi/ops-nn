@@ -13,14 +13,15 @@ import sys
 import numpy as np
 import torch
 
-def gen_golden_data_simple(n, c, l, dim, dtype):
+
+def gen_golden_data_simple(n, c, length, dim, dtype):
     dtype_dict = {
         "float32": np.float32,
         "float16": np.float16,
     }
     dtype = dtype_dict[dtype]
 
-    data_x = np.random.uniform(-2, 2, [int(n), int(c), int(l)]).astype(dtype)
+    data_x = np.random.uniform(-2, 2, [int(n), int(c), int(length)]).astype(dtype)
 
     tensor_x = torch.tensor(data_x.astype(np.float32), dtype=torch.float32)
     m = torch.nn.GLU(int(dim))
@@ -32,4 +33,6 @@ def gen_golden_data_simple(n, c, l, dim, dtype):
 
 
 if __name__ == "__main__":
-    gen_golden_data_simple(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5])
+    gen_golden_data_simple(
+        sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+    )

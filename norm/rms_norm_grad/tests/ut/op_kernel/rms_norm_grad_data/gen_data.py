@@ -12,14 +12,14 @@
 
 import sys
 import numpy as np
-import torch
 
-def gen_golden_data_simple(n, l, dtype):
+
+def gen_golden_data_simple(n, length, dtype):
     # np.random.seed(1)
-    data_dy = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
-    data_x = np.random.uniform(-2, 2, [int(n), int(l)]).astype(dtype)
+    data_dy = np.random.uniform(-2, 2, [int(n), int(length)]).astype(dtype)
+    data_x = np.random.uniform(-2, 2, [int(n), int(length)]).astype(dtype)
     data_rstd = np.random.uniform(-2, 2, [int(n)]).astype(dtype)
-    data_w = np.random.uniform(-2, 2, [int(l)]).astype(dtype)
+    data_w = np.random.uniform(-2, 2, [int(length)]).astype(dtype)
 
     dx = data_x
     dgamma = data_w
