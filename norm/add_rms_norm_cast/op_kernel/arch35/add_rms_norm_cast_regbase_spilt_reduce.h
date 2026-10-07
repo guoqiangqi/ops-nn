@@ -17,6 +17,49 @@
 #include "add_rms_norm_cast_regbase_common.h"
 
 namespace AddRmsNormCast {
+
+// 重算路径 VF 体（单宿主内联于本文件）：x/y1/y2 = (x1+x2)·rstd·gamma；
+// 块内容与 master 原内联 SIMD 块逐字一致，仅 LoadCastRegVF→LoadCastRegVFCallee、
+// CeilDivision 由宿主取值传参
+template <typename T>
+__simd_vf__ inline void AddRmsNormCastRecomputeYVF(__ubuf__ T* xAddr, __ubuf__ float* y1Addr, __ubuf__ T* y2Addr,
+                                                   __ubuf__ T* x1Addr, __ubuf__ T* x2Addr, __ubuf__ T* gammaAddr,
+                                                   __ubuf__ float* rstdAddr, uint32_t count, uint16_t repeats)
+{
+    uint32_t remaining = count;
+    RegTensor<T> x1Reg, x2Reg, y2Reg;
+    RegTensor<float> sumReg, rstdReg, gammaReg, normalizedReg, y1Reg;
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
+    for (uint16_t i = 0; i < repeats; ++i) {
+        MaskReg mask = UpdateMask<float>(remaining);
+        uint32_t offset = static_cast<uint32_t>(i) * V_LENGTH;
+        if constexpr (IsSameType<T, float>::value) {
+            LoadAlign(x1Reg, x1Addr + offset);
+            LoadAlign(x2Reg, x2Addr + offset);
+        } else {
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(x1Reg, x1Addr + offset);
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(x2Reg, x2Addr + offset);
+        }
+        NormCommon::CastAddVF(sumReg, x1Reg, x2Reg, mask);
+        if constexpr (IsSameType<T, float>::value) {
+            StoreAlign(xAddr + offset, sumReg, mask);
+        } else {
+            Cast<T, float, castTraitB322B16>(y2Reg, sumReg, mask);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xAddr + offset, y2Reg, mask);
+        }
+        NormCommon::LoadCastRegVFCallee(gammaReg, gammaAddr, i, mask);
+        Mul(normalizedReg, sumReg, rstdReg, mask);
+        Mul(y1Reg, normalizedReg, gammaReg, mask);
+        StoreAlign(y1Addr + offset, y1Reg, mask);
+        if constexpr (IsSameType<T, float>::value) {
+            StoreAlign(y2Addr + offset, y1Reg, mask);
+        } else {
+            Cast<T, float, castTraitB322B16>(y2Reg, y1Reg, mask);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(y2Addr + offset, y2Reg, mask);
+        }
+    }
+}
+
 template <typename T_X>
 class KernelAddRmsNormCastRegBaseSpiltReduce {
     static constexpr uint32_t BUFFER_NUM = 2;
@@ -242,57 +285,6 @@ private:
                                        avgFactor, epsilon);
     }
 
-    // Consume the recomputed fp32 sum in registers; no block or whole-row sum cache is needed.
-    __aicore__ inline void ComputeRecomputeY(LocalTensor<T_X>& xLocal, LocalTensor<float>& y1Local,
-                                             LocalTensor<T_X>& y2Local, LocalTensor<T_X>& x1Local,
-                                             LocalTensor<T_X>& x2Local, LocalTensor<T_X>& gammaLocal,
-                                             LocalTensor<float>& rstdLocal, uint32_t count)
-    {
-        __ubuf__ T_X* x1Addr = (__ubuf__ T_X*)x1Local.GetPhyAddr();
-        __ubuf__ T_X* x2Addr = (__ubuf__ T_X*)x2Local.GetPhyAddr();
-        __ubuf__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
-        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ float* y1Addr = (__ubuf__ float*)y1Local.GetPhyAddr();
-        __ubuf__ T_X* y2Addr = (__ubuf__ T_X*)y2Local.GetPhyAddr();
-        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        uint16_t repeats = CeilDivision(count, V_LENGTH);
-        __VEC_SCOPE__
-        {
-            uint32_t remaining = count;
-            RegTensor<T_X> x1Reg, x2Reg, y2Reg;
-            RegTensor<float> sumReg, rstdReg, gammaReg, normalizedReg, y1Reg;
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
-            for (uint16_t i = 0; i < repeats; ++i) {
-                MaskReg mask = UpdateMask<float>(remaining);
-                uint32_t offset = static_cast<uint32_t>(i) * V_LENGTH;
-                if constexpr (IsSameType<T_X, float>::value) {
-                    LoadAlign(x1Reg, x1Addr + offset);
-                    LoadAlign(x2Reg, x2Addr + offset);
-                } else {
-                    LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x1Reg, x1Addr + offset);
-                    LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x2Reg, x2Addr + offset);
-                }
-                NormCommon::CastAddVF(sumReg, x1Reg, x2Reg, mask);
-                if constexpr (IsSameType<T_X, float>::value) {
-                    StoreAlign(xAddr + offset, sumReg, mask);
-                } else {
-                    Cast<T_X, float, castTraitB322B16>(y2Reg, sumReg, mask);
-                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(xAddr + offset, y2Reg, mask);
-                }
-                NormCommon::LoadCastRegVF(gammaReg, gammaAddr, i, mask);
-                Mul(normalizedReg, sumReg, rstdReg, mask);
-                Mul(y1Reg, normalizedReg, gammaReg, mask);
-                StoreAlign(y1Addr + offset, y1Reg, mask);
-                if constexpr (IsSameType<T_X, float>::value) {
-                    StoreAlign(y2Addr + offset, y1Reg, mask);
-                } else {
-                    Cast<T_X, float, castTraitB322B16>(y2Reg, y1Reg, mask);
-                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(y2Addr + offset, y2Reg, mask);
-                }
-            }
-        }
-    }
-
     __aicore__ inline void SubProcessY(LocalTensor<float>& rstdLocal, uint64_t mIdx)
     {
         for (uint64_t nIdx = 0; nIdx < nCnt_; nIdx++) {
@@ -310,7 +302,12 @@ private:
             LocalTensor<float> y1Local = outQueueY1_.AllocTensor<float>();
             LocalTensor<T_X> y2Local = outQueueY2_.AllocTensor<T_X>();
             LocalTensor<T_X> xLocal = outQueueX_.AllocTensor<T_X>();
-            ComputeRecomputeY(xLocal, y1Local, y2Local, x1Local, x2Local, gammaLocal, rstdLocal, realN);
+            // Consume the recomputed fp32 sum in registers; no block or whole-row sum cache is needed.
+            asc_vf_call<AddRmsNormCastRecomputeYVF<T_X>>(
+                (__ubuf__ T_X*)xLocal.GetPhyAddr(), (__ubuf__ float*)y1Local.GetPhyAddr(),
+                (__ubuf__ T_X*)y2Local.GetPhyAddr(), (__ubuf__ T_X*)x1Local.GetPhyAddr(),
+                (__ubuf__ T_X*)x2Local.GetPhyAddr(), (__ubuf__ T_X*)gammaLocal.GetPhyAddr(),
+                (__ubuf__ float*)rstdLocal.GetPhyAddr(), realN, CeilDivision(realN, V_LENGTH));
 
             inQueueX1_.FreeTensor(x1Local);
             inQueueX2_.FreeTensor(x2Local);

@@ -50,34 +50,18 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+// __simd_vf__ bodies of this directory's kernels.
+// Internal section file: included here (after the shared constants above are defined)
+// so every layer_norm_v4 kernel that includes this file compiles them.
+#include "vf/layer_norm_v4_vf.h"
+
 template <typename M>
 __aicore__ inline void CastBatchMeanRstdToDtype(__ubuf__ float* batchMeanInAddr, __ubuf__ float* batchRstdInAddr,
                                                 __ubuf__ M* batchMeanOutAddr, __ubuf__ M* batchRstdOutAddr,
                                                 uint64_t currentANum)
 {
-    constexpr uint32_t VL_F32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-    constexpr uint32_t VL_MEAN = AscendC::VECTOR_REG_WIDTH / sizeof(M);
-    uint32_t castCount = static_cast<uint32_t>(currentANum);
-    uint16_t castLoops = static_cast<uint32_t>((castCount + VL_F32 - 1) / VL_F32);
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> input_mean;
-        AscendC::Reg::RegTensor<float> input_rstd;
-        AscendC::Reg::RegTensor<M> output_mean;
-        AscendC::Reg::RegTensor<M> output_rstd;
-        AscendC::Reg::MaskReg pregLoop;
-        for (uint16_t i = 0; i < castLoops; i++) {
-            pregLoop = AscendC::Reg::UpdateMask<float>(castCount);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_rstd, batchRstdInAddr + VL_F32 * i);
-            Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-            Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-            StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr + i * VL_MEAN, output_mean,
-                                                                  pregLoop);
-            StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr + i * VL_MEAN, output_rstd,
-                                                                  pregLoop);
-        }
-    }
+    asc_vf_call<LayerNormV4CastBatchMeanRstdToDtypeVF<M>>(batchMeanInAddr, batchRstdInAddr, batchMeanOutAddr,
+                                                          batchRstdOutAddr, currentANum);
 }
 
 } // namespace LayerNormV4

@@ -102,7 +102,8 @@ __aicore__ inline int32_t findPowerTwo(int32_t n)
 }
 
 template <typename T>
-__aicore__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* srcAddr, MaskReg& maskReg, uint32_t srcOffset)
+__simd_callee__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* srcAddr, MaskReg& maskReg,
+                                        uint32_t srcOffset)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign(dstReg, srcAddr + srcOffset);
@@ -113,6 +114,20 @@ __aicore__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* srcAddr
         Cast<float, T, castTraitB162B32>(dstReg, dstRegB16, maskReg);
     }
 }
+
+// 二分累加档位常量（自 rms_norm_grad_dgamma_regbase_helper.h 迁入，VF 体内与宿主包装共用）
+constexpr int32_t REDUCEBY8ELENUM = 16;
+constexpr int32_t REDUCEBY4ELENUM = 8;
+constexpr int32_t REDUCEBY2ELENUM = 4;
+constexpr int32_t REDUCEBY1ELENUM = 2;
+constexpr int32_t COMPRESSBY8ELENUM = 8;
+
+} // namespace RmsNormGrad
+
+// VF 定义依赖上方常量与 __simd_callee__ helper（LoadAndCast）
+#include "vf/rms_norm_grad_vf.h"
+
+namespace RmsNormGrad {
 
 /*!
  * Compute ReduceSum mean
@@ -137,25 +152,7 @@ __aicore__ inline void LevelMerge(LocalTensor<float>& dstLocal, LocalTensor<floa
     __ubuf__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
     __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> vRegA, vRegB, vRegC, vRegD, dstReg, vMean;
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        MaskReg pregLoop;
-        for (uint16_t i = 0; i < repeatTimes; ++i) {
-            pregLoop = UpdateMask<float>(sreg);
-            LoadAlign(vRegA, src1Addr + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(vRegB, src2Addr + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(vRegC, src3Addr + static_cast<uint32_t>(i * V_LENGTH));
-            LoadAlign(vRegD, src4Addr + static_cast<uint32_t>(i * V_LENGTH));
-            Add(vRegA, vRegA, vRegB, pregLoop);
-            Add(vRegC, vRegC, vRegD, pregLoop);
-            Add(dstReg, vRegA, vRegC, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vMean, dstReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + static_cast<uint32_t>(offset), vMean,
-                                                                 pregMerge);
-        }
-    }
+    asc_vf_call<RmsNormGradLevelMergeVF>(src1Addr, src2Addr, src3Addr, src4Addr, dstAddr, offset, repeatTimes, sreg);
 }
 
 /*!
@@ -210,90 +207,6 @@ __aicore__ inline void ComputeMultiLevelMean(LocalTensor<float>& dstLocal, uint3
 }
 
 /*!
- * ReduceSum impl by half add.
- * @param dstLocal dst Tensor
- * @param srcLocal src Tensor
- * @param workLocal  temp Tensor
- * @param offset dst offset
- * @param count count aligned compute elements.
- * @param powerSplit 2 ** k = powerSplit
- * @return void
- */
-__aicore__ inline void ReduceSumImpl(LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal,
-                                     LocalTensor<float>& workLocal, uint32_t offset, uint32_t count,
-                                     uint32_t powerSplit)
-{
-    uint32_t remainTile = count - powerSplit;
-    uint32_t remainSreg = remainTile;
-    uint32_t remainRepeats = remainTile / (2 * V_LENGTH);
-
-    uint32_t mergeTile = powerSplit / (2 * V_LENGTH);
-    uint32_t mergeSreg = mergeTile;
-    uint32_t mergeRepeats = mergeTile / (2 * V_LENGTH);
-
-    uint32_t masterTile = powerSplit - remainTile;
-    uint32_t masterSreg = masterTile;
-    uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
-
-    uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
-    uint32_t meanSreg = meanTile;
-
-    __ubuf__ float* mainAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
-    __ubuf__ float* tailAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + int64_t(powerSplit);
-    __ubuf__ float* masterAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + int64_t(remainTile);
-    __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        RegTensor<float> mainAReg, mainBReg, tailAReg, tailBReg, vMeanReg;
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        MaskReg pregLoop;
-
-        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-            pregLoop = UpdateMask<float>(remainSreg);
-            LoadAlign(mainAReg, mainAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-            LoadAlign(mainBReg, mainAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-            LoadAlign(tailAReg, tailAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-            LoadAlign(tailBReg, tailAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-
-            Add(mainAReg, mainAReg, tailAReg, pregLoop);
-            Add(mainBReg, mainBReg, tailBReg, pregLoop);
-            Add(mainAReg, mainAReg, mainBReg, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMeanReg,
-                                                                 pregMerge);
-        }
-        for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-            pregLoop = UpdateMask<float>(masterSreg);
-            LoadAlign(mainAReg, masterAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-            LoadAlign(mainBReg, masterAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-            Add(mainAReg, mainAReg, mainBReg, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i),
-                                                                 vMeanReg, pregMerge);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-            pregLoop = UpdateMask<float>(mergeSreg);
-            LoadAlign(mainAReg, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-            LoadAlign(mainBReg, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-            Add(mainAReg, mainAReg, mainBReg, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMeanReg,
-                                                                 pregMerge);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        {
-            pregLoop = UpdateMask<float>(meanSreg);
-            LoadAlign(mainAReg, workAddr + 0);
-            Reduce<AscendC::Reg::ReduceType::SUM>(vMeanReg, mainAReg, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vMeanReg, pregMerge);
-        }
-    }
-}
-
-/*!
  * MultiReduceSum(AR pattern) impl by half add.
  * @param dstLocal dst Tensor
  * @param srcLocal src Tensor
@@ -320,67 +233,11 @@ __aicore__ inline void MultiReduceSumImpl(LocalTensor<float>& dstLocal, LocalTen
 
     __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
     __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* srcBase = (__ubuf__ float*)srcLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> mainA, mainB, tailA, tailB, vMean;
-        for (uint16_t r = 0; r < (uint16_t)rows; ++r) {
-            uint32_t remainSreg = remainTile;
-            uint32_t masterSreg = masterTile;
-            uint32_t mergeSreg = mergeTile;
-            uint32_t meanSreg = meanTile;
-
-            __ubuf__ float* mainAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + r * colsAlign2VL;
-            __ubuf__ float* tailAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + r * colsAlign2VL + int64_t(powerSplit);
-            __ubuf__ float* masterAddr = (__ubuf__ float*)srcLocal.GetPhyAddr() + r * colsAlign2VL +
-                                         int64_t(remainTile);
-
-            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregMask;
-
-            for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-                pregMask = UpdateMask<float>(remainSreg);
-                LoadAlign(mainA, mainAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-                LoadAlign(mainB, mainAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-                LoadAlign(tailA, tailAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-                LoadAlign(tailB, tailAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-
-                Add(mainA, mainA, tailA, pregMask);
-                Add(mainB, mainB, tailB, pregMask);
-                Add(mainA, mainA, mainB, pregMask);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean,
-                                                                     pregMerge);
-            }
-            for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-                pregMask = UpdateMask<float>(masterSreg);
-                LoadAlign(mainA, masterAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-                LoadAlign(mainB, masterAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-                Add(mainA, mainA, mainB, pregMask);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    workAddr + static_cast<uint32_t>(remainRepeats + i), vMean, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-                pregMask = UpdateMask<float>(mergeSreg);
-                LoadAlign(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
-                LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
-                Add(mainA, mainA, mainB, pregMask);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean,
-                                                                     pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            {
-                pregMask = UpdateMask<float>(meanSreg);
-                LoadAlign(mainA, workAddr + 0);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + static_cast<uint32_t>(r), vMean,
-                                                                     pregMerge);
-            }
-        }
-    }
+    asc_vf_call<RmsNormGradMultiReduceSumImplVF>(srcBase, workAddr, dstAddr, rows, colsAlign2VL, powerSplit, remainTile,
+                                                 masterTile, mergeTile, meanTile, remainRepeats, masterRepeats,
+                                                 mergeRepeats);
 }
 
 } // namespace RmsNormGrad
