@@ -616,12 +616,12 @@ private:
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
         __ubuf__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
-        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr;
-        __ubuf__ T_SCALES* scales2Addr;
-        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr;
-        __ubuf__ T_X* betaAddr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr = nullptr;
+        __ubuf__ T_SCALES* scales2Addr = nullptr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr = nullptr;
+        __ubuf__ T_X* betaAddr = nullptr;
         __ubuf__ yDtype* y1Addr;
-        __ubuf__ yDtype* y2Addr;
+        __ubuf__ yDtype* y2Addr = nullptr;
 
         if constexpr (HAS_ZEROPINTS1) {
             zeroPoints1Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints1Local.GetPhyAddr();
@@ -644,228 +644,15 @@ private:
         if (numQ == 1) {
             // scales + zeropints shape [1]
             // rstd shape [A, 1]
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
-                RegTensor<float> scales1Reg, zeroPoints1Reg, scales2Reg, zeroPoints2Reg;
-                RegTensor<float> mul1Reg, mul2Reg;
-                RegTensor<float> scales1ResultReg, scales2ResultReg;
-                MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
-
-                // ld scales and zeropoints
-                LoadScalarForDtypeTIn(scales1Addr, scales1Reg, pregFull, 0);
-                if constexpr (HAS_ZEROPINTS1) {
-                    LoadScalarForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregFull, 0);
-                }
-                if constexpr (HAS_SCALES2) {
-                    LoadScalarForDtypeTIn(scales2Addr, scales2Reg, pregFull, 0);
-                }
-                if constexpr (HAS_ZEROPINTS2) {
-                    LoadScalarForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregFull, 0);
-                }
-                for (uint16_t i = 0; i < loopsA; i++) {
-                    // ld rstd
-                    uint32_t sregElewiseNum = numR;
-                    LoadScalarForDtypeTIn(rstdAddr, rstdReg, pregFull, i);
-                    for (uint16_t j = 0; j < loopsR; j++) {
-                        MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                        LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaBetaAlign + j * vectorLenB32));
-                        Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
-                        LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, (j * vectorLenB32));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                        if constexpr (HAS_BETA) {
-                            LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, (j * vectorLenB32));
-                            MulDstAdd<float, MaskMergeMode::ZEROING>(mul1Reg, gammaReg, betaReg, pregCurLoop);
-                        } else {
-                            Mul(mul1Reg, mul1Reg, gammaReg, pregCurLoop);
-                        }
-                        if constexpr (IS_SCALES_DIV) {
-                            Div(scales1ResultReg, mul1Reg, scales1Reg, pregCurLoop);
-                        } else {
-                            Mul(scales1ResultReg, mul1Reg, scales1Reg, pregCurLoop);
-                        }
-
-                        if constexpr (HAS_ZEROPINTS1) {
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                        }
-
-                        StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4,
-                                                (i * sregyAlign + j * vectorLenB32));
-
-                        if constexpr (HAS_SCALES2) {
-                            if constexpr (IS_SCALES_DIV) {
-                                Div(scales2ResultReg, mul1Reg, scales2Reg, pregCurLoop);
-                                if constexpr (HAS_ZEROPINTS2) {
-                                    Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                                }
-                                StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4,
-                                                        (i * sregyAlign + j * vectorLenB32));
-                            } else {
-                                if constexpr (HAS_ZEROPINTS2) {
-                                    MulDstAdd(mul1Reg, scales2Reg, zeroPoints2Reg, pregCurLoop);
-                                    StoreTensorForDtypeTOut(y2Addr, mul1Reg, pregCurLoop, mask4Int4,
-                                                            (i * sregyAlign + j * vectorLenB32));
-                                } else {
-                                    Mul(scales2ResultReg, mul1Reg, scales2Reg, pregCurLoop);
-                                    StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4,
-                                                            (i * sregyAlign + j * vectorLenB32));
-                                }
-                            }
-                        }
-#else
-                        Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                        if constexpr (HAS_BETA) {
-                            LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, (j * vectorLenB32));
-                            Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
-                        }
-                        if constexpr (IS_SCALES_DIV) {
-                            Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                        } else {
-                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                        }
-
-                        if constexpr (HAS_ZEROPINTS1) {
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                        }
-
-                        StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4,
-                                                (i * sregyAlign + j * vectorLenB32));
-
-                        if constexpr ((HAS_ZEROPINTS2 || HAS_SCALES2)) {
-                            if constexpr (HAS_SCALES2) {
-                                if constexpr (IS_SCALES_DIV) {
-                                    Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                } else {
-                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                }
-                            }
-                            if constexpr (HAS_ZEROPINTS2) {
-                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                            }
-                            StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4,
-                                                    (i * sregyAlign + j * vectorLenB32));
-                        }
-#endif
-                    }
-                }
-            }
+            asc_vf_call<RmsNormQuantV2QuantScalarVF<T_X, T_SCALES, T_ZEROPOINTS, yDtype, HAS_BETA, HAS_ZEROPINTS2,
+                                                    HAS_ZEROPINTS1, HAS_SCALES2, IS_SCALES_DIV>>(
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr,
+                y1Addr, y2Addr, loopsA, loopsR, numR, sregxGammaBetaAlign, sregyAlign, vectorLenB32);
         } else {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xReg, rstdReg, gammaReg, betaReg;
-                RegTensor<float> scales1Reg, zeroPoints1Reg, scales2Reg, zeroPoints2Reg;
-                RegTensor<float> mul1Reg, mul2Reg;
-                RegTensor<float> scales1ResultReg, scales2ResultReg;
-                MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-                MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
-                // ld scales and zeropoints
-                for (uint16_t i = 0; i < loopsA; i++) {
-                    // ld rstd
-                    uint32_t sregElewiseNum = numR;
-                    LoadScalarForDtypeTIn(rstdAddr, rstdReg, pregFull, i);
-                    for (uint16_t j = 0; j < loopsR; j++) {
-                        MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                        LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaBetaAlign + j * vectorLenB32));
-                        Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
-                        LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                        if constexpr (HAS_BETA) {
-                            LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
-                            MulDstAdd<float, MaskMergeMode::ZEROING>(mul1Reg, gammaReg, betaReg, pregCurLoop);
-                        } else {
-                            Mul(mul1Reg, mul1Reg, gammaReg, pregCurLoop);
-                        }
-                        LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
-                        if constexpr (IS_SCALES_DIV) {
-                            Div(scales1ResultReg, mul1Reg, scales1Reg, pregCurLoop);
-                            if constexpr (HAS_ZEROPINTS1) {
-                                LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                                Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                            }
-                            StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4,
-                                                    (i * sregyAlign + j * vectorLenB32));
-                        } else {
-                            if constexpr (HAS_ZEROPINTS1) {
-                                LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                                MulDstAdd(scales1Reg, mul1Reg, zeroPoints1Reg, pregCurLoop);
-                                StoreTensorForDtypeTOut(y1Addr, scales1Reg, pregCurLoop, mask4Int4,
-                                                        (i * sregyAlign + j * vectorLenB32));
-                            } else {
-                                Mul(scales1ResultReg, mul1Reg, scales1Reg, pregCurLoop);
-                                StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4,
-                                                        (i * sregyAlign + j * vectorLenB32));
-                            }
-                        }
-
-                        if constexpr (HAS_SCALES2) {
-                            LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                            if constexpr (IS_SCALES_DIV) {
-                                Div(scales2ResultReg, mul1Reg, scales2Reg, pregCurLoop);
-                                if constexpr (HAS_ZEROPINTS2) {
-                                    LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop,
-                                                          j * vectorLenB32);
-                                    Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                                }
-                                StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4,
-                                                        (i * sregyAlign + j * vectorLenB32));
-                            } else {
-                                if constexpr (HAS_ZEROPINTS2) {
-                                    LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop,
-                                                          j * vectorLenB32);
-                                    MulDstAdd(mul1Reg, scales2Reg, zeroPoints2Reg, pregCurLoop);
-                                    StoreTensorForDtypeTOut(y2Addr, mul1Reg, pregCurLoop, mask4Int4,
-                                                            (i * sregyAlign + j * vectorLenB32));
-                                } else {
-                                    Mul(scales2ResultReg, mul1Reg, scales2Reg, pregCurLoop);
-                                    StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4,
-                                                            (i * sregyAlign + j * vectorLenB32));
-                                }
-                            }
-                        }
-#else
-                        Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                        if constexpr (HAS_BETA) {
-                            LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
-                            Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
-                        }
-                        LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
-                        if constexpr (IS_SCALES_DIV) {
-                            Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                        } else {
-                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
-                        }
-
-                        if constexpr (HAS_ZEROPINTS1) {
-                            LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
-                            Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
-                        }
-
-                        StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, mask4Int4,
-                                                (i * sregyAlign + j * vectorLenB32));
-
-                        if constexpr ((HAS_ZEROPINTS2 || HAS_SCALES2)) {
-                            if constexpr (HAS_SCALES2) {
-                                LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
-                                if constexpr (IS_SCALES_DIV) {
-                                    Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                } else {
-                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
-                                }
-                            }
-                            if constexpr (HAS_ZEROPINTS2) {
-                                LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
-                                Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
-                            }
-                            StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, mask4Int4,
-                                                    (i * sregyAlign + j * vectorLenB32));
-                        }
-#endif
-                    }
-                }
-            }
+            asc_vf_call<RmsNormQuantV2QuantTensorVF<T_X, T_SCALES, T_ZEROPOINTS, yDtype, HAS_BETA, HAS_ZEROPINTS2,
+                                                    HAS_ZEROPINTS1, HAS_SCALES2, IS_SCALES_DIV>>(
+                xAddr, rstdAddr, gammaAddr, betaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr,
+                y1Addr, y2Addr, loopsA, loopsR, numR, sregxGammaBetaAlign, sregyAlign, vectorLenB32);
         }
     }
 };

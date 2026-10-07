@@ -95,13 +95,7 @@ public:
         __ubuf__ T* gammaInUb = (__ubuf__ T*)gammaLocal.GetPhyAddr();
         __ubuf__ float* gammaFp32InUb = (__ubuf__ float*)gammaFp32.GetPhyAddr();
         uint32_t gammaMaskCount = static_cast<uint32_t>(numCol);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg;
-            MaskReg gammaMask = UpdateMask<float>(gammaMaskCount);
-            LoadRegForDtype<T>(gammaInUb, gammaReg, gammaMask, 0);
-            StoreAlign<float, StoreDist::DIST_NORM_B32>(gammaFp32InUb, gammaReg, gammaMask);
-        }
+        asc_vf_call<AddRmsNormTransGammaCastVF<T>>(gammaInUb, gammaFp32InUb, gammaMaskCount);
 
         // 首 tile 预取，后续迭代复用双缓冲队列。
         uint32_t firstTileALen = static_cast<uint32_t>(
@@ -193,34 +187,8 @@ private:
         // UpdateMask 会递减 maskCount，必须跨 A chunk 持久保存。
         uint32_t maskCount = sreg;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1Reg;
-            RegTensor<float> x2Reg;
-            RegTensor<float> xSumReg;
-            RegTensor<float> sqReg;
-            RegTensor<float> sumReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            for (uint16_t a = 0; a < aChunks; ++a) {
-                uint32_t aOff = a * VL_FP32;
-                pregLoop = UpdateMask<float>(maskCount);
-                Duplicate(sumReg, float(0.0), pregLoop);
-                for (uint16_t r = 0; r < numRows; ++r) {
-                    uint32_t rowOff = r * tileALen + aOff;
-                    LoadRegForDtype<T>(x1InUb, x1Reg, pregLoop, rowOff);
-                    LoadRegForDtype<T>(x2InUb, x2Reg, pregLoop, rowOff);
-                    Add(xSumReg, x1Reg, x2Reg, pregLoop);
-                    StoreAlign<float, StoreDist::DIST_NORM_B32>(xAddInUb + rowOff, xSumReg, pregLoop);
-                    StoreRegForDtype<T>(xOutInUb, xSumReg, pregLoop, rowOff);
-                    Mul(sqReg, xSumReg, xSumReg, pregLoop);
-                    Add(sumReg, sumReg, sqReg, pregLoop);
-                }
-                Muls(sumReg, sumReg, avgFactor, pregLoop);
-                NormCommon::ComputeRstdNewtonRaphsonReg<true>(sumReg, rstdReg, pregLoop, epsilon);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp + aOff, rstdReg, pregLoop);
-            }
-        }
+        asc_vf_call<AddRmsNormTransComputeAddRstdVF<T>>(x1InUb, x2InUb, xAddInUb, xOutInUb, rstdTmp, aChunks, numRows,
+                                                        maskCount, VL_FP32, tileALen, avgFactor, epsilon);
 
         x1Queue_.FreeTensor(x1Local);
         x2Queue_.FreeTensor(x2Local);
@@ -230,27 +198,8 @@ private:
         }
 
         uint32_t outputMaskCount = sreg;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xSumReg;
-            RegTensor<float> gammaReg;
-            RegTensor<float> yReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop;
-            for (uint16_t a = 0; a < aChunks; ++a) {
-                uint32_t aOff = a * VL_FP32;
-                pregLoop = UpdateMask<float>(outputMaskCount);
-                LoadAlign(rstdReg, rstdTmp + aOff);
-                for (uint16_t r = 0; r < numRows; ++r) {
-                    uint32_t rowOff = r * tileALen + aOff;
-                    LoadAlign(xSumReg, xAddInUb + rowOff);
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
-                    Mul(yReg, xSumReg, rstdReg, pregLoop);
-                    Mul(yReg, yReg, gammaReg, pregLoop);
-                    StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
-                }
-            }
-        }
+        asc_vf_call<AddRmsNormTransComputeYVF<T>>(xAddInUb, yInUb, rstdTmp, gammaFp32Tmp, aChunks, numRows,
+                                                  outputMaskCount, VL_FP32, tileALen);
 
         yQueue_.EnQue<T>(yLocal);
         xOutQueue_.EnQue<T>(xOutLocal);

@@ -25,6 +25,7 @@
 #include "kernel_operator.h"
 #endif
 #include "log_softmax_grad_base.h"
+#include "vf/log_softmax_grad_vf.h"
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;
@@ -130,25 +131,8 @@ private:
         uint32_t tileA0Len = tilingData_->tileA0Len;
         uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
         uint16_t loopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gradReg;
-            RegTensor<float> xReg;
-
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
-                for (uint16_t i = 0; i < curTileRLenVl; i++) {
-                    uint32_t xOffset = i * tileA0Len + k * VL_FP32;
-                    LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
-
-                    StoreAlign(tmpAddr + xOffset, gradReg, pregMask);
-                    StoreAlign(tmpAddr2 + xOffset, gradReg, pregMask);
-                }
-            }
-        }
+        asc_vf_call<ArSmallRCalcReduceSumVF<T>>(tmpAddr, tmpAddr2, const_cast<__ubuf__ T*>(gradLocal), tileA0Len,
+                                                curTileRLenVl, loopA0Num, curTileA0Len);
 
         xSumTensor_ = xSumBuffer_.Get<float>();
         uint32_t srcShape[CONST_TWO] = {uint32_t(tilingData_->totalRLen), uint32_t(tilingData_->tileA0Len)};
@@ -165,39 +149,11 @@ private:
 
         uint16_t curTileRLenVl = static_cast<uint16_t>(tilingData_->totalRLen);
         uint16_t loopA0Num = static_cast<uint16_t>(ops::CeilDiv(curTileA0Len, VL_FP32));
+        uint32_t tileA0Len = tilingData_->tileA0Len;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gradReg;
-            RegTensor<float> xReg, expReg;
-            RegTensor<float> sumReg;
-
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-            uint32_t tileA0LenLocal = tilingData_->tileA0Len;
-
-            for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
-                LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
-                for (uint16_t i = 0; i < curTileRLenVl; i++) {
-                    uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
-                    LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
-                    LoadTensorForDtypeT(xLocal, xReg, pregMask, xOffset);
-
-                    Exp(expReg, xReg, pregMask);
-                    Mul(xReg, expReg, sumReg, pregMask);
-                    Sub(gradReg, gradReg, xReg, pregMask);
-
-                    if constexpr (xToFp32_) {
-                        Reg::StoreAlign(tmpAddrTy + xOffset, gradReg, pregMask);
-                    } else { // fp16、bf16
-                        RegTensor<T> xFp16;
-                        Reg::Cast<T, float, castTraitFp32ToFp16>(xFp16, gradReg, pregMask);
-                        Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(tmpAddrTy + xOffset, xFp16, pregMask);
-                    }
-                }
-            }
-        }
+        asc_vf_call<ArSmallRCalcOutputVF<T>>(xSumLocal, tmpAddrTy, const_cast<__ubuf__ T*>(gradLocal),
+                                             const_cast<__ubuf__ T*>(xLocal), tileA0Len, curTileRLenVl, loopA0Num,
+                                             curTileA0Len);
     }
 
     __aicore__ inline void CalcTransposeFp32(const LocalTensor<T>& yLocal, uint32_t curTileA0Len, uint32_t rAligned)
@@ -263,18 +219,6 @@ private:
         }
 
         yQueue_.EnQue(yLocal_);
-    }
-
-    __aicore__ inline void LoadTensorForDtypeT(const __ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
-                                               uint32_t offset)
-    {
-        if constexpr (xToFp32_) {
-            LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
-        } else { // fp16、bf16
-            RegTensor<T> xFp16;
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
-            Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
-        }
     }
 
     __aicore__ inline void CopyInAndTransPose(int64_t xGmOffset, uint32_t curTileA0Len, uint32_t totalRLen)
