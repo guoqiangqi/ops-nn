@@ -643,13 +643,13 @@ __aicore__ inline void MaxPool3DWithArgmaxBigKernel<T1, T2, IS_MASK, MaskType>::
             int32_t addNumCount = (2 * idx > InitIndicesNum) ? InitIndicesNum - idx : idx;
             int32_t repeatTimes = addNumCount / indicesMaskMax;
             if (repeatTimes > 0) {
-                Adds(indicesLocal[idx], indicesLocal, float(addNum), indicesMask,
-                    static_cast<uint8_t>(repeatTimes), {1, 1, indicesRepeatStride, indicesRepeatStride});
+                Adds(indicesLocal[idx], indicesLocal, float(addNum), indicesMask, static_cast<uint8_t>(repeatTimes),
+                     {1, 1, indicesRepeatStride, indicesRepeatStride});
             }
             int32_t tailCount = addNumCount - repeatTimes * indicesMaskMax;
             if (tailCount > 0) {
-                Adds(indicesLocal[idx + repeatTimes * indicesMaskMax],
-                    indicesLocal[repeatTimes * indicesMaskMax], float(addNum), tailCount);
+                Adds(indicesLocal[idx + repeatTimes * indicesMaskMax], indicesLocal[repeatTimes * indicesMaskMax],
+                     float(addNum), tailCount);
             }
             PipeBarrier<PIPE_V>();
             idx += addNumCount;

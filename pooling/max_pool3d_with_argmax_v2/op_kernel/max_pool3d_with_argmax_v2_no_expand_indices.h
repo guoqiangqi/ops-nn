@@ -514,7 +514,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Bas
     maxQue.EnQue(maxOutLocal);
     maxOutLocal = maxQue.DeQue<T2>();
     CopyMaxOut(maxOutLocal);
-    PipeBarrier<PIPE_V>(); //可能是误报,先加上
+    PipeBarrier<PIPE_V>(); // 可能是误报,先加上
     maxQue.FreeTensor<T2>(maxOutLocal);
 
     // transpose indices
@@ -631,7 +631,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Cop
                 WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
 #if ORIG_DTYPE_X == DT_BF16
                 LocalTensor<T1> origXLocal = xLocal[xLocalMteOffsetTmp].template ReinterpretCast<T1>();
-                DataCopyPad(origXLocal[nextWxFactorAlign + nextExtPlPadFactor], xGm[xGmMteOffsetTmp], extParams, padExtParams);
+                DataCopyPad(origXLocal[nextWxFactorAlign + nextExtPlPadFactor], xGm[xGmMteOffsetTmp], extParams,
+                            padExtParams);
                 SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
                 WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
                 CastBF16ToF32(xLocal[xLocalMteOffsetTmp], origXLocal, extParams.blockCount, vecStride / BLOCK_ALIGN_T2);
@@ -1027,8 +1028,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2NoExpandIndices<T1, T2, IS_PAD>::Poo
                                                 (kwOffset * curNcFactorAlign);
 
                     int32_t indicesKernelOffset = (curDhVecValue) + (kdOffset * hx * wx) + (khOffset * wx) + (kwOffset);
-                    Duplicate(indicesUpdateLocal, indicesKernelOffset, indicesMask,
-                              vecRepeatTimes * INT32_DIV_T2_SIZE, 1, indicesRepeatStride);
+                    Duplicate(indicesUpdateLocal, indicesKernelOffset, indicesMask, vecRepeatTimes * INT32_DIV_T2_SIZE,
+                              1, indicesRepeatStride);
                     PipeBarrier<PIPE_V>();
                     Add(indicesUpdateLocal, indicesUpdateLocal, indicesTemplateLocal, indicesMask,
                         vecRepeatTimes * INT32_DIV_T2_SIZE,
