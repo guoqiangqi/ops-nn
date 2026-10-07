@@ -11,7 +11,6 @@
 # ----------------------------------------------------------------------------
 
 import torch
-from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 

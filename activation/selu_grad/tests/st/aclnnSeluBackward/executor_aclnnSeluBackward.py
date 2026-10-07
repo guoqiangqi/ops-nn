@@ -29,10 +29,6 @@ import tensorflow as tf
 
 import ctypes
 
-from atk.configs.dataset_config import InputDataset
-from atk.tasks.api_execute import register
-from atk.tasks.api_execute.base_api import BaseApi
-
 def selu_backward(dy, y):
 
     res_dtype = y.dtype

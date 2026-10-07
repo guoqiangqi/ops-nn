@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-import ctypes
 from atk.common.log import Logger
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
