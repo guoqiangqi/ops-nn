@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
 
 
 __golden__ = {
@@ -30,6 +29,8 @@ def threshold_grad_v2_d_golden(grad_output, self_tensor, *, threshold=1.0, **kwa
              input_formats, output_formats, input_ori_formats, output_ori_formats,
              input_dtypes, output_dtypes.
     """
+    from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
+
     del kwargs
     grad_output_t = numpy_to_torch_tensor(grad_output)
     self_t = numpy_to_torch_tensor(self_tensor)
@@ -46,8 +47,12 @@ def threshold_grad_v2_d_golden(grad_output, self_tensor, *, threshold=1.0, **kwa
 def aclnn_threshold_backward_golden(gradOutput, self, threshold, out, **kwargs):
     if hasattr(threshold, "item"):
         threshold = threshold.item()
-    mask = (self > threshold).to(gradOutput.dtype)
-    return [gradOutput * mask]
+    self_cmp = self.float() if self.dtype in (torch.float16, torch.bfloat16) else self
+    if self.is_floating_point():
+        threshold = torch.tensor(threshold, dtype=torch.float32).item()
+    return [
+        torch.where(self_cmp <= threshold, torch.zeros_like(gradOutput), gradOutput)
+    ]
 
 
 # ----------------------------------------------------------------------------

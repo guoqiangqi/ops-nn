@@ -162,7 +162,8 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
         CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         opOut = l0op::SelectV2(mask, gradOutputContiguous, zeroTensor, uniqueExecutor.get());
         CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else if (IsFloatEqual(thresholdVal_, 0.0)) {
+    } else if (IsFloatEqual(thresholdVal_, 0.0) &&
+               !Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch())) {
         opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
     } else {
         opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal_, uniqueExecutor.get());
