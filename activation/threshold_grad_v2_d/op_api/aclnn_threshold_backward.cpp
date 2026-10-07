@@ -147,7 +147,11 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     // 调用 ReluGrad or ThresholdGradV2D 算子kernel
     const aclTensor* opOut;
 
-    if (IsFloatEqual(thresholdVal_, 0.0)) {
+    const auto selfDtype = selfContiguous->GetDataType();
+    const bool isRegbaseFloat = Ops::NN::AclnnUtil::IsRegbase() &&
+                                (selfDtype == DataType::DT_FLOAT || selfDtype == DataType::DT_FLOAT16 ||
+                                 selfDtype == DataType::DT_BF16);
+    if (IsFloatEqual(thresholdVal_, 0.0) && !isRegbaseFloat) {
         opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
     } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         auto thresholdTensor = uniqueExecutor->ConvertToTensor(threshold, selfContiguous->GetDataType());
