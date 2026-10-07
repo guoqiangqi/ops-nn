@@ -12,6 +12,7 @@
 #include "threshold_grad.h"
 #include "../../threshold_grad_v2/op_api/threshold_grad_v2.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -102,6 +103,22 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 
     return ACLNN_SUCCESS;
 }
+static const aclTensor* ThresholdGradRegbase(const aclTensor* gradOutput, const aclTensor* self,
+                                             const aclScalar* threshold, aclOpExecutor* executor)
+{
+    const auto dtype = self->GetDataType();
+    const bool promote = dtype == DataType::DT_FLOAT16 || dtype == DataType::DT_BF16;
+    // Preserve FP32 scalar comparison instead of rounding the threshold to the input dtype.
+    const auto computeSelf = promote ? l0op::Cast(self, DataType::DT_FLOAT, executor) : self;
+    CHECK_RET(computeSelf != nullptr, nullptr);
+    const auto computeGrad = promote ? l0op::Cast(gradOutput, DataType::DT_FLOAT, executor) : gradOutput;
+    CHECK_RET(computeGrad != nullptr, nullptr);
+    const auto thresholdTensor = executor->ConvertToTensor(threshold, computeSelf->GetDataType());
+    CHECK_RET(thresholdTensor != nullptr, nullptr);
+    const auto result = l0op::ThresholdGradV2(computeGrad, computeSelf, thresholdTensor, executor);
+    CHECK_RET(result != nullptr, nullptr);
+    return promote ? l0op::Cast(result, dtype, executor) : result;
+}
 } // namespace
 
 aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self,
@@ -147,12 +164,14 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     // 调用 ReluGrad or ThresholdGradV2D 算子kernel
     const aclTensor* opOut;
 
-    if (IsFloatEqual(thresholdVal_, 0.0)) {
+    const auto selfDtype = selfContiguous->GetDataType();
+    const bool isRegbaseFloat = Ops::NN::AclnnUtil::IsRegbase() &&
+                                (selfDtype == DataType::DT_FLOAT || selfDtype == DataType::DT_FLOAT16 ||
+                                 selfDtype == DataType::DT_BF16);
+    if (IsFloatEqual(thresholdVal_, 0.0) && !isRegbaseFloat) {
         opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
     } else if (Ops::NN::AclnnUtil::IsRegbase()) {
-        auto thresholdTensor = uniqueExecutor->ConvertToTensor(threshold, selfContiguous->GetDataType());
-        CHECK_RET(thresholdTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        opOut = l0op::ThresholdGradV2(gradOutputContiguous, selfContiguous, thresholdTensor, uniqueExecutor.get());
+        opOut = ThresholdGradRegbase(gradOutputContiguous, selfContiguous, threshold, uniqueExecutor.get());
     } else {
         opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal_, uniqueExecutor.get());
     }
