@@ -488,6 +488,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * dtypeSize;
     td->offCo = off;
     off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    td->wsBytes = off;
 
     /* The off fields are u64, so the only real bound left is the device HBM, which
      * the runtime reports as an allocation failure, not a silent wrap. */
