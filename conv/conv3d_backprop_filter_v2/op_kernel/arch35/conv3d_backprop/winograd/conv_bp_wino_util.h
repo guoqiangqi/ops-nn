@@ -270,6 +270,8 @@ template <typename TilingT>
 static __aicore__ inline void CalRtSingleShapeBlock(RtTiling& tiling, uint32_t cout, uint32_t cin)
 {
     constexpr uint16_t CoutSegments = 16; // cout大小调节分段
+    // M轴调节档总开关：false=固定使用模板默认档（切分行为等价于运行时调节档特性合入前），true=恢复运行时调节
+    constexpr bool EnableRtCoutGear = false;
 
     tiling.singleShapeCin = TilingT::SingleShapeCin;
     uint32_t coutCnt = Ops::Base::CeilDiv(cout, static_cast<uint32_t>(TilingT::SingleShapeCout));
@@ -277,7 +279,7 @@ static __aicore__ inline void CalRtSingleShapeBlock(RtTiling& tiling, uint32_t c
     uint32_t blockNum = GetBlockNum();
     uint32_t totalCnt = coutCnt * cinCnt;
     // 使用默认SingleShapeCout（64）用于后续基本块切分
-    if (totalCnt <= (blockNum >> 1) || totalCnt > blockNum) {
+    if (!EnableRtCoutGear || totalCnt <= (blockNum >> 1) || totalCnt > blockNum) {
         tiling.singleShapeCout = TilingT::SingleShapeCout;
         return;
     }
