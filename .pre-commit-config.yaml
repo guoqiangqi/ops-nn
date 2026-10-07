@@ -104,3 +104,13 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: fast-gelu-golden-tests
+        name: fast gelu golden tests
+        entry: env TORCH_DEVICE_BACKEND_AUTOLOAD=0 python activation/fast_gelu/tests/host/test_scalar_golden.py
+        language: python
+        additional_dependencies: ["numpy==1.26.4", "torch==2.7.1", "ml_dtypes==0.5.4"]
+        pass_filenames: false
+        files: ^activation/fast_gelu/
