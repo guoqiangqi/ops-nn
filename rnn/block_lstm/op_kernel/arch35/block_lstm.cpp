@@ -704,6 +704,16 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
                              tdp.tiledB ? tdp.kTileB : padH, sizeof(T), padBatch, B);
 
     if ASCEND_IS_AIV {
+        /* DIAGNOSTIC CANDIDATE FOR PRODUCTION: GE hands the kernel UNDEFINED workspace
+         * memory. Any region read before it is written is a latent bug that surfaces as
+         * batch-context pollution -- cases pass standalone but fail after other cases ran
+         * on the device (measured: fwd mere 1e4-1e5 on 26 cases; grad context-flips on
+         * 068/110/144). Zero-fill the WHOLE WS worker-striped at entry: zero bytes are
+         * +0.0 in every dtype view (fp16/fp32 planes mixed). Cost: one write pass over
+         * wsBytes -- negligible next to phase 0. */
+        WorkerZeroFill<T>(workspace, tdp.wsBytes / sizeof(T), cluster * 2 + AscendC::GetSubBlockIdx(),
+                          tdp.blockDim * 2);
+        AscendC::PipeBarrier<PIPE_ALL>();
         /* Phase 0: restage x/w/b into padded workspace copies -- ONLY where padding is
          * actually needed. The direct flags cover the aligned cases: xDirect
          * (every x row already padI-wide and 32B-aligned), wDirect (w rows and the 4H
