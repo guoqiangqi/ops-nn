@@ -124,7 +124,13 @@ public:
 
         for (int64_t i = 0; i < currentBlockFactor; ++i) {
             // Welford Algorithm
-            WelfordInitialize(mean_, variance_, td_->tileLength);
+            welfordCount = 0;
+            constexpr static uint32_t VL_B32 = LayerNormV4Regbase::GetVRegSize() / sizeof(float);
+            uint16_t loopTimes = (td_->tileLength + VL_B32 - 1) / VL_B32;
+            __ubuf__ float* meamPtr = (__ubuf__ float*)mean_.GetPhyAddr();
+            __ubuf__ float* variancePtr = (__ubuf__ float*)variance_.GetPhyAddr();
+            uint32_t count = static_cast<uint32_t>(td_->tileLength);
+            asc_vf_call<LayerNormV4WelfordInitializeVF>(meamPtr, variancePtr, count, loopTimes, VL_B32);
             for (int64_t welfordUpdateCount = 0; welfordUpdateCount < td_->welfordUpdateTimes; welfordUpdateCount++) {
                 int64_t offset = i * td_->N + welfordUpdateCount * td_->tileLength;
                 ProcessWelfordUpdate(offset, td_->tileLength);
@@ -233,29 +239,6 @@ private:
             outQueueRstd.FreeTensor(rstdTensor);
         }
         paramAddr += cacheCount;
-    }
-
-    __aicore__ inline void WelfordInitialize(const LocalTensor<float>& mean, const LocalTensor<float>& variance,
-                                             const int64_t elemCnt)
-    {
-        // WelfordInitialize
-        welfordCount = 0;
-        constexpr static uint32_t VL_B32 = LayerNormV4Regbase::GetVRegSize() / sizeof(float);
-        uint16_t loopTimes = (elemCnt + VL_B32 - 1) / VL_B32;
-        __VEC_SCOPE__
-        {
-            __ubuf__ float* meamPtr = (__ubuf__ float*)mean.GetPhyAddr();
-            __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
-            uint32_t count = static_cast<uint32_t>(elemCnt);
-            AscendC::Reg::RegTensor<float> xReg;
-            AscendC::Reg::MaskReg pMask;
-            Duplicate(xReg, 0.0f);
-            for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
-                StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
-            }
-        }
     }
 
     __aicore__ inline void ProcessWelfordUpdate(const int64_t offset, const int64_t elemCnt)
