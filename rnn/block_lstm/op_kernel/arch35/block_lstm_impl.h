@@ -2222,6 +2222,16 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                         ps.dstStride = 0;
                         AscendC::DataCopyPad(hAllTGM[rowOff + r * L.hid + n0], tBufT, ps); /* T mirror */
                         AscendC::PipeBarrier<PIPE_ALL>();
+                        /* ALSO write the fp32 hAll (scatter reads from it). */
+                        AscendC::Cast(t1, tBufT, AscendC::RoundMode::CAST_NONE, n);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        AscendC::DataCopyExtParams psF;
+                        psF.blockCount = 1;
+                        psF.blockLen = n * 4;
+                        psF.srcStride = 0;
+                        psF.dstStride = 0;
+                        AscendC::DataCopyPad(hAllGM[rowOff + r * L.hid + n0], t1, psF);
+                        AscendC::PipeBarrier<PIPE_ALL>();
                         if (oddH) {
                             odda::ReadRowUnaligned<T>(c0GM, (gRowReal + n0) * sizeof(T), nr, hTensEnd, tBufT,
                                                       t1.template ReinterpretCast<T>(),
@@ -2269,6 +2279,9 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                         ps.srcStride = 0;
                         ps.dstStride = 0;
                         AscendC::DataCopyPad(hAllGM[rowOff + r * L.hid + n0], hh, ps);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                        /* T mirror for the cube slab A-tile (fp32: same data, different WS offset). */
+                        AscendC::DataCopyPad(hAllTGM[rowOff + r * L.hid + n0], hh, ps);
                         AscendC::PipeBarrier<PIPE_ALL>();
                         if (oddH) {
                             odda::ReadRowUnaligned<T>(c0GM, (gRowReal + n0) * sizeof(T), nr, hTensEnd, ccS,
