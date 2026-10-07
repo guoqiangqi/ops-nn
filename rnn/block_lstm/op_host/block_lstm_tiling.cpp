@@ -484,8 +484,14 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      * output boundary. */
     td->offCAll = off;
     off += static_cast<size_t>(T + 1) * paddedB * padH * 4;
-    td->offHAllT = off; /* T-typed hAll mirror for the cube slab A-tile (mmad stays T) */
-    off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    td->offHAllT = off; /* T-typed hAll mirror: ONLY allocated for fp16 (fp32's mirror
+                          * would be a redundant copy of the fp32 hAll; allocating it
+                          * shifts offStore/offCo and breaks fp32 shapes -- measured:
+                          * 226_odd t=0 garbage). The kernel never writes hAllTGM for
+                          * fp32 (all writes are gated on sizeof(T)==2). */
+    if (dtypeSize == 2) {
+        off += static_cast<size_t>(T + 1) * paddedB * padH * dtypeSize;
+    }
     td->offStore = off;
     off += static_cast<size_t>(T) * paddedB * fwd::GATES * padH * 4; /* ALWAYS fp32 */
     td->offCo = off;

@@ -1465,7 +1465,9 @@ __aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<T>& gm, const 
     AscendC::DataCopy(gm[g * hid], src, cp);
 }
 
-/* fp32 WS variant: storeGM is ALWAYS-fp32 (RNN paradigm §1). */
+/* fp32 WS variant: storeGM is ALWAYS-fp32 (RNN paradigm §1). The non-template
+ * overload is REQUIRED -- removing it changes codegen and breaks the fp16 path
+ * (measured: 394/363 regress to FAIL without it). */
 __aicore__ inline void StoreGatePlane(const AscendC::GlobalTensor<float>& gm,
                                       const AscendC::LocalTensor<float>& src, uint32_t rows, uint32_t hid, uint32_t g)
 {
@@ -1775,15 +1777,13 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
 
     /* Slot 0 of the [T+1, B, H] histories IS h_0 / c_0. Writing it here is what lets the caller
      * take h_prev / c_prev as `[:-1]` and y / c_cur as `[1:]` -- views, not copies. */
-    /* hAll/store/co are ALWAYS-fp32 planes (RNN paradigm §1): fp32 values land
-     * unquantised for BOTH dtypes. The fp16 Cast is ONLY for the L1 feedback
-     * and the T mirror (cube slab A-tile) below. */
-    AscendC::DataCopy(hAllGM[rowOff], hh, work);
-    AscendC::PipeBarrier<PIPE_ALL>();
-    /* cAll is an ALWAYS-fp32 plane: the fp32 cell state lands unquantised. */
-    AscendC::DataCopy(cAllGM[rowOff], cc, work);
-    AscendC::PipeBarrier<PIPE_ALL>();
     if constexpr (sizeof(T) == 2) {
+        /* fp16 lane: hAll/store/co are ALWAYS-fp32 (RNN paradigm §1). The fp16
+         * Cast is ONLY for the L1 feedback below. */
+        AscendC::DataCopy(hAllGM[rowOff], hh, work);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::DataCopy(cAllGM[rowOff], cc, work);
+        AscendC::PipeBarrier<PIPE_ALL>();
         /* SPLIT-A feedback: hi capture to blocks [0, hid/c0), then lo = h - hi captured to
          * blocks [hid/c0, 2*hid/c0). The cube sums both Mmads -> fp32-grade precision. */
         AscendC::Cast(tBufT, hh, AscendC::RoundMode::CAST_RINT, work);
@@ -1800,6 +1800,11 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
         AscendC::PipeBarrier<PIPE_ALL>();
         vh::FeedbackToL1<T>(a1, tBufT, aLay, L.hid, L.hid / DtypeTraits<T>::C0F, stripe);
     } else {
+        /* fp32 lane: BYTE-IDENTICAL to the pre-fp32-change code (measured: adding
+         * PipeBarriers here breaks 226_odd t=0 -- the MTE3 in-order pipeline
+         * does NOT tolerate interposed PIPE_ALL fences on this path). */
+        AscendC::DataCopy(hAllGM[rowOff], hh, work);
+        AscendC::DataCopy(cAllGM[rowOff], cc, work);
         /* The SAME stripe the drain will hand back -- L1 has no write arbitration, so that identity is
          * the only thing keeping the two AIVs off each other's bytes (ch::RowStripe). */
         vh::FeedbackToL1<T>(a1, hh, aLay, L.hid, 0, stripe);
@@ -1853,17 +1858,27 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
                           t3, msk, work, stripe.count);
         AscendC::PipeBarrier<PIPE_ALL>();
 
-        /* ALWAYS-fp32 WS planes: no Cast, fp32 lands directly for both dtypes. */
-        AscendC::DataCopy(hAllGM[oOff], hh, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCopy(cAllGM[oOff], cc, work);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        StoreGatePlane(storeGM[sOff], gi, stripe.count, L.hid, 0);
-        StoreGatePlane(storeGM[sOff], gf, stripe.count, L.hid, 1);
-        StoreGatePlane(storeGM[sOff], gg, stripe.count, L.hid, 2);
-        StoreGatePlane(storeGM[sOff], go, stripe.count, L.hid, 3);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        /* T mirror only in the slab path (VectorLoopSlab); non-slab cube reads L1. */
+        if constexpr (sizeof(T) == 2) {
+            /* fp16: ALWAYS-fp32 planes, no Cast for WS writes. */
+            AscendC::DataCopy(hAllGM[oOff], hh, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::DataCopy(cAllGM[oOff], cc, work);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            StoreGatePlane(storeGM[sOff], gi, stripe.count, L.hid, 0);
+            StoreGatePlane(storeGM[sOff], gf, stripe.count, L.hid, 1);
+            StoreGatePlane(storeGM[sOff], gg, stripe.count, L.hid, 2);
+            StoreGatePlane(storeGM[sOff], go, stripe.count, L.hid, 3);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        } else {
+            /* fp32: original code, no interposed barriers (226_odd). */
+            AscendC::DataCopy(hAllGM[oOff], hh, work);
+            AscendC::DataCopy(cAllGM[oOff], cc, work);
+            StoreGatePlane(storeGM[sOff], gi, stripe.count, L.hid, 0);
+            StoreGatePlane(storeGM[sOff], gf, stripe.count, L.hid, 1);
+            StoreGatePlane(storeGM[sOff], gg, stripe.count, L.hid, 2);
+            StoreGatePlane(storeGM[sOff], go, stripe.count, L.hid, 3);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
         /* OPT-IN, and the branch is the point. `co` is TF BlockLSTM's seventh output and this
          * extension's own LSTM does not want it -- paying an unconditional [rows,H] store per step
          * for a plane one caller uses is the sort of cost that should be asked for. The scalar
