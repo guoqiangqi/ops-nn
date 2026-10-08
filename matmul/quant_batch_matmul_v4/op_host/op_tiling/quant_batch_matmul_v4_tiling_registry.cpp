@@ -62,7 +62,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         socVersion = ascendcPlatform.GetSocVersion();
-        npuArch = ascendcPlatform.GetNpuArch();
+        npuArch = ascendcPlatform.GetCurNpuArch();
         std::string mmad;
         (void)platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", mmad);
         supportMmadS8S4 = mmad.find("s8s4") != std::string::npos;
@@ -76,8 +76,7 @@ ge::graphStatus QuantBatchMatmulV4TilingFunc(gert::TilingContext* context)
         socVersion == platform_ascendc::SocVersion::KIRINX90) {
         std::vector<int32_t> regitserList = {MSD_PRIORITY, PERBLOCK_PRIORITY, PERGROUP_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, regitserList);
-    } else if (npuArch == platform_ascendc::NpuArch::DAV_9201 ||
-               npuArch == platform_ascendc::NpuArch::DAV_9202) {
+    } else if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
         vector<int32_t> registerList = {PERGROUP_ARCH35_PRIORITY_ARCH92, REG_BASE_PRIORITY};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
     } else if (supportMmadS8S4) {
