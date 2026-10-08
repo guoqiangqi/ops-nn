@@ -22,7 +22,6 @@
 #include "register/op_def_registry.h"
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../../op_kernel/arch35/rotate_quant_struct.h"
 
 namespace {
 constexpr uint32_t X_INDEX = 0;
@@ -531,8 +530,14 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     tilingData_.nL1 = tilingData_.K;
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
-    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / DOUBLE_BUFFER / ELEMENT_BYTES_16BIT;
-    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / DOUBLE_BUFFER / ELEMENT_BYTES_32BIT;
+    // v121(9201/9202, AIC:AIV=1:1): L0单缓冲全量使用, baseM按全量L0计算(与block层单缓冲流水配套);
+    // v100(3510, 1:2): L0 ping-pong分半(HALF_L0_SIZE), baseM按半量L0计算(主线原样)
+    uint32_t l0BufferNum = DOUBLE_BUFFER;
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+        l0BufferNum = 1;
+    }
+    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferNum / ELEMENT_BYTES_16BIT;
+    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferNum / ELEMENT_BYTES_32BIT;
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
@@ -579,17 +584,8 @@ ge::graphStatus RotateQuantAptTiling::DoOpTiling()
 
 ge::graphStatus RotateQuantAptTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t RotateQuantAptTiling::GetTilingKey() const
-{
-    // v121(ascend960dt/ascend960pr, DAV_9201/DAV_9202) 走 apt kernel 的模板参数分发;
-    // 其余平台保持默认 key=0, 匹配主线 kernel 的 REGISTER_TILING_DEFAULT 注册.
-    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
-        uint64_t archTag = TPL_ARCH_9201;
-        uint64_t capTag = (inputParams_.yDtype == ge::DT_HIFLOAT4) ? TPL_CAP_HIF4 : TPL_CAP_MXFP;
-        return GET_TPL_TILING_KEY(archTag, capTag);
-    }
-    return DEFAULT_TILING_KEY;
-}
+// 统一kernel入口(REGISTER_TILING_DEFAULT)下tiling key恒为0; hif4与mxfp的binary按输入输出dtype区分(binary.json驱动)
+uint64_t RotateQuantAptTiling::GetTilingKey() const { return DEFAULT_TILING_KEY; }
 
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
