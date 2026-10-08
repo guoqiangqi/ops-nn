@@ -308,6 +308,43 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
         }
         return tc;
     }
+    /* ── Overhead-dominated (tiny-traffic) override: when the modeled GM
+     * traffic is negligible, the launch/epilogue/store fixed cost dominates
+     * and PARALLELISM is the win -- pick the burst that spreads B over every
+     * block (the widest strip fan-out), matching the legacy small-shape
+     * behaviour. Threshold 16MB: above it the traffic model rules. */
+    constexpr uint64_t TINY_TRAFFIC = 16ull * 1024 * 1024;
+    if (bestScore < TINY_TRAFFIC) {
+        const uint32_t mTiny = ch::CeilDiv(B, maxBlocks);
+        const uint32_t mSnap = (mTiny >= 32) ? (mTiny / ch::CUBE_BLOCK * ch::CUBE_BLOCK) : mTiny;
+        const uint32_t tryM[2] = {mSnap, mTiny};
+        for (uint32_t ti = 0; ti < 2; ++ti) {
+            const uint32_t mBlk = tryM[ti];
+            if (mBlk == 0 || mBlk > B) {
+                continue;
+            }
+            for (uint32_t nBlk = nStart; nBlk >= fwd::NBLK_MIN; nBlk -= fwd::NGRAN) {
+                uint32_t kChunk = 0, slots = 0;
+                if (detail::FitTile<TOp>(B, I, H, mBlk, nBlk, kChunk, slots, tc.why)) {
+                    tc.ok = true;
+                    tc.mBlk = mBlk;
+                    tc.nBlk = nBlk;
+                    tc.kChunk = kChunk;
+                    tc.slots = slots;
+                    tc.blockDim = ch::CeilDiv(B, mBlk);
+                    if (tc.blockDim > maxBlocks) {
+                        tc.blockDim = maxBlocks;
+                    }
+                    tc.rowsPerClusterTotal = ch::CeilDiv(B, tc.blockDim);
+                    tc.why = nullptr;
+                    return tc;
+                }
+                if (nBlk == fwd::NBLK_MIN) {
+                    break;
+                }
+            }
+        }
+    }
     tc.ok = true;
     tc.mBlk = bestM;
     tc.nBlk = bestN;

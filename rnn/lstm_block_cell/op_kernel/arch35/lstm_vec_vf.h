@@ -303,23 +303,31 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
 
 /* Peephole row add with TF half semantics: gate[r,:] = round(gate[r,:] +
  * round(w[:] * src[r,:])) for r in [0, rows). The fp32 Mul/Add of half-valued
- * operands are exact, so each RoundHalfPlane is exactly the half op's RNE. */
+ * operands are exact, so each RoundHalfPlane is exactly the half op's RNE.
+ *
+ * ⚠ BATCHED, NOT PER-ROW: the elementwise rounding chain is identical, but
+ * the Cast pairs ride the WHOLE [rows, width] plane at once -- the per-row
+ * form spent 4 PipeBarrier<PIPE_ALL> PER ROW (the degenerate-shape killer:
+ * 759 rows x 4 full barriers was ~200us of pure barrier flush). The per-row
+ * Mul/Add remain (a vector row-broadcast primitive does not exist in this
+ * API set), but chained same-pipe V ops need no barriers between rows. */
 template <typename T>
 __aicore__ inline void PeepholeAddRowsHalf(const AscendC::LocalTensor<float>& gate,
                                            const AscendC::LocalTensor<float>& w, const AscendC::LocalTensor<float>& src,
-                                           const AscendC::LocalTensor<float>& scratchRow,
+                                           const AscendC::LocalTensor<float>& scratch,
                                            const AscendC::LocalTensor<T>& halfBuf, uint32_t rows, uint32_t width)
 {
+    const uint32_t work = rows * width;
     for (uint32_t r = 0; r < rows; ++r) {
-        const uint32_t off = r * width;
-        AscendC::Mul(scratchRow, w, src[off], width);
-        AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(scratchRow, halfBuf, width); /* RNE(w * src) */
-        AscendC::Add(gate[off], gate[off], scratchRow, width);
-        AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(gate[off], halfBuf, width); /* RNE(gate + peep) */
+        AscendC::Mul(scratch[r * width], w, src[r * width], width);
     }
-    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::PipeBarrier<PIPE_ALL>();
+    RoundHalfPlane(scratch, halfBuf, work); /* RNE(w * src) for every row */
+    for (uint32_t r = 0; r < rows; ++r) {
+        AscendC::Add(gate[r * width], gate[r * width], scratch[r * width], width);
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+    RoundHalfPlane(gate, halfBuf, work); /* RNE(gate + peep) for every row */
 }
 
 /* ---------------------------------------------------------------------------------------------
