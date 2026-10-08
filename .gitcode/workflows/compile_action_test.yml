@@ -111,40 +111,13 @@ jobs:
               done > /tmp/make_diag.log 2>&1 ) &
             DIAG_PID=$!
             ls -al "${WORKSPACE}"/third_party || true
-            echo "===== start CPU monitor (background sampling) ====="
-            cat > /tmp/cpu_sampler.sh <<'SAMPLER_EOF'
-            #!/bin/bash
-            INTERVAL=2
-            PREV_TOTAL=0
-            PREV_IDLE=0
-            PREV_CTXT=0
-            FIRST=1
-            while true; do
-                [ -f /tmp/stop_monitor ] && break
-                TS=$(date '+%Y-%m-%d %H:%M:%S')
-                read TOTAL IDLE CTXT <<< $(awk '/^cpu /{for(i=2;i<=NF;i++) total+=$i; idle=$5} /^ctxt /{ctxt=$2} END{print total, idle, ctxt}' /proc/stat)
-                if [ "$FIRST" -eq 0 ]; then
-                    D_TOTAL=$((TOTAL - PREV_TOTAL))
-                    D_IDLE=$((IDLE - PREV_IDLE))
-                    D_CTXT=$((CTXT - PREV_CTXT))
-                    USAGE=$(awk "BEGIN{printf \"%.2f\", (1 - $D_IDLE/$D_TOTAL) * 100}")
-                    CSPS=$(awk "BEGIN{printf \"%.1f\", $D_CTXT/$INTERVAL}")
-                    echo "[$TS] CPU_USAGE=${USAGE}%  ctx_switch=${D_CTXT} in ${INTERVAL}s (${CSPS}/s)"
-                fi
-                PREV_TOTAL=$TOTAL
-                PREV_IDLE=$IDLE
-                PREV_CTXT=$CTXT
-                FIRST=0
-                sleep $INTERVAL
-            done
-            SAMPLER_EOF
-            chmod +x /tmp/cpu_sampler.sh
+            echo "===== start CPU capture monitor (threshold-triggered) ====="
+            chmod +x "${WORKSPACE}"/.gitcode/scripts/cpu_capture.sh
             BUILD_START=$(date +%s)
-            ( /tmp/cpu_sampler.sh > /tmp/cpu_monitor.log 2>&1 ) &
+            ( bash "${WORKSPACE}"/.gitcode/scripts/cpu_capture.sh > /tmp/cpu_capture.log 2>&1 ) &
             MONITOR_PID=$!
             timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
             BUILD_END=$(date +%s)
-            touch /tmp/stop_monitor
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
             kill $MONITOR2_PID 2>/dev/null || true
@@ -156,12 +129,15 @@ jobs:
             cat /tmp/jobserver_monitor.log 2>/dev/null
             echo "===== make jobserver diag ====="
             cat /tmp/make_diag.log 2>/dev/null
-            echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds" >> /tmp/cpu_monitor.log
-            cp /tmp/cpu_monitor.log "${WORKSPACE}"/cpu_monitor.log
-            echo "===== build duration: $((BUILD_END - BUILD_START)) seconds ====="
-            echo "===== CPU monitor log saved to ${WORKSPACE}/cpu_monitor.log ====="
-            echo "===== full CPU monitor log ====="
-            cat "${WORKSPACE}"/cpu_monitor.log
+            echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds ====="
+            echo "===== CPU capture monitor log ====="
+            cat /tmp/cpu_capture.log 2>/dev/null
+            if ls "${WORKSPACE}"/cpu_snapshots/*.log >/dev/null 2>&1; then
+                echo "===== CPU snapshots saved to ${WORKSPACE}/cpu_snapshots/ ====="
+                ls -la "${WORKSPACE}"/cpu_snapshots/
+            else
+                echo "===== No CPU snapshots triggered (CPU stayed below ${THRESHOLD:-85}% threshold) ====="
+            fi
             ls -al "${WORKSPACE}"/third_party || true
             cat /tmp/xcache_tele.log
             ulimit -n
