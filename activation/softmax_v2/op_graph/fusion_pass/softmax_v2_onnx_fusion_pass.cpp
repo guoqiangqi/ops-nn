@@ -8,12 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <set>
+#include <string>
+
 #include "common/inc/error_util.h"
 #include "softmax_v2_onnx_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/ge_utils.h"
-#include "version/cann_version.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 using namespace fusion;
@@ -24,11 +27,30 @@ const std::string kPassName = "ASoftmaxFusionPass";
 const int64_t kCaptureSoftmaxIdx = 0;
 const std::vector<std::vector<int64_t>> kWhitelistShapes = {{1000, 5, 64, 64}, {1000, 12, 48, 48}};
 
-#if defined(CANN_MAJOR) && defined(CANN_MINOR)
-#define NN_HAS_V2_IR_API ((CANN_MAJOR > 9) || (CANN_MAJOR == 9 && CANN_MINOR >= 1))
-#else
-#define NN_HAS_V2_IR_API 0
-#endif
+// 平台判定：与 layer_norm 融合规则一致，用 NpuArch（跨版本稳定）判断是否 regbase 架构。
+const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
+
+bool IsRegbase()
+{
+    fe::PlatFormInfos platform_infos;
+    fe::OptionalInfos optional_infos;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
+        SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Get platform info failed, not regbase.");
+        return false;
+    }
+    std::string arch_str;
+    if (!platform_infos.GetPlatformRes("version", "NpuArch", arch_str)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch not found, not regbase.");
+        return false;
+    }
+    OPS_LOG_D(kPassName.c_str(), "Platform NpuArch: %s", arch_str.c_str());
+    if (kSupportedNpuArch.count(arch_str) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch=%s is not regbase, skip.", arch_str.c_str());
+        return false;
+    }
+    return true;
+}
 
 struct SoftmaxInfo {
     std::vector<int64_t> dims;
@@ -127,15 +149,6 @@ es::EsTensorHolder BuildReshapeNode(es::EsGraphBuilder& graph_builder, const es:
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
     auto op_name = c_builder->GenerateNodeName(base_name).GetString();
-#if NN_HAS_V2_IR_API
-    GNode reshape_node = es::CompliantNodeBuilder(graph)
-                             .OpType("Reshape")
-                             .Name(op_name)
-                             .IrDefInputsV2({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                             .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                             .Build();
-#else
     GNode reshape_node = es::CompliantNodeBuilder(graph)
                              .OpType("Reshape")
                              .Name(op_name)
@@ -143,7 +156,6 @@ es::EsTensorHolder BuildReshapeNode(es::EsGraphBuilder& graph_builder, const es:
                                            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                              .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                              .Build();
-#endif
     es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), reshape_node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *shape_const.GetProducer(), shape_const.GetProducerOutIndex(), reshape_node,
                                  1);
@@ -157,18 +169,6 @@ es::EsTensorHolder BuildSoftmaxV2Node(es::EsGraphBuilder& graph_builder, const e
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
     auto op_name = c_builder->GenerateNodeName("SoftmaxV2").GetString();
-#if NN_HAS_V2_IR_API
-    GNode softmax_node = es::CompliantNodeBuilder(graph)
-                             .OpType("SoftmaxV2")
-                             .Name(op_name)
-                             .IrDefInputsV2({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                             .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                             .IrDefAttrsV2({{"axes", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt",
-                                             es::CreateFrom(axes)},
-                                            {"half_to_float", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                                             es::CreateFrom(false)}})
-                             .Build();
-#else
     GNode softmax_node = es::CompliantNodeBuilder(graph)
                              .OpType("SoftmaxV2")
                              .Name(op_name)
@@ -179,7 +179,6 @@ es::EsTensorHolder BuildSoftmaxV2Node(es::EsGraphBuilder& graph_builder, const e
                                          {"half_to_float", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
                                           es::CreateFrom(false)}})
                              .Build();
-#endif
     es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), softmax_node, 0);
     return es::EsTensorHolder(c_builder->GetTensorHolderFromNode(softmax_node, 0));
 }
@@ -193,21 +192,12 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
     auto x = graph_builder.CreateInput(0);
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
-#if NN_HAS_V2_IR_API
-    GNode softmax_node = es::CompliantNodeBuilder(graph)
-                             .OpType("SoftmaxV2")
-                             .Name(c_builder->GenerateNodeName("SoftmaxV2").GetString())
-                             .IrDefInputsV2({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                             .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                             .Build();
-#else
     GNode softmax_node = es::CompliantNodeBuilder(graph)
                              .OpType("SoftmaxV2")
                              .Name(c_builder->GenerateNodeName("SoftmaxV2").GetString())
                              .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                              .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                              .Build();
-#endif
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), softmax_node, 0);
     auto y = es::EsTensorHolder(c_builder->GetTensorHolderFromNode(softmax_node, 0));
     auto pattern_graph = graph_builder.BuildAndReset({y});
@@ -220,6 +210,9 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
 bool ASoftmaxFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for ASoftmaxFusionPass.");
+    if (!IsRegbase()) {
+        return false;
+    }
     GNode softmax_node;
     if (!GetSoftmaxNode(match_result, softmax_node)) {
         return false;
