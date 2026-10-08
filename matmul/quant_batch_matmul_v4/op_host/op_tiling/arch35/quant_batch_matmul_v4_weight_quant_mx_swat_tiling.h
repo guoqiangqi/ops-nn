@@ -51,6 +51,6 @@ private:
     void PrintSwatTilingData(bool debugLevel) const;
     void DumpSwatTilingDataToLog(bool debugLevel) const;
 
-    qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData tilingData_;
+    qbmmv4_tiling::QuantBatchMatmulV4WeightQuantSwatTilingData tilingData_;
 };
 } // namespace optiling
