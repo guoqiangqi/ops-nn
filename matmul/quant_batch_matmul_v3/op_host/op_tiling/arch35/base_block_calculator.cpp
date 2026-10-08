@@ -15,7 +15,11 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
+#include <cmath>
+#include <exception>
+#include <string>
 #include "error_util.h"
+#include "platform/platform_infos_def.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "util/math_util.h"
 
@@ -39,6 +43,38 @@ constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
 // cache/pipeline effects that are not represented by the per-K tile arithmetic-intensity model.
 constexpr double LOAD_BALANCE_ROOFLINE_MARGIN = 0.05;
 constexpr double FOUR_BIT_DTYPE_BYTES = 0.5;
+
+constexpr uint32_t LB_BASIC_BLOCK_LIMIT_ONE_VECTOR = 32768U;
+constexpr uint64_t LB_MAX_BASEM_ONE_VECTOR = 128UL;
+constexpr uint64_t LB_SPLITMN_LOC_SIZE = 512UL * 1024UL;
+constexpr uint64_t LB_COMPUTE_POWER_DOUBLE = 2UL;
+constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
+constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
+constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
+constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
+constexpr uint64_t LB_KB_SIZE = 1024UL;
+constexpr uint64_t GHZ_TO_MHZ = 1000UL;
+constexpr double LB_DOUBLE_EQUAL_EPS = 0.00001;
+
+int64_t StrToIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    if (str.empty()) {
+        return defaultValue;
+    }
+    try {
+        size_t pos = 0U;
+        long long parsed = std::stoll(str, &pos, 10);
+        return pos == str.size() && parsed > 0 ? static_cast<int64_t>(parsed) : defaultValue;
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
+
+bool IsA6DoubleEqual(double lhs, double rhs)
+{
+    const double diff = lhs - rhs;
+    return diff > -LB_DOUBLE_EQUAL_EPS && diff < LB_DOUBLE_EQUAL_EPS;
+}
 
 uint64_t GetNextLoadBalanceBase(uint64_t curBase, uint64_t baseAlign)
 {
@@ -94,6 +130,12 @@ BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams
     : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
 {}
 
+BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
+                                         const QuantBatchMatmulV3CompileInfo& compileInfo,
+                                         fe::PlatFormInfos* platformInfo, uint64_t batchCoreCnt)
+    : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt), platformInfo_(platformInfo)
+{}
+
 bool BaseBlockCalculator::Compute(BaseBlockMode mode)
 {
     baseBlockRes_ = BaseBlockRes();
@@ -101,6 +143,11 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
         return false;
     }
     switch (mode) {
+        case BaseBlockMode::LOAD_BALANCE_960:
+            if (!ComputeBaseBlockLoadBalance960()) {
+                return false;
+            }
+            break;
         case BaseBlockMode::PERBLOCK:
             ComputeBaseBlockPerblock();
             break;
@@ -117,9 +164,9 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             ComputeBaseBlockDefault();
             break;
     }
-    // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
-    // recomputing streamKCnt and singleCoreK, so skip those adjustments and use the common validation below.
-    if (mode != BaseBlockMode::STREAMK) {
+    // StreamK is bound to split-K scheduling, while load-balance mode already applies its dedicated optimization.
+    // Skip the generic adjustments for both modes and use the common validation below.
+    if (mode != BaseBlockMode::STREAMK && mode != BaseBlockMode::LOAD_BALANCE_960) {
         if (!OptimizeBaseBlockForCoreUtilization(mode)) {
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
@@ -180,6 +227,370 @@ void BaseBlockCalculator::ComputeBaseBlockDefault()
 
     uint64_t baseKDefaultSize = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
     baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
+}
+
+BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain960() const
+{
+    BaseBlockRes baseBlock;
+    const uint64_t baseMax = compileInfo_.l0cSize /
+                             (qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 * qmmv3_tiling_const::DATA_SIZE_L0C);
+    baseBlock.baseM = std::min(
+        inputParams_.mSize,
+        inputParams_.mSize > inputParams_.nSize ? baseMax : qmmv3_tiling_const::BASIC_BLOCK_SIZE_256);
+    baseBlock.baseM = ops::CeilAlign(baseBlock.baseM, GetBaseMAlignSize());
+    baseBlock.baseN = std::min(
+        inputParams_.nSize,
+        inputParams_.mSize > inputParams_.nSize ? qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 : baseMax);
+    baseBlock.baseN = ops::CeilAlign(baseBlock.baseN,
+                                     GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
+
+    const uint64_t baseKDefaultSize =
+        GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
+    baseBlock.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
+
+    if (!(inputParams_.transA && !inputParams_.transB) && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+        if (GetSizeWithDataType(baseBlock.baseM * baseBlock.baseK, inputParams_.aDtype) >
+            compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+            baseBlock.baseM /= qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        }
+        if (GetSizeWithDataType(baseBlock.baseN * baseBlock.baseK, inputParams_.bDtype) >
+            compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+            baseBlock.baseN /= qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        }
+    }
+    return baseBlock;
+}
+
+bool BaseBlockCalculator::AdjustSmallShapeBaseBlock960(BaseBlockRes& baseBlock) const
+{
+    if (inputParams_.isPertoken) {
+        return false;
+    }
+    const uint64_t baseMAlign = inputParams_.transA ?
+                                    GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
+                                    qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t baseNAlign = inputParams_.transB ?
+                                    qmmv3_tiling_const::CUBE_BLOCK :
+                                    GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);
+    uint64_t baseKAlign = (!inputParams_.transA || inputParams_.transB) ?
+                              GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
+                              GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype);
+    if (inputParams_.isMxPerGroup) {
+        baseKAlign = (inputParams_.transA && !inputParams_.transB) ?
+                         GetShapeWithDataType(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, inputParams_.aDtype) :
+                         baseKAlign;
+    }
+    if (baseMAlign == 0UL || baseNAlign == 0UL || baseKAlign == 0UL || batchCoreCnt_ == 0UL) {
+        return false;
+    }
+
+    const uint64_t coreNumMN = static_cast<uint64_t>(compileInfo_.aicNum) / batchCoreCnt_;
+    if (coreNumMN == 0UL) {
+        return false;
+    }
+    const uint64_t mMaxTile = MathUtil::CeilDivision(inputParams_.mSize, baseMAlign);
+    const uint64_t nMaxTile = MathUtil::CeilDivision(inputParams_.nSize, baseNAlign);
+    if (mMaxTile * nMaxTile < coreNumMN && (inputParams_.transA || !inputParams_.transB)) {
+        return false;
+    }
+
+    uint64_t tempBaseM = baseBlock.baseM;
+    uint64_t tempBaseN = baseBlock.baseN;
+    uint64_t mCore = MathUtil::CeilDivision(inputParams_.mSize, baseBlock.baseM);
+    uint64_t nCore = MathUtil::CeilDivision(inputParams_.nSize, baseBlock.baseN);
+    if (mMaxTile < nMaxTile || (mMaxTile == nMaxTile && baseNAlign == qmmv3_tiling_const::CUBE_BLOCK)) {
+        tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlign);
+        mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
+        nCore = coreNumMN / mCore;
+        if (nCore == 0UL) {
+            return false;
+        }
+        tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlign);
+    } else {
+        tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlign);
+        nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
+        mCore = coreNumMN / nCore;
+        if (mCore == 0UL) {
+            return false;
+        }
+        tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlign);
+    }
+
+    while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO &&
+           nCore < coreNumMN / qmmv3_tiling_const::NUM_HALF && tempBaseN != baseNAlign) {
+        nCore *= DOUBLE_CORE_NUM;
+        mCore = coreNumMN / nCore;
+        if (mCore == 0UL) {
+            break;
+        }
+        tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlign);
+        tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlign);
+        mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
+        nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
+    }
+    while (tempBaseM >= tempBaseN * BASEM_BASEN_RATIO &&
+           mCore < coreNumMN / qmmv3_tiling_const::NUM_HALF && tempBaseM != baseMAlign) {
+        mCore *= DOUBLE_CORE_NUM;
+        nCore = coreNumMN / mCore;
+        if (nCore == 0UL) {
+            break;
+        }
+        tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlign);
+        tempBaseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCore), baseNAlign);
+        mCore = MathUtil::CeilDivision(inputParams_.mSize, tempBaseM);
+        nCore = MathUtil::CeilDivision(inputParams_.nSize, tempBaseN);
+    }
+
+    const uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlign);
+    uint64_t kValueMax = GetShapeWithDataType(
+                             compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM, inputParams_.aDtype) /
+                         std::max(tempBaseM, tempBaseN);
+    if (kValueMax < baseKAlign) {
+        return false;
+    }
+    baseBlock.baseM = tempBaseM;
+    baseBlock.baseN = tempBaseN;
+    kValueMax = ops::FloorAlign(kValueMax, baseKAlign);
+    baseBlock.baseK = std::min(kValueAlign, kValueMax);
+    baseBlock.baseK = baseBlock.baseK > BASEK_LIMIT ?
+                          baseBlock.baseK / qmmv3_tiling_const::NUM_HALF :
+                          baseBlock.baseK;
+    baseBlock.useTailWinLogic = false;
+    return true;
+}
+
+uint64_t BaseBlockCalculator::CalMaxBasicBlockLimited960(uint64_t shapeSize, uint64_t alignUnit,
+                                                         uint64_t l0BufferSize, bool isSplit) const
+{
+    constexpr uint64_t minKL0 = qmmv3_tiling_const::BASIC_BLOCK_SIZE_128;
+    const uint64_t maxBaseMNWithL0C = compileInfo_.l0cSize / sizeof(int32_t) /
+                                      qmmv3_tiling_const::CUBE_BLOCK;
+    uint64_t maxBaseBlock = std::min(l0BufferSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / minKL0,
+                                     maxBaseMNWithL0C);
+    const uint64_t maxBaseMNWithKInner = compileInfo_.l1Size / qmmv3_tiling_const::DOUBLE_BUFFER_NUM /
+                                         qmmv3_tiling_const::DOUBLE_BUFFER_NUM /
+                                         qmmv3_tiling_const::BASIC_BLOCK_SIZE_256;
+    if (!inputParams_.transA || inputParams_.transB) {
+        maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+    }
+    if (isSplit && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+        maxBaseBlock = std::min(l0BufferSize / minKL0, maxBaseMNWithL0C);
+    }
+    return std::min(ops::CeilAlign(shapeSize, qmmv3_tiling_const::CUBE_BLOCK),
+                    ops::FloorAlign(maxBaseBlock, alignUnit));
+}
+
+double BaseBlockCalculator::GetBalanceRate960(uint64_t baseM, uint64_t baseN) const
+{
+    const uint64_t totalBlockCnt = MathUtil::CeilDivision(inputParams_.mSize, baseM) *
+                                   MathUtil::CeilDivision(inputParams_.nSize, baseN);
+    const uint64_t round = MathUtil::CeilDivision(totalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum));
+    return static_cast<double>(inputParams_.mSize) * inputParams_.nSize / compileInfo_.aicNum /
+           (static_cast<double>(round) * baseM * baseN);
+}
+
+uint32_t BaseBlockCalculator::CalShortWinLen960() const
+{
+    const uint32_t root = static_cast<uint32_t>(std::floor(std::sqrt(static_cast<double>(compileInfo_.aicNum))));
+    for (uint32_t factor = root; factor > 0U; --factor) {
+        if (compileInfo_.aicNum % factor == 0U) {
+            return factor;
+        }
+    }
+    return 1U;
+}
+
+bool BaseBlockCalculator::IsMxKOdd960() const
+{
+    return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
+           ops::CeilDiv(inputParams_.kSize, qmmv3_tiling_const::MX_GROUP_SIZE) %
+                   qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE !=
+               0UL;
+}
+
+bool BaseBlockCalculator::IsBalanceAFullLoad960(uint64_t baseM, uint64_t baseN) const
+{
+    if (inputParams_.batchA != 1UL || IsMxKOdd960() || IsMxBackwardTrans()) {
+        return false;
+    }
+    const uint64_t singleCoreASize = GetSizeWithDataType(baseM * inputParams_.kSize, inputParams_.aDtype);
+    const uint64_t mBlockCnt = ops::CeilDiv(inputParams_.mSize, baseM);
+    const uint64_t nBlockCnt = ops::CeilDiv(inputParams_.nSize, baseN);
+    const uint32_t winShortEdge = CalShortWinLen960();
+    return singleCoreASize <= compileInfo_.l1Size / qmmv3_tiling_const::AFULLLOAD_SINGLE_CORE_A_SCALER &&
+           mBlockCnt <= nBlockCnt &&
+           (mBlockCnt * nBlockCnt <= compileInfo_.aicNum ||
+            (mBlockCnt <= winShortEdge && compileInfo_.aicNum % mBlockCnt == 0UL));
+}
+
+void BaseBlockCalculator::GetBaseK960(BaseBlockRes& baseBlock) const
+{
+    const uint64_t baseMax = std::max(baseBlock.baseM, baseBlock.baseN);
+    const uint64_t baseMin = std::min(baseBlock.baseM, baseBlock.baseN);
+    const uint64_t baseKAlign = qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlign);
+    uint64_t maxBaseK = GetShapeWithDataType(
+        compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM /
+            std::max(baseBlock.baseM, baseBlock.baseN),
+        inputParams_.aDtype);
+    if (baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 &&
+        compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
+        constexpr uint64_t maxSplitNmNum = 2UL;
+        const uint64_t maxSplitBase =
+            ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
+            qmmv3_tiling_const::CUBE_BLOCK;
+        maxBaseK = GetShapeWithDataType(
+            compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM /
+                std::max(maxSplitBase, baseMin),
+            inputParams_.aDtype);
+    }
+    if (kValueAlign <= maxBaseK) {
+        kValueAlign = kValueAlign > BASEK_LIMIT ?
+                          kValueAlign / qmmv3_tiling_const::NUM_HALF :
+                          kValueAlign;
+        baseBlock.baseK = ops::CeilAlign(kValueAlign, baseKAlign);
+        return;
+    }
+    if (inputParams_.transA && !inputParams_.transB) {
+        maxBaseK = maxBaseK > BASEK_LIMIT ?
+                       maxBaseK / qmmv3_tiling_const::NUM_HALF :
+                       maxBaseK;
+        baseBlock.baseK = ops::FloorAlign(maxBaseK, baseKAlign);
+        return;
+    }
+    if (GetSizeWithDataType(maxBaseK, inputParams_.aDtype) >=
+        qmmv3_tiling_const::BASIC_BLOCK_SIZE_256) {
+        baseBlock.baseK = ops::FloorAlign(
+            maxBaseK,
+            GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.aDtype));
+        baseBlock.baseK = baseBlock.baseK > BASEK_LIMIT ?
+                              baseBlock.baseK / qmmv3_tiling_const::NUM_HALF :
+                              baseBlock.baseK;
+        return;
+    }
+    constexpr uint64_t baseKCandidates[] = {256UL, 128UL, 64UL};
+    for (uint64_t candidate : baseKCandidates) {
+        if (maxBaseK >= candidate) {
+            baseBlock.baseK = candidate;
+            return;
+        }
+    }
+    baseBlock.baseK = 0UL;
+}
+
+bool BaseBlockCalculator::ComputeBaseBlockLoadBalance960()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+        OP_LOGE(inputParams_.opName, "The Ascend960 load-balance mode is unsupported on the current architecture.");
+        return false;
+    }
+
+    BaseBlockRes baseBlock = ComputeBaseBlockPlain960();
+    baseBlockRes_ = baseBlock;
+    if (!ValidateBaseBlock()) {
+        return false;
+    }
+    if (inputParams_.isPertoken && baseBlock.baseM * baseBlock.baseN > LB_BASIC_BLOCK_LIMIT_ONE_VECTOR) {
+        baseBlock.baseM = LB_MAX_BASEM_ONE_VECTOR;
+    }
+    const uint64_t originBlockCnt = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseBlock.baseM) *
+                                    ops::CeilDiv(inputParams_.nSize, baseBlock.baseN);
+    if (originBlockCnt < compileInfo_.aicNum) {
+        (void)AdjustSmallShapeBaseBlock960(baseBlock);
+    }
+
+    const bool originAFullLoad = IsBalanceAFullLoad960(baseBlock.baseM, baseBlock.baseN);
+    const uint64_t originBaseM = baseBlock.baseM;
+    const uint64_t originBaseN = baseBlock.baseN;
+    const uint64_t totalBlockCnt = ops::CeilDiv(inputParams_.mSize, originBaseM) *
+                                   ops::CeilDiv(inputParams_.nSize, originBaseN);
+    if (ops::CeilDiv(totalBlockCnt, static_cast<uint64_t>(compileInfo_.aicNum)) >= 10UL) {
+        baseBlockRes_ = baseBlock;
+        return ValidateBaseBlock();
+    }
+
+    const uint64_t baseMAlign = GetBaseMAlignSize();
+    const uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    const bool splitM = inputParams_.mSize >= inputParams_.nSize && inputParams_.isMxPerGroup;
+    const bool splitN = inputParams_.mSize < inputParams_.nSize && inputParams_.isMxPerGroup;
+    const uint64_t maxBaseM =
+        CalMaxBasicBlockLimited960(inputParams_.mSize, baseMAlign, compileInfo_.l0aSize, splitM);
+    const uint64_t maxBaseN =
+        CalMaxBasicBlockLimited960(inputParams_.nSize, baseNAlign, compileInfo_.l0bSize, splitN);
+    OP_TILING_CHECK(maxBaseM == 0UL || maxBaseN == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "Ascend960 max base block should be nonzero, baseM: %lu, baseN: %lu.",
+                                          maxBaseM, maxBaseN),
+                    return false);
+
+    if (platformInfo_ == nullptr) {
+        baseBlockRes_ = baseBlock;
+        return ValidateBaseBlock();
+    }
+    std::string coreCntStr = std::to_string(LB_DEFAULT_CORE_CNT);
+    std::string ddrRateStr = std::to_string(LB_DEFAULT_DDR_RATE);
+    std::string l2RateStr = std::to_string(LB_DEFAULT_L2_RATE);
+    std::string freqStr = std::to_string(LB_DEFAULT_FREQ_MHZ);
+    platformInfo_->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo_->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    platformInfo_->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    platformInfo_->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+
+    const double freq = static_cast<double>(StrToIntWithDefault(freqStr, LB_DEFAULT_FREQ_MHZ)) / GHZ_TO_MHZ;
+    const double coreCnt = static_cast<double>(StrToIntWithDefault(coreCntStr, LB_DEFAULT_CORE_CNT));
+    const double hbmBw = freq * coreCnt * StrToIntWithDefault(ddrRateStr, LB_DEFAULT_DDR_RATE) / LB_KB_SIZE;
+    const double l2Bw = freq * coreCnt * StrToIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE) / LB_KB_SIZE;
+    const uint64_t mmadFracM = qmmv3_tiling_const::CUBE_BLOCK;
+    uint64_t mmadFracN = qmmv3_tiling_const::CUBE_BLOCK;
+    const uint64_t mmadFracK = qmmv3_tiling_const::BASIC_BLOCK_SIZE_32;
+    if (compileInfo_.npuArch == NpuArch::DAV_9202 && inputParams_.aDtype == ge::DT_FLOAT4_E2M1) {
+        mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
+    }
+    const double singleCoreComputePower =
+        static_cast<double>(mmadFracM * mmadFracN * mmadFracK) * freq / LB_KB_SIZE;
+    if (hbmBw <= 0.0 || l2Bw <= 0.0 || singleCoreComputePower <= 0.0) {
+        baseBlockRes_ = baseBlock;
+        return ValidateBaseBlock();
+    }
+
+    const double cmRange = (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
+                           (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
+    const double computePower = singleCoreComputePower * compileInfo_.aicNum;
+    const double cubeBoundEdge = l2Bw / computePower + (1.0 - l2Bw / hbmBw) * cmRange;
+    double cubeBoundParam = (static_cast<double>(originBaseM) + originBaseN) /
+                            (static_cast<double>(originBaseM) * originBaseN);
+    double balanceRate = GetBalanceRate960(originBaseM, originBaseN);
+
+    for (uint64_t curBaseM = maxBaseM; curBaseM != 0UL;) {
+        const uint64_t curMaxBaseN = std::min(
+            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / sizeof(int32_t) / curBaseM, baseNAlign));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN != 0UL;) {
+            const double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
+                                             (static_cast<double>(curBaseM) * curBaseN);
+            const double curBalanceRate = GetBalanceRate960(curBaseM, curBaseN);
+            const bool cubeBoundBetter = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
+            const bool balanceBetter =
+                curCubeBoundParam / curBalanceRate < cubeBoundParam / balanceRate ||
+                (IsA6DoubleEqual(curCubeBoundParam / curBalanceRate, cubeBoundParam / balanceRate) &&
+                 curBalanceRate > balanceRate);
+            if (cubeBoundBetter || balanceBetter) {
+                baseBlock.baseM = curBaseM;
+                baseBlock.baseN = curBaseN;
+                cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
+            }
+            curBaseN = curBaseN <= baseNAlign ? 0UL : curBaseN - baseNAlign;
+        }
+        curBaseM = curBaseM <= baseMAlign ? 0UL : curBaseM - baseMAlign;
+    }
+
+    if (originAFullLoad && !IsBalanceAFullLoad960(baseBlock.baseM, baseBlock.baseN)) {
+        baseBlock.baseM = originBaseM;
+        baseBlock.baseN = originBaseN;
+    }
+    GetBaseK960(baseBlock);
+    baseBlockRes_ = baseBlock;
+    return ValidateBaseBlock();
 }
 
 void BaseBlockCalculator::ComputeBaseBlockPerblock()
