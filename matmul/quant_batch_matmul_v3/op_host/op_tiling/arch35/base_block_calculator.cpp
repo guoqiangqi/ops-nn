@@ -901,17 +901,6 @@ bool BaseBlockCalculator::IsMxKOdd() const
                0;
 }
 
-uint32_t BaseBlockCalculator::CalShortWinLen() const
-{
-    float sqrtNum = std::sqrt(compileInfo_.aicNum * 1.0f);
-    for (uint32_t i = static_cast<uint32_t>(std::floor(sqrtNum)); i >= 1; i--) {
-        if (compileInfo_.aicNum % i == 0) {
-            return i;
-        }
-    }
-    return 1U;
-}
-
 bool BaseBlockCalculator::IsDoubleEqual(double a, double b) const
 {
     double diff = a - b;
@@ -994,7 +983,7 @@ bool BaseBlockCalculator::IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) con
         return false;
     }
     uint64_t singleCoreASize = GetSizeWithDataType(baseM * inputParams_.kSize, inputParams_.aDtype);
-    uint32_t winShortEdge = CalShortWinLen();
+    uint64_t winShortEdge = GetAswWindowLen(compileInfo_.npuArch, static_cast<uint64_t>(compileInfo_.aicNum));
     uint64_t mBlockCnt = ops::CeilDiv(inputParams_.mSize, baseM);
     uint64_t nBlockCnt = ops::CeilDiv(inputParams_.nSize, baseN);
     // mcnt为1/2/4...且为核数因数时，ASW可保证所有核上的计算对M的依赖不换行，可做A全载。
