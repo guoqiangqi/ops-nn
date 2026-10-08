@@ -974,7 +974,10 @@ endfunction()
 ###################################################################################################
 function(get_target_dir compute_unit_long target_dir)
   set(compute_unit_long_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
-  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35")
+  # 上游 bug：compute_unit_long_values 有 6 项（第 6 项是 mc62cm12aa），而这个列表
+  # 只有 5 项，于是任何 mc62 的 kernel UT 一配置就死在 "list index: 5 out of range"。
+  # 5102 和 ascend950 一样复用 arch35。
+  set(target_dir_values "arch22" "arch22" "arch22" "arch35" "arch35" "arch35")
   list(FIND compute_unit_long_values ${compute_unit_long} index)
   if(NOT index EQUAL -1)
         list(GET target_dir_values ${index} mapped_value)
