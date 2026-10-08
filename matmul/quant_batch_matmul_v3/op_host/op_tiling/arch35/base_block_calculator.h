@@ -104,7 +104,6 @@ private:
     void GetBaseK(BaseBlockRes& baseBlockTemp);
     bool IsBaseK64Aligned(ge::DataType dtype) const;
     bool IsDoubleEqual(double a, double b) const;
-    uint32_t CalShortWinLen() const;
     bool IsMxKOdd() const;
     bool OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode);
     void OptimizeBaseBlockForLoadBalance(BaseBlockMode mode);

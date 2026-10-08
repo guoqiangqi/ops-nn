@@ -1174,7 +1174,8 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = 1U;
     tilingData_.adaptiveSlidingWin.mTailMain = 0U;
     tilingData_.adaptiveSlidingWin.nTailMain = 0U;
-    tilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(GetAswWindowLen(compileInfo_.npuArch));
+    tilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(
+        GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum));
     OP_LOGD(inputParams_.opName,
             "QBMM StreamK SetTilingData: M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u "
             "kL1=%u scaleKL1=%u usedCore=%u kAL1=%u kBL1=%u nBuffer=%u.",
