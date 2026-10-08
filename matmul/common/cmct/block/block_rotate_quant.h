@@ -60,6 +60,26 @@ public:
     constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / BUFFER_NUM / sizeof(L0cType);
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<typename AType::T>();
 
+    // v121(9201/9202, AIC:AIV=1:1)单缓冲流水仅需单flag; v100(3510)为ping-pong双flag预置
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    __aicore__ inline BlockMmad()
+    {
+        if ASCEND_IS_AIC {
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        }
+    }
+
+    __aicore__ inline ~BlockMmad()
+    {
+        if ASCEND_IS_AIC {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        }
+    }
+#else
     __aicore__ inline BlockMmad()
     {
         if ASCEND_IS_AIC {
@@ -83,6 +103,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SEVENTH_FLAG);
         }
     }
+#endif
 
 public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
@@ -102,8 +123,12 @@ public:
 
         uint64_t nl1Align = Cmct::Gemm::Align(nL1_, AscendC::BLOCK_CUBE);
         uint64_t kl1Align = Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121(1:1): 无 ping-pong 状态
+#else
         l0PingPong_ = 0;
         subBlockId_ = 0;
+#endif
     }
 
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,
@@ -169,6 +194,27 @@ public:
         AscendC::LoadData(b2Local, bl1Local, loadDataParams);
     }
 
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    // v121(1:1): 单缓冲, subBlockId固定0
+    __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal,
+                                   const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM, uint64_t baseN)
+    {
+        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        uint64_t c0 = AscendC::BLOCK_CUBE;
+        fixpipeParams.nSize = Cmct::Gemm::Align(baseN, c0);
+        fixpipeParams.mSize = baseM;
+        fixpipeParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
+        fixpipeParams.dstStride = fixpipeParams.nSize;
+        fixpipeParams.quantPre = QuantMode_t::F322BF16;
+        fixpipeParams.dualDstCtl = 0;
+        fixpipeParams.unitFlag = 0;
+        fixpipeParams.subBlockId = 0;
+        fixpipeParams.params.ndNum = 1;
+        fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
+        fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
+    }
+#else
     __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal,
                                    const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM, uint64_t baseN,
                                    uint64_t ubOffset)
@@ -188,6 +234,7 @@ public:
         fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal[ubOffset], c1Local, fixpipeParams);
     }
+#endif
 
     template <typename T>
     __aicore__ inline void operator()(T cTensor, AscendC::GlobalTensor<A_T> aGlobal,
@@ -202,6 +249,45 @@ public:
 
         aL1OneBuffer_ = Cmct::Gemm::Align(mL1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE);
 
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121(9201/9202, AIC:AIV=1:1): 单缓冲流水, 无L0 ping-pong偏移与交替flag
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_;
+        uint64_t bl1Offset = aL1OneBuffer_ * NUM_TWO;
+        if (b_ > 1) {
+            bL1OneBuffer_ = Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE) *
+                            Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
+        }
+
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+        CopyInA1(aGlobal, l1Local_, curML1, curKL1, orgKa_);
+        if (isFirstRound || b_ > 1) {
+            CopyInB1(rotGlobal, l1Local_[bl1Offset], curNL1, curKL1);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        CopyInA2(l0aLocal_, l1Local_, curML1, curML1, curKL1, 0);
+        CopyInB2(l0bLocal_, l1Local_[bl1Offset], curKL1, curNL0, curKL1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(SIXTH_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(SIXTH_FLAG);
+        AscendC::MmadParams mmadParams;
+        mmadParams.m = curML1;
+        mmadParams.n = curNL0;
+        mmadParams.k = curKL1;
+        mmadParams.disableGemv = true;
+        mmadParams.unitFlag = 0;
+        mmadParams.cmatrixInitVal = true;
+        Mmad(mmadParams);
+
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
+        CopyOut(cTensor, c1Local, curML1, curNL0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+#else
         uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
         uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
         uint64_t l0cOffset = (l0PingPong_ & 0x1) * HALF_L0C_SIZE;
@@ -244,14 +330,23 @@ public:
         CopyOut(cTensor, c1Local_[l0cOffset], curML1, curNL0, 0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0PingPong_ & 0x1);
         l0PingPong_++;
+#endif
     }
 
 private:
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams)
+    {
+        mmadParams.cmatrixSource = false;
+        AscendC::Mmad(c1Local_, l0aLocal_, l0bLocal_, mmadParams);
+    }
+#else
     __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset)
     {
         mmadParams.cmatrixSource = false;
         AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], mmadParams);
     }
+#endif
 
 private:
     constexpr static uint16_t MKN_M = 0;
