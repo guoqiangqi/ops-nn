@@ -215,7 +215,7 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
         matmulInfo.hasAntiQuantOffset = true;
     }
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
-    if (matmulInfo.antiQuantScaleDtype == ge::DT_FLOAT8_E8M0) {
+    if (matmulInfo.antiQuantScaleDtype == ge::DT_FLOAT8_E8M0 || matmulInfo.bDtype == ge::DT_HIFLOAT4) {
         matmulInfo.antiQuantType = QuantType::MX;
     } else {
         if (antiQuantScaleShapeSize == 1) {
