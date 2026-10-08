@@ -260,10 +260,23 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> l0Ready1;
-    // geom13：L0B 也双缓冲。信用账没变 —— 每个 band 仍然净取一个 l0bFree，
-    // 由 chunk 循环末尾那条 set() 归还，所以 DEvent 的 wait/set 计数逐 band 配平、
-    // 两个 ID 的奇偶不会错位。换成 DEvent 只是为了让「灌下一段」和「算这一段」
-    // 各拿一个 flag，而不是抢同一个。
+    // geom13：L0B 也双缓冲。
+    //
+    // **这一对的信用有两条不变量，缺一条都是静默错数（CPU 仿真里看不见）：**
+    //   1. set 必须发在**消费这个槽的 mmad 之后**。set 走 M 流水，它前面的 mmad
+    //      全退休才生效；发在灌载段头部的话，它只排在「上一轮 mad 段」之后，
+    //      而 DEvent 的 wait#n 配 set#n 又把实际等到的那一笔再往前推一轮 ——
+    //      两者叠起来，覆盖某个槽的 L0NZ2NZ 只保证「两段之前」退休，而真正还在
+    //      读这个槽的是「一段之前」。L0A 的 l0Free1 一直是对的（set 在 t 环头部
+    //      = 上一条 mmad 之后），照它写。
+    //   2. 信用深度必须等于缓冲深度。预置 2 个信用对 ping-pong（两个槽）正好；
+    //      单缓冲（l0bPP == 0 且不止一段，PickL0bChunks 装不下两个槽时就会这样）
+    //      必须临时扣住一个把深度降到 1，否则 MTE1 能跑到 mmad 前面两段。
+    //
+    // 扣/还都夹在段环两端，所以每个相位（conv1 / conv2）对 l0bFree 都是净零，
+    // 相位边界上恒有满额 2 个信用可取 —— 这一点是故意的：要是让某个相位净欠一个
+    // 跨到下一个相位，就会出现「信用恰好用光、而唯一的 set 排在 wait 后面」的
+    // 死锁，而且和别的事件错配一样，CPU 仿真里完全看不见。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> l0bFree;
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> l0bReady;
     // L0C 的两个信用 = 两个槽。一个槽从「本子块的第一条 mmad」占到「它的 fixpipe
@@ -541,9 +554,9 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         midFree.wait();
 
-        // L0B 的信用：本 chunk 开头消费一次 preset，结尾归还一次，中间每次重灌都
-        // 是 set + wait（净零）。这样无论权重折成几段、conv1 重灌几次，账都是平的。
-        bool l0bFirst = true;
+        // L0B 的 WAR 信用见 l0bFree 声明处那两条不变量。常驻那一支在本相位开头
+        // 扣一个、相位结束归还；段环那一支每段「wait 在灌之前、set 在 mmad 之后」，
+        // 逐段配平。两支都不再需要 l0bFirst —— 预置的 2 个信用就是头两次 wait。
 
         // ---- conv1 ----
         // img2col 的一次性配置：fmatrix（l1H / l1W / 四个 pad）、pad 值、重复次数，
@@ -580,7 +593,6 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         const bool w1Resident = (l0bChunks1 == 1);
         if (w1Resident) {
             l0bFree.wait();
-            l0bFirst = false;
             L0NZ2NZ(l0b, w1l1, cout1A, k1, cout1A, k1);
             l0bReady.set();
             l0bReady.wait();
@@ -609,15 +621,14 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             //
             // l0bPP1 == 0 时 conv1MadLag = 0 且 l0bSlot1 = 0 —— 整个循环逐字退回 geom12。
             const int conv1MadLag = (l0bPP1 != 0) ? 1 : 0;
+            // 单缓冲时把 l0bFree 的深度降到 1（见声明处不变量 2）。两端配平、净零。
+            const bool l0bDepth1Conv1 = (l0bPP1 == 0) && !w1Resident;
+            if (l0bDepth1Conv1) {
+                l0bFree.wait();
+            }
             for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks1 + conv1MadLag; ++l0bLoadChunkIdx) {
                 if (!w1Resident && l0bLoadChunkIdx < l0bChunks1) {
-                    if (l0bFirst) {
-                        l0bFree.wait();
-                        l0bFirst = false;
-                    } else {
-                        l0bFree.set();
-                        l0bFree.wait();
-                    }
+                    l0bFree.wait();
                     if (w1Stage != 0) {
                         wReady.wait();
                         L0NZ2NZ(l0b[(l0bLoadChunkIdx & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems], cout1A,
@@ -749,6 +760,16 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                              fixShiftIn1);
                     }
                 }
+                // 归还本段的 L0B WAR 信用。**位置就是这条不变量本身**：排在本段
+                // 全部 mmad 之后，所以它生效时这个槽真的没人在读了。
+                // mc < 0 那一轮（ping-pong 的头一轮只灌不算）走的是上面的 continue，
+                // 不会走到这里 —— set 的次数因此恰好等于 wait 的次数（l0bChunks1）。
+                if (!w1Resident) {
+                    l0bFree.set();
+                }
+            }
+            if (l0bDepth1Conv1) {
+                l0bFree.set();
             }
 
             // ---- 融合点：int32 L0C -> 量化 + 可选 ReLU -> mid（L1）----
@@ -769,6 +790,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                               /*unitFlag*/ 0, /*nzStride*/ midM);
             }
             fixFree.set();
+        }
+        // 常驻那一支：整个 conv1 相位共用同一套 w1，L0B 从头到尾没人覆盖它，
+        // 所以信用一直扣着，到这里（conv1 的 mmad 全发完了）才归还。
+        if (w1Resident) {
+            l0bFree.set();
         }
 
         // fm 用完了。这条 set 发在 MTE1 队列上，conv1 的最后一条 img2col 在同一
@@ -839,13 +865,8 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
 
         const bool w2Resident = (l0bChunks2 == 1);
         if (w2Resident) {
-            if (l0bFirst) {
-                l0bFree.wait();
-                l0bFirst = false;
-            } else {
-                l0bFree.set();
-                l0bFree.wait();
-            }
+            // conv1 相位已经把它的信用还掉了，这里恒有满额 2 个可取。
+            l0bFree.wait();
             L0NZ2NZ(l0b, w2l1, cout2A, l0bChunkK2, cout2A, l0bChunkK2);
             l0bReady.set();
             l0bReady.wait();
@@ -861,12 +882,19 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             // w2 装不进 L0B 时按 K 折，每个 M 子块把每一段各灌一遍。要省掉重灌得让
             // l0bLoadChunkIdx 循环在 q 外面，那样每个 q 都要留一块 L0C，多数形状放不下。
             // 和 conv1 那个段环逐字同构：ping-pong 时 mmad 落后灌载一段。
-            // conv2 这边没有 l0bFirst 那一支 —— conv1 一定先跑过，信用已经取到手，
-            // 所以这里恒是「先还再要」，set/wait 逐轮配平。
+            // conv2 这边也不需要 l0bFirst：conv1 相位已经把自己的信用还掉了，
+            // 进到这里恒是满额 2 个。
             const int conv2MadLag = (l0bPP2 != 0) ? 1 : 0;
+            // 和 conv1 那边同一笔账。**bb_Conv_454_Conv_456 走的就是这一支**：
+            // l0bChunks2 = 4、l0bPP2 = 0、l0bSlot2Elems = 0，四段轮流灌进同一块
+            // l0b[0]，每段只有一条 mmad（tilesPerChunk2 = 1）。深度不降到 1 的话，
+            // 第 j 段的 L0NZ2NZ 会压在第 j-1 段那条 mmad 还在读 l0b[0] 的时候。
+            const bool l0bDepth1Conv2 = (l0bPP2 == 0) && !w2Resident;
+            if (l0bDepth1Conv2) {
+                l0bFree.wait();
+            }
             for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks2 + conv2MadLag; ++l0bLoadChunkIdx) {
                 if (!w2Resident && l0bLoadChunkIdx < l0bChunks2) {
-                    l0bFree.set();
                     l0bFree.wait();
                     if (w2Stage != 0) {
                         wReady.wait();
@@ -934,6 +962,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                              fixShiftIn2);
                     }
                 }
+                if (!w2Resident) {
+                    l0bFree.set();
+                }
+            }
+            if (l0bDepth1Conv2) {
+                l0bFree.set();
             }
             // ---- 收尾：一条 fixpipe 直接到 GM，NCHW，不碰 UB ----
             // COLUMN_MAJOR 写出来是 dst[n][m] = [通道, 位置]，行距传 ho2*wo2，
@@ -960,12 +994,17 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             }
         }
         }
+        // 常驻那一支：整个 conv2 相位共用同一套 w2，到这里才归还。
+        if (w2Resident) {
+            l0bFree.set();
+        }
 
         midFree.set();
         // l1Free1.set() 已经挪到 conv1 结束处。压在这里的时候 fm 的缓冲白占着
         // 整个 conv2 相位，而 conv2 一个字节都不读 fm。
         l0Free1.set();
-        l0bFree.set();
+        // l0bFree 不在这里归还了：两个相位各自配平（常驻那支在相位末尾还、段环
+        // 那支逐段还），chunk 末尾再还一笔就会多还，等于把深度又放大回去。
 
         AdvanceChunk(nchunk, nwseg, img, band, woSegIdx);
     }
