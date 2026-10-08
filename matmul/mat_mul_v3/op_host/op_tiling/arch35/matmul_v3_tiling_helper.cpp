@@ -331,8 +331,8 @@ MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& comp
 bool MatMulV3TilingHelper::IsSplitSingleCoreK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                               bool isTensorApi, uint64_t singleCoreK)
 {
-    bool isNdFormat = (args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND);
-    bool isFp32 = (args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT);
+    bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
+    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
     uint64_t realSingleCoreK = singleCoreK != 0 ? singleCoreK : args.kValue;
     if (isFp32 && !args.isHf32 && isNdFormat && isTensorApi &&
         (realSingleCoreK >= compileInfo.aicNum * BASIC_BLOCK_SIZE_16)) {

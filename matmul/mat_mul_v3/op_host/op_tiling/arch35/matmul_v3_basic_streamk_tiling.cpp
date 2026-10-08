@@ -70,10 +70,18 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
     if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
         alignValue = FP32_MIN_BASE_BLOCK; // 如果是Fp32 基本块判断要用64
     }
+    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_8);
+    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_8);
+    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
+    bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
+    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
+    // FP32场景MN小K大走SK模板提升精度
+    bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
+                       kAlignedValue >= BASIC_BLOCK_SIZE_256 * compileInfo.aicNum && isFp32 && isNdFormat;
     // 判断mn是否需要已经能切32份及以上
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
     uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
-    if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO) {
+    if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO && !isSKSupport) {
         OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
         return false;
     }
