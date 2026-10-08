@@ -20,7 +20,7 @@
 
 #include "error_util.h"
 #include "log/log.h"
-#include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+#include "quant_batch_matmul_v4_weight_quant_swat_tiling_solver.h"
 
 namespace optiling {
 using namespace matmul_v4;
@@ -106,13 +106,13 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
     OP_CHECK_IF(!CustomCheck(), OP_LOGE(inputParams_.opName, "Custom check failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckCoreNum(), OP_LOGE(inputParams_.opName, "Check CoreNum failed."), return ge::GRAPH_FAILED);
 
-    WeightQuantMxSwatPlatformParam platform = {aicNum_,
-                                               aicoreParams_.ubSize,
-                                               aicoreParams_.l1Size,
-                                               aicoreParams_.l0aSize,
-                                               aicoreParams_.l0bSize,
-                                               aicoreParams_.l0cSize};
-    WeightQuantMxSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
+    WeightQuantSwatPlatformParam platform = {aicNum_,
+                                             aicoreParams_.ubSize,
+                                             aicoreParams_.l1Size,
+                                             aicoreParams_.l0aSize,
+                                             aicoreParams_.l0bSize,
+                                             aicoreParams_.l0cSize};
+    WeightQuantSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
     std::string reason;
     WeightQuantMxSwatTilingSolver doubleBufferSolver(DB_SIZE);
     if (!doubleBufferSolver.Solve(platform, shape, inputParams_.groupSize, inputParams_.hasBias,
