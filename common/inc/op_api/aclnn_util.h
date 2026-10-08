@@ -42,6 +42,12 @@ inline static bool IsRegbase(NpuArch npuArch)
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
+// Opt in only for operators whose Regbase implementation is registered on Ascend 960.
+inline static bool IsRegbaseOrAscend960(NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch())
+{
+    return IsRegbase(npuArch) || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+
 } // namespace AclnnUtil
 } // namespace NN
 } // namespace Ops

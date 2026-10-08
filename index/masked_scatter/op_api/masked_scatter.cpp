@@ -75,7 +75,7 @@ static bool CheckShapeLimit(const aclTensor* self, const aclTensor* mask, const 
 static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* mask, const aclTensor* source)
 {
     // 只需要判断dtype
-    auto supportList = Ops::NN::AclnnUtil::IsRegbase() ? // 判断芯片架构
+    auto supportList = Ops::NN::AclnnUtil::IsRegbaseOrAscend960() ? // 判断芯片架构
                            AICORE_DTYPE_SUPPORT_LIST_REGBASE :
                            AICORE_DTYPE_SUPPORT_LIST;
     bool result = CheckType(self->GetDataType(), supportList);

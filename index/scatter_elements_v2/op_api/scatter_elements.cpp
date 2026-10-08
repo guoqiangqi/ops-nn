@@ -276,7 +276,7 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
                           int64_t dataDimSize, const std::string& reduction)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbaseOrAscend960()) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0) {
             return false;
         }

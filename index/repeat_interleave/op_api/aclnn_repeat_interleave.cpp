@@ -44,7 +44,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 
 static const std::initializer_list<DataType> GetDtypeSupportList()
 {
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbaseOrAscend960()) {
         return ASCEND950_DTYPE_SUPPORT_LIST_SELF;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -291,7 +291,7 @@ static const aclTensor* InitializeTensor(const aclTensor* x, aclOpExecutor* exec
 // 将int64_t 转为为1维tensor
 static const aclTensor* IntToTensor(int64_t repeats, aclOpExecutor* executor)
 {
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+    if (!Ops::NN::AclnnUtil::IsRegbaseOrAscend960()) {
         auto repeatsScalar = executor->AllocScalar(repeats);
         auto repeatsTensor = executor->ConvertToTensor(repeatsScalar, op::DataType::DT_INT64);
         auto baseShape = getBaseShape(executor);
