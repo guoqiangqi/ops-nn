@@ -19,6 +19,7 @@
 #include "arch35/adaptive_sliding_window_basic_api_v4_tiling.h"
 #include "arch35/quant_batch_matmul_v4_asw_tiling.h"
 #include "arch35/quant_batch_matmul_v4_pergroup_arch35_tiling.h"
+#include "arch35/quant_batch_matmul_v4_pergroup_tiling.h"
 #include "arch35/quant_batch_matmul_v4_reg_base_tiling.h"
 #include "arch35/quant_batch_matmul_v4_weight_quant_mx_swat_tiling.h"
 #include "quant_batch_matmul_v4_compile_info.h"
@@ -117,7 +118,7 @@ ge::graphStatus TilingParseForQuantBatchMatmulV4(gert::TilingParseContext* conte
     compileInfoPtr->supportMmadS8S4 = mmad.find("s8s4") != std::string::npos;
 
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
-    compileInfoPtr_->npuarch = ascendcPlatform.GetCurNpuArch();
+    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
 
     return ge::GRAPH_SUCCESS;
 }

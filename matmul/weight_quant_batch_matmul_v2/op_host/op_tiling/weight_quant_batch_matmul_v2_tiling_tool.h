@@ -25,7 +25,6 @@
 using AscendC::BLOCK_CUBE;
 using AscendC::ONE_BLK_SIZE;
 using matmul_tiling::MatrixTraverse;
-using platform_ascendc::NpuArch;
 
 namespace optiling {
 

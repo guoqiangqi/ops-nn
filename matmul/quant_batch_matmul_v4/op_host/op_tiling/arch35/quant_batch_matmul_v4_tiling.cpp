@@ -912,7 +912,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
         compileInfoPtr_->supportL0c2Out = compileInfoPtr->supportL0c2Out;
         compileInfoPtr_->supportL12BtBf16 = compileInfoPtr->supportL12BtBf16;
         compileInfoPtr_->socVersion = compileInfoPtr->socVersion;
-        compileInfoPtr_->npuArch = compileInfoPtr->npuarch;
+        compileInfoPtr_->npuArch = compileInfoPtr->npuArch;
     }
     npuArch_ = compileInfoPtr_->npuArch;
     aivNum_ = compileInfoPtr->aivNum;
