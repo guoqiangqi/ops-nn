@@ -208,9 +208,9 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     if (mmMode_ == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // 计算迭代批次
-    uint64_t p1Size = nAlign_ * nAlign_ * DATA_TYPE_SIZE;
-    uint64_t p2Size = mAlign_ * mAlign_ * DATA_TYPE_SIZE;
+    // 计算迭代批次 (p1 shape为[M,M]，p2 shape为[N,N]，按各自对齐边长计算占用)
+    uint64_t p1Size = mAlign_ * mAlign_ * DATA_TYPE_SIZE;
+    uint64_t p2Size = nAlign_ * nAlign_ * DATA_TYPE_SIZE;
     uint64_t xInputSize = mAlign_ * nAlign_ * DATA_TYPE_SIZE;
     uint64_t xL0CSize = mAlign_ * nAlign_ * sizeof(float);
     uint64_t iterBatchL1 = (L1_SIZE - p1Size - p2Size) / xInputSize / FACTOR_TWO;
@@ -268,6 +268,11 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     int64_t m = xShape_.GetDim(INDEX_ONE);
     int64_t k = xShape_.GetDim(INDEX_ZERO);
 
+    if (outDtype == ge::DT_HIFLOAT4) {
+        // HIF4 输出：固定走 Blaze 对齐路径 (key6 = MM_HIGH_MODE_ALIGN), 无论 M/N 是否 16 对齐
+        return MM_HIGH_MODE_ALIGN;
+    }
+
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         return MM_HIGH_MODE_ALIGN;
     }
@@ -301,7 +306,7 @@ ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, workspaces);
 
-    if (outDtype == ge::DT_FLOAT4_E2M1) {
+    if (outDtype == ge::DT_FLOAT4_E2M1 || outDtype == ge::DT_HIFLOAT4) {
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         if (compileInfo != nullptr && IsDavidFamilyArch(compileInfo->npuArch)) {
             int64_t useAivNum = CeilA2B(k, K_PER_VEC) <= aivNum ? CeilA2B(k, K_PER_VEC) : aivNum;
@@ -503,7 +508,7 @@ bool FlatQuantTiling::ValidateAll()
     auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
     auto outDtype = outDesc->GetDataType();
-    if (outDtype != ge::DT_FLOAT4_E2M1 && !hasP2_) {
+    if (outDtype != ge::DT_FLOAT4_E2M1 && outDtype != ge::DT_HIFLOAT4 && !hasP2_) {
         OP_LOGE(tilingContext_->GetNodeName(), "p2 shape must be [N,N] when out dtype is not FLOAT4_E2M1, got [0,0].");
         return false;
     }
@@ -515,6 +520,14 @@ bool FlatQuantTiling::ValidateAll()
     }
     if (!CheckNAlignment(outDtype)) {
         return false;
+    }
+    if (outDtype == ge::DT_HIFLOAT4) {
+        int64_t mHif4 = xShape_.GetDim(INDEX_ONE);
+        int64_t nHif4 = xShape_.GetDim(INDEX_TWO);
+        OP_CHECK_IF(mHif4 % CEIL_SIZE != 0 || nHif4 % CEIL_SIZE != 0,
+                    OP_LOGE(tilingContext_->GetNodeName(),
+                            "HIFLOAT4 output requires M[%ld] and N[%ld] to be aligned to %d.", mHif4, nHif4, CEIL_SIZE),
+                    return false);
     }
     return true;
 }
