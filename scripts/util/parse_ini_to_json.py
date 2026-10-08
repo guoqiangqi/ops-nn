@@ -77,7 +77,6 @@ DTYPE_LIST = [
     "int4",
     "bfloat16",
     "uint1",
-    "hifloat4",
     "hifloat8",
     "float8_e4m3fn",
     "float8_e5m2",
