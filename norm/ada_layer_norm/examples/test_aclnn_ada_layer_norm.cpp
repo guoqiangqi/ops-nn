@@ -13,6 +13,8 @@
 #include "acl/acl.h"
 #include "aclnnop/aclnn_ada_layer_norm.h"
 
+
+
 #define CHECK_RET(cond, return_expr) \
     do {                             \
         if (!(cond)) {               \
