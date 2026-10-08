@@ -12,7 +12,7 @@ LOG_DIR="./cpu_snapshots"  # 诊断日志保存目录
 PERF_ENABLE=1            # 是否捕获 perf 热点函数 (1:开启, 0:关闭；开启需要 sudo 权限)
 PERF_DURATION=3          # perf 采样持续秒数
 COOL_DOWN=5              # 触发一次捕获后的冷却等待时间 (秒)，防止频繁刷写磁盘
-CPU_CAP=128              # 构建实际占用的逻辑 CPU 核数上限 (0:不限制)
+CPU_CAP=16              # 构建实际占用的逻辑 CPU 核数上限 (0:不限制)
 
 # 退出时打印捕获的快照日志
 on_exit() {
