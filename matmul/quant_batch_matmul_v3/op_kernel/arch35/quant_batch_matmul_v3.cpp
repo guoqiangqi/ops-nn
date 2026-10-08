@@ -40,9 +40,11 @@
 #define FORMAT_FRACTAL_NZ
 #endif
 
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || \
+    (defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT4) && ORIG_DTYPE_X2 == DT_HIFLOAT4)
 #include "qbmm_mx_basic_api_cmct.h"
-#else
+#endif
+#if !defined(ORIG_DTYPE_SCALE) || ORIG_DTYPE_SCALE != DT_FLOAT8_E8M0
 #include "qbmm_cube_basic_api_cmct.h"
 #endif
 
@@ -61,6 +63,12 @@
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
 #include "qbmm_fixpipe_quant_streamk.h"
 #include "qbmm_mx_streamk.h"
+#endif
+
+// Ascend960DT(9201) HIF4 StreamK走Blaze路径：依赖blaze库的HIF4(hifloat4x2_t/hif4_scale) mmad与反量化支持。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
+    (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+#include "qbmm_mx_streamk_tensor_api_blaze_960.h"
 #endif
 
 #ifdef IS_A4W4I
@@ -109,7 +117,8 @@ using namespace matmul;
 #define IS_MX                                                                                                     \
     ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
      (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
-     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) ||                                                                       \
+        (defined(DT_HIFLOAT4) && ORIG_DTYPE_X1 == DT_HIFLOAT4 && ORIG_DTYPE_X2 == DT_HIFLOAT4)
 #else
 #define IS_MX false
 #endif
@@ -211,7 +220,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
+#if (defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || \
+    (defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT4) && ORIG_DTYPE_X2 == DT_HIFLOAT4)
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -282,6 +292,17 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         QBMMStreamKFixpipeQuantKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, aLayout, bLayout,     \
                                       Cmct::Gemm::layout::RowMajor>(x1, x2, bias, y, scale, pertokenScale, user1, \
                                                                     &tilingData, 0);                              \
+    } while (0)
+#endif
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
+    (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+// Ascend960DT(DAV_9201) HIF4 per-group StreamK: Blaze path.
+#define QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)               \
+    do {                                                                                                   \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamkTilingData, tilingData, tiling);  \
+        QbmmMxStreamKBlaze960Kernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
+            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                    \
     } while (0)
 #endif
 
@@ -458,10 +479,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     }
 #endif
 
-    if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<DTYPE_X1, DTYPE_SCALE>()) {
 #if IS_MX
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-#if IS_BLAZE
+// MX blaze宏仅对E8M0构建定义，HIF4构建下该子块需整体跳过（HIF4的blaze streamk见下方独立块）。
+#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 && IS_BLAZE
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
@@ -505,7 +527,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign,
                                            Cmct::Gemm::A_FULL_LOAD_MODE);
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
             // mx streamk weightNz
@@ -520,8 +542,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             }
         }
 #endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
+    (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            // hif4 streamk weightNz, blaze
+            QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
+        }
+#endif
 #else
-#if IS_BLAZE
+#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 && IS_BLAZE
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_WITHOUT_BATCH_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
@@ -568,7 +598,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
-            // mxfp8 streamk
+            // mxfp8/hif4 streamk
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
@@ -579,6 +609,14 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                 QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::ColumnMajor,
                                                        Cmct::Gemm::layout::ColumnMajor);
             }
+        }
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
+    (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+            // hif4 streamk, blaze
+            QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
         }
 #endif
 #endif
