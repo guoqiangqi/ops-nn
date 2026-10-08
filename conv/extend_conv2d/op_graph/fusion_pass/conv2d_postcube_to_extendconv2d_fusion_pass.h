@@ -13,7 +13,6 @@
 
 #include <map>
 #include <memory>
-#include <sstream>
 #include <vector>
 
 #include "cube_utils/cube_utils.h"
@@ -41,7 +40,8 @@ const ge::AscendString RELU_WEIGHT_1 = "relu_weight1";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
                                                          {"Ascend350", NpuArch::DAV_3510}};
-const std::string FUSION_NAME = "Conv2DPostCubeToExtendConv2DFusionPass";
+
+const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
 
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_0_INDEX = 4;
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_1_INDEX = 7;
@@ -49,7 +49,6 @@ constexpr int32_t EXTENDCONV2D_RELU_WEIGHT_0_INDEX = 5;
 constexpr int32_t EXTENDCONV2D_RELU_WEIGHT_1_INDEX = 8;
 constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
 constexpr int32_t POST_CUBE_INPUT_RELU_WEIGHT_0_INDEX = 3;
-constexpr int32_t OUTPUT_0_INDEX = 0;
 constexpr int32_t OUTPUT_1_INDEX = 1;
 constexpr size_t DUAL_OUTPUTNUM = 2;
 
@@ -127,6 +126,9 @@ private:
     bool UpdateExtendConv2DDesc(ge::GNode* extendConv2D) const;
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode* extendConv2D, const int32_t getIndex,
                              const int32_t updateIndex, const ge::AscendString& name) const;
+
+    bool AdjustLayout(const ge::GraphPtr& graph, ge::GNode& fusedNode);
+    bool InsertA16W8WeightRearrange(const ge::GraphPtr& graph, ge::GNode& extendConv2DNode);
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};
