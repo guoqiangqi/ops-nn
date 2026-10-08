@@ -13,7 +13,7 @@
 get_filename_component(INDEX_PUT_OP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${INDEX_PUT_OP_ROOT} OPTYPE index_put
-                    ACLNNTYPE aclnn_exclude DEPENDENCIES index_check)
+                    ACLNNTYPE aclnn_exclude DEPENDENCIES index_check_experimental)
 
 # op_api 依赖仓库公共头 op_api/op_api_def.h 等,显式补充 include(CI 环境下 OPAPI_INCLUDE 可能未覆盖)
 target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE

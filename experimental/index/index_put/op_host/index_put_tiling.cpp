@@ -33,7 +33,6 @@ constexpr uint32_t TILE_LENGTH_LIMIT = 2048;     // UB per-tile 索引数上限
 struct IndexPutCompileInfo {
     uint32_t coreNum = 0;
     int64_t ubSize = 0;
-    size_t workspaceSize = 0;
 };
 
 static ge::graphStatus Tiling4IndexPut(gert::TilingContext* context)
@@ -145,8 +144,7 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext* context)
     tiling->tileLength = static_cast<uint32_t>(tileLength);
     tiling->tilingKey = 0; // dtype dispatch placeholder
 
-    // workspace：系统 workspace（kernel 需 SetSysWorkspace/GetUserWorkspace）
-    // [临时验证] workspace 置 0，排除 16MB workspace 因素（kernel 有 workspace==nullptr 早退分支）
+    // 本算子无需系统 workspace（kernel 不使用 sys-workspace 依赖 API），置 0
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = 0;
@@ -171,7 +169,6 @@ static ge::graphStatus TilingPrepare4IndexPut(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF((ubSize == 0), OP_LOGE(context->GetNodeName(), "Failed to get UB size."), return ge::GRAPH_FAILED);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context->GetNodeName(), "IndexPut tiling prepare end.");
     return ge::GRAPH_SUCCESS;
 }
