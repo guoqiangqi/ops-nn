@@ -198,20 +198,33 @@ __aicore__ inline void WaitMte3ToV() { PipeWait<AscendC::HardEvent::MTE3_V>(); }
 // （MTE3→V / VF 相邻界面不设定向事件：VF 异步完成不被命名事件闭合，见文件头）
 
 // ---- 跨核（AIC ↔ 2 AIV）----
+// S15：握手原语由 ffts 消息路（CrossCoreSet/WaitFlag mode 0x2）切换为 intra-block
+// 硬件信号量（NotifyEvent/WaitEvent mode-4——SyncAll 同款原语）。1:2 配对纪律完全
+// 复刻 SyncAll 已验证形态：AIC→AIV 广播 = AIC 双 set（id 与 id+16 两子块槽）、
+// 每 AIV 单 wait（硬件按 subBlockIdx 路由）；AIV→AIC 屏障 = 每 AIV 单 set（自动
+// 路由至各自槽）、AIC 双 wait。id 8/9（+16 → 24/25）与 SyncAll 的 11/12/13（+16）
+// 无交叠。管序语义不变：set 挂 FIX/MTE3 管（drain/回灌排空后置位），AIC wait 挂
+// M 管 + PIPE_ALL 全栅栏（标量阻断依据，S13 负结果：窄栅栏不承载 flag-wait）。
 constexpr uint16_t FLAG_C2V = 8;
 constexpr uint16_t FLAG_V2C = 9;
+constexpr uint16_t GRU_SYNC_FLAG_ID_MAX = 16; // = SDK SYNC_FLAG_ID_MAX（子块槽距）
 
 // CUBE → VECTOR：drain 落 UB 后由 FIX 管置位；两个 AIV 各自 wait。
-__aicore__ inline void CubeSignalVec() { AscendC::CrossCoreSetFlag<0x2, PIPE_FIX>(FLAG_C2V); }
-__aicore__ inline void VecWaitCube() { AscendC::CrossCoreWaitFlag(FLAG_C2V); }
+__aicore__ inline void CubeSignalVec()
+{
+    AscendC::NotifyEvent<PIPE_FIX, 4>(FLAG_C2V);
+    AscendC::NotifyEvent<PIPE_FIX, 4>(FLAG_C2V + GRU_SYNC_FLAG_ID_MAX);
+}
+__aicore__ inline void VecWaitCube() { AscendC::WaitEvent<PIPE_S, 4>(FLAG_C2V); }
 
-// VECTOR → CUBE：⚠ barrier 而非计数信号量——两个 AIV 都要 set，cube 恰好消费一次
-// （1:1 与 2:2 配对均死锁，实测）。cube 的 wait 在 M 管，但对回灌数据的后续读在
-// MTE2/MTE1，故附带全栅栏。
-__aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<0x2, PIPE_MTE3>(FLAG_V2C); }
+// VECTOR → CUBE：⚠ barrier 而非计数信号量——两个 AIV 都要 set，cube 双 wait 消费
+// （1:1 与 2:2 配对均死锁，实测——mode-4 形态同理保持双 set/双 wait 纪律）。
+// cube 的 wait 在 M 管，但对回灌数据的后续读在 MTE2/MTE1，故附带全栅栏。
+__aicore__ inline void VecSignalCube() { AscendC::NotifyEvent<PIPE_MTE3, 4>(FLAG_V2C); }
 __aicore__ inline void CubeWaitVec()
 {
-    AscendC::CrossCoreWaitFlag<0x2, PIPE_M>(FLAG_V2C);
+    AscendC::WaitEvent<PIPE_M, 4>(FLAG_V2C);
+    AscendC::WaitEvent<PIPE_M, 4>(FLAG_V2C + GRU_SYNC_FLAG_ID_MAX);
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
@@ -579,6 +592,79 @@ __simd_vf__ inline void GruBlockCellBlendVF(__ubuf__ T* hAddr, __ubuf__ T* cAddr
     }
 }
 
+// S9：Neumaier 归并整链寄存器驻留（VF 范例库 register-resident-vector-chain 形态；
+// 运算序与高层 5-op 链逐项同构 ⇒ 输出逐位一致）：
+//   t = acc + p;  c2 = acc − t;  c2 += p;  comp += c2;  acc = t
+// UB 访问 15 次（5 op × 2读1写）→ 5 次（3 LoadAlign + 2 StoreAlign）；t1/t2 平面
+// 退出 merge（仅片尾 epilogue 使用）。⚠ VF 异步完成不被命名事件闭合（文件头纪律）
+// ——调用点以 PipeBarrier<PIPE_ALL> 先于 V2C 置位与后续跨管消费者闭合。
+template <typename T>
+__simd_vf__ inline void GruBlockCellNeumaierVF(__ubuf__ T* accAddr, __ubuf__ T* compAddr, __ubuf__ T* pAddr,
+                                               uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> accReg;
+    AscendC::Reg::RegTensor<T> compReg;
+    AscendC::Reg::RegTensor<T> pReg;
+    AscendC::Reg::RegTensor<T> tReg;
+    AscendC::Reg::RegTensor<T> cReg;
+    AscendC::Reg::MaskReg mask;
+    AscendC::Reg::AddrReg aReg;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        uint32_t remain = count - static_cast<uint32_t>(i) * oneRepeatSize; // UpdateMask 收非 const 引用
+        mask = AscendC::Reg::UpdateMask<T>(remain);
+        AscendC::Reg::LoadAlign(accReg, accAddr, aReg);
+        AscendC::Reg::LoadAlign(compReg, compAddr, aReg);
+        AscendC::Reg::LoadAlign(pReg, pAddr, aReg);
+        AscendC::Reg::Add(tReg, accReg, pReg, mask);         // t = acc + p
+        AscendC::Reg::Sub(cReg, accReg, tReg, mask);         // c2 = acc − t
+        AscendC::Reg::Add(cReg, cReg, pReg, mask);           // c2 += p
+        AscendC::Reg::Add(compReg, compReg, cReg, mask);     // comp += c2
+        AscendC::Reg::StoreAlign(accAddr, tReg, aReg, mask); // acc = t
+        AscendC::Reg::StoreAlign(compAddr, compReg, aReg, mask);
+    }
+}
+
+// S10：pass0 双链 Neumaier（r+u 同调用）——共享一次 asc_vf_call 开销与 mask/addr
+// 寄存器；5 枚 RegTensor 顺序复用（r 链存回后复用于 u 链，寄存器压力与单链同）。
+// 两链运算序各自与高层 5-op 链逐项同构 ⇒ 逐位一致（链间交错不触及同一元素）。
+template <typename T>
+__simd_vf__ inline void GruBlockCellNeumaier2VF(__ubuf__ T* acc0Addr, __ubuf__ T* comp0Addr, __ubuf__ T* p0Addr,
+                                                __ubuf__ T* acc1Addr, __ubuf__ T* comp1Addr, __ubuf__ T* p1Addr,
+                                                uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> accReg;
+    AscendC::Reg::RegTensor<T> compReg;
+    AscendC::Reg::RegTensor<T> pReg;
+    AscendC::Reg::RegTensor<T> tReg;
+    AscendC::Reg::RegTensor<T> cReg;
+    AscendC::Reg::MaskReg mask;
+    AscendC::Reg::AddrReg aReg;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        uint32_t remain = count - static_cast<uint32_t>(i) * oneRepeatSize; // UpdateMask 收非 const 引用
+        mask = AscendC::Reg::UpdateMask<T>(remain);
+        AscendC::Reg::LoadAlign(accReg, acc0Addr, aReg);
+        AscendC::Reg::LoadAlign(compReg, comp0Addr, aReg);
+        AscendC::Reg::LoadAlign(pReg, p0Addr, aReg);
+        AscendC::Reg::Add(tReg, accReg, pReg, mask);     // r 链：t = acc + p
+        AscendC::Reg::Sub(cReg, accReg, tReg, mask);     // c2 = acc − t
+        AscendC::Reg::Add(cReg, cReg, pReg, mask);       // c2 += p
+        AscendC::Reg::Add(compReg, compReg, cReg, mask); // comp += c2
+        AscendC::Reg::StoreAlign(acc0Addr, tReg, aReg, mask);
+        AscendC::Reg::StoreAlign(comp0Addr, compReg, aReg, mask);
+        AscendC::Reg::LoadAlign(accReg, acc1Addr, aReg);
+        AscendC::Reg::LoadAlign(compReg, comp1Addr, aReg);
+        AscendC::Reg::LoadAlign(pReg, p1Addr, aReg);
+        AscendC::Reg::Add(tReg, accReg, pReg, mask); // u 链：同序
+        AscendC::Reg::Sub(cReg, accReg, tReg, mask);
+        AscendC::Reg::Add(cReg, cReg, pReg, mask);
+        AscendC::Reg::Add(compReg, compReg, cReg, mask);
+        AscendC::Reg::StoreAlign(acc1Addr, tReg, aReg, mask);
+        AscendC::Reg::StoreAlign(comp1Addr, compReg, aReg, mask);
+    }
+}
+
 // ===========================================================================
 
 // ===========================================================================
@@ -814,18 +900,19 @@ private:
             // ⚠ 别名写读先序（经 V2C/C2V flag、PIPE_ALL 与 S6 定向事件闭合；改别名必须重核）：
             //   rBar0≡cBar1、uBar0≡cBar0：pass0 偶轮 merge ↔ pass1 c-merge（深度差 ≥2 轮
             //     + 块界 CubeWaitVec 后序）
-            //   rBar1/uBar1：pass0 奇轮 drain（深度-2 的 V2C[gIdx−2] 闭合 WAR）；S6：
-            //     pass1-pf2 的 hr 前瞻装载平面（轮首 MTE2 写 / 轮尾 Mul V 读——轮首
-            //     WaitVToMte2 闭合上轮 Mul 读、片界经 C2V flag 闭合 pass0 fixpipe 写；
-            //     pass1 fixpipe 只写偶平面，无远端写者冲突）
+            //   rBar1/uBar1：pass0 奇轮 drain（深度-2 的 V2C[gIdx−2] 闭合 WAR）；S6/S9：
+            //     pass1-pf2 的 hr 前瞻装载平面（轮尾 V2C 后 MTE2 写 / 下一轮首 Mul V 读
+            //     ——StageHrIssue 的 WaitVToMte2 闭合本轮首 Mul 读、片界经 C2V flag 闭合
+            //     pass0 fixpipe 写；pass1 fixpipe 只写偶平面，无远端写者冲突）
             //   uAcc≡cAcc：CopyOut u（MTE3+S6 片尾 WaitMte3ToV）→ pass1 首片 g0 DataCopy
             //   uComp≡cComp：FinFinalize(u) → pass1 首片 g1 Neumaier（V 同管保序）
             //   t1≡hp 副本、t2≡u 回读：V 读 → blend 前 MTE2 现拷（PIPE_ALL 间隔；t1 每片重拷）
+            //     S9：pf2/pass0 的 merge 改 VF 寄存器链后 t1/t2 仅片尾 epilogue 与 !pf2 域使用
             //   rAcc≡t3：pass0 σ(r)/r CopyOut → pass1 片末 Tanh s3/VF h 落点/h CopyOut
-            //     （WaitMte3ToV 闭合）；S6：pass1 轮间 t3 = hr 暂存（轮尾 Mul V 写 ↔
-            //     下一轮首 FB MTE3 读——轮首 WaitVToMte3 / 轮尾 WaitMte3ToV 对偶闭合；
-            //     片末 FB→TanhVec 由 epilogue 首 WaitMte3ToV 闭合）；
-            //     ⚠ h 不得改回 cAcc 就地（Fix B 零窗竞态）
+            //     （WaitMte3ToV 闭合）；S6/S9：pass1 轮间 t3 = hr 暂存（轮首 Mul V 写 →
+            //     同轮 FB MTE3 读经 WaitVToMte3；跨轮 FB 读 → 下一轮首 Mul 写经
+            //     StageHrMul 内 WaitMte3ToV；片末 FB→TanhVec 由 epilogue 首
+            //     WaitMte3ToV 闭合）；⚠ h 不得改回 cAcc 就地（Fix B 零窗竞态）
             //   msk：FinFinalize/Tanh 按需 scratch，无跨相位保持
             gbc::layout::Bump ub;
             rBarOff = ub.TakeT<float>(planeElems); // VECOUT: pass0 r drain 偶轮；≡ pass1 cBar1
@@ -1238,6 +1325,16 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
         // V2C 配平：环内消费至 it−1，尾环至 total−1，末枚留给块界（跨块 FIFO 零残留）。
         uint32_t consumed = 0;
         uint32_t sIdx = 0; // 本核列片域内局部片序（it 与 AIV 同源；A1 前全幅域时逐位相同）
+        // S12：2-ahead 计划 (s2,g2) 增量追踪——消除每轮 it2/cGroups 与 it2%cGroups
+        // 两次运行期整数除法（标量链 ~40-60cy/轮）。初值 it2=2（cGroups≥2 恒成立），
+        // 每轮 +1 进位换片；与 PlanGroup(sliceLoCol+(it2/cGroups)×nL0c, it2%cGroups)
+        // 逐项等值（越域截止同由 PlanGroup 的 s<sliceHiCol 判定承载）⇒ 逐位不变。
+        uint32_t s2 = lyt.sliceLoCol;
+        uint32_t g2 = 2;
+        if (g2 >= lyt.cGroups) {
+            g2 -= lyt.cGroups;
+            s2 += lyt.nL0c;
+        }
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c, ++sIdx) {
             for (uint32_t g = 0; g < lyt.cGroups; ++g) {
                 const uint32_t it = sIdx * lyt.cGroups + g;
@@ -1269,13 +1366,18 @@ __aicore__ inline void GruBlockCellKernel::CubeChunkPf(uint32_t rowBase, uint32_
                 // AIV 写）。跨列片按线性门序还原域内片基 + sliceLoCol，越域由 sliceHiCol 截止。
                 // ⚠ pf2 下本发射窗与 merge[it−1] 轮首 FeedbackToL1 结构性错开（L1 无写仲裁）。
                 const uint32_t it2 = it + 2;
-                const GrpPlan nxt2 = PlanGroup(lyt.sliceLoCol + (it2 / lyt.cGroups) * lyt.nL0c, it2 % lyt.cGroups);
+                const GrpPlan nxt2 = PlanGroup(s2, g2); // S12：增量追踪（无除法）
                 if (nxt2.valid) {
                     IssueWeightTile(gmWC_, nxt2.isX ? nxt2.k0 : (lyt.inputSize + nxt2.k0), nxt2.s, lyt.hiddenSize,
                                     nxt2.kw, nxt2.frameN, it2 & 1U);
                     if (nxt2.isX) {
                         IssueATile(gmX_, rowBase, nxt2.k0, mNow, nxt2.kw, lyt.inputSize, it2 & 1U);
                     }
+                }
+                ++g2; // S12：下一轮的 it2 计划
+                if (g2 >= lyt.cGroups) {
+                    g2 = 0;
+                    s2 += lyt.nL0c;
                 }
                 if (l0cGateSeq_ >= 2u) {
                     gbc::sync::AwaitSlotFree(l0Slot); // S5：drain[seq−2]（同槽）排空
@@ -1390,10 +1492,10 @@ __aicore__ inline void GruBlockCellKernel::RecomputeHr(uint32_t gN, uint32_t aHR
 }
 
 // ---------------------------------------------------------------------------
-// StageHrIssue — S6 pf2 轮首：hr[gN] 前瞻装载发射（hp/r 切片 → **rBar1/uBar1**——
+// StageHrIssue — S6/S9 pf2 轮尾（V2C 后）：hr[gN] 前瞻装载发射（hp/r 切片 → **rBar1/uBar1**——
 // pass1 的 fixpipe 只写偶平面 cBar0≡uBar/cBar1≡rBar，奇平面空闲；MTE2 的 HBM
-// 时延由此与本轮回并（V 管）重叠，不再暴露于 V2C 关键路径）。
-// 事件：WaitVToMte2 = 上轮 Mul（V 读 hr 平面）→ 本轮 MTE2 复写（WAR）；尾组
+// GM 时延窗 = 整轮（下一轮轮首 StageHrMul 消费），不进任何栅栏/V2C 关键路径）。
+// 事件：WaitVToMte2 = 本轮首 Mul（V 读 hr 平面）→ 轮尾 MTE2 复写（WAR）；尾组
 // （kwn<kwPn）pad 列须先清零（V 写 → MTE2 写同平面，第二枚 WaitVToMte2）；
 // 满宽时装载覆盖全部 workHr，清零可省（数值逐位同）。
 // ---------------------------------------------------------------------------
@@ -1407,8 +1509,10 @@ __aicore__ inline void GruBlockCellKernel::StageHrIssue(uint32_t gN, const gbc::
     const uint32_t kwPn = gbc::layout::CeilAlign(kwn, gbc::layout::C0F);
     const uint32_t workHr = stripe.count * kwPn;
     const uint64_t gmOffHr = static_cast<uint64_t>(gRow) * lyt.hiddenSize + k0n;
-    gbc::sync::WaitVToMte2(); // 上轮 Mul（V 读 hr 平面）→ 本轮 MTE2 复写
-    if (kwPn != kwn) {        // 尾组 pad 列清零（含 pad 列的 hp/r 平面）
+    // S14f：原首部 WaitVToMte2（Mul 的 V 读 hr 平面 → MTE2 复写）自 S9 起冗余——
+    // 本函数在轮尾 V2C 之后调用，同轮 PIPE_ALL（VF 闭合）已排空 V 管（含轮首 Mul）。
+    // 清零分支的 WaitVToMte2 保留（Dup 为本调用内新 V 写）。
+    if (kwPn != kwn) { // 尾组 pad 列清零（含 pad 列的 hp/r 平面）
         AscendC::Duplicate(hrHp, 0.0f, workHr);
         AscendC::Duplicate(hrR, 0.0f, workHr);
         gbc::sync::WaitVToMte2(); // 清零（V 写）→ 装载（MTE2 写）同平面 WAR
@@ -1435,7 +1539,9 @@ __aicore__ inline void GruBlockCellKernel::StageHrMul(uint32_t gN, const gbc::la
     const uint32_t kwn = gbc::layout::MinU(lyt.hiddenSize - k0n, lyt.kgH);
     const uint32_t kwPn = gbc::layout::CeilAlign(kwn, gbc::layout::C0F);
     const uint32_t workHr = stripe.count * kwPn;
-    gbc::sync::WaitMte3ToV();            // 轮首 FB（MTE3 读 t3）→ Mul（V 写 t3）
+    // S14a：原 WaitMte3ToV（上轮 FB 的 MTE3 读 t3 → 本轮 Mul 的 V 写 t3）自 S9 起
+    // 冗余——上一轮尾 PIPE_ALL（VF 完成闭合）已排空全部管道（含 FB 的 MTE3 读），
+    // 本轮 Mul 在标量序上严格后发（AIV 单线程指令序 + 该 PIPE_ALL）。
     gbc::sync::WaitMte2ToV();            // 装载（MTE2 写 hr 平面）→ V 读（Mul）
     AscendC::Mul(t3, hrHp, hrR, workHr); // hr = hPrev ⊙ r → t3 暂存（pad 列 0⊙0=0）
 }
@@ -1657,6 +1763,7 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
             const uint32_t tileCols = (s < lyt.hiddenSize) ? gbc::layout::MinU(w, lyt.hiddenSize - s) : 0;
             const uint32_t work = stripe.count * w;
             const uint64_t gmOff = static_cast<uint64_t>(gRow) * lyt.hiddenSize + s;
+            const uint16_t rep0 = static_cast<uint16_t>(AscendC::CeilDivision(work, VL_F32)); // S9 VF repeat
 
             if (hasRows) {
                 AscendC::Duplicate(rComp, 0.0f, work);
@@ -1667,10 +1774,11 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                 const AscendC::LocalTensor<float> rBarP = (pf && ((gIdx & 1U) != 0U)) ? rBar1 : rBar;
                 const AscendC::LocalTensor<float> uBarP = (pf && ((gIdx & 1U) != 0U)) ? uBar1 : uBar;
                 gbc::sync::VecWaitCube();
-                // S6：pass0 轮首 PIPE_ALL 删除——merge 只读 rBarP/uBarP（远端 fixpipe 写，
-                // C2V flag 闭合；VecWaitCube 默认 PIPE_S 阻标量流）与 V-only 平面（同管
-                // 保序）；片内轮间无 MTE2/MTE3 在途。片尾 CopyOut（MTE3 读 rAcc/uAcc）→
-                // 下一片轮 0 的 V 写由片尾新增 WaitMte3ToV 显式闭合（原 PIPE_ALL 承载）。
+                // S6/S9：pass0 轮首 PIPE_ALL 删除——merge（VF 寄存器链）只读 rBarP/uBarP
+                // （远端 fixpipe 写，C2V flag 闭合；VecWaitCube 默认 PIPE_S 阻标量流）与
+                // acc/comp 平面（VF↔VF 同管保序；g0 的 V 写→g1 VF 读由 g0 轮尾 PIPE_ALL
+                // 闭合）；片内轮间无 MTE2/MTE3 在途。片尾 CopyOut（MTE3 读 rAcc/uAcc）→
+                // 下一片轮 0 的 V 写由片尾 WaitMte3ToV 显式闭合（原 PIPE_ALL 承载）。
                 if (hasRows) {
                     if (g == 0) {
                         AscendC::DataCopy(rAcc, rBarP, work);
@@ -1678,23 +1786,24 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                         // 轮尾定向事件（范式误区3错误3）：rBar/uBar 的 V 读须先于本轮
                         // VecSignalCube 的 MTE3 跨核置位完成——命名 V→MTE3 hazard。
                         gbc::sync::WaitVToMte3();
+                        // S9：g0 的 V 写（rAcc/uAcc）→ g1 的 VF merge 读——V→VF 界面
+                        // 无命名事件，全栅栏闭合（仅 g==0 轮，每片一次）。
+                        AscendC::PipeBarrier<PIPE_ALL>();
                     } else {
-                        // Neumaier（Knuth TwoSum 无分支形态）：舍入损失进补偿项；PIPE_V 为
-                        // t1 回拷读完成前的同管防御标记。
-                        AscendC::Add(t1, rAcc, rBarP, work);
-                        AscendC::Sub(t2, rAcc, t1, work);
-                        AscendC::Add(t2, t2, rBarP, work);
-                        AscendC::Add(rComp, rComp, t2, work);
-                        AscendC::DataCopy(rAcc, t1, work);
-                        AscendC::PipeBarrier<PIPE_V>(); // t1 拷贝读完成前不得复写（同管保序）
-                        AscendC::Add(t1, uAcc, uBarP, work);
-                        AscendC::Sub(t2, uAcc, t1, work);
-                        AscendC::Add(t2, t2, uBarP, work);
-                        AscendC::Add(uComp, uComp, t2, work);
-                        AscendC::DataCopy(uAcc, t1, work);
-                        // 轮尾定向事件（非末组轮）：uBar/rBar 的 V 读须先于 VecSignalCube 的
-                        // MTE3 跨核置位——命名 V→MTE3 hazard。
-                        gbc::sync::WaitVToMte3();
+                        // S9/S10：Neumaier 双链 VF 寄存器化（Knuth TwoSum 无分支形态，
+                        // 运算序与原 5-op 链逐项同构 ⇒ 逐位一致；UB 访问 15→5 次/链，
+                        // r+u 单次调用共享开销，t1/t2 退出）
+                        asc_vf_call<GruBlockCellNeumaier2VF<float>>(
+                            reinterpret_cast<__ubuf__ float*>(rAcc.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(rComp.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(rBarP.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(uAcc.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(uComp.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(uBarP.GetPhyAddr()), work, VL_F32, rep0);
+                        // VF 异步完成 → VecSignalCube（MTE3 置位蕴含 merge 读毕——AIC
+                        // 深度-2 平面 WAR 依据）与下一轮 VF/片尾 V 消费者：VF 界面无命名
+                        // 事件，全栅栏（pass0 轮内无 MTE2 在途，PIPE_ALL ≈ VF 本体）。
+                        AscendC::PipeBarrier<PIPE_ALL>();
                     }
                     if (g == lyt.cGroups - 1) {
                         // 列片收尾（并入末轮，见上 ⚠）。B1：pass0 只输出 r/u 到 GM，不再
@@ -1722,6 +1831,18 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
 
     // ---- pass1：逐列片 c_bar 补偿累加 + 候选激活 + 状态更新 ----
     // 每组：VecWaitCube → Neumaier 归并 → VecSignalCube；g=0 以首组部分和为初值。
+    // S11：hr 装载前瞻深度 3→4（cGroupsX≥4 时；装载窗 1 轮→2 轮，轮首 WaitMte2ToV
+    // 的 GM 残余暴露归零）+ hr 平面对按轮序奇偶轮换（pair0=rBar1/uBar1，pair1=t1/t2
+    // ——S9 VF 归并后 t1/t2 轮内空闲；深度-4 的 2 轮在途窗单对平面必被提前覆写）。
+    // 组覆盖自洽：X∈[cGX,cG) 于轮 X−laDepth 尾发射（X−laDepth≥0 ⟺ cGX≥laDepth），
+    // 轮 X−2 首消费（对奇偶同源：尾 g&1 == 首 (g+laDepth)&1，因 X−laDepth ≡ X−2 mod 2
+    // ⟺ laDepth≡2 mod 2… laDepth∈{3,4} 均满足 (g+laDepth)&1 == (g−laDepth+2)&1 ==
+    // 发射轮 (X−laDepth)&1 ✓）；aHR 三槽/前瞻-3 回灌纪律（FB 消费 t3=hr[g+2]）与
+    // 装载深度解耦，不变。cGroupsX<4 保持深度 3（绿基线数值路径，仅平面对轮换）。
+    // ⚠ t1/t2 的 pass1-pf2 轮内新用途（hr 装载对 1）：片尾 epilogue 的 t1/t2 使用
+    // （FinFinalize/Tanh/回读/blend）在末轮之后——末装载于轮 cG−laDepth−1 前完成、
+    // 末消费于轮 cG−3 首，epilogue 首 WaitMte3ToV + V 同管序 + 1698 PIPE_ALL 闭合。
+    const uint32_t laDepth = (lyt.cGroupsX >= 4u) ? 4u : 3u;
     if (phase != PHASE_P0) {
         uint32_t sIdx = 0; // 本核列片域内局部片序（it 与 AIC 同源）
         for (uint32_t s = lyt.sliceLoCol; s < lyt.sliceHiCol; s += lyt.nL0c, ++sIdx) {
@@ -1739,19 +1860,27 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                 // S3'：pf 域 cBar 奇偶轮换（cBar1≡rBar 平面），与 AIC drain 同奇偶；!pf 恒 cBar0
                 const AscendC::LocalTensor<float> cBarP = (pf && ((it & 1U) != 0U)) ? cBar1 : cBar;
                 gbc::sync::VecWaitCube();
-                // S6：pf2 轮首 PIPE_ALL 降级为定向事件——轮首唯一跨管 WAR = 上轮轮尾
-                // StageHrMul（V 写 t3）→ 本轮首 FB（MTE3 读 t3）。merge 只读 cBarP
-                // （远端 fixpipe，C2V flag 闭合）与 V-only 平面（同管保序）；hr 装载
-                // 平面 rBar1/uBar1 与 t1/t2 无交集（MTE2→V 由轮尾 WaitMte2ToV 承载）。
-                // !pf2 保持 PIPE_ALL（RecomputeHr 的 t1/t2 MTE2/MTE3/V 混用，全栅栏
-                // 为既有绿基线组成部分，不动）。
+                // S9：pf2 轮首 = 消费上一轮轮尾发射的 hr 装载（StageHrMul：MTE3→V +
+                // MTE2→V 双定向事件 + Mul→t3），随后 WaitVToMte3 闭合 Mul→本轮 FB。
+                // merge 改 VF 寄存器链，其完成由轮内 PIPE_ALL 闭合（VF 界面无命名事件）；
+                // hr 装载移至 V2C 之后发射 ⇒ GM 时延窗 = 整轮，不进任何栅栏/关键路径。
+                // !pf2 保持轮首 PIPE_ALL + 高层 merge + RecomputeHr（既有绿基线，不动）。
                 if (pf2) {
-                    gbc::sync::WaitVToMte3();
+                    const uint32_t gP2 = g + 2; // 轮首消费的组 = 轮 (gP2−laDepth) 尾装载
+                    if (hasRows && (gP2 < lyt.cGroups) && (gP2 >= lyt.cGroupsX)) {
+                        // S11：hr 平面对按轮序奇偶轮换（pair0=rBar1/uBar1，pair1=t1/t2——
+                        // S9 VF 归并后 t1/t2 轮内空闲）；深度-4 下装载窗 2 轮，单对平面
+                        // 会被下一轮装载提前覆写（实测 9/20 错数），双对轮换后
+                        // 消费对 (g+laDepth)&1 与在途装载对 g&1 恒异槽。
+                        const bool hp1 = (((g + laDepth) & 1U) != 0U);
+                        StageHrMul(gP2, stripe, hp1 ? t1 : rBar1, hp1 ? t2 : uBar1, t3); // 内含 WaitMte3ToV+WaitMte2ToV
+                    }
+                    gbc::sync::WaitVToMte3(); // Mul（V 写 t3）→ FB（MTE3 读 t3）；无 Mul 即刻通过
                 } else {
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 if (hasRows) {
-                    // ---- pf2 轮首回灌：上一轮 StageHrMul 暂存的 hr → aHR[(it+2)%3]。
+                    // ---- pf2 轮首回灌：轮首 StageHrMul 刚落 t3 的 hr[g+2] → aHR[(it+2)%3]。
                     // 落点 = AIC 的 L1 静默窗（L1 无写仲裁，深度-2 安全前提；位置相对
                     // C2V[it] 与绿基线相同——AIC 偶门 2-ahead 的 L1 访问窗重叠形态不变）。----
                     const uint32_t gF = g + 2;
@@ -1759,20 +1888,26 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                     if (didFb) {
                         FeedbackHr(gF, lyt.aHROff + ((it + 2) % 3u) * aKBytes, stripe, mNow, t3);
                     }
-                    // ---- S6：hr 前瞻-3 装载轮首发射（rBar1/uBar1 空闲平面）——HBM 时延
-                    // 与本轮回并（V 管）重叠，退出 V2C 关键路径。----
-                    const uint32_t gN3 = g + 3;
-                    const bool stageNext = pf2 && (gN3 < lyt.cGroups) && (gN3 >= lyt.cGroupsX);
-                    if (stageNext) {
-                        StageHrIssue(gN3, stripe, gRow, rBar1, uBar1);
-                    }
                     if (g == 0) {
                         AscendC::DataCopy(cAcc, cBarP, work); // 首组部分和即累加器初值
                         // 轮尾定向事件（原 PIPE_ALL）：cBar 的 V 读先于本轮 VecSignalCube 的
                         // MTE3 跨核置位——命名 V→MTE3 hazard。
                         gbc::sync::WaitVToMte3();
+                        if (pf2) {
+                            AscendC::PipeBarrier<PIPE_ALL>(); // S9：g0 V 写 cAcc → g1 VF 读（V→VF 无命名事件）
+                        }
+                    } else if (pf2) {
+                        // S9：Neumaier VF 寄存器化（运算序与高层 5-op 链逐项同构 ⇒ 逐位一致）
+                        asc_vf_call<GruBlockCellNeumaierVF<float>>(
+                            reinterpret_cast<__ubuf__ float*>(cAcc.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(cComp.GetPhyAddr()),
+                            reinterpret_cast<__ubuf__ float*>(cBarP.GetPhyAddr()), work, VL_F32, rep);
+                        // VF 完成 → V2C（MTE3 置位蕴含 merge 读毕——AIC 深度-2 平面 WAR
+                        // 依据）/ 下一轮 VF（VF↔VF 同管保序）/ 片尾 V 消费者（FinFinalize）。
+                        // 轮内在途仅 VF + FB（MTE3，快）——hr 装载已在 V2C 后发射，不入本栅栏。
+                        AscendC::PipeBarrier<PIPE_ALL>();
                     } else {
-                        // Neumaier：大数吃小数的舍入损失进补偿项
+                        // Neumaier（!pf2 高层链原样保留）：大数吃小数的舍入损失进补偿项
                         AscendC::Add(t1, cAcc, cBarP, work);  // t = cAcc + p
                         AscendC::Sub(t2, cAcc, t1, work);     // cAcc − t
                         AscendC::Add(t2, t2, cBarP, work);    // + p
@@ -1782,37 +1917,44 @@ __aicore__ inline void GruBlockCellKernel::VectorChunk(uint32_t rowBase, uint32_
                         // 的 MTE3 跨核置位——命名 V→MTE3 hazard。
                         gbc::sync::WaitVToMte3();
                     }
-                    // ---- B1+S3'+S6：hr 前瞻（hPrev⊙r 切片 → aHR 槽 / t3 暂存）----
-                    // pf2：轮首 StageHrIssue 装载 hr[g+3] 进 rBar1/uBar1（与 merge 重叠），
-                    //   轮尾 StageHrMul 暂存 t3（⚠ 不在 V2C 关键路径——merge→V2C 的
-                    //   WaitVToMte3 先于 Mul 入列）；下一轮轮首 FeedbackHr 回灌
-                    //   aHR[(it+3)%3]（轮首窗 = AIC L1 静默窗，深度-2 安全前提）。
+                    // ---- B1+S3'：!pf2 的 hr 前瞻（既有结构原样不动）----
                     // !pf2&&pf：轮尾一体重算+回灌（前瞻-3）；特例 g<3 的 h 门于
                     //   merge[(s,0)] 一并写入（AIC 门 (s,1) need 提升为 it）。
                     // !pf：本轮写 hr[g+1]→aHR 槽 0（AIC 下一轮组顶消费后读）。
-                    if (pf2) {
-                        if (stageNext) {
-                            StageHrMul(gN3, stripe, rBar1, uBar1, t3);
-                        }
-                    } else if (pf) {
-                        const uint32_t gN3 = g + 3;
-                        if (gN3 < lyt.cGroups && gN3 >= lyt.cGroupsX) {
-                            RecomputeHr(gN3, lyt.aHROff + (it % 3u) * aKBytes, stripe, gRow, mNow, t1, t2);
-                        }
-                        if (g == 0 && lyt.cGroupsX < 3u) {
-                            const uint32_t gSpecialHi = gbc::layout::MinU(3u, lyt.cGroups);
-                            for (uint32_t gS = lyt.cGroupsX; gS < gSpecialHi; ++gS) {
-                                RecomputeHr(gS, lyt.aHROff + ((it + gS) % 3u) * aKBytes, stripe, gRow, mNow, t1, t2);
+                    if (!pf2) {
+                        if (pf) {
+                            const uint32_t gN3 = g + 3;
+                            if (gN3 < lyt.cGroups && gN3 >= lyt.cGroupsX) {
+                                RecomputeHr(gN3, lyt.aHROff + (it % 3u) * aKBytes, stripe, gRow, mNow, t1, t2);
                             }
-                        }
-                    } else {
-                        const uint32_t gN = g + 1;
-                        if (gN < lyt.cGroups && gN >= lyt.cGroupsX) {
-                            RecomputeHr(gN, lyt.aHROff, stripe, gRow, mNow, t1, t2);
+                            if (g == 0 && lyt.cGroupsX < 3u) {
+                                const uint32_t gSpecialHi = gbc::layout::MinU(3u, lyt.cGroups);
+                                for (uint32_t gS = lyt.cGroupsX; gS < gSpecialHi; ++gS) {
+                                    RecomputeHr(gS, lyt.aHROff + ((it + gS) % 3u) * aKBytes, stripe, gRow, mNow, t1,
+                                                t2);
+                                }
+                            }
+                        } else {
+                            const uint32_t gN = g + 1;
+                            if (gN < lyt.cGroups && gN >= lyt.cGroupsX) {
+                                RecomputeHr(gN, lyt.aHROff, stripe, gRow, mNow, t1, t2);
+                            }
                         }
                     }
                 }
                 gbc::sync::VecSignalCube(); // ⚠ count==0 的 AIV 也必须 set——barrier（PIPE_MTE3 亦排空 hr 回灌）
+                // ---- S9：pf2 轮尾（V2C 之后）发射 hr 前瞻-3 装载（rBar1/uBar1 空闲平面）
+                // ——GM 时延窗 = 整轮（下一轮轮首 StageHrMul 消费），不进本轮 PIPE_ALL/
+                // V2C 关键路径。WAR（本轮首 Mul 的 V 读 → MTE2 复写）由 StageHrIssue 内
+                // WaitVToMte2 闭合；跨片/跨 pass 首轮的装载由 C2V flag（FIX 管序）闭合
+                // pass0 的 fixpipe 远端写。----
+                if (hasRows && pf2) {
+                    const uint32_t gNLA = g + laDepth; // S11：前瞻深度 laDepth（3 或 4）
+                    if (gNLA < lyt.cGroups && gNLA >= lyt.cGroupsX) {
+                        const bool ip1 = ((g & 1U) != 0U); // 装载对 = 轮序奇偶（与轮首消费对同源）
+                        StageHrIssue(gNLA, stripe, gRow, ip1 ? t1 : rBar1, ip1 ? t2 : uBar1);
+                    }
+                }
             }
             if (hasRows) {
                 // S6：末轮轮首 FB（MTE3 读 t3）→ TanhVec（V 写 t3）WAR 闭合——原由
