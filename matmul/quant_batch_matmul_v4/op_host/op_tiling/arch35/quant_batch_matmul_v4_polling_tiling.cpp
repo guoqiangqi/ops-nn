@@ -18,8 +18,8 @@
 
 namespace optiling {
 
-void QuantBatchMatmulV4PollingTiling::SetShape(
-    const uint64_t mSize, const uint64_t nSize, const uint64_t kSize, const uint64_t groupSize)
+void QuantBatchMatmulV4PollingTiling::SetShape(const uint64_t mSize, const uint64_t nSize, const uint64_t kSize,
+                                               const uint64_t groupSize)
 {
     basicBlockParam_.mSize = mSize;
     basicBlockParam_.nSize = nSize;
@@ -34,9 +34,8 @@ void QuantBatchMatmulV4PollingTiling::SetShape(
     basicBlockParam_.baseK = 0;
 }
 
-void QuantBatchMatmulV4PollingTiling::SetDtypeBits(
-    const uint64_t aDtypeBits, const uint64_t bDtypeBits, const uint64_t x1ScaleDtypeBits,
-    const uint64_t x2ScaleDtypeBits)
+void QuantBatchMatmulV4PollingTiling::SetDtypeBits(const uint64_t aDtypeBits, const uint64_t bDtypeBits,
+                                                   const uint64_t x1ScaleDtypeBits, const uint64_t x2ScaleDtypeBits)
 {
     basicBlockParam_.aDtypeBits = aDtypeBits;
     basicBlockParam_.bDtypeBits = bDtypeBits;
@@ -44,8 +43,8 @@ void QuantBatchMatmulV4PollingTiling::SetDtypeBits(
     basicBlockParam_.x1ScaleDtypeBits = x1ScaleDtypeBits;
 }
 
-void QuantBatchMatmulV4PollingTiling::SetLimitParams(
-    const uint64_t alignSizeN, const uint64_t maxBaseMSize, const uint64_t maxBaseNSize, const uint64_t maxMNSize)
+void QuantBatchMatmulV4PollingTiling::SetLimitParams(const uint64_t alignSizeN, const uint64_t maxBaseMSize,
+                                                     const uint64_t maxBaseNSize, const uint64_t maxMNSize)
 {
     limitParam_.alignSizeN = alignSizeN;
     limitParam_.maxBaseMSize = maxBaseMSize;
@@ -53,7 +52,7 @@ void QuantBatchMatmulV4PollingTiling::SetLimitParams(
     limitParam_.maxMNSize = maxMNSize;
 }
 
-void QuantBatchMatmulV4PollingTiling::SetPlatformInfo(const PlatformInfo &platformInfos)
+void QuantBatchMatmulV4PollingTiling::SetPlatformInfo(const PlatformInfo& platformInfos)
 {
     platformInfos_ = platformInfos;
 }
@@ -72,11 +71,9 @@ bool QuantBatchMatmulV4PollingTiling::GetPollingTilingSolution()
 
 ge::graphStatus QuantBatchMatmulV4PollingTiling::ComputeTiling()
 {
-    OP_TILING_CHECK(
-        !basicBlockParam_.isValid() || !platformInfos_.isValid(),
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            "quant_batch_matmul_v4", "basicBlockParam or platformInfos not properly initialized"),
-        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!basicBlockParam_.isValid() || !platformInfos_.isValid(),
+                    OP_LOGE("quant_batch_matmul_v4", "basicBlockParam or platformInfos not properly initialized"),
+                    return ge::GRAPH_FAILED);
 
     if (!GetPollingTilingSolution()) {
         // 设置默认解
@@ -92,11 +89,12 @@ ge::graphStatus QuantBatchMatmulV4PollingTiling::ComputeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void QuantBatchMatmulV4PollingTiling::GetBasicBlockSolution() {
+void QuantBatchMatmulV4PollingTiling::GetBasicBlockSolution()
+{
     uint64_t baseMMax = std::min(limitParam_.maxBaseMSize, basicBlockParam_.singleM);
     for (uint64_t baseM = CUBE_BLOCK; baseM <= baseMMax; baseM += CUBE_BLOCK) {
-        uint64_t baseNMax =
-            std::min(limitParam_.maxBaseNSize, ops::CeilAlign(limitParam_.maxMNSize / baseM, limitParam_.alignSizeN));
+        uint64_t baseNMax = std::min(limitParam_.maxBaseNSize,
+                                     ops::CeilAlign(limitParam_.maxMNSize / baseM, limitParam_.alignSizeN));
         baseNMax = std::min(baseNMax, basicBlockParam_.singleN);
         for (uint64_t baseN = baseNMax; baseN >= limitParam_.alignSizeN; baseN -= limitParam_.alignSizeN) {
             if (baseN * baseM > limitParam_.maxMNSize) {
@@ -124,12 +122,12 @@ double QuantBatchMatmulV4PollingTiling::BWUtilization(const uint64_t mDim, const
 void QuantBatchMatmulV4PollingTiling::GetMte2Cost()
 {
     double mte2Cost = basicBlockParam_.mSize *
-                      (basicBlockParam_.nDim * ops::CeilDiv(basicBlockParam_.singleN, basicBlockParam_.baseN) - 1) *
-                      basicBlockParam_.aDtypeBits +
+                          (basicBlockParam_.nDim * ops::CeilDiv(basicBlockParam_.singleN, basicBlockParam_.baseN) - 1) *
+                          basicBlockParam_.aDtypeBits +
                       basicBlockParam_.mSize * basicBlockParam_.aDtypeBits * platformInfos_.l2HbmBWRatio +
                       basicBlockParam_.nSize *
-                      (basicBlockParam_.mDim * ops::CeilDiv(basicBlockParam_.singleM, basicBlockParam_.baseM) - 1) *
-                      basicBlockParam_.bDtypeBits +
+                          (basicBlockParam_.mDim * ops::CeilDiv(basicBlockParam_.singleM, basicBlockParam_.baseM) - 1) *
+                          basicBlockParam_.bDtypeBits +
                       basicBlockParam_.nSize * basicBlockParam_.bDtypeBits * platformInfos_.l2HbmBWRatio;
     // 降低总核数较少时被选中的概率
     basicBlockParam_.mte2Cost = mte2Cost / BYTE_BITS / BWUtilization(basicBlockParam_.mDim, basicBlockParam_.nDim);
@@ -139,7 +137,7 @@ bool QuantBatchMatmulV4PollingTiling::CheckBufferSize(const uint64_t baseM, cons
 {
     uint64_t aL0DbDataSize = baseM * basicBlockParam_.baseK * basicBlockParam_.aDtypeBits / BYTE_BITS * DB_SIZE;
     uint64_t bL0DbDataSize = baseN * basicBlockParam_.baseK * basicBlockParam_.bDtypeBits / BYTE_BITS * DB_SIZE;
-    if (aL0DbDataSize > platformInfos_.l0ASize || bL0DbDataSize  > platformInfos_.l0BSize) {
+    if (aL0DbDataSize > platformInfos_.l0ASize || bL0DbDataSize > platformInfos_.l0BSize) {
         return false;
     }
     if (MAX_PERF_STEPKB * aL0DbDataSize + MAX_PERF_STEPKB * bL0DbDataSize > platformInfos_.l1Size) {
@@ -148,10 +146,10 @@ bool QuantBatchMatmulV4PollingTiling::CheckBufferSize(const uint64_t baseM, cons
     // 第一个16: 4个bank的空间 * sizeof(float32/int32)
     // 最后一个2：sizeof(yType)
     // 空间组成：4个bank + pertokenScale + antiquantScale + out
-    uint64_t confirmedUbSize =
-        16 * baseM * baseN + baseM * basicBlockParam_.x1ScaleDtypeBits / BYTE_BITS + baseM * baseN * 2;
-    uint64_t minDbScaleUbSize =
-        baseN * MAX_PERF_STEPKB * basicBlockParam_.x2ScaleDtypeBits / BYTE_BITS * DB_SIZE; // 最小只载2倍kL1的大小
+    uint64_t confirmedUbSize = 16 * baseM * baseN + baseM * basicBlockParam_.x1ScaleDtypeBits / BYTE_BITS +
+                               baseM * baseN * 2;
+    uint64_t minDbScaleUbSize = baseN * MAX_PERF_STEPKB * basicBlockParam_.x2ScaleDtypeBits / BYTE_BITS *
+                                DB_SIZE; // 最小只载2倍kL1的大小
 
     if (confirmedUbSize + minDbScaleUbSize > platformInfos_.ubSize) {
         return false;
@@ -167,8 +165,8 @@ bool QuantBatchMatmulV4PollingTiling::CheckBufferSize(const uint64_t baseM, cons
 
 void QuantBatchMatmulV4PollingTiling::CalculateBasicBlockTiling()
 {
-    uint64_t mDimMax =
-        std::min(ops::CeilDiv(basicBlockParam_.mSize, CUBE_BLOCK), static_cast<uint64_t>(platformInfos_.aicNum));
+    uint64_t mDimMax = std::min(ops::CeilDiv(basicBlockParam_.mSize, CUBE_BLOCK),
+                                static_cast<uint64_t>(platformInfos_.aicNum));
     for (uint64_t mDim = mDimMax; mDim >= 1; mDim--) {
         uint64_t nDimMax = std::min(ops::CeilDiv(basicBlockParam_.nSize, CUBE_BLOCK), platformInfos_.aicNum / mDim);
         for (uint64_t nDim = nDimMax; nDim >= 1; nDim--) {
@@ -180,8 +178,8 @@ void QuantBatchMatmulV4PollingTiling::CalculateBasicBlockTiling()
             basicBlockParam_.mDim = mDim;
             basicBlockParam_.nDim = nDim;
             basicBlockParam_.singleM = ops::CeilAlign(ops::CeilDiv(basicBlockParam_.mSize, mDim), CUBE_BLOCK);
-            basicBlockParam_.singleN =
-                ops::CeilAlign(ops::CeilDiv(basicBlockParam_.nSize, nDim), limitParam_.alignSizeN);
+            basicBlockParam_.singleN = ops::CeilAlign(ops::CeilDiv(basicBlockParam_.nSize, nDim),
+                                                      limitParam_.alignSizeN);
             uint64_t mDimFixed = ops::CeilDiv(basicBlockParam_.mSize, basicBlockParam_.singleM);
             uint64_t nDimFixed = ops::CeilDiv(basicBlockParam_.nSize, basicBlockParam_.singleN);
             if (mDimFixed != mDim || nDimFixed != nDim) {
