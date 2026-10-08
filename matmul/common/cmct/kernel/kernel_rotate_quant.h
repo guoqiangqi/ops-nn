@@ -159,12 +159,20 @@ public:
         if ASCEND_IS_AIC {
             blockMmadOp.Init(problemShape_, bs.GetTileL1Shape(), bs.GetTileL0Shape());
         }
+// v121(9201/9202, AIC:AIV=1:1)无需溢出模式处理(参照v121适配版); v100(3510)保持主线行为
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        if ASCEND_IS_AIV {
+            epilogueOp.Init(params.epilogueParams, problemShape_, alpha_, needClamp_, bs.GetAxis(), bs.GetRoundMode(),
+                            bs.GetScaleAlg(), bs.GetDstTypeMax(), bs.GetInvDstTypeMax());
+        }
+#else
         int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
         if ASCEND_IS_AIV {
             SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
             epilogueOp.Init(params.epilogueParams, problemShape_, alpha_, needClamp_, bs.GetAxis(), bs.GetRoundMode(),
                             bs.GetScaleAlg(), bs.GetDstTypeMax(), bs.GetInvDstTypeMax());
         }
+#endif
 
         auto ubLocal = epilogueOp.GetTensor();
         for (int64_t tileIdx = curBlockIdx, roundIdx = 0; tileIdx < tileNum; tileIdx += blockNum, roundIdx++) {
@@ -174,28 +182,48 @@ public:
             int64_t blkM = Get<MNK_M>(blockShape);
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+#else
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
                         (roundIdx & 1) == 1 ? SYNC_AIV_AIC_FLAG : SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
+#endif
                 }
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
                     ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
-                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>((roundIdx & 1) == 0 ? SYNC_AIC_AIV_FLAG :
-                                                                                      SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+#else
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>((roundIdx & 1) == 0 ? SYNC_AIV_AIC_FLAG :
+                                                                                      SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
+#endif
             }
             if ASCEND_IS_AIV {
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
+                epilogueOp(offset, blkM, k_); // 给ub的是blkM * k的数据量
+                if (tileIdx + blockNum < tileNum) {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
+                }
+#else
                 if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
                     epilogueOp(offset, blkM, k_); // 给ub的是blkM * k的数据量
                     if (tileIdx + blockNum < tileNum) {
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                     }
                 }
+#endif
             }
         }
 
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121: 无需恢复溢出模式
+#else
         if ASCEND_IS_AIV {
             SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
         }
+#endif
     }
 
     __host_aicore__ static Status CheckShape(const ProblemShape& shape)
