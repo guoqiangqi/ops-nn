@@ -35,9 +35,9 @@ __spec__ = {
 
 def fp8_dtype(dtype):
     """Normalize GE dtype codes and framework dtype names."""
-    if dtype in (23, 35) or "e5m2" in str(dtype).lower():
+    if dtype in (23, 35, 291) or "e5m2" in str(dtype).lower():
         return "float8_e5m2"
-    if dtype in (24, 36) or "e4m3" in str(dtype).lower():
+    if dtype in (24, 36, 292) or "e4m3" in str(dtype).lower():
         return "float8_e4m3fn"
     raise ValueError("The MXFP8 reference requires E4M3FN or E5M2")
 
@@ -309,7 +309,7 @@ def quantize_mx(values, output_dtype, scale_alg=0, round_mode="rint", dst_type_m
         amax[~finite] = 0.0
         # A finite group whose members are all BF16 subnormals or zeros has a zero raw
         # BF16 exponent field. The OCP kernel lineage (zeroScaleOnZeroExp=true, used by
-        # the swiglu/gelu_mx epilogues) writes a zero reciprocal for such groups, so the
+        # the SwiGLU/GELU MX epilogues) writes a zero reciprocal for such groups, so the
         # whole group quantizes to zero. cuBLAS (scale_alg=1) keeps the computed scale.
         subnormal_group = np.logical_and(finite, amax < _MX_BF16_NORMAL_MIN)
         if scale_alg == 0:
@@ -413,6 +413,11 @@ def activate(values, activation_type):
             denom = np.float32(1.0) + exp_neg
             silu_gate = _div_ftz_float32(gate, denom)
             return silu_gate * linear
+        if activation_type == "silu":
+            # Match standalone SiLU: x / (1 + exp(-x)) with FP32 FTZ division.
+            exp_neg = _ftz_float32(np.exp(_ftz_float32(-values)))
+            denom = np.float32(1.0) + exp_neg
+            return _div_ftz_float32(values, denom)
         if activation_type == "gelu_tanh":
             return (
                 0.5
@@ -459,8 +464,11 @@ def reference(
     transpose_x1=False,
     transpose_x2=False,
 ):
-    if activation_type == "swiglu" and mx_dtype(output_dtype) == "float4_e2m1":
-        raise ValueError("SwiGLU requires MXFP8")
+    if (
+        activation_type in ("swiglu", "silu")
+        and mx_dtype(output_dtype) == "float4_e2m1"
+    ):
+        raise ValueError("SwiGLU and SiLU require MXFP8")
     matrix = matmul_mx(x1, x2, x1_scale, x2_scale, bias, transpose_x1, transpose_x2)
     activated = round_bfloat16(activate(matrix, activation_type))
     return quantize_mx(
@@ -704,8 +712,8 @@ class QuantMatmulActivationQuantTestSpec:
             raise ValueError("This TestSpec covers MX quantization")
         input_formats = kwargs.get("input_formats", ())
         if _is_fractal_nz(input_formats):
-            if activation_type == "swiglu" and transpose_x1:
-                raise ValueError("SwiGLU WeightNZ requires transpose_x1=false")
+            if activation_type in ("swiglu", "silu") and transpose_x1:
+                raise ValueError("SwiGLU and SiLU WeightNZ require transpose_x1=false")
             input_ori_shapes = kwargs.get("input_ori_shapes", ())
             if len(input_ori_shapes) <= 1 or input_ori_shapes[1] is None:
                 raise ValueError("WeightNZ kernel golden requires input_ori_shapes[1]")
@@ -764,8 +772,8 @@ class QuantMatmulActivationQuantAclnnTestSpec:
             dtype = str(yOut.dtype) if yOut is not None else str(x1.dtype)
         dtype = mx_dtype(dtype)
         if _is_fractal_nz(kwargs.get("tensor_formats", ())):
-            if activationType == "swiglu" and transposeX1:
-                raise ValueError("SwiGLU WeightNZ requires transpose_x1=false")
+            if activationType in ("swiglu", "silu") and transposeX1:
+                raise ValueError("SwiGLU and SiLU WeightNZ require transpose_x1=false")
             # TTK passes a logical x2 view backed by the physical NZ storage.
             # Recover and decode that storage before _numpy() copies the view.
             x2 = weight_nz_to_nd(x2, tuple(x2.shape), dtype)
