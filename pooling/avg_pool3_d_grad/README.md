@@ -4,32 +4,29 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Ascend 950PR&950DT系列产品|√|
-|Atlas A3系列产品|√|
-|Atlas A2系列产品|√|
+|Ascend 950PR/Ascend 950DT|√|
+|Atlas A3 训练系列产品/Atlas A3 推理系列产品|√|
+|Atlas A2 训练系列产品/Atlas A2 推理系列产品|√|
 |Atlas 200I/500 A2推理产品|×|
-|Atlas推理系列产品|×|
-|Atlas训练系列产品|×|
+|Atlas 推理系列产品|×|
+|Atlas 训练系列产品|×|
 
 ## 功能说明
 
 - 算子功能：三维平均池化的反向传播，计算三维平均池化正向传播的输入梯度。
 
 - 计算公式：
-
 $$
 D_{out} = \left\lfloor \frac{D_{in} + 2 \times \text{pads}[0] - \text{ksize}[0]}{\text{strides}[0]} + 1 \right\rfloor
 $$
-
 $$
 H_{out} = \left\lfloor \frac{H_{in} + 2 \times \text{pads}[1] - \text{ksize}[1]}{\text{strides}[1]} + 1 \right\rfloor
 $$
-
 $$
 W_{out} = \left\lfloor \frac{W_{in} + 2 \times \text{pads}[2] - \text{ksize}[2]}{\text{strides}[2]} + 1 \right\rfloor
 $$
 
-  若属性ceil_mode为`True`，且满足条件 **$(D_{out} - 1) \times \text{stride}[0] \geq D_{in} + \text{padding}[0]$**，则会跳过最后一个窗口，这将导致维度 **$D_{out}$** 减少1。此规则同样适用于维度 **$W_{out}$** 和 **$H_{out}$**。
+  若属性ceil_mode为 `True`，且满足条件 **$(D_{out} - 1) \times \text{stride}[0] \geq D_{in} + \text{padding}[0]$**，则会跳过最后一个窗口，这将导致维度 **$D_{out}$** 减少 1。此规则同样适用于维度 **$W_{out}$** 和 **$H_{out}$**。
 
 ## 参数说明
 

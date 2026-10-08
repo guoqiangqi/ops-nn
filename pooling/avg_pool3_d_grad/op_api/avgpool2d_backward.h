@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,10 +15,10 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* AvgPoolV2Grad(const aclTensor* self, const aclTensor* shapeOrigInput, const aclTensor* gradOutput,
-                               const aclIntArray* ksize, const aclIntArray* strides, const std::string& paddingMode,
-                               const aclIntArray* pads, const std::string& dataFormat, const bool globalPooling,
-                               bool ceilMode, bool exclusive, int64_t divisorOverride, aclOpExecutor* executor);
+const aclTensor* AvgPoolV2Grad(
+    const aclTensor* self, const aclTensor* shapeOrigInput, const aclTensor* gradOutput, const aclIntArray* ksize,
+    const aclIntArray* strides, const std::string &paddingMode, const aclIntArray* pads, const std::string& dataFormat, 
+    const bool globalPooling, bool ceilMode, bool exclusive, int divisorOverride, aclOpExecutor* executor);
 }
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_AVGPOOL2D_BACKWARD_OP_H_

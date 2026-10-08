@@ -4,24 +4,14 @@
 
 ## 产品支持情况
 
-<!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
-<!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
-<!-- end id2 -->
-<!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
-<!-- end id3 -->
-<!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
-<!-- end id4 -->
-<!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：不支持
-<!-- end id5 -->
-<!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
-<!-- end id6 -->
+| 产品                                                         | 是否支持 |
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
+| <term>Atlas 推理系列产品</term>                             |    ×     |
+| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -43,16 +33,14 @@
     [N, C, H_{out}, W_{out}]=[N,C,\lfloor{\frac{H_{in}+2 \times {padding[0] - dilation[0] \times(kernelSize[0] - 1) - 1}}{stride[0]}}\rfloor + 1,\lfloor{\frac{W_{in}+2 \times {padding[1] - dilation[1] \times(kernelSize[1] - 1) - 1}}{stride[1]}}\rfloor + 1]
     $$
 
-    当 $ceilMode$ 为True且 $(H_{out}-1) \times stride[0] \ge H_{in} + padding[0]$，则 $H_{out} = H_{out} - 1$；W维度同理。
-
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMaxPool2dWithIndicesGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndices”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPool2dWithIndicesGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnMaxPool2dWithIndices”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMaxPool2dWithIndicesGetWorkspaceSize(
   const aclTensor   *self,
-  const aclIntArray *kernelSize,
+  const aclIntArray *kernelSize, 
   const aclIntArray *stride,
   const aclIntArray *padding,
   const aclIntArray *dilation,
@@ -160,7 +148,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>out</td>
     <td>输出</td>
     <td>输出的tensor，池化后的结果。</td>
-    <td>shape由上述公式推导出。数据格式和数据类型与self保持一致</td>
+    <td>shape由上述公式推导出。</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
     <td>NCHW，NHWC、ND</td>
     <td>3-4</td>
@@ -171,7 +159,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>输出</td>
     <td>最大值的索引位置组成的Tensor。</td>
     <td>shape与out一致。</td>
-    <td>INT32、INT64</td>
+    <td>INT32, INT64。</td>
     <td>NCHW，NHWC、ND</td>
     <td>3-4</td>
     <td>√</td>
@@ -197,15 +185,11 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     <td>-</td>
   </tr>
   </tbody></table>
-
-  <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持NHWC，dilation中的元素值仅支持1。
-
-  <!-- end id7 -->
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持NHWC，dilation中的元素值仅支持1。
 
 - **返回值：**
 
-  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+  aclnnStatus: 返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
   <table style="undefined;table-layout: fixed; width: 1166px"><colgroup>
@@ -226,8 +210,8 @@ aclnnStatus aclnnMaxPool2dWithIndices(
       <td>传入的self、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="16">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="16">161002</td>
+      <td rowspan="14">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="14">161002</td>
       <td>self的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -255,7 +239,7 @@ aclnnStatus aclnnMaxPool2dWithIndices(
       <td>padding的长度不等于1或2。</td>
     </tr>
     <tr>
-      <td>padding的数值中存在小于0或者大于kernelSize/2</td>
+      <td>padding的数值中存在小于0或者大于kernelSize</td>
     </tr>
     <tr>
       <td>dilation的长度不等于1或2。</td>
@@ -268,12 +252,6 @@ aclnnStatus aclnnMaxPool2dWithIndices(
     </tr>
     <tr>
       <td>out或indices的shape和推导的输出shape不一致。</td>
-    </tr>
-    <tr>
-      <td>out的数据类型和self的数据类型不一致。</td>
-    </tr>
-    <tr>
-      <td>out的数据格式和self的数据格式不一致。</td>
     </tr>
   </tbody>
   </table>
@@ -318,23 +296,20 @@ aclnnStatus aclnnMaxPool2dWithIndices(
 
 - **返回值：**
 
-    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+    aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnMaxPool2dWithIndices默认确定性实现。
 
-<!-- npu="A3,910b" id8 -->
-- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
   - 输入数据暂不支持NaN、-Inf。
   - 当ceilMode为True的时候，如果滑动窗口全部在右侧padding区域上，这个输出结果将被忽略。
 
-<!-- end id8 -->
-
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
 
 ```Cpp
 #include <cstdio>
@@ -399,7 +374,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1.（固定写法）device/stream初始化，参考acl API手册
+  // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -460,7 +435,7 @@ int main() {
   ret = aclnnMaxPool2dWithIndices(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxPool2dWithIndices failed. ERROR: %d\n", ret); return ret);
 
-  // 4.（固定写法）同步等待任务执行结束
+  // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

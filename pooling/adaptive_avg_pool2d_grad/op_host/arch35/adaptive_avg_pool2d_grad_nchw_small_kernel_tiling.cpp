@@ -57,7 +57,6 @@ static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 
     const int64_t curOuter = Ops::Base::CeilDiv(total, curInner);
     int64_t nextInner = Ops::Base::CeilDiv(total, curOuter + 1);
-
     if (nextInner >= curInner) {
         nextInner = curInner - 1;
     }

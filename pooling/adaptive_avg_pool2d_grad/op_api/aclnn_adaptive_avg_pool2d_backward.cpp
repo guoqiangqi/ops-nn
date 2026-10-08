@@ -11,9 +11,9 @@
 #include <vector>
 #include "aclnn/aclnn_base.h"
 #include "aclnn_adaptive_avg_pool2d_backward.h"
-#include "pooling/common/op_api/adaptive_avg_pool3d_backward.h"
+#include "pooling/adaptive_avg_pool3d_grad/op_api/adaptive_avg_pool3d_backward.h"
 #include "adaptive_avg_pool2d_backward.h"
-#include "pooling/common/op_api/adaptive_avg_pool2d_assist_matrix.h"
+#include "pooling/adaptive_avg_pool2d/op_api/adaptive_avg_pool2d_assist_matrix.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
@@ -33,7 +33,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/fast_vector.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "pooling/common/op_api/shape_op.h"
+#include "pooling/adaptive_avg_pool2d/op_api/shape_op.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -78,15 +78,13 @@ static bool CheckInputDims(const aclTensor* gradOutput, const aclTensor* self, c
     }
     for (size_t i = 0; i < selfDimNum; i++) {
         if (selfShape.GetDim(i) < 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is [%ld].", i + 1,
-                    selfShape.GetDim(i));
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is [%d].", i + 1, 0);
             return false;
         }
     }
     for (size_t i = 0; i < gradOutputDimNum; i++) {
         if (gradOutputShape.GetDim(i) < 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradOutput'dims is invalid, self No.[%lu] dim is [%ld].", i + 1,
-                    gradOutputShape.GetDim(i));
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradOutput'dims is invalid, self No.[%lu] dim is [%d].", i + 1, 0);
             return false;
         }
     }

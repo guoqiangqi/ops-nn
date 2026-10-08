@@ -14,7 +14,7 @@
  */
 #include <iostream>
 #include "max_pool3d_grad_with_argmax_tiling.h"
-#include "../../pool_3d_common/op_host/arch22/max_pool3d_grad_tiling_common.h"
+#include "../../pool_3d_common/op_host/arch32/max_pool3d_grad_tiling_common.h"
 
 namespace optiling {
 ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::GetShapeAttrsInfo()
@@ -26,21 +26,34 @@ ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool MaxPool3DGradWithArgmaxScatterTiling::IsCapable() { return true; }
+bool MaxPool3DGradWithArgmaxScatterTiling::IsCapable()
+{
+    return true;
+}
 
 bool MaxPool3DGradWithArgmaxScatterTiling::SetScatterTilingParams()
 {
-    return CalculateScatterTilingParams(maxPoolGradParams, maxPoolGradParams.doDim, maxPoolGradParams.hoDim,
-                                        maxPoolGradParams.woDim, maxPoolGradParams.xDtypeSize,
-                                        maxPoolGradParams.indexDtypeSize, MAX_BLOCK_COUNT, BLOCK_SIZE);
+    return CalculateScatterTilingParams(
+        maxPoolGradParams,
+        maxPoolGradParams.doDim,
+        maxPoolGradParams.hoDim,
+        maxPoolGradParams.woDim,
+        maxPoolGradParams.xDtypeSize,
+        maxPoolGradParams.indexDtypeSize,
+        MAX_BLOCK_COUNT,
+        BLOCK_SIZE);
 }
 
 void MaxPool3DGradWithArgmaxScatterTiling::SetOtherTilingParams()
 {
     SetCntTailTilingParams();
-
-    CalculateRoundParams(maxPoolGradParams, maxPoolGradParams.isOverLap, maxPoolGradParams.diDim,
-                         maxPoolGradParams.hiDim, maxPoolGradParams.wiDim);
+    
+    CalculateRoundParams(
+        maxPoolGradParams,
+        maxPoolGradParams.isOverLap,
+        maxPoolGradParams.diDim,
+        maxPoolGradParams.hiDim,
+        maxPoolGradParams.wiDim);
 }
 
 void MaxPool3DGradWithArgmaxScatterTiling::SetScatterTilingData()
@@ -63,10 +76,11 @@ ge::graphStatus MaxPool3DGradWithArgmaxScatterTiling::DoOpTiling()
     SetScatterTilingData();
     PrintTilingData();
     PrintScatterTilingData();
-
+    
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", MaxPool3DGradWithArgmaxScatterTiling, 16);
+REGISTER_TILING_TEMPLATE("MaxPool3DGradWithArgmax", 
+                         MaxPool3DGradWithArgmaxScatterTiling, 16);
 
 } // namespace optiling
