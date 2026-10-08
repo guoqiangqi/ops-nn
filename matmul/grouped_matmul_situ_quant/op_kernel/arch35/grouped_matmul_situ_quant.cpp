@@ -42,7 +42,7 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
     REGISTER_TILING_DEFAULT(GroupedMatmulSituQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedMatmulSituQuantTilingData, tilingData, tiling);
 
-    GM_ADDR userWorkspace = GetUserWorkspace(workspace);
+    GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
     AscendC::TPipe pipe;
 
     // Stage-0 + stage-1: INT4 preprocess, then Blaze fixpipe-quant GMM.

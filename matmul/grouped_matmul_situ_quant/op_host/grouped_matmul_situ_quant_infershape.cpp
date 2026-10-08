@@ -16,11 +16,13 @@
  * \file grouped_matmul_situ_quant_infershape.cpp
  * \brief InferShape and InferDataType for GroupedMatmulSituQuant.
  */
-#include <string>
-
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
-#include "runtime/infer_datatype_context.h"
+#include "register/op_impl_registry.h"
 
+using namespace ge;
+
+namespace ops {
 namespace {
 constexpr uint32_t X_INDEX = 0;
 constexpr uint32_t WEIGHT_INDEX = 1;
@@ -52,21 +54,22 @@ const char* GetValidOpName(gert::InferShapeContext* context)
 
 static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE(OP_NAME, "InferShapeContext is null!"), return ge::GRAPH_FAILED);
     const char* opName = GetValidOpName(context);
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, opName, "InferShapeContext is null!");
 
-    const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
-    const gert::StorageShape* wShape = context->GetInputShape(WEIGHT_INDEX);
-    OP_LOGE_IF(xShape == nullptr || wShape == nullptr, ge::GRAPH_FAILED, opName, "Get input shape failed.");
-    const ge::Shape& xOrigShape = xShape->GetOriginShape();
-    const ge::Shape& wOrigShape = wShape->GetOriginShape();
+    const gert::Shape* xShape = context->GetInputShape(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    const gert::Shape* wShape = context->GetInputShape(WEIGHT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
 
     // Unknown rank support.
-    if (xOrigShape.GetDimNum() == 0 || wOrigShape.GetDimNum() == 0 ||
-        xOrigShape.GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM) ||
-        wOrigShape.GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM)) {
+    if (xShape->GetDimNum() == 0 || wShape->GetDimNum() == 0 ||
+        xShape->GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM) ||
+        wShape->GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM)) {
         auto* yShape = context->GetOutputShape(Y_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
         auto* yScaleShape = context->GetOutputShape(Y_SCALE_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
         yShape->SetDimNum(1);
         yShape->SetDim(0, UNKNOWN_DIM);
         yScaleShape->SetDimNum(1);
@@ -74,27 +77,35 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_LOGE_IF(xOrigShape.GetDimNum() != GMSQ_MIN_X_RANK, ge::GRAPH_FAILED, opName,
-               "x rank must be 2 (totalM, K), got %zu.", xOrigShape.GetDimNum());
-    OP_LOGE_IF(wOrigShape.GetDimNum() != GMSQ_WEIGHT_RANK, ge::GRAPH_FAILED, opName,
-               "weight rank must be 3 (E, K, N), got %zu.", wOrigShape.GetDimNum());
+    OP_CHECK_IF(xShape->GetDimNum() != GMSQ_MIN_X_RANK,
+                OP_LOGE(opName, "x rank must be 2 (totalM, K), got %zu.", xShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(wShape->GetDimNum() != GMSQ_WEIGHT_RANK,
+                OP_LOGE(opName, "weight rank must be 3 (E, K, N), got %zu.", wShape->GetDimNum()),
+                return ge::GRAPH_FAILED);
 
-    const int64_t totalM = xOrigShape.GetDim(0);
-    const int64_t k = xOrigShape.GetDim(1);
-    const int64_t wK = wOrigShape.GetDim(1);
-    const int64_t n = wOrigShape.GetDim(2);
-    OP_LOGE_IF(k != wK, ge::GRAPH_FAILED, opName,
-               "x dim1 (K=%lld) must equal weight dim1 (K=%lld).", static_cast<long long>(k),
-               static_cast<long long>(wK));
-    OP_LOGE_IF(n % 2 != 0, ge::GRAPH_FAILED, opName,
-               "weight N (%lld) must be even for the Situ gate/up split.", static_cast<long long>(n));
+    const int64_t totalM = xShape->GetDim(0);
+    const int64_t k = xShape->GetDim(1);
+    const int64_t wK = wShape->GetDim(1);
+    const int64_t n = wShape->GetDim(2);
+    OP_CHECK_IF(k != wK,
+                OP_LOGE(opName, "x dim1 (K=%lld) must equal weight dim1 (K=%lld).", static_cast<long long>(k),
+                        static_cast<long long>(wK)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(n % 2 != 0,
+                OP_LOGE(opName, "weight N (%lld) must be even for the Situ gate/up split.",
+                        static_cast<long long>(n)),
+                return ge::GRAPH_FAILED);
 
+    // y shape = (totalM, N / 2), y_scale shape = (totalM,).
     auto* yShape = context->GetOutputShape(Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     yShape->SetDimNum(GMSQ_MIN_X_RANK);
     yShape->SetDim(0, totalM);
     yShape->SetDim(1, n / 2);
 
     auto* yScaleShape = context->GetOutputShape(Y_SCALE_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
     yScaleShape->SetDimNum(1);
     yScaleShape->SetDim(0, totalM);
     return ge::GRAPH_SUCCESS;
@@ -102,19 +113,16 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
 
 static ge::graphStatus InferDataType4GroupedMatmulSituQuant(gert::InferDataTypeContext* context)
 {
-    const char* opName = OP_NAME;
-    if (context == nullptr) {
-        opName = context->GetNodeName() != nullptr ? context->GetNodeName() : OP_NAME;
-    }
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, OP_NAME, "InferDataTypeContext is null!");
+    OP_CHECK_IF(context == nullptr, OP_LOGE(OP_NAME, "InferDataTypeContext is null!"), return ge::GRAPH_FAILED);
+    const char* nodeName = context->GetNodeName();
+    const char* opName = (nodeName != nullptr && nodeName[0] != '\0') ? nodeName : OP_NAME;
     context->SetOutputDataType(Y_INDEX, ge::DT_INT8);
     context->SetOutputDataType(Y_SCALE_INDEX, ge::DT_FLOAT);
     OP_LOGD(opName, "End InferDataType4GroupedMatmulSituQuant");
     return ge::GRAPH_SUCCESS;
 }
 
-namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(GroupedMatmulSituQuant)
     .InferShape(InferShape4GroupedMatmulSituQuant)
     .InferDataType(InferDataType4GroupedMatmulSituQuant);
-}
+} // namespace ops

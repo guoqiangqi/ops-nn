@@ -98,37 +98,49 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
 {
     const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
     const gert::StorageShape* wShape = context->GetInputShape(WEIGHT_INDEX);
-    OP_LOGE_IF(xShape == nullptr || wShape == nullptr, ge::GRAPH_FAILED, opName, "Get input shape failed.");
-    const ge::Shape& xShapeOrig = xShape->GetOriginShape();
-    const ge::Shape& wShapeOrig = wShape->GetOriginShape();
-    OP_LOGE_IF(xShapeOrig.GetDimNum() != 2UL, ge::GRAPH_FAILED, opName, "x must be 2D (totalM, K).");
-    OP_LOGE_IF(wShapeOrig.GetDimNum() != 3UL, ge::GRAPH_FAILED, opName, "weight must be 3D (E, K, N).");
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
+    const gert::Shape& xShapeOrig = xShape->GetOriginShape();
+    const gert::Shape& wShapeOrig = wShape->GetOriginShape();
+    OP_CHECK_IF(xShapeOrig.GetDimNum() != 2UL, OP_LOGE(opName, "x must be 2D (totalM, K)."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(wShapeOrig.GetDimNum() != 3UL, OP_LOGE(opName, "weight must be 3D (E, K, N)."),
+                return ge::GRAPH_FAILED);
     totalM = xShapeOrig.GetDim(0);
     k = xShapeOrig.GetDim(1);
     expertNum = wShapeOrig.GetDim(0);
     const int64_t wK = wShapeOrig.GetDim(1);
     n = wShapeOrig.GetDim(2);
-    OP_LOGE_IF(k != wK, ge::GRAPH_FAILED, opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
-               static_cast<long long>(wK));
-    OP_LOGE_IF(n % 2 != 0, ge::GRAPH_FAILED, opName, "weight N (%lld) must be even.", static_cast<long long>(n));
-    OP_LOGE_IF(totalM < 0 || k <= 0 || n <= 0 || expertNum <= 0, ge::GRAPH_FAILED, opName, "invalid shape values.");
+    OP_CHECK_IF(k != wK,
+                OP_LOGE(opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
+                        static_cast<long long>(wK)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(n % 2 != 0, OP_LOGE(opName, "weight N (%lld) must be even.", static_cast<long long>(n)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalM < 0 || k <= 0 || n <= 0 || expertNum <= 0, OP_LOGE(opName, "invalid shape values."),
+                return ge::GRAPH_FAILED);
 
     const gert::StorageShape* scaleShape = context->GetInputShape(DEQ_SCALE_INDEX);
     const gert::StorageShape* perTokenShape = context->GetInputShape(PER_TOKEN_SCALE_INDEX);
     const gert::StorageShape* groupListShape = context->GetInputShape(GROUP_LIST_INDEX);
-    OP_LOGE_IF(scaleShape == nullptr || perTokenShape == nullptr || groupListShape == nullptr, ge::GRAPH_FAILED,
-               opName, "Get scale shapes failed.");
-    const ge::Shape& scaleOrig = scaleShape->GetOriginShape();
-    const ge::Shape& perTokenOrig = perTokenShape->GetOriginShape();
-    const ge::Shape& groupListOrig = groupListShape->GetOriginShape();
+    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, perTokenShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, groupListShape);
+    const gert::Shape& scaleOrig = scaleShape->GetOriginShape();
+    const gert::Shape& perTokenOrig = perTokenShape->GetOriginShape();
+    const gert::Shape& groupListOrig = groupListShape->GetOriginShape();
     const int64_t scaleNumel = scaleOrig.GetShapeSize();
-    OP_LOGE_IF(scaleNumel != expertNum * n, ge::GRAPH_FAILED, opName,
-               "deq_scale numel (%lld) must equal E*N (%lld).", static_cast<long long>(scaleNumel),
-               static_cast<long long>(expertNum * n));
-    OP_LOGE_IF(perTokenOrig.GetShapeSize() != totalM, ge::GRAPH_FAILED, opName,
-               "per_token_scale numel must equal totalM (%lld).", static_cast<long long>(totalM));
-    OP_LOGE_IF(groupListOrig.GetShapeSize() != expertNum, ge::GRAPH_FAILED, opName,
-               "group_list numel must equal E (%lld).", static_cast<long long>(expertNum));
+    OP_CHECK_IF(scaleNumel != expertNum * n,
+                OP_LOGE(opName, "deq_scale numel (%lld) must equal E*N (%lld).",
+                        static_cast<long long>(scaleNumel), static_cast<long long>(expertNum * n)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(perTokenOrig.GetShapeSize() != totalM,
+                OP_LOGE(opName, "per_token_scale numel must equal totalM (%lld).",
+                        static_cast<long long>(totalM)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(groupListOrig.GetShapeSize() != expertNum,
+                OP_LOGE(opName, "group_list numel must equal E (%lld).", static_cast<long long>(expertNum)),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace
@@ -136,14 +148,16 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
 ge::graphStatus TilingPrepareForGroupedMatmulSituQuant(gert::TilingParseContext* context)
 {
     auto platformInfoPtr = context->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, OP_NAME, "GetPlatformInfo failed.");
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto compileInfoPtr = context->GetCompiledInfo<GmsqCompileInfo>();
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, OP_NAME, "GetCompiledInfo failed.");
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
 
     platform_ascendc::PlatformAscendC ascendcPlatform(platformInfoPtr);
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfoPtr->ubSize = static_cast<uint64_t>(ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB));
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    compileInfoPtr->ubSize = ubSize;
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     return ge::GRAPH_SUCCESS;
 }
@@ -151,15 +165,16 @@ ge::graphStatus TilingPrepareForGroupedMatmulSituQuant(gert::TilingParseContext*
 ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
 {
     const char* opName = GetValidOpName(context);
-    OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, opName, "TilingContext is null!");
+    OP_CHECK_IF(context == nullptr, OP_LOGE(opName, "TilingContext is null!"), return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompileInfo<GmsqCompileInfo>();
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "The compileInfoPtr is null!");
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     const uint32_t aicNum = compileInfoPtr->aicNum;
     const uint32_t aivNum = compileInfoPtr->aivNum;
     const uint64_t ubSize = compileInfoPtr->ubSize;
-    OP_LOGE_IF(aicNum == 0U || aivNum == 0U, ge::GRAPH_FAILED, opName, "Invalid core counts (aic=%u, aiv=%u).",
-               aicNum, aivNum);
+    OP_CHECK_IF(aicNum == 0U || aivNum == 0U,
+                OP_LOGE(opName, "Invalid core counts (aic=%u, aiv=%u).", aicNum, aivNum),
+                return ge::GRAPH_FAILED);
 
     int64_t totalM = 0;
     int64_t k = 0;
@@ -169,16 +184,18 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
                 OP_LOGE(opName, "ParseInputShapes failed."); return ge::GRAPH_FAILED;);
 
     auto attrs = context->GetAttrs();
-    OP_LOGE_IF(attrs == nullptr, ge::GRAPH_FAILED, opName, "GetAttrs failed.");
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* beta = attrs->GetAttrPointer<float>(BETA_ATTR_INDEX);
     const float* linearBeta = attrs->GetAttrPointer<float>(LINEAR_BETA_ATTR_INDEX);
     const bool* activateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
     const int64_t* groupListType = attrs->GetAttrPointer<int64_t>(GROUP_LIST_TYPE_ATTR_INDEX);
-    OP_LOGE_IF(beta == nullptr || linearBeta == nullptr || activateLeft == nullptr || groupListType == nullptr,
-               ge::GRAPH_FAILED, opName, "GetAttrPointer failed.");
-    OP_LOGE_IF(*beta == 0.0f, ge::GRAPH_FAILED, opName, "beta must not be 0.");
-    OP_LOGE_IF(*groupListType != 0LL && *groupListType != 1LL, ge::GRAPH_FAILED, opName,
-               "group_list_type must be 0 (offset) or 1 (length).");
+    OP_CHECK_NULL_WITH_CONTEXT(context, beta);
+    OP_CHECK_NULL_WITH_CONTEXT(context, linearBeta);
+    OP_CHECK_NULL_WITH_CONTEXT(context, activateLeft);
+    OP_CHECK_NULL_WITH_CONTEXT(context, groupListType);
+    OP_CHECK_IF(*beta == 0.0f, OP_LOGE(opName, "beta must not be 0."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*groupListType != 0LL && *groupListType != 1LL,
+                OP_LOGE(opName, "group_list_type must be 0 (offset) or 1 (length)."), return ge::GRAPH_FAILED);
 
     // ---- stage-2 UB check (K3 whole-row model): 2H*2 + 2H*4 (dequant) + 4H*4 (tmp) + (H+32) ----
     const int64_t half = n / 2; // H
@@ -186,9 +203,10 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
                                static_cast<uint64_t>(2 * half) * 4UL +      // dequantBuf fp32
                                static_cast<uint64_t>(4 * half) * 4UL +      // tmpBuf fp32 (Tanh out-of-place)
                                static_cast<uint64_t>(half) + GMSQ_UB_OUT_GUARD + GMSQ_UB_RESERVED;
-    OP_LOGE_IF(ubSize != 0UL && dsqUbNeed > ubSize, ge::GRAPH_FAILED, opName,
-               "stage-2 UB need (%llu B) exceeds UB (%llu B); reduce N.", static_cast<unsigned long long>(dsqUbNeed),
-               static_cast<unsigned long long>(ubSize));
+    OP_CHECK_IF(ubSize != 0UL && dsqUbNeed > ubSize,
+                OP_LOGE(opName, "stage-2 UB need (%llu B) exceeds UB (%llu B); reduce N.",
+                        static_cast<unsigned long long>(dsqUbNeed), static_cast<unsigned long long>(ubSize)),
+                return ge::GRAPH_FAILED);
 
     // ---- tile policy (S8S4 defaults) ----
     const uint64_t uM = static_cast<uint64_t>(totalM);
@@ -246,16 +264,18 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     context->SetScheduleMode(1);
 
     auto* rawTilingData = context->GetRawTilingData();
-    OP_LOGE_IF(rawTilingData == nullptr, ge::GRAPH_FAILED, opName, "GetRawTilingData failed.");
+    OP_CHECK_NULL_WITH_CONTEXT(context, rawTilingData);
     const uint32_t tilingSize = static_cast<uint32_t>(sizeof(GroupedMatmulSituQuantTilingData));
-    OP_LOGE_IF(static_cast<uint64_t>(tilingSize) > rawTilingData->GetCapacity(), ge::GRAPH_FAILED, opName,
-               "tiling data size (%u) exceeds capacity.", tilingSize);
+    OP_CHECK_IF(static_cast<uint64_t>(tilingSize) > rawTilingData->GetCapacity(),
+                OP_LOGE(opName, "tiling data size (%u) exceeds capacity.", tilingSize),
+                return ge::GRAPH_FAILED);
     rawTilingData->SetDataSize(tilingSize);
     auto ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &tilingData, tilingSize);
-    OP_LOGE_IF(ret != EOK, ge::GRAPH_FAILED, opName, "memcpy_s tiling data failed, ret=%d.", ret);
+    OP_CHECK_IF(ret != EOK, OP_LOGE(opName, "memcpy_s tiling data failed, ret=%d.", ret),
+                return ge::GRAPH_FAILED);
 
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_LOGE_IF(workspaces == nullptr, ge::GRAPH_FAILED, opName, "GetWorkspaceSizes failed.");
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
 
     OP_LOGD(opName,

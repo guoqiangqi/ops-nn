@@ -49,7 +49,7 @@
     do {                            \
         if (!(cond)) {              \
             std::cout << msg << std::endl; \
-            return ACL_ERROR_GENERIC; \
+            return 1;               \
         }                           \
     } while (0)
 
@@ -69,15 +69,6 @@ int32_t Finalize(int32_t deviceId, aclrtStream stream)
     (void)aclrtResetDevice(deviceId);
     (void)aclFinalize();
     return 0;
-}
-
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
-{
-    int64_t size = 1;
-    for (auto d : shape) {
-        size *= d;
-    }
-    return size;
 }
 
 uint64_t EncodeFixpipeScale(float scaleF32)
@@ -227,21 +218,20 @@ int32_t main()
     const std::vector<int64_t> glShape = {e};
     const std::vector<int64_t> yShape = {m, h};
     const std::vector<int64_t> ysShape = {m};
-    const size_t wBytes = static_cast<size_t>(GetShapeSize(wShape)) / 2; // int4
-    auto xTensor = aclCreateTensor(xShape.data(), xShape.size(), ACL_INT8, nullptr, nullptr, 0, ACL_FORMAT_ND,
-                                   ACL_MEMtype::ACL_MEMTYPE_DEVICE, xDev, 0, nullptr);
-    auto wTensor = aclCreateTensor(wShape.data(), wShape.size(), ACL_INT4, nullptr, nullptr, 0,
-                                   ACL_FORMAT_FRACTAL_NZ, ACL_MEMtype::ACL_MEMTYPE_DEVICE, weightDev, wBytes, nullptr);
-    auto sTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_UINT64, nullptr, nullptr, 0,
-                                   ACL_FORMAT_ND, ACL_MEMtype::ACL_MEMTYPE_DEVICE, deqScaleDev, 0, nullptr);
-    auto pTensor = aclCreateTensor(ptsShape.data(), ptsShape.size(), ACL_FLOAT, nullptr, nullptr, 0, ACL_FORMAT_ND,
-                                   ACL_MEMtype::ACL_MEMTYPE_DEVICE, perTokenDev, 0, nullptr);
-    auto glTensor = aclCreateTensor(glShape.data(), glShape.size(), ACL_INT64, nullptr, nullptr, 0, ACL_FORMAT_ND,
-                                    ACL_MEMtype::ACL_MEMTYPE_DEVICE, groupListDev, 0, nullptr);
-    auto yTensor = aclCreateTensor(yShape.data(), yShape.size(), ACL_INT8, nullptr, nullptr, 0, ACL_FORMAT_ND,
-                                   ACL_MEMtype::ACL_MEMTYPE_DEVICE, yDev, 0, nullptr);
-    auto ysTensor = aclCreateTensor(ysShape.data(), ysShape.size(), ACL_FLOAT, nullptr, nullptr, 0, ACL_FORMAT_ND,
-                                    ACL_MEMtype::ACL_MEMTYPE_DEVICE, yScaleDev, 0, nullptr);
+    auto xTensor = aclCreateTensor(xShape.data(), xShape.size(), ACL_INT8, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
+                                   xDev);
+    auto wTensor = aclCreateTensor(wShape.data(), wShape.size(), ACL_INT4, nullptr, 0, ACL_FORMAT_FRACTAL_NZ, nullptr,
+                                   0, weightDev);
+    auto sTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_UINT64, nullptr, 0, ACL_FORMAT_ND,
+                                   nullptr, 0, deqScaleDev);
+    auto pTensor = aclCreateTensor(ptsShape.data(), ptsShape.size(), ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
+                                   perTokenDev);
+    auto glTensor = aclCreateTensor(glShape.data(), glShape.size(), ACL_INT64, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
+                                    groupListDev);
+    auto yTensor = aclCreateTensor(yShape.data(), yShape.size(), ACL_INT8, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
+                                   yDev);
+    auto ysTensor = aclCreateTensor(ysShape.data(), ysShape.size(), ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
+                                    yScaleDev);
 
     // 5. launch ------------------------------------------------------------------
     uint64_t workspaceSize = 0;
