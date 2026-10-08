@@ -73,9 +73,9 @@ public:
         int64_t nBaseTailSplitCnt;
         int64_t mTailMain;
         int64_t nTailMain;
-        // 滑动窗口长度由 tiling 侧按 NPU arch 计算后下发（DAV_9201/9202 为 8，其余为 4），
-        // kernel 不再通过 __NPU_ARCH__ 自行推导
-        int64_t windowLen;
+        // windowLen由tilingData传入
+        // 给定默认值4，用于兼容旧场景
+        int64_t windowLen{WINDOW_LEN};
     };
 
 public:

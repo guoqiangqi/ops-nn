@@ -75,6 +75,7 @@ struct SlidingWindowParams {
     uint32_t mTailMain = 0;
     uint32_t nTailMain = 0;
     uint32_t windowLen = 4;
+    uint32_t reserved = 0;
 };
 #pragma pack(pop)
 
