@@ -414,7 +414,8 @@ TEST(LstmBlockCellTilingAttr, attrs_propagate)
     EXPECT_FLOAT_EQ(td.forgetBias, 1.0f); // faker 属性取值透传
     EXPECT_FLOAT_EQ(td.cellClip, 3.0f);
     EXPECT_EQ(td.usePeephole, 0u);
-    EXPECT_EQ(td.mergeMode, 0u); // 二分树批量归并为默认（Kahan=1 为对照/回退）
+    // 归并模式按最终 S 自适应：本用例 K=237 → W=20、S=12 ≤ 16 → Kahan
+    EXPECT_EQ(td.mergeMode, 1u);
 }
 
 class LstmBlockCellNegativeTiling : public testing::TestWithParam<TilingCase> {};

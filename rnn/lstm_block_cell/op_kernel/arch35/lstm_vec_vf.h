@@ -569,7 +569,8 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
 
     /* s == 0 lands straight in the accumulator. */
     AscendC::DataCopyPad<float>(acc, partPairGM[static_cast<uint64_t>(stripeBase) * nPad], cp, pp);
-    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
     if (S > 1) {
         if (mergeMode == 0) {
             /* ---- batched binary-tree merge, barrier-thinned ----
@@ -588,7 +589,8 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
                         partPairGM[static_cast<uint64_t>(s + b) * planePitch + static_cast<uint64_t>(stripeBase) * nPad],
                         cp, pp);
                 }
-                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
                 /* in-batch tree: ((p_s + p_{s+1}) + (p_{s+2} + p_{s+3})) */
                 if (bn == 4) {
                     AscendC::Add(t1, t1, t2, work);
@@ -605,7 +607,8 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
                 } else {
                     AscendC::Add(acc, acc, t1, work);
                 }
-                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
                 s += bn;
             }
             AscendC::PipeBarrier<PIPE_V>();

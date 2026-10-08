@@ -81,11 +81,14 @@ constexpr uint32_t KS_W_MID = 64;
 constexpr uint32_t KS_W_THRESHOLD_MID = 4096;
 constexpr uint32_t KS_W_THRESHOLD_LARGE = 32768;
 
-// AIV partial 归并模式默认值：0 = 二分树批量归并（性能路径，精度经困难
-// 用例集对照验证），1 = Kahan 逐段补偿（精度对照/回退路径）。
+// AIV partial 归并模式：0 = 二分树批量归并（性能路径，精度经困难用例集
+// 对照验证），1 = Kahan 逐段补偿（精度对照/回退路径）。默认按 S 自适应
+//（见 TilingFunc 内 mergeMode 赋值处）。
 constexpr uint32_t KS_MERGE_TREE = 0;
 constexpr uint32_t KS_MERGE_KAHAN = 1;
-constexpr uint32_t KS_MERGE_DEFAULT = KS_MERGE_TREE;
+// 树归并的最小段数门槛：S 低于此值走 Kahan（小 S 时 Kahan 开销可忽略而
+// 精度严格更优；树归并的收益在大 S 的串行链压缩）。
+constexpr uint32_t KS_MERGE_TREE_MIN_S = 16;
 
 // partial workspace 字节上限：超过时把段宽 W 逐档放大（段数 S 下降，workspace
 // ∝ S），直到放得下。设备图内存分配器上限 123.2GB（E19999 实测）；留出
@@ -301,7 +304,7 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     td->ksStrips = 0;
     td->ksSegWidth = 0;
     td->offPartials = 0;
-    td->mergeMode = KS_MERGE_DEFAULT;
+    td->mergeMode = KS_MERGE_TREE; // KS 块内按最终 S 自适应覆盖（见下方）
     context->SetTilingKey(key);
 
     // ===== Workspace 大小：sys + fp32 padded bias [4, CeilAlign(H, 16)]（+ K-split partial 平面）=====
@@ -373,6 +376,11 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         td->ksCores = ksSk;
         td->ksStrips = strips;
         td->ksSegWidth = W;
+        // 归并模式按最终段数自适应：大 S 用二分树批量归并（性能路径，每
+        // partial ~1 条 Add + 每 batch 2 个事件对），小 S（<=KS_MERGE_TREE_MIN_S）
+        // 用 Kahan 逐段补偿 —— 小 S 时 Kahan 开销可忽略而精度是严格上界
+        //（EDGE_469 实测：S=15 的小值比率树归并 3.0>2.0 越限、Kahan 2.0 通过）。
+        td->mergeMode = (S > KS_MERGE_TREE_MIN_S) ? KS_MERGE_TREE : KS_MERGE_KAHAN;
         td->offPartials = static_cast<uint32_t>(static_cast<uint64_t>(td->offBiasF32) +
                                                 static_cast<uint64_t>(GATES) * Hpad);
         off += static_cast<size_t>(ksPartElems); // off 计数元素个数（字节数在下面统一换算）
