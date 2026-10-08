@@ -20,8 +20,7 @@
 
 #include "op_host/tiling_templates_registry.h"
 #include "common/inc/error_util.h"
-#include "common/op_host/op_tiling/tiling_type.h"
-#include "common/op_host/math_util.h"
+#include "common/op_host/math_util_nn.h"
 #include "tiling/tiling_api.h"
 #include "op_cache_tiling.h"
 #include "register/tilingdata_base.h"
