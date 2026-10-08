@@ -166,7 +166,7 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
         int64_t ubNeed = Ops::Base::CeilAlign(repeatsBytes, ALIGN_32) +
                          Ops::Base::CeilAlign(repeatAxisDim * vBytes, ALIGN_32) + 64;
         if (repeatDtype_ == ge::DT_INT32 && useInt64_) {
-            ubNeed += Ops::Base::CeilAlign(repeatAxisDim * vBytes, ALIGN_32);
+            ubNeed += Ops::Base::CeilAlign(repeatAxisDim * vBytes, ALIGN_32);  // 此时需要cast，在UB上重新开辟了一块空间
         }
         if (repeatsBytes < CUMSUMUB_REPEATS_THRESHOLD && ubNeed + CUMSUMUB_UB_RESERVED <= ubSize_) {
             prefixInUb_ = 1;
