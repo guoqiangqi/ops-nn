@@ -76,7 +76,6 @@ protected:
     void DumpTilingInfo() override;
 
 private:
-    bool IsStrideContiguous();
     void CalcOutStrides();
     void CalcUseInt64();
     void DumpSimtTilingInfo();

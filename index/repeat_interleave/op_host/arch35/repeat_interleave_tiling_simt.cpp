@@ -12,7 +12,7 @@
  * \file repeat_interleave_tiling_simt.cpp
  * \brief RepeatInterleave SIMT(非连续输入) tiling 模板实现:
  *        RepeatInterleaveTilingKernelSimt 继承 RepeatInterleaveBaseTiling,
- *        与 Norm 模板并列注册, 由注册表按优先级选取(IsCapable 命中非连续视图时走本模板)
+ *        与 Norm 模板并列注册, 由注册表按优先级选取(IsCapable 命中视图输入即走本模板, 不判 stride 连续性)
  */
 
 #include "repeat_interleave_tiling_simt.h"
@@ -33,8 +33,7 @@ constexpr int64_t CUMSUMUB_UB_RESERVED = 512;        // UB 参数区等固定小
 
 bool RepeatInterleaveTilingKernelSimt::IsCapable()
 {
-    // 非连续视图输入命中本模板; 其余(连续输入/非法视图 strides)返回 false, 由低优先级 Norm 兜底
-    return isView_ && rank_ >= 1 && rank_ <= REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM && !IsStrideContiguous();
+    return isView_ && rank_ >= 1 && rank_ <= REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM;
 }
 
 uint64_t RepeatInterleaveTilingKernelSimt::GetTilingKey() const
@@ -86,22 +85,6 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
 }
 
 void RepeatInterleaveTilingKernelSimt::DumpTilingInfo() { DumpSimtTilingInfo(); }
-
-bool RepeatInterleaveTilingKernelSimt::IsStrideContiguous()
-{
-    // 与 gather_elements 的 IsContiguous 语义一致: 跳过 size 为 1 的维度后比较行主序 stride
-    int64_t validStride = 1;
-    for (int64_t i = rank_ - 1; i >= 0; i--) {
-        if (inputShape_.GetDim(i) == 1) {
-            continue;
-        }
-        if (validStride != xStrides_[i]) {
-            return false;
-        }
-        validStride *= inputShape_.GetDim(i);
-    }
-    return true;
-}
 
 void RepeatInterleaveTilingKernelSimt::CalcOutStrides()
 {
