@@ -13,7 +13,7 @@
  * \brief IndexCheck L0 interface implementation
  */
 
-#include "index_check.h"
+#include "index_check_experimental.h"
 #include "opdev/op_log.h"
 #include "opdev/op_executor.h"
 #include "opdev/make_op_executor.h"

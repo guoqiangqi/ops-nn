@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file index_put.h
+ * \file index_put_experimental.h
  * \brief IndexPut kernel implementation (single operator, 910b SIMD)
  *        API usage aligned with gather_elements_v3 (same dir, verified on 910b).
  */
-#ifndef INDEX_PUT_H
-#define INDEX_PUT_H
+#ifndef INDEX_PUT_EXPERIMENTAL_H
+#define INDEX_PUT_EXPERIMENTAL_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"

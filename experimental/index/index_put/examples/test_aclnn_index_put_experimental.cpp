@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file test_aclnn_index_put_impl.cpp
+ * \file test_aclnn_index_put_experimental.cpp
  * \brief
  */
 #include <iostream>
 #include <vector>
 #include <cstdint>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_index_put_impl.h"
+#include "aclnnop/aclnn_index_put_experimental.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -104,14 +104,14 @@ int main()
     aclTensorList* indicesList = aclCreateTensorList(&indices, 1);
     CHECK_RET(indicesList != nullptr, return 1);
 
-    // 3. Call aclnnIndexPutImpl two-phase API.
+    // 3. Call aclnnIndexPutExperimental two-phase API.
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    LOG_PRINT("[STEP] before aclnnIndexPutImplGetWorkspaceSize\n");
-    ret = aclnnIndexPutImplGetWorkspaceSize(self, indicesList, values, false, false, &workspaceSize, &executor);
+    LOG_PRINT("[STEP] before aclnnIndexPutExperimentalGetWorkspaceSize\n");
+    ret = aclnnIndexPutExperimentalGetWorkspaceSize(self, indicesList, values, false, false, &workspaceSize, &executor);
     LOG_PRINT("[STEP] after GetWorkspaceSize, ret=%d, workspaceSize=%llu, executor=%p\n", ret,
               (unsigned long long)workspaceSize, (void*)executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutExperimentalGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -119,10 +119,10 @@ int main()
         LOG_PRINT("[STEP] after aclrtMalloc workspace, ret=%d, addr=%p\n", ret, workspaceAddr);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc workspace failed. ERROR: %d\n", ret); return ret);
     }
-    LOG_PRINT("[STEP] before aclnnIndexPutImpl\n");
-    ret = aclnnIndexPutImpl(workspaceAddr, workspaceSize, executor, stream);
-    LOG_PRINT("[STEP] after aclnnIndexPutImpl, ret=%d\n", ret);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImpl failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("[STEP] before aclnnIndexPutExperimental\n");
+    ret = aclnnIndexPutExperimental(workspaceAddr, workspaceSize, executor, stream);
+    LOG_PRINT("[STEP] after aclnnIndexPutExperimental, ret=%d\n", ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutExperimental failed. ERROR: %d\n", ret); return ret);
     LOG_PRINT("[STEP] before aclrtSynchronizeStream\n");
     ret = aclrtSynchronizeStream(stream);
     LOG_PRINT("[STEP] after aclrtSynchronizeStream, ret=%d\n", ret);

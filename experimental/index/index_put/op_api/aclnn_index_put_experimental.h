@@ -7,8 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#ifndef OP_API_INC_INDEX_PUT_H_
-#define OP_API_INC_INDEX_PUT_H_
+#ifndef OP_API_INC_INDEX_PUT_EXPERIMENTAL_H_
+#define OP_API_INC_INDEX_PUT_EXPERIMENTAL_H_
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_util.h"
@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /**
- * @brief aclnnIndexPutImpl的第一段接口，根据具体的计算流程，计算workspace大小。
+ * @brief aclnnIndexPutExperimental的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  * @param [in] selfRef: npu device侧的aclTensor，
  * 数据类型支持FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE，支持非连续的Tensor，数据格式支持ND。
@@ -30,24 +30,24 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnIndexPutImplGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
-                                                        const aclTensor* values, const bool accumulate,
-                                                        const bool unsafe, uint64_t* workspaceSize,
+ACLNN_API aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
+                                                        const aclTensor* values, bool accumulate,
+                                                        bool unsafe, uint64_t* workspaceSize,
                                                         aclOpExecutor** executor);
 
 /**
- * @brief aclnnIndexPutImpl的第二段接口，用于执行计算。
+ * @brief aclnnIndexPutExperimental的第二段接口，用于执行计算。
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aaclnnIndexPutImplGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aaclnnIndexPutExperimentalGetWorkspaceSize获取。
  * @param [in] stream: acl stream流。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnIndexPutImpl(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+ACLNN_API aclnnStatus aclnnIndexPutExperimental(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                         aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif // OP_API_INC_ADD_H_
+#endif // OP_API_INC_INDEX_PUT_EXPERIMENTAL_H_

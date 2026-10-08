@@ -97,4 +97,4 @@
 
 | 调用方式  | 调用样例                                                   | 说明                                                                          |
 | --------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| aclnn调用 | [test_aclnn_index_put_impl](./examples/test_aclnn_index_put_impl.cpp) | 通过[aclnnIndexPutImpl](./docs/aclnnIndexPutImpl.md)接口方式调用IndexPut算子。 |
+| aclnn调用 | [test_aclnn_index_put_experimental](./examples/test_aclnn_index_put_experimental.cpp) | 通过[aclnnIndexPutExperimental](./docs/aclnnIndexPutExperimental.md)接口方式调用IndexPut算子。 |

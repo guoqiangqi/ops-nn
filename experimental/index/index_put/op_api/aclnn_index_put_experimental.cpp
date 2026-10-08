@@ -9,18 +9,18 @@
  */
 
 /*!
- * \file aclnn_index_put_impl.cpp
+ * \file aclnn_index_put_experimental.cpp
  * \brief IndexPut Aclnn file (910b 单算子实现, 对接本工程 IndexPut AIV kernel)
  *
- * 数据流与 index_put_v2 的 aclnnIndexPutImpl 保持一致(host 职责):
+ * 数据流与 index_put_v2 的 aclnnIndexPutExperimental 保持一致(host 职责):
  *   参数检查 -> Contiguous -> 索引解析(None/bool/下标, masks 标记) -> 索引广播
  *   -> 契约构造(indexed_sizes/indexed_strides + indices, kernel 内合一)
  *   -> l0op::IndexPut(本工程 AICORE 单算子) -> Cast 回原 dtype -> ViewCopy
  * 不使用 v2 的 sort / LinearIndexV2 / IndexPutWithSort 组合链路。
  */
-#include "aclnn_index_put_impl.h"
-#include "index_put.h"                            // 本工程 experimental l0op::IndexPut（AICORE 单算子）
-#include "../../index_check/op_api/index_check.h" // 同 PR 从算子，用相对路径避免依赖仓库根 -I(CI 暂存树)
+#include "aclnn_index_put_experimental.h"
+#include "index_put_experimental.h"               // 本工程 experimental l0op::IndexPut（AICORE 单算子）
+#include "../../index_check_experimental/op_api/index_check_experimental.h" // 同 PR 从算子，用相对路径避免依赖仓库根 -I(CI 暂存树)
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
 #include "level0/broadcast_to.h"
@@ -317,12 +317,12 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
     return true;
 }
 
-aclnnStatus aclnnIndexPutImplGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
-                                              const aclTensor* values, const bool accumulate, const bool unsafe,
+aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
+                                              const aclTensor* values, bool accumulate, bool unsafe,
                                               uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnIndexPutImpl, DFX_IN(selfRef, indices, values, accumulate, unsafe), DFX_OUT(selfRef));
+    L2_DFX_PHASE_1(aclnnIndexPutExperimental, DFX_IN(selfRef, indices, values, accumulate, unsafe), DFX_OUT(selfRef));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -417,9 +417,9 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(const aclTensor* selfRef, const ac
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnIndexPutImpl(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnIndexPutExperimental(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnIndexPutImpl);
+    L2_DFX_PHASE_2(aclnnIndexPutExperimental);
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

@@ -15,7 +15,7 @@
  *        REGISTER_TILING_DEFAULT + GET_TILING_DATA_WITH_STRUCT + DTYPE_X/DTYPE_INDICES macros from opc).
  */
 
-#include "index_put.h"
+#include "index_put_experimental.h"
 
 template <uint32_t schMode = 0>
 __global__ __aicore__ void index_put(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,

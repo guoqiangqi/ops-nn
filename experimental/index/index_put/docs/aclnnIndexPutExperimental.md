@@ -1,4 +1,4 @@
-# aclnnIndexPutImpl
+# aclnnIndexPutExperimental
 
 ## 产品支持情况
 
@@ -57,10 +57,10 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexPutImplGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutImpl”接口执行计算。
+每个算子分为[两段式接口](../../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnIndexPutExperimentalGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnIndexPutExperimental”接口执行计算。
 
 ```Cpp
-aclnnStatus aclnnIndexPutImplGetWorkspaceSize(
+aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(
  aclTensor*             selfRef,
  const aclTensorList*   indices,
  const aclTensor*       values,
@@ -71,14 +71,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(
 ```
 
 ```Cpp
-aclnnStatus aclnnIndexPutImpl(
+aclnnStatus aclnnIndexPutExperimental(
  void*             workspace,
  uint64_t          workspaceSize,
  aclOpExecutor*    executor,
  aclrtStream       stream)
 ```
 
-## aclnnIndexPutImplGetWorkspaceSize
+## aclnnIndexPutExperimentalGetWorkspaceSize
 
 * **参数说明**
 
@@ -224,7 +224,7 @@ aclnnStatus aclnnIndexPutImpl(
     </tbody>
     </table>
 
-## aclnnIndexPutImpl
+## aclnnIndexPutExperimental
 
 - **参数说明**
 
@@ -248,7 +248,7 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnIndexPutImplGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnIndexPutExperimentalGetWorkspaceSize获取。</td>
       </tr>
       <tr>
       <td>executor</td>
@@ -270,7 +270,7 @@ aclnnStatus aclnnIndexPutImpl(
 
 - 确定性计算：
 
-  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexPutExperimental默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 - 输入参数selfRef, indices, values一般有以下约束：
 
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
@@ -297,7 +297,7 @@ aclnnStatus aclnnIndexPutImpl(
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_index_put_impl.h"
+#include "aclnnop/aclnn_index_put_experimental.h"
 
 #define CHECK_RET(cond, return_expr) \
   do {                               \
@@ -393,20 +393,20 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
-  // aclnnIndexPutImpl接口调用示例
+  // aclnnIndexPutExperimental接口调用示例
   // 3.调用CANN算子库API，需要修改为具体的算子接口
-  // 调用aclnnIndexPutImpl第一段接口
-  ret = aclnnIndexPutImplGetWorkspaceSize(self, indexTensorList, value, true, false, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSizefailed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnIndexPutExperimental第一段接口
+  ret = aclnnIndexPutExperimentalGetWorkspaceSize(self, indexTensorList, value, true, false, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutExperimentalGetWorkspaceSizefailed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
   }
-  // 调用aclnnIndexPutImpl第二段接口
-  ret = aclnnIndexPutImpl(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplfailed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnIndexPutExperimental第二段接口
+  ret = aclnnIndexPutExperimental(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutExperimentalfailed. ERROR: %d\n", ret); return ret);
 
   // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);

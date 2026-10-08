@@ -12,8 +12,8 @@
  * \file index_check.h
  * \brief
  */
-#ifndef INDEX_CHECK_H
-#define INDEX_CHECK_H
+#ifndef INDEX_CHECK_EXPERIMENTAL_H
+#define INDEX_CHECK_EXPERIMENTAL_H
 #include "kernel_operator.h"
 
 using namespace AscendC;
