@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "../arch35_92/index_put_v2_tiling_test_helper.h"
+#include "index_put_v2_tiling_test_helper.h"
 
 TEST_F(IndexPutV2Tiling, SimdAccumulateUsesRowTilingAndFullColumnUbTile)
 {

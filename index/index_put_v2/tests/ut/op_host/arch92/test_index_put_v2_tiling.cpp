@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "../arch35_92/index_put_v2_tiling_test_helper.h"
+#include "../arch35/index_put_v2_tiling_test_helper.h"
 #include "../../../../op_host/arch92/index_put_v2_simd_dma_tiling.h"
 
 using DmaTiling = optiling::IndexPutV2SimdDmaTiling;

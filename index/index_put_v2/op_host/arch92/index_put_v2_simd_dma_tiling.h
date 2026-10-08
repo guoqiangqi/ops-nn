@@ -11,7 +11,7 @@
 #ifndef INDEX_PUT_V2_SIMD_DMA_TILING_ARCH92_H
 #define INDEX_PUT_V2_SIMD_DMA_TILING_ARCH92_H
 
-#include "../arch35_92/index_put_v2_simd_tiling.h"
+#include "../arch35/index_put_v2_simd_tiling.h"
 
 namespace optiling {
 class IndexPutV2SimdDmaTiling : public IndexPutV2SimdTiling {

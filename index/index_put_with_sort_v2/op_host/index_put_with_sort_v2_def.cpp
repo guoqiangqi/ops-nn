@@ -53,8 +53,8 @@ public:
             .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950");
         this->AICore().AddConfig("ascend350");
-        this->AICore().AddConfig("ascend960dt");
-        this->AICore().AddConfig("ascend960pr");
+        this->AICore().AddConfig("ascend960DT");
+        this->AICore().AddConfig("ascend960PR");
     }
 };
 
