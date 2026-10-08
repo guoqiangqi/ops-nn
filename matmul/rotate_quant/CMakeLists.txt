@@ -30,18 +30,11 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
+# arch35全平台(950/350/v121)统一走主线kernel入口: v121(9201/9202)的HIFLOAT4输出由
+# binary.json的dtype条目驱动(kernel内按DTYPE_Y类型分发epilogue)
 add_kernel_sources(
     KERNEL_SRC arch35/rotate_quant.cpp
-    COMPUTE_UNITS ascend950 ascend350
-    SIMPLIFIED_KEY None
-    AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
-)
-
-# v121(ascend960dt/ascend960pr): apt kernel, archTag/capTag 模板参数分发(HIFLOAT4 输出)
-add_kernel_sources(
-    KERNEL_SRC rotate_quant_apt.cpp
-    COMPUTE_UNITS ascend960dt ascend960pr
+    COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
     SIMPLIFIED_KEY None
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"

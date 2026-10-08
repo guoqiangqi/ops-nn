@@ -16,6 +16,7 @@
 #ifndef ROTATE_QUANT_BASIC_CMCT_H
 #define ROTATE_QUANT_BASIC_CMCT_H
 
+#include <type_traits>
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_rotate_quant.h"
@@ -25,41 +26,15 @@
 #endif
 #include "block_scheduler_rotate_quant.h"
 #include "rotate_quant_tiling_data.h"
-// v121(9201/9202) 引入 archTag/capTag 模板参数声明(asc_opc 检测到 TPL 声明后按模板方式生成 kernel wrapper,
-// 与 rotate_quant_apt.cpp 的模板入口匹配);
-// 3510 不引入, 保持主线 kernel(arch35/rotate_quant.cpp)的 extern "C" 非模板调用方式, 避免wrapper生成
-// rotate_quant<TEMPLATE_PARAMS>(...)模板调用与非模板入口冲突(ordered comparison between pointer and zero).
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-#include "rotate_quant_struct.h"
-#else
-// 取值与 rotate_quant_struct.h 中 TPL_ARCH_3510/TPL_CAP_MXFP 定义保持一致
-constexpr uint64_t TPL_ARCH_3510 = 0;
-constexpr uint64_t TPL_CAP_MXFP = 0;
-#endif
 
 namespace RotateQuantNS {
 using namespace Cmct;
 using namespace Cmct::Gemm;
 
-// EpilogueSelector: selects hif4 epilogue when CAP_TAG == TPL_CAP_HIF4 (only available on 9201),
-// mxfp epilogue otherwise. Primary template selects mxfp; partial specialization for HIF4 is
-// guarded by __NPU_ARCH__ == 9201 so that 3510 compilation never references the hif4 epilogue.
-template <uint64_t CAP_TAG, class CType, class OutType, class ScaleType, class FusionOp>
-struct EpilogueSelector {
-    using type = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
-};
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-template <class CType, class OutType, class ScaleType, class FusionOp>
-struct EpilogueSelector<TPL_CAP_HIF4, CType, OutType, ScaleType, FusionOp> {
-    using type = Block::BlockEpilogueRotateQuantHif4<CType, OutType, ScaleType, FusionOp>;
-};
-#endif
-
-// 模板参数带默认值以兼容主线统一入口kernel(arch35/rotate_quant.cpp)的4参数调用:
-// 默认 TPL_ARCH_3510/TPL_CAP_MXFP 与主线原 BlockEpilogueRotateQuant 行为一致;
-// v121 apt kernel(rotate_quant_apt.cpp)显式传入 archTag/capTag 实现平台/能力分发.
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT, uint64_t ARCH_TAG = TPL_ARCH_3510,
-          uint64_t CAP_TAG = TPL_CAP_MXFP>
+// HIFLOAT4输出分发: v121(9201/9202)下按输出dtype选择epilogue——binary.json的hif4条目
+// (y=hifloat4)编译时DTYPE_Y=hifloat4x2_t, 使用hif4 epilogue; 其余走主线原epilogue。
+// 3510不支持HIFLOAT4输出, 直接使用主线原epilogue(与master一致)。
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
 __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM,
                                              GM_ADDR workspaceGM,
                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
@@ -86,7 +61,15 @@ __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
 
     using FusionOp = Block::DefaultFusion<OutType, CType>;
 
-    using BlockEpilogue = typename EpilogueSelector<CAP_TAG, CType, OutType, ScaleType, FusionOp>::type;
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    // v121: HIFLOAT4输出(y=hifloat4x2_t)使用hif4 epilogue, 其余使用主线原epilogue(dtype驱动分发)
+    using BlockEpilogue = typename std::conditional<
+        std::is_same<Y_TYPE, AscendC::hifloat4x2_t>::value,
+        Block::BlockEpilogueRotateQuantHif4<CType, OutType, ScaleType, FusionOp>,
+        Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>>::type;
+#else
+    using BlockEpilogue = Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>;
+#endif
 
     using ProblemShape = MatmulShape;
 

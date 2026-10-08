@@ -17,7 +17,6 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 #include "../../../../op_kernel/arch35/rotate_quant_tiling_data.h"
-#include "../../../../op_kernel/arch35/rotate_quant_struct.h"
 
 using namespace std;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
@@ -94,7 +93,6 @@ TEST_F(rotate_quant_arch35_test, arch35_hif4_bf16_k64)
     memset_s(tilingData, tilingDataSize, 0, tilingDataSize);
     InitRotateQuantAptTiling(tilingData, M, N, K, nKRatio, APT_DEFAULT_CORE_NUM);
 
-    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(TPL_ARCH_9201, TPL_CAP_HIF4));
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(rotate_quant, APT_KERNEL_RUN_CORE_NUM, x, rot, nullptr, y, scale, workSpace, tiling);
 
@@ -137,7 +135,6 @@ TEST_F(rotate_quant_arch35_test, arch35_hif4_fp16_k128)
     memset_s(tilingData, tilingDataSize, 0, tilingDataSize);
     InitRotateQuantAptTiling(tilingData, M, N, K, nKRatio, APT_DEFAULT_CORE_NUM);
 
-    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(TPL_ARCH_9201, TPL_CAP_HIF4));
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(rotate_quant, APT_KERNEL_RUN_CORE_NUM, x, rot, nullptr, y, scale, workSpace, tiling);
 
