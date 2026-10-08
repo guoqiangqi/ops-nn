@@ -65,6 +65,7 @@ private:
     void CalculateNBufferNum4MX();
     uint64_t GetBatchMode() const;
     uint64_t GetKernelType() const;
+    uint64_t GetApiLevel() const;
 
     DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData& tilingData_;

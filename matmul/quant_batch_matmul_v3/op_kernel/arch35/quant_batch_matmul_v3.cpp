@@ -42,6 +42,9 @@
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_basic_api_cmct.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#include "qbmm_mx_streamk.h"
+#endif
 #else
 #include "qbmm_cube_basic_api_cmct.h"
 #endif
@@ -526,6 +529,16 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
                                            Cmct::Gemm::A_FULL_LOAD_MODE);
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
+                      TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);
+            QBMMStreamKMXKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, CmctALayout,
+                                CmctBLayoutNd, Cmct::Gemm::layout::RowMajor>(
+                x1, x2, bias, y, scale, pertokenScale, user1, &tilingData, 0);
+        }
+#endif
 #endif
 #endif
     } else {

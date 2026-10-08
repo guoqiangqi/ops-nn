@@ -36,6 +36,7 @@ struct QuantBatchMatmulV3Scheduler {
 struct BuiltInFlatQuantScheduler {};
 struct BuiltInRotateQuantScheduler {};
 struct BuiltInMulScheduler {};
+struct BuiltInStreamKSchedulerQbmm {};
 struct BuiltInVectorScheduler {};
 } // namespace Gemm
 } // namespace Cmct
