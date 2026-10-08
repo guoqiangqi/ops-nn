@@ -22,7 +22,6 @@
 #include <vector>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
-#include "es_nn_ops.h"
 #include "ge/es_graph_builder.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "version/ge-compiler_version.h"
@@ -886,24 +885,90 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     TensorDesc output3DTensor;
     ConvBackpropFusionUtilsPass::ExpandOutputDesc(outputDesc, output3DTensor);
 
-    // create ExtendConvTranspose: input_size, x, filter, bias, scale + 3D attrs
-    auto scaleArg = setM1Node != nullptr ? scaleOutput : iScale;
-    auto extendConvTransposeOp = es::ExtendConvTranspose(iInputSize, unsqueezeXOutput, filterArg, iBias, scaleArg,
-                                                         convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
-                                                         convBpAttr.groups, convBpAttr.dataFormat.c_str(),
-                                                         outputPadding, offsetX, fusionMode, DEFAULT_Y_QUANT_MODE);
+    // create ExtendConvTranspose: input_size, x, filter, bias, scale + 3D attrs. The node is
+    // built by CompliantNodeBuilder (same as the SetM1Dequant and rearrange weight nodes above)
+    // instead of the generated es api: the generated es::ExtendConvTranspose declaration only
+    // exists in es sdk versions that already contain this op, the compliant builder only needs
+    // the op type string and keeps the pass compilable on older environments
+    auto* innerGraph = builder.GetCGraphBuilder()->GetGraph();
+    OP_CHECK_IF(innerGraph == nullptr,
+                OP_LOGE(GetNodeType().GetString(), "Get inner graph of replacement builder failed."), return nullptr);
 
-    auto extendConvTransposeNode = extendConvTransposeOp.GetProducer();
-    OP_CHECK_IF(extendConvTransposeNode == nullptr,
-                OP_LOGE(GetNodeType().GetString(), "Get ExtendConvTranspose producer failed."), return nullptr);
+    std::string extendConvTransposeName = nodeNamePrefix + "_to_ExtendConvTranspose";
+    ge::GNode extendConvTransposeNode = ge::es::CompliantNodeBuilder(innerGraph)
+                                            .OpType("ExtendConvTranspose")
+                                            .Name(extendConvTransposeName.c_str())
+                                            .IrDefInputs(
+                                                {{"input_size", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                                 {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                                 {"filter", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                                 {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                                 {"scale", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                                            .IrDefOutputs(
+                                                {{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                            .Build();
 
-    OP_CHECK_IF(!UpdateExtendConvTransposeDesc(*extendConvTransposeNode, unsqueezeXInfo.outDesc,
+    // connect the producers: input_size, unsqueezed x, filter (unsqueezed or rearranged)
+    auto* inputSizeProducer = iInputSize.GetProducer();
+    OP_CHECK_IF(inputSizeProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Get input_size producer failed."),
+                return nullptr);
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, *inputSizeProducer, iInputSize.GetProducerOutIndex(),
+                                                 extendConvTransposeNode, INPUT_SIZE_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge for input_size failed."), return nullptr);
+
+    auto* xProducer = unsqueezeXOutput.GetProducer();
+    OP_CHECK_IF(xProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Get x producer failed."), return nullptr);
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, *xProducer, unsqueezeXOutput.GetProducerOutIndex(),
+                                                 extendConvTransposeNode, X_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge for x failed."), return nullptr);
+
+    auto* filterProducer = filterArg.GetProducer();
+    OP_CHECK_IF(filterProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Get filter producer failed."),
+                return nullptr);
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, *filterProducer, filterArg.GetProducerOutIndex(),
+                                                 extendConvTransposeNode, FILTER_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge for filter failed."), return nullptr);
+
+    // optional bias and scale producers: scale comes from the rebuilt SetM1Dequant or the boundary input
+    if (hasBias) {
+        auto* biasProducer = iBias.GetProducer();
+        OP_CHECK_IF(biasProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Get bias producer failed."),
+                    return nullptr);
+        OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, *biasProducer, iBias.GetProducerOutIndex(),
+                                                     extendConvTransposeNode, BIAS_INDEX) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Add edge for bias failed."), return nullptr);
+    }
+    if (hasScale) {
+        auto scaleArg = setM1Node != nullptr ? scaleOutput : iScale;
+        auto* scaleProducer = scaleArg.GetProducer();
+        OP_CHECK_IF(scaleProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Get scale producer failed."),
+                    return nullptr);
+        OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, *scaleProducer, scaleArg.GetProducerOutIndex(),
+                                                     extendConvTransposeNode, SCALE_INDEX) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Add edge for scale failed."), return nullptr);
+    }
+
+    // the same attr set as the generated es api: the 3D attrs expanded by GetNodeAttrs + fusion attrs
+    AscendString dataFormat = convBpAttr.dataFormat.c_str();
+    int64_t yQuantMode = DEFAULT_Y_QUANT_MODE;
+    OP_CHECK_IF(extendConvTransposeNode.SetAttr("strides", convBpAttr.strides) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("groups", convBpAttr.groups) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("data_format", dataFormat) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("output_padding", outputPadding) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("offset_x", offsetX) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("fusion_mode", fusionMode) != GRAPH_SUCCESS ||
+                    extendConvTransposeNode.SetAttr("y_quant_mode", yQuantMode) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Set attrs for ExtendConvTranspose failed."), return nullptr);
+
+    OP_CHECK_IF(!UpdateExtendConvTransposeDesc(extendConvTransposeNode, unsqueezeXInfo.outDesc,
                                                unsqueezeFilterInfo.outDesc, output3DTensor),
                 OP_LOGE(GetNodeType().GetString(), "Update ExtendConvTranspose desc failed."), return nullptr);
 
     // squeeze the 3D output back to 2D
     GNode squeezeNode;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, *extendConvTransposeNode, output3DTensor,
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, extendConvTransposeNode, output3DTensor,
                                                                outputDesc, nodeNamePrefix, squeezeNode, GetNodeType()),
                 OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
 
