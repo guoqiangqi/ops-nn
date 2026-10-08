@@ -16,6 +16,8 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 DTYPE_FLOAT4_E2M1 = 296
 DTYPE_FLOAT8_E5M2 = 291
 DTYPE_FLOAT8_E4M3FN = 292
+TORCH_DTYPE_FLOAT8_E5M2 = 23
+TORCH_DTYPE_FLOAT8_E4M3FN = 24
 FP4_IN_INT8 = 2
 
 
@@ -144,9 +146,13 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
                 output_size[-1] = last_dim_val // 2
                 y = torch.empty(output_size, dtype=torch.uint8, device="meta")
             elif output_dtype is not None:
-                if output_dtype_val == DTYPE_FLOAT8_E5M2:
+                # Match GetAclDataType: accept native PyTorch codes and ACL codes offset by 256.
+                if output_dtype_val in (DTYPE_FLOAT8_E5M2, TORCH_DTYPE_FLOAT8_E5M2):
                     y = torch.empty(output_size, dtype=torch.float8_e5m2, device="meta")
-                elif output_dtype_val == DTYPE_FLOAT8_E4M3FN:
+                elif output_dtype_val in (
+                    DTYPE_FLOAT8_E4M3FN,
+                    TORCH_DTYPE_FLOAT8_E4M3FN,
+                ):
                     y = torch.empty(
                         output_size, dtype=torch.float8_e4m3fn, device="meta"
                     )

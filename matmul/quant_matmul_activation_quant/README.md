@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：融合量化的矩阵乘、激活以及动态量化，当前支持激活为gelu和swiglu、MX [量化模式](../../docs/zh/context/quant_mode_introduction.md)。支持FP8（FLOAT8_E4M3FN/FLOAT8_E5M2）和FP4（FLOAT4_E2M1）数据类型输入输出。x2支持ND和NZ两种数据格式，当x2为NZ格式时通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)接口调用，当x2为ND格式时通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)接口调用。
+- 算子功能：融合量化的矩阵乘、激活以及动态量化，当前支持激活为GELU、SwiGLU和SiLU、MX [量化模式](../../docs/zh/context/quant_mode_introduction.md)。支持FP8（FLOAT8_E4M3FN/FLOAT8_E5M2）和FP4（FLOAT4_E2M1）数据类型输入输出。x2支持ND和NZ两种数据格式，当x2为NZ格式时通过[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)接口调用，当x2为ND格式时通过[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)接口调用。
 
 - 计算公式：
 
@@ -46,6 +46,9 @@
       $$
 
       SwiGLU结果以RNE舍入为BF16后执行MX量化，输出宽度为原始N的二分之一。
+
+      - SiLU：在完整FP32矩阵乘结果上加bias，逐元素计算
+        `sigmoid(matmulOut) * matmulOut`，再以RNE舍入为BF16后执行MX量化。输出保留原始N列。
 
     - 动态量化计算公式：
 
@@ -218,7 +221,7 @@
 | transpose_x1 | 表示x1的输入shape是否转置。 | false |
 | transpose_x2 | 表示x2的输入shape是否转置。 | false |
 | group_size | 用于输入m、n、k方向上的量化分组大小，由groupSizeM、groupSizeN、groupSizeK三个值拼接组成。当前MX场景仅支持[1, 1, 32]。 | 0 |
-| activation_type | 激活函数类型，支持"gelu_tanh"、"gelu_erf"和"swiglu"。 | "gelu_tanh" |
+| activation_type | 激活函数类型，支持"gelu_tanh"、"gelu_erf"、"swiglu"和"silu"。 | "gelu_tanh" |
 | y_dtype | 输出y的数据类型。 | DT_FLOAT8_E4M3FN |
 | quant_mode | 量化模式，当前支持"mx"。 | "mx" |
 | round_mode | 舍入模式。当y为FLOAT4_E2M1时支持"rint"、"floor"、"round"；当y为FLOAT8时仅支持"rint"。 | "rint" |
@@ -239,7 +242,7 @@
     | FLOAT4_E2M1   | FLOAT4_E2M1   | FLOAT8_E8M0 | FLOAT8_E8M0 | null/FLOAT32 | FLOAT4_E2M1               | FLOAT8_E8M0 |
 
   - x2为FLOAT8_E5M2时仅支持ND格式，不支持NZ格式。
-  - GELU和SwiGLU场景y的数据类型都由x1的数据类型决定，两者必须保持一致；SwiGLU仅支持MXFP8，不支持MXFP4。
+  - GELU、SwiGLU和SiLU场景y的数据类型都由x1的数据类型决定，必须保持一致；SwiGLU和SiLU仅支持MXFP8，不支持MXFP4。
   - MXFP4场景约束（x1、x2、y数据类型均为FLOAT4_E2M1）：
     - scale_alg仅支持取值0和2。
     - 当scale_alg为2时，dst_type_max支持取值0.0和6.0-12.0。
@@ -269,5 +272,12 @@
 - `quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`；group size为默认值或`[1,1,32]`。
 
 SwiGLU输出形状为`y=[...,M,N/2]`、`y_scale=[...,M,ceil((N/2)/64),2]`。GELU输出宽度仍为N。两个32元素量化组构成一个64元素scale存储组，末尾不足的元素不写入y。
+
+## SiLU支持范围
+
+`activation_type="silu"`在完整FP32矩阵乘结果加bias后，逐元素计算`sigmoid(x) * x`，将结果以RNE舍入为BF16后执行MX量化。输出形状为`y=[...,M,N]`、`y_scale=[...,M,ceil(N/64),2]`。
+
+- 支持ND和WeightNZ权重、两种转置组合、batch广播和可选FP32 bias；WeightNZ要求`transpose_x1=false`，x2仅支持E4M3FN。
+- x1、x2和y必须使用FP8，y的数据类型必须与x1一致；`quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`。N不要求64对齐。
 
 ND与WeightNZ接口约束分别见[aclnnQuantMatmulActivationQuant](docs/aclnnQuantMatmulActivationQuant.md)和[aclnnQuantMatmulActivationQuantWeightNz](docs/aclnnQuantMatmulActivationQuantWeightNz.md)。
