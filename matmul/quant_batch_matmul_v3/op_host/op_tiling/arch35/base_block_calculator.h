@@ -18,6 +18,10 @@
 
 #include "graph/types.h"
 
+namespace fe {
+class PlatFormInfos;
+}
+
 namespace optiling {
 
 struct QuantBatchMatmulInfo;
@@ -35,7 +39,7 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC };
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE_960 };
 
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
@@ -43,6 +47,8 @@ class BaseBlockCalculator {
 public:
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
                         uint64_t batchCoreCnt = 1UL);
+    BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                        fe::PlatFormInfos* platformInfo, uint64_t batchCoreCnt);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
@@ -54,6 +60,7 @@ protected:
     const QuantBatchMatmulInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
+    fe::PlatFormInfos* platformInfo_ = nullptr;
     BaseBlockRes baseBlockRes_;
 
 private:
@@ -62,6 +69,16 @@ private:
     void ComputeBaseBlockDefault();
     void ComputeBaseBlockPerblock();
     void ComputeBaseBlockMmadS8S4();
+    bool ComputeBaseBlockLoadBalance960();
+    BaseBlockRes ComputeBaseBlockPlain960() const;
+    bool AdjustSmallShapeBaseBlock960(BaseBlockRes& baseBlock) const;
+    uint64_t CalMaxBasicBlockLimited960(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
+                                        bool isSplit) const;
+    double GetBalanceRate960(uint64_t baseM, uint64_t baseN) const;
+    bool IsBalanceAFullLoad960(uint64_t baseM, uint64_t baseN) const;
+    uint32_t CalShortWinLen960() const;
+    void GetBaseK960(BaseBlockRes& baseBlock) const;
+    bool IsMxKOdd960() const;
     bool ComputeBaseBlockStreamK();
     bool InitStreamKBaseBlock();
     bool UpdateSmallMnStreamKBase();

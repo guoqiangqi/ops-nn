@@ -50,6 +50,7 @@ private:
     };
 
     void CalculateNBufferNum();
+    void CalculateNBufferNum960();
     uint64_t DeriveScaleKL1(uint32_t& scaleFactorA, uint64_t stepKa, uint32_t& scaleFactorB, uint64_t stepKb,
                             uint64_t baseK) const;
     MxL1EstimateParams BuildL1EstimateParams(uint64_t kL1, uint64_t baseScaleKL1, uint64_t baseM, uint64_t baseN,
@@ -72,10 +73,15 @@ private:
     void SetWithoutBatchTilingData();
     void NormalizeSingleRoundTailSplitBasicBlock();
     void AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step, uint32_t baseK) const;
+    bool IsAscend960() const;
+    void UpdateAFullLoadStatus960();
 
 protected:
     void ResetTilingData() override;
     bool IsCapable() override;
+    bool CheckDtype() const override;
+    bool CheckShape(const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
+                    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
