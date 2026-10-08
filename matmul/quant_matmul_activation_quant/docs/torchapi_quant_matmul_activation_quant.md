@@ -25,7 +25,7 @@
 
 - 接口功能：
 
-  融合量化的矩阵乘、激活以及动态量化，按x2格式封装ND或WeightNZ接口。当前支持激活为gelu和swiglu、MX量化模式。输入`x1`、`x2`为FP8或FP4量化矩阵，必选输入`x2_scale`、`x1_scale`为MX量化缩放因子，`bias`为偏置项；矩阵乘结果经激活函数后做动态量化，输出量化结果`y`和量化尺度`y_scale`。Torch的逻辑视图固定按`(..., M, K)`和`(..., K, N)`传入；FP4在PyTorch侧以uint8双元素打包，连续非转置布局的被打包轴物理长度减半，转置布局则由stride决定被打包轴，由C++桥接层恢复逻辑维度。M/N/K不通过相等维度猜测转置，ACLNN根据最后两维stride处理转置视图。
+  融合量化的矩阵乘、激活以及动态量化，按x2格式封装ND或WeightNZ接口。当前支持激活为GELU、SwiGLU和SiLU、MX量化模式。输入`x1`、`x2`为FP8或FP4量化矩阵，必选输入`x2_scale`、`x1_scale`为MX量化缩放因子，`bias`为偏置项；矩阵乘结果经激活函数后做动态量化，输出量化结果`y`和量化尺度`y_scale`。Torch的逻辑视图固定按`(..., M, K)`和`(..., K, N)`传入；FP4在PyTorch侧以uint8双元素打包，连续非转置布局的被打包轴物理长度减半，转置布局则由stride决定被打包轴，由C++桥接层恢复逻辑维度。M/N/K不通过相等维度猜测转置，ACLNN根据最后两维stride处理转置视图。
 
 - 计算公式：
 
@@ -56,6 +56,8 @@
     $$
 
     SwiGLU结果以RNE舍入为BF16后执行MX量化，输出宽度为原始N的二分之一。
+
+    - SiLU：逐元素计算`SiLU(matmulOut)`（`SiLU(x) = x * sigmoid(x)`），结果以RNE舍入为BF16后执行MX量化，输出保留原始N列。
 
   - 动态量化计算公式：
 
@@ -164,7 +166,7 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
 | `x1scale_dtype` | int | 可选 | `x1_scale`的数据类型枚举值。不传入时根据`x1_scale`的scalar_type自动推导。 | int | - |
 | `x2scale_dtype` | int | 可选 | `x2_scale`的数据类型枚举值。不传入时根据`x2_scale`的scalar_type自动推导。 | int | - |
 | `group_sizes` | List[int] | 可选 | 分组量化大小`[groupSizeM, groupSizeN, groupSizeK]`，每个元素取值范围为[0, 65535]。 | list | `(3,)` |
-| `activation_type` | str | 可选 | 激活函数类型，支持`"gelu_tanh"`、`"gelu_erf"`、`"swiglu"`，默认值`"gelu_tanh"`。 | string | - |
+| `activation_type` | str | 可选 | 激活函数类型，支持`"gelu_tanh"`、`"gelu_erf"`、`"swiglu"`、`"silu"`，默认值`"gelu_tanh"`。 | string | - |
 | `quant_mode` | str | 可选 | 量化模式，当前支持`"mx"`，默认值`"mx"`。 | string | - |
 | `round_mode` | str | 可选 | 舍入模式。当`output_dtype`为FLOAT4_E2M1时，支持`"rint"`、`"floor"`、`"round"`；当`output_dtype`为FLOAT8_E4M3FN/FLOAT8_E5M2时，仅支持`"rint"`。默认值`"rint"`。 | string | - |
 | `scale_alg` | int | 可选 | 缩放算法。当`output_dtype`为FLOAT4_E2M1时，支持取值0和2，0表示场景1，2表示场景3（开启`dst_type_max`）；当`output_dtype`为FLOAT8_E4M3FN/FLOAT8_E5M2时，支持取值0和1，0表示场景1，1表示场景2。默认值0。 | int | - |
@@ -174,8 +176,8 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
 
 | 输出名 | 输出类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| `y` | Tensor | 必选 | 动态量化后的矩阵乘及激活计算结果。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | GELU：`(..., M, N)`；SwiGLU：`(..., M, N/2)` |
-| `y_scale` | Tensor | 必选 | 动态量化后每个分组对应的量化尺度，最后一维固定为2。 | torch.float8_e8m0fnu | `(..., M, CeilDiv(H, 64), 2)`，GELU时H=N，SwiGLU时H=N/2 |
+| `y` | Tensor | 必选 | 动态量化后的矩阵乘及激活计算结果。 | torch.float8_e4m3fn、torch.float8_e5m2、torch.uint8（FP4双元素打包，显式dtype=296） | GELU和SiLU：`(..., M, N)`；SwiGLU：`(..., M, N/2)` |
+| `y_scale` | Tensor | 必选 | 动态量化后每个分组对应的量化尺度，最后一维固定为2。 | torch.float8_e8m0fnu | `(..., M, CeilDiv(H, 64), 2)`，GELU和SiLU时H=N，SwiGLU时H=N/2 |
 
 ## 约束说明
 
@@ -195,8 +197,8 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
 - `x1_scale`、`x2_scale`必须传入，其batch维度（除最后三维外的维度）的数量和每一维的值必须与对应的`x1`、`x2`完全一致；对应输入为2D时，该输入的scale须为3D。
 - `x1_scale`、`x2_scale`最后一维必须为2。
 - `group_sizes`若传入，必须包含三个元素`[groupSizeM, groupSizeN, groupSizeK]`，每个元素取值范围为[0, 65535]，当前MX场景仅支持[0, 0, 0]、[1, 1, 32]。
-- GELU和SwiGLU的输出类型都必须与`x1_dtype`或`x1`的逻辑数据类型一致。
-- 下表列出支持的数据类型组合；SwiGLU仅支持其中的FP8组合：
+- GELU、SwiGLU和SiLU的输出类型都必须与`x1_dtype`或`x1`的逻辑数据类型一致。
+- 下表列出支持的数据类型组合；SwiGLU和SiLU仅支持其中的FP8组合：
 
   | x1            | x2            | x1_scale   |  x2_scale    | bias             | y                         | y_scale      |
   |---------------|---------------|-------------|-------------|------------------|---------------------------|-------------|
@@ -312,7 +314,7 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
 - 输入rank为2～6，batch轴右对齐广播；scale的batch维必须与对应输入一致。
 - `quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`；group size为默认值或`[1,1,32]`。
 
-SwiGLU输出形状为`y=[...,M,N/2]`、`y_scale=[...,M,ceil((N/2)/64),2]`。GELU输出宽度仍为N。两个32元素量化组构成一个64元素scale存储组，末尾不足的元素不写入y。
+SwiGLU输出形状为`y=[...,M,N/2]`、`y_scale=[...,M,ceil((N/2)/64),2]`。GELU和SiLU输出宽度仍为N。两个32元素量化组构成一个64元素scale存储组，末尾不足的元素不写入y。
 
 ND与WeightNZ接口约束分别见[aclnnQuantMatmulActivationQuant](aclnnQuantMatmulActivationQuant.md)和[aclnnQuantMatmulActivationQuantWeightNz](aclnnQuantMatmulActivationQuantWeightNz.md)。
 
@@ -321,3 +323,9 @@ ND与WeightNZ接口约束分别见[aclnnQuantMatmulActivationQuant](aclnnQuantMa
 `x1_scale`在当前MX路径必须提供实际输入scale，不会自动假定单位scale；缺失或形状/类型不匹配由ACLNN和tiling层校验。输出在x1所在NPU设备分配，输入、scale和bias必须处于同一设备。
 
 `output_dtype=None`使用x1的逻辑数据类型（提供`x1_dtype`时使用该覆盖值）。运行时直接把dtype编码交给C++桥接层，由根目录`torch_extension/cann_ops_nn/common/aclnn_common.h`统一转换；Python不再做dtype编码归一化。合法FP8组合的Meta输出直接继承`x1.dtype`，FP4仅保留uint8双元素打包所需的特殊形状处理。
+
+## SiLU支持范围
+
+`activation_type="silu"`在完整FP32矩阵乘结果加bias后逐元素计算`SiLU(x)`，结果以RNE舍入为BF16后执行MX量化，输出保留原始N列。支持FP8、ND/WeightNZ、转置、batch广播、bias、OCP/BLAS和RINT，WeightNZ要求x1保持非转置布局，N不要求64对齐。
+
+可复用上述FP8示例，将`activation_type`设为`"silu"`；ND权重直接传入`x2`，NZ权重传入`x2_nz`，输出形状分别为`y=(M,N)`和`y_scale=(M,ceil(N/64),2)`。
