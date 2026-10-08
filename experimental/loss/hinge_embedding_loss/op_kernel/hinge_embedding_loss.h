@@ -17,7 +17,7 @@
 
 namespace NsHingeEmbeddingLoss {
 using namespace AscendC;
-constexpr uint32_t kBufferNum = 1;
+constexpr uint32_t kBufferNum = 2;
 
 template <typename T, uint32_t reductionMode>
 class KernelHingeEmbeddingLoss {

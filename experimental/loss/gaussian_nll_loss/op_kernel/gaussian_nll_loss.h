@@ -17,7 +17,7 @@
 
 namespace NsGaussianNllLoss {
 using namespace AscendC;
-constexpr uint32_t kBufferDepth = 1;
+constexpr uint32_t kBufferDepth = 2;
 constexpr uint32_t kNoBroadcast = 0;
 constexpr uint32_t kAxisBroadcast = 1;
 constexpr uint32_t kTrailingBroadcast = 1;

@@ -35,7 +35,7 @@ namespace NsHingeLossGrad {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 1;
+constexpr int32_t BUFFER_NUM = 2;
 constexpr uint64_t BLOCK_SIZE = 32;
 
 __aicore__ inline uint64_t AlignUp(uint64_t value, uint64_t align) { return (value + align - 1) / align * align; }

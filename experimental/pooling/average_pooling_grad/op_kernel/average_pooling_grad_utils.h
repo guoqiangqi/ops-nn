@@ -20,7 +20,7 @@
 
 namespace NsAveragePoolingGrad {
 
-constexpr int32_t BUFFER_NUM = 1;
+constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t ALIGN_BYTES = 32;
 
 struct TileTask {

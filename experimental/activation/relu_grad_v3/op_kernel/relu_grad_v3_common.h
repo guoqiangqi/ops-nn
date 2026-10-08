@@ -25,7 +25,7 @@ namespace NsReluGradV3 {
 // Single source of the queue buffer count shared by the normal and broadcast
 // kernels. Both the TQue depth template argument and the InitBuffer allocation
 // count must reference this constant so they can never diverge.
-constexpr int32_t RELU_GRAD_V3_BUFFER_NUM = 1;
+constexpr int32_t RELU_GRAD_V3_BUFFER_NUM = 2;
 
 } // namespace NsReluGradV3
 
