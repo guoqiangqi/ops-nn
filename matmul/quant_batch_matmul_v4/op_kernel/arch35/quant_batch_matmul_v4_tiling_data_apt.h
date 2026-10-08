@@ -146,36 +146,14 @@ struct QuantBatchMatmulV3BasicAPITilingData {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct QuantBatchMatmulV4TilingDataParams {
-    uint8_t cubeNumBlocksN = 0;
-    uint8_t cubeNumBlocksM = 0;
-    uint8_t vecCoreParallel = 0;
-    uint8_t reserve1 = 0;
-    uint16_t AL1Pingpong = 0;
-    uint16_t BL1Pingpong = 0;
-
-    uint64_t kAlign = 0;
-    uint64_t nAlign = 0;
-    uint64_t kSize = 0;
-    uint64_t nSize = 0;
-    uint64_t groupSize = 0;
-    uint64_t mSize = 0;
-
-    uint64_t nBubSize = 0;
-    uint64_t kBubSize = 0;
-    uint64_t mAL1Size = 0;
-    uint64_t kAL1Size = 0;
-    uint64_t nBL1Size = 0;
-    uint64_t kBL1Size = 0;
-    uint64_t hasX1Scale = 0;
-    uint64_t hasX2Scale = 0;
-    TCubeTiling matmulTiling;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
 // tiling data 整体需满足 8 字节对齐（与 host 侧 tilingDataSize_ 按 sizeof(uint64_t) 对齐校验保持一致）
-struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
+// Shared by the weight-quant SWAT family (the MX path and the per-group A8W4 T-CG path): the
+// scenario flags (hasBias/hasX1Scale/hasX2Scale/weightNz/yDtype/groupSize) carry the per-path
+// differences. Field semantics that differ per consumer: MX maps tileShapeKL1 to the A/B L1
+// K extent and tileShapeScaleKL1 to the L1 scale window; T-CG maps tileShapeKL1 to the B-side
+// L1 K extent (kBL1) and tileShapeScaleKL1 to the A-side L1 K extent (kAL1, one A generation
+// spanning tileShapeScaleKL1/tileShapeKL1 B generations).
+struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantSwatTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;

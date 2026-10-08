@@ -28,8 +28,8 @@
 #include "platform/platform_infos_def.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_tiling.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_reg_base_tiling.h"
+#include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_weight_quant_swat_tiling_solver.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v4_compile_info.h"
-#include "../../../../common/op_host/math_util_nn.h"
 #include "ut_string_utils.h"
 
 using namespace ut_str;
@@ -39,40 +39,130 @@ using namespace ut_util;
 using namespace optiling;
 
 namespace {
-// The op_host UT target is built with -fno-access-control, so private/protected members of the tiling classes are
-// reachable from the test. All branch-relevant state is driven directly through those members; the tiling context is
-// only required so QuantBatchMatmulV4RegBase can be constructed with a non-null compile info and a tiling data buffer.
-void ConfigureSolverResult(QuantBatchMatmulV4RegBase& r, int64_t singleK, int64_t singleN, int64_t stepKb,
-                           int64_t baseK, int64_t stepN, int64_t baseN, int64_t b1BufferNum)
+constexpr uint64_t UB_SIZE_950 = 196352UL;
+constexpr uint64_t L1_SIZE_950 = 512UL * 1024UL;
+constexpr uint64_t GROUP_SIZE_32 = 32UL;
+
+// The op_host UT target is built with -fno-access-control, so private/protected members of the
+// solver classes are reachable from the test. The bub hooks only read the shape/base/platform
+// state, so every branch is driven by setting that state directly.
+WeightQuantPergroupSwatTilingSolver MakeSolver(uint64_t bufferNum, bool weightNz, uint64_t ubSize)
 {
-    auto& p = r.tilingSolver_.basicBlockParam_;
-    p.singleK = singleK;
-    p.singleN = singleN;
-    p.l1Param.stepKb = stepKb;
-    p.l1Param.stepKa = stepKb;
-    p.l1Param.stepN = stepN;
-    p.l1Param.stepM = 1;
-    p.l1Param.B1BufferNum = b1BufferNum;
-    p.l1Param.A1BufferNum = 2;
-    p.l1Param.iterateOrder = 1;
-    p.l1Param.scaleFactor = 1;
-    p.basicBlock.baseK = baseK;
-    p.basicBlock.baseN = baseN;
-    p.basicBlock.baseM = 128;
-    p.mSize = 128;
-    p.nSize = 128;
-    p.kSize = 512;
-    p.mDim = 1;
-    p.nDim = 1;
-    p.kDim = 1;
-    p.singleM = 128;
+    WeightQuantPergroupSwatTilingSolver solver(bufferNum);
+    solver.SetGroupSize(GROUP_SIZE_32);
+    solver.weightNz_ = weightNz;
+    solver.platform_.ubSize = ubSize;
+    solver.platform_.l1Size = L1_SIZE_950;
+    solver.runInfo_.baseM = 128;
+    solver.runInfo_.baseN = 128;
+    return solver;
 }
 } // namespace
 
-// White-box coverage for arch35 QuantBatchMatmulV4RegBase, targeting the previously uncovered branches of
-// GetBubTilingA8W4 / GetBubTilingA8W4BySize and the private print helpers.
-TEST(QuantBatchMatmulV4RegBaseCovTest, CoverBubAndPrintBranches)
+// White-box coverage for the per-group A8W4 SWAT solver bub hooks (FindBubSize QUAD/DB
+// branches, the kernel-exact GetBubSize UB model, the L1 slot model) and the RegBase print
+// helper.
+TEST(QuantBatchMatmulV4RegBaseCovTest, CoverPergroupSwatBubBranches)
 {
+    uint64_t nBub = 0;
+    uint64_t kBub = 0;
+
+    // --- FindBubSize NZ guard: both slot axes off the 64-boundary is rejected ---
+    {
+        auto solver = MakeSolver(4UL, true, UB_SIZE_950);
+        EXPECT_FALSE(solver.FindBubSize(96UL, 96UL, nBub, kBub));
+    }
+
+    // --- FindBubSize QUAD branches ---
+    // NZ, nBl1 > 32: halve N on the fractal boundary, keep K whole.
+    {
+        auto solver = MakeSolver(4UL, true, UB_SIZE_950);
+        EXPECT_TRUE(solver.FindBubSize(128UL, 128UL, nBub, kBub));
+        EXPECT_EQ(nBub, 64UL);
+        EXPECT_EQ(kBub, 128UL);
+    }
+    // NZ, nBl1 <= 32: rejected - halving K would drive the kernel's never-verified two-AIV
+    // K-split path; the shape falls through to the single-buffer conservative stage.
+    {
+        auto solver = MakeSolver(4UL, true, UB_SIZE_950);
+        EXPECT_FALSE(solver.FindBubSize(32UL, 128UL, nBub, kBub));
+    }
+    // ND, nBl1 > 16: halve N on the cube boundary.
+    {
+        auto solver = MakeSolver(4UL, false, UB_SIZE_950);
+        EXPECT_TRUE(solver.FindBubSize(128UL, 128UL, nBub, kBub));
+        EXPECT_EQ(nBub, 64UL);
+        EXPECT_EQ(kBub, 128UL);
+    }
+    // ND, nBl1 <= 16: keep N, halve K.
+    {
+        auto solver = MakeSolver(4UL, false, UB_SIZE_950);
+        EXPECT_TRUE(solver.FindBubSize(16UL, 128UL, nBub, kBub));
+        EXPECT_EQ(nBub, 16UL);
+        EXPECT_EQ(kBub, 64UL);
+    }
+
+    // --- FindBubSizeBySize (double-buffer) branches ---
+    // NZ single-buffer conservative: the bub N stays on the 32-grid even for a ragged slot.
+    {
+        auto solver = MakeSolver(1UL, true, UB_SIZE_950);
+        EXPECT_TRUE(solver.FindBubSize(24UL, 64UL, nBub, kBub));
+        EXPECT_EQ(nBub, 32UL);
+        EXPECT_EQ(kBub, 64UL);
+    }
+    // Early return: the whole slot is under the minimum MTE2 load and fits UB.
+    {
+        auto solver = MakeSolver(2UL, false, UB_SIZE_950);
+        EXPECT_TRUE(solver.FindBubSize(16UL, 16UL, nBub, kBub));
+        EXPECT_EQ(nBub, 16UL);
+        EXPECT_EQ(kBub, 16UL);
+    }
+    // UB overflow fallback plus a non-cacheline kBl1: the fallback still computes the
+    // minimum-load shape, but a bub that cannot fit the real UB is rejected so the K search
+    // falls through to a smaller stepK (the kernel would otherwise overflow UB).
+    {
+        auto solver = MakeSolver(2UL, false, 10000UL);
+        solver.FindBubSizeBySize(256UL, 6000UL, nBub, kBub);
+        EXPECT_EQ(nBub, 16UL);
+        EXPECT_EQ(kBub, 2048UL);
+        EXPECT_FALSE(solver.FindBubSize(256UL, 6000UL, nBub, kBub));
+    }
+    // Cacheline-aligned kBl1: the ideal divisible pair is found.
+    {
+        auto solver = MakeSolver(2UL, false, UB_SIZE_950);
+        EXPECT_TRUE(solver.FindBubSize(128UL, 512UL, nBub, kBub));
+        EXPECT_EQ(nBub, 64UL);
+        EXPECT_EQ(kBub, 512UL);
+    }
+    // Cacheline-aligned kBl1 with a tight UB: every candidate overflows, the default stays
+    // computed but the validity gate rejects it for the same UB-safety reason.
+    {
+        auto solver = MakeSolver(2UL, false, 10000UL);
+        solver.FindBubSizeBySize(48UL, 256UL, nBub, kBub);
+        EXPECT_EQ(nBub, 16UL);
+        EXPECT_EQ(kBub, 256UL);
+        EXPECT_FALSE(solver.FindBubSize(48UL, 256UL, nBub, kBub));
+    }
+
+    // --- IsL1Feasible: the quad per-half budget vs the double-buffer whole-L1 budget ---
+    {
+        auto solver = MakeSolver(4UL, false, UB_SIZE_950);
+        // aL1 = 128 * 256, bL1 = 128 * 128: 2*(a+b)+yScale = 132096 <= 256KB.
+        EXPECT_TRUE(solver.IsL1Feasible(128UL, 256UL));
+        // aL1 = 128 * 1024: 2*(a+b)+yScale = 329728 > 256KB but fits the whole L1.
+        EXPECT_FALSE(solver.IsL1Feasible(128UL, 1024UL));
+
+        auto dbSolver = MakeSolver(2UL, false, UB_SIZE_950);
+        EXPECT_TRUE(dbSolver.IsL1Feasible(128UL, 1024UL));
+
+        // The NZ conservative single-buffer mode: the one B slot then the one A slot.
+        auto singleSolver = MakeSolver(2UL, true, UB_SIZE_950);
+        singleSolver.targetL1BufferNum_ = 1UL;
+        EXPECT_TRUE(singleSolver.IsL1Feasible(128UL, 256UL));
+        EXPECT_FALSE(singleSolver.IsL1Feasible(2048UL, 2048UL));
+    }
+
+    // --- RegBase print helper (private, reached directly thanks to -fno-access-control) ---
     constexpr int64_t m = 128;
     constexpr int64_t k = 512;
     constexpr int64_t n = 128;
@@ -126,126 +216,14 @@ TEST(QuantBatchMatmulV4RegBaseCovTest, CoverBubAndPrintBranches)
     ASSERT_NE(tilingContext, nullptr);
 
     QuantBatchMatmulV4RegBase regbase(tilingContext);
-
-    // Drive the branch-relevant state directly (no reliance on GetPlatformInfo/GetShapeAttrsInfo/DoOpTiling).
     regbase.inputParams_.opName = "QuantBatchMatmulV4RegBaseCov";
-    regbase.inputParams_.groupSize = 64; // avoid div-by-zero in the transB&&weightNz path
-    regbase.inputParams_.bDtype = ge::DT_INT8;
-    regbase.inputParams_.aDtype = ge::DT_FLOAT8_E4M3FN;
-    regbase.inputParams_.cDtype = ge::DT_BF16;
-    regbase.inputParams_.hasBias = false;
-    regbase.inputParams_.hasX1Scale = false;
-    regbase.inputParams_.hasX2Scale = false;
-    regbase.inputParams_.hasAntiQuantOffset = false;
-    regbase.aicoreParams_.ubSize = 196352;
-
-    // Populate tilingData_ (matmul tiling fields) through the real setter so the print helpers serialize real state.
-    ConfigureSolverResult(regbase, 512, 128, 1, 64, 1, 128, 2);
-    regbase.SetMatmulTiling();
-    regbase.SetBubTiling(); // exercises GetBubTilingA8W4 once (B1BufferNum != 4 -> GetBubTilingA8W4BySize early return)
-
-    // --- GetBubTilingA8W4 dispatcher branches (B1BufferNum == 4) ---
-
-    // Branch: transB && weightNz, kBl1Size > alignSize (NZ_C0_SIZE == 32)
-    regbase.inputParams_.transB = true;
-    regbase.inputParams_.weightNz = true;
-    ConfigureSolverResult(regbase, 512, 128, 1, 64, 1, 128, 4); // kBl1 = min(512, 64) = 64 > 32
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        regbase.GetBubTilingA8W4(nBub, kBub);
-        EXPECT_GT(kBub, 0);
-    }
-
-    // Branch: transB && weightNz, kBl1Size <= alignSize
-    ConfigureSolverResult(regbase, 16, 128, 1, 16, 1, 128, 4); // kBl1 = min(16, 16) = 16 <= 32
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        regbase.GetBubTilingA8W4(nBub, kBub);
-        EXPECT_EQ(kBub, 16);
-    }
-
-    // Branch: !(transB && weightNz), nBl1Size <= alignSize
-    regbase.inputParams_.transB = false;
-    regbase.inputParams_.weightNz = false;
-    ConfigureSolverResult(regbase, 512, 16, 1, 64, 1, 16, 4); // nBl1 = min(16, 16) = 16 <= 32
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        regbase.GetBubTilingA8W4(nBub, kBub);
-        EXPECT_GT(kBub, 0);
-    }
-
-    // Branch: !(transB && weightNz), nBl1Size > alignSize (reinforce the already-covered sub-branch)
-    ConfigureSolverResult(regbase, 512, 128, 1, 64, 1, 128, 4); // nBl1 = 128 > 32
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        regbase.GetBubTilingA8W4(nBub, kBub);
-        EXPECT_GT(nBub, 0);
-    }
-
-    // --- GetBubTilingA8W4BySize deeper paths (called directly with crafted kBl1/nBl1) ---
-    regbase.inputParams_.weightNz = false;
-    regbase.inputParams_.transB = false;
-    regbase.aicoreParams_.ubSize = 196352;
-
-    // Early return path: small load that fits UB.
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        int64_t kBl1 = 16;
-        int64_t nBl1 = 16;
-        regbase.GetBubTilingA8W4BySize(nBub, kBub, kBl1, nBl1);
-        EXPECT_EQ(nBub, 16);
-        EXPECT_EQ(kBub, 16);
-    }
-
-    // Default-solution + ub overflow fallback + kBl1 not cacheline aligned -> early return (244 & 249 branches).
-    // weightNz=true makes GetBubSize large; tiny UB forces the overflow branch.
-    regbase.inputParams_.weightNz = true;
-    regbase.aicoreParams_.ubSize = 10000;
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        int64_t kBl1 = 6000; // 6000 % 256 != 0
-        int64_t nBl1 = 256;
-        regbase.GetBubTilingA8W4BySize(nBub, kBub, kBl1, nBl1);
-        EXPECT_GT(nBub, 0);
-    }
-
-    // Cacheline-aligned kBl1, loop finds an ideal divisible pair (kBl1%tmpKBub==0 && nBl1%tmpNBub==0).
-    regbase.inputParams_.weightNz = false;
-    regbase.aicoreParams_.ubSize = 196352;
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        int64_t kBl1 = 512; // 512%256==0, finds 512/64
-        int64_t nBl1 = 128;
-        regbase.GetBubTilingA8W4BySize(nBub, kBub, kBl1, nBl1);
-        EXPECT_GT(nBub, 0);
-        EXPECT_GT(kBub, 0);
-    }
-
-    // Cacheline-aligned kBl1, loop exhausts without an ideal pair -> default solution (line 271).
-    {
-        int64_t nBub = 0;
-        int64_t kBub = 0;
-        int64_t kBl1 = 256; // no tmp pair satisfies min load
-        int64_t nBl1 = 48;
-        regbase.GetBubTilingA8W4BySize(nBub, kBub, kBl1, nBl1);
-        EXPECT_GT(nBub, 0);
-    }
-
-    // --- Print helpers (private, reached directly thanks to -fno-access-control) ---
-    EXPECT_EQ(regbase.InstantiateTilingData(), ge::GRAPH_SUCCESS);
-    regbase.PrintCVTilingData(true);      // OPS_LOG_D branch
-    regbase.PrintCVTilingData(false);     // OPS_LOG_E (else) branch
-    regbase.PrintTilingData(true);        // forwards to PrintCVTilingData(true)
-    regbase.PrintTilingData(false);       // forwards to PrintCVTilingData(false)
-    regbase.DumpCVTilingDataToLog(true);  // debug branch + PrintMatMulTiling
-    regbase.DumpCVTilingDataToLog(false); // error branch + PrintMatMulTiling
-    regbase.PrintMatMulTiling();          // matmul tiling dump
+    regbase.tilingData_.m = 128;
+    regbase.tilingData_.n = 128;
+    regbase.tilingData_.k = 512;
+    regbase.tilingData_.baseM = 128;
+    regbase.tilingData_.baseN = 128;
+    regbase.tilingData_.baseK = 64;
+    regbase.PrintTilingData(true);  // OPS_LOG_D branch
+    regbase.PrintTilingData(false); // OPS_LOG_E (else) branch
     SUCCEED();
 }
