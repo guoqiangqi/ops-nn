@@ -8,10 +8,28 @@
 # 配置项
 THRESHOLD=85             # CPU 总使用率触发阈值 (%)
 INTERVAL=2               # 轮询检查间隔 (秒)
-LOG_DIR="./cpu_snapshots" # 诊断日志保存目录
+LOG_DIR="./cpu_snapshots"  # 诊断日志保存目录
 PERF_ENABLE=1            # 是否捕获 perf 热点函数 (1:开启, 0:关闭；开启需要 sudo 权限)
 PERF_DURATION=3          # perf 采样持续秒数
 COOL_DOWN=5              # 触发一次捕获后的冷却等待时间 (秒)，防止频繁刷写磁盘
+
+# 退出时打印捕获的快照日志
+on_exit() {
+    echo ""
+    echo "=================================================="
+    echo "监控已停止，快照日志内容："
+    echo "=================================================="
+    if ls "${LOG_DIR}"/cpu_high_*.log >/dev/null 2>&1; then
+        for f in "${LOG_DIR}"/cpu_high_*.log; do
+            echo "===== ${f} ====="
+            cat "${f}"
+            echo ""
+        done
+    else
+        echo "（未触发 ${THRESHOLD}% 阈值，无快照日志）"
+    fi
+}
+trap on_exit EXIT
 
 mkdir -p "${LOG_DIR}"
 
