@@ -283,3 +283,92 @@ TEST_F(FlatQuantProto, infershape_950_case_2)
     ASSERT_EQ(Ops::Base::ToString(*output), "[16, 64, 64]");
     ASSERT_EQ(Ops::Base::ToString(*quantScale), "[16]");
 }
+
+TEST_F(FlatQuantProto, inferDtype_960dt_hif4_case_1)
+{
+    // mock Ascend960DT (v121)
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend960DT";
+    optiCompilationInfo.soc_version = "Ascend960DT";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend960DT"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_datatype;
+
+    if (data_type_func != nullptr) {
+        ge::DataType input_x_ref = ge::DT_FLOAT16;
+        ge::DataType input_p1_ref = ge::DT_FLOAT16;
+        ge::DataType input_p2_ref = ge::DT_FLOAT16;
+        ge::DataType output_out_ref = ge::DT_HIFLOAT4;
+        ge::DataType output_scale_ref = ge::DT_HIFLOAT4_SCALE;
+        // HiF4
+        auto context_holder = gert::InferDataTypeContextFaker()
+                                  .IrInputNum(1)
+                                  .NodeIoNum(3, 2)
+                                  .NodeAttrs({{"clip_ratio", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                              {"dst_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(42L)}})
+                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(1, ge::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .InputDataTypes({&input_x_ref, &input_p1_ref, &input_p2_ref})
+                                  .OutputDataTypes({&output_out_ref, &output_scale_ref})
+                                  .Build();
+
+        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+        ASSERT_NE(context, nullptr);
+
+        EXPECT_EQ(context->GetOutputDataType(0), output_out_ref);
+        EXPECT_EQ(context->GetOutputDataType(1), output_scale_ref);
+    }
+}
+
+TEST_F(FlatQuantProto, infershape_960dt_hif4_case_1)
+{
+    // mock Ascend960DT (v121)
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend960DT";
+    optiCompilationInfo.soc_version = "Ascend960DT";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend960DT"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_shape;
+
+    int64_t dimK = 16;
+    int64_t dimM = 64;
+    int64_t dimN = 64;
+    int64_t dimMNCeil = 64;
+    int64_t dimHif4ScaleN = 1;
+    gert::StorageShape xShape = {{dimK, dimM, dimN}, {dimK, dimM, dimN}};
+    gert::StorageShape p1Shape = {{dimM, dimM}, {dimM, dimM}};
+    gert::StorageShape p2Shape = {{dimN, dimN}, {dimN, dimN}};
+    gert::StorageShape outShape = {{dimK, dimM * dimN}, {dimK, dimM * dimN}};
+    gert::StorageShape scaleShape = {{dimK, dimMNCeil, dimHif4ScaleN}, {dimK, dimMNCeil, dimHif4ScaleN}};
+
+    // HiF4
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeAttrs({{"clip_ratio", Ops::NN::AnyValue::CreateFrom<float>(1.0f)},
+                                  {"dst_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(42L)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_HIFLOAT4_SCALE, ge::Format::FORMAT_ND, ge::Format::FORMAT_ND)
+                      .InputShapes({&xShape, &p1Shape, &outShape})
+                      .OutputShapes({&outShape, &scaleShape})
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    gert::Shape* quantScale = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1);
+    ASSERT_EQ(Ops::Base::ToString(*output), "[16, 4096]");
+    ASSERT_EQ(Ops::Base::ToString(*quantScale), "[16, 64, 1]");
+}
