@@ -80,10 +80,15 @@ inline uint32_t UbBytes(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint3
  * set when the tile does not fit. kChunk now also solves the DOUBLE-STAGED
  * L1 budget (2 x A slot + 2 x B slot + bias), because the kernel keeps A/B
  * staging double-buffered so k-block kb+1's GM->L1 copies overlap kb's Mmad
- * chain. */
+ * chain.
+ *
+ * splitA16=true（fp32 hi/lo 拆分 GEMM）时，L0A 需同时驻留 a2hi+a2lo 两张
+ * half tile、L1 需 4A+4B half 槽：字节量与原生 fp32 相等，但 K 向对齐量子
+ * 从 8（fp32 C0）变 16（fp16 C0），kA 与 L1 检查按 fwd::A16Elems/B16Elems
+ * 收紧（split 布局见 fwd_layout.h::Layout::sp）。 */
 template <typename TOp>
 inline bool FitTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t nBlk, uint32_t& kChunkOut,
-                    uint32_t& slotsOut, const char*& why)
+                    uint32_t& slotsOut, const char*& why, bool splitA16 = false)
 {
     const uint32_t c0T = ch::C0_BYTES / sizeof(TOp);
     const fwd::Layout<TOp> Lp(B, I, H, mBlk, nBlk, c0T, 1);
@@ -118,9 +123,20 @@ inline bool FitTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t 
     //      L0A/L0B cap and walk DOWN in c0T steps until the staged layout fits
     //      (at most a few steps: the estimate below already lands within one
     //      alignment quantum).
+    //      splitA16: L0A 承载 a2hi+a2lo 两张 half tile（fwd::A16Elems 公式），
+    //      kA 改按 half 对（CeilDiv(k,16) 量子）求解——比原生 8 量子最多少
+    //      一个 fractal。L0B 反而更松（单张 half b2），维持原生界。
     const uint32_t mA = ch::CeilAlign(mBlk, ch::CUBE_BLOCK);
     const uint32_t nA = ch::CeilAlign(nBlk, ch::CUBE_BLOCK);
-    const uint32_t kA = (ch::CAP_L0A / (sizeof(TOp) * mA * c0T)) * c0T;
+    uint32_t kA = 0;
+    if (splitA16) {
+        // 2 张 half A tile 字节 = 64 * CeilDiv(k,16) * mA <= CAP_L0A
+        //  =>  CeilDiv(k,16) <= CAP_L0A/(64*mA)；floor 必须落在除法内层
+        // （外层再乘 16 会放大对齐损失，靠 l1Fits 收缩兜底但低效且绕）。
+        kA = fwd::C0H * (ch::CAP_L0A / (4ull * fwd::C0H * mA));
+    } else {
+        kA = (ch::CAP_L0A / (sizeof(TOp) * mA * c0T)) * c0T;
+    }
     const uint32_t kB = (ch::CAP_L0B / (sizeof(TOp) * nA) / ch::CUBE_BLOCK) * ch::CUBE_BLOCK;
     uint32_t kChunk = (kA < kB) ? kA : kB;
     kChunk = ch::CeilAlign(I + H, c0T) < kChunk ? ch::CeilAlign(I + H, c0T) : kChunk;
@@ -131,6 +147,9 @@ inline bool FitTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t 
     // L1 estimate: 2*szT*(k*mA + CeilAlign(k,16)*nA) + bias <= CAP_L1. Solve
     // the linear part, floor to c0T, then let the fixup loop absorb the
     // CeilAlign rounding on both aElems and bElems.
+    // splitA16: L1 = 4 half A 槽 + 4 half B 槽 + bias —— 每 k 元素字节量与
+    // 原生相同（4A_half == 2A_f32、4B_half == 2B_f32），仅量子不同，估计式
+    // 沿用（fixup 循环按真实 split 布局校正）。
     const uint64_t l1Head = static_cast<uint64_t>(Lp.btSlotElems) * sizeof(float);
     if (ch::CAP_L1 > l1Head) {
         const uint64_t room = ch::CAP_L1 - l1Head;
@@ -144,6 +163,9 @@ inline bool FitTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t 
     // still fits (the estimate ignores CeilAlign steps on both aElems/bElems).
     auto l1Fits = [&](uint32_t k) {
         const fwd::Layout<TOp> Lf(B, I, H, mBlk, nBlk, k, slots);
+        if (splitA16) {
+            return Lf.sp.l1Bytes <= ch::CAP_L1 && Lf.sp.a2LoOff + Lf.sp.aElems * 2ull <= ch::CAP_L0A;
+        }
         return Lf.l1Bytes <= ch::CAP_L1;
     };
     while (kChunk >= c0T && !l1Fits(kChunk)) {
@@ -199,7 +221,7 @@ struct TileChoice {
  * ~293 GB of A re-reads); the balanced tile the model picks instead is
  * ~2x-6x less traffic on exactly the shapes that were slowest. */
 template <typename TOp>
-inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlocks)
+inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlocks, bool splitA16 = false)
 {
     TileChoice tc;
     tc.ok = false;
@@ -270,7 +292,7 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
         for (uint32_t ci = 0; ci < nCands; ++ci) {
             const uint32_t mBlk = cands[ci];
             uint32_t kChunk = 0, slots = 0;
-            if (!detail::FitTile<TOp>(B, I, H, mBlk, nBlk, kChunk, slots, tc.why)) {
+            if (!detail::FitTile<TOp>(B, I, H, mBlk, nBlk, kChunk, slots, tc.why, splitA16)) {
                 continue;
             }
             /* Traffic score (bytes, GM-pessimistic -- L2 reuse of the A tile
@@ -377,7 +399,7 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
             }
             for (uint32_t nBlk = nStart; nBlk >= fwd::NBLK_MIN; nBlk -= fwd::NGRAN) {
                 uint32_t kChunk = 0, slots = 0;
-                if (detail::FitTile<TOp>(B, I, H, mBlk, nBlk, kChunk, slots, tc.why)) {
+                if (detail::FitTile<TOp>(B, I, H, mBlk, nBlk, kChunk, slots, tc.why, splitA16)) {
                     tc.ok = true;
                     tc.mBlk = mBlk;
                     tc.nBlk = nBlk;

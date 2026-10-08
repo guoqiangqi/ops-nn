@@ -37,6 +37,7 @@
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "../../../op_kernel/arch35/lstm_block_cell_tiling.h"
+#include "../../../op_kernel/fwd_layout.h"
 
 using namespace ut_util;
 using namespace std;
@@ -416,6 +417,75 @@ TEST(LstmBlockCellTilingAttr, attrs_propagate)
     EXPECT_EQ(td.usePeephole, 0u);
     // 归并模式按最终 S 自适应：本用例 K=237 → W=20、S=12 ≤ 16 → Kahan
     EXPECT_EQ(td.mergeMode, 1u);
+}
+
+// ---- fp32 hi/lo 拆分 GEMM 门控（splitGemm / offA16 / workspace 布局）----
+
+TEST_F(LstmBlockCellTiling, fp32_split_gemm_on)
+{
+    // ANC_088 形状族（fp32 大 GEMM，cube/parital ≈ 2.5 实证赢面 1.21x）：
+    // 门① 2BH=336M >= 64*(3B+8H)=11.6M；门② cube 159.6ms >= 2.4*part 63.6ms；
+    // 门③④ 过 → splitGemm=1。
+    LstmBlockCellTilingData td{};
+    ASSERT_EQ(RunTilingCase({"pos_split_on", 87613, 39, 1919, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.tilingKey, 0u);
+    EXPECT_EQ(td.splitGemm, 1u);
+    EXPECT_GT(td.offA16, 0ull);
+    // offA16 = (bias + partials) 的 fp32 元素数 x 2（A16 区紧跟 partials 之后，
+    // half 元素偏移）；ksPartElems 用 kernel 同一份 fwd::KsPartialElems 复算
+    const uint32_t k = td.inputSize + td.hiddenSize;
+    const uint32_t s = CeilDivU(k, td.ksSegWidth);
+    const uint32_t pairs = CeilDivU(td.hiddenSize, td.nBlk) * 4;
+    const uint32_t roundsMax = CeilDivU(td.rowsPerClusterTotal, td.rowsPerBlock);
+    const uint64_t partElems =
+        fwd::KsPartialElems(td.ksStrips, roundsMax, s, pairs, td.hiddenSize, td.nBlk, td.rowsPerBlock);
+    const uint32_t hpad = ((td.hiddenSize + 15u) / 16u) * 16u;
+    EXPECT_EQ(td.offA16, (td.offBiasF32 + 4ull * hpad + partElems) * 2ull);
+    // offPartials 语义不变（小偏移，仅 bias 之后）
+    EXPECT_EQ(td.offPartials, td.offBiasF32 + 4u * hpad);
+}
+
+TEST_F(LstmBlockCellTiling, fp32_split_gemm_ort137_neutral_off)
+{
+    // ORT_137 形状（W 升档 128 后 cube/part ≈ 2.1 < 2.4）：实测中性
+    // （0.97~1.01x）——门②关闭，走原生路径（ratio 0.22 余量本就 1.57x）
+    LstmBlockCellTilingData td{};
+    ASSERT_EQ(RunTilingCase({"pos_split_ort137", 8831, 3782, 5532, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.splitGemm, 0u);
+    EXPECT_EQ(td.offA16, 0ull);
+}
+
+TEST_F(LstmBlockCellTiling, fp32_split_gemm_gate_off_small)
+{
+    // B=256 H=256：2BH=131072 < 64*(3B+8H)=180224 → 原生 fp32 路径（小 GEMM
+    // 的 cast 开销不划算）；fp16 用例天然不触发（门控仅 fp32）。
+    LstmBlockCellTilingData td{};
+    ASSERT_EQ(RunTilingCase({"pos_split_off", 256, 256, 256, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.splitGemm, 0u);
+    EXPECT_EQ(td.offA16, 0ull);
+    LstmBlockCellTilingData td16{};
+    ASSERT_EQ(RunTilingCase({"pos_split_off16", 8831, 3782, 5532, ge::DT_FLOAT16}, &td16), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td16.splitGemm, 0u);
+}
+
+TEST_F(LstmBlockCellTiling, fp32_split_gemm_tall_b_native)
+{
+    // 瘦长 shape B=8 H=128：2BH=2048 < 64*(24+1024)=67072 → 原生（大 K 下
+    // w 拆分成本相对 GEMM 收益过大）
+    LstmBlockCellTilingData td{};
+    ASSERT_EQ(RunTilingCase({"pos_split_tall", 8, 65536, 128, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.splitGemm, 0u);
+}
+
+TEST_F(LstmBlockCellTiling, fp32_split_gemm_small_cube_native)
+{
+    // ANC_113 形状（B=759 I=3 H=5532）：flop/字节门通过（181>=64），但
+    // cube 收益 0.565*11.3ms=6.4ms < 2*cast_est(3ms 固定+0.7ms 带宽)=7.4ms
+    // → 第二道门关闭（split96 实测 v1 该用例劣化 0.71x）
+    LstmBlockCellTilingData td{};
+    ASSERT_EQ(RunTilingCase({"pos_split_smallcube", 759, 3, 5532, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.splitGemm, 0u);
+    EXPECT_EQ(td.offA16, 0ull);
 }
 
 class LstmBlockCellNegativeTiling : public testing::TestWithParam<TilingCase> {};

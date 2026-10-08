@@ -66,6 +66,28 @@ static constexpr uint32_t S16_TARGET = 32;
 static constexpr uint32_t S16_MIN = 2;
 static constexpr uint32_t W16_MIN = 64;
 
+/* ---------------------------------------------------------------------------------------------
+ * fp32 hi/lo 拆分 GEMM 的片上布局算术（splitGemm=1 路径；HOST_DEVICE 共享）。
+ *
+ * L1/L0A/L0B 以 fp16 staging，每 k-block 同时驻留 A_hi + A_lo（L0A 两张
+ * half tile）与 B_hi 或 B_lo（L0B 单张复用）；L1 双缓冲 a1hi[2]/a1lo[2]/
+ * b1hi[2]/b1lo[2]（4+4 half 槽）。字节量与原生 fp32 路径（a1[2]/b1[2]）相等
+ * （2xfp16 == 1xfp32），唯一差别是 K 向对齐量子 16（fp16 C0）而非 8（fp32
+ * C0）——FitTile 的 splitA16 约束按这些公式收紧 kChunk。
+ * ------------------------------------------------------------------------------------------- */
+static constexpr uint32_t C0H = 16; // fp16 fractal 列块宽（32B / 2B），host 侧无 half 类型，用常量
+
+/* 一个 A half 槽的元素数（NZ 镜像，[mBlk, kChunk]）：与 aElems 同构、C0=16。 */
+HOST_DEVICE uint32_t A16Elems(uint32_t mBlk, uint32_t kChunk)
+{
+    return ch::CeilDiv(kChunk, C0H) * ch::CeilAlign(mBlk, ch::CUBE_BLOCK) * C0H;
+}
+/* 一个 B half 槽的元素数（ZN）：与 bElems 同构（不依赖 C0，二者本就相等）。 */
+HOST_DEVICE uint32_t B16Elems(uint32_t nBlk, uint32_t kChunk)
+{
+    return ch::CeilAlign(kChunk, ch::CUBE_BLOCK) * ch::CeilAlign(nBlk, ch::CUBE_BLOCK);
+}
+
 /* nPad: the padded width of an N-tile with n real columns. */
 HOST_DEVICE uint32_t NPad(uint32_t n) { return ch::CeilAlign(n, NGRAN); }
 
@@ -176,6 +198,18 @@ struct Layout {
     uint32_t wci, wcf, wco;       // peephole weight slices [nBlk], fp32
     uint32_t halfBuf;             // [rowsMax, nBlk] elements of TOp (2-byte casts)
     uint32_t ubBytes;
+    // splitGemm=1 的 L1/L0A 布局（fp16 hi/lo staging；与原生布局共用同一
+    // Layout，只是另一组槽位。字段见 Split16Layout）。
+    struct Split16Layout {
+        uint32_t aElems, bElems;  // 单个 half 槽的元素数（A16Elems/B16Elems）
+        uint32_t aHiOff[2];       // L1 BYTE 偏移：a1hi 槽 0/1（ping-pong）
+        uint32_t aLoOff[2];       // L1 BYTE 偏移：a1lo 槽 0/1
+        uint32_t bHiOff[2];       // L1 BYTE 偏移：b1hi 槽 0/1
+        uint32_t bLoOff[2];       // L1 BYTE 偏移：b1lo 槽 0/1
+        uint32_t biasOff;         // L1 BYTE 偏移：fp32 bias staging 行
+        uint32_t a2LoOff;         // L0A BYTE 偏移：a2lo（a2hi 在 0）
+        uint32_t l1Bytes;         // split L1 高水位（4A + 4B + bias）
+    } sp;
 
     HOST_DEVICE Layout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t mBlkIn, uint32_t nBlkIn, uint32_t kChunkIn,
                        uint32_t slotsIn)
@@ -229,6 +263,28 @@ struct Layout {
         wco = ub.TakeT<float>(nBlk);
         halfBuf = ub.TakeT<TOp>(rowsMax * nBlk);
         ubBytes = ub.cur;
+
+        /* splitGemm 布局（总是计算，纯标量算术）：L1 = a1hi[2] + a1lo[2] +
+         * b1hi[2] + b1lo[2] + bias；L0A = a2hi + a2lo。Bump 用 uint16_t 当
+         * 2 字节元素代理（host 无 half 类型；Bump 只读 sizeof）。 */
+        sp.aElems = A16Elems(mBlkIn, kChunkIn);
+        sp.bElems = B16Elems(nBlkIn, kChunkIn);
+        ch::Bump l1s;
+        for (uint32_t i = 0; i < 2; ++i) {
+            sp.aHiOff[i] = l1s.TakeT<uint16_t>(sp.aElems);
+        }
+        for (uint32_t i = 0; i < 2; ++i) {
+            sp.aLoOff[i] = l1s.TakeT<uint16_t>(sp.aElems);
+        }
+        for (uint32_t i = 0; i < 2; ++i) {
+            sp.bHiOff[i] = l1s.TakeT<uint16_t>(sp.bElems);
+        }
+        for (uint32_t i = 0; i < 2; ++i) {
+            sp.bLoOff[i] = l1s.TakeT<uint16_t>(sp.bElems);
+        }
+        sp.biasOff = l1s.TakeT<float>(btSlotElems);
+        sp.l1Bytes = l1s.cur;
+        sp.a2LoOff = ch::CeilAlign(sp.aElems * 2, ch::C0_BYTES);
     }
 
     /* mBlk here is the PER-ROUND burst (TilingData::rowsPerBlock). The

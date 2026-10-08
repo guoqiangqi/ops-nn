@@ -519,6 +519,150 @@ __aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM, AscendC::Global
 }
 
 /* ---------------------------------------------------------------------------------------------
+ * fp32 -> fp16 hi/lo 拆分（splitGemm=1 的 AIV 预处理）—— v2 平面大块版。
+ *
+ *   hi = RNE_fp16(v)；lo = RNE_fp16(v - fp32(hi))
+ *
+ * a = a_hi + a_lo 的残差 <= 2^-22|a|。v1 的 2D 列块版每批只有 ~18KB 且每批
+ * 5-6 个全量 barrier（实测 ANC_096: 3.4 万批 -> ~49ms 纯开销，吞掉全部
+ * GEMM 收益）。v2 要点：
+ *   - 源/目的都是连续内存（x 行段 / h 行段 / w 段行区间均为连续 fp32/
+ *     fp16 平面）→ 按 FLAT 连续大块处理，块大小 2*planeElems（~36KB+），
+ *     无跨步参数、突发完全合并；
+ *   - load→V 用 MTE2_V 事件对（非全停，MergePairKS 同款）；仅 3 个混合
+ *     dtype Cast 后的 PIPE_ALL（硬件纪律不可省）+ 每块 1 个收尾
+ *     PIPE_ALL（store→下一块 load 的 WAR）；
+ *   - 目的区按 16 half 元素（32B）对齐布局（host 同式），尾块 store 向上
+ *     圆整到 16——只写进本区 pad（AIC 永不读），绝不越写下一区；
+ *   - 尾块 load 的 32B 最小突发对读侧无约束（over-read 契约，页面内）。
+ * 缓冲复用 VECCALC 门平面（预处理阶段空闲）：fBuf/fTmp/loF 各跨 2 个相邻
+ * 平面（Bump 连续分配），hiH/loH 用 t2+t3 跨度与 halfBuf。
+ * ------------------------------------------------------------------------------------------- */
+template <typename T = float>
+__aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::GlobalTensor<half>& loGM,
+                                const AscendC::GlobalTensor<T>& srcGM, uint64_t elemStart, uint64_t elemCount,
+                                const fwd::Layout<T>& L)
+{
+    if (elemCount == 0) {
+        return;
+    }
+    AscendC::LocalTensor<float> fBuf(AscendC::TPosition::VECCALC, L.gi, 2u * L.planeElems);
+    AscendC::LocalTensor<float> fTmp(AscendC::TPosition::VECCALC, L.gf, 2u * L.planeElems);
+    AscendC::LocalTensor<float> loF(AscendC::TPosition::VECCALC, L.cc, 2u * L.planeElems);
+    AscendC::LocalTensor<half> hiH(AscendC::TPosition::VECCALC, L.t2, 2u * L.planeElems);
+    AscendC::LocalTensor<half> loH(AscendC::TPosition::VECCALC, L.halfBuf, 2u * L.planeElems);
+    const uint32_t chunk = 2u * L.planeElems;
+
+    uint64_t off = elemStart;
+    uint64_t left = elemCount;
+    while (left > 0) {
+        uint32_t n = (chunk < left) ? chunk : static_cast<uint32_t>(left);
+        /* ⚠⚠ STORE 必须精确写 n 个元素（绝不向上圆整）：尾块圆整会把 UB 里
+         * [n, nPad) 的陈旧垃圾写进相邻 AIV/block 的活跃范围——并发同值写
+         * 的落序不定，垃圾后落即损坏（实测：RND_393 偶发 22 行 NaN、
+         * ORT_165 偶发 2 行，行号落在 cast 块边界上）。pad 模式 UB→GM
+         * 字节粒度，精确 n 合法（输出路径 StorePlane 对 ragged n 早已如此）。
+         * LOAD 侧相反：最小突发 32B（< 32B 陷阱），向上圆整只发生在读侧
+         * （over-read 契约：页面内、垃圾只进 [n, loadN) 死车道、永不回存）。 */
+        uint32_t loadB = n * sizeof(float);
+        if (loadB < 32u) {
+            loadB = 32u;
+        }
+        AscendC::DataCopyExtParams cp;
+        cp.blockCount = 1;
+        cp.blockLen = loadB;
+        cp.srcStride = 0;
+        cp.dstStride = 0;
+        cp.rsv = 0;
+        AscendC::DataCopyPadExtParams<float> lp(true, 0, 0, static_cast<float>(0));
+        AscendC::DataCopyPad<float>(fBuf, srcGM[off], cp, lp);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+        AscendC::Cast(hiH, fBuf, AscendC::RoundMode::CAST_RINT, n); /* hi = RNE(v) */
+        AscendC::PipeBarrier<PIPE_ALL>();                           /* 混合 dtype Cast 纪律 */
+        AscendC::Cast(fTmp, hiH, AscendC::RoundMode::CAST_NONE, n); /* 无损升回 fp32 */
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Sub(loF, fBuf, fTmp, n); /* v - hi（Sterbenz 域内精确） */
+        AscendC::Cast(loH, loF, AscendC::RoundMode::CAST_RINT, n); /* lo = RNE(v-hi) */
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(static_cast<event_t>(4));
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(static_cast<event_t>(4));
+        AscendC::DataCopyExtParams sp;
+        sp.blockCount = 1;
+        sp.blockLen = n * sizeof(half); /* 精确 n，见上方 ⚠⚠ */
+        sp.srcStride = 0;
+        sp.dstStride = 0;
+        sp.rsv = 0;
+        AscendC::DataCopyPad<half>(hiGM[off], hiH, sp);
+        AscendC::DataCopyPad<half>(loGM[off], loH, sp);
+        AscendC::PipeBarrier<PIPE_ALL>(); /* store 读毕 hiH/loH 后下一块 load 才可重写 */
+        off += n;
+        left -= n;
+    }
+}
+
+/* SplitPrepass -- 本 MIX block 的 2 个 AIV 完成本 block 的 AIC 所需拆分（v2
+ * 平面版）：
+ *
+ *   A 行（strip mIdx 的 [spanBase, spanEnd) 行，x 与 h 两张平面）：两个
+ *       subBlock 各拆一半（按 flat 元素对半；同 strip 的另一个 block 冗余
+ *       写同值，无竞态——同值并发写任意交错结果不变）。
+ *   w 行（kIdx 拥有的段 s = kIdx, kIdx+SK, ... 的 [s*W, min(s*W+W,K)) 行）：
+ *       按 kIdx 分区全网格无冗余；owned flat 元素对半分给两个 subBlock
+ *       （段区间各自连续，逐段求交后按 flat 序切半）。
+ *
+ * AIC 只读本 block AIV 写的数据 → 复用 V2C_PREPASS 每-block 旗标即可，
+ * 无需网格级同步（AIC 的 CubeWaitPrepass 等 flagId 与 flagId+16 两个 AIV）。
+ * ------------------------------------------------------------------------------------------- */
+template <typename T = float>
+__aicore__ inline void SplitPrepass(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTensor<T> h0GM,
+                                    AscendC::GlobalTensor<T> wGM, AscendC::GlobalTensor<half> x16hiGM,
+                                    AscendC::GlobalTensor<half> x16loGM, AscendC::GlobalTensor<half> h16hiGM,
+                                    AscendC::GlobalTensor<half> h16loGM, AscendC::GlobalTensor<half> w16hiGM,
+                                    AscendC::GlobalTensor<half> w16loGM, uint32_t mIdx, uint32_t kIdx, uint32_t sk,
+                                    uint32_t S, uint32_t W, uint32_t K, uint32_t spanBase, uint32_t spanEnd,
+                                    uint32_t sub, const fwd::Layout<T>& L)
+{
+    /* ---- A 行：x [spanRows, I] 与 h [spanRows, H] 平面，按 flat 对半 ---- */
+    const uint32_t spanRows = spanEnd - spanBase;
+    const uint64_t xTotal = static_cast<uint64_t>(spanRows) * L.inSize;
+    const uint64_t hTotal = static_cast<uint64_t>(spanRows) * L.hid;
+    const uint64_t xHalf0 = ch::CeilDiv(static_cast<uint32_t>(xTotal > 0xffffffffu ? 0xffffffffu : xTotal), 2u);
+    const uint64_t hHalf0 = ch::CeilDiv(static_cast<uint32_t>(hTotal > 0xffffffffu ? 0xffffffffu : hTotal), 2u);
+    if (sub == 0) {
+        CastSpan<T>(x16hiGM, x16loGM, xGM, static_cast<uint64_t>(spanBase) * L.inSize, xHalf0, L);
+        CastSpan<T>(h16hiGM, h16loGM, h0GM, static_cast<uint64_t>(spanBase) * L.hid, hHalf0, L);
+    } else {
+        CastSpan<T>(x16hiGM, x16loGM, xGM, static_cast<uint64_t>(spanBase) * L.inSize + xHalf0, xTotal - xHalf0, L);
+        CastSpan<T>(h16hiGM, h16loGM, h0GM, static_cast<uint64_t>(spanBase) * L.hid + hHalf0, hTotal - hHalf0, L);
+    }
+    /* ---- w 行：kIdx 拥有的段。owned flat 元素按全局序对半：sub0 拆前半，
+     * sub1 拆后半——逐段与各自区间求交，无重叠无遗漏。 ---- */
+    const uint32_t gw = fwd::GATES * L.hid;
+    uint64_t owned = 0;
+    for (uint32_t s = kIdx; s < S; s += sk) {
+        const uint32_t r0 = s * W;
+        const uint32_t r1 = (r0 + W < K) ? (r0 + W) : K;
+        owned += static_cast<uint64_t>(r1 - r0) * gw;
+    }
+    const uint64_t halfW = (owned + 1ull) / 2ull;
+    const uint64_t myStart = (sub == 0) ? 0 : halfW;
+    const uint64_t myEnd = (sub == 0) ? halfW : owned;
+    uint64_t g0 = 0;
+    for (uint32_t s = kIdx; s < S; s += sk) {
+        const uint32_t r0 = s * W;
+        const uint32_t r1 = (r0 + W < K) ? (r0 + W) : K;
+        const uint64_t cnt = static_cast<uint64_t>(r1 - r0) * gw;
+        const uint64_t i0 = (g0 > myStart) ? g0 : myStart;
+        const uint64_t i1 = (g0 + cnt < myEnd) ? (g0 + cnt) : myEnd;
+        if (i1 > i0) {
+            CastSpan<T>(w16hiGM, w16loGM, wGM, static_cast<uint64_t>(r0) * gw + (i0 - g0), i1 - i0, L);
+        }
+        g0 += cnt;
+    }
+}
+
+/* ---------------------------------------------------------------------------------------------
  * K-split merge: merge one pair's S partial planes from the
  * GM workspace into the gate plane, over THIS unit's row slice only.
  *

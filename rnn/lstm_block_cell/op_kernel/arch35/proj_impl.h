@@ -341,6 +341,245 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM, AscendC::Glob
     }
 }
 
+/* =============================================================================================
+ * fp32 hi/lo 拆分 GEMM（splitGemm=1 路径）。与 CubeProjectKS 同构的 K-split
+ * 投影，但 A/B 操作数来自 AIV 预拆的 fp16 hi/lo 平面（a = a_hi + a_lo，
+ * |残差| <= 2^-22|a|），每 (k-block, pair) 发 3 条 fp16 Mmad 全部累进同一
+ * L0C fp32 累加器：
+ *
+ *     c += A_hi . B_hi ;  c += A_lo . B_hi ;  c += A_hi . B_lo
+ *
+ * （丢弃 A_lo.B_lo 项，误差 ~2^-21 相对，远小于 W 段 fp32 累加误差；3510
+ * fp16 Mmad 实测 ~6.9x 于 fp32 Mmad，3 条折算 ~2.3x 有效吞吐。）
+ *
+ * 片上布局（fwd::Layout::sp，与 host FitTile 的 splitA16 约束同一真值）：
+ *   L1  a1hi[2] / a1lo[2] / b1hi[2] / b1lo[2]（4+4 half 槽，字节量 == 原生
+ *       a1[2]+b1[2] fp32），bias 行同原生
+ *   L0A a2hi + a2lo 两张 half tile 同时驻留（字节量 == 原生 a2 fp32）
+ *   L0B 单张 b2 复用：hi 相位（2 Mmad）后 SplitB 换入 lo（1 Mmad）
+ *   L0C/BT 与原生完全一致（fp32 累加器 + fp32 bias 表）
+ *
+ * 事件账本与原生相同：MTE2_MTE1 id 0/1 = kb 预装落地（slot 乒乓），id 2 =
+ * 对内 pair 预取落地，id 3 = bias 预装；M_FIX / FIX_M 拆分配对不变。
+ * 栅栏纪律（对内 pair 循环）：
+ *   M->MTE1     b2（L0B）Mmad 读毕，SplitB 可写
+ *   MTE1->MTE2  b1hi/b1lo（L1）SplitB 读毕，下一对 CopyIn 可写（全停式，
+ *               与原生尾部栅栏同款；b1lo(p+1) 存活至 p+1 的 lo 相位 SplitB）
+ * ============================================================================================= */
+template <typename T = float>
+__aicore__ inline void PreloadKbSplit(AscendC::LocalTensor<half> (&a1hi)[2], AscendC::LocalTensor<half> (&a1lo)[2],
+                                      AscendC::LocalTensor<half> (&b1hi)[2], AscendC::LocalTensor<half> (&b1lo)[2],
+                                      AscendC::GlobalTensor<half> xHiGM, AscendC::GlobalTensor<half> xLoGM,
+                                      AscendC::GlobalTensor<half> hHiGM, AscendC::GlobalTensor<half> hLoGM,
+                                      AscendC::GlobalTensor<half> wHiGM, AscendC::GlobalTensor<half> wLoGM,
+                                      const Kb& kb, uint32_t slot, uint32_t grpBase, uint32_t blockBase, uint32_t mThis,
+                                      const fwd::Layout<T>& L)
+{
+    const uint32_t gw = fwd::GATES * L.hid; // w row stride, elements（与 fp32 w 相同布局）
+    const uint32_t p = grpBase;             // 组内 pair 0 的 B_hi 随 A 一起预装
+    const uint32_t j = p / fwd::GATES;
+    const uint32_t g = p % fwd::GATES;
+    const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
+    const uint32_t rowStride = kb.isX ? L.inSize : L.hid;
+    const uint32_t wOff = kb.ak * gw + g * L.hid + j * L.nBlk;
+    if (kb.isX) {
+        ch::CopyInNd2Nz<half>(a1hi[slot], xHiGM[blockBase * L.inSize + kb.ak], mThis, kb.actualK, rowStride, mThis);
+        ch::CopyInNd2Nz<half>(a1lo[slot], xLoGM[blockBase * L.inSize + kb.ak], mThis, kb.actualK, rowStride, mThis);
+    } else {
+        ch::CopyInNd2Nz<half>(a1hi[slot], hHiGM[blockBase * L.hid + (kb.ak - L.inSize)], mThis, kb.actualK, rowStride,
+                              mThis);
+        ch::CopyInNd2Nz<half>(a1lo[slot], hLoGM[blockBase * L.hid + (kb.ak - L.inSize)], mThis, kb.actualK, rowStride,
+                              mThis);
+    }
+    /* ⚠ pair-0 的 B_hi 与 B_lo 都必须预载：pair 循环的 lo 相位 SplitB 读
+     * b1lo[slot]，若只载 hi，pair-0 的 lo 相位读到的是上一组残留 / 未初始
+     * 化 L1（实测：每个 tile 的 gate i 出现 NaN + 2^-12 量级污染项，其余
+     * 输出因 b_lo 数值小而逐位幸免）。 */
+    ch::CopyInNd2Nz<half>(b1hi[slot], wHiGM[wOff], kb.actualK, n, gw, L.kChunk);
+    ch::CopyInNd2Nz<half>(b1lo[slot], wLoGM[wOff], kb.actualK, n, gw, L.kChunk);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(static_cast<int32_t>(slot));
+}
+
+template <typename T = float>
+__aicore__ inline void CubeProjectKSSplit(AscendC::GlobalTensor<half> xHiGM, AscendC::GlobalTensor<half> xLoGM,
+                                          AscendC::GlobalTensor<half> hHiGM, AscendC::GlobalTensor<half> hLoGM,
+                                          AscendC::GlobalTensor<half> wHiGM, AscendC::GlobalTensor<half> wLoGM,
+                                          AscendC::GlobalTensor<float> wsGM, AscendC::GlobalTensor<float> partGM,
+                                          uint32_t mIdx, uint32_t kIdx, uint32_t round, uint32_t blockBase,
+                                          uint32_t mThis, const fwd::Layout<T>& L, uint32_t sk, uint32_t S, uint32_t W,
+                                          uint32_t roundsPerStrip)
+{
+    const uint32_t c0H = ch::C0<half>();
+    const uint32_t gw = fwd::GATES * L.hid;
+    const uint32_t Hpad = fwd::NPad(L.hid);
+    const uint32_t pairs = L.nTiles * fwd::GATES;
+    const uint32_t K = L.inSize + L.hid;
+
+    /* 片上 staging：split 布局见函数头注（fwd::Layout::sp）。 */
+    AscendC::LocalTensor<half> a1hi[2] = {
+        AscendC::LocalTensor<half>(AscendC::TPosition::A1, L.sp.aHiOff[0], L.sp.aElems),
+        AscendC::LocalTensor<half>(AscendC::TPosition::A1, L.sp.aHiOff[1], L.sp.aElems),
+    };
+    AscendC::LocalTensor<half> a1lo[2] = {
+        AscendC::LocalTensor<half>(AscendC::TPosition::A1, L.sp.aLoOff[0], L.sp.aElems),
+        AscendC::LocalTensor<half>(AscendC::TPosition::A1, L.sp.aLoOff[1], L.sp.aElems),
+    };
+    AscendC::LocalTensor<half> b1hi[2] = {
+        AscendC::LocalTensor<half>(AscendC::TPosition::B1, L.sp.bHiOff[0], L.sp.bElems),
+        AscendC::LocalTensor<half>(AscendC::TPosition::B1, L.sp.bHiOff[1], L.sp.bElems),
+    };
+    AscendC::LocalTensor<half> b1lo[2] = {
+        AscendC::LocalTensor<half>(AscendC::TPosition::B1, L.sp.bLoOff[0], L.sp.bElems),
+        AscendC::LocalTensor<half>(AscendC::TPosition::B1, L.sp.bLoOff[1], L.sp.bElems),
+    };
+    AscendC::LocalTensor<float> bl1(AscendC::TPosition::B1, L.sp.biasOff, L.btSlotElems);
+    AscendC::LocalTensor<half> a2hi(AscendC::TPosition::A2, 0, L.sp.aElems);
+    AscendC::LocalTensor<half> a2lo(AscendC::TPosition::A2, L.sp.a2LoOff, L.sp.aElems);
+    AscendC::LocalTensor<half> b2(AscendC::TPosition::B2, 0, L.sp.bElems);
+    AscendC::LocalTensor<float> bt[4] = {
+        AscendC::LocalTensor<float>(AscendC::TPosition::C2, 0u * L.btSlotBytes, L.btSlotElems),
+        AscendC::LocalTensor<float>(AscendC::TPosition::C2, 1u * L.btSlotBytes, L.btSlotElems),
+        AscendC::LocalTensor<float>(AscendC::TPosition::C2, 2u * L.btSlotBytes, L.btSlotElems),
+        AscendC::LocalTensor<float>(AscendC::TPosition::C2, 3u * L.btSlotBytes, L.btSlotElems),
+    };
+    AscendC::LocalTensor<float> c[4] = {
+        AscendC::LocalTensor<float>(AscendC::TPosition::CO1, 0u * L.cSlotElems * sizeof(float), L.cSlotElems),
+        AscendC::LocalTensor<float>(AscendC::TPosition::CO1, 1u * L.cSlotElems * sizeof(float), L.cSlotElems),
+        AscendC::LocalTensor<float>(AscendC::TPosition::CO1, 2u * L.cSlotElems * sizeof(float), L.cSlotElems),
+        AscendC::LocalTensor<float>(AscendC::TPosition::CO1, 3u * L.cSlotElems * sizeof(float), L.cSlotElems),
+    };
+
+    bool fixPending = false; // a FIX->M set is armed and not yet waited
+
+    for (uint32_t grp = 0; grp < pairs; grp += L.slots) {
+        const uint32_t grpSize = (L.slots < pairs - grp) ? L.slots : (pairs - grp);
+
+        uint32_t seg = kIdx;
+        uint32_t a = (seg < S) ? (seg * W) : K;
+        Kb kb;
+        if (!NextKb(seg, a, S, sk, K, L.inSize, W, L.kChunk, kb)) {
+            continue; // no owned segment (defensive; host keeps SK <= S)
+        }
+        uint32_t slot = 0;
+        PreloadKbSplit<T>(a1hi, a1lo, b1hi, b1lo, xHiGM, xLoGM, hHiGM, hLoGM, wHiGM, wLoGM, kb, slot, grp, blockBase, mThis,
+                          L);
+
+        while (true) {
+            /* --- stage waits: copies landed, splits done, drains done --- */
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(static_cast<int32_t>(slot));
+
+            /* Bias preload: ALL grpSize slots UPFRONT（与原生同款；fp32 bias
+             * 行走 BT，全精度不参与拆分）。 */
+            if (kb.firstInSeg && kb.seg == 0 && kIdx == 0) {
+                for (uint32_t s = 0; s < grpSize; ++s) {
+                    const uint32_t p = grp + s;
+                    const uint32_t j = p / fwd::GATES;
+                    const uint32_t g = p % fwd::GATES;
+                    const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
+                    const uint32_t nPad = fwd::NPad(n);
+                    ch::CopyInFlat<float>(bl1, wsGM[g * Hpad + j * L.nBlk], nPad);
+                    sh::PipeWait<AscendC::HardEvent::MTE2_MTE1>(static_cast<event_t>(3));
+                    ch::LoadBiasToBT(bt[s], bl1, nPad);
+                    sh::PipeWait<AscendC::HardEvent::MTE1_MTE2>();
+                }
+            }
+
+            /* A 的 hi/lo 双 SplitA + pair0 的 B_hi SplitB。 */
+            const ch::NzLayout aLay(mThis, kb.actualK, c0H, mThis);
+            ch::SplitA<half>(a2hi, a1hi[slot], aLay, kb.actualK);
+            ch::SplitA<half>(a2lo, a1lo[slot], aLay, kb.actualK);
+            {
+                const uint32_t j = grp / fwd::GATES;
+                const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
+                ch::SplitB<half>(b2, b1hi[slot], kb.actualK, n, L.kChunk);
+            }
+            sh::WaitMte1ToM();
+            /* a1hi/a1lo/b1hi/b1lo[slot] WAR：后续 CopyIn 重写前必须停在
+             * MTE1->MTE2 栅格之后（与原生同款全停式栅栏）。 */
+            sh::PipeWait<AscendC::HardEvent::MTE1_MTE2>();
+            if (fixPending) {
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+                fixPending = false;
+            }
+
+            /* --- pair loop: 每 pair 3 条 Mmad（hi*hi + lo*hi + hi*lo） --- */
+            for (uint32_t s = 0; s < grpSize; ++s) {
+                const uint32_t p = grp + s;
+                const uint32_t j = p / fwd::GATES;
+                const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
+                /* hi 相位：c += A_hi.B_hi（段首 pair 用 Bias/Plain 重置种子）。 */
+                if (kb.firstInSeg) {
+                    if (kIdx == 0 && kb.seg == 0) {
+                        ch::MmadBias(c[s], a2hi, b2, bt[s], mThis, n, kb.actualK);
+                    } else {
+                        ch::MmadPlain(c[s], a2hi, b2, mThis, n, kb.actualK);
+                    }
+                } else {
+                    ch::MmadAccum(c[s], a2hi, b2, mThis, n, kb.actualK);
+                }
+                ch::MmadAccum(c[s], a2lo, b2, mThis, n, kb.actualK);
+                sh::PipeWait<AscendC::HardEvent::M_MTE1>(); /* b2 可被 lo SplitB 重写 */
+                /* lo 相位：b2 <- B_lo(p)，c += A_hi.B_lo。 */
+                ch::SplitB<half>(b2, b1lo[slot], kb.actualK, n, L.kChunk);
+                sh::WaitMte1ToM();
+                ch::MmadAccum(c[s], a2hi, b2, mThis, n, kb.actualK);
+                sh::PipeWait<AscendC::HardEvent::M_MTE1>(); /* b2 可被下一 pair 重写 */
+                /* 下一 pair 的 B_hi/B_lo 预取 + B_hi 就位（b1 槽在本 pair 的
+                 * SplitB 读毕 + 全停栅栏之后才可重写）。 */
+                if (s + 1 < grpSize) {
+                    const uint32_t pN = p + 1;
+                    const uint32_t jN = pN / fwd::GATES;
+                    const uint32_t gN = pN % fwd::GATES;
+                    const uint32_t nNext = (L.nBlk < L.hid - jN * L.nBlk) ? L.nBlk : (L.hid - jN * L.nBlk);
+                    const uint32_t wOffN = kb.ak * gw + gN * L.hid + jN * L.nBlk;
+                    sh::PipeWait<AscendC::HardEvent::MTE1_MTE2>(); /* b1hi/b1lo 读毕 */
+                    ch::CopyInNd2Nz<half>(b1hi[slot], wHiGM[wOffN], kb.actualK, nNext, gw, L.kChunk);
+                    ch::CopyInNd2Nz<half>(b1lo[slot], wLoGM[wOffN], kb.actualK, nNext, gw, L.kChunk);
+                    sh::PipeWait<AscendC::HardEvent::MTE2_MTE1>(static_cast<event_t>(2)); /* 预取落地 */
+                    ch::SplitB<half>(b2, b1hi[slot], kb.actualK, nNext, L.kChunk);
+                    sh::WaitMte1ToM(); /* b2 = B_hi(s+1) */
+                }
+            }
+
+            /* --- advance the walk; preload the NEXT k-block into the other
+             * L1 slot BEFORE the segment-end fences（与原生同款）。 --- */
+            Kb next = kb;
+            const bool haveNext = NextKb(seg, a, S, sk, K, L.inSize, W, L.kChunk, next);
+            if (haveNext) {
+                PreloadKbSplit<T>(a1hi, a1lo, b1hi, b1lo, xHiGM, xLoGM, hHiGM, hLoGM, wHiGM, wLoGM, next, slot ^ 1u, grp,
+                                  blockBase, mThis, L);
+            }
+
+            /* --- drain the group's segment-`seg` partials to GM（与原生逐字相同） --- */
+            if (kb.lastInSeg) {
+                sh::WaitMToFix();
+                for (uint32_t s = 0; s < grpSize; ++s) {
+                    const uint32_t p = grp + s;
+                    const uint32_t j = p / fwd::GATES;
+                    const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
+                    const uint32_t nPad = fwd::NPad(n);
+                    const uint64_t off =
+                        fwd::KsPartialOff(mIdx, round, p, kb.seg, roundsPerStrip, S, L.hid, L.nBlk, L.mBlk);
+                    ch::DrainToGM(partGM[off], c[s], mThis, nPad);
+                }
+                AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+                fixPending = true;
+            }
+
+            if (!haveNext) {
+                break;
+            }
+            kb = next;
+            slot ^= 1u;
+        }
+    }
+
+    /* Ledger discipline：与原生相同，不留 armed 的 FIX->M。 */
+    if (fixPending) {
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);
+    }
+}
+
 } // namespace proj
 
 #endif // PROJ_IMPL_H

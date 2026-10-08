@@ -40,8 +40,8 @@
 #include "kernel_operator.h"
 #include "lstm_block_cell_tiling.h"
 #include "lstm_block_cell_struct.h" // TPL declarations (ASCENDC_TPL_ARGS_DECL / SEL)
-#include "proj_impl.h"              // K-split cube projection (CubeProjectKS)
-#include "lstm_vec_vf.h"            // AIV compute (VectorCellUnit, BiasPrepass)
+#include "proj_impl.h"              // K-split cube projection (CubeProjectKS / CubeProjectKSSplit)
+#include "lstm_vec_vf.h"            // AIV compute (VectorCellUnit, BiasPrepass, SplitPrepass)
 
 /* Units of phase-B work owned by strip m: rounds_m * (nTiles * 2), with
  * rounds_m over the strip's row count (tail strips run fewer rounds). A free
@@ -155,12 +155,50 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
     oCo.SetGlobalBuffer((__gm__ T*)out_co);
     oH.SetGlobalBuffer((__gm__ T*)out_h);
 
+    /* fp32 hi/lo 拆分平面（splitGemm=1）：[x16hi | x16lo | h16hi | h16lo |
+     * w16hi | w16lo]，自 offA16（half 元素）起；各子区大小向上对齐 16 half
+     * 元素（与 host TilingFunc 同式——pad 区 AIC 永不读）。 */
+    const bool split = (tdp->splitGemm != 0) && (sizeof(T) == 4);
+    AscendC::GlobalTensor<half> x16hiGM, x16loGM, h16hiGM, h16loGM, w16hiGM, w16loGM;
+    if constexpr (sizeof(T) == 4) {
+        if (split) {
+            /* p16 = 元素数向上对齐 16（与 host 同式；不用 lambda——bisheng 的
+             * __aicore__ TU 里 lambda 不继承 __aicore__）。 */
+            const uint64_t xe = tdp->batch * (uint64_t)tdp->inputSize;
+            const uint64_t he = tdp->batch * (uint64_t)tdp->hiddenSize;
+            const uint64_t we = (uint64_t)(tdp->inputSize + tdp->hiddenSize) * fwd::GATES * tdp->hiddenSize;
+            const uint64_t xh = (xe + 15ull) / 16ull * 16ull;
+            const uint64_t hh = (he + 15ull) / 16ull * 16ull;
+            const uint64_t wh = (we + 15ull) / 16ull * 16ull;
+            __gm__ half* a16 = (__gm__ half*)workspace + tdp->offA16;
+            x16hiGM.SetGlobalBuffer(a16);
+            x16loGM.SetGlobalBuffer(a16 + xh);
+            h16hiGM.SetGlobalBuffer(a16 + 2ull * xh);
+            h16loGM.SetGlobalBuffer(a16 + 2ull * xh + hh);
+            w16hiGM.SetGlobalBuffer(a16 + 2ull * xh + 2ull * hh);
+            w16loGM.SetGlobalBuffer(a16 + 2ull * xh + 2ull * hh + wh);
+        }
+    }
+
     /* ── AIV pre-pass: fp32 padded bias workspace (ALL dtypes -- fp32 rides it
-     * too so the AIC has exactly one, always-aligned bias source) ── */
+     * too so the AIC has exactly one, always-aligned bias source) + fp32 hi/lo
+     * 拆分平面（splitGemm=1：本 block 的 A 行 + kIdx 段的 w 行，两 AIV 分摊；
+     * AIC 只读本 block AIV 写的数据，V2C_PREPASS 每-block 旗标足够） ── */
     if ASCEND_IS_AIV {
-        if (AscendC::GetSubBlockIdx() == 0) {
+        const uint32_t sub = AscendC::GetSubBlockIdx();
+        if (sub == 0) {
             lstm_vf::BiasPrepass<T>(bGM, wsGM, L);
-            /* Make the AIC's MTE2 reads see this AIV's writes. */
+        }
+        if constexpr (sizeof(T) == 4) {
+            if (split) {
+                lstm_vf::SplitPrepass<T>(xGM, h0GM, wGM, x16hiGM, x16loGM, h16hiGM, h16loGM, w16hiGM, w16loGM, mIdx,
+                                         kIdx, sk, S, tdp->ksSegWidth, I + H, spanBase, spanEnd, sub, L);
+            }
+        }
+        /* Make the AIC's MTE2 reads see this AIV's writes. split 模式下两个
+         * AIV 都写了平面，各自清自己的 cache（ENTIRE_DATA_CACHE 全量语义，
+         * 与既有 bias 清理同款）。 */
+        if (split || sub == 0) {
             AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wsGM);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
@@ -180,6 +218,13 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
         for (uint32_t r = 0; r < rounds; ++r) {
             const uint32_t base = spanBase + r * burst;
             const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
+            if constexpr (sizeof(T) == 4) {
+                if (split) {
+                    proj::CubeProjectKSSplit<T>(x16hiGM, x16loGM, h16hiGM, h16loGM, w16hiGM, w16loGM, wsGM, partGM,
+                                                mIdx, kIdx, r, base, mThis, L, sk, S, tdp->ksSegWidth, roundsMax);
+                    continue;
+                }
+            }
             proj::CubeProjectKS<T>(xGM, h0GM, wGM, wsGM, partGM, mIdx, kIdx, r, base, mThis, L, sk, S, tdp->ksSegWidth,
                                    roundsMax);
         }
