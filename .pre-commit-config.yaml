@@ -77,6 +77,17 @@ repos:
         stages: [pre-commit]
         verbose: true
 
+  # 命中 .gitattributes filter=lfs 的文件必须是 LFS 指针，禁止裸二进制入库
+  - repo: local
+    hooks:
+      - id: check-lfs-pointer
+        name: Git LFS pointer check
+        entry: bash scripts/ci/check_lfs_pointer.sh
+        language: system
+        pass_filenames: true
+        types: [file]
+        stages: [pre-commit]
+
   # pre-push 本地编译门禁（构建 + UT）
   # 安装：pre-commit install --hook-type pre-push
   # 旁路：git push --no-verify  /  SKIP=pre-push-build git push  /  PRE_PUSH_BUILD=0 git push
