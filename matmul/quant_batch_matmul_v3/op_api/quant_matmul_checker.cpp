@@ -1906,6 +1906,7 @@ aclnnStatus QuantMatmulChecker::CheckDtype() const
             CHECK_RET(CheckDtypeOnlyL0c2out() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
         case NpuArch::DAV_3510:
+        case NpuArch::DAV_9201:
             CHECK_RET(CheckDtypeL0c2outOrL0c2ub() == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
             break;
         case NpuArch::DAV_2002:
