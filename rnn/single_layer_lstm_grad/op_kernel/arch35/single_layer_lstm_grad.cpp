@@ -23,23 +23,23 @@ using namespace AscendC;
 
 namespace {
 constexpr int32_t TANHC_CACHE_PLANE = 4;
-constexpr uint64_t TILING_KEY_WEIGHT_HUGE = 10;
-constexpr uint64_t TILING_KEY_GATE_WEIGHT_HUGE = 11;
-constexpr uint64_t TILING_KEY_CONCAT_SMALL_BASE = 100;
-constexpr uint64_t TILING_KEY_CONCAT_SMALL_GATE_HUGE = 101;
-constexpr uint64_t TILING_KEY_CONCAT_SMALL_WEIGHT_HUGE = 110;
-constexpr uint64_t TILING_KEY_CONCAT_SMALL_GATE_WEIGHT_HUGE = 111;
-constexpr uint64_t TILING_KEY_SPLIT_SMALL_BASE = 1000;
-constexpr uint64_t TILING_KEY_SPLIT_SMALL_GATE_HUGE = 1001;
-constexpr uint64_t TILING_KEY_SPLIT_SMALL_WEIGHT_HUGE = 1010;
-constexpr uint64_t TILING_KEY_SPLIT_SMALL_GATE_WEIGHT_HUGE = 1011;
-constexpr uint64_t TILING_KEY_CONCAT_SPLIT_SMALL_BASE = 1100;
-constexpr uint64_t TILING_KEY_CONCAT_SPLIT_SMALL_GATE_HUGE = 1101;
-constexpr uint64_t TILING_KEY_CONCAT_SPLIT_SMALL_WEIGHT_HUGE = 1110;
-constexpr uint64_t TILING_KEY_CONCAT_SPLIT_SMALL_GATE_WEIGHT_HUGE = 1111;
 } // namespace
 
-// KERNEL_TASK_TYPE token-pastes the key during precompile; it needs a macro literal.
+// CANN extracts tiling keys before C++ constant evaluation; keep macro-expanded integers.
+#define TILING_KEY_WEIGHT_HUGE 10
+#define TILING_KEY_GATE_WEIGHT_HUGE 11
+#define TILING_KEY_CONCAT_SMALL_BASE 100
+#define TILING_KEY_CONCAT_SMALL_GATE_HUGE 101
+#define TILING_KEY_CONCAT_SMALL_WEIGHT_HUGE 110
+#define TILING_KEY_CONCAT_SMALL_GATE_WEIGHT_HUGE 111
+#define TILING_KEY_SPLIT_SMALL_BASE 1000
+#define TILING_KEY_SPLIT_SMALL_GATE_HUGE 1001
+#define TILING_KEY_SPLIT_SMALL_WEIGHT_HUGE 1010
+#define TILING_KEY_SPLIT_SMALL_GATE_WEIGHT_HUGE 1011
+#define TILING_KEY_CONCAT_SPLIT_SMALL_BASE 1100
+#define TILING_KEY_CONCAT_SPLIT_SMALL_GATE_HUGE 1101
+#define TILING_KEY_CONCAT_SPLIT_SMALL_WEIGHT_HUGE 1110
+#define TILING_KEY_CONCAT_SPLIT_SMALL_GATE_WEIGHT_HUGE 1111
 #define LSTM_GRAD_REGBASE_SMALL_TASK_KEY 20000
 static_assert(LSTM_GRAD_REGBASE_SMALL_TASK_KEY == LSTM_GRAD_TILING_KEY_REGBASE_SMALL);
 
@@ -65,7 +65,7 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     KERNEL_TASK_TYPE(LSTM_GRAD_REGBASE_SMALL_TASK_KEY, KERNEL_TYPE_AIV_ONLY);
-    if (TILING_KEY_IS(LSTM_GRAD_TILING_KEY_REGBASE_SMALL)) {
+    if (TILING_KEY_IS(LSTM_GRAD_REGBASE_SMALL_TASK_KEY)) {
         // Path S owns an accumulator workspace for narrow weights. The public
         // framework pointer includes a reserved prefix; never use it as data.
         if (g_coreType == AscendC::AIC) {
