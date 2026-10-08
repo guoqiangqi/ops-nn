@@ -27,7 +27,7 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
-constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
+constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 0;
 constexpr int64_t MAX_TENSOR_COUNT = 256;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t MIN_PER_CORE_ELEMENTS = 1024;
