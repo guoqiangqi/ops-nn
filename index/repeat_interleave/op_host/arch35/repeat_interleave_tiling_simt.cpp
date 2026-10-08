@@ -68,11 +68,12 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::GetWorkspaceSize()
         int64_t idxBytes = useInt64_ ? sizeof(int64_t) : sizeof(int32_t);
         int64_t prefixSize = 0;
         int64_t coreSumSize = 0;
-        if (prefixInUb_ == 0) { // GM 路由: CumSumExclusive 落 prefix/coreSum 区
-            prefixSize = Ops::Base::CeilAlign(repeatAxisDim * idxBytes, ALIGN_32);
-            coreSumSize = Ops::Base::CeilAlign(cumSumCoreNum_ * idxBytes, ALIGN_32);
+        if (prefixInUb_ == 0) { // GM 路由: CumSumExclusive 落 prefix/coreSum 区, coreSum 由 mergedDims[1]=M
+            // 元素定位; DataCopyPad 与 SIMT 标量访存均免 32B 对齐, 与 Norm/Repeat 老路径裸拼接口径一致
+            prefixSize = repeatAxisDim * idxBytes;
+            coreSumSize = cumSumCoreNum_ * idxBytes;
         }
-        int64_t srcRowTabSize = Ops::Base::CeilAlign(yShape_.GetDim(axis_) * idxBytes, ALIGN_32);
+        int64_t srcRowTabSize = yShape_.GetDim(axis_) * idxBytes;
         srcRowTabOffset_ = prefixSize + coreSumSize;
         userSize = prefixSize + coreSumSize + srcRowTabSize;
     }
