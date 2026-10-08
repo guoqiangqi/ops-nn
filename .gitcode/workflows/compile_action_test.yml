@@ -50,66 +50,14 @@ jobs:
             env|grep NB
             env|grep XCACHE
             ls -l /usr/bin/make /usr/bin/gmake
-            cp -af /tmp/codearts/nextbuild/make /usr/bin/make
+            #cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
             export JOB_NUM=128
-            export MAKEFLAGS="-l96"
+            #export MAKEFLAGS="-l96"
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             #export XCACHE_DYNAMIC_JOB_SLOTS=1
             #export XCACHE_BASE_JOB_SLOTS=16
             #export XCACHE_DYNAMIC_DEBUG=1
-            # ==== dynamic jobserver (external token pool) ====
-            rm -f /tmp/jobserver_fifo
-            mkfifo /tmp/jobserver_fifo
-            exec 3<>/tmp/jobserver_fifo
-            for i in $(seq 1 16); do printf 'x' >&3; done
-            export MAKEFLAGS="${MAKEFLAGS} --jobserver-auth=3,3"
-            cat > /tmp/jobserver_monitor.py <<'MONITOR_EOF'
-            import os, fcntl, time
-            fd = os.open('/tmp/jobserver_fifo', os.O_RDWR)
-            fcntl.fcntl(fd, fcntl.F_SETFL, os.O_NONBLOCK)
-            cur = 16
-            MIN_T = 16
-            MAX_T = 128
-            while True:
-                try:
-                    load = os.getloadavg()[0]
-                except Exception:
-                    load = 0
-                ts = time.strftime('%H:%M:%S')
-                if load < 60 and cur < MAX_T:
-                    added = 0
-                    for _ in range(4):
-                        if cur < MAX_T:
-                            try:
-                                os.write(fd, b'x'); cur += 1; added += 1
-                            except OSError:
-                                break
-                    if added:
-                        print(f"[{ts}] load={load:.1f} cur={cur} action=+{added}", flush=True)
-                elif load > 90 and cur > MIN_T:
-                    removed = 0
-                    for _ in range(4):
-                        if cur > MIN_T:
-                            try:
-                                os.read(fd, 1); cur -= 1; removed += 1
-                            except OSError:
-                                break
-                    if removed:
-                        print(f"[{ts}] load={load:.1f} cur={cur} action=-{removed}", flush=True)
-                time.sleep(1)
-            MONITOR_EOF
-            ( python3 /tmp/jobserver_monitor.py > /tmp/jobserver_monitor.log 2>&1 ) &
-            MONITOR2_PID=$!
-            ( for i in $(seq 1 40); do
-                sleep 5
-                for pid in $(pgrep -x make 2>/dev/null | head -3); do
-                    mf=$(tr '\0' '\n' < /proc/$pid/environ 2>/dev/null | grep '^MAKEFLAGS=')
-                    fd3=$(ls -l /proc/$pid/fd/3 2>/dev/null | awk '{print $NF}')
-                    echo "[$(date +%H:%M:%S)] make_pid=$pid | ${mf:-MAKEFLAGS=(none)} | fd3->${fd3:-(none)}"
-                done
-              done > /tmp/make_diag.log 2>&1 ) &
-            DIAG_PID=$!
             ls -al "${WORKSPACE}"/third_party || true
             echo "===== start CPU capture monitor (threshold-triggered) ====="
             chmod +x "${WORKSPACE}"/.gitcode/scripts/cpu_capture.sh
@@ -120,15 +68,6 @@ jobs:
             BUILD_END=$(date +%s)
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
-            kill $MONITOR2_PID 2>/dev/null || true
-            wait $MONITOR2_PID 2>/dev/null || true
-            kill $DIAG_PID 2>/dev/null || true
-            exec 3>&-
-            rm -f /tmp/jobserver_fifo
-            echo "===== jobserver monitor log ====="
-            cat /tmp/jobserver_monitor.log 2>/dev/null
-            echo "===== make jobserver diag ====="
-            cat /tmp/make_diag.log 2>/dev/null
             echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds ====="
             echo "===== CPU capture monitor log ====="
             cat /tmp/cpu_capture.log 2>/dev/null
