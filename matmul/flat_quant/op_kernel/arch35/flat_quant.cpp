@@ -36,8 +36,15 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
     if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
+        // mxfp4 对齐: Blaze 路径 (key6), capTag=TPL_CAP_MXFP
         if (TILING_KEY_IS(6)) {
             FlatQuantBlazeKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, asc::te::nd_ext_layout_ptn>(
+                x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
+        }
+    } else if constexpr (std::is_same<DTYPE_OUT, hifloat4x2_t>::value) {
+        // hif4 输出: Blaze 路径 (key6), capTag=TPL_CAP_HIF4, 仅 v121 (9201/9202) 支持
+        if (TILING_KEY_IS(6)) {
+            FlatQuantBlazeKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, asc::te::nd_ext_layout_ptn, TPL_CAP_HIF4>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
     } else {
