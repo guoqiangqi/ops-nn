@@ -74,8 +74,8 @@
     </tr>
   </tbody></table>
 
-- <term>Ascend 950PR/Ascend 950DT</term>：var、updates的数据类型支持FLOAT16、FLOAT32、INT32、INT8、UINT8。
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：var、updates的数据类型支持FLOAT16、FLOAT32、INT32、INT64、DOUBLE，不支持INT8、UINT8。
+- <term>Ascend 950PR&950DT系列产品</term>：var、updates的数据类型支持FLOAT16、FLOAT32、INT32、INT8、UINT8。
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：var、updates的数据类型支持FLOAT16、FLOAT32、INT32、INT64、DOUBLE，不支持INT8、UINT8。
 
 ## 约束说明
 
