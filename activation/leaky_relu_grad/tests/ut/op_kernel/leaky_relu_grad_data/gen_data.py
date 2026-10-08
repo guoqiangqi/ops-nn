@@ -38,8 +38,10 @@ def gen_golden_data_simple(shape_str, dtype, negative_slope):
     golden = golden.numpy()
     
     if x_dtype.name in ["bfloat16", "float16"]:
+        data_gradients = data_gradients.astype(x_dtype, copy=False)
+        data_features = data_features.astype(x_dtype, copy=False)
         golden = golden.astype(x_dtype, copy=False)
-    
+
     data_gradients.tofile("./input_gradients.bin")
     data_features.tofile("./input_features.bin")
     golden.tofile("./golden.bin")
