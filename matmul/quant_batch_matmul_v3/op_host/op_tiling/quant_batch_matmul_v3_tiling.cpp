@@ -1565,7 +1565,12 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
-    if (PlatformUtil::IsAdvancedArch(npuArch)) {
+    const bool isDav920x = npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    // DAV_9201/DAV_9202 only have MX advanced templates until other data types are adapted.
+    const bool useAdvancedTiling =
+        PlatformUtil::IsAdvancedArch(npuArch) &&
+        (!isDav920x || context->GetInputDesc(SCALE_INDEX)->GetDataType() == ge::DT_FLOAT8_E8M0);
+    if (useAdvancedTiling) {
         ResetQuantBatchMatmulV3InputParams();
         const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));
