@@ -219,11 +219,10 @@ bool Conv2DTransposeFixpipeFusionPass::GetNodeAttrs(const GNode& node)
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
-    outputPadding = {0, 0, 0, 0};
+    // output_padding/offset_x keep the default values reset by InitMember when the attrs are absent
     if (node.GetAttr("output_padding", outputPadding) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get output_padding attr failed, use default value.");
     }
-    offsetX = 0;
     if (node.GetAttr("offset_x", offsetX) != GRAPH_SUCCESS) {
         OP_LOGD(GetNodeType().GetString(), "Get offset_x attr failed, use default value.");
     }
@@ -258,27 +257,21 @@ void Conv2DTransposeFixpipeFusionPass::SelectPostCubePassByWhiteList(
     std::vector<ops::PostCubePassInfo> tmpLists(matchLists);
     matchLists.clear();
     for (auto& postCubePass : tmpLists) {
-        std::vector<AscendString> nodeTypeList;
-        for (size_t index = 0; index < postCubePass.m_opnodes.size(); ++index) {
-            auto curNode = postCubePass.m_opnodes[index].GetNode();
-            FUSION_PASS_CHECK(curNode == nullptr,
-                              OP_LOGD(GetNodeType().GetString(), "Node is nullptr in postCubePass."), return);
+        bool allNodesSupported = true;
+        for (auto& opNode : postCubePass.m_opnodes) {
+            auto curNode = opNode.GetNode();
             AscendString nodeType;
-            curNode->GetType(nodeType);
-            nodeTypeList.push_back(nodeType);
-            if (std::find(SUPPORTED_NODE_TYPES.begin(), SUPPORTED_NODE_TYPES.end(), nodeType) ==
-                SUPPORTED_NODE_TYPES.end()) {
-                OP_LOGD(GetNodeType().GetString(), "Node[%s] is not supported, removing cur list.",
-                        nodeType.GetString());
+            if (curNode == nullptr || curNode->GetType(nodeType) != GRAPH_SUCCESS ||
+                std::find(SUPPORTED_NODE_TYPES.begin(), SUPPORTED_NODE_TYPES.end(), nodeType) ==
+                    SUPPORTED_NODE_TYPES.end()) {
+                OP_LOGD(GetNodeType().GetString(), "Node type[%s] is not supported, removing cur list.",
+                        curNode == nullptr ? "null" : nodeType.GetString());
+                allNodesSupported = false;
                 break;
             }
-
-            if (index == postCubePass.m_opnodes.size() - 1) {
-                matchLists.push_back(postCubePass);
-                AscendString nodeTypeListStr = ConvFusionUtilsPassAlias::ListToAscendString(nodeTypeList);
-                OP_LOGD(GetNodeType().GetString(), "PostCubePass after selected by white list is %s.",
-                        nodeTypeListStr.GetString());
-            }
+        }
+        if (allNodesSupported) {
+            matchLists.push_back(postCubePass);
         }
     }
 }
@@ -306,35 +299,30 @@ ge::GNodePtr Conv2DTransposeFixpipeFusionPass::GetScaleSetM1Node() const
     return setM1Pair.first;
 }
 
-bool Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
+void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
 {
     requantOffset = 0.0f;
 
     // the rebuilt SetM1Dequant needs the requant zero point only in the requant scenario:
-    // postcube fused with a scale op and the final output is int8
-    if (!hasPostCube || !hasScale || outputDesc.GetDataType() != ge::DT_INT8) {
-        return true;
+    // postcube fused with a scale op and the final output is int8 (hasScale implies hasPostCube,
+    // so postCubeNode is always valid below)
+    if (!hasScale || outputDesc.GetDataType() != ge::DT_INT8) {
+        return;
     }
     auto setM1Node = GetScaleSetM1Node();
     if (setM1Node == nullptr) {
         // quant_scale_0 is not produced by SetM1Dequant, no SetM1Dequant is rebuilt
-        return true;
+        return;
     }
     // the requant zero point resolution order: the original SetM1Dequant offset attr, the
     // fused postcube node offset attr, then the symmetric int8 requant default (-128); the
     // requant fusion pass consumes the AscendQuant offset for its own bookkeeping and does
     // not always carry it over to either node
     int32_t requantZeroPoint = 0;
-    bool foundZeroPoint = GetZeroPointAttr(*setM1Node, requantZeroPoint);
-    if (!foundZeroPoint && postCubeNode != nullptr) {
-        foundZeroPoint = GetZeroPointAttr(*postCubeNode, requantZeroPoint);
-    }
-    if (!foundZeroPoint) {
+    if (!GetZeroPointAttr(*setM1Node, requantZeroPoint) && !GetZeroPointAttr(*postCubeNode, requantZeroPoint)) {
         requantZeroPoint = kSymmetricInt8RequantZeroPoint;
-        std::string postCubeName = "null";
-        if (postCubeNode != nullptr) {
-            (void)ConvBackpropFusionUtilsPass::GetNodeName(*postCubeNode, postCubeName);
-        }
+        std::string postCubeName;
+        (void)ConvBackpropFusionUtilsPass::GetNodeName(*postCubeNode, postCubeName);
         OP_LOGD(GetNodeType().GetString(),
                 "No requant zero point attr on node[%s] or the postcube node[%s], use the "
                 "symmetric int8 requant zero point %d for node[%s].",
@@ -343,7 +331,6 @@ bool Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
     }
     // store the 9-bit encoded field value, Replacement sets it as the float "offset" attr
     requantOffset = static_cast<float>(requantZeroPoint & kRequantZeroPointMask);
-    return true;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::NeedRearrangeWeightNode() const
@@ -581,9 +568,9 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
     // fusion_op_list from their types, copies the FixPipe output desc from the last one and
     // deletes all of them from the graph
     std::vector<GNodePtr> foldedNodes;
-    std::vector<AscendString> foldedOpTypes;
     std::vector<AscendString> foldedNodeNames;
     GNodePtr scaleNode = nullptr;
+    bool scaleNodeIsQuantOp = false;
     for (auto& postCubePass : matchLists) {
         for (size_t index = 1; index < postCubePass.m_opnodes.size(); ++index) {
             auto foldedNode = postCubePass.m_opnodes[index].GetNode();
@@ -596,28 +583,13 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
             FUSION_PASS_CHECK(foldedNode->GetName(foldedName) != GRAPH_SUCCESS,
                               OP_LOGE(GetNodeType().GetString(), "Get folded post node name failed."), return false);
             foldedNodes.push_back(foldedNode);
-            foldedOpTypes.push_back(foldedType);
             foldedNodeNames.push_back(foldedName);
             // the first dequant/requant/quant op is the quant_scale_0 source of the FixPipe
             if (scaleNode == nullptr &&
                 (foldedType == kAscendDequantOp || foldedType == kAscendRequantOp || foldedType == kAscendQuantOp)) {
                 scaleNode = foldedNode;
+                scaleNodeIsQuantOp = foldedType == kAscendQuantOp;
             }
-        }
-    }
-
-    // the postcube fusion op list can only contain the supported types (pre-check of the white
-    // list in ReadAndCheckPostCubeFusionOps)
-    AscendString supportedListStr = ConvFusionUtilsPassAlias::ListToAscendString(SUPPORTED_NODE_TYPES);
-    for (auto& foldedOpType : foldedOpTypes) {
-        if (std::find(SUPPORTED_NODE_TYPES.begin(), SUPPORTED_NODE_TYPES.end(), foldedOpType) ==
-            SUPPORTED_NODE_TYPES.end()) {
-            std::stringstream reason;
-            reason << "In the fusion pass " << FUSION_NAME
-                   << ", the postcube fusion op list can only contain the following types: "
-                   << supportedListStr.GetString() << ", but got " << foldedOpType.GetString();
-            OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
-            return false;
         }
     }
 
@@ -647,26 +619,21 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
     // have a producer and a supported format (pre-check of the quant_scale_0 case in
     // ReadAndCheckPostCubeFusionOps; the AscendQuant scale is generated from its attrs and has
     // no original graph source, so it is not checked here)
-    if (scaleNode != nullptr) {
-        AscendString scaleNodeType;
-        FUSION_PASS_CHECK(scaleNode->GetType(scaleNodeType) != GRAPH_SUCCESS,
-                          OP_LOGE(GetNodeType().GetString(), "Get scale node type failed."), return false);
-        if (scaleNodeType == kAscendDequantOp || scaleNodeType == kAscendRequantOp) {
-            auto scaleInput = scaleNode->GetInDataNodesAndPortIndexs(QUANT_OP_SCALE_INPUT_INDEX);
-            FUSION_PASS_CHECK(scaleInput.first == nullptr,
-                              OP_LOGE(GetNodeType().GetString(), "Get scale input producer failed."), return false);
-            TensorDesc quantScale0Desc;
-            FUSION_PASS_CHECK(scaleNode->GetInputDesc(QUANT_OP_SCALE_INPUT_INDEX, quantScale0Desc) != GRAPH_SUCCESS,
-                              OP_LOGE(GetNodeType().GetString(), "Get PostCube quant_scale_0 tensor desc failed."),
-                              return false);
-            Format quantScale0Format = quantScale0Desc.GetFormat();
-            if (quantScale0Format != FORMAT_ND && quantScale0Format != FORMAT_NCHW) {
-                std::string correctFormat = ConvFusionUtilsAlias::GeFormatToString(FORMAT_ND) + ", " +
-                                            ConvFusionUtilsAlias::GeFormatToString(FORMAT_NCHW);
-                OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "quant_scale_0",
-                                           ConvFusionUtilsAlias::GeFormatToString(quantScale0Format), correctFormat);
-                return false;
-            }
+    if (scaleNode != nullptr && !scaleNodeIsQuantOp) {
+        auto scaleInput = scaleNode->GetInDataNodesAndPortIndexs(QUANT_OP_SCALE_INPUT_INDEX);
+        FUSION_PASS_CHECK(scaleInput.first == nullptr,
+                          OP_LOGE(GetNodeType().GetString(), "Get scale input producer failed."), return false);
+        TensorDesc quantScale0Desc;
+        FUSION_PASS_CHECK(scaleNode->GetInputDesc(QUANT_OP_SCALE_INPUT_INDEX, quantScale0Desc) != GRAPH_SUCCESS,
+                          OP_LOGE(GetNodeType().GetString(), "Get PostCube quant_scale_0 tensor desc failed."),
+                          return false);
+        Format quantScale0Format = quantScale0Desc.GetFormat();
+        if (quantScale0Format != FORMAT_ND && quantScale0Format != FORMAT_NCHW) {
+            std::string correctFormat = ConvFusionUtilsAlias::GeFormatToString(FORMAT_ND) + ", " +
+                                        ConvFusionUtilsAlias::GeFormatToString(FORMAT_NCHW);
+            OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "quant_scale_0",
+                                       ConvFusionUtilsAlias::GeFormatToString(quantScale0Format), correctFormat);
+            return false;
         }
     }
 
@@ -950,7 +917,7 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
 {
     OP_LOGD(GetNodeType().GetString(), "Begin to do Conv2DTransposeFixpipeFusionPass.");
 
-    std::vector<GNode> matchedNodes = {};
+    std::vector<GNode> matchedNodes;
     OP_CHECK_IF(!ConvFusionUtilsPassAlias::GetMatchedNodes(graph, matchedNodes, {CONV2D_TRANSPOSE}),
                 OP_LOGE(GetNodeType().GetString(), "Get matched nodes failed."), return FAILED);
     if (matchedNodes.empty()) {
@@ -1001,10 +968,9 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         }
 
         // resolve the requant offset for the rebuilt SetM1Dequant before the replacement changes
-        // the graph, the node without any offset source is skipped instead of guessing a zero point
-        if (!ResolveRequantOffset()) {
-            continue;
-        }
+        // the graph, it falls back to the symmetric int8 requant zero point when neither the
+        // SetM1Dequant node nor the fused postcube node carries an offset attr
+        ResolveRequantOffset();
 
         auto boundary = ConstructBoundary(node);
         OP_CHECK_IF(boundary == nullptr, OP_LOGE(GetNodeType().GetString(), "Construct boundary failed."),

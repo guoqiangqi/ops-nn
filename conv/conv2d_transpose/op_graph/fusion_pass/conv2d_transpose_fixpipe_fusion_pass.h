@@ -161,7 +161,7 @@ private:
     // original SetM1Dequant node, then the offset attr of the fused postcube node, then the
     // symmetric int8 requant default (-128); the resolved zero point is stored 9-bit
     // encoded ((zp & 0x1FF)) for the M1 high word packing of the SetM1Dequant host op
-    bool ResolveRequantOffset();
+    void ResolveRequantOffset();
 
     // replacement graph input index of scale, must be consistent with the boundary index and
     // keep continuous from 0 when the optional bias input is absent
