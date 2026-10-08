@@ -12,6 +12,7 @@ LOG_DIR="./cpu_snapshots"  # 诊断日志保存目录
 PERF_ENABLE=1            # 是否捕获 perf 热点函数 (1:开启, 0:关闭；开启需要 sudo 权限)
 PERF_DURATION=3          # perf 采样持续秒数
 COOL_DOWN=5              # 触发一次捕获后的冷却等待时间 (秒)，防止频繁刷写磁盘
+CPU_CAP=128              # 构建实际占用的逻辑 CPU 核数上限 (0:不限制)
 
 # 退出时打印捕获的快照日志
 on_exit() {
@@ -33,9 +34,20 @@ trap on_exit EXIT
 
 mkdir -p "${LOG_DIR}"
 
+# 机器 CPU 规格过大时给出限制告警，避免构建打满整台机器
+if [ "${CPU_CAP}" -gt 0 ]; then
+    NPROC=$(nproc 2>/dev/null || echo 1)
+    if [ "${NPROC}" -gt "${CPU_CAP}" ]; then
+        echo "⚠️  警告: 机器逻辑核数 ${NPROC} 超过上限 ${CPU_CAP}"
+        echo "  建议使用 taskset 限制构建核数: taskset -c 0-$((CPU_CAP-1))"
+        echo "  或降低 JOB_NUM / MAKEFLAGS 以匹配受限核数"
+    fi
+fi
+
 echo "=================================================="
 echo "CPU 自动捕获监控已启动..."
 echo "触发阈值: ${THRESHOLD}% | 检查间隔: ${INTERVAL}s | 日志输出: ${LOG_DIR}"
+echo "CPU 核数上限: ${CPU_CAP} (0 表示不限制) | 本机核数: ${NPROC:-$(nproc)}"
 echo "按 Ctrl+C 可随时停止运行"
 echo "=================================================="
 
