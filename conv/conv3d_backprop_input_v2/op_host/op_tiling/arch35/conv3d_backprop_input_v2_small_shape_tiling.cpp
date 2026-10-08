@@ -232,7 +232,6 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout) +
                              dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
                                               runInfo_.stride_w * runInfo_.dedy_cout);
-    // 基本块小于64进入MTE1和
     if (tilingRunInfo_.enableFullLoadTiling) {
         minL1LoadSize = dtypeByteL0b_ * (tilingRunInfo_.kValue * l0Params.baseN) +
                         dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
