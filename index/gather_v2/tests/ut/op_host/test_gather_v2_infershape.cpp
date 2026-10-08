@@ -11,6 +11,8 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include "array_ops.h"
+#include "infershape_test_util.h"
+#include "infershape_case_executor.h"
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
@@ -20,12 +22,60 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 
+namespace ge {
+REG_OP(Constant).OUTPUT(y, TensorType::ALL()).ATTR(value, Tensor, Tensor()).OP_END_FACTORY_REG(Constant)
+}
+
 class GatherV2InfershapeTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "GatherV2InfershapeTest SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "GatherV2InfershapeTest TearDown" << std::endl; }
 };
+
+TEST_F(GatherV2InfershapeTest, gather_v2_rt1_infershape_uses_const_axis)
+{
+    ge::op::GatherV2 op;
+    op.UpdateInputDesc("x", create_desc({2, 3, 4}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("indices", create_desc({5, 6}, ge::DT_INT32));
+    const int64_t axis = 1;
+    ge::TensorDesc axis_desc(ge::Shape(std::vector<int64_t>{}), ge::FORMAT_ND, ge::DT_INT64);
+    ge::Tensor axis_tensor(axis_desc, reinterpret_cast<const uint8_t*>(&axis), sizeof(axis));
+    auto axis_const = ge::op::Constant("axis").set_attr_value(axis_tensor);
+    op.SetInput("axis", axis_const);
+    op.UpdateInputDesc("axis", axis_desc);
+    op.SetAttr("batch_dims", static_cast<int64_t>(0));
+
+    ASSERT_EQ(op.InferShapeAndType(), ge::GRAPH_SUCCESS);
+    const auto output_desc = op.GetOutputDescByName("y");
+    EXPECT_EQ(output_desc.GetShape().GetDims(), std::vector<int64_t>({2, 5, 6, 4}));
+    EXPECT_EQ(output_desc.GetDataType(), ge::DT_FLOAT16);
+}
+
+TEST_F(GatherV2InfershapeTest, gather_v2_rt2_inferdatatype_copies_x_dtype)
+{
+    ge::op::GatherV2 op;
+    op.UpdateInputDesc("x", create_desc({2, 3, 4}, ge::DT_DOUBLE));
+    op.UpdateInputDesc("indices", create_desc({5}, ge::DT_INT64));
+    op.UpdateInputDesc("axis", create_desc({}, ge::DT_INT64));
+
+    ASSERT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDescByName("y").GetDataType(), ge::DT_DOUBLE);
+}
+
+TEST_F(GatherV2InfershapeTest, gather_v2_rt2_infershape_uses_const_axis)
+{
+    int64_t axis = 1;
+    gert::InfershapeContextPara contextPara(
+        "GatherV2",
+        {{{{2, 3, 4}, {2, 3, 4}}, ge::DT_FLOAT16, ge::FORMAT_ND},
+         {{{5, 6}, {5, 6}}, ge::DT_INT32, ge::FORMAT_ND},
+         {{{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND, true, &axis}},
+        {{{{}, {}}, ge::DT_FLOAT16, ge::FORMAT_ND}},
+        {gert::InfershapeContextPara::OpAttr("batch_dims", Ops::NN::AnyValue::CreateFrom<int64_t>(0))});
+
+    ExecuteTestCase(contextPara, ge::GRAPH_SUCCESS, {{2, 5, 6, 4}});
+}
 
 TEST_F(GatherV2InfershapeTest, gather_v2_infershape_test_1)
 {

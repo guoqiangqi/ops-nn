@@ -13,6 +13,7 @@
  * \brief
  */
 #include "log/log.h"
+#include "graph/operator_reg.h"
 #include "register/op_impl_registry.h"
 #include "util/const_util.h"
 #include "version/metadef_version.h"
@@ -31,6 +32,84 @@ struct GatherInfo {
     int64_t x_real_dim_cnt;
     int64_t rank_indices;
 };
+
+static bool GetAxisValue(const ge::Operator& op, int64_t& axis)
+{
+    ge::Tensor axisTensor;
+    if (op.GetInputConstData("axis", axisTensor) != ge::GRAPH_SUCCESS || axisTensor.GetData() == nullptr) {
+        return false;
+    }
+    const auto axisDtype = axisTensor.GetTensorDesc().GetDataType();
+    if (axisDtype == ge::DT_INT32) {
+        if (axisTensor.GetSize() < sizeof(int32_t)) {
+            return false;
+        }
+        axis = static_cast<int64_t>(*reinterpret_cast<const int32_t*>(axisTensor.GetData()));
+        return true;
+    }
+    if (axisDtype == ge::DT_INT64) {
+        if (axisTensor.GetSize() < sizeof(int64_t)) {
+            return false;
+        }
+        axis = *reinterpret_cast<const int64_t*>(axisTensor.GetData());
+        return true;
+    }
+    return false;
+}
+
+static ge::graphStatus InferShapeAndTypeForGatherV2(ge::Operator& op)
+{
+    const ge::TensorDesc xDesc = op.GetInputDesc(INPUT_IDX_X);
+    const ge::TensorDesc indicesDesc = op.GetInputDesc(INPUT_IDX_INDICES);
+    std::vector<int64_t> xDims = xDesc.GetShape().GetDims();
+    const std::vector<int64_t>& indicesDims = indicesDesc.GetShape().GetDims();
+    if (xDims == ge::UNKNOWN_RANK || indicesDims == ge::UNKNOWN_RANK) {
+        ge::TensorDesc outputDesc = op.GetOutputDesc(0);
+        outputDesc.SetShape(ge::Shape(ge::UNKNOWN_RANK));
+        outputDesc.SetOriginShape(ge::Shape(ge::UNKNOWN_RANK));
+        outputDesc.SetDataType(xDesc.GetDataType());
+        return op.UpdateOutputDesc(0U, outputDesc);
+    }
+    if (xDims.empty()) {
+        xDims.push_back(1);
+    }
+
+    int64_t axis = 0;
+    int64_t batchDims = 0;
+    if (!GetAxisValue(op, axis) || op.GetAttr("batch_dims", batchDims) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t xRank = static_cast<int64_t>(xDims.size());
+    const int64_t indicesRank = static_cast<int64_t>(indicesDims.size());
+    if (axis < 0) {
+        axis += xRank;
+    }
+    if (batchDims < 0) {
+        batchDims += indicesRank;
+    }
+    if (axis < 0 || axis >= xRank || batchDims < 0 || batchDims > indicesRank || batchDims >= xRank ||
+        batchDims > axis) {
+        return ge::GRAPH_FAILED;
+    }
+    for (int64_t i = 0; i < batchDims; ++i) {
+        if (xDims[static_cast<size_t>(i)] != indicesDims[static_cast<size_t>(i)] && xDims[static_cast<size_t>(i)] > 0 &&
+            indicesDims[static_cast<size_t>(i)] > 0) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    std::vector<int64_t> outputDims;
+    outputDims.insert(outputDims.end(), xDims.begin(), xDims.begin() + axis);
+    outputDims.insert(outputDims.end(), indicesDims.begin() + batchDims, indicesDims.end());
+    outputDims.insert(outputDims.end(), xDims.begin() + axis + 1, xDims.end());
+    ge::TensorDesc outputDesc = op.GetOutputDesc(0);
+    outputDesc.SetShape(ge::Shape(outputDims));
+    outputDesc.SetOriginShape(ge::Shape(outputDims));
+    outputDesc.SetDataType(xDesc.GetDataType());
+    return op.UpdateOutputDesc(0U, outputDesc);
+}
+
+COMMON_INFER_FUNC_REG(GatherV2, InferShapeAndTypeForGatherV2);
 
 template <typename T>
 static std::string ConcatString(const T& arg)
@@ -215,8 +294,15 @@ static ge::graphStatus InferShapeForGather(gert::InferShapeContext* context)
     return GatherCommonInfer(context, x_shape, indies_shape, out_shape, gatherinfo);
 }
 
+static ge::graphStatus InferDataTypeForGatherV2(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(INPUT_IDX_X));
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_INFERSHAPE(GatherV2)
     .InferShape(InferShapeForGatherV2)
+    .InferDataType(InferDataTypeForGatherV2)
     .InputsDataDependency({INPUT_IDX_AXIS})
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     .SetSupportPcieThrough()
