@@ -25,6 +25,7 @@
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
+#include "quant_batch_matmul_v3_checker_arch_9201.h"
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
@@ -34,7 +35,8 @@ constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of non-full-load GM traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
 
 uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
@@ -96,7 +98,18 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint
     scaleFactor = static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
+{
+    if (!IsMxBasicApiCapable(inputParams_)) {
+        return false;
+    }
+    // This batch only enables DAV_9201 MX through the Blaze (Tensor API) route; when Tensor API is not
+    // available the template must not be selected instead of falling back to a new Basic key.
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        return IsTensorApiEnabled();
+    }
+    return true;
+}
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
@@ -120,7 +133,8 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    const bool useMxL0CPingpong = IsMxL0CPingpong(inputParams_);
+    // L0C ping-pong remains a DAV_3510 only template: DAV_9201 keys are not registered for kernel type 9/10.
+    const bool useMxL0CPingpong = (compileInfo_.npuArch != NpuArch::DAV_9201) && IsMxL0CPingpong(inputParams_);
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
@@ -131,6 +145,28 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
     }
     return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::CheckDtype() const
+{
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        // tiling_util's arch switch has no DAV_9201 case, so the MX checker is invoked directly here.
+        QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
+        return checker.CheckDtype();
+    }
+    return AdaptiveSlidingWindowTiling::CheckDtype();
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::CheckShape(const std::vector<gert::Shape*>& mandtoryShape,
+                                                       const gert::StorageShape* biasShape,
+                                                       const gert::StorageShape* pertokenShape,
+                                                       const std::vector<int64_t>& dimValueOfMKN) const
+{
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
+        return checker.CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    }
+    return AdaptiveSlidingWindowTiling::CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
