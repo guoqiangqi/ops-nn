@@ -30,7 +30,7 @@ namespace Arch35 {
 template <bool IS_WEIGHT_NZ>
 __aicore__ inline void RunWeightQuantMxBlazeSwat(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale, GM_ADDR y,
-    const qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tilingData)
+    const qbmmv4_tiling::QuantBatchMatmulV4WeightQuantSwatTilingData& tilingData)
 {
     using AType = DTYPE_X1;
     using BType = DTYPE_X2;
@@ -79,7 +79,7 @@ __aicore__ inline void InvokeWeightQuantMxBlazeSwat(
     [[maybe_unused]] GM_ADDR x2_table, GM_ADDR y, [[maybe_unused]] GM_ADDR workspace, const GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
-    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData, tilingDataIn, tiling);
+    GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantSwatTilingData, tilingDataIn, tiling);
     RunWeightQuantMxBlazeSwat<IS_WEIGHT_NZ>(x1, x2, bias, x1_scale, x2_scale, y, tilingDataIn);
 }
 
