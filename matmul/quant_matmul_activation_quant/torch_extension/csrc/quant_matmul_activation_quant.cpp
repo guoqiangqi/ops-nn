@@ -193,7 +193,7 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     }
 
     at::Tensor scale;
-    if (activation_type == "swiglu") {
+    if (activation_type == "swiglu" || activation_type == "silu") {
         scale = at::empty(scale_size, at::TensorOptions().dtype(c10::ScalarType::Float8_e8m0fnu).device(x1.device()));
     } else {
         // Preserve GELU's existing scale initialization, including padding groups.
