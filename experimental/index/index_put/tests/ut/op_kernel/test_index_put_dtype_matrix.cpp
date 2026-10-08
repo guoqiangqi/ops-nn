@@ -26,7 +26,7 @@
 #include "tikicpulib.h"
 #endif
 
-#include "../../../op_kernel/index_put_experimental.h"
+#include "../../../op_kernel/index_put_experimental_kernel.h"
 #include "../../../op_kernel/index_put_tiling_data.h"
 
 using namespace std;

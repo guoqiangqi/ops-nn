@@ -12,7 +12,7 @@
  * \file index_check.cpp
  * \brief
  */
-#include "index_check_experimental.h"
+#include "index_check_experimental_kernel.h"
 
 namespace AscendC {
 extern "C" __global__ __aicore__ void index_check(GM_ADDR bounds, GM_ADDR indexList, GM_ADDR workSpace, GM_ADDR tiling)

@@ -17,7 +17,7 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
-#include "index_check_tiling.h"
+#include "index_check_experimental_tiling.h"
 #include "op_host/tiling_util.h"
 
 constexpr int64_t SCALE_SPACE = 20480;

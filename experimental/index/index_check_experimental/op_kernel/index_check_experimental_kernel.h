@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file index_check.h
+ * \file index_check_experimental_kernel.h
  * \brief
  */
-#ifndef INDEX_CHECK_EXPERIMENTAL_H
-#define INDEX_CHECK_EXPERIMENTAL_H
+#ifndef INDEX_CHECK_EXPERIMENTAL_KERNEL_H
+#define INDEX_CHECK_EXPERIMENTAL_KERNEL_H
 #include "kernel_operator.h"
 
 using namespace AscendC;
@@ -240,4 +240,4 @@ private:
     int64_t bounds_[MAX_TENSOR_NUM];
 };
 
-#endif // INDEX_CHECK_H
+#endif // INDEX_CHECK_EXPERIMENTAL_KERNEL_H
