@@ -428,7 +428,7 @@ static aclnnStatus CheckTensorX2Ref(const aclTensor* x2Ref)
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Ref", op::ToString(x2Ref->GetDataType()).GetString(),
                                               std::string("The dtype of x2Ref must be within the range ") +
                                                   op::ToString(X1_X2_DTYPE_SUPPORT_LIST).GetString());
-        return false;
+        return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
 }
