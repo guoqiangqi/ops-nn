@@ -12,21 +12,19 @@
  * \file quant_batch_matmul_v4_920.h
  * \brief
  */
-#ifndef QUANT_BATCH_MATMUL_V4_920_H
-#define QUANT_BATCH_MATMUL_V4_920_H
+#pragma once
 
 #include "basic_api/kernel_basic_intf.h"
-#include "arch35/quant_batch_matmul_v4_constant.h"
-#include "arch35/quant_batch_matmul_v4_tiling_key.h"
-#include "arch35/quant_batch_matmul_v4_tiling_data_apt.h"
-#include "arch35/quant_batch_matmul_v4_general.h"
-
+#include "quant_batch_matmul_v4_constant.h"
+#include "quant_batch_matmul_v4_tiling_key.h"
+#include "quant_batch_matmul_v4_tiling_data_apt.h"
+#include "quant_batch_matmul_v4_general.h"
 
 #if (defined(IS_MX_TYPE))
-#include "arch35/quant_batch_matmul_v4_mx_cube.h"
+#include "quant_batch_matmul_v4_mx_cube.h"
 #else
-#include "arch35/quant_batch_matmul_v4_pergroup_fixpipe.h"
-#include "arch35/quant_batch_matmul_v4_pergroup_vector.h"
+#include "quant_batch_matmul_v4_pergroup_fixpipe.h"
+#include "quant_batch_matmul_v4_pergroup_vector.h"
 #endif
 
 using namespace QuantBatchMatmulV4;
@@ -46,9 +44,10 @@ using namespace AscendC;
 namespace QuantBatchMatmulV4 {
 namespace Arch35 {
 template <int TRANS, int QUANT_TYPE, int KERNEL_TEMPLATE_TYPE>
-__aicore__ inline void InvokeWeightQuantMatmulOpImpl920(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
-    GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__aicore__ inline void InvokeWeightQuantMatmulOpImpl920(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1_scale,
+                                                        GM_ADDR x2_scale, GM_ADDR y_scale, GM_ADDR x1_offset,
+                                                        GM_ADDR x2_offset, GM_ADDR y_offset, GM_ADDR y,
+                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
     GM_ADDR userWS = AscendC::GetUserWorkspace(workspace);
     if (userWS == nullptr) {
@@ -94,5 +93,3 @@ __aicore__ inline void InvokeWeightQuantMatmulOpImpl920(
 }
 } // namespace Arch35
 } // namespace QuantBatchMatmulV4
-
-#endif // QUANT_BATCH_MATMUL_V4_920_H
