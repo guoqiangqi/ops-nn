@@ -62,6 +62,12 @@ jobs:
             else
                 export TASKSET_CPU=""
             fi
+            # ==== 静态验证: taskset 限制是否生效 ====
+            if [ -n "${TASKSET_CPU}" ]; then
+                echo "===== 亲和性静态验证 ====="
+                taskset -c 0-$((CPU_CAP-1)) sh -c 'grep Cpus_allowed_list /proc/self/status'
+                echo "受限后可见核数: $(taskset -c 0-$((CPU_CAP-1)) nproc)  (本机实际: ${NPROC})"
+            fi
             #export MAKEFLAGS="-l96"
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             #export XCACHE_DYNAMIC_JOB_SLOTS=1
@@ -73,15 +79,20 @@ jobs:
             BUILD_START=$(date +%s)
             ( bash "${WORKSPACE}"/.gitcode/scripts/cpu_capture.sh > /tmp/cpu_capture.log 2>&1 ) &
             MONITOR_PID=$!
+            ( for i in 1 2 3 4 5 6 7 8; do echo "[$(date +%T)] 编译进程核号: $(ps -eLo psr,comm | grep -E 'cc1|cc1plus|make|gcc|ld$' | awk '{print $1}' | sort -u | tr '\n' ' ' | sed 's/ $//')"; sleep 2; done ) > /tmp/cpu_range.log 2>&1 &
+            RANGE_PID=$!
             if [ -n "${TASKSET_CPU}" ]; then
                 timeout 300s ${TASKSET_CPU} BuildAccelerate bash .gitcode/scripts/compile.sh || true
             else
                 timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
             fi
             BUILD_END=$(date +%s)
+            kill $RANGE_PID 2>/dev/null || true
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
             echo "[BUILD] duration: $((BUILD_END - BUILD_START)) seconds ====="
+            echo "===== 动态验证: 构建期间编译进程实际占用核号 (应 ≤ $((CPU_CAP-1))) ====="
+            cat /tmp/cpu_range.log 2>/dev/null
             echo "===== CPU capture monitor log ====="
             cat /tmp/cpu_capture.log 2>/dev/null
             if ls "${WORKSPACE}"/cpu_snapshots/*.log >/dev/null 2>&1; then
