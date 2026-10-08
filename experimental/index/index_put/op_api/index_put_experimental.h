@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_OP_H_
-#define PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_OP_H_
+#ifndef PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_EXPERIMENTAL_OP_H_
+#define PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_EXPERIMENTAL_OP_H_
 
 #include "opdev/op_executor.h"
 
@@ -23,4 +23,4 @@ const aclTensor* IndexPut(const aclTensor* selfRef, const aclTensorList* indices
                           const aclTensor* masks, const bool accumulate, aclTensor* out, aclOpExecutor* executor);
 
 }
-#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_OP_H_
+#endif // PTA_NPU_OP_API_INC_LEVEL0_OP_INDEX_PUT_EXPERIMENTAL_OP_H_

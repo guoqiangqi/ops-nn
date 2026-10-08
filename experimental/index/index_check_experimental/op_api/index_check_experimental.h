@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file index_check.h
+ * \file index_check_experimental.h
  * \brief IndexCheck L0 interface
  */
 
-#ifndef ACLNN_INDEX_CHECK_H
-#define ACLNN_INDEX_CHECK_H
+#ifndef ACLNN_INDEX_CHECK_EXPERIMENTAL_H
+#define ACLNN_INDEX_CHECK_EXPERIMENTAL_H
 
 #include "opdev/op_executor.h"
 
@@ -30,4 +30,4 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
 
 } // namespace l0op
 
-#endif // ACLNN_INDEX_CHECK_H
+#endif // ACLNN_INDEX_CHECK_EXPERIMENTAL_H
