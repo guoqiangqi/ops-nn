@@ -7,15 +7,17 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <set>
+#include <string>
+
 #include "securec.h"
 #include "common/inc/error_util.h"
 #include "confusion_softmax_grad_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
-#include "ge/fusion/infer_shape_util.h"
+#include "ge/ge_utils.h"
 #include "graph/utils/type_utils.h"
 #include "platform/platform_info.h"
-#include "version/cann_version.h"
 
 using namespace ge;
 using namespace fe;
@@ -38,7 +40,8 @@ const int32_t kBinaryInputX1Idx = 0;
 const int32_t kBinaryInputX2Idx = 1;
 const int32_t kReduceSumInputXIdx = 0;
 const int32_t kNodeOutputIdx = 0;
-const std::string kTargetSocVersion = "Ascend950";
+// 平台判定：与 layer_norm 融合规则一致，用 NpuArch（跨版本稳定）判断是否 regbase 架构。
+const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
 // 与 canndev 源 pass 一致：输入最后一维超过 30000 时，kernel 需要使用 workspace 且无法开启多核，不融合
 constexpr int64_t kMaxLength = 30000;
 
@@ -52,17 +55,22 @@ bool IsUnknownShape(const std::vector<int64_t>& dims)
     return false;
 }
 
-bool IsTargetPlatform()
+bool IsRegbase()
 {
-    PlatformInfo platform_info;
-    OptionalInfo optional_info;
-    OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platform_info.str_info.short_soc_version;
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
-    if (soc != kTargetSocVersion) {
-        OPS_LOG_D(kPassName.c_str(), "Platform is not support, only support %s.", kTargetSocVersion.c_str());
+    PlatFormInfos platform_infos;
+    OptionalInfos optional_infos;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) != SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Get platform info failed, not regbase.");
+        return false;
+    }
+    std::string arch_str;
+    if (!platform_infos.GetPlatformRes("version", "NpuArch", arch_str)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch not found, not regbase.");
+        return false;
+    }
+    OPS_LOG_D(kPassName.c_str(), "Platform NpuArch: %s", arch_str.c_str());
+    if (kSupportedNpuArch.count(arch_str) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch=%s is not regbase, skip.", arch_str.c_str());
         return false;
     }
     return true;
@@ -240,31 +248,12 @@ std::vector<es::EsTensorHolder> CreateReplacementInputs(es::EsGraphBuilder& grap
     return inputs;
 }
 
-// V2 IR definition APIs (IrDefInputsV2/IrDefOutputsV2/IrDefAttrsV2) use pimpl (IrInputDefV2)
-// with strings constructed inside the GE library, avoiding ABI mismatch issues that V1 APIs
-// (IrDefInputs/IrDefOutputs/IrDefAttrs) have due to std::string layout differences across
-// _GLIBCXX_USE_CXX11_ABI settings.
-#if defined(CANN_MAJOR) && defined(CANN_MINOR)
-#define NN_HAS_V2_IR_API ((CANN_MAJOR > 9) || (CANN_MAJOR == 9 && CANN_MINOR >= 1))
-#else
-#define NN_HAS_V2_IR_API 0
-#endif
-
 // Build a two-input one-output element-wise node (Mul/Sub) with CompliantNodeBuilder.
 es::EsTensorHolder BuildBinaryNode(es::EsGraphBuilder& graph_builder, const es::EsTensorHolder& input0,
                                    const es::EsTensorHolder& input1, const char* op_type)
 {
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
-#if NN_HAS_V2_IR_API
-    GNode node = es::CompliantNodeBuilder(graph)
-                     .OpType(op_type)
-                     .Name(c_builder->GenerateNodeName(op_type).GetString())
-                     .IrDefInputsV2({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                     {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                     .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                     .Build();
-#else
     GNode node = es::CompliantNodeBuilder(graph)
                      .OpType(op_type)
                      .Name(c_builder->GenerateNodeName(op_type).GetString())
@@ -272,7 +261,6 @@ es::EsTensorHolder BuildBinaryNode(es::EsGraphBuilder& graph_builder, const es::
                                    {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                      .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                      .Build();
-#endif
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *input0.GetProducer(), input0.GetProducerOutIndex(),
                                                          node, kBinaryInputX1Idx));
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *input1.GetProducer(), input1.GetProducerOutIndex(),
@@ -286,19 +274,6 @@ es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, cons
     auto axes = graph_builder.CreateConst(std::vector<int64_t>{kReduceLastAxis}, std::vector<int64_t>{kAxesShapeDim});
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
-#if NN_HAS_V2_IR_API
-    GNode node = es::CompliantNodeBuilder(graph)
-                     .OpType("ReduceSum")
-                     .Name(c_builder->GenerateNodeName("ReduceSum").GetString())
-                     .IrDefInputsV2({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                     {"axes", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                     .IrDefOutputsV2({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                     .IrDefAttrsV2(
-                         {{"keep_dims", es::CompliantNodeBuilder::kEsAttrOptional, "Bool", es::CreateFrom(true)},
-                          {"noop_with_empty_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                           es::CreateFrom(true)}})
-                     .Build();
-#else
     GNode node = es::CompliantNodeBuilder(graph)
                      .OpType("ReduceSum")
                      .Name(c_builder->GenerateNodeName("ReduceSum").GetString())
@@ -310,7 +285,6 @@ es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, cons
                           {"noop_with_empty_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
                            es::CreateFrom(true)}})
                      .Build();
-#endif
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(),
                                                          node, kReduceSumInputXIdx));
     ES_ASSERT_GRAPH_SUCCESS(es::AddEdgeAndUpdatePeerDesc(*graph, *axes.GetProducer(), axes.GetProducerOutIndex(), node,
@@ -374,7 +348,7 @@ std::vector<PatternUniqPtr> ZConfusionSoftmaxGradFusionPass::Patterns()
 bool ZConfusionSoftmaxGradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for ZConfusionSoftmaxGradFusionPass.");
-    if (!IsTargetPlatform()) {
+    if (!IsRegbase()) {
         return false;
     }
     if (!CheckInputsShapeValid(match_result)) {
@@ -427,8 +401,22 @@ GraphUniqPtr ZConfusionSoftmaxGradFusionPass::Replacement(const std::unique_ptr<
 
     GraphUniqPtr replace_graph = graph_builder.BuildAndReset({confusion_softmax_grad});
     OP_LOGE_IF(replace_graph == nullptr, nullptr, kPassName.c_str(), "BuildAndReset for replacement failed.");
-    // 按子图边界同步输入 desc 并做全图 shape/dtype 推导。
-    if (InferShapeUtil::InferShape(*replace_graph, *match_result) != SUCCESS) {
+    // 按子图边界取输入 shape，做全图 shape/dtype 推导（GeUtils::InferShape，8.5.0 接口）。
+    std::vector<Shape> input_shapes;
+    for (const auto& subgraph_input : subgraph_inputs) {
+        const auto all_inputs = subgraph_input.GetAllInputs();
+        if (all_inputs.empty()) {
+            OPS_LOG_E(kPassName.c_str(), "Subgraph input is empty when infer shape.");
+            return nullptr;
+        }
+        TensorDesc input_desc;
+        if (all_inputs.at(0).node.GetInputDesc(all_inputs.at(0).index, input_desc) != GRAPH_SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Get subgraph input desc failed when infer shape.");
+            return nullptr;
+        }
+        input_shapes.emplace_back(input_desc.GetShape());
+    }
+    if (GeUtils::InferShape(*replace_graph, input_shapes) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "InferShape for replacement failed.");
         return nullptr;
     }
@@ -437,6 +425,6 @@ GraphUniqPtr ZConfusionSoftmaxGradFusionPass::Replacement(const std::unique_ptr<
     return replace_graph;
 }
 
-REG_FUSION_PASS(ZConfusionSoftmaxGradFusionPass).Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(ZConfusionSoftmaxGradFusionPass).Stage(CustomPassStage::kAfterBuiltinFusionPass);
 
 } // namespace ops
