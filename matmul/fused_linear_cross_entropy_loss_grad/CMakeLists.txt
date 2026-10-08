@@ -20,3 +20,13 @@ add_kernel_sources(
     COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY 1
 )
+
+# param1：soc版本，多个以分号分隔，例如："ascend950pr_9599;AscendB1"
+# param2：自定义编译选项，一般填写测试的一种典型数据类型组合，不需要则传入空字符串，例如："-DDTYPE_X=float"，多个使用空格分隔，例如："-DDTYPE_X=float -DDTYPE_Y=float"
+# param3：该算子依赖的所有tiling源码文件
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(
+        "ascend910B1;ascend950pr_9599"
+        ""
+    )
+endif()
