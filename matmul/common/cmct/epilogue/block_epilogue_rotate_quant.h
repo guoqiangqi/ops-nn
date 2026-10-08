@@ -33,7 +33,11 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 using namespace AscendC;
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+using namespace AscendC::MicroAPI; // v121(9201/9202)使用MicroAPI命名空间(cann_out验证过)
+#else
 using namespace AscendC::Reg;
+#endif
 template <typename DataTypeIn_, typename DataTypeOut_, typename DataTypeScale_,
           typename FusionOp_ = DefaultFusion<DataTypeOut_, DataTypeIn_>>
 class BlockEpilogueRotateQuant {
@@ -63,6 +67,10 @@ public:
                                 float invDstTypeMax)
     {
         // 饱和模式由单指令设置生效
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121(1:1): 溢出模式在epilogue层设置(cann_out方式, v121侧kernel层不做)
+        SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
+#endif
         InitGlobalBuffer(params);
         InitProblemShape(problemShape);
         InitQuantParams(alpha, needClamp, axis, roundMode, scaleAlg, dstTypeMax, invDstTypeMax);
@@ -591,6 +599,9 @@ private:
             if constexpr (isDynamic) {
                 And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
                 Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+                Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExpOnly, zeroRegTensor, preMaskScale);
+#endif
                 Compare<uint16_t, CMPMODE::LT>(invalidDataMask, vdMaxExpOnly, maxExpValue, preMaskScale);
                 Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);
                 And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);
@@ -598,6 +609,9 @@ private:
                 Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
             } else {
                 Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+                Compare<uint16_t, CMPMODE::NE>(zeroMask, vdMaxExp, zeroRegTensor, preMaskScale);
+#endif
                 Compare<uint16_t, CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
                 Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
                 Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
@@ -605,6 +619,9 @@ private:
 
             ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
             Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+            Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
+#endif
             StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(dstPtr, scaleValue, vfLen32,
                                                                                           preMaskScale);
             Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
