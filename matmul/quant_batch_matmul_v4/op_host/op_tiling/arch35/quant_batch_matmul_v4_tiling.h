@@ -108,7 +108,7 @@ enum class QuantType : uint32_t {
     T_G = 7
 };
 
-enum class KernelTemplateType : uint32_t { BASIS = 0, LUT_ASW = 1, LUT_AL1FULL = 2 };
+enum class KernelTemplateType : uint32_t { BASIS = 0, LUT_ASW = 1, LUT_AL1FULL = 2, VECTOR_ANTIQUANT = 3 };
 
 enum class WeightFormat : uint32_t {
     ND = 0,
@@ -182,7 +182,7 @@ protected:
     matmul_v4::QuantBatchMatmulInfo inputParams_;
     uint32_t aivNum_;
     uint32_t aicNum_;
-    platform_ascendc::NpuArch npuArch_;
+    NpuArch npuArch_;
     std::unique_ptr<QuantBatchMatmulV4CompileInfo> compileInfoPtr_;
 
 private:
