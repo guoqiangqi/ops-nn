@@ -41,6 +41,14 @@ ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSi
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X2_LEVEL0_SCALE_INDEX));
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X2_LEVEL1_SCALE_INDEX));
     OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(OUTPUT_Y_INDEX));
+    // check the Required input shape
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_LEVEL0_SCALE_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_LEVEL1_SCALE_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_LEVEL0_SCALE_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_LEVEL1_SCALE_INDEX));
+
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs->GetAttrPointer<int64_t>(ATTR_DTYPE_INDEX));
 
     // check Raw TilingData
@@ -213,7 +221,10 @@ bool CheckInputs([[maybe_unused]] gert::TilingContext* context, [[maybe_unused]]
     }
 
     if (inputParams.hasBias) {
-        auto& biasShape = context->GetInputShape(BIAS_INDEX)->GetOriginShape();
+        auto* biasShapePtr = context->GetOptionalInputShape(BIAS_INDEX);
+        OP_TILING_CHECK(biasShapePtr == nullptr,
+                        OP_LOGE(context, "Optional input bias shape is null"), return false);
+        auto& biasShape = biasShapePtr->GetOriginShape();
         OP_TILING_CHECK(biasShape.GetShapeSize() == 0,
                         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                             context->GetNodeName(), "bias", "0",
