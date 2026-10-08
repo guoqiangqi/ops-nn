@@ -2542,11 +2542,22 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
          * as ~5 ms of the kernel. Per-element cluster order (c ascending) is
          * unchanged => the sum stays bit-deterministic. */
         const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
-        /* NOTE: the c-loops below iterate tdp.blockDim directly (NO chunk loop) --
-         * slots must stay == blockDim here; blockDim <= 27 keeps accF + tmpF at
-         * <= ~230KB even at padH 2056, inside the 256KB VECCALC for every
-         * accepted layout. Do NOT cap without adding a c0 chunk loop. */
-        const uint32_t slots = tdp.blockDim;
+        /* UB-BUDGETED SLOTS (parity with ReduceBGrad's ubSlots, cf236ff51): slots
+         * was tdp.blockDim raw -- on 32-AIC devices blockDim reaches 31 and
+         * 31*segW(2056)*4B = 257KB OVERFLOWS the 248KB VECCALC (the
+         * 086/141/372/399/407_base B2049/H2049 hang family: every core traps
+         * with l1-parity + notify-wait). Cap at what fits; the c0 chunk loop
+         * below folds blockDim in ceil(blockDim/slots) chunks, accF carries
+         * across chunks, cluster order stays c-ascending => deterministic. */
+        const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
+        uint32_t slots = tdp.blockDim;
+        if (slots > 1) {
+            const uint32_t fit = (ubFloats > 2u * segW + blg::ALIGN_SLACK)
+                                     ? (ubFloats - 2u * segW - blg::ALIGN_SLACK) / segW : 0u;
+            if (slots > fit) {
+                slots = (fit > 1) ? fit : 1;
+            }
+        }
         AscendC::LocalTensor<float> accF(AscendC::TPosition::VECCALC, 0, segW);
         AscendC::LocalTensor<float> tmpF(AscendC::TPosition::VECCALC, segW * sizeof(float),
                                          (uint32_t)segW * slots + blg::ALIGN_SLACK);
@@ -2565,9 +2576,12 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                     if (snR == 0) {
                         continue; // pad-only segment
                     }
-                    for (uint32_t c = 0; c < tdp.blockDim; ++c) {
-                        AscendC::DataCopy(tmpF[(size_t)c * segW],
-                                          wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                    { /* chunk-0 preload: up to `slots` partials fit the budgeted scratch */
+                        const uint32_t cEnd0 = (slots < tdp.blockDim) ? slots : tdp.blockDim;
+                        for (uint32_t c = 0; c < cEnd0; ++c) {
+                            AscendC::DataCopy(tmpF[(size_t)c * segW],
+                                              wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                        }
                     }
                     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -2579,11 +2593,38 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                         AscendC::DataCopy(accF, tmpF[0], sn); /* sn: multiple of 8 (padH), 32B-safe */
                         AscendC::PipeBarrier<PIPE_ALL>();
                     } else {
-                        AscendC::Add(accF, tmpF[0], tmpF[segW], sn);
-                        AscendC::PipeBarrier<PIPE_ALL>();
-                        for (uint32_t c = 2; c < tdp.blockDim; ++c) {
-                            AscendC::Add(accF, accF, tmpF[(size_t)c * segW], sn);
+                        /* c0-CHUNKED fold: blockDim partials arrive in ceil(blockDim/slots)
+                         * chunks; first chunk seeds accF, later chunks accumulate.
+                         * Cluster order stays c-ascending across chunks => deterministic. */
+                        bool accValid = false;
+                        for (uint32_t c0 = 0; c0 < tdp.blockDim; c0 += slots) {
+                            const uint32_t cEnd = (c0 + slots < tdp.blockDim) ? (c0 + slots) : tdp.blockDim;
+                            if (!accValid) {
+                                if (cEnd - c0 == 1) {
+                                    AscendC::DataCopy(accF, tmpF[(size_t)(c0 - 0) * segW], sn);
+                                } else {
+                                    AscendC::Add(accF, tmpF[0], tmpF[segW], sn);
+                                    for (uint32_t c = c0 + 2; c < cEnd; ++c) {
+                                        AscendC::Add(accF, accF, tmpF[(size_t)(c - c0) * segW], sn);
+                                    }
+                                }
+                                accValid = true;
+                            } else {
+                                for (uint32_t c = c0; c < cEnd; ++c) {
+                                    AscendC::Add(accF, accF, tmpF[(size_t)(c - c0) * segW], sn);
+                                }
+                            }
                             AscendC::PipeBarrier<PIPE_ALL>();
+                            if (c0 + slots < tdp.blockDim) {
+                                const uint32_t cNext = c0 + slots;
+                                const uint32_t cEndN = (cNext + slots < tdp.blockDim) ? (cNext + slots) : tdp.blockDim;
+                                for (uint32_t c = cNext; c < cEndN; ++c) {
+                                    AscendC::DataCopy(tmpF[(size_t)(c - cNext) * segW],
+                                                      wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                                }
+                                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                            }
                         }
                     }
                     AscendC::DataCopyExtParams po;
@@ -2618,7 +2659,19 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
      * is preserved => bit-deterministic. The per-cluster slots live on a widened
      * fp32 scratch (wPar partials are ALWAYS fp32); both dtypes fold in fp32. */
     {
-        const uint32_t slots = tdp.blockDim;
+        /* UB-BUDGETED SLOTS (parity with the slab branch): foldF was blockDim*L.hid
+         * raw -- blockDim 31 * hid 2056 * 4B = 257KB OVERFLOWS the 248KB
+         * VECCALC on 32-AIC devices. Cap at what fits; the c0 chunk loop folds
+         * the remainder, order stays c-ascending => deterministic. */
+        const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
+        uint32_t slots = tdp.blockDim;
+        if (slots > 1) {
+            const uint32_t fit = (ubFloats > 2u * L.hid + blg::ALIGN_SLACK)
+                                     ? (ubFloats - 2u * L.hid - blg::ALIGN_SLACK) / L.hid : 0u;
+            if (slots > fit) {
+                slots = (fit > 1) ? fit : 1;
+            }
+        }
         AscendC::LocalTensor<float> foldF(AscendC::TPosition::VECCALC, 0, (uint32_t)L.hid * slots + blg::ALIGN_SLACK);
         AscendC::LocalTensor<float> acc2(AscendC::TPosition::VECCALC, (size_t)L.hid * slots * sizeof(float) + 32,
                                          L.hid);
@@ -2629,9 +2682,12 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
             const uint32_t rowIdx = (rr < iReal) ? rr : (L.in + (rr - iReal));
             const uint32_t wsRow = rowIdx;
             for (uint32_t g = 0; g < GATES; ++g) {
-                for (uint32_t c = 0; c < tdp.blockDim; ++c) {
-                    AscendC::DataCopy(foldF[(size_t)c * L.hid],
-                                      wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid], L.hid);
+                { /* chunk-0 preload */
+                    const uint32_t cEnd0 = (slots < tdp.blockDim) ? slots : tdp.blockDim;
+                    for (uint32_t c = 0; c < cEnd0; ++c) {
+                        AscendC::DataCopy(foldF[(size_t)c * L.hid],
+                                          wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid], L.hid);
+                    }
                 }
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -2644,11 +2700,37 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                     AscendC::DataCopy(acc2, foldF[0], L.hid); /* hid: multiple of 8, 32B-safe */
                     AscendC::PipeBarrier<PIPE_ALL>();
                 } else {
-                    AscendC::Add(acc2, foldF[0], foldF[L.hid], L.hid);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    for (uint32_t c = 2; c < tdp.blockDim; ++c) {
-                        AscendC::Add(acc2, acc2, foldF[(size_t)c * L.hid], L.hid);
+                    /* c0-CHUNKED fold (see the slab branch): slots-capped batches,
+                     * acc2 carries across chunks, order stays c-ascending. */
+                    bool accValid = false;
+                    for (uint32_t c0 = 0; c0 < tdp.blockDim; c0 += slots) {
+                        const uint32_t cEnd = (c0 + slots < tdp.blockDim) ? (c0 + slots) : tdp.blockDim;
+                        if (!accValid) {
+                            if (cEnd - c0 == 1) {
+                                AscendC::DataCopy(acc2, foldF[0], L.hid);
+                            } else {
+                                AscendC::Add(acc2, foldF[0], foldF[L.hid], L.hid);
+                                for (uint32_t c = c0 + 2; c < cEnd; ++c) {
+                                    AscendC::Add(acc2, acc2, foldF[(size_t)(c - c0) * L.hid], L.hid);
+                                }
+                            }
+                            accValid = true;
+                        } else {
+                            for (uint32_t c = c0; c < cEnd; ++c) {
+                                AscendC::Add(acc2, acc2, foldF[(size_t)(c - c0) * L.hid], L.hid);
+                            }
+                        }
                         AscendC::PipeBarrier<PIPE_ALL>();
+                        if (c0 + slots < tdp.blockDim) {
+                            const uint32_t cNext = c0 + slots;
+                            const uint32_t cEndN = (cNext + slots < tdp.blockDim) ? (cNext + slots) : tdp.blockDim;
+                            for (uint32_t c = cNext; c < cEndN; ++c) {
+                                AscendC::DataCopy(foldF[(size_t)(c - cNext) * L.hid],
+                                                  wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid], L.hid);
+                            }
+                            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                        }
                     }
                 }
                 if constexpr (sizeof(T) == 2) {
