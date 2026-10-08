@@ -948,6 +948,7 @@ void QuantBatchMatmulInfo::Reset()
     isMxPerGroup = false;
     isPerBlock = false;
     isPerBlockPerToken = false;
+    isHif4PerGroup = false;
     isLut = false;
     outDtype = 0L;
     libApiWorkSpaceSize = 0U;

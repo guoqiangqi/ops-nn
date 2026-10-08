@@ -176,6 +176,15 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 // Kernel type 11 is shared by the original MX StreamK path and the non-MX per-tensor StreamK path above.
 #define SUPPORT_STREAMK_TILING_KEY (SUPPORT_MX_WITHOUT_BATCH_TILING_KEY || SUPPORT_NON_MX_STREAMK_TILING_KEY)
 
+// Ascend960DT/PR(DAV_9201/9202) CMCT BasicAPI StreamK support: bound by output dtype.
+#if (defined(ORIG_DTYPE_Y) &&                                                                             \
+     ((defined(DT_BF16) && ORIG_DTYPE_Y == DT_BF16) || (defined(DT_FLOAT) && ORIG_DTYPE_Y == DT_FLOAT) || \
+      (defined(DT_FLOAT16) && ORIG_DTYPE_Y == DT_FLOAT16)))
+#define SUPPORT_STREAMK true
+#else
+#define SUPPORT_STREAMK false
+#endif
+
 // Batch Mode
 #define TPL_WITH_BATCH 0
 #define TPL_WITHOUT_BATCH 1
@@ -258,6 +267,15 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(BATCHMODE, ASCENDC_TPL_UI_LIST, TPL_WITHOUT_BATCH),
         ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
+#endif
+#if (!defined(__CCE_AICORE__) || \
+     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)))
+    ASCENDC_TPL_ARGS_SEL( // kernel type {11} CMCT BasicAPI StreamK for Ascend960: AIC 1:1 AIV, no batch
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
+        ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
+        ASCENDC_TPL_UINT_SEL(BATCHMODE, ASCENDC_TPL_UI_LIST, TPL_WITHOUT_BATCH),
+        ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI),
+        ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
 #if (!defined(__CCE_AICORE__) || (defined(__FIXED_POINT_ONLY_CUBE_TO_L0C__) && __FIXED_POINT_ONLY_CUBE_TO_L0C__))
     ASCENDC_TPL_ARGS_SEL( // kernel type {6, 7} * batch mode {0} * api level {0} * ATRANS {0, 1} * BTRANS {0, 1}

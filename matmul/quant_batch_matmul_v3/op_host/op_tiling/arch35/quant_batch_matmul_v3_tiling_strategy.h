@@ -33,9 +33,8 @@ constexpr int32_t MX_STREAMK = 8L;
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
     static const std::vector<int32_t> dav3510Priorities = {
-        strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,
-        strategy::CUBE_ASW, strategy::MIX_BASIC_API_ASW,   strategy::MIX_ASW,
-        strategy::PERBLOCK_BASIC_API_ASW};
+        strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,    strategy::CUBE_ASW,
+        strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
     static const std::vector<int32_t> davResvPriorities = {strategy::ITER_BATCH, strategy::CUBE_BASIC_API_ASW,
                                                            strategy::CUBE_ASW};
     static const std::vector<int32_t> emptyPriorities = {};
@@ -48,5 +47,34 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
             return emptyPriorities;
     }
 }
+
+// Ascend960DT/PR(DAV_9201/9202)按SocVersion注册调度（TilingRegistryNew）的优先级，
+// 与上方按NpuArch注册调度（TilingRegistryArch）的优先级数值相互独立。
+namespace soc_strategy {
+constexpr int32_t MX_STREAM_K = 1L;
+constexpr int32_t ITER_BATCH = 2L;
+constexpr int32_t MX_ASW = 3L;
+constexpr int32_t HIF4_ASW = 4L;
+constexpr int32_t PERBLOCK_ASW = 5L;
+constexpr int32_t MIX_ASW = 6L;
+constexpr int32_t CUBE_BASIC_API_ASW = 7L;
+constexpr int32_t CUBE_ASW = 8L;
+
+// 当前仅合入StreamK模板，其余优先级为后续合入ASW/MIX/PERBLOCK等模板预留（未注册时自动跳过）。
+inline const std::vector<int32_t>& GetQuantBatchMatmulV3SocPriorities(platform_ascendc::SocVersion socVersion)
+{
+    static const std::vector<int32_t> ascend960Priorities = {soc_strategy::MX_STREAM_K,        soc_strategy::MX_ASW,
+                                                             soc_strategy::PERBLOCK_ASW,       soc_strategy::MIX_ASW,
+                                                             soc_strategy::CUBE_BASIC_API_ASW, soc_strategy::CUBE_ASW};
+    static const std::vector<int32_t> emptyPriorities = {};
+    switch (socVersion) {
+        case platform_ascendc::SocVersion::ASCEND960DT:
+        case platform_ascendc::SocVersion::ASCEND960PR:
+            return ascend960Priorities;
+        default:
+            return emptyPriorities;
+    }
+}
+} // namespace soc_strategy
 } // namespace strategy
 } // namespace optiling
