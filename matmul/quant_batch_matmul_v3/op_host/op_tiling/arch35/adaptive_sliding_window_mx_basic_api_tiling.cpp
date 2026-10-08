@@ -25,6 +25,7 @@
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
+#include "quant_batch_matmul_v3_checker_arch_9201.h"
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
@@ -34,7 +35,9 @@ constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of non-full-load GM traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201),
+                                               static_cast<int32_t>(NpuArch::DAV_9202)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
 
 uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
@@ -81,7 +84,13 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ResetTilingData()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return IsTensorApiEnabled() && inputParams_.batchC == 1UL;
+    return IsTensorApiEnabled() && inputParams_.batchC == 1UL &&
+           (compileInfo_.npuArch == NpuArch::DAV_3510 || compileInfo_.npuArch == NpuArch::DAV_9201);
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsAscend960() const
+{
+    return compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint32_t& scaleFactor, uint32_t step,
@@ -108,8 +117,9 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
-    return IsTensorApiEnabled() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                  static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+    const bool supportsBlaze = npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201;
+    return IsTensorApiEnabled() && supportsBlaze ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                                   static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
@@ -120,7 +130,8 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchMode() const
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
 {
-    const bool useMxL0CPingpong = IsMxL0CPingpong(inputParams_);
+    // L0C ping-pong remains a DAV_3510-only template; Ascend960 does not register kernel type 9/10.
+    const bool useMxL0CPingpong = compileInfo_.npuArch == NpuArch::DAV_3510 && IsMxL0CPingpong(inputParams_);
     if (isAFullLoad_ && useMxL0CPingpong) {
         return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG);
     }
@@ -133,13 +144,44 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType() const
     return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
 }
 
+bool AdaptiveSlidingWindowMXBasicAPITiling::CheckDtype() const
+{
+    if (IsAscend960()) {
+        // tiling_util's arch switch has no Ascend960 case, so the MX checker is invoked directly here.
+        QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
+        return checker.CheckDtype();
+    }
+    return AdaptiveSlidingWindowTiling::CheckDtype();
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::CheckShape(const std::vector<gert::Shape*>& mandtoryShape,
+                                                       const gert::StorageShape* biasShape,
+                                                       const gert::StorageShape* pertokenShape,
+                                                       const std::vector<int64_t>& dimValueOfMKN) const
+{
+    if (IsAscend960()) {
+        QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
+        return checker.CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    }
+    return AdaptiveSlidingWindowTiling::CheckShape(mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
+}
+
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
-    if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
-        return false;
+    BaseBlockRes baseBlockRes;
+    if (IsAscend960()) {
+        BaseBlockCalculator calculator(inputParams_, compileInfo_, context_->GetPlatformInfo(), GetBatchCoreCnt());
+        if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE_960)) {
+            return false;
+        }
+        baseBlockRes = calculator.GetOutput();
+    } else {
+        BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
+        if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
+            return false;
+        }
+        baseBlockRes = calculator.GetOutput();
     }
-    const BaseBlockRes& baseBlockRes = calculator.GetOutput();
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
@@ -210,6 +252,10 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
 {
+    if (IsAscend960()) {
+        CalculateNBufferNum960();
+        return;
+    }
     const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
     const uint64_t currentKL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
     const MxL1EstimateParams currentParams = BuildL1EstimateParams(currentKL1, tilingData_.matmulTiling.scaleKL1,
@@ -221,6 +267,21 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum()
     tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(plan.scaleKL1);
     tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(plan.l1BufferNum);
+}
+
+void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum960()
+{
+    const uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+    const uint64_t kL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
+    tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1);
+    tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
+    const MxL1EstimateParams params = {kL1, tilingData_.matmulTiling.scaleKL1,
+                                       tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN,
+                                       isAFullLoad_};
+    const uint64_t usedL1Size = CalcUsedL1Size(params, qmmv3_tiling_const::L1_FOUR_BUFFER);
+    tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ?
+                                             qmmv3_tiling_const::L1_FOUR_BUFFER :
+                                             qmmv3_tiling_const::L1_TWO_BUFFER;
 }
 
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1EstimateParams AdaptiveSlidingWindowMXBasicAPITiling::BuildL1EstimateParams(
@@ -236,7 +297,8 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
     uint64_t scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                                  static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
     const uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
-    if (IsMxL0CPingpong(inputParams_) && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
+    if (compileInfo_.npuArch == NpuArch::DAV_3510 && IsMxL0CPingpong(inputParams_) &&
+        outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
         scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
         AdjustScaleFactorForL0CPingpong(scaleFactorA, static_cast<uint32_t>(stepKa), static_cast<uint32_t>(baseK));
         AdjustScaleFactorForL0CPingpong(scaleFactorB, static_cast<uint32_t>(stepKb), static_cast<uint32_t>(baseK));
@@ -490,7 +552,26 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
     isABFullLoad_ = false;
     isBFullLoad_ = false;
-    UpdateAFullLoadStatus();
+    if (IsAscend960()) {
+        UpdateAFullLoadStatus960();
+    } else {
+        UpdateAFullLoadStatus();
+    }
+}
+
+void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus960()
+{
+    if (adaptiveWin_.mBlockCnt == 0UL) {
+        isAFullLoad_ = false;
+        return;
+    }
+    const uint64_t singleCoreASize =
+        GetSizeWithDataType(adaptiveWin_.baseM * inputParams_.kSize, inputParams_.aDtype);
+    isAFullLoad_ = singleCoreASize <=
+                       aicoreParams_.l1Size / qmmv3_tiling_const::AFULLLOAD_SINGLE_CORE_A_SCALER &&
+                   adaptiveWin_.mBlockCnt < qmmv3_tiling_const::WINDOW_LEN &&
+                   aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0UL &&
+                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1UL;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
@@ -503,7 +584,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
     } else {
         CalcTailBasicBlock();
     }
-    NormalizeSingleRoundTailSplitBasicBlock();
+    if (!IsAscend960()) {
+        NormalizeSingleRoundTailSplitBasicBlock();
+    }
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::NormalizeSingleRoundTailSplitBasicBlock()

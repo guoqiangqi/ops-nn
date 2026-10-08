@@ -25,6 +25,7 @@
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_batch_matmul_v3_checker_arch_9201.h"
 
 using namespace QuantBatchMatmulV3Arch35TilingKey;
 
@@ -72,7 +73,8 @@ constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
 constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
 
 uint64_t SafeCeilDiv(uint64_t value, uint64_t factor) { return factor == 0UL ? 0UL : ops::CeilDiv(value, factor); }
@@ -289,15 +291,20 @@ uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, ui
 }
 
 bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
-                        const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, AswtShadowInfo& info)
+                        const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, fe::PlatFormInfos* platformInfo,
+                        AswtShadowInfo& info)
 {
     if (compileInfo.aicNum == 0UL) {
         return false;
     }
 
-    optiling::BaseBlockMode mode = compileInfo.supportMmadS8S4 ? optiling::BaseBlockMode::MMAD_S8S4 :
-                                                                 optiling::BaseBlockMode::DEFAULT;
-    optiling::BaseBlockCalculator calculator(inputParams, compileInfo, 1UL);
+    optiling::BaseBlockMode mode = optiling::BaseBlockMode::DEFAULT;
+    if (compileInfo.supportMmadS8S4) {
+        mode = optiling::BaseBlockMode::MMAD_S8S4;
+    } else if (compileInfo.npuArch == NpuArch::DAV_9201) {
+        mode = optiling::BaseBlockMode::LOAD_BALANCE_960;
+    }
+    optiling::BaseBlockCalculator calculator(inputParams, compileInfo, platformInfo, 1UL);
     if (!calculator.Compute(mode)) {
         return false;
     }
@@ -618,11 +625,12 @@ void SearchAswtBenefitCandidates(const optiling::QuantBatchMatmulInfo& inputPara
 }
 
 BenefitGateSearchResult BuildBenefitGateSearchResult(const optiling::QuantBatchMatmulInfo& inputParams,
-                                                     const optiling::QuantBatchMatmulV3CompileInfo& compileInfo)
+                                                     const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
+                                                     fe::PlatFormInfos* platformInfo)
 {
     BenefitGateSearchResult result;
     result.hasActualSk = BuildActualStreamKCandidate(inputParams, compileInfo, result.actualSk);
-    result.hasAswtShadow = CalcAswtShadowInfo(inputParams, compileInfo, result.aswtShadow);
+    result.hasAswtShadow = CalcAswtShadowInfo(inputParams, compileInfo, platformInfo, result.aswtShadow);
     SearchAswtBenefitCandidates(inputParams, compileInfo, result);
     return result;
 }
@@ -730,7 +738,8 @@ void FinishMte2BenefitGate(const BenefitGateSearchResult& result, BenefitGateEva
 }
 
 BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
-                                           const optiling::QuantBatchMatmulV3CompileInfo& compileInfo)
+                                           const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
+                                           fe::PlatFormInfos* platformInfo)
 {
     BenefitGateEval eval;
     if (!CheckBenefitGateBasicParam(inputParams, compileInfo, eval)) {
@@ -738,7 +747,7 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     }
 
     uint64_t coreNum = compileInfo.aicNum;
-    BenefitGateSearchResult result = BuildBenefitGateSearchResult(inputParams, compileInfo);
+    BenefitGateSearchResult result = BuildBenefitGateSearchResult(inputParams, compileInfo, platformInfo);
     if (!result.hasAswtUtil) {
         eval.reason = "no_legal_aswt_candidate";
         return eval;
@@ -906,6 +915,10 @@ ge::graphStatus QBMMV3StreamKTiling::CheckContext()
 
 bool QBMMV3StreamKTiling::CheckDtype() const
 {
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
+        return checker.CheckDtype();
+    }
     return QuantBatchMatMulV3TilingUtil::CheckDtype(context_, inputParams_, compileInfo_);
 }
 
@@ -913,6 +926,10 @@ bool QBMMV3StreamKTiling::CheckShape(const std::vector<gert::Shape*>& mandatoryS
                                      const gert::StorageShape* biasShape, const gert::StorageShape* pertokenShape,
                                      const std::vector<int64_t>& dimValueOfMKN) const
 {
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        QuantBatchMatmulV3CheckerArch9201 checker(context_, inputParams_);
+        return checker.CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    }
     return QuantBatchMatMulV3TilingUtil::CheckShape(context_, inputParams_, compileInfo_, mandatoryShape, biasShape,
                                                     pertokenShape, dimValueOfMKN);
 }
@@ -1005,6 +1022,12 @@ bool QBMMV3StreamKTiling::IsCapable()
 {
     bool isMxInput = IsMxInput();
     bool isPertensorStreamKInput = IsPertensorStreamKInput();
+    const bool isDav9201 = compileInfo_.npuArch == NpuArch::DAV_9201;
+    // This batch registers DAV_9201 StreamK for MX only; the non-MX per-tensor StreamK route stays 3510-only.
+    if (isDav9201 && !isMxInput) {
+        OP_LOGD(inputParams_.opName, "DAV_9201 QBMM StreamK only supports MX per-group input.");
+        return false;
+    }
     if (!isMxInput && !isPertensorStreamKInput) {
         OP_LOGD(inputParams_.opName,
                 "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
@@ -1019,8 +1042,15 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aicNum);
         return false;
     }
-    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
-        compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
+    if (isDav9201) {
+        // DAV_9201 uses the MIX_AIC_1_1 StreamK template, so AIV:AIC must be 1:1.
+        if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum != compileInfo_.aicNum) {
+            OP_LOGD(inputParams_.opName, "DAV_9201 QBMM StreamK only supports aivNum == aicNum, aiv=%u aic=%u.",
+                    compileInfo_.aivNum, compileInfo_.aicNum);
+            return false;
+        }
+    } else if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
+               compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
@@ -1039,7 +1069,8 @@ bool QBMMV3StreamKTiling::IsCapable()
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
         return false;
     }
-    BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
+    fe::PlatFormInfos* platformInfo = context_ == nullptr ? nullptr : context_->GetPlatformInfo();
+    BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_, platformInfo);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
