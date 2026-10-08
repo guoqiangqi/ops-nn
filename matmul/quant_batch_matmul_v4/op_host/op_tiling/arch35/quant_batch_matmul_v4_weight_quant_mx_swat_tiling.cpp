@@ -20,7 +20,7 @@
 
 #include "error_util.h"
 #include "log/log.h"
-#include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+#include "quant_batch_matmul_v4_weight_quant_swat_tiling_solver.h"
 
 namespace optiling {
 using namespace matmul_v4;

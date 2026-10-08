@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.cpp
+ * \file quant_batch_matmul_v4_weight_quant_swat_tiling_solver.cpp
  * \brief
  */
 
-#include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling_solver.h"
+#include "quant_batch_matmul_v4_weight_quant_swat_tiling_solver.h"
 
 #include <algorithm>
 #include <limits>
@@ -41,6 +41,15 @@ constexpr uint64_t INT4_PACK_NUM = 2UL;
 constexpr uint64_t K_ALIGN_SIZE_MX_L1 = 64UL;
 constexpr uint64_t K_ALIGN_SIZE_MX_BLOCK = 32UL;
 constexpr uint32_t ORDER_N = 1U;
+// Per-group A8W4 (T-CG) scenario constants: the ND weight-in K padding granularity (4-bit
+// elements need the 64B copy alignment), the 32-element block padding of the weight-out /
+// scale regions, the per-group scale element size (BF16/FP16), the VF scale-select mask
+// blob, and the NZ slot-axis granularity required by the NZ copy chain.
+constexpr uint64_t UB_IN_ALIGN_64 = 64UL;
+constexpr uint64_t ONE_BLK_SIZE_ELE = 32UL;
+constexpr uint64_t SCALE_TYPE_BYTES = 2UL;
+constexpr uint64_t SCALE_MASK_BYTES = 32UL;
+constexpr uint64_t NZ_SLOT_ALIGN_64 = 64UL;
 
 static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs) { return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs; }
 
@@ -50,7 +59,7 @@ static uint64_t FloorAlign(uint64_t value, uint64_t align) { return align == 0UL
 } // namespace
 
 namespace optiling {
-using SwatTilingData = qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData;
+using SwatTilingData = qbmmv4_tiling::QuantBatchMatmulV4WeightQuantSwatTilingData;
 
 WeightQuantMxSwatTilingSolver::WeightQuantMxSwatTilingSolver(uint64_t targetL1BufferNum, bool allowConservativeFallback)
     : targetL1BufferNum_(targetL1BufferNum), allowConservativeFallback_(allowConservativeFallback)
@@ -69,8 +78,10 @@ bool WeightQuantMxSwatTilingSolver::Solve(const WeightQuantMxSwatPlatformParam& 
     biasDataSize_ = GetBiasDataSize(yDtype);
     bool foundTiling = CalcBasicBlock(reason);
     if (foundTiling) {
-        OptimizeEdgeBasicBlock();
-        CalcTailBasicBlock();
+        if (tailOptEnabled_) {
+            OptimizeEdgeBasicBlock();
+            CalcTailBasicBlock();
+        }
         foundTiling = CalcPathSpecificL1(reason) && ValidateTilingResult();
     }
     if (!foundTiling && (!allowConservativeFallback_ || !CalcConservativeTiling(reason))) {
@@ -91,12 +102,7 @@ bool WeightQuantMxSwatTilingSolver::CalcConservativeTiling(std::string& reason)
         return false;
     }
 
-    runInfo_.mBlockCnt = CeilDiv(shape_.m, runInfo_.baseM);
-    runInfo_.nBlockCnt = CeilDiv(shape_.n, runInfo_.baseN);
-    runInfo_.totalBlockCnt = runInfo_.mBlockCnt * runInfo_.nBlockCnt;
-    runInfo_.tailBlockCnt = runInfo_.totalBlockCnt % platform_.aicNum;
-    runInfo_.mTailSize = shape_.m - (runInfo_.mBlockCnt - 1UL) * runInfo_.baseM;
-    runInfo_.nTailSize = shape_.n - (runInfo_.nBlockCnt - 1UL) * runInfo_.baseN;
+    CalcTailCounters();
     CalcTailBasicBlock();
     if (!CalcPathSpecificL1(reason) || !ValidateTilingResult()) {
         reason = "minimum SWAT base shape cannot satisfy L1/UB capacity";
@@ -104,6 +110,14 @@ bool WeightQuantMxSwatTilingSolver::CalcConservativeTiling(std::string& reason)
     }
     return true;
 }
+
+// MX scenario alignment knobs: baseN on the 16 cube grid, baseK on the MX K granularity and
+// the K refinement rounded to 128-block multiples.
+uint64_t WeightQuantMxSwatTilingSolver::GetBaseNAlign() const { return BLOCK_CUBE_SIZE; }
+
+uint64_t WeightQuantMxSwatTilingSolver::GetBaseKAlign() const { return matmul_v4::K_ALIGN_SIZE_MX; }
+
+uint64_t WeightQuantMxSwatTilingSolver::GetAdjustKGranularity() const { return BASIC_BLOCK_SIZE_128; }
 
 bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& platform,
                                          const WeightQuantMxSwatShapeParam& shape, std::string& reason)
@@ -145,8 +159,8 @@ bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& p
 bool WeightQuantMxSwatTilingSolver::CalcBasicBlock(std::string& reason)
 {
     runInfo_.baseM = Align(std::min(shape_.m, BASIC_BLOCK_SIZE_256), BLOCK_CUBE_SIZE);
-    runInfo_.baseN = Align(std::min(shape_.n, BASIC_BLOCK_SIZE_256), BLOCK_CUBE_SIZE);
-    runInfo_.baseK = Align(std::min(shape_.k, BASIC_BLOCK_SIZE_128), matmul_v4::K_ALIGN_SIZE_MX);
+    runInfo_.baseN = Align(std::min(shape_.n, BASIC_BLOCK_SIZE_256), GetBaseNAlign());
+    runInfo_.baseK = Align(std::min(shape_.k, BASIC_BLOCK_SIZE_128), GetBaseKAlign());
 
     uint64_t blockNum = CeilDiv(shape_.m, runInfo_.baseM) * CeilDiv(shape_.n, runInfo_.baseN);
     if (blockNum < platform_.aicNum) {
@@ -162,12 +176,7 @@ bool WeightQuantMxSwatTilingSolver::CalcBasicBlock(std::string& reason)
         return false;
     }
 
-    runInfo_.mBlockCnt = CeilDiv(shape_.m, runInfo_.baseM);
-    runInfo_.nBlockCnt = CeilDiv(shape_.n, runInfo_.baseN);
-    runInfo_.totalBlockCnt = runInfo_.mBlockCnt * runInfo_.nBlockCnt;
-    runInfo_.tailBlockCnt = runInfo_.totalBlockCnt % platform_.aicNum;
-    runInfo_.mTailSize = shape_.m - (runInfo_.mBlockCnt - 1UL) * runInfo_.baseM;
-    runInfo_.nTailSize = shape_.n - (runInfo_.nBlockCnt - 1UL) * runInfo_.baseN;
+    CalcTailCounters();
     return true;
 }
 
@@ -181,7 +190,7 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
     uint64_t mCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.m, runInfo_.baseM));
     uint64_t nCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.n, runInfo_.baseN));
     if (mMaxTile > nMaxTile) {
-        tempBaseN = Align(CeilDiv(shape_.n, nCnt), BLOCK_CUBE_SIZE);
+        tempBaseN = Align(CeilDiv(shape_.n, nCnt), GetBaseNAlign());
         nCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.n, tempBaseN));
         mCnt = std::max<uint64_t>(1UL, platform_.aicNum / nCnt);
         tempBaseM = Align(CeilDiv(shape_.m, mCnt), BLOCK_CUBE_SIZE);
@@ -189,7 +198,7 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
         tempBaseM = Align(CeilDiv(shape_.m, mCnt), BLOCK_CUBE_SIZE);
         mCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.m, tempBaseM));
         nCnt = std::max<uint64_t>(1UL, platform_.aicNum / mCnt);
-        tempBaseN = Align(CeilDiv(shape_.n, nCnt), BLOCK_CUBE_SIZE);
+        tempBaseN = Align(CeilDiv(shape_.n, nCnt), GetBaseNAlign());
     }
 
     mCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.m, tempBaseM));
@@ -199,7 +208,7 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
         nCnt *= NUM_TWO;
         mCnt = std::max<uint64_t>(1UL, platform_.aicNum / nCnt);
         tempBaseM = Align(CeilDiv(shape_.m, mCnt), BLOCK_CUBE_SIZE);
-        tempBaseN = Align(CeilDiv(shape_.n, nCnt), BLOCK_CUBE_SIZE);
+        tempBaseN = Align(CeilDiv(shape_.n, nCnt), GetBaseNAlign());
         mCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.m, tempBaseM));
         nCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.n, tempBaseN));
     }
@@ -208,12 +217,12 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
         mCnt *= NUM_TWO;
         nCnt = std::max<uint64_t>(1UL, platform_.aicNum / mCnt);
         tempBaseM = Align(CeilDiv(shape_.m, mCnt), BLOCK_CUBE_SIZE);
-        tempBaseN = Align(CeilDiv(shape_.n, nCnt), BLOCK_CUBE_SIZE);
+        tempBaseN = Align(CeilDiv(shape_.n, nCnt), GetBaseNAlign());
         mCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.m, tempBaseM));
         nCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.n, tempBaseN));
     }
 
-    uint64_t kAlignValue = Align(shape_.k, BASIC_BLOCK_SIZE_128);
+    uint64_t kAlignValue = Align(shape_.k, GetAdjustKGranularity());
     uint64_t kMaxValue = (platform_.l0aSize / DB_SIZE) / std::max(tempBaseM, tempBaseN);
     kMaxValue = FloorAlign(kMaxValue, BASIC_BLOCK_SIZE_128);
     if (kMaxValue >= BASIC_BLOCK_SIZE_128 && IsL0Feasible(tempBaseM, tempBaseN, std::min(kAlignValue, kMaxValue))) {
@@ -225,7 +234,25 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
     }
 }
 
-void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
+// Derives the base tile counters from the shape and the solved base block; mirrors the
+// device scheduler construction-time counting.
+void QuantBatchMatmulV4SwatTailTiling::CalcTailCounters()
+{
+    runInfo_.mBlockCnt = CeilDiv(shape_.m, runInfo_.baseM);
+    runInfo_.nBlockCnt = CeilDiv(shape_.n, runInfo_.baseN);
+    runInfo_.totalBlockCnt = runInfo_.mBlockCnt * runInfo_.nBlockCnt;
+    runInfo_.tailBlockCnt = runInfo_.totalBlockCnt % platform_.aicNum;
+    runInfo_.mTailSize = shape_.m - (runInfo_.mBlockCnt - 1UL) * runInfo_.baseM;
+    runInfo_.nTailSize = shape_.n - (runInfo_.nBlockCnt - 1UL) * runInfo_.baseN;
+}
+
+// Tail merge: repack the trailing window rows at a smaller aligned pitch so near-empty
+// tail rows waste less padded compute. The merge moves tail-row origins off the base
+// pitch, so require the inner (K) axis to be cache-line aligned (fp8 A rows are k
+// bytes). The N merge additionally requires runInfo_.baseN to be aligned to the configured
+// granularity so the aligned pitch can never exceed runInfo_.baseN (NZ: 32, the fractal
+// boundary).
+void QuantBatchMatmulV4SwatTailTiling::OptimizeEdgeBasicBlock()
 {
     if (runInfo_.mBlockCnt == 1UL && runInfo_.nBlockCnt == 1UL) {
         return;
@@ -254,8 +281,9 @@ void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
     }
 
     uint64_t nTailSize = shape_.n % runInfo_.baseN;
-    if (runInfo_.nBlockCnt > 1UL && nTailSize > 0UL && isInnerAxisAlign) {
-        uint64_t baseTailCntMax = std::min((runInfo_.baseN - nTailSize) / BLOCK_CUBE_SIZE, runInfo_.nBlockCnt);
+    bool nMergeAllowed = isInnerAxisAlign && (runInfo_.baseN % nMergeAlign_ == 0UL);
+    if (runInfo_.nBlockCnt > 1UL && nTailSize > 0UL && nMergeAllowed) {
+        uint64_t baseTailCntMax = std::min((runInfo_.baseN - nTailSize) / nMergeAlign_, runInfo_.nBlockCnt);
         uint64_t windowSize = std::min(TAIL_WINDOW_LEN, runInfo_.nBlockCnt);
         uint64_t mainWindowNum = runInfo_.nBlockCnt / windowSize - 1UL;
         uint64_t tailWindowSize = runInfo_.nBlockCnt - mainWindowNum * windowSize;
@@ -263,8 +291,7 @@ void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
         uint64_t mergeWindowNum = 1UL;
         for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
              mergeLen += windowSize, ++mergeWindowNum) {
-            uint64_t newTailMain = Align(CeilDiv(mergeLen * runInfo_.baseN + nTailSize, mergeLen + 1UL),
-                                         BLOCK_CUBE_SIZE);
+            uint64_t newTailMain = Align(CeilDiv(mergeLen * runInfo_.baseN + nTailSize, mergeLen + 1UL), nMergeAlign_);
             uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * runInfo_.baseN + mergeWindowNum * newTailMain;
             if (curPerf <= perfRes) {
                 perfRes = curPerf;
@@ -275,7 +302,11 @@ void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
     }
 }
 
-void WeightQuantMxSwatTilingSolver::CalcTailBasicBlock()
+// Tail split: split the global tail tiles into runInfo_.mTailTile x runInfo_.nTailTile sub-tiles to
+// keep idle cores busy, growing the split factors while the resulting tail tile count
+// stays within platform_.aicNum. The N axis never splits when disallowed (NZ: split sub-tile
+// origins are only 16-aligned, but NZ needs 32).
+void QuantBatchMatmulV4SwatTailTiling::CalcTailBasicBlock()
 {
     if (runInfo_.tailBlockCnt == 0UL) {
         return;
@@ -288,7 +319,7 @@ void WeightQuantMxSwatTilingSolver::CalcTailBasicBlock()
     uint64_t& preSplitValid = runInfo_.mTailSize >= runInfo_.nTailSize ? mTile : nTile;
     uint64_t& secSplitValid = runInfo_.mTailSize >= runInfo_.nTailSize ? nTile : mTile;
     uint64_t mTileMax = CeilDiv(runInfo_.baseM, BLOCK_CUBE_SIZE);
-    uint64_t nTileMax = CeilDiv(runInfo_.baseN, BLOCK_CUBE_SIZE);
+    uint64_t nTileMax = nSplitAllowed_ ? CeilDiv(runInfo_.baseN, BLOCK_CUBE_SIZE) : 1UL;
     uint64_t preSplitMax = runInfo_.mTailSize >= runInfo_.nTailSize ? mTileMax : nTileMax;
     uint64_t secSplitMax = runInfo_.mTailSize >= runInfo_.nTailSize ? nTileMax : mTileMax;
     bool splitMFirst = runInfo_.mTailSize >= runInfo_.nTailSize;
@@ -317,6 +348,16 @@ void WeightQuantMxSwatTilingSolver::CalcTailBasicBlock()
 
     runInfo_.mTailTile = mTile;
     runInfo_.nTailTile = nTile;
+}
+
+// Launch core count: every AIC when the base tiles cover them, otherwise the
+// split-aware tail tile total (the device scheduler's GetTileCount).
+uint32_t QuantBatchMatmulV4SwatTailTiling::CalcLaunchCoreNum() const
+{
+    if (runInfo_.totalBlockCnt >= platform_.aicNum) {
+        return static_cast<uint32_t>(platform_.aicNum);
+    }
+    return static_cast<uint32_t>(CalUsedCoreNum(runInfo_.mTailTile, runInfo_.nTailTile));
 }
 
 bool WeightQuantMxSwatTilingSolver::CalcPathSpecificL1(std::string& reason)
@@ -419,9 +460,7 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.baseK = static_cast<uint32_t>(runInfo_.baseK);
     tilingData.tileShapeKL1 = static_cast<uint32_t>(runInfo_.tileShapeKL1);
     tilingData.tileShapeScaleKL1 = static_cast<uint32_t>(runInfo_.tileShapeScaleKL1);
-    tilingData.usedCoreNum = static_cast<uint32_t>(runInfo_.totalBlockCnt >= platform_.aicNum ?
-                                                       platform_.aicNum :
-                                                       CalUsedCoreNum(runInfo_.mTailTile, runInfo_.nTailTile));
+    tilingData.usedCoreNum = CalcLaunchCoreNum();
     tilingData.cubeNumBlocksM = static_cast<uint32_t>(runInfo_.mBlockCnt);
     tilingData.cubeNumBlocksN = static_cast<uint32_t>(runInfo_.nBlockCnt);
     tilingData.iterateOrder = ORDER_N;
@@ -507,7 +546,7 @@ uint64_t WeightQuantMxSwatTilingSolver::GetBiasDataSize(ge::DataType yDtype)
     }
 }
 
-uint64_t WeightQuantMxSwatTilingSolver::CalUsedCoreNum(uint64_t mTile, uint64_t nTile) const
+uint64_t QuantBatchMatmulV4SwatTailTiling::CalUsedCoreNum(uint64_t mTile, uint64_t nTile) const
 {
     uint64_t usedCoreNum = 0UL;
     uint64_t baseRoundTileNum = runInfo_.totalBlockCnt - runInfo_.tailBlockCnt;
@@ -520,8 +559,8 @@ uint64_t WeightQuantMxSwatTilingSolver::CalUsedCoreNum(uint64_t mTile, uint64_t 
     return usedCoreNum;
 }
 
-uint64_t WeightQuantMxSwatTilingSolver::CalcValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t mTile,
-                                                            uint64_t nTile) const
+uint64_t QuantBatchMatmulV4SwatTailTiling::CalcValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN,
+                                                               uint64_t mTile, uint64_t nTile) const
 {
     uint64_t singleCoreMSplit = Align(CeilDiv(singleCoreM, mTile), BLOCK_CUBE_SIZE);
     uint64_t singleCoreNSplit = Align(CeilDiv(singleCoreN, nTile), BLOCK_CUBE_SIZE);
@@ -530,7 +569,8 @@ uint64_t WeightQuantMxSwatTilingSolver::CalcValidSplitCount(uint64_t singleCoreM
     return validM * validN;
 }
 
-void WeightQuantMxSwatTilingSolver::GetLogicalTileCoord(uint64_t tileIdx, uint64_t& mTileIdx, uint64_t& nTileIdx) const
+void QuantBatchMatmulV4SwatTailTiling::GetLogicalTileCoord(uint64_t tileIdx, uint64_t& mTileIdx,
+                                                           uint64_t& nTileIdx) const
 {
     uint64_t mCoreNum = std::min(TAIL_WINDOW_LEN, runInfo_.mBlockCnt);
     uint64_t mainRow = runInfo_.mBlockCnt / mCoreNum - 1UL;
@@ -551,7 +591,7 @@ void WeightQuantMxSwatTilingSolver::GetLogicalTileCoord(uint64_t tileIdx, uint64
     }
 }
 
-uint64_t WeightQuantMxSwatTilingSolver::GetSingleCoreM(uint64_t mTileIdx) const
+uint64_t QuantBatchMatmulV4SwatTailTiling::GetSingleCoreM(uint64_t mTileIdx) const
 {
     uint64_t mBaseNormCnt = runInfo_.mBlockCnt - runInfo_.mBaseTailSplitCnt;
     if (mTileIdx >= mBaseNormCnt) {
@@ -563,7 +603,7 @@ uint64_t WeightQuantMxSwatTilingSolver::GetSingleCoreM(uint64_t mTileIdx) const
     return runInfo_.baseM;
 }
 
-uint64_t WeightQuantMxSwatTilingSolver::GetSingleCoreN(uint64_t nTileIdx) const
+uint64_t QuantBatchMatmulV4SwatTailTiling::GetSingleCoreN(uint64_t nTileIdx) const
 {
     uint64_t nBaseNormCnt = runInfo_.nBlockCnt - runInfo_.nBaseTailSplitCnt;
     if (nTileIdx >= nBaseNormCnt) {
@@ -573,5 +613,200 @@ uint64_t WeightQuantMxSwatTilingSolver::GetSingleCoreN(uint64_t nTileIdx) const
         return nTileIdx < runInfo_.nBlockCnt - 1UL ? nBaseTailMain : nBaseTailLast;
     }
     return runInfo_.baseN;
+}
+
+// ---------------------------------------------------------------------------
+// Per-group A8W4 (T-CG) scenario solver
+// ---------------------------------------------------------------------------
+
+WeightQuantPergroupSwatTilingSolver::WeightQuantPergroupSwatTilingSolver(uint64_t targetL1BufferNum,
+                                                                         bool allowConservativeFallback,
+                                                                         bool tailOptEnabled)
+    : WeightQuantMxSwatTilingSolver(targetL1BufferNum, allowConservativeFallback)
+{
+    tailOptEnabled_ = tailOptEnabled;
+}
+
+// The NZ layout carries the SWAT tail N-axis constraints (the verified per-group values):
+// the N merge pitch must land on the 32-wide fractal boundary and the N axis never splits
+// (split sub-tile origins are 16-aligned only). weightNz_ is live here - Solve assigns it
+// before CalcBasicBlock, and the tail stages run after.
+bool WeightQuantPergroupSwatTilingSolver::CalcBasicBlock(std::string& reason)
+{
+    nMergeAlign_ = weightNz_ ? static_cast<uint64_t>(matmul_v4::NZ_C0_SIZE) : BLOCK_CUBE_SIZE;
+    nSplitAllowed_ = !weightNz_;
+    return WeightQuantMxSwatTilingSolver::CalcBasicBlock(reason);
+}
+
+// baseK stays on the quant group boundary (kBl1 = stepK * baseK remains a group-size
+// multiple, keeping the per-group scale addressing exact); baseN stays on the NZ fractal
+// boundary for NZ (the L1 NZ slot and the GM NZ slicing need the 32-aligned tile N).
+uint64_t WeightQuantPergroupSwatTilingSolver::GetBaseKAlign() const { return matmul_v4::K_ALIGN_SIZE; }
+
+// baseN stays on the NZ fractal boundary (the L1 NZ slot and the GM NZ slicing need the
+// 32-aligned tile N). A baseN the adjustment shrinks to 32 makes the bub construction fall
+// into the K-halving branch, which the rejection in FindBubSize routes to the
+// single-buffer conservative stage instead.
+uint64_t WeightQuantPergroupSwatTilingSolver::GetBaseNAlign() const
+{
+    return weightNz_ ? static_cast<uint64_t>(matmul_v4::NZ_C0_SIZE) : BLOCK_CUBE_SIZE;
+}
+
+// The AdjustBasicBlock K refinement ceiling must stay within k (k is group-aligned, so
+// Align(k, 32) == k): the T-CG L0 tile reads K-aligned chunks of the L1 window and must not
+// pad past the matrix tail.
+uint64_t WeightQuantPergroupSwatTilingSolver::GetAdjustKGranularity() const { return matmul_v4::K_ALIGN_SIZE; }
+
+// T-CG L1 layout (the kernel InitL1Storage with AL1Pingpong == BL1Pingpong == l1BufferNum):
+// QUAD interleaves the A/B slots per half, so one half plus the trailing yScale row
+// (baseN * 8 bytes at the very end of L1) bounds the usage; DB runs the B pair then the A
+// pair contiguously over the whole L1; the single-buffer mode (the NZ conservative stage)
+// lays the one B slot then the one A slot back to back.
+bool WeightQuantPergroupSwatTilingSolver::IsL1Feasible(uint64_t tileShapeKL1, uint64_t tileShapeScaleKL1) const
+{
+    if (platform_.l1Size == 0UL) {
+        return false;
+    }
+    const uint64_t aL1Bytes = runInfo_.baseM * tileShapeScaleKL1; // kAL1, fp8
+    const uint64_t bL1Bytes = runInfo_.baseN * tileShapeKL1;      // kBL1, fp8
+    const uint64_t yScaleBytes = runInfo_.baseN * sizeof(uint64_t);
+    if (targetL1BufferNum_ == 1UL) {
+        return aL1Bytes + bL1Bytes + yScaleBytes <= platform_.l1Size;
+    }
+    if (targetL1BufferNum_ == L1_FOUR_BUFFER) {
+        return NUM_TWO * (aL1Bytes + bL1Bytes) + yScaleBytes <= platform_.l1Size / NUM_TWO;
+    }
+    return NUM_TWO * (aL1Bytes + bL1Bytes) + yScaleBytes <= platform_.l1Size;
+}
+
+// T-CG UB footprint of the bub pipeline (a mirror of the kernel InitUbStorage): the packed
+// FP4 weight in, the dequantized FP8 weight out, the per-group scale in and the VF
+// scale-select mask. ND pads the weight-in K to 64B and the weight-out K to the 32-element
+// block with one extra padding row; the scale group count is padded to one 32-element
+// block. The MX bias region is replaced by this scale + mask content.
+uint64_t WeightQuantPergroupSwatTilingSolver::GetBubSize(uint64_t bufferNum, uint64_t nBubSize, uint64_t kDimSize) const
+{
+    const uint64_t pipelineNum = bufferNum == L1_FOUR_BUFFER ? L1_FOUR_BUFFER : (weightNz_ ? 1UL : NUM_TWO);
+    uint64_t sizeWeightIn = 0UL;
+    uint64_t sizeWeightOut = 0UL;
+    uint64_t sizeScale = 0UL;
+    if (weightNz_) {
+        sizeWeightIn = pipelineNum * nBubSize * kDimSize / INT4_PACK_NUM;
+        sizeWeightOut = pipelineNum * nBubSize * kDimSize;
+        sizeScale = pipelineNum * CeilDiv(kDimSize, groupSize_) * nBubSize * SCALE_TYPE_BYTES;
+    } else {
+        sizeWeightIn = pipelineNum * nBubSize * Align(kDimSize, UB_IN_ALIGN_64) / INT4_PACK_NUM;
+        sizeWeightOut = pipelineNum * (Align(nBubSize, BLOCK_CUBE_SIZE) + 1UL) * Align(kDimSize, ONE_BLK_SIZE_ELE);
+        sizeScale = pipelineNum * nBubSize * Align(CeilDiv(kDimSize, groupSize_), ONE_BLK_SIZE_ELE) * SCALE_TYPE_BYTES;
+    }
+    return sizeWeightIn + sizeWeightOut + sizeScale + SCALE_MASK_BYTES;
+}
+
+// T-CG bub construction (the former reg-base GetBubTilingA8W4 rules): QUAD halves the slot
+// on one axis only - N first at the fractal/cube alignment, K only when N is too small to
+// split - so each AIV owns exactly one bub per BL1 generation; the smaller DB slot keeps the
+// BySize search (minimum MTE2 load, cache-line-divisible ideal solutions). The NZ copy chain
+// additionally requires one slot axis on the 64-boundary.
+bool WeightQuantPergroupSwatTilingSolver::FindBubSize(uint64_t nBl1Size, uint64_t kBl1Size, uint64_t& nBubSize,
+                                                      uint64_t& kBubSize) const
+{
+    if (weightNz_ && nBl1Size % NZ_SLOT_ALIGN_64 != 0UL && kBl1Size % NZ_SLOT_ALIGN_64 != 0UL) {
+        return false;
+    }
+    if (targetL1BufferNum_ != L1_FOUR_BUFFER) {
+        FindBubSizeBySize(nBl1Size, kBl1Size, nBubSize, kBubSize);
+        return IsBubTilingValid(nBubSize, kBubSize);
+    }
+
+    const uint64_t alignSize = weightNz_ ? static_cast<uint64_t>(matmul_v4::NZ_C0_SIZE) : BLOCK_CUBE_SIZE;
+    if (nBl1Size > alignSize) {
+        nBubSize = Align(CeilDiv(nBl1Size, NUM_TWO), alignSize);
+        kBubSize = kBl1Size;
+    } else if (weightNz_) {
+        // NZ must not halve K: the K-halved bub drives the kernel's two-AIV K-split path
+        // (CopyVecOut2L1NzKSplit), which the former tiling never exercised - its bubs were
+        // always whole-K. With the 64-aligned NZ baseN this branch is only reachable when
+        // n <= 32 (no room to halve N); reject so the search falls through to the
+        // single-buffer conservative stage, the former tiling's small-N mode.
+        return false;
+    } else {
+        nBubSize = nBl1Size;
+        kBubSize = CeilDiv(kBl1Size / groupSize_, NUM_TWO) * groupSize_;
+    }
+    return IsBubTilingValid(nBubSize, kBubSize);
+}
+
+void WeightQuantPergroupSwatTilingSolver::FindBubSizeBySize(uint64_t nBl1Size, uint64_t kBl1Size, uint64_t& nBubSize,
+                                                            uint64_t& kBubSize) const
+{
+    const uint64_t minLoad = static_cast<uint64_t>(matmul_v4::MTE2_MIN_LOAD_SIZE_V100);
+    const uint64_t cacheLine = static_cast<uint64_t>(matmul_v4::CACHE_LINE_V100);
+    // NZ bub N must stay on the 32-wide fractal grid even when the slot N is ragged (the
+    // former tiling's bub N was the slot width, never the ragged valid N): the kernel
+    // clamps each bub's work to the valid N, so the padded bound only sizes the UB model.
+    const uint64_t slotN = weightNz_ ? Align(nBl1Size, static_cast<uint64_t>(matmul_v4::NZ_C0_SIZE)) : nBl1Size;
+    if (nBl1Size * kBl1Size <= minLoad && GetBubSize(targetL1BufferNum_, slotN, kBl1Size) <= platform_.ubSize) {
+        // The whole slot is under the minimum MTE2 load and fits in UB - no split needed.
+        nBubSize = slotN;
+        kBubSize = kBl1Size;
+        return;
+    }
+
+    kBubSize = kBl1Size;
+    nBubSize = Align(CeilDiv(minLoad, kBubSize), BLOCK_CUBE_SIZE);
+    nBubSize = std::min(nBubSize, nBl1Size);
+    nBubSize = std::max(BLOCK_CUBE_SIZE, nBubSize);
+    if (GetBubSize(targetL1BufferNum_, nBubSize, kBubSize) > platform_.ubSize) {
+        // A large kBl1 may push the aligned nBub over UB; fall back to the minimum load shape.
+        nBubSize = BLOCK_CUBE_SIZE;
+        kBubSize = std::min(minLoad / BLOCK_CUBE_SIZE, kBl1Size);
+    }
+
+    if (kBl1Size % cacheLine > 0UL) {
+        return;
+    }
+    for (uint64_t tmpKBub = kBl1Size; tmpKBub >= cacheLine; tmpKBub -= cacheLine) {
+        for (uint64_t tmpNBub = BLOCK_CUBE_SIZE; tmpNBub <= nBl1Size; tmpNBub += BLOCK_CUBE_SIZE) {
+            if (GetBubSize(targetL1BufferNum_, tmpNBub, tmpKBub) > platform_.ubSize || tmpNBub * tmpKBub < minLoad) {
+                continue;
+            }
+            // Prefer the ideal solution: both slot axes divide exactly, so every bub covers
+            // full rows without a ragged last block.
+            if (kBl1Size % tmpKBub == 0UL && nBl1Size % tmpNBub == 0UL) {
+                nBubSize = tmpNBub;
+                kBubSize = tmpKBub;
+                return;
+            }
+        }
+    }
+}
+
+bool WeightQuantPergroupSwatTilingSolver::CalcConservativeTiling(std::string& reason)
+{
+    runInfo_ = {};
+    runInfo_.baseM = BLOCK_CUBE_SIZE;
+    // NZ needs the 32-wide fractal as its minimum N block.
+    runInfo_.baseN = weightNz_ ? static_cast<uint64_t>(matmul_v4::NZ_C0_SIZE) : BLOCK_CUBE_SIZE;
+    // k is group-aligned and >= 64, so min(k, 64) stays on the group boundary.
+    runInfo_.baseK = std::min(shape_.k, K_ALIGN_SIZE_MX_L1);
+    // The NZ conservative stage runs the single-buffer mode - the former tiling's small-N
+    // regime: the whole slot becomes one serial bub (kBub == kBl1, AIV0 only), which is the
+    // only verified bub shape for BL1 == 1. The tiny conservative slot (<= 32 * 256) always
+    // fits the minimum MTE2 load and the UB, so the bub stays whole-slot.
+    targetL1BufferNum_ = weightNz_ ? 1UL : targetL1BufferNum_;
+    if (!IsL0Feasible(runInfo_.baseM, runInfo_.baseN, runInfo_.baseK)) {
+        reason = "minimum per-group base shape exceeds L0A/L0B/L0C capacity";
+        return false;
+    }
+
+    CalcTailCounters();
+    if (tailOptEnabled_) {
+        CalcTailBasicBlock();
+    }
+    if (!CalcPathSpecificL1(reason) || !ValidateTilingResult()) {
+        reason = "minimum per-group base shape cannot satisfy L1/UB capacity";
+        return false;
+    }
+    return true;
 }
 } // namespace optiling
