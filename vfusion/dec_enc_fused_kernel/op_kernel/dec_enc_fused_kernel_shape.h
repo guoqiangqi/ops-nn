@@ -95,11 +95,22 @@ namespace DecEncFusedKernelShape {
 // 这个号打在 tiling 的成功和拒绝两条日志里。
 //
 //   1  初版：形状写死 [1,4,2160,3840] fp32，分块 = ROWS_PER_TILE 行 x 960 列
-#define DEFK_GEOM_REV "geom1"
+//   2  参数区八段的起始偏移改为 32 字节对齐。初版紧凑排布让其中七段不对齐，而 5102
+//      的 DataCopyPad 要求目的 UB 地址 32 字节对齐 —— 上板第一次执行就 507015
+//      （ACL_ERROR_RT_AICORE_EXCEPTION）。参数区 1,504 -> 1,568 字节，UB 占用
+//      231,904 -> 231,968
+#define DEFK_GEOM_REV "geom2"
 
 // ---------------------------------------------------------------------------
-// 唯一支持的形状。**全部是编译期常量** —— 这一版一个二进制只服务这一个形状，
-// 别的形状全部在 tiling 拦掉（见 op_tiling 里的 CheckShape）。
+// 唯一支持的形状。这一版一个二进制只服务这一个形状，别的形状全部在 tiling 拦掉
+// —— 判据是 op_host/op_tiling/dec_enc_fused_kernel_tiling.cpp 里 TilingForDecEncFusedKernel
+// 内联的 ShapeMatches() 加 EXPECTED_INPUT / EXPECTED_OUTPUT 两张表，没有单独的函数。
+//
+// **只有下面这些形状和预算常量是 constexpr。** 派生的分块几何（rowsPerTile、
+// tilesPerBlock、tileTotal、chTileElems、ubBytes）**不是** —— DEFK_FN 展开成 inline 而
+// 不是 constexpr，所以 PickRowsPerTile() / DeriveWithRows() / LocateTile() 都进不了常量
+// 表达式，Geometry 的字段是普通的运行期 int32_t。host 在 tiling 里调它们算出几何，
+// 再逐字段下发给 kernel。
 // ---------------------------------------------------------------------------
 constexpr int32_t BATCH = 1;
 constexpr int32_t CIN = 4;
@@ -133,24 +144,74 @@ constexpr int32_t N_TILE_EXPONENT = TILES;            // 16   [16,1,1,1]
 constexpr int32_t N_TILE_BIAS = TILES;            // 16   [16,1,1,1]
 constexpr int32_t N_TILE_MIX = TILES * CIN * CIN; // 256 [16,4,4,1,1]
 
+// ---------------------------------------------------------------------------
 // 八段参数被拼进 UB 里**一块**常驻缓冲，省掉八次独立的小搬运和八个 TBuf。
 // 下面是每段在那块缓冲里的起始下标。
+//
+// ===========================================================================
+// **每一段的起始偏移都必须 32 字节对齐。** 这不是优化，是硬性要求。
+// ===========================================================================
+// 5102 的 DataCopyPad（底层走 copy_gm_to_ubuf_align_v2）要求**目的 UB 地址 32 字节
+// 对齐**。不对齐不会返回错误码，而是直接把 AI core 打挂：
+//
+//     ACL_ERROR_RT_AICORE_EXCEPTION / 507015
+//
+// 而那个错误码里**没有任何字样提示是对齐问题** —— 它和越界、非法指令共用同一个码。
+//
+// 这条在初版上踩过，而且是上板第一次执行就挂。当时八段按元素紧挨着排：
+//
+//     元素偏移   0,   4,   5,   6,  22,  86, 102, 118
+//     字节偏移   0,  16,  20,  24,  88, 344, 408, 472
+//                ^ 只有第一段是 32 的倍数，其余七段全不是
+//
+// 于是 LoadParams 里第一次 DataCopyPad 成功、第二次就炸。
+//
+// 为什么 CPU 仿真的 kernel UT 没抓到：那个 UT 只驱动四个向量原语，**从不调用
+// LoadParams**，所以这条路径在任何测试里都没被走过。现在靠下面的 static_assert
+// 在编译期钉住，比再补一条运行期用例可靠 —— 它每次构建都查，忘不掉。
+//
+// 新增或调整参数段时**不要手算偏移**，让 AlignUpElems() 去算。
+// ---------------------------------------------------------------------------
+constexpr int32_t UB_ALIGN_BYTES = 32;
+constexpr int32_t ALIGN_ELEMS = UB_ALIGN_BYTES / ELEM_BYTES; // fp32 下是 8 个元素
+
+// 只在常量表达式里求值，所以是真 constexpr 而不是 DEFK_FN —— 它不会被 kernel 在
+// 运行期调用，不需要 [aicore] 属性。
+constexpr int32_t AlignUpElems(int32_t n)
+{
+    return (n + ALIGN_ELEMS - 1) / ALIGN_ELEMS * ALIGN_ELEMS;
+}
+
 constexpr int32_t OFF_CHANNEL_SCALE = 0;
-constexpr int32_t OFF_GLOBAL_EXPONENT = OFF_CHANNEL_SCALE + N_CHANNEL_SCALE;
-constexpr int32_t OFF_GLOBAL_BIAS = OFF_GLOBAL_EXPONENT + N_GLOBAL_EXPONENT;
-constexpr int32_t OFF_CHANNEL_MIX = OFF_GLOBAL_BIAS + N_GLOBAL_BIAS;
-constexpr int32_t OFF_TILE_SCALE = OFF_CHANNEL_MIX + N_CHANNEL_MIX;
-constexpr int32_t OFF_TILE_EXPONENT = OFF_TILE_SCALE + N_TILE_SCALE;
-constexpr int32_t OFF_TILE_BIAS = OFF_TILE_EXPONENT + N_TILE_EXPONENT;
-constexpr int32_t OFF_TILE_MIX = OFF_TILE_BIAS + N_TILE_BIAS;
-constexpr int32_t N_PARAM_TOTAL = OFF_TILE_MIX + N_TILE_MIX; // 374
+constexpr int32_t OFF_GLOBAL_EXPONENT = AlignUpElems(OFF_CHANNEL_SCALE + N_CHANNEL_SCALE);
+constexpr int32_t OFF_GLOBAL_BIAS = AlignUpElems(OFF_GLOBAL_EXPONENT + N_GLOBAL_EXPONENT);
+constexpr int32_t OFF_CHANNEL_MIX = AlignUpElems(OFF_GLOBAL_BIAS + N_GLOBAL_BIAS);
+constexpr int32_t OFF_TILE_SCALE = AlignUpElems(OFF_CHANNEL_MIX + N_CHANNEL_MIX);
+constexpr int32_t OFF_TILE_EXPONENT = AlignUpElems(OFF_TILE_SCALE + N_TILE_SCALE);
+constexpr int32_t OFF_TILE_BIAS = AlignUpElems(OFF_TILE_EXPONENT + N_TILE_EXPONENT);
+constexpr int32_t OFF_TILE_MIX = AlignUpElems(OFF_TILE_BIAS + N_TILE_BIAS);
+constexpr int32_t N_PARAM_TOTAL = OFF_TILE_MIX + N_TILE_MIX; // 392（对齐后，不是 374）
+
+// 逐段钉住对齐。少一条就等于把上面那次 507015 的门又打开一条缝。
+static_assert(OFF_CHANNEL_SCALE * ELEM_BYTES % UB_ALIGN_BYTES == 0, "channel_scale 段未 32 字节对齐");
+static_assert(OFF_GLOBAL_EXPONENT * ELEM_BYTES % UB_ALIGN_BYTES == 0, "global_exponent 段未 32 字节对齐");
+static_assert(OFF_GLOBAL_BIAS * ELEM_BYTES % UB_ALIGN_BYTES == 0, "global_bias 段未 32 字节对齐");
+static_assert(OFF_CHANNEL_MIX * ELEM_BYTES % UB_ALIGN_BYTES == 0, "channel_mix 段未 32 字节对齐");
+static_assert(OFF_TILE_SCALE * ELEM_BYTES % UB_ALIGN_BYTES == 0, "tile_scale 段未 32 字节对齐");
+static_assert(OFF_TILE_EXPONENT * ELEM_BYTES % UB_ALIGN_BYTES == 0, "tile_exponent 段未 32 字节对齐");
+static_assert(OFF_TILE_BIAS * ELEM_BYTES % UB_ALIGN_BYTES == 0, "tile_bias 段未 32 字节对齐");
+static_assert(OFF_TILE_MIX * ELEM_BYTES % UB_ALIGN_BYTES == 0, "tile_mix 段未 32 字节对齐");
+
+// 每一段都必须完整落在参数缓冲内（对齐是往上取整，别把最后一段顶出去）。
+static_assert(OFF_TILE_MIX + N_TILE_MIX <= N_PARAM_TOTAL, "tile_mix 段越过参数缓冲末尾");
 
 // ---------------------------------------------------------------------------
 // 5102 的片上容量。芯片属性，不是形状。
 // ---------------------------------------------------------------------------
 constexpr int32_t UB_BYTES = 253952; // 248 KB，MC62CM12AA.ini 的 ub_size
 
-// 一次搬进 UB 的参数区字节数，按 32 字节对齐（DataCopyPad 的粒度）。
+// 一次搬进 UB 的参数区字节数。整块按 32 字节向上取整 —— 注意这和上面**每一段**的
+// 起始对齐是两件事：整块对齐只保证缓冲边界，段内偏移不对齐照样会 507015。
 constexpr int32_t PARAM_BYTES = ((N_PARAM_TOTAL * ELEM_BYTES) + 31) / 32 * 32;
 
 // ---------------------------------------------------------------------------
@@ -165,7 +226,8 @@ constexpr int32_t PARAM_BYTES = ((N_PARAM_TOTAL * ELEM_BYTES) + 31) / 32 * 32;
 // 算完就搬，V 和 MTE3 之间天然形成 32 级流水，UB 还只要两个槽。
 //
 // 不需要额外的 scratch：
-//   - 混合路（路 3/7）的累加器就是输出槽本身（Muls 起头，之后 Axpy 累加）
+//   - 混合路（路 3/7）在**向量寄存器**里累加（Muls 起头，之后三次 Axpy），UB 的输出槽
+//     每 64 个元素只被 StoreAlign 写一次，从不回读
 //   - pow 路（路 1/5）在输出槽里就地做 Ln -> Muls -> Exp
 //   - 零值保护用的掩码是 MaskReg（向量寄存器），不占 UB
 // ---------------------------------------------------------------------------
@@ -182,8 +244,8 @@ constexpr int32_t COLS_PER_TILE = BLK_W;
  * 必须整除 BLK_H（540），分块才不会跨 hBlk 边界 —— 见文件头"t 是什么"那一节。
  * 540 = 2^2 * 3^3 * 5，约数里 6 以下的有 1,2,3,4,5,6，再往上是 9。
  *
- * 当前预算下结果是 6：10 * 6 * 960 * 4 = 230,400 字节，加上参数区 1,504 -> 231,904
- * 字节，在 253,952 之内；下一个约数 9 要 345,600 字节，装不下。
+ * 当前预算下结果是 6：10 * 6 * 960 * 4 = 230,400 字节，加上参数区 1,568 -> 231,968
+ * 字节，在 253,952 之内；下一个约数 9 要 345,600 + 1,568 = 347,168 字节，装不下。
  */
 DEFK_FN int32_t PickRowsPerTile()
 {

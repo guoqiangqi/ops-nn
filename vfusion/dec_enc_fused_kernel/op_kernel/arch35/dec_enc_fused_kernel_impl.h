@@ -327,6 +327,9 @@ __aicore__ inline void DecEncFusedKernelOp::Init(GM_ADDR x, GM_ADDR channelScale
  * 搬完必须等 MTE2 落地才能用标量读 —— GetValue 走的是标量通路，和 MTE2 之间没有
  * 隐式依赖，少一个同步就会读到搬入之前的垃圾。
  */
+// 注：下面八个目的偏移（Shape::OFF_*）看起来有空隙不是算错 —— 5102 的 DataCopyPad
+// 要求目的 UB 地址 32 字节对齐，每段都向上取整到 8 个 fp32。不对齐会让 AI core 直接
+// 异常（507015），且错误码不提示是对齐问题。详见 shape.h 里 OFF_* 那段注释。
 __aicore__ inline void DecEncFusedKernelOp::LoadParams(GM_ADDR channelScale, GM_ADDR globalExponent, GM_ADDR globalBias, GM_ADDR channelMix,
                                                        GM_ADDR tileScale, GM_ADDR tileExponent, GM_ADDR tileBias, GM_ADDR tileMix)
 {
