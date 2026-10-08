@@ -21,7 +21,7 @@ extern "C" {
  * @brief aclnnIndexPutExperimental的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
  * @param [in] selfRef: npu device侧的aclTensor，
- * 数据类型支持FLOAT、FLOAT16、INT64、INT32、INT16、INT8、UINT8、BOOL、DOUBLE，支持非连续的Tensor，数据格式支持ND。
+ * 数据类型支持FLOAT、FLOAT16、BFLOAT16、INT8，支持非连续的Tensor，数据格式支持ND。
  * @param [in] indices: npu device侧的aclTensorList，表示索引切片用。
  * @param [in] values: npu device侧的aclTensor，索引处更新的值。
  * @param [in] accumulate: bool 类型属性， True表示在索引处叠加value值, False表示在索引处替换value值。
@@ -31,20 +31,20 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
-                                                        const aclTensor* values, bool accumulate,
-                                                        bool unsafe, uint64_t* workspaceSize,
-                                                        aclOpExecutor** executor);
+                                                                const aclTensor* values, bool accumulate, bool unsafe,
+                                                                uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnIndexPutExperimental的第二段接口，用于执行计算。
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aaclnnIndexPutExperimentalGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口
+ * aclnnIndexPutExperimentalGetWorkspaceSize获取。
  * @param [in] stream: acl stream流。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnIndexPutExperimental(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
-                                        aclrtStream stream);
+                                                aclrtStream stream);
 
 #ifdef __cplusplus
 }
