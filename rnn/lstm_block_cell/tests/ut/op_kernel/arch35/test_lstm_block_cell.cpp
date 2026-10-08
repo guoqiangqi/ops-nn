@@ -64,7 +64,7 @@ TEST(LstmBlockCellKernelArch35, ConstantsMatchTilingContract)
     EXPECT_EQ(ch::C0<float>(), 8u);
     EXPECT_EQ(ch::C0<uint16_t>(), 16u);
     EXPECT_EQ(LSTM_BLOCK_CELL_GATES, 4u);
-    EXPECT_EQ(sizeof(LstmBlockCellTilingData), 18u * sizeof(uint32_t));
+    EXPECT_EQ(sizeof(LstmBlockCellTilingData), 19u * sizeof(uint32_t));
 }
 
 TEST(LstmBlockCellKernelArch35, NPadAlignsToGranularity)

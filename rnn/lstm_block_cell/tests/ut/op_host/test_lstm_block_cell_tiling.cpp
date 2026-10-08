@@ -310,17 +310,17 @@ protected:
 };
 
 // 通用正例校验：W/SK 策略 + 网格不变量
-void CheckTilingInvariants(const LstmBlockCellTilingData* td, uint32_t batch, uint32_t expectedKey, uint32_t expectedW)
+void CheckTilingInvariants(const LstmBlockCellTilingData* td, uint32_t batch, uint32_t expectedKey, uint32_t expectedW,
+                           uint32_t expectedSk)
 {
     EXPECT_EQ(td->tilingKey, expectedKey);
     EXPECT_EQ(td->batch, batch);
     // W 策略（K 分档定型值，与核数解耦）
     EXPECT_EQ(td->ksSegWidth, expectedW);
-    // S 与 SK 反饥饿收缩
+    // SK 填满网格策略：SK = clamp(核数/stripsCap, 2, 核数)，再被 S 封顶
     const uint32_t k = td->inputSize + td->hiddenSize;
     const uint32_t s = CeilDivU(k, expectedW);
-    const uint32_t skBudget = expectedKey == 0 ? kMaxBlocks / 2 : 2;
-    const uint32_t expectedSk = skBudget < s ? skBudget : s;
+    EXPECT_LE(td->ksCores, s);
     EXPECT_EQ(td->ksCores, expectedSk);
     // 网格不变量
     EXPECT_EQ(td->blockDim, td->ksStrips * td->ksCores);
@@ -331,52 +331,48 @@ void CheckTilingInvariants(const LstmBlockCellTilingData* td, uint32_t batch, ui
 
 TEST_F(LstmBlockCellTiling, fp32_small_k_even_split_succ)
 {
-    // K=237 < 1909：小 K 均分 —— W=ceil(237/12)=20, S=12, SK 收缩到 12
+    // K=237：小 K 均分 W=ceil(237/12)=20，S=12；小流量覆盖 mBlk=1 → stripsCap=16 → SK=2、bd=32
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_small_k", 16, 64, 173, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 16, 0, 20);
-    EXPECT_EQ(td.ksCores, 12);
+    CheckTilingInvariants(&td, 16, 0, 20, 2);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_bucket160_succ)
 {
-    // K=2344：常规档 W=160，S=15，SK=min(16,15)=15；B=1 空 strip 防护 strips=1
+    // K=2344：常规档 W=160，S=15；B=1 单 strip → SK=min(32,15)=15
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_bucket160", 1, 32, 2312, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 1, 0, 160);
-    EXPECT_EQ(td.ksCores, 15);
+    CheckTilingInvariants(&td, 1, 0, 160, 15);
     EXPECT_EQ(td.ksStrips, 1);
     EXPECT_EQ(td.blockDim, 15);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_bucket64_succ)
 {
-    // 4096 < K=8192 <= 32768：中档 W=64，S=128，SK=16，满核 blockDim=32
+    // 4096 < K=8192 <= 32768：中档 W=64，S=128；B=16 单 strip → SK=32，满核 blockDim=32
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_bucket64", 16, 4096, 4096, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 16, 0, 64);
-    EXPECT_EQ(td.ksCores, 16);
+    CheckTilingInvariants(&td, 16, 0, 64, 32);
     EXPECT_EQ(td.blockDim, 32);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_large_k_bucket160_succ)
 {
-    // K=40100 > 32768：大 K 档回到 W=160，S=251，SK=16（H 取小值避免触发 GM 2^32 守卫，
+    // K=40100 > 32768：大 K 档 W=160，S=251；B=16 单 strip → SK=32（H 取小值避免触发 GM 2^32 守卫，
     // 守卫本身由 neg_gm_overflow_* 负例覆盖）
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_large_k", 16, 40000, 100, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 16, 0, 160);
-    EXPECT_EQ(td.ksCores, 16);
+    CheckTilingInvariants(&td, 16, 0, 160, 32);
     EXPECT_EQ(td.blockDim, 32);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_huge_b_multi_round_succ)
 {
-    // B=100000：多轮模式（span >> rowsPerBlock），K=16 小 K 均分 W=2/S=8/SK=8
+    // B=100000：多轮模式；K=16 小 K 均分 W=2/S=8；stripsCap=32（burst 878 → CeilDiv(B,878)=114
+    // 截到核数）→ SK=max(2,32/32)=2、strips=16、bd=32
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_multi_round", 100000, 8, 8, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 100000, 0, 2);
-    EXPECT_EQ(td.ksCores, 8);
+    CheckTilingInvariants(&td, 100000, 0, 2, 2);
     EXPECT_GT(td.rowsPerClusterTotal, td.rowsPerBlock);
     EXPECT_EQ(td.blockDim, 32);
 }
@@ -394,20 +390,20 @@ TEST_F(LstmBlockCellTiling, fp32_gm_overflow_border_succ)
 
 TEST_F(LstmBlockCellTiling, fp16_even_split_succ)
 {
-    // fp16：偶分 W=ceil(K/2)，S=2，SK=2
+    // fp16：小流量覆盖 mBlk=1 → stripsShape=16 → W=max(64, ceil(500/2))=250，S=2，SK=2、bd=32
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_fp16", 16, 256, 244, ge::DT_FLOAT16}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 16, 1, 250);
-    EXPECT_EQ(td.ksCores, 2);
+    CheckTilingInvariants(&td, 16, 1, 250, 2);
 }
 
 TEST_F(LstmBlockCellTiling, fp16_b1_succ)
 {
+    // fp16 B=1：小流量覆盖 mBlk=1 → stripsShape=1 → W=max(64, ceil(2344/32)=74)，S=32，SK=32、bd=32
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_fp16_b1", 1, 32, 2312, ge::DT_FLOAT16}, &td), ge::GRAPH_SUCCESS);
-    CheckTilingInvariants(&td, 1, 1, 1172);
+    CheckTilingInvariants(&td, 1, 1, 74, 32);
     EXPECT_EQ(td.ksStrips, 1);
-    EXPECT_EQ(td.blockDim, 2);
+    EXPECT_EQ(td.blockDim, 32);
 }
 
 TEST(LstmBlockCellTilingAttr, attrs_propagate)
@@ -418,6 +414,7 @@ TEST(LstmBlockCellTilingAttr, attrs_propagate)
     EXPECT_FLOAT_EQ(td.forgetBias, 1.0f); // faker 属性取值透传
     EXPECT_FLOAT_EQ(td.cellClip, 3.0f);
     EXPECT_EQ(td.usePeephole, 0u);
+    EXPECT_EQ(td.mergeMode, 0u); // 二分树批量归并为默认（Kahan=1 为对照/回退）
 }
 
 class LstmBlockCellNegativeTiling : public testing::TestWithParam<TilingCase> {};

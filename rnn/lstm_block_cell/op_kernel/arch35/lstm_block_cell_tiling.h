@@ -102,11 +102,18 @@ struct LstmBlockCellTilingData {
     // —— K-split 切分（host TilingFunc 按默认策略填写）——
     //    K=I+H 切 S 段（段宽 W 为 host 侧 K 分档定型值，与核数解耦），段 s 由
     //    (mIdx*SK + s%SK) 号 AIC 核计算，partials fp32 落 GM workspace，
-    //    AIV 以 Kahan 补偿归并（fp16 在合并后单次 round half）。
+    //    AIV 归并（fp16 在合并后单次 round half）。
     uint32_t ksCores;     // SK：每个 M-strip 协作的 AIC 核数
     uint32_t ksStrips;    // Ms'：M-strip 数（blockDim = Ms' * SK）
     uint32_t ksSegWidth;  // W：段宽（元素，host 侧定型值；kernel 侧只消费，不再重派生）
     uint32_t offPartials; // partials 区 fp32 元素偏移（offBiasF32 + 4*Hpad 之后）
+
+    // —— AIV partial 归并模式（0=二分树批量归并【默认】，1=Kahan 逐段补偿）——
+    //    两套数值路径均在困难用例集上验证；树归并把每 partial 的 ~11 条向量
+    //    指令 + 2 个全量 barrier 压到 ~1 条 Add + 每 batch 2 个 barrier，
+    //    大 S（细切 K）场景下是 AIV 侧的串行瓶颈解法。Kahan 路径保留为
+    //    精度对照/回退。
+    uint32_t mergeMode;
 };
 
 #endif // LSTM_BLOCK_CELL_TILING_H

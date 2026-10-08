@@ -55,34 +55,47 @@ namespace {
 constexpr int64_t DIM_MAX = 1LL << 24;
 
 // ---------------------------------------------------------------------------
-// K-split 默认策略（精度调优定型值）
+// K-split 默认策略（性能重构版）
 //
-// 两个解耦的旋钮：
-//   SK（协作核数）= 并行度旋钮：AIC 核数的一半（blockDim = strips × SK <=
-//   核数，SK 取半保证 strips >= 2 恒可用满全部核）。段数不足以喂满协作核时
-//   收缩 SK（每核至少 1 段），而不是放宽 W。
-//   W（段宽）= 精度旋钮：只按问题规模 K=I+H 分档（常规档 160/64；小 K 域按
-//   KS_SMALL_K_SEGMENTS 段均分），与核数无关 —— 分段边界（即数值）不随平台
-//   核数查询值漂移，同一 shape 在不同核数机器上一致。
-//
-// fp32（key=0）段宽 W 按问题规模 K=I+H 分档：
-//   - K <= 4096（常规 LSTM 形状）：W=160，段内串行链最短路径的实测最优；
-//   - 4096 < K <= 32768：W=64，部分和幅值随 K 增长，需要更细分段控制
-//     段内串行链噪声，使其与三方树状归约同级；
-//   - K > 32768（超高投影维）：W=160，该域在粗分段下精度已达标，而细分段
-//     的段数（K=87k 时约 1370 段）会使 AIV 归并与 AIC 段循环串行化。
-// fp16（key=1）：SK=2、W=0（偶分，W=ceil(K/2)）：half 链仅在合并后舍入一次，
-// 细分段无精度收益，只会重掷 half 边界舍入的运气；段数恒为 2，SK 封顶 2，
-// 剩余并行度全部交给 M-strip。
+// 两个解耦旋钮（数值不随平台核数漂移是设计约束）：
+//   W（段宽）= 精度旋钮，只由 SHAPE 决定：
+//     fp32 按 K=I+H 分档（常规档 160/64；小 K 域按 12 段均分），定型值不变；
+//     fp16 取 W = max(64, ceil(K/32))（fp32 partials + 合并后单次 round，
+//       细分无精度损失；段边界只由 K 决定，与核数无关）。
+//   SK（协作核数）= 并行度旋钮，按"填满网格"反推：
+//     stripsCap = min(CeilDiv(B, mBlk), 核数)（一个 strip 至少 mBlk 行才值得开）；
+//     SK = clamp(核数 / stripsCap, 2, 核数)，再被 S 封顶（每核至少 1 段）；
+//     strips = min(stripsCap, 核数/SK)。
+//   SK 只改变"段 -> 核"的映射，不改变段边界 —— 同一 shape 在不同核数机器上
+//   数值一致（B 小时 SK 大、B 大时 strips 多，恒可用满全部核；旧策略 fp16 固定
+//   SK=2 / fp32 固定 SK=核数一半，在 B < 2*mBlk 时只用 2~16 个核）。
 // ---------------------------------------------------------------------------
-constexpr uint32_t KS_SK_FP16 = 2;
+constexpr uint32_t KS_SK_MIN = 2;
+// fp16 段宽下限（元素）：太细的段只会放大 partial 平面数量，无精度/并行收益。
+constexpr uint32_t KS_W_F16_MIN = 64;
+// fp16 段数目标（shape-only 上限）：W = max(KS_W_F16_MIN, CeilDiv(K, 32))。
+constexpr uint32_t KS_S_F16_TARGET = 32;
 // 小 K 域段数目标（精度定型值，与核数无关）：K 较小时按此段数均分（W=ceil(K/12)），
-// 短串行链 + Kahan 归并在极值场景下比长链更稳（FILL/ORT 极值用例实测）。
+// 短串行链 + 补偿归并在极值场景下比长链更稳（FILL/ORT 极值用例实测）。
 constexpr uint32_t KS_SMALL_K_SEGMENTS = 12;
 constexpr uint32_t KS_W_DEFAULT = 160;
 constexpr uint32_t KS_W_MID = 64;
 constexpr uint32_t KS_W_THRESHOLD_MID = 4096;
 constexpr uint32_t KS_W_THRESHOLD_LARGE = 32768;
+
+// AIV partial 归并模式默认值：0 = 二分树批量归并（性能路径，精度经困难
+// 用例集对照验证），1 = Kahan 逐段补偿（精度对照/回退路径）。
+constexpr uint32_t KS_MERGE_TREE = 0;
+constexpr uint32_t KS_MERGE_KAHAN = 1;
+constexpr uint32_t KS_MERGE_DEFAULT = KS_MERGE_TREE;
+
+// partial workspace 字节上限：超过时把段宽 W 逐档放大（段数 S 下降，workspace
+// ∝ S），直到放得下。设备图内存分配器上限 123.2GB（E19999 实测）；留出
+// 输出/输入侧余量后取 96GB。⚠ 只影响默认就跑不了的 shape（如 EDGE_467
+// B=8831/H=8831/K=8832 在 W=64 下 172GB）——升档后的 W（128）仍细于该
+// shape 实测精度 PASS 的手工档（160），数值上更保守；常规 shape 的
+// workspace 远低于上限，策略不变（W 分档是精度定型值，不为性能抬档）。
+constexpr uint64_t KS_PARTIAL_WS_CAP = 96ull * 1024ull * 1024ull * 1024ull;
 
 } // namespace
 
@@ -253,15 +266,22 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     const size_t sysWs = static_cast<size_t>(plat.GetLibApiWorkSpaceSize());
 
     // ===== K-split 计划（默认策略，常量见文件头注释）=====
-    uint32_t ksSk = 0;
     uint32_t ksW = 0;
-    if (key == 0) { // fp32
+    if (key == 0) { // fp32: W 按 K 分档（精度定型值，不变）
         const uint32_t K = I + H;
-        ksSk = maxBlocks / 2; // K 轴并行度 = 核数一半（strips 至少 2 才能用满全部核）
         ksW = (K > KS_W_THRESHOLD_LARGE) ? KS_W_DEFAULT : ((K > KS_W_THRESHOLD_MID) ? KS_W_MID : KS_W_DEFAULT);
-    } else { // fp16
-        ksSk = KS_SK_FP16;
-        ksW = 0;
+    } else { // fp16: 段数按"shape-only 可用 strip 数"反推（见文件头），段边界不随核数漂移
+        const uint32_t K = I + H;
+        const uint32_t stripsShape = ch::CeilDiv(B, tc.mBlk); // 纯 shape（不夹核数）
+        uint32_t s16 = KS_S_F16_TARGET / (stripsShape > 0 ? stripsShape : 1);
+        if (s16 < KS_SK_MIN) {
+            s16 = KS_SK_MIN;
+        }
+        if (s16 > KS_S_F16_TARGET) {
+            s16 = KS_S_F16_TARGET;
+        }
+        const uint32_t wEven = ch::CeilDiv(K, s16);
+        ksW = (KS_W_F16_MIN < wEven) ? wEven : KS_W_F16_MIN;
     }
 
     // ===== 填充 TilingData =====
@@ -283,6 +303,7 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     td->ksStrips = 0;
     td->ksSegWidth = 0;
     td->offPartials = 0;
+    td->mergeMode = KS_MERGE_DEFAULT;
     context->SetTilingKey(key);
 
     // ===== Workspace 大小：sys + fp32 padded bias [4, CeilAlign(H, 16)]（+ K-split partial 平面）=====
@@ -290,27 +311,35 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     size_t off = static_cast<size_t>(GATES) * Hpad;
     uint64_t ksPartElems = 0;
     {
-        if (ksSk < 1) {
-            ksSk = 1;
+        const uint32_t K = I + H;
+        // W（段宽）是精度旋钮，只按 K 分档（上方），数值不随核数漂移。
+        // 小 K 域（ceil(K/12) < 档位值）按 KS_SMALL_K_SEGMENTS 段均分 —— 这是
+        // fp32 的精度定型值（短串行链在极值场景更稳）；fp16 的段宽策略自带
+        // 下限（fp32 partials + 合并后单次 round，无需再细切），跳过该钳制。
+        uint32_t W = ksW;
+        if (key == 0) {
+            const uint32_t even = ch::CeilDiv(K, KS_SMALL_K_SEGMENTS);
+            W = (ksW < even) ? ksW : even;
+        }
+        uint32_t S = ch::CeilDiv(K, W);
+        // SK（并行度旋钮）：填满网格 —— stripsCap 个 strip 各配 核数/stripsCap
+        // 个协作核；下限 KS_SK_MIN（避免 SK=1 退化），再被段数 S 封顶。
+        const uint32_t stripsCap = (tc.blockDim < maxBlocks) ? tc.blockDim : maxBlocks;
+        uint32_t ksSk = maxBlocks / (stripsCap > 0 ? stripsCap : 1);
+        if (ksSk < KS_SK_MIN) {
+            ksSk = KS_SK_MIN;
         }
         if (ksSk > maxBlocks) {
             ksSk = maxBlocks;
         }
-        const uint32_t K = I + H;
-        // W（段宽）是精度旋钮，只按 K 分档：常规档 160/64，小 K 域（ceil(K/12) < 档位值）
-        // 按 KS_SMALL_K_SEGMENTS 段均分。W 与 SK（核数）解耦 —— 分段边界即数值，
-        // 不随平台核数查询值漂移；反饥饿改为收缩协作核数而不是放宽 W。
-        const uint32_t even = ch::CeilDiv(K, KS_SMALL_K_SEGMENTS);
-        const uint32_t W = (ksW == 0) ? ch::CeilDiv(K, ksSk) : ((ksW < even) ? ksW : even);
-        const uint32_t S = ch::CeilDiv(K, W);
         if (ksSk > S) {
             ksSk = S;
         } // 段数不足以喂满协作核时收缩 SK（每核至少 1 段），W 不动
-        // M-strip 数：至多 ceil(AIC/SK) 使每个 strip 都有 SK 个协作核；不超过
-        // PickTile 的 blockDim（tile 的片上平面按该 burst 计价，更宽的跨度只
-        // 是多跑几轮）。空 strip 防护：每个 mIdx 必须拥有 >= 1 行，否则已启动
-        // 的 block 会跳过全网格 SyncAll 而死锁。
-        uint32_t strips = tc.blockDim;
+        // M-strip 数：至多 ceil(核数/SK) 使每个 strip 都有 SK 个协作核；不超过
+        // stripsCap（tile 的片上平面按该 burst 计价，更宽的跨度只是多跑几轮）。
+        // 空 strip 防护：每个 mIdx 必须拥有 >= 1 行，否则已启动的 block 会跳过
+        // 全网格 SyncAll 而死锁。
+        uint32_t strips = stripsCap;
         const uint32_t maxStrips = maxBlocks / ksSk;
         if (strips > maxStrips) {
             strips = maxStrips;
@@ -321,6 +350,23 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         const uint32_t span = ch::CeilDiv(B, strips);
         const uint32_t rounds = ch::CeilDiv(span, tc.mBlk);
         const uint32_t pairs = ch::CeilDiv(H, tc.nBlk) * GATES;
+        // ⚠ workspace 超上限 = 设备图分配器 E19999（跑不了，见 EDGE_467）。
+        // 逐档放大 W（S 下降、workspace ∝ S）直到 <= KS_PARTIAL_WS_CAP：
+        // 只作用于默认档必然 E19999 的 shape，升档后的段宽仍 <= 下一档
+        // 定型值（更细分段、数值更保守），常规 shape 不受影响。
+        while ((uint64_t)strips * rounds * S * fwd::KsPartialElems(1, 1, 1, pairs, H, tc.nBlk, tc.mBlk) * sizeof(float) >
+                   KS_PARTIAL_WS_CAP &&
+               W < K) {
+            const uint32_t W2 = (W * 2 < K) ? W * 2 : K;
+            if (W2 <= W) {
+                break;
+            }
+            W = W2;
+            S = ch::CeilDiv(K, W);
+        }
+        if (ksSk > S) {
+            ksSk = S;
+        } // 段数不足以喂满协作核时收缩 SK（每核至少 1 段），W 不动
         ksPartElems = fwd::KsPartialElems(strips, rounds, S, pairs, H, tc.nBlk, tc.mBlk);
         // KS 网格替换普通 M 切分（blockDim = strips*SK，每 strip 一个 span）；
         // kernel 侧从相同字段推导两者。
@@ -337,6 +383,10 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
 
     // ===== 调度模式（batch scheduling：AIC + 2 AIV 协同）=====
     (void)context->SetScheduleMode(1U);
+    OP_LOGI(context->GetNodeName(),
+            "PERF24 new tiling: B=%u I=%u H=%u mBlk=%u nBlk=%u kChunk=%u slots=%u strips=%u SK=%u W=%u S=%u bd=%u merge=%u",
+            B, I, H, td->rowsPerBlock, td->nBlk, td->kChunk, td->slots, td->ksStrips, td->ksCores, td->ksSegWidth,
+            ch::CeilDiv(I + H, td->ksSegWidth), td->blockDim, td->mergeMode);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);

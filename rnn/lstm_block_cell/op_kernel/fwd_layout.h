@@ -149,9 +149,13 @@ struct Layout {
     uint32_t nTiles;     // CeilDiv(H, nBlk)
     uint32_t rowsMax;    // rows one AIV owns under splitM (ALLOCATION bound)
     uint32_t planeElems; // one [rowsMax, nBlk] fp32 plane, in elements
-    // L1 (NZ staging)
-    uint32_t aElems, bElems; // A tile [mBlk, kChunk], B tile [kChunk, nBlk] (NZ/Zn footprints)
-    uint32_t bOff, biasOff;  // BYTE offsets in L1
+    // L1 (NZ staging) -- DOUBLE-BUFFERED A/B staging so the MTE2 copy of
+    // k-block kb+1 can be in flight while kb's Mmad chain still runs. a1/b1
+    // each have TWO slots; `slots` here is the L0C accumulator count (unrelated).
+    uint32_t aElems, bElems; // ONE A slot [mBlk, kChunk], ONE B slot [kChunk, nBlk]
+    uint32_t aOff1;           // BYTE offset of A slot 1 (slot 0 is at 0)
+    uint32_t bOff, bOff1;     // BYTE offsets of B slots 0 / 1
+    uint32_t biasOff;         // BYTE offset of the (single) bias staging row
     uint32_t l1Bytes;
     // L0
     uint32_t cSlotElems;  // one L0C accumulator slot [CeilAlign(mBlk,16), CeilAlign(nBlk,16)]
@@ -195,8 +199,10 @@ struct Layout {
         btSlotBytes = ch::CeilAlign(btSlotElems * sizeof(float), 128);
 
         ch::Bump l1;
-        l1.TakeT<TOp>(aElems);
+        l1.TakeT<TOp>(aElems); // A slot 0 at 0
+        aOff1 = l1.TakeT<TOp>(aElems);
         bOff = l1.TakeT<TOp>(bElems);
+        bOff1 = l1.TakeT<TOp>(bElems);
         biasOff = l1.TakeT<float>(btSlotElems);
         l1Bytes = l1.cur;
 

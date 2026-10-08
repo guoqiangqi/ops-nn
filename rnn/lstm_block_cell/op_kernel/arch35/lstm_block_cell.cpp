@@ -41,7 +41,21 @@
 #include "lstm_block_cell_tiling.h"
 #include "lstm_block_cell_struct.h" // TPL declarations (ASCENDC_TPL_ARGS_DECL / SEL)
 #include "proj_impl.h"              // K-split cube projection (CubeProjectKS)
-#include "lstm_vec_vf.h"            // AIV compute (VectorCellKS, BiasPrepass)
+#include "lstm_vec_vf.h"            // AIV compute (VectorCellUnit, BiasPrepass)
+
+/* Units of phase-B work owned by strip m: rounds_m * (nTiles * 2), with
+ * rounds_m over the strip's row count (tail strips run fewer rounds). A free
+ * function (NOT a lambda): a lambda's operator() does not inherit __aicore__. */
+__aicore__ inline uint32_t UnitsOfStrip(uint32_t m, uint32_t clusterSpan, uint32_t burst, uint32_t B,
+                                        uint32_t unitsPerRound)
+{
+    const uint32_t sb = m * clusterSpan;
+    const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
+    if (sb >= se) {
+        return 0; // empty strip (host guard keeps every strip non-empty)
+    }
+    return ch::CeilDiv(se - sb, burst) * unitsPerRound;
+}
 
 template <uint32_t DTYPE>
 __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
@@ -177,12 +191,39 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
     sh::VecWaitKsDone();
     AscendC::SyncAll();
     AscendC::PipeBarrier<PIPE_ALL>();
-    for (uint32_t r = 0; r < rounds; ++r) {
-        const uint32_t base = spanBase + r * burst;
-        const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
-        const ch::RowStripe stripe = ch::DrainStripe(mThis, fwd::SPLIT, AscendC::GetSubBlockIdx());
-        lstm_vf::VectorCellKS<T>(stripe, base, mIdx, kIdx, r, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO,
-                                 oCi, oCo, oH, L, sk, S, roundsMax, forgetBias, cellClip, usePeephole);
+    /* ── Phase-B work distribution: GRID-WIDE RECTANGLES. The epilogue is
+     * elementwise in (row, column), so ANY AIV may process ANY (strip,
+     * round, nTile, rowHalf) rectangle -- the rectangle's merge, epilogue
+     * and 7 stores are self-contained over GM tensors. Units are dealt
+     * round-robin over all blockDim*2 AIVs: the legacy "cluster q owns
+     * nTiles j≡q" mapping idled every AIV whose residue had no nTile
+     * (small H: one tile, one cluster's two AIVs merging for the whole
+     * grid) and serialised the merge behind those two cores. Every AIV
+     * still reaches the SyncAll above -- units are handed out AFTER it. */
+    {
+        const uint32_t totalAIVs = tdp->blockDim * 2;   // MIX_AIC_1_2: 2 AIVs per block
+        const uint32_t aivId = AscendC::GetBlockIdx();  // unique per AIV in [0, 2*blockDim)
+        const uint32_t nTiles = L.nTiles;
+        const uint32_t unitsPerRound = nTiles * 2; // (nTile, rowHalf) units per (strip, round)
+        uint32_t totalUnits = 0;
+        for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
+            totalUnits += UnitsOfStrip(m, clusterSpan, burst, B, unitsPerRound);
+        }
+        for (uint32_t u = aivId; u < totalUnits; u += totalAIVs) {
+            uint32_t rem = u;
+            uint32_t um = 0;
+            while (um + 1 < tdp->ksStrips && rem >= UnitsOfStrip(um, clusterSpan, burst, B, unitsPerRound)) {
+                rem -= UnitsOfStrip(um, clusterSpan, burst, B, unitsPerRound);
+                ++um;
+            }
+            const uint32_t r = rem / unitsPerRound;
+            const uint32_t rem2 = rem % unitsPerRound;
+            const uint32_t j = rem2 / 2;
+            const uint32_t sub = rem2 % 2;
+            lstm_vf::VectorCellUnit<T>(um, r, j, sub, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO, oCi,
+                                       oCo, oH, L, S, roundsMax, clusterSpan, forgetBias, cellClip, usePeephole,
+                                       tdp->mergeMode);
+        }
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
