@@ -25,8 +25,8 @@
 
 namespace {
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
-                                               static_cast<int32_t>(NpuArch::DAV_RESV)};
+// QBMMv3 on 3510 uses Blaze Cube tiling; High API remains registered for fixed-point chips.
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_ASW;
 } // namespace
 
