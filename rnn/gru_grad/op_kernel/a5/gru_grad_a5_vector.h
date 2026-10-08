@@ -886,10 +886,20 @@ __aicore__ inline void ConvertOutputs()
     const int64_t r0 = cluster * band3H;
     if (r0 < cols3H) {
         const int64_t r1 = (cols3H - r0 < band3H) ? cols3H : (r0 + band3H);
-        this->ConvertTransposedPlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1, localIdx,
-                                     AIV_PER_AIC);
-        this->ConvertTransposedPlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0, r1, localIdx,
-                                     AIV_PER_AIC);
+        if constexpr (sizeof(DTYPE) == 4) {
+            // R27: fp32 纯转置走 v4+Gather 路径(原 per-column 微事务: 每列 1 元素 strided 读
+            // ×768 迭代 ×2 平面——事件数与 MTE2 微事务是大头; Gather 版 tile 化 + 批量转置)
+            this->InitTransGatherOffsets();   // ubTmp2 偏移表可能被 BiasReduce 覆盖, 重初始化
+            this->TransposeOnePlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1, localIdx,
+                                    AIV_PER_AIC);
+            this->TransposeOnePlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0, r1, localIdx,
+                                    AIV_PER_AIC);
+        } else {
+            this->ConvertTransposedPlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1, localIdx,
+                                         AIV_PER_AIC);
+            this->ConvertTransposedPlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0, r1, localIdx,
+                                         AIV_PER_AIC);
+        }
     }
     const int64_t TS = this->totalSteps_;
     const int64_t bandTS = (TS + numClusters - 1) / numClusters;
