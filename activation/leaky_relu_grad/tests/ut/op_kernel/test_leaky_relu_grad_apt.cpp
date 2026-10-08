@@ -8,10 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
-#include <vector>
-#include <iostream>
-#include <string>
 #include <cstdint>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <string>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
@@ -19,68 +20,71 @@
 #include "kernel_ut_data_executor.h"
 
 #include "../../../op_kernel/leaky_relu_grad_apt.cpp"
-#include <cstdint>
-
-using namespace std;
 
 extern "C" __global__ __aicore__ void leaky_relu_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
                                                       GM_ADDR workspace, GM_ADDR tiling);
 
 class leaky_relu_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "leaky_relu_grad_test SetUp\n" << endl; }
-    static void TearDownTestCase()
-    {
-        cout << "leaky_relu_grad TearDown\n" << endl;
-        kernel_ut::CleanGeneratedBinFiles("./leaky_relu_grad_data");
-    }
+    static void TearDownTestCase() { kernel_ut::CleanGeneratedBinFiles("./leaky_relu_grad_data"); }
 };
 
 TEST_F(leaky_relu_grad_test, test_case_fp32_1)
 {
-    size_t gradientsByteSize = 256 * sizeof(float);
-    size_t featuresByteSize = 256 * sizeof(float);
-    size_t backpropsByteSize = 256 * sizeof(float);
-    size_t tiling_data_size = sizeof(BroadcastOneDimTilingData);
+    constexpr size_t elementCount = 256;
+    constexpr size_t tensorBytes = elementCount * sizeof(float);
+    const size_t tilingBytes = sizeof(BroadcastOneDimTilingData);
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/leaky_relu_grad/tests/ut/op_kernel/leaky_relu_grad_data",
+                                                "leaky_relu_grad_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./leaky_relu_grad_data", {"'(256)'", "float32", "0.01"}));
+    const std::string dataDir = kernel_ut::GetTestWorkDir() + "/leaky_relu_grad_data/";
 
-    uint8_t* gradients = (uint8_t*)AscendC::GmAlloc(gradientsByteSize);
-    uint8_t* features = (uint8_t*)AscendC::GmAlloc(featuresByteSize);
-    uint8_t* backprops = (uint8_t*)AscendC::GmAlloc(backpropsByteSize);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
-    uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/leaky_relu_grad/tests/ut/op_kernel/leaky_relu_grad_data",
-                                    "leaky_relu_grad_data");
-    kernel_ut::RunGenData("./leaky_relu_grad_data", {"'(256)'", "float32", "0.01"});
+    std::array<float, elementCount> expected{};
+    size_t readBytes = tensorBytes;
+    ASSERT_TRUE(ReadFile(dataDir + "golden.bin", readBytes, expected.data(), tensorBytes));
+    ASSERT_EQ(readBytes, tensorBytes);
 
-    std::string path = kernel_ut::GetTestWorkDir();
+    auto freeGm = [](uint8_t* ptr) { AscendC::GmFree(ptr); };
+    using GmBuffer = std::unique_ptr<uint8_t, decltype(freeGm)>;
+    GmBuffer gradients(static_cast<uint8_t*>(AscendC::GmAlloc(tensorBytes)), freeGm);
+    GmBuffer features(static_cast<uint8_t*>(AscendC::GmAlloc(tensorBytes)), freeGm);
+    GmBuffer backprops(static_cast<uint8_t*>(AscendC::GmAlloc(tensorBytes)), freeGm);
+    GmBuffer workspace(static_cast<uint8_t*>(AscendC::GmAlloc(16 * 1024 * 1024)), freeGm);
+    GmBuffer tiling(static_cast<uint8_t*>(AscendC::GmAlloc(tilingBytes)), freeGm);
+    ASSERT_NE(gradients.get(), nullptr);
+    ASSERT_NE(features.get(), nullptr);
+    ASSERT_NE(backprops.get(), nullptr);
+    ASSERT_NE(workspace.get(), nullptr);
+    ASSERT_NE(tiling.get(), nullptr);
+    readBytes = tensorBytes;
+    ASSERT_TRUE(ReadFile(dataDir + "input_gradients.bin", readBytes, gradients.get(), tensorBytes));
+    ASSERT_EQ(readBytes, tensorBytes);
+    readBytes = tensorBytes;
+    ASSERT_TRUE(ReadFile(dataDir + "input_features.bin", readBytes, features.get(), tensorBytes));
+    ASSERT_EQ(readBytes, tensorBytes);
 
-    BroadcastOneDimTilingData* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingData*>(tiling);
-
-    tilingDatafromBin->scalarFlag = 0;
-    tilingDatafromBin->ubSplitAxis = 0;
-    tilingDatafromBin->ubFormer = 256;
-    tilingDatafromBin->ubTail = 256;
-    tilingDatafromBin->blockNum = 1;
-    tilingDatafromBin->blockFormer = 1;
-    tilingDatafromBin->blockTail = 1;
-    *reinterpret_cast<float*>(tilingDatafromBin->scalarData) = 0.01f;
-
-    ReadFile(path + "/leaky_relu_grad_data/input_gradients.bin", gradientsByteSize, gradients, gradientsByteSize);
-    ReadFile(path + "/leaky_relu_grad_data/input_features.bin", featuresByteSize, features, featuresByteSize);
-    auto KernelLeakyReluGrad = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
-                                  GM_ADDR tiling) {
+    std::array<float, elementCount> initialOutput;
+    initialOutput.fill(std::numeric_limits<float>::quiet_NaN());
+    std::memcpy(backprops.get(), initialOutput.data(), tensorBytes);
+    std::memset(tiling.get(), 0, tilingBytes);
+    auto* tilingData = reinterpret_cast<BroadcastOneDimTilingData*>(tiling.get());
+    tilingData->scalarFlag = 0;
+    tilingData->ubSplitAxis = 0;
+    tilingData->ubFormer = elementCount;
+    tilingData->ubTail = elementCount;
+    tilingData->blockNum = 1;
+    tilingData->blockFormer = 1;
+    tilingData->blockTail = 1;
+    *reinterpret_cast<float*>(tilingData->scalarData) = 0.01f;
+    auto kernel = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling) {
         ::leaky_relu_grad<201, LEAKY_RELU_GRAD_TPL_FP32>(gradients, features, backprops, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(1003);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelLeakyReluGrad, blockDim, gradients, features, backprops, workspace,
-                (uint8_t*)(tilingDatafromBin));
-    WriteFile(path + "/leaky_relu_grad_data/output.bin", backprops, backpropsByteSize);
-
-    AscendC::GmFree(gradients);
-    AscendC::GmFree(features);
-    AscendC::GmFree(backprops);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    ICPU_RUN_KF(kernel, 1, gradients.get(), features.get(), backprops.get(), workspace.get(), tiling.get());
+    const float* actual = reinterpret_cast<const float*>(backprops.get());
+    for (size_t i = 0; i < elementCount; ++i) {
+        EXPECT_FLOAT_EQ(actual[i], expected[i]) << "element " << i;
+    }
+    EXPECT_TRUE(WriteFile(dataDir + "output.bin", backprops.get(), tensorBytes));
 }
