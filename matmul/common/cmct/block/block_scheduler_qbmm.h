@@ -73,14 +73,10 @@ public:
         int64_t nBaseTailSplitCnt;
         int64_t mTailMain;
         int64_t nTailMain;
+        // 滑动窗口长度由 tiling 侧按 NPU arch 计算后下发（DAV_9201/9202 为 8，其余为 4），
+        // kernel 不再通过 __NPU_ARCH__ 自行推导
+        int64_t windowLen;
     };
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    // DAV_9201/9202(960DT/960PR)滑动窗口长度与DAV_3510不同，与qbmm_asw_block.h保持一致
-    const int64_t WINDOW_LEN = 8;
-#else
-    const int64_t WINDOW_LEN = 4;
-#endif
 
 public:
     __aicore__ inline BlockSchedulerQuantBatchMatmulV3(const ProblemShape& shape, const Params& params)
@@ -93,7 +89,7 @@ public:
         mCnt_ = Cmct::Gemm::CeilDiv(m_, baseM_);
         nCnt_ = Cmct::Gemm::CeilDiv(n_, baseN_);
         totalCnt_ = mCnt_ * nCnt_;
-        mCoreNum_ = Cmct::Gemm::Min(WINDOW_LEN, mCnt_);
+        mCoreNum_ = Cmct::Gemm::Min(params.windowLen, mCnt_);
         mainRow_ = mCnt_ / mCoreNum_ - 1;
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
         endBlockIdx_ = (totalCnt_ - 1) % blockNum_;

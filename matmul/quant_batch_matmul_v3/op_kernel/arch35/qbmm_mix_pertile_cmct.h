@@ -82,7 +82,8 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
         {y, scale, perTokenScale, bias, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
          dataParams.groupSizeM, dataParams.groupSizeN, dataParams.groupSizeK, matmulTiling.isBias},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
-         slidingWindowParams.mBaseTailSplitCnt, 1, slidingWindowParams.mTailMain, matmulTiling.isBias},
+         slidingWindowParams.mBaseTailSplitCnt, 1, slidingWindowParams.mTailMain, matmulTiling.isBias,
+         slidingWindowParams.windowLen},
         qbmmParams};
     QbmmKernel qbmm;
     qbmm(params);
