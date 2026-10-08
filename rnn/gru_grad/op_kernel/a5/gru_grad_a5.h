@@ -358,7 +358,7 @@ private:
     __aicore__ inline void RunGemmTiles(const GGemmPlan& p, GlobalTensor<DTYPE>& aGm, int64_t aRowPitch,
                                         GlobalTensor<DTYPE>& bGm, int64_t bRowPitch, GlobalTensor<float>& cGm,
                                         int64_t cRowPitch, int64_t m0, int64_t n0, int64_t mExt, int64_t nExt,
-                                        bool batched = false)
+                                        bool batched = false, bool pipelined = false)
     {
         if (mExt <= 0 || nExt <= 0) {
             return;
@@ -396,6 +396,71 @@ private:
             for (int64_t nt = 0; nt < nTiles; ++nt) {
                 const int64_t nSub0 = nt * p.nStep;
                 const int64_t nSub = (nExt - nSub0 < p.nStep) ? (nExt - nSub0) : p.nStep;
+                if (pipelined && !batched && p.K > p.kChunk) {
+                    // R26: 深度-1 流水——L1 双缓冲(消 MTE1→MTE2 WAR 边) + CopyIn(c+1) 预发射(与
+                    // Mmad(c) 重叠, MTE2/M 不同管不同存) + Mmad 后窄事件 WaitMToMte1(R20 dW 路径
+                    // 已证安全)。单 MTE2 在飞——避开 R20 批装载多描述符突发的未解管线 bug。
+                    const int64_t aBuf = p.l1AElems, bBuf = p.l1BElems;
+                    const int64_t dS = static_cast<int64_t>(sizeof(DTYPE));
+                    const int64_t bOff2 = (2 * aBuf * dS + 511) / 512 * 512;
+                    if (bOff2 + 2 * bBuf * dS <= static_cast<int64_t>(ggcube::L1_BUDGET)) {
+                        LocalTensor<DTYPE> a1p(TPosition::A1, 0, 2 * aBuf);
+                        LocalTensor<DTYPE> b1p(TPosition::B1, bOff2, 2 * bBuf);
+                        int64_t chunkIdx = 0;
+                        bool firstK = true;
+                        {
+                            const int64_t kSub = (p.K < p.kChunk) ? p.K : p.kChunk;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                            ggcube::CopyInNd2Nz<DTYPE>(a1p[0], aGm[(m0 + mSub0) * aRowPitch], mSub, kSub, aRowPitch,
+                                                       mSub);
+                            ggcube::CopyInNd2Nz<DTYPE>(b1p[0], bGm[n0 + nSub0], kLoad, nSub, bRowPitch, kLoad);
+                        }
+                        for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
+                            const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                            ggsync::WaitMte2ToMte1();
+                            if (chunkIdx > 0) {
+                                // Mmad(c-1) 完成后 Split(c) 才可写 L0(L0B 无双缓冲, 64KB 满)。
+                                // PIPE_ALL 在此处不抵消预发射: CopyIn(c) 已于上迭代底部发出,
+                                // 与 Mmad(c-1) 在 MTE2/M 两管上重叠完成。
+                                // ⚠ 窄事件 WaitMToMte1 于本位置实证 507015(附五同源), 禁用。
+                                PipeBarrier<PIPE_ALL>();
+                            }
+                            const int64_t cur = (chunkIdx % 2) * aBuf;
+                            const int64_t curB = (chunkIdx % 2) * bBuf;
+                            ggcube::SplitA<DTYPE>(a2, a1p[cur], mSub, kSub);
+                            ggcube::SplitB<DTYPE>(b2, b1p[curB], kLoad, nSub);
+                            ggsync::WaitMte1ToM();
+                            if (firstK) {
+                                ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                                firstK = false;
+                            } else {
+                                ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                            }
+                            if (k0 + p.kChunk < p.K) {
+                                const int64_t kSubN = (p.K - k0 - p.kChunk < p.kChunk)
+                                    ? (p.K - k0 - p.kChunk) : p.kChunk;
+                                const int64_t kLoadN = (kSubN > ggcube::CUBE_BLOCK)
+                                    ? (kSubN + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
+                                    : kSubN;
+                                const int64_t nxt = ((chunkIdx + 1) % 2) * aBuf;
+                                const int64_t nxtB = ((chunkIdx + 1) % 2) * bBuf;
+                                ggcube::CopyInNd2Nz<DTYPE>(a1p[nxt],
+                                                           aGm[(m0 + mSub0) * aRowPitch + k0 + p.kChunk], mSub, kSubN,
+                                                           aRowPitch, mSub);
+                                ggcube::CopyInNd2Nz<DTYPE>(b1p[nxtB],
+                                                           bGm[(k0 + p.kChunk) * bRowPitch + n0 + nSub0], kLoadN,
+                                                           nSub, bRowPitch, kLoadN);
+                            }
+                            ++chunkIdx;
+                        }
+                    } else {
+                        goto vanillaKLoop;
+                    }
+                    goto gemmDone;
+                }
                 if (batched) {
                     // R20: 超块批量装载 —— SUPER 个 chunk 的 A/B 一次连发(MTE2 发射共享延迟) +
                     // 单次 WaitMte2ToMte1, 子循环内零 MTE2/零 MTE2 等待; Mmad 后窄事件(M→MTE1),
@@ -438,6 +503,7 @@ private:
                         PipeBarrier<PIPE_ALL>();   // 超块尾全栅栏(MTE1→MTE2 边: 范式实证窄事件在此 MIX AIC 语境必坏, R20 dx 复现)
                     }
                 } else {
+                vanillaKLoop:
                 for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
                     const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
                     // B 侧装载 K 填充到 16 倍数：范式 SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
@@ -465,6 +531,7 @@ private:
                     PipeBarrier<PIPE_ALL>();
                 }
                 }
+                gemmDone:
                 ggsync::WaitMToFix();
                 ggcube::FixpipeL0CToGm(cGm[(m0 + mSub0) * cRowPitch + n0 + nSub0], c, mSubRaw, nSub, cRowPitch);
                 ggsync::WaitFixToM();
@@ -542,7 +609,7 @@ private:
         // R22/R23 已回退: dgate 批装载(SUPER>=2)在三组实验中确定性坏(输入源/工作区中转源均然,
         // dW 同码独过, 根因未定位——kChunk>=64 或 T 循环语境相关); T 循环 GEMM 维持逐 chunk。
         RunGemmTiles(this->dgatePlan, aGm, this->H * GRU_GATE_SIZE, this->inputGm.wHiddenGm, this->H, cGm, this->H,
-                     0, 0, mExt, this->H);
+                     0, 0, mExt, this->H, false, true);   // R26: 深度-1 流水
     }
 
     __aicore__ inline void RunDxGemm()
