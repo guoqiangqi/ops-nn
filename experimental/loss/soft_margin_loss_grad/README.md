@@ -85,7 +85,6 @@ $$
    - `"mean"`：对输出结果做均值规约。
    - `"sum"`：对输出结果做求和规约。
 4. 当前默认 `reduction="mean"`。
-5. 支持动态 shape 与动态 rank（`DynamicShapeSupportFlag=true`、`DynamicRankSupportFlag=true`），输入 shape 无需在编译期固定。
 
 ## 调用说明
 
