@@ -151,6 +151,11 @@ CH_BOTH uint32_t PickRowsPerBlock(uint32_t b, uint32_t maxBlocks)
  * ------------------------------------------------------------------------------------------- */
 struct Layout {
     uint32_t b, hid, steps;  // b = REAL batch: GM row stride and the clamp bound for reads
+    uint32_t stepsRun;       // steps the recurrence actually computes: min(steps, seqLen).
+                             // steps stays the REAL T (the scatter zeroes dead-step output
+                             // rows); stepsRun clamps every compute loop -- dead steps'
+                             // igates/recurrence/mirror writes are pure waste (TF parity:
+                             // t >= seqLen outputs are zero).
     uint32_t mAll;           // PADDED batch (blockDim*mBlk) -- WS plane row stride. Distinct
                              // from both `b` and `m` on purpose.
     uint32_t m, k, n;        // the per-gate GEMM as ONE CLUSTER sees it: [mBlk, H] x [H, H]
@@ -182,10 +187,11 @@ struct Layout {
      * both dtypes and rowsMax is CeilDiv(mBlk,2) unconditionally. tBuf is the one T-sized plane:
      * the Cast staging between the fp32 chain and the T-typed GM/WS/L1 operands. */
     CH_BOTH Layout(uint32_t bIn, uint32_t hIn, uint32_t tIn, uint32_t mBlk, uint32_t dtypeSize = sizeof(float),
-                   uint32_t mAllIn = 0)
+                   uint32_t mAllIn = 0, uint32_t stepsRunIn = 0)
         : b(bIn),
           hid(hIn),
           steps(tIn),
+          stepsRun(stepsRunIn ? stepsRunIn : tIn),
           mAll(mAllIn ? mAllIn : bIn),
           m(mBlk),
           k(hIn),

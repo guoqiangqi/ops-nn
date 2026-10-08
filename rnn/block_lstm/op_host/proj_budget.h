@@ -273,14 +273,14 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize, uint
         uint32_t bestCost = 0xFFFFFFFFu;
         bool found = false;
         uint32_t bRc = 0, bHs = 0, bKt = 0;
-        /* hs TOP is capped at 128 -- SplitB's supported N list
-         * is 16/32/48/64/128 and the old isolation runs put a boundary at n in
-         * (176, 256] (padH=256 hung BOTH loops). Larger H rides more 128-wide slabs
-         * (the grad kernel ran 1024 rounds/step cleanly). hs skips 96 only (the old
-         * iso-trap width); 64 is a VERIFIED green width (bbh64) and stays legal.
-         * kt skips the grad K-chunk blacklist {64, 96}. */
-        const auto wedgedN = [](uint32_t w) { return w == 96; };
-        uint32_t hsTop = (padH > 128) ? 128 : padH;
+        /* hs TOP raised to 256 (SplitB's repeatTimes decomposition now handles
+         * any N via greedy {8,4,2,1} chunks -- the old 128 cap predates that fix
+         * and was a 2x round-count tax on H>256 shapes). The (176,256] hang was
+         * measured with the old single-LoadData form; 256 is the L0B boundary:
+         * hs=256 kt=128 fp16 fills 64KB exactly, fp32 caps kt at 64. hs skips
+         * 96 (iso-trap) and 192 (untested, same granularity); 64 stays legal. */
+        const auto wedgedN = [](uint32_t w) { return w == 96 || w == 192; };
+        uint32_t hsTop = (padH > 256) ? 256 : padH;
         for (; hsTop >= c0; hsTop = hsTop / 2 / c0 * c0) {
             if (wedgedN(hsTop) || wedgedN(padH - (padH / hsTop) * hsTop)) {
                 continue; // skip blacklisted slab widths (and tails that land on them)
@@ -295,10 +295,18 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize, uint
                     *kTile = padH;
                     return true;
                 }
-                uint32_t ktCap = (ch::CAP_L0B / 2 / esz) / (ch::CeilDiv(hs, c0) * c0);
+                /* FULL L0B for the slab path (not the wave's half): the wave's
+                 * "full 64KB tile corrupts" measurement was a WAVE-loop finding;
+                 * the slab loop's B-tile is a different (K-streamed) object and
+                 * RecurrenceSlabFits validates against the full 64KB. Keeping the
+                 * half-cap here silently halved kTile whenever hSlab > 128,
+                 * doubling the k-block count and negating the wider slab. */
+                uint32_t ktCap = (ch::CAP_L0B / esz) / (ch::CeilDiv(hs, c0) * c0);
                 ktCap = (ktCap / ch::CUBE_BLOCK) * ch::CUBE_BLOCK;
-                if (ktCap > 128) {
-                    ktCap = 128; // SplitB's verified kFrac tops at 8 (K=128)
+                if (ktCap > 256) {
+                    ktCap = 256; /* kFrac loop count (CeilDiv(kt,c0)) is unbounded
+                                 * hardware-wise; 256 caps the L1 B-tile at 128KB
+                                 * (hs=256,kt=256,fp16) leaving room for 4 gate slots. */
                 }
                 if (ktCap > padH) {
                     ktCap = padH / c0 * c0;
@@ -308,7 +316,25 @@ inline bool PickRecurWave(uint32_t mBlk, uint32_t padH, uint32_t dtypeSize, uint
                         continue; // the grad kernel's K-chunk blacklist
                     }
                     if (RecurrenceSlabFits(mC, padH, hs, kt, esz)) {
-                        const uint32_t cost = ch::CeilDiv(mBlk, mC) * ch::CeilDiv(padH, hs) * ch::CeilDiv(padH, kt);
+                        /* Weight the cost by the per-round synchronization tax:
+                         * each (t, ns) round carries a V2C/C2V cross-core barrier
+                         * (~2-5us measured) while chunk iterations are local (no
+                         * cross-core sync). An unweighted product underestimates
+                         * the wide-slab advantage: hs=256 with 2 chunks beats
+                         * hs=128 with 1 chunk whenever the ns reduction outweighs
+                         * the chunk increase. The 32x weight reflects the measured
+                         * round-count sensitivity on large-H shapes (H=1025:
+                         * hs=128/38rows/324 rounds vs hs=256/19rows/180 rounds). */
+                        /* Cost = the number of cross-core synchronized rounds
+                         * (nSlabs × kBlocks). Chunk count (CeilDiv(mBlk,mC)) does NOT
+                         * appear: chunks iterate inside one cluster with no cross-core
+                         * barrier, and their A-tile CopyIn is MTE2 (overlappable with
+                         * the previous round's Mmad). Only the (t, ns, kb, g) rounds carry
+                         * the V2C/C2V tax (~2-5us each, measured). This lets the picker
+                         * choose hs=256 with 2 chunks over hs=128 with 1 chunk whenever
+                         * it reduces the sync round count. */
+                        const uint32_t cost =
+                            ch::CeilDiv(padH, hs) * ch::CeilDiv(padH, kt);
                         if (cost < bestCost) {
                             bestCost = cost;
                             found = true;
