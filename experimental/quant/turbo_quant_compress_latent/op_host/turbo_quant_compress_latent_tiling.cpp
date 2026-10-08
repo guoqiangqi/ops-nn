@@ -13,8 +13,10 @@
  * \brief
  */
 #include "turbo_quant_compress_latent_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
+using namespace Ops::NN::OpTiling;
 constexpr size_t TQ_COMPRESS_LATENT_DIM_NUM = 2;
 constexpr size_t TQ_COMPRESS_DIM_TOKEN = 0;
 constexpr size_t TQ_COMPRESS_DIM_HEAD = 1;
@@ -75,10 +77,16 @@ static ge::graphStatus TilingFuncForTurboQuantCompressLatent(gert::TilingContext
     uint32_t blockDim = (tokens + tokensPerCore - 1) / tokensPerCore;
 
     int64_t slotSize = TqCompressOutputSlotSize(headDim, *outputMode);
+    // The ascend950 (arch35/regbase) kernel keeps the compare/select chain and the int4 pack in
+    // vector registers, so its per-token UB footprint is inQ + nibble staging + slot, not the
+    // classic six-buffer round-trip model. tokensPerBatch keeps the same cap and split logic.
+    bool useRegbase = IsRegbaseSocVersion(context);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    int64_t budget = static_cast<int64_t>(ubSize) - TqCompressFixedBytes(headDim) - TQ_COMPRESS_UB_RESERVE;
-    int64_t bytesPerToken = TqCompressBytesPerToken(headDim, slotSize);
+    int64_t fixedBytes = useRegbase ? TqCompressRegbaseFixedBytes(headDim) : TqCompressFixedBytes(headDim);
+    int64_t bytesPerToken = useRegbase ? TqCompressRegbaseBytesPerToken(headDim, slotSize) :
+                                         TqCompressBytesPerToken(headDim, slotSize);
+    int64_t budget = static_cast<int64_t>(ubSize) - fixedBytes - TQ_COMPRESS_UB_RESERVE;
     int64_t maxByUb = (budget > 0 && bytesPerToken > 0) ? budget / bytesPerToken : 1;
 
     // Batching only pays off up to what a core actually owns; below that it would idle cores instead.

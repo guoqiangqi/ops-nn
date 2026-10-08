@@ -35,11 +35,13 @@ constexpr int64_t TQ_COMPRESS_SUPPORTED_HEAD_DIM = 512;
 constexpr int64_t TQ_COMPRESS_OUTPUT_PADDED = 0;
 constexpr int64_t TQ_COMPRESS_OUTPUT_COMPACT_CORRECTED = 1;
 
-// The codebook scan is a chain of narrow vector instructions whose fixed issue cost dominates, so the
-// kernel processes several tokens per instruction. Measured on Atlas A2: a 4x wider loop costs only
-// 1.82x the time, i.e. 2.2x better efficiency; the gain flattens out past 8 and the buffers grow
-// linearly, so the batch is capped here. Must stay <= TQ_COMPRESS_MAX_TOKENS_PER_BATCH in the kernel.
-constexpr int64_t TQ_COMPRESS_MAX_TOKENS_PER_BATCH = 12;
+// The codebook scan is a chain of narrow vector instructions whose issue latency dominates at small
+// batch, so the kernel folds several tokens into one instruction stream. Cap history: 12 was a
+// carry-over from Atlas A2 measurements (a 4x wider loop cost only 1.82x the time, flattening past
+// 8). Re-measured on ascend950 (2026-09, dav-c310): the knee sits at K~20 (K20->24 only -0.8%) and
+// 24 beats 12 by 7.5% at ~107 KB/core of UB against a ~240 KB budget, so the cap is raised to 24.
+// See the ascend950 section in README.md for the full K sweep.
+constexpr int64_t TQ_COMPRESS_MAX_TOKENS_PER_BATCH = 24;
 // Each token's L2 norm is reduced into its own 64B-aligned slot so one V->S sync covers the whole batch.
 constexpr int64_t TQ_COMPRESS_NORM_SLOT_FLOATS = 16;
 constexpr int64_t TQ_COMPRESS_UB_RESERVE = 1024;
@@ -77,6 +79,22 @@ inline int64_t TqCompressFixedBytes(int64_t headDim)
            TqCompressAlign64(TQ_COMPRESS_N_CENT * static_cast<int64_t>(sizeof(float))) +
            TqCompressAlign64(TQ_COMPRESS_MAX_TOKENS_PER_BATCH * TQ_COMPRESS_NORM_SLOT_FLOATS *
                              static_cast<int64_t>(sizeof(float)));
+}
+
+// ascend950 (arch35/regbase): compute is register-resident, so only the input queue, the nibble
+// staging area and the slot scale with the batch.
+inline int64_t TqCompressRegbaseBytesPerToken(int64_t headDim, int64_t slotSize)
+{
+    return TqCompressAlign64(headDim * static_cast<int64_t>(sizeof(float))) * 2 + TqCompressAlign64(slotSize);
+}
+
+// ascend950 (arch35/regbase) fixed UB: the norm slots, the codebook and the int4-pack gather offsets.
+inline int64_t TqCompressRegbaseFixedBytes(int64_t headDim)
+{
+    return TqCompressAlign64(TQ_COMPRESS_MAX_TOKENS_PER_BATCH * TQ_COMPRESS_NORM_SLOT_FLOATS *
+                             static_cast<int64_t>(sizeof(float))) +
+           TqCompressAlign64(TQ_COMPRESS_N_CENT * static_cast<int64_t>(sizeof(float))) +
+           TqCompressAlign64(headDim * static_cast<int64_t>(sizeof(uint32_t)));
 }
 
 BEGIN_TILING_DATA_DEF(TurboQuantCompressLatentTilingData)
