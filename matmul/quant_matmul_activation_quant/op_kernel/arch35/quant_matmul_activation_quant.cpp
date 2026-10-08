@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant.cpp
- * \brief Ascend950 entry dispatch for GELU and SwiGLU MX quantization.
+ * \brief Ascend950 entry dispatch for GELU, SwiGLU and silu MX quantization.
  */
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -98,6 +98,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
                 QuantMatmulSwiGluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNz,
                                                asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
                     x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_NO_FULLLOAD) {
+                QuantMatmulSiluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNz,
+                                             asc::te::nd_ext_layout_ptn, Blaze::Gemm::NONE_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_FULLLOAD) {
+                QuantMatmulSiluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNz,
+                                             asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
             }
 #else
             if constexpr (TPL_KERNELTYPE == TPL_GELU_NO_FULLLOAD) {
@@ -115,6 +123,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
             } else if constexpr (TPL_KERNELTYPE == TPL_SWIGLU_FULLLOAD) {
                 QuantMatmulSwiGluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNd,
                                                asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_NO_FULLLOAD) {
+                QuantMatmulSiluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNd,
+                                             asc::te::nd_ext_layout_ptn, Blaze::Gemm::NONE_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_FULLLOAD) {
+                QuantMatmulSiluQuantMxKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNd,
+                                             asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
                     x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
             }
 #endif
@@ -138,6 +154,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
                 QuantMatmulSwiGluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNz,
                                                            asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
                     x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_NO_FULLLOAD) {
+                QuantMatmulSiluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNz,
+                                                         asc::te::nd_ext_layout_ptn, Blaze::Gemm::NONE_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_FULLLOAD) {
+                QuantMatmulSiluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNz,
+                                                         asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
             }
 #else
             if constexpr (TPL_KERNELTYPE == TPL_GELU_NO_FULLLOAD) {
@@ -156,6 +180,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(GM_ADDR x1, GM_ADDR x2,
             } else if constexpr (TPL_KERNELTYPE == TPL_SWIGLU_FULLLOAD) {
                 QuantMatmulSwiGluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNd,
                                                            asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_NO_FULLLOAD) {
+                QuantMatmulSiluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNd,
+                                                         asc::te::nd_ext_layout_ptn, Blaze::Gemm::NONE_FULL_LOAD_MODE>(
+                    x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
+            } else if constexpr (TPL_KERNELTYPE == TPL_SILU_FULLLOAD) {
+                QuantMatmulSiluQuantMxWithoutBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, LayoutA, LayoutBNd,
+                                                         asc::te::nd_ext_layout_ptn, Blaze::Gemm::A_FULL_LOAD_MODE>(
                     x1, x2, bias, x1_scale, x2_scale, y, y_scale, workspace, &tilingData);
             }
 #endif
