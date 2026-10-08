@@ -101,7 +101,10 @@ ge::graphStatus Conv3DDXV2VecTiling::GetShapeAttrsInfo()
 ge::graphStatus Conv3DDXV2VecTiling::DoOpTiling()
 {
     // Vec 模式无需 Cube 的 tiling 计算，直接置标志
-    // loadB2Condition_ = 0 保证 Tiling Key 合法
+    // loadB2Condition_ = 0 保证 Tiling Key 合法。
+    // 注意：kernel 侧 SEL 白名单只为 vec 路径声明了 (loadB2Condition=0, enableKernelSplit=false,
+    // useBasicBlock=false, useVecMode=true) = 1024 这一条，与这里的置值强绑定；若改动任一维度，
+    // kernelList 中将不存在对应 kernel，运行期会找不到 kernel。
     useVecMode_ = true;
     loadB2Condition_ = 0;
     return ge::GRAPH_SUCCESS;
@@ -353,6 +356,7 @@ ge::graphStatus Conv3DDXV2VecTiling::ComputeVecTiling()
     }
     SetupMultiCorePartition();
 
+    // 与 SEL 白名单强绑定：vec 路径只声明 (loadB2Condition=0, ks=false, bb=false, vec=true) = 1024
     useVecMode_ = true;
     loadB2Condition_ = 0;
 
