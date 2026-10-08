@@ -14,105 +14,113 @@
  * \file max_pool_ext2_graph_infer.cpp
  * \brief MaxPoolExt2 operator graph infer (InferShape + InferDataType).
  *        Reads ksize/strides/padding/data_format from ATTR. No value dependency.
+ *        Graph-mode shape inference has a single source of truth: the V1 InferShapeFunc
+ *        registered below (op_host gert registration serves the aclnn/op-compile path).
+ *        The V1 func keeps data_format-aware H/W dim selection when the built-in prototype
+ *        of the same op type is registered first, and mirrors op_host validation strength
+ *        (unknown-rank defense, ksize[0]/ksize[C_dim]==1, strides>0, SAME/VALID only).
  */
 
 #include "register/op_impl_registry.h"
+#include "graph/operator_factory.h"
 #include "log/log.h"
-#include "util/shape_util.h"
 #include <algorithm>
 #include <string>
+#include <vector>
+
+namespace ge {
+static constexpr int64_t V1_UNKNOWN_DIM = -1LL;
+static constexpr size_t V1_INSHAPE_DIM_NUM = 4;
+static constexpr size_t V1_INDEX_H_NHWC = 1;
+static constexpr size_t V1_INDEX_W_NHWC = 2;
+static constexpr size_t V1_INDEX_H_NCHW = 2;
+static constexpr size_t V1_INDEX_W_NCHW = 3;
+
+static ge::graphStatus MaxPoolExt2InferShapeV1(ge::Operator& op)
+{
+    const char* opName_ = "MaxPoolExt2";
+    ge::TensorDesc inDesc = op.GetInputDesc("x");
+    ge::Shape inShape = inDesc.GetShape();
+    if (inShape.GetDims() == ge::UNKNOWN_RANK) {
+        ge::Shape unknownOut(std::vector<int64_t>(V1_INSHAPE_DIM_NUM, V1_UNKNOWN_DIM));
+        ge::TensorDesc outDesc = inDesc;
+        outDesc.SetShape(unknownOut);
+        return op.UpdateOutputDesc("y", outDesc);
+    }
+    if (inShape.GetDimNum() != V1_INSHAPE_DIM_NUM) {
+        OP_LOGE(opName_, "input shape dim must be 4, got %zu", inShape.GetDimNum());
+        return GRAPH_FAILED;
+    }
+
+    std::vector<int64_t> ksize;
+    std::vector<int64_t> strides;
+    std::string padding;
+    std::string fmtStr = "NHWC";
+    if ((op.GetAttr("ksize", ksize) != GRAPH_SUCCESS) || (ksize.size() != V1_INSHAPE_DIM_NUM)) {
+        OP_LOGE(opName_, "attr ksize must be a list of 4 ints");
+        return GRAPH_FAILED;
+    }
+    if (ksize[0] != 1) {
+        OP_LOGE(opName_, "ksize[0] must be 1, got %ld", static_cast<long>(ksize[0]));
+        return GRAPH_FAILED;
+    }
+    if ((op.GetAttr("strides", strides) != GRAPH_SUCCESS) || (strides.size() != V1_INSHAPE_DIM_NUM)) {
+        OP_LOGE(opName_, "attr strides must be a list of 4 ints");
+        return GRAPH_FAILED;
+    }
+    if (op.GetAttr("padding", padding) != GRAPH_SUCCESS) {
+        OP_LOGE(opName_, "attr padding must be SAME or VALID");
+        return GRAPH_FAILED;
+    }
+    (void)op.GetAttr("data_format", fmtStr);
+
+    size_t hDim = (fmtStr == "NHWC") ? V1_INDEX_H_NHWC : V1_INDEX_H_NCHW;
+    size_t wDim = (fmtStr == "NHWC") ? V1_INDEX_W_NHWC : V1_INDEX_W_NCHW;
+    size_t cDim = (fmtStr == "NHWC") ? V1_INDEX_W_NCHW : V1_INDEX_H_NHWC;
+    int64_t hKsize = ksize[hDim];
+    int64_t wKsize = ksize[wDim];
+    int64_t hStrides = strides[hDim];
+    int64_t wStrides = strides[wDim];
+    if (ksize[cDim] != 1) {
+        OP_LOGE(opName_, "ksize[C_dim] must be 1, got %ld", static_cast<long>(ksize[cDim]));
+        return GRAPH_FAILED;
+    }
+    if ((hStrides <= 0) || (wStrides <= 0)) {
+        OP_LOGE(opName_, "strides[h,w] must be greater than 0, got %ld, %ld", static_cast<long>(hStrides),
+                static_cast<long>(wStrides));
+        return GRAPH_FAILED;
+    }
+
+    int64_t hIn = inShape.GetDim(hDim);
+    int64_t wIn = inShape.GetDim(wDim);
+    int64_t outH = V1_UNKNOWN_DIM;
+    int64_t outW = V1_UNKNOWN_DIM;
+    if (padding == "SAME") {
+        outH = (hIn < 0) ? V1_UNKNOWN_DIM : (hIn + hStrides - 1) / hStrides;
+        outW = (wIn < 0) ? V1_UNKNOWN_DIM : (wIn + wStrides - 1) / wStrides;
+    } else if (padding == "VALID") {
+        outH = (hIn < 0) ? V1_UNKNOWN_DIM : std::max(int64_t(0), (hIn - hKsize + hStrides) / hStrides);
+        outW = (wIn < 0) ? V1_UNKNOWN_DIM : std::max(int64_t(0), (wIn - wKsize + wStrides) / wStrides);
+    } else {
+        OP_LOGE(opName_, "padding must be SAME or VALID, got %s", padding.c_str());
+        return GRAPH_FAILED;
+    }
+
+    ge::Shape outShape = inShape;
+    outShape.SetDim(hDim, outH);
+    outShape.SetDim(wDim, outW);
+    ge::TensorDesc outDesc = inDesc;
+    outDesc.SetShape(outShape);
+    return op.UpdateOutputDesc("y", outDesc);
+}
+
+static const ge::InferShapeFuncRegister kMaxPoolExt2InferShapeV1Register("MaxPoolExt2", MaxPoolExt2InferShapeV1);
+} // namespace ge
 
 namespace ops {
 using namespace ge;
 
 static constexpr int64_t IDX_0 = 0;
-static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
-static constexpr size_t SHAPE_NHWC_SIZE = 4;
-static constexpr size_t INSHAPE_DIM_NUM = 4;
-
-static constexpr size_t EXT2_INDEX_KSIZE = 0;
-static constexpr size_t EXT2_INDEX_STRIDES = 1;
-static constexpr size_t EXT2_INDEX_PADDING = 2;
-static constexpr size_t EXT2_INDEX_DATA_FORMAT = 3;
-
-static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
-{
-    const char* opName_ = "MaxPoolExt2";
-    auto inShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
-    auto outShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
-
-    if (Ops::Base::IsUnknownRank(*inShape)) {
-        Ops::Base::SetUnknownShape(INSHAPE_DIM_NUM, *outShape);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    OP_CHECK_IF(inShape->GetDimNum() != INSHAPE_DIM_NUM,
-                OP_LOGE(opName_, "input shape dim must be 4, got %zu", inShape->GetDimNum()), return GRAPH_FAILED);
-
-    *outShape = *inShape;
-
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-
-    auto dataFormat = attrs->GetAttrPointer<char>(EXT2_INDEX_DATA_FORMAT);
-    std::string fmtStr = (dataFormat != nullptr) ? std::string(dataFormat) : "NHWC";
-    size_t hDim = (fmtStr == "NHWC") ? 1 : 2;
-    size_t wDim = (fmtStr == "NHWC") ? 2 : 3;
-
-    auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(EXT2_INDEX_KSIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    if (static_cast<uint64_t>(ksize->GetSize()) != SHAPE_NHWC_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize",
-                                     std::to_string(static_cast<uint64_t>(ksize->GetSize())).c_str(), "4");
-        return GRAPH_FAILED;
-    }
-    auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
-    int64_t hksize = ksizeData[hDim];
-    int64_t wksize = ksizeData[wDim];
-
-    auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(EXT2_INDEX_STRIDES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    if (static_cast<uint64_t>(strides->GetSize()) != SHAPE_NHWC_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides",
-                                     std::to_string(static_cast<uint64_t>(strides->GetSize())).c_str(), "4");
-        return GRAPH_FAILED;
-    }
-    auto stridesData = static_cast<const int64_t*>(strides->GetData());
-    int64_t hstrides = stridesData[hDim];
-    int64_t wstrides = stridesData[wDim];
-    if (hstrides <= 0 || wstrides <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[h,w]",
-                                              (std::to_string(hstrides) + ", " + std::to_string(wstrides)).c_str(),
-                                              "strides must be greater than 0");
-        return GRAPH_FAILED;
-    }
-
-    auto paddingMode = attrs->GetAttrPointer<char>(EXT2_INDEX_PADDING);
-    OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
-    std::string paddingStr(paddingMode);
-
-    int64_t hIn = inShape->GetDim(hDim);
-    int64_t wIn = inShape->GetDim(wDim);
-
-    if (paddingStr == "SAME") {
-        int64_t outH = (hIn < 0) ? UNKNOWN_DIM_VALUE_ : (hIn + hstrides - 1) / hstrides;
-        int64_t outW = (wIn < 0) ? UNKNOWN_DIM_VALUE_ : (wIn + wstrides - 1) / wstrides;
-        outShape->SetDim(hDim, outH);
-        outShape->SetDim(wDim, outW);
-    } else if (paddingStr == "VALID") {
-        int64_t outH = (hIn < 0) ? UNKNOWN_DIM_VALUE_ : std::max(int64_t(0), (hIn - hksize + hstrides) / hstrides);
-        int64_t outW = (wIn < 0) ? UNKNOWN_DIM_VALUE_ : std::max(int64_t(0), (wIn - wksize + wstrides) / wstrides);
-        outShape->SetDim(hDim, outH);
-        outShape->SetDim(wDim, outW);
-    } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "padding", paddingStr.c_str(), "must be SAME or VALID");
-        return GRAPH_FAILED;
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
 
 static ge::graphStatus InferDtype4MaxPoolExt2(gert::InferDataTypeContext* context)
 {
