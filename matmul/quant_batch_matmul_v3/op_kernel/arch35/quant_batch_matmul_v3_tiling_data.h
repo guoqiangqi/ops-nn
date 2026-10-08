@@ -88,6 +88,11 @@ struct SlidingWindowParams {
     uint32_t nBaseTailSplitCnt = 1;
     uint32_t mTailMain = 0;
     uint32_t nTailMain = 0;
+    // ASW block scheduler window length (DAV_9201/9202: 8, others: 4), computed by tiling via
+    // GetAswWindowLen(npuArch) and delivered to the kernel, replacing the kernel-side
+    // __NPU_ARCH__ based WINDOW_LEN derivation (qbmm_asw_block.h / cmct/block_scheduler_qbmm.h).
+    // Default 4 is the common-window fallback so hand-built tiling data stays valid.
+    uint32_t windowLen = 4;
 };
 #pragma pack(pop)
 

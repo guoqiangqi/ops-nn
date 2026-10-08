@@ -53,8 +53,10 @@ constexpr uint8_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
 constexpr uint32_t CORE_RATIO = 2U;
-// Sliding window length of the ASW block schedulers. Keep in sync with the kernel side
-// (qbmm_asw_block.h and cmct/block/block_scheduler_qbmm.h): DAV_9201/9202 use WINDOW_LEN_9201.
+// Sliding window length of the ASW block schedulers: DAV_9201/9202 use WINDOW_LEN_9201, others use WINDOW_LEN.
+// The value is written into SlidingWindowParams.windowLen and delivered to the kernel via tiling data;
+// the kernel-side schedulers (qbmm_asw_block.h and cmct/block/block_scheduler_qbmm.h) consume it directly
+// instead of deriving WINDOW_LEN from __NPU_ARCH__.
 constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint64_t WINDOW_LEN_9201 = 8UL;
 constexpr uint32_t BATCH_DIM_NUM = 4U;
