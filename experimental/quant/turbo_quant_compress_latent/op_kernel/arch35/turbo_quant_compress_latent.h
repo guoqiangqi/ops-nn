@@ -145,11 +145,16 @@ public:
         pipe_->InitBuffer(nibBuf_, fp32Bytes);
         pipe_->InitBuffer(normBuf_, normBytes);
         pipe_->InitBuffer(centBuf_, centBytes);
-        PipeBarrier<PIPE_ALL>();
 
         LocalTensor<float> cent = centBuf_.Get<float>();
         DataCopy(cent, centGm_, N_CENT);
-        PipeBarrier<PIPE_ALL>();
+        // Precise MTE2 -> scalar sync for the one dependency that exists here: the scalar GetValue
+        // reads below waiting on this 64B copy (WaitPreBlockCalc pattern). No full-core barrier:
+        // nothing else is in flight after InitBuffer, and the bnd_ midpoint math is scalar-domain
+        // only -- the VF scopes in Compute consume it after Init returns, in issue order.
+        event_t centReady = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(centReady);
+        WaitFlag<HardEvent::MTE2_S>(centReady);
         for (uint32_t i = 0; i < N_CENT; ++i) {
             centVal_[i] = cent.GetValue(i);
         }
@@ -157,7 +162,6 @@ public:
             // 15 midpoint boundaries; counting how many a value exceeds yields the nearest-centroid index
             bnd_[i] = (centVal_[i] + centVal_[i + 1]) * 0.5f;
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void Process()
@@ -200,6 +204,10 @@ private:
         const uint16_t tokenLoop = static_cast<uint16_t>(count);
         const uint16_t chunkLoop = static_cast<uint16_t>(chunksPerToken);
         const uint16_t byteLoop = static_cast<uint16_t>(byteChunks);
+        // Slot address math runs once on the scalar side (review request): constant divisions stay
+        // out of the __VEC_SCOPE__ loop bodies and reach the VF as plain register operands.
+        const uint32_t slotHalfs = slotSize_ / sizeof(half);
+        const uint32_t padHalfStart = packedBytes_ / sizeof(half);
 
         __VEC_SCOPE__
         {
@@ -399,6 +407,31 @@ private:
             // No LocalMemBar here: no VF load below consumes the packed bytes. Their consumer is
             // the CopyOut MTE copy, ordered by the outQ_.EnQue handoff -- the same mechanism the
             // fp16 scale scope below already relies on exclusively.
+        }
+
+        // Mode 0 writes the whole slot out: zero [packedBytes_, slotSize_) up front -- 64B aligned
+        // start, exactly 32 halfs, one masked store (a tail-only store starting at byte 258 is
+        // 2-byte aligned and faults on device). The fp16 scale store overwrites the first 2
+        // bytes later; mode 1 never copies the pad. The mode branch lives on the scalar side
+        // (review request): an if inside __VEC_SCOPE__ predicates the whole VF body, so the
+        // zeroing gets its own straight-line scope; placed here (after the pack scope, before
+        // the scale scope) so the VST_VST membar below keeps ordering the zero stores before
+        // the scale store that overwrites slot bytes [packedBytes_, packedBytes_ + 2).
+        if (!compactCorrected_) {
+            __VEC_SCOPE__
+            {
+                RegTensor<half> zeroHalf;
+                // Named non-const lvalue: this ccec's UpdateMask overload takes a non-const
+                // reference, so a const or rvalue count expression does not compile.
+                uint32_t tailHalfs = slotHalfs - padHalfStart;
+                MaskReg pregTail = UpdateMask<half>(tailHalfs);
+                Duplicate(zeroHalf, static_cast<half>(0), pregTail);
+                for (uint16_t i = 0; i < tokenLoop; i++) {
+                    StoreAlign((__ubuf__ half*)slotAddr + i * slotHalfs + padHalfStart, zeroHalf, pregTail);
+                }
+                // Store-store, not store-load: no VF load below ever reads the pad.
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_STORE>();
+            }
         }
 
         // fp16 scale bytes from the final (mode-1 corrected) norm: vector Cast on lane 0 plus a
