@@ -246,7 +246,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::ScanPr
     // UB 路由(小 repeats): DMA 进 UB -> 复用 cumsum 的 ComputeSingleLoopPrefixSumVf 原位矩阵双扫描
     // -> 本核包容式前缀驻留 UB, 核间零依赖。
     // U==V: 原位扫描 repeats 缓冲; U≠V(int32→int64 cast): 先扩宽到独立前缀缓冲再原位扫描
-    uint32_t m = static_cast<uint32_t>(tilingData_.repeatAxisSize);
+    uint32_t srcRowNum = static_cast<uint32_t>(tilingData_.repeatAxisSize); // 源行数 M(= repeats 元素个数)
     DataCopyPadExtParams<U> padParams;
     padParams.isPad = false;
     padParams.leftPadding = 0;
@@ -254,7 +254,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::ScanPr
     padParams.paddingValue = 0;
     DataCopyExtParams inParams;
     inParams.blockCount = 1;
-    inParams.blockLen = m * static_cast<uint32_t>(sizeof(U));
+    inParams.blockLen = srcRowNum * static_cast<uint32_t>(sizeof(U));
     inParams.srcStride = 0;
     inParams.dstStride = 0;
 
@@ -273,20 +273,24 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::ScanPr
     }
     auto tmpAddr = (__ubuf__ V*)scanTmpUbBuf_.Get<V>().GetPhyAddr();
 
+    // 矩阵双扫描布局: M 个源行数排成 rows×cols 矩阵(rows=VF 通道数)。colScanCnt=cols: 列扫逐列部分和的
+    // 趟数; rowScanTileCnt/tailCnt: 行扫按 vfLen 列分块传播进位的整块数与尾列数(整除时并入末块);
+    // widenLoopCnt: U≠V 扩宽搬运按 64 位通道的批数。命名对应上游 VF 签名的 size0/size1/tailSize1/loopB64
     uint32_t vfLen = Ops::Base::GetVRegSize() / sizeof(int32_t);
     uint32_t vfLenB64 = Ops::Base::GetVRegSize() / sizeof(int64_t);
     uint32_t rows = vfLen;
-    uint32_t cols = (m + vfLen - 1) / vfLen;
-    uint32_t loopB64 = (m + vfLenB64 - 1) / vfLenB64;
-    uint16_t size0 = static_cast<uint16_t>(cols);
-    uint16_t size1 = static_cast<uint16_t>(cols / vfLen);
-    uint16_t tailSize1 = static_cast<uint16_t>(cols - size1 * vfLen);
-    if (tailSize1 == 0) {
-        size1--;
-        tailSize1 = static_cast<uint16_t>(vfLen);
+    uint32_t cols = (srcRowNum + vfLen - 1) / vfLen;
+    uint32_t widenLoopCnt = (srcRowNum + vfLenB64 - 1) / vfLenB64;
+    uint16_t colScanCnt = static_cast<uint16_t>(cols);
+    uint16_t rowScanTileCnt = static_cast<uint16_t>(cols / vfLen);
+    uint16_t rowScanTailCnt = static_cast<uint16_t>(cols - rowScanTileCnt * vfLen);
+    if (rowScanTailCnt == 0) {
+        rowScanTileCnt--;
+        rowScanTailCnt = static_cast<uint16_t>(vfLen);
     }
-    ComputeSingleLoopPrefixSumVf<U, V>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, size0, size1, tailSize1,
-                                       vfLenB64, static_cast<uint16_t>(loopB64));
+    ComputeSingleLoopPrefixSumVf<U, V>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, colScanCnt,
+                                       rowScanTileCnt, rowScanTailCnt, vfLenB64,
+                                       static_cast<uint16_t>(widenLoopCnt));
     inclPrefixUb_ = reinterpret_cast<__ubuf__ uint8_t*>(prefixAddr);
     DataSyncBarrier<MemDsbT::UB>(); // SIMD 扫描落 UB 后再交 SIMT 展开 VF
 }
