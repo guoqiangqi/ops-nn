@@ -22,10 +22,10 @@
 #include <vector>
 
 #include "error_util.h"
-#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "quant_batch_matmul_v4_tiling.h"
+#include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 
-using platform_ascendc::NpuArch;
 using std::ignore;
 using std::make_tuple;
 using std::map;
