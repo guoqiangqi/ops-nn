@@ -72,8 +72,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opInterface.value", "sparse_apply_adagrad")
-            .ExtendCfgInfo("opFile.value", "sparse_apply_adagrad_apt");
+            .ExtendCfgInfo("opInterface.value", "sparse_apply_adagrad");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

@@ -9,16 +9,16 @@
  */
 
 /* !
- * \file sparse_apply_adagrad_apt.cpp
+ * \file sparse_apply_adagrad_arch35.cpp
  * \brief
  */
 
 #include "kernel_operator.h"
-#include "arch35/sparse_apply_adagrad_tiling_data.h"
-#include "arch35/sparse_apply_adagrad_small.h"
-#include "arch35/sparse_apply_adagrad_big.h"
-#include "arch35/sparse_apply_adagrad_optimize.h"
-#include "arch35/sparse_apply_adagrad_optimize_split_r.h"
+#include "sparse_apply_adagrad_tiling_data.h"
+#include "sparse_apply_adagrad_small.h"
+#include "sparse_apply_adagrad_big.h"
+#include "sparse_apply_adagrad_optimize.h"
+#include "sparse_apply_adagrad_optimize_split_r.h"
 
 using namespace AscendC;
 using namespace SparseApplyAdagradOps;
