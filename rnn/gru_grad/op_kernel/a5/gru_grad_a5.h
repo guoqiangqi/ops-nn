@@ -396,7 +396,7 @@ private:
             for (int64_t nt = 0; nt < nTiles; ++nt) {
                 const int64_t nSub0 = nt * p.nStep;
                 const int64_t nSub = (nExt - nSub0 < p.nStep) ? (nExt - nSub0) : p.nStep;
-                if (pipelined && !batched && p.K > p.kChunk) {
+                if (pipelined && !batched && p.K > p.kChunk && this->H <= 256) {
                     // R26: 深度-1 流水——L1 双缓冲(消 MTE1→MTE2 WAR 边) + CopyIn(c+1) 预发射(与
                     // Mmad(c) 重叠, MTE2/M 不同管不同存) + Mmad 后窄事件 WaitMToMte1(R20 dW 路径
                     // 已证安全)。单 MTE2 在飞——避开 R20 批装载多描述符突发的未解管线 bug。

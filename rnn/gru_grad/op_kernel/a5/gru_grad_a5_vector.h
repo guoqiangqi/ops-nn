@@ -641,6 +641,30 @@ __aicore__ inline void StoreDhPrev()
 // "行片段"而非"列"，dGiT 实为 dGi 的行拷贝（f2a ws 实证 dGiT[0:4]==dGi[0:4]），dW 两路 A 侧全错。
 // 每任务写完即对本块 DataCacheCleanAndInvalid（cv-sync 纪律 5：生产者侧刷新）。
 // ------------------------------------------------------------------------------------------------
+// R25b: 标量置换回退(Gather 门不满足时)——独立函数隔离 codegen 干扰
+__aicore__ inline void ScalarPermuteBatch(int64_t n, int64_t task0, int64_t pairStride,
+                                          int64_t fullColTiles, int64_t colStart)
+{
+    constexpr int64_t TILE_C = 8;
+    constexpr int64_t STAGE_OFF = 2048;
+    volatile __ubuf__ float* ubRaw =
+        reinterpret_cast<volatile __ubuf__ float*>(this->ubTmp.GetPhyAddr());
+    for (int64_t k = 0; k < n; ++k) {
+        const int64_t task = task0 + k * pairStride;
+        const int64_t g = task / fullColTiles;
+        const int64_t ct = task % fullColTiles;
+        const int64_t srcBase = k * TRANS_GROUP * TILE_C;
+        const int64_t dstBase = STAGE_OFF + srcBase;
+        for (int64_t c = 0; c < TILE_C; ++c) {
+            const int64_t srcCol = srcBase + c;
+            const int64_t dstRow = dstBase + c * TRANS_GROUP;
+            for (int64_t r = 0; r < TRANS_GROUP; ++r) {
+                ubRaw[dstRow + r] = ubRaw[srcCol + r * TILE_C];
+            }
+        }
+    }
+}
+
 // R25: 16x8 tile 转置的 Gather 偏移表(字节粒度), 整 TPR=16 tile batch 共表:
 // dst[k*128+i] = src[k*128 + (i%16)*8 + i/16] → off[k*128+i] = (k*128+(i%16)*8+i/16)*4
 // 2048 项 × uint32 = 8KB, 写入 ubTmp2(转置期间独占)。整批一次 Gather 调用(调用开销
@@ -653,6 +677,96 @@ __aicore__ inline void InitTransGatherOffsets()
             offView.SetValue(k * TRANS_GROUP * 8 + i,
                              static_cast<uint32_t>((k * TRANS_GROUP * 8 + (i % TRANS_GROUP) * 8 + i / TRANS_GROUP) * 4));
         }
+    }
+}
+
+// R25b: 标量转置回退(Gather 门不满足时)——与 TransposeOnePlane 同构, 置换走 v6 标量
+__aicore__ inline void TransposeOnePlaneScalar(GlobalTensor<DTYPE>& srcGm, GlobalTensor<DTYPE>& dstGm,
+                                              int64_t rows, int64_t cols, int64_t colStart, int64_t colEnd,
+                                              int64_t localIdx, int64_t pairStride)
+{
+    if constexpr (sizeof(DTYPE) == 4) {
+
+    if constexpr (sizeof(DTYPE) != 4) {
+        this->TransposeOnePlane(srcGm, dstGm, rows, cols, colStart, colEnd, localIdx, pairStride);
+        return;
+    }
+    constexpr int64_t TILE_C = 8;
+    constexpr int64_t STAGE_OFF = 2048;
+    constexpr int64_t TPR = 16;
+    const int64_t groups = (rows + TRANS_GROUP - 1) / TRANS_GROUP;
+    const int64_t bandCols = colEnd - colStart;
+    const int64_t fullColTiles = bandCols / TILE_C;
+    const int64_t tailCols = bandCols % TILE_C;
+    const int64_t totalTasks = groups * fullColTiles;
+    for (int64_t task0 = localIdx; task0 < totalTasks; task0 += pairStride * TPR) {
+        int64_t n = (totalTasks - task0) / pairStride;
+        n = (n < TPR) ? n : TPR;
+        bool allFull = (rows % 8 == 0);
+        for (int64_t k = 0; k < n; ++k) {
+            const int64_t task = task0 + k * pairStride;
+            const int64_t g = task / fullColTiles;
+            const int64_t ct = task % fullColTiles;
+            const int64_t r0 = g * TRANS_GROUP;
+            const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
+            if (rCnt != TRANS_GROUP) { allFull = false; }
+            const int64_t c0 = colStart + ct * TILE_C;
+            CopyInRow(srcGm, this->ubTmp[k * TRANS_GROUP * TILE_C], r0 * cols + c0, rCnt, TILE_C,
+                      TILE_C, cols - TILE_C);
+        }
+        SyncM2toV();
+        if (allFull) {
+            this->ScalarPermuteBatch(n, task0, pairStride, fullColTiles, colStart);
+            SyncVtoM3();
+            for (int64_t k = 0; k < n; ++k) {
+                const int64_t task = task0 + k * pairStride;
+                const int64_t g = task / fullColTiles;
+                const int64_t ct = task % fullColTiles;
+                const int64_t r0 = g * TRANS_GROUP;
+                const int64_t c0 = colStart + ct * TILE_C;
+                DataCopyExtParams cp(static_cast<uint16_t>(TILE_C),
+                                     static_cast<uint32_t>(TRANS_GROUP * FLOAT_BYTES), 0,
+                                     (rows * FLOAT_BYTES - TRANS_GROUP * FLOAT_BYTES) / BLOCK_BYTES, 0);
+                DataCopyPad(dstGm[c0 * rows + r0], this->ubTmp[STAGE_OFF + k * TRANS_GROUP * TILE_C], cp);
+            }
+            SyncM3toV();
+        } else {
+            for (int64_t k = 0; k < n; ++k) {
+                const int64_t task = task0 + k * pairStride;
+                const int64_t g = task / fullColTiles;
+                const int64_t ct = task % fullColTiles;
+                const int64_t r0 = g * TRANS_GROUP;
+                const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
+                const int64_t c0 = colStart + ct * TILE_C;
+                for (int64_t c = 0; c < TILE_C; ++c) {
+                    const int64_t dstBase = (c0 + c) * rows + r0;
+                    for (int64_t r = 0; r < rCnt; ++r) {
+                        dstGm.SetValue(dstBase + r,
+                                       this->ubTmp.GetValue(k * TRANS_GROUP * TILE_C + r * TILE_C + c));
+                    }
+                }
+            }
+        }
+    }
+    for (int64_t task = localIdx; task < groups * tailCols; task += pairStride) {
+        const int64_t g = task / tailCols;
+        const int64_t m = colStart + fullColTiles * TILE_C + task % tailCols;
+        const int64_t r0 = g * TRANS_GROUP;
+        const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
+        CopyInRow(srcGm, this->ubTmp, r0 * cols + m, rCnt, 1, this->alignPara, cols);
+        SyncM2toV();
+        for (int64_t r = 0; r < rCnt; ++r) {
+            dstGm.SetValue(m * rows + r0 + r, this->ubTmp.GetValue(r * this->alignPara));
+        }
+    }
+    if (bandCols > 0) {
+        GlobalTensor<DTYPE> dstView;
+        dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * rows), bandCols * rows);
+        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstView);
+    }
+
+    } else {
+        this->TransposeOnePlane(srcGm, dstGm, rows, cols, colStart, colEnd, localIdx, pairStride);
     }
 }
 
@@ -676,6 +790,11 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
         const int64_t fullColTiles = bandCols / TILE_C;
         const int64_t tailCols = bandCols % TILE_C;
         const int64_t totalTasks = groups * fullColTiles;
+        // R25b: Gather 门(循环外一次计算)——精确簇覆盖 + fullColTiles≤3
+        const int64_t nClG = static_cast<int64_t>(GetBlockNum());
+        const int64_t actClG = (nClG < cols / 8) ? nClG : (cols / 8);
+        const int64_t bandExG = (actClG > 0) ? (cols + actClG - 1) / actClG : cols;
+        const bool gatherOK = (actClG * bandExG == cols) && (fullColTiles <= 3);
         // v4: TPR-tile 一轮批量同步（v3 每 tile 3 次事件 × 1200 tiles ≈ 0.4-0.6ms/launch）
         constexpr int64_t TPR = 16;  // UB 恰容纳: gather[0,2048)+staging[2048,4096) 各 16 tile
         for (int64_t task0 = localIdx; task0 < totalTasks; task0 += pairStride * TPR) {
@@ -697,11 +816,6 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
             }
             SyncM2toV();
             if (allFull) {
-                // R25: 向量引擎 Gather(AscendC::Gather, 库路径)替代 v6 标量置换——
-                // 每 tile 一次向量调用 vs 128 次标量访存(转置标量 ~0.9ms/层的主项)。
-                // 偏移表字节粒度(impl: ShiftRights 2 得 B32 元素索引); dst[i]=src[(i%16)*8+i/16]。
-                // 若库 Gather 在此工具链亦静默 no-op(此前自写 __simd_vf__ 探针实证不执行),
-                // grad_check 将立即失败——以此作为可用性判据。
                 auto offView = this->ubTmp2.template ReinterpretCast<uint32_t>();
                 Gather(this->ubTmp[STAGE_OFF], this->ubTmp, offView, static_cast<uint32_t>(0),
                        static_cast<uint32_t>(n * TRANS_GROUP * 8));
@@ -790,7 +904,8 @@ __aicore__ inline void TransposeGiGhT()
         const int64_t c0 = (cluster < activeClusters) ? cluster * band : cols;
         if (c0 < cols) {
             const int64_t c1 = (cols - c0 < band) ? cols : (c0 + band);
-            this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx, AIV_PER_AIC);
+            this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx,
+                                    AIV_PER_AIC);
         }
     }
     {
@@ -800,8 +915,17 @@ __aicore__ inline void TransposeGiGhT()
         const int64_t c0 = (cluster < activeClusters) ? cluster * band : cols;
         if (c0 < cols) {
             const int64_t c1 = (cols - c0 < band) ? cols : (c0 + band);
-            this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
-                                    AIV_PER_AIC);
+            const int64_t nClD = static_cast<int64_t>(GetBlockNum());
+            const int64_t actClD = (nClD < cols / 8) ? nClD : (cols / 8);
+            const int64_t bandExD = (actClD > 0) ? (cols + actClD - 1) / actClD : cols;
+            const bool gOK = (actClD * bandExD == cols) && (band / 8 <= 3);
+            if (gOK) {
+                this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
+                                        AIV_PER_AIC);
+            } else {
+                this->TransposeOnePlaneScalar(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
+                                              AIV_PER_AIC);
+            }
         }
     }
 }
@@ -889,11 +1013,22 @@ __aicore__ inline void ConvertOutputs()
         if constexpr (sizeof(DTYPE) == 4) {
             // R27: fp32 纯转置走 v4+Gather 路径(原 per-column 微事务: 每列 1 元素 strided 读
             // ×768 迭代 ×2 平面——事件数与 MTE2 微事务是大头; Gather 版 tile 化 + 批量转置)
-            this->InitTransGatherOffsets();   // ubTmp2 偏移表可能被 BiasReduce 覆盖, 重初始化
-            this->TransposeOnePlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1, localIdx,
-                                    AIV_PER_AIC);
-            this->TransposeOnePlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0, r1, localIdx,
-                                    AIV_PER_AIC);
+            this->InitTransGatherOffsets();
+            const int64_t nClC = static_cast<int64_t>(GetBlockNum());
+            const int64_t actClC = (nClC < cols3H / 8) ? nClC : (cols3H / 8);
+            const int64_t bandExC = (actClC > 0) ? (cols3H + actClC - 1) / actClC : cols3H;
+            const bool gOKC = (actClC * bandExC == cols3H) && (band3H / 8 <= 3);
+            if (gOKC) {
+                this->TransposeOnePlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1,
+                                       localIdx, AIV_PER_AIC);
+                this->TransposeOnePlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0, r1,
+                                       localIdx, AIV_PER_AIC);
+            } else {
+                this->TransposeOnePlaneScalar(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0,
+                                              r1, localIdx, AIV_PER_AIC);
+                this->TransposeOnePlaneScalar(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0,
+                                              r1, localIdx, AIV_PER_AIC);
+            }
         } else {
             this->ConvertTransposedPlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1, localIdx,
                                          AIV_PER_AIC);
