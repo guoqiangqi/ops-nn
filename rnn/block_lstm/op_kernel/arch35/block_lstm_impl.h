@@ -1535,7 +1535,7 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
     }
     sh::WaitMte2ToMte1();
 
-    for (uint32_t s = 0; s < L.steps; ++s) {
+    for (uint32_t s = 0; s < L.stepsRun; ++s) {
         sh::CubeWaitVec(); // h_{t-1} has landed in L1 (and the AIVs are done reading the drain)
 
         /* fp16 SPLIT-A: the hi SplitA is INSIDE the gate loop. The lo SplitA of gate
@@ -1683,7 +1683,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     /* A subcore that owns no rows still has to ride EVERY round: the V2C flag is a barrier and
      * needs both subcores, or the cube waits forever: a subcore that skips the barrier stalls its partner. */
     if (stripe.count == 0) {
-        for (uint32_t s = 0; s < L.steps; ++s) {
+        for (uint32_t s = 0; s < L.stepsRun; ++s) {
             sh::VecSignalCube();
             sh::VecWaitCube();
         }
@@ -1861,7 +1861,7 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
     AscendC::DataCopy(hAllF[rowOff], hh, work);
     AscendC::PipeBarrier<PIPE_ALL>();
 
-    for (uint32_t t = 0; t < L.steps; ++t) {
+    for (uint32_t t = 0; t < L.stepsRun; ++t) {
         sh::VecSignalCube();
         sh::VecWaitCube();
         AscendC::PipeBarrier<PIPE_ALL>();
@@ -2119,6 +2119,13 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM, AscendC::Glob
                             ch::MmadAccum(SLAB_CG(g), a2, b2, mWork, n, k);
                         }
 #undef SLAB_CG
+                        /* The PROVEN pairing (resident + wave loops pin this): the next
+                         * gate's SplitB rewrites b2 while this Mmad still reads it on M --
+                         * the M pipe retires the Mmad before its operand reads complete,
+                         * so WaitMToMte1 ALONE does not fence the M-read -> MTE1-write
+                         * direction on L0A/L0B reuse (measured: fp32 wave+slab shapes
+                         * corrupt to mere ~1e5 with the bare HardEvent). Both, always. */
+                        sh::WaitMToMte1();
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
                     /* SECOND mmad round (fp16 only): the LO capture. hAllGM holds
@@ -2138,6 +2145,7 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM, AscendC::Glob
 #define SLAB_CG2(g) AscendC::LocalTensor<float>(AscendC::TPosition::CO1, cOff[g], cElems)
                             ch::MmadAccum(SLAB_CG2(g), a2, b2, mWork, n, k);
 #undef SLAB_CG2
+                            sh::WaitMToMte1();
                             AscendC::PipeBarrier<PIPE_ALL>();
                         }
                     }
@@ -2912,6 +2920,13 @@ namespace proj {
  * reads of x/w/b, which keep the true strides and zero-fill the pad columns. */
 struct Layout {
     uint32_t mBlk, tChunk, kChunk, inSize, hid, batch, steps;
+    uint32_t stepsRun; // chunks with t0 >= stepsRun are SKIPPED whole (both halves
+                       // symmetrically -- the per-chunk V2C/C2V handshake stays matched).
+                       // A straddling chunk (t0 < stepsRun < t0+tc) runs UNCLAMPED: its
+                       // tc and A-tile layout stay byte-identical to the unclamped run,
+                       // because the projection's per-element sums are only split-invariant
+                       // at a FIXED tc (measured: clamping tc flipped ~101 saturation-
+                       // boundary gate values on T4/B32/H63 seq_len=1).
     uint32_t wsBatch; // PADDED batch (blockDim*mBlk): stride of the WS planes.
                       // `batch` is the stride of xSrc, which is the REAL B under
                       // xDirect and wsBatch otherwise -- they are NOT the same.
@@ -2927,7 +2942,8 @@ struct Layout {
     uint32_t l1Bytes, ubBytes;
 
     __aicore__ inline Layout(uint32_t mBlkIn, uint32_t tcIn, uint32_t kcIn, uint32_t iIn, uint32_t hIn, uint32_t bIn,
-                             uint32_t tIn, uint32_t dtypeSize = sizeof(float), uint32_t wsBatchIn = 0)
+                             uint32_t tIn, uint32_t dtypeSize = sizeof(float), uint32_t wsBatchIn = 0,
+                             uint32_t stepsRunIn = 0)
         : mBlk(mBlkIn),
           tChunk(tcIn),
           kChunk(kcIn),
@@ -2935,6 +2951,7 @@ struct Layout {
           hid(hIn),
           batch(bIn),
           steps(tIn),
+          stepsRun(stepsRunIn ? stepsRunIn : tIn),
           wsBatch(wsBatchIn ? wsBatchIn : bIn),
           m(tcIn * mBlkIn)
     {
@@ -2987,6 +3004,9 @@ __aicore__ inline void CubeProject(AscendC::GlobalTensor<T> xGM, AscendC::Global
 
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
+        if (t0 >= L.stepsRun) {
+            break; // dead chunk: both halves skip symmetrically (handshake stays matched)
+        }
         const uint32_t tc = (t0 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t0);
         const uint32_t mNow = tc * L.mBlk;
 
@@ -3077,6 +3097,9 @@ __aicore__ inline void VectorProject(AscendC::GlobalTensor<float> igGM, AscendC:
 
     for (uint32_t ci = 0; ci < nChunk; ++ci) {
         const uint32_t t0 = ci * L.tChunk;
+        if (t0 >= L.stepsRun) {
+            break; // dead chunk: mirrors CubeProject's skip (handshake stays matched)
+        }
         const uint32_t tc = (t0 + L.tChunk <= L.steps) ? L.tChunk : (L.steps - t0);
         const uint32_t mNow = tc * L.mBlk;
         const ch::RowStripe stripe = ch::DrainStripe(mNow, fwd::SPLIT, AscendC::GetSubBlockIdx());

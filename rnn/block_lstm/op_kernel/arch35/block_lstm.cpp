@@ -219,40 +219,39 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
                      * different pipe would race the MTE2 writes (measured: padW
                      * corruption). The full PIPE_ALL barrier covers every pipe. */
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    for (uint32_t g = 0; g < fwd::GATES; ++g) {
-                        /* Per-gate repack: dst[g*padH..+H) = src[g*H..+H). The VF
-                         * shift-copy was measured dropping cells at some src byte
-                         * alignments (H=17, gate-2 base 68B: ci/o cells read back
-                         * ZERO). The scalar loop is alignment-proof but costs 4*H
-                         * scalar ops per row -- prohibitive on large I*H matrices
-                         * (measured: 1.12M SetValue calls = ~1.1ms on I=2049 H=129).
-                         * Compromise: per-element scalar copy only when the src byte
-                         * base is NOT 32B-aligned (the VF failure condition); the
-                         * aligned gates keep the VF path. */
-                        const uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
-                        if (H > oneRep) {
-                            /* multi-repeat VF path: the rep loop's explicit src
-                             * advance is the measured-good form (H=129 verified
-                             * cell-exact on the phantom probe). Single-repeat
-                             * (H <= oneRep, e.g. H=17) is the cell-dropping form
-                             * (measured: ci/o window cells read back ZERO) -- that
-                             * range goes scalar below. */
+                    /* Per-gate repack: dst[g*padH..+H) = src[g*H..+H). BARRIER
+                     * ACCOUNTING: the four gates' destinations ([g*padH, g*padH+H))
+                     * are disjoint, so the four VF shifts run back-to-back (the VF
+                     * pipe is in-order -- the LstmGatesFull Cast/Mul/Add chains run
+                     * unfenced) and ONE fence serves the whole batch. The per-gate
+                     * form paid ~11 PIPE_ALL per row; on I=2049 that was 2176 rows
+                     * / 54 workers x 7 extra fences ~= half the odd-shape overhead.
+                     * Single-repeat (H <= oneRep, e.g. H=17) is the cell-dropping
+                     * VF form (measured: ci/o window cells read back ZERO) -- that
+                     * range goes scalar, and the scalar loop is alignment-proof. */
+                    const uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
+                    if (H > oneRep) {
+                        /* multi-repeat VF path: the rep loop's explicit src advance
+                         * is the measured-good form (H=129 verified cell-exact on
+                         * the phantom probe). */
+                        for (uint32_t g = 0; g < fwd::GATES; ++g) {
                             odda::ShiftCopyVec<T>(stage, dstBase + g * padH, stage, srcBase + g * H, H);
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                        } else {
-                            /* unaligned source: the VF LoadUnAlign path drops cells
-                             * (measured H=17 gate-2/gate-3) -- go scalar */
+                        }
+                        AscendC::PipeBarrier<PIPE_ALL>(); // VF writes -> S tail-zero
+                    } else {
+                        for (uint32_t g = 0; g < fwd::GATES; ++g) {
                             for (uint32_t j = 0; j < H; ++j) {
                                 stage.SetValue(dstBase + g * padH + j, stage.GetValue(srcBase + g * H + j));
                             }
-                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
+                    }
+                    /* Tail zeros for every gate's [H, padH) gap: scalar, one pipe. */
+                    for (uint32_t g = 0; g < fwd::GATES; ++g) {
                         for (uint32_t j = H; j < padH; ++j) {
                             stage.SetValue(dstBase + g * padH + j, static_cast<T>(0));
                         }
-                        AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                    AscendC::PipeBarrier<PIPE_ALL>();
+                    AscendC::PipeBarrier<PIPE_ALL>(); // S writes -> the row write below
                 }
             AscendC::DataCopyExtParams pw;
             pw.blockCount = 1;
@@ -555,6 +554,241 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
      * dropped its tail segments. */
     const uint64_t rowB = static_cast<uint64_t>(hidReal) * esz;
     const uint64_t totalB = static_cast<uint64_t>(rowsOut) * rowB;
+
+    /* ---- VECTOR PATH (batched per row). Every output row's source is ONE contiguous fp32
+     * run at a 32B-ALIGNED base in the WS mirror planes (gates: storeF row [p*hid, p*hid+H);
+     * cs/h/co: the slot-(t+1) plane row [0, H)), so a row is staged with one aligned MTE2
+     * pad-copy, cast, and re-based in UB by a RAW-POINTER scalar copy (the middle's staging
+     * offset headE and its GM offset can never both be 32B-aligned -- a data move is
+     * unavoidable; raw __ubuf__ loads/stores cost ~4 cycles/element vs ~25 for the tensor
+     * API, and unlike the VF unaligned shift they cannot drop cells), then written as ONE
+     * aligned MTE3 burst. Coverage/ownership, exact per byte:
+     *   middle(row r)  = [ceil32(start), floor32(end))   -- owner: row r's worker
+     *   boundary(k_r)  = [floor32(start_r), +32)         -- owner: row r's worker; holds
+     *                    row r-1's tail bytes (scalar-read from row r-1's WS source) + row
+     *                    r's head bytes (from the row staging)
+     *   final tail     = [floor32(totalB), totalB)       -- owner: last row's worker
+     * Distinct rows never share a boundary block while rowB >= 32, so every 32B block has
+     * exactly ONE writer. Rows go in batches of min(8, budget): 4 PIPE_ALL per batch. */
+    {
+        const uint32_t al = odda::BLK / esz; // 32B in elements
+        const uint32_t fStride = (sizeof(T) == 2) ? ch::CeilAlign((uint32_t)hidReal * 4u, odda::BLK) : 0u;
+        const uint32_t hStride = ch::CeilAlign((uint32_t)hidReal * esz, odda::BLK);
+        const uint32_t perRow = fStride + 2u * hStride + odda::BLK;
+        const uint32_t stageExtra = 2u * odda::BLK + 96u; // tail block + boundary window
+        uint32_t rowsPerBatch = 0;
+        if (perRow > 0) {
+            rowsPerBatch = (160u * 1024u - stageExtra) / perRow;
+            if (rowsPerBatch > 8u) {
+                rowsPerBatch = 8u;
+            }
+            if (rowsPerBatch < 1u) {
+                rowsPerBatch = 1u;
+            }
+        }
+        if (rowB >= odda::BLK && rowsPerBatch >= 1u &&
+            rowsPerBatch * perRow + stageExtra <= 160u * 1024u) {
+            for (uint32_t plane = 0; plane < 7; ++plane) {
+                AscendC::GlobalTensor<float> src;
+                AscendC::GlobalTensor<T> dst;
+                if (plane < 4) {
+                    src = storeF;
+                    dst = gate[plane];
+                } else if (plane == 4) {
+                    src = cAllGM;
+                    dst = outCs;
+                } else if (plane == 5) {
+                    src = hAllF;
+                    dst = outH;
+                } else {
+                    src = coAllF;
+                    dst = outCo;
+                }
+                const uint64_t srcRowStride = (plane < 4) ? (uint64_t)fwd::GATES * hid : (uint64_t)hid;
+                const uint32_t rowsPer = (rowsOut + workers - 1u) / workers;
+                const uint32_t rBeg = workerId * rowsPer;
+                const uint32_t rEnd = (rBeg + rowsPer < rowsOut) ? (rBeg + rowsPer) : rowsOut;
+                for (uint32_t base = rBeg; base < rEnd; base += rowsPerBatch) {
+                    const uint32_t cnt = (base + rowsPerBatch < rEnd) ? rowsPerBatch : (rEnd - base);
+                    /* staging: stageF rows | stageH rows | stageM rows | bnd blocks | tail */
+                    const uint32_t hBase = fStride * rowsPerBatch;
+                    const uint32_t mBase = hBase + hStride * rowsPerBatch;
+                    const uint32_t bBase = mBase + hStride * rowsPerBatch;
+                    const uint32_t tBase = bBase + odda::BLK * rowsPerBatch;
+                    const uint32_t wBase_ = tBase + odda::BLK; // 96B fp32 boundary window
+                    for (uint32_t q = 0; q < cnt; ++q) {
+                        const uint32_t row = base + q;
+                        const uint32_t t = row / L.b;
+                        const uint32_t rowInB = row - t * L.b;
+                        if (t >= seqLenMax) {
+                            continue; // dead row: Duplicate below, no source read
+                        }
+                        const uint32_t slot = (plane < 4) ? t : (t + 1u);
+                        const uint64_t srcRow = (uint64_t)slot * L.mAll + rowInB;
+                        const uint64_t srcOff = srcRow * srcRowStride + ((plane < 4) ? (uint64_t)plane * hid : 0u);
+                        AscendC::DataCopyExtParams pf;
+                        pf.blockCount = 1;
+                        pf.blockLen = (uint32_t)hidReal * 4u;
+                        pf.srcStride = 0;
+                        pf.dstStride = 0;
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::LocalTensor<float> stageF(AscendC::TPosition::VECCALC, fStride * q, hidReal);
+                            AscendC::DataCopyPad(stageF, src[srcOff], pf,
+                                                 AscendC::DataCopyPadExtParams<float>(true, 0, 0, 0.0f));
+                        } else {
+                            AscendC::LocalTensor<T> stH(AscendC::TPosition::VECCALC, hBase + hStride * q, hidReal);
+                            AscendC::DataCopyPad(stH, src[srcOff], pf,
+                                                 AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
+                        }
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t q = 0; q < cnt; ++q) {
+                        const uint32_t row = base + q;
+                        const uint32_t t = row / L.b;
+                        AscendC::LocalTensor<T> stH(AscendC::TPosition::VECCALC, hBase + hStride * q, hidReal);
+                        if (t >= seqLenMax) {
+                            AscendC::Duplicate<T>(stH, static_cast<T>(0), hidReal);
+                        } else if constexpr (sizeof(T) == 2) {
+                            AscendC::LocalTensor<float> stageF(AscendC::TPosition::VECCALC, fStride * q, hidReal);
+                            AscendC::Cast(stH, stageF, AscendC::RoundMode::CAST_RINT, hidReal);
+                        }
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    /* re-base each row's middle into stageM (aligned) + assemble boundary
+                     * blocks: raw __ubuf__ pointers -- the tensor API's GetValue/SetValue
+                     * is 5-6x the cost and this loop is per element of every odd-H row. */
+                    for (uint32_t q = 0; q < cnt; ++q) {
+                        const uint32_t row = base + q;
+                        const uint32_t t = row / L.b;
+                        const uint32_t rowInB = row - t * L.b;
+                        const uint64_t start = (uint64_t)row * rowB;
+                        const uint64_t end = start + rowB;
+                        const uint64_t ms = (start + odda::BLK - 1u) & ~static_cast<uint64_t>(odda::BLK - 1u);
+                        const uint64_t me = end & ~static_cast<uint64_t>(odda::BLK - 1u);
+                        const uint32_t headE = static_cast<uint32_t>((ms - start) / esz);
+                        const uint32_t midE = static_cast<uint32_t>((me - ms) / esz);
+                        AscendC::LocalTensor<T> stH(AscendC::TPosition::VECCALC, hBase + hStride * q, hidReal);
+                        AscendC::LocalTensor<T> stM(AscendC::TPosition::VECCALC, mBase + hStride * q, midE);
+                        __ubuf__ T* sh = (__ubuf__ T*)stH.GetPhyAddr();
+                        __ubuf__ T* sm = (__ubuf__ T*)stM.GetPhyAddr();
+                        constexpr uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
+                        /* The multi-repeat VF shift is the PROVEN form (phase-0's H=129
+                         * repack = 128+1 masked, cell-exact); single-repeat LoadUnAlign
+                         * drops cells. When midE itself lands in the single-repeat band
+                         * (small rows: H=129 gives midE ~= 97-113), FORCE two repeats by
+                         * shifting oneRep+1 elements: the span [headE, headE+oneRep+1)
+                         * stays inside the row staging + its 32B pad (hStride), the
+                         * garbage lanes past the row are never written out (the MTE3
+                         * below writes exactly midE), and the rep structure becomes the
+                         * verified 128+1 form. Guarded: only when the staging row can
+                         * hold the span. */
+                        const uint32_t shiftE =
+                            (midE > oneRep) ? midE : ((headE + oneRep + 1u <= hStride / esz) ? oneRep + 1u : 0u);
+                        if (shiftE > oneRep) {
+                            ShiftCopyVec<T>(stM, 0, stH, headE, shiftE);
+                        } else {
+                            for (uint32_t i = 0; i < midE; ++i) {
+                                sm[i] = sh[headE + i];
+                            }
+                        }
+                        if (headE != 0) {
+                            AscendC::LocalTensor<T> bnd(AscendC::TPosition::VECCALC, bBase + odda::BLK * q, al);
+                            __ubuf__ T* bd = (__ubuf__ T*)bnd.GetPhyAddr();
+                            const uint32_t prevTailE = al - headE;
+                            const uint32_t t1v = (row - 1u) / L.b;
+                            const uint32_t rib1 = (row - 1u) - t1v * L.b;
+                            const uint32_t live1 = (t1v < seqLenMax) ? 1u : 0u;
+                            const uint32_t slot1 = (plane < 4) ? t1v : (t1v + 1u);
+                            const uint64_t srcRow1 = (uint64_t)slot1 * L.mAll + rib1;
+                            const uint64_t srcOff1 =
+                                srcRow1 * srcRowStride + ((plane < 4) ? (uint64_t)plane * hid : 0u);
+                            if (live1) {
+                                /* Row r-1's tail as ONE aligned window read: the tail is
+                                 * <= 60B (fp32 mirror) ending at the row's UNALIGNED end,
+                                 * so a [floor32(end-64), +96) window always covers it (it
+                                 * may read a few bytes of the next WS row -- legal, and
+                                 * those lanes never reach the block write). Replaces up to
+                                 * 15 per-element GM scalar reads (~70 cycles each). */
+                                const uint64_t rowEndB = (srcOff1 + hidReal) * 4u;
+                                const uint64_t wB = (rowEndB - 64u) & ~static_cast<uint64_t>(odda::BLK - 1u);
+                                AscendC::LocalTensor<float> winF(AscendC::TPosition::VECCALC, wBase_, 24);
+                                AscendC::DataCopyExtParams pw2;
+                                pw2.blockCount = 1;
+                                pw2.blockLen = 96;
+                                pw2.srcStride = 0;
+                                pw2.dstStride = 0;
+                                AscendC::DataCopyPad(winF, src[wB / 4u], pw2,
+                                                     AscendC::DataCopyPadExtParams<float>(true, 0, 0, 0.0f));
+                                AscendC::PipeBarrier<PIPE_ALL>();
+                                __ubuf__ float* wv = (__ubuf__ float*)winF.GetPhyAddr();
+                                const uint32_t wOff =
+                                    static_cast<uint32_t>((srcOff1 + hidReal - prevTailE) * 4u - wB) / 4u;
+                                for (uint32_t i = 0; i < prevTailE; ++i) {
+                                    bd[i] = static_cast<T>(wv[wOff + i]);
+                                }
+                            } else {
+                                for (uint32_t i = 0; i < prevTailE; ++i) {
+                                    bd[i] = static_cast<T>(0);
+                                }
+                            }
+                            for (uint32_t j = 0; j < headE; ++j) {
+                                bd[prevTailE + j] = sh[j];
+                            }
+                        }
+                        if (row == rowsOut - 1u && (totalB & (odda::BLK - 1u)) != 0) {
+                            AscendC::LocalTensor<T> tal(AscendC::TPosition::VECCALC, tBase, al);
+                            __ubuf__ T* tl = (__ubuf__ T*)tal.GetPhyAddr();
+                            const uint32_t tailE = static_cast<uint32_t>((totalB - me) / esz);
+                            for (uint32_t i = 0; i < tailE; ++i) {
+                                tl[i] = sh[headE + midE + i];
+                            }
+                        }
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (uint32_t q = 0; q < cnt; ++q) {
+                        const uint32_t row = base + q;
+                        const uint64_t start = (uint64_t)row * rowB;
+                        const uint64_t end = start + rowB;
+                        const uint64_t ms = (start + odda::BLK - 1u) & ~static_cast<uint64_t>(odda::BLK - 1u);
+                        const uint64_t me = end & ~static_cast<uint64_t>(odda::BLK - 1u);
+                        const uint32_t headE = static_cast<uint32_t>((ms - start) / esz);
+                        const uint32_t midE = static_cast<uint32_t>((me - ms) / esz);
+                        if (midE > 0) {
+                            AscendC::LocalTensor<T> stM(AscendC::TPosition::VECCALC, mBase + hStride * q, midE);
+                            AscendC::DataCopyExtParams pm;
+                            pm.blockCount = 1;
+                            pm.blockLen = midE * esz;
+                            pm.srcStride = 0;
+                            pm.dstStride = 0;
+                            AscendC::DataCopyPad(dst[ms / esz], stM, pm);
+                        }
+                        if (headE != 0) {
+                            AscendC::LocalTensor<T> bnd(AscendC::TPosition::VECCALC, bBase + odda::BLK * q, al);
+                            AscendC::DataCopyExtParams pb;
+                            pb.blockCount = 1;
+                            pb.blockLen = odda::BLK;
+                            pb.srcStride = 0;
+                            pb.dstStride = 0;
+                            AscendC::DataCopyPad(
+                                dst[(start & ~static_cast<uint64_t>(odda::BLK - 1u)) / esz], bnd, pb);
+                        }
+                        if (row == rowsOut - 1u && (totalB & (odda::BLK - 1u)) != 0) {
+                            AscendC::LocalTensor<T> tal(AscendC::TPosition::VECCALC, tBase, al);
+                            AscendC::DataCopyExtParams pt;
+                            pt.blockCount = 1;
+                            pt.blockLen = static_cast<uint32_t>(totalB - me);
+                            pt.srcStride = 0;
+                            pt.dstStride = 0;
+                            AscendC::DataCopyPad(dst[me / esz], tal, pt);
+                        }
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                }
+            }
+            return;
+        }
+    }
+
     const uint64_t segs = (totalB + odda::BLK - 1) / odda::BLK;
 
     for (uint64_t k = workerId; k < segs; k += workers) {
@@ -563,7 +797,9 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
         if (s + len > totalB) {
             len = totalB - s;
         }
-        for (uint32_t plane = 0; plane < 8; ++plane) {
+        /* SEVEN planes (4 gates + cs + h + co); the historical bound of 8 re-scattered
+         * the co plane (else-branch caught planes 6 AND 7) -- 1/8 of the scatter wasted. */
+        for (uint32_t plane = 0; plane < 7; ++plane) {
             /* fp32 MIRROR sources. */
             AscendC::GlobalTensor<float> src;
             AscendC::GlobalTensor<T> dst;
@@ -717,6 +953,14 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         return;
     }
 
+    /* STEP CLAMP: every compute loop (phase-A projection, phase-0 x restage, the whole
+     * recurrence) runs only the LIVE prefix t < stepsRun = min(Tsteps, seqLen). Steps
+     * t >= seq_len produce ZERO outputs (the scatter handles them from the scrubbed WS),
+     * so their igates/recurrence/mirror writes are pure waste -- on T3/seq_len=1 shapes
+     * that was 2/3 of the kernel. The scatter itself keeps the REAL Tsteps (it must
+     * zero the dead output rows), and the seq_len==0 fast path above has already exited. */
+    const uint32_t stepsRun = (seqLen < Tsteps) ? seqLen : Tsteps;
+
     /* Workspace offsets are BYTES (see TilingFunc); igates is ALWAYS fp32. */
     __gm__ uint8_t* ws = (__gm__ uint8_t*)workspace;
 
@@ -757,14 +1001,14 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
     /* PL.batch is the stride of WHATEVER xSrc points at: the user x ([T,B,I]) under xDirect,
      * the padded WS copy ([T,padBatch,padI]) otherwise. wsBatch is always the WS stride. */
     const proj::Layout PL(mBlk, tdp.tChunk, tdp.kChunk, padI, padH, tdp.xDirect ? B : padBatch, Tsteps, sizeof(T),
-                          padBatch);
-    const fwd::Layout L(B, padH, Tsteps, mBlk, sizeof(T), padBatch);
+                          padBatch, stepsRun);
+    const fwd::Layout L(B, padH, Tsteps, mBlk, sizeof(T), padBatch, stepsRun);
     /* SlabLayout ctor takes the CHUNK row count (rowChunkB) -- under tiledB the
      * recurrence runs in row chunks of rowChunkB and the loop body iterates chunks
      * around a per-chunk layout. Under !tiledB the field is 0 and SL is unused. */
     /* mAll = padBatch: the slab loop's WS addressing strides by the PADDED batch per
      * timestep (see VectorLoopSlab's sOff/oOff note). */
-    const fwd::SlabLayout SL(tdp.tiledB ? tdp.rowChunkB : mBlk, padH, Tsteps, tdp.tiledB ? tdp.hSlabB : padH,
+    const fwd::SlabLayout SL(tdp.tiledB ? tdp.rowChunkB : mBlk, padH, stepsRun, tdp.tiledB ? tdp.hSlabB : padH,
                              tdp.tiledB ? tdp.kTileB : padH, sizeof(T), padBatch, B);
 
     if ASCEND_IS_AIV {
@@ -806,7 +1050,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
          * columns both aligned -> the wave loops read w's own per-gate columns at
          * g*H... which ARE the padded layout), bDirect (4H row already aligned). */
         if (!tdp.xDirect || !tdp.wDirect || !tdp.bDirect) {
-            PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH, Tsteps);
+            PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH, stepsRun);
         }
         {
             AscendC::GlobalTensor<T> padXGM;
@@ -853,7 +1097,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
             proj::CubeBoundary();
         } else {
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
-            proj::CubeProjectWaves(xSrc, wSrc, bSrc, blockBase, PL.batch, Tsteps, mBlk, WL);
+            proj::CubeProjectWaves(xSrc, wSrc, bSrc, blockBase, PL.batch, stepsRun, mBlk, WL);
             proj::CubeBoundary();
         }
         AscendC::GlobalTensor<T> wHhT;
@@ -874,7 +1118,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
             hAllT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));
             AscendC::GlobalTensor<T> hLoT;
             hLoT.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHLo));
-            fwd::CubeLoopSlab(wHhT, hAllT, hLoT, SL, Tsteps, mBlk, blockBase);
+            fwd::CubeLoopSlab(wHhT, hAllT, hLoT, SL, stepsRun, mBlk, blockBase);
         }
         /* ARRIVE at the pre-scatter grid barrier from the cube side too: SyncAll is a
          * WHOLE-GRID fence, and an AIC that has simply exited does not count as
@@ -903,7 +1147,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
             proj::VectorBoundary();
         } else {
             proj::WaveLayout WL(tdp.mWaveA, tdp.kTileA, tdp.nTileA, padI, padH, sizeof(T));
-            proj::VectorProjectWaves(igGM, bSrcV, blockBase, PL.batch, Tsteps, mBlk, WL, padBatch);
+            proj::VectorProjectWaves(igGM, bSrcV, blockBase, PL.batch, stepsRun, mBlk, WL, padBatch);
             proj::VectorBoundary();
         }
         AscendC::GlobalTensor<T> coAllGM;
