@@ -10,7 +10,7 @@
 
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
-    DEPENDENCIES quant_batch_matmul_v3
+    DEPENDENCIES quant_batch_matmul_v3 quant_matmul_activation_quant
 )
 
 add_kernel_sources(

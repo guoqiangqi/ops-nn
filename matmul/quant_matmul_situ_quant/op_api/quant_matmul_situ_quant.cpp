@@ -49,6 +49,7 @@ const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQua
                                   x1Shape.GetDim(x1DimNum - LAST_SECOND_DIM_INDEX);
     auto yOutDim1 = transposeX2 ? x2Shape.GetDim(x2DimNum - LAST_SECOND_DIM_INDEX) :
                                   x2Shape.GetDim(x2DimNum - LAST_FIRST_DIM_INDEX);
+    yOutDim1 = yOutDim1 / 2;
 
     size_t x1BatchCount = (x1DimNum >= 2) ? (x1DimNum - 2) : 0;
     size_t x2BatchCount = (x2DimNum >= 2) ? (x2DimNum - 2) : 0;

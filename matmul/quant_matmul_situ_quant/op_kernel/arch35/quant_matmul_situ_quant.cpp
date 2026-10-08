@@ -16,7 +16,7 @@
  * **完全一致**，因此可以在同一套 tiling 下直接对拍与测性能，切换成本只有下面一个宏：
  *
  *   方案 C（默认）：`QuantMatmulSituQuantKernel`      —— Tensor 仓 kernel_qbmm_situ_mx_quant_c.h
- *                    block_mmad 内 RunConcatN 拼带两片 GM 半带，做 **一次全宽 MMAD** 直落 concat 帧。
+ *                    block_mmad 内 ConcatN 拼带两片 GM 半带，做 **一次全宽 MMAD** 直落 concat 帧。
  *   方案 B       ：`QuantMatmulSituQuantKernelSchB`  —— Tensor 仓 kernel_qbmm_situ_mx_quant.h
  *                    走 block_mmad 既有单带路径，内核自己做 **两次半宽 MMAD**（gate / up）直落 concat 帧。
  *
@@ -36,7 +36,7 @@
 // ============================================================================
 // 方案选择开关（性能对拍用）：**只需注释/取消注释下面两行之一**
 //
-//   方案 C（默认）：block_mmad 内 RunConcatN 拼带两片 GM 半带 -> 一次全宽 MMAD
+//   方案 C（默认）：block_mmad 内 ConcatN 拼带两片 GM 半带 -> 一次全宽 MMAD
 //   方案 B       ：block_mmad 走普通单带路径 -> 内核做两次半宽 MMAD
 //
 // 两方案 host 契约一致（problemShape.N 全宽、baseN 半宽、同一个 Situ epilogue），

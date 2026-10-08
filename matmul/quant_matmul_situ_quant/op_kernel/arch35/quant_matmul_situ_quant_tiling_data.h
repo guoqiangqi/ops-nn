@@ -53,7 +53,7 @@ enum class MX_QUANT_ROUND_MODE : uint8_t {
 };
 
 #pragma pack(push, 8)
-struct QuantMatmulSituQuantTilingData {
+struct alignas(8) QuantMatmulSituQuantTilingData {
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData mmTilingData;
     // ---- Situ 激活参数 ----
     // 除 situType 外，以下与 Blaze::Epilogue::Block::BlockEpilogueSituMxQuant::Params 逐项对应。

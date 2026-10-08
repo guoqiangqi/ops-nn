@@ -25,7 +25,7 @@
 #include "../../op_kernel/arch35/quant_matmul_situ_quant_tiling_data.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
-#include "quant_base_block_calculator.h"
+#include "matmul/quant_matmul_activation_quant/op_host/op_tiling/quant_base_block_calculator.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 
 namespace optiling {

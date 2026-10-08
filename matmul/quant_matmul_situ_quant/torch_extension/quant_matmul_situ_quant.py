@@ -25,35 +25,14 @@ DEFAULT_BETA = 1.0
 DEFAULT_LINEAR_BETA = 0.0
 DEFAULT_SCALE_ALG = 0
 DEFAULT_DST_TYPE_MAX = 0.0
-OUTPUT_DTYPE_UNSET = 0
 
 
-def _is_transpose_last_two_dims(tensor: torch.Tensor) -> bool:
-    """与 quant_matmul_activation_quant 对齐：转置与否由 stride 判定，不对外暴露转置参数。"""
-    if tensor.dim() < 2 or tensor.dim() > 6:
-        return False
-    dim1 = tensor.dim() - 1
-    dim2 = tensor.dim() - 2
-    strides = tensor.stride()
-    sizes = tensor.size()
-    if strides[dim2] == 1 and strides[dim1] == sizes[dim2]:
-        tmp_nxd = sizes[dim1] * sizes[dim2]
-        for batch_dim in range(tensor.dim() - 3, -1, -1):
-            if strides[batch_dim] != tmp_nxd:
-                return False
-            tmp_nxd *= sizes[batch_dim]
-        if sizes[dim1] == 1 and sizes[dim2] == 1:
-            return False
-        return True
-    return False
-
-
-def _get_output_mn(x1: torch.Tensor, x2: torch.Tensor, trans_x1: bool, trans_x2: bool) -> Tuple[int, int]:
-    """与 infershape 保持一致：M 取自 x1，x2 内维为全宽 2N，输出 N 取其一半。"""
+def _get_output_mn(x1: torch.Tensor, x2: torch.Tensor) -> Tuple[int, int]:
+    """与 infershape 保持一致：M 取自 x1 倒数第二维，x2 内维为全宽 2N，输出 N 取其一半。"""
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
-    m = x1.size(x1_dim_num - 1) if trans_x1 else x1.size(x1_dim_num - 2)
-    n_full = x2.size(x2_dim_num - 2) if trans_x2 else x2.size(x2_dim_num - 1)
+    m = x1.size(x1_dim_num - 2)
+    n_full = x2.size(x2_dim_num - 1)
     torch._check(
         n_full % 2 == 0,
         lambda: f"fused x2 inner dim must be even, but got {n_full}",
@@ -111,10 +90,7 @@ class QuantMatmulSituQuantOpBuilder(OpBuilder):
             scale_alg: Optional[int] = DEFAULT_SCALE_ALG,
             dst_type_max: float = DEFAULT_DST_TYPE_MAX,
         ) -> Tuple[torch.Tensor, torch.Tensor]:
-            trans_x1 = _is_transpose_last_two_dims(x1)
-            trans_x2 = _is_transpose_last_two_dims(x2)
-
-            m, n = _get_output_mn(x1, x2, trans_x1, trans_x2)
+            m, n = _get_output_mn(x1, x2)
 
             # batch 维广播
             x1_batch = list(x1.shape[:-2])
@@ -131,21 +107,19 @@ class QuantMatmulSituQuantOpBuilder(OpBuilder):
             scale_size.append(ALIGN_NUM)
 
             # 输出 dtype：缺省跟随 x1
-            output_dtype_val = output_dtype if output_dtype is not None else OUTPUT_DTYPE_UNSET
+            y_dtype = x1.dtype
             if output_dtype is not None:
-                if output_dtype_val == DTYPE_FLOAT8_E5M2:
-                    y = torch.empty(output_size, dtype=torch.float8_e5m2, device="meta")
-                elif output_dtype_val == DTYPE_FLOAT8_E4M3FN:
-                    y = torch.empty(output_size, dtype=torch.float8_e4m3fn, device="meta")
+                if output_dtype == DTYPE_FLOAT8_E5M2:
+                    y_dtype = torch.float8_e5m2
+                elif output_dtype == DTYPE_FLOAT8_E4M3FN:
+                    y_dtype = torch.float8_e4m3fn
                 else:
                     torch._check(
                         False,
                         lambda: "unsupport output_dtype, only support output_dtype "
                         "FLOAT8_E5M2 or FLOAT8_E4M3FN",
                     )
-                    y = torch.empty(output_size, dtype=x1.dtype, device="meta")
-            else:
-                y = torch.empty(output_size, dtype=x1.dtype, device="meta")
+            y = torch.empty(output_size, dtype=y_dtype, device="meta")
 
             scale = torch.empty(scale_size, dtype=torch.float8_e8m0fnu, device="meta")
 

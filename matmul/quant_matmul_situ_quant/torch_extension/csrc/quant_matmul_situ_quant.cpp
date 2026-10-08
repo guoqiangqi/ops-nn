@@ -15,10 +15,6 @@ namespace {
 constexpr int64_t ALIGN_NUM = 2;
 constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t DEFAULT_SCALE_ALG = 0;
-constexpr double DEFAULT_BETA = 1.0;
-constexpr double DEFAULT_LINEAR_BETA = 0.0;
-constexpr double DEFAULT_DST_TYPE_MAX = 0.0;
-constexpr int64_t DEFAULT_OUTPUT_DTYPE = 0;
 static const size_t OFFSET_32_BITS = 32;
 static const size_t OFFSET_16_BITS = 16;
 static const uint64_t GROUP_MAX = 65535UL;
@@ -58,42 +54,19 @@ int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
     return groups;
 }
 
-// 与 quant_matmul_activation_quant 对齐：转置与否由 stride 判定，不对外暴露转置参数。
-// 末两维列主序（stride(-2)==1 且 stride(-1)==size(-2)）且 batch 维连续时视为转置。
-bool static is_transpose_last_two_dims(const at::Tensor& tensor)
-{
-    if (tensor.dim() < 2 || tensor.dim() > 6) {
-        return false;
-    }
-    int64_t dim1 = tensor.dim() - 1;
-    int64_t dim2 = tensor.dim() - 2;
-    if (tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2)) {
-        int64_t tmpNxD = tensor.size(dim1) * tensor.size(dim2);
-        for (int64_t batchDim = tensor.dim() - 3; batchDim >= 0; batchDim--) {
-            if (tensor.stride(batchDim) != tmpNxD) {
-                return false;
-            }
-            tmpNxD *= tensor.size(batchDim);
-        }
-        if (tensor.size(dim1) == 1 && tensor.size(dim2) == 1) {
-            return false;
-        }
-        return true;
-    }
-    return false;
-}
+// 当前算子通路只支持非转置形态：transpose 标志固定 false，M/N 与 aclnn 侧推导口径一致。
+constexpr bool TRANSPOSE_X1 = false;
+constexpr bool TRANSPOSE_X2 = false;
 
 // 与 infershape InferShape4QuantMatmulSituQuant 保持一致：
-// M = trans_x1 ? x1.size(-1) : x1.size(-2)，x2 内维为全宽 2N，输出 N 取其一半。
-// 返回 (output_size = batch + [M, N], N)。
-std::pair<c10::SmallVector<int64_t, op_infer::SIZE>, int64_t> GetOutputSize(const at::Tensor& x1, const at::Tensor& x2,
-                                                                            bool trans_x1, bool trans_x2)
+// M = x1.size(-2)，x2 内维为全宽 2N，输出 N 取其一半。返回 output_size = batch + [M, N]。
+c10::SmallVector<int64_t, op_infer::SIZE> GetOutputSize(const at::Tensor& x1, const at::Tensor& x2)
 {
     auto x1_dim_num = x1.dim();
     auto x2_dim_num = x2.dim();
 
-    int64_t m = trans_x1 ? x1.size(x1_dim_num - 1) : x1.size(x1_dim_num - 2);
-    int64_t n_full = trans_x2 ? x2.size(x2_dim_num - 2) : x2.size(x2_dim_num - 1);
+    int64_t m = x1.size(x1_dim_num - 2);
+    int64_t n_full = x2.size(x2_dim_num - 1);
     // situ 融合权重布局：x2 = [k, 2n]，输出 N 为内维的一半。
     int64_t n = n_full / 2;
     TORCH_CHECK(n_full % 2 == 0, "fused x2 inner dim must be even, but got ", n_full);
@@ -114,7 +87,7 @@ std::pair<c10::SmallVector<int64_t, op_infer::SIZE>, int64_t> GetOutputSize(cons
     output_size.push_back(m);
     output_size.push_back(n);
 
-    return std::make_pair(output_size, n);
+    return output_size;
 }
 
 } // namespace
@@ -130,13 +103,7 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_situ_quant(
     double linear_beta, c10::string_view quant_mode, c10::string_view round_mode, c10::optional<int64_t> scale_alg,
     double dst_type_max)
 {
-    // 转置由 stride 自动判定，与 quant_matmul_activation_quant 保持一致
-    bool trans_x1 = is_transpose_last_two_dims(x1);
-    bool trans_x2 = is_transpose_last_two_dims(x2);
-
-    auto shape_info = GetOutputSize(x1, x2, trans_x1, trans_x2);
-    auto& output_size = shape_info.first;
-    int64_t n = shape_info.second;
+    const auto& output_size = GetOutputSize(x1, x2);
 
     c10::SmallVector<int64_t, op_infer::SIZE> scale_size = op_infer::array_to_small_vector(output_size);
     int64_t axis_change = output_size.size() - 1;
@@ -147,10 +114,9 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_situ_quant(
 
     at::Tensor output;
     aclDataType output_acltype;
-    int64_t output_dtype_val = output_dtype.value_or(DEFAULT_OUTPUT_DTYPE);
 
     if (output_dtype.has_value()) {
-        output_acltype = GetAclDataType(output_dtype_val);
+        output_acltype = GetAclDataType(output_dtype.value());
         at::ScalarType scalar_dtype;
         if (output_acltype == ACL_FLOAT8_E5M2) {
             scalar_dtype = at::ScalarType::Float8_e5m2;
@@ -198,21 +164,15 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_situ_quant(
     char* quant_mode_ptr = const_cast<char*>(quant_mode.data());
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
 
-    double beta_optional = beta;
-    double linear_beta_optional = linear_beta;
-    double dst_type_max_optional = dst_type_max;
-
     bool isX2Nz = at_npu::native::get_npu_format(x2) == static_cast<int64_t>(ACL_FORMAT_FRACTAL_NZ);
     if (isX2Nz) {
         ACLNN_CMD(aclnnQuantMatmulSituQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
-                  trans_x1, trans_x2, group_size, situ_type_ptr, activate_left, beta_optional, linear_beta_optional,
-                  quant_mode_ptr, round_mode_ptr, scale_alg_optional, dst_type_max_optional, output_wrapper,
-                  scale_wrapper);
+                  TRANSPOSE_X1, TRANSPOSE_X2, group_size, situ_type_ptr, activate_left, beta, linear_beta, quant_mode_ptr,
+                  round_mode_ptr, scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
     } else {
-        ACLNN_CMD(aclnnQuantMatmulSituQuant, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias, trans_x1,
-                  trans_x2, group_size, situ_type_ptr, activate_left, beta_optional, linear_beta_optional,
-                  quant_mode_ptr, round_mode_ptr, scale_alg_optional, dst_type_max_optional, output_wrapper,
-                  scale_wrapper);
+        ACLNN_CMD(aclnnQuantMatmulSituQuant, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+                  TRANSPOSE_X1, TRANSPOSE_X2, group_size, situ_type_ptr, activate_left, beta, linear_beta, quant_mode_ptr,
+                  round_mode_ptr, scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
     }
 
     return std::make_tuple(output, scale);

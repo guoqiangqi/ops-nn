@@ -15,7 +15,7 @@
  * 与方案 C（`quant_matmul_situ_quant.h`，`kernel_qbmm_situ_mx_quant_c.h`）的唯一差别是
  * `BlockMmad` 的 `ScheduleType`：
  *
- *   方案 C：`KernelMmadWithScaleMxSituQuantC` —— block_mmad 内 `RunConcatN` 把左右两片 GM 半带
+ *   方案 C：`KernelMmadWithScaleMxSituQuantC` —— block_mmad 内 `ConcatN` 把左右两片 GM 半带
  *           拼成一条全宽 L1/L0B，再做 **一次全宽 MMAD** 直落 `[gate|up]` 帧。
  *   方案 B：`KernelMmadWithScaleMxSituQuant`   —— block_mmad 走 **普通单带** 路径，由 kernel 内核
  *           自己做 **两次半宽 MMAD**（gate 取 nPos、up 取 nPos+halfN），各写 concat 帧的一个半列。
@@ -41,7 +41,7 @@
  * | MMAD 次数 | 2 次半宽 | 1 次全宽 |
  * | A 侧复用 | 两次 mmad 共用同一份 A（L0A 命中） | 一次 |
  * | N 分块自由度 | `baseN ≤ halfN` 任意 | 任意（与 B 同级） |
- * | 代码改动面 | block_mmad **零改动**（走既有单带路径） | block_mmad 需 `RunConcatN` 分支 |
+ * | 代码改动面 | block_mmad **零改动**（走既有单带路径） | block_mmad 需 `ConcatN` 分支 |
  * | 适用倾向 | 结构最简、便于先跑通与定位问题 | 搬入与 MMAD 次数更省，偏性能 |
  *
  * 选型建议：先用方案 B 打通并对拍（不依赖 concat 新路径），再切方案 C 做性能对比。
