@@ -303,8 +303,11 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
             continue;
         }
         if (allIndices[i]->GetDataType() != dstDtype) {
-            allIndices[i] = l0op::Cast(allIndices[i], op::DataType::DT_INT32, executor);
             allIndices[i] = l0op::Cast(allIndices[i], dstDtype, executor);
+            if (allIndices[i] == nullptr) {
+                OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Cast indices[%zu] to dstDtype failed.", i);
+                return false;
+            }
         }
         if (!allIndices[i]->IsEmpty()) { // scalar tensor need broadcast, empty tensor not
             OP_LOGD("IndicesBroadcast start, index is %zu", i);
