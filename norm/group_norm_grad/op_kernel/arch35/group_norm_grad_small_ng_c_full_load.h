@@ -17,14 +17,14 @@
 #pragma once
 
 #include "kernel_operator.h"
-#include "group_norm_grad_base.h"
+#include "group_norm_grad_mix_base.h"
 #include "group_norm_grad_common.h"
 
 namespace GroupNormGrad {
 template <typename T, typename U>
-class GroupNormGradSmallNGCFullLoad : public GroupNormGradBase<T, U> {
+class GroupNormGradSmallNGCFullLoad : public GroupNormGradMixBase<T, U> {
 public:
-    __aicore__ inline GroupNormGradSmallNGCFullLoad() : GroupNormGradBase<T, U>(){};
+    __aicore__ inline GroupNormGradSmallNGCFullLoad() : GroupNormGradMixBase<T, U>(){};
     __aicore__ inline ~GroupNormGradSmallNGCFullLoad(){};
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx,
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,

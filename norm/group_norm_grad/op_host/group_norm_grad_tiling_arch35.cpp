@@ -15,28 +15,12 @@
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
-static constexpr uint16_t INPUT_IDX_DY = 0;
-static constexpr uint16_t INPUT_IDX_MEAN = 1;
-static constexpr uint16_t INPUT_IDX_RSTD = 2;
-static constexpr uint16_t INPUT_IDX_X = 3;
-static constexpr uint16_t INPUT_IDX_GAMMA = 4;
-static constexpr uint16_t OUTPUT_IDX_DX = 0;
-static constexpr uint16_t OUTPUT_IDX_DGAMMA = 1;
-static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
-static constexpr uint16_t DX_IS_REQUIRE_IDX = 2;
-static constexpr uint16_t DGAMMA_IS_REQUIRE_IDX = 3;
-static constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
-static constexpr uint16_t DIM0 = 0;
-static constexpr uint16_t DIM1 = 1;
-static constexpr uint16_t DIM2 = 2;
-static constexpr uint16_t DIM3 = 3;
 static constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 static constexpr uint16_t BFLOAT16_DTYPE_BYTES = 2;
 static constexpr uint16_t FLOAT16_DTYPE_BYTES = 2;
 static constexpr int64_t RA_BINARY_ADD_THRESHOLD = 8;
 static constexpr uint16_t BINARY_ADD_COEF = 2;
 static constexpr int64_t SCALE_COEF_EIGHT = 8;
-static constexpr uint16_t MIN_X_DIM = 2;
 static constexpr uint32_t MIN_BLOCK_SIZE = 512;
 static constexpr uint32_t SMALL_NG = 16;
 static constexpr uint32_t STAGE0_C_PER_CORE = 2;
@@ -51,34 +35,19 @@ static constexpr int16_t CONST_FOUR = 4;
 static constexpr int16_t CONST_SIXTY_THREE = 63;
 static constexpr int16_t CONST_SIXTY_FOUR = 64;
 
-enum class GNGDtypeKey : int { FLOAT_FLOAT = 1, HALF_HALF = 2, BF16_BF16 = 3, HALF_FLOAT = 4, BF16_FLOAT = 5 };
-
-static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
-    {ge::DataType::DT_FLOAT, 1}, {ge::DataType::DT_FLOAT16, 2}, {ge::DataType::DT_BF16, 3}};
-
-ge::graphStatus GroupNormGradRegBaseTiling::GetPlatformInfo()
+ge::graphStatus GroupNormGradRegBaseMixTiling::GetPlatformInfo()
 {
-    OP_LOGD(opName, "Tiling initializing.");
-    // Get compileInfo
+    OP_TILING_CHECK(GroupNormGradTilingBase::GetPlatformInfo() != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "fail to get platform info."), return ge::GRAPH_FAILED);
     auto compileInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
-    ubSize_ = compileInfo->ubSizePlatForm;
-    OP_TILING_CHECK((ubSize_ <= 0), OP_LOGE(context_->GetNodeName(), "ubSize should be greater than zero."),
-                    return ge::GRAPH_FAILED);
-    coreNum_ = compileInfo->totalCoreNum;
-    OP_TILING_CHECK((coreNum_ <= 0), OP_LOGE(context_->GetNodeName(), "core num should be greater than zero."),
-                    return ge::GRAPH_FAILED);
-    vectorLen_ = compileInfo->vectorLen / sizeof(float);
-    OP_TILING_CHECK((vectorLen_ <= 0), OP_LOGE(context_->GetNodeName(), "vectorLen should be greater than zero."),
-                    return ge::GRAPH_FAILED);
     blockSize_ = compileInfo->blockSize;
     OP_TILING_CHECK((blockSize_ <= 0), OP_LOGE(context_->GetNodeName(), "blockSize should be greater than zero."),
                     return ge::GRAPH_FAILED);
-    sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::GetShapeAttrsInfo()
+ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
 {
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
@@ -124,158 +93,15 @@ ge::graphStatus GroupNormGradRegBaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool GroupNormGradRegBaseTiling::IsCapable()
+bool GroupNormGradRegBaseMixTiling::IsCapable()
 {
     CalBinaryParams(this->HxW_, binaryAddQuotient_, binaryAddK_, binaryAddLastNum_);
     CalBinaryParams(this->CPerG_, binaryCGQuotient_, binaryCGK_, binaryCGLastNum_);
     return true;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::InputCheck(gert::Shape& dyShape)
-{
-    auto xDesc = context_->GetInputDesc(INPUT_IDX_X);
-    auto dxDesc = context_->GetOutputDesc(OUTPUT_IDX_DX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, dxDesc);
-    auto xShape = context_->GetInputShape(INPUT_IDX_X)->GetStorageShape();
-    auto dxShape = context_->GetOutputShape(OUTPUT_IDX_DX)->GetStorageShape();
-    ge::DataType xDtypeStr = xDesc->GetDataType();
-    ge::DataType dxDtypeStr = dxDesc->GetDataType();
-    OP_TILING_CHECK((tTypeStr_ != dxDtypeStr || dxDtypeStr != xDtypeStr),
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy, dx and x",
-                                                           (ge::TypeUtils::DataTypeToSerialString(tTypeStr_) + ", " +
-                                                            ge::TypeUtils::DataTypeToSerialString(dxDtypeStr) +
-                                                            " and " + ge::TypeUtils::DataTypeToSerialString(xDtypeStr))
-                                                               .c_str(),
-                                                           "The dtypes of dy, dx and x must be same"),
-                    return ge::GRAPH_FAILED);
-    auto iter = DATA_TYPE_TO_INT.find(tTypeStr_);
-    if (iter == DATA_TYPE_TO_INT.end()) {
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                                  ge::TypeUtils::DataTypeToSerialString(tTypeStr_).c_str(),
-                                  "float32, float16 or bfloat16");
-        return ge::GRAPH_FAILED;
-    }
-    if (dyShape != dxShape || dxShape != xShape) {
-        std::string incorrectShapes = Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(dyShape) + " and " +
-                                      Ops::Base::ToString(dxShape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x, dy and dx", incorrectShapes.c_str(),
-                                               "The shapes of x, dy and dx must be the same");
-        return ge::GRAPH_FAILED;
-    }
-    for (uint32_t dimIdx = 0; dimIdx < dyShape.GetDimNum(); dimIdx++) {
-        auto currShape = dyShape.GetDim(dimIdx);
-        if (currShape < 1) {
-            std::string errMsg = Ops::Base::ToString(dyShape);
-            std::string reasonMsg = "All axes of dy must be greater or equal to 1. Currently, dim[" +
-                                    std::to_string(currShape) + "] of dy does not meet the condition";
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", errMsg.c_str(), reasonMsg.c_str());
-            return ge::GRAPH_FAILED;
-        }
-    }
-    auto dimNum = dyShape.GetDimNum();
-    if (dimNum < MIN_X_DIM) {
-        std::string incorrectDims = std::to_string(dimNum) + ", " + std::to_string(dimNum) + " and " +
-                                    std::to_string(dimNum);
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x, dy and dx", incorrectDims.c_str(),
-                                                  "The shape dims of x, dy and dx must be at least 2");
-        return ge::GRAPH_FAILED;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus GroupNormGradRegBaseTiling::ParamsCheck()
-{
-    // C / G must not be zero, and C must be an integer multiple of G
-    // while also not exceeding the operator's current carrying capacity.
-    auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();
-    if (CPerG_ == 0 || C_ % G_ != 0 || CPerG_ > UPPER_CARRYING_LIMIT) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-            context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
-            ("The C axis(first axis) of parameter dy must can be completely divided into num_groups(" +
-             std::to_string(G_) +
-             ") uniform groups, "
-             "and each group must not be empty or exceed the operator's current carrying capacity( " +
-             std::to_string(UPPER_CARRYING_LIMIT) + ")")
-                .c_str());
-        return ge::GRAPH_FAILED;
-    }
-    auto gammaDesc = context_->GetInputDesc(INPUT_IDX_GAMMA);
-    auto meanDesc = context_->GetInputDesc(INPUT_IDX_MEAN);
-    auto rstdDesc = context_->GetInputDesc(INPUT_IDX_RSTD);
-    auto dGammaDesc = context_->GetOutputDesc(OUTPUT_IDX_DGAMMA);
-    auto dBetaDesc = context_->GetOutputDesc(OUTPUT_IDX_DBETA);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gammaDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, rstdDesc);
-    auto gammaShape = context_->GetInputShape(INPUT_IDX_GAMMA)->GetStorageShape();
-    auto meanShape = context_->GetInputShape(INPUT_IDX_MEAN)->GetStorageShape();
-    auto rstdShape = context_->GetInputShape(INPUT_IDX_RSTD)->GetStorageShape();
-    uTypeStr_ = gammaDesc->GetDataType();
-    ge::DataType meanDtypeStr = meanDesc->GetDataType();
-    ge::DataType rstdDtypeStr = rstdDesc->GetDataType();
-    ge::DataType dGammaDtypeStr = dGammaDesc->GetDataType();
-    ge::DataType dBetaDtypeStr = dBetaDesc->GetDataType();
-    int64_t gammaSize = 1;
-    for (uint32_t dimIdx = 0; dimIdx < gammaShape.GetDimNum(); dimIdx++) {
-        gammaSize *= gammaShape.GetDim(dimIdx);
-    }
-    OP_TILING_CHECK(
-        gammaShape.GetDimNum() != 1 || gammaSize != this->C_,
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context_->GetNodeName(), "gammaSize", Ops::Base::ToString(gammaShape).c_str(),
-            ("The shape size of gamma must be the same as C(dim[1] of dy), where C is " + std::to_string(this->C_))
-                .c_str()),
-        return ge::GRAPH_FAILED);
-    int64_t meanSize = 1;
-    for (uint32_t dimIdx = 0; dimIdx < meanShape.GetDimNum(); dimIdx++) {
-        meanSize *= meanShape.GetDim(dimIdx);
-    }
-    int64_t rstdSize = 1;
-    for (uint32_t dimIdx = 0; dimIdx < rstdShape.GetDimNum(); dimIdx++) {
-        rstdSize *= rstdShape.GetDim(dimIdx);
-    }
-    auto iter = DATA_TYPE_TO_INT.find(uTypeStr_);
-    if (iter == DATA_TYPE_TO_INT.end()) {
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gamma",
-                                  ge::TypeUtils::DataTypeToSerialString(uTypeStr_).c_str(),
-                                  "float32, float16 or bfloat16");
-        return ge::GRAPH_FAILED;
-    }
-    if (meanDtypeStr != rstdDtypeStr || rstdDtypeStr != dGammaDtypeStr || dGammaDtypeStr != dBetaDtypeStr ||
-        dBetaDtypeStr != uTypeStr_) {
-        std::string dtypesMsg = ge::TypeUtils::DataTypeToSerialString(rstdDtypeStr) + " , " +
-                                ge::TypeUtils::DataTypeToSerialString(meanDtypeStr) + " , " +
-                                ge::TypeUtils::DataTypeToSerialString(uTypeStr_) + " , " +
-                                ge::TypeUtils::DataTypeToSerialString(dBetaDtypeStr) + " and " +
-                                ge::TypeUtils::DataTypeToSerialString(dGammaDtypeStr);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "rstd, mean, gamma, dbeta and dgamma",
-                                               dtypesMsg.c_str(),
-                                               "The dtypes of rstd, mean, gamma, dbeta and dgamma must be the same");
-        return ge::GRAPH_FAILED;
-    }
-    OP_TILING_CHECK((tTypeStr_ == ge::DT_FLOAT && (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16)),
-                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                        context_->GetNodeName(), "mean and rstd",
-                        (ge::TypeUtils::DataTypeToSerialString(uTypeStr_) + " and " +
-                         ge::TypeUtils::DataTypeToSerialString(uTypeStr_))
-                            .c_str(),
-                        "The dtype of mean and rstd must be float when the dtype of x/dy/dx is float"),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(meanSize != rstdSize || meanSize != this->N_ * this->G_,
-                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                        context_->GetNodeName(), "mean and rstd",
-                        (std::to_string(meanSize) + " and " + std::to_string(rstdSize)).c_str(),
-                        ("The shape sizes of mean and rstd must be N * G, where N is dim[0] of dy, G is num_groups, "
-                         "got N = " +
-                         std::to_string(this->N_) + ", G = " + std::to_string(this->G_))
-                            .c_str()),
-                    return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-void GroupNormGradRegBaseTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
-                                                 uint32_t& binaryLastNum)
+void GroupNormGradRegBaseMixTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
+                                                    uint32_t& binaryLastNum)
 {
     binaryQuotient = vectorLen_;
     while (binaryQuotient < reduceNum) {
@@ -293,7 +119,7 @@ void GroupNormGradRegBaseTiling::CalBinaryParams(int64_t reduceNum, int64_t& bin
     }
 }
 
-uint32_t GroupNormGradRegBaseTiling::GetTypeSize(ge::DataType dtypeStr) const
+uint32_t GroupNormGradRegBaseMixTiling::GetTypeSize(ge::DataType dtypeStr) const
 {
     switch (dtypeStr) {
         case ge::DT_FLOAT:
@@ -310,7 +136,7 @@ uint32_t GroupNormGradRegBaseTiling::GetTypeSize(ge::DataType dtypeStr) const
     }
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::BlockTiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
 {
     this->tTypeBytes_ = GetTypeSize(this->tTypeStr_);
     OP_TILING_CHECK(this->tTypeBytes_ == 0, OP_LOGE(context_->GetNodeName(), "Calculated tTypeBytes_ is zero"),
@@ -363,7 +189,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::BlockTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::UbTiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::UbTiling()
 {
     OP_TILING_CHECK(ubSize_ < (reserveSpace_),
                     OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] ubSize less than reserveSpace"),
@@ -395,7 +221,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::UbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::Mode2UbTiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
 {
     // cache level is 3
     auto reserveCacheSize = CACHE_BUFF_SIZE * 3 * UB_COPIES_2 * sizeof(float);
@@ -437,7 +263,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Mode2UbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-int64_t GroupNormGradRegBaseTiling::FindNearestPower2(const int64_t value)
+int64_t GroupNormGradRegBaseMixTiling::FindNearestPower2(const int64_t value)
 {
     if (value <= CONST_ONE) {
         return CONST_ZERO;
@@ -452,12 +278,12 @@ int64_t GroupNormGradRegBaseTiling::FindNearestPower2(const int64_t value)
     }
 }
 
-int64_t GroupNormGradRegBaseTiling::GetCacheID(const int64_t idx)
+int64_t GroupNormGradRegBaseMixTiling::GetCacheID(const int64_t idx)
 {
     return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
 {
     constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
     constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
@@ -530,7 +356,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Mode2Tiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::Stage2Tiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Tiling()
 {
     uint32_t elemSize = FLOAT_DTYPE_BYTES;
     if (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16) {
@@ -578,7 +404,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::Stage2Tiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::DoOpTiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::DoOpTiling()
 {
     OP_TILING_CHECK(BlockTiling() != ge::GRAPH_SUCCESS,
                     OP_LOGE(context_->GetNodeName(), "fail to calculate block Tiling"), return ge::GRAPH_FAILED);
@@ -592,9 +418,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
-
-uint64_t GroupNormGradRegBaseTiling::GetTilingKey() const
+uint64_t GroupNormGradRegBaseMixTiling::GetTilingKey() const
 {
     uint64_t tilingKey = this->modeKey_;
     if (tTypeStr_ == ge::DataType::DT_FLOAT) {
@@ -616,7 +440,7 @@ uint64_t GroupNormGradRegBaseTiling::GetTilingKey() const
     return tilingKey;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::GetWorkspaceSize()
+ge::graphStatus GroupNormGradRegBaseMixTiling::GetWorkspaceSize()
 {
     if (this->modeKey_ == MODE_3) {
         workSpaceSize_ = N_ * C_;
@@ -636,7 +460,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradRegBaseTiling::PostTiling()
+ge::graphStatus GroupNormGradRegBaseMixTiling::PostTiling()
 {
     SetTilingData();
     PrintTilingData();
@@ -653,7 +477,7 @@ ge::graphStatus GroupNormGradRegBaseTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void GroupNormGradRegBaseTiling::SetTilingData()
+void GroupNormGradRegBaseMixTiling::SetTilingData()
 {
     OP_LOGD(opName, "Tiling start.");
     SetBaseTilingData();
@@ -661,7 +485,7 @@ void GroupNormGradRegBaseTiling::SetTilingData()
     SetKernel2TilingData();
 }
 
-void GroupNormGradRegBaseTiling::SetBaseTilingData()
+void GroupNormGradRegBaseMixTiling::SetBaseTilingData()
 {
     OP_LOGD(opName, "Tiling start.");
     tilingData.gNGBaseParams.set_N(N_);                                               // 1
@@ -694,7 +518,7 @@ void GroupNormGradRegBaseTiling::SetBaseTilingData()
     tilingData.gNGBaseParams.set_stage0CoreUsed(stage0CoreUsed_);                     // 28
 }
 
-void GroupNormGradRegBaseTiling::SetReduceTilingData()
+void GroupNormGradRegBaseMixTiling::SetReduceTilingData()
 {
     tilingData.gNGReduceParams.set_binaryAddQuotient(binaryAddQuotient_); // 1
     tilingData.gNGReduceParams.set_binaryAddK(binaryAddK_);               // 2
@@ -704,7 +528,7 @@ void GroupNormGradRegBaseTiling::SetReduceTilingData()
     tilingData.gNGReduceParams.set_binaryCGLastNum(binaryCGLastNum_);     // 6
 }
 
-void GroupNormGradRegBaseTiling::SetKernel2TilingData()
+void GroupNormGradRegBaseMixTiling::SetKernel2TilingData()
 {
     // 共用
     tilingData.gNGKernel2Params.set_stage2CoreUsed(stage2CoreUsed_);
@@ -734,7 +558,7 @@ void GroupNormGradRegBaseTiling::SetKernel2TilingData()
     tilingData.gNGKernel2Params.set_cTailTailBlock(cTailTail_);
 }
 
-void GroupNormGradRegBaseTiling::PrintTilingData() const
+void GroupNormGradRegBaseMixTiling::PrintTilingData() const
 {
     OP_LOGD(opName, "N:                       %ld.", N_);
     OP_LOGD(opName, "C:                       %ld.", C_);
@@ -794,4 +618,7 @@ void GroupNormGradRegBaseTiling::PrintTilingData() const
     OP_LOGD(opName, "cLoopTailBlock           %ld.", cLoopTail_);
     OP_LOGD(opName, "cTailTailBlock           %ld.", cTailTail_);
 }
+
+// 注册 mix 模板 tiling（优先级 200，empty 优先级 100 在前，空tensor场景由 empty 接管）
+REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradRegBaseMixTiling, 200);
 } // namespace optiling

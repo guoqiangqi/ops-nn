@@ -18,42 +18,12 @@
 
 namespace optiling {
 constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
-static constexpr uint16_t INPUT_IDX_DY = 0;
-static constexpr uint16_t INPUT_IDX_MEAN = 1;
-static constexpr uint16_t INPUT_IDX_RSTD = 2;
-static constexpr uint16_t INPUT_IDX_X = 3;
-static constexpr uint16_t INPUT_IDX_GAMMA = 4;
-static constexpr uint16_t OUTPUT_IDX_DX = 0;
-static constexpr uint16_t OUTPUT_IDX_DGAMMA = 1;
-static constexpr uint16_t OUTPUT_IDX_DBETA = 2;
-static constexpr uint16_t DIM0 = 0;
-static constexpr uint16_t DIM1 = 1;
-static constexpr uint16_t MIN_X_DIM = 2;
-constexpr int64_t UPPER_CARRYING_LIMIT = 8000;
 constexpr int64_t MAX_CORE_COLS = 8000;
 constexpr uint32_t EMPTY_TENSOR_KEY = 500;
 constexpr uint32_t CONST_TWO = 2;
 constexpr uint32_t BYTES_OF_FLOAT = 4;
 constexpr uint32_t BUFFER_NUM = 2;
 const gert::Shape g_vec_1_shape = {1};
-
-enum class GNGDtypeKey : int { FLOAT_FLOAT = 1, HALF_HALF = 2, BF16_BF16 = 3, HALF_FLOAT = 4, BF16_FLOAT = 5 };
-
-static const std::unordered_map<ge::DataType, uint32_t> DATA_TYPE_TO_INT{
-    {ge::DataType::DT_FLOAT, 1}, {ge::DataType::DT_FLOAT16, 2}, {ge::DataType::DT_BF16, 3}};
-
-ge::graphStatus GroupNormGradEmptyTiling::GetPlatformInfo()
-{
-    auto platformInfo = context_->GetPlatformInfo(); // 判断条件修改
-    if (platformInfo != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize_ = ubSizePlatform;
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 const gert::Shape& GroupNormGradEmptyTiling::EnsureNotScalar(const gert::Shape& inShape)
 {
@@ -91,7 +61,24 @@ ge::graphStatus GroupNormGradEmptyTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool GroupNormGradEmptyTiling::IsCapable() { return true; }
+bool GroupNormGradEmptyTiling::IsCapable()
+{
+    if (!isRegBase_) {
+        return false;
+    }
+    // 空tensor场景：x总元素数为0（N=0或某空间维=0）且gamma非空时，dgamma/dbeta输出全0
+    const gert::Shape xShape = context_->GetInputShape(INPUT_IDX_X)->GetStorageShape();
+    const gert::Shape gammaShape = context_->GetInputShape(INPUT_IDX_GAMMA)->GetStorageShape();
+    int64_t xShapeDimValue = 1;
+    for (size_t index = 0; index < xShape.GetDimNum(); index++) {
+        xShapeDimValue *= xShape.GetDim(index);
+    }
+    int64_t gammaShapeDimValue = 1;
+    for (size_t index = 0; index < gammaShape.GetDimNum(); index++) {
+        gammaShapeDimValue *= gammaShape.GetDim(index);
+    }
+    return (xShapeDimValue == 0) && (gammaShapeDimValue != 0);
+}
 
 ge::graphStatus GroupNormGradEmptyTiling::InputCheck(gert::Shape& dyShape)
 {
@@ -329,7 +316,7 @@ void GroupNormGradEmptyTiling::CalcUsedCoreNumGamma()
         lastCoreTailUbCols_ = colsLastCoreDG_;
     } else {
         // 多核计算
-        usedCoreNumDG_ = aivCoreNum_;
+        usedCoreNumDG_ = coreNum_;
         colsPerCoreDG_ = Ops::Base::CeilDiv(cols_, usedCoreNumDG_);
         colsLastCoreDG_ = cols_ - colsPerCoreDG_ * (usedCoreNumDG_ - 1);
         ge::graphStatus result = CalcuTilingData();
@@ -347,8 +334,6 @@ ge::graphStatus GroupNormGradEmptyTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus GroupNormGradEmptyTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
-
 uint64_t GroupNormGradEmptyTiling::GetTilingKey() const { return modeKey_; }
 
 ge::graphStatus GroupNormGradEmptyTiling::GetWorkspaceSize()
@@ -361,7 +346,7 @@ ge::graphStatus GroupNormGradEmptyTiling::GetWorkspaceSize()
 ge::graphStatus GroupNormGradEmptyTiling::PostTiling()
 {
     SetTilingData();
-    context_->SetBlockDim(aivCoreNum_);
+    context_->SetBlockDim(coreNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workSpaceSize_;
@@ -399,4 +384,7 @@ void GroupNormGradEmptyTiling::PrintTilingData() const
     OP_LOGD(opName, "colsPerCoreDG_:          %ld.", colsPerCoreDG_);
     OP_LOGD(opName, "colsLastCoreDG_:         %ld.", colsLastCoreDG_);
 }
+
+// 注册 empty 模板 tiling（优先级 100，先于 mix=200，空tensor场景由本类接管）
+REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradEmptyTiling, 100);
 } // namespace optiling
