@@ -39,6 +39,7 @@ using Ops::NN::GenTiling;
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
 using Ops::NN::Optiling::TilingRegistryArch;
+using Ops::NN::Optiling::TilingRegistryNew;
 
 namespace {
 constexpr uint64_t INT_REDUCE_FACTOR = 32;
@@ -1566,6 +1567,12 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
+        if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+            // Ascend960DT/PR：按SocVersion注册调度（StreamK等模板走TilingRegistryNew）
+            const auto& socPriorities = strategy::soc_strategy::GetQuantBatchMatmulV3SocPriorities(
+                compileInfoPtr->socVersion);
+            return TilingRegistryNew::GetInstance().DoTilingImpl(context, socPriorities);
+        }
         ResetQuantBatchMatmulV3InputParams();
         const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));

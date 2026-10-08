@@ -96,6 +96,8 @@ public:
     bool isMxPerGroup = false;
     bool isPerBlock = false;
     bool isPerBlockPerToken = false;
+    // Reserved for Ascend960 HIF4 StreamK follow-up; kept false until the HIF4 quant mode detection lands.
+    bool isHif4PerGroup = false;
     bool isLut = false;
     int64_t outDtype = 0L;
     uint32_t libApiWorkSpaceSize = 0U;
@@ -127,6 +129,7 @@ enum class BasicQuantMode : uint32_t {
     MX_PERGROUP_MODE = 0x1U << 3,
     PERBLOCK_MODE = 0x1U << 4,
     PERGROUP_MODE = 0x1U << 5,
+    HIF4_PERGROUP_MODE = 0x1U << 6, // hif4 quant mode, reserved for Ascend960 HIF4 StreamK
 };
 
 void ResetQuantBatchMatmulV3InputParams();
