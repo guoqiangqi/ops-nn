@@ -153,7 +153,9 @@ public:
         batchC_ = tilingData->params.batchC;
         dbL0c_ = tt.dbL0C;
         m0Size_ = baseM_ / X2PG_L0_SPLIT;   // M0: MMAD row count of one half
-        l0HalfElems_ = m0Size_ * baseK_;    // one pingpong half of L0A/B (elements)
+        // Independent logical slot strides in elements; neither is a fixed half of physical L0.
+        l0AHalfElems_ = m0Size_ * baseK_;
+        l0BHalfElems_ = baseN_ * baseK_;
         // Slot 1 offset is used only when dbL0C == 2; slot 0 starts at the full L0C base.
         l0cHalfElems_ = TOTAL_L0C_SIZE / X2PG_DEPTH / sizeof(AccType);
         ringSlotHalfs_ = m0Size_ * baseN_;  // one ring slot (GroupOutType elements)
@@ -398,10 +400,11 @@ private:
             const uint64_t curKL0 = AscendC::Std::min(baseK_, kChunkLen - ci * baseK_);
             const uint64_t chunkKOffInTile = (kSpanStart - kTileStart) + ci * baseK_;
             const uint16_t l0Half = ci & 1;
-            const uint64_t l0Off = l0Half * l0HalfElems_;
+            const uint64_t l0AOff = l0Half * l0AHalfElems_;
+            const uint64_t l0BOff = l0Half * l0BHalfElems_;
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Half); // L0 half free for reload
-            CopyInL0A(mActual, mTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l1M0BlockOff, l0Off);
-            CopyInL0B(nTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l0Off);
+            CopyInL0A(mActual, mTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l1M0BlockOff, l0AOff);
+            CopyInL0B(nTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l0BOff);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Half);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Half);
 
@@ -415,7 +418,8 @@ private:
             mmadParams.unitFlag = (dbL0c_ == 2) ? 0 : (ci + 1 == chunkCnt ? FINAL_ACCUMULATION
                                                                         : NON_FINAL_ACCUMULATION);
             mmadParams.cmatrixInitVal = (ci == 0); // per-GROUP init (N1), chunks accumulate within
-            AscendC::Mmad(c1Local_[l0cSlot * l0cHalfElems_], aL0Local_[l0Off], bL0Local_[l0Off], mmadParams);
+            AscendC::Mmad(c1Local_[l0cSlot * l0cHalfElems_], aL0Local_[l0AOff], bL0Local_[l0BOff],
+                         mmadParams);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Half); // L0 half consumable again
         }
 
@@ -544,7 +548,8 @@ private:
     uint32_t batchC_ = 0;
     uint8_t dbL0c_ = 0;
     uint64_t m0Size_ = 0;
-    uint64_t l0HalfElems_ = 0;
+    uint64_t l0AHalfElems_ = 0; // A slot: m0Size_ * baseK_ elements, not physical L0A / 2.
+    uint64_t l0BHalfElems_ = 0; // B slot: baseN_ * baseK_ elements, not physical L0B / 2.
     uint64_t l0cHalfElems_ = 0;
     uint64_t ringSlotHalfs_ = 0;
     uint64_t ringPerCoreHalfs_ = 0;
