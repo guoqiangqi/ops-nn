@@ -20,7 +20,7 @@
 #include "error_util.h"
 #include "log/log.h"
 #include "op_cache_tiling.h"
-#include "quant_batch_matmul_v3_checker.h"
+#include "quant_batch_matmul_v3_checker_arch_9201.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "streamk_base_block_calculator.h"
 #include "streamk_l1_tiling_calculator.h"
@@ -200,10 +200,11 @@ uint64_t QBMMV3StreamKTiling960::GetKernelType() const { return TPL_VEC_EPILOGUE
 
 uint64_t QBMMV3StreamKTiling960::GetApiLevel(NpuArch npuArch) const
 {
-    // Ascend960使用CMCT BasicAPI StreamK kernel（apiLevel=BASIC）。
-    // 源仓ops-nn-dev cann_out在9201+MX+tensorapi场景走BLAZE路径，因依赖外部blaze库在960上的适配验证，
-    // 本合入暂不启用，待后续单独合入。
-    (void)npuArch;
+    // Ascend960DT(9201)的HIF4 per-group走Blaze路径（需运行时tensorapi支持，blaze库需具备HIF4 mmad/反量化能力）；
+    // 其余场景（MX per-group、960PR、tensorapi不可用）走CMCT BasicAPI。
+    if (IsTensorapiCapable() && inputParams_.isHif4PerGroup && npuArch == NpuArch::DAV_9201) {
+        return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
+    }
     return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
 }
 
@@ -254,7 +255,7 @@ ge::graphStatus QBMMV3StreamKTiling960::GetShapeAttrsInfo()
 
 bool QBMMV3StreamKTiling960::CheckDtype() const
 {
-    QuantBatchMatmulV3Checker qmmV3Checker(context_, inputParams_);
+    QuantBatchMatmulV3CheckerArch9201 qmmV3Checker(context_, inputParams_);
     OP_TILING_CHECK(!qmmV3Checker.CheckDtype(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype fail"),
                     return false);
     return true;
@@ -264,7 +265,7 @@ bool QBMMV3StreamKTiling960::CheckShape(const std::vector<gert::Shape*>& mandato
                                         const gert::StorageShape* biasShape, const gert::StorageShape* pertokenShape,
                                         const std::vector<int64_t>& dimValueOfMKN) const
 {
-    QuantBatchMatmulV3Checker qmmV3Checker(context_, inputParams_);
+    QuantBatchMatmulV3CheckerArch9201 qmmV3Checker(context_, inputParams_);
     OP_TILING_CHECK(!qmmV3Checker.CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckShape fail"), return false);
     return true;

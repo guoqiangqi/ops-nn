@@ -176,6 +176,7 @@ protected:
     bool SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
     std::string QuantModeMapToString(const std::vector<BasicQuantMode>& quantModeList) const;
     bool IsMicroScaling() const;
+    bool IsHif4Scale() const;
     std::string QuantModeToString(BasicQuantMode quantMode) const;
     uint64_t GetBatchSize(const gert::Shape& shape) const;
     bool InferOutBatchDim(const gert::Shape& x1Shape, const gert::Shape& x2Shape);

@@ -370,6 +370,16 @@ __aicore__ inline constexpr bool IsFp4()
 }
 #endif
 
+#if defined(__NPU_ARCH__) && (((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(__NPU_ARCH__ == 3113)) || \
+                              (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+template <typename x1Dtype, typename scaleDytpe>
+__aicore__ inline constexpr bool IsMxOrHif4Type()
+{
+    return AscendC::IsSameType<scaleDytpe, AscendC::fp8_e8m0_t>::value ||
+           AscendC::IsSameType<x1Dtype, hifloat4x2_t>::value;
+}
+#endif
+
 #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 __aicore__ inline void CalcDequantParams(uint32_t curAivM, uint32_t curAivN, AscendC::DequantParams& dequantParams,
