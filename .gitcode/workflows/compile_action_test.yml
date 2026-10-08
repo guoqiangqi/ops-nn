@@ -52,7 +52,17 @@ jobs:
             ls -l /usr/bin/make /usr/bin/gmake
             #cp -af /tmp/codearts/nextbuild/make /usr/bin/make
             ls -al /home/jenkins/Ascend/cann-9.2.0/x86_64-linux/asc/../../include/version/asc_devkit_version.h
-            export JOB_NUM=16
+            # ==== CPU 核数限制 (机器规格过大时避免打满整机) ====
+            export CPU_CAP=128
+            NPROC=$(nproc)
+            if [ "${NPROC}" -gt "${CPU_CAP}" ]; then
+                echo "===== 机器逻辑核数 ${NPROC} 超过上限 ${CPU_CAP}，构建限制在 ${CPU_CAP} 核 ====="
+                export JOB_NUM="${CPU_CAP}"
+                export TASKSET_CPU="taskset -c 0-$((CPU_CAP-1))"
+            else
+                export JOB_NUM="${NPROC}"
+                export TASKSET_CPU=""
+            fi
             #export MAKEFLAGS="-l96"
             export XCACHE_REMOTE_DOWNLOAD_CONCURRENCY=0
             #export XCACHE_DYNAMIC_JOB_SLOTS=1
@@ -64,7 +74,11 @@ jobs:
             BUILD_START=$(date +%s)
             ( bash "${WORKSPACE}"/.gitcode/scripts/cpu_capture.sh > /tmp/cpu_capture.log 2>&1 ) &
             MONITOR_PID=$!
-            timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
+            if [ -n "${TASKSET_CPU}" ]; then
+                timeout 300s ${TASKSET_CPU} BuildAccelerate bash .gitcode/scripts/compile.sh || true
+            else
+                timeout 300s BuildAccelerate bash .gitcode/scripts/compile.sh || true
+            fi
             BUILD_END=$(date +%s)
             kill $MONITOR_PID 2>/dev/null || true
             wait $MONITOR_PID 2>/dev/null || true
