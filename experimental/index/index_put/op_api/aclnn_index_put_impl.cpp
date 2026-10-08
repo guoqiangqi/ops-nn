@@ -317,9 +317,9 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
     return true;
 }
 
-aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values,
-                                              const bool accumulate, const bool unsafe, uint64_t* workspaceSize,
-                                              aclOpExecutor** executor)
+aclnnStatus aclnnIndexPutImplGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
+                                              const aclTensor* values, const bool accumulate, const bool unsafe,
+                                              uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnIndexPutImpl, DFX_IN(selfRef, indices, values, accumulate, unsafe), DFX_OUT(selfRef));

@@ -30,7 +30,7 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTensorList* indices,
+ACLNN_API aclnnStatus aclnnIndexPutImplGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
                                                         const aclTensor* values, const bool accumulate,
                                                         const bool unsafe, uint64_t* workspaceSize,
                                                         aclOpExecutor** executor);
