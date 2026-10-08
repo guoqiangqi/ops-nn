@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+
+# ==============================================================================
+# CPU 异常自动捕获与诊断脚本
+# 功能：当 CPU 利用率超过阈值时，自动抓取进程快照、上下文切换指标及函数热点
+# ==============================================================================
+
+# 配置项
+THRESHOLD=85             # CPU 总使用率触发阈值 (%)
+INTERVAL=2               # 轮询检查间隔 (秒)
+LOG_DIR="./cpu_snapshots"# 诊断日志保存目录
+PERF_ENABLE=1            # 是否捕获 perf 热点函数 (1:开启, 0:关闭；开启需要 sudo 权限)
+PERF_DURATION=3          # perf 采样持续秒数
+COOL_DOWN=5              # 触发一次捕获后的冷却等待时间 (秒)，防止频繁刷写磁盘
+
+mkdir -p "${LOG_DIR}"
+
+echo "=================================================="
+echo "CPU 自动捕获监控已启动..."
+echo "触发阈值: ${THRESHOLD}% | 检查间隔: ${INTERVAL}s | 日志输出: ${LOG_DIR}"
+echo "按 Ctrl+C 可随时停止运行"
+echo "=================================================="
+
+# 获取 CPU 空闲率 (Idle %) 的兼容函数
+get_cpu_idle() {
+    # 优先使用 mpstat
+    if command -v mpstat &> /dev/null; then
+        mpstat 1 1 | awk 'END{print $NF}'
+        return
+    fi
+    # 兜底使用 top
+    top -bn1 | grep -E "(Cpu\(s\)|%Cpu)" | awk -F',' '{for(i=1;i<=NF;i++) if($i ~ /id/) print $i}' | awk '{print $1}'
+}
+
+while true; do
+    IDLE_VAL=$(get_cpu_idle)
+
+    # 校验是否成功抓到数字
+    if [[ -n "$IDLE_VAL" && "$IDLE_VAL" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+        # 计算当前 CPU 使用率
+        CPU_USAGE=$(awk "BEGIN {printf \"%d\", 100 - ${IDLE_VAL}}")
+
+        if [ "${CPU_USAGE}" -ge "${THRESHOLD}" ]; then
+            TIMESTAMP=$(date +"%Y%m%d_%H%M%S")
+            SNAPSHOT_FILE="${LOG_DIR}/cpu_high_${TIMESTAMP}_usage${CPU_USAGE}pct.log"
+            
+            echo "[$(date +"%Y-%m-%d %H:%M:%S")] ⚠️  警告: CPU 使用率飙升至 ${CPU_USAGE}%，正在捕获诊断信息..."
+
+            {
+                echo "=================================================="
+                echo "时间: $(date +"%Y-%m-%d %H:%M:%S")"
+                echo "CPU 总使用率: ${CPU_USAGE}% (阈值: ${THRESHOLD}%)"
+                echo "=================================================="
+                echo ""
+
+                echo "--- 1. 整体系统状态 (Load Average / CPU 分布) ---"
+                top -bn1 | head -n 5
+                echo ""
+
+                echo "--- 2. CPU 使用率最高的 15 个进程 ---"
+                ps -eo pid,user,%cpu,%mem,stat,comm,args --sort=-%cpu | head -n 16
+                echo ""
+
+                echo "--- 3. 系统上下文切换与中断 (vmstat 1 3) ---"
+                vmstat 1 3
+                echo ""
+
+                echo "--- 4. 上下文切换最多的进程 Top 10 (pidstat) ---"
+                if command -v pidstat &> /dev/null; then
+                    pidstat -w 1 1 | sort -k 4 -n -r | head -n 12
+                else
+                    echo "[提示] 未检测到 pidstat 工具 (可通过 sudo apt install sysstat / yum install sysstat 安装)"
+                fi
+                echo ""
+
+            } > "${SNAPSHOT_FILE}"
+
+            # 5. 可选：捕获 CPU 函数级 Profiling (perf)
+            if [ "${PERF_ENABLE}" -eq 1 ]; then
+                if command -v perf &> /dev/null; then
+                    PERF_FILE="${LOG_DIR}/perf_${TIMESTAMP}.txt"
+                    echo "正在执行 ${PERF_DURATION}s 的 perf 热点采样..."
+                    sudo perf top -b --duration "${PERF_DURATION}" > "${PERF_FILE}" 2>&1 || true
+                    echo "Perf 采样已完成 -> ${PERF_FILE}"
+                else
+                    echo "[提示] 未检测到 perf 工具，跳过函数级采样"
+                fi
+            fi
+
+            echo "快照已成功保存至: ${SNAPSHOT_FILE}"
+            echo "进入 ${COOL_DOWN}s 冷却期..."
+            sleep "${COOL_DOWN}"
+        fi
+    fi
+
+    sleep "${INTERVAL}"
+done
