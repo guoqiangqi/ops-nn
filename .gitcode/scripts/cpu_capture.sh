@@ -35,30 +35,34 @@ trap on_exit EXIT
 mkdir -p "${LOG_DIR}"
 
 # 机器 CPU 规格过大时给出限制告警，避免构建打满整台机器
+# 同时计算统计范围: 有限制时只统计受限核集合，否则统计全部核
 if [ "${CPU_CAP}" -gt 0 ]; then
+    CPU_RANGE="0-$((CPU_CAP-1))"
     NPROC=$(nproc 2>/dev/null || echo 1)
     if [ "${NPROC}" -gt "${CPU_CAP}" ]; then
         echo "⚠️  警告: 机器逻辑核数 ${NPROC} 超过上限 ${CPU_CAP}"
-        echo "  建议使用 taskset 限制构建核数: taskset -c 0-$((CPU_CAP-1))"
+        echo "  建议使用 taskset 限制构建核数: taskset -c ${CPU_RANGE}"
         echo "  或降低 JOB_NUM / MAKEFLAGS 以匹配受限核数"
     fi
+else
+    CPU_RANGE="ALL"
 fi
 
 echo "=================================================="
 echo "CPU 自动捕获监控已启动..."
 echo "触发阈值: ${THRESHOLD}% | 检查间隔: ${INTERVAL}s | 日志输出: ${LOG_DIR}"
-echo "CPU 核数上限: ${CPU_CAP} (0 表示不限制) | 本机核数: ${NPROC:-$(nproc)}"
+echo "CPU 核数上限: ${CPU_CAP} (0 表示不限制) | 本机核数: ${NPROC:-$(nproc)} | 统计范围: CPU ${CPU_RANGE}"
 echo "按 Ctrl+C 可随时停止运行"
 echo "=================================================="
 
 # 获取 CPU 空闲率 (Idle %) 的兼容函数
 get_cpu_idle() {
-    # 优先使用 mpstat
+    # 优先使用 mpstat，按受限核集合统计平均空闲率 (与构建使用的核一致)
     if command -v mpstat &> /dev/null; then
-        mpstat 1 1 | awk 'END{print $NF}'
+        mpstat -P "${CPU_RANGE}" 1 1 | awk 'END{print $NF}'
         return
     fi
-    # 兜底使用 top
+    # 兜底使用 top (无法按核集合统计，使用全系统平均)
     top -bn1 | grep -E "(Cpu\(s\)|%Cpu)" | awk -F',' '{for(i=1;i<=NF;i++) if($i ~ /id/) print $i}' | awk '{print $1}'
 }
 
