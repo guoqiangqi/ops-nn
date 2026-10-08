@@ -58,6 +58,14 @@ static constexpr uint32_t NGRAN = 16;
 static constexpr uint32_t NBLK_MIN = 16;
 static constexpr uint32_t NBLK_MAX = 256;
 
+/* fp16 K-split 段数策略常量（host tiling 与 PickTile 打分共享，单一真值）：
+ * 段数 S16 = clamp(S16_TARGET / CeilDiv(B, mBlk), S16_MIN, S16_TARGET)，
+ * 段宽 W16 = max(W16_MIN, CeilDiv(K, S16))。段边界只由 shape 决定（不随核数
+ * 漂移）；strips 少（B 小）时多切 K 段填满网格，strips 多（B 大）时 S 收到 2。 */
+static constexpr uint32_t S16_TARGET = 32;
+static constexpr uint32_t S16_MIN = 2;
+static constexpr uint32_t W16_MIN = 64;
+
 /* nPad: the padded width of an N-tile with n real columns. */
 HOST_DEVICE uint32_t NPad(uint32_t n) { return ch::CeilAlign(n, NGRAN); }
 

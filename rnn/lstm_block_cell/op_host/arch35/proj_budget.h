@@ -277,13 +277,65 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
              * is a bonus, not a plan).
              *   A-tile: re-read once per GROUP (a group is `slots` pairs of
              *     one nTile), so the amplifier is CeilDiv(pairs, slots).
-             *   w: re-streamed once per ROUND of every strip. */
+             *   w: re-streamed once per ROUND of every strip. The round count
+             *     must be modelled the way the KS plan derives it
+             *     (strips x CeilDiv(span, mBlk), NOT CeilDiv(B, mBlk)): the
+             *     span rounding at ragged tails can double the true round
+             *     count, and mis-modelling it trades cheap w re-reads for a
+             *     tall burst whose L0A-bound kChunk collapses (more k-blocks,
+             *     more scalar stalls -- measured 1.6x regression at B=3782).
+             *   fp16 partial planes: the K-split segment count is itself a
+             *     function of the burst (S16 = clamp(S16_TARGET/stripsShape,
+             *     S16_MIN, S16_TARGET), see fwd_layout.h) and the fp32
+             *     partial round-trip (2 * S * B * 4H * 4B) is NOT burst-
+             *     invariant -- scoring it keeps the fp16 burst choice from
+             *     trading cheap w re-reads for expensive partial planes. */
             const uint32_t nTiles = ch::CeilDiv(H, nBlk);
             const uint32_t groups = ch::CeilDiv(nTiles * GATES, slots);
             const uint64_t aTraffic = static_cast<uint64_t>(groups) * K * B * sizeof(TOp);
             const uint32_t blockDim = ch::CeilDiv(B, mBlk);
-            const uint64_t wTraffic = static_cast<uint64_t>(blockDim) * K * GATES * H * sizeof(TOp);
-            const uint64_t score = aTraffic + wTraffic;
+            const uint32_t stripsShape = blockDim; // = CeilDiv(B, mBlk) before the maxBlocks clamp
+            uint32_t skEst = maxBlocks / (stripsShape > 0 ? stripsShape : 1);
+            if (skEst < 2) {
+                skEst = 2;
+            }
+            if (skEst > maxBlocks) {
+                skEst = maxBlocks;
+            }
+            uint32_t stripsEst = (stripsShape < maxBlocks / skEst) ? stripsShape : (maxBlocks / skEst);
+            if (stripsEst == 0) {
+                stripsEst = 1;
+            }
+            const uint32_t spanEst = ch::CeilDiv(B, stripsEst);
+            const uint32_t roundsEst = ch::CeilDiv(spanEst, mBlk);
+            const uint64_t wTraffic =
+                static_cast<uint64_t>(stripsEst) * roundsEst * K * GATES * H * sizeof(TOp);
+            uint64_t score = aTraffic + wTraffic;
+            if constexpr (sizeof(TOp) == 2) {
+                uint32_t s16 = fwd::S16_TARGET / (stripsShape > 0 ? stripsShape : 1);
+                if (s16 < fwd::S16_MIN) {
+                    s16 = fwd::S16_MIN;
+                }
+                if (s16 > fwd::S16_TARGET) {
+                    s16 = fwd::S16_TARGET;
+                }
+                const uint32_t w16 = (fwd::W16_MIN * s16 > K) ? fwd::W16_MIN : ch::CeilDiv(K, s16);
+                const uint32_t s16c = ch::CeilDiv(K, w16);
+                score += 2ull * s16c * B * GATES * H * sizeof(float);
+            }
+            /* k-block iteration stall term: every k-block costs a fixed
+             * scalar-thread stall budget (prefetch waits / M_MTE1 fences;
+             * measured ~2.7us per k-block at B=3782 -> ~107KB of per-AIC
+             * bandwidth equivalent at ~39GB/s/core). Without this term the
+             * model happily trades a tall burst (whose L0A-bound kChunk
+             * collapses, multiplying k-blocks) for fewer w rounds. */
+            {
+                const uint32_t ownedKEst = ch::CeilDiv(K, skEst);
+                const uint32_t kbPerSeg = ch::CeilDiv(ownedKEst > 0 ? ownedKEst : 1, kChunk);
+                const uint64_t kbPerAic =
+                    static_cast<uint64_t>(roundsEst) * groups * kbPerSeg;
+                score += kbPerAic * 107ull * 1024ull * (stripsEst * skEst);
+            }
             /* Strictly-better keeps the larger nBlk (fewer groups) on ties;
              * equal-score prefers fewer MTE2 ops, then the taller burst. */
             const bool better = (score < bestScore) ||

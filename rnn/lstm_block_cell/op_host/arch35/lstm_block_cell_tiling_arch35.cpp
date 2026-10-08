@@ -71,10 +71,8 @@ constexpr int64_t DIM_MAX = 1LL << 24;
 //   SK=2 / fp32 固定 SK=核数一半，在 B < 2*mBlk 时只用 2~16 个核）。
 // ---------------------------------------------------------------------------
 constexpr uint32_t KS_SK_MIN = 2;
-// fp16 段宽下限（元素）：太细的段只会放大 partial 平面数量，无精度/并行收益。
-constexpr uint32_t KS_W_F16_MIN = 64;
-// fp16 段数目标（shape-only 上限）：W = max(KS_W_F16_MIN, CeilDiv(K, 32))。
-constexpr uint32_t KS_S_F16_TARGET = 32;
+// fp16 段数/段宽常量已收敛到 fwd_layout.h（fwd::S16_*/W16_MIN，与 PickTile
+// 打分共享单一真值）。
 // 小 K 域段数目标（精度定型值，与核数无关）：K 较小时按此段数均分（W=ceil(K/12)），
 // 短串行链 + 补偿归并在极值场景下比长链更稳（FILL/ORT 极值用例实测）。
 constexpr uint32_t KS_SMALL_K_SEGMENTS = 12;
@@ -273,15 +271,15 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     } else { // fp16: 段数按"shape-only 可用 strip 数"反推（见文件头），段边界不随核数漂移
         const uint32_t K = I + H;
         const uint32_t stripsShape = ch::CeilDiv(B, tc.mBlk); // 纯 shape（不夹核数）
-        uint32_t s16 = KS_S_F16_TARGET / (stripsShape > 0 ? stripsShape : 1);
-        if (s16 < KS_SK_MIN) {
-            s16 = KS_SK_MIN;
+        uint32_t s16 = fwd::S16_TARGET / (stripsShape > 0 ? stripsShape : 1);
+        if (s16 < fwd::S16_MIN) {
+            s16 = fwd::S16_MIN;
         }
-        if (s16 > KS_S_F16_TARGET) {
-            s16 = KS_S_F16_TARGET;
+        if (s16 > fwd::S16_TARGET) {
+            s16 = fwd::S16_TARGET;
         }
         const uint32_t wEven = ch::CeilDiv(K, s16);
-        ksW = (KS_W_F16_MIN < wEven) ? wEven : KS_W_F16_MIN;
+        ksW = (fwd::W16_MIN < wEven) ? wEven : fwd::W16_MIN;
     }
 
     // ===== 填充 TilingData =====
