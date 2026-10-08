@@ -53,12 +53,11 @@ static const int64_t SUPPORTED_GROUP_SIZE_A8HIF4 = 64;
 static const int64_t SUPPORTED_K_ALIGN_NUM = 64;
 static const int64_t SUPPORTED_TCG_A8W4_K_ALIGN_NUM = 32;
 static const int64_t SUPPORTED_N_ALIGN_NUM = 8;
+static const int64_t SUPPORTED_MX_A8W4_K_N_ALIGN_NUM = 8;
 static const int64_t ARCH92_SUPPORTED_N_ALIGN_NUM = 64;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
-// MxFp8MxFp4和MxFp8Hif4的n、k都是8对齐
-static const uint64_t A8W4_K_N_ALIGN_NUM = 8;
 static const std::initializer_list<op::DataType> EIGHT_BIT_INT_INPUT_LIST = {op::DataType::DT_INT8};
 static const std::initializer_list<op::DataType> FOUR_BIT_INT_INPUT_LIST = {op::DataType::DT_INT4};
 static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
@@ -69,7 +68,7 @@ static const std::initializer_list<op::DataType> Y_SUPPORT_LIST = {op::DataType:
 static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> ARCH92_X2_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> ARCH92_A8W4INT_X2_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_HIF4_X1_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E4M3FN};
 
@@ -614,7 +613,7 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
     if (npuArch == NpuArch::DAV_9201) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, ARCH92_X2_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, ARCH92_A8W4INT_X2_SCALE_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
@@ -811,7 +810,7 @@ static inline bool CheckA8W4KDim(const TupleInput& inputTensors, const TupleQuan
             return false;
         }
     } else if (isA8W4FloatMx(x1, x2, x1Scale, x2Scale) || isA8W4HiF4(x1, x2)) {
-        if (kDim % A8W4_K_N_ALIGN_NUM != 0) {
+        if (kDim % SUPPORTED_MX_A8W4_K_N_ALIGN_NUM != 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "k", std::to_string(kDim).c_str(),
                                                   "The value of k must be aligned to 8 for MX/HiF4 quantization");
             return false;
@@ -875,13 +874,12 @@ static inline bool CheckX1X2Shape(const TupleInput& inputTensors, const TupleQua
                 "When the quant mode is A8W4 NZ, the value of n must be aligned to 8");
             return false;
         }
-    }
-    if (IsNpuArch92() && isX2Nz) {
+    } else if (IsNpuArch92() && isX2Nz) {
         auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
         auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
         auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
         int64_t nAlignNum = (isA8W4HiF4(x1, x2) || isA8W4FloatMx(x1, x2, x1Scale, x2Scale)) ?
-                                A8W4_K_N_ALIGN_NUM :
+                                SUPPORTED_MX_A8W4_K_N_ALIGN_NUM :
                                 ARCH92_SUPPORTED_N_ALIGN_NUM;
         if (x2NDim % nAlignNum != 0) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
