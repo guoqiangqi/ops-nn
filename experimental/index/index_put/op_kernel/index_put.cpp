@@ -22,10 +22,7 @@ __global__ __aicore__ void index_put(GM_ADDR inputX, GM_ADDR value, GM_ADDR inde
                                      GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)schMode;
-    if (workspace == nullptr) {
-        return;
-    }
-    AscendC::SetSysWorkspace(workspace);
+    (void)workspace;
     REGISTER_TILING_DEFAULT(IndexPutTilingData);
     GET_TILING_DATA_WITH_STRUCT(IndexPutTilingData, tilingData, tiling);
 

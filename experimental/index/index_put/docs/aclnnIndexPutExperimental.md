@@ -118,7 +118,7 @@ aclnnStatus aclnnIndexPutExperimental(
         <td>indices</td>
         <td>输入</td>
         <td>公式中的indices。</td>
-        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。当数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口的索引数据类型为 INT32/INT64</td>
+        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。索引数据类型为 INT32/INT64。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口不直接接收 BOOL 索引。</td>
         <td>INT32、INT64</td>
         <td>ND</td>
         <td>1-8</td>
@@ -205,8 +205,8 @@ aclnnStatus aclnnIndexPutExperimental(
       <td>传入的selfRef、indices、values是空指针时。</td>
       </tr>
       <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>selfRef、values、indices的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -217,9 +217,6 @@ aclnnStatus aclnnIndexPutExperimental(
       </tr>
       <tr>
       <td>indices中Tensor个数超过selfRef维度数。</td>
-      </tr>
-      <tr>
-      <td>indices中BOOL类型索引（掩码）的shape与selfRef对应维度不一致时。</td>
       </tr>
     </tbody>
     </table>
@@ -274,7 +271,7 @@ aclnnStatus aclnnIndexPutExperimental(
 - 输入参数selfRef, indices, values一般有以下约束：
 
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
-  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。（BOOL 掩码由框架层转换为整型索引后调用本接口，本接口索引数据类型为 INT32/INT64。）
+  - 本接口索引数据类型为 INT32/INT64；BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口不直接接收 BOOL 索引。
   - values的维度需满足以下公式或广播后满足以下公式：
     - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
     - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。

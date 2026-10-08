@@ -19,7 +19,7 @@
  * 不使用 v2 的 sort / LinearIndexV2 / IndexPutWithSort 组合链路。
  */
 #include "aclnn_index_put_experimental.h"
-#include "index_put_experimental.h"               // 本工程 experimental l0op::IndexPut（AICORE 单算子）
+#include "index_put_experimental.h" // 本工程 experimental l0op::IndexPut（AICORE 单算子）
 #include "../../index_check_experimental/op_api/index_check_experimental.h" // 同 PR 从算子，用相对路径避免依赖仓库根 -I(CI 暂存树)
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
@@ -59,32 +59,30 @@ static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {o
                                                                                op::DataType::DT_INT64};
 
 static const int64_t DIMLIMIT = 8;
-static const int64_t TAIL_SIZE = 1024;
 
-static aclIntArray* GetPerm(int64_t masksNum, int64_t indicesNum, int64_t transposeDimNum, aclOpExecutor* executor)
+// 按 mask 实际位置构造 self 的前移置换: 索引维(mask=1)升序前移, 非索引维(mask=0)+尾轴维升序后置;
+// permBack 为 perm 的逆置换(用于转置回原布局)。修复 None 交错场景(如 masks=[1,0,1])
+// 下按 None 个数固定旋转导致的置换错误。
+static void GetSelfPerms(const FVector<int64_t, DIMLIMIT>& masks, int64_t selfDimNum, FVector<int64_t, DIMLIMIT>& perm,
+                         FVector<int64_t, DIMLIMIT>& permBack)
 {
-    FVector<int64_t, DIMLIMIT> transposeArray;
-    for (int64_t i = masksNum - indicesNum; i < transposeDimNum; i++) {
-        transposeArray.emplace_back(i);
+    for (int64_t i = 0; i < static_cast<int64_t>(masks.size()); i++) {
+        if (masks[i] == 1) {
+            perm.emplace_back(i);
+        }
     }
-    for (int64_t i = 0; i < masksNum - indicesNum; i++) {
-        transposeArray.emplace_back(i);
+    for (int64_t i = 0; i < static_cast<int64_t>(masks.size()); i++) {
+        if (masks[i] == 0) {
+            perm.emplace_back(i);
+        }
     }
-    auto perm = executor->AllocIntArray(transposeArray.data(), transposeDimNum);
-    return perm;
-}
-
-static aclIntArray* GetPermBack(int64_t masksNum, int64_t indicesNum, int64_t transposeDimNum, aclOpExecutor* executor)
-{
-    FVector<int64_t, DIMLIMIT> transposeArray;
-    for (int64_t i = transposeDimNum - (masksNum - indicesNum); i < transposeDimNum; i++) {
-        transposeArray.emplace_back(i);
+    for (int64_t i = static_cast<int64_t>(masks.size()); i < selfDimNum; i++) {
+        perm.emplace_back(i);
     }
-    for (int64_t i = 0; i < transposeDimNum - (masksNum - indicesNum); i++) {
-        transposeArray.emplace_back(i);
+    permBack.resize(static_cast<size_t>(selfDimNum));
+    for (int64_t i = 0; i < selfDimNum; i++) {
+        permBack[perm[i]] = i;
     }
-    auto perm = executor->AllocIntArray(transposeArray.data(), transposeDimNum);
-    return perm;
 }
 
 static bool CheckDtypeEqual(const aclTensor* selfRef, const aclTensor* values)
@@ -145,7 +143,9 @@ static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensorList* in
     CHECK_RET(CheckDtypeValid(selfRef, values), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查selfRef和values能否做数据类型推导
     CHECK_RET(CheckDtypeEqual(selfRef, values), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查输入的数据shape是否符合条件
+    // 4. 检查indices的数据类型是否在支持范围内(INT32/INT64)
+    CHECK_RET(CheckIndicesDtypeValid(indices), ACLNN_ERR_PARAM_INVALID);
+    // 5. 检查输入的数据shape是否符合条件
     CHECK_RET(CheckShape(selfRef, indices), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -197,17 +197,22 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<c
     int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
     auto valueShape = valuesCast->GetViewShape();
     int64_t indicesDimNum = allDefinedIndices[0]->GetViewShape().GetDimNum();
-    int64_t valueDimNum = selfDimNum - indicesNum + indicesDimNum;
-    std::vector<int64_t> tensorShape(valueDimNum);
-    for (int32_t i = 0; i < masksNum - indicesNum; i++) {
-        tensorShape[i] = selfShape[i];
+    // 按 mask 实际位置构造 value 广播目标 shape: [索引广播维] + [非索引维(None 维+尾轴维, 升序)]。
+    // 非索引维顺序与转置后 self 的尾部维度一致, 故 value 无需再单独转置。
+    std::vector<int64_t> tensorShape;
+    tensorShape.reserve(indicesDimNum + selfDimNum - indicesNum);
+    for (int32_t i = 0; i < indicesDimNum; i++) {
+        tensorShape.emplace_back(indicesShape[i]);
     }
-    for (int32_t i = masksNum - indicesNum; i < masksNum - indicesNum + indicesDimNum; i++) {
-        tensorShape[i] = indicesShape[i - masksNum + indicesNum];
+    for (int32_t i = 0; i < masksNum; i++) {
+        if (masks[i] == 0) {
+            tensorShape.emplace_back(selfShape[i]);
+        }
     }
-    for (int32_t i = masksNum - indicesNum + indicesDimNum; i < valueDimNum; i++) {
-        tensorShape[i] = selfShape[i - indicesDimNum + indicesNum];
+    for (int64_t i = masksNum; i < selfDimNum; i++) {
+        tensorShape.emplace_back(selfShape[i]);
     }
+    int64_t valueDimNum = static_cast<int64_t>(tensorShape.size());
     if (valueDimNum != static_cast<int64_t>(valueShape.GetDimNum())) {
         valuesCast = AdaptValueforBroadcast(valueDimNum, valueShape, valuesCast, executor);
         needBroadcast = true;
@@ -217,55 +222,32 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<c
     if (needBroadcast) {
         valueBroadcast = l0op::BroadcastTo(valuesCast, valueShapeBroad, executor);
     }
-    int64_t tailSize = 1;
-    for (size_t i = masks.size(); i < selfCast->GetViewShape().GetDimNum(); i++) {
-        tailSize = tailSize * selfCast->GetViewShape().GetDim(i);
-    }
     const aclTensor* indexPutOpOut;
-    if (masksNum != indicesNum && tailSize < TAIL_SIZE) {
-        // 非连续索引: 索引维前移 -> IndexPut -> 转置回原布局
-        auto perm = GetPerm(masksNum, indicesNum, selfDimNum, executor);
-        auto valueperm = GetPerm(masksNum, indicesNum, valueDimNum, executor);
+    if (masksNum != indicesNum) {
+        // 存在 None: 索引维按 mask 实际位置前移 -> IndexPut -> 转置回原布局。
+        // 不区分尾轴大小, 全量支持 None(含交错 None)场景, 消除大尾轴静默写错。
+        FVector<int64_t, DIMLIMIT> selfPerm;
+        FVector<int64_t, DIMLIMIT> selfPermBack;
+        GetSelfPerms(masks, selfDimNum, selfPerm, selfPermBack);
+        auto perm = executor->AllocIntArray(selfPerm.data(), selfDimNum);
         selfCast = l0op::Transpose(selfCast, perm, executor);
-        valueBroadcast = l0op::Transpose(valueBroadcast, valueperm, executor);
         aclTensor* out = const_cast<aclTensor*>(selfCast);
-        FVector<int64_t, DIMLIMIT> masks_final;
+        FVector<int64_t, DIMLIMIT> masksFinal;
         for (int32_t i = 0; i < indicesNum; i++) {
-            masks_final.emplace_back(1);
+            masksFinal.emplace_back(1);
         }
-        auto maskarray = executor->AllocIntArray(masks_final.data(), indicesNum);
-        auto masktensor_trans = executor->ConvertToTensor(maskarray, op::ToOpDataType(ACL_INT64));
-        indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, masktensor_trans, accumulate, out,
+        auto maskArray = executor->AllocIntArray(masksFinal.data(), indicesNum);
+        auto maskTensorTrans = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
+        indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensorTrans, accumulate, out,
                                        executor);
-        auto permback = GetPermBack(masksNum, indicesNum, selfDimNum, executor);
-        indexPutOpOut = l0op::Transpose(indexPutOpOut, permback, executor);
+        auto permBack = executor->AllocIntArray(selfPermBack.data(), selfDimNum);
+        indexPutOpOut = l0op::Transpose(indexPutOpOut, permBack, executor);
     } else {
         aclTensor* out = const_cast<aclTensor*>(selfCast);
         indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensor, accumulate, out,
                                        executor);
     }
     return indexPutOpOut;
-}
-
-static bool CheckIsDisContinueIdx(const aclTensorList* indices, int64_t& headNullNum,
-                                  FVector<const aclTensor*>& definedIndices, aclOpExecutor* executor)
-{
-    bool res = false;
-    bool haveMask = false;
-    int64_t indicesSize = static_cast<int64_t>(indices->Size());
-    for (int i = 0; i < indicesSize; i++) {
-        if ((*indices)[i] && (*indices)[i]->GetViewShape().GetShapeSize() != 0) {
-            auto indicesContiguous = l0op::Contiguous((*indices)[i], executor);
-            definedIndices.emplace_back(indicesContiguous);
-            if (!haveMask) {
-                headNullNum = i;
-                haveMask = true;
-            }
-        } else {
-            res = haveMask ? true : false;
-        }
-    }
-    return res;
 }
 
 static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndices, aclOpExecutor* executor)
@@ -285,8 +267,24 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
         }
     }
     auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), maxDim);
-    auto dstDtype = allIndices[0]->GetDataType();
+    // dst dtype = 最宽类型: 任一索引为 INT64 即统一 INT64(避免 INT64→INT32 截断), 否则 INT32。
+    // 与 def 的 INT64 组合对齐, 修复混合 dtype 下同 shape 跳过 Cast / 首索引 INT32 误截断。
+    auto dstDtype = op::DataType::DT_INT32;
     for (size_t i = 0; i < allIndices.size(); i++) {
+        if (allIndices[i]->GetDataType() == op::DataType::DT_INT64) {
+            dstDtype = op::DataType::DT_INT64;
+            break;
+        }
+    }
+    for (size_t i = 0; i < allIndices.size(); i++) {
+        // dtype 归一化独立于广播: 混合 dtype 索引先统一到 dstDtype, 再决定是否广播
+        if (allIndices[i]->GetDataType() != dstDtype) {
+            allIndices[i] = l0op::Cast(allIndices[i], dstDtype, executor);
+            if (allIndices[i] == nullptr) {
+                OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Cast indices[%zu] to dstDtype failed.", i);
+                return false;
+            }
+        }
         bool needBroadcast = false;
         auto shp = allIndices[i]->GetViewShape();
         int32_t offset = maxDim - static_cast<int32_t>(shp.GetDimNum());
@@ -302,13 +300,6 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
         if (!needBroadcast) {
             continue;
         }
-        if (allIndices[i]->GetDataType() != dstDtype) {
-            allIndices[i] = l0op::Cast(allIndices[i], dstDtype, executor);
-            if (allIndices[i] == nullptr) {
-                OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "Cast indices[%zu] to dstDtype failed.", i);
-                return false;
-            }
-        }
         if (!allIndices[i]->IsEmpty()) { // scalar tensor need broadcast, empty tensor not
             OP_LOGD("IndicesBroadcast start, index is %zu", i);
             allIndices[i] = l0op::BroadcastTo(allIndices[i], valueShapeBroad, executor);
@@ -318,8 +309,8 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
 }
 
 aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, const aclTensorList* indices,
-                                              const aclTensor* values, bool accumulate, bool unsafe,
-                                              uint64_t* workspaceSize, aclOpExecutor** executor)
+                                                      const aclTensor* values, bool accumulate, bool unsafe,
+                                                      uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnIndexPutExperimental, DFX_IN(selfRef, indices, values, accumulate, unsafe), DFX_OUT(selfRef));
@@ -417,7 +408,8 @@ aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, 
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnIndexPutExperimental(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+aclnnStatus aclnnIndexPutExperimental(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                      aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnIndexPutExperimental);
     // 固定写法，调用框架能力，完成计算

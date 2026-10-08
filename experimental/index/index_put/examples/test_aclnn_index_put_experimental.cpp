@@ -111,7 +111,8 @@ int main()
     ret = aclnnIndexPutExperimentalGetWorkspaceSize(self, indicesList, values, false, false, &workspaceSize, &executor);
     LOG_PRINT("[STEP] after GetWorkspaceSize, ret=%d, workspaceSize=%llu, executor=%p\n", ret,
               (unsigned long long)workspaceSize, (void*)executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutExperimentalGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutExperimentalGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {

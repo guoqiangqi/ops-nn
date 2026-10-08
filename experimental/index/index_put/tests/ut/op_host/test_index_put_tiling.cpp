@@ -33,7 +33,6 @@ namespace optiling {
 struct IndexPutCompileInfoUt {
     uint32_t coreNum = 40;
     int64_t ubSize = 196608;
-    size_t workspaceSize = 0;
 };
 
 // 910B platform params (UB=192KB, AIV CORE_NUM=40)
