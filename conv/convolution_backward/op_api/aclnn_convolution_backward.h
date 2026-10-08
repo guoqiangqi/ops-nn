@@ -77,6 +77,11 @@ ACLNN_API aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
  * device侧的aclTensor，数据类型浮点类型FLOAT16，FLOAT32，BFLOAT16
  * @param [in] pad: 补边
  * int64_t，数值必须大于等于0
+ * @param [in] cubeMathType: 用于判断Cube单元应该使用哪种计算逻辑进行运算。
+ * int8_t, Cube单元计算逻辑判断参数。支持的枚举值：0(KEEP_DTYPE，保持输入的数据类型进行计算)、
+ * 1(ALLOW_FP32_DOWN_PRECISION，允许将输入数据降精度计算)、
+ * 2(USE_FP16，允许转换为数据类型FLOAT16进行计算，当输入数据类型是FLOAT，转换为FLOAT16计算)、
+ * 3(USE_HF32，允许转换为数据类型HFLOAT32进行计算，当输入是FLOAT16，仍使用FLOAT16计算)。
  * @param [out] gradInput: 卷积输入梯度在npu device侧的aclTensor
  * @param [out] gradWeight: 卷积权重梯度在npu device侧的aclTensor
  * @param [out] gradBias: 卷积偏置梯度在npu device侧的aclTensor
