@@ -51,9 +51,7 @@ static inline const std::initializer_list<DataType>& GetDtypeSupportList(void)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_LOGI("SoftmaxV2Aclnn", "curArch is %u", static_cast<uint32_t>(curArch));
-    // ascend960dt/ascend960pr are RegBase archs, enumerated explicitly (soc version range judgement is forbidden)
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch) || curArch == NpuArch::DAV_9201 ||
-        curArch == NpuArch::DAV_9202) {
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
