@@ -244,9 +244,9 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
     if (isA8W4INT) { // A8W4 INT
         if (npuArch == NpuArch::DAV_9201) {
             if (groupSize != ARCH92_SUPPORTED_GROUP_SIZE_64 && groupSize != ARCH92_SUPPORTED_GROUP_SIZE_128) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "A8W4 [int8/4] only support groupSize equal to %ld or %ld, which is %ld.",
-                        ARCH92_SUPPORTED_GROUP_SIZE_64, ARCH92_SUPPORTED_GROUP_SIZE_128, groupSize);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    kOpName, "groupSize", std::to_string(groupSize).c_str(),
+                    "when the quant mode is A8W4 int8/4, the value of groupSize must be 64 or 128");
                 return false;
             }
         } else if (!CheckA8W4IntGroupSize(x2Scale, groupSize)) {
@@ -256,8 +256,9 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
     } else { // A8W4 FLOAT
         if (IsNpuArch92() && x2->GetDataType() == op::DataType::DT_HIFLOAT4) {
             if (groupSize != -1) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "On the Ascend960 platform, the groupsize in the A8HiF4 is only supported as -1.");
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    kOpName, "groupSize", std::to_string(groupSize).c_str(),
+                    "when the quant mode is A8W4 HiF4, the value of groupSize must be -1");
                 return false;
             }
         } else {
@@ -296,8 +297,8 @@ static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& qua
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 &&
         x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
         x2Scale != nullptr && yScale != nullptr && x1Scale != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "In A8W4 TCG mode, x1Scale must be null when x2Scale and yScale are not null.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1Scale", "non-null",
+                                              "when the quant mode is A8W4 TCG, the value of x1Scale must be null");
         return false;
     }
     // 不支持参数
@@ -926,8 +927,9 @@ static inline bool CheckShape(const TupleInput& inputTensors, const TupleQuant& 
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     bool isA8W4Mx = isA8W4FloatMx(x1, x2, x1Scale, x2Scale);
     if (npuArch == NpuArch::DAV_9201 && (!isA8HiF4 && !isA8W4Mx) && x2KDim % groupSizeX2 != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the k-dim must be align to groupsize [%ld], which is %ld", groupSizeX2,
-                x2KDim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            kOpName, "k", std::to_string(x2KDim).c_str(),
+            ("the value of k must be aligned to groupSize " + std::to_string(groupSizeX2)).c_str());
         return false;
     }
     CHECK_RET(CheckScaleX1Shape(quantTensors, x1MDim, groupDimX1, isA8W4INT), false);
@@ -1195,8 +1197,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
 
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 && isA8W4FloatTCG(x1, x2, x1Scale)) {
         if (groupSize != SUPPORTED_GROUP_SIZE) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "A8W4 TCG only support groupSize equal to 32, actual groupSize is %ld.",
-                    groupSize);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupSize", std::to_string(groupSize).c_str(),
+                                                  "when the quant mode is A8W4 TCG, the value of groupSize must be 32");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
