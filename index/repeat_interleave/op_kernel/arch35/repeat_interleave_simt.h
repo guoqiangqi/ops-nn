@@ -305,8 +305,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Expand
     int64_t repeatAxisSize = tilingData_.repeatAxisSize;
     int64_t totalRepeatSum = tilingData_.totalRepeatSum;
     // 展开线程数按 M 封顶 2048(LAUNCH_BOUND 上限)
-    uint32_t expandThreads = static_cast<uint32_t>(
-        repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize : static_cast<int64_t>(SIMT_THREAD_NUM_MAX));
+    uint32_t expandThreads = repeatAxisSize < SIMT_THREAD_NUM_MAX ? repeatAxisSize : SIMT_THREAD_NUM_MAX;
     if (coreIdx < coreNum) {
         if constexpr (kPrefixInUb) {
             ScanPrefixUb<IdxT>();
@@ -345,8 +344,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopySc
         return;
     }
     // 主拷贝线程数按本核输出量缩放(封顶 2048)
-    IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
-    uint32_t copyThreads = static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap);
+    uint32_t copyThreads = coreOutNum < SIMT_THREAD_NUM_MAX ? coreOutNum : SIMT_THREAD_NUM_MAX;
     asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, true>>(
         dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), nullptr, (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_,
         outMagicUb_, outShiftUb_, xStridesUb_, static_cast<SimtUDivT<IdxT>>(outBase_),
@@ -362,8 +360,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyTa
     if (coreOutNum <= 0) {
         return;
     }
-    IdxT cap = static_cast<IdxT>(SIMT_THREAD_NUM_MAX);
-    uint32_t copyThreads = static_cast<uint32_t>(coreOutNum < cap ? coreOutNum : cap);
+    uint32_t copyThreads = coreOutNum < SIMT_THREAD_NUM_MAX ? coreOutNum : SIMT_THREAD_NUM_MAX;
     asc_vf_call<RepeatInterleaveSimtCopy<T, IdxT, false>>(
         dim3(copyThreads), (__gm__ T*)(xGm_.GetPhyAddr()), reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_),
         (__gm__ T*)(yGm_.GetPhyAddr()), outStridesUb_, outMagicUb_, outShiftUb_, xStridesUb_,
