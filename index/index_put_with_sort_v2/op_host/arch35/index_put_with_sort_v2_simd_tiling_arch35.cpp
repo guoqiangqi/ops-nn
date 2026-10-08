@@ -49,6 +49,16 @@ size_t IndexPutWithSortV2SIMDTiling::FindFirstOneIdx()
 
 bool IndexPutWithSortV2SIMDTiling::IsCapable()
 {
+#if defined(INDEX_PUT_WITH_SORT_V2_ARCH92)
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto npuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+        if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+            isContinuous_ = isContinuous_ && (indexed0_ == 1);
+            return isContinuous_ && nonIndexedDimSize_ > SPLIT_LIMIT / ge::GetSizeByDataType(xDataType_);
+        }
+    }
+#endif
     constexpr int64_t MAX_SAFE_MULTIPLY = std::numeric_limits<int64_t>::max();
     int64_t dtypeSize = ge::GetSizeByDataType(xDataType_);
 

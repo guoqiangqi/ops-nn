@@ -14,8 +14,13 @@
  */
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#include "arch92/index_put_with_sort_v2_simt.h"
+#include "arch92/index_put_with_sort_v2_simd.h"
+#else
 #include "arch35/index_put_with_sort_v2_simt.h"
 #include "arch35/index_put_with_sort_v2_simd.h"
+#endif
 
 using namespace AscendC;
 using namespace IndexPutWithSortV2;
