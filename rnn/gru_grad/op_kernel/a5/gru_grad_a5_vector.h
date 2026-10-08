@@ -641,6 +641,21 @@ __aicore__ inline void StoreDhPrev()
 // "行片段"而非"列"，dGiT 实为 dGi 的行拷贝（f2a ws 实证 dGiT[0:4]==dGi[0:4]），dW 两路 A 侧全错。
 // 每任务写完即对本块 DataCacheCleanAndInvalid（cv-sync 纪律 5：生产者侧刷新）。
 // ------------------------------------------------------------------------------------------------
+// R25: 16x8 tile 转置的 Gather 偏移表(字节粒度), 整 TPR=16 tile batch 共表:
+// dst[k*128+i] = src[k*128 + (i%16)*8 + i/16] → off[k*128+i] = (k*128+(i%16)*8+i/16)*4
+// 2048 项 × uint32 = 8KB, 写入 ubTmp2(转置期间独占)。整批一次 Gather 调用(调用开销
+// /16), 尾批 n<16 用前 n*128 项即可(表前缀恰好有效)。
+__aicore__ inline void InitTransGatherOffsets()
+{
+    auto offView = this->ubTmp2.template ReinterpretCast<uint32_t>();
+    for (int64_t k = 0; k < 16; ++k) {
+        for (int64_t i = 0; i < TRANS_GROUP * 8; ++i) {
+            offView.SetValue(k * TRANS_GROUP * 8 + i,
+                             static_cast<uint32_t>((k * TRANS_GROUP * 8 + (i % TRANS_GROUP) * 8 + i / TRANS_GROUP) * 4));
+        }
+    }
+}
+
 __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTensor<DTYPE>& dstGm, int64_t rows,
                                          int64_t cols, int64_t colStart, int64_t colEnd, int64_t localIdx,
                                          int64_t pairStride)
@@ -682,31 +697,14 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
             }
             SyncM2toV();
             if (allFull) {
-                // v4: 标量片内转置(UB 内) + 多块 MTE3 写出。v5 的 VF gather(vgather2) 路径
-                // 已实证在此工具链上 __simd_vf__/__VEC_SCOPE__ 函数体静默不执行(探针:
-                // AIV 哨兵=RUN, VF 哨兵=NOT-RUN; CANN 9.0.0-beta.2, 骨架仅声称 9.1.0
-                // 可编译未验证运行), 故保留标量路径。标量只写 UB(片内, ~4ns/元素),
-                // GM 写出走多块 MTE3(8 块 x 64B/ tile)。
-                // v6: 裸 __ubuf__ 指针替代 LocalTensor::GetValue/SetValue(HL 封装实测
-                // ~26 周期/元素, aiv_scalar 45.9% 的主项)。指针基底提出循环外,
-                // 内层为纯访存+下标算术。
-                volatile __ubuf__ float* ubRaw =
-                    reinterpret_cast<volatile __ubuf__ float*>(this->ubTmp.GetPhyAddr());
-                for (int64_t k = 0; k < n; ++k) {
-                    const int64_t task = task0 + k * pairStride;
-                    const int64_t g = task / fullColTiles;
-                    const int64_t ct = task % fullColTiles;
-                    const int64_t c0 = colStart + ct * TILE_C;
-                    const int64_t srcBase = k * TRANS_GROUP * TILE_C;
-                    const int64_t dstBase = STAGE_OFF + srcBase;
-                    for (int64_t c = 0; c < TILE_C; ++c) {
-                        const int64_t srcCol = srcBase + c;
-                        const int64_t dstRow = dstBase + c * TRANS_GROUP;
-                        for (int64_t r = 0; r < TRANS_GROUP; ++r) {
-                            ubRaw[dstRow + r] = ubRaw[srcCol + r * TILE_C];
-                        }
-                    }
-                }
+                // R25: 向量引擎 Gather(AscendC::Gather, 库路径)替代 v6 标量置换——
+                // 每 tile 一次向量调用 vs 128 次标量访存(转置标量 ~0.9ms/层的主项)。
+                // 偏移表字节粒度(impl: ShiftRights 2 得 B32 元素索引); dst[i]=src[(i%16)*8+i/16]。
+                // 若库 Gather 在此工具链亦静默 no-op(此前自写 __simd_vf__ 探针实证不执行),
+                // grad_check 将立即失败——以此作为可用性判据。
+                auto offView = this->ubTmp2.template ReinterpretCast<uint32_t>();
+                Gather(this->ubTmp[STAGE_OFF], this->ubTmp, offView, static_cast<uint32_t>(0),
+                       static_cast<uint32_t>(n * TRANS_GROUP * 8));
                 SyncVtoM3();
                 for (int64_t k = 0; k < n; ++k) {
                     const int64_t task = task0 + k * pairStride;
@@ -781,6 +779,7 @@ __aicore__ inline void TransposeGiGhT()
     const int64_t cluster = static_cast<int64_t>(GetBlockIdx()) / AIV_PER_AIC;
     const int64_t localIdx = static_cast<int64_t>(GetBlockIdx()) % AIV_PER_AIC;
     const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
+    this->InitTransGatherOffsets();
     // dW^T 重排: 只转置 x[TS,I]->xT[I,TS] 与 hPrevWs[TS,H]->hPrevT[H,TS](体积 6x/3x↓)
     // 列带分簇保证每簇 ≥ TILE_C=8 列: I=128/32簇=4列 < 8 会全走尾列 4B 跨步读(即异常路径)。
     // 收紧参与簇数: activeClusters = min(numClusters, cols/TILE_C), 多余簇闲。
