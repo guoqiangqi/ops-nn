@@ -59,9 +59,9 @@ struct PerBlockUBParam9201 {
 };
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-class BlockEpiloguePerTile4UbBank9201 {
+class BlockEpiloguePertile4UbBank9201 {
 public:
-    __aicore__ inline BlockEpiloguePerTile4UbBank9201()
+    __aicore__ inline BlockEpiloguePertile4UbBank9201()
     {
         if ASCEND_IS_AIV {
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(0);
@@ -69,7 +69,7 @@ public:
         }
     }
 
-    __aicore__ inline ~BlockEpiloguePerTile4UbBank9201()
+    __aicore__ inline ~BlockEpiloguePertile4UbBank9201()
     {
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(0);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(1);
@@ -197,7 +197,7 @@ private:
 };
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(const Params* params)
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(const Params* params)
 {
     if ASCEND_IS_AIC {
         return;
@@ -232,7 +232,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline auto BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPingTensor()
+__aicore__ inline auto BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPingTensor()
 {
     uint32_t elems = params_->baseM * params_->baseN;
     mmResPing_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, 0, elems * UB_SUB_BANK_NUM);
@@ -240,7 +240,7 @@ __aicore__ inline auto BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline auto BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPongTensor()
+__aicore__ inline auto BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPongTensor()
 {
     uint32_t elems = params_->baseM * params_->baseN;
     mmResPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_BANK3_START_ADRR,
@@ -250,7 +250,7 @@ __aicore__ inline auto BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void
-BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(const TupleShape& problemShape)
+BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(const TupleShape& problemShape)
 {
     problemShape_ = problemShape;
 
@@ -261,7 +261,7 @@ BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void
-BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateGlobalAddr(const BlockCoord& baseOffset)
+BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateGlobalAddr(const BlockCoord& baseOffset)
 {
     if ASCEND_IS_AIV {
         x1ScaleGlobal_.SetGlobalBuffer((__gm__ X1ScaleType*)params_->x1ScaleGmAddr + Get<X1SCALE_IDX>(baseOffset));
@@ -274,7 +274,7 @@ BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
 __aicore__ inline __ubuf__ T*
-BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1Scale(uint64_t srcOffset, uint64_t m, uint64_t k)
+BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1Scale(uint64_t srcOffset, uint64_t m, uint64_t k)
 {
     AscendC::DataCopyExtParams x1ScaleGm2UbParams;
     AscendC::DataCopyPadExtParams<X1ScaleType> padParams;
@@ -297,7 +297,7 @@ BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
-__aicore__ inline T BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1ScalePerblock(__gm__ T* src,
+__aicore__ inline T BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1ScalePerblock(__gm__ T* src,
                                                                                                                   uint64_t offset)
 {
     if constexpr (transA) {
@@ -309,7 +309,7 @@ __aicore__ inline T BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
-__aicore__ inline T BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX2Scale(__gm__ T* src,
+__aicore__ inline T BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX2Scale(__gm__ T* src,
                                                                                                           uint64_t offset)
 {
     if constexpr (transB) {
@@ -320,7 +320,7 @@ __aicore__ inline T BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBValidMN()
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBValidMN()
 {
     int64_t actualN = Get<MNK_N>(actualSingleShape_);
     ubParams_.validM = ubParams_.singleM;
@@ -329,7 +329,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBParam()
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBParam()
 {
     ubParams_.singleN = Align(Get<MNK_N>(actualSingleShape_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     ubParams_.singleM = CeilDiv(Get<MNK_M>(actualSingleShape_), AscendC::GetTaskRation());
@@ -339,7 +339,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void
-BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::operator()(const TupleShape& actualSingleShape,
+BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::operator()(const TupleShape& actualSingleShape,
                                                                                        const BlockCoord& blockCoord)
 {
     actualSingleShape_ = actualSingleShape;
@@ -358,7 +358,7 @@ BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
 __aicore__ inline __ubuf__ T*
-BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset,
+BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset,
                                                                                                 uint64_t kOffset, uint64_t kElem)
 {
     uint64_t scaleX1GmOffset;
@@ -371,7 +371,7 @@ BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerTile(
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerTile(
     int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr)
 {
     const uint16_t x1ScaleKElem = Min(kCopySizeX1Scale_, scaleK_);
@@ -428,7 +428,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerBlock(
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerBlock(
     int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr)
 {
     auto x1ScaleAddr = x1ScaleGlobalPerblock_ + x1ScaleOffset;
@@ -476,7 +476,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <bool isFirstKLoop, uint32_t ndNum>
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
     __ubuf__ CType *accCur, __ubuf__ CType *accIntial, __ubuf__ CType *l0cOut,
     float scaleScalar, uint16_t mSize, uint16_t nSize, uint32_t nSrcUbAligned)
 {
@@ -532,7 +532,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <bool isFirstKLoop, uint32_t ndNum>
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
     __ubuf__ CType *accRes, __ubuf__ CType *accIntial, __ubuf__ CType *l0cOut, __ubuf__ X1ScaleType *x1scale,
     X2ScaleType x2scale, uint16_t mSize, uint16_t nSize, uint32_t nSrcUbAligned, uint64_t kSize,
     uint64_t x1ScaleKIdxInCache)
@@ -600,7 +600,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void
-BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPostProcess(const AscendC::LocalTensor<CType>& mmAddUb)
+BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPostProcess(const AscendC::LocalTensor<CType>& mmAddUb)
 {
     if (ubParams_.validM == 0 || ubParams_.validN == 0) {
         return;
@@ -621,7 +621,7 @@ BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <uint32_t ndNum>
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CastToB16AndCopyOut(
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CastToB16AndCopyOut(
     const AscendC::LocalTensor<CType> &mmAddUb)
 {
     AscendC::PipeBarrier<PIPE_V>();
@@ -677,7 +677,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyB32Out(const AscendC::LocalTensor<CType> &mmAddUb)
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyB32Out(const AscendC::LocalTensor<CType> &mmAddUb)
 {
     uint64_t curNAlign = Align(ubParams_.validN, fp32NumPerVfLen_);
 
@@ -700,7 +700,7 @@ __aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePerTile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyOut(
+__aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyOut(
     const AscendC::LocalTensor<YType> &ubRes, uint16_t blkCount, uint32_t blkLen, uint32_t srcStride,
     uint32_t dstStride, uint64_t yOffset)
 {

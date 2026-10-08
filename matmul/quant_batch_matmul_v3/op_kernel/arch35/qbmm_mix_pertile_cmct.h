@@ -52,10 +52,10 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
                                                           LayoutC, biasType, LayoutBias, L1Tileshape, L0Tileshape>;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     // DAV_9201/9202(960DT/960PR)的UB bank结构与DAV_3510不同，使用专用epilogue
-    using BlockEpilogue = Cmct::Gemm::Block::BlockEpiloguePerTile4UbBank9201<L0Tileshape, YType, CType, BiasType,
+    using BlockEpilogue = Cmct::Gemm::Block::BlockEpiloguePertile4UbBank9201<L0Tileshape, YType, CType, BiasType,
                                                                             ptScaleType, ScaleType, LayoutA, LayoutB>;
 #else
-    using BlockEpilogue = Cmct::Gemm::Block::BlockEpiloguePerTile<L0Tileshape, YType, CType, BiasType, ptScaleType,
+    using BlockEpilogue = Cmct::Gemm::Block::BlockEpiloguePertile<L0Tileshape, YType, CType, BiasType, ptScaleType,
                                                                   ScaleType, LayoutA, LayoutB>;
 #endif
 
