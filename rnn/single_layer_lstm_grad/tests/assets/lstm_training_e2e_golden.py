@@ -17,7 +17,10 @@ import warnings
 
 import torch
 
-__spec__ = {"npu_vf_testkits.lstm_train": "VfLstmTrainTestSpec"}
+__spec__ = {
+    "aclnnLstmBackward": "AclnnLstmBackwardTestSpec",
+    "npu_vf_testkits.lstm_train": "VfLstmTrainTestSpec"
+}
 
 
 def _wide(value):
@@ -152,3 +155,47 @@ class VfLstmTrainTestSpec:
         name: {"standard": "cross_check", "level": "L2"}
         for name in ("float32", "float16", "bfloat16")
     }
+
+
+def aclnn_lstm_backward_golden(
+    input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
+    batchSizesOptional=None, hasBias=True, numLayers=1, dropout=0.0,
+    train=True, bidirectional=False, batchFirst=False, outputMask=None,
+    dxOut=None, dhPrevOut=None, dcPrevOut=None, dparamsOut=None, **kwargs,
+):
+    """Ideal CPU FP64 gradients in the four public ACLNN output groups.
+
+    Saved lists must come from the same forward inputs/configuration. This
+    end-to-end oracle recomputes ideal forward values, as the existing VF
+    golden does; it is not an oracle for arbitrary independently filled caches.
+    No NPU cache is used as a numerical reference. The 950 narrow kernels also
+    replay forward states internally, while public caches remain same-dtype.
+    """
+    if batchSizesOptional is not None or bidirectional or float(dropout) != 0.0 or not train:
+        raise ValueError("ACLNN backward golden requires dense unidirectional train=True, dropout=0")
+    if outputMask is not None and tuple(outputMask) != (True, True, True, True):
+        raise ValueError("This test contract requests all four gradient groups")
+    if len(hx) != 2 or int(numLayers) < 1:
+        raise ValueError("Expected h0/c0 and positive numLayers")
+    time = input.shape[1 if batchFirst else 0]
+    batch = input.shape[0 if batchFirst else 1]
+    hidden = hx[0].shape[-1]
+    cache_shape = (time, batch, hidden)
+    for name, values in zip(("i", "g", "f", "o", "h", "c", "tanhc"), (i, g, f, o, h, c, tanhc)):
+        if values is None or len(values) != numLayers:
+            raise ValueError(f"{name} must contain one saved tensor per layer")
+        if any(tuple(t.shape) != cache_shape or t.dtype != input.dtype for t in values):
+            raise ValueError(f"{name} must contain same-dtype time-first [T, B, H] tensors")
+    output_shape = (batch, time, hidden) if batchFirst else (time, batch, hidden)
+    dy = input.new_zeros(output_shape) if dy is None else dy
+    dh = torch.zeros_like(hx[0]) if dh is None else dh
+    dc = torch.zeros_like(hx[1]) if dc is None else dc
+    args = (input, hx, params, dy, dh, dc, hasBias, numLayers,
+            dropout, train, bidirectional, batchFirst)
+    results = backward_golden(*args)
+    # VF training returns y/h_n/c_n followed by dx/dh0/dc0/parameter gradients.
+    return (results[3], results[4], results[5], list(results[6:]))
+
+
+class AclnnLstmBackwardTestSpec:
+    golden = staticmethod(aclnn_lstm_backward_golden)
