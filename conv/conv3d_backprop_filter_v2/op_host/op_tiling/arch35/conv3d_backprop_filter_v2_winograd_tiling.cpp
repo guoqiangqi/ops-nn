@@ -155,7 +155,7 @@ bool GetSingleShapeTileHW(Conv3DBackpropFilterV2WinogradTiling::SingleShapeTile 
 
 bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
 {
-    if (platformInfo_.npuArch != NpuArch::DAV_3510) {
+    if (!IsArchAfter35()) {
         return false;
     }
 
