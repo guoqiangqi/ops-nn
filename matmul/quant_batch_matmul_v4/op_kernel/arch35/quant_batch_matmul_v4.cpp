@@ -153,7 +153,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
         tPipe.Destroy();
     }
 #else
-    REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams);
+    REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV4WeightQuantSwatTilingData);
     if constexpr (QUANT_TYPE == QBMMV4_PER_GROUP) {
         QuantBatchMatmulV4::Arch35::InvokeWeightQuantPergroupBlaze<WEIGHTNZ>(
             x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, workspace, tiling);
