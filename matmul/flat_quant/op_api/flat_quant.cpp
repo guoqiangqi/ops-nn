@@ -51,7 +51,7 @@ const std::tuple<aclTensor*, aclTensor*> FlatQuant(const aclTensor* x, const acl
                                                    int64_t groupListType, aclTensor* out, aclTensor* quantScale,
                                                    aclOpExecutor* executor)
 {
-    if (dst_dtype != DataType::DT_FLOAT4_E2M1) {
+    if (dst_dtype != DataType::DT_FLOAT4_E2M1 && dst_dtype != DataType::DT_HIFLOAT4) {
         out = executor->AllocTensor(x->GetViewShape(), DataType::DT_INT4, x->GetViewFormat());
         OP_CHECK_NULL(out, return std::tuple(nullptr, nullptr));
         int64_t K = x->GetViewShape().GetDim(0);
