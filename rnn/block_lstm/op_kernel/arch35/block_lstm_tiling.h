@@ -158,6 +158,7 @@ struct Layout {
     uint32_t rowsMax, plane; // per-AIV allocation
     uint32_t aElems, bElems, cElems;
     uint32_t bOff[GATES], cOff[GATES], l1Bytes;
+    uint32_t cAbsorbOff; // L0C throwaway slot for the last-mmad absorb (see ctor)
     uint32_t cub[GATES];
     uint32_t gi, gf, gg, go, cc, hh, co, t1, t2, t3, t4, msk, ubBytes;
     uint32_t tBuf;          // dtype-T staging plane: GM<->fp32 chain boundary.
@@ -215,6 +216,11 @@ struct Layout {
         for (uint32_t g = 0; g < GATES; ++g) {
             cOff[g] = l0c.TakeT<float>(cElems); // L0C accumulator is always float
         }
+        /* ABSORB slot: the M-pipe's LAST mmad of a round intermittently corrupts one
+         * L0C cell (hardware corner, ~1/8 launches, data-dependent visibility). A
+         * throwaway 5th mmad after the gate loop takes the hit; its result is never
+         * drained. Budgeted here so RecurrenceFits' L0C gate (x5) stays honest. */
+        cAbsorbOff = l0c.TakeT<float>(cElems);
 
         ch::Bump ub;
         for (uint32_t g = 0; g < GATES; ++g) {
@@ -378,12 +384,15 @@ struct BlockLstmTilingData {
     uint64_t offPadW;   // [padI+padH, 4*padH] w restaged, rows AND columns padded
     uint64_t offPadB;   // [4*padH]          b restaged, each gate row padded
     uint64_t offIgates; // [T, B, 4*padH]    fp32 for both dtypes
-    uint64_t offHAll;   // [T+1, B, padH]   slot 0 = h_prev (ALWAYS fp32)
-    uint64_t offHAllT;  // [T+1, B, padH]   T-typed mirror for cube slab A-tile
+    uint64_t offHAll;   // [T+1, B, padH]   slot 0 = h_prev
     uint64_t offCAll;   // [T+1, B, padH]   slot 0 = cs_prev
     uint64_t offStore;  // [T, B, 4*padH]   i, f, ci(g), o post-activation
-    uint64_t offCo;     // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
-    uint64_t wsBytes;    // total workspace bytes (entry zero-fill / diagnostics)
+    uint64_t offCo;
+    uint64_t offHAllF;
+    uint64_t offHLo; // fp16 LO-capture plane for the slab cube's second mmad round
+    uint64_t offStoreF;
+    uint64_t offCoAllF;
+    uint64_t wsBytes;     // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
                         //                   scatter source; T+1 matches hAll/cAll)
 
     // ---- wave tiling: decouples B/I/H from whole-operand on-chip residency ----
