@@ -23,7 +23,7 @@
 #include "op_cache_tiling.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
-#include "streamk_base_block_calculator.h"
+#include "base_block_calculator.h"
 #include "streamk_l1_tiling_calculator.h"
 #include "tiling_cost_evaluator.h"
 
@@ -101,18 +101,18 @@ ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()
 
 bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
 {
-    StreamkBaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, context_->GetPlatformInfo());
-    bool isValid = baseBlockSk.Compute(StreamkBaseBlockMode::STREAMK_MODE);
+    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, context_->GetPlatformInfo());
+    bool isValid = baseBlockSk.Compute(BaseBlockMode::STREAMK_MODE);
     if (!isValid) {
         return false;
     }
-    StreamkBaseBlockRes baseBlockStreamk = baseBlockSk.GetOutput();
+    BaseBlockRes baseBlockStreamk = baseBlockSk.GetOutput();
 
     tilingData_.matmulTiling.baseM = baseBlockStreamk.baseM;
     tilingData_.matmulTiling.baseN = baseBlockStreamk.baseN;
     tilingData_.matmulTiling.baseK = baseBlockStreamk.baseK;
-    tilingData_.streamKTiling.kCnt = static_cast<uint32_t>(baseBlockStreamk.kCnt);
-    tilingData_.streamKTiling.singleCoreK = baseBlockStreamk.skSingleCoreK;
+    tilingData_.streamKTiling.kCnt = static_cast<uint32_t>(baseBlockStreamk.streamKCnt);
+    tilingData_.streamKTiling.singleCoreK = baseBlockStreamk.singleCoreK;
 
     uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, tilingData_.matmulTiling.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(inputParams_.nSize, tilingData_.matmulTiling.baseN);
@@ -133,12 +133,12 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
         return false;
     }
 
-    StreamkBaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, context_->GetPlatformInfo());
-    bool isLoadBalanceValid = baseBlockDatabalance.Compute(StreamkBaseBlockMode::LOAD_BALANCE_MODE);
+    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, context_->GetPlatformInfo());
+    bool isLoadBalanceValid = baseBlockDatabalance.Compute(BaseBlockMode::LOAD_BALANCE_MODE);
     if (!isLoadBalanceValid) {
         return true;
     }
-    StreamkBaseBlockRes baseBlockAwst = baseBlockDatabalance.GetOutput();
+    BaseBlockRes baseBlockAwst = baseBlockDatabalance.GetOutput();
     StreamkL1TilingCalculator l1Tiling(inputParams_, compileInfo_, baseBlockAwst.baseM, baseBlockAwst.baseN,
                                        baseBlockAwst.baseK);
     l1Tiling.Compute(L1LoadMode::DEFAULT);
