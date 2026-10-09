@@ -56,13 +56,25 @@ public:
                bool hasBias, bool hasX1Scale, bool hasX2Scale, bool weightNz, ge::DataType yDtype,
                qbmmv4_tiling::QuantBatchMatmulV4WeightQuantSwatTilingData& tilingData, std::string& reason);
 
+    // Shared rebalance base-block selection, a MatMulV3TilingHelper::GetRebalanceBlock port
+    // adapted to the weight-quant scenarios: batch-1 shapes, fp8 A, no L0 bias table, no K
+    // split (the MN buffer limit is L0C alone) and the scenario N grid from GetBaseNAlign.
+    // Candidates are searched below the GetMaxBaseWithLimit capacity caps for the best
+    // tail-aware load balance rate under the cube-bound model; l1ReserveSize is taken off
+    // the L1 budget (the per-group scenario passes its trailing yScale row) and baseMStart
+    // caps the M candidates. Platform constants are the v100 values.
+    void RebalanceBasicBlock(uint64_t baseMStart, uint64_t l1ReserveSize);
+
 protected:
     // ---- Shared solve flow internals (scenario-agnostic) ----
     bool Init(const WeightQuantSwatPlatformParam& platform, const WeightQuantSwatShapeParam& shape,
               std::string& reason);
-    // Virtual only for the per-group pre-hook (it derives its N-axis tail knobs here, after
-    // Solve has assigned weightNz_ and before the tail stages) and otherwise shared as-is.
+    // Virtual for the per-group scenario only: it derives its N-axis tail knobs from
+    // weightNz_ (Solve assigns them before this call) and replaces the shared geometry
+    // search with the rebalance selection. MX runs the shared body as-is.
     virtual bool CalcBasicBlock(std::string& reason);
+    // Shared post-selection gate: base shape sanity, L0 capacity, then the tail counters.
+    bool FinalizeBasicBlock(std::string& reason);
     void AdjustBasicBlock();
     bool CalcPathSpecificL1(std::string& reason);
     uint64_t CalcMaxScaleFactor(uint64_t stepK) const;
@@ -152,6 +164,13 @@ protected:
     uint64_t biasDataSize_ = 0UL;
 
 private:
+    // Rebalance capacity bound for one MN side (the matmul_v3 GetMaxBaseWithLimit port):
+    // L0, L0C and the K-inner L1 budget (minus the scenario reserve).
+    uint64_t GetMaxBaseWithLimit(bool isRightMatrix, uint64_t baseMNBufferLimit, uint64_t baseAlignUnit,
+                                 bool isMemoryBound, uint64_t l1ReserveSize) const;
+    // Tail-round-aware load balance rate over a fixed core count (the matmul_v3 batch-1
+    // form: the padded last round is discounted by its core split).
+    double GetBalanceRateWithTail(uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN) const;
     uint64_t CalUsedCoreNum(uint64_t mTile, uint64_t nTile) const;
     uint64_t CalcValidSplitCount(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t mTile, uint64_t nTile) const;
     void GetLogicalTileCoord(uint64_t tileIdx, uint64_t& mTileIdx, uint64_t& nTileIdx) const;
@@ -192,8 +211,9 @@ public:
     void SetGroupSize(uint64_t groupSize) { groupSize_ = groupSize; }
 
 private:
-    // Pre-hook over the shared base search: derives the N-axis tail knobs from weightNz_
-    // (Solve assigns it before this call), then runs the shared geometry search.
+    // Replaces the shared geometry search: derives the N-axis tail knobs from weightNz_
+    // (Solve assigns it before this call), then runs the rebalance selection with the TCG
+    // knobs - the 240 M start and the trailing yScale row reserved off the L1 budget.
     bool CalcBasicBlock(std::string& reason) override;
     bool CalcConservativeTiling(std::string& reason) override;
     bool IsL1Feasible(uint64_t tileShapeKL1, uint64_t tileShapeScaleKL1) const override;

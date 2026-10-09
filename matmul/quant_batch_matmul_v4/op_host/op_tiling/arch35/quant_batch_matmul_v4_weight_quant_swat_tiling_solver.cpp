@@ -16,6 +16,7 @@
 #include "quant_batch_matmul_v4_weight_quant_swat_tiling_solver.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 #include "quant_batch_matmul_v4_tiling.h"
@@ -46,6 +47,21 @@ constexpr uint64_t ONE_BLK_SIZE_ELE = 32UL;
 constexpr uint64_t SCALE_TYPE_BYTES = 2UL;
 constexpr uint64_t SCALE_MASK_BYTES = 32UL;
 constexpr uint64_t NZ_SLOT_ALIGN_64 = 64UL;
+
+// Rebalance model knobs (matmul_v3 GetRebalanceBlock values; platform data is the v100
+// set the retired per-group BasicTiling solver was calibrated with).
+constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128UL;
+constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
+constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512UL;
+constexpr uint64_t L2_SIZE_V100 = 33554432UL;
+constexpr uint64_t CUBE_ELEM_FP8 = 8192UL;
+constexpr uint64_t MIN_TAIL_BLOCK_SIZE = 4096UL;
+constexpr double BALANCE_RATE_EDGE = 0.9;
+constexpr double CUBE_BOUND_RATIO = 0.85;
+constexpr double REBALANCE_EPSILON = 1e-9;
+// Keeps the 512B K-inner chunk in L1 at the M-side start (256 would force the K window
+// down to 128); also what the rebalance L1 bound yields on the 524032-byte L1.
+constexpr uint64_t BASE_M_START_PERGROUP = 240UL;
 
 static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs) { return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs; }
 
@@ -165,6 +181,11 @@ bool WeightQuantSwatTilingSolver::CalcBasicBlock(std::string& reason)
         AdjustBasicBlock();
     }
 
+    return FinalizeBasicBlock(reason);
+}
+
+bool WeightQuantSwatTilingSolver::FinalizeBasicBlock(std::string& reason)
+{
     if (runInfo_.baseM == 0UL || runInfo_.baseN == 0UL || runInfo_.baseK == 0UL) {
         reason = "baseM, baseN, and baseK must be non-zero";
         return false;
@@ -229,6 +250,135 @@ void WeightQuantSwatTilingSolver::AdjustBasicBlock()
         runInfo_.baseK = std::min(kAlignValue, kMaxValue);
         runInfo_.baseK = runInfo_.baseK > BASEK_LIMIT ? Align(runInfo_.baseK / NUM_TWO, BASIC_BLOCK_SIZE_256) :
                                                         runInfo_.baseK;
+    }
+}
+
+// Rebalance capacity bound for one MN side: the L0 K-tile budget, the L0C accumulator
+// grid and the K-inner L1 budget with the scenario reserve taken off the top.
+uint64_t WeightQuantSwatTilingSolver::GetMaxBaseWithLimit(bool isRightMatrix, uint64_t baseMNBufferLimit,
+                                                          uint64_t baseAlignUnit, bool isMemoryBound,
+                                                          uint64_t l1ReserveSize) const
+{
+    uint64_t shapeValue = isRightMatrix ? shape_.n : shape_.m;
+    uint64_t kAlignValue = Align(shape_.k, BLOCK_CUBE_SIZE);
+    // Cube bound keeps the L0 K tile at 128B to hide the fixpipe; memory bound does not.
+    uint64_t kLimitValue = isMemoryBound ? BLOCK_CUBE_SIZE : BASIC_BLOCK_K_128_BYTE / DATA_SIZE_UINT8;
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * DATA_SIZE_UINT8;
+    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_FP32 / BLOCK_CUBE_SIZE;
+    uint64_t l0Size = isRightMatrix ? platform_.l0bSize : platform_.l0aSize;
+    uint64_t maxBaseBlock = std::min(l0Size / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+    // K-inner L1 budget: the K chunk stays on the 256B (memory bound) / 512B grid.
+    uint64_t l1Avail = platform_.l1Size > l1ReserveSize ? platform_.l1Size - l1ReserveSize : 0UL;
+    uint64_t kAlignUnit = isMemoryBound ? BASIC_BLOCK_K_256_BYTE : BASIC_BLOCK_K_512_BYTE;
+    uint64_t maxBaseMNWithKInner = l1Avail / (NUM_TWO * DB_SIZE * DATA_SIZE_UINT8 * std::min(kAlignUnit, kAlignValue));
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+    maxBaseBlock = std::min(Align(shapeValue, baseAlignUnit), FloorAlign(maxBaseBlock, baseAlignUnit));
+    if (shapeValue < baseAlignUnit) {
+        maxBaseBlock = std::min(maxBaseBlock, Align(shapeValue, BLOCK_CUBE_SIZE));
+    }
+    return maxBaseBlock;
+}
+
+double WeightQuantSwatTilingSolver::GetBalanceRateWithTail(uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t totalRound = CeilDiv(shape_.m, baseM) * CeilDiv(shape_.n, baseN);
+    uint64_t mainRound = CeilDiv(totalRound, usedCoreNum) - 1UL;
+    uint64_t totalTailSplit = usedCoreNum / (totalRound - usedCoreNum * mainRound);
+    if (shape_.m <= BLOCK_CUBE_SIZE) {
+        baseM = shape_.m;
+    }
+    if (shape_.n <= BLOCK_CUBE_SIZE) {
+        baseN = shape_.n;
+    }
+    if (mainRound == 0UL || baseM * baseN / totalTailSplit < MIN_TAIL_BLOCK_SIZE) {
+        return (static_cast<double>(shape_.m) * shape_.n / usedCoreNum) / ((mainRound + 1UL) * baseM * baseN);
+    }
+    uint64_t tailSplitSqrt = static_cast<uint64_t>(std::sqrt(totalTailSplit));
+    uint64_t offset = (totalTailSplit - tailSplitSqrt * tailSplitSqrt) / tailSplitSqrt + 1UL;
+    double tailRound = 1.0 / static_cast<double>(tailSplitSqrt * (tailSplitSqrt + offset - 1UL));
+    return (static_cast<double>(shape_.m) * shape_.n / usedCoreNum) / ((mainRound + tailRound) * baseM * baseN);
+}
+
+// Shared rebalance selection (see the header). Deviations from the matmul_v3 reference are
+// all scenario-driven: batch-1 rate form, no FP32 skip branch (A is fp8), no bias table,
+// L0C alone as the MN buffer limit (the SWAT kernel never K-splits), the scenario N grid,
+// and baseK refined here (the SWAT K windows are solved later in CalcPathSpecificL1).
+void WeightQuantSwatTilingSolver::RebalanceBasicBlock(uint64_t baseMStart, uint64_t l1ReserveSize)
+{
+    const double hbmBW = matmul_v4::HBM_BANDWIDTH_V100;
+    const double l2BW = matmul_v4::L2_BANDWIDTH_V100;
+    double computePower = static_cast<double>(CUBE_ELEM_FP8) * matmul_v4::FREQUENCY_v100 * 0.001 * platform_.aicNum;
+    double cmr = (static_cast<double>(shape_.m) + shape_.n) / (static_cast<double>(shape_.m) * shape_.n);
+    // No K split: the output tile never spans L0C and UB, so only L0C bounds the MN grid.
+    uint64_t baseMNBufferLimit = platform_.l0cSize;
+    double l2CacheUsage = std::max((static_cast<double>(shape_.m) + shape_.n) * shape_.k / L2_SIZE_V100, 1.0);
+    double cubeBoundEdge = (l2BW / computePower) + l2CacheUsage * (1.0 - l2BW / hbmBW) * cmr -
+                           (1.0 + l2BW / hbmBW) / shape_.k;
+
+    uint64_t baseMAlignUnit = BLOCK_CUBE_SIZE;
+    uint64_t baseNAlignUnit = GetBaseNAlign();
+    uint64_t baseMBest = std::min(Align(shape_.m, BLOCK_CUBE_SIZE), baseMStart);
+    uint64_t baseNBest = std::max(BLOCK_CUBE_SIZE,
+                                  std::min(Align(shape_.n, BLOCK_CUBE_SIZE),
+                                           FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / baseMBest, baseNAlignUnit)));
+    double cubeBoundParamBest = 1.0 / baseMBest + 1.0 / baseNBest;
+    bool isMemoryBound = cubeBoundParamBest > cubeBoundEdge;
+
+    uint64_t maxBaseM = GetMaxBaseWithLimit(false, baseMNBufferLimit, baseMAlignUnit, isMemoryBound, l1ReserveSize);
+    uint64_t maxBaseN = GetMaxBaseWithLimit(true, baseMNBufferLimit, baseNAlignUnit, isMemoryBound, l1ReserveSize);
+    maxBaseM = std::min(maxBaseM, baseMStart);
+
+    runInfo_.baseM = std::max(BLOCK_CUBE_SIZE, std::min(maxBaseM, baseMStart));
+    runInfo_.baseN = std::max(
+        BLOCK_CUBE_SIZE,
+        std::min(maxBaseN, FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo_.baseM, baseNAlignUnit)));
+    double cubeBoundParam = 1.0 / runInfo_.baseM + 1.0 / runInfo_.baseN;
+    double cubeBoundEdgeScaled = cubeBoundEdge * CUBE_BOUND_RATIO;
+    double balanceRate = GetBalanceRateWithTail(platform_.aicNum, runInfo_.baseM, runInfo_.baseN);
+
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1UL && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
+        uint64_t curMaxBaseN = std::min(maxBaseN,
+                                        FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1UL && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
+            double curCubeBoundParam = 1.0 / curBaseM + 1.0 / curBaseN;
+            double curBalanceRate = GetBalanceRateWithTail(platform_.aicNum, curBaseM, curBaseN);
+            // Current best already balance-saturated: skip candidates that only add traffic.
+            bool skipCond = balanceRate >= BALANCE_RATE_EDGE && curCubeBoundParam > cubeBoundParam &&
+                            curCubeBoundParam > cubeBoundEdgeScaled && cubeBoundEdgeScaled > 0.0;
+            if (skipCond) {
+                continue;
+            }
+            // Cube-bound feasible with a better balance, or the best balance-per-traffic.
+            bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdgeScaled && curBalanceRate > balanceRate;
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||
+                               ((std::abs(curCubeBoundParam / curBalanceRate - cubeBoundParam / balanceRate) <
+                                 REBALANCE_EPSILON) &&
+                                curBalanceRate > balanceRate);
+            if (cubeBoundCond || balanceCond) {
+                if (cubeBoundCond) {
+                    cubeBoundEdgeScaled = curCubeBoundParam;
+                }
+                runInfo_.baseM = curBaseM;
+                runInfo_.baseN = curBaseN;
+                cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
+            }
+        }
+    }
+    runInfo_.baseM = std::min(Align(shape_.m, BLOCK_CUBE_SIZE), runInfo_.baseM);
+    runInfo_.baseN = std::min(Align(shape_.n, BLOCK_CUBE_SIZE), runInfo_.baseN);
+
+    // K refinement (matmul_v3 GetBaseK): whole K preferred, else fill the L0 K budget on
+    // the scenario grid.
+    uint64_t kAlignValue = Align(shape_.k, GetBaseKAlign());
+    uint64_t maxBaseK = platform_.l0aSize / DB_SIZE / DATA_SIZE_UINT8 / std::max(runInfo_.baseM, runInfo_.baseN);
+    if (kAlignValue <= maxBaseK) {
+        runInfo_.baseK = kAlignValue;
+    } else if (maxBaseK >= BASIC_BLOCK_K_256_BYTE) {
+        runInfo_.baseK = FloorAlign(maxBaseK, BASIC_BLOCK_K_256_BYTE);
+    } else {
+        runInfo_.baseK = std::min(BASIC_BLOCK_SIZE_128,
+                                  std::max(GetBaseKAlign(), FloorAlign(maxBaseK, GetBaseKAlign())));
     }
 }
 
@@ -621,12 +771,16 @@ WeightQuantPergroupSwatTilingSolver::WeightQuantPergroupSwatTilingSolver(uint64_
 {}
 
 // NZ tail knobs: 32-aligned merge pitch, no N splits (fractal boundary). weightNz_ is
-// assigned by Solve before this call.
+// assigned by Solve before this call. The base block comes from the shared rebalance with
+// the TCG knobs: the 240 M start, and the trailing yScale row (baseN * sizeof(uint64_t),
+// the kernel InitL1Storage layout) reserved off the L1 budget.
 bool WeightQuantPergroupSwatTilingSolver::CalcBasicBlock(std::string& reason)
 {
     nMergeAlign_ = weightNz_ ? static_cast<uint64_t>(matmul_v4::NZ_C0_SIZE) : BLOCK_CUBE_SIZE;
     nSplitAllowed_ = !weightNz_;
-    return WeightQuantSwatTilingSolver::CalcBasicBlock(reason);
+    uint64_t yScaleReserve = Align(std::min(shape_.n, BASIC_BLOCK_SIZE_256), GetBaseNAlign()) * sizeof(uint64_t);
+    RebalanceBasicBlock(BASE_M_START_PERGROUP, yScaleReserve);
+    return FinalizeBasicBlock(reason);
 }
 
 uint64_t WeightQuantPergroupSwatTilingSolver::GetBaseKAlign() const { return matmul_v4::K_ALIGN_SIZE; }
