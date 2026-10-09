@@ -12,6 +12,8 @@
  * \file qbmm_streamk_tiling_960.h
  * \brief StreamK tiling implementation for Ascend960DT/PR(DAV_9201/9202) QuantBatchMatmulV3,
  *        ported from ops-nn-dev cann_out. Uses CMCT BasicAPI StreamK kernels.
+ *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze StreamK共用布局），
+ *        按SocVersion注册调度。
  */
 #ifndef QBMM_STREAMK_TILING_960_H
 #define QBMM_STREAMK_TILING_960_H
@@ -26,7 +28,7 @@ namespace optiling {
 class QBMMV3StreamKTiling960 : public QuantBatchMatmulV3TilingBase {
 public:
     explicit QBMMV3StreamKTiling960(gert::TilingContext* context);
-    QBMMV3StreamKTiling960(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3StreamkTilingData* out);
+    QBMMV3StreamKTiling960(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData* out);
     ~QBMMV3StreamKTiling960() override = default;
 
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
@@ -65,8 +67,10 @@ private:
 
     void SetTilingData();
 
-    DequantBmm::QuantBatchMatmulV3StreamkTilingData tilingDataSelf_;
-    DequantBmm::QuantBatchMatmulV3StreamkTilingData& tilingData_;
+    DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData tilingDataSelf_;
+    DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData& tilingData_;
+    // K轴切分数，仅host侧收益评估与核数计算使用，kernel不消费，不入tiling data。
+    uint64_t kCnt_ = 1UL;
 };
 
 } // namespace optiling

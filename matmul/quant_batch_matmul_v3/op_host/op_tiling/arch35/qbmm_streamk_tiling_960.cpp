@@ -12,7 +12,8 @@
  * \file qbmm_streamk_tiling_960.cpp
  * \brief Ascend960DT/PR(DAV_9201/9202) StreamK tiling, ported from ops-nn-dev cann_out.
  *        与3510版qbmm_streamk_tiling的差异：面向CMCT BasicAPI StreamK kernel，
- *        tiling data使用QuantBatchMatmulV3StreamkTilingData，按SocVersion注册调度。
+ *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze
+ * StreamK共用布局），按SocVersion注册调度。
  */
 #include "qbmm_streamk_tiling_960.h"
 
@@ -57,7 +58,7 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context)
 }
 
 QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
-                                               DequantBmm::QuantBatchMatmulV3StreamkTilingData* out)
+                                               DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData* out)
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(*out)
 {
     Reset();
@@ -102,28 +103,25 @@ bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
     tilingData_.matmulTiling.baseM = baseBlockStreamk.baseM;
     tilingData_.matmulTiling.baseN = baseBlockStreamk.baseN;
     tilingData_.matmulTiling.baseK = baseBlockStreamk.baseK;
-    tilingData_.matmulTiling.kCnt = baseBlockStreamk.kCnt;
-    tilingData_.matmulTiling.skSingleCoreK = baseBlockStreamk.skSingleCoreK;
+    kCnt_ = baseBlockStreamk.kCnt;
+    tilingData_.streamKTiling.singleCoreK = baseBlockStreamk.skSingleCoreK;
 
     uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, tilingData_.matmulTiling.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(inputParams_.nSize, tilingData_.matmulTiling.baseN);
     uint64_t totalCnt = mCnt * nCnt;
 
-    tilingData_.matmulTiling.usedCoreNum = totalCnt * tilingData_.matmulTiling.kCnt > compileInfo_.aicNum ?
-                                               compileInfo_.aicNum :
-                                               totalCnt * tilingData_.matmulTiling.kCnt;
+    tilingData_.streamKTiling.usedCoreNum = totalCnt * kCnt_ > compileInfo_.aicNum ?
+                                                static_cast<uint32_t>(compileInfo_.aicNum) :
+                                                static_cast<uint32_t>(totalCnt * kCnt_);
 
-    tilingData_.matmulTiling.mL1 = tilingData_.matmulTiling.baseM;
-    tilingData_.matmulTiling.nL1 = tilingData_.matmulTiling.baseN;
-
-    tilingData_.matmulTiling.nBufferNum = DB_SIZE;
-    tilingData_.matmulTiling.isBias = false;
+    tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(DB_SIZE);
+    tilingData_.matmulTiling.isBias = 0;
     return true;
 }
 
 bool QBMMV3StreamKTiling960::IsProfilingBetter()
 {
-    if (tilingData_.matmulTiling.kCnt <= 1) {
+    if (kCnt_ <= 1) {
         return false;
     }
 
@@ -157,14 +155,15 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
 
     // Evaluate SK cost
     TilingCostEvaluator skEvaluator(socParams);
-    auto& skMt = tilingData_.matmulTiling;
+    const auto& skMt = tilingData_.matmulTiling;
     uint64_t skMCnt = MathUtil::CeilDivision(inputParams_.mSize, skMt.baseM);
     uint64_t skNCnt = MathUtil::CeilDivision(inputParams_.nSize, skMt.baseN);
-    uint64_t skUsedCoreNum = std::min(skMCnt * skNCnt * skMt.kCnt, static_cast<uint64_t>(compileInfo_.aicNum));
-    CaseInfo skCaseInfo{inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, skMt.baseM, skMt.baseN,
-                        skMt.baseK,         skUsedCoreNum,      skMt.kL1,           cDtypeBytes};
+    uint64_t skUsedCoreNum = std::min(skMCnt * skNCnt * kCnt_, static_cast<uint64_t>(compileInfo_.aicNum));
+    CaseInfo skCaseInfo{inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, skMt.baseM,
+                        skMt.baseN,         skMt.baseK,         skUsedCoreNum,      tilingData_.streamKTiling.kL1,
+                        cDtypeBytes};
 
-    StreamKTimeCost skResult = skEvaluator.EvaluateStreamkCost(skCaseInfo, tilingData_.matmulTiling.skSingleCoreK,
+    StreamKTimeCost skResult = skEvaluator.EvaluateStreamkCost(skCaseInfo, tilingData_.streamKTiling.singleCoreK,
                                                                inputParams_, compileInfo_);
     if (skResult.totalTime + SK_VALID_THRESHOLD < aswtResult.totalTime) {
         return true;
@@ -178,7 +177,7 @@ void QBMMV3StreamKTiling960::CalL1Tiling()
     tilingData_.matmulTiling.dbL0C = (tilingData_.matmulTiling.baseM * tilingData_.matmulTiling.baseN * DATA_SIZE_L0C *
                                           DB_SIZE <=
                                       aicoreParams_.l0cSize) ?
-                                         DB_SIZE :
+                                         static_cast<uint8_t>(DB_SIZE) :
                                          1;
     StreamkL1TilingCalculator l1Tiling(inputParams_, compileInfo_, tilingData_.matmulTiling.baseM,
                                        tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK);
@@ -186,7 +185,7 @@ void QBMMV3StreamKTiling960::CalL1Tiling()
     l1Tiling.Compute(L1LoadMode::DEFAULT);
     StreamkL1TilingData l1Res = l1Tiling.GetOutput();
 
-    tilingData_.matmulTiling.kL1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * tilingData_.matmulTiling.baseK;
+    tilingData_.streamKTiling.kL1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * tilingData_.matmulTiling.baseK;
     if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
         tilingData_.matmulTiling.scaleKL1 = std::min(l1Res.stepKa_ * l1Res.scaleFactorA_,
                                                      l1Res.stepKb_ * l1Res.scaleFactorB_) *
@@ -221,7 +220,6 @@ ge::graphStatus QBMMV3StreamKTiling960::DoLibApiTiling()
     tilingData_.matmulTiling.k = inputParams_.kSize;
 
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1 : 0;
-    tilingData_.matmulTiling.dbUB = 1;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -237,9 +235,10 @@ void QBMMV3StreamKTiling960::Reset()
 {
     isBf16Opt_ = false;
     isUbQuant_ = false;
+    kCnt_ = 1UL;
 
     if (!isTilingOut_) {
-        tilingData_ = DequantBmm::QuantBatchMatmulV3StreamkTilingData();
+        tilingData_ = DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData();
         OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                  0, context_->GetRawTilingData()->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
@@ -249,7 +248,7 @@ void QBMMV3StreamKTiling960::Reset()
 ge::graphStatus QBMMV3StreamKTiling960::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
-    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3StreamkTilingData);
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData);
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
@@ -283,7 +282,7 @@ ge::graphStatus QBMMV3StreamKTiling960::PostTiling()
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_PARAM_INVALID;
     }
-    context_->SetBlockDim(tilingData_.matmulTiling.usedCoreNum);
+    context_->SetBlockDim(tilingData_.streamKTiling.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -313,7 +312,15 @@ void QBMMV3StreamKTiling960::SetTilingData()
     tilingData_.params.groupSizeM = static_cast<uint32_t>(inputParams_.groupSizeM);
     tilingData_.params.groupSizeN = static_cast<uint32_t>(inputParams_.groupSizeN);
     tilingData_.params.groupSizeK = static_cast<uint32_t>(inputParams_.groupSizeK);
-    tilingData_.matmulTiling.weightMustHitL2 = IsWeightMustHitL2(inputParams_, tilingData_.matmulTiling.baseM);
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, tilingData_.matmulTiling.baseM) ? 1 : 0);
+    // adaptiveSlidingWin仅作BasicAPI布局兼容保留，StreamK kernel不消费，填中性占位值。
+    tilingData_.adaptiveSlidingWin.mTailTile = 1U;
+    tilingData_.adaptiveSlidingWin.nTailTile = 1U;
+    tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = 1U;
+    tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = 1U;
+    tilingData_.adaptiveSlidingWin.mTailMain = 0U;
+    tilingData_.adaptiveSlidingWin.nTailMain = 0U;
 
     if (inputParams_.isDoubleScale) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::PERTENSOR_MODE);

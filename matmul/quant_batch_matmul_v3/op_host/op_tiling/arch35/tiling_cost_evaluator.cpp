@@ -601,20 +601,4 @@ AicTimeCost TilingCostEvaluator::Evaluate(const DequantBmm::QuantBatchMatmulV3Ba
     return res;
 }
 
-StreamKTimeCost TilingCostEvaluator::Evaluate(const DequantBmm::QuantBatchMatmulV3StreamkTilingData& tilingData,
-                                              const QuantBatchMatmulInfo& inputInfo,
-                                              const QuantBatchMatmulV3CompileInfo& compileInfo)
-{
-    auto& mt = tilingData.matmulTiling;
-    uint64_t mCnt = MathUtil::CeilDivision(mt.m, mt.baseM);
-    uint64_t nCnt = MathUtil::CeilDivision(mt.n, mt.baseN);
-    uint64_t mnCnt = mCnt * nCnt;
-    uint64_t aicNum = static_cast<uint64_t>(compileInfo.aicNum);
-    uint64_t usedCoreNum = std::min(mnCnt * mt.kCnt, aicNum);
-    uint64_t cDtypeBytes = GetSizeWithDataType(1UL, inputInfo.cDtype);
-
-    CaseInfo caseInfo{mt.m, mt.n, mt.k, mt.baseM, mt.baseN, mt.baseK, usedCoreNum, mt.kL1, cDtypeBytes};
-    return EvaluateStreamkCost(caseInfo, mt.skSingleCoreK, inputInfo, compileInfo);
-}
-
 } // namespace optiling

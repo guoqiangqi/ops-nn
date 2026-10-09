@@ -12,8 +12,8 @@
  * \file qbmm_mx_streamk_tensor_api_blaze_960.h
  * \brief Ascend960DT(DAV_9201) HIF4 per-group StreamK kernel, Blaze implementation.
  *        与3510版qbmm_mx_streamk_tensor_api_blaze.h的差异：消费960 tiling data布局
- *        (QuantBatchMatmulV3StreamkTilingData)。依赖blaze库具备HIF4(hifloat4x2_t/hif4_scale)
- *        的mmad与反量化支持。
+ *        (QuantBatchMatmulV3StreamKBasicAPITilingData，与3510 Blaze
+ * StreamK共用)。依赖blaze库具备HIF4(hifloat4x2_t/hif4_scale) 的mmad与反量化支持。
  */
 #pragma once
 
@@ -47,9 +47,9 @@ __aicore__ inline void QbmmMxStreamKBlaze960Kernel(GM_ADDR aGM, GM_ADDR bGM, GM_
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
-    const DequantBmm::QuantBatchMatmulV3StreamkTilingData* quantBmmTilingData_;
-    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3StreamkTilingData*>(tilingData);
-    DequantBmm::BasicAPIStreamkTiling matmulTiling = quantBmmTilingData_->matmulTiling;
+    const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData* quantBmmTilingData_;
+    quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(tilingData);
+    DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
 
     typename MatmulKernel::QBMMStreamKParams qbmmParams{matmulTiling.scaleKL1,
                                                         static_cast<uint32_t>(matmulTiling.dbL0C),
@@ -60,7 +60,7 @@ __aicore__ inline void QbmmMxStreamKBlaze960Kernel(GM_ADDR aGM, GM_ADDR bGM, GM_
                   {aGM, bGM, cGM, biasGm, perTokenScale, scale},
                   {cGM, workspaceGm},
                   {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                   matmulTiling.skSingleCoreK, matmulTiling.kL1},
+                   quantBmmTilingData_->streamKTiling.singleCoreK, quantBmmTilingData_->streamKTiling.kL1},
                   qbmmParams};
 
     MatmulKernel qbmm;
