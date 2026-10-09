@@ -58,22 +58,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         int64_t base = static_cast<int64_t>(prefix[i]);
         int64_t end = (i + 1 < repeatAxisSize) ? static_cast<int64_t>(prefix[i + 1]) : totalRepeatSum;
         for (int64_t r = base; r < end; r++) {
-            if (r < totalRepeatSum) { // 越界保护: 前提 outputSize == sum(repeats) 由调用方保证
-                srcRowTab[r] = static_cast<IdxT>(i);
-            }
+            srcRowTab[r] = static_cast<IdxT>(i);
         }
     }
 }
 
 /*!
  * \brief UB 路由(小 repeats)的 srcRowTab 展开: prefix 源为 UB 中的包容式前缀 ——
- *        行 i 区间 = [i==0 ? 0 : incl[i-1], incl[i]), 末行右端取 totalRepeatSum。
+ *        行 i 区间 = [i==0 ? 0 : incl[i-1], incl[i])(末行右端 incl[M-1] 即总和)。
  *        IdxT = 前缀与行号的统一宽度
  */
 template <typename IdxT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInterleaveExpandSrcRowTabUb(
     __ubuf__ IdxT* inclPrefix, __gm__ IdxT* srcRowTab, uint32_t coreIdx, uint32_t coreNum, uint32_t threadNum,
-    int64_t repeatAxisSize, int64_t totalRepeatSum)
+    int64_t repeatAxisSize)
 {
     uint32_t gid = threadIdx.x * coreNum + coreIdx;
     uint32_t stride = coreNum * threadNum;
@@ -81,9 +79,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM_MAX) inline void RepeatInter
         int64_t base = (i == 0) ? 0 : static_cast<int64_t>(inclPrefix[i - 1]);
         int64_t end = static_cast<int64_t>(inclPrefix[i]);
         for (int64_t r = base; r < end; r++) {
-            if (r < totalRepeatSum) { // 越界保护: 前提 outputSize == sum(repeats) 由调用方保证
-                srcRowTab[r] = static_cast<IdxT>(i);
-            }
+            srcRowTab[r] = static_cast<IdxT>(i);
         }
     }
 }
@@ -311,8 +307,7 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Expand
             ScanPrefixUb<IdxT>();
             asc_vf_call<RepeatInterleaveExpandSrcRowTabUb<IdxT>>(
                 dim3(expandThreads), reinterpret_cast<__ubuf__ IdxT*>(inclPrefixUb_),
-                reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_), coreIdx, coreNum, expandThreads, repeatAxisSize,
-                totalRepeatSum);
+                reinterpret_cast<__gm__ IdxT*>(srcRowTabAddr_), coreIdx, coreNum, expandThreads, repeatAxisSize);
         } else {
             asc_vf_call<RepeatInterleaveExpandSrcRowTabGm<IdxT>>(
                 dim3(expandThreads), reinterpret_cast<__gm__ IdxT*>(prefixAddr_),
