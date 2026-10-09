@@ -146,7 +146,6 @@ public:
         this->AICore().AddConfig("ascend950", config_950);
         this->AICore().AddConfig("ascend350", config_950);
         this->AICore().AddConfig("ascend960dt", config_950);
-        this->AICore().AddConfig("mc62cm12a", config_950);
     }
 };
 OP_ADD(InplaceAddRmsNorm);
