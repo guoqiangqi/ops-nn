@@ -18,7 +18,7 @@
 
 #include <cstdint>
 #include <string>
-#include "streamk_base_block_calculator.h"
+#include "base_block_calculator.h"
 #include "platform/platform_infos_def.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
