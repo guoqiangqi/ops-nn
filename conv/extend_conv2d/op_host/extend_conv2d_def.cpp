@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -167,6 +167,67 @@ class ExtendConv2D : public OpDef {
 public:
     explicit ExtendConv2D(const char* name) : OpDef(name)
     {
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("filter")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("offset_w")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("scale0")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("relu_weight0")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("clip_value0")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("scale1")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("relu_weight1")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Input("clip_value1")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Output("y0")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+        this->Output("y1")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
+
         this->Attr("strides").AttrType(REQUIRED).ListInt();
         this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
         this->Attr("dilations").AttrType(OPTIONAL).ListInt({1, 1, 1, 1});
@@ -194,6 +255,7 @@ public:
             .ExtendCfgInfo("jitCompile.flag", "false");
 
         SetAscendConfig(aicoreConfig, "ascend950");
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 
 private:
