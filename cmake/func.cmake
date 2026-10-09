@@ -801,21 +801,16 @@ function(add_kernel_sources)
 
   # 支持芯片过滤：优先 NPU_ARCH（npuArch 列表），兼容旧 COMPUTE_UNITS（soc 列表，逐项转换为
   # npuArch）；当前构建芯片同样转换为 npuArch 后统一按 arch 匹配，未配置时视为全部支持。
-  # 注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与 ascend350 同为 3510）
+  # 注意 arch 化后同 arch 的 soc 共享过滤结果（如 ascend950 与 ascend350 同为 dav_3510）
   set(_arch_list "")
   if(MODULE_NPU_ARCH)
     set(_arch_list "${MODULE_NPU_ARCH}")
-  elseif(MODULE_COMPUTE_UNITS)
-    set(_sep "")
-    foreach(_soc ${MODULE_COMPUTE_UNITS})
-      get_npu_arch_by_soc_version("${_soc}" _soc_arch)
-      set(_arch_list "${_arch_list}${_sep}${_soc_arch}")
-      set(_sep ";")
-    endforeach()
-  endif()
-  if(_arch_list)
     get_npu_arch_by_soc_version("${ASCEND_COMPUTE_UNIT}" _cur_arch)
     if(NOT "${_cur_arch}" IN_LIST _arch_list)
+      return()
+    endif()
+  elseif(MODULE_COMPUTE_UNITS)
+     if(NOT "${ASCEND_COMPUTE_UNIT}" IN_LIST MODULE_COMPUTE_UNITS)
       return()
     endif()
   else()

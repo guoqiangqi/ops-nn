@@ -54,8 +54,6 @@ cmake-build-release
 # ModelArts
 .arts
 
-*ut/
-
 # UT report file
 ut_report.txt
 
