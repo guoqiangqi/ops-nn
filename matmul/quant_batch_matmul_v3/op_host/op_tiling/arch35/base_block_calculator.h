@@ -121,7 +121,6 @@ private:
     bool ComputeBaseBlockLoadBalance();
     BaseBlockRes ComputeBaseBlockPlain();
     bool RearrangeBasicBlock(BaseBlockRes baseBlockInit);
-    BaseBlockRes AdjustBasicBlock(const BaseBlockRes& baseBlockInit);
     double CalBalanceRate(uint64_t baseM, uint64_t baseN) const;
     bool IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const;
     bool IsDoubleEqual(double a, double b) const;
