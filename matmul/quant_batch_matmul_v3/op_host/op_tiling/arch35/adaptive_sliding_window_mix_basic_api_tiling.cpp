@@ -40,7 +40,12 @@ constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {
+    static_cast<int32_t>(NpuArch::DAV_3510)
+#if QBMMV3_HIF4_AVAILABLE
+    , static_cast<int32_t>(NpuArch::DAV_9201), static_cast<int32_t>(NpuArch::DAV_9202)
+#endif
+};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_BASIC_API_ASW;
 } // namespace
 

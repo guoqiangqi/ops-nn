@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "tiling/platform/platform_ascendc.h"
+#include "../quant_batch_matmul_v3_compile_info.h"
 
 namespace optiling {
 namespace strategy {
@@ -44,6 +45,11 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
             return dav3510Priorities;
         case NpuArch::DAV_RESV:
             return davResvPriorities;
+#if QBMMV3_HIF4_AVAILABLE
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            return dav3510Priorities;
+#endif
         default:
             return emptyPriorities;
     }

@@ -30,8 +30,12 @@ constexpr uint64_t MAX_REDUCED_STEP_K = 8UL;
 // Keep A full-load if repeated A reads exceed this share of estimated non-full-load A/B traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
-                                               static_cast<int32_t>(NpuArch::DAV_RESV)};
+const std::vector<int32_t> supportedNpuArch = {
+    static_cast<int32_t>(NpuArch::DAV_3510), static_cast<int32_t>(NpuArch::DAV_RESV)
+#if QBMMV3_HIF4_AVAILABLE
+    , static_cast<int32_t>(NpuArch::DAV_9201), static_cast<int32_t>(NpuArch::DAV_9202)
+#endif
+};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
 } // namespace
 

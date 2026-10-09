@@ -20,6 +20,15 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
+#include "version/metadef_version.h"
+
+// hif4 (DT_HIFLOAT4_SCALE / DAV_9201 / DAV_9202 / ASCEND960PR) 随 CANN 9.3 提供，
+// 低版本工具链需裁剪相关引用以保证编译与行为兼容。
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+#define QBMMV3_HIF4_AVAILABLE 1
+#else
+#define QBMMV3_HIF4_AVAILABLE 0
+#endif
 
 namespace optiling {
 

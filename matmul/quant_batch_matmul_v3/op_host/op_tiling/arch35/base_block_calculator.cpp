@@ -64,7 +64,8 @@ double GetMemoryComputeScore(uint64_t baseM, uint64_t baseN)
 
 double GetDtypeBytes(ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == ge::DT_HIFLOAT4) {
         return FOUR_BIT_DTYPE_BYTES;
     }
     return static_cast<double>(ge::GetSizeByDataType(dtype));
@@ -334,8 +335,9 @@ uint64_t BaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 
 uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
-    return inputParams_.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-                                       GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    return (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ?
+               qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+               GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
@@ -347,6 +349,10 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
     switch (compileInfo_.npuArch) {
         case NpuArch::DAV_3510:
+#if QBMMV3_HIF4_AVAILABLE
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+#endif
             return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
         case NpuArch::DAV_RESV:
             return AdjustBaseBlockMmadS8S4(oriBlock);
@@ -359,8 +365,14 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
 
 void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
-    const bool enableLoadBalance = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
-    if (!enableLoadBalance || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    const bool enableLoadBalance =
+        inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || mode == BaseBlockMode::CUBE_BASIC;
+    bool is3510Family = compileInfo_.npuArch == NpuArch::DAV_3510;
+#if QBMMV3_HIF4_AVAILABLE
+    is3510Family = is3510Family || compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                   compileInfo_.npuArch == NpuArch::DAV_9202;
+#endif
+    if (!enableLoadBalance || !is3510Family) {
         return;
     }
     // For pure Cube K-inner operands, conservatively keep the original base below the unscaled K threshold.
@@ -507,7 +519,9 @@ bool BaseBlockCalculator::ShouldKeepOriginForRoofline(uint64_t curBaseM, uint64_
     }
 
     // Match EstimateMatmulMacTimeUs: B8 peak is scaled by input element size and replicated over active AICs.
-    const double macsPerCycle = static_cast<double>(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE) / dtypeBytes;
+    // 960PR 上 hif4/mxfp4 的 Cube 算力翻倍，与 MAC 估算保持一致。
+    const double macsPerCycle = static_cast<double>(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE) / dtypeBytes *
+                                GetSocComputePowerScale(inputParams_, compileInfo_);
     const double cubeMacsPerUs = macsPerCycle * qmmv3_tiling_const::ASCEND_950_CUBE_FREQ_MHZ *
                                  static_cast<double>(compileInfo_.aicNum);
     // Use effective L2 bandwidth here to avoid over-constraining MX candidates at the early base-block stage.
@@ -563,7 +577,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);
-    if (IsMxBackwardTrans()) {
+    if (IsMxBackwardTrans() || (inputParams_.isHif4PerGroup && inputParams_.transA && !inputParams_.transB)) {
         baseKAlignNum = GetShapeWithDataType(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, inputParams_.aDtype);
     }
     OP_TILING_CHECK(
