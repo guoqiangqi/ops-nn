@@ -610,8 +610,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         }
 #endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK) && defined(FORMAT_X2) && \
-    (FORMAT_X2 == FORMAT_FRACTAL_NZ)
-        // Ascend960PR per-tensor fixpipe quant StreamK, no-batch tiling key.
+    (FORMAT_X2 == FORMAT_ND)
+        // Ascend960PR per-tensor fixpipe quant StreamK, no-batch tiling key, 仅支持x2为ND格式。
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
