@@ -67,9 +67,11 @@ static bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* gr
     for (uint64_t i = 0; i < stateSteps->Size(); i++) {
         OP_CHECK_NULL((*stateSteps)[i], return false);
     }
-    if (maxExpAvgSqsRef != nullptr) {
-        for (uint64_t i = 0; i < maxExpAvgSqsRef->Size(); i++) {
-            OP_CHECK_NULL((*maxExpAvgSqsRef)[i], return false);
+    if (amsgrad == true) {
+        if (maxExpAvgSqsRef != nullptr) {
+            for (uint64_t i = 0; i < maxExpAvgSqsRef->Size(); i++) {
+                OP_CHECK_NULL((*maxExpAvgSqsRef)[i], return false);
+            }
         }
     }
     return true;
