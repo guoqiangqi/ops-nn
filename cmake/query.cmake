@@ -11,7 +11,7 @@
 # 脚本模式命令行入口，供 bash 等外部脚本查询本仓 CMake 侧定义的变量与函数，三种用法：
 #   1. 缺省：按 socVersion 查询 npuArch（大小写不敏感，未匹配输出空串）
 #        npu_arch=$(cmake -P cmake/query.cmake ascend910b 2>&1)            # npu_arch=2201
-#   2. Func：按函数名调用，当前仅支持 get_npu_arch_by_soc_version
+#   2. Func：按函数名调用，当前仅支持 get_npu_arch_by_soc_version/get_soc_version_by_npu_arch
 #        npu_arch=$(cmake -P cmake/query.cmake Func get_npu_arch_by_soc_version ascend910b 2>&1)
 #   3. Value：查询 variables.cmake 中定义的变量，列表值按行输出，bash 可直接分词
 #        soc_list=($(cmake -P cmake/query.cmake Value ASCEND_ALL_COMPUTE_UNIT 2>&1))
@@ -43,13 +43,15 @@ elseif("${_command}" STREQUAL "Func")
   set(_func "${CMAKE_ARGV4}")
   if("${_func}" STREQUAL "")
     message(FATAL_ERROR "${_usage}")
-  elseif(NOT "${_func}" STREQUAL "get_npu_arch_by_soc_version")
-    message(FATAL_ERROR "unsupported function: ${_func}\n${_usage}")
-  elseif("${CMAKE_ARGV5}" STREQUAL "")
-    message(FATAL_ERROR "${_usage}")
-  else()
+  endif()
+  if("${_func}" STREQUAL "get_npu_arch_by_soc_version" AND NOT "${CMAKE_ARGV5}" STREQUAL "")
     get_npu_arch_by_soc_version("${CMAKE_ARGV5}" _arch)
     message("${_arch}")
+  elseif("${_func}" STREQUAL "get_soc_version_by_npu_arch" AND NOT "${CMAKE_ARGV5}" STREQUAL "")
+    get_soc_version_by_npu_arch("${CMAKE_ARGV5}" _soc)
+    message("${_soc}")
+  else()
+    message(FATAL_ERROR "unsupported function: ${_func}\n${_usage}")
   endif()
 elseif("${_command}" STREQUAL "Value")
   # 查询变量取值：query.cmake Value <variable_name>
