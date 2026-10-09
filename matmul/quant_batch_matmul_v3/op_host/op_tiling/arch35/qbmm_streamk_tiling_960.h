@@ -69,8 +69,6 @@ private:
 
     DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData& tilingData_;
-    // K轴切分数，仅host侧收益评估与核数计算使用，kernel不消费，不入tiling data。
-    uint64_t kCnt_ = 1UL;
 };
 
 } // namespace optiling
