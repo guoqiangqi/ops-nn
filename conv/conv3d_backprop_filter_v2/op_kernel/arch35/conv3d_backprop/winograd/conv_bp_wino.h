@@ -75,12 +75,6 @@ public:
         BlockConfig::RtTiling tiling;
         BlockConfig::CalRtSingleShapeBlock<TilingT>(tiling, cout_, cin_);
 
-        // 驻留张量的C轴分块必须与BlockIterator使用同一份运行时值（模板值固定为64；ResidentDY方向
-        // 的cout分块可能被CalRtSingleShapeBlock调节为48/32/16）。若驻留任务切分仍按模板64分块
-        // 写入，会与各基本块"前SingleShapeResidentC通道走驻留"的读取约定错位，缺口通道无
-        // 写入，MMAD将读到未初始化的workspace，输出0或者NaN
-        const uint16_t residentSingleShapeC = ResidentFmap ? tiling.singleShapeCin : tiling.singleShapeCout;
-
         // 可切k的话进行尾轮循环（util 化：BlockIterator 单模板参 + SingleShape 运行时入参——
         // 分核档位由 CalRtSingleShapeBlock 运行时自适应，未命中调节档时为 TilingT 模板静态量）
         auto blockIter = BlockIterator<BasicBlockIterDir>::Create(cuttableK > 1, cout_, cin_, tiling.singleShapeCout,
@@ -98,7 +92,7 @@ public:
 
             BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
             // 主轮不切K，cout整个轴在搬出时不做交织切分
-            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false, residentSingleShapeC);
+            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false, tiling);
 
             blockIter.Next();
             watermarkResidentC = Std::max(watermarkResidentC, residentCBound);
@@ -121,7 +115,7 @@ public:
 
         IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
                        // 切k不均衡时要补一轮同步
-                       splitKState.kLength < splitKState.kMaxLength, residentSingleShapeC);
+                       splitKState.kLength < splitKState.kMaxLength, tiling);
 
         if ASCEND_IS_AIV {
             dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
@@ -134,7 +128,7 @@ private:
     inline __aicore__ void IterateK(const CoutCinRange& localBlock, WinoDetail::BatchTileKIterator<TilingT>& kIter,
                                     uint32_t residentCBound, uint32_t watermarkResidentC,
                                     const WinoDetail::SplitKState& splitKState, bool appendResidentCrossCoreSync,
-                                    uint16_t residentSingleShapeC)
+                                    const BlockConfig::RtTiling& rtTiling)
     {
         constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
         constexpr uint32_t singleShapeTileW = BlockConfig::SingleShapeTileW<TilingT>();
@@ -166,7 +160,7 @@ private:
             if ASCEND_IS_AIV {
                 dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC, residentCBound,
                                 IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
-                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), residentSingleShapeC);
+                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), rtTiling);
 
                 if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
                     for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
